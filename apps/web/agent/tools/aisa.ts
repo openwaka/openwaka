@@ -2,7 +2,7 @@ import { captureProductEvent } from "../../lib/analytics/product-server";
 import { agentActor, agentDimensions, creditBlocked } from "../lib/product-events";
 import { waitUntil } from "@vercel/functions";
 import { createHash, randomUUID } from "node:crypto";
-import { billingEnabled, db, markedUpMicros, readAvailableCredits, readCreditMarkup, readCreditUsd, sniffContentType } from "@waka/db";
+import { billingEnabled, markedUpMicros, readAvailableCredits, readCreditMarkup, readCreditUsd, sniffContentType } from "@waka/db";
 import { defineState } from "eve/context";
 import { calls, type CallObservation } from "eve/events";
 import { defineDynamic, defineTool, toolOutput, type ToolContext } from "eve/tools";
@@ -17,6 +17,7 @@ import { aisaTurnLimitMicros } from "../../lib/aisa-limit";
 import type { Locale } from "../../lib/locale";
 import { approveAisaBatch, conversationKey, pinTier, readConversation, sameMember, setCap, suggestedBudgetMicros, updateConversation, type ConversationSpend } from "../lib/aisa-budget";
 import { workspaceDirectory } from "../lib/workspace";
+import { liveScheduledTask } from "../lib/scheduled-task-row";
 import { memberLocale } from "../lib/connector-sign-in";
 import { aisaLookupSummary } from "../lib/aisa-approval-copy";
 import { CALL_FAILED, memberScope, needsUserApproval, parseToolInput, record, requireMember, WRITE_UNKNOWN, type MemberAuth } from "../lib/tool-support";
@@ -221,37 +222,8 @@ export function formatAisaUsd(microsValue: number): string {
 export async function readScheduledAisaBudget(auth: MemberAuth): Promise<ScheduledAisaBudget> {
   const attrs = auth.current?.attributes;
   if (!attrs?.scheduledOccurrenceId) return { scheduled: false };
-  const scope = memberScope(auth);
-  const { scheduledOccurrenceId: occurrenceId, scheduledReminderId: reminderId } = attrs;
-  if (!scope || typeof occurrenceId !== "string" || typeof reminderId !== "string") {
-    return { scheduled: true, valid: false, budgetMicros: null };
-  }
-  const occurrence = await db.query.reminderOccurrence.findFirst({
-    where: { id: occurrenceId, reminderId, status: "executed" },
-    columns: {},
-    with: {
-      reminder: {
-        columns: {
-          organizationId: true,
-          createdByUserId: true,
-          visibility: true,
-          executionMode: true,
-          status: true,
-          aisaBudgetMicros: true,
-        },
-      },
-    },
-  }).then((row) => row ?? null);
-  const task = occurrence?.reminder;
-  if (!task || task.organizationId !== scope.orgId || task.executionMode !== "turn" || task.status === "cancelled") {
-    return { scheduled: true, valid: false, budgetMicros: null };
-  }
-  const identityMatches =
-    (task.visibility === "personal" && scope.userId !== null && task.createdByUserId === scope.userId) ||
-    (task.visibility === "org" && scope.userId === null);
-  if (!identityMatches) {
-    return { scheduled: true, valid: false, budgetMicros: null };
-  }
+  const task = await liveScheduledTask(auth);
+  if (!task) return { scheduled: true, valid: false, budgetMicros: null };
   return { scheduled: true, valid: true, budgetMicros: task.aisaBudgetMicros ?? null };
 }
 

@@ -8,6 +8,7 @@ import type { SessionAuthContext } from "eve/context";
 import type { InteractionRequest } from "eve/events";
 import { sessions } from "eve/server";
 
+import { withDetails } from "@waka/protocol/approval-details";
 import type { ActivityChannel } from "../../lib/activity";
 import { clearWaitingApprovals, listWaitingApprovals } from "../../lib/waiting-approvals";
 import privateChats from "../hooks/private-chats";
@@ -30,7 +31,7 @@ const options = [{ id: "approve", label: "Approve" }, { id: "deny", label: "Deny
 const invite: InteractionRequest = { kind: "approval", prompt: "Send this invitation?\nTo: supplier@example.test", options };
 
 async function fixture(t: TestContext) {
-  t.mock.property(process, "env", { ...process.env, CHANNEL_SECRET_KEY: randomUUID(), ...WHATSAPP });
+  t.mock.property(process, "env", { ...process.env, CHANNEL_SECRET_KEY: randomUUID(), WAKA_FLAG_NATIVE_CLIENT: "1", ...WHATSAPP });
   const orgId = randomUUID(), people = [randomUUID(), randomUUID()] as const;
   const [member, teammate] = people.map((userId) => ({ orgId, userId, memberId: randomUUID() })) as [Member, Member];
   const telegramUserId = String(Date.now()) + String(Math.floor(Math.random() * 1000)), boundAt = new Date();
@@ -118,12 +119,13 @@ test("a settled request, a replaced turn and an unlinked chat app close the requ
   assert.deepEqual(f.submitted, []);
 });
 
-test("a batch and a shortened request are listed but answered only on their own card", async (t) => {
+test("a batch, a shortened request and a long review are listed but answered only in their own chat", async (t) => {
   const f = await fixture(t);
   await f.open("batch", { request: { ...invite, prompt: "Send 2 emails?\n- One\n- Two" } });
   await f.open("shortened", { request: { ...invite, prompt: "Make this change?\nvalues:\n│ Mon │ 7\nFirst 1 of 9 rows." } });
+  await f.open("long", { request: { ...invite, prompt: withDetails(["To:\n1. supplier@example.test"], "Send this invitation?\nThe message above shows everything: 1 recipient.") } });
   const items = await openRequestsOf(f.member);
-  assert.equal(items.length, 2);
+  assert.equal(items.length, 3);
   for (const { key } of items) assert.equal(await f.press(key), false);
   assert.deepEqual(f.submitted, []);
 });

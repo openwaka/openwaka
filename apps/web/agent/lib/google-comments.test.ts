@@ -76,9 +76,11 @@ test("a reply is plain text and stays under the length limit", () => {
   assert.equal(plainReply("## Sum\n\n**Total:** `1,200`\n* one\n* two [here](https://a.test/x)\n```js\ncode\n```"),
     "Sum\n\nTotal: 1,200\n- one\n- two here (https://a.test/x)\n\ncode");
   assert.equal(plainReply("2 * 3 * 4, a_b_c, # of items"), "2 * 3 * 4, a_b_c, # of items");
-  assert.deepEqual(shortReply("Fine.", "en"), { text: "Fine.", whole: true });
-  const long = shortReply("😀".repeat(MAX_REPLY), "en");
-  assert.ok(!long.whole && long.text.length <= MAX_REPLY && long.text.endsWith("Waka chat.") && long.text.isWellFormed());
+  const reader = { locale: "en", organizationId: "org-1" };
+  assert.deepEqual(shortReply("Fine.", reader), { text: "Fine.", whole: true });
+  const long = shortReply("😀".repeat(MAX_REPLY), reader);
+  assert.ok(!long.whole && long.text.length <= MAX_REPLY && long.text.isWellFormed());
+  assert.match(long.text, /… The full answer is in web chat\.\nhttps?:\/\/\S+\/chat\?org=org-1$/);
 });
 
 test("text around the request cannot leave its block", () => {
@@ -267,7 +269,7 @@ test("a change that needs approval waits for the person's click in web chat", as
   await assert.rejects(card.unapproved, /requires approval/);
   assert.equal(await card.request(), "user-approval");
   await pause(turn, card.prompt());
-  assert.match(replies()[0]!, /need your approval/);
+  assert.match(replies()[0]!, new RegExp(`need your approval.*\\nhttps?://\\S+/chat\\?org=${turn.auth.attributes.orgId}$`));
   const shown = await history();
   assert.equal(shown.length, 1, "the file's name and the card are one message");
   assert.match(shown[0]!, /^Comment in “Q4 plan”\n\n[\s\S]*need your approval[\s\S]*1\. Approve/);
@@ -315,7 +317,7 @@ test("after an approved change, a run that dies does not say that nothing happen
   assert.equal(drive.calls.filter(call => call.action === "files.update").length, 1);
   await db.update(tables.chatStateCache).set({ expiresAt: new Date(0) }).where(eq(tables.chatStateCache.cacheKey, turn.auth.attributes.eventRunId!));
   await poll();
-  assert.match(replies()[0]!, /may not be finished\. See your Waka chat for what was done/);
+  assert.match(replies()[0]!, /may not be finished\. See web chat for what was done.*\nhttps?:\/\/\S+\/chat\?org=/);
 });
 
 test("a public Doc is updated from a comment after its own card", async t => {
@@ -364,7 +366,7 @@ for (const [name, permission] of Object.entries({
   const turn = await ask(thread(says("@waka what do we charge?")));
   await settle(turn, "We charge €900.");
   assert.equal(replies().length, 1);
-  assert.match(replies()[0]!, /^Waka: I sent you the answer privately/);
+  assert.match(replies()[0]!, /^Waka: I sent you the answer in web chat[^\n]*\nhttps?:\/\/[^\/]+\/chat\?org=\S+$/, "the review link never enters the file");
   const [message] = await history();
   assert.match(message!, /We charge €900\./);
   const token = message!.match(/comment-reply\/([a-f0-9]{64})/)?.[1] ?? "";
@@ -377,7 +379,7 @@ test("a file opened to outsiders while Waka worked gets no answer in the comment
   const turn = await ask(thread(says("@waka what do we charge?")));
   drive.permissions.push({ type: "anyone" });
   await settle(turn, "€900.");
-  assert.match(replies()[0]!, /privately/);
+  assert.match(replies()[0]!, /in web chat/);
 });
 
 test("failures, long answers and lost writes always end somewhere the person sees", async t => {

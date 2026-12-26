@@ -129,6 +129,14 @@ export function reminderRoomUrl(orgId: string, reminderId: string) {
   return `${reminderDetailUrl(orgId, reminderId)}?room=1`;
 }
 
+export async function fetchTaskApprovals(orgId: string, reminderId: string) {
+  return getJson(`${reminderDetailUrl(orgId, reminderId)}/approvals`);
+}
+
+export async function revokeTaskApproval(orgId: string, reminderId: string, approvalId: string) {
+  return sendJson(`${reminderDetailUrl(orgId, reminderId)}/approvals/${encodeURIComponent(approvalId)}`, "DELETE");
+}
+
 export async function fetchReminderRoom(orgId: string, reminderId: string) {
   return getJson(reminderRoomUrl(orgId, reminderId));
 }

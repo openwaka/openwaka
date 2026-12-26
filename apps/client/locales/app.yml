@@ -655,10 +655,10 @@ where.me_about:
   de: "In Ihrem Slack-Chat mit Waka"
 
 where.no_scope:
-  en: "Slack doesn't let Waka write to you yet. An admin has to connect Slack again."
-  zh: "Slack 还不允许 Waka 给你发私信。请管理员重新连接一次 Slack。"
-  pt-BR: "O Slack ainda não permite que a Waka escreva para você. Um administrador precisa conectar o Slack de novo."
-  de: "Slack erlaubt Waka noch nicht, Ihnen zu schreiben. Ein Admin muss Slack erneut verbinden."
+  en: "Waka is missing a permission in Slack. An admin has to connect Slack again."
+  zh: "Waka 在 Slack 里少一项权限。请管理员重新连接一次 Slack。"
+  pt-BR: "A Waka precisa de mais uma permissão no Slack. Um administrador precisa conectar o Slack de novo."
+  de: "Waka fehlt in Slack eine Berechtigung. Ein Admin muss Slack erneut verbinden."
 
 where.no_answer:
   en: "Slack didn't answer. Try again."
@@ -1362,6 +1362,30 @@ chat.send:
   pt-BR: "Enviar"
   de: "Senden"
 
+chat.attach:
+  en: "Add photos or files"
+  zh: "添加图片或文件"
+  pt-BR: "Adicionar imagens ou arquivos"
+  de: "Bilder oder Dateien hinzufügen"
+
+chat.photos:
+  en: "Photos"
+  zh: "照片"
+  pt-BR: "Fotos"
+  de: "Fotos"
+
+chat.files:
+  en: "Files"
+  zh: "文件"
+  pt-BR: "Arquivos"
+  de: "Dateien"
+
+chat.drop:
+  en: "Drop files to add them"
+  zh: "松开就能添加"
+  pt-BR: "Solte os arquivos para adicionar"
+  de: "Dateien zum Hinzufügen loslassen"
+
 chat.stop:
   en: "Stop"
   zh: "停下"
@@ -1404,11 +1428,77 @@ chat.not_connected:
   pt-BR: "Não conectado"
   de: "Nicht verbunden"
 
+chat.ask_again:
+  en: "Not connected. Say “try again” and I'll send a new button."
+  zh: "没有连接。跟我说「再试一次」，我就重新发按钮。"
+  pt-BR: "Não conectado. Diga “tentar de novo” e eu envio um novo botão."
+  de: "Nicht verbunden. Schreiben Sie „noch einmal versuchen“, dann schicke ich Ihnen eine neue Schaltfläche."
+
 chat.idea:
   en: "What can you do?"
   zh: "你能做什么？"
   pt-BR: "O que você sabe fazer?"
   de: "Was kannst du alles?"
+
+upload.uploading:
+  en: "Uploading…"
+  zh: "正在上传…"
+  pt-BR: "Enviando…"
+  de: "Wird hochgeladen…"
+
+upload.failed:
+  en: "Didn't upload"
+  zh: "没传上去"
+  pt-BR: "Não foi enviado"
+  de: "Nicht hochgeladen"
+
+upload.too_large:
+  en: "Over 100 MB"
+  zh: "超过 100 MB"
+  pt-BR: "Mais de 100 MB"
+  de: "Über 100 MB"
+
+upload.quota:
+  en: "Your file space is full"
+  zh: "文件空间满了"
+  pt-BR: "Seu espaço de arquivos está cheio"
+  de: "Ihr Dateispeicher ist voll"
+
+upload.conflict:
+  en: "Rename it and add it again"
+  zh: "改个名字，再加一次"
+  pt-BR: "Renomeie e adicione de novo"
+  de: "Umbenennen und erneut hinzufügen"
+
+upload.unread:
+  en: "Can't be read. Try the paperclip."
+  zh: "读不出来，用回形针按钮试试"
+  pt-BR: "Não foi possível ler. Tente o clipe."
+  de: "Nicht lesbar. Nehmen Sie die Büroklammer."
+
+upload.retry:
+  en: "Upload %{name} again"
+  zh: "重新上传 %{name}"
+  pt-BR: "Enviar %{name} de novo"
+  de: "%{name} erneut hochladen"
+
+upload.remove:
+  en: "Remove %{name}"
+  zh: "移除 %{name}"
+  pt-BR: "Remover %{name}"
+  de: "%{name} entfernen"
+
+upload.skipped:
+  en: "A message takes %{most} files. Left out: %{count}."
+  zh: "一条消息最多带 %{most} 个文件，有 %{count} 个没加上。"
+  pt-BR: "Uma mensagem leva até %{most} arquivos. Ficaram de fora: %{count}."
+  de: "Eine Nachricht fasst %{most} Dateien. Weggelassen: %{count}."
+
+upload.go_on:
+  en: "OK"
+  zh: "知道了"
+  pt-BR: "OK"
+  de: "OK"
 
 decision.from:
   en: "From %{app}"
@@ -2208,6 +2298,12 @@ computer.login:
   pt-BR: "Abrir ao ligar o computador"
   de: "Beim Start des Computers öffnen"
 
+computer.login_windows:
+  en: "Open when Windows starts"
+  zh: "Windows 启动时打开"
+  pt-BR: "Abrir quando o Windows iniciar"
+  de: "Beim Start von Windows öffnen"
+
 computer.login_about:
   en: "So you don't miss anything"
   zh: "这样什么都不会错过"
@@ -2225,6 +2321,12 @@ computer.stays_about:
   zh: "照样能收到通知"
   pt-BR: "As notificações continuam chegando"
   de: "Mitteilungen kommen weiterhin an"
+
+computer.stays_about_windows:
+  en: "Waka stays in the corner of the taskbar, and notifications still arrive"
+  zh: "Waka 会留在任务栏角落，照样能收到通知"
+  pt-BR: "A Waka fica no canto da barra de tarefas, e as notificações continuam chegando"
+  de: "Waka bleibt in der Ecke der Taskleiste, und Mitteilungen kommen weiterhin an"
 
 computer.ask:
   en: "Know when Waka needs you"
@@ -2285,6 +2387,12 @@ common.cancel:
   zh: "取消"
   pt-BR: "Cancelar"
   de: "Abbrechen"
+
+common.ok:
+  en: "OK"
+  zh: "确定"
+  pt-BR: "OK"
+  de: "OK"
 
 common.close:
   en: "Close"

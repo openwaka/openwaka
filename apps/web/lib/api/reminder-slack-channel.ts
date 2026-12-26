@@ -1,8 +1,8 @@
-import { ensureChat } from "@waka/db";
+import { db, ensureChat } from "@waka/db";
 import { contextModeFor, isOwnedBy, prepareReminderUpdate, resolveTargetChat, type ReminderUpdate } from "@waka/db/reminder-management";
 
 import { readSlackRoom, SLACK_VERIFICATION_MS, slackUnanswered } from "../../agent/lib/slack-channel-meta";
-import { ownSlackDm } from "../../agent/lib/slack-dm";
+import { automationLine, openSlackDm, ownSlackDm } from "../../agent/lib/slack-dm";
 import { postSlackChannelMessage } from "../../agent/lib/slack-external-review";
 import { resolveJoinedChannel, slackActor } from "../../agent/lib/slack-post";
 import type { OrgActor } from "./org-context";
@@ -42,14 +42,18 @@ function failure(error: unknown, signal: AbortSignal) {
   throw error;
 }
 
-/** The chat of the member's own DM with Waka. `post` writes there now. */
-async function slackTaskDm(actor: OrgActor) {
+/** The chat of the member's own DM with Waka, which the task's title opens when Waka knows none yet. `post` writes there now. */
+async function slackTaskDm(actor: OrgActor, title: string) {
   const signal = AbortSignal.timeout(SLACK_VERIFICATION_MS);
   try {
     const { connection: { botToken }, slackUserId, memberId } = await slackActor(actor, signal);
-    const { organizationId } = actor;
-    const channelId = await ownSlackDm({ botToken, slackUserId, organizationId, memberId }, signal).catch(() => undefined);
-    if (!channelId) return refuse(channelId === null ? "slack_missing_scope" : "slack_unavailable");
+    const { organizationId, userId } = actor;
+    const open = async () => {
+      const user = await db.query.user.findFirst({ where: { id: userId }, columns: { locale: true } });
+      return openSlackDm(botToken, slackUserId, automationLine(title, user?.locale));
+    };
+    const channelId = await ownSlackDm({ botToken, slackUserId, organizationId, memberId }, signal).then(known => known ?? open()).catch(() => null);
+    if (!channelId) return refuse("slack_unavailable");
     const chat = await ensureChat({ organizationId, platform: "slack", channelId, chatType: "p2p", threadRootId: memberId });
     return { ok: true as const, chatId: chat.id, post: (text: string) => postSlackChannelMessage(botToken, channelId, text, AbortSignal.timeout(30_000)) };
   } catch (error) {
@@ -88,8 +92,8 @@ async function slackTaskChannel(actor: OrgActor, channelId: unknown) {
 }
 
 /** The chat that a request for Slack means. Every run starts a new message there, so its task runs in `task` mode. Only the DM has `post`. */
-export async function slackTaskChat(actor: OrgActor, { channelId }: SlackChoice) {
-  return channelId === undefined ? slackTaskDm(actor) : slackTaskChannel(actor, channelId);
+export async function slackTaskChat(actor: OrgActor, { channelId }: SlackChoice, title: string) {
+  return channelId === undefined ? slackTaskDm(actor, title) : slackTaskChannel(actor, channelId);
 }
 
 /** `prepareReminderUpdate` for an edit that also moves the creator's own task to Slack. */
@@ -104,6 +108,6 @@ export async function prepareSlackMove(
   if (!visibility) return refuse("visibility_invalid");
   if (!contextModeFor(body.contextMode, "org").ok) return refuse("context_mode_invalid");
   if (!resolveTargetChat(body.chatId).ok) return refuse("target_invalid");
-  const chat = await slackTaskChat(actor, body);
+  const chat = await slackTaskChat(actor, body, prepared.patch.title ?? existing.title);
   return chat.ok ? { ok: true as const, patch: { ...prepared.patch, visibility, chatId: chat.chatId } } : chat;
 }

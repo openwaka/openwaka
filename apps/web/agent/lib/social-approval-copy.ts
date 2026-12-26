@@ -1,3 +1,4 @@
+import { ReviewTooLong } from "@waka/protocol/approval-copy";
 import { localeTag, type Locale } from "../../lib/locale";
 import { cardFieldLines, cardValue, type CardField } from "./approval-card-fields";
 import { record } from "./tool-support";
@@ -260,7 +261,7 @@ export function socialApprovalPrompt(input: SocialPromptInput, channel = "waka-w
       ]
       : [];
   const prompt = [heading(input, show), action, accounts, removed, ...texts, ...media, ...timing, price, ...details].filter(Boolean).join(web ? "\n\n" : "\n");
-  if (!fits(prompt, channel)) throw new Error("The approval details exceed this chat's limit. Ask the member to review it in Waka web chat.");
+  if (!fits(prompt, channel)) throw new ReviewTooLong("The approval details exceed this chat's limit.");
   return prompt;
 }
 
@@ -271,16 +272,4 @@ export function socialDisconnectPrompt(platform: string, account: string, locale
   if (locale === "pt-BR") return `Desconectar a conta "${shown}" do ${name} da equipe?\nA Waka perde o acesso a ela, e ela não pode mais ser usada em novas postagens. As postagens publicadas continuam no ${name}.`;
   if (locale === "de") return `${name}-Konto „${shown}“ des Teams trennen?\nWaka verliert den Zugriff darauf, und es kann nicht mehr für neue Beiträge verwendet werden. Veröffentlichte Beiträge bleiben auf ${name}.`;
   return `Disconnect the team's ${name} account "${shown}"?\nWaka loses access to it, and it can no longer be used for new posts. Published posts stay on ${name}.`;
-}
-
-const SIGN_IN_DM: Record<Locale, (platform: string, url: string) => string> = {
-  en: (platform, url) => `[Connect ${platform} for the team](${url})\n\nBefore you approve access, check which ${platform} account this browser is signed in to: that is the one that gets connected. Everyone on the team can then use it to post.\n\nThe link works only for a short time, so don't forward it. When you're done, tell me in the chat where you asked.`,
-  zh: (platform, url) => `[为团队连接 ${platform}](${url})\n\n授权前，请先看清这个浏览器当前登录的是哪个 ${platform} 账号：连上的就是它。连接后，团队里的每个人都可以用它发帖。\n\n链接很快会失效，请不要转发。完成后，回到刚才的聊天里告诉我一声。`,
-  "pt-BR": (platform, url) => `[Conectar ${platform} para a equipe](${url})\n\nAntes de autorizar, confira em qual conta do ${platform} este navegador está conectado: é essa que será vinculada. Depois disso, todos da equipe poderão usá-la para postar.\n\nO link vale por pouco tempo, então não o encaminhe. Quando terminar, me avise na conversa em que você pediu.`,
-  de: (platform, url) => `[${platform} für das Team verbinden](${url})\n\nPrüfen Sie vor der Freigabe, mit welchem ${platform}-Konto dieser Browser angemeldet ist: Genau dieses wird verbunden. Danach kann jeder im Team damit posten.\n\nDer Link gilt nur kurze Zeit, leiten Sie ihn also nicht weiter. Sagen Sie mir danach in dem Chat Bescheid, in dem Sie gefragt haben.`,
-};
-
-/** The private message that carries a sign-in link an admin asked for in a shared chat. */
-export function socialSignInDm(platform: string, url: string, locale: Locale) {
-  return SIGN_IN_DM[locale](socialPlatformName(platform), url.replace(/\(/g, "%28").replace(/\)/g, "%29"));
 }

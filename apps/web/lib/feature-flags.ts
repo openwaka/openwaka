@@ -67,7 +67,7 @@ export function isSlackGoalsEnabled(organizationId: string): Promise<boolean> {
 }
 
 export function isWebGoalsEnabled(organizationId: string): Promise<boolean> {
-  return evaluateBooleanFlag("web-goals", false, { team: { id: organizationId } });
+  return evaluateBooleanFlag("web-goals", true, { team: { id: organizationId } });
 }
 
 /** Shows Activity in the console menu. Waiting approvals are recorded either way, so the page is complete once it is on. */
@@ -92,6 +92,14 @@ export function isSkillSubmissionsEnabled(organizationId: string): Promise<boole
  */
 export function isPhoneOnboardingEnabled(organizationId?: string): Promise<boolean> {
   return evaluateBooleanFlag("phone-onboarding", false, organizationId ? { team: { id: organizationId } } : undefined);
+}
+
+/**
+ * Opens the Waka app to a team, and lets Waka read a member's private chats in other chat apps when they refer to one. Without a team
+ * this is on only when it is on for everyone. Apps that are already signed in stay signed in while it is off.
+ */
+export function isNativeClientEnabled(organizationId?: string): Promise<boolean> {
+  return evaluateBooleanFlag("native-client", false, organizationId ? { team: { id: organizationId } } : undefined);
 }
 
 const CLOUD_BROWSER_FLAG = "cloud-browser";

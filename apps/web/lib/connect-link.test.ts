@@ -44,6 +44,18 @@ describe("chat connect link", () => {
     assert.equal(openConnectLink("not a token"), null);
   });
 
+  it("carries the room that asked through both seals, and drops one it cannot use", () => {
+    const attempt = { connectionId: "c1", attemptId: "chat:a", requestId: "r1" };
+    const asked = { ...link, roomSession: "wrun_01ABC" };
+    assert.equal(openConnectLink(sealConnectLink(asked))?.roomSession, "wrun_01ABC");
+    assert.equal(openConnectAttempt(sealConnectAttempt({ ...asked, ...attempt }))?.roomSession, "wrun_01ABC");
+    for (const roomSession of ["has a space", "", 7]) {
+      const unusable = { ...link, roomSession } as unknown as ConnectLink;
+      assert.deepEqual(openConnectLink(sealConnectLink(unusable)), link);
+      assert.equal(openConnectAttempt(sealConnectAttempt({ ...unusable, ...attempt }))?.connectionId, "c1");
+    }
+  });
+
   it("validates connector IDs before sealing authorization state", () => {
     for (const service of ["a-b", "a".repeat(65)]) {
       assert.throws(() => sealConnectLink({ ...link, service }), /Invalid connector service/);

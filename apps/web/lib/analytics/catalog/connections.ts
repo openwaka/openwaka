@@ -1,7 +1,7 @@
 import { DEPARTMENTS } from "../../departments";
 
 const channel = ["whatsapp", "telegram", "imessage", "slack"] as const;
-const provider = [...channel, "catalog", "custom_mcp", "custom_api"] as const;
+const provider = [...channel, "catalog", "custom_mcp", "custom_api", "ads", "social"] as const;
 const kind = ["channel", "connector"] as const;
 export const searchCategories = [
   "cross_border_ecommerce", "marketing", "social", "finance", "data", "productivity", "communication", "documents", "ai",
@@ -17,7 +17,7 @@ export const events = {
   waka_connection_failed: { kind, provider_class: provider, phase: ["start", "exchange", "submit"], reason: ["provider", "denied", "expired", "identity", "configuration", "credential", "conflict", "invalid_state", "forbidden"], entry_point: entryPoint, duration_ms: "duration" },
   waka_admin_approval_interacted: { surface: ["console", "chat", "result"], action: ["link_copied", "approved", "declined"] },
   waka_connector_accounts_renamed: { batch_size: "count" },
-  waka_connector_action_finished: { provider_class: ["catalog", "custom_api"], operation_class: ["read", "write", "destructive"], scope, outcome: ["success", "failed", "unknown"], duration_ms: "duration" },
+  waka_connector_action_finished: { provider_class: ["catalog", "custom_api"], operation_class: ["read", "write", "destructive"], scope, outcome: ["success", "failed", "unknown"], duration_ms: "duration", task_approved: "boolean" },
   waka_connection_prompt_presented: { kind: ["connector", "channel", "unspecified"], provider_class: provider, source_surface: ["web", "telegram", "slack", "imessage", "whatsapp"] },
   waka_connection_test_finished: { kind: ["custom_mcp"], auth_method: ["oauth", "headers", "bearer", "none"], outcome: ["success", "failed"], reason: ["authentication", "other"] },
   waka_connection_reauth_required: { provider_class: ["catalog", "custom_mcp"], reason: ["revoked", "expired", "grant_lost"], scope },

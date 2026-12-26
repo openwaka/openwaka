@@ -21,7 +21,7 @@ import slack from "../assets/slack.svg";
 import teams from "../assets/teams.svg";
 import { createTeam, finishSignIn, loadMe, me, online, openLink, openSignIn, signInError, signInMethods, signInPage, signOut, startSignIn, whileOpen } from "./session";
 import { AskAdmin, createCopy, createSlackVisit, SlackTrouble } from "./slack";
-import { Card, Cta, divided, Field, Icon, Mark, NoInternet, Page, Row, topSpace, Trouble, wide } from "./ui";
+import { Card, Cta, divided, Field, Icon, Mark, NoInternet, Page, RIPPLE, Row, topSpace, Trouble, wide } from "./ui";
 
 /** The drawing on the sign-in page: the tools a team uses rain down on Waka. Places are centers, in points. */
 const SCENE = { width: 340, height: 252 };
@@ -165,7 +165,7 @@ function Ways(props: { methods: SignInMethod[] | null; onGone: () => void }) {
           <View class="flex-row justify-center gap-6">
             <Each of={rest()} key={(method) => method}>
               {(method) => (
-                <Button accessibilityLabel={t("signin.with", { name: METHOD[method()].name() })} onPress={() => go(method())} class="min-w-14 items-center gap-1.5 rounded-2xl active:opacity-70 focus-visible:ring-2 focus-visible:ring-link">
+                <Button accessibilityLabel={t("signin.with", { name: METHOD[method()].name() })} onPress={() => go(method())} android={RIPPLE} class="min-w-14 items-center gap-1.5 rounded-2xl active:opacity-70 focus-visible:ring-2 focus-visible:ring-link">
                   <View class={`h-[52px] w-[52px] items-center justify-center rounded-full bg-white ${wide() ? "border border-border" : ""}`}><MethodLogo method={method()} size={25} /></View>
                   <Text class={`text-[13px] font-medium ${wide() ? "text-foreground" : "text-white"}`}>{METHOD[method()].name()}</Text>
                 </Button>
@@ -180,7 +180,7 @@ function Ways(props: { methods: SignInMethod[] | null; onGone: () => void }) {
 
 function Wide(props: { method?: SignInMethod; label: string; onPress: () => void }) {
   return (
-    <Button onPress={props.onPress} class={`min-h-[52px] flex-row items-center justify-center rounded-full bg-white px-14 transition-transform duration-150 active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-link ${wide() ? "border border-border" : ""}`}>
+    <Button onPress={props.onPress} android={RIPPLE} class={`min-h-[52px] flex-row items-center justify-center rounded-full bg-white px-14 transition-transform duration-150 active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-link ${wide() ? "border border-border" : ""}`}>
       <If when={props.method}>{(method) => <View class="absolute left-5"><MethodLogo method={method()} size={23} /></View>}</If>
       <Text class="text-center text-[17px] font-semibold text-[#111111]">{props.label}</Text>
     </Button>

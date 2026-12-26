@@ -1,6 +1,6 @@
 import {
-  cleanup, computed, createMotion, effect, fontScale, keyboardFrame, List, platform, safeArea, Scroll, signal, Text, View, windowSize,
-  type InputRef, type JSX, type ListRef, type MotionSpec,
+  cleanup, computed, createMotion, effect, fontScale, keyboardFrame, List, platform, safeArea, signal, Text, View, windowSize,
+  type InputRef, type JSX, type ListRef, type MotionSpec, type PasteEvent,
 } from "nsh";
 import { Button, Checkbox, Input, TextView } from "nsh/base";
 import { t } from "nsh/i18n";
@@ -8,20 +8,24 @@ import { Haptics } from "nsh/mobile";
 
 import { APPROVAL_COPY, inferApprovalLocale } from "../../../packages/protocol/src/approval-copy";
 import { answeredIndices, batchCopy, ROW_BREAK, webBatchCard } from "../../../packages/protocol/src/batch-selection";
+import { CHAT_UPLOAD_MAX_BYTES } from "../../../packages/protocol/src/chat-upload-limits";
 import { readReport } from "../../../packages/protocol/src/morning-updates";
-import { docAccessMessage, parseApprovalCardContent, parseChatSignIn, scheduledReply, settledApproval, withoutPromptAnswers, type ChatPromptOption } from "../../../packages/protocol/src/web-chat";
+import { docAccessMessage, parseApprovalCardContent, parseChatSignIn, scheduledReply, settledApproval, withoutPromptAnswers, type ChatPromptOption, type ChatSignInSettled } from "../../../packages/protocol/src/web-chat";
 import type { Chat, ChatMessage, OpenPrompt } from "./chat";
-import { Attachments, createPictures, readReply } from "./files";
+import { Attachments, createPictures, isPicture, readReply } from "./files";
 import type { AwayRequest, Requests } from "./requests";
 import { openLink, serverUrl } from "./session";
-import { Card, Cta, divided, FLOATS, Icon, IconButton, RoundBack, Row, tickBox, topSpace, wide, type Mood } from "./ui";
+import { android, barItem, Card, Cta, divided, Icon, IconButton, RIPPLE, RoundBack, Row, tickBox, topSpace, wide, type Mood } from "./ui";
 import { Headline, Parts, partsOf, PROSE, PROSE_PARTS } from "./update";
+import { AttachButton, createUploads, Tray } from "./uploads";
 import { createVoice, VoiceBar } from "./voice";
 import { AccessRequest, linkedDoc, type Doc } from "./docs";
 
 /** What a conversation looks like right now, apart from its messages. `requests` brings along what waits in other chat apps. */
 export function createRoom(chat: Chat, requests: Requests | null = null) {
   const draft = signal("");
+  const uploads = createUploads();
+  const pictures = createPictures();
   const now = signal(Date.now());
   let input: InputRef | undefined;
   let list: ListRef | undefined;
@@ -37,9 +41,10 @@ export function createRoom(chat: Chat, requests: Requests | null = null) {
 
   // What did not go out is back in the composer, ahead of anything written since.
   effect(() => {
-    const words = chat.returned();
-    if (words === null) return;
-    draft.update((text) => text.trim() ? `${words}\n${text}` : words);
+    const back = chat.returned();
+    if (!back) return;
+    draft.update((text) => text.trim() ? [back.text, text].filter(Boolean).join("\n") : back.text);
+    uploads.put(back.files);
     chat.returned.set(null);
   });
 
@@ -118,15 +123,36 @@ export function createRoom(chat: Chat, requests: Requests | null = null) {
     setTimeout(() => input?.focus(), 60);
   }
 
-  function send(words = draft()) {
-    const text = words.trim();
-    if (!text || chat.greeting()) return;
+  /** The composer holds something, and all of it can go. */
+  const ready = () => !chat.greeting() && !uploads.blocked() && Boolean(draft().trim() || uploads.items().length);
+
+  /** Sends what the composer holds, or only `words`. */
+  function send(words?: string) {
+    if (words === undefined ? !ready() : chat.greeting()) return;
+    const text = (words ?? draft()).trim();
+    const files = words === undefined ? uploads.items() : [];
     Haptics.impact("light");
-    if (words === draft()) draft.set("");
+    if (words === undefined) {
+      draft.set("");
+      uploads.clear();
+    }
     input?.commitComposition();
-    void chat.send(text);
+    for (const { name, file, stored } of files) if (file && stored && isPicture(name)) pictures.keep(stored.url, file);
+    void chat.send(text, undefined, files);
     // Whoever has scrolled up to read wants to see what they just said.
     setTimeout(() => list?.scrollToEnd({ animated: true }), 60);
+  }
+
+  async function attach(kind: "photos" | "files") {
+    await uploads.pick(kind);
+    if (platform.desktop) write();
+  }
+
+  /** Files join the message. Text goes where the cursor is, but not the names that a file manager copies along with its files. */
+  function paste({ text, files, tooLarge, uris }: PasteEvent) {
+    if (text && !uris.length) input?.insertText(text);
+    uploads.add([...files.map((file) => ({ name: file.name, file })), ...tooLarge.map(({ name }) => ({ name, file: null }))]);
+    void uploads.open(uris);
   }
 
   function answer(option: ChatPromptOption) {
@@ -140,8 +166,7 @@ export function createRoom(chat: Chat, requests: Requests | null = null) {
   }
 
   return {
-    chat, requests, draft, voice, card, mood, news, follow, pick, visit, write, send, answer, stop,
-    picture: createPictures(),
+    chat, requests, draft, uploads, pictures, voice, card, mood, news, follow, pick, visit, write, ready, send, attach, paste, answer, stop,
     bind: (ref: InputRef) => { input = ref; },
     bindList: (ref: ListRef) => { list = ref; },
     /** How the window shows a doc. */
@@ -194,14 +219,15 @@ export function Bar(props: { room: Room; onBack?: () => void; tile: JSX.Element;
   const news = () => props.room.news();
   return (
     <View class="absolute inset-x-0 top-0 z-10" style={{ height: barSpace(), pointerEvents: "box-none" }}>
-      <View class="pointer-events-none absolute inset-0 bg-linear-to-b from-card from-80% to-card/0" />
+      <View class={`pointer-events-none absolute inset-x-0 top-0 ${android() ? "bottom-0.5 border-b border-border bg-card" : "bottom-0 bg-linear-to-b from-card from-80% to-card/0"}`} />
       <View class="w-full flex-row items-center justify-between gap-2.5" style={{ marginTop: topSpace(), height: BAR, paddingHorizontal: side(16), pointerEvents: "box-none" }}>
         <If when={props.onBack}>{(back) => <RoundBack onPress={() => back()()} />}</If>
         <Button
           testID="bar"
           accessibilityLabel={props.opens ? `${props.title}, ${news() || props.about}, ${props.opens.label}` : undefined}
           onPress={() => props.opens ? props.opens.onPress() : props.room.follow()}
-          class={`h-full flex-1 flex-row items-center gap-2.5 rounded-full pl-1.5 pr-4 focus-visible:ring-2 focus-visible:ring-link ${wide() ? "max-w-[360px]" : ""} ${FLOATS}`}
+          android={RIPPLE}
+          class={`h-full flex-1 flex-row items-center gap-2.5 focus-visible:ring-2 focus-visible:ring-link ${android() ? "rounded-xl px-0.5" : "rounded-full pl-1.5 pr-4"} ${wide() ? "max-w-[360px]" : ""} ${barItem()}`}
         >
           <View style={motion.style}>{props.tile}</View>
           <View class="shrink flex-1">
@@ -255,6 +281,9 @@ function Message(props: { message: ChatMessage; room: Room; foot?: JSX.Element }
     return sent?.length ? { outcome: "approved", label: `${copy.approved} (${sent.length}/${rows.length})` }
       : sent ? { outcome: "declined", label: copy.denied } : { outcome: "expired", label: copy.expired };
   };
+  /** How a sign-in ended. The link of one that failed or ran out is of no more use, so it says how to get another. */
+  const ended = ({ ending, account }: ChatSignInSettled) =>
+    ending === "connected" ? account ?? t("chat.connected") : t(ending === "cancelled" ? "chat.not_connected" : "chat.ask_again");
   const visit = (url: string) => void props.room.visit(url);
   return (
     <View class={mine() ? "max-w-[78%] items-end gap-2 self-end" : "w-full gap-3.5"}>
@@ -266,7 +295,7 @@ function Message(props: { message: ChatMessage; room: Room; foot?: JSX.Element }
       </If>
       <If when={reply()?.report}>{(report) => <Headline of={report()} />}</If>
       <Parts of={reply()?.parts ?? []} onLink={visit} />
-      <Attachments of={mine() ? props.message.files ?? [] : reply()?.files ?? []} picture={props.room.picture} onOpen={visit} />
+      <Attachments of={mine() ? props.message.files ?? [] : reply()?.files ?? []} pictures={props.room.pictures} onOpen={visit} />
       <If when={mine() && props.message.text}>
         <View class="rounded-[18px] bg-bubble px-4 py-2.5">
           <Text class="select-text text-base leading-6 text-foreground">{props.message.text}</Text>
@@ -281,7 +310,7 @@ function Message(props: { message: ChatMessage; room: Room; foot?: JSX.Element }
             >
               <View class="px-4 py-3">
                 <Text class="text-base font-semibold leading-[22px] text-foreground">{link().service}</Text>
-                <Text class="text-sm leading-5 text-muted-foreground">{link().settled?.ending === "connected" ? link().settled?.account ?? t("chat.connected") : t("chat.not_connected")}</Text>
+                <Text class="text-sm leading-5 text-muted-foreground">{ended(link().settled!)}</Text>
               </View>
             </If>
           </Card>
@@ -344,6 +373,34 @@ function Message(props: { message: ChatMessage; room: Room; foot?: JSX.Element }
 /** A result of the job itself, and not something said about it. */
 const isReport = ({ id, role, text }: ChatMessage) => role === "assistant" && (/^(?:result:|run-)/.test(id) || readReport(text) !== null);
 
+/** The page of a conversation. Files that are dropped anywhere on it join the message in its composer. */
+export function Conversation(props: { room: Room; testID: string; children: JSX.Element }) {
+  const { uploads, write } = props.room;
+  const over = signal(false);
+  return (
+    <View
+      testID={props.testID}
+      class="flex-1 bg-card pb-[env(keyboard-inset-height)]"
+      onFileDragEnter={({ uris, links }) => over.set(uris.length > 0 || !links.length)}
+      onFileDragLeave={() => over.set(false)}
+      onFileDrop={({ uris, files }) => {
+        over.set(false);
+        uploads.add(files);
+        void uploads.open(uris);
+        if (platform.desktop) write();
+      }}
+    >
+      {props.children}
+      <If when={over()}>
+        <View testID="drop" class="pointer-events-none absolute inset-2 z-20 items-center justify-center gap-3 rounded-[24px] border-2 border-dashed border-link/60 bg-card/90">
+          <Icon name="paperclip" size={28} class="tint-link" />
+          <Text class="text-base font-medium text-foreground">{t("chat.drop")}</Text>
+        </View>
+      </If>
+    </View>
+  );
+}
+
 /** The conversation under its bar. `foot` belongs to the job's latest report, or follows the last message while there is none. */
 export function Stream(props: { room: Room; foot?: JSX.Element }) {
   const { chat, card } = props.room;
@@ -365,7 +422,7 @@ export function Stream(props: { room: Room; foot?: JSX.Element }) {
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
         class="flex-1"
-        contentStyle={{ gap: 18, paddingTop: barSpace(), paddingBottom: 16, paddingHorizontal: side(20) }}
+        contentStyle={{ gap: 18, paddingTop: barSpace() + (android() ? 14 : 0), paddingBottom: 16, paddingHorizontal: side(20) }}
         // What waits stands at the end. Unlike a row, the footer is never reused, so what was unticked stays so when it scrolls away.
         footer={
           <If when={asked()} else={<If when={!chat.sending() && !report()}>{props.foot}</If>}>
@@ -437,9 +494,9 @@ function Decision(props: { room: Room; open: OpenPrompt | AwayRequest }) {
       </View>
       <If when={props.open.card?.details.length}>
         <Card>
-          <Scroll class={wide() ? "" : "max-h-72"} contentClass="gap-1 px-4 py-3">
+          <View class="gap-1 px-4 py-3">
             <Each of={props.open.card?.details ?? []} key="index">{(detail) => <Text class="select-text text-[15px] leading-[22px] text-foreground">{detail()}</Text>}</Each>
-          </Scroll>
+          </View>
         </Card>
       </If>
       <If when={batch()}>
@@ -481,36 +538,42 @@ function Decision(props: { room: Room; open: OpenPrompt | AwayRequest }) {
 }
 
 function Composer(props: { room: Room }) {
-  const { chat, draft, voice, send } = props.room;
+  const { chat, draft, uploads, voice, ready, send } = props.room;
   /** What the person writes now says what should change about the request. Some take only their buttons. */
   const revising = () => {
     const open = chat.sending() ? null : chat.open();
     return open?.prompt.kind === "approval" && !open.apart;
   };
-  const ready = () => Boolean(draft().trim()) && !chat.greeting();
   return (
-    <View class={`min-h-[58px] flex-row items-end rounded-[29px] border border-border bg-card p-[5px] shadow-lg shadow-black/5 ${voice.phase() ? "" : "pl-5"}`}>
-      <If when={!voice.phase()} else={<VoiceBar voice={voice} />}>
-        <Input
-          ref={props.room.bind}
-          testID="composer"
-          accessibilityLabel={t("chat.placeholder")}
-          placeholder={t(revising() ? "decision.revise_placeholder" : "chat.placeholder")}
-          multiline
-          submitBehavior={platform.desktop ? "submit" : "newline"}
-          onSubmit={() => send()}
-          value={draft()}
-          onChange={({ value }) => draft.set(value)}
-          class="max-h-36 min-h-[46px] flex-1 py-3 text-base text-foreground caret-link placeholder:text-muted-foreground"
-        />
-        <IconButton icon="mic" label={t("voice.start")} onPress={voice.start} tint="tint-muted-foreground" class="h-[46px]" />
-        <If
-          when={chat.sending() && !chat.greeting() && !draft().trim()}
-          else={<IconButton icon="arrowUp" label={t("chat.send")} disabled={!ready()} onPress={() => send()} tint="tint-white" class={`h-[46px] w-[46px] ${ready() ? "bg-primary" : "bg-foreground/40"}`} />}
-        >
-          <IconButton icon="stop" label={t("chat.stop")} onPress={props.room.stop} tint="tint-background" class="h-[46px] w-[46px] bg-foreground" />
+    <View class="rounded-[29px] border border-border bg-card shadow-lg shadow-black/5">
+      <Tray uploads={uploads} />
+      <View class="min-h-14 flex-row items-end p-[5px]">
+        <If when={!voice.phase()} else={<VoiceBar voice={voice} />}>
+          <AttachButton uploads={uploads} onPick={(kind) => void props.room.attach(kind)} />
+          <Input
+            ref={props.room.bind}
+            testID="composer"
+            accessibilityLabel={t("chat.placeholder")}
+            placeholder={t(revising() ? "decision.revise_placeholder" : "chat.placeholder")}
+            multiline
+            submitBehavior={platform.desktop ? "submit" : "newline"}
+            onSubmit={() => send()}
+            value={draft()}
+            onChange={({ value }) => draft.set(value)}
+            pasteBehavior="report"
+            pasteMaxSize={CHAT_UPLOAD_MAX_BYTES}
+            onPaste={props.room.paste}
+            class="max-h-36 min-h-[46px] flex-1 py-3 text-base text-foreground caret-link placeholder:text-muted-foreground"
+          />
+          <IconButton icon="mic" label={t("voice.start")} onPress={voice.start} tint="tint-muted-foreground" class="h-[46px]" />
+          <If
+            when={chat.sending() && !chat.greeting() && !draft().trim() && !uploads.items().length}
+            else={<IconButton icon="arrowUp" label={t("chat.send")} disabled={!ready()} onPress={() => send()} tint="tint-white" class={`h-[46px] w-[46px] ${ready() ? "bg-primary" : "bg-foreground/40"}`} />}
+          >
+            <IconButton icon="stop" label={t("chat.stop")} onPress={props.room.stop} tint="tint-background" class="h-[46px] w-[46px] bg-foreground" />
+          </If>
         </If>
-      </If>
+      </View>
     </View>
   );
 }
@@ -518,7 +581,7 @@ function Composer(props: { room: Room }) {
 /** The foot of a conversation: what went wrong, words to begin with, and the composer. */
 export function Dock(props: { room: Room; ideas?: string[] }) {
   const { chat, send } = props.room;
-  const rest = () => keyboardFrame().height ? 10 : wide() ? 20 : Math.max(safeArea().bottom, 14);
+  const rest = () => keyboardFrame().height ? 10 : wide() ? 20 : Math.max(safeArea().bottom + (android() ? 10 : 0), 14);
   const trouble = () => chat.sending() ? chat.stopFailed() && t("chat.stop_failed") : chat.failed() && chat.loaded() && t("chat.failed");
   return (
     <View class="w-full gap-2.5 pt-1" style={{ paddingBottom: rest(), paddingHorizontal: side(12) }}>
@@ -527,7 +590,7 @@ export function Dock(props: { room: Room; ideas?: string[] }) {
         <View class="flex-row flex-wrap gap-2">
           <Each of={props.ideas}>
             {(idea) => (
-              <Button onPress={() => send(idea())} class="min-h-11 justify-center rounded-[18px] border border-pale bg-card px-4 active:bg-muted focus-visible:ring-2 focus-visible:ring-link">
+              <Button onPress={() => send(idea())} android={RIPPLE} class="min-h-11 justify-center rounded-[18px] border border-pale bg-card px-4 active:bg-muted focus-visible:ring-2 focus-visible:ring-link">
                 <Text class="text-[15px] font-semibold text-link">{idea()}</Text>
               </Button>
             )}

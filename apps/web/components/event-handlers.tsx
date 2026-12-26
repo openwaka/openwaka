@@ -66,7 +66,7 @@ export function EventRow({ item, orgId, setupUrl, onSetupUrl, onChanged }: {
     : deliveryPlatform && deliveryPlatform !== "slack" ? appNames[deliveryPlatform] : t("eventDeliveryChannel");
   // Only the creator learns which channel it is, and whether Waka can still send there.
   const exactTarget = !choices ? target : channel ? "#" + channel.name
-    : deliveryPlatform && deliveryPlatform !== "slack" && choices.apps.includes(deliveryPlatform) ? target : t("eventTargetUnavailable");
+    : deliveryPlatform === "teams" || (deliveryPlatform && deliveryPlatform !== "slack" && choices.apps.includes(deliveryPlatform)) ? target : t("eventTargetUnavailable");
 
   async function change(action: "status" | "setup" | "delete" | "delivery") {
     setBusy(true);

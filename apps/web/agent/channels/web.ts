@@ -20,7 +20,7 @@ import { SessionNotActiveError, type Delivery } from "eve/sessions";
 import type { ChatHistory, NewJob, WaitingRequests } from "@waka/protocol/api";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
-import { conversationPath, jobTitle, markJobOpened, readJob, startJob, threadExists, trackJob, trackReply, type JobRecord } from "../../lib/jobs";
+import { jobTitle, markJobOpened, readJob, startJob, threadExists, trackJob, trackReply, type JobRecord } from "../../lib/jobs";
 import { continueRun } from "../lib/continued-run";
 import { isGoalWake, MESSAGE_FIRST } from "../lib/goal-auth";
 import { askInTeams, GOAL_DRAFT } from "../lib/goals";
@@ -35,6 +35,7 @@ import { chatFileLink } from "@waka/protocol/chat-media";
 import { offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
 import { offeredBudget } from "@waka/protocol/aisa-choices";
 import { APPROVAL_COPY, inferApprovalLocale, localizeApprovalOptionLabel } from "@waka/protocol/approval-copy";
+import { splitDetails } from "@waka/protocol/approval-details";
 import { recordAiReadiness } from "../../lib/ai-readiness";
 import { batchCopy, batchRows, selectedIndices } from "@waka/protocol/batch-selection";
 import { goalPlan } from "@waka/protocol/goal-plan";
@@ -77,7 +78,7 @@ import {
   type PendingApprovalRecord,
 } from "../lib/approval-ux";
 import type { SignInScope } from "../lib/connector-sign-in";
-import { parseSignInTarget, signInEnding } from "../lib/slack-sign-in";
+import { parseSignInTarget, signInEnding, signInProvider, type ParsedSignInTarget } from "../lib/slack-sign-in";
 import { connectedAccount, signInMember, type SignInMember } from "../lib/telegram-sign-in";
 import { showsBrowser } from "../lib/browser-address";
 import { downloadFile, downloadLink, fileLink } from "../lib/doc-export";
@@ -88,7 +89,7 @@ import { isIsolatedScheduledAuth, scheduledSessionAddress } from "../lib/schedul
 import { applySkillCommand } from "../lib/skill-command";
 import { turnFailureNotice, type TurnFailure } from "../lib/turn-failure";
 import { webIntroduction, welcomeWithoutCredits } from "../lib/web-introduction";
-import { goalClosed, ownerOnly, resolveWebConversation, sharedWebContext, webGoalRoom, webTurnAllowed } from "../lib/web-conversation";
+import { goalClosed, ownerOnly, resolveWebConversation, sharedWebContext, webChatPage, webGoal, webGoalRoom, webTurnAllowed } from "../lib/web-conversation";
 import { webMemberById, webMemberOf, type WebMember } from "../lib/web-member";
 import { fetchWebUpload, webUploadContent, webUploadRefs, type WebUpload } from "../lib/web-uploads";
 import { deliveryTurnEvents, settleWebScheduledRun } from "../lib/web-scheduled";
@@ -110,7 +111,7 @@ const WEB_SIGN_IN_SETTLED_PREFIX = "sign-in-settled:";
 type TrackedWebSignIn = {
   threadId: string;
   messageId: string;
-  kind: "connector" | "chat-app";
+  kind: ParsedSignInTarget["kind"];
   provider?: string;
   scope?: SignInScope;
   connectionId?: string;
@@ -200,12 +201,6 @@ const state = createPostgresState({
   keyPrefix: "web",
 });
 
-/** A goal conversation holds one goal, from the approved start on. */
-const webGoal = async (threadId: string): Promise<Pick<GoalRow, "id" | "status" | "createdByUserId" | "board"> | undefined> => db.query.reminder.findFirst({
-  where: { chat: { platform: "web", channelId: threadId }, capMicros: { isNotNull: true } },
-  columns: { id: true, status: true, createdByUserId: true, board: true },
-});
-
 async function openWebGoal(threadId: string) {
   const goal = await webGoal(threadId);
   return goal && ["active", "paused"].includes(goal.status) ? goal : undefined;
@@ -261,6 +256,14 @@ async function showPrompt(channelState: object, session: NonNullable<Parameters<
   if (!shown) return;
   approvalShown(channelState, session, prompt.interactionId, locale);
   await track(session.auth, "asks");
+  // A comment run is another session, and a check of a goal keeps its request below.
+  if (!comment && !isGoalWake(session.auth.current)) {
+    const { kind, options, allowFreeform } = prompt.request;
+    if (kind === "question" && (allowFreeform || !options?.length)) {
+      await state.set(`question:${attrs.webThreadId}`, { interactionId: prompt.interactionId, locale, prompt: prompt.request.prompt,
+        options: options?.map(option => ({ ...option })) } satisfies PendingApprovalRecord, WEB_HISTORY_TTL_MS);
+    } else await state.delete(`question:${attrs.webThreadId}`);
+  }
   const inGoal = parseWebThreadId(attrs.webThreadId)?.conversation;
   const goalId = inGoal ? attrs.goalId ?? (await openWebGoal(attrs.webThreadId))?.id : undefined;
   if (inGoal && prompt.request.kind !== "sign-in") {
@@ -275,7 +278,7 @@ async function showPrompt(channelState: object, session: NonNullable<Parameters<
   if (prompt.request.kind === "approval" || prompt.request.kind === "budget") {
     await approvalWaits(session, { interactionId: prompt.interactionId, channel: "web",
       // One can still ask for something after the goal ended. Before it starts, its plan waits on the page of a new goal.
-      url: inGoal ? `/goals/${goalId ?? (await webGoal(attrs.webThreadId))?.id ?? `new?talk=${inGoal}`}` : conversationPath(attrs.webThreadId),
+      url: goalId ? `/goals/${goalId}` : await webChatPage(attrs.webThreadId),
       title: prompt.request.kind === "budget" ? APPROVAL_COPY[locale].usageLimitPrompt : prompt.request.prompt });
   }
 }
@@ -388,7 +391,7 @@ const bridge = chatSdkChannel({
             threadId: attrs.webThreadId,
             messageId: replyId(attrs.webMessageId, ctx.session.id, data.interactionId),
             kind: target?.kind ?? "connector",
-            ...(target ? { provider: target.kind === "connector" ? target.service : target.channel, scope: target.scope } : {}),
+            ...(target ? { provider: signInProvider(target), scope: target.scope } : {}),
             ...(target?.kind === "connector" && target.connectionId ? { connectionId: target.connectionId } : {}),
             openedAt: new Date().toISOString(),
             member: signInMember(attrs),
@@ -428,8 +431,10 @@ const bridge = chatSdkChannel({
           )
           : null;
         const scope = account?.scope ?? tracked.scope;
-        if (await threadExists(tracked.threadId)) await saveWebSignInSettled(tracked.threadId, tracked.messageId, {
+        // While its link still works, the card keeps its button. The chat hears about it when the sign-in finishes.
+        if (ending !== "later" && await threadExists(tracked.threadId)) await saveWebSignInSettled(tracked.threadId, tracked.messageId, {
           ending,
+          ...(tracked.kind === "connector" && (ending === "failed" || ending === "expired") ? { service: tracked.provider } : {}),
           ...(account ? { account: account.label } : {}),
           ...(scope && scope !== "choose" ? { scope } : {}),
         }).catch(() => console.warn("Could not persist web sign-in status"));
@@ -438,6 +443,7 @@ const bridge = chatSdkChannel({
       const threadId = ctx.session.auth.current?.attributes.webThreadId;
       if (typeof threadId === "string" && await threadExists(threadId)) {
         await state.connect();
+        if ((await state.get<PendingApprovalRecord>(`question:${threadId}`))?.interactionId === data.interactionId) await state.delete(`question:${threadId}`);
         if (parseWebThreadId(threadId)?.conversation) {
           await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'web'
             AND cache_key = ${"prompt:" + threadId}
@@ -671,7 +677,7 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
     // request in this chat. Eve can match that one before it calls `deliver` below.
     const { answer, turnPolicy } = await privateChatInput(options.auth, context || uploads.length ? null : message.text);
     const conversation = parseWebThreadId(thread.id)?.conversation, goal = conversation ? await webGoal(thread.id) : undefined;
-    const delivery = answer ?? await bridge.send(input, {
+    const delivery = answer ?? (context ? null : await answerQuestion(thread.id, input, options)) ?? await bridge.send(input, {
       ...posted, turnPolicy: conversation ? await goalTurnPolicy(member, thread.id, Boolean(room), goal, turnPolicy) : turnPolicy,
       ...(conversation && !goal && { context: [GOAL_DRAFT] }),
       ...(context && { context: [context], answerText: "", auth: { ...options.auth, attributes: { ...options.auth.attributes, continuesRun: "true" } } }),
@@ -686,6 +692,24 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
   };
   const sent = (!room && typeof meta?.run === "string" ? await continueRun(member, meta.run, message.id, send) : null) ?? await send();
   return { ...sent, member };
+}
+
+/**
+ * Sends words as the answer to the question the chat shows, as a click would. Eve also matches them in a message, but then
+ * ends that delivery at once: its reply stream closes empty, and the page says that the message was not sent.
+ */
+async function answerQuestion(threadId: string, input: MessageContent, options: Parameters<typeof bridge.respond>[1]) {
+  const words = extractPlainMessageText(input)?.trim();
+  const request = words && await state.get<PendingApprovalRecord>(`question:${threadId}`);
+  if (!request || !await claimAnswer(threadId, request.interactionId)) return null;
+  try {
+    return await bridge.respond([answerToCheck({ question: true, request }, words, true)], options);
+  } catch (error) {
+    // The words start a new session, and the question stays closed.
+    if (sessionGone(error)) return null;
+    await state.delete(answeredKey(threadId, request.interactionId));
+    throw error;
+  }
 }
 
 /** The running turn works in the folder it started with. Words from after the goal was shared, or private again, would switch it. */
@@ -916,7 +940,7 @@ const claimAnswer = async (threadId: string, interactionId: string, by: true | "
  * "no" to that action, with the words as the reason. What they approved in the same step still runs.
  * An option carries no text, so a colleague's choice is sent as words that say whose they are.
  */
-function answerToCheck({ question, request }: GoalCheck, words: string, shown: boolean, colleague?: string) {
+function answerToCheck({ question, request }: Pick<GoalCheck, "question" | "request">, words: string, shown: boolean, colleague?: string) {
   const { interactionId } = request;
   const typed = shown ? resolveTypedApprovalInput({ wakaPendingApprovals: { [interactionId]: request } }, words) : null;
   if (colleague !== undefined) {
@@ -1544,8 +1568,9 @@ async function requests(request: Request) {
   if (!member) return Response.json({ error: "Unauthorized" }, { status: 401 });
   const items = await Promise.all((await openRequestsOf(member)).map(async ({ key, platform, request: { kind, title, prompt, options }, auth, onCard }) => {
     const locale = await interactionLocale({ kind, prompt }, auth.attributes);
+    const { card } = splitDetails(prompt);
     // The last line can offer a third choice, which only the request's own card has.
-    const plain = offeredAlwaysApprove(prompt) || offeredBudget(prompt) ? prompt.slice(0, prompt.lastIndexOf("\n")).trimEnd() : prompt;
+    const plain = offeredAlwaysApprove(card) || offeredBudget(card) ? card.slice(0, card.lastIndexOf("\n")).trimEnd() : card;
     return {
       key, platform,
       text: kind === "budget" ? APPROVAL_COPY[locale].usageLimitPrompt : [title, plain].filter(Boolean).join("\n"),

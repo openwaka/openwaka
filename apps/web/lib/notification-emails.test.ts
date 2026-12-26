@@ -42,6 +42,7 @@ const NOTICES: Notice[] = [
   { kind: "skill_decided", organizationId: ORG, team: "Tea <Co>", admin: "Bob <x>", skill: "weekly-report", returnReason: null, off: true },
   { kind: "skill_decided", organizationId: ORG, team: "Tea <Co>", admin: "Bob <x>", skill: "weekly-report", returnReason: "Add <an> example" },
   { kind: "connector_expired", organizationId: ORG, team: "Tea <Co>", provider: "gmail", service: "Gmail", account: "Work <inbox>" },
+  { kind: "mcp_sign_in_lost", organizationId: ORG, team: "Tea <Co>", server: "Orders <x>", path: "/connector/mcp/s1" },
 ];
 
 describe("notice emails", () => {
@@ -51,7 +52,7 @@ describe("notice emails", () => {
         const message = noticeEmail("a@example.org", locale, notice, "https://waka.example");
         assert.ok(message.subject.trim(), `${locale} ${notice.kind} subject`);
         assert.ok(message.text.trim(), `${locale} ${notice.kind} text`);
-        assert.doesNotMatch(message.html, /<Co>|<b>|<check>|<inbox>/, `${locale} ${notice.kind} escapes`);
+        assert.doesNotMatch(message.html, /<Co>|<b>|<x>|<check>|<inbox>/, `${locale} ${notice.kind} escapes`);
         if (locale === "en") assert.doesNotMatch(`${message.subject}${message.text}${message.html}`, /[一-鿿]/);
         if (locale !== "en") assert.doesNotMatch(`${message.subject}${message.text}${message.html}`, /You received|your AI coworker/);
       }

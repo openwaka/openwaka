@@ -10,6 +10,7 @@ export function approvalCard(tool: { approval?: unknown; execute?: unknown }, to
   const execute = tool.execute as (input: unknown, ctx: unknown) => Promise<Record<string, unknown>>;
   const callId = randomUUID(), principal = ctx.session.auth.current!;
   const card = {
+    callId,
     request: () => policy.request({ ...ctx, callId, toolInput }),
     prompt: () => policy.prompt({ callId, input: toolInput }),
     answer: (decision: "approve" | "deny" = "approve", responder: Principal = principal) =>

@@ -16,6 +16,7 @@ import { memberAuth } from "../../agent/lib/whatsapp-auth";
 import definition, { apiTool } from "../../agent/tools/custom_api";
 import { captureProductEvents } from "../analytics/capture-fixture";
 import { setSessionResolverForTests } from "../auth/session-user";
+import { CONNECT_FOLLOW_UP_PATH, takeConnectOrigin, type ConnectOrigin } from "../connect-origin";
 import { scrubTraceText } from "../trace-links";
 import { readSetupProgress } from "./setup-api";
 import { activeConnectedSummary } from "../../agent/lib/connected-summary";
@@ -169,6 +170,38 @@ test("internal admin draft, 24-hour token, creator/admin checks and atomic singl
   assert.equal((await progress()).tools, true);
   const summary = await activeConnectedSummary({ orgId: f.orgId, userId: f.userId });
   assert.deepEqual(summary.customApis, [config.name]);
+});
+
+test("the chat that asked goes on by itself once the credentials are saved, and never sees them", async t => {
+  const f = await fixture(t);
+  const told: { url: string; origin: ConnectOrigin | null }[] = [];
+  t.mock.method(globalThis, "fetch", async (url: URL, init: RequestInit) => {
+    assert.ok(!String(init.body).includes(secret));
+    const origin = (await takeConnectOrigin(String(init.body)))?.origin ?? null;
+    told.push({ url: url.pathname, origin });
+    return new Response(null, { status: origin ? 202 : 404 });
+  });
+  const save = async (name: string) => {
+    const { create_custom_api: create } = await tools(f.web);
+    const { url } = await create.execute({ ...config, name }, f.web);
+    const context = params({ token: new URL(url).pathname.split("/").at(-1)! });
+    return async (value: string) => (await setup.POST(request({ secret: value }), context)).json();
+  };
+  const submit = await save("Warehouse");
+  assert.deepEqual(await submit(""), { error: "auth_required" });
+  assert.equal(told.length, 0);
+  assert.deepEqual(await submit(secret), { ok: true, chatGoesOn: true });
+  assert.deepEqual(await submit(secret), { error: "expired" });
+  assert.equal(told.length, 1);
+  assert.equal(told[0].url, CONNECT_FOLLOW_UP_PATH);
+  const { sessionId, name, then, auth } = told[0].origin!;
+  assert.deepEqual([sessionId, name, then, auth.attributes.memberId], [f.web.session.id, "Warehouse", "continue", f.memberId]);
+
+  // The chat is gone: the credentials are saved all the same, and the page says to ask again.
+  const late = await save("Shipping");
+  await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, "connect-origin"));
+  assert.deepEqual(await late(secret), { ok: true, chatGoesOn: false });
+  assert.equal(told.length, 1);
 });
 
 test("each auth scheme is injected only on the server and echoes are scrubbed, including errors and short values", async t => {

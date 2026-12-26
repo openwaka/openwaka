@@ -7,7 +7,7 @@ import type { ConnectorService, CustomApiList, McpServerList, SignedInSites } fr
 import { inUse, type ConnectorsState } from "./connectors";
 import { ServiceTile } from "./services";
 import { api, get, openLink, teamPath } from "./session";
-import { Blank, Cta, Field, Icon, IconButton, Panel, RoundBack, SearchField, Tile, topSpace, Trouble, Waiting, wide } from "./ui";
+import { android, Blank, Cta, Field, Icon, IconButton, menuBox, menuRow, Panel, RIPPLE, RoundBack, SearchField, Tile, topSpace, Trouble, Waiting, wide } from "./ui";
 
 /** Tools come from the catalog. The other kinds are what a team or a member adds by hand. */
 const KINDS = ["tools", "sites", "apis", "mcp"] as const;
@@ -45,18 +45,18 @@ function KindMenu(props: { kind: Kind; onChange: (kind: Kind) => void }) {
   return (
     <Menu
       presentation="popover"
-      align="center"
-      popupClass="min-w-60 rounded-[24px] border border-border bg-card p-2 shadow-xl shadow-black/15"
+      align={android() ? "start" : "center"}
+      popupClass={menuBox()}
       trigger={
         <View role="button" class="min-h-11 flex-row items-center gap-1.5 rounded-xl px-3 active:opacity-60">
-          <Text role="header" class="text-lg font-semibold text-foreground">{t(`tools.${props.kind}`)}</Text>
+          <Text role="header" class={`font-semibold text-foreground ${android() ? "text-xl" : "text-lg"}`}>{t(`tools.${props.kind}`)}</Text>
           <Icon name="chevronDown" size={18} class="tint-muted-foreground" />
         </View>
       }
     >
       <Each of={KINDS}>
         {(kind) => (
-          <MenuItem role="menuitemradio" checked={kind() === props.kind} onSelect={() => props.onChange(kind())} class="min-h-[47px] flex-row items-center gap-3 rounded-2xl px-3 focus:bg-muted active:bg-muted">
+          <MenuItem role="menuitemradio" checked={kind() === props.kind} onSelect={() => props.onChange(kind())} class={menuRow()}>
             <View class="w-5"><If when={kind() === props.kind}><Icon name="check" size={18} class="tint-foreground" /></If></View>
             <Text class="text-[17px] text-foreground">{t(`tools.${kind()}`)}</Text>
           </MenuItem>
@@ -74,7 +74,7 @@ function ServiceRow(props: { service: ConnectorService; onPress: () => void }) {
     return !active && expired ? { text: t("connectors.expired"), look: "text-destructive" } : { text: t("apps.connected"), look: "text-muted-foreground" };
   };
   return (
-    <Button testID={`service-${props.service.service}`} onPress={props.onPress} class="min-h-[70px] flex-row items-center gap-4 rounded-2xl px-1 py-2 active:opacity-60 hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-link">
+    <Button testID={`service-${props.service.service}`} onPress={props.onPress} android={RIPPLE} class="min-h-[70px] flex-row items-center gap-4 rounded-2xl px-1 py-2 active:opacity-60 hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-link">
       <ServiceTile service={props.service.service} size={48} url={props.service.iconUrl} name={props.service.displayName} />
       <View class="shrink flex-1">
         <Text class="truncate text-[17px] font-medium leading-[22px] text-foreground">{props.service.displayName}</Text>
@@ -94,21 +94,21 @@ function Connected(props: { of: ConnectorService[]; onOpen: (service: ConnectorS
   const shown = () => props.of.length > fits() ? props.of.slice(0, fits() - 1) : props.of;
   return (
     <View>
-      <Button onPress={props.onAll} class="min-h-11 flex-row items-center gap-1 self-start rounded-lg px-1 active:opacity-60 focus-visible:ring-2 focus-visible:ring-link">
+      <Button onPress={props.onAll} android={RIPPLE} class="min-h-11 flex-row items-center gap-1 self-start rounded-lg px-1 active:opacity-60 focus-visible:ring-2 focus-visible:ring-link">
         <Text class="text-[15px] font-semibold text-muted-foreground">{t("apps.connected")}</Text>
         <Icon name="chevronRight" size={18} class="tint-muted-foreground" />
       </Button>
       <View class="flex-row gap-[11px] px-1">
         <Each of={shown()} key={(service) => service.service}>
           {(service) => (
-            <Button accessibilityLabel={service().displayName} onPress={() => props.onOpen(service())} class="rounded-[13px] active:opacity-60 focus-visible:ring-2 focus-visible:ring-link">
+            <Button accessibilityLabel={service().displayName} onPress={() => props.onOpen(service())} android={RIPPLE} class="rounded-[13px] active:opacity-60 focus-visible:ring-2 focus-visible:ring-link">
               <ServiceTile service={service().service} size={48} url={service().iconUrl} name={service().displayName} />
               <If when={!service().accounts.active && service().accounts.expired}><View class="absolute -right-1 -top-1 h-3.5 w-3.5 rounded-full border-2 border-background bg-destructive" /></If>
             </Button>
           )}
         </Each>
         <If when={shown().length < props.of.length}>
-          <Button onPress={props.onAll} class="rounded-[13px] active:opacity-60 focus-visible:ring-2 focus-visible:ring-link">
+          <Button onPress={props.onAll} android={RIPPLE} class="rounded-[13px] active:opacity-60 focus-visible:ring-2 focus-visible:ring-link">
             <Tile size={48} class="bg-accent"><Text class="text-[15px] font-semibold text-muted-foreground">{`+${props.of.length - shown().length}`}</Text></Tile>
           </Button>
         </If>
@@ -220,7 +220,7 @@ function Others(props: { kind: Exclude<Kind, "tools">; query: string; foot: numb
         </If>
         <If when={list()?.canAdd} else={<If when={!found().length}><Blank text={list()?.none ?? t("tools.admin_adds")} /></If>}>
           <Heading text={t("tools.not_connected")} />
-          <Button onPress={add} class="min-h-[70px] flex-row items-center gap-4 rounded-2xl px-1 py-2 active:opacity-60 hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-link">
+          <Button onPress={add} android={RIPPLE} class="min-h-[70px] flex-row items-center gap-4 rounded-2xl px-1 py-2 active:opacity-60 hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-link">
             <Tile size={48} class="bg-pale"><Icon name="plus" size={22} class="tint-link" /></Tile>
             <View class="shrink flex-1">
               <Text class="text-[17px] font-medium leading-[22px] text-foreground">{t(`tools.${props.kind}_add`)}</Text>
@@ -246,14 +246,16 @@ export function ToolsPage(props: { state: ConnectorsState; onBack?: () => void; 
   const { state } = props;
   const kind = signal<Kind>("tools");
   const query = signal("");
-  /** The search floats over the end of the list. */
-  const foot = () => 50 + 24 + Math.max(safeArea().bottom, 16);
+  /** The search floats over the end of the list, and on Android stands over its beginning. */
+  const foot = () => (android() ? 8 : 50 + 24) + Math.max(safeArea().bottom, 16);
+  const search = (look: string) => <SearchField testID="tool-search" label={t("tools.search")} value={query()} onChange={query.set} class={`rounded-full ${look}`} />;
   void state.load();
   return (
     <View testID="tools" class="flex-1 bg-background pb-[env(keyboard-inset-height)]" style={{ paddingTop: topSpace() }}>
       <View class="w-full max-w-[760px] self-center px-4">
-        <View class="h-[47px] items-center justify-center"><KindMenu kind={kind()} onChange={(next) => batch(() => { kind.set(next); query.set(""); })} /></View>
+        <View class={`h-[47px] justify-center ${android() ? "items-start pl-[37px]" : "items-center"}`}><KindMenu kind={kind()} onChange={(next) => batch(() => { kind.set(next); query.set(""); })} /></View>
         <If when={props.onBack}>{(back) => <View class="absolute left-4 top-0"><RoundBack onPress={() => back()()} /></View>}</If>
+        <If when={android()}><View class="pt-2">{search("h-[52px] border-0 bg-bubble")}</View></If>
       </View>
       <View class="w-full max-w-[760px] flex-1 self-center pt-2">
         <If when={kind() === "tools"} else={<Each of={[kind() as Exclude<Kind, "tools">]} key={(only) => only}>{(only) => <Others kind={only()} query={query()} foot={foot()} onAsk={props.onAsk} />}</Each>}>
@@ -261,10 +263,10 @@ export function ToolsPage(props: { state: ConnectorsState; onBack?: () => void; 
             {(catalog) => <If when={catalog().runtime === "ready"} else={<Blank text={t("connectors.none")} />}><Catalog state={state} query={query()} foot={foot()} /></If>}
           </If>
         </If>
-        <View class="pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-background from-65% to-background/0" style={{ height: foot() }} />
-        <View class="absolute inset-x-5" style={{ bottom: Math.max(safeArea().bottom, 16) }}>
-          <SearchField testID="tool-search" label={t("tools.search")} value={query()} onChange={query.set} class="h-[50px] rounded-full shadow-lg shadow-black/10" />
-        </View>
+        <If when={!android()}>
+          <View class="pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-background from-65% to-background/0" style={{ height: foot() }} />
+          <View class="absolute inset-x-5" style={{ bottom: Math.max(safeArea().bottom, 16) }}>{search("h-[50px] shadow-lg shadow-black/10")}</View>
+        </If>
       </View>
     </View>
   );

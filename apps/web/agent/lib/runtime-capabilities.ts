@@ -1,4 +1,5 @@
-import { listReadyMcpServers } from "../../lib/mcp-oauth-lock";
+import { mcpServerPath, mcpServersByReadiness } from "../../lib/mcp-oauth-lock";
+import { chatLink } from "../../lib/org-link";
 import { oomolTeamConfigFromEnv } from "@waka/connector-client";
 import { billingEnabled, db, readyCustomApis, isCurrentImessageLink, isCurrentWhatsappLink, readImessageSettings, readWhatsappSettings, whatsappLinkedMemberOf } from "@waka/db";
 
@@ -101,7 +102,13 @@ export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal)
         .filter(account => !webOwner || account.scope === "team" || account.isOwner);
       return { accounts: accounts.map(({ provider, label, scope, status, sharedBy }) => ({ provider, ...(scope === "team" || audience === "direct" ? { name: label } : {}), scope, status, ...(sharedBy && { sharedBy }) })) };
     }),
-    snapshot(async () => ({ names: (await listReadyMcpServers(orgId)).map(({ name }) => name) })),
+    snapshot(async () => {
+      const { ready, waiting } = await mcpServersByReadiness(orgId);
+      return {
+        names: ready.map(({ name }) => name),
+        ...(waiting.length && { needAdminSignIn: waiting.map(({ id, name }) => ({ name, url: chatLink(mcpServerPath(id), orgId, auth.current?.authenticator) })) }),
+      };
+    }),
     snapshot(async () => ({ names: room.personalAccountsOnly ? [] : (await readyCustomApis(orgId)).map(api => api.name) })),
     snapshot(() => availableSkills(orgId)),
     snapshot(async () => {

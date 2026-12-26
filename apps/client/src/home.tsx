@@ -11,7 +11,7 @@ import type { Room } from "./room";
 import { ServiceTile } from "./services";
 import { get, isAdmin, me, myTeam, switchTeam, teamPath } from "./session";
 import { askedAdmin } from "./slack";
-import { Blank, Face, FLOATS, Icon, IconButton, Mark, onOpening, Option, Options, Panel, panelHeight, Tile, topSpace, updateReady, Waiting, wide } from "./ui";
+import { android, Blank, Face, FLOATS, Icon, IconButton, Mark, menuBox, menuRow, onOpening, Option, Options, Panel, panelHeight, RIPPLE, RIPPLE_ON_BLUE, Tile, topSpace, updateReady, Waiting, wide } from "./ui";
 
 /** Where the home page leads. */
 export type HomePlace = "chat" | "team" | "invite";
@@ -33,22 +33,22 @@ function TeamPill(props: { onOpen: () => void }) {
     </>
   );
   return (
-    <If when={teams().length > 1} else={<Button testID="team-pill" onPress={props.onOpen} class={look}>{inside()}</Button>}>
+    <If when={teams().length > 1} else={<Button testID="team-pill" onPress={props.onOpen} android={RIPPLE} class={look}>{inside()}</Button>}>
       <Menu
         presentation="popover"
-        popupClass="min-w-60 rounded-[24px] border border-border bg-card p-2 shadow-xl shadow-black/15"
+        popupClass={menuBox()}
         trigger={<View testID="team-pill" role="button" class={look}>{inside()}</View>}
       >
         <Each of={teams()} key={(team) => team.id}>
           {(team) => (
-            <MenuItem role="menuitemradio" checked={team().id === me()?.orgId} accessibilityLabel={team().name} onSelect={() => move(team().id)} class="min-h-12 flex-row items-center gap-3 rounded-2xl px-3 focus:bg-muted active:bg-muted">
+            <MenuItem role="menuitemradio" checked={team().id === me()?.orgId} accessibilityLabel={team().name} onSelect={() => move(team().id)} class={menuRow()}>
               <View class="w-5"><If when={team().id === me()?.orgId}><Icon name="check" size={18} class="tint-foreground" /></If></View>
               <Text class="shrink text-[17px] text-foreground">{team().name}</Text>
             </MenuItem>
           )}
         </Each>
         <View class="mx-3 my-1 h-px bg-border" />
-        <MenuItem onSelect={props.onOpen} class="min-h-12 flex-row items-center gap-3 rounded-2xl px-3 focus:bg-muted active:bg-muted">
+        <MenuItem onSelect={props.onOpen} class={menuRow()}>
           <Icon name="userPlus" size={20} class="tint-foreground" />
           <Text class="text-[17px] text-foreground">{t("team.people")}</Text>
         </MenuItem>
@@ -68,6 +68,7 @@ function Line(props: { testID?: string; tile: JSX.Element; title: string; about?
       testID={props.testID}
       selected={props.selected}
       onPress={props.onPress}
+      android={RIPPLE}
       class={`min-h-[62px] flex-row items-center gap-3 rounded-2xl py-1.5 active:bg-accent/60 selected:bg-accent hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-link ${wide() ? "px-2.5" : "px-3"}`}
     >
       {props.tile}
@@ -118,7 +119,7 @@ function Section(props: { title: string; count: number; action?: JSX.Element; ch
   return (
     <View class={wide() ? "pt-4" : "pt-5"}>
       <View class={`min-h-11 flex-row items-center justify-between ${wide() ? "pl-2.5" : "pl-3 pr-1"}`}>
-        <Button expanded={open()} onPress={() => open.update((now) => !now)} class="min-h-11 shrink flex-row items-center gap-2.5 rounded-lg pr-2 active:opacity-60 focus-visible:ring-2 focus-visible:ring-link">
+        <Button expanded={open()} onPress={() => open.update((now) => !now)} android={RIPPLE} class="min-h-11 shrink flex-row items-center gap-2.5 rounded-lg pr-2 active:opacity-60 focus-visible:ring-2 focus-visible:ring-link">
           <Text role="header" class={`shrink font-semibold text-foreground ${wide() ? "text-[15px]" : "text-lg"}`}>{props.title}</Text>
           <If when={props.count}><Text maxFontSizeMultiplier={1.2} class="min-w-6 overflow-hidden rounded-full bg-accent px-1.5 text-center text-[13px] font-medium leading-6 text-muted-foreground">{String(props.count)}</Text></If>
           <Icon name={open() ? "chevronDown" : "chevronRight"} size={18} class="tint-muted-foreground" />
@@ -175,7 +176,7 @@ export function Home(props: {
         <TeamPill onOpen={() => props.onOpen("team")} />
         <Button accessibilityLabel={t("account.title")} onPress={props.onAccount} class="rounded-full active:opacity-70 focus-visible:ring-2 focus-visible:ring-link"><Face round name={me()?.user?.name || "?"} image={me()?.user?.image} size={wide() ? 40 : 46} /></Button>
       </View>
-      <Scroll class="flex-1" contentClass={wide() ? "px-3 pt-3" : "px-2 pt-3"} contentStyle={{ paddingBottom: Math.max(safeArea().bottom, 16) + 16 }}>
+      <Scroll class="flex-1" contentClass={wide() ? "px-3 pt-3" : "px-2 pt-3"} contentStyle={{ paddingBottom: Math.max(safeArea().bottom, 16) + (android() ? 88 : 16) }}>
         <Line
           testID="ask"
           tile={
@@ -190,7 +191,7 @@ export function Home(props: {
           selected={props.at === "chat"}
           onPress={() => props.onOpen("chat")}
         />
-        <Section title={t("home.mine")} count={mine().length} action={<IconButton icon="plus" size={24} label={t("job.new")} onPress={props.onNew} />}>
+        <Section title={t("home.mine")} count={mine().length} action={<If when={!android()}><IconButton icon="plus" size={24} label={t("job.new")} onPress={props.onNew} /></If>}>
           <If when={jobs.list()} else={<If when={jobs.failed()} else={<Waiting class="px-3 py-3" />}><Blank text={t("common.load_failed")} onRetry={() => void jobs.load()} /></If>}>
             <Each of={mine()} key={(job) => job.id}>{row}</Each>
             <If when={!mine().length}><Line link tile={<Tile size={TILE} class="bg-pale"><Icon name="plus" size={20} class="tint-link" /></Tile>} title={t("job.first")} about={t("job.first_about")} onPress={props.onNew} /></If>
@@ -203,6 +204,12 @@ export function Home(props: {
           </Section>
         </If>
       </Scroll>
+      <If when={android()}>
+        <Button onPress={props.onNew} android={RIPPLE_ON_BLUE} class="absolute right-4 h-14 flex-row items-center gap-3 rounded-2xl bg-primary px-5 shadow-lg shadow-black/25 active:bg-primary-deep" style={{ bottom: safeArea().bottom + 16 }}>
+          <Icon name="plus" size={22} class="tint-white" />
+          <Text maxFontSizeMultiplier={1.3} class="text-base font-semibold text-primary-foreground">{t("job.new")}</Text>
+        </Button>
+      </If>
     </View>
   );
 }

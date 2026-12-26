@@ -17,12 +17,10 @@ import {
   wrapChatSdkCommitted,
   type ApprovalOption,
   type ApprovalUxState,
+  type PromptCards,
 } from "./approval-ux";
 
-type AdapterState = ApprovalUxState & {
-  shownPromptId?: string;
-  pendingInputCards?: Record<string, { requests: unknown[]; resolved: Record<string, unknown> }>;
-};
+type AdapterState = ApprovalUxState & PromptCards & { shownPromptId?: string };
 type DeliverCtx = { state: AdapterState; thread?: Thread | null };
 type EventCtx = {
   state: AdapterState;

@@ -189,8 +189,9 @@ The public install address is `{BETTER_AUTH_URL}/api/slack/install`. Set the var
 | `SLACK_SIGNING_SECRET` | For Slack | Signing secret from Basic Information. Verifies all Slack webhook requests. |
 | `SLACK_MARKETPLACE_APPROVED` | Optional | Set to `1` or `true` only after Slack Marketplace approval. Unlisted apps on `WAKA_MULTI_TEAM=1` deployments read channel history once per workspace per minute, up to 15 messages. Approved and single-team internal apps default to 20, maximum 50. |
 | `WAKA_FLAG_ACTIVITY` | Optional | Shows the [Activity page](../channels.md#activity-page) in the console menu, which is off by default. Set `1`, or a comma-separated list of team IDs. |
-| `WAKA_FLAG_WEB_GOALS` | Optional | Enables [web goal starts](../scheduled-tasks.md#goals), also from Microsoft Teams, for `1` or a comma-separated list of team IDs. Off by default. Existing goals keep running. |
+| `WAKA_FLAG_WEB_GOALS` | Optional | [Web goal starts](../scheduled-tasks.md#goals), also from Microsoft Teams. On by default. Set `0` to turn them off, or a comma-separated list of team IDs to limit them to those teams. Existing goals keep running. |
 | `WAKA_FLAG_SLACK_GOALS` | Optional | Turns on [goals](../scheduled-tasks.md#goals) in Slack, which are off by default. Set `1`, or a comma-separated list of team IDs. |
+| `WAKA_FLAG_NATIVE_CLIENT` | Optional | Opens the [native client](../channels.md#native-client) to `1` or a comma-separated list of team IDs, and lets Waka [read a member's private chats in other chat apps](../channels.md#continuing-from-another-chat-app) from web chat. Off by default. |
 | `WAKA_FLAG_PHONE_ONBOARDING` | Optional | Turns on the first steps on a phone, which are off by default: the [page behind Waka's Slack invitation](../integrations.md#the-tools-page-of-a-slack-invitation) and the [pages for people who come from an ad](../integrations.md#the-first-steps-after-an-ad). Set `1`, or a comma-separated list of team IDs. The pages that ads open need `1`. |
 
 ### Reminder cadence

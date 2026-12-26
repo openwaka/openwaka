@@ -9,6 +9,9 @@ const answer = signal<boolean | null | undefined>(undefined);
 /** What the system says. It has none for an app that nobody signed, such as a development run on a Mac. */
 export const permission = signal<NotificationPermission>("unavailable");
 
+/** What they were told and have not come back for. Windows shows how much that is on the taskbar button. */
+const unseen = signal<string[]>([]);
+
 /** Waka tells them on this computer when something waits for them. A phone would stop the app soon after they leave it. */
 export const notifies = () => answer() !== false && permission() === "granted";
 export const asksToNotify = () => answer() === null && permission() === "default";
@@ -19,9 +22,10 @@ export function loadNotifications() {
   void Storage.getItem(ANSWER).then((kept) => answer.set(kept === null ? null : kept === "yes"));
   effect(() => {
     // Whoever is back in the app sees there what the notifications said.
-    if (lifecycle() === "active") void Notifications.closeAll();
+    if (lifecycle() === "active") { void Notifications.closeAll(); unseen.set([]); }
     void Notifications.permission().then(permission.set);
   });
+  if (platform.os === "windows") effect(() => void Notifications.setBadge(unseen().length));
 }
 
 export async function setNotifies(on: boolean) {
@@ -45,7 +49,13 @@ export function tell(news: () => News[] | null) {
     known = new Map(now.map(({ id, mark }) => [id, mark]));
     if (!before) return;
     const away = untracked(() => lifecycle() !== "active" && notifies());
-    for (const { id, title, body, mark } of now) if (away && before.get(id) !== mark) void Notifications.show({ id, title, body });
-    for (const id of before.keys()) if (!known.has(id)) void Notifications.close(id);
+    for (const { id, title, body, mark } of now) if (away && before.get(id) !== mark) {
+      void Notifications.show({ id, title, body });
+      unseen.update((ids) => [...ids.filter((other) => other !== id), id]);
+    }
+    for (const id of before.keys()) if (!known.has(id)) {
+      void Notifications.close(id);
+      unseen.update((ids) => ids.filter((other) => other !== id));
+    }
   });
 }

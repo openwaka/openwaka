@@ -649,12 +649,17 @@ const CONNECT_LINK_PATH = /^\/connect\/[A-Za-z0-9_-]+$/;
 const SIGN_IN_LINK_LINE = /^\[((?:\\.|[^\\\]\n])+)\]\((\S+)\)$/;
 const SIGN_IN_SETTLED_MARKER = /\n<!--waka-sign-in-settled:(\{[^\n]*\})-->$/;
 
+/** The ID of a service in the connector catalog. */
+export const SERVICE_ID_RE = /^[a-z0-9][a-z0-9_]{0,63}$/;
+
 export type ChatSignInEnding = "connected" | "cancelled" | "expired" | "failed";
 
 export type ChatSignInSettled = {
   ending: ChatSignInEnding;
   account?: string;
   scope?: "personal" | "team";
+  /** The connector to try again, for a sign-in that ended without an account. */
+  service?: string;
 };
 
 function parseChatSignInSettled(raw: string): ChatSignInSettled | null {
@@ -664,7 +669,8 @@ function parseChatSignInSettled(raw: string): ChatSignInSettled | null {
     if (ending !== "connected" && ending !== "cancelled" && ending !== "expired" && ending !== "failed") return null;
     const account = typeof parsed.account === "string" && parsed.account.trim() ? parsed.account.trim() : undefined;
     const scope = parsed.scope === "personal" || parsed.scope === "team" ? parsed.scope : undefined;
-    return { ending, ...(account ? { account } : {}), ...(scope ? { scope } : {}) };
+    const service = typeof parsed.service === "string" && SERVICE_ID_RE.test(parsed.service) ? parsed.service : undefined;
+    return { ending, ...(account ? { account } : {}), ...(scope ? { scope } : {}), ...(service ? { service } : {}) };
   } catch {
     return null;
   }

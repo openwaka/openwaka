@@ -4,7 +4,8 @@ import type {
   AccountDeletion, ConnectorAccount, ConnectorService, DocRequest, DocRequestReply, Job, JobDetail, JobList, JobTask, McpServerList, MemberContext, NewTask, SlackPeople, SlackPerson, SlackStatus, TeamsStatus, TemplateList,
   WaitingRequests,
 } from "../../packages/protocol/src/api";
-import { clickMessage, docAccessMarker, promptAnswers, WEB_CHAT_INTRO } from "../../packages/protocol/src/web-chat";
+import type { ChatUpload } from "../../packages/protocol/src/chat-upload-limits";
+import { chatSignInMarkdown, chatSignInSettledMarkdown, clickMessage, docAccessMarker, promptAnswers, WEB_CHAT_INTRO } from "../../packages/protocol/src/web-chat";
 
 const SERVER = "https://waka.test";
 const ORG = `${SERVER}/api/orgs/org`;
@@ -26,7 +27,7 @@ const frame = (delta: string) => `data: ${JSON.stringify({ type: "text-delta", i
  * The member's conversations with scripted replies: `POST` streams one in parts and history then holds it. `jobs` are the conversations about
  * jobs. A key of `replies` starts with a capital, because an iPhone's English keyboard types one, and "*" answers everything else.
  */
-function waka(history: Entry[], replies: Record<string, string[]> = {}, { drop = false, jobs = {} as Record<string, Entry[]> } = {}) {
+function waka(history: Entry[], replies: Record<string, string[]> = {}, { drop = false, delay = 1500, jobs = {} as Record<string, Entry[]> } = {}) {
   const sent: string[] = [];
   const metadata: unknown[] = [];
   const handled: string[] = [];
@@ -40,19 +41,20 @@ function waka(history: Entry[], replies: Record<string, string[]> = {}, { drop =
         pending: [], handled,
       } }),
       [`POST ${SERVER}/eve/v1/web`]: (request: Request) => {
-        const { id: job, messages } = JSON.parse(request.body!) as { id: string; messages: { id: string; parts: { text: string }[]; metadata?: { job?: { quiet?: boolean } } }[] };
+        const { id: job, messages } = JSON.parse(request.body!) as { id: string; messages: { id: string; parts: ({ text: string } | { url: string; filename: string })[]; metadata?: { job?: { quiet?: boolean } } }[] };
         const [message] = messages;
-        const text = message!.parts[0]!.text;
+        const text = message!.parts.map((part) => "text" in part ? part.text : "").join("");
+        const files = message!.parts.flatMap((part) => "url" in part ? [{ url: part.url, filename: part.filename }] : []);
         const deltas = replies[text] ?? replies["*"] ?? ["ok"];
         sent.push(text);
         metadata.push(message!.metadata);
         // The app's own instruction for a job is not one of the person's words.
-        if (!message!.metadata?.job?.quiet) place(job).push({ id: message!.id, role: "user", text });
+        if (!message!.metadata?.job?.quiet) place(job).push({ id: message!.id, role: "user", text, files });
         place(job).push(assistant(`reply:${message!.id}:s:t`, deltas.join("")));
         handled.push(message!.id);
         const [first = "", ...rest] = deltas;
         if (drop) return { error: "connection lost" };
-        return { headers: { "content-type": "text/event-stream" }, body: frame(first), parts: rest.map((delta) => ({ body: frame(delta), delay: 1500 })) };
+        return { headers: { "content-type": "text/event-stream" }, body: frame(first), parts: rest.map((delta) => ({ body: frame(delta), delay })) };
       },
     },
   };
@@ -80,9 +82,9 @@ const TEAM = {
  * writes dates the German way, because the app's sentences must not mix the two. The platforms' test hosts follow the
  * machine's language and clock otherwise.
  */
-async function openHome(network: object, storage: Record<string, string> = { "welcomed:org": "1" }) {
+async function openHome(network: object, storage: Record<string, string> = { "welcomed:org": "1" }, platform?: "macos") {
   const app = await open("./App.tsx", {
-    storage: { server: SERVER, token: "session.signature", ...storage }, locale: "de-DE", localeSettings: { languages: ["en"], hourCycle: "h23" },
+    platform, storage: { server: SERVER, token: "session.signature", ...storage }, locale: "de-DE", localeSettings: { languages: ["en"], hourCycle: "h23" },
     // The first route that matches answers, so a test's own come before the team's.
     network: { ...network, ...Object.fromEntries(Object.entries(TEAM).filter(([route]) => !(route in network))) } as Network,
   });
@@ -91,8 +93,8 @@ async function openHome(network: object, storage: Record<string, string> = { "we
 }
 
 /** Opens the member's own conversation. A wide window shows it beside the home page. */
-async function openChat(network: object) {
-  const app = await openHome(network);
+async function openChat(network: object, platform?: "macos") {
+  const app = await openHome(network, undefined, platform);
   if (!app.count("id:composer")) await app.press("id:ask");
   await app.waitFor("id:composer");
   return app;
@@ -123,6 +125,33 @@ async function send(app: App) {
   if (app.value("id:composer") && top() < before) await app.press("role:button[Send]");
 }
 
+/** Saves the days and the time, which on Android are in a dialog with a clock. */
+const saveTime = (app: App, time: string) => app.press(app.count("role:button[OK]") ? "role:button[OK]" : `role:button[Save, ${time}]`);
+/** They cover the page until they are gone. */
+const timeClosed = (app: App) => app.waitFor("role:checkbox[Saturday]", { state: "gone" });
+
+const DOT = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+
+/** What the server says when it has a file. */
+function stored(url: string) {
+  const name = new URL(url).searchParams.get("name")!;
+  return { url: `/api/orgs/org/uploads/${"b".repeat(24)}/${name}`, filename: name, mediaType: "application/octet-stream", size: 3 } satisfies ChatUpload;
+}
+
+/** A phone asks in a menu of its system where a file is. A headless run does not have that menu, so it is a computer here. */
+const openToAttach = (network: object) => openChat(network, "macos").catch(() => openChat(network));
+
+/**
+ * Adds the files of `onPick` to the message. An iPhone ignores a tap on a menu that is still coming up, and nsh taps only once. On a slow
+ * machine the first menu takes over a second.
+ */
+async function attach(app: App) {
+  if (!app.count("id:attach")) return app.press("role:button[Add photos or files]");
+  await app.press("id:attach");
+  await app.wait(3000);
+  await app.chooseMenuItem("Files");
+}
+
 /**
  * Answers the app's questions from now on, each after 3 s. An iPhone ignores a tap on an alert that is still coming up. nsh waits for that, but
  * for 2 s at most, and then taps only once: on a slow machine the question stays on the screen.
@@ -133,7 +162,8 @@ function answer(app: App, label: string) {
 }
 
 test("streams a reply and keeps the stored one", async () => {
-  const server = waka([assistant("hello", "Hi, I'm Waka.")], { 你好: ["第一段，", "第二段。"] });
+  // A slow phone still has to see the first part alone.
+  const server = waka([assistant("hello", "Hi, I'm Waka.")], { 你好: ["第一段，", "第二段。"] }, { delay: 4000 });
   const app = await openChat(server.network);
   await app.waitFor("text:Hi, I'm Waka.");
   await app.type("id:composer", "你好");
@@ -153,12 +183,44 @@ test("does not send again when the connection drops", async () => {
   expect(server.sent).toEqual(["Report"]);
 });
 
-test("gives the words back when the server did not take them", async () => {
-  const app = await openChat({ ...hello().network, [`POST ${SERVER}/eve/v1/web`]: { status: 503 } });
+test("gives the words and the files back when the server did not take them", async () => {
+  const app = await openToAttach({ ...hello().network, [`POST ${ORG}/uploads*`]: ({ url }: Request) => ({ body: stored(url) }), [`POST ${SERVER}/eve/v1/web`]: { status: 503 } });
+  app.onPick(() => [{ name: "order.csv", data: Buffer.from("1,2") }]);
+  await attach(app);
+  await app.waitFor("text:CSV");
   await app.type("id:composer", "Report");
   await send(app);
   await app.waitFor("role:alert");
   expect(app.value("id:composer")).toBe("Report");
+  expect(app.count("id:upload")).toBe(1);
+});
+
+test("sends files once the server has all of them, with words or alone", async () => {
+  const server = hello();
+  let full = true;
+  const app = await openToAttach({
+    ...server.network,
+    [`POST ${ORG}/uploads*`]: ({ url }: Request) => full && url.includes("order.csv") ? { status: 507 } : { body: stored(url) },
+  });
+  const said = () => server.history.filter(({ role }) => role === "user").map(({ text, files }) => [text, ...files!.map(({ filename }) => filename)]);
+  app.onPick(() => [{ name: "shelf.png", data: DOT }, { name: "order.csv", data: Buffer.from("1,2") }]);
+  await app.type("id:composer", "Report");
+  await attach(app);
+  await app.waitFor("text:PNG");
+  await app.waitFor("text:Your file space is full");
+  expect(app.enabled("role:button[Send]")).toBe(false);
+  full = false;
+  await app.press("role:button[Upload order.csv again]");
+  await app.waitFor("text:CSV");
+  await send(app);
+  await app.waitFor("text:ok");
+  expect(app.count("id:upload")).toBe(0);
+  await attach(app);
+  await app.waitFor("text:CSV");
+  await app.press("role:button[Remove shelf.png]");
+  await send(app);
+  await app.waitUntil(() => said().length === 2);
+  expect(said()).toEqual([["Report", "shelf.png", "order.csv"], ["", "order.csv"]]);
 });
 
 test("says when Stop did not work, for as long as Waka goes on", async () => {
@@ -217,6 +279,16 @@ test("opens a linked doc in the app, and a site in the browser", async () => {
   expect(app.openedUrls().length).toBe(1);
 });
 
+test("opens the sign-in of a card that still waits, and says how to get another once one ran out", async () => {
+  const card = (service: string) => chatSignInMarkdown(`I need your ${service} account.`, service, `${SERVER}/connect/${service}`);
+  const server = waka([assistant("old", chatSignInSettledMarkdown(card("Notion"), { ending: "expired", service: "notion" })), assistant("now", card("Linear"))]);
+  const app = await openChat(server.network);
+  await app.waitFor("text:Not connected. Say “try again” and I'll send a new button.");
+  expect(app.count("role:button[Connect Notion]")).toBe(0);
+  await app.press("role:button[Connect Linear]");
+  expect(app.openedUrls()).toEqual([`${SERVER}/connect/Linear`]);
+});
+
 test("lets whoever may share a doc answer a teammate's request, which does not count as the start of a conversation", async () => {
   const request = { docId: "plan", memberId: "ben" };
   const server = waka([assistant("ask", `${docAccessMarker(request)}\n\nBen wants to see your document “Q3 plan”`)]);
@@ -262,8 +334,13 @@ test("sends another message while Waka still works", async () => {
 
 test("answers the request on the card by its ID and shows the decision there", async () => {
   const approve = clickMessage("stock", "Approve");
-  const server = waka([assistant("ask", approval("stock"))], { [approve]: ["The stock check is scheduled."] });
+  const steps = Array.from({ length: 14 }, (_, index) => `Step ${index + 1}`);
+  const server = waka([assistant("ask", approval("stock", undefined, steps.join("  \n")))], { [approve]: ["The stock check is scheduled."] });
   const app = await openChat(server.network);
+  await app.waitFor("role:button[Approve]");
+  const last = app.layout("text:Step 14")!;
+  // A long request pushes the buttons down. Nothing that a person approves is hidden.
+  expect(last.y + last.height).toBeLessThanOrEqual(app.layout("role:button[Approve]")!.y);
   await app.press("role:button[Approve]");
   await app.waitFor("text:The stock check is scheduled.");
   await app.waitFor("id:decision");
@@ -512,8 +589,8 @@ test("changes the days of a job, pauses it, and says when the server refuses", a
   await app.press("id:bar");
   await app.press("text:When it runs");
   await app.press("role:checkbox[Saturday]");
-  await app.press("role:button[Save, 18:00]");
-  await app.waitFor("role:button[Save, 18:00]", { state: "gone" });
+  await saveTime(app, "18:00");
+  await timeClosed(app);
   await app.waitFor("id:schedule >> text:Every Mon, Tue, Wed, Thu, Fri, Sat at 18:00");
   await app.press("id:bar");
   await app.press("text:Pause");
@@ -628,16 +705,16 @@ test("sends a new member's first report to their own Slack chat, and the next on
 
   await app.press("role:button[Change time]");
   await app.press("role:checkbox[Tuesday]");
-  await app.press("role:button[Save, 08:30]");
+  await saveTime(app, "08:30");
   await app.waitFor("text:Every Mon, Tue at 08:30");
-  await app.waitFor("role:button[Save, 08:30]", { state: "gone" });
+  await timeClosed(app);
   await app.press("role:button[Change time]");
   await app.press("role:button[Turn off]");
   await app.waitFor("text:Paused");
   expect(server.asked.slice(1)).toEqual([{ schedule: { kind: "weekly", time: "08:30", weekdays: [1, 2] }, status: "active" }, { status: "paused" }]);
 
   // The people of that Slack come next.
-  await app.waitFor("role:button[Save, 08:30]", { state: "gone" });
+  await timeClosed(app);
   await app.press("role:button[Continue]");
   await app.waitFor("text:This is just the start");
   await app.press("role:button[Skip, invite later]");
@@ -647,10 +724,10 @@ test("sends a new member's first report to their own Slack chat, and the next on
 });
 
 test("keeps the reports in the app when Slack takes none", async () => {
-  const server = updates(REPORT, ({ platform }) => platform === "slack" ? "slack_missing_scope" : null);
+  const server = updates(REPORT, ({ platform }) => platform === "slack" ? "slack_member_unavailable" : null);
   const app = await openHome({ ...server.network, [`GET ${SLACK}`]: connected }, {});
   await app.press("text:Competitor prices");
-  await app.waitFor("text:Slack doesn't let Waka write to you yet. An admin has to connect Slack again.");
+  await app.waitFor("text:Waka didn't find you in this Slack. Use the same email address in both.");
   await app.press("role:button[Get it in this app]");
   await app.waitFor("id:ask");
   await app.waitFor("text:Every Monday at 08:30");

@@ -14,14 +14,20 @@ export const CONNECT_LINK_TTL_MS = 60 * 60 * 1000;
 export const CONNECT_COOKIE_PREFIX = "waka_connect_";
 
 export type ConnectScope = "personal" | "team";
-type ConnectKind = "connector" | "channel";
-export type ChatAppChannel = "whatsapp" | "telegram" | "slack";
+/** Accounts that AIsa holds for the team (agent/lib/aisa-sign-in.ts): `service` is the platform. */
+export type AisaProduct = "ads" | "social";
+export type ConnectKind = "connector" | "channel" | AisaProduct;
+export type ChatAppChannel = "whatsapp" | "telegram" | "imessage" | "slack";
 
-export function isChatAppChannel(value: string): value is ChatAppChannel {
-  return value === "whatsapp" || value === "telegram" || value === "slack";
+export function isAisaProduct(value: unknown): value is AisaProduct {
+  return value === "ads" || value === "social";
 }
 
-/** Official SVG icons matching components/brand-icons.tsx for chat sign-in cards and landing pages. */
+export function isChatAppChannel(value: string): value is ChatAppChannel {
+  return value === "whatsapp" || value === "telegram" || value === "imessage" || value === "slack";
+}
+
+/** The SVG icons of components/brand-icons.tsx for chat sign-in cards and landing pages. */
 export function chatAppIconSvg(channel: ChatAppChannel): string {
   if (channel === "whatsapp") {
     return [
@@ -36,6 +42,14 @@ export function chatAppIconSvg(channel: ChatAppChannel): string {
       `<defs><linearGradient id="tg" x1="50%" x2="50%" y1="0%" y2="99.258%"><stop offset="0%" stop-color="#2AABEE"/><stop offset="100%" stop-color="#229ED9"/></linearGradient></defs>`,
       `<circle cx="64" cy="64" r="64" fill="url(#tg)"/>`,
       `<path fill="#FFF" d="M28.9700376,63.3244248 C47.6273373,55.1957357 60.0684594,49.8368063 66.2934036,47.2476366 C84.0668845,39.855031 87.7600616,38.5708563 90.1672227,38.528 C90.6966555,38.5191258 91.8804274,38.6503351 92.6472251,39.2725385 C93.294694,39.7979149 93.4728387,40.5076237 93.5580865,41.0057381 C93.6433345,41.5038525 93.7494885,42.63857 93.6651041,43.5252052 C92.7019529,53.6451182 88.5344133,78.2034783 86.4142057,89.5379542 C85.5170662,94.3339958 83.750571,95.9420841 82.0403991,96.0994568 C78.3237996,96.4414641 75.5015827,93.6432685 71.9018743,91.2836143 C66.2690414,87.5912212 63.0868492,85.2926952 57.6192095,81.6896017 C51.3004058,77.5256038 55.3966232,75.2369981 58.9976911,71.4967761 C59.9401076,70.5179421 76.3155302,55.6232293 76.6324771,54.2720454 C76.6721165,54.1030573 76.7089039,53.4731496 76.3346867,53.1405352 C75.9604695,52.8079208 75.4081573,52.921662 75.0095933,53.0121213 C74.444641,53.1403447 65.4461175,59.0880351 48.0140228,70.8551922 C45.4598218,72.6091037 43.1463059,73.4636682 41.0734751,73.4188859 C38.7883453,73.3695169 34.3926725,72.1268388 31.1249416,71.0646282 C27.1169366,69.7617838 23.931454,69.0729605 24.208838,66.8603276 C24.3533167,65.7078514 25.9403832,64.5292172 28.9700376,63.3244248 Z"/>`,
+      `</svg>`,
+    ].join("");
+  }
+  if (channel === "imessage") {
+    return [
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">`,
+      `<rect width="64" height="64" rx="15" fill="#34C759"/>`,
+      `<path fill="#FFF" d="M32 14c-11.6 0-21 7.3-21 16.3 0 5.4 3.4 10.2 8.6 13.2-.5 2.7-1.9 5.2-4.1 7.2 4.3-.1 8.1-1.6 11-4 1.8.4 3.6.6 5.5.6 11.6 0 21-7.3 21-16.3S43.6 14 32 14Z"/>`,
       `</svg>`,
     ].join("");
   }
@@ -66,6 +80,10 @@ export type ConnectLink = {
   chooseScope?: boolean;
   /** Reconnect this account instead of adding one. */
   connectionId?: string;
+  /** The account to reconnect works but lacks a permission: the page must not offer it as it is. */
+  missingAccess?: boolean;
+  /** The session of the internal Slack room that asked for a new account: its results go to everyone there. */
+  roomSession?: string;
   callbackUrl: string;
   expiresAt: number;
 };
@@ -121,8 +139,8 @@ function open(purpose: string, sealed: string): Record<string, unknown> | null {
 
 function readLink(value: Record<string, unknown> | null, now: number): Omit<ConnectLink, "callbackUrl"> | null {
   if (!value) return null;
-  const { kind, orgId, userId, memberId, service, scope, chooseScope, connectionId, expiresAt } = value;
-  if ((kind !== undefined && kind !== "connector" && kind !== "channel") ||
+  const { kind, orgId, userId, memberId, service, scope, chooseScope, connectionId, missingAccess, roomSession, expiresAt } = value;
+  if ((kind !== undefined && kind !== "connector" && kind !== "channel" && !isAisaProduct(kind)) ||
       typeof orgId !== "string" || !ID_RE.test(orgId) || typeof userId !== "string" || !ID_RE.test(userId) ||
       typeof memberId !== "string" || !ID_RE.test(memberId) || typeof service !== "string" ||
       (scope !== "personal" && scope !== "team") ||
@@ -131,10 +149,13 @@ function readLink(value: Record<string, unknown> | null, now: number): Omit<Conn
   if (kind === "channel") {
     if (!isChatAppChannel(service)) return null;
     if ((service !== "slack" && scope !== "personal") || (service === "slack" && scope !== "team")) return null;
-  } else if (!SERVICE_ID_RE.test(service)) return null;
+  } else if (!SERVICE_ID_RE.test(service) || (isAisaProduct(kind) && scope !== "team")) return null;
   return {
     ...(kind ? { kind } : {}),
-    orgId, userId, memberId, service, scope, ...(chooseScope === true && !connectionId ? { chooseScope } : {}), ...(connectionId ? { connectionId } : {}), expiresAt,
+    orgId, userId, memberId, service, scope, ...(chooseScope === true && !connectionId ? { chooseScope } : {}), ...(connectionId ? { connectionId } : {}),
+    ...(missingAccess === true && connectionId ? { missingAccess } : {}),
+    // Only a wider grant hangs on it, so a value that cannot be used is dropped and the link still works.
+    ...(typeof roomSession === "string" && ID_RE.test(roomSession) ? { roomSession } : {}), expiresAt,
   };
 }
 
@@ -217,12 +238,23 @@ export function openConnectAttempt(sealed: string, now = Date.now()): ConnectAtt
   return goesOn && { ...link, ...goesOn, connectionId, attemptId, requestId, ...(typeof label === "string" ? { label } : {}) };
 }
 
+/** Which chat to tell about a finished connection (connect-origin.ts), good for one request between our own servers. */
+export function sealConnectFollowUp(key: string, now = Date.now()): string {
+  return seal("connect-follow-up", { key, expiresAt: now + 5 * 60_000 });
+}
+
+export function openConnectFollowUp(sealed: string, now = Date.now()): string | null {
+  const value = open("connect-follow-up", sealed);
+  return typeof value?.key === "string" && typeof value.expiresAt === "number" && value.expiresAt > now ? value.key : null;
+}
+
 /** One cookie per attempt, so two sign-ins started in the same browser do not overwrite each other. */
 export function connectCookieName(connectionId: string): string {
   return `${CONNECT_COOKIE_PREFIX}${connectionId.replace(/[^A-Za-z0-9_-]/g, "_")}`;
 }
 
-export type CallbackDelivery = "delivered" | "ended" | "failed";
+/** "asked": no turn waited any more, so the chat got a message of its own about it. */
+export type CallbackDelivery = "delivered" | "asked" | "ended" | "failed";
 
 /**
  * Tell the waiting chat turn how the sign-in ended. eve answers 404 both when the turn no longer waits (the person

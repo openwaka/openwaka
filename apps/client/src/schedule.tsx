@@ -1,12 +1,13 @@
-import { batch, localeSettings, Scroll, signal, Text, View, type ScrollRef } from "nsh";
-import { Button } from "nsh/base";
+import { batch, Scroll, signal, Text, untracked, View, windowSize, type ScrollRef } from "nsh";
+import { Button, Dialog } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
 
 import type { SlackChannel, SlackChannels, TaskSchedule } from "../../../packages/protocol/src/api";
+import { Clock, MINUTES, timeParts, two } from "./clock";
 import { dayName, halfText, timeText } from "./jobs";
 import { get, teamPath } from "./session";
-import { Blank, Cta, onOpening, Option, Panel, panelHeight, SearchField, Waiting } from "./ui";
+import { android, Blank, Cta, onOpening, Option, Panel, panelHeight, SearchField, TextButton, Waiting } from "./ui";
 
 /** The days and the time of a repeating task. Weekdays run from 1, Monday, to 7. */
 export type When = { time: string; weekdays: number[] };
@@ -20,7 +21,6 @@ export const asWhen = (schedule: TaskSchedule | null | undefined): When | null =
 /** How tall a row of the wheel is, and how many show. */
 const ROW = 43;
 const ROWS = 5;
-const MINUTES = Array.from({ length: 12 }, (_, index) => index * 5);
 
 /** One wheel of values. The one in the middle counts. */
 function Wheel(props: { label: string; values: { value: number; text: string }[]; value: number; onChange: (value: number) => void }) {
@@ -73,14 +73,8 @@ function Wheel(props: { label: string; values: { value: number; text: string }[]
 
 /** Wheels for a time of the day, as the person's device counts the hours. */
 function TimeWheels(props: { time: string; onChange: (time: string) => void }) {
-  const [hour = 8, minute = 30] = props.time.split(":").map(Number);
-  const half = localeSettings().hourCycle === "h12" || localeSettings().hourCycle === "h11";
-  let now = { hour, minute };
-  const set = (change: Partial<typeof now>) => {
-    now = { ...now, ...change };
-    props.onChange(`${String(now.hour).padStart(2, "0")}:${String(now.minute).padStart(2, "0")}`);
-  };
-  const two = (value: number) => String(value).padStart(2, "0");
+  const { now, half, set } = timeParts(props);
+  const { hour, minute } = untracked(now);
   // A time that Waka set to the minute keeps its place on the wheel.
   const minutes = MINUTES.includes(minute) ? MINUTES : [...MINUTES, minute].sort((a, b) => a - b);
   const hours = half ? Array.from({ length: 12 }, (_, index) => ({ value: index, text: String(index || 12) })) : Array.from({ length: 24 }, (_, value) => ({ value, text: two(value) }));
@@ -88,10 +82,10 @@ function TimeWheels(props: { time: string; onChange: (time: string) => void }) {
     <View class="px-4">
       <View class="absolute inset-x-4 rounded-[14px] bg-muted" style={{ top: ROW * 2, height: ROW }} />
       <View class="flex-row">
-        <Wheel label={t("when.hour")} values={hours} value={half ? hour % 12 : hour} onChange={(value) => set({ hour: half ? value + (now.hour >= 12 ? 12 : 0) : value })} />
+        <Wheel label={t("when.hour")} values={hours} value={half ? hour % 12 : hour} onChange={(value) => set({ hour: half ? value + (now().hour >= 12 ? 12 : 0) : value })} />
         <Wheel label={t("when.minute")} values={minutes.map((value) => ({ value, text: two(value) }))} value={minute} onChange={(value) => set({ minute: value })} />
         <If when={half}>
-          <Wheel label={t("when.half")} values={[0, 12].map((value) => ({ value, text: halfText(value) }))} value={hour >= 12 ? 12 : 0} onChange={(value) => set({ hour: now.hour % 12 + value })} />
+          <Wheel label={t("when.half")} values={[0, 12].map((value) => ({ value, text: halfText(value) }))} value={hour >= 12 ? 12 : 0} onChange={(value) => set({ hour: now().hour % 12 + value })} />
         </If>
       </View>
     </View>
@@ -114,26 +108,56 @@ export function WhenPanel(props: { open: boolean; when: When; busy?: boolean; on
     Haptics.selection();
     days.update((current) => current.includes(day) ? current.length > 1 ? current.filter((other) => other !== day) : current : [...current, day].sort((a, b) => a - b));
   };
+  const save = () => props.onSave({ time: time(), weekdays: days() });
+  const week = () => (
+    <View class="flex-row justify-between">
+      <Each of={EVERY_DAY}>
+        {(day) => {
+          const on = () => days().includes(day());
+          return (
+            <Button role="checkbox" accessibilityState={{ checked: on() }} accessibilityLabel={dayName(day())} onPress={() => flip(day())} hitSlop={3} class={`h-10 w-10 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:ring-link ${on() ? "bg-pale" : "bg-muted active:bg-accent"}`}>
+              <Text maxFontSizeMultiplier={1.1} class={`text-[15px] font-semibold ${on() ? "text-link" : "text-muted-foreground"}`}>{dayName(day(), "narrow")}</Text>
+            </Button>
+          );
+        }}
+      </Each>
+    </View>
+  );
   return (
-    <Panel open={props.open} title={daysText(days())} onClose={props.onClose}>
-      <View class="flex-row justify-between px-6 pb-3 pt-4">
-        <Each of={EVERY_DAY}>
-          {(day) => {
-            const on = () => days().includes(day());
-            return (
-              <Button role="checkbox" accessibilityState={{ checked: on() }} accessibilityLabel={dayName(day())} onPress={() => flip(day())} hitSlop={3} class={`h-10 w-10 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:ring-link ${on() ? "bg-pale" : "bg-muted active:bg-accent"}`}>
-                <Text maxFontSizeMultiplier={1.1} class={`text-[15px] font-semibold ${on() ? "text-link" : "text-muted-foreground"}`}>{dayName(day(), "narrow")}</Text>
-              </Button>
-            );
-          }}
-        </Each>
-      </View>
-      <TimeWheels time={props.when.time} onChange={time.set} />
-      <View class="gap-1 px-4 pt-3">
-        <Cta label={t("when.save", { time: timeText(time()) })} disabled={props.busy} onPress={() => props.onSave({ time: time(), weekdays: days() })} />
-        <If when={props.onOff}>{(off) => <Cta look="plain" label={t("when.off")} disabled={props.busy} onPress={() => off()()} />}</If>
-      </View>
-    </Panel>
+    <If
+      when={android()}
+      else={
+        <Panel open={props.open} title={daysText(days())} onClose={props.onClose}>
+          <View class="px-6 pb-3 pt-4">{week()}</View>
+          <TimeWheels time={props.when.time} onChange={time.set} />
+          <View class="gap-1 px-4 pt-3">
+            <Cta label={t("when.save", { time: timeText(time()) })} disabled={props.busy} onPress={save} />
+            <If when={props.onOff}>{(off) => <Cta look="plain" label={t("when.off")} disabled={props.busy} onPress={() => off()()} />}</If>
+          </View>
+        </Panel>
+      }
+    >
+      <Dialog
+        open={props.open}
+        onOpenChange={({ open }) => { if (!open) props.onClose(); }}
+        animation="fade"
+        accessibilityLabel={daysText(days())}
+        class="m-auto w-[340px] max-w-full overflow-hidden rounded-[28px] bg-card"
+        backdropClass="bg-black/40"
+        android={{ statusBarTranslucent: true }}
+      >
+        <Scroll style={{ maxHeight: windowSize().height - 64 }} contentClass="gap-5 px-[22px] pb-3 pt-6">
+          <Text role="header" class="text-base font-semibold leading-[22px] text-muted-foreground">{daysText(days())}</Text>
+          {week()}
+          <Clock time={props.when.time} onChange={time.set} />
+          <View class="min-h-12 flex-row items-center gap-7">
+            <View class="flex-1 items-start"><If when={props.onOff}>{(off) => <TextButton label={t("when.off")} disabled={props.busy} onPress={() => off()()} />}</If></View>
+            <TextButton label={t("common.cancel")} onPress={props.onClose} />
+            <TextButton label={t("common.ok")} disabled={props.busy} onPress={save} />
+          </View>
+        </Scroll>
+      </Dialog>
+    </If>
   );
 }
 

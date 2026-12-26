@@ -561,7 +561,7 @@ export async function createReminderForOrg(
   const jobThread = body.job === undefined ? null : await ownJobThread(actor, body.job);
   if (body.job !== undefined && !jobThread) return { ok: false as const, error: "target_invalid" as const };
   let chatId: string | null = target.chatId;
-  const slackChat = inSlack ? await slackTaskChat(actor, body) : null;
+  const slackChat = inSlack ? await slackTaskChat(actor, body, title) : null;
   if (slackChat && !slackChat.ok) return slackChat;
   const post = slackChat?.post;
   if (slackChat) {
@@ -632,7 +632,7 @@ async function getReminderForOrg(actor: OrgActor, reminderId: string) {
  * A workspace member may pause a team task. Other edits require its creator or an admin.
  * Only the creator can change visibility. Even admins cannot make someone else's task personal or public.
  * Private chat tasks allow their creator to edit the instruction, while rejecting instruction edits by non-creators
- * and retargeting with private_chat_task. A new target requires a connected channel.
+ * and retargeting with private_chat_task. A new target requires a connected channel and no requested run waiting to start (run_pending).
  */
 export async function updateReminderForOrg(
   actor: OrgActor,
@@ -663,7 +663,7 @@ export async function updateReminderForOrg(
 /**
  * Run now inserts a pending manual occurrence with the caller's identity. Eve claims it and runs a turn. The web
  * app calls neither the model nor the messaging service.
- * Only creators and admins can trigger a run. Private chat tasks reject web requests with private_chat_task.
+ * Only creators and admins can trigger a run, and only the creator that of a private-chat task (private_chat_task).
  */
 export async function runReminderNowForOrg(actor: OrgActor, reminderId: string) {
   const task = await getReminderForOrg(actor, reminderId);

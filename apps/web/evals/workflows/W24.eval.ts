@@ -8,7 +8,7 @@ import { linq } from "../user-cases/linq";
 import { bounded, until } from "../slack/observe";
 
 export default defineEval<typeof config>({
-  description: "Private scheduled deliveries hide content and failed Telegram destinations offer recovery.",
+  description: "Private deliveries, run now or on schedule, hide content and failed Telegram destinations offer recovery.",
   tags: ["workflows-protocol", "workflows-core"],
   timeoutMs: 150_000,
   async test(t) {
@@ -24,42 +24,51 @@ export default defineEval<typeof config>({
       await linq(f, chat, handle, "YES");
       const path = "reminders/[reminderId]";
       const detail = async (reminderId: string) => mapApiReminderToDemo((await (await api(web, path, "GET", undefined, { reminderId })).json()).reminder);
-      async function due(platform: string) {
+      async function create(platform: string) {
         const created = await api(web, "reminders", "POST", { title: "Review", instruction: "Review orders " + f.key,
           schedule: { kind: "once", at: new Date(Date.now() + 86400000).toISOString().slice(0, 16) + "Z" },
           platform, visibility: "personal", contextMode: "task" });
         if (!created.ok) throw new Error("Private task creation " + (await created.json()).error);
-        const { reminder } = await created.json();
+        return (await created.json()).reminder.id as string;
+      }
+      async function due(reminderId: string) {
         const at = new Date((Math.floor(Date.now() / 60000) - 1) * 60000).toISOString();
-        await f.sql('UPDATE reminder SET "nextRunAt"=$1,"localStart"=$1 WHERE id=$2', at, reminder.id);
-        return reminder.id as string;
+        await f.sql('UPDATE reminder SET "nextRunAt"=$1,"localStart"=$1 WHERE id=$2', at, reminderId);
       }
       for (const platform of ["telegram", "imessage"]) {
-        const reminderId = await due(platform), params = { reminderId };
-        const denied = await api(web, path + "/run", "POST", {}, params);
-        f.check(denied.status === 400 && (await denied.json()).error === "private_chat_task", platform + " manual run denied");
-        f.check((await api(peer, path, "GET", undefined, params)).status === 404, platform + " invisible to peer");
+        const reminderId = await create(platform), params = { reminderId };
+        f.check((await api(peer, path, "GET", undefined, params)).status === 404 &&
+          (await api(peer, path + "/run", "POST", {}, params)).status === 404, platform + " invisible to peer");
         f.check((await api(web, path, "PATCH", { instruction: "Check inventory " + f.key }, params)).ok, platform + " creator edits");
         f.check(!(await api(web, path, "PATCH", { chatId: null }, params)).ok, platform + " cannot retarget");
-        const value = "Private total " + platform;
-        f.script = () => value;
-        const { sessionIds } = await bounded(f.t.target.dispatchSchedule("reminders"), platform + " dispatch", f.signal);
-        if (sessionIds.length !== 1) throw new Error("Expected one private scheduled session");
-        const session = f.t.target.attach(sessionIds[0]);
-        const turn = await bounded(session.nextTurn(), "private settlement", f.signal);
-        const sent = await until("confirmed private delivery", async () => {
-          const item = await detail(reminderId);
-          return item.simulationHistory[0]?.status === "delivered" ? item : null;
-        }, f.signal);
-        const calls = platform === "telegram" ? tg.calls("sendMessage") : f.setup.userCases.messages.filter(m => m.chat === chat);
-        f.check(turn.status === "completed" && contains(calls, value), platform + " scheduled result delivered");
-        const run = sent.simulationHistory[0];
-        f.check(!run.messages.length && !run.files.length && !runHistoryCsv(sent.simulationHistory).includes(value),
+        const deliver = async (value: string, count: number) => {
+          f.script = () => value;
+          const { sessionIds } = await bounded(f.t.target.dispatchSchedule("reminders"), platform + " dispatch", f.signal);
+          if (sessionIds.length !== 1) throw new Error("Expected one private session");
+          const turn = await bounded(f.t.target.attach(sessionIds[0]).nextTurn(), "private settlement", f.signal);
+          const item = await until("confirmed private delivery", async () => {
+            const item = await detail(reminderId), runs = item.simulationHistory;
+            return runs.length === count && runs.every(run => run.status === "delivered") ? item : null;
+          }, f.signal);
+          const calls = platform === "telegram" ? tg.calls("sendMessage") : f.setup.userCases.messages.filter(m => m.chat === chat);
+          return { item, delivered: turn.status === "completed" && contains(calls, value) };
+        };
+        const { nextRunAt } = await detail(reminderId);
+        const requested = await api(web, path + "/run", "POST", {}, params);
+        if (requested.status !== 201) throw new Error("Creator run " + (await requested.json()).error);
+        const manual = await deliver("Private total now " + platform, 1);
+        f.check(manual.delivered && manual.item.simulationHistory[0].trigger === "manual" && manual.item.status === "active" &&
+          manual.item.nextRunAt === nextRunAt, platform + " manual run delivered");
+        await due(reminderId);
+        const { item: { simulationHistory: runs }, delivered } = await deliver("Private total on time " + platform, 2);
+        f.check(delivered, platform + " scheduled result delivered");
+        f.check(runs.every(run => !run.messages.length && !run.files.length) && !runHistoryCsv(runs).includes("Private total"),
           platform + " history and CSV redacted");
       }
       const reasons = [];
       for (const reason of ["telegram_not_configured", "telegram_not_linked"]) {
-        const reminderId = await due("telegram"), token = process.env.TELEGRAM_BOT_TOKEN!;
+        const reminderId = await create("telegram"), token = process.env.TELEGRAM_BOT_TOKEN!;
+        await due(reminderId);
         if (reason === "telegram_not_configured") delete process.env.TELEGRAM_BOT_TOKEN;
         else await tg.unlink();
         let calls = 0;

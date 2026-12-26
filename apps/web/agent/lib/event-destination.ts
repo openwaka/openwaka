@@ -2,14 +2,17 @@ import { db, EventHandlerConfigError, readWhatsappSettings, whatsappThreadId } f
 import { ownChatAppChats } from "../../lib/api/reminders-api";
 import { isSlackExternalPermissionsEnabled } from "../../lib/feature-flags";
 import { joinedSlackChannels } from "../../lib/slack-joined-channels";
-import { reminderChannelNames } from "./identity";
+import { reminderChannelNames, reminderChatOf } from "./identity";
 import { checkScheduledRecipient } from "./whatsapp-auth";
 import type { MemberAuth } from "./tool-support";
 import { slackThreadTarget } from "./slack-auth";
 import { slackChannelHasMember } from "./slack-channel-meta";
 import { resolveJoinedChannel, scheduleDestination, slackActor, type SlackDestination } from "./slack-post";
+import { sameTeamsConversation } from "./teams-scheduled";
 
 type Actor = { organizationId: string; userId: string };
+/** The chat the person is asking in, already verified. */
+type ChatActor = Actor & { memberId?: string; chat?: ReturnType<typeof reminderChatOf> };
 
 export async function eventChannels(actor: Actor) {
   const { connection, slackUserId, signal } = await slackActor(actor);
@@ -35,12 +38,14 @@ export function defaultDelivery(auth: MemberAuth) {
   }
   const platform = privateApps.find(app => auth.current?.authenticator === "waka-" + app);
   if (platform) return { deliveryChannel: "chat" as const, deliveryPlatform: platform };
+  if (reminderChatOf(auth.current)?.platform === "teams") return { deliveryChannel: "chat" as const, deliveryPlatform: "teams" as const };
   return { deliveryChannel: "web" as const };
 }
 
 type PrivateApp = typeof privateApps[number];
 type PrivateDestination = { platform: PrivateApp; channelId: string; memberId: string; label: string };
-type Choice = { deliveryPlatform?: "slack" | PrivateApp; deliverySlackChannel?: string };
+type TeamsConversation = { platform: "teams"; channelId: string; chatType: "p2p" | "group"; memberId: string; label: string };
+type Choice = { deliveryPlatform?: "slack" | "teams" | PrivateApp; deliverySlackChannel?: string };
 
 export async function eventPrivateChats(actor: Actor) {
   const { memberId, waUserId, telegram, imessage } = await ownChatAppChats(actor);
@@ -52,10 +57,26 @@ export async function eventPrivateChats(actor: Actor) {
   return { memberId, whatsapp, telegram, imessage };
 }
 
-export async function eventDestination(actor: Actor, input: Choice, pinned?: SlackDestination | PrivateDestination) {
+/** The exact thread or chat a scheduled task made here would answer in. */
+function teamsConversation({ chat, memberId }: ChatActor, pinned?: SlackDestination | PrivateDestination | TeamsConversation): TeamsConversation {
+  if (chat?.platform !== "teams" || !memberId) {
+    throw new EventHandlerConfigError("Results can go to a Teams chat or channel only when the person asks for it from that Teams chat. Nothing changed.");
+  }
+  const { channelId, chatType } = chat;
+  const current = { platform: "teams" as const, channelId, chatType, memberId, label: reminderChannelNames.teams };
+  if (!pinned) return current;
+  if (!("platform" in pinned) || pinned.platform !== "teams" || pinned.memberId !== memberId || !sameTeamsConversation(pinned.channelId, channelId)) {
+    throw new EventHandlerConfigError("The Teams conversation changed. Request fresh approval.");
+  }
+  // A later message in a group chat can approve the card. The result still answers the message the card was about.
+  return pinned;
+}
+
+export async function eventDestination(actor: ChatActor, input: Choice, pinned?: SlackDestination | PrivateDestination | TeamsConversation) {
   const { deliveryPlatform: platform, deliverySlackChannel: requested } = input;
   if (platform && platform !== "slack") {
     if (requested) throw new EventHandlerConfigError("Choose a single destination.");
+    if (platform === "teams") return teamsConversation(actor, pinned);
     const chats = await eventPrivateChats(actor);
     const channelId = chats[platform];
     const label = reminderChannelNames[platform];
@@ -82,9 +103,11 @@ export async function eventChannelTarget(item: { organizationId: string; id: str
     columns: { id: true },
   });
   const chat = current && await db.query.chat.findFirst({
-    where: { organizationId, id: targetChatId!, platform: "slack", chatType: "group" }, columns: { channelId: true, threadRootId: true },
+    where: { organizationId, id: targetChatId! }, columns: { platform: true, chatType: true, channelId: true, threadRootId: true },
   });
-  if (!chat || !/^[CG][A-Z0-9]+$/.test(chat.channelId)) throw new Error("slack_channel_unavailable");
+  // Another app's chat that no longer belongs to this member.
+  if (chat && chat.platform !== "slack") throw new Error("destination_changed");
+  if (!chat || chat.chatType !== "group" || !/^[CG][A-Z0-9]+$/.test(chat.channelId)) throw new Error("slack_channel_unavailable");
   const actor = await slackActor({ organizationId, userId });
   if (actor.memberId !== memberId) throw new Error("slack_member_unavailable");
   if (actor.connection.id !== chat.threadRootId) throw new Error("slack_installation_changed");

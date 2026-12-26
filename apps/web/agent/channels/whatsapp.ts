@@ -23,6 +23,7 @@ import { installPlainSignIns } from "../lib/plain-sign-in";
 import { memberScope, type MemberAuth } from "../lib/tool-support";
 import { applySkillCommand } from "../lib/skill-command";
 import { turnFailureNotice } from "../lib/turn-failure";
+import { messageTime } from "../lib/approval-steer";
 import { installTypedApprovals, typedApprovalAttributes } from "../lib/typed-approvals";
 import { resolveWhatsappInputAuth, verifyInteractiveWhatsapp, whatsappAuth, WhatsappLinkChanged } from "../lib/whatsapp-auth";
 import { createBrazilFallback } from "../lib/whatsapp-brazil-fallback";
@@ -260,6 +261,7 @@ function compiledAdapter(channel: WhatsappChannel): Record<string, unknown> {
 }
 
 async function handleWebhook(request: Request, args: RouteHandlerArgs<ChannelState>) {
+  const received = Date.now();
   const active = await configuredWhatsapp();
   const route = active?.channel.routes.find((candidate) => candidate.method === request.method);
   if (!active || !route || route.transport === "websocket") return new Response("WhatsApp is not configured", { status: 503 });
@@ -278,11 +280,12 @@ async function handleWebhook(request: Request, args: RouteHandlerArgs<ChannelSta
             const { answer, turnPolicy } = await privateChatInput(options.auth, extractPlainMessageText(message));
             if (answer) return answer;
             const address = memberAddress(options.auth?.attributes.memberId);
-            const send = (chosen: typeof options) => args.from(address).send(message, { ...chosen, turnPolicy });
             const incoming = options.state?.thread?.currentMessage;
+            const sentAt = Date.parse(incoming?.metadata.dateSent ?? "");
+            const send = (chosen: typeof options) => args.from(address).send(message, { ...chosen, turnPolicy, state: { ...chosen.state, ...messageTime(received, sentAt) } });
             // A message that releases a held notice was sent before it, so it is no reply to it.
             return incoming ? sendReply(options, {
-              channel: "whatsapp", thread: threadId, messageId: incoming.id, shared: false, sentAt: Date.parse(incoming.metadata.dateSent),
+              channel: "whatsapp", thread: threadId, messageId: incoming.id, shared: false, sentAt,
             }, async () => answer === null || privateChatBusy(options.auth, () => args.resolveSession(address)), send) : send(options);
           },
           async respond(answers, options) {

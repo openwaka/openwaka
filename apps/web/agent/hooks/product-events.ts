@@ -6,6 +6,8 @@ import { captureProductEvent } from "../../lib/analytics/product-server";
 import { approvedBatchCount } from "../../lib/connector-approval-target";
 import { batchRows } from "@waka/protocol/batch-selection";
 import { agentActor, agentDimensions } from "../lib/product-events";
+import { hasConsentSection } from "../lib/scheduled-consent-copy";
+import { refusedApproval } from "../lib/tool-support";
 import { scheduledDecision } from "../lib/turn-limits";
 import { turnTiming } from "../lib/turn-timing";
 
@@ -14,7 +16,8 @@ const openedAt = new Map<string, number>();
 const enabled = () => !!analyticsConfig(process.env.POSTHOG_KEY, process.env.POSTHOG_HOST);
 
 const approvalKind = (request: { kind: string; prompt: string }, tool: string | undefined) =>
-  batchRows(request.prompt)?.rows.length ? "batch" : request.kind === "budget" || tool === "aisa_run" || tool === "aisa_set_budget" ? "budget" : tool === "goal" ? "goal" : "action";
+  batchRows(request.prompt)?.rows.length ? "batch" : request.kind === "budget" || tool === "aisa_run" || tool === "aisa_set_budget" ? "budget" : tool === "goal" ? "goal"
+    : (tool === "schedule_task" || tool === "update_scheduled_task") && hasConsentSection(request.prompt) ? "task_actions" : "action";
 
 export default defineHook({
   events: {
@@ -97,7 +100,11 @@ export default defineHook({
     "call.settled"({ data }, ctx) {
       if (data.outcome !== "rejected" || !data.cause || !("policy" in data.cause)) return;
       const caller = ctx.session.auth.current;
-      captureProductEvent("waka_policy_blocked", agentActor(caller, ctx.session.id + ":" + data.callId, ctx.now), { ...agentDimensions(caller), rule_class: "tool_policy" });
+      captureProductEvent("waka_policy_blocked", agentActor(caller, ctx.session.id + ":" + data.callId, ctx.now), {
+        ...agentDimensions(caller),
+        ...(refusedApproval(data.outcome, data.output, data.error)
+          ? { rule_class: "needs_approval", connector_action: call(ctx.view, data.callId)?.name === "connector_execute_action" } : { rule_class: "tool_policy" }),
+      });
     },
     "delivery.settled"({ data }, ctx) {
       const caller = ctx.session.auth.current;

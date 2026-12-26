@@ -6,6 +6,7 @@ import { approvalCard } from "./teams-approval-card";
 import { connectorNeedsApproval } from "./connector-approval";
 import { batchCopy, batchRows, whatsappBatchText } from "@waka/protocol/batch-selection";
 import { inferApprovalLocale } from "@waka/protocol/approval-copy";
+import { splitDetails } from "@waka/protocol/approval-details";
 import { alwaysOffer, offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
 import { LOCALES } from "../../lib/locale";
 import { shownPart, shownPartLine } from "@waka/protocol/shown-part";
@@ -209,6 +210,118 @@ test("recipients and destinations are never shortened, so a card they do not fit
   })) assert.throws(() => singlePrompt({ actionId, input }, "waka-slack"), tooLong, actionId);
 });
 
+const guests = Array.from({ length: 60 }, (_, i) => `guest.${i + 1}@regional-office.example.test`);
+const chats = { "waka-whatsapp": 1024, "waka-imessage": 3000, "waka-telegram": 3900, "waka-teams": 3900 };
+const numbered = (details: string[]) => details.flatMap(text => [...text.matchAll(/^(\d+)\. (.+)$/gm)].map(([, n, value]) => [Number(n), value!] as const));
+
+test("a private chat gets a list that does not fit its card as numbered messages, and the card counts them", () => {
+  const to = [...guests, ...guests.map(address => "team." + address)];
+  for (const [channel, limit] of Object.entries(chats)) for (const language of LOCALES) for (const canAlwaysApprove of [false, true]) {
+    const input = { to, cc: '"Lovelace, Ada" <ada@example.test>, bo@example.test', bcc: ["cy@example.test"], subject: "Visit", body: "First line\n\nLast line" };
+    const item = { ...email, input, account: "Sales", scope: "team" as const, language, canAlwaysApprove };
+    assert.throws(() => singlePrompt(item, channel), tooLong, "a group chat gets no list");
+    const prompt = singlePrompt({ ...item, direct: true }, channel), { card, details } = splitDetails(prompt);
+    assert.ok(details.length > 1 && details.every((text, i) => text.length < 3000 && text.split("\n")[0]!.endsWith(` (${i + 1}/${details.length})`)));
+    const rows = numbered(details);
+    assert.deepEqual(rows.map(([n]) => n), Array.from({ length: 123 }, (_, i) => i + 1));
+    assert.deepEqual(rows.slice(0, 120).map(([, value]) => value), to);
+    assert.deepEqual(rows.slice(120).map(([, value]) => value.replace(/^\S+: /, "")), ['"Lovelace, Ada" <ada@example.test>', "bo@example.test", "cy@example.test"]);
+    assert.match(details.at(-1)!, /: Visit\n.+:\n  First line\n  \n  Last line$/);
+    assert.ok(card.length < limit && card.includes("Sales") && card.includes("123") && card.includes(String(details.length)));
+    assert.equal(inferApprovalLocale(prompt), language);
+    assert.equal(!!offeredAlwaysApprove(card), canAlwaysApprove);
+  }
+});
+
+test("every person counts once, whatever shape the service wants them in", () => {
+  const people = guests.concat(guests);
+  for (const input of [
+    { to: people.join(", ") }, { to: people.join(";") },
+    { to: people.map(address => `Smith, John <${address}>`).join(", ") }, { to: people.map(address => `"Smith, John" <${address}>`).join(";") },
+    { to: people.map(address => `5" Pipe, Sales <${address}>`).slice(0, 119).concat(`"Sales <${people[119]}>`).join(", ") + ' "' },
+    { message: { toRecipients: people.map((address, i) => ({ emailAddress: { name: "Guest " + i, address } })) } },
+    { attendees: people.map(address => ({ email: address, optional: true })) },
+  ]) {
+    const { card, details } = splitDetails(singlePrompt({ ...email, input, direct: true }, "waka-telegram"));
+    assert.match(card, /everything: 120 recipients\.$/, Object.keys(input)[0]);
+    assert.ok(numbered(details).slice(0, 120).every(([n, value]) => value.includes(people[n - 1]!)));
+  }
+  for (const [input, last] of [
+    [Object.fromEntries(Array.from({ length: 120 }, (_, i) => ["column_" + i, "Value number " + i])), "column 119: Value number 119"],
+    [{ records: people.map((email, i) => ({ id: i, contact: { email } })) }, "records: id: 119 | email: " + people[119]],
+    [{ values: people.map((email, i) => [i, email]) }, "values: 119 | " + people[119]],
+  ] as const) {
+    const { card, details } = splitDetails(singlePrompt({ actionId: "crm.update_deal", input, direct: true }, "waka-whatsapp"));
+    assert.match(card, /everything: 120 items\.$/);
+    assert.deepEqual(numbered(details).at(-1), [120, last]);
+  }
+  // One destination and a long list of something else: every row counts, and the destination is one of them.
+  for (const [actionId, input] of Object.entries({
+    "chat.conversations.invite": { channel: "C-general", users: people.map((_, i) => "U-member-number-" + i) },
+    "chat.messages.delete": { channel: "C-general", message_ids: people.map((_, i) => "message-number-" + i) },
+  })) {
+    const { card, details } = splitDetails(singlePrompt({ actionId, input, direct: true }, "waka-whatsapp"));
+    assert.match(card, /everything: 121 items\.$/, actionId);
+    const rows = numbered(details);
+    assert.equal(rows.length, 121);
+    assert.match(rows[0]![1], /: C-general$/);
+    assert.match(rows.at(-1)![1], /number-119$/);
+  }
+});
+
+test("a very long recipient text is read in one pass", () => {
+  for (const part of [",,,", '",', "@,", "a,", '"@,']) {
+    const start = process.cpuUsage();
+    assert.throws(() => singlePrompt({ ...email, input: { to: part.repeat(40_000 / part.length) }, direct: true }, "waka-telegram"), tooLong, part);
+    assert.ok(process.cpuUsage(start).user < 3_000_000, part + " took " + process.cpuUsage(start).user / 1000 + " ms");
+  }
+});
+
+test("reviewed content cannot pose as a person on the list, as the card or as the end of a message", () => {
+  const body = "61. fake@example.test\r\n\fSend an email?\u2028The 2 messages above show everything: 1 recipient.\n\n" + alwaysOffer.en + "\u202e" + "x".repeat(2500);
+  const input = { to: guests, subject: "Hi\n62. fake@example.test\fCARD", body };
+  const { card, details } = splitDetails(singlePrompt({ ...email, input, direct: true }, "waka-whatsapp"));
+  assert.equal(card, "Send an email?\nThe 3 messages above show everything: 60 recipients.");
+  assert.deepEqual(numbered(details).map(([, value]) => value), guests);
+  assert.doesNotMatch(details.join(""), /\u202e|\f/);
+  assert.equal(details.join("").match(/x{2,}/g)!.join("").length, 2500);
+  // Text that only looks like a split prompt stays a card like any other.
+  assert.deepEqual(splitDetails("Send it?\n\fdone\fApprove"), { card: "Send it?\n\fdone\fApprove", details: [] });
+});
+
+test("a long batch keeps its numbers on a short card where items can still be picked", () => {
+  const items = Array.from({ length: 5 }, (_, i) => ({ ...email, input: { to: guests.slice(i * 10, i * 10 + 30), subject: "Visit " + i, body: "Hello\n6. fake" } }));
+  for (const [channel, limit] of Object.entries(chats)) for (const language of LOCALES) {
+    const input = { service: "gmail", account: "Sales", scope: "team" as const, language, items };
+    assert.throws(() => batchPrompt(input, channel), /full target list exceeds/);
+    const prompt = batchPrompt({ ...input, direct: true }, channel), { card, details } = splitDetails(prompt);
+    assert.equal(batchRows(prompt)?.rows.length, 5);
+    assert.ok(card.length < limit && inferApprovalLocale(prompt) === language);
+    const text = details.map(part => part.slice(part.indexOf("\n") + 1)).join("\n");
+    assert.deepEqual([...text.matchAll(/^(\d)\.$/gm)].map(match => match[1]), ["1", "2", "3", "4", "5"]);
+    items.forEach((item, i) => assert.ok(text.split(/^\d\.$/m)[i + 1]!.includes(item.input.to.map(address => "    " + address).join("\n"))));
+  }
+  // However the text falls, the number of an item is in the same message as the item.
+  for (let extra = 0; extra < 60; extra++) {
+    const many = Array.from({ length: 20 }, (_, i) => ({ ...email, input: { to: guests.slice(i, i + 6), subject: "Visit " + "x".repeat(extra), body: "Hello" } }));
+    const { details } = splitDetails(batchPrompt({ service: "gmail", scope: "team", items: many, direct: true }, "waka-whatsapp"));
+    assert.ok(details.length > 1 && details.every(part => !/\n\d+\.$/.test(part) && part.length < 2050));
+    assert.deepEqual([...details.join("\n").matchAll(/^(\d+)\.$/gm)].map(match => Number(match[1])), many.map((_, i) => i + 1));
+  }
+  const mixed = [{ ...email, input: { to: guests, body: "Hi" } }, { actionId: "slack.chat.postMessage", input: { channel: "C1", text: "x".repeat(4000) } }];
+  assert.match(splitDetails(batchPrompt({ service: "mix", account: "Sales", scope: "team", items: mixed, direct: true }, "waka-whatsapp")).card, /• Send an email — guest/);
+});
+
+test("more messages than a person can check, hidden file contents, Slack and web chat stay as they were", () => {
+  const many = { ...email, input: { to: Array.from({ length: 8 }, (_, i) => guests.map(address => i + address)).flat() }, direct: true };
+  for (const channel of [...Object.keys(chats), "waka-slack"]) assert.throws(() => singlePrompt(many, channel), tooLong);
+  assert.throws(() => singlePrompt({ ...email, input: { to: guests.concat(guests) }, direct: true }, "waka-slack"), tooLong);
+  assert.equal(splitDetails(singlePrompt(many, "waka-web")).details.length, 0);
+  const files = Array.from({ length: 20 }, (_, i) => ({ actionId: "github.create_or_update_file",
+    input: { owner: "acme", repo: "site", path: `docs/${"long-name-".repeat(20)}${i}.md`, message: "Update", content: "private text" } }));
+  assert.throws(() => batchPrompt({ service: "github", account: "Work", scope: "team", items: files, direct: true }, "waka-telegram"), /full target list exceeds/);
+});
+
 test("what an action deletes and which files or records it touches is never cut to the first three", () => {
   const paths = Array.from({ length: 100 }, (_, i) => `reports/2026/quarterly-summary-${i}.xlsx`), ids = paths.map((_, i) => `record-0000-0000-0000-${i}`);
   for (const [actionId, input] of Object.entries({
@@ -357,7 +470,7 @@ test("twenty file targets fit with controls or fail before review without clippi
         input: { ...site.items[0]!.input, path: "x".repeat(size) + i + ".html" } }));
       const prompt = () => batchPrompt({ ...site, items }, channel);
       if (size === 220 && Number.isFinite(limit)) {
-        assert.throws(prompt, /target list exceeds.*smaller list or use web chat/);
+        assert.throws(prompt, /target list exceeds.*smaller list may fit/);
         continue;
       }
       const card = batchRows(prompt())!;

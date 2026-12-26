@@ -2,6 +2,7 @@ import { createHmac, randomUUID } from "node:crypto";
 
 import { startFakeSlack } from "../fake-slack.mjs";
 import { test, waitFor } from "../harness.mjs";
+import { CONTINUES, continuesAfterTopUp } from "../top-up.mjs";
 
 test("One switch turns on Slack replies without an @mention in all internal channels, and a channel can differ", async t => {
   const admin = await t.user("Alex");
@@ -171,12 +172,15 @@ const modelId = "anthropic/claude-sonnet-5.5";
 const INSTRUCTION = "Compare the stock file with this week's orders.";
 const RESULT = "I checked the orders, but the stock file is missing.";
 const CONTINUED = "Thanks, I'm picking up where the run stopped.";
+const COUNTED = "The top shelf holds 40 boxes.";
 const BACKGROUND = "a run of their own scheduled task stopped part-way";
+const RETURNS_INSTRUCTION = "Count today's returns.";
+const RETURNS = "Three parcels came back today.";
 
-test("The creator of a task continues a stopped run by replying under its message in a Slack channel", async t => {
+test("The creator of a task continues a stopped run by replying under its message in a Slack channel, and runs a task there from its page", async t => {
   const ada = await t.user("Ada");
   const team = await t.team(ada, "Paper Kite");
-  const bob = await t.member(ada, team, "Bob", "admin");
+  const bob = await t.member(ada, team, "Bob", { role: "admin" });
   const [teamId, appId, botToken, channel] = ["TRESUME", "ARESUME", "xoxb-resume", "CSTOCK"];
   const people = { UADA: { real_name: "Ada", email: ada.email }, UBOB: { real_name: "Bob", email: bob.email } };
   const clockStart = Math.floor(Date.now() / 1_000) - 60;
@@ -202,13 +206,17 @@ test("The creator of a task continues a stopped run by replying under its messag
       const users = prompt.filter(message => message.role === "user").map(message => message.content.map(part => part.text ?? "").join("\n"));
       const answered = prompt.some(message => message.role === "tool" && message.content.some(part => part.toolCallId === "gap"));
       res.setHeader("content-type", "text/event-stream");
+      if (users.some(text => text.includes(RETURNS_INSTRUCTION))) return void res.end(say(RETURNS));
       if (users.some(text => text.includes("[Scheduled task"))) {
         return void res.end(answered ? say(RESULT) : call("gap", "report_problem", { problem: "source_unavailable", outcome: "partial", what: "The stock file is missing" }));
       }
       prompts.push(users);
+      if (users.some(text => text.includes(CONTINUES))) return void res.end(say(COUNTED));
       // Only Ada's request is for Waka.
       return void res.end((users.at(-1) ?? "").includes("carry on with the task") ? say(CONTINUED) : call("quiet-" + prompts.length, "no_reply", {}));
     }
+    // Firefox asks for the sign-in page's icon.
+    if (!req.url?.startsWith("/api/")) return void res.writeHead(404).end();
     const operation = new URL(req.url, "http://localhost").pathname.slice("/api/".length);
     const fields = req.headers["content-type"]?.includes("application/json") ? JSON.parse(body) : Object.fromEntries(new URLSearchParams(body));
     const profile = id => ({ id, team_id: teamId, is_restricted: false, is_bot: id === "UBOT", profile: people[id] ?? {} });
@@ -244,7 +252,7 @@ test("The creator of a task continues a stopped run by replying under its messag
   try {
     const env = {
       ...fake.env, SLACK_API_URL: origin + "/api/", WAKA_E2E_GATEWAY_ORIGIN: origin, WAKA_MODEL: modelId,
-      AI_GATEWAY_API_KEY: "test-gateway-key", WAKA_E2E_BASE_SANDBOX: "1", WHATSAPP_ACCESS_TOKEN: "",
+      AI_GATEWAY_API_KEY: "test-gateway-key", WAKA_E2E_BASE_SANDBOX: "1", WHATSAPP_ACCESS_TOKEN: "", WAKA_BILLING: "1",
     };
     // Reuse the other Slack tests' process names, so no new Next.js type paths are generated.
     eve = await t.stack.startEve("slack", env);
@@ -272,11 +280,10 @@ test("The creator of a task continues a stopped run by replying under its messag
     t.assert.ok(JSON.stringify(notice).includes(`/reminders/${task}?tab=runs`));
     await waitFor(async () => (await t.query("SELECT 1 FROM chat_state_cache WHERE key_prefix = 'openwaka:stopped-notice'")).length, { message: "the notice's thread to be saved" });
 
-    const reply = async (user, words) => {
-      const before = prompts.length;
+    const write = async (user, words, type = "message") => {
       const body = JSON.stringify({
         type: "event_callback", team_id: teamId, event_id: randomUUID(), api_app_id: appId, authorizations: [{ team_id: teamId, user_id: "UBOT", is_bot: true }],
-        event: { type: "message", channel, channel_type: "channel", user, text: words, ts: clock(), thread_ts: notice.ts },
+        event: { type, channel, channel_type: "channel", user, text: words, ts: clock(), thread_ts: notice.ts },
       });
       const timestamp = String(Math.floor(Date.now() / 1_000));
       const response = await fetch(web.url + "/eve/v1/slack", { method: "POST", body, headers: {
@@ -284,6 +291,10 @@ test("The creator of a task continues a stopped run by replying under its messag
         "x-slack-signature": "v0=" + createHmac("sha256", fake.env.SLACK_SIGNING_SECRET).update(`v0:${timestamp}:${body}`).digest("hex"),
       } });
       t.assert.equal(response.status, 200);
+    };
+    const reply = async (user, words) => {
+      const before = prompts.length;
+      await write(user, words);
       return waitFor(() => prompts.slice(before).find(users => users.at(-1)?.includes(words)), { timeout: 120_000, message: "the model to read: " + words });
     };
     // Bob is an admin. His reply is an ordinary one and Waka reads nothing about the run.
@@ -299,8 +310,47 @@ test("The creator of a task continues a stopped run by replying under its messag
     const answer = await waitFor(() => posts.find(post => text(post).includes(CONTINUED)), { timeout: 60_000, message: "the continued run" });
     t.assert.equal(answer.thread_ts, notice.ts);
     t.assert.equal(posts.filter(post => post.channel === channel).length, 2, "nothing else was posted");
+
+    // Without credits a request to Waka waits, and after a top-up Waka goes on in the same thread.
+    await continuesAfterTopUp(t, {
+      team, origin: eve.url, ask: () => write("UADA", "<@UBOT> count the top shelf", "app_mention"),
+      posts: () => posts.filter(post => post.channel === channel && post.thread_ts === notice.ts).map(text),
+      notice: "I will start on my own if credits arrive within 24 hours.", line: "Credits arrived, I am continuing “count the top shelf”.", answer: COUNTED,
+    });
+
+    // Ada runs a task for the channel from its page. The result is posted in Slack and the schedule stays as it was.
+    const returns = randomUUID();
+    await t.query(`INSERT INTO reminder (id, "organizationId", "createdByUserId", title, instruction, kind, weekdays, "minuteOfDay", "timeZone", visibility, "contextMode", status, "nextRunAt", "chatId", "updatedAt")
+      VALUES ($1, $2, $3, 'Returns', $4, 'weekly', '{1}', 540, 'UTC', 'org', 'task', 'active', date_trunc('minute', now()) + interval '3 days', $5, now())`,
+      [returns, team.id, ada.userId, RETURNS_INSTRUCTION, chat]);
+    const nextRun = async () => (await t.query('SELECT status, "nextRunAt" FROM reminder WHERE id = $1', [returns]))[0];
+    const scheduled = await nextRun();
+    // Bob is an admin, but the task is Ada's.
+    const admin = await t.page(bob);
+    await admin.goto(web.url + "/reminders/" + returns);
+    await admin.getByText("Only its creator can change the instruction or run it now.", { exact: false }).waitFor({ timeout: 60_000 });
+    t.assert.ok(await admin.getByRole("button", { name: "Run now", exact: true }).isDisabled());
+    await t.screenshot(admin, "slack-task-admin", { caption: "An admin cannot run a teammate's Slack task. The note says who can." });
+
+    await page.goto(web.url + "/reminders/" + returns);
+    const runNow = page.getByRole("button", { name: "Run now", exact: true });
+    await runNow.waitFor({ timeout: 60_000 });
+    await t.screenshot(page, "slack-task-creator", { caption: "The creator can run a task that posts in Slack from its page." });
+    await runNow.click();
+    const selected = page.getByRole("tabpanel").locator('li[aria-current="true"]');
+    await selected.getByText("Pending", { exact: true }).waitFor();
+    t.assert.equal((await fetch(eve.url + "/eve/v1/dev/schedules/reminders", { method: "POST" })).status, 200);
+    const posted = await waitFor(() => posts.find(post => text(post).includes(RETURNS)), { timeout: 120_000, message: "the result in Slack" });
+    t.assert.equal(posted.channel, channel);
+    t.assert.equal(posted.thread_ts, undefined);
+    await selected.getByText("Completed", { exact: true }).waitFor({ timeout: 30_000 });
+    t.assert.ok(!(await page.locator("body").innerText()).includes(RETURNS), "the page shows the status, not what was sent");
+    await t.screenshot(page, "slack-task-delivered", { caption: "The run was delivered to Slack. The page shows its status only." });
+    t.assert.deepEqual(await nextRun(), scheduled);
+    t.assert.equal(posts.filter(post => text(post).includes(RETURNS)).length, 1);
+
     t.assert.deepEqual(unexpected, []);
-    t.assert.deepEqual(page.errors, []);
+    t.assert.deepEqual([...page.errors, ...admin.errors], []);
   } finally {
     await web?.stop();
     await eve?.stop();

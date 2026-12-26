@@ -3,6 +3,7 @@ import { Avatar, Button, Dialog, Input, Sheet } from "nsh/base";
 import { titleBar } from "nsh/desktop";
 import { t } from "nsh/i18n";
 
+import arrowLeft from "../assets/arrow-left.svg";
 import arrowUp from "../assets/arrow-up.svg";
 import check from "../assets/check.svg";
 import chevronDown from "../assets/chevron-down.svg";
@@ -17,11 +18,14 @@ import eyesWorking from "../assets/eyes-working.svg";
 import fileText from "../assets/file-text.svg";
 import folder from "../assets/folder.svg";
 import globe from "../assets/globe.svg";
+import loader from "../assets/loader-circle.svg";
 import lock from "../assets/lock.svg";
 import mail from "../assets/mail.svg";
 import messageCircle from "../assets/message-circle.svg";
 import mic from "../assets/mic.svg";
+import paperclip from "../assets/paperclip.svg";
 import plus from "../assets/plus.svg";
+import retry from "../assets/rotate-cw.svg";
 import search from "../assets/search.svg";
 import send from "../assets/send.svg";
 import stop from "../assets/stop.svg";
@@ -29,7 +33,8 @@ import userPlus from "../assets/user-plus.svg";
 import x from "../assets/x.svg";
 
 const ICONS = {
-  arrowUp, check, chevronDown, chevronLeft, chevronRight, clock, fileText, folder, globe, lock, mail, messageCircle, mic, plus, search, send, stop, userPlus, x,
+  arrowLeft, arrowUp, check, chevronDown, chevronLeft, chevronRight, clock, fileText, folder, globe, loader, lock, mail, messageCircle, mic, paperclip, plus, retry, search, send, stop,
+  userPlus, x,
 };
 const EYES = { needs: eyesNeeds, working: eyesWorking, done: eyesDone, paused: eyesPaused, problem: eyesProblem };
 
@@ -39,9 +44,12 @@ export type Mood = keyof typeof EYES;
 /** The desktop layout: the sidebar beside a page. */
 export const wide = () => windowSize().width >= 960;
 
+/** An Android phone, where pages have a flat bar with an arrow, sheets reach the edges, and what starts something new stands over the list. */
+export const android = () => platform.os === "android" && !wide();
+
 /** Android's own answer to a touch, for light and dark surfaces alike and for Waka's blue. */
-const RIPPLE = { ripple: { color: "rgba(127,127,127,0.24)" } };
-const RIPPLE_ON_BLUE = { ripple: { color: "rgba(255,255,255,0.24)" } };
+export const RIPPLE = { ripple: { color: "rgba(127,127,127,0.24)" } };
+export const RIPPLE_ON_BLUE = { ripple: { color: "rgba(255,255,255,0.24)" } };
 const FOCUS = "focus-visible:ring-2 focus-visible:ring-link";
 
 /** Every icon takes its color from a `tint-*` class. */
@@ -159,7 +167,7 @@ export function Chip(props: { label: string; about?: string; onPress: () => void
 /** An action in blue words, beside what it changes. */
 export function TextButton(props: { label: string; about?: string; onPress: () => void; disabled?: boolean }) {
   return (
-    <Button accessibilityLabel={props.about ? `${props.label} ${props.about}` : undefined} onPress={props.onPress} disabled={props.disabled} hitSlop={12} class={`rounded-lg active:opacity-60 disabled:opacity-50 ${FOCUS}`}>
+    <Button accessibilityLabel={props.about ? `${props.label} ${props.about}` : undefined} onPress={props.onPress} disabled={props.disabled} hitSlop={12} android={RIPPLE} class={`rounded-lg active:opacity-60 disabled:opacity-50 ${FOCUS}`}>
       <Text class="text-[15px] font-semibold text-link">{props.label}</Text>
     </Button>
   );
@@ -181,11 +189,17 @@ export function IconButton(props: { icon: IconName; label: string; onPress: () =
 
 /** What stands over a conversation or a list: round, white, and outlined. */
 export const FLOATS = "border border-border bg-card active:bg-muted";
+/** The same at the top of a page, where Android has a bar for it. */
+export const barItem = () => android() ? "active:opacity-60" : FLOATS;
 
 /** The way back from a page that floats its controls. */
 export function RoundBack(props: { onPress: () => void }) {
-  return <IconButton icon="chevronLeft" label={t("common.back")} onPress={props.onPress} size={24} class={`h-[46px] w-[46px] ${FLOATS}`} />;
+  return <IconButton icon={android() ? "arrowLeft" : "chevronLeft"} label={t("common.back")} onPress={props.onPress} size={24} class={android() ? "-ml-1.5" : `h-[46px] w-[46px] ${FLOATS}`} />;
 }
+
+/** The box of a menu that opens at its button, and one of its rows. */
+export const menuBox = () => android() ? "min-w-[230px] rounded-lg bg-card py-2.5 shadow-lg shadow-black/25" : "min-w-60 rounded-[24px] border border-border bg-card p-2 shadow-xl shadow-black/15";
+export const menuRow = () => `min-h-12 flex-row items-center gap-3 px-3 focus:bg-muted active:bg-muted ${android() ? "" : "rounded-2xl"}`;
 
 /** A row that opens something: a title, what it is about, and the way in. */
 export function Row(props: { title: string; detail?: string; onPress: () => void; lead?: JSX.Element; testID?: string; class?: string }) {
@@ -290,18 +304,19 @@ export const updateReady = signal(false);
 
 /**
  * How far a page's first line keeps from the top of the window. Pages measure from the window's own safe area: while iOS
- * moves a page in, that page's insets are zero for a moment, and a conversation would then miss its end.
+ * moves a page in, that page's insets are zero for a moment, and a conversation would then miss its end. On Windows the
+ * window's own buttons stand over the top right corner, also in a wide window.
  */
-export const topSpace = () => wide() ? 24 : updateReady() ? 8 : Math.max(safeArea().top, platform.desktop ? titleBar().height : 0) + 8;
+export const topSpace = () => updateReady() ? wide() ? 24 : 8 : wide() && !titleBar().right ? 24 : Math.max(safeArea().top, platform.desktop ? titleBar().height : 0) + 8;
 
 /** Where a page came from, and the way there. */
 export type Back = { label: string; onPress: () => void };
 
 export function BackLink(props: { back: Back }) {
   return (
-    <Button onPress={() => props.back.onPress()} class={`min-h-11 shrink flex-row items-center gap-1 self-start rounded-lg px-0.5 pr-2 active:opacity-60 ${FOCUS}`}>
-      <Icon name="chevronLeft" size={22} class="tint-link" />
-      <Text class="shrink text-base text-link">{props.back.label}</Text>
+    <Button accessibilityLabel={props.back.label} onPress={() => props.back.onPress()} class={`min-h-11 min-w-11 shrink flex-row items-center gap-1 self-start rounded-lg pr-2 active:opacity-60 ${android() ? "pl-1" : "pl-0.5"} ${FOCUS}`}>
+      <If when={android()} else={<Icon name="chevronLeft" size={22} class="tint-link" />}><Icon name="arrowLeft" size={24} class="tint-foreground" /></If>
+      <If when={!android()}><Text class="shrink text-base text-link">{props.back.label}</Text></If>
     </Button>
   );
 }
@@ -325,7 +340,7 @@ export function Page(props: { back?: Back | null; title?: string; note?: string;
         </View>
       </Scroll>
       <If when={props.foot}>
-        <View class={`w-full gap-2 self-center px-5 pt-3 ${width()}`} style={{ paddingBottom: Math.max(safeArea().bottom, 16) + (wide() ? 16 : 0) }}>{props.foot}</View>
+        <View class={`w-full gap-2 self-center px-5 pt-3 ${width()}`} style={{ paddingBottom: Math.max(safeArea().bottom, 16) + (wide() || android() ? 16 : 0) }}>{props.foot}</View>
       </If>
     </View>
   );
@@ -343,19 +358,27 @@ export function onOpening(open: () => boolean, act: () => void) {
   effect(() => { if (open()) untracked(act); });
 }
 
-/** One question over a page: a floating sheet on a phone, and a dialog in a wide window. */
+/**
+ * One question over a page: a floating sheet on a phone, and a dialog in a wide window. On Android the sheet reaches the edges and
+ * has a handle instead of a cross. nsh lifts a sheet with the keyboard, all but the safe area.
+ */
 export function Panel(props: { open: boolean; title: string; note?: string; onBack?: () => void; onClose: () => void; children: JSX.Element }) {
   const insets = safeAreaInsets();
+  const typing = () => keyboardFrame().height > 0;
+  const foot = () => android() ? insets().bottom + FOOT : wide() || typing() ? FOOT : Math.max(FOOT, insets().bottom - FLOAT);
   const inside = () => (
-    <View class="w-full overflow-hidden bg-card" style={{ borderRadius: wide() ? 28 : 36, paddingBottom: wide() || keyboardFrame().height ? FOOT : Math.max(FOOT, insets().bottom - FLOAT) }}>
-      <View class={`flex-row items-start gap-2 pr-4 pt-4 ${props.onBack ? "pl-3" : "pl-6"}`}>
-        <If when={props.onBack}>{(back) => <IconButton icon="chevronLeft" label={t("common.back")} onPress={() => back()()} />}</If>
+    <View class={`w-full overflow-hidden bg-card ${wide() ? "rounded-[28px]" : android() ? "rounded-t-[28px]" : "rounded-[36px]"}`} style={{ paddingBottom: foot() }}>
+      <View class={`flex-row items-start gap-2 pr-4 ${android() ? "pt-[26px]" : "pt-4"} ${props.onBack ? "pl-3" : "pl-6"}`}>
+        <If when={props.onBack}>{(back) => <IconButton icon={android() ? "arrowLeft" : "chevronLeft"} label={t("common.back")} onPress={() => back()()} />}</If>
         <View class="shrink flex-1 pt-2">
           <Text role="header" class="text-pretty text-[21px] font-bold leading-7 text-foreground">{props.title}</Text>
           <If when={props.note}><Text class="pt-1 text-pretty text-[15px] leading-[22px] text-muted-foreground">{props.note}</Text></If>
         </View>
-        <IconButton icon="x" label={t("common.close")} onPress={props.onClose} class="bg-muted" />
+        <If when={!android()}><IconButton icon="x" label={t("common.close")} onPress={props.onClose} class="bg-muted" /></If>
       </View>
+      <If when={android()}>
+        <Button accessibilityLabel={t("common.close")} onPress={props.onClose} class="absolute top-0 h-[30px] w-16 items-center justify-center self-center"><View class="h-1 w-8 rounded-full bg-muted-foreground/40" /></Button>
+      </If>
       {props.children}
     </View>
   );
@@ -368,7 +391,7 @@ export function Panel(props: { open: boolean; title: string; note?: string; onBa
           onOpenChange={({ open }) => { if (!open) props.onClose(); }}
           closeOnSwipe
           accessibilityLabel={props.title}
-          popupStyle={{ paddingHorizontal: FLOAT, paddingBottom: FLOAT + keyboardFrame().height }}
+          popupStyle={android() ? undefined : { paddingHorizontal: FLOAT, paddingBottom: FLOAT + (typing() ? insets().bottom : 0) }}
           backdropClass="bg-black/40"
         >
           {inside()}

@@ -1,6 +1,7 @@
 import { NoTranscriptGeneratedError, transcribe } from "ai";
 
 import { captureProductEvent } from "../analytics/product-server";
+import { isNativeClientEnabled } from "../feature-flags";
 import { resolveMeContext } from "./me-context";
 import { json } from "./org-context";
 import type { Transcript } from "@waka/protocol/api";
@@ -28,6 +29,7 @@ export async function handleVoiceInput(request: Request, run: Transcribe = trans
   if (!("userId" in me.body)) return json(me.body, me.status);
   const { userId, orgId } = me.body;
   if (!orgId) return json({ error: "no_team" }, 403);
+  if (!await isNativeClientEnabled(orgId)) return json({ error: "not_found" }, 404);
   if (request.headers.get("content-type") !== "audio/wav") return json({ error: "unsupported_type" }, 415);
 
   const audio = await readRecording(request);

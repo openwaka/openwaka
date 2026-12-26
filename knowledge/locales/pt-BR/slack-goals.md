@@ -1,8 +1,8 @@
 ---
 id: slack-goals
-title: Metas contínuas no chat na web, no Slack e no Microsoft Teams
+title: Metas contínuas no chat na web e no Microsoft Teams
 summary: Crie uma meta, confira o plano e o limite de créditos, responda às perguntas e escolha quem acompanha o progresso.
-source: 6e2db30c601d
+source: a5c5c698e26b
 ---
 
 ## O que faz
@@ -11,7 +11,7 @@ Diga à Waka qual resultado você quer alcançar nos próximos dias. Cada meta c
 
 ## Disponibilidade e pré-requisitos
 
-A equipe precisa ter acesso à prévia. Na web, você não precisa conectar nenhum app de mensagens. No Teams, comece no seu chat privado com a Waka ou em um chat em grupo ou canal sem convidados. Você precisa ter acesso à Waka na web. Se a equipe tiver acesso às metas no Slack, use uma conta vinculada em uma mensagem direta ou em um canal interno com a Waka. Mensagens diretas em grupo e canais compartilhados com outras empresas ficam de fora.
+Na web, você não precisa conectar nenhum app de mensagens. No Teams, comece no seu chat privado com a Waka ou em um chat em grupo ou canal sem convidados. Você precisa ter acesso à Waka na web. Se a equipe tiver acesso às metas no Slack, use uma conta vinculada em uma mensagem direta ou em um canal interno com a Waka. Mensagens diretas em grupo e canais compartilhados com outras empresas ficam de fora.
 
 ## Como usar
 

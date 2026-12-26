@@ -130,6 +130,11 @@ export async function startFakeConnector({ memberData = false, slack = false, si
     if (req.method === "GET" && url.pathname.startsWith("/oauth/")) {
       const row = state.requests.get(url.pathname.slice("/oauth/".length));
       if (!row) return send(res, 404, { error: "not_found" });
+      if (url.searchParams.has("refuse")) {
+        row.status = "failed";
+        res.writeHead(302, { location: row.returnUri }).end();
+        return;
+      }
       const config = state.configs.find((config) => config.id === row.providerConfigId);
       if (config?.oauthConfig?.redirectUri) {
         res.writeHead(302, { location: `${config.oauthConfig.redirectUri}?code=e2e%2Bcode&state=${row.id}&realmId=e2e%2Ftenant` }).end();

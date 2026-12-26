@@ -11,7 +11,7 @@ import { inferApprovalLocale } from "@waka/protocol/approval-copy";
 import dynamicSocial, { socialTools } from "../tools/social";
 import { aisaApiConfigFromEnv, orgProfileId, resetAisaCachesForTests } from "./aisa-api";
 import { buildSocialCatalog, postPlan, prepareSocialCall, publicationMicros } from "./social-catalog";
-import { captureSlackDms, slackRoomFixture } from "./slack-room-fixture";
+import { slackRoomFixture } from "./slack-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
@@ -158,7 +158,6 @@ const seen: Seen[] = [];
 const profiles: { id: string; name: string; isDefault: boolean; createdAt: string }[] = [];
 const accounts = new Map<string, Account>();
 const posts = new Map<string, Record<string, unknown>>();
-const sessions = new Map<string, Record<string, unknown>>();
 const state = { create: "ok" as "ok" | "unknown" | "price", profilePosts: 0 };
 
 const server = createServer(async (req, res) => {
@@ -193,10 +192,8 @@ const server = createServer(async (req, res) => {
     return send(200, found);
   }
   if (/^\/apis\/v1\/social\/accounts\/[^/]+\/linkedin-post-analytics$/.test(url.pathname)) return send(200, { impressions: 120 });
-  const session = url.pathname.match(/^\/apis\/v1\/social\/connect\/sessions\/([^/]+)$/)?.[1];
-  if (session) return sessions.has(session) ? send(200, sessions.get(session)) : fail(404, "not_found", "No such session.");
   if (/^\/apis\/v1\/social\/connect\/[a-z]+$/.test(url.pathname)) {
-    return send(200, { authUrl: "https://connect.example.test/s/cs_1", connectSessionId: "cs_1", expiresAt: "2026-12-17T12:00:00Z" });
+    return send(200, { authUrl: "https://connect.example.test/s/cs_1", connectSessionId: "cs_1", expiresAt: new Date(Date.now() + 60_000).toISOString() });
   }
   if (route === "GET /apis/v1/social/posts") return send(200, { data: [...posts.values()].filter((item) => item.profileId === url.searchParams.get("profileId")), nextCursor: null });
   if (route === "POST /apis/v1/social/posts") {
@@ -256,6 +253,8 @@ const run = async (tool: LooseTool, session: Session, input: unknown, callId: st
   if (approved) await respond(tool, session, callId);
   return tool.execute(input, {
     session, callId, abortSignal: signal,
+    // The chat has no finished sign-in, so a tool that needs one stops here with its key.
+    getToken: (provider: { getToken: () => Promise<unknown> }) => provider.getToken(),
     ...(approved && { approval: { responder: { type: "user", id: session.auth.current.principalId } } }),
   });
 };
@@ -740,40 +739,15 @@ test("scheduled runs and Slack guests cannot change social accounts, and only ad
   const member = makeSession(memberUserId, memberMemberId);
   assert.equal((await run(tools.social_connect, member, { platform: "twitter" }, "call-connect-member")).status, "admin_required");
   const room = await adminRoom(t);
-  const dms = captureSlackDms(t);
-  const privately = await run(tools.social_connect, room, { platform: "twitter", language: "zh" }, "call-connect-room");
-  assert.deepEqual([privately.status, privately.sessionId, privately.platformName], ["link_sent_privately", "cs_1", "X"]);
-  assert.doesNotMatch(JSON.stringify(privately), /connect\.example\.test/, "the link never reaches the room");
-  assert.match(String(privately.openUrl), /^https:\/\/slack\.com\/app_redirect\?/);
-  assert.equal(dms.length, 1);
-  assert.deepEqual(dms[0].slice(0, 2), ["post", "USENDER"]);
-  assert.match(dms[0][2], /\[为团队连接 X\]\(https:\/\/connect\.example\.test\/s\/cs_1\)[^]*当前登录的是哪个 X 账号[^]*每个人都可以用它发帖/);
-  sessions.set("cs_1", { id: "cs_1", state: "pending" });
-  assert.equal((await run(tools.social_connect, room, { sessionId: "cs_1" }, "call-poll-room")).status, "pending");
-  assert.equal(dms.length, 1, "checking a sign-in sends nothing");
-
-  const link = await run(tools.social_connect, admin, { platform: "tiktok" }, "call-connect");
-  assert.deepEqual([link.status, link.signInUrl, link.sessionId, link.platformName], ["sign_in_required", "https://connect.example.test/s/cs_1", "cs_1", "TikTok"]);
-  assert.match(String(link.hint), /signed in to[^]*everyone on the team/);
+  // The room gets a button for the admin who asked: the turn waits for their sign-in.
+  await assert.rejects(() => run(tools.social_connect, room, { platform: "twitter", language: "zh" }, "call-connect-room"), /social:twitter:/);
+  await assert.rejects(() => run(tools.social_connect, admin, { platform: "tiktok" }, "call-connect"), /social:tiktok:/);
   const begin = sent("GET", /^\/apis\/v1\/social\/connect\/tiktok$/).at(-1)!;
   assert.equal(begin.query.get("profileId"), teamProfile);
   assert.equal(begin.query.has("redirectUrl"), false);
   await assert.rejects(() => run(tools.social_connect, admin, { platform: "twitter", reconnectAccountId: "acc_B1" }, "call-reconnect-foreign"), /not one of this team's/);
-  await run(tools.social_connect, admin, { platform: "twitter", reconnectAccountId: "acc_X1" }, "call-reconnect");
+  await assert.rejects(() => run(tools.social_connect, admin, { platform: "twitter", reconnectAccountId: "acc_X1" }, "call-reconnect"), /social:twitter:/);
   assert.equal(sent("GET", /^\/apis\/v1\/social\/connect\/twitter$/).at(-1)?.query.get("reconnectAccountId"), "acc_X1");
-
-  sessions.set("cs_1", { id: "cs_1", state: "pending" });
-  assert.equal((await run(tools.social_connect, admin, { sessionId: "cs_1" }, "call-poll")).status, "pending");
-  sessions.set("cs_1", { id: "cs_1", state: "completed", accountId: "acc_B1", profileId: "prf_other_team" });
-  assert.equal((await run(tools.social_connect, admin, { sessionId: "cs_1" }, "call-poll")).status, "not_found");
-  accounts.set("acc_T1", { id: "acc_T1", platform: "tiktok", displayName: "Acme TikTok", username: "acmetok", profileId: teamProfile, status: "active" });
-  sessions.set("cs_1", { id: "cs_1", state: "completed", accountId: "acc_T1", profileId: teamProfile });
-  const done = await run(tools.social_connect, admin, { sessionId: "cs_1" }, "call-poll");
-  assert.deepEqual([done.status, (done.account as { accountId: string }).accountId], ["connected", "acc_T1"]);
-  assert.match(String(done.hint), /offer to disconnect/);
-  assert.match(String((await run(tools.social_connect, room, { sessionId: "cs_1" }, "call-done-room")).hint), /in a direct message/);
-  sessions.set("cs_1", { id: "cs_1", state: "failed", error: { code: "denied", isUserFixable: true, message: "The admin declined access." } });
-  assert.deepEqual(await run(tools.social_connect, admin, { sessionId: "cs_1" }, "call-poll"), { ok: false, status: "failed", error: "The admin declined access.", userFixable: true });
 
   const disconnect = tools.social_disconnect;
   assert.match(await reason(disconnect, member, { accountId: "acc_L1" }, "call-disc-member"), /Only a team admin/);

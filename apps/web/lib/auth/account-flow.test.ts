@@ -28,6 +28,7 @@ process.env.BETTER_AUTH_SECRET ||= "local-test-secret-at-least-32-chars";
 process.env.BETTER_AUTH_URL ||= "http://localhost:3000";
 // Tests create many teams. "one team per deployment" below checks the default (lib/auth/team-limit.ts).
 process.env.WAKA_MULTI_TEAM = "1";
+process.env.WAKA_FLAG_NATIVE_CLIENT = "1";
 resetAuthForTests();
 const BASE = process.env.BETTER_AUTH_URL;
 
@@ -268,6 +269,25 @@ describe("email code sign-in", () => {
     const second = await issue();
     assert.equal((await redeem(first.code)).status, 400, "a page that asks again replaces what it showed");
     assert.equal((await redeem(second.digits)).status, 200);
+  });
+
+  it("opens the Waka app only to someone in a team that has it", async (t) => {
+    t.after(() => { process.env.WAKA_FLAG_NATIVE_CLIENT = "1"; });
+    const { email, cookie } = await nativeSignIn("native-flag");
+    const ask = async (flag: string) => {
+      process.env.WAKA_FLAG_NATIVE_CLIENT = flag;
+      const response = await post("/native-app/code", { challenge: randomBytes(32).toString("base64url") }, { cookie });
+      const { code } = await response.json() as { code: string };
+      return response.status === 200 ? 200 : [response.status, code];
+    };
+    const [first, second] = [await createInvitingTeam(), await createInvitingTeam()];
+    const closed = [403, "NATIVE_APP_NOT_OPEN"];
+    assert.deepEqual(await ask(""), closed);
+    assert.deepEqual(await ask(second.id), closed, "this person has no team");
+    const user = await db.query.user.findFirst({ where: { email } }).then(requireRow);
+    await db.insert(tables.member).values([first, second].map(({ id }) => ({ id: randomUUID(), userId: user.id, organizationId: id, role: "member" })));
+    assert.deepEqual(await ask(""), closed);
+    assert.equal(await ask(second.id), 200, "one of their teams is enough");
   });
 
   it("asks self-registered users to name a team, and gives each a separate Default team on a deep link", async () => {

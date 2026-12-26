@@ -25,7 +25,7 @@ Production deployments require Vercel. Local development uses Docker and a [loca
 ## Dependency security
 
 <!-- npm-audit:start -->
-**npm registry** · 2026-12-25 06:55 UTC · Stale after 2026-12-26 06:55 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
+**npm registry** · 2026-12-26 03:41 UTC · Stale after 2026-12-27 03:41 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
 
 | Severity | Production (906) | All (1,308) |
 | --- | ---: | ---: |
@@ -53,7 +53,7 @@ Suppose you ask in web chat, **“Save a draft thanking Jo for the proposal, the
 
 ### Before you deploy
 
-- **Tools.** Some writes, including routine CRM updates, can run directly. An MCP server's tool annotations affect whether Waka asks. [Scheduled runs cannot approve actions](security.md#actions-that-need-a-members-approval).
+- **Tools.** Some writes, including routine CRM updates, can run directly. An MCP server's tool annotations affect whether Waka asks. Scheduled runs cannot approve actions. They can take those [approved with the task](scheduled-tasks.md#actions-approved-with-the-task).
 - **Files and network.** The [sandbox](security.md#what-the-sandbox-can-reach) can access the internet. It gets temporary credentials for authorized mounts. External rooms without [Slack Connect permissions](channels.md#slack-connect-permissions), guest or unverified Slack and Teams rooms get scratch space without those credentials.
 - **Secrets and logs.** OOMOL holds connected account tokens. OpenWaka stores custom REST API and MCP credentials encrypted in PostgreSQL. [Telemetry exports](privacy.md#telemetry-exports-all-off-by-default) start disabled. [Server logs](privacy.md#server-logs-on-by-default-stay-on-your-host) start enabled.
 
@@ -109,6 +109,7 @@ The [native client](../apps/client) draws its own screens in [Native Shell](http
 | `aisa_async_job` | One asynchronous AIsa job per row: the team that submitted it, its hold, and its final cost once it settles. Deleted 90 days after closing. See [billing.md](billing.md). |
 | `Reminder` | A scheduled task: instruction, structured schedule (`once`, `weekly`, `monthly`, `interval`), time zone, visibility (`personal` or `org`), context mode (`conversation` or `task`), status and `nextRunAt`. See [scheduled-tasks.md](scheduled-tasks.md). |
 | `ReminderOccurrence` | One run slot of a task (scheduled or manual) and its outcome. |
+| `reminder_tool_consent` | One connector action [approved with a scheduled task](scheduled-tasks.md#actions-approved-with-the-task): account, sign-in at approval, fixed inputs, names of the inputs a run fills in, and who approved. Foreign keys keep the task, account and approver in one team. Deleted when the approval ends or the task is cancelled, and with the task, account, membership or team. |
 | `proactive_routine_state` | The schedule and pause state of a team's two [System routines](scheduled-tasks.md#system-routines), one row per routine. Deleted with the team. |
 | `Connection` | One connector account (OOMOL) owned by the team or by a member. See [integrations.md](integrations.md). |
 | `connection_member_access` | The teammates a member shares one of their connector accounts with. |
@@ -135,7 +136,7 @@ The following tables belong to Chat SDK's Postgres state adapter (`@chat-adapter
 | --- | --- |
 | `chat_state_subscriptions` | Threads the bot is subscribed to. |
 | `chat_state_locks` | Per-thread locks. |
-| `chat_state_cache` | Key-value cache. OpenWaka also stores the last AI provider setup error here under key prefix `openwaka:ai`, shown on the Chat apps page, pending [Slack purges](channels.md#slack) under `openwaka:slack-purge`, the people [invited by Slack DM](channels.md#slack) under `openwaka:slack-invitation`, the balance that [usage alerts](billing.md#emails) measure against and the alerts already sent under `openwaka:usage-alert`, the approval cards and dismissed runs of the [Activity page](channels.md#activity-page) under `openwaka:waiting-approval` and `openwaka:activity-dismissed`, the steps of [stopped task runs](scheduled-tasks.md#continuing-a-stopped-run) (encrypted) under `openwaka:stopped-run` and the conversations of their notices under `openwaka:stopped-notice`, the [questions about unread tasks](scheduled-tasks.md#tasks-nobody-reacts-to) under `openwaka:quiet-task`, the [failures a task's creator was told about](scheduled-tasks.md#a-slack-destination-that-fails) under `openwaka:run-notice`, when a Doc was last opened (never by whom) under `openwaka:doc-opened`, [who asked to open a Doc](#requests-to-open-a-doc) and the answer under `openwaka:doc-request:{memberId}` for 14 days, and the running [cloud browsers](agent.md#live-view-and-take-over) (encrypted) under `browser-live`. The session behind [a member's private chat](channels.md#continuing-from-another-chat-app) is under `private-chat:{memberId}`: the encrypted session and sender identity, without message text. It goes when the session ends, 30 days after the last message, or with the member or team. The records of a member's [jobs](channels.md#jobs) are under `web-job:{memberId}`, and go with the job, the member or the team. |
+| `chat_state_cache` | Key-value cache. OpenWaka also stores the last AI provider setup error here under key prefix `openwaka:ai`, shown on the Chat apps page, pending [Slack purges](channels.md#slack) under `openwaka:slack-purge`, the people [invited by Slack DM](channels.md#slack) under `openwaka:slack-invitation`, the balance that [usage alerts](billing.md#emails) measure against and the alerts already sent under `openwaka:usage-alert`, the approval cards and dismissed runs of the [Activity page](channels.md#activity-page) under `openwaka:waiting-approval` and `openwaka:activity-dismissed`, the steps of [stopped task runs](scheduled-tasks.md#continuing-a-stopped-run) (encrypted) under `openwaka:stopped-run` and the conversations of their notices under `openwaka:stopped-notice`, the [chat requests that wait for credits](billing.md#requests-that-continue-after-a-top-up) (encrypted) under `openwaka:stopped-request`, the [questions about unread tasks](scheduled-tasks.md#tasks-nobody-reacts-to) under `openwaka:quiet-task`, the [failures a task's creator was told about](scheduled-tasks.md#a-slack-destination-that-fails) under `openwaka:run-notice`, when a Doc was last opened (never by whom) under `openwaka:doc-opened`, [who asked to open a Doc](#requests-to-open-a-doc) and the answer under `openwaka:doc-request:{memberId}` for 14 days, the Slack threads where a member's [sign-in covers reads](integrations.md#how-the-agent-uses-connectors) (hashed, 30 days) under `connector-room-sign-in`, the chat behind each open [connect link](integrations.md#connecting-an-account) under `connect-origin`, the open [ad and social sign-ins](integrations.md#connecting-and-disconnecting) under `aisa-sign-in`, and the running [cloud browsers](agent.md#live-view-and-take-over) (encrypted) under `browser-live`. The session behind [a member's private chat](channels.md#continuing-from-another-chat-app) is under `private-chat:{memberId}`: the encrypted session and sender identity, without message text. It goes when the session ends, 30 days after the last message, or with the member or team. The records of a member's [jobs](channels.md#jobs) are under `web-job:{memberId}`, and go with the job, the member or the team. |
 | `chat_state_lists` | Ordered lists such as thread message history. |
 | `chat_state_queues` | Queued inbound messages per thread. |
 
@@ -158,7 +159,7 @@ Sign-in uses Better Auth: email and password without a Resend key, email codes w
 
 ## Billing and credits
 
-When `WAKA_BILLING=1`, each team has a credit balance. An account’s first team is eligible for a starter offer unlocked in stages, and Stripe covers subscriptions and top-ups. Model and AIsa spend is deducted as the turn runs. A zero balance stops the turn at startup or after a charge. With billing off, the Billing page returns 404 and turns are not gated. See [billing.md](billing.md).
+When `WAKA_BILLING=1`, each team has a credit balance. An account’s first team is eligible for a starter offer unlocked in stages, and Stripe covers subscriptions and top-ups. Model and AIsa spend is deducted as the turn runs. A zero balance stops the turn at startup or after a charge. A chat request that stopped this way [continues by itself](billing.md#requests-that-continue-after-a-top-up) once credits arrive. With billing off, the Billing page returns 404 and turns are not gated. See [billing.md](billing.md).
 
 ## Scheduled tasks
 

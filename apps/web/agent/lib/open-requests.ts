@@ -4,6 +4,7 @@ import { sessions } from "eve/server";
 import type { SessionReader } from "eve/sessions";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
+import { splitDetails } from "@waka/protocol/approval-details";
 import { batchRows } from "@waka/protocol/batch-selection";
 import { shownPart } from "@waka/protocol/shown-part";
 import { listWaitingApprovals, type WaitingApproval } from "../../lib/waiting-approvals";
@@ -45,8 +46,8 @@ async function resolve(member: PrivateChatMember, card: WaitingApproval) {
   const attributes = Object.fromEntries(Object.entries(sender.auth.attributes).filter(([name]) => !PRESSED.has(name)));
   return {
     key: keyOf(card), platform, sessionId, interactionId, request, auth: { ...sender.auth, attributes },
-    /** Only the card itself lets the person choose the rows of a batch, read all of a shortened Slack request, or reopen WhatsApp's 24 hours. */
-    onCard: Boolean(batchRows(request.prompt) || shownPart(request.prompt)) ||
+    /** Only the chat itself lets the person choose the rows of a batch, read all of a long request, or reopen WhatsApp's 24 hours. */
+    onCard: Boolean(batchRows(request.prompt) || shownPart(request.prompt) || splitDetails(request.prompt).details.length) ||
       platform === "whatsapp" && Date.now() - sender.wroteAt.getTime() > WHATSAPP_ANSWER_MS,
   };
 }

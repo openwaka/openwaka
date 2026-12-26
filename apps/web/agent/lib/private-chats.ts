@@ -6,6 +6,7 @@ import type { SessionAuthContext } from "eve/context";
 import { sessions } from "eve/server";
 import { z } from "zod";
 
+import { isNativeClientEnabled } from "../../lib/feature-flags";
 import { reminderChatOf } from "./identity";
 import { verifiedChat } from "./verified-chat";
 
@@ -49,7 +50,7 @@ const keyOf = (app: PrivateChatApp, sessionId: string) => `${app}:${createHash("
 export async function rememberPrivateChat(session: { id: string; parent?: unknown; auth: { current?: SessionAuthContext | null } }) {
   const auth = session.auth.current, chat = ownPrivateChat(auth);
   // A subagent runs as the same person in a session of its own.
-  if (!auth || !chat || session.parent) return;
+  if (!auth || !chat || session.parent || !await isNativeClientEnabled(chat.orgId)) return;
   const row = { value: sealChannelSecret(JSON.stringify({ sessionId: session.id, auth })), updatedAt: new Date(), expiresAt: new Date(Date.now() + TTL_MS) };
   await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix LIKE ${privateChatPrefix("%")} AND expires_at <= now()`);
   await db.insert(cache).values({ keyPrefix: privateChatPrefix(chat.memberId), cacheKey: keyOf(chat.app, session.id), ...row })

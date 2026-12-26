@@ -10,6 +10,7 @@ import { handleVoiceInput, VOICE_INPUT_MODELS } from "./voice-input";
 
 const org = randomUUID(), member = randomUUID(), loner = randomUUID();
 let caller: string | null = member;
+process.env.WAKA_FLAG_NATIVE_CLIENT = org;
 
 before(async () => {
   await makeTestUser(member);
@@ -86,5 +87,8 @@ test("only a team member's own kind of recording reaches a speech model", async 
   caller = null;
   assert.equal(await status(recording(1)), 401);
   caller = member;
+  process.env.WAKA_FLAG_NATIVE_CLIENT = "another-team";
+  t.after(() => { process.env.WAKA_FLAG_NATIVE_CLIENT = org; });
+  assert.equal(await status(recording(1)), 404);
   await events.none();
 });

@@ -37,6 +37,7 @@ Mail is sent from `Waka <noreply@{domain}>`. Every email has a plain-text part a
   - to the inviter when an invitation is accepted, and to the team's admins (up to five earliest verified) when someone joins by invite link;
   - to the owner of a personal or shared connected account, or the team's admins for a team account, when the account expires ([integrations.md](integrations.md));
   - about a [request to open a Doc](architecture.md#requests-to-open-a-doc), to whoever decides and, once it is allowed, to the person who asked. Someone whom Waka reaches in Slack, Teams, Telegram or iMessage gets no email.
+  - to the team's admins when a custom MCP server [needs a new sign-in](integrations.md#oauth).
 - The per-IP password throttle in Better Auth turns off (there are no password routes to protect).
 - If a key is set but no domain is usable, admins see a notice on the Members page and email-code sign-in requires a working sender.
 
@@ -141,7 +142,7 @@ The encrypted link holds an ID and the session it was made in. It works once, fo
 
 ### Signing in to the native client
 
-[`apps/client`](../apps/client) has no sign-in form. It opens `/native-sign-in?challenge=…&state=…` in the system browser, where every method above and its bot check already work. After the person confirms, the page asks for a one-time code, opens `waka://signed-in?code=…&state=…`, and shows six digits for the case that this link opens nothing. The client exchanges the code, or the digits that the person types, for a session of its own, and sends the session's signed token as `Authorization: Bearer`. The endpoints are in [`native-app-plugin.ts`](../apps/web/lib/auth/native-app-plugin.ts).
+[`apps/client`](../apps/client) has no sign-in form. It opens `/native-sign-in?challenge=…&state=…` in the system browser, where every method above and its bot check already work. After the person confirms, the page asks for a one-time code, which it gets only when the [`native-client` flag](observability.md#feature-flags) is on for one of their teams. It then opens `waka://signed-in?code=…&state=…`, and shows six digits for the case that this link opens nothing. The client exchanges the code, or the digits that the person types, for a session of its own, and sends the session's signed token as `Authorization: Bearer`. The endpoints are in [`native-app-plugin.ts`](../apps/web/lib/auth/native-app-plugin.ts).
 
 - A code and its digits work once, for 5 minutes, and only with the PKCE verifier of the client that asked. Five wrong codes end the request, because six digits can be guessed. Asking again on the page replaces both. Signing out in the browser before the exchange cancels them.
 - Whoever sends someone else the address of their own client's request can sign in as that person, once the person confirms and also tells them the digits. The page therefore asks people to continue only when they opened the app themselves.
@@ -242,6 +243,8 @@ For access through Microsoft Teams, see [verified identity matching and automati
 - A team has at most 100 members, excluding [Slack-only members](channels.md#slack) and [Teams-only members](channels.md#internal-teams-message-adapter). Members who joined by signing in with Slack or with a verified Microsoft email have an ordinary account and count.
 
 ## Roles
+
+Where the console sends a member to an admin (connecting Slack or Teams, paying, a service that needs the team's own OAuth app), it names up to three admins, and [**Copy link**](../apps/web/components/ask-admin.tsx) copies the page's address with the team in it, to send to one of them.
 
 There are two roles, `admin` and `member` (the UI shows "Admin" and "Member"). Better Auth's `owner` and multi-role values are rejected. `admin` gets all organization permissions, including deleting the team; `creatorRole` is `admin`, so whoever creates a team is its admin. Roles are checked by [`requireOrgMember` / `requireOrgAdmin`](../apps/web/lib/api/org-context.ts) and [`isOrgAdminRole`](../apps/web/lib/api/org-role.ts); non-members get 404, members calling an admin route get 403 `forbidden_role`.
 

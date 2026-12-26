@@ -25,7 +25,7 @@ A team admin connects each account once, from a direct chat with Waka (web chat,
 
 ## How to use it
 
-- Connect: as a team admin, ask "connect our Instagram account". Waka sends you a private sign-in link; if you ask in a Slack channel, it comes to your own DM. First check which account your browser is signed in to on that platform, because that is the one that gets connected. Approve access, then tell Waka you are done so it can confirm the account. If an account stops working, ask Waka to reconnect it.
+- Connect: as a team admin, ask "connect our Instagram account". Waka shows a connect button that works only for you, also in a Slack channel. First check which account your browser is signed in to on that platform, because that is the one that gets connected. Approve access and you can close the page: usually within a minute, Waka names the account and goes on with your request. If an account stops working, ask Waka to reconnect it.
 - See what is connected: "which social media accounts do we have connected?"
 - Read: "how did our LinkedIn posts do this month?" or "show the latest comments on our last Instagram post". Reads run right away.
 - Post: describe the post in plain words, with the text, any images or videos as links, the accounts and the time. Waka shows an approval with the accounts, the text, a link to every image or video, any first comment and platform options, when it goes out with the time zone, and the most AIsa charges to publish it. Approve to run it, or deny.
@@ -43,7 +43,7 @@ A team admin connects each account once, from a direct chat with Waka (web chat,
 - Changing which Facebook Page, LinkedIn organization or Google Business Profile location a connected account posts as, or its default Pinterest board, subreddit or YouTube playlist, affects every later post, so only a team admin can do it, in a direct chat.
 - Waka does not work with social media accounts in Slack Connect channels, even for your own team members there. Use a direct chat or an internal channel. Social media accounts are not available in Microsoft Teams.
 - Images and videos must be public links to the file itself. Waka cannot attach a file you send in the chat.
-- An approval must fit in one chat message. Waka never shortens it: if a change is too long for the chat app, Waka asks you to review it in web chat.
+- An approval must fit in one chat message. Waka never shortens it: if a change is too long for the chat app, Waka gives you the link to web chat to do it there.
 - Publishing can take a moment. Ask Waka to check the post afterwards to see which platforms published it. If a request times out, Waka cannot tell whether it went out; it checks first and never repeats it on its own.
 - Disconnecting removes Waka's access only. Published posts stay on the platform, and posts still scheduled for that account may not go out, so check them first.
 - Reddit, Snapchat, Bluesky and Telegram channel accounts cannot be connected from chat. Waka can do only what AIsa Social offers for each platform.

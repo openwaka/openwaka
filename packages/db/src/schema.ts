@@ -609,6 +609,48 @@ export const reminderOccurrence = pgTable("reminder_occurrence", {
   check("reminder_occurrence_trigger_check", sql`((trigger = ANY (ARRAY['schedule'::text, 'manual'::text])) AND ((trigger = 'manual'::text) OR ("triggeredByUserId" IS NULL)))`),
 ]);
 
+/**
+ * One connector action a person approved once for every run of one scheduled task. A run reads these rows for each call
+ * that would ask, so a task may hold several rows for one action. organizationId repeats the task's team, so the foreign
+ * keys keep the task, the account and the person who approved in the same team.
+ * Rows go with the task, the account, the membership of the person who approved, or the team. They are also deleted when
+ * the task is cancelled, or when an edit ends or replaces its approvals.
+ */
+export const reminderToolConsent = pgTable("reminder_tool_consent", {
+  id: text().primaryKey().$defaultFn(cuid),
+  organizationId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
+  reminderId: text().notNull(),
+  connectionId: text().notNull(),
+  /** The account's sign-in when it was approved. connection.connectedAccountId changes on a reconnect, and the approval then no longer counts. */
+  connectedAccountId: text().notNull(),
+  /** The connector catalog's own ID, never an alias. */
+  actionId: text().notNull(),
+  /** The inputs that every run must repeat exactly. Compared as a whole in code, never queried by field. */
+  fixed: jsonb().$type<Record<string, unknown>>().notNull(),
+  /** The names of the inputs a run fills in. */
+  variable: text().array().notNull(),
+  approvedByUserId: text().notNull(),
+  approvedAt: timestamp({ precision: 3 }).defaultNow().notNull(),
+}, (table) => [
+  foreignKey({
+    columns: [table.organizationId, table.reminderId],
+    foreignColumns: [reminder.organizationId, reminder.id],
+    name: "reminder_tool_consent_reminder_fkey",
+  }).onDelete("cascade"),
+  foreignKey({
+    columns: [table.organizationId, table.connectionId],
+    foreignColumns: [connection.organizationId, connection.id],
+    name: "reminder_tool_consent_connection_fkey",
+  }).onDelete("cascade"),
+  // An approval is worth no more than the membership it was given with. It follows when mergeMember moves that to another user.
+  foreignKey({
+    columns: [table.organizationId, table.approvedByUserId],
+    foreignColumns: [member.organizationId, member.userId],
+    name: "reminder_tool_consent_member_fkey",
+  }).onUpdate("cascade").onDelete("cascade"),
+  index("reminder_tool_consent_reminderId_idx").on(table.reminderId),
+]);
+
 export const session = pgTable("session", {
   id: text().primaryKey(),
   expiresAt: timestamp({ precision: 3 }).notNull(),

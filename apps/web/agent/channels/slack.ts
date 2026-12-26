@@ -24,6 +24,7 @@ import { exportDocPdf } from "../../lib/api/doc-pdf";
 import { recordAiReadiness } from "../../lib/ai-readiness";
 import { withWebhookEvent } from "../../lib/event-log";
 import { repliesWithoutMention, resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
+import { clearStoppedThread } from "../../lib/stopped-requests";
 import { readStopNotice, updateStopNotice } from "../../lib/stopped-runs";
 import { skipChannelPost } from "../lib/slack-channel-filter";
 import { closedChatTurn } from "../lib/slack-channel-manage";
@@ -62,7 +63,9 @@ import {
   postSlackSignInCard,
   readSlackSignInSettled,
   resolveSignInLocale,
+  signInClass,
   signInEnding,
+  signInProvider,
   slackSignInEndedCard,
   slackSignInEndedModal,
   slackSignInModal,
@@ -76,12 +79,14 @@ import {
   storeSlackSignInSettled,
   type SlackSignInState,
 } from "../lib/slack-sign-in";
-import { connectedAccount, signInMember } from "../lib/telegram-sign-in";
+import { connectedAccount, signInMember, signInRetryPage } from "../lib/telegram-sign-in";
 import { downloadLink, publishedDocPdf } from "../lib/doc-export";
-import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
+import { creditNotice, lowCreditNotice, lowCreditScope, notContinuing } from "../lib/credit-notice";
+import { memberLocale } from "../lib/connector-sign-in";
 import { deliverFinalReply, RefusedDelivery, sentSlackTs } from "../lib/final-reply";
 import { sessionIdentity } from "../lib/identity";
 import { CONTINUED_RUN, giveBackContinuedRun, sendReply } from "../lib/continued-run";
+import { requestContinued } from "../lib/stopped-requests";
 import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, recordScheduledOutcome, scheduledDeliveryParts, unfinishedRunLine, withholdScheduledRun } from "../lib/scheduled-result";
 import { answerQuietQuestion, QUIET_ACTIONS } from "../lib/quiet-question";
 import { aroundFirstUpdate, repeatFirstUpdate, WEEKDAYS_ACTION } from "../lib/first-update";
@@ -975,7 +980,7 @@ const slack = slackChannel({
             const isDm = channelId.startsWith("D");
             const member = signInMember(attrs);
             const inThread = isDm || !externalTurn(ctx);
-            const serviceName = signIn.displayName ?? (target.kind === "connector" ? target.service : target.channel);
+            const serviceName = signIn.displayName ?? signInProvider(target);
             const locale = resolveSignInLocale(signIn.instructions, target, serviceName, fallback);
             const turnId = event.scope?.turnId ?? ctx.session.turn.id;
             const cancel = turnId
@@ -999,7 +1004,7 @@ const slack = slackChannel({
             const presented = () => {
               if (member) captureProductEvent("waka_connection_prompt_presented", {
                 ...member, source: "slack", key: event.data.interactionId,
-              }, { kind: target.kind === "connector" ? "connector" : "channel", provider_class: target.kind === "connector" ? "catalog" : target.channel, source_surface: "slack" });
+              }, { ...signInClass(target), source_surface: "slack" });
             };
             const teamId = typeof attrs?.slackTeamId === "string" ? attrs.slackTeamId : state.installationTeamId;
             const verified = slackWebhookContext.getStore()?.connection;
@@ -1027,7 +1032,7 @@ const slack = slackChannel({
                   channelId: posted.channelId,
                   ts: posted.ts,
                   kind: target.kind,
-                  provider: target.kind === "connector" ? target.service : target.channel,
+                  provider: signInProvider(target),
                   serviceName,
                   scope: target.scope,
                   ...(target.kind === "connector" && target.connectionId ? { connectionId: target.connectionId } : {}),
@@ -1035,6 +1040,7 @@ const slack = slackChannel({
                   locale,
                   member,
                   slackUserId,
+                  ...(posted.channelId.startsWith("D") && { url: signIn.url }),
                 },
               };
               if (!inThread) await pointToDirectCard(ctx, locale, { channelId: posted.channelId, ts: posted.ts });
@@ -1048,7 +1054,7 @@ const slack = slackChannel({
                 mode: "ephemeral",
                 channelId,
                 kind: target.kind,
-                provider: target.kind === "connector" ? target.service : target.channel,
+                provider: signInProvider(target),
                 serviceName,
                 scope: target.scope,
                 ...(target.kind === "connector" && target.connectionId ? { connectionId: target.connectionId } : {}),
@@ -1135,8 +1141,14 @@ const slack = slackChannel({
             ending,
             account,
             shared: !trackedSignIn.channelId.startsWith("D"),
+            url: ending === "later" ? trackedSignIn.url
+              : signInRetryPage(ending, trackedSignIn.kind === "connector" ? trackedSignIn.provider : undefined, trackedSignIn.member),
+            interactionId: event.data.interactionId,
           });
-          const link = await takeSlackSignInLink(event.data.interactionId).catch(() => null);
+          // The link still works, so the dialog, the room card's link and a card only this person sees all stay as they are.
+          const later = ending === "later";
+          if (later && trackedSignIn.mode === "ephemeral") return;
+          const link = later ? null : await takeSlackSignInLink(event.data.interactionId).catch(() => null);
           if (link?.viewId) {
             // The person may have closed the dialog. The card in the thread says the same.
             await ctx.channel.slack.request("views.update", { view_id: link.viewId, view: slackSignInEndedModal(link.locale, ended) }).catch(() => undefined);
@@ -1622,7 +1634,11 @@ async function handleThreadControl(
   const token = dm && event.dmRoot ? channelId : slackContinuationToken(event);
   const target = await currentSlackReply(connection.id, token);
   if (dm && target && target.userId !== userId) return;
-  if (!target && event.name && forWaka) await tell(labels.idle);
+  // Also what waits for credits here, with or without a reply that runs. Nobody else's request is touched.
+  const dropped = await clearStoppedThread(actor, target ? channelId + ":" + target.threadTs : token)
+    .catch(() => (console.warn("Could not clear a request that waited for credits"), []));
+  for (const stop of dropped) requestContinued(stop, "dropped", "cancelled");
+  if (!target && event.name && (dropped.length || forWaka)) await tell(dropped.length ? notContinuing[await memberLocale(member.userId)] : labels.idle);
   if (target) {
     const recorded = await recordSlackStop(target.key, {
       slackUserId: userId, userId: member.userId, action: event.name ? "stop_text" : "stop_button",

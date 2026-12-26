@@ -12,6 +12,7 @@ import { asFile, type Attachment } from "./files";
 import type { OpenJob } from "./jobs";
 import { notifies } from "./notify";
 import { api, whileOpen } from "./session";
+import type { Upload } from "./uploads";
 
 /** `files` are the ones the person sent with it. */
 export type ChatMessage = { id: string; role: "user" | "assistant"; text: string; at?: string; files?: Attachment[] };
@@ -53,10 +54,10 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
   /** The person stopped the last reply and has not written since. */
   const stopped = signal(false);
   const stopFailed = signal(false);
-  /** Words that never reached the server, for the person to send again. */
-  const returned = signal<string | null>(null);
+  /** What never reached the server, for the person to send again. */
+  const returned = signal<{ text: string; files: Upload[] } | null>(null);
   /** What this app sent and has not seen in history yet. `known` means the server confirmed it. */
-  let unsettled: { id: string; text: string; words: boolean; known: boolean }[] = [];
+  let unsettled: { id: string; text: string; files: Upload[]; own: boolean; known: boolean }[] = [];
   let closed = false;
 
   const items = computed<ChatMessage[]>(() => {
@@ -129,7 +130,7 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
   function finish(next: ChatMessage[], delivered: boolean) {
     const last = unsettled.at(-1);
     const lost = unsettled.filter((sent) => !(delivered && sent === last) && !next.some((message) => message.id === sent.id));
-    const words = lost.filter((sent) => sent.words).map((sent) => sent.text);
+    const own = lost.filter((sent) => sent.own);
     unsettled = [];
     whole = false;
     batch(() => {
@@ -137,7 +138,7 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
       sending.set(null);
       streamed.set("");
       failed.set(lost.some((sent) => sent.text !== WEB_CHAT_INTRO));
-      if (words.length) returned.set(words.join("\n"));
+      if (own.length) returned.set({ text: own.map((sent) => sent.text).filter(Boolean).join("\n"), files: own.flatMap((sent) => sent.files) });
     });
   }
 
@@ -173,18 +174,20 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
   const greeting = () => !job && sending() !== null && untouched();
 
   /** A message sent while Waka works joins that turn, and the turn's one reply then answers the newest message. */
-  async function send(text: string, metadata?: Metadata) {
+  async function send(text: string, metadata?: Metadata, files: Upload[] = []) {
     if (greeting()) return;
     const id = crypto.randomUUID();
+    const stored = files.flatMap((file) => file.stored ?? []);
     const hidden = text === WEB_CHAT_INTRO || Boolean(metadata?.job?.quiet);
-    unsettled.push({ id, text, words: !hidden && (!metadata || Boolean(metadata.job)), known: false });
+    unsettled.push({ id, text, files, own: !hidden && (!metadata || Boolean(metadata.job)), known: false });
     batch(() => {
       wait(id, Date.now());
-      if (!hidden) messages.update((current) => [...current, { id, role: "user", text, at: new Date().toISOString() }]);
+      if (!hidden) messages.update((current) => [...current, { id, role: "user", text, at: new Date().toISOString(), files: stored.map(({ url, filename }) => asFile(url, filename)) }]);
     });
     let refused = false;
     try {
-      const response = await api(CHAT, { method: "POST", body: { id: place, messages: [{ id, role: "user", parts: [{ type: "text", text }], metadata }] } });
+      const parts = [...stored.map(({ url, filename, mediaType }) => ({ type: "file", url, filename, mediaType })), ...(text ? [{ type: "text", text }] : [])];
+      const response = await api(CHAT, { method: "POST", body: { id: place, messages: [{ id, role: "user", parts, metadata }] } });
       if (response.status === 409) {
         // The card was answered already, here or on another device. What came of it is in history.
         unsettled = [];

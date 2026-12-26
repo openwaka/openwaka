@@ -2,7 +2,7 @@
 id: team-members-and-roles
 title: Teammitglieder und Rollen
 summary: So finden Sie E-Mail-Adressen und Slack-IDs, treten Teams bei, laden Personen ein, entfernen Mitglieder, verwalten Rollen und wechseln Teams.
-source: 4acb01cf0f1b
+source: 5fcb62267e01
 ---
 
 ## Überblick
@@ -14,7 +14,7 @@ Das Team teilt Skills, Dateien, Verbindungen und Gedächtnis.
 - Nur Admins legen fest, ob Waka [abwesende Teammitglieder vertritt](proactive-updates.md) oder [Websites benutzt](use-websites.md), im Tab Einstellungen unter Mitglieder.
 - Alle sehen [Saldo und Eigenverbrauch](credits-and-billing.md), lesen [Stil und Anweisungen](personalization-and-brand-kit.md) und helfen beim Markenkit. Nur Admins sehen Teamdetails und ändern Stil oder Anweisungen.
 
-Der Gründer ist Admin, einer muss bleiben. In geprüften internen Chats nach eigener Rolle, Adminnamen und E-Mails, Kollegen und Slack-IDs fragen. Auch Automatisierungen finden Kollegen per Name, E-Mail oder Slack-Handle, einschließlich Vollmitgliedern außerhalb Wakas. Listen ggf. unvollständig, kein Mitgliedschaftsnachweis für Kanäle. Keine Suche in Slack Connect, Gast- oder ungeprüften Räumen.
+Der Gründer ist Admin, einer muss bleiben. Beim Verbinden von Slack oder Teams, beim Bezahlen und bei der OAuth-App eines Dienstes nennt die Seite die Admins. **Link kopieren** kopiert die Adresse für sie. In geprüften internen Chats nach eigener Rolle, Adminnamen und E-Mails, Kollegen und Slack-IDs fragen. Auch Automatisierungen finden Kollegen per Name, E-Mail oder Slack-Handle, einschließlich Vollmitgliedern außerhalb Wakas. Listen ggf. unvollständig, kein Mitgliedschaftsnachweis für Kanäle. Keine Suche in Slack Connect, Gast- oder ungeprüften Räumen.
 
 [Teams](channel-teams.md) sucht nur in geprüften internen Räumen Teilnehmernamen und verfügbare E-Mails per Name oder E-Mail, nie privat, extern oder geplant.
 
@@ -30,8 +30,8 @@ Waka versendet Einladungen per E-Mail, falls eingerichtet. Sonst kopiert ein Adm
 - Teamlink für alle mit Waka-Konto als Mitglied erstellen. Zurücksetzen oder Abschalten (auch im Chat) sperrt alte Links sofort ohne Mitgliederverlust. Bei Austritt oder Entfernung automatisch aus.
 - Einladungen zeigt Rolle, Absender und Ablauf. Link kopieren, widerrufen oder ggf. erneut mailen. Austritt einer Seite oder Verlust der Adminrechte des Absenders beendet offene Einladungen.
 - Link öffnen, dort anmelden oder registrieren, danach automatischer Beitritt. E-Mail-Einladung nur für die Zieladresse, ggf. Konto wechseln. Ablehnen möglich. Ist die Einladung abgelaufen, einen Admin um eine neue bitten.
-- Admins ändern Rollen in der Mitgliederzeile oder bestätigen im Menü die Entfernung. Zugriff und WhatsApp-, Telegram- und iMessage-Bindungen enden. Neue Einladung möglich.
-- Unter Team Adminrechte übertragen, um Mitglied zu werden. Im Profil Team verlassen löst dieselben Bindungen. Rückkehr per Einladung.
+- Admins ändern Rollen in der Mitgliederzeile oder bestätigen im Menü die Entfernung. Zugriff und WhatsApp-, Telegram- und iMessage-Bindungen enden. Admins können offene Webziele der Person lesen und [übernehmen](slack-goals.md). Neue Einladung möglich.
+- Unter Team Adminrechte übertragen, um Mitglied zu werden. Im Profil Team verlassen hat dieselben Folgen wie eine Entfernung. Rückkehr per Einladung.
 - Teamwechsel im Profil oder Seitenmenü. Wo erlaubt (etwa openwaka.com) Team erstellen und Admin werden, bis zum Adminlimit (meist drei, Mitgliedschaften zählen nicht). Chats, Dateien, Gedächtnis und Einstellungen bleiben getrennt.
 
 ## Grenzen

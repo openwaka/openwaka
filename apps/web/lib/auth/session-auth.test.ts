@@ -109,7 +109,7 @@ describe("org API session auth", () => {
       const { user, ...rest } = await context("?user");
       assert.deepEqual(user, { name: id.slice(0, 8), image: picture });
       assert.deepEqual(await context(""), rest);
-      assert.deepEqual(await context("?goals=1&activity=1"), rest, "what the web pages ask for");
+      assert.deepEqual(await context("?goals=1&activity=1"), { ...rest, ...(rest.orgId && { goals: true }) }, "what the web pages ask for");
       assert.deepEqual(Object.keys(rest), ["userId", "orgId", "role", "organizations", "canCreateTeam"]);
     }
   });

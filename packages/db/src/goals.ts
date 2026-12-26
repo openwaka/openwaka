@@ -285,11 +285,12 @@ async function retainHistory(tx: Database, threadId: string, open: boolean) {
 }
 
 /** Everything that ends with a goal. `webThread` is its conversation, if it has one here. */
-async function leaveGoal(tx: Database, goal: GoalRow, webThread?: string) {
+async function leaveGoal(tx: Database, goal: GoalRow, webThread?: string, question: QuestionOutcome | null = "withdrawn") {
   const { id } = goal;
-  await settleGoalQuestion(tx, goal, "withdrawn");
   // The event subscription sweep reconciles sources that lost their last handler.
   await tx.delete(eventHandler).where(eq(eventHandler.reminderId, id));
+  // After the handler: a member who leaves takes both locks in this order too.
+  await settleGoalQuestion(tx, goal, question);
   if (!webThread) return;
   await retainHistory(tx, webThread, false);
   await tx.delete(chatStateCache).where(offerOf(id));
@@ -384,7 +385,9 @@ async function applyChange(actor: Creator, id: string, change: GoalChange, threa
       return save({ visibility: change.visibility, updatedAt: row.updatedAt });
     }
     if (change.action === "pause" || change.action === "finish" || change.action === "stop") {
-      if (change.action !== "pause") await leaveGoal(tx, row, result.platform === "web" ? result.threadId : undefined);
+      // Someone's own words led Waka to finish. A check may have found the result without an answer.
+      if (change.action !== "pause") await leaveGoal(tx, row, result.platform === "web" ? result.threadId : undefined,
+        change.action === "stop" ? "withdrawn" : thread?.wakeId ? null : "answered");
       if (change.action === "finish") {
         const previous: Board = row.board!;
         const board: Board = {
@@ -430,7 +433,7 @@ export async function setGoalApproval(actor: GoalActor, prompt: string | null, k
     const board: Board | null = item?.row.board;
     const field = kind === "question" ? "waitingFor" : "approval";
     if (!board || (board[field] ?? null) === prompt) return;
-    if (kind === "question" && ended) await settleGoalQuestion(tx, item.row, ended);
+    if (kind === "question") await settleGoalQuestion(tx, item.row, ended);
     const started = prompt && !board.waitingSince;
     board[field] = prompt?.slice(0, 500);
     board.waitingSince = board.approval || board.waitingFor ? board.waitingSince ?? new Date().toISOString() : undefined;

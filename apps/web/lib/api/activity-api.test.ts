@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { after, test, type TestContext } from "node:test";
 import { activitySince, changeGoal, db, pruneActivityItems, sealChannelSecret, setGoalApproval, settleWaitingApproval, startGoal, tables, webConversationThreadId, type GoalActor, type ScheduledTaskOutcome } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
-import { and, eq } from "drizzle-orm";
+import { and, eq, like } from "drizzle-orm";
 
 import { GET, PATCH } from "../../app/api/orgs/[orgId]/activity/route";
 import { GET as HISTORY } from "../../app/api/orgs/[orgId]/activity/history/route";
@@ -215,6 +215,17 @@ test("a dismissed card comes back on undo while it waits, and shows its real end
   assert.deepEqual(names(await w.history()), [["Send this email?", "denied"]]);
 });
 
+test("nothing is left of an opened card whose app was disconnected", async t => {
+  const w = await workspace(t);
+  const answered = await w.card({ channel: "teams" });
+  await settleWaitingApproval(answered.sessionId, answered.interactionId, "approved");
+  await w.card({ channel: "teams" });
+  await w.card({ channel: "web" });
+  for (const { id } of await w.waiting()) await w.change(id, "seen");
+  await clearWaitingApprovals({ orgId: w.orgId, channel: "teams" });
+  assert.deepEqual((await w.stored()).map(row => [row.channel, row.outcome]).sort(), [["teams", "approved"], ["web", null]]);
+});
+
 test("a removed item leaves the history until it is undone", async t => {
   const w = await workspace(t);
   const card = await w.card();
@@ -323,10 +334,14 @@ test("the daily cleanup removes what the page no longer shows", async t => {
   const base = { organizationId: w.orgId, userId: w.ada, kind: "approval", title: "Send?", channel: "web" } as const;
   await db.insert(tables.activityItem).values([
     { ...base, id: randomUUID(), outcome: "approved", at: old }, { ...base, id: randomUUID(), seenAt: old },
-    { ...base, id: "kept-" + w.orgId, outcome: "approved", at: recent }, { ...base, id: "seen-" + w.orgId, outcome: "approved", at: old, seenAt: recent },
+    { ...base, id: "kept-" + w.orgId, outcome: "approved", at: recent }, { ...base, id: randomUUID(), outcome: "approved", at: old, seenAt: recent }, { ...base, id: randomUUID(), outcome: "approved", at: old, removedAt: recent },
   ]);
-  assert.ok(await pruneActivityItems() >= 2);
-  assert.deepEqual((await w.stored()).map(row => row.id).sort(), ["kept-" + w.orgId, "seen-" + w.orgId]);
+  const dismissed = { keyPrefix: "openwaka:activity-dismissed", value: "{}" };
+  await db.insert(tables.chatStateCache).values([{ ...dismissed, cacheKey: "old-" + w.orgId, expiresAt: new Date(0) }, { ...dismissed, cacheKey: "new-" + w.orgId, expiresAt: new Date(Date.now() + 60_000) }]);
+  t.after(() => db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.cacheKey, "new-" + w.orgId)));
+  assert.ok(await pruneActivityItems() >= 4);
+  assert.deepEqual((await w.stored()).map(row => row.id), ["kept-" + w.orgId], "opening or removing an old item does not keep it longer");
+  assert.deepEqual((await db.select({ key: tables.chatStateCache.cacheKey }).from(tables.chatStateCache).where(like(tables.chatStateCache.cacheKey, "%-" + w.orgId))).map(row => row.key), ["new-" + w.orgId]);
 });
 
 test("a web goal question is private to the owner and is kept as answered", async t => {
@@ -348,15 +363,17 @@ test("a web goal question is private to the owner and is kept as answered", asyn
   assert.deepEqual((await w.read()).body.sources, ["goal"]);
 });
 
-test("a question whose goal ends is withdrawn, not answered", async t => {
+test("a question ends with its goal: withdrawn on stop, answered when the owner's words finish it, unknown after a check", async t => {
   const w = await workspace(t);
-  for (const action of ["stop", "finish"] as const) {
+  for (const by of ["stop", "owner", "check"] as const) {
     const { actor, row } = await w.goal();
-    await setGoalApproval(actor, action + "?", "question");
-    await changeGoal(actor, row.id, action === "stop" ? { action } : { action, result: "Done" });
+    await setGoalApproval(actor, by + "?", "question");
+    await w.change((await w.waiting())[0].id, "seen");
+    await changeGoal(by === "check" ? { ...actor, wakeId: row.id } as GoalActor : actor, row.id, by === "stop" ? { action: "stop" } : { action: "finish", result: "Done" });
   }
-  assert.deepEqual((await w.history()).map(item => [item.question, item.outcome]), [["finish?", "withdrawn"], ["stop?", "withdrawn"]]);
+  assert.deepEqual((await w.history()).map(item => [item.question, item.outcome]), [["owner?", "answered"], ["stop?", "withdrawn"]]);
   assert.deepEqual(await w.waiting(), []);
+  assert.equal((await w.stored()).length, 2, "nothing is left of the question whose end nobody knows");
 });
 
 test("a check that puts its question in other words answers nothing", async t => {

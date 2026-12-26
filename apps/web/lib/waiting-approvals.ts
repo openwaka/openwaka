@@ -1,9 +1,10 @@
 import { db, settleWaitingApproval, tables, type ApprovalOutcome, type Database } from "@waka/db";
-import { and, eq, lte, sql } from "drizzle-orm";
+import { and, eq, isNull, lte, sql } from "drizzle-orm";
 
 import type { ActivityChannel } from "./activity";
 
 const cache = tables.chatStateCache;
+const item = tables.activityItem;
 const PREFIX = "openwaka:waiting-approval";
 const waiting = eq(cache.keyPrefix, PREFIX);
 // PostgreSQL may test the value of any row before the prefix, and other prefixes do not all hold JSON.
@@ -49,6 +50,8 @@ export async function clearWaitingApprovals(
 ) {
   await database.delete(cache).where(and(waiting, orgId === undefined ? undefined : eq(field("orgId"), orgId),
     userId === undefined ? undefined : eq(field("userId"), userId), channel === undefined ? undefined : eq(field("channel"), channel)));
+  // Their owner is still here, and could no longer see or remove what is kept about a card they opened.
+  if (channel) await database.delete(item).where(and(eq(item.organizationId, orgId), eq(item.kind, "approval"), eq(item.channel, channel), isNull(item.outcome)));
 }
 
 /** The member's own open cards, newest first. */

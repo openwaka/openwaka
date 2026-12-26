@@ -34,7 +34,7 @@ While the conversation is shared, [uploads and sent files](../apps/web/lib/api/c
 
 ## Activity history
 
-For each approval and goal question that was handled, the [Activity page](channels.md#activity-page) keeps how it ended, the first line that was asked and where it was: the app, the channel name if the app gave it, and a link to the card. It also keeps which items the member opened, dismissed or removed, and when. Only that member can read it, no admin can. The text of a result is not kept there. Rows are deleted after 12 months, and earlier with the membership, the account, the team or the goal. Those from Slack also go with [the purge](channels.md#slack) after a team disconnects Slack.
+For each approval and goal question that was handled, the [Activity page](channels.md#activity-page) keeps how it ended, the first line that was asked and where it was: the app, the channel name if the app gave it, and a link to the card. It also keeps which items the member opened, dismissed or removed, and when. Only that member can read it, no admin can. The text of a result is not kept there. This is kept for every team, also while the page is hidden by its flag. Rows are deleted after 12 months, and earlier with the membership, the account, the team or the goal. Those from Slack also go with [the purge](channels.md#slack) after a team disconnects Slack.
 
 ## Requests that wait for credits
 

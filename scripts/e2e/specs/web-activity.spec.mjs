@@ -282,6 +282,36 @@ test("activity: what waits links to where it is handled and stays in the history
     t.assert.equal(await handled(page, "Backup check").count(), 65);
     t.assert.ok(new Set(loaded).size >= 3, "the history came in pages");
     await shot(page, "history", "The history to its end, by day.");
+
+    // An item removed under a filter stays away under the others, also from a later page, and while one is on its way.
+    const toEnd = () => waitFor(async () => {
+      await page.mouse.wheel(0, 5000);
+      return await page.getByText("No older activity").isVisible();
+    }, { timeout: 60_000, message: "the end of the history" });
+    const filter = (name) => page.getByRole("group", { name: "Filter by type" }).getByRole("button", { name });
+    await filter(/^Automations/).click();
+    await toEnd();
+    await handled(page, "Backup check").last().hover();
+    await handled(page, "Backup check").last().getByRole("button", { name: /^Remove/ }).click();
+    await waitFor(async () => (await handled(page, "Backup check").count()) === 64, { message: "the removed run to leave" });
+    await filter(/^All/).click();
+    await toEnd();
+    t.assert.equal(await handled(page, "Backup check").count(), 64);
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    const older = (url) => url.pathname.endsWith("/activity/history") && url.searchParams.has("before");
+    await page.route(older, async (route) => { await held; await route.continue(); });
+    await page.reload();
+    await handled(page, "Backup check").first().waitFor({ timeout: 60_000 });
+    const asked = page.waitForRequest((request) => older(new URL(request.url())), { timeout: 30_000 });
+    await page.mouse.wheel(0, 5000);
+    await asked;
+    await handled(page, "Backup check").first().hover();
+    await handled(page, "Backup check").first().getByRole("button", { name: /^Remove/ }).click();
+    release();
+    await toEnd();
+    t.assert.equal(await handled(page, "Backup check").count(), 63);
+    await page.unroute(older);
     for (const each of pages) t.assert.deepEqual(each.errors, []);
   } finally {
     await web?.stop();

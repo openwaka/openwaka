@@ -338,7 +338,8 @@ test("a WhatsApp approval with too many recipients moves to web chat, with the w
     [tools.connector_execute_action, mail], [tools.connector_execute_batch, (count: number) => ({ ...account, items: [mail(count), message] })],
   ] as const) {
     assert.equal(await review(tool, input(2), phone).request(), "user-approval");
-    const denied = await review(tool, input(200), phone).request() as { type: string; reason: string };
+    assert.equal(await review(tool, input(200), phone).request(), "user-approval", "sent in several messages before the card");
+    const denied = await review(tool, input(600), phone).request() as { type: string; reason: string };
     assert.equal(denied.type, "denied");
     assert.match(denied.reason, /Nothing changed.*https:\/\/waka\.test\/chat.*write out the complete request/);
   }

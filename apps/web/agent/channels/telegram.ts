@@ -17,6 +17,8 @@ import { withWebhookEvent } from "../../lib/event-log";
 import { updateStopNotice } from "../../lib/stopped-runs";
 import { TELEGRAM_WEBHOOK_PATH, telegramBotToken, telegramWebhookSecret, validTelegramWebhook } from "../../lib/telegram-bot";
 import { inferApprovalLocale } from "../../lib/approval-copy";
+import { splitDetails } from "../../lib/approval-details";
+import { showDetails } from "../lib/approval-details";
 import {
   buildLocalizedTelegramApproval,
   clearTrackedInteractions,
@@ -405,14 +407,17 @@ handlers["interaction.opened"] = async (event, ctx) => {
     const locale = request.kind === "budget"
       ? await interactionLocale(request, attrs)
       : inferApprovalLocale(request.prompt, await signInLocale(signInMember(attrs)));
+    const { card: prompt, details } = splitDetails(request.prompt);
+    const callId = subject && "callId" in subject ? String(subject.callId) : undefined;
+    if (details.length && !await showDetails(ctx.session, { interactionId, callId }, details, async text => (await ctx.telegram.post({ text })).id)) return;
     const card = buildLocalizedTelegramApproval(
       ctx.state,
       interactionId,
-      { kind: request.kind, prompt: request.prompt, options: request.options },
+      { kind: request.kind, prompt, options: request.options },
       locale,
     );
-    const batch = batchRows(request.prompt);
-    const rendered = batch ? telegramBatchControls(request.prompt, interactionId, locale, selectedIndices("ALL", batch.rows.length)!)! : card;
+    const batch = batchRows(prompt);
+    const rendered = batch ? telegramBatchControls(prompt, interactionId, locale, selectedIndices("ALL", batch.rows.length)!)! : card;
     let messageId: string | undefined;
     try {
       const sent = await ctx.telegram.post({ text: rendered.text, reply_markup: rendered.reply_markup });

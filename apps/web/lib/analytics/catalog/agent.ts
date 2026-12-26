@@ -23,7 +23,7 @@ export const events = {
   waka_approval_requested: { ...dimensions, approval_kind, batch_size: "count" },
   waka_approval_resolved: { ...dimensions, approval_kind, wait_ms: "duration", selected_count: "count", replaced: "boolean", decision: ["accepted", "declined", "invalid", "failed", "withdrawn", "interrupted", "abandoned", "expired"] },
   waka_approval_presented: { channel, delivery_evidence: ["provider_accepted", "viewport"] },
-  waka_approval_action_failed: { ...dimensions, reason: ["wrong_requester", "stale_card", "invalid_selection"] },
+  waka_approval_action_failed: { ...dimensions, reason: ["wrong_requester", "stale_card", "invalid_selection", "details_undelivered"] },
   waka_approval_policy_changed: { ...dimensions, scope: ["conversation", "team", "personal"], mode: ["budget", "auto", "ask", "off", "reset", "mixed"], entry_point: ["tools", "chat", "approval"] },
   waka_paid_call_quoted: { cost_band: cost, ceiling_known: "boolean", requires_approval: "boolean", blocked: "boolean", budget_mode: ["scheduled", "conversation", "default"] },
   waka_paid_call_finished: { cost_band: cost, charge_known: "boolean", approved: "boolean", outcome: ["completed", "partial", "failed", "unknown"] },

@@ -123,6 +123,32 @@ export async function consumeConnectorTarget(prefix: ConnectorPin, orgId: string
   return rows[0]?.value ?? null;
 }
 
+/** A long review goes out as messages before its card. Until each has a receipt, the pin has one of these and nobody can approve it. */
+const HELD = "^(details|sending):";
+export const heldForDetails = (target: string) => "details:" + target;
+
+/** "send" once, for whoever then sends the messages, and "shown" after all of them arrived. */
+export async function claimDetails(orgId: string, userId: string, sessionId: string, callId: string) {
+  const [pin] = await db.execute<{ value: string }>(sql`
+    UPDATE chat_state_cache SET value = regexp_replace(value, '^details:', 'sending:')
+    WHERE key_prefix IN ('connector-action-target', 'connector-batch-target')
+      AND cache_key = ${targetKey(orgId, userId, JSON.stringify([sessionId, callId]))} AND value !~ '^(approved|sending):'
+    RETURNING value
+  `, "objects");
+  return pin && (pin.value.startsWith("sending:") ? "send" : "shown");
+}
+
+/** The person has the whole review in the chat, so the call can be approved. */
+export async function confirmDetails(orgId: string, userId: string, sessionId: string, callId: string) {
+  const rows = await db.execute(sql`
+    UPDATE chat_state_cache SET value = regexp_replace(value, ${HELD}, '')
+    WHERE key_prefix IN ('connector-action-target', 'connector-batch-target')
+      AND cache_key = ${targetKey(orgId, userId, JSON.stringify([sessionId, callId]))} AND value ~ ${HELD}
+    RETURNING 1
+  `, "objects");
+  return rows.length === 1;
+}
+
 /** Eve can recheck request policy on resume. Only a real response marks the pinned target as executable. */
 export async function approveConnectorTarget(
   prefix: ConnectorPin, orgId: string, userId: string, callId: string,
@@ -133,7 +159,7 @@ export async function approveConnectorTarget(
   const rows = await (always ? options.tx : db).execute<{ value: string }>(sql`
     UPDATE chat_state_cache SET value = ${always ? "approved:always:" : "approved:"} || value || ${suffix}
     WHERE key_prefix = ${prefix} AND cache_key = ${targetKey(orgId, userId, callId)}
-      AND (expires_at IS NULL OR expires_at > now()) AND value NOT LIKE 'approved:%'
+      AND (expires_at IS NULL OR expires_at > now()) AND value NOT LIKE 'approved:%' AND value !~ ${HELD}
     RETURNING value
   `, "objects");
   return rows.length === 1;
@@ -143,7 +169,7 @@ export async function pendingActionPin(tx: Database, orgId: string, userId: stri
   const [pin] = await tx.execute<{ value: string }>(sql`
     SELECT value FROM chat_state_cache
     WHERE key_prefix = 'connector-action-target' AND cache_key = ${targetKey(orgId, userId, callId)}
-      AND (expires_at IS NULL OR expires_at > now()) AND value NOT LIKE 'approved:%'
+      AND (expires_at IS NULL OR expires_at > now()) AND value NOT LIKE 'approved:%' AND value !~ ${HELD}
     FOR UPDATE
   `, "objects");
   return pin ? JSON.parse(pin.value) as ActionPin : null;

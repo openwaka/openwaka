@@ -21,6 +21,7 @@ import { defineDynamic, defineTool, type ToolContext } from "eve/tools";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
+import { splitDetails } from "../../lib/approval-details";
 import { selectedIndices } from "../../lib/batch-selection";
 import { externalChannelsOffered } from "../../lib/teams-config";
 import { updateCommentRequests, updateServiceAccountScope, leaveSharedAccount, parseServiceId, renameServiceAccount, shareServiceAccount, updateServiceAccountExternalAccess } from "../../lib/api/catalog-connection";
@@ -29,7 +30,7 @@ import { appEventExamples } from "../../lib/app-event-examples";
 import { appEventsAvailable } from "../../lib/app-subscriptions";
 import { chatLink, consoleUrl } from "../../lib/org-link";
 import { isTeamPlaceholderEmail, isTeamsPlaceholderEmail } from "../../lib/auth/placeholder-email";
-import { approveConnectorTarget, pendingActionPin, type ActionPin, connectorGrant, consumeConnectorTarget, rememberConnectorTarget, signedInFromRoom } from "../../lib/connector-approval-target";
+import { approveConnectorTarget, pendingActionPin, type ActionPin, connectorGrant, consumeConnectorTarget, heldForDetails, rememberConnectorTarget, signedInFromRoom } from "../../lib/connector-approval-target";
 import { connectModes, resolveChatConnectMode, SERVICE_ID_RE, type ChatConnectMode } from "../../lib/connector-connect-mode";
 import { deploymentOAuthApp } from "../../lib/connector-oauth-apps";
 import { batchPrompt, leaveSharedPrompt, permissionPrompt, renamePrompt, repositoryBatch, sharePrompt, singlePrompt } from "../lib/connector-approval-copy";
@@ -267,6 +268,9 @@ async function connectorAudience(auth: MemberAuth, scope?: "personal" | "team") 
   if (personalAccountsOnly) throw new Error("Team accounts are disabled in Slack channels.");
   return "team";
 }
+
+/** The messages of a long review have to arrive before its call can be approved. */
+const pinFor = (prompt: string, target: string) => splitDetails(prompt).details.length ? heldForDetails(target) : target;
 
 type ConnectorAudience = Awaited<ReturnType<typeof connectorAudience>>;
 type RoomConsent = { key: string; grant: string; signIn?: { orgId: string; userId: string; sessionId: string } };
@@ -947,7 +951,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       const id = canonicalId(action, rawId);
       requireEnabled(overrides.get(id) ?? overrides.get(rawId), account, id, !!consent);
     }
-    return { account, orgId, userId, actions, consent };
+    return { account, orgId, userId, actions, consent, audience };
   }
 
   return {
@@ -1026,13 +1030,13 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
             const canAlwaysApprove = required === "rule" && !consent && CHAT_CONNECT_CHANNELS.has(session.auth.current!.authenticator)
               && audience !== "external-team" && Boolean(await verifiedPolicyMember(session.auth))
               && await managesAccount(session.auth, account);
-            const prompt = singlePrompt({ ...input, account: account.label, scope: account.scope, sharedBy: account.sharedBy, channelService: consent && formatProviderName(provider), language, canAlwaysApprove }, session.auth.current?.authenticator, action);
+            const prompt = singlePrompt({ ...input, account: account.label, scope: account.scope, sharedBy: account.sharedBy, channelService: consent && formatProviderName(provider), language, canAlwaysApprove, direct: audience === "direct" && !session.parent }, session.auth.current?.authenticator, action);
             if (connectorInputProblem(action, input.input)) return "not-applicable";
             const { orgId } = memberScope(session.auth)!;
             const target: ActionPin = { grant: connectorGrant(account), connectionId: account.id,
               actionId: canonicalId(action, input.actionId), rawId: input.actionId, canAlwaysApprove };
             await rememberConnectorTarget("connector-action-target", orgId, session.auth.current!.principalId,
-              JSON.stringify([session.id, callId]), JSON.stringify(target));
+              JSON.stringify([session.id, callId]), pinFor(prompt, JSON.stringify(target)));
             approvalPrompts.set(callId, prompt);
             return decision;
           } catch (error) {
@@ -1170,11 +1174,11 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
           if (commentRun(ctx.session.auth)) return { type: "denied", reason: "Not available for a request in a comment. Call connector_execute_action for each item." };
           try {
             const input = parseToolInput(connectorBatch, ctx.toolInput);
-            const { account, orgId, userId, actions, consent } = await resolveBatch(input, ctx);
+            const { account, orgId, userId, actions, consent, audience } = await resolveBatch(input, ctx);
             const language = await approvalLocale(input.language, ctx.session.auth);
-            const prompt = batchPrompt({ ...input, language, channelService: consent && formatProviderName(account.provider), sharedBy: account.sharedBy }, ctx.session.auth.current?.authenticator, actions);
+            const prompt = batchPrompt({ ...input, language, channelService: consent && formatProviderName(account.provider), sharedBy: account.sharedBy, direct: audience === "direct" && !ctx.session.parent }, ctx.session.auth.current?.authenticator, actions);
             approvalPrompts.set(ctx.callId, prompt);
-            await rememberConnectorTarget("connector-batch-target", orgId, userId, JSON.stringify([ctx.session.id, ctx.callId]), connectorFingerprint(input, account));
+            await rememberConnectorTarget("connector-batch-target", orgId, userId, JSON.stringify([ctx.session.id, ctx.callId]), pinFor(prompt, connectorFingerprint(input, account)));
             return decision;
           } catch (error) {
             return deniedApproval(error, ctx.session.auth);

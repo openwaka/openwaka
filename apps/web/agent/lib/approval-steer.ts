@@ -4,8 +4,9 @@ import type { SessionAuthContext } from "eve/context";
 import type { CallRequestedData, DeliveryAdmittedData, InteractionOpened, InteractionOpenedData } from "eve/events";
 import { sessions } from "eve/server";
 
+import { splitDetails } from "../../lib/approval-details";
 import { batchRows } from "../../lib/batch-selection";
-import { pinnedDigest } from "../../lib/connector-approval-target";
+import { confirmDetails, pinnedDigest } from "../../lib/connector-approval-target";
 import type { Locale } from "../../lib/locale";
 import { extractPlainMessageText, interactionLocale } from "./approval-ux";
 import { MEMBER_AUTHENTICATORS } from "./whatsapp-auth";
@@ -123,6 +124,9 @@ async function answerRepeat({ data, scope }: InteractionOpened, { view, session,
       // After any other call, its result may be what led here instead of the person's own words.
       Object.values(view.calls).some(c => c.callId !== callId && (c.status === "requested" || !(c.introducedAt < reply.introducedAt))) ||
       shown.locale !== await interactionLocale(data.request, auth.attributes)) return;
+  // The card this repeats came after all of its details, so the chat already has them.
+  if (splitDetails(data.request.prompt).details.length &&
+      !await confirmDetails(String(auth.attributes.orgId), auth.principalId, session.id, callId)) return;
   const receipt = await sessions.respond(session.id, [{ interactionId: data.interactionId, optionId: "approve" }], { auth });
   // Enqueue before suppressing anything. A handler interrupted before this point leaves the normal card path intact.
   if (receipt.sessionId === session.id && receipt.deliveryId) {

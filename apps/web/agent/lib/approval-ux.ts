@@ -4,6 +4,7 @@ import { alwaysApproved, offeredAlwaysApprove } from "../../lib/connector-always
 import { offeredBudget } from "../../lib/aisa-choices";
 import { rowCells, shownPart } from "../../lib/shown-part";
 import { slackBatchControls, withSlackViewAll } from "./batch-channel-controls";
+import { splitDetails } from "../../lib/approval-details";
 import { batchRows, whatsappBatchText } from "../../lib/batch-selection";
 import {
   APPROVAL_COPY,
@@ -18,6 +19,7 @@ import { splitScript } from "../../lib/script-approval";
 
 import { memberLocale as chatLocale } from "./chat-link-copy";
 import { memberLocale } from "./connector-sign-in";
+import { showDetails } from "./approval-details";
 import { rejectedApproval } from "./product-events";
 import { sameInteractiveRequester, type MemberAuth } from "./tool-support";
 
@@ -66,6 +68,8 @@ export type PendingApprovalRecord = {
   locale: Locale;
   options?: ApprovalOption[];
   prompt: string;
+  /** What has to reach the chat before the card, when it does not fit there. */
+  details?: string[];
   messageId?: string;
   /** Slack user ID of the member who can answer. */
   requester?: string;
@@ -111,6 +115,7 @@ export function trackOpenedInteraction(
     state.wakaPromptOrder = [...order, input.interactionId];
   }
   if (input.kind === "approval" || input.kind === "budget") {
+    const { card, details } = splitDetails(input.prompt ?? "");
     state.wakaPendingApprovals = {
       ...state.wakaPendingApprovals,
       [input.interactionId]: {
@@ -123,7 +128,8 @@ export function trackOpenedInteraction(
           ...(option.description ? { description: option.description } : {}),
           ...(option.style ? { style: option.style } : {}),
         })),
-        prompt: input.kind === "budget" ? APPROVAL_COPY[locale].usageLimitPrompt : input.prompt ?? "",
+        prompt: input.kind === "budget" ? APPROVAL_COPY[locale].usageLimitPrompt : card,
+        ...(details.length ? { details } : {}),
         ...(input.subject && "callId" in input.subject ? { callId: String(input.subject.callId) } : {}),
         ...(input.messageId ? { messageId: input.messageId } : {}),
         ...(input.requester ? { requester: input.requester } : {}),
@@ -636,7 +642,7 @@ export function buildLocalizedChatSdkApproval(
  */
 export function wrapChatSdkCommitted<
   TThread extends { post: (...args: never[]) => Promise<unknown> },
-  TCtx extends { state: ApprovalUxState; thread?: TThread | null },
+  TCtx extends { state: ApprovalUxState; thread?: TThread | null; session?: Parameters<typeof showDetails>[0] },
 >(
   defaultCommitted: (event: unknown, ctx: TCtx) => Promise<void>,
   actionPrefix: string,
@@ -657,6 +663,9 @@ export function wrapChatSdkCommitted<
             const interactionId = extractChatSdkCardInteractionId(payload, actionPrefix);
             const pending = interactionId ? ctx.state.wakaPendingApprovals?.[interactionId] : undefined;
             if (pending) {
+              const send = async (text: string) => (await postFn.call(target, text) as { id?: string } | undefined)?.id;
+              // Without a message ID, Eve does not count the card as shown.
+              if (pending.details && !await showDetails(ctx.session, pending, pending.details, send)) return { id: "" };
               const localized = buildLocalizedChatSdkApproval(
                 { interactionId: pending.interactionId, request: { kind: pending.kind, prompt: pending.prompt, options: pending.options } },
                 actionPrefix,

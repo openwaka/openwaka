@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { db, openChannelSecret, sealChannelSecret, tables, transaction } from "@waka/db";
 import { and, eq, gt, sql } from "drizzle-orm";
 import type { ChannelResolveSession, RouteHandlerArgs } from "eve/channels";
-import type { TeamsChannelContext, TeamsChannelEvents, TeamsContext, TeamsHandle, TeamsInvokeActivity, TeamsMessageActivity } from "eve/channels/teams";
+import type { TeamsChannelContext, TeamsChannelEvents, TeamsContext, TeamsHandle, TeamsInvokeActivity, TeamsMessageActivity, TeamsOutboundActivity } from "eve/channels/teams";
 import { interaction, type InteractionRequest } from "eve/events";
 import { sessions } from "eve/server";
 import type { SessionReader } from "eve/sessions";
@@ -10,6 +10,7 @@ import { z } from "zod";
 
 import { offeredBudget } from "../../lib/aisa-choices";
 import { APPROVAL_COPY, approvalWaitingStatus, inferApprovalLocale, localizeApprovalOutcome } from "../../lib/approval-copy";
+import { splitDetails } from "../../lib/approval-details";
 import { appBaseURL } from "../../lib/auth/origin";
 import { isPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { batchRows, selectedIndices } from "../../lib/batch-selection";
@@ -18,12 +19,13 @@ import { alwaysApproved, offeredAlwaysApprove } from "../../lib/connector-always
 import type { Locale } from "../../lib/locale";
 import { readTeamsSettings, teamsEnabled, teamsPrivateMessageUrl } from "../../lib/teams-config";
 import { saveWaitingApproval } from "../../lib/waiting-approvals";
+import { showDetails } from "./approval-details";
 import { approvalShown } from "./approval-steer";
 import { trackOpenedInteraction, trackSettledInteraction, type ApprovalUxState, settledAlwaysApprove } from "./approval-ux";
 import { memberLocale } from "./connector-sign-in";
 import { goalUrl } from "./goals";
 import { rejectedApproval } from "./product-events";
-import { adaptiveCard, approvalCard, goalCopy, linkAction, outcomeMessage, runs, settledCard } from "./teams-approval-card";
+import { adaptiveCard, approvalCard, detailsMessage, goalCopy, linkAction, outcomeMessage, runs, settledCard } from "./teams-approval-card";
 import { installedTeamsHandle, matchesTeamsThread, teamsRetryCheck, validService } from "./teams-directory";
 import { externalRoom } from "./teams-external";
 import type { TeamsTurnState } from "./teams-feedback";
@@ -187,17 +189,20 @@ export async function privateTeamsChat(target: TeamsHandle, person: { tenantId: 
   return response.ok ? z.object({ id: z.string().min(1) }).parse(response.body).id : undefined;
 }
 
+/** Returns the ID of the message, which Teams gives only to one it took. */
+async function postTo(dm: string, target: TeamsHandle, item: Pick<Ticket, "owner" | "botId">, payload: TeamsOutboundActivity) {
+  const posted = await teamsRetryCheck.run(() => current(item.owner, item.botId),
+    () => target.request("/v3/conversations/" + encodeURIComponent(dm) + "/activities", payload));
+  return posted.ok ? z.object({ id: z.string().min(1) }).parse(posted.body).id : undefined;
+}
+
 async function sendCard(target: TeamsHandle, item: Ticket, request: InteractionRequest, dm?: string) {
   const payload = await render(item, request);
   if (!payload) return null;
   dm ??= await privateTeamsChat(target, { tenantId: item.owner.teamsTenantId, botId: item.botId, userId: item.owner.teamsUserId });
   if (!dm) return null;
-  const path = "/v3/conversations/" + encodeURIComponent(dm) + "/activities";
-  const posted = await teamsRetryCheck.run(() => current(item.owner, item.botId),
-    () => target.request(path, payload));
-  if (!posted.ok) return null;
-  const messageId = z.object({ id: z.string().min(1) }).parse(posted.body).id;
-  return { ...item, dm, messageId, cardServiceUrl: target.serviceUrl };
+  const messageId = await postTo(dm, target, item, payload);
+  return messageId ? { ...item, dm, messageId, cardServiceUrl: target.serviceUrl } : null;
 }
 
 /** In the thread the request came from, for the members who read it. */
@@ -390,6 +395,10 @@ export const teamsInteractionEvents = {
     const item: Ticket = {
       leaseUntil: Date.now() + 60_000, owner: identity.data, botId, sessionId: ctx.session.id, interactionId, locale, login: request.kind === "sign-in",
     };
+    const { details } = splitDetails(request.prompt);
+    // Only a private chat gets them. Its card can still come later, with the next message, but not before the details.
+    if (details.length && !await showDetails(ctx.session, { interactionId, callId: "callId" in data.subject ? data.subject.callId : undefined }, details,
+      text => postTo(item.owner.teamsConversationId, ctx.channel.teams, item, detailsMessage(text)))) return;
     const keyPrefix = prefix(item.owner.teamsTenantId, item.owner.teamsUserId);
     const expiresAt = new Date(Date.now() + (item.login ? CONNECT_LINK_TTL_MS : 24 * 60 * 60_000));
     await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix LIKE 'openwaka:teams-card:%' AND expires_at <= now()`);

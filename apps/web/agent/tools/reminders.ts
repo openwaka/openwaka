@@ -26,7 +26,7 @@ import {
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import {
-  assertLockedReminderUpdateAllowed, canManageReminder, contextModeFor, destinationSelect, INSTRUCTION_MAX, isCreatorOnlyTask,
+  assertLockedReminderUpdateAllowed, assertNoRequestedRun, canManageReminder, contextModeFor, destinationSelect, INSTRUCTION_MAX, isCreatorOnlyTask,
   LockedReminderUpdateRejection, parseAisaBudgetMicros, prepareReminderUpdate, textField, TITLE_MAX, visibleReminderWhere, type ReminderActor,
 } from "@waka/db/reminder-management";
 import { nextSlotAfter, weeklySlot, type Schedule, type WeeklyPace } from "@waka/db/reminder-schedule";
@@ -1105,6 +1105,7 @@ export async function reminderTools(ctx: DynamicContext) {
               if (!schedule || schedule.kind === "once") throw new Error("The scheduled time passed. Choose a new time.");
               patch.schedule = schedule;
             }
+            if (chat.id !== locked.chatId) await assertNoRequestedRun(tx, id);
             patch.chatId = chat.id;
             if (actor.userId === null) actor.slackChatIds.push(chat.id);
           });
@@ -1113,6 +1114,7 @@ export async function reminderTools(ctx: DynamicContext) {
           if (error instanceof LockedReminderUpdateRejection) {
             if (error.code === "not_found") throw new Error("Scheduled task was not found in this workspace.");
             if (error.code === "forbidden") throw new Error(`This task is unchanged. Ask ${row.createdBy?.name ?? "the creator or a workspace admin"} to change it.`);
+            if (error.code === "run_pending") throw new Error("A run of this task is about to start in its current chat. Move the task after it has started.");
             throw new Error("Switching a team task to personal requires supplying the full instruction so the user can review and approve it.");
           }
           throw error;

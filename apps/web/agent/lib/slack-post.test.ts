@@ -7,7 +7,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
-import { getReminderDetailForOrg, getReminderRoomForOrg } from "../../lib/api/reminders-api";
+import { getReminderDetailForOrg, getReminderRoomForOrg, runReminderNowForOrg } from "../../lib/api/reminders-api";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { reminderTools } from "../tools/reminders";
 import slackPost from "../tools/slack_post";
@@ -675,6 +675,29 @@ test("channel moves enforce eligibility, live membership and pauses before and a
   await assert.rejects(admin.execute(), /creator/);
   assert.match(JSON.stringify(await admin.request()), /creator/);
   assert.equal((await read())?.chatId, original.chatId);
+});
+
+test("a task cannot move while a run its creator asked for waits to start, so the result goes where the card said", async t => {
+  const f = await setup(t);
+  const { id, original, read } = await threadTask(f);
+  const away = await move(f, id, "#other");
+  assert.equal(await away.request(), "user-approval");
+  // The run is requested while the card for the move is open.
+  assert.ok((await runReminderNowForOrg({ organizationId: f.orgId, userId: f.userId }, id)).ok);
+  await assert.rejects(away.execute(), { message: "A run of this task is about to start in its current chat. Move the task after it has started." });
+  assert.equal((await read())?.chatId, original.chatId);
+  // Other changes do not redirect it.
+  const rename = await proposal(f, "update_scheduled_task", { id, title: "Sales digest" });
+  assert.equal((await rename.execute()).task.id, id);
+  const jobs: string[] = [];
+  const tick = (at: Date) => dispatchDueReminders(async job => { jobs.push(job.target.threadId); }, at, { reminderIds: [id] });
+  await tick(new Date());
+  assert.deepEqual(jobs, [original.chat!.channelId]);
+  const later = await move(f, id, "#other");
+  assert.equal(await later.request(), "user-approval");
+  await later.execute();
+  await tick(original.nextRunAt!);
+  assert.deepEqual(jobs, [original.chat!.channelId, "COTHER"]);
 });
 
 test("neither a personal task nor a task on another platform can move to a Slack channel", async t => {

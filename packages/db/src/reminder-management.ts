@@ -240,7 +240,7 @@ export async function prepareReminderUpdate(
   return { ok: true as const, patch: { title, instruction, schedule, status, chatId, visibility, contextMode, aisaBudgetMicros } };
 }
 
-export type LockedReminderUpdateError = "not_found" | "forbidden" | "instruction_required";
+export type LockedReminderUpdateError = "not_found" | "forbidden" | "instruction_required" | "run_pending";
 
 export class LockedReminderUpdateRejection extends Error {
   readonly code: LockedReminderUpdateError;
@@ -251,13 +251,24 @@ export class LockedReminderUpdateRejection extends Error {
 }
 
 /**
- * Re-verify visibility, ownership, pause-only permission, and org->personal instruction confirmation
+ * A requested run reads the task's chat only when it starts. Until then the task cannot move, so the result goes to the
+ * chat the requester saw. Lock the task first: runReminderNow takes the same lock.
+ */
+export async function assertNoRequestedRun(tx: Database, reminderId: string) {
+  const waiting = await tx.query.reminderOccurrence.findFirst({
+    where: { reminderId, trigger: "manual", status: "pending" }, columns: { id: true },
+  });
+  if (waiting) throw new LockedReminderUpdateRejection("run_pending");
+}
+
+/**
+ * Re-verify visibility, ownership, pause-only permission, a new target, and org->personal instruction confirmation
  * after locking the task. Hold the member's role stable through the edit or cancellation.
  */
 export async function assertLockedReminderUpdateAllowed(
   tx: Database,
   actor: ReminderActor,
-  locked: Pick<ReminderRow, "organizationId" | "executionMode" | "visibility" | "createdByUserId"> & { chatId?: string | null },
+  locked: Pick<ReminderRow, "id" | "organizationId" | "executionMode" | "visibility" | "createdByUserId" | "chatId">,
   patch: ReminderUpdate = {},
 ) {
   if (locked.organizationId !== actor.organizationId || locked.executionMode !== "turn") {
@@ -287,6 +298,7 @@ export async function assertLockedReminderUpdateAllowed(
       throw new LockedReminderUpdateRejection("instruction_required");
     }
   }
+  if (patch.chatId !== undefined && patch.chatId !== locked.chatId) await assertNoRequestedRun(tx, locked.id);
 }
 
 export async function lockedRunTask(tx: Database, actor: ReminderActor, id: string) {

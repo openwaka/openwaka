@@ -11,7 +11,7 @@ Quando a cobrança está ativada, cada equipe gasta de um único saldo compartil
 
 Consomem créditos:
 
-- O trabalho do modelo de IA em cada pedido: cada resposta, os passos com ferramentas no caminho e a transcrição de áudios no WhatsApp.
+- O trabalho do modelo de IA em cada pedido: cada resposta, os passos com ferramentas no caminho e a transformação de fala em texto.
 - As sugestões de próxima mensagem no [chat da web](web-chat.md), uma pequena quantidade cada.
 - Chamadas pagas da AIsa (dados, imagens, vídeo), pelo custo real.
 - As execuções e [prévias de automações do tipo Agente](event-triggers.md), pessoais e da equipe, do mesmo jeito que um pedido no chat.

@@ -1444,7 +1444,13 @@ voice.failed:
   en: "Couldn't write it down. Your recording is still here."
   zh: "没写成文字，录音还在。"
   pt-BR: "Não foi possível transcrever. Sua gravação foi mantida."
-  de: "Aufschreiben fehlgeschlagen. Ihre Aufnahme ist noch da."
+  de: "Das hat nicht geklappt. Ihre Aufnahme ist noch da."
+
+voice.no_credits:
+  en: "Your team has used up its Waka credits. Your recording is still here."
+  zh: "团队的 Waka 积分用完了，录音还在。"
+  pt-BR: "Sua equipe usou todos os créditos da Waka. Sua gravação foi mantida."
+  de: "Das Waka-Guthaben Ihres Teams ist leer. Ihre Aufnahme ist noch da."
 
 chat.placeholder:
   en: "Message Waka"

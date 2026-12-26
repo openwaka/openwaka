@@ -32,7 +32,7 @@ In der App und im Web-Chat kann Waka auch einen privaten Chat fortsetzen, den Si
 - Waka kann nur Ihre eigenen, in den letzten 30 Tagen genutzten Einzelchats in verknüpften Apps fortsetzen, niemals Gruppen oder Kanäle. Schreiben Sie dort einmal, nachdem Ihr Team Zugriff auf die Vorschau hat, damit Waka den Chat findet. Andere Apps können weder den Web-Chat noch einander lesen. Dort erteilte Freigaben gelten hier nicht.
 - Anfragen aus Gruppen, Kanälen und geplanten Läufen erscheinen nicht in der App. Antworten Sie dort, wo sie angekommen sind. Liegt Ihre letzte WhatsApp-Nachricht an Waka mehr als 23 Stunden zurück, antworten Sie ebenfalls dort.
 - Eine Nachricht kann bis zu 10 Dateien mit jeweils höchstens 100 MB enthalten. Am Computer darf eine hineingezogene oder eingefügte Datei bis zu 64 MB groß sein.
-- Waka speichert Ihre Aufnahme nicht, und Sprechen kostet keine Credits.
+- Waka speichert Ihre Aufnahme nicht. Das Umwandeln in Text verbraucht eine kleine Menge [Credits](credits-and-billing.md).
 - Auf dem Smartphone sendet die App keine Mitteilungen. Waka meldet sich weiterhin in Ihren Chat-Apps.
 - Abrechnung, Rollen, Team-Einstellungen, Tool-Berechtigungen, eigene APIs und das Veröffentlichen von Skills bleiben in der Web-Konsole. Nur der Web-Chat schlägt Ihre nächste Nachricht vor.
 

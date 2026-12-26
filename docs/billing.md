@@ -25,6 +25,8 @@ Each [check in the Autonomous approval mode](integrations.md#approval-mode) that
 
 [WhatsApp voice transcription](channels.md#replies-files-and-approvals) and agent [event-trigger previews](scheduled-tasks.md#event-handlers) are charged to the team at their AI Gateway cost once per tool call, as part of the turn that invoked the tool. Both check available credits before calling the model: without available credits, WhatsApp still saves the attachment but skips transcription, and an agent preview fails without calling the model. Once the gateway returns a cost, it is recorded even if transcription comes back empty or a later step fails; calls that fail or time out before returning a cost are not charged. Script event-trigger previews run without a model and use no credits.
 
+[Voice input in the native client](channels.md#native-client) is charged to the team at its AI Gateway cost, once per model that answers, also when it heard no words ([voice-input.ts](../apps/web/lib/api/voice-input.ts)). No turn belongs to it, so the charge goes to the member's main web chat, and credit alerts do not count it as a request. Without available credits no model is asked. A call that fails, times out or comes back without a cost is not charged and writes a `waka.billing.voice_unreconciled` record with the team, the model and a `reason`.
+
 The [credits hook](../apps/web/agent/hooks/credits.ts) and [charge writer](../apps/web/agent/lib/turn-credits.ts) deduct credits for two kinds of usage.
 
 - **Model usage.** On each model usage event Eve reports, as well as the direct tool and helper model calls noted above, the provider cost in USD (AI Gateway) is charged.

@@ -11,9 +11,9 @@ function headless(app: App) {
 
 const SERVER = "https://waka.test";
 
-test("puts what the person says into the composer, after a failure without telling it again", async () => {
+test("puts what the person says into the composer, after two failures without telling it again", async () => {
   const types: (string | undefined)[] = [];
-  const replies: { status?: number; body: unknown }[] = [{ status: 502, body: {} }, { body: { text: "周五之前发给老王" } }];
+  const replies: { status?: number; body: unknown }[] = [{ status: 502, body: {} }, { status: 402, body: { error: "no_credits" } }, { body: { text: "周五之前发给老王" } }];
   const app = await open("./App.tsx", {
     storage: { server: SERVER, token: "session.signature" }, localeSettings: { languages: ["en"] },
     network: {
@@ -38,7 +38,9 @@ test("puts what the person says into the composer, after a failure without telli
   await app.press("role:button[Done]");
   await app.waitFor("role:button[Try again]");
   await app.press("role:button[Try again]");
+  await app.waitFor("text:Your team has used up its Waka credits. Your recording is still here.");
+  await app.press("role:button[Try again]");
   await app.waitFor("id:composer");
   expect(app.value("id:composer")).toBe("报告周五之前发给老王");
-  expect(types).toEqual(["audio/wav", "audio/wav"]);
+  expect(types).toEqual(["audio/wav", "audio/wav", "audio/wav"]);
 });

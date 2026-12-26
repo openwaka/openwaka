@@ -38,7 +38,7 @@ In the app and in web chat, Waka can also pick up a private chat that you had wi
 - Waka can pick up only your own one-to-one chats used in the last 30 days in linked apps, never groups or channels. Write there once after your team gets this preview, so that Waka finds the chat. Other apps cannot read web chat or each other. An approval given there does not count here.
 - Requests from groups, channels and scheduled runs do not appear in the app. Answer them where they arrived. If you last wrote to Waka on WhatsApp more than 23 hours ago, answer there too.
 - A message carries up to 10 files of at most 100 MB each. A file that you drop or paste on a computer can have up to 64 MB.
-- Waka does not keep your recording, and speaking uses no credits.
+- Waka does not keep your recording. Turning it into text uses a small amount of [credits](credits-and-billing.md).
 - On a phone the app sends no notifications. You still hear from Waka in your chat apps.
 - Billing, member roles, team settings, tool permissions, custom APIs and publishing skills stay in the web console. Only web chat suggests your next message.
 

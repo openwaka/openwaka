@@ -161,9 +161,10 @@ export function whenBack(act: () => void, ms = 4_000) {
   });
 }
 
-/** The words of a recording, empty when there were none. */
+/** The words of a recording, empty when there were none. Null when the team has no credits left. */
 export async function sendRecording(wav: Uint8Array, signal: AbortSignal) {
   const response = await api("/api/me/voice", { method: "POST", body: new Blob([wav], { type: "audio/wav" }), signal });
+  if (response.status === 402) return null;
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return (await response.json() as Transcript).text;
 }

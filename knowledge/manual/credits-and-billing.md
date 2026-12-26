@@ -13,7 +13,7 @@ ownerDoc: docs/billing.md
 
 ## What it does
 
-The team shares prepaid credits across chat apps. Model work, tool steps, WhatsApp voice transcription, suggested messages, paid AIsa calls (data, images, video at actual cost), automation runs, [agent previews](event-triggers.md) and Waka’s [own checks](proactive-updates.md) use credits. [Script](event-triggers.md) automations and previews do not. Long chats and large files cost more.
+The team shares prepaid credits across chat apps. Model work, tool steps, turning speech into text, suggested messages, paid AIsa calls (data, images, video at actual cost), automation runs, [agent previews](event-triggers.md) and Waka’s [own checks](proactive-updates.md) use credits. [Script](event-triggers.md) automations and previews do not. Long chats and large files cost more.
 
 Only your first team gets starter credits. They never expire and unlock in four steps, by default up to US$25:
 

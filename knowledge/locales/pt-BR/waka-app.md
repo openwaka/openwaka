@@ -32,7 +32,7 @@ No app e no chat na web, a Waka também pode retomar uma conversa privada que vo
 - A Waka só retoma as suas próprias conversas individuais usadas nos últimos 30 dias em apps vinculados, nunca grupos nem canais. Escreva lá uma vez depois que a equipe tiver acesso à prévia, para a Waka encontrar a conversa. Os outros apps não leem o chat na web nem uns aos outros. Aprovações dadas lá não valem aqui.
 - Pedidos de grupos, canais e execuções agendadas não aparecem no app. Responda onde eles chegaram. Se a sua última mensagem para a Waka no WhatsApp tem mais de 23 horas, responda por lá também.
 - Uma mensagem pode levar até 10 arquivos de até 100 MB cada. No computador, um arquivo arrastado ou colado pode ter até 64 MB.
-- A Waka não guarda a sua gravação, e falar não gasta créditos.
+- A Waka não guarda a sua gravação. Transformá-la em texto gasta uma pequena quantidade de [créditos](credits-and-billing.md).
 - No celular, o app não envia notificações. A Waka continua escrevendo para você nos seus apps de mensagens.
 - Cobrança, funções dos membros, configurações da equipe, permissões das ferramentas, APIs personalizadas e publicação de habilidades continuam no console web. Só o chat na web sugere a sua próxima mensagem.
 

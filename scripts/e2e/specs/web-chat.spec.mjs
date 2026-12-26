@@ -93,7 +93,8 @@ test("web chat approves a scheduled task and shows its background result on the 
     if (said.includes("Schedule the morning stock check") && !approved) {
       res.end(sse({
         type: "tool-call", toolCallId: "web-schedule-create", toolName: "schedule_task",
-        input: JSON.stringify({ title, instruction: "Check mock inventory.", kind: "interval", everyMinutes: 60 }),
+        // The data budget brings the approval card.
+        input: JSON.stringify({ title, instruction: "Check mock inventory.", kind: "interval", everyMinutes: 60, aisaBudgetUsd: 1 }),
       }) + sse(finish(true)));
       return;
     }

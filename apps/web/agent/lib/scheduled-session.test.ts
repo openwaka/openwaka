@@ -46,7 +46,7 @@ import { failScheduledRun, finishScheduledRun } from "./scheduled-result";
 import { dispatchDueReminders, isSharedScheduledAuth, scheduledSessionAddress, scheduledTriggerText } from "./scheduled-run";
 import { telegramAuth } from "./telegram-auth";
 import { needsUserApproval } from "./tool-support";
-import { memberAuth } from "./whatsapp-auth";
+import { memberAuth, whatsappAuth } from "./whatsapp-auth";
 import { STEP_ANSWERS } from "./step-answers";
 
 const orgId = randomUUID();
@@ -235,8 +235,11 @@ test("interactive channels steer but each reminder queues behind running and pau
   });
   t.after(() => hook.deregister());
   const { reminderTools } = await import("../tools/reminders");
+  const linked = "DE." + randomUUID().replaceAll("-", "");
+  await db.insert(tables.whatsappBinding).values({ memberId, waUserId: linked, boundAt: new Date(), teamNumber: "100" });
+  t.after(() => db.delete(tables.whatsappBinding).where(eq(tables.whatsappBinding.waUserId, linked)));
   for (const [app, current] of [
-    ["WhatsApp", memberAuth("waka-whatsapp", { orgId, userId, memberId }, { waUserId })],
+    ["WhatsApp", whatsappAuth({ orgId, userId, memberId }, { waUserId: linked })],
     ["Telegram", telegramAuth({ orgId, userId, memberId, boundAt }, telegramUserId)],
   ] as const) await t.test(app + " shows the scheduled time and private destination", async () => {
     const session = { auth: { current } };
@@ -244,7 +247,7 @@ test("interactive channels steer but each reminder queues behind running and pau
     const card = tools?.schedule_task.approval;
     assert.ok(card && "request" in card && typeof card.request === "function" && card.prompt);
     const input = { kind: "weekly", weekdays: [1], time: "09:00", title: "Stock check", instruction: "Check inventory." };
-    assert.equal(await card.request({ session, toolInput: input } as never), "user-approval");
+    assert.equal(await card.request({ session, toolInput: input } as never), "not-applicable");
     const prompt = card.prompt({ input } as never);
     assert.match(prompt, /First run: .*09:00.*UTC/);
     assert.ok(prompt.includes(`Destination: Private ${app} chat with Waka`));
@@ -1133,7 +1136,7 @@ test("Teams scheduled deliveries recheck the claimed destination before dispatch
     const proposal = { kind: "weekly" as const, time: "09:00", weekdays: [1], title: "Team digest", instruction: "Report changes" };
     const approval = tools.schedule_task.approval;
     assert.ok(approval && "request" in approval && typeof approval.request === "function" && typeof approval.prompt === "function");
-    assert.equal(await approval.request({ toolInput: proposal, session } as never), "user-approval");
+    assert.equal(await approval.request({ toolInput: proposal, session } as never), "not-applicable");
     assert.match(approval.prompt({ input: proposal, callId: "schedule", toolName: "schedule_task" }), /Report changes/);
     const toolCtx = { session, approval: { responder: { type: "user", id: userId } } } as unknown as import("eve/tools").ToolContext;
     if (scope === "channel") {

@@ -24,7 +24,7 @@ Waka asks about these actions. Decline to cancel. In [Autonomous](approval-modes
 - [Custom API](custom-integrations.md) methods set to Ask and all writes in external Slack channels.
 - By default, [MCP tools](custom-mcp-servers.md) marked destructive or missing a read-only label.
 - [Website](use-websites.md) changes, and the first step on a site you signed in to.
-- Scheduling automations, except personal one-off follow-ups in this chat due within 7 days without a custom AIsa budget if you have fewer than 5 active one-offs.
+- New automations that start on an event, post outside this chat, have an AIsa budget or run steps approved ahead, and [a few others](scheduled-tasks.md).
 - In chat, editing instructions, schedules, visibility or Slack channels, resuming or enabling or raising an AIsa budget. Pausing, renaming and lowering budgets run directly.
 - Cancelling, running now or resending a saved result.
 - Creating, editing, resuming, live-testing or deleting [event automations](event-triggers.md).

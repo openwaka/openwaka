@@ -17,7 +17,7 @@ Recusar cancela a ação. No modo [Autônomo](approval-modes.md), mensagens no S
 - Alterar permissões pelo chat, renomear ou desconectar contas, mudar quem pode usá-las ou mudar as [contas de anúncios](ad-campaigns.md) ou de [redes sociais](social-media.md) da equipe.
 - Métodos de [APIs](custom-integrations.md) em Perguntar e toda gravação em canais externos do Slack. Por padrão, [ferramentas MCP](custom-mcp-servers.md) marcadas como destrutivas ou sem indicação de somente leitura.
 - Um passo que altera algo em um [site](use-websites.md) e o primeiro passo em um site em que você entrou na sua conta.
-- Agendar automações, salvo um retorno pessoal único neste chat em até 7 dias sem orçamento AIsa próprio, com menos de 5 automações únicas ativas.
+- Criar automações iniciadas por evento, que publiquem fora deste chat, com orçamento AIsa ou com etapas aprovadas antes, e [alguns outros casos](scheduled-tasks.md).
 - Mudar instrução, horário, visibilidade ou canal do Slack pelo chat, retomar, ativar ou aumentar orçamento AIsa. Pausar, renomear ou reduzir dispensa aprovação.
 - Cancelar uma automação em definitivo, executar agora ou enviar novamente um resultado salvo.
 - Atualizar Doc público (confira a versão, o link exibe a nova versão na hora), renomear, restaurar, alterar quem pode abrir ou excluir [Docs](online-docs.md) com aviso se afetar link público.

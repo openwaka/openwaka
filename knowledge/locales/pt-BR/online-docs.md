@@ -2,7 +2,7 @@
 id: online-docs
 title: Docs online
 summary: Publique relatórios e painéis interativos, escolha quem pode ler, atualize o mesmo link com uma automação pessoal, baixe arquivos, restaure versões ou exclua um Doc.
-source: 6214d044275c
+source: 25a89a9f4444
 ---
 
 ## O que faz
@@ -29,7 +29,7 @@ Na versão hospedada da OpenWaka, os links da equipe e as prévias no Slack abre
 
 Se **Domínio personalizado** aparecer em **Compartilhar** em um Doc público, quem criou o Doc ou um administrador pode adicionar um domínio como status.example.com. Copie os registros DNS para o provedor do domínio e selecione **Verificar novamente** em até duas horas. Se o prazo expirar, adicione o domínio de novo. O certificado é automático. Quando estiver **No ar**, o domínio abre a versão mais recente. Cada equipe pode conectar até 20 domínios, cada um a um único Doc. Restringir o acesso pausa todos os domínios do Doc até ele voltar a ser público. **Remover** desconecta um domínio e mantém o link público. Gerencie domínios apenas na versão web.
 
-- Em uma conversa privada, peça “Crie um painel privado com filtro por cliente. Atualize o mesmo link toda manhã de segunda a sexta.” Confirme a automação recorrente. A automação pessoal atualiza o Doc sem mudar o acesso.
+- Em uma conversa privada, peça “Crie um painel privado com filtro por cliente. Atualize o mesmo link toda manhã de segunda a sexta.” A automação pessoal atualiza o Doc sem mudar o acesso.
 - Para compartilhar um novo Doc com pessoas específicas, informe seus nomes ou e-mails da equipe. Em caso de nomes iguais, use o e-mail.
 - “Deixe só a Ana e o Leo abrirem o Doc de onboarding.” Você também pode adicionar ou remover colegas, tornar o Doc privado ou desativar o link público. O cartão mostra quem pode abrir antes e depois. Em particular, peça para abrir o Doc à equipe toda ou a qualquer pessoa com o link. Confira os dados ao vivo. Com o link público, qualquer pessoa pode baixar versões futuras.
 - "Encontre o Doc de onboarding e adicione uma seção sobre segurança." A Waka localiza o Doc, carrega a versão atual num rascunho do espaço de trabalho, faz a edição e publica uma nova versão no mesmo link. Se o Doc estiver compartilhado publicamente, a Waka pede sua aprovação antes de publicar a atualização.

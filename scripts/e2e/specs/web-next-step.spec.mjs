@@ -46,7 +46,8 @@ test("web chat suggests one next message that Tab or a tap puts in the box", asy
     res.setHeader("content-type", "text/event-stream");
     if (said.includes("Schedule the morning check") && !JSON.stringify(body.prompt).includes("next-step-schedule")) {
       return res.end(sse({ type: "tool-call", toolCallId: "next-step-schedule", toolName: "schedule_task",
-        input: JSON.stringify({ title: "Morning check", instruction: "Check the invoices.", kind: "interval", everyMinutes: 60 }) }) + sse(finish("tool-calls")));
+        // The data budget brings the approval card.
+        input: JSON.stringify({ title: "Morning check", instruction: "Check the invoices.", kind: "interval", everyMinutes: 60, aisaBudgetUsd: 1 }) }) + sse(finish("tool-calls")));
     }
     const words = said.includes("opened web chat with you for the first time") ? INTRO : `echo: ${said}`;
     res.write(sse({ type: "text-start", id: "r" }) + sse({ type: "text-delta", id: "r", delta: words }));

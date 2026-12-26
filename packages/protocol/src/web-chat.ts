@@ -51,7 +51,7 @@ export function commentCardForPage(text: string, waiting: (interactionId: string
 export const withoutPromptAnswers = (text: string) => text.trimEnd().replace(PROMPT_ANSWERS, "").trimEnd();
 
 /** What a prompt's marker names. The model can write a marker too, so anything unexpected counts as none. */
-function readPromptAnswers(text: string): string[] {
+export function readPromptAnswers(text: string): string[] {
   try {
     const ids: unknown = JSON.parse(decodeURIComponent(PROMPT_ANSWERS.exec(text)?.[2] ?? "[]"));
     return Array.isArray(ids) && ids.every(id => typeof id === "string") ? ids : [];
@@ -578,9 +578,10 @@ export function settledApproval(options: readonly ChatPromptOption[], selectedLa
   const locale = approvalCardLocale(options, text);
   const copy = APPROVAL_COPY[locale];
   const chosen = options.filter((option) => option.label === selectedLabel);
-  const outcome = chosen.some((option) => option.index === 1 || option.budget || option.always) ? "approved" as const
-    : selectedLabel === options.at(-1)?.label ? "declined" as const : "expired" as const;
   const scheduled = options[0]?.answer?.interactionId.startsWith("run-");
+  // The middle button of an automation's step approves it as well.
+  const outcome = chosen.some((option) => option.index === 1 || option.budget || option.always || (scheduled && option !== options.at(-1))) ? "approved" as const
+    : selectedLabel === options.at(-1)?.label ? "declined" as const : "expired" as const;
   const stops = scheduled || options.at(-1)?.label.trim().toLowerCase() === copy.stop.toLowerCase();
   const label = scheduled && selectedLabel ? selectedLabel
     : outcome === "approved" ? chosen.some((option) => option.always) ? alwaysApproved(locale) : copy.approved

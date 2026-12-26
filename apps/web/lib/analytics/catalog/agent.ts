@@ -1,6 +1,6 @@
 const channel = ["web", "slack", "whatsapp", "telegram", "imessage", "teams"] as const;
 const dimensions = { channel, chat_type: ["p2p", "group"], trigger: ["message", "scheduled", "introduction", "continuation"] } as const;
-const approval_kind = ["budget", "batch", "goal", "task_actions", "action", "external_post"] as const;
+const approval_kind = ["budget", "batch", "goal", "task_actions", "task_step", "action", "external_post"] as const;
 const cost = ["free", "up_to_5c", "up_to_1usd", "over_1usd"] as const;
 
 export const events = {
@@ -24,7 +24,7 @@ export const events = {
   waka_conversation_reset: dimensions,
   waka_reply_stream_recovered: { recovery_method: ["history", "return"], delay_ms: "duration" },
   waka_approval_requested: { ...dimensions, approval_kind, batch_size: "count" },
-  waka_approval_resolved: { ...dimensions, approval_kind, wait_ms: "duration", selected_count: "count", replaced: "boolean", decision: ["accepted", "declined", "invalid", "failed", "withdrawn", "interrupted", "abandoned", "expired"] },
+  waka_approval_resolved: { ...dimensions, approval_kind, wait_ms: "duration", selected_count: "count", replaced: "boolean", for_every_run: "boolean", decision: ["accepted", "declined", "invalid", "failed", "withdrawn", "interrupted", "abandoned", "expired"] },
   waka_approval_answered_in_app: { ...dimensions, decision: ["approve", "deny"] },
   waka_other_chat_read: { ...dimensions, app: ["telegram", "whatsapp", "imessage", "slack", "teams", "any"], outcome: ["found", "none", "unreadable"] },
   waka_approval_presented: { channel, delivery_evidence: ["provider_accepted", "viewport"] },

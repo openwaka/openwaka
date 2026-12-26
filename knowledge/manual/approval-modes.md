@@ -13,7 +13,7 @@ ownerDoc: docs/integrations.md
 
 ## What it does
 
-The approval mode is one setting for the whole team. It decides when Waka asks before it acts in a connected account, such as an inbox, a calendar or a CRM. It covers every tool that nobody set individually, on accounts you have now and on accounts you connect later.
+The approval mode is one setting for the whole team. It decides when Waka asks before it acts in a connected account, such as an inbox, a calendar or a CRM. It covers every tool that nobody set individually, on current and future accounts.
 
 | Mode | Runs directly | Asks first |
 | --- | --- | --- |
@@ -43,18 +43,18 @@ The new mode applies from the next request.
 
 ## Limits and boundaries
 
-- Tools set to Auto, Ask or Off individually keep that setting in every mode. That includes tools set with **Always approve this tool**.
+- Tools set to Auto, Ask or Off individually keep that setting in every mode, including with **Always approve this tool**.
 - In Manual, approval cards no longer offer **Always approve this tool**. Account managers can still set a tool to Auto under **Tools**.
-- [Automations](scheduled-tasks.md) cannot ask, so they only run what needs no approval. Autonomous does not let them send more than Standard does. In Manual, they can only make changes with tools set to Auto. In Strict, a scheduled automation can also make the changes [approved on its card](automation-approvals.md).
-- Automations created in Standard have no approval for changes that did not ask then. After a switch to Strict or Manual, they skip those steps until someone sets the tool to Auto. In Strict, you can also edit a scheduled one in chat and approve the steps.
+- [Automations](scheduled-tasks.md) run what needs no approval. A scheduled one can also make changes [approved in advance, or ask its creator in their private chat](automation-approvals.md). All others skip the rest. In Manual, nothing can be approved in advance, and each time a run asks, the approval counts once. Autonomous does not let automations send more by themselves.
+- Automations created in Standard have no approval for changes that did not ask then. If your team then switches to a mode that asks for them, runs ask or skip those steps until someone approves them or sets the tool to Auto.
 - In Autonomous, even an email, message or invitation you requested needs approval if it goes outside the company. Waka checks your request or, for a [goal](slack-goals.md), your approved plan and later messages. A colleague or web page cannot authorize more. If the check is unavailable, only ordinary messages to verified internal recipients can skip review in your own chat. Goal checks wait for you.
-- When Waka can tell why it needs approval, the card explains why. Only your words or your confirmation count. Asking for a result covers steps it clearly needs. For a message, both the content and recipients must follow from your request.
-- Each check in Autonomous uses a small amount of [credits](credits-and-billing.md), also when Waka then asks you.
-- As in Standard, [custom MCP tools](custom-mcp-servers.md) marked read-only run directly in Autonomous unless also marked destructive. Autonomous checks the other tools.
-- Autonomous also checks what Waka sends or changes as itself when you ask: messages to colleagues in Slack and [Teams](teams-other-rooms.md), [Slack channel changes](slack-channel-management.md) and [settings](channel-slack.md), [team settings and instructions](change-settings-in-chat.md), inviting colleagues, renaming a Doc and who in the team can open it, [social media drafts](social-media.md), new [ad](ad-campaigns.md) material that no ad uses yet, [page watches](watch-pages.md) and resuming or changing [event automations](event-triggers.md). Scripts still ask. Replaced instructions are quoted in the chat.
-- It still asks before adding or removing 10 or more people in a channel, inviting that many or anyone outside, opening an integration or Waka to external channels, turning team accounts on for Slack channels, answering untagged posts in all channels, changing API permissions or this mode, publishing a colleague’s skill, restoring a Doc version, changing a public Doc or showing live data to more people. Publishing Docs, sites, other ad and social media changes, [custom APIs](custom-integrations.md) and paid data keep [their own approvals](approvals.md).
-- Several actions on one card, external channels and the first use of a personal account in a Slack thread still ask, also in Autonomous.
-- Waka recognizes team email addresses and addresses on your verified company domain. A shared email provider does not make someone a colleague. Waka checks Slack channels for external sharing and counts a channel as one destination. It cannot see every guest or who receives a group email.
+- When Waka can tell, the card says why it asks. Only your words or your confirmation count. Asking for a result covers steps it clearly needs. For a message, both the content and recipients must follow from your request.
+- Each Autonomous check uses a few [credits](credits-and-billing.md), also when Waka then asks.
+- As in Standard, [custom MCP tools](custom-mcp-servers.md) marked read-only run directly in Autonomous unless also marked destructive. Autonomous checks the others.
+- Autonomous also checks what Waka sends or changes as itself when you ask: messages and answers to colleagues in Slack and [Teams](teams-other-rooms.md), [Slack channel changes](slack-channel-management.md) and [settings](channel-slack.md), [team settings and instructions](change-settings-in-chat.md), inviting colleagues, renaming [accounts](connected-accounts.md) or sharing them with named teammates, renaming a Doc or who in the team opens it, [social media drafts](social-media.md), new [ad](ad-campaigns.md) material that no ad uses yet, [page watches](watch-pages.md) and resuming or changing [event automations](event-triggers.md). Scripts still ask. Replaced instructions are quoted in the chat.
+- It still asks before adding or removing 10 or more people in a channel, inviting that many or anyone outside, sharing an account with the whole team, leaving a shared one, opening an integration or Waka to external channels, allowing team accounts in Slack channels, answering untagged posts in all channels, changing API permissions or this mode, publishing a colleague’s skill, restoring a Doc version, editing a public Doc or showing live data to more people. Publishing Docs, sites, other ad and social media changes, [custom APIs](custom-integrations.md) and paid data keep [their own approvals](approvals.md).
+- Several actions on one card, external channels and the first use of a personal account in a Slack thread ask in Autonomous too.
+- Waka recognizes team email addresses and addresses on your verified company domain. A shared email provider makes no one a colleague. Waka checks Slack channels for outside sharing and counts a channel as one destination. It cannot see every guest or who receives a group email.
 
 ## Common misconceptions
 

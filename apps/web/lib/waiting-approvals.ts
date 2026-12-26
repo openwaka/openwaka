@@ -20,11 +20,11 @@ const reviewOpen = sql`(${cache.value}::jsonb ->> 'sessionId' <> ${SLACK_REVIEW_
   SELECT 1 FROM chat_state_cache draft WHERE draft.key_prefix = 'openwaka:slack-review:' || (${cache.value}::jsonb ->> 'orgId')
     AND draft.cache_key = ${cache.value}::jsonb ->> 'interactionId' AND draft.expires_at > now()))`;
 
-/** One posted card. Only `userId` may answer it. */
+/** One posted card. Only `userId` may answer it. `run`: the scheduled run that asks, which is then not listed a second time. */
 export type WaitingApproval = {
   orgId: string; userId: string; sessionId: string; interactionId: string;
   channel: ActivityChannel; title: string; at: string;
-  direct: boolean; room: string | null; url: string | null;
+  direct: boolean; room: string | null; url: string | null; run?: string;
 };
 
 export async function saveWaitingApproval(card: WaitingApproval, expiresAt?: Date) {

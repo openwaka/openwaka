@@ -1,10 +1,13 @@
-import { showScheduledBudget } from "./scheduled-budget";
+import { hasScheduledCard, scheduledOutcome, showScheduledBudget } from "./scheduled-budget";
+import { followScheduledCard } from "./scheduled-delivery";
 import { approvalPresentation } from "./product-events";
 import { approvalWaits } from "./waiting-approvals";
 import type { Thread } from "chat";
+import type { SessionView } from "eve/events";
 
 import { alwaysApproved, offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
 import { offeredBudget } from "@waka/protocol/aisa-choices";
+import type { Locale } from "../../lib/locale";
 import { approvalShown, installApprovalSteering } from "./approval-steer";
 import { batchCopy, batchRows, selectedIndices } from "@waka/protocol/batch-selection";
 import {
@@ -20,7 +23,7 @@ import {
   type PromptCards,
 } from "./approval-ux";
 
-type AdapterState = ApprovalUxState & PromptCards & { shownPromptId?: string };
+type AdapterState = ApprovalUxState & PromptCards & { shownPromptId?: string; scheduledCard?: { interactionId: string; locale: Locale } };
 type DeliverCtx = { state: AdapterState; thread?: Thread | null };
 type EventCtx = {
   state: AdapterState;
@@ -111,15 +114,17 @@ export function installTypedApprovals(input: {
     event: { data: { interactionId: string; subject?: object; request?: { kind?: string; prompt?: string; options?: readonly ApprovalOption[] } } },
     ctx: EventCtx,
   ) => {
-    if (ctx.session?.auth?.current?.attributes.scheduledOccurrenceId && event.data.request?.kind === "budget") {
+    if (ctx.session?.auth?.current?.attributes.scheduledOccurrenceId && event.data.request && hasScheduledCard(ctx.session.auth.current, event.data.request)) {
       // The SDK also checks its prompt queue on every commit. Only show the run-specific buttons.
       ctx.state.shownPromptId = event.data.interactionId;
       const thread = ctx.thread;
       if (!thread || thread.id !== ctx.session.auth.current.attributes.threadId || label !== "WhatsApp") return;
       return showScheduledBudget(ctx.session, event.data.interactionId, async (card, interactionId, locale) => {
         const localized = buildLocalizedChatSdkApproval({ interactionId, request: card }, "eve_input:", locale);
-        await thread.post(renderPrompt(localized) as Parameters<Thread["post"]>[0]);
-      });
+        const sent = await thread.post(renderPrompt(localized) as Parameters<Thread["post"]>[0]);
+        await followScheduledCard(sent.id, interactionId, state);
+        ctx.state.scheduledCard = { interactionId: event.data.interactionId, locale };
+      }, event.data);
     }
     const locale = await interactionLocale(event.data.request, ctx.session?.auth?.current?.attributes);
     trackOpenedInteraction(
@@ -136,13 +141,21 @@ export function installTypedApprovals(input: {
     await defaultOpened?.(event, ctx);
   };
 
-  const defaultSettled = adapter["interaction.settled"] as ((event: { data: { interactionId: string; outcome?: string } }, ctx: EventCtx) => Promise<void>) | undefined;
+  const defaultSettled = adapter["interaction.settled"] as ((event: { data: { interactionId: string; outcome?: string; response?: { text?: string } } }, ctx: EventCtx) => Promise<void>) | undefined;
   adapter["interaction.settled"] = async (
-    event: { data: { interactionId: string; outcome?: string } },
+    event: { data: { interactionId: string; outcome?: string; response?: { text?: string } } },
     ctx: EventCtx,
   ) => {
     const pending = trackSettledInteraction(ctx.state, event.data.interactionId);
     await defaultSettled?.(event, ctx);
+    // WhatsApp cannot change a card, so only what lasts beyond this run gets a line of its own.
+    const card = ctx.state.scheduledCard, text = event.data.response?.text;
+    if (card?.interactionId === event.data.interactionId) {
+      delete ctx.state.scheduledCard;
+      if (text === "always" && ctx.session) {
+        await ctx.thread?.post(await scheduledOutcome({ session: ctx.session, view: ctx.view as SessionView }, card.interactionId, text, card.locale)).catch(() => console.warn("Approval receipt delivery failed"));
+      }
+    }
     if (pending && await settledAlwaysApprove(ctx, pending, event.data.outcome)) {
       await ctx.thread?.post(alwaysApproved(pending.locale)).catch(() => console.warn("Approval receipt delivery failed"));
     }

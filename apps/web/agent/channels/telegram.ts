@@ -37,8 +37,7 @@ import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-not
 import { deliverFinalReply, fetchFinalReply, RefusedDelivery } from "../lib/final-reply";
 import { CONTINUED_RUN, giveBackContinuedRun, privateChatBusy, sendReply } from "../lib/continued-run";
 import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, unfinishedRunLine, withholdScheduledRun } from "../lib/scheduled-result";
-import { answerScheduledBudget, privateChatInput, showScheduledBudget } from "../lib/scheduled-budget";
-import { scheduledDecision } from "../lib/turn-limits";
+import { answerScheduledBudget, hasScheduledCard, privateChatInput, scheduledOutcome, showScheduledBudget } from "../lib/scheduled-budget";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { currentTelegramLink, telegramAuth, verifyTelegramScheduledRun } from "../lib/telegram-auth";
 import {
@@ -231,7 +230,7 @@ async function webhook(request: Request, args: RouteHandlerArgs<TelegramChannelS
     const userId = String(sender.id);
     const member = await telegramMemberOf(userId);
     if (!member) return new Response("ok");
-    const scheduled = typeof callback.data === "string" && /^(run-[a-f0-9]{32}):(continue|stop-here)$/.exec(callback.data);
+    const scheduled = typeof callback.data === "string" && /^(run-[a-f0-9]{32}):(continue|stop-here|once|always|dont-allow)$/.exec(callback.data);
     if (scheduled) {
       await answerScheduledBudget(scheduled[1]!, scheduled[2]!, { channel: "waka-telegram", ...member });
       return new Response("ok");
@@ -394,7 +393,7 @@ const defaultSettled = handlers["interaction.settled"];
 handlers["interaction.opened"] = async (event, ctx) => {
   resetTelegramProgressForInteraction(ctx.state);
   const { interactionId, request, subject } = event.data;
-  if (request?.kind === "budget" && ctx.session && isScheduledTelegramTurn(ctx.session.auth?.current)) {
+  if (request && ctx.session && hasScheduledCard(ctx.session.auth?.current, request) && isScheduledTelegramTurn(ctx.session.auth?.current)) {
     if (ctx.telegram.chatId !== ctx.session.auth.current?.attributes.telegramUserId) return;
     return showScheduledBudget(ctx.session, interactionId, async (card, id, locale) => {
       const rendered = buildLocalizedTelegramApproval({}, id, card, locale);
@@ -402,7 +401,7 @@ handlers["interaction.opened"] = async (event, ctx) => {
       if (!sent.id) throw new Error("Missing Telegram card receipt");
       trackOpenedInteraction(ctx.state, { interactionId, kind: "budget", messageId: sent.id }, locale);
       ctx.state.wakaPendingApprovals![interactionId]!.prompt = rendered.text;
-    });
+    }, { request, subject });
   }
   if ((request?.kind === "approval" || request?.kind === "budget") && typeof request.prompt === "string") {
     const known = ctx.state.wakaPendingApprovals?.[interactionId];
@@ -501,8 +500,9 @@ handlers["interaction.settled"] = async (event, ctx) => {
         await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'telegram-batch-selection'
           AND cache_key = ${JSON.stringify([ctx.telegram.chatId, approval.messageId])}`);
       }
-      const decision = isScheduledTelegramTurn(ctx.session?.auth?.current) && approval.kind === "budget" ? scheduledDecision(event.data.response?.text) : outcome;
-      const text = formatTelegramSettledApproval(approval.prompt, decision, approval.locale, undefined, approval.kind, await settledAlwaysApprove(ctx, approval, outcome));
+      const scheduled = ctx.session && isScheduledTelegramTurn(ctx.session.auth?.current) && approval.kind === "budget";
+      const text = scheduled ? approval.prompt + "\n\n" + await scheduledOutcome({ session: ctx.session!, view: ctx.view as Parameters<typeof scheduledOutcome>[0]["view"] }, interactionId, event.data.response?.text, approval.locale)
+        : formatTelegramSettledApproval(approval.prompt, outcome, approval.locale, undefined, approval.kind, await settledAlwaysApprove(ctx, approval, outcome));
       await ctx.telegram.editMessageText({
         messageId: approval.messageId,
         replyMarkup: { inline_keyboard: [] },

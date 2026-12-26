@@ -61,6 +61,7 @@ import {
   docAccessMarker,
   isCommentCard,
   promptAnswers,
+  readPromptAnswers,
   skillReviewMarker,
   usageLimitText,
   withoutPromptAnswers,
@@ -86,7 +87,7 @@ import { showsBrowser } from "../lib/browser-address";
 import { downloadFile, downloadLink, fileLink } from "../lib/doc-export";
 import { lowCreditNotice, lowCreditScope, readCreditNotice } from "../lib/credit-notice";
 import { answerOpenRequest, openRequestsOf } from "../lib/open-requests";
-import { answerScheduledBudget, hasScheduledBudget, privateChatInput, scheduledBudgetId, showScheduledBudget } from "../lib/scheduled-budget";
+import { answerScheduledBudget, hasScheduledBudget, hasScheduledCard, privateChatInput, scheduledBudgetId, settledChoice, showScheduledBudget } from "../lib/scheduled-budget";
 import { isIsolatedScheduledAuth, scheduledSessionAddress } from "../lib/scheduled-run";
 import { claimNextStep, offerNextStep, writeNextStep, type ChatTurn, type RepliedTurn } from "../lib/next-step";
 import { applySkillCommand } from "../lib/skill-command";
@@ -378,13 +379,15 @@ const bridge = chatSdkChannel({
         if (member) await appendReply(attrs.webThreadId, replyId(attrs.webMessageId, ctx.session.id, ctx.session.turn.id), ownerOnly(room.owner, member.locale));
         return;
       }
-      if (data.request.kind === "budget" && attrs?.scheduledSegmentId && typeof attrs.webThreadId === "string") {
+      if (attrs?.scheduledSegmentId && hasScheduledCard(ctx.session.auth.current, data.request) && typeof attrs.webThreadId === "string") {
         const threadId = attrs.webThreadId;
         return showScheduledBudget(ctx.session, data.interactionId, async (card, id, locale) => {
-          const shown = await appendReply(threadId, id, usageLimitText(card.options, locale, card.prompt) + "\n\n" + promptAnswers(id, card.options.map(o => o.id)));
+          // Markdown would run the lines of a step's card together.
+          const prompt = data.request.kind === "approval" ? card.prompt.split("\n").map(line => line.trim()).filter(Boolean).join("  \n") + "\n" : card.prompt;
+          const shown = await appendReply(threadId, id, usageLimitText(card.options, locale, prompt) + "\n\n" + promptAnswers(id, card.options.map(o => o.id)));
           if (!shown) throw new Error("The member deleted this conversation.");
           await track(ctx.session.auth, "asks");
-        });
+        }, data);
       }
       if (data.request.kind === "sign-in" && (data.request.link?.url || data.request.signIn?.url) && typeof attrs?.webThreadId === "string") {
         const target = parseSignInTarget(data.request.signIn?.name);
@@ -458,7 +461,8 @@ const bridge = chatSdkChannel({
             always: await settledAlwaysApprove(ctx, { callId: settled?.call?.callId }, data.outcome),
           });
         }
-        const scheduled = !isGoalWake(ctx.session.auth.current) && ctx.session.auth.current?.attributes.scheduledSegmentId && data.response?.text;
+        const scheduled = !isGoalWake(ctx.session.auth.current) && ctx.session.auth.current?.attributes.scheduledSegmentId &&
+          await settledChoice(ctx, data.interactionId, data.response?.text);
         const id = scheduled ? scheduledBudgetId(data.interactionId) : data.interactionId;
         await state.set(answeredKey(threadId, id), scheduled || true, await webHistoryTtl(threadId));
         // The turn may have ended with its question.
@@ -1424,8 +1428,12 @@ async function history(request: Request, args: RouteHandlerArgs<ChannelState>) {
   for (const { id, parts } of messages) {
     const settled = id.startsWith("run-") && !clicked.has(id) && answered.find(row => row.cache_key === answeredKey(threadId, id));
     if (!settled) continue;
-    const choice = settled.value === '"continue"' ? "continue" : "stop-here";
-    for (const part of parts) if (part.type === "text") part.text = withoutPromptAnswers(part.text) + "\n\n" + promptAnswers(id, ["continue", "stop-here", choice]);
+    for (const part of parts) {
+      if (part.type !== "text") continue;
+      const [, ...choices] = readPromptAnswers(part.text);
+      const choice = choices.find(option => settled.value === JSON.stringify(option)) ?? choices.at(-1);
+      if (choice) part.text = withoutPromptAnswers(part.text) + "\n\n" + promptAnswers(id, [...choices, choice]);
+    }
   }
   // An app reads on while the member looks elsewhere, and says so.
   if (jobId && job && !query.has("unread")) {

@@ -8,9 +8,11 @@ import { sessions } from "eve/server";
 
 import type { ActivityChannel } from "../../lib/activity";
 import hook from "../hooks/waiting-approvals";
+import { approvalTitle } from "@waka/protocol/approval-details";
 import { clearWaitingApprovals, listWaitingApprovals, saveWaitingApproval, SLACK_REVIEW_SESSION, sweepWaitingApprovals } from "../../lib/waiting-approvals";
 import { slackWorkspace } from "./slack-room-fixture";
-import { approvalTitle, approvalWaits, checkWaitingApprovals, slackCardPlace } from "./waiting-approvals";
+import { approvalWaits, checkWaitingApprovals, slackCardPlace } from "./waiting-approvals";
+import { STEP_ANSWERS } from "./step-answers";
 
 const eve = createRequire(createRequire(import.meta.url).resolve("eve"));
 const { emptySessionView, foldLine } = eve("#protocol/session-projection/fold.js");
@@ -114,9 +116,15 @@ for (const channel of ["web", "slack", "teams", "telegram", "whatsapp", "imessag
   await settle("Continue", { outcome: "accepted", response: { text: "continue" } }, "budget");
   await settle("Stop", { outcome: "accepted", response: { text: "stop" } }, "budget");
   await settle("Out of time", { outcome: "accepted", response: { text: "expired" } }, "budget");
+  // A scheduled run declines every step that nobody approved.
+  await settle("Step allowed", { outcome: "accepted", response: { text: "always" } });
+  await settle("Step refused", { outcome: "declined", response: { text: STEP_ANSWERS["dont-allow"] } });
+  await settle("Step without an answer", { outcome: "declined", response: { text: STEP_ANSWERS.expired } });
+  await settle("Step after a message", { outcome: "declined", response: { text: STEP_ANSWERS.message } });
   await settle("Unreadable", { outcome: "invalid" });
   assert.deepEqual(await f.listed(), []);
-  assert.deepEqual(await f.ended(), { Approved: "approved", Denied: "denied", Expired: "expired", Replaced: "withdrawn", Continue: "approved", Stop: "denied", "Out of time": "expired" },
+  assert.deepEqual(await f.ended(), { Approved: "approved", Denied: "denied", Expired: "expired", Replaced: "withdrawn", Continue: "approved", Stop: "denied", "Out of time": "expired",
+    "Step allowed": "approved", "Step refused": "denied", "Step without an answer": "expired", "Step after a message": "withdrawn" },
     "an end nobody can read leaves no entry");
   const rows = await db.select().from(tables.activityItem).where(eq(tables.activityItem.organizationId, f.orgId));
   assert.ok(rows.every(row => row.channel === channel && row.userId === f.userId));

@@ -11,11 +11,13 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { sessions } from "eve/server";
 
-import { closeScheduledBudget } from "./scheduled-budget";
+import { closeScheduledBudget, hasScheduledBudget } from "./scheduled-budget";
+import { askedStep } from "./scheduled-step-fixture";
 import { turnMark } from "./turn-limits";
 import { expireWhatsappScheduledResults, recordScheduledReply } from "./scheduled-delivery";
 import { requireMember } from "./tool-support";
 import { verifyInteractiveWhatsapp, whatsappAuth } from "./whatsapp-auth";
+import { STEP_ANSWERS } from "./step-answers";
 
 const phoneNumberId = "10000002";
 const displayNumber = "15550001111";
@@ -308,6 +310,54 @@ test("a signed WhatsApp button stops the scheduled session without starting a ch
   assert.equal(respond.mock.callCount(), 3);
   assert.deepEqual(turnsOf(member), ids(question), "an ordinary message ends the wait and gets its own turn");
   assert.equal(turns.at(-1)?.turnPolicy, "steer");
+});
+
+test("a step of a run gets three WhatsApp buttons, and a card that Meta refuses is never waited for", async t => {
+  const member = await linkedMember(), { active, runId } = await scheduledRun(member), { ThreadImpl } = await import("chat");
+  const thread = new ThreadImpl({ id: member.threadId, channelId: member.threadId, isDM: true, adapter: active.whatsapp, stateAdapter: active.state });
+  const current = whatsappAuth({ orgId: organizationId, ...member }, { threadId: member.threadId, waUserId: member.waUserId, scheduledSegmentId: runId,
+    scheduledOccurrenceId: randomUUID(), scheduledRecipientMemberId: member.memberId, scheduledContextMode: "task" });
+  const respond = t.mock.method(sessions, "respond", async () => ({}));
+  const session = { id: randomUUID(), auth: { current } }, state = {}, adapter = Reflect.get(active.channel, "adapter");
+  const open = async () => {
+    const step = await askedStep(session);
+    t.after(() => closeScheduledBudget(step.interactionId));
+    await adapter["interaction.opened"](step.opened, { session, view: step.folded, thread, state });
+    return step;
+  };
+  const eve = createRequire(createRequire(import.meta.url).resolve("eve/channels")), { ContextContainer, contextStorage } = eve("#context/container.js"), container = new ContextContainer();
+  container.set(eve("#context/keys.js").SessionKey, session);
+  const settle = (step: Awaited<ReturnType<typeof askedStep>>, text: string) => {
+    const event = step.settled(text);
+    return contextStorage.run(container, () => adapter["interaction.settled"](event, { session, view: step.folded, thread, state }));
+  };
+  const answers = () => respond.mock.calls.map(({ arguments: args }) => (args as unknown as [string, { optionId: string; text: string }[]])[1][0]);
+  const first = await open();
+  const card = posted.at(-1) as { interactive?: { body: { text: string }; action: { buttons: { reply: { id: string; title: string } }[] } } };
+  assert.match(card.interactive!.body.text, /has a step that needs your approval/);
+  const buttons = card.interactive!.action.buttons.map(button => button.reply);
+  assert.deepEqual(buttons.map(button => button.title), ["Only this time", "Always for this task", "Don't allow"], "WhatsApp cuts nothing");
+  const click = { ...inbound(member, text("")), type: "interactive", interactive: { type: "button_reply", button_reply: buttons[2] } };
+  await deliver(signedWebhook({ contacts: [{ wa_id: member.waUserId, profile: { name: "Member" } }], messages: [click] }));
+  assert.deepEqual(answers().map(answer => [answer!.optionId, answer!.text]), [["deny", STEP_ANSWERS["dont-allow"]]]);
+  await settle(first, STEP_ANSWERS["dont-allow"]);
+  const count = posted.length;
+
+  const kept = await open();
+  await kept.saveAlways();
+  await settle(kept, "always");
+  assert.equal(posted.at(-1)!.text!.body, "Approved for every run of this task.");
+  assert.equal(posted.length, count + 2, "only what lasts gets a receipt");
+
+  // Meta took the card and refuses it later, such as more than 24 hours after the person last wrote.
+  await open();
+  const id = "wamid.out." + posted.length;
+  await deliver(signedWebhook({ statuses: [{ id, status: "failed", errors: [{ code: 131047 }] }] }));
+  assert.deepEqual([answers().length, answers().at(-1)!.text], [2, STEP_ANSWERS.unavailable]);
+
+  rejectNext = 403;
+  const refused = await open();
+  assert.equal(await hasScheduledBudget(refused.interactionId), false, "a card that was never posted cannot be answered");
 });
 
 test("a WhatsApp refusal saves just the result, a server error never offers it", async () => {

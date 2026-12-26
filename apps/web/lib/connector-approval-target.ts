@@ -2,8 +2,11 @@ import { selectedIndices } from "@waka/protocol/batch-selection";
 import { db, type Database, type ConnectionAccount } from "@waka/db";
 import { sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
+import type { Locale } from "./locale";
 
-export type ActionPin = { grant: string; connectionId: string; actionId: string; rawId: string; canAlwaysApprove: boolean };
+/** A step that a scheduled run asks its creator about: the task the card was made from, and what "Always for this task" would approve. `review`: everything it sends, when the card shows only the beginning. */
+export type AskedStep = { digest: string; locale: Locale; always?: { fixed: Record<string, unknown>; variable: string[] }; review?: string };
+export type ActionPin = { grant: string; connectionId: string; actionId: string; rawId: string; canAlwaysApprove: boolean; asked?: AskedStep };
 
 /** Changes reviewed through `agent/lib/reviewed-change.ts`, with the tool that asks for each. */
 export const REVIEWED_CHANGES = {

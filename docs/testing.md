@@ -324,7 +324,7 @@ pnpm e2e web-smoke --list        # list tests without starting the stack
 | Flag | Effect |
 | --- | --- |
 | `--grep <text>` | Only tests whose name contains the text |
-| `--shard <part>/<total>` | Only that part of the spec files, such as `1/4`. Together the parts cover every file once |
+| `--shard <part>/<total>` | Only that part of the spec files, such as `1/4`. Together the parts cover every file once and take about as long, by the times in [`spec-seconds.json`](../scripts/e2e/spec-seconds.json). A new spec needs no entry; add or update one when a part takes much longer than the others |
 | `--keep` | Keep the `waka_e2e_<run>` database for `psql` |
 | `--video` | Record a webm for every page a test opens with `t.page()` |
 | `--report` | Build the HTML report after the run; implies `--video` ([Reports](#reports)) |
@@ -456,7 +456,7 @@ test("web: a member sees the team name", async (t) => {
 
 After green push CI on `main`, [the release workflow](../.github/workflows/release.yml) publishes an annotated UTC date tag (`vYYYY.MM.DD-N`) and a GitHub Release with generated notes for the tested commit. Rerunning the workflow can finish an interrupted publication. Manual dispatch releases the selected `main` revision. The workflow then [applies the firewall rate limits](auth-and-teams.md#rate-limiting-and-bot-protection).
 
-[`.github/workflows/e2e.yml`](../.github/workflows/e2e.yml) runs `pnpm e2e` in seven parallel parts on `main` every day at 08:07 UTC, and on manual dispatch (`workflow_dispatch`), with no secrets and no root `.env`: a Postgres 16 service, `WAKA_E2E_DATABASE_URL` pointing at it, Playwright's headless shell and a cached Next dev build. Each part uploads its `.e2e/` as an artifact (7 days) when it fails or is cancelled.
+[`.github/workflows/e2e.yml`](../.github/workflows/e2e.yml) runs `pnpm e2e` in ten parallel parts on `main` every day at 08:07 UTC, and on manual dispatch (`workflow_dispatch`), with no secrets and no root `.env`: a Postgres 16 service, `WAKA_E2E_DATABASE_URL` pointing at it, Playwright's headless shell and a cached Next dev build. Each part uploads its `.e2e/` as an artifact (7 days) when it fails or is cancelled.
 
 [`.github/workflows/docker.yml`](../.github/workflows/docker.yml) runs on PRs that change the `Dockerfile`, `docker/`, the lockfile or [`sandbox.ts`](../apps/web/agent/sandbox.ts), and on manual dispatch. It builds the image, starts the [Docker Compose stack](../docker/README.md) with no secrets and runs [`docker/smoke.mjs --account`](../docker/smoke.mjs): the app and the agent answer, an account signs up, an uploaded file comes back from storage, and the sandbox template built from Eve's real image has its packages. No model is called.
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -13,6 +13,7 @@ import { startFakeConnector } from "./fake-connector.mjs";
 import { startFakeSlack } from "./fake-slack.mjs";
 import { startMemberEvals } from "./member-evals.mjs";
 import { localDatabaseUrl } from "../local-db.mjs";
+import { splitSpecs } from "./split.mjs";
 import { assertLocalOnly, buildStackEnv } from "./stack.mjs";
 
 const base = {
@@ -35,6 +36,20 @@ const base = {
   runId: "x",
   shell: { PATH: "/bin", DATABASE_URL: "postgresql://u:p@prod.example.com/db", HTTPS_PROXY: "http://proxy.example.com:8080" },
 };
+
+test("the parts of a run cover every spec once, with or without a time, and share the slow ones", () => {
+  const specs = readdirSync(new URL("specs/", import.meta.url)).filter((name) => name.endsWith(".spec.mjs"));
+  const files = [...specs, "web-not-timed-yet.spec.mjs"];
+  for (const total of [1, 10, files.length + 1]) {
+    const parts = Array.from({ length: total }, (_, index) => splitSpecs(files, { part: index + 1, total }));
+    assert.deepEqual(parts.flat().sort(), files.toSorted());
+  }
+  const slowest = Object.entries(JSON.parse(readFileSync(new URL("spec-seconds.json", import.meta.url), "utf8")))
+    .sort(([, a], [, b]) => b - a).map(([name]) => `${name}.spec.mjs`).filter((file) => specs.includes(file)).slice(0, 10);
+  for (let part = 1; part <= 10; part++) {
+    assert.equal(splitSpecs(specs, { part, total: 10 }).filter((file) => slowest.includes(file)).length, 1);
+  }
+});
 
 test("stack env blanks external services", () => {
   const env = buildStackEnv({ ...base });

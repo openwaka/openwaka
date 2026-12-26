@@ -109,6 +109,7 @@ Chat SDK keeps subscriptions, locks and thread history for the channels in `chat
 | `Connection` | One connector account (OOMOL) owned by the team or by a member. See [integrations.md](integrations.md). |
 | `connection_member_access` | The teammates a member shares one of their connector accounts with. |
 | `browser_sign_in` | A website the [cloud browser](agent.md#stay-signed-in) stays signed in to for one member: its encrypted state and the hosts it may reach. One row per team, person and site. |
+| `activity_item` | How a member's approvals and goal questions ended, with the first line that was asked, and which items they opened, dismissed or removed on the [Activity page](channels.md#activity-page). Deleted after 12 months or with the membership. |
 | `CustomApi`, `CustomApiToolPolicy` | Team [REST configuration](integrations.md#custom-rest-apis), sealed credentials, setup link state and overrides per method. |
 | `McpServer` | A custom team MCP server: URL and encrypted headers or OAuth grant. |
 | `ConnectorRevocation` | A record, written by a database trigger, of remote connector authorizations to revoke after a connection row is deleted or replaced. Holds identifiers only, no credentials. |
@@ -145,7 +146,6 @@ One row per key prefix, in alphabetical order, so that branches adding entries r
 | `browser-live` | Running [cloud browsers](agent.md#live-view-and-take-over) (encrypted). |
 | `connect-origin` | The chat behind each open [connect link](integrations.md#connecting-an-account). |
 | `connector-room-sign-in` | The Slack threads where a member's [sign-in covers reads](integrations.md#how-the-agent-uses-connectors) (hashed, 30 days). |
-| `openwaka:activity-dismissed` | Dismissed runs of the [Activity page](channels.md#activity-page). |
 | `openwaka:ai` | The last AI provider setup error, shown on the Chat apps page. |
 | `openwaka:doc-opened` | When a Doc was last opened, never by whom. |
 | `openwaka:doc-request:{memberId}` | [Who asked to open a Doc](#requests-to-open-a-doc) and the answer, for 14 days. |
@@ -156,7 +156,7 @@ One row per key prefix, in alphabetical order, so that branches adding entries r
 | `openwaka:stopped-request` | [Chat requests that wait for credits](billing.md#requests-that-continue-after-a-top-up) (encrypted). |
 | `openwaka:stopped-run` | The steps of [stopped task runs](scheduled-tasks.md#continuing-a-stopped-run) (encrypted). |
 | `openwaka:usage-alert` | The balance that [usage alerts](billing.md#emails) measure against and the alerts already sent. |
-| `openwaka:waiting-approval` | Approval cards of the [Activity page](channels.md#activity-page). |
+| `openwaka:waiting-approval` | Open approval cards of the [Activity page](channels.md#activity-page). |
 
 The Drizzle schema includes CHECK constraints and partial unique indexes. PostgreSQL trigger functions and triggers live in the baseline SQL.
 
@@ -244,7 +244,7 @@ Workbench pages are under [`app/(app)/(workbench)/`](<../apps/web/app/(app)/(wor
 | Route | Page |
 | --- | --- |
 | `/chat` | Web chat with Waka. |
-| `/activity` | What waits for the member: [approvals, goal questions and task runs](channels.md#activity-page). |
+| `/activity` | What waits for the member and what was handled: [approvals, goal questions and task runs](channels.md#activity-page). |
 | `/goals/new` | A [new goal](scheduled-tasks.md#goal-pages): a private conversation that agrees on the plan. |
 | `/goals`, `/goals/{id}` | The member’s own [goals](scheduled-tasks.md#goals), web goals shared with them or the team, and goals in Slack channels they can open. Admins switch to the team’s goals. |
 | `/channels` | Chat apps: one row per app, where members connect WhatsApp, Telegram or iMessage and admins connect the team's apps; AI readiness notice. |

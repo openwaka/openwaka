@@ -591,7 +591,7 @@ async function runNowPlan(auth: MemberAuth, id: string, resendRunId?: string) {
   if (!resendRunId && isCreatorOnlyTask(member, row)) throw new Error(RUN_NOW_FAILURES.private_chat_task);
   if (!canManageReminder(member, row)) throw new Error(RUN_NOW_FAILURES.forbidden);
   if (resendRunId) {
-    const { runs } = await loadReminderRuns([row], 0, resendRunId);
+    const { runs } = await loadReminderRuns([row], 0, [resendRunId]);
     const run = runs.get(id)?.find(item => item.id === resendRunId && item.canResend);
     if (!run || row.status === "cancelled") throw new Error("There is no saved result to send for this run. Do not run the task again.");
     return { member, row, run, pin: JSON.stringify([id, resendRunId, row.title, row.visibility, row.chatId, row.createdByUserId]) };

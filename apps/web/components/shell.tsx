@@ -8,7 +8,7 @@ import { cn } from "cn";
 import { WakaDocLineIcon } from "@/components/waka-doc-icon";
 import { useActivity } from "@/hooks/use-activity";
 import { goalsWaiting, useGoals } from "@/hooks/use-goals";
-import { activityCount } from "@/lib/activity";
+import { unreadWaiting } from "@/lib/activity-feed";
 import { ArrowLeft, Building2, CalendarDays, GraduationCap, Inbox, Lock, MessageCircle, Plug, Smartphone, Target, User, Users, Wallet } from "lucide-react";
 import { OrgSwitcher } from "@/components/org-switcher";
 import { SETUP_HREF, SetupCard, SetupEntry, useSetupStatus } from "@/components/setup-card";
@@ -275,9 +275,10 @@ function NavCount({ count, label, className }: { count: number; label: string; c
   return <span role="img" aria-label={label} className={cn("rounded-full text-center font-medium whitespace-nowrap tabular-nums", place, className)}>{count > 99 ? "99+" : count}</span>;
 }
 
+/** The waiting items the member has not opened yet. */
 function ActivityCount() {
   const { t } = useLocale();
-  const count = activityCount(useActivity().data);
+  const count = unreadWaiting(useActivity().data);
   return <NavCount count={count} label={t("activityCount", { count })} className="bg-primary-hover text-primary-foreground dark:bg-primary" />;
 }
 

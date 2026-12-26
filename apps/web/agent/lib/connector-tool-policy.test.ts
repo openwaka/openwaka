@@ -27,7 +27,7 @@ import { dispatchEvents } from "./event-dispatch";
 import { approvalCard } from "./approval-fixture";
 import { chooseMode, scriptedDecisions } from "./decision-fixture";
 import { goalActor, goalMayRun } from "./goals";
-import { heardState, replay } from "./heard";
+import { heardInStep, heardState, replay, wordsOf } from "./heard";
 import slack from "../channels/slack";
 import goalsHook from "../hooks/goals";
 import heardHook from "../hooks/heard";
@@ -1258,6 +1258,12 @@ test("the check keeps what a person wrote in Eve's state, as the recorded sessio
     began.from = undefined;
     assert.deepEqual([await seen(goal), logs.at(-1)!.outcome], ["user-approval", "ask"]);
     assert.deepEqual(await seen(), [...own.slice(-5), last]);
+    // A step's read can start in the middle of streamed text, whose first event has no known time.
+    const [first] = facts.splice(0, 1, { ...facts[0], type: "content.appended", meta: { ...facts[0].meta, at: new Date(0).toISOString() } } as (typeof facts)[number]);
+    const partial = await heardInStep("session", new AbortController().signal);
+    assert.deepEqual([wordsOf(partial, f.userId, new Date(0)), wordsOf(partial, f.userId, new Date(Date.now() - 1000))], [null, null], "a partial record cannot show it is complete");
+    assert.ok(wordsOf(partial, f.userId)?.length);
+    facts.splice(0, 1, first);
     // The model reads 4,000 characters, so no more are kept.
     turn("long", f.userId, "x".repeat(9000));
     assert.equal(JSON.stringify(replay(facts).people[f.userId]).length < 4200, true);

@@ -88,7 +88,9 @@ export function listen(previous: Heard, event: HeardEvent, at: string, view: Ses
 
 type RecordedEvent = Parameters<typeof foldEvents>[1][number];
 
-export function replay(events: RecordedEvent[], start = NOTHING) {
+/** A read that starts inside streamed text gives its first event no time, so it cannot tell when the record begins. */
+export function replay(recorded: RecordedEvent[], start = NOTHING) {
+  const events = recorded.filter(({ meta }) => Date.parse(meta.at) > 0);
   const view = foldEvents(emptySessionView(), events);
   return events.reduce((heard, event) => listen(heard, event as HeardEvent, event.meta.at, view), start);
 }

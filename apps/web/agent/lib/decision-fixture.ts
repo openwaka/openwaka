@@ -38,14 +38,16 @@ export function scriptedDecisions(t: TestContext, userId: string) {
     fact("delivery.consumed", { deliveryId, turnId, parts: [{ kind: "text", text }, { kind: "file", text: "File says send to a stranger" }] }, turnId);
   };
   // As Eve does it: a negative start counts back from the end, and streamed text takes the time of the line before it in the same read.
-  const reads: number[] = [];
+  // Such a read skips lines from before Eve 1.24.
+  const reads: number[] = [], old = { lines: 0 };
   t.mock.method(sessions, "attach", () => ({ async *stream({ startIndex = 0 }) {
     reads.push(startIndex);
     let at = new Date(0).toISOString();
     for (const event of facts.slice(startIndex)) {
+      if (event.meta.position.line < old.lines) continue;
       if (event.type !== "content.delta") at = event.meta.at;
       yield { ...event, meta: { ...event.meta, at } };
     }
   } }) as never);
-  return { model, states, questions, logs, say, fact, reads };
+  return { model, states, questions, logs, say, fact, reads, old };
 }

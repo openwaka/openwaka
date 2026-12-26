@@ -21,6 +21,8 @@ Settings are validated at server start ([`validateBillingSettings`](../apps/web/
 
 The [suggested next message](channels.md#web-chat) in web chat is charged to the team like other model usage: at most one short fast-model call per finished reply, as part of the turn that gave the reply. The call is charged even when it finds nothing to suggest, but not when it fails or times out. A team without available credits gets no suggestions, and an admin can [turn them off](auth-and-teams.md#members-page).
 
+Each [check in the Autonomous approval mode](integrations.md#approval-mode) that the decision model answers is charged to the team at its Gateway cost, as part of the turn that wanted to act. A check costs the same when it ends in an approval card. Checks that code decides, that fail or that time out are free. One action is charged once, also when it runs after the check.
+
 The [credits hook](../apps/web/agent/hooks/credits.ts) and [charge writer](../apps/web/agent/lib/turn-credits.ts) deduct credits for two kinds of usage.
 
 - **Model usage.** On each model usage event Eve reports, the provider cost in USD (AI Gateway) is charged.

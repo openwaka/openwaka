@@ -1,5 +1,5 @@
-import { approvedGoal, parseWebThreadId, type ConnectionAccount } from "@waka/db";
-import { decide } from "eve/ai";
+import { approvedGoal, billingEnabled, parseWebThreadId, type ConnectionAccount } from "@waka/db";
+import { experimental_decide as decide } from "ai";
 import { defineState } from "eve/context";
 import { sessions } from "eve/server";
 import type { ToolContext } from "eve/tools";
@@ -13,7 +13,10 @@ import { ASKED_MIN, PERMANENT_MAX, DESTRUCTIVE_MAX, OUTWARD_MAX, OUTWARD_SURE, c
 import { COLLEAGUE_FIRST, isGoalWake, MESSAGE_FIRST } from "./goal-auth";
 import { messageText } from "./message-text";
 import { typedCommand } from "./skill-command";
-import { memberScope } from "./tool-support";
+import { memberScope, record } from "./tool-support";
+import { costMicros, recordTurnCharge } from "./turn-credits";
+
+const MODEL = "typesafe-ai/jev";
 
 export type DecisionContext = Pick<ToolContext, "callId" | "session" | "abortSignal">;
 type Verdict = "approved" | "ask" | "fallback_auto" | "fallback_ask" | { reason: ReviewReason };
@@ -88,7 +91,7 @@ async function stateFor(ctx: DecisionContext, call: DecisionCall) {
   return connectorDecisionState(call, await transcript(ctx, scope.userId, goal?.createdAt), goal);
 }
 
-async function review(ctx: DecisionContext, call: DecisionCall, catalog: Record<string, unknown>, rawId: string, target: Target): Promise<Verdict> {
+async function review(ctx: DecisionContext, call: DecisionCall, catalog: Record<string, unknown>, rawId: string, target: Target, key?: string): Promise<Verdict> {
   const start = performance.now(), goal = isGoalWake(ctx.session.auth.current);
   const ordinary = "account" in target && defaultConnectorToolPolicy(catalog, rawId, call.input) === "auto";
   let verdict: Verdict = ordinary ? "fallback_auto" : "fallback_ask";
@@ -121,9 +124,15 @@ async function review(ctx: DecisionContext, call: DecisionCall, catalog: Record<
     const state = await stateFor({ ...ctx, abortSignal: signal }, { ...call, reach: audience.text });
     if (!state) return verdict = ordinary ? "fallback_auto" : "ask";
     if (usesModelEndpoint(process.env) || !(process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN || process.env.VERCEL)) return verdict;
-    const { answers } = await decide({
-      model: "typesafe-ai/jev", questions: ordinary ? { outward: connectorQuestions.outward } : connectorQuestions, state, maxRetries: 0,
-      signal, providerOptions: { gateway: { tags: ["connector-approval"] } },
+    // Eve's own decide leaves out the cost, which the team pays.
+    const { answers, usage, providerMetadata } = await decide({
+      model: MODEL, questions: ordinary ? { outward: connectorQuestions.outward } : connectorQuestions, state, maxRetries: 0,
+      abortSignal: signal, telemetry: { isEnabled: false }, providerOptions: { gateway: { tags: ["connector-approval"] } },
+    });
+    if (billingEnabled()) await recordTurnCharge({
+      auth: ctx.session.auth, sessionId: ctx.session.id, turnId: ctx.session.turn.id, chargeId: "connector-decision:" + key,
+      costMicrosUsd: costMicros(Number(record(providerMetadata?.gateway)?.cost ?? 0), 1_000_000),
+      model: { id: MODEL, inputTokens: usage.inputTokens ?? 0, outputTokens: usage.outputTokens ?? 0, cachedInputTokens: 0 },
     });
     outward = answers.outward.probability;
     if (ordinary) return verdict = outward >= OUTWARD_SURE ? { reason: "outward" } : "approved";
@@ -151,7 +160,7 @@ export async function autonomousDecision(ctx: DecisionContext, call: DecisionCal
     "account" in target ? target.account : target.server);
   const saved = decisions.get();
   if (saved.turn === turn && saved.calls[key]) return saved.calls[key];
-  const verdict = await review(ctx, call, catalog, rawId, target);
+  const verdict = await review(ctx, call, catalog, rawId, target, key);
   decisions.update(current => ({ turn, calls: { ...(current.turn === turn && current.calls), [key]: verdict } }));
   return verdict;
 }

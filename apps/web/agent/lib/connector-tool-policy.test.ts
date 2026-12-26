@@ -944,7 +944,8 @@ function scriptedDecisions(t: TestContext, userId: string) {
     if (model.error) return Response.json({ error: { message: "Unavailable" } }, { status: 503 });
     if (model.timeout) return new Promise((_, reject) => request.signal.addEventListener("abort", () => reject(request.signal.reason)));
     return Response.json({ answers: Object.fromEntries(Object.keys(body.questions).map(k =>
-      [k, { type: "boolean", probability: model[k as keyof typeof model] }])) });
+      [k, { type: "boolean", probability: model[k as keyof typeof model] }])),
+      usage: { inputTokens: 965, outputTokens: 56 }, providerMetadata: { gateway: { cost: "0.00004053" } } });
   });
   t.mock.method(console, "info", (line: string) => {
     if (line.startsWith('{"event":"connector.decision"')) logs.push(JSON.parse(line));
@@ -1442,6 +1443,34 @@ for (const origin of ["chat", "web", "teams", "slack"] as const) test("Autonomou
     assert.equal(await card({ actionId: send, input: { to: "any@outside.test" } }).request(), "user-approval");
     assert.equal(logs.at(-1)?.decidedBy, "code");
   });
+});
+
+for (const billing of [true, false]) test("The team pays once for each check a model answered" + (billing ? "" : ", and nothing without billing"), async t => {
+  const { f, ctx, action, connectionId } = await setup(t);
+  if (billing) process.env.WAKA_BILLING = "1"; // setup isolates process.env for this test.
+  await db.insert(tables.creditGrant).values({ id: randomUUID(), organizationId: f.orgId, source: "manual", amountMicros: BigInt(1_000), remainingMicros: BigInt(1_000) });
+  const { model, say, states } = scriptedDecisions(t, f.userId);
+  say("Send the buyer a receipt");
+  await chooseMode(f, "autonomous");
+  const turn = { ...ctx, session: { ...ctx.session, turn: { id: "turn", sequence: 1 } }, getToken: (async () => ({ token: connectionId })) as ToolContext["getToken"] };
+  const charges = () => db.query.message.findMany({ where: { organizationId: f.orgId, role: "assistant", model: "typesafe-ai/jev" }, columns: { costMicrosUsd: true, inputTokens: true, outputTokens: true } });
+  const charge = { costMicrosUsd: 41, inputTokens: 965, outputTokens: 56 };
+  await contextStorage.run(new ContextContainer(), async () => {
+    const first = approvalCard(action, message, turn);
+    assert.equal(await first.request(), "approved");
+    assert.ok("result" in await first.unapproved(), "the approval and the run share one check");
+    assert.equal(states.length, 1);
+    assert.deepEqual(await charges(), billing ? [charge] : []);
+    model.asked = 0;
+    assert.equal(await approvalCard(action, message, turn).request(), "user-approval");
+    assert.deepEqual(await charges(), billing ? [charge, charge] : [], "a check that asks costs the same");
+    assert.equal(await approvalCard(action, { ...message, input: { to: "x@outside.test" } }, turn).request(), "user-approval");
+    model.error = true;
+    assert.equal(await approvalCard(action, message, turn).request(), "not-applicable");
+    assert.equal((await charges()).length, billing ? 2 : 0, "code and a failed call cost nothing");
+  });
+  const grant = await db.query.creditGrant.findFirst({ where: { organizationId: f.orgId } });
+  assert.equal(grant!.remainingMicros, BigInt(billing ? 918 : 1_000));
 });
 
 for (const event of [false, true]) test(`Slack DM goal ${event ? "event" : "check"} posts a card, releases the run and accepts one late creator decision`, async t => {

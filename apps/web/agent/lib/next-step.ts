@@ -1,4 +1,4 @@
-import { db } from "@waka/db";
+import { billingEnabled, db } from "@waka/db";
 import { generateText } from "ai";
 import { sql } from "drizzle-orm";
 
@@ -107,7 +107,7 @@ export async function writeNextStep(conversation: readonly ChatTurn[], auth: Mem
     telemetry: { isEnabled: false, recordInputs: false, recordOutputs: false },
     providerOptions: { gateway: { tags: ["next-step"] } },
   });
-  await recordTurnCharge({
+  if (billingEnabled()) await recordTurnCharge({
     auth, ...turn, chargeId: "next-step", costMicrosUsd: costMicros(Number(record(providerMetadata?.gateway)?.cost ?? 0), 1_000_000),
     model: {
       id: modelId, inputTokens: usage.inputTokens ?? 0, outputTokens: usage.outputTokens ?? 0,

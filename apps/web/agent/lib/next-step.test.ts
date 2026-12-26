@@ -268,6 +268,17 @@ test("the team pays for each suggestion once, as part of the replied turn, also 
   assert.equal(await balance(), BigInt(800));
 });
 
+test("a deployment without billing charges nothing, also when the team has a grant", async (t) => {
+  const calls = gateway(t, says("Waka, Which of them is overdue?"));
+  await db.delete(tables.message).where(eq(tables.message.organizationId, orgId));
+  await db.insert(tables.creditGrant).values({ id: randomUUID(), organizationId: orgId, source: "manual", amountMicros: BigInt(1_000), remainingMicros: BigInt(1_000) });
+  t.after(() => db.delete(tables.creditGrant).where(eq(tables.creditGrant.organizationId, orgId)));
+  assert.equal(await suggestion(await settle("m1", "Invoices A, B and C are open.")), "Which of them is overdue?");
+  assert.equal(calls.length, 1);
+  assert.deepEqual(await charges(), []);
+  assert.equal((await db.query.creditGrant.findFirst({ where: { organizationId: orgId } }))!.remainingMicros, BigInt(1_000));
+});
+
 test("an admin's switch stops suggestions and their cost at once", async (t) => {
   const calls = gateway(t, says("Waka, Anything"));
   const reply = await settle("m1", "Done.");

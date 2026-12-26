@@ -35,7 +35,9 @@ Mail is sent from `Waka <noreply@{domain}>`. Every email has a plain-text part a
   - to the account's address after the account is deleted, and to every member (with a different line for the deleter) after a team is deleted;
   - to a member removed by someone else, and to a member whose role changes between admin and member;
   - to the inviter when an invitation is accepted, and to the team's admins (up to five earliest verified) when someone joins by invite link;
-  - to the owner of a personal or shared connected account, or the team's admins for a team account, when the account expires ([integrations.md](integrations.md)).
+  - to the owner of a personal or shared connected account, or the team's admins for a team account, when the account expires ([integrations.md](integrations.md));
+  - about a [request to open a Doc](architecture.md#requests-to-open-a-doc), to whoever decides and, once it is allowed, to the person who asked. Someone whom Waka reaches in Slack, Teams, Telegram or iMessage gets no email.
+  - to the team's admins when a custom MCP server [needs a new sign-in](integrations.md#oauth).
 - The per-IP password throttle in Better Auth turns off (there are no password routes to protect).
 - If a key is set but no domain is usable, admins see a notice on the Members page and email-code sign-in requires a working sender.
 
@@ -217,6 +219,8 @@ For access through Microsoft Teams, see [verified identity matching and automati
 
 ## Roles
 
+Where the console sends a member to an admin (connecting Slack or Teams, paying, a service that needs the team's own OAuth app), it names up to three admins, and [**Copy link**](../apps/web/components/ask-admin.tsx) copies the page's address with the team in it, to send to one of them.
+
 There are two roles, `admin` and `member` (the UI shows "Admin" and "Member"). Better Auth's `owner` and multi-role values are rejected. `admin` gets all organization permissions, including deleting the team; `creatorRole` is `admin`, so whoever creates a team is its admin. Roles are checked by [`requireOrgMember` / `requireOrgAdmin`](../apps/web/lib/api/org-context.ts) and [`isOrgAdminRole`](../apps/web/lib/api/org-role.ts); non-members get 404, members calling an admin route get 403 `forbidden_role`.
 
 | Action | Member | Admin |
@@ -244,7 +248,7 @@ Better Auth refuses to let the last admin leave, be removed or be demoted. [Memb
 - **Invites tab.** Pending invitations with expiry, plus Resend (email mode only), copy link and cancel. Only admins can list invitations; the full-organization response omits them. Admins can also list, resend and revoke them, and disable the join link, [in chat](agent.md#settings-from-chat). There, Better Auth runs [as the verified member](../apps/web/lib/auth/verified-member-plugin.ts) without a stored session.
 - **Role changes and removal** on each row, with a confirmation for removal. An admin can then [take over](scheduled-tasks.md#goals) that person's unfinished web goals. Removing a member, leaving a team or deleting an account records the lowercase membership email in `slack_auto_join_block` for each surviving team. Slack checks the profile email and the Slack-only address before granting fallback membership, and so does [signing in with Slack](#joining-a-team-by-signing-in-with-slack). Teams messages and [Microsoft sign-ins](#joining-a-team-by-signing-in-with-microsoft-teams) use the same list. Accepting an invitation or joining by link clears the matching entry. Deleting the team clears its entries.
 
-The **Settings** tab, visible to everyone, holds two team settings, both off by default: whether Waka [covers for out-of-office teammates](channels.md#out-of-office-cover), and whether it may [use websites in a cloud browser](agent.md#cloud-browser), which shows only where the operator offers it to the team. Admins get switches. Other members see the state and are told to ask an admin. `GET /api/orgs/{orgId}/team` returns `coverOutOfOffice` and, where offered, `cloudBrowserEnabled` to members. `PATCH` with one of the two needs an admin, and returns 404 for a browser that is not offered. Admins can also change them [in chat](agent.md#settings-from-chat).
+The **Settings** tab, visible to everyone, holds the team settings: the [approval mode](integrations.md#approval-mode), whether Waka [covers for out-of-office teammates](channels.md#out-of-office-cover), and whether it may [use websites in a cloud browser](agent.md#cloud-browser), which shows only where the operator offers it to the team. The mode starts as Standard, and the other two are off by default. Only admins can change them. Other members see the current values. `GET /api/orgs/{orgId}/team` returns `approvalMode`, `coverOutOfOffice` and, where offered, `cloudBrowserEnabled` to members. `PATCH` with one of these fields needs an admin, and returns 404 for a browser that is not offered. Admins can also change them [in chat](agent.md#settings-from-chat).
 
 ## Invitations and join links
 

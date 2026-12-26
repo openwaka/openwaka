@@ -46,7 +46,7 @@ In the [Microsoft Teams pilot](channel-teams.md), eligible employees can chat pr
 - To install without a Waka account, you must be a full Slack member with a confirmed email. Your account uses your Slack name, email and time zone. If an unverified account already uses that email, sign in to it first.
 - A Slack workspace connects to one team. Only its admins can reinstall Waka. Full workspace members can join by signing in with Slack.
 - External participants must @mention Waka in an enabled channel. This gives them no team membership. Bots and deleted accounts cannot ask.
-- Waka explains access restrictions privately by default. Teams with public notices enabled see the first refusal in the thread. For 10 minutes, only the sender sees further notices there.
+- Waka explains access restrictions privately by default. Teams with public notices enabled see the first refusal in the thread. For 10 minutes, only the sender sees further [notices](slack-notices.md) there.
 - Shared channels use only channel memory by default. [Slack Connect permissions](channel-slack.md) can also allow reading and updating team memory.
 - Personal memory is used only in one-to-one chats: web chat, linked WhatsApp, Telegram or iMessage, and Slack or pilot Teams DMs (for people with a full account). In channels, Waka uses team and channel memory as the channel allows.
 - WhatsApp AI replies are limited by region. By default only numbers from the EU, Iceland, Liechtenstein, Norway, Brazil and Türkiye get replies. Other numbers can link but get an "unavailable for this number" notice. The installation's admin can turn the check off or exempt a team so its linked members can chat from any region.

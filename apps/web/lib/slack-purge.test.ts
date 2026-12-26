@@ -211,6 +211,14 @@ test("a due purge deletes the workspace's data and keeps other chats, real accou
     organizationId: orgId, chatId: seeded.consoleChat.id, createdByUserId: admin, title: "Goal", instruction: "Done when booked", status,
     kind: "once" as const, localStart: new Date("2030-01-01T10:00:00Z"), timeZone: "UTC", visibility: "org" as const, contextMode: "conversation" as const, capMicros: BigInt(1000),
   }))).returning();
+  const { id: account } = requireRow((await db.insert(tables.connection).values({ organizationId: orgId, provider: "gmail", status: "active", connectedAccountId: "grant", remoteUserId: orgId }).returning())[0]);
+  const consents = (reminderId: string) => db.$count(tables.reminderToolConsent, eq(tables.reminderToolConsent.reminderId, reminderId));
+  const webTask = requireRow((await db.insert(tables.reminder).values({
+    organizationId: orgId, chatId: web.id, createdByUserId: admin, title: "Web", instruction: "Do it", kind: "once", localStart: new Date("2030-01-01T10:00:00Z"), timeZone: "UTC", visibility: "org",
+  }).returning())[0]).id;
+  await db.insert(tables.reminderToolConsent).values([seeded.shared.id, webTask].map(reminderId => ({
+    organizationId: orgId, reminderId, connectionId: account, connectedAccountId: "grant", actionId: "gmail.send_email", fixed: { to: "a@example.test" }, variable: ["body"], approvedByUserId: admin,
+  })));
   const dueAt = await scheduleSlackDataPurge(orgId, team, db, past, ["COUTSIDE"]);
 
   assert.equal(await purgeDueSlackData({ now: new Date(dueAt.getTime() - 1), blobStore: blobs }), 0);
@@ -233,12 +241,13 @@ test("a due purge deletes the workspace's data and keeps other chats, real accou
   assert.equal(await db.$count(tables.slackAutoJoinBlock, eq(tables.slackAutoJoinBlock.organizationId, orgId)), 0);
   assert.equal(await db.$count(tables.chatStateCache, like(tables.chatStateCache.cacheKey, `${orgId}:%`)), 0, "trigger access and the marker");
   assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.keyPrefix, SLACK_REFUSAL_PREFIX + orgId)), 0);
-  assert.equal(await db.$count(tables.connection, eq(tables.connection.organizationId, orgId)), 0, "personal connections go with their member");
+  assert.equal(await db.$count(tables.connection, and(eq(tables.connection.organizationId, orgId), eq(tables.connection.provider, "linear"))), 0, "personal connections go with their member");
   const [revocation] = await db.delete(tables.connectorRevocation).where(eq(tables.connectorRevocation.connectedAccountId, "account-" + seeded.userId)).returning();
   assert.ok(revocation, "the provider is told to revoke the member's personal connection");
   for (const { id } of [seeded.personal, requireRow(memoryTask), ...goals]) assert.equal(await row("reminder", id), undefined);
   const shared = await row("reminder", seeded.shared.id);
   assert.deepEqual([shared?.status, shared?.chatId, shared?.nextRunAt], ["cancelled", null, null]);
+  assert.deepEqual([await consents(seeded.shared.id), await consents(webTask)], [0, 1], "a cancelled task keeps no approved actions");
   for (const key of [...Object.values(seeded.memory), seeded.file, outside]) assert.equal(await stored(blobs, key), false, key);
 
   for (const key of kept) assert.equal(await stored(blobs, key), true, key);

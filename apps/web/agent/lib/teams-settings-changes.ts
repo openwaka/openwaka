@@ -3,10 +3,11 @@ import { db } from "@waka/db";
 import { teamsStatus } from "../../lib/api/teams-connection";
 import { isAllowedModelId, modelDisplayName } from "../../lib/model-catalog";
 import { usesModelEndpoint } from "../../lib/model-endpoint";
-import { withOrg } from "../../lib/org-link";
+import { consoleUrl, withOrg } from "../../lib/org-link";
 import { readTeamsAccess, saveTeamsAccess, teamsAccessPatch } from "../../lib/teams-access";
 import { teamsAppOrigin, teamsEnabled } from "../../lib/teams-config";
 import type { Actor, Change, Input } from "../tools/workspace_settings";
+import { movedToPrivate } from "./private-chat";
 import { saveTeamsChannelModel, teamsChannelRooms } from "./teams-rooms";
 
 async function connection({ organizationId }: Actor) {
@@ -16,7 +17,8 @@ async function connection({ organizationId }: Actor) {
 }
 
 function requirePrivateChat(actor: Actor) {
-  if (actor.sharedRoom) throw new Error("Teams access and channel lists are available only in a private chat with Waka or on the web.");
+  if (actor.sharedRoom) throw new Error(movedToPrivate("Teams access and channel lists are available only in a private chat with Waka or in Chat apps on the web.",
+    actor.privateChatUrl, consoleUrl("/channels", actor.organizationId)));
 }
 
 const channels = (actor: Actor) => teamsChannelRooms(actor.organizationId, AbortSignal.timeout(15_000))

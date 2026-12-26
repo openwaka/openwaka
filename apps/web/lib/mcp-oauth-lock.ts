@@ -1,20 +1,41 @@
-import { McpOAuthError, readMcpOAuthState, type McpOAuthState } from "@waka/connector-client/mcp-oauth";
+import { freshMcpAccessToken, McpOAuthError, readMcpOAuthState, type McpOAuthState } from "@waka/connector-client/mcp-oauth";
 import { listEnabledMcpServers, openMcpOAuth, withMcpOAuthLock } from "@waka/db";
 import { captureProductEvent } from "./analytics/product-server";
+import { notifyMcpSignInLost } from "./notification-emails";
+
+type StoredServer = { oauthCiphertext?: string | null };
+
+function grantTokens(server: StoredServer) {
+  try {
+    return readMcpOAuthState(openMcpOAuth(server.oauthCiphertext!)).grant?.tokens;
+  } catch {
+    return undefined;
+  }
+}
 
 /** Local readiness only. A refreshable grant still counts during reauthorization. */
-export function mcpReady(server: { oauthCiphertext?: string | null }): boolean {
+export function mcpReady(server: StoredServer): boolean {
   if (!server.oauthCiphertext) return true;
-  try {
-    const tokens = readMcpOAuthState(openMcpOAuth(server.oauthCiphertext)).grant?.tokens;
-    return !!tokens && (!!tokens.refreshToken || tokens.expiresAt === undefined || tokens.expiresAt > Date.now());
-  } catch {
-    return false;
-  }
+  const tokens = grantTokens(server);
+  return !!tokens && (!!tokens.refreshToken || tokens.expiresAt === undefined || tokens.expiresAt > Date.now());
 }
 
 export async function listReadyMcpServers(orgId: string, options?: { externalOnly?: boolean }) {
   return (await listEnabledMcpServers(orgId, options)).filter(mcpReady);
+}
+
+/** A server's page on Integrations, where an admin signs in to it. */
+export const mcpServerPath = (id: string) => `/connector/mcp/${encodeURIComponent(id)}`;
+
+/** The enabled servers that work now, and those that wait for an admin to sign in to them. */
+export async function mcpServersByReadiness(orgId: string) {
+  const servers = await listEnabledMcpServers(orgId);
+  const waiting = servers.filter(server => !mcpReady(server));
+  // An access token that ran out with no refresh token is lost the same way as a refused refresh. Dropping it here lets the
+  // admins hear about it once, although nothing calls a server that is no longer offered.
+  await Promise.all(waiting.filter(grantTokens).map(({ id }) =>
+    freshMcpAccessToken({ lock: fn => lockMcpOAuth(orgId, id, fn, "agent") }).catch(() => null)));
+  return { ready: servers.filter(mcpReady), waiting };
 }
 
 /** Run fn on the server's grant under its row lock. */
@@ -37,8 +58,11 @@ export async function lockMcpOAuth<T>(
     return result;
   });
   if (!locked) throw new McpOAuthError("not_authorized", source === "agent" ? "The MCP server is unavailable." : "The MCP server no longer exists.");
-  if (lostGrant) captureProductEvent("waka_connection_reauth_required", { orgId: organizationId, source }, {
-    provider_class: "custom_mcp", reason: "grant_lost", scope: "team",
-  });
+  if (lostGrant) {
+    captureProductEvent("waka_connection_reauth_required", { orgId: organizationId, source }, {
+      provider_class: "custom_mcp", reason: "grant_lost", scope: "team",
+    });
+    await notifyMcpSignInLost(organizationId, id, mcpServerPath(id));
+  }
   return locked.value;
 }

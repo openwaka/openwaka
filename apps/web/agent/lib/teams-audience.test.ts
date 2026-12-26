@@ -236,7 +236,23 @@ test("a Teams directory that never answers closes the turn at the deadline", asy
   // The deadline alone does not keep the process running.
   const alive = setInterval(() => {}, 1000);
   t.after(() => clearInterval(alive));
-  assert.deepEqual(await chatAudience(f.context("groupChat").session.auth), unknown);
+  assert.deepEqual(await chatAudience(f.context("groupChat").session.auth), { ...unknown, unanswered: "Teams" });
+});
+
+test("a Teams outage is told apart from a refusal", async t => {
+  const f = await teamsWorkspace(t);
+  // Before the first token, which is kept from then on.
+  f.state.mode = "no token";
+  assert.deepEqual(await chatAudience(f.context("groupChat").session.auth), { ...unknown, unanswered: "Teams" });
+  for (const scope of scopes) {
+    f.state.mode = "down";
+    const { auth } = f.context(scope).session;
+    assert.deepEqual(await chatAudience(auth), { ...unknown, unanswered: "Teams" });
+    await assert.rejects(requireTeamAudience(auth), /^Error: Teams did not answer the check.*Access has not changed/);
+    f.state.mode = "denied";
+    assert.deepEqual(await chatAudience(auth), unknown);
+    await assert.rejects(requireTeamAudience(auth), /Team resources are unavailable in this chat/);
+  }
 });
 
 test("removed members, disabled Teams and disconnected installations stay closed", async t => {
@@ -307,7 +323,7 @@ test("a cached Teams audience never carries over to another principal, room or e
   }
 });
 
-test("Teams-only members get truthful Doc links and no web-only event handlers, and PDFs arrive in the chat", async t => {
+test("Teams-only members get truthful Doc links, event automations and PDFs in the chat", async t => {
   const f = await teamsWorkspace(t);
   Object.assign(process.env, { TEAMS_FILE_CERTIFICATE: "fixture", TEAMS_FILE_PRIVATE_KEY: "fixture", CHANNEL_SECRET_KEY: "teams-audience-tests-only" });
   const blobs = new LocalDirBlobStore(f.directory);
@@ -320,7 +336,7 @@ test("Teams-only members get truthful Doc links and no web-only event handlers, 
   assert.ok("docId" in doc && "requesterCannotOpenTeamDoc" in doc && doc.requesterCannotOpenTeamDoc);
   const listed = await list();
   assert.ok("requesterCannotOpenTeamDoc" in listed && listed.requesterCannotOpenTeamDoc);
-  for (const scope of scopes) assert.equal(await dynamicEvaluate(dynamicEvents)(f.context(scope)), null);
+  for (const scope of scopes) assert.ok((await dynamicEvaluate(dynamicEvents)(f.context(scope))).create_event_trigger);
 
   const { version } = await publishDoc({ actor: { organizationId: f.orgId, userId: f.userId }, blobs, title: "Export",
     bytes: Buffer.from("<html></html>"), source: Buffer.from("Body"), assets: [] });
@@ -418,7 +434,11 @@ test("Teams rooms allow Slack settings but keep invitation lists and private tas
 
     const invited = workspace_settings.execute({ action: "list_invitations" }, ctx);
     if (direct) assert.deepEqual((await invited).invitations.map((item: { email: string }) => item.email), ["ana@example.test"]);
-    else await assert.rejects(invited, /only in a direct chat/, scope);
+    else {
+      await assert.rejects(invited, /only in a direct chat.*https:\/\/teams\.microsoft\.com\/l\/chat.*\/members\?org=/, scope);
+      const access = approvalCard(workspace_settings, { action: "set_teams_access", emails: ["ana@example.test"], teamsAccess: "allow" }, ctx);
+      assert.match(await access.denial(), /only in a private chat.*https:\/\/teams\.microsoft\.com\/l\/chat.*\/channels\?org=/, scope);
+    }
     const slack = await dynamicEvaluate(slackSettings)(ctx);
     const general = (await slack.slack_channel_settings.execute({}, ctx)).otherChannels[0];
     assert.equal(general.name, "general");

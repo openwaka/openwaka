@@ -26,7 +26,7 @@ Every member has the page. If you do not see it, your installation has not turne
 ## How to use it
 
 1. Open **Activity**.
-2. Choose the button on an item. An approval opens its Slack or Teams message, or the chat it is in. A goal opens its page. An automation opens that run.
+2. Choose the button on an item. An approval opens its Slack or Teams message, your request in the Teams room, or the chat it is in. A goal opens its page. An automation opens that run.
 3. Handle it there. The item leaves the list by itself.
 4. To hide a run you do not need to look at, choose **Dismiss**. Choose **Undo** in the message that appears to bring it back.
 

@@ -7,7 +7,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
-import { getReminderDetailForOrg, getReminderRoomForOrg } from "../../lib/api/reminders-api";
+import { getReminderDetailForOrg, getReminderRoomForOrg, runReminderNowForOrg } from "../../lib/api/reminders-api";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { reminderTools } from "../tools/reminders";
 import slackPost from "../tools/slack_post";
@@ -47,10 +47,19 @@ async function setup(t: TestContext, source = "CROOM", external = false) {
     ctx.session.auth.current = ctx.session.auth.initiator = current;
   }
   const allowed = new Set(["CPRIVATE", "CSHARED", "CGUEST"]);
+  /** Private channels. */
+  const restricted = new Set(["CPRIVATE", "GHIDDEN", "CERROR"]);
   const calls: { op: string; fields: Record<string, string> }[] = [];
+  const told: string[] = [];
+  /** Channels about which Slack answers with this error. */
+  const unreadable: Record<string, string> = {};
   const previous = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const op = String(input).split("/").at(-1)!;
+    if (op === "pressed") {
+      told.push(JSON.parse(String(init?.body)).text);
+      return new Response("ok");
+    }
     const fields = Object.fromEntries(new URLSearchParams(String(init?.body)));
     calls.push({ op, fields });
     const id = fields.channel;
@@ -58,9 +67,10 @@ async function setup(t: TestContext, source = "CROOM", external = false) {
     if (op === "conversations.list") return fields.cursor
       ? ok({ channels: Object.entries(names).map(([id, name]) => ({ id, name, is_member: id !== "CLEFT" })) })
       : ok({ channels: [], response_metadata: { next_cursor: "next" } });
+    if (op === "conversations.info" && unreadable[id]) return Response.json({ ok: false, error: unreadable[id] });
     if (op === "conversations.info" && !id.startsWith("D")) return ok({ channel: {
       id, name: names[id], is_channel: true, is_member: !!names[id] && id !== "CLEFT", is_archived: id === "COLD",
-      is_shared: id === "CSHARED", is_private: ["CPRIVATE", "GHIDDEN", "CERROR"].includes(id), is_mpim: id === "GDM",
+      is_shared: id === "CSHARED", is_private: restricted.has(id), is_mpim: id === "GDM",
     } });
     if (op === "conversations.members") {
       if (id === "CERROR") throw new Error("temporarily unavailable");
@@ -82,16 +92,28 @@ async function setup(t: TestContext, source = "CROOM", external = false) {
     const tool = (await tools()).post_to_slack_channel;
     return slackWebhookContext.run({ connection }, () => tool.execute({ channel, text, threadTs }, { ...ctx, callId: randomUUID() }));
   };
+  /** The tool's own approval card in the conversation the post was asked for in. */
+  const proposal = async (input: { text: string; channel?: string; threadTs?: string }) => {
+    const tool = (await tools()).post_to_slack_channel;
+    const context = new ContextContainer();
+    const callId = randomUUID();
+    const run = <T>(fn: () => T): T => contextStorage.run(context, () => slackWebhookContext.run({ connection }, fn));
+    return {
+      request: () => run(() => tool.approval.request({ session: ctx.session, callId, toolInput: input })),
+      prompt: () => run(() => tool.approval.prompt({ callId, input })) as string,
+      execute: (approved = true, extra = {}) => run(() => tool.execute({ ...input, ...extra }, { ...ctx, callId, approval: approved ? {} : undefined })),
+    };
+  };
   const policy = (mode: "auto" | "preview") => db.insert(tables.slackChannelPolicy).values({
     organizationId: orgId, slackTeamId: team, slackChannelId: "CSHARED",
     threadReplyMode: "auto", newPostsMode: mode, allowExternalPrompt: true,
   });
   const approve = async () => {
-    const blocks = JSON.parse(all("chat.update").at(-1)!.blocks);
-    const { value } = blocks.at(-1).elements[0];
-    await slackWebhookContext.run({ connection }, () => handleSlackReviewAction(value, post, "USENDER", team));
+    const card = all("chat.update").findLast(call => call.blocks.includes('"actions"'))!;
+    const { value } = JSON.parse(card.blocks).at(-1).elements[0];
+    await slackWebhookContext.run({ connection }, () => handleSlackReviewAction(value, post, "USENDER", team, "https://hooks.slack.com/actions/T1/1/pressed"));
   };
-  return { ...workspace, connection, ctx, send, tools, all, allowed, policy, approve };
+  return { ...workspace, connection, ctx, send, tools, all, allowed, restricted, policy, approve, told, proposal, unreadable };
 }
 
 test("a new channel post renders Slack tables and becomes a followed root", async t => {
@@ -105,6 +127,7 @@ test("a new channel post renders Slack tables and becomes a followed root", asyn
   assert.match(message.blocks, /"type":"table"/);
   assert.match(message.blocks, /https:\/\/example.com/);
   assert.ok(await readWakaSlackPost(f.connection.id, "CROOM", result.ts));
+  assert.equal(result.url, link("CROOM"));
   const sent = await events.next();
   assert.equal(sent.event, "waka_reply_delivery_finished");
   assert.equal(sent.properties.outcome, "sent");
@@ -259,6 +282,7 @@ for (const channel of ["CSHARED", "CGUEST"]) test(`a targeted ${channel} reply p
   f.allowed.delete(channel);
   await f.approve();
   assert.equal(f.all().length, 1);
+  assert.deepEqual(f.told.splice(0), [`Nothing was posted. You aren't in <#${channel}>. Join it, then press the button again.`]);
   assert.equal(await readWakaSlackPost(f.connection.id, channel, threadTs), null);
   f.allowed.add(channel);
   await f.approve();
@@ -290,6 +314,96 @@ test("member posts use new-post review even when replies go directly, and approv
   assert.equal(f.all().length, 3);
   await db.update(tables.slackConnection).set({ allowExternalChannels: false }).where(eq(tables.slackConnection.id, f.connection.id));
   assert.equal((await f.send("CSHARED")).error, "slack_external_paused");
+});
+
+for (const [source, channel, warning] of [
+  ["CROOM", "CSHARED", "People outside your team can read it."], ["DDM", "CGUEST", "Guests or people I couldn't verify may read it."],
+] as const) test(`a post from ${source} to ${channel} is approved and confirmed where it was asked`, async t => {
+  const f = await setup(t, source);
+  await f.policy("preview");
+  const post = await f.proposal({ text: "**Digest** for @Maya Lin", channel: "#" + names[channel] });
+  assert.equal(await post.request(), "user-approval");
+  assert.deepEqual(f.all(), [], "no preview goes to the DM");
+  assert.equal(post.prompt().split("\n")[0], `Post this in #${names[channel]}?`);
+  assert.ok(post.prompt().includes(warning));
+  assert.ok(post.prompt().endsWith("\n**Digest** for @Maya Lin\n\n_From Member via Waka_"));
+  assert.equal((await post.execute(true, { text: "Changed" })).error, "destination_changed");
+  f.allowed.delete(channel);
+  assert.equal((await post.execute()).error, "not_in_channel", "membership is checked again after the approval");
+  assert.deepEqual(f.all(), []);
+  f.allowed.add(channel);
+  const result = await post.execute();
+  assert.equal(result.status, "posted");
+  assert.equal(result.url, link(channel));
+  const [message] = f.all();
+  assert.equal(message.channel, channel);
+  assert.equal(message.markdown_text, "**Digest** for @Maya Lin\n\n_From Member via Waka_");
+});
+
+test("the card and the answer in a thread leave the name of a private channel to Slack", async t => {
+  const f = await setup(t);
+  f.restricted.add("CGUEST");
+  const post = await f.proposal({ text: "Digest", channel: "CGUEST" });
+  assert.equal(await post.request(), "user-approval");
+  assert.equal(post.prompt().split("\n")[0], "Post this in <#CGUEST>?");
+  assert.doesNotMatch(post.prompt(), /#guest/);
+  assert.equal((await post.execute()).channel, "<#CGUEST>");
+  assert.equal((await f.send("CPRIVATE")).channel, "<#CPRIVATE>");
+  assert.equal((await f.send("COTHER")).channel, "#other");
+});
+
+test("the card in the thread links the target thread, names who can stop the questions and offers the full text", async t => {
+  const f = await setup(t);
+  await f.policy("preview");
+  const long = await f.proposal({ text: "x".repeat(4_000), threadTs: link("CSHARED") });
+  assert.equal(await long.request(), "user-approval");
+  assert.match(long.prompt(), /^Post this as a thread reply in #partners\?\n/);
+  assert.ok(long.prompt().includes(`[Open the thread](${link("CSHARED")})`));
+  assert.ok(long.prompt().endsWith("…\nOnly the beginning is shown."));
+  assert.doesNotMatch(long.prompt(), /without asking/, "the team has no admin to name");
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
+  await long.request();
+  assert.match(long.prompt(), /To post there without asking, tell Waka or change it in Chat apps → Slack\./);
+});
+
+test("a draft for a private channel that Waka was removed from says to invite it back", async t => {
+  const f = await setup(t);
+  assert.equal((await f.send("CGUEST")).status, "pending_review");
+  const sent = f.all().length;
+  f.unreadable.CGUEST = "channel_not_found";
+  await f.approve();
+  assert.deepEqual(f.told.splice(0), ["Nothing was posted. Waka isn't in <#CGUEST>. Invite @Waka there, then press the button again."]);
+  assert.equal((await f.send("CGUEST")).error, "not_in_channel");
+  for (const error of ["ratelimited", "internal_error", "missing_scope"]) {
+    f.unreadable.CGUEST = error;
+    await f.approve();
+    assert.deepEqual(f.told.splice(0), ["Nothing was posted. Slack didn't confirm who can see this channel. Wait a minute, then press the button again."], error);
+  }
+  assert.equal(f.all().length, sent);
+  delete f.unreadable.CGUEST;
+  await f.approve();
+  assert.equal(f.all().length, sent + 1);
+});
+
+test("a post that needs no review or is refused shows no card", async t => {
+  const f = await setup(t);
+  await f.policy("auto");
+  for (const channel of ["#other", "CPRIVATE", "CSHARED", "GHIDDEN"]) {
+    assert.equal(await (await f.proposal({ text: "Digest", channel })).request(), "not-applicable", channel);
+  }
+});
+
+test("a post asked for in front of outsiders is reviewed in the DM, and only the requester is told in the thread", async t => {
+  const shared = await setup(t, "CSHARED");
+  await shared.policy("preview");
+  const post = await shared.proposal({ text: "Confidential digest", channel: "CGUEST" });
+  assert.equal(await post.request(), "not-applicable");
+  assert.equal((await post.execute(false)).status, "pending_review");
+  assert.deepEqual(shared.all().map(m => m.channel), ["USENDER"]);
+  const [hint, ...more] = shared.all("chat.postEphemeral");
+  assert.deepEqual([more.length, hint.channel, hint.thread_ts, hint.user], [0, "CSHARED", "123.456", "USENDER"]);
+  assert.ok(hint.text.includes("posted in <#CGUEST> only after you approve it") && hint.text.includes(`<${link("DPREVIEW")}|Review it>`));
+  assert.doesNotMatch(hint.text, /Confidential/);
 });
 
 test("a workspace member in a shared channel uses the current new-post policy on every call", async t => {
@@ -561,6 +675,29 @@ test("channel moves enforce eligibility, live membership and pauses before and a
   await assert.rejects(admin.execute(), /creator/);
   assert.match(JSON.stringify(await admin.request()), /creator/);
   assert.equal((await read())?.chatId, original.chatId);
+});
+
+test("a task cannot move while a run its creator asked for waits to start, so the result goes where the card said", async t => {
+  const f = await setup(t);
+  const { id, original, read } = await threadTask(f);
+  const away = await move(f, id, "#other");
+  assert.equal(await away.request(), "user-approval");
+  // The run is requested while the card for the move is open.
+  assert.ok((await runReminderNowForOrg({ organizationId: f.orgId, userId: f.userId }, id)).ok);
+  await assert.rejects(away.execute(), { message: "A run of this task is about to start in its current chat. Move the task after it has started." });
+  assert.equal((await read())?.chatId, original.chatId);
+  // Other changes do not redirect it.
+  const rename = await proposal(f, "update_scheduled_task", { id, title: "Sales digest" });
+  assert.equal((await rename.execute()).task.id, id);
+  const jobs: string[] = [];
+  const tick = (at: Date) => dispatchDueReminders(async job => { jobs.push(job.target.threadId); }, at, { reminderIds: [id] });
+  await tick(new Date());
+  assert.deepEqual(jobs, [original.chat!.channelId]);
+  const later = await move(f, id, "#other");
+  assert.equal(await later.request(), "user-approval");
+  await later.execute();
+  await tick(original.nextRunAt!);
+  assert.deepEqual(jobs, [original.chat!.channelId, "COTHER"]);
 });
 
 test("neither a personal task nor a task on another platform can move to a Slack channel", async t => {

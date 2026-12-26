@@ -401,8 +401,9 @@ test("chat tools ask with the whole script, preview without delivery and update 
   for (const [authenticator, decision] of [
     ["waka-web", "user-approval"], ["waka-slack", "user-approval"], ["waka-telegram", "denied"], ["waka-whatsapp", "denied"], ["waka-imessage", "denied"],
   ]) {
-    const answer = await create.approval.request({ toolInput: long, session: { auth: { current: { authenticator } } } });
+    const answer = await create.approval.request({ toolInput: long, session: { auth: { current: { ...ctx.session.auth.current, authenticator } } } });
     assert.equal(answer.type ?? answer, decision, authenticator);
+    if (decision === "denied") assert.match(answer.reason, new RegExp(`https?://\\S+/chat\\?org=${actor.organizationId} .*complete request for them to paste`));
   }
 });
 

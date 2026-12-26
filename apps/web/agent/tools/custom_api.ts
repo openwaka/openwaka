@@ -4,9 +4,11 @@ import { captureProductEvent } from "../../lib/analytics/product-server";
 import { createCustomApi, draftSchema } from "../../lib/api/custom-api-config";
 import { isOrgAdminRole } from "../../lib/api/org-role";
 import { authBaseURL } from "../../lib/auth/origin";
+import { rememberConnectOrigin } from "../../lib/connect-origin";
 import { defaultApiMode } from "../../lib/custom-api";
 import { sameMemberResponder } from "../lib/approval-ux";
 import { chatAudience, connectionRoom, teamAudience } from "../lib/chat-audience";
+import { memberLocale } from "../lib/connector-sign-in";
 import { callSchema, sendApiRequest, targetUrl } from "../lib/custom-api-request";
 import { externalOutput } from "../lib/external-output";
 import { memberScope, needsUserApproval, parseToolInput, requireMember, type MemberAuth } from "../lib/tool-support";
@@ -35,7 +37,10 @@ const setup = defineTool({
     if (!actor || !room.teamAllowed || !teamAudience(room.audience)) throw new Error("Only admins in internal interactive chats can add APIs.");
     const result = await createCustomApi(actor, parseToolInput(draftSchema, input), "chat");
     if ("error" in result) return { error: result.error };
-    return { name: result.api.name, url: new URL("/connect-api/" + result.token, authBaseURL()).href, expiresInHours: 24 };
+    // No turn waits a day for the page, so this chat goes on by itself once the credentials are saved.
+    await rememberConnectOrigin(result.token!, ctx.session, { name: result.api.name, then: "continue", locale: await memberLocale(actor.userId) }, new Date(Date.now() + 86_400_000));
+    return { name: result.api.name, url: new URL("/connect-api/" + result.token, authBaseURL()).href, expiresInHours: 24,
+      note: "You go on in this chat by yourself once the credentials are saved. Do not ask them to come back and say so." };
   },
 });
 

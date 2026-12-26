@@ -10,10 +10,12 @@ import {
 import { readSkillUpload, type SkillUpload, type UploadFile } from "../../lib/api/skill-upload";
 import { appBaseURL } from "../../lib/auth/origin";
 import type { Locale } from "../../lib/locale";
+import { consoleUrl, withOrg } from "../../lib/org-link";
 import { decisionProblem, personalDataLine, replacedSkill, RETURN_REASON_MAX, SKILL_REVIEW_COPY, skillSubmissionPath, submitterName } from "../../lib/skill-review-copy";
 import { isSkillSubmissionsEnabled } from "../../lib/feature-flags";
-import { withOrg } from "../../lib/org-link";
 import type { Actor, Change, Input, PlanContext } from "../tools/workspace_settings";
+import { memberLocale } from "./connector-sign-in";
+import { movedToPrivate } from "./private-chat";
 import { fitSettingsLines } from "./settings-approval-copy";
 import { cut } from "./skill-review-cards";
 import { sandboxFilePath } from "./whatsapp-files";
@@ -83,7 +85,7 @@ function replacedLine(content: SkillSubmissionContent, name: string, locale: Loc
   return line ? [line] : [];
 }
 
-export async function submitSkill(actor: Actor, { path }: Input, ctx: PlanContext): Promise<Change> {
+export async function submitSkill(actor: Actor, { path, language }: Input, ctx: PlanContext): Promise<Change> {
   if (isOrgAdminRole(actor.role)) {
     throw new Error("This person is an admin, so nobody has to review it. Show them the skill and, once they agree, write it to /team/skills/<name>/. Nothing was submitted.");
   }
@@ -127,7 +129,13 @@ export async function submitSkill(actor: Actor, { path }: Input, ctx: PlanContex
     pin: [digest(upload), content.revision, admins.map(admin => admin.id)],
     async apply() {
       const { id, replaced } = await submitSkillDraft(actor, channel, upload, blobs);
-      const { announceSkillSubmission } = await skillReview();
+      const { announceSkillSubmission, saveSkillOrigin } = await skillReview();
+      // Before the admins hear of it, so that a quick decision finds the thread.
+      const inThread = channel === "slack" && actor.sharedRoom && !actor.groupDm
+        && await saveSkillOrigin(ctx.session.auth, id, language ?? await memberLocale(actor.userId)).catch(() => {
+          console.warn("[skills] Could not save the thread a skill was submitted from");
+          return false;
+        });
       const sentTo = await announceSkillSubmission(actor, id, replaced).catch(() => {
         console.warn("[skills] Could not tell the admins about a submitted skill");
         return null;
@@ -137,14 +145,15 @@ export async function submitSkill(actor: Actor, { path }: Input, ctx: PlanContex
         ...(sentTo ? { sentTo } : { note: "The admins could not be told. They find it on the Skills page." }),
         ...(upload.skipped.length && { leftOut: upload.skipped }),
         ...(removed.size && { invisibleCharactersRemoved: Object.fromEntries(removed) }),
-        next: "Waka tells this person the decision in their private chat. The team cannot use the skill before that.",
+        next: `Waka tells this person the decision ${inThread ? "privately and leaves a short note about it in this thread" : "in their private chat"}. The team cannot use the skill before that.`,
       };
     },
   };
 }
 
 function requirePrivate(actor: Actor) {
-  if (actor.sharedRoom) throw new Error("Submitted skills are listed and decided in a direct chat with Waka or on the Skills page.");
+  if (actor.sharedRoom) throw new Error(movedToPrivate("Submitted skills are listed and decided in a direct chat with Waka or on the Skills page.",
+    actor.privateChatUrl, consoleUrl("/skills", actor.organizationId)));
 }
 
 const page = (submission: { id: string; name: string }, organizationId: string) => {

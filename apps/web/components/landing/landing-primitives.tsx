@@ -2,6 +2,7 @@ import { Illustration, TaskArt } from "@/components/landing/illustration";
 import { Plus } from "lucide-react";
 import { LandingFooter } from "@/components/landing/channel-links";
 import { EntryLink } from "@/components/landing/entry-link";
+import { keepWords } from "@/components/landing/keep-words";
 import { LandingNav } from "@/components/landing/landing-nav";
 import { getLandingMessages } from "@/components/landing/messages";
 import { LANDING_FRAME, MUTED, SUBTLE } from "@/components/landing/palette";
@@ -89,7 +90,7 @@ export function SampleResultTable({
       <div className={`${LANDING_FRAME} flex flex-col gap-8 ${LANDING_SECTION}`}>
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="flex max-w-[680px] flex-col gap-3.5">
-            <h2 id={headingId} className={LANDING_H2}>{title}</h2>
+            <h2 id={headingId} className={LANDING_H2}>{keepWords(title)}</h2>
             {paragraphs.map((paragraph, index) => (
               <p key={index} className={`text-pretty text-[17px] leading-[1.65] ${MUTED}`}>
                 <InlineCodeText text={paragraph} />
@@ -145,7 +146,7 @@ export function LandingFaq({
     <section id="faq" aria-labelledby="page-faq" className={`scroll-mt-16 ${surface === "muted" ? "bg-[#F7F7F7]" : "bg-white"}`}>
       <div className={`${LANDING_FRAME} grid gap-x-16 gap-y-8 ${LANDING_SECTION} lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]`}>
         <div>
-          <h2 id="page-faq" className={LANDING_H2}>{title}</h2>
+          <h2 id="page-faq" className={LANDING_H2}>{keepWords(title)}</h2>
           <Illustration scene="support" className="hidden max-w-56 lg:block" />
         </div>
         <div className="border-t-2 border-[#111111]">
@@ -209,7 +210,7 @@ export function PlaybookCoverCard({ solution, eyebrow, title, blurb }: { solutio
         <TaskArt slug={solution.slug} category={solution.category} />
       </span>
       <span className={`mb-1.5 text-[13px] ${SUBTLE}`}>{eyebrow}</span>
-      <h2 className="text-[20px] leading-[1.3] font-bold tracking-[-0.01em] transition-colors group-hover:text-[#1029D6]">{title}</h2>
+      <h2 className="text-[20px] leading-[1.3] font-bold tracking-[-0.01em] transition-colors group-hover:text-[#1029D6]">{keepWords(title)}</h2>
       <span className={`mt-1.5 text-pretty text-[15px] leading-[1.7] ${MUTED}`}>{blurb}</span>
     </Link>
   );
@@ -236,7 +237,7 @@ export function LandingClosingCta({
   return (
     <section aria-labelledby="page-cta" className="night-sky">
       <div>
-        <h2 id="page-cta">{title}</h2>
+        <h2 id="page-cta">{keepWords(title)}</h2>
         <p>{body}</p>
         <div className="flex flex-wrap justify-center gap-3">
           <EntryLink placement="bottom" target={target} playbookCategory={playbookCategory} className="bg-white text-[#101952]"

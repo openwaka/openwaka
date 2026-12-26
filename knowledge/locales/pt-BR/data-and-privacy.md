@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Dados e privacidade
 summary: O que colegas e admins podem ver na Waka, como equipes e espaços pessoais ficam separados, telemetria padrão em auto-hospedagem e como excluir sua conta ou equipe.
-source: 6b9c367d6a51
+source: c3837183f425
 ---
 
 ## O que faz
@@ -17,7 +17,7 @@ Privados até para admins:
 Compartilhados na equipe:
 
 - Webhooks, automações da equipe, arquivos, habilidades, contas conectadas, de anúncios e de redes sociais, memória, [instruções e kit de marca](personalization-and-brand-kit.md) da equipe. Use um chat privado para preferências individuais.
-- Docs ficam visíveis para a equipe por padrão. A Waka registra por 30 dias quando um Doc foi aberto pela última vez, nunca por quem. Só o autor, admins e colegas escolhidos leem Docs restritos. Links públicos, inclusive após aprovação no Slack, permitem a leitura por qualquer pessoa.
+- Docs ficam visíveis para a equipe por padrão. A Waka registra por 30 dias quando um Doc foi aberto pela última vez, nunca por quem, e por 14 dias quem pediu acesso e a resposta. Só o autor, admins e colegas escolhidos leem Docs restritos. Links públicos, inclusive após aprovação no Slack, permitem a leitura por qualquer pessoa.
 - [Sites](sites.md) mostram campos aprovados de uma conta. Em [sites com login](sites-with-sign-in.md), colegas com acesso veem todos os dados e clientes só os seus.
 - Membros mostra nomes, e-mails, funções, datas de entrada e vínculos de WhatsApp, Telegram e iMessage sem números ou nomes de usuário.
 - O [diretório](team-members-and-roles.md) mostra nomes, e-mails e IDs do Slack em chats internos verificados e automações, até de membros plenos fora da Waka. No Teams, só nomes e e-mails disponíveis das pessoas de canais e grupos internos de que você e a Waka participam.
@@ -32,7 +32,7 @@ Com consentimento, a Waka pode associar cadastro, novas assinaturas e recargas m
 
 ## Como usar
 
-- Use arquivos e memória pessoais ou conta privada em Integrações. Compartilhe arquivos, memória, Docs ou contas. “Esqueça meu formato de relatório” remove essa memória onde se aplicar.
+- Use arquivos e memória pessoais ou conta privada em Integrações. Compartilhe arquivos, memória, Docs ou contas. Quem usa sua conta vê o que você vê nela, por exemplo no [SharePoint](sharepoint.md). “Esqueça meu formato de relatório” remove essa memória onde se aplicar.
 - Cancele ou exclua automações, exclua Docs seus, com os dados do site (admins podem excluir todos), desconecte contas em Integrações ou pelo chat após confirmar. Desconecte WhatsApp, Telegram ou iMessage em Apps de mensagens ou em uma conversa privada.
 - Sair pelo Perfil ou ser removido por admin em Membros desfaz esses três vínculos na equipe.
 - Para excluir a equipe, um admin escolhe Excluir equipe em Equipe, digita o nome e verifica. Isso desinstala o Slack e remove contas só do Slack exclusivas da equipe.

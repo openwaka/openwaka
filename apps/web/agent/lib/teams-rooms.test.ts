@@ -19,6 +19,7 @@ import { memberAuth } from "./whatsapp-auth";
 after(async () => { await db.$client.end(); });
 
 const FAST = "anthropic/claude-haiku-5.5", DEEP = "anthropic/claude-opus-5.6";
+const refused = (orgId: string) => `Your Waka admin limits who can use Waka in Teams. To get access, ask Dana Admin. [Admins can add people here](https://example.test/channels/teams?org=${orgId})`;
 const sales = "19:sales@thread.tacv2", deals = "19:deals@thread.tacv2", ops = "19:ops@thread.tacv2", secret = "19:secret@thread.tacv2";
 
 async function workspace(t: TestContext) {
@@ -68,7 +69,7 @@ test("access lists decide who can use Waka in Teams, and refused people learn wh
   const saved = await events.next();
   assert.deepEqual(ownProperties(saved), { product: "waka", source: "web", org_id: w.orgId, channel: "teams", policy_kind: "access_list", enabled: true });
   assert.equal(await ask(sam), null);
-  assert.deepEqual(notices.splice(0), ["Your Waka admin limits who can use Waka in Teams. To get access, ask Dana Admin."]);
+  assert.deepEqual(notices.splice(0), [refused(w.orgId)]);
   assert.deepEqual(ownProperties(await events.next()), { product: "waka", source: "agent", org_id: w.orgId,
     channel: "teams", reason: "not_listed", audience_class: "direct" });
   assert.equal(await reply(), false, "an answer still being written is not delivered either");
@@ -103,6 +104,34 @@ test("access lists decide who can use Waka in Teams, and refused people learn wh
   assert.equal(await teamsAccess(w.connectionId, { email: "alias@example.test", userPrincipalName: sam.email.toUpperCase() }), "blocked");
   await set(null, sam.email, newcomer.email, w.users[0]!.email);
   assert.equal(await teamsAccess(w.connectionId, sam), "open");
+});
+
+test("each refused colleague in a room gets an answer, and only an internal room says why", async t => {
+  const w = await workspace(t);
+  const person = (name: string, userRole = "user") => ({ id: name, aadObjectId: randomUUID(), userRole, tenantId: w.tenant, name,
+    email: name + "@example.test", userPrincipalName: name + "@example.test" });
+  const ana = person("ana"), ben = person("ben"), guest = person("guest", "guest");
+  let roster = [ana, ben];
+  const target = { conversationType: "groupChat", replyToActivityId: "root", request: async (path: string) => ({ ok: true,
+    body: path.endsWith("/members") ? roster : roster.find(one => path.endsWith("/members/" + one.id)) }) } as unknown as TeamsHandle;
+  const notices: string[] = [];
+  const ask = (from: typeof ana, room = "group") => admitTeamsMessage({ id: randomUUID(), scope: "groupChat", type: "message", text: "hello",
+    tenantId: w.tenant, conversation: { id: room }, from, recipient: { id: "bot" }, serviceUrl: w.serviceUrl, raw: { from }, channelData: {},
+    isBotMentioned: true, mentions: [], attachments: [] } as TeamsMessageActivity, target, async notice => { notices.push(notice); });
+  await saveTeamsAccess(w.admin, { connectionId: w.connectionId, emails: [w.users[0]!.email], access: "allow" });
+
+  for (const from of [ana, ben, ana, ben]) assert.equal(await ask(from), null);
+  assert.deepEqual(notices.splice(0), [refused(w.orgId), refused(w.orgId)], "once per person in 10 minutes");
+
+  roster = [ana, ben, guest];
+  const other = person("other", "guest");
+  roster.push(other);
+  for (const from of [guest, other, guest]) assert.equal(await ask(from, "with-guest"), null);
+  assert.equal(notices.length, 1, "outsiders share one answer");
+  for (const from of [ana, ben, ana, ben]) assert.equal(await ask(from, "with-guest"), null);
+  assert.equal(notices.length, 3, "an outsider does not use up a colleague's answer");
+  assert.equal(new Set(notices).size, 1);
+  assert.doesNotMatch(notices[0]!, /Dana|channels\/teams/);
 });
 
 test("a channel model applies in that Teams channel only, and follows Waka and the connection", async t => {

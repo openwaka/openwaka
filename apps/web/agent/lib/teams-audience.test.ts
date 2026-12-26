@@ -104,7 +104,8 @@ for (const scope of scopes) test("a verified Teams " + scope + " conversation ge
   assert.equal(parts.connected.includes("Private mailbox"), direct);
   assert.equal(/needs gmail/.test(parts.skill!), !direct);
   assert.deepEqual(parts.members, direct ? [] : ["list_team_members", "teams_channel_settings"]);
-  assert.equal(parts.connectors.includes("connector_connect"), direct);
+  assert.ok(parts.connectors.includes("connector_connect"));
+  assert.equal(parts.connectors.includes("connector_disconnect"), direct);
   const space = await sandboxSpace(ctx.session.auth);
   assert.deepEqual(sandboxSpaceMounts(space), { team: orgId + "/team", member: direct ? orgId + "/member/" + userId : null, linkedMember: null });
   assert.equal(await workspaceDirectory(ctx), direct ? "/workspace" : "/team/workspace");
@@ -417,7 +418,11 @@ test("Teams rooms allow Slack settings but keep invitation lists and private tas
 
     const invited = workspace_settings.execute({ action: "list_invitations" }, ctx);
     if (direct) assert.deepEqual((await invited).invitations.map((item: { email: string }) => item.email), ["ana@example.test"]);
-    else await assert.rejects(invited, /only in a direct chat/, scope);
+    else {
+      await assert.rejects(invited, /only in a direct chat.*https:\/\/teams\.microsoft\.com\/l\/chat.*\/members\?org=/, scope);
+      const access = approvalCard(workspace_settings, { action: "set_teams_access", emails: ["ana@example.test"], teamsAccess: "allow" }, ctx);
+      assert.match(await access.denial(), /only in a private chat.*https:\/\/teams\.microsoft\.com\/l\/chat.*\/channels\?org=/, scope);
+    }
     const slack = await dynamicEvaluate(slackSettings)(ctx);
     const general = (await slack.slack_channel_settings.execute({}, ctx)).otherChannels[0];
     assert.equal(general.name, "general");
@@ -558,7 +563,7 @@ test("internal Teams rooms show admins the three switches without the roster or 
   const read = () => tool.execute({ action: "get_teams_settings" }, ctx);
   await assert.rejects(read(), /admin/);
   await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
-  assert.deepEqual(await read(), { allowAutoJoin: true, allowExternalConnections: false, fileReadEnabled: false, changeSwitchesAt: "https://example.test/channels" });
+  assert.deepEqual(await read(), { allowAutoJoin: true, allowExternalConnections: false, fileReadEnabled: false, changeSwitchesAt: "https://example.test/channels?org=" + f.orgId });
   await assert.rejects(async () => tool.execute({ action: "set_teams_setting", teamsSetting: "allowAutoJoin", enabled: false }, ctx));
   await assert.rejects(async () => tool.execute({ action: "disconnect_chat_app", app: "teams" }, ctx));
   assert.ok(await db.query.teamsConnection.findFirst({ where: { organizationId: f.orgId, allowAutoJoin: true } }));

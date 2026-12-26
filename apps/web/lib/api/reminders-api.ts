@@ -287,7 +287,8 @@ export async function loadReminderRuns(
     const view: ReminderRunView = {
       id: occurrence.id,
       number: numberOf.get(occurrence.id) ?? 0,
-      ...(status === "failed" && turn && refused.has(occurrence.messageId!) &&
+      // Without a member who can review the draft, sending it again always fails too.
+      ...(status === "failed" && turn && refused.has(occurrence.messageId!) && reason !== "slack_preview_requires_member" &&
         canResendTo(occurrence.reminder.visibility, turn.rows[0]!.parts) && { canResend: true }),
       trigger: occurrence.trigger === "manual" ? "manual" : "schedule",
       triggeredBy: personView(occurrence.triggeredBy),

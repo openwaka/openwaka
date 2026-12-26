@@ -1,14 +1,14 @@
 import { db } from "@waka/db";
 
 import { isLocale, type Locale } from "../../lib/locale";
-import { slackConnectionForTeam } from "../../lib/slack-connection";
+import { slackConnectionForTeam, slackOpenUrl } from "../../lib/slack-connection";
 import { AUTOMATION_HEADING } from "@waka/protocol/web-chat";
 import { automatedTurn, liveInternalSlackChat } from "./chat-audience";
 import { deliverFinalReply } from "./final-reply";
 import { agentActor } from "./product-events";
 import { slackAttribution, slackLabel, slackSenderDetails } from "./slack-attribution";
 import { checkSlackScheduledMember } from "./slack-auth";
-import { RECONNECT, requireScopes } from "./slack-channel-manage";
+import { missingScope, requireScopes } from "./slack-channel-manage";
 import { readSlackRoom, SLACK_VERIFICATION_MS } from "./slack-channel-meta";
 import { postSlackChannelMessage } from "./slack-external-review";
 import { scheduledSlackMember, type SlackUser } from "./slack-member";
@@ -139,7 +139,7 @@ export async function sendSlackDm(auth: MemberAuth, input: Input, dm: SlackDm, s
     if (dm.recipients.length > 1) {
       const users = dm.recipients.map(person => person.id).join(",");
       const opened = await requestSlack({ botToken, signal }, "conversations.open", { users });
-      if (opened.error === "missing_scope") return { ok: false, error: "missing_scope", message: RECONNECT };
+      if (opened.error === "missing_scope") return { ok: false, error: "missing_scope", message: (await missingScope(botToken)).message };
       const id = record(opened.channel)?.id;
       if (!opened.ok || typeof id !== "string" || !/^[CG][A-Z0-9]+$/.test(id)) throw new Error("slack_dm_unavailable");
       channel = id;
@@ -209,6 +209,11 @@ export async function postMemberDm(recipient: Omit<EventRecipient, "title">, not
   const channel = channelId ?? slackUserId;
   if (typeof notice === "string") await postSlackChannelMessage(botToken, channel, notice, AbortSignal.timeout(30_000));
   else if (!(await requestSlack({ botToken }, "chat.postMessage", { channel, ...notice })).ok) throw new Error("slack_send_failed");
+}
+
+/** Send an admin the sign-in link they asked for in an internal room. The room gets only the link that opens their DM. Null when Slack did not confirm it. */
+export async function postSignInDm({ connection, slackUserId }: NonNullable<Awaited<ReturnType<typeof liveInternalSlackChat>>>, text: string, signal: AbortSignal) {
+  return postSlackChannelMessage(connection.botToken, slackUserId, text, signal).then(() => ({ openUrl: slackOpenUrl(connection) }), () => null);
 }
 
 /** The DM an agent handler's session replies in. It stays quiet unless Slack needs a first message to open the DM. */

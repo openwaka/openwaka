@@ -13,7 +13,7 @@ ownerDoc: docs/scheduled-tasks.md
 
 ## What it does
 
-An automation is work Waka starts on its own, on a schedule or when something happens. [Event ones](event-triggers.md) work differently. Results go to the original chat by default.
+An automation is work Waka starts on its own, on schedule or when something happens. [Event ones](event-triggers.md) work differently. Results go to the original chat by default.
 
 Schedule once, daily, weekly, monthly (short months use the last day) or every N minutes. Times use your account zone at creation, then the team zone or UTC.
 
@@ -33,7 +33,7 @@ Use web chat, linked WhatsApp, Telegram or iMessage, Slack, the [Teams pilot](ch
 
 - In Slack, try “Post our weekly report in #sales every Monday at 9.”
 - Ask Waka for a sample in the app where it runs. Use a direct chat for privacy.
-- Check the next run, time zone and destination on the card when you create, resume, move or reschedule. The form shows them before you save or copy. If you approve a repeating one too late, Waka tells you the next slot. Run now shows the destination.
+- Check the next run, time zone and destination on the card or form when you create, copy, resume, move or reschedule. If you approve a repeating one too late, Waka tells you the next slot. Run now shows the destination.
 - List: “What automations do I have?” or “Show every team automation.” Shared rooms hide scheduled instructions.
 - Change, pause or resume one in chat. Approve a Slack move to keep it and its history. Its memory starts fresh. For private or shared channels, you must belong too.
 - Cancel permanently after approval, or pause to skip runs.
@@ -41,7 +41,7 @@ Use web chat, linked WhatsApp, Telegram or iMessage, Slack, the [Teams pilot](ch
 - If nobody reacts to a repeating one for a week, Waka may privately ask its creator whether to keep it. With no answer in 7 days it runs weekly and says so. A reply, Slack emoji, opening its Doc, Run now, an edit or Keep restores the schedule. Waka never pauses it. Not on WhatsApp or in Teams rooms.
 - Choose Run now, or ask and confirm. A repeat within a minute reuses the run. Runs refreshes for up to two minutes. Only active ones you manage can run.
 - At the limit (usually 25 minutes), only the creator can [continue the run](approvals.md). Waiting leaves the next run on schedule.
-- If Waka could not deliver a result, fix the destination, then choose Send again on the run or ask in chat and confirm. This sends only the saved result to its current chat, with no new work or credits. If delivery is uncertain, check the chat. Waka won’t resend.
+- If Waka could not deliver a result, fix the destination (in Slack, [a DM says why](slack-notices.md)), then choose Send again on the run or ask and confirm. This sends only the saved result to its current chat, with no new work or credits. If delivery is uncertain, check the chat. Waka won’t resend.
 - For Telegram, relink in Chat apps or ask an admin to set up the bot.
 - Stop notices link to the run and name missing approvals. Runs shows waiting and missing checks.
 - CSV includes the latest 50 runs and any older selection. Web history lists delivered filenames and PDFs. Other apps show status and reason.
@@ -49,7 +49,7 @@ Use web chat, linked WhatsApp, Telegram or iMessage, Slack, the [Teams pilot](ch
 
 ## Limits and boundaries
 
-- Personal ones in Slack require a verified DM. Members can schedule team automations in verified internal channels, group DMs and enabled [Slack Connect channels](channel-slack.md). Slack Connect posts default to DM review by the creator. With external requests and automatic posts enabled, external participants can schedule and manage team ones only in that channel, in the workspace time zone. Switching to preview blocks these posts until a member creates one or automatic posting resumes. Paused or unverified external destinations block delivery.
+- Personal ones in Slack require a verified DM. Members can schedule team ones in verified internal channels, group DMs and enabled [Slack Connect channels](channel-slack.md). Slack Connect posts default to DM review by the creator. With external requests and automatic posts enabled, external participants can schedule and manage team ones only in that channel, in the workspace time zone. Switching to preview blocks these posts until a member creates one or automatic posting resumes. Paused or unverified external destinations block delivery.
 - Up to 30 active or paused ones per member and team from chat.
 - Every N minutes: at least 10 (30 on some self-hosted ones), at most 31 days.
 - Titles up to 60 characters, instructions 2,000.

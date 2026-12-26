@@ -3,7 +3,7 @@ import { Illustration } from "@/components/landing/illustration";
 import { Link } from "@/i18n/navigation";
 import { Check } from "lucide-react";
 import { ChannelLogo } from "@/components/brand-icons";
-import { CONNECTOR_CATALOG_URL, INTEGRATIONS } from "@/components/landing/channel-links";
+import { INTEGRATIONS } from "@/components/landing/channel-links";
 import { SlackSheetSample, SlackThreadStill } from "@/components/landing/demo-slack";
 import { EntryLink } from "@/components/landing/entry-link";
 import {
@@ -20,11 +20,12 @@ import {
 import { getLandingMessages } from "@/components/landing/messages";
 import { ACCENT, MUTED, PRIMARY_BUTTON, SUBTLE } from "@/components/landing/palette";
 import { SURFACES } from "@/components/landing/copy";
+import { keepWords } from "@/components/landing/keep-words";
 import type { ProductMessages, ProductSharedCopy } from "@/components/landing/product-copy";
 import { StillCard, TeamMemoryCard } from "@/components/landing/sample-cards";
 import { SampleAvatar } from "@/components/landing/sample-avatar";
 import { WakaMark } from "@/components/waka-mark";
-import { PLAYBOOKS_PATH, PRODUCT_OVERVIEW, SECURITY_PATH, SOLUTION_PAGES, solutionHref, type SolutionPageId } from "@/lib/landing-path";
+import { CONNECTOR_CATALOG_URL, PLAYBOOKS_PATH, PRODUCT_OVERVIEW, SECURITY_PATH, SOLUTION_PAGES, solutionHref, type SolutionPageId } from "@/lib/landing-path";
 import type { Locale } from "@/lib/locale";
 import { SKILL_SOLUTIONS, skillSolutionOf, skillSolutionsForAudience } from "@/lib/skill-solutions";
 
@@ -50,7 +51,7 @@ export async function ProductOverviewView({ locale }: { locale: Locale }) {
       <section aria-labelledby="product-hero" className={`${LANDING_FRAME} grid items-center gap-12 pt-10 pb-16 sm:pt-16 sm:pb-24 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:gap-16`}>
         <div className="flex min-w-0 flex-col items-start gap-6">
           <p className={`text-sm font-semibold ${ACCENT.text}`}>{overview.kicker}</p>
-          <h1 id="product-hero" className={LANDING_H1}>{overview.title}</h1>
+          <h1 id="product-hero" className={LANDING_H1}>{keepWords(overview.title)}</h1>
           <p className={`max-w-[580px] text-pretty text-[17px] leading-[1.7] sm:text-[19px] ${MUTED}`}>{overview.body}</p>
           <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
             <EntryLink placement="hero" className={`h-[52px] px-7 text-base ${PRIMARY_BUTTON}`} start={home.start} openConsole={home.openConsole} arrow={false} />
@@ -97,7 +98,7 @@ export async function ProductOverviewView({ locale }: { locale: Locale }) {
           <div className="flex flex-wrap items-center gap-x-[72px] gap-y-12">
             <div className="flex min-w-0 flex-[1_1_340px] flex-col gap-5">
               <Illustration scene="library" className="max-w-60" />
-              <h2 id="product-memory" className={LANDING_H2}>{overview.memory.title}</h2>
+              <h2 id="product-memory" className={LANDING_H2}>{keepWords(overview.memory.title)}</h2>
               <p className={`text-pretty text-[17px] leading-[1.75] ${MUTED}`}>{overview.memory.body}</p>
             </div>
             <div aria-hidden className="flex min-w-0 flex-[1.3_1_480px] flex-col gap-4 rounded-xl border border-[#E5E5E5] bg-white p-5 text-sm sm:p-6">
@@ -153,7 +154,7 @@ export async function ProductOverviewView({ locale }: { locale: Locale }) {
         <div className={`${LANDING_FRAME} flex flex-col gap-10 sm:gap-12 ${LANDING_SECTION}`}>
           <div className="grid items-center gap-8 lg:grid-cols-2">
             <div className="flex flex-col gap-5">
-              <h2 id="product-team" className={LANDING_H2}>{overview.team.title}</h2>
+              <h2 id="product-team" className={LANDING_H2}>{keepWords(overview.team.title)}</h2>
             <p className={`text-pretty text-[17px] leading-[1.75] ${MUTED}`}>{overview.team.body}</p>
             </div>
             <JobCard card={overview.card} />
@@ -161,7 +162,7 @@ export async function ProductOverviewView({ locale }: { locale: Locale }) {
           <div className="grid gap-10 md:grid-cols-2">
             {[overview.team.shared, overview.team.private].map((group) => (
               <div key={group.title} className="flex flex-col gap-4 border-t-2 border-[#111111] pt-5">
-                <h3 className="text-[20px] font-bold sm:text-[22px]">{group.title}</h3>
+                <h3 className="text-[20px] font-bold sm:text-[22px]">{keepWords(group.title)}</h3>
                 <Points items={group.items} />
               </div>
             ))}
@@ -173,7 +174,7 @@ export async function ProductOverviewView({ locale }: { locale: Locale }) {
         <div className={`${LANDING_FRAME} flex flex-col gap-10 ${LANDING_SECTION}`}>
           <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-4">
             <div className="flex max-w-[720px] flex-col gap-3.5">
-              <h2 id="product-solutions" className={LANDING_H2}>{overview.solutions.title}</h2>
+              <h2 id="product-solutions" className={LANDING_H2}>{keepWords(overview.solutions.title)}</h2>
               <p className={`text-pretty text-[17px] leading-[1.65] ${MUTED}`}>{overview.solutions.body}</p>
             </div>
             <Link href={PLAYBOOKS_PATH} className="text-[15px] underline underline-offset-4 transition-colors hover:text-[#1029D6]">{shared.playbooks.all} →</Link>
@@ -234,7 +235,7 @@ function Feature({
     <section id={id} aria-labelledby={`product-${id}`} className={`scroll-mt-16 ${muted ? "bg-[#F7F7F7]" : ""}`}>
       <div className={`${LANDING_FRAME} flex flex-wrap items-center gap-x-[72px] gap-y-12 ${LANDING_SECTION}`}>
         <div className="flex min-w-0 flex-[1_1_340px] flex-col gap-6">
-          <h2 id={`product-${id}`} className={LANDING_H2}>{title}</h2>
+          <h2 id={`product-${id}`} className={LANDING_H2}>{keepWords(title)}</h2>
           <p className={`text-pretty text-[17px] leading-[1.75] ${MUTED}`}>{body}</p>
           {after}
         </div>
@@ -282,7 +283,7 @@ export async function SolutionPageView({ locale, page }: { locale: Locale; page:
         <div className={`${LANDING_FRAME} flex flex-col gap-10 ${LANDING_SECTION}`}>
           <div className="grid items-center gap-8 lg:grid-cols-2">
             <div>
-              <h2 id="solution-jobs" className={LANDING_H2}>{copy.jobs.title}</h2>
+              <h2 id="solution-jobs" className={LANDING_H2}>{keepWords(copy.jobs.title)}</h2>
               <Illustration scene="team" className="mt-4 hidden max-w-72 lg:block" />
             </div>
             <SlackSheetSample sample={copy.sample} sampleTag={shared.sample} />
@@ -312,7 +313,7 @@ export async function SolutionPageView({ locale, page }: { locale: Locale; page:
       {audiencePlaybooks.length > 0 ? (
         <section id="playbooks" aria-labelledby="solution-playbooks" className="scroll-mt-16 border-b border-[#E5E5E5] bg-white">
           <div className={`${LANDING_FRAME} flex flex-col gap-10 ${LANDING_SECTION}`}>
-            <h2 id="solution-playbooks" className={LANDING_H2}>{shared.playbooks.title}</h2>
+            <h2 id="solution-playbooks" className={LANDING_H2}>{keepWords(shared.playbooks.title)}</h2>
             <PlaybookCardList solutions={audiencePlaybooks} locale={locale} readLabel={shared.playbooks.read} />
           </div>
         </section>
@@ -320,12 +321,12 @@ export async function SolutionPageView({ locale, page }: { locale: Locale; page:
 
       <section aria-labelledby="solution-why">
         <div className={`${LANDING_FRAME} flex flex-col gap-10 sm:gap-12 ${LANDING_SECTION}`}>
-          <h2 id="solution-why" className={LANDING_H2}>{copy.why.title}</h2>
+          <h2 id="solution-why" className={LANDING_H2}>{keepWords(copy.why.title)}</h2>
           <div className="grid gap-10 md:grid-cols-3">
             {copy.why.items.map((item, index) => (
               <div key={item.h} className="flex flex-col gap-3 border-t-2 border-[#111111] pt-5">
                 <p className={`text-sm font-semibold tabular-nums ${ACCENT.text}`}>{String(index + 1).padStart(2, "0")}</p>
-                <h3 className="text-[20px] font-bold sm:text-[22px]">{item.h}</h3>
+                <h3 className="text-[20px] font-bold sm:text-[22px]">{keepWords(item.h)}</h3>
                 <p className={LANDING_BODY}>{item.b}</p>
               </div>
             ))}
@@ -338,7 +339,7 @@ export async function SolutionPageView({ locale, page }: { locale: Locale; page:
 
       <section aria-labelledby="solution-more" className="border-t border-[#E5E5E5]">
         <div className={`${LANDING_FRAME} flex flex-col gap-10 ${LANDING_SECTION}`}>
-          <h2 id="solution-more" className={LANDING_H2}>{shared.forWho}</h2>
+          <h2 id="solution-more" className={LANDING_H2}>{keepWords(shared.alsoFor)}</h2>
           <SolutionCards solutions={solutions} open={shared.open} except={page} />
         </div>
       </section>
@@ -375,7 +376,7 @@ function Hero({
     <section aria-labelledby="page-hero" className={`${LANDING_FRAME} grid items-center gap-12 pt-10 pb-16 sm:pt-16 sm:pb-24 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-16`}>
       <div className="flex min-w-0 flex-col items-start gap-6">
         {kicker}
-        <h1 id="page-hero" className={LANDING_H1}>{title}</h1>
+        <h1 id="page-hero" className={LANDING_H1}>{keepWords(title)}</h1>
         <p className={`max-w-[560px] text-pretty text-[17px] leading-[1.7] sm:text-[19px] ${MUTED}`}>{body}</p>
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
           <EntryLink placement="hero" className={`h-[52px] px-7 text-base ${PRIMARY_BUTTON}`} start={start} openConsole={openConsole} arrow={false} />
@@ -403,12 +404,12 @@ function Steps({ shared }: { shared: ProductSharedCopy }) {
   return (
     <section id="start" aria-labelledby="page-steps" className="scroll-mt-16 bg-[#F7F7F7]">
       <div className={`${LANDING_FRAME} flex flex-col gap-10 sm:gap-12 ${LANDING_SECTION}`}>
-        <h2 id="page-steps" className={LANDING_H2}>{shared.steps.title}</h2>
+        <h2 id="page-steps" className={LANDING_H2}>{keepWords(shared.steps.title)}</h2>
         <ol className="grid gap-10 md:grid-cols-3">
           {shared.steps.items.map((step, index) => (
             <li key={step.h} className="flex flex-col gap-3 border-t-2 border-[#111111] pt-5">
               <span className={`text-sm font-semibold tabular-nums ${ACCENT.text}`}>{String(index + 1).padStart(2, "0")}</span>
-              <h3 className="text-[20px] font-bold">{step.h}</h3>
+              <h3 className="text-[20px] font-bold">{keepWords(step.h)}</h3>
               <p className={LANDING_BODY}>{step.b}</p>
             </li>
           ))}

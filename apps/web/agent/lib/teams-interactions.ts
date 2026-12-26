@@ -2,26 +2,30 @@ import { createHash } from "node:crypto";
 import { db, openChannelSecret, sealChannelSecret, tables } from "@waka/db";
 import { and, eq, gt, sql } from "drizzle-orm";
 import type { ChannelResolveSession } from "eve/channels";
-import type { TeamsChannelEvents, TeamsContext, TeamsHandle, TeamsInvokeActivity, TeamsMessageActivity } from "eve/channels/teams";
+import type { TeamsChannelContext, TeamsChannelEvents, TeamsContext, TeamsHandle, TeamsInvokeActivity, TeamsMessageActivity } from "eve/channels/teams";
 import { interaction, type InteractionRequest } from "eve/events";
 import { z } from "zod";
 
 import { offeredBudget } from "@waka/protocol/aisa-choices";
-import { APPROVAL_COPY, inferApprovalLocale, localizeApprovalOutcome } from "@waka/protocol/approval-copy";
+import { APPROVAL_COPY, approvalWaitingStatus, inferApprovalLocale, localizeApprovalOutcome } from "@waka/protocol/approval-copy";
 import { appBaseURL } from "../../lib/auth/origin";
+import { isPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { batchRows, selectedIndices } from "@waka/protocol/batch-selection";
 import { CONNECT_LINK_TTL_MS, openConnectLink } from "../../lib/connect-link";
 import { alwaysApproved, offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
-import { readTeamsSettings, teamsChatUrl, teamsEnabled, teamsPrivateMessageUrl } from "../../lib/teams-config";
+import type { Locale } from "../../lib/locale";
+import { readTeamsSettings, teamsEnabled, teamsPrivateMessageUrl } from "../../lib/teams-config";
 import { saveWaitingApproval } from "../../lib/waiting-approvals";
 import { approvalShown } from "./approval-steer";
 import { trackOpenedInteraction, trackSettledInteraction, type ApprovalUxState, settledAlwaysApprove } from "./approval-ux";
 import { memberLocale } from "./connector-sign-in";
 import { waitingRequest } from "./open-requests";
-import { approvalCard, settledCard } from "./teams-approval-card";
+import { rejectedApproval } from "./product-events";
+import { adaptiveCard, approvalCard, linkAction, outcomeMessage, runs, settledCard } from "./teams-approval-card";
 import { installedTeamsHandle, matchesTeamsThread, teamsRetryCheck, validService } from "./teams-directory";
 import { externalRoom } from "./teams-external";
 import type { TeamsTurnState } from "./teams-feedback";
+import { conversationLink, notePrivateReply, withPrivateChatLink } from "./teams-private-chat";
 import { answerScheduledBudget, showScheduledBudget } from "./scheduled-budget";
 import { scheduledDecision } from "./turn-limits";
 import { teamsRun } from "./teams-scheduled";
@@ -30,11 +34,39 @@ import { teamsChannelRooms } from "./teams-rooms";
 import { approvalTitle } from "./waiting-approvals";
 
 const copy = {
-  en: ["Open a private chat with Waka and send a message to receive your pending card.", "Open private chat", "Connect account", "Account connected", "Sign-in ended", "I sent a card to your private chat with me. Please answer it there."],
-  zh: ["请打开和 Waka 的私聊，发一条消息接收待处理的卡片。", "打开私聊", "连接账号", "账号已连接", "登录已结束", "我把一张卡片发到了和你的私聊里，请在那里处理。"],
-  "pt-BR": ["Abra uma conversa privada com a Waka e envie uma mensagem para receber o cartão pendente.", "Abrir conversa privada", "Conectar conta", "Conta conectada", "Login encerrado", "Enviei um cartão para a sua conversa privada comigo. Responda por lá."],
-  de: ["Öffnen Sie den privaten Chat mit Waka und senden Sie eine Nachricht, um die ausstehende Karte zu erhalten.", "Privaten Chat öffnen", "Konto verbinden", "Konto verbunden", "Anmeldung beendet", "Ich habe Ihnen eine Karte in unseren privaten Chat geschickt. Bitte antworten Sie dort."],
-} as const;
+  en: {
+    pending: "Open a private chat with Waka and send a message to receive your pending card.",
+    connect: "Connect account", connected: "Account connected", ended: "Sign-in ended",
+    approval: "I need your approval. Please answer the card in our private chat.",
+    signIn: "You need to sign in to an account first. Please use the card in our private chat.",
+    card: "I sent a card to your private chat with me. Please answer it there.",
+    openCard: "Open card", requester: (name: string) => `This card is for ${name}.`,
+  },
+  zh: {
+    pending: "请打开和 Waka 的私聊，发一条消息接收待处理的卡片。",
+    connect: "连接账号", connected: "账号已连接", ended: "登录已结束",
+    approval: "有一项操作需要你批准，请在和我的私聊里处理卡片。",
+    signIn: "需要你先登录账号，请在和我的私聊里打开登录卡片。",
+    card: "我把一张卡片发到了和你的私聊里，请在那里处理。",
+    openCard: "打开卡片", requester: (name: string) => `这张卡片只供 ${name} 使用。`,
+  },
+  "pt-BR": {
+    pending: "Abra uma conversa privada com a Waka e envie uma mensagem para receber o cartão pendente.",
+    connect: "Conectar conta", connected: "Conta conectada", ended: "Login encerrado",
+    approval: "Preciso da sua aprovação. Responda ao cartão na nossa conversa privada.",
+    signIn: "Você precisa entrar em uma conta primeiro. Use o cartão na nossa conversa privada.",
+    card: "Enviei um cartão para a sua conversa privada comigo. Responda por lá.",
+    openCard: "Abrir cartão", requester: (name: string) => `Este cartão é para ${name}.`,
+  },
+  de: {
+    pending: "Öffnen Sie den privaten Chat mit Waka und senden Sie eine Nachricht, um die ausstehende Karte zu erhalten.",
+    connect: "Konto verbinden", connected: "Konto verbunden", ended: "Anmeldung beendet",
+    approval: "Ich brauche Ihre Freigabe. Bitte beantworten Sie die Karte in unserem privaten Chat.",
+    signIn: "Sie müssen sich zuerst bei einem Konto anmelden. Bitte nutzen Sie die Karte in unserem privaten Chat.",
+    card: "Ich habe Ihnen eine Karte in unseren privaten Chat geschickt. Bitte antworten Sie dort.",
+    openCard: "Karte öffnen", requester: (name: string) => `Diese Karte ist für ${name}.`,
+  },
+} satisfies Record<Locale, unknown>;
 
 const owner = z.object({
   orgId: z.string(), userId: z.string(), memberId: z.string(), teamsTenantId: z.string(),
@@ -55,6 +87,10 @@ const digest = (...ids: string[]) => createHash("sha256").update(JSON.stringify(
 const prefix = (tenant: string, sender: string) => "openwaka:teams-card:" + digest(tenant, sender);
 const keyFor = (item: Ticket) => digest(item.sessionId, item.interactionId);
 const recordKey = (item: Ticket) => and(eq(cache.keyPrefix, prefix(item.owner.teamsTenantId, item.owner.teamsUserId)), eq(cache.cacheKey, keyFor(item)));
+/** The record of a card, whoever it is for. */
+const cardRecord = (key: string) => and(sql`${cache.keyPrefix} LIKE 'openwaka:teams-card:%'`, eq(cache.cacheKey, key));
+/** The conversation ID of a channel can carry the thread. */
+const roomOf = (conversationId: string) => conversationId.split(";messageid=")[0]!;
 
 function decode(value: string) {
   try { return ticket.parse(JSON.parse(openChannelSecret(value))); } catch { return null; }
@@ -73,12 +109,6 @@ async function current(id: Owner, botId?: string) {
   return !!await externalRoom(id, new AbortController().signal).catch(() => undefined);
 }
 
-/** Whether the requester may still use Waka in Teams, whatever happened to the room they asked in. */
-export async function currentRequester(attributes: unknown, botId?: string) {
-  const id = owner.safeParse(attributes);
-  return id.success && current(id.data, botId);
-}
-
 function loginLink(request: InteractionRequest, id: Owner) {
   const raw = request.signIn?.url ?? request.link?.url;
   const url = raw && URL.parse(raw);
@@ -86,24 +116,45 @@ function loginLink(request: InteractionRequest, id: Owner) {
   if (!url || !base || url.origin !== new URL(base).origin || url.protocol !== "https:" ||
       url.username || url.password || url.search || url.hash || !url.pathname.startsWith("/connect/")) return;
   const link = openConnectLink(url.pathname.slice("/connect/".length));
-  if (link && link.kind !== "channel" && link.orgId === id.orgId && link.userId === id.userId && link.memberId === id.memberId) return raw;
+  if (link && link.kind !== "channel" && link.orgId === id.orgId && link.userId === id.userId && link.memberId === id.memberId) return { url: raw, link };
 }
 
-function adaptiveCard(content: { body: object[]; actions?: object[] }) {
-  return { type: "message", attachments: [{ contentType: "application/vnd.microsoft.card.adaptive",
-    content: { type: "AdaptiveCard", version: "1.5", ...content } }] };
+async function requesterName({ userId }: Owner) {
+  const user = await db.query.user.findFirst({ where: { id: userId }, columns: { name: true } });
+  return user?.name.trim() || undefined;
 }
 
-function render(item: Ticket, request: InteractionRequest) {
+/**
+ * The name to put on a card in an internal room, or undefined when the card must stay private. Everyone there can read an
+ * approval, but only the requester's click counts. Questions stay private, because one can carry a live browser link.
+ * Anyone can also open a sign-in link, so its page has to check who does: it asks for the requester's own web login only
+ * when it adds a team account, or reconnects one they manage, and never for a member who only uses Teams.
+ */
+async function roomRequester(request: InteractionRequest, id: Owner) {
+  if (id.teamsConversationType === "personal" || id.teamsExternalFingerprint) return;
+  if (request.kind === "sign-in") {
+    const { link } = loginLink(request, id) ?? {};
+    if (link?.scope !== "team" || link.chooseScope) return;
+    const user = await db.query.user.findFirst({ where: { id: id.userId }, columns: { email: true } });
+    if (!user || isPlaceholderEmail(user.email)) return;
+  } else if (request.kind !== "approval" && request.kind !== "budget") return;
+  return requesterName(id);
+}
+
+/** `requester` names the only person who can use a card that others can see. */
+async function render(item: Ticket, request: InteractionRequest, requester?: string) {
   const { locale } = item;
+  const back = requester ? undefined : await conversationLink(item.owner, locale);
   if (!item.login) {
     const card = approvalCard(request, { wakaCard: keyFor(item) }, locale);
-    return card && adaptiveCard(card);
+    const waiting = requester ? [runs({ text: approvalWaitingStatus(locale, requester) })] : [];
+    return card && adaptiveCard({ body: [...waiting, ...card.body], actions: [...card.actions, ...linkAction(back)] });
   }
-  const url = loginLink(request, item.owner);
+  const url = loginLink(request, item.owner)?.url;
+  const lines = [...(requester ? [copy[locale].requester(requester)] : []), request.signIn?.instructions ?? copy[locale].connect];
   return url && adaptiveCard({
-    body: [{ type: "RichTextBlock", inlines: [{ type: "TextRun", text: request.signIn?.instructions ?? copy[locale][2] }] }],
-    actions: [{ type: "Action.OpenUrl", title: copy[locale][2], url }],
+    body: lines.map(text => runs({ text })),
+    actions: [...linkAction({ title: copy[locale].connect, url }), ...linkAction(back)],
   });
 }
 
@@ -117,16 +168,24 @@ export async function privateTeamsChat(target: TeamsHandle, person: { tenantId: 
 }
 
 async function sendCard(target: TeamsHandle, item: Ticket, request: InteractionRequest, dm?: string) {
-  const payload = render(item, request);
+  const payload = await render(item, request);
   if (!payload) return null;
   dm ??= await privateTeamsChat(target, { tenantId: item.owner.teamsTenantId, botId: item.botId, userId: item.owner.teamsUserId });
   if (!dm) return null;
   const path = "/v3/conversations/" + encodeURIComponent(dm) + "/activities";
   const posted = await teamsRetryCheck.run(() => current(item.owner, item.botId),
-    () => target.request(path, JSON.parse(JSON.stringify(payload))));
+    () => target.request(path, payload));
   if (!posted.ok) return null;
   const messageId = z.object({ id: z.string().min(1) }).parse(posted.body).id;
   return { ...item, dm, messageId, cardServiceUrl: target.serviceUrl };
+}
+
+/** In the thread the request came from, for the members who read it. */
+async function sendRoomCard({ teams, thread }: TeamsChannelContext, item: Ticket, request: InteractionRequest, requester: string, allowed: () => Promise<boolean>) {
+  const payload = await render(item, request, requester);
+  if (!payload) return null;
+  const { id: messageId } = await teamsRetryCheck.run(allowed, () => thread.post(payload));
+  return messageId ? { ...item, dm: teams.conversationId, messageId, cardServiceUrl: teams.serviceUrl } : null;
 }
 
 async function openRequest(item: Ticket, resolve: ChannelResolveSession) {
@@ -136,25 +195,27 @@ async function openRequest(item: Ticket, resolve: ChannelResolveSession) {
   return request && { session, request };
 }
 
-async function deliver(target: TeamsHandle, item: Ticket, request: InteractionRequest, dm?: string) {
-  const sent = await sendCard(target, item, request, dm).catch(() => null);
-  if (!sent) return false;
+async function deliver(target: TeamsHandle, item: Ticket, request: InteractionRequest, send: () => Promise<Ticket | null>) {
+  const sent = await send().catch(() => null);
+  if (!sent) return;
   const [saved] = await db.update(cache).set({ value: sealChannelSecret(JSON.stringify(sent)) })
     .where(and(recordKey(item), gt(cache.expiresAt, new Date()))).returning({ key: cache.cacheKey });
   if (!saved) await retire(target, sent, "expired");
   else if (!item.login) await waitsInTeams(sent, request);
-  return true;
+  return sent;
 }
 
-async function waitsInTeams({ owner: person, botId, sessionId, interactionId, locale, messageId }: Ticket, request: InteractionRequest) {
+async function waitsInTeams({ owner: person, botId, sessionId, interactionId, locale, dm, messageId }: Ticket, request: InteractionRequest) {
+  const direct = person.teamsConversationType === "personal";
+  const inRoom = !direct && roomOf(dm!) === roomOf(person.teamsConversationId);
   const room = person.teamsConversationType === "channel" && !person.teamsExternalFingerprint
     ? (await teamsChannelRooms(person.orgId, AbortSignal.timeout(5_000)).catch(() => []))
       .find(channel => channel.id === person.teamsConversationId.split(";")[0])?.name : undefined;
   await saveWaitingApproval({
     orgId: person.orgId, userId: person.userId, sessionId, interactionId, channel: "teams", at: new Date().toISOString(),
     title: approvalTitle(request.kind === "budget" ? APPROVAL_COPY[locale].usageLimitPrompt : request.prompt),
-    direct: person.teamsConversationType === "personal", room: room ?? null,
-    url: teamsPrivateMessageUrl(person.teamsAadObjectId, botId, messageId!),
+    direct, room: room ?? null,
+    url: inRoom ? (await conversationLink(person, locale))?.url ?? null : teamsPrivateMessageUrl(person.teamsAadObjectId, botId, messageId!),
   }, new Date(Date.now() + 24 * 60 * 60_000)).catch(() => console.warn("A waiting approval could not be saved"));
 }
 
@@ -167,17 +228,20 @@ async function retire(target: TeamsHandle, item: Ticket, status: string, settled
     target = installedTeamsHandle(settings, { tenantId: item.owner.teamsTenantId, serviceUrl: item.cardServiceUrl,
       conversationType: "personal", conversationId: item.dm, bot: { id: item.botId } }, AbortSignal.timeout(30_000));
   }
-  let text: string = copy[item.locale][status === "accepted" ? 3 : 4];
+  let text: string = copy[item.locale][status === "accepted" ? "connected" : "ended"];
   if (!item.login) {
     // Only the requester can answer. Withdrawn and expired requests name nobody.
-    const person = await db.query.user.findFirst({ where: { id: item.owner.userId }, columns: { name: true } }).catch(() => undefined);
-    const name = person?.name.trim() || undefined;
+    const name = await requesterName(item.owner).catch(() => undefined);
     text = settled?.always && status === "accepted" ? alwaysApproved(item.locale, name) : localizeApprovalOutcome(status, item.locale, name, item.scheduledCard ? "scheduled" : undefined);
   }
-  const message = settled?.prompt && !item.login ? adaptiveCard(settledCard(settled.prompt, text, item.locale))
-    : { type: "message", textFormat: "plain", text, attachments: [] };
-  const path = "/v3/conversations/" + encodeURIComponent(item.dm) + "/activities/" + encodeURIComponent(item.messageId);
-  await target.request(path, JSON.parse(JSON.stringify(message)), { method: "PUT" }).catch(() => undefined);
+  // Like Eve's own updates, address the channel without the thread that its conversation ID can carry.
+  const room = roomOf(item.dm);
+  // A card in the room is already where the person asked.
+  const back = room === roomOf(item.owner.teamsConversationId) ? undefined : await conversationLink(item.owner, item.locale);
+  const message = settled?.prompt && !item.login ? adaptiveCard({ ...settledCard(settled.prompt, text, item.locale), actions: linkAction(back) })
+    : outcomeMessage(text, back);
+  const path = "/v3/conversations/" + encodeURIComponent(room) + "/activities/" + encodeURIComponent(item.messageId);
+  await target.request(path, message, { method: "PUT" }).catch(() => undefined);
 }
 
 export const teamsInteractionEvents = {
@@ -219,26 +283,37 @@ export const teamsInteractionEvents = {
     }).onConflictDoNothing().returning({ key: cache.cacheKey });
     if (!inserted) return;
     const personal = item.owner.teamsConversationType === "personal";
+    const external = item.owner.teamsExternalFingerprint;
     const { orgId, userId } = item.owner;
-    const appId = readTeamsSettings()?.appId;
-    const url = appId && teamsChatUrl(appId);
-    const hint = (text: string) => ctx.channel.thread.post(
-      url && !personal ? { textFormat: "markdown", text: text + " [" + copy[locale][1] + "](" + url + ")" } : text,
-    );
-    if (await deliver(ctx.channel.teams, item, request, personal ? item.owner.teamsConversationId : undefined)) {
+    const known = () => current(item.owner, item.botId);
+    const readable = async () => await known() && matchesTeamsThread(orgId, userId, item.owner, ctx.channel);
+    const requester = await roomRequester(request, item.owner);
+    const inRoom = !!requester && await readable();
+    const direct = () => sendCard(ctx.channel.teams, item, request, personal ? item.owner.teamsConversationId : undefined);
+    const sent = await deliver(ctx.channel.teams, item, request, async () => {
+      if (!inRoom) return direct();
+      const card = await sendRoomCard(ctx.channel, item, request, requester, readable).catch(() => null);
+      // The room can change while Teams holds the card back, for example when a guest joins. It then goes to the private chat.
+      return card || await readable() || !await known() ? card : direct();
+    });
+    if (sent) {
       trackOpenedInteraction(ctx.channel.state as ApprovalUxState, { interactionId, kind: request.kind, prompt: request.prompt, options: request.options }, locale);
       approvalShown(ctx.channel.state, ctx.session, interactionId, locale);
-      // Without a word in the room, the request looks ignored. One note covers every card of the turn.
+      if (personal || sent.dm === ctx.channel.teams.conversationId) return;
+      if (external) return notePrivateReply(ctx.channel, locale, known);
+      // Without a word in the room, the request looks ignored. One note covers every card of the turn and opens the first.
       const state: TeamsTurnState = ctx.channel.state;
       const noted = state.noted ??= {};
-      if (personal || item.owner.teamsExternalFingerprint || noted.card) return;
+      if (noted.card) return;
       noted.card = true;
-      const readable = async () => await current(item.owner, item.botId) && matchesTeamsThread(orgId, userId, item.owner, ctx.channel);
-      if (await readable()) await teamsRetryCheck.run(readable, () => hint(copy[locale][5])).catch(() => undefined);
+      const text = copy[locale][item.login ? "signIn" : request.kind === "approval" || request.kind === "budget" ? "approval" : "card"];
+      const url = teamsPrivateMessageUrl(item.owner.teamsAadObjectId, item.botId, sent.messageId!);
+      if (await readable()) await teamsRetryCheck.run(readable, () => ctx.channel.thread.post(
+        { textFormat: "markdown", text: `${text} [${copy[locale].openCard}](${url})` })).catch(() => undefined);
       return;
     }
     const allowed = async (value: string) => {
-      if (await current(item.owner, item.botId) && (item.owner.teamsExternalFingerprint || await matchesTeamsThread(orgId, userId, item.owner, ctx.channel))) return true;
+      if (external ? await known() : await readable()) return true;
       // A private message may already have claimed the card during Retry-After.
       await db.delete(cache).where(and(recordKey(item), eq(cache.value, value)));
       return false;
@@ -248,13 +323,12 @@ export const teamsInteractionEvents = {
     const [released] = await db.update(cache).set({ value: pending })
       .where(and(recordKey(item), eq(cache.value, lease), gt(cache.expiresAt, new Date()))).returning({ key: cache.cacheKey });
     if (!released) return;
-    await teamsRetryCheck.run(() => allowed(pending), () => hint(copy[locale][0]));
+    if (external) return notePrivateReply(ctx.channel, locale, () => allowed(pending), "waiting");
+    await teamsRetryCheck.run(() => allowed(pending), () => ctx.channel.thread.post(personal ? copy[locale].pending : withPrivateChatLink(copy[locale].pending, locale)));
   },
   async "interaction.settled"({ data }, ctx) {
     trackSettledInteraction(ctx.channel.state as ApprovalUxState, data.interactionId);
-    const [row] = await db.delete(cache).where(and(
-      sql`${cache.keyPrefix} LIKE 'openwaka:teams-card:%'`, eq(cache.cacheKey, digest(ctx.session.id, data.interactionId)),
-    )).returning({ value: cache.value });
+    const [row] = await db.delete(cache).where(cardRecord(digest(ctx.session.id, data.interactionId))).returning({ value: cache.value });
     const item = row && decode(row.value);
     if (item && await current(item.owner, item.botId)) {
       const settled = ctx.view && interaction(ctx.view, data.interactionId);
@@ -270,20 +344,26 @@ export const teamsInteractionEvents = {
 type Input = TeamsInvokeActivity | TeamsMessageActivity;
 async function matches(item: Ticket, activity: Input, target: TeamsHandle) {
   const id = item.owner;
-  return activity.scope === "personal" && activity.conversation.conversationType === "personal" &&
-    !activity.conversation.isGroup && activity.raw.channelId === "msteams" &&
+  return activity.scope === activity.conversation.conversationType && (activity.scope !== "personal" || !activity.conversation.isGroup) &&
+    activity.raw.channelId === "msteams" &&
     activity.from.role?.toLowerCase() !== "bot" && activity.from.id !== activity.recipient.id &&
     activity.tenantId === id.teamsTenantId && (!activity.conversation.tenantId || activity.conversation.tenantId === id.teamsTenantId) &&
     activity.recipient.id === item.botId && activity.from.id === id.teamsUserId &&
     activity.from.aadObjectId === id.teamsAadObjectId && await current(id, item.botId) &&
-    await currentTeamsSender(activity, target, id);
+    // Confirm the person alone, as for a private card. The card was posted while the room was internal, and the approved
+    // action and Waka's reply check the room again.
+    await currentTeamsSender({ ...activity, scope: "personal" }, target, id);
 }
 
+/**
+ * Returns the language of a delivered card that this chat itself was waiting for. That card needs an answer first, so the
+ * message that fetched it cannot start another turn here. Cards from other conversations do not hold it up.
+ */
 export async function retryPrivateCards(activity: Input, target: TeamsHandle, resolve: ChannelResolveSession) {
-  if (activity.scope !== "personal" || !activity.tenantId) return false;
+  if (activity.scope !== "personal" || !activity.tenantId) return;
   const keyPrefix = prefix(activity.tenantId, activity.from.id);
   const rows = await db.select().from(cache).where(and(eq(cache.keyPrefix, keyPrefix), gt(cache.expiresAt, new Date())));
-  let delivered = false;
+  let waiting: Locale | undefined;
   for (const row of rows) {
     const item = decode(row.value);
     if (!item || item.dm || (item.leaseUntil ?? 0) > Date.now() || !await matches(item, activity, target)) continue;
@@ -295,10 +375,12 @@ export async function retryPrivateCards(activity: Input, target: TeamsHandle, re
       .where(and(recordKey(item), eq(cache.value, row.value), gt(cache.expiresAt, new Date())))
       .returning({ key: cache.cacheKey });
     if (!claimed) continue;
-    if (await deliver(target, item, open.request, activity.conversation.id)) delivered = true;
-    else await db.update(cache).set({ value: row.value }).where(and(recordKey(item), eq(cache.value, lease)));
+    const { id } = activity.conversation;
+    if (await deliver(target, item, open.request, () => sendCard(target, item, open.request, id))) {
+      if (item.owner.teamsConversationId === id) waiting = item.locale;
+    } else await db.update(cache).set({ value: row.value }).where(and(recordKey(item), eq(cache.value, lease)));
   }
-  return delivered;
+  return waiting;
 }
 
 const submission = z.object({
@@ -306,23 +388,33 @@ const submission = z.object({
   always: z.literal("true").optional(),
 });
 
-export async function submitTeamsCard(activity: Input, ctx: TeamsContext, resolve: ChannelResolveSession) {
-  if (activity.scope !== "personal" || !activity.tenantId || !activity.id.trim() || !activity.replyToId) return;
+/** `requester` is who the card waits for, when someone else in the room clicked it. */
+export async function submitTeamsCard(activity: Input, ctx: TeamsContext, resolve: ChannelResolveSession): Promise<"expired" | { requester: string; locale: Locale } | void> {
+  if (!activity.tenantId || !activity.id.trim() || !activity.replyToId) return;
   const wrapper = z.object({ action: z.object({ data: submission }) }).safeParse(activity.value);
   const data = wrapper.success ? wrapper.data.action.data : submission.safeParse(activity.value).data;
   if (!data) return;
-  const keyPrefix = prefix(activity.tenantId, activity.from.id);
-  const [row] = await db.select().from(cache).where(and(eq(cache.keyPrefix, keyPrefix),
-    eq(cache.cacheKey, data.wakaCard), gt(cache.expiresAt, new Date())));
+  const [row] = await db.select().from(cache).where(and(cardRecord(data.wakaCard), gt(cache.expiresAt, new Date())));
   const item = row && decode(row.value);
-  if (!item || item.login || keyFor(item) !== data.wakaCard || item.dm !== activity.conversation.id || item.messageId !== activity.replyToId ||
-      !await matches(item, activity, ctx.teams)) return;
+  if (!item) return "expired";
+  // Say nothing about a card unless the click came from that very message.
+  if (item.login || keyFor(item) !== data.wakaCard || item.owner.teamsTenantId !== activity.tenantId || item.botId !== activity.recipient.id ||
+      !item.dm || roomOf(item.dm) !== roomOf(activity.conversation.id) || item.messageId !== activity.replyToId) return;
+  if (activity.from.id !== item.owner.teamsUserId) {
+    if (activity.scope === "personal") return;
+    const { orgId, teamsConversationType } = item.owner;
+    rejectedApproval({ authenticator: "waka-teams", attributes: { orgId, teamsConversationType } }, "wrong_requester");
+    const requester = await requesterName(item.owner);
+    return requester ? { requester, locale: item.locale } : undefined;
+  }
+  if (!await matches(item, activity, ctx.teams)) return;
   if (item.scheduledCard) {
     await answerScheduledBudget(item.scheduledCard, data.choice, { channel: "waka-teams", ...item.owner });
     return;
   }
   const open = await openRequest(item, resolve);
-  if (!open || open.request.kind === "sign-in" || !open.request.options?.some(option => option.id === data.choice)) return;
+  if (!open) return "expired";
+  if (open.request.kind === "sign-in" || !open.request.options?.some(option => option.id === data.choice)) return;
   const { interactionId } = item;
   const extra: Record<string, string> = {};
   if (data.choice === "approve") {

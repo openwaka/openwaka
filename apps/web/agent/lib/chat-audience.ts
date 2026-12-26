@@ -452,7 +452,7 @@ export async function requireScheduledSlackAudience(auth: MemberAuth, room?: Cha
   const { audience, policy, teamAllowed, recipient } = current;
   if (policy?.enabled && !policy.workspaceAllowExternal) throw new Error("slack_external_paused");
   if (!teamAllowed || (auth.current?.attributes.scheduledVisibility !== "org" && audience !== "direct")) {
-    throw new Error("slack_task_audience_unavailable");
+    throw new Error(current.unanswered ? "slack_unavailable" : "slack_task_audience_unavailable");
   }
   if (slackNeedsReview(current, true)) {
     if (!recipient) throw new Error("slack_preview_requires_member");

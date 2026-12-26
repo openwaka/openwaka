@@ -61,6 +61,7 @@ import { checkDocData, docDataInput, docDataLines, docDataSchema, requireDocData
 import { isGoalWake } from "../lib/goal-auth";
 import { TEAM_AUDIENCE, webGoalRoom } from "../lib/web-conversation";
 import { reminderChatOf } from "../lib/identity";
+import { movedToPrivate, privateChatUrl } from "../lib/private-chat";
 import { claimReview, reviewedApproval } from "../lib/reviewed-change";
 import { SETTINGS_LABELS, settingsPrompt, type Line } from "../lib/settings-approval-copy";
 import { hasSlackReview, stageSlackDoc } from "../lib/slack-external-review";
@@ -1053,7 +1054,10 @@ type ManagingActor = Awaited<ReturnType<typeof managingActor>>;
 async function planSharing({ action, docId, people }: z.infer<typeof manageInputSchema>, actor: ManagingActor, session: ToolContext["session"]) {
   const { organizationId } = actor, turnOff = action === "turn_off_public_link";
   // The card and the result name the people a Doc is shared with.
-  if (actor.teamOnly && !turnOff) throw new Error("Who can open a Doc is only changed in a direct chat with Waka. Nothing changed.");
+  if (actor.teamOnly && !turnOff) {
+    throw new Error(movedToPrivate("Who can open a Doc is only changed in a direct chat with Waka or with Share on its page. Nothing changed.",
+      await privateChatUrl(organizationId, session.auth.current?.authenticator), docUrl(docId, { visibility: "team", primaryOrigin: authBaseURL(), publicOrigin: docsPublicOrigin() })));
+  }
   const { doc, currentVersionId, canManage } = await readDoc({ ...actor, docId });
   if (!canManage) throw new DocError("forbidden");
   const { memberId, role } = await settingsActor(session.auth), specific = doc.visibility === "specific";

@@ -5,8 +5,9 @@ import { authBaseURL } from "../../lib/auth/origin";
 import { isPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { emailSenderFromEnv } from "../../lib/email";
 import { renderEmailHtml } from "../../lib/email-layout";
-import { chatPath } from "../../lib/jobs";
+import { conversationPath } from "../../lib/jobs";
 import { sendNotice } from "../../lib/notification-emails";
+import { withOrg } from "../../lib/org-link";
 import { isLocale, type Locale } from "../../lib/locale";
 import { AUTOMATION_HEADING } from "@waka/protocol/web-chat";
 import { scheduledRecipient } from "./scheduled-recipient";
@@ -102,21 +103,23 @@ export async function settleWebScheduledRun(
   const { scheduledSegmentId: segmentId, webThreadId: threadId } = auth.attributes;
   if (typeof segmentId !== "string" || typeof threadId !== "string") return;
   const notifyFailure = (reason: string, unsent?: string) => failScheduledRun(segmentId, reason, async (_text, { message, link }) => {
-    const { segment, user } = await verifyWebScheduledRun(sessionIdentity({ current: auth }), segmentId, threadId);
+    const identity = sessionIdentity({ current: auth });
+    const { segment, user } = await verifyWebScheduledRun(identity, segmentId, threadId);
     const task = scheduledTriggerOf(readParts(segment.turn.parts))?.title.replace(/\s+/g, " ");
     // The unsent result keeps its message ID, so sending it again never repeats a write that did reach the history.
     await append({ id: unsent ? segmentId + "-notice" : segmentId, threadId, text: message, link });
     // Web chat is only seen when opened, so the creator also gets the failure by email.
-    if (task) await sendNotice(user, { kind: "task_failed", task, detail: [message, link?.hint].filter(Boolean).join(" "), path: link?.path ?? "/reminders" });
+    if (task) await sendNotice(user, { kind: "task_failed", organizationId: identity.orgId, task, detail: [message, link?.hint].filter(Boolean).join(" "), path: link?.path ?? "/reminders" });
   }, unsent);
   if (error) {
     await notifyFailure(error);
     return;
   }
   await recordScheduledOutcome(segmentId, undefined, !!text.trim());
-  let notice: { to: string; subject: string; locale: Locale; title: string; run: RunLink | null };
+  let notice: { orgId: string; to: string; subject: string; locale: Locale; title: string; run: RunLink | null };
   try {
-    const { segment, user } = await verifyWebScheduledRun(sessionIdentity({ current: auth }), segmentId, threadId);
+    const identity = sessionIdentity({ current: auth });
+    const { segment, user } = await verifyWebScheduledRun(identity, segmentId, threadId);
     if (segment.status !== "unknown") return;
     const trigger = scheduledTriggerOf(readParts(segment.turn.parts));
     if (!trigger) throw new Error("Scheduled trigger missing");
@@ -132,7 +135,7 @@ export async function settleWebScheduledRun(
     }
     const run = await unfinishedRunLink(segmentId);
     await append({ id: segmentId, threadId, heading: AUTOMATION_HEADING[locale](title), text, link: run });
-    notice = { to: user.email, subject: copy.subject(title), locale, title, run };
+    notice = { orgId: identity.orgId, to: user.email, subject: copy.subject(title), locale, title, run };
   } catch (error) {
     if (error instanceof Error && error.message === "web_member_unavailable") {
       await finishScheduledRun(segmentId, error.message);
@@ -148,7 +151,7 @@ export async function settleWebScheduledRun(
   try {
     const send = await emailSenderFromEnv();
     if (!send) return;
-    const action = { label: notice.run?.label ?? COPY[notice.locale].link, url: new URL(notice.run?.path ?? chatPath(threadId), authBaseURL()).href };
+    const action = { label: notice.run?.label ?? COPY[notice.locale].link, url: new URL(withOrg(notice.run?.path ?? conversationPath(threadId), notice.orgId), authBaseURL()).href };
     const summary = resultSummary(text);
     await send({
       to: notice.to,

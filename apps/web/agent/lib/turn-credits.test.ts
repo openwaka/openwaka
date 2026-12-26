@@ -326,11 +326,16 @@ test("the shared chat notice uses the member's stored locale and role on a cance
   await db.insert(tables.organization).values({ id: orgId, name: "Notice team", slug: orgId });
   await db.insert(tables.user).values({ id: userId, name: "Member", email: `${userId}@example.test`, locale: "pt-BR" });
   await db.insert(tables.member).values({ id: memberId, organizationId: orgId, userId, role: "member" });
+  for (const [i, name] of ["Ana", "Bruno"].entries()) {
+    const id = randomUUID();
+    await db.insert(tables.user).values({ id, name, email: `${id}@example.test` });
+    await db.insert(tables.member).values({ id, organizationId: orgId, userId: id, role: "admin", createdAt: new Date(i) });
+  }
 
   const scope = { orgId, userId, memberId };
   const event = { turnId: "turn", outcome: "cancelled" } as const;
   const options = { view: emptySessionView() };
-  assert.equal(await creditNotice(event, scope, options), "Sua equipe está sem créditos. Peça a um administrador para adicionar créditos.");
+  assert.equal(await creditNotice(event, scope, options), "Sua equipe está sem créditos. Peça a um administrador (Ana, Bruno) para adicionar créditos. Depois da recarga, peça para eu continuar.");
   assert.match(await creditNotice(event, scope, { webMember: { role: "admin", locale: "zh" } }) ?? "", /你的团队积分已用完。请前往\[账单\]\(\/billing\)。/);
   // Credits that run out after the first model call still end in a notice, worded as unfinished work.
   const viewOf = (...more: object[]) => ({ view: foldEvents(emptySessionView(), [
@@ -342,7 +347,7 @@ test("the shared chat notice uses the member's stored locale and role on a cance
   const content = (phase: string) => ({ type: "content.completed", data: { partId: "part", runId: "run", kind: "text", phase, value: "Text" } });
   assert.equal(await creditNotice(event, scope, viewOf(content("reply"))), null, "a finished answer needs no notice");
   assert.match(await creditNotice(event, scope, viewOf(content("narration"))) ?? "", /parei antes de terminar/);
-  assert.equal(await creditNotice(event, scope, started), "Os créditos da sua equipe acabaram e eu parei antes de terminar. Peça a um administrador para adicionar créditos e depois peça para eu continuar.");
+  assert.equal(await creditNotice(event, scope, started), "Os créditos da sua equipe acabaram e eu parei antes de terminar. Peça a um administrador (Ana, Bruno) para adicionar créditos. Depois da recarga, peça para eu continuar.");
   assert.match(await creditNotice(event, scope, { started: true, webMember: { role: "admin", locale: "zh" } }) ?? "", /还没做完就停止了。请前往\[账单\]\(\/billing\)充值/);
   assert.equal(await creditNotice({ ...event, outcome: "completed" }, scope, options), null);
   assert.equal(await creditNotice(event, { ...scope, memberId: "other" }, options), null);
@@ -931,7 +936,7 @@ test("a stopped browser run names the reason: no credits, or another request on 
   const interrupted = { outcome: "interrupted" };
 
   const empty = await createTeam("Empty");
-  const unfinished = "Your team ran out of credits, so I stopped before finishing. Ask an admin to top up, then ask me to continue.";
+  const unfinished = "Your team ran out of credits, so I stopped before finishing. Ask an admin to add credits. After a top-up, ask me to continue.";
   for (const settled of [stopped, finished, interrupted])
     assert.equal(await creditNotice({ turnId: "turn", outcome: "cancelled" }, empty, { view: view(settled), sessionId: "chat" }), unfinished);
 

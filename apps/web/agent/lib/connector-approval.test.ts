@@ -35,6 +35,65 @@ test("drafts, templates and internal writes can run directly", () => {
   }
 });
 
+test("SharePoint reads and additions run directly; sharing and overwriting ask", () => {
+  // Action names, operation types and the start of each write's description come from OpenConnector's sharepoint provider.
+  const asks = (name: string, operationType: string, description?: string) =>
+    connectorNeedsApproval({ actionId: `sharepoint.${name}`, service: "sharepoint", name, operationType, description }, `sharepoint.${name}`);
+  for (const name of [
+    "get_current_user", "search_sites", "get_site", "list_followed_sites", "list_document_libraries", "list_folder_children", "get_item",
+    "search_files", "download_file", "list_lists", "list_list_columns", "list_list_items", "get_list_item", "list_workbook_worksheets",
+    "list_workbook_tables", "list_table_rows", "get_worksheet_used_range",
+  ]) assert.equal(asks(name, "read"), false, name);
+  for (const [name, description] of [
+    ["upload_file", "Upload a new file to a document library. It never replaces a file."],
+    ["create_folder", "Create a folder in a document library."],
+    ["create_list", "Create a list in a SharePoint site."],
+    ["create_list_item", "Add an item to a SharePoint list."],
+    ["update_list_item", "Change column values of a SharePoint list item. Other columns are kept."],
+    ["add_table_rows", "Add rows to the end of an Excel table in a document library workbook. Existing rows are kept."],
+  ]) assert.equal(asks(name, "write", description), false, name);
+  for (const [name, description] of [
+    ["create_sharing_link", "Create or reuse a sharing link for a file or folder. For scope=users, grant access to recipients separately."],
+    ["replace_file", "Overwrite an existing document library file with new content. The file keeps its ID and name."],
+    ["update_range", "Overwrite cells of an Excel worksheet in a document library workbook with values or formulas."],
+  ]) assert.equal(asks(name, "write", description), true, name);
+});
+
+test("creating or generating a share link asks; reading, listing or overwriting settings does not", () => {
+  const asks = (actionId: string, operationType: string, description: string) =>
+    connectorNeedsApproval({ actionId, service: actionId.split(".")[0], name: actionId.split(".")[1], operationType, description }, actionId);
+  assert.equal(asks("dropbox.create_shared_link", "write", "Create one Dropbox shared link with optional custom settings."), true);
+  for (const [actionId, description] of [
+    ["feedier.create_report_share_link", "Generate a new expiring share link for a Feedier report."],
+    ["mingdao.generate_record_share_link", "Generate a record share link with selected visible fields, optional password and expiration."],
+    ["feishu.create_base_record_share_links", "Generate share links for up to 100 Base records."],
+  ]) {
+    assert.equal(asks(actionId, "write", description), true, actionId);
+    assert.equal(asks("files.operation_7", "write", description), true, description);
+  }
+  assert.equal(asks("files.save_shared_file", "write", "Create a file from a share link."), false);
+  assert.equal(asks("dropbox.list_shared_links", "read", "List Dropbox shared links for the current user or a specific path."), false);
+  assert.equal(asks("app_store_connect.update_in_app_purchase_localization", "write", "Overwrite the display name or description of an in-app purchase localization."), false);
+});
+
+test("changing who can open a file asks; other settings and asking for access do not", () => {
+  const asks = (actionId: string, description: string) =>
+    connectorNeedsApproval({ actionId, service: actionId.split(".")[0], name: actionId.split(".")[1], operationType: "write", description }, actionId);
+  for (const [actionId, description] of [
+    ["dropbox.modify_shared_link", "Modify settings for an existing Dropbox shared link."],
+    ["feishu.add_drive_permission", "Grant a collaborator permission on a Feishu Drive resource."],
+    ["feishu.update_drive_permission", "Change a collaborator's permission role on a Feishu Drive resource."],
+    ["googledrive.permissions.update", "Update an existing Drive permission using Google Drive v3 patch semantics."],
+    ["mistral_ai.create_library_share", "Create or update shared access for a library."],
+  ]) assert.equal(asks(actionId, description), true, actionId);
+  for (const [actionId, description] of [
+    ["feishu.apply_drive_permission", "Apply to a Feishu document owner for view or edit permission on behalf of the current user."],
+    ["mingdao.create_role", "Create an application role with global or per-worksheet, view, field and page permissions."],
+    ["excel.update_worksheet", "Update worksheet metadata such as the name, position, or visibility."],
+    ["paperless_ngx.rebuild_share_link_bundle", "Discard the built zip archive of a share link bundle and queue it for rebuilding."],
+  ]) assert.equal(asks(actionId, description), false, actionId);
+});
+
 test("issuing or transmitting a fiscal document requires approval by catalog ID, title or description", () => {
   const nfe = {
     actionId: "omie.issue_nfe", service: "omie", operationType: "write", name: "Issue NF-e for a sales order",

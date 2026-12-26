@@ -22,7 +22,7 @@ import {
   type SocialCatalog,
   type SocialOperation,
 } from "../lib/social-catalog";
-import { postSlackChannelMessage } from "../lib/slack-external-review";
+import { postSignInDm } from "../lib/slack-dm";
 import { ACCOUNT_ID, listTeamAccounts, loadSocialCatalog, socialRequest, teamPost, type SocialAccount } from "../lib/social-client";
 import {
   CALL_FAILED,
@@ -482,14 +482,13 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
               ...(typeof result.expiresAt === "string" && { expiresAt: result.expiresAt }) };
             if (slack) {
               const text = socialSignInDm(input.platform, result.authUrl, await approvalLocale(input.language, auth));
-              try {
-                await postSlackChannelMessage(slack.connection.botToken, slack.slackUserId, text, ctx.abortSignal);
-              } catch {
+              const sent = await postSignInDm(slack, text, ctx.abortSignal);
+              if (!sent) {
                 return { ok: false, status: "dm_failed", error: "The private message with the sign-in link could not be confirmed. Ask the admin to check their DM with Waka, or to message Waka directly to connect the account." };
               }
               return {
-                ok: true, status: "link_sent_privately", ...started,
-                hint: `The sign-in link is in the admin's own Slack DM with Waka. Say so here, and tell them: ${CONNECTS_CURRENT_ACCOUNT} When they say they finished, call social_connect with sessionId to confirm.`,
+                ok: true, status: "link_sent_privately", ...started, ...sent,
+                hint: `The sign-in link is in the admin's own Slack DM with Waka. Say so here, give them openUrl to open that DM, and tell them: ${CONNECTS_CURRENT_ACCOUNT} When they say they finished, call social_connect with sessionId to confirm.`,
               };
             }
             return {

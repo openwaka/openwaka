@@ -1,105 +1,30 @@
 import assert from "node:assert/strict";
-import { createHmac, randomInt, randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { after, test, type TestContext } from "node:test";
 import { db, ObjectFileSystem, tables } from "@waka/db";
-import { dropTestUsers } from "@waka/db/testing";
 import { eq, like } from "drizzle-orm";
-import type { RouteHandlerArgs } from "eve/channels";
-import type { TeamsMessageActivity } from "eve/channels/teams";
 
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { submitSkillDraft, type SubmissionChannel } from "../../lib/api/skill-submissions";
 import { readSkillUpload } from "../../lib/api/skill-upload";
-import { setSessionResolverForTests } from "../../lib/auth/session-user";
 import { SKILL_REVIEW_COPY } from "../../lib/skill-review-copy";
-import { readTeamsSettings } from "../../lib/teams-config";
 import { skillReviewId } from "@waka/protocol/web-chat";
 import skillReview from "../channels/skill-review";
-import slack from "../channels/slack";
+import { cardWorkspace, channelRoute, laterTasks, type Json } from "./card-fixture";
 import { recordWindowClosedStatuses } from "./scheduled-delivery";
 import { announceSkillSubmission, skillCards } from "./skill-review";
 import { submitTeamsSkill } from "./skill-review-teams";
-import { slackWorkspace } from "./slack-room-fixture";
-import { installedTeamsHandle } from "./teams-directory";
-import { connectorFetch } from "./teams-messaging";
-import { loadWebChannel, loadWhatsappChannel } from "./web-channel-fixture";
+import { loadWhatsappChannel } from "./web-channel-fixture";
 
 after(() => db.$client.end());
 
-function handler(channel: { routes: readonly { method: string; transport?: string }[] }, method: string) {
-  const route = channel.routes.find(entry => entry.method === method) as unknown as { handler(request: Request, args: RouteHandlerArgs<never>): Promise<Response> };
-  return route.handler;
-}
-const webhook = handler(slack, "POST");
-const secret = "fixture-secret";
+const decide = channelRoute(skillReview, "POST");
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- cards are read by path
-type Json = Record<string, any>;
-type Call = { operation: string; body: Json };
-
-/** A team where Lin submits, Ada is an admin in Slack, Grace is an admin in Teams and Hugo is an admin who uses neither. */
+/** `cardWorkspace` with a skill that Lin submits to its three admins. */
 async function fixture(t: TestContext) {
-  const lin = randomUUID(), grace = randomUUID(), hugo = randomUUID();
-  const email = (id: string) => id + "@example.test";
-  const f = await slackWorkspace(t, { ULIN: email(lin) });
-  const { orgId, userId: ada } = f;
-  const tenantId = randomUUID(), connectionId = randomUUID(), dm = "direct-" + randomUUID();
-  const serviceUrl = "https://smba.trafficmanager.net/emea/";
-  Object.assign(process.env, {
-    SLACK_SIGNING_SECRET: secret, WAKA_BILLING: "0", BETTER_AUTH_URL: "https://waka.example.test", RESEND_API_KEY: "re_test", RESEND_EMAIL_DOMAIN: "mail.example.test",
-    WAKA_FLAG_TEAMS_CHANNEL: orgId, TEAMS_APP_ID: randomUUID(), TEAMS_APP_PASSWORD: randomUUID(), TEAMS_TENANT_ID: tenantId, MICROSOFT_TENANT_ID: randomUUID(),
-  });
-  const people = [[lin, "Lin", "member", "zh"], [grace, "Grace", "admin", "de"], [hugo, "Hugo", "admin", "en"]] as const;
-  await db.insert(tables.user).values(people.map(([id, name, , locale]) => ({ id, name, email: email(id), emailVerified: true, locale })));
-  t.after(() => dropTestUsers([lin, grace, hugo]));
-  const memberId = (userId: string) => `m-${orgId}-${userId}`;
-  await db.insert(tables.member).values(people.map(([id, , role]) => ({ id: memberId(id), organizationId: orgId, userId: id, role })));
-  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
-  await db.update(tables.user).set({ name: "Ada" }).where(eq(tables.user.id, ada));
-  await db.insert(tables.teamsConnection).values({ id: connectionId, organizationId: orgId, teamsTenantId: tenantId, botId: "bot", serviceUrl });
-  const from = { id: "grace-teams", aadObjectId: randomUUID(), tenantId, userRole: "member", email: email(grace), userPrincipalName: email(grace) };
-  await db.insert(tables.chat).values({
-    organizationId: orgId, platform: "teams", chatType: "p2p", threadRootId: memberId(grace), channelId: JSON.stringify({
-      teamsConnectionId: connectionId, teamsTenantId: tenantId, teamsUserId: from.id, teamsAadObjectId: from.aadObjectId,
-      teamsConversationType: "personal", teamsConversationId: dm, teamsReplyToId: "",
-    }),
-  });
-  setSessionResolverForTests(async request => request.headers.get("x-user"));
-  t.after(() => setSessionResolverForTests());
+  const w = await cardWorkspace(t);
+  const { orgId, lin, slackCard, press, send } = w;
   t.after(() => db.delete(tables.chatStateCache).where(like(tables.chatStateCache.keyPrefix, "openwaka:skill-card:%")));
-
-  const web = await loadWebChannel();
-  /** What Slack answers instead, by operation. */
-  const slackAnswers: Record<string, () => Response> = {};
-  const slackCalls: Call[] = [], teamsCalls: Call[] = [], emails: { to: string[]; subject: string; text: string }[] = [];
-  const passed = globalThis.fetch;
-  let serial = 0;
-  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
-    const url = new URL(input instanceof Request ? input.url : input);
-    if (url.hostname === "api.resend.com") {
-      emails.push(JSON.parse(String(init?.body)));
-      return Response.json({ id: "sent" });
-    }
-    if (url.hostname === "login.microsoftonline.com") return Response.json({ access_token: "fixture", expires_in: 3600 });
-    if (url.hostname === "smba.trafficmanager.net") {
-      if (url.pathname.endsWith("/members/" + from.id)) return Response.json(from);
-      if (url.pathname.endsWith("/pagedmembers")) return Response.json({ members: [from] });
-      if (url.pathname.endsWith("/members")) return Response.json([from]);
-      teamsCalls.push({ operation: `${init!.method} ${url.pathname.split("/activities")[1]}`, body: JSON.parse(String(init!.body)) });
-      return Response.json({ id: "activity-" + ++serial });
-    }
-    const operation = url.pathname.split("/").at(-1)!;
-    if (url.hostname !== "slack.com" || !/^(?:chat|views|conversations\.open)/.test(operation)) return passed(input, init);
-    const raw = String(init?.body);
-    const body: Json = raw.startsWith("{") ? JSON.parse(raw) : Object.fromEntries(new URLSearchParams(raw));
-    for (const key of ["blocks", "view"]) if (typeof body[key] === "string") body[key] = JSON.parse(body[key]);
-    slackCalls.push({ operation, body });
-    if (slackAnswers[operation]) return slackAnswers[operation]();
-    if (operation.startsWith("views.")) return Response.json({ ok: true, view: { id: "V1" } });
-    if (operation === "conversations.open") return Response.json({ ok: true, channel: { id: "D" + body.users } });
-    return Response.json({ ok: true, channel: /^[UW]/.test(body.channel) ? "D" + body.channel : body.channel, ts: `${++serial}.1` });
-  });
-
   const actor = { organizationId: orgId, userId: lin, role: "member" };
   async function submit(body = "Start with sales.", { name = "weekly-report", files = {}, channel = "slack" as SubmissionChannel } = {}) {
     const all = { "SKILL.md": `---\nname: ${name}\ndescription: How we write it.\n---\n\n${body}\n`, ...files } as Record<string, string>;
@@ -108,58 +33,28 @@ async function fixture(t: TestContext) {
     const { id, replaced } = await submitSkillDraft(actor, channel, read.upload, workspaceBlobStore());
     return { id, admins: await announceSkillSubmission(actor, id, replaced) };
   }
-  /** What the web page reads from someone's chat. */
-  async function chat(userId: string) {
-    const response = await handler(web, "GET")(new Request("http://localhost/eve/v1/web", { headers: { "x-user": userId } }), {} as never);
-    const { messages } = await response.json() as { messages: { parts: { text: string }[] }[] };
-    return messages.map(message => message.parts[0]!.text);
-  }
   /** The web page's Publish and Return. */
   async function decideOnWeb(userId: string | null, body: Json) {
-    const tasks: Promise<unknown>[] = [];
-    const response = await handler(skillReview, "POST")(new Request("http://localhost/eve/v1/skill-review", {
+    const later = laterTasks();
+    const response = await decide(new Request("http://localhost/eve/v1/skill-review", {
       method: "POST", headers: { "content-type": "application/json", ...(userId && { "x-user": userId }) }, body: JSON.stringify(body),
-    }), { waitUntil: (task: Promise<unknown>) => tasks.push(task) } as never);
-    await Promise.all(tasks);
+    }), later.args);
+    await later.done();
     return { status: response.status, body: await response.json() as Json };
   }
-  /** A signed Slack request, with everything it leaves running finished. */
-  async function send(payload: Json) {
-    const body = new URLSearchParams({ payload: JSON.stringify({ api_app_id: "AAPP", team: { id: f.room && teamOf() }, user: { id: "USENDER" }, ...payload }) }).toString();
-    const timestamp = String(Math.floor(Date.now() / 1000));
-    const tasks: Promise<unknown>[] = [];
-    const response = await webhook(new Request("http://localhost/eve/v1/slack", { method: "POST", body, headers: {
-      "content-type": "application/x-www-form-urlencoded", "x-slack-request-timestamp": timestamp,
-      "x-slack-signature": "v0=" + createHmac("sha256", secret).update(`v0:${timestamp}:${body}`).digest("hex"),
-    } }), { waitUntil: (task: Promise<unknown>) => tasks.push(task) } as unknown as RouteHandlerArgs<never>);
-    for (let done = 0; done < tasks.length;) done += (await Promise.all(tasks.slice(done))).length;
-    return response;
-  }
-  const link = await db.query.slackConnection.findFirst({ where: { organizationId: orgId } });
-  const teamOf = () => link!.slackTeamId;
-  const slackCard = () => slackCalls.findLast(call => call.operation === "chat.postMessage" && call.body.channel === "USENDER")!.body;
   const slackButton = (action: string) => slackCard().blocks.flatMap((block: Json) => block.elements ?? []).find((button: Json) => button.action_id?.startsWith(action));
-  const click = (action: string, user = "USENDER", button = slackButton(action)) => send({
-    type: "block_actions", trigger_id: "trigger", user: { id: user }, channel: { id: "DUSENDER" }, message: { ts: "9.1" }, actions: [{ action_id: button.action_id, value: button.value }],
-  });
+  const click = (action: string, user = "USENDER", button = slackButton(action)) => press(button, { user: { id: user } });
   const sendReason = (id: string, reason: string | null, user = "USENDER") => send({
     type: "view_submission", user: { id: user },
     view: { callback_id: "waka_skill_return_reason", private_metadata: JSON.stringify({ id }), state: { values: { reason: { reason: { value: reason } } } } },
   });
-  const teams = installedTeamsHandle(readTeamsSettings()!, { tenantId, serviceUrl, conversationType: "personal", conversationId: dm, bot: { id: "bot" }, triggeringUser: from }, new AbortController().signal, connectorFetch);
-  const teamsCard = (call = teamsCalls.findLast(({ operation }) => operation === "POST ")!) => call.body.attachments[0].content as Json;
   async function answerTeams(value: Json, change: Json = {}) {
     const card = (await skillCards(value.wakaSkill)).find(item => item.platform === "teams");
-    const tasks: Promise<unknown>[] = [];
-    const activity = { id: randomUUID(), raw: { channelId: "msteams", from }, scope: "personal", conversation: { id: dm, conversationType: "personal" }, recipient: { id: "bot" },
-      from, tenantId, serviceUrl, replyToId: card?.platform === "teams" ? card.activityId : "none", value, ...change } as unknown as TeamsMessageActivity;
-    const handled = await submitTeamsSkill(activity, teams, task => tasks.push(task));
-    await Promise.all(tasks);
-    return handled;
+    return w.answerTeams(submitTeamsSkill, value, { replyToId: card?.platform === "teams" ? card.activityId : "none", ...change });
   }
   const status = async (id: string) => (await db.query.skillSubmission.findFirst({ where: { id }, columns: { status: true, returnReason: true, decidedByUserId: true } }))!;
   const published = (name = "weekly-report") => new ObjectFileSystem({ scope: { kind: "org", organizationId: orgId }, blobs: workspaceBlobStore() }).readFile(`/skills/${name}/SKILL.md`).catch(() => null);
-  return { f, orgId, ada, lin, grace, hugo, slackAnswers, slackCalls, teamsCalls, emails, submit, chat, decideOnWeb, click, sendReason, slackCard, slackButton, teamsCard, answerTeams, status, published };
+  return { ...w, submit, decideOnWeb, click, sendReason, slackButton, answerTeams, status, published };
 }
 
 const textOf = (value: unknown) => JSON.stringify(value);
@@ -177,6 +72,8 @@ test("every admin is asked where they are, and publishing in Slack settles every
   assert.match(card, /SKILL\.md, line 6: li…@acme\.co/);
   assert.match(card, /Ask li\.lei@acme\.co first/);
   assert.match(textOf(w.teamsCard()), /Lin hat einen Skill/);
+  const page = `https://waka.example.test/skills/weekly-report?submission=${id}&org=${w.orgId}`;
+  for (const sent of [w.slackCard(), w.teamsCard()]) assert.ok(textOf(sent).includes(page), "the card opens the draft in its own team");
 
   await w.click("waka_skill_file");
   assert.deepEqual(w.slackCalls.filter(call => call.operation.startsWith("views.")).map(call => call.operation), ["views.open", "views.update"]);
@@ -258,7 +155,7 @@ test("a Teams card whose saved record is gone sends the admin to the Skills page
   assert.equal(await w.answerTeams(publish.data, { raw: { channelId: "msteams", locale: "de-DE" } }), true);
   const { operation, body } = w.teamsCalls.at(-1)!;
   assert.equal(operation, "POST ");
-  assert.equal(body.text, `${SKILL_REVIEW_COPY.de.expired}\n\n[In Skills öffnen](https://waka.example.test/skills)`);
+  assert.equal(body.text, `${SKILL_REVIEW_COPY.de.expired}\n\n[In Skills öffnen](https://waka.example.test/skills?org=${w.orgId})`);
   assert.equal((await w.status(id)).status, "pending");
   await w.click("waka_skill_publish");
   assert.equal((await w.status(id)).status, "published");

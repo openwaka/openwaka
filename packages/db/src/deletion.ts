@@ -294,8 +294,12 @@ export const USAGE_ALERT_PREFIX = "openwaka:usage-alert";
 export const SLACK_INVITATION_PREFIX = "openwaka:slack-invitation";
 /** `chat_state_cache` prefix of the question whether a recurring task is still needed, keyed by task ID. */
 export const QUIET_TASK_PREFIX = "openwaka:quiet-task";
+/** Which causes a task's creator was told about in Slack, as `<reminder>:<cause>` with the run the notice was about. */
+export const RUN_NOTICE_PREFIX = "openwaka:run-notice";
 /** `chat_state_cache` prefix of when a Doc was last opened, keyed by Doc ID. It never says by whom. */
 export const DOC_OPENED_PREFIX = "openwaka:doc-opened";
+/** `chat_state_cache` prefix of a member's requests to open a Doc, followed by their member ID and keyed by Doc ID. */
+export const DOC_REQUEST_PREFIX = "openwaka:doc-request:";
 export type SlackPurgeJob = {
   organizationId: string;
   slackTeamId: string;
@@ -442,7 +446,7 @@ async function deleteChatStateForMembers(
     `);
     // Every conversation, including drafts that never got a chat row.
     for (const { table, key } of WEB_STATE) await db.execute(sql`DELETE FROM ${table} WHERE key_prefix = 'web' AND ${webConversationOf(key, memberId)} IS NOT NULL`);
-    await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix IN (${privateChatPrefix(memberId)}, ${jobPrefix(memberId)})`);
+    await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix IN (${privateChatPrefix(memberId)}, ${jobPrefix(memberId)}, ${DOC_REQUEST_PREFIX + memberId})`);
   }
   await purgeImessageChatState(db, input.memberIds);
   for (const waUserId of input.waUserIds) {
@@ -498,6 +502,7 @@ export async function deleteOrganizationDatabaseRecords(
     await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${SLACK_PURGE_PREFIX} AND starts_with(cache_key, ${orgId + ":"})`);
     await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix IN (${USAGE_ALERT_PREFIX}, ${SLACK_INVITATION_PREFIX}) AND starts_with(cache_key, ${orgId + ":"})`);
     await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${QUIET_TASK_PREFIX} AND cache_key IN (SELECT id FROM reminder WHERE "organizationId" = ${orgId})`);
+    await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${RUN_NOTICE_PREFIX} AND split_part(cache_key, ':', 1) IN (SELECT id FROM reminder WHERE "organizationId" = ${orgId})`);
     await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${DOC_OPENED_PREFIX} AND cache_key IN (SELECT id FROM doc WHERE "organizationId" = ${orgId})`);
     await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix IN (SELECT 'openwaka:skill-card:' || id FROM skill_submission WHERE "organizationId" = ${orgId})`);
     await tx.execute(sql`DELETE FROM chat_state_locks WHERE key_prefix = 'credit-turn-hold' AND thread_id = ${orgId}`);

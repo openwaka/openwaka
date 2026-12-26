@@ -106,7 +106,7 @@ describe("public page messages", () => {
 
 const scenesOf = (locale: Locale, app: DemoApp): readonly DemoScene[] => LANDING_COPY[locale].demo[app].scenes;
 /** A message that reports something sent or saved outside the chat: an email, or a scheduled task. */
-const ACTED = /Gmail|已发出|任务已保存|Sent\.|Saved[.:]|Enviado\.|tarefa foi salva|Tarefa salva/;
+const ACTED = /Gmail|已发出|任务已保存|Sent\.|Saved[.:]|Enviado\.|tarefa foi salva|Tarefa salva|Gesendet\.|Gespeichert\./;
 
 describe("homepage demo copy", () => {
   it("names every chat app Waka works in on the landing page, each with its own card", () => {
@@ -121,11 +121,11 @@ describe("homepage demo copy", () => {
     }
   });
 
-  it("gives every app two or three scenes, each with a label and a message", () => {
+  it("gives every app two to seven scenes, each with a label and a message", () => {
     for (const locale of LOCALES) {
       for (const app of DEMO_APPS) {
         const scenes = scenesOf(locale, app);
-        assert.ok(scenes.length >= 2 && scenes.length <= 3, `${locale}/${app} has ${scenes.length} scenes`);
+        assert.ok(scenes.length >= 2 && scenes.length <= 7, `${locale}/${app} has ${scenes.length} scenes`);
         assert.equal(new Set(scenes.map((scene) => scene.chat)).size, scenes.length, `${locale}/${app} scene names are unique`);
         for (const scene of scenes) assert.ok(scene.label.trim() && scene.messages.length > 0, `${locale}/${app}/${scene.chat}`);
       }
@@ -154,6 +154,17 @@ describe("homepage demo copy", () => {
           if (acted >= 0) assert.ok(scene.messages.slice(0, acted).some((message) => style(message)), `${locale}/${app}/${scene.chat} acts before an approval`);
         }
       }
+    }
+  });
+
+  it("shows more than spreadsheets in Slack: a document, an approval and a teammate's follow-up", () => {
+    for (const locale of LOCALES) {
+      const scenes = scenesOf(locale, "slack");
+      const files = new Set(scenes.flatMap((scene) => scene.messages.flatMap((message) => (message.kind === "waka" && message.file ? [message.file.type] : []))));
+      assert.ok(files.has("sheet") && files.has("doc"), `${locale} Slack files are ${[...files].join(", ")}`);
+      assert.ok(scenes.some((scene) => scene.messages.some((message) => message.kind === "waka" && message.buttons)), `${locale} Slack shows an approval`);
+      const people = (scene: DemoScene) => new Set(scene.messages.flatMap((message) => (message.kind === "person" ? [message.who] : [])));
+      assert.ok(scenes.some((scene) => people(scene).size > 1), `${locale} Slack shows a teammate's follow-up`);
     }
   });
 
@@ -256,11 +267,41 @@ describe("Product and Solutions page copy", () => {
     }
   });
 
+  it("gives each audience's example button a prompt of its own, not the sample's question about a made-up account", () => {
+    for (const locale of LOCALES) {
+      for (const [solution, copy] of Object.entries(PRODUCT_COPY[locale].solutions)) {
+        // The sample asks about an account a new visitor has not connected; the button's prompt must run without one.
+        assert.notEqual(copy.tryPrompt, copy.sample.ask, `${locale}/${solution}: give tryPrompt a task that needs no connected account`);
+      }
+    }
+  });
+
+  it("states approvals on the audience pages as defaults, and does not say Waka cannot change code", () => {
+    for (const locale of LOCALES) {
+      const { agencies, tech } = PRODUCT_COPY[locale].solutions;
+      // A team can set a tool to run automatically, so "Will Waka email a client without asking?" has no flat "No".
+      const email = agencies.faq.find(({ q }) => /email|邮件|e-mail/i.test(q))?.a ?? "";
+      assert.match(email, /^(Not by default|默认不会|Por padrão, não|Standardmäßig nicht)/, `${locale}: the email answer gives the default`);
+      // With GitHub connected Waka can commit, merge and run workflows; file commits and deletions ask by default.
+      const code = tech.faq.find(({ q }) => /code|代码|código/i.test(q))?.a ?? "";
+      assert.match(code, /GitHub/, `${locale}: the code answer names what a connected GitHub allows`);
+      assert.match(code, /By default|默认|Por padrão|Standardmäßig/, `${locale}: the code answer gives the default approval`);
+    }
+  });
+
   it("names the WhatsApp markets and gives the 24-hour rule wherever it schedules on WhatsApp", () => {
     for (const locale of LOCALES) {
       const copy = PRODUCT_COPY[locale];
       assert.match(copy.shared.whatsappMarkets, /Brazil|巴西|Brasil/, `${locale} WhatsApp markets`);
       for (const [path, text] of strings(copy)) assertWhatsappFacts(text, `${locale}.Product.${path}`);
+    }
+  });
+
+  it("heads the other audiences at the foot of an audience page with words of their own, not the scenario pages' audience label", () => {
+    for (const locale of LOCALES) {
+      const { forWho, alsoFor } = PRODUCT_COPY[locale].shared;
+      assert.ok(alsoFor.trim(), `${locale} alsoFor`);
+      assert.notEqual(alsoFor, forWho, `${locale}: an audience page would read as built for the other audiences`);
     }
   });
 
@@ -287,7 +328,7 @@ describe("header Product menu", () => {
 });
 
 describe("header Resources menu", () => {
-  it("lists the Docs, the three homepage sections and Support, named in each language", () => {
+  it("lists the Docs, the template library, the three homepage sections and Support, named in each language", () => {
     for (const locale of LOCALES) {
       const { resources } = navMenus(PRODUCT_COPY[locale], locale, LANDING_COPY[locale].nav);
       assert.ok(resources.label.length > 0, locale);
@@ -296,6 +337,8 @@ describe("header Resources menu", () => {
       assert.deepEqual(resources.sections.map((section) => section.anchor), ["#channels", "#integrations", "#faq"]);
       assert.deepEqual(resources.sections.map((section) => section.label), [LANDING_COPY[locale].nav.channels, LANDING_COPY[locale].nav.integrations, LANDING_COPY[locale].nav.faq]);
       assert.equal(resources.support.href, "/support");
+      assert.equal(resources.templates.href, "/templates");
+      assert.ok(resources.templates.label.length > 0, `${locale} templates`);
       for (const item of [resources.docs, ...resources.sections, resources.support]) assert.ok(item.label.length > 0 && item.blurb.length > 0, `${locale} ${item.label}`);
     }
   });

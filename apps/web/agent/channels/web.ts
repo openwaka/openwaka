@@ -20,7 +20,7 @@ import { SessionNotActiveError, type Delivery } from "eve/sessions";
 import type { ChatHistory, NewJob, WaitingRequests } from "@waka/protocol/api";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
-import { chatPath, jobTitle, markJobOpened, readJob, startJob, threadExists, trackJob, trackReply, type JobRecord } from "../../lib/jobs";
+import { conversationPath, jobTitle, markJobOpened, readJob, startJob, threadExists, trackJob, trackReply, type JobRecord } from "../../lib/jobs";
 import { continueRun } from "../lib/continued-run";
 import { isGoalWake, MESSAGE_FIRST } from "../lib/goal-auth";
 import { GOAL_DRAFT } from "../lib/goals";
@@ -54,6 +54,7 @@ import {
   parseClickMessage,
   parseChatSignIn,
   commentCardForPage,
+  docAccessMarker,
   isCommentCard,
   promptAnswers,
   skillReviewMarker,
@@ -61,6 +62,7 @@ import {
   withoutPromptAnswers,
   webReplyPrefix,
   type ChatSignInSettled,
+  type DocAccessRequest,
 } from "@waka/protocol/web-chat";
 import {
   clearTrackedInteractions,
@@ -270,7 +272,7 @@ async function showPrompt(channelState: object, session: NonNullable<Parameters<
   if (prompt.request.kind === "approval" || prompt.request.kind === "budget") {
     await approvalWaits(session, { interactionId: prompt.interactionId, channel: "web",
       // One can still ask for something after the goal ended. Before it starts, its plan waits on the page of a new goal.
-      url: inGoal ? `/goals/${goalId ?? (await webGoal(attrs.webThreadId))?.id ?? `new?talk=${inGoal}`}` : chatPath(attrs.webThreadId),
+      url: inGoal ? `/goals/${goalId ?? (await webGoal(attrs.webThreadId))?.id ?? `new?talk=${inGoal}`}` : conversationPath(attrs.webThreadId),
       title: prompt.request.kind === "budget" ? APPROVAL_COPY[locale].usageLimitPrompt : prompt.request.prompt });
   }
 }
@@ -839,10 +841,12 @@ function replyId(messageId: unknown, sessionId: string, eventId: string) {
   return webReplyPrefix(typeof messageId === "string" ? messageId : "") + sessionId + ":" + eventId;
 }
 
-/** Keep private setup links out of model output and any shared conversation. One goes to the member's job that asked for it, or to their main chat. */
+/** Keep private setup links out of model output and any shared conversation. One goes to the member's job that asked for it, or to their main chat. True when it went to the job. */
 export async function deliverSetupLink(memberId: string, id: string, label: string, url: string, threadId?: unknown) {
   const job = jobOfThread(threadId);
-  await appendReply(webThreadId(memberId, job?.memberId === memberId ? job.jobId : undefined), id, "[" + label + "](" + url + ")");
+  const jobId = job?.memberId === memberId ? job.jobId : undefined;
+  await appendReply(webThreadId(memberId, jobId), id, "[" + label + "](" + url + ")");
+  return !!jobId;
 }
 
 const SKILL_REVIEW_ID = "skill-review:";
@@ -850,6 +854,17 @@ const SKILL_REVIEW_ID = "skill-review:";
 /** The card an admin decides on in web chat. The page reads the draft by its ID, so the text here is only for a page that cannot. */
 export async function deliverSkillReview(memberId: string, submissionId: string, text: string) {
   await appendReply(webThreadId(memberId), SKILL_REVIEW_ID + submissionId, `${skillReviewMarker(submissionId)}\n\n${text}`);
+}
+
+const DOC_ACCESS_ID = "doc-access:";
+
+/**
+ * A request to open a Doc: the card for whoever decides, or without `request` the note that tells the requester they can open it.
+ * `asked` keeps a later request for the same Doc from counting as one that is already here. `text` can quote what a person wrote.
+ */
+export async function deliverDocAccess(memberId: string, { docId, asked, request, text }: { docId: string; asked: Date; request?: DocAccessRequest; text: string }) {
+  const id = [DOC_ACCESS_ID + docId, ...(request ? [request.memberId] : []), asked.toISOString()].join(":");
+  await appendReply(webThreadId(memberId), id, `${docAccessMarker(request)}\n\n${text.replaceAll("<!--", "< !--")}`);
 }
 
 /** Post Waka's own notice in a member's private chat. No model turn runs. `text` can quote what a person wrote. */
@@ -906,12 +921,12 @@ export async function appendReply(threadId: string, id: string, text: string, sc
 
 /**
  * True for the one request that may introduce Waka in this conversation: the conversation has nothing but the
- * page's hidden first messages and skills waiting for an admin, and no request claimed the introduction before (a permanent key, so a second tab,
- * a reload or an expired history never brings it back).
+ * page's hidden first messages, skills waiting for an admin and requests to open a Doc, and no request claimed the introduction before (a
+ * permanent key, so a second tab, a reload or an expired history never brings it back).
  */
 async function claimIntroduction(threadId: string) {
   for await (const earlier of bridge.bot.history.thread.collect(threadId)) {
-    if (earlier.text.trim() !== WEB_CHAT_INTRO && !earlier.id.startsWith(SKILL_REVIEW_ID)) return false;
+    if (earlier.text.trim() !== WEB_CHAT_INTRO && ![SKILL_REVIEW_ID, DOC_ACCESS_ID].some(card => earlier.id.startsWith(card))) return false;
   }
   return state.setIfNotExists(`intro:${threadId}`, true);
 }

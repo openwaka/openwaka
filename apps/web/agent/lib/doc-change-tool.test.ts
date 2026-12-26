@@ -293,7 +293,11 @@ test("in a shared room only a public link can be turned off, and nobody's name o
   await inTurn(async () => {
     for (const visibility of ["team", "public", "specific"] as const) {
       await updateDoc(actor, doc.id, { visibility, ...(visibility === "specific" && { sharedMemberIds: [ann.id] }) });
-      for (const input of changes) assert.equal(await card(input, group).denial(), "Who can open a Doc is only changed in a direct chat with Waka. Nothing changed.");
+      for (const input of changes) {
+        const denial = await card(input, group).denial();
+        assert.match(denial, /^Who can open a Doc is only changed in a direct chat with Waka or with Share on its page\. Nothing changed\. .*https:\/\/slack\.com\/app_redirect\?/);
+        assert.ok(denial.endsWith("/p/" + doc.id), denial);
+      }
     }
     assert.equal(await card({ action: "turn_off_public_link" }, group).denial(), "The Doc or version could not be found in this team.");
     await updateDoc(actor, doc.id, { visibility: "public" });

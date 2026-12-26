@@ -46,7 +46,7 @@ function actionKind(id: string, action?: CatalogAction): Kind {
   if (/\b(?:send|resend) (?:an? )?(?:e ?mails?|mail)\b|\b(?:e ?mails?|mail) (?:send|resend)\b/.test(name)) return "email";
   if (/^(?:gmail|outlook|mailbox)\./i.test(id) && /^(?:send|(?:users )?(?:messages|drafts) send)$/.test(words(operation))) return "email";
   if (/\b(?:invite|invitation|attendee|guest)s?\b/.test(name)) return "invite";
-  if (/\b(?:share|permissions?|grant access)\b/.test(name)) return "share";
+  if (/\b(?:share|sharing|permissions?|grant access)\b/.test(name)) return "share";
   if (/\bpayment request\b|\brequest (?:a )?payment\b/.test(name)) return "payment";
   if (/\bcomments?\b/.test(name)) return "comment";
   if (/\b(?:publish|tweets?|posts)\b|\bcreate post\b/.test(name)) return "publish";
@@ -251,10 +251,10 @@ function reviewLines(value: unknown): string[] {
   });
 }
 
-/** Everything a pending single or batch call will send, from its own input. */
+/** Everything a pending single or batch call, or a Slack post, will send, from its own input. */
 export function reviewText(call: unknown) {
-  const { input, items } = (nested(call) ? call : {}) as { input?: unknown; items?: unknown };
-  if (!Array.isArray(items)) return nested(input) ? reviewLines(input).join("\n") : "";
+  const { input, items, text } = (nested(call) ? call : {}) as { input?: unknown; items?: unknown; text?: unknown };
+  if (!Array.isArray(items)) return nested(input) ? reviewLines(input).join("\n") : typeof text === "string" ? text : "";
   return items.flatMap((item, i) => labelled(`${i + 1}.`, reviewLines((item as Item).input ?? {}))).join("\n");
 }
 

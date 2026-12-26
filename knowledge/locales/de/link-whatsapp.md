@@ -2,7 +2,7 @@
 id: link-whatsapp
 title: WhatsApp verknüpfen
 summary: Verknüpfen Sie Ihr WhatsApp-Konto unter Chat-Apps, um privat mit Waka zu chatten, Fotos, Dokumente und Sprachnachrichten zu senden und Dateien zurückzuerhalten.
-source: 783309f23660
+source: 6553e36b4ebd
 ---
 
 ## Überblick
@@ -19,7 +19,7 @@ Mit der WhatsApp-Verknüpfung haben Sie über die WhatsApp-Business-Nummer von W
 
 ## Verwendung
 
-- Verknüpfen: Bitten Sie Waka im Web-Chat oder in einer privaten Eins-zu-eins-Direktnachricht in Slack, WhatsApp zu verbinden (Waka sendet eine private Schaltfläche im Chat, die das WhatsApp-Verknüpfungsfenster unter Chat-Apps öffnet und bestätigt, sobald die Verknüpfung abgeschlossen ist), oder melden Sie sich in der Web-Konsole an, öffnen Sie Chat-Apps und wählen Sie neben WhatsApp „Verbinden“. Senden Sie dann den vorausgefüllten Code an die Business-Nummer (oder scannen Sie den QR-Code). Der Code funktioniert einmal und läuft nach 10 Minuten ab. Waka begrüßt Sie in WhatsApp mit dem Namen Ihres Teams, ein paar Beispielen zum Ausprobieren und den bereits für Sie oder Ihr Team verbundenen Tools, in der Antwortsprache des Teams oder, falls keine eingestellt ist, in der Sprache Ihres Kontos. Mitglieder, die nur Slack ohne verknüpftes Web-Konto nutzen, müssen sich zuerst mit Slack in der Web-Konsole anmelden, womit sie dem Team beitreten, oder dem Team mit der bestätigten E-Mail-Adresse ihres Slack-Profils beitreten.
+- Verknüpfen: Bitten Sie Waka im Web-Chat oder in einem privaten Chat in Slack oder Telegram, WhatsApp zu verbinden (Waka sendet eine private Schaltfläche im Chat, die das WhatsApp-Verknüpfungsfenster unter Chat-Apps öffnet und bestätigt, sobald die Verknüpfung abgeschlossen ist), oder melden Sie sich in der Web-Konsole an, öffnen Sie Chat-Apps und wählen Sie neben WhatsApp „Verbinden“. Senden Sie dann den vorausgefüllten Code an die Business-Nummer (oder scannen Sie den QR-Code). Der Code funktioniert einmal und läuft nach 10 Minuten ab. Waka begrüßt Sie in WhatsApp mit dem Namen Ihres Teams, ein paar Beispielen zum Ausprobieren und den bereits für Sie oder Ihr Team verbundenen Tools, in der Antwortsprache des Teams oder, falls keine eingestellt ist, in der Sprache Ihres Kontos. Mitglieder, die nur Slack ohne verknüpftes Web-Konto nutzen, müssen sich zuerst mit Slack in der Web-Konsole anmelden, womit sie dem Team beitreten, oder dem Team mit der bestätigten E-Mail-Adresse ihres Slack-Profils beitreten. Auf Anfrage schickt Waka ihnen den Link.
 - Nach der Verknüpfung zeigt Chat-Apps Chat öffnen, was die Unterhaltung mit der Business-Nummer öffnet.
 - Nachrichten laufen in dem Team des Mitglieds, das den Verknüpfungscode angefordert hat.
 - Dateien, die Sie senden: Fotos, Dokumente und Sprachnachrichten. Waka kann eine Kopie in Ihren privaten Dateien ablegen und transkribiert Sprachnachrichten. Gelingt das nicht, bittet er Sie zu tippen.

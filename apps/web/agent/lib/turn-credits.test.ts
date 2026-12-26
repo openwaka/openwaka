@@ -313,6 +313,8 @@ test("charges the member's web chat and notifies only once after a committed thr
   };
   await Promise.all(Array.from({ length: 11 }, (_, i) => settle("asked_" + i, "read_file")));
   await Promise.all([1, 2].map(i => settle("silent_" + i, "no_reply")));
+  // Neither does a check that ran before any turn.
+  assert.ok(await recordTurnCharge({ ...input, turnId: "check", noTurn: true }, notify));
   assert.equal((await readWorkSummary(orgId))!.requests, 11 + 1);
 });
 

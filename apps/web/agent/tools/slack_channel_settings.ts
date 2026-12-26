@@ -35,7 +35,7 @@ const updateInput = z.object({
   teamAccountsInChannels: z.boolean().optional().describe("Use team accounts in Slack channels (true) or personal accounts only (false). Pass alone."),
   replyWithoutMentionInAllChannels: z.boolean().optional().describe("The switch for replyWithoutMention in every internal channel, including ones Waka joins later. Pass it alone, without channel. Channels with their own setting keep it."),
   defaultModel: z.string().nullable().optional().describe("A model ID from the model list for any joined channel, or null to inherit."),
-  replyWithoutMention: z.boolean().optional().describe("Read each new top-level post and reply in a thread when helpful. Internal channels only. Clear chatter is skipped free. Every other post costs credits, even without a reply. Not for channels with guests."),
+  replyWithoutMention: z.boolean().optional().describe("Read each new top-level post and reply in a thread when helpful. Internal channels only. Every post costs credits, even without a reply. Clear chatter costs only a quick check. Not for channels with guests."),
   threadReplyMode: mode.optional().describe("Replies in threads: preview = the requester reviews each reply in a DM first; auto = post directly."),
   newPostsMode: mode.optional().describe("New messages Waka starts, such as scheduled posts: preview or auto."),
   join: z.boolean().optional().describe("True to have Waka join a public channel by name or ID. Pass it with channel alone."),

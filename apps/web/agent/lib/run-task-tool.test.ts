@@ -91,8 +91,11 @@ test("only the creator or an admin can run a task, and only one that can run now
   assert.equal((await asAdmin.execute()).ok, true);
   assert.equal((await runs(mine.id))[0]?.triggeredByUserId, admin);
 
-  // A task that delivers to a chat app is left to its creator.
-  assert.match(await card(room.id, adminCtx).denial(), /Only the task's creator can run/);
+  // A task that delivers to a chat app is left to its creator. Nobody else is told to ask an admin, who cannot run it either.
+  const theirRoom = await add("Admin room", { userId: admin, memberId: adminMember, platform: "slack" });
+  const creatorOnly = "Only the task's creator can run a task that delivers to Slack, Microsoft Teams or a private chat in another app.";
+  assert.equal(await card(room.id, adminCtx).denial(), creatorOnly);
+  assert.equal(await card(theirRoom.id).denial(), creatorOnly);
   const inRoom = card(room.id);
   assert.equal(await inRoom.approve(), "Run this automation now?\nAutomation · Room\nDelivers to · Slack · #partners (original thread)\nCreator · Member");
   assert.equal((await inRoom.execute()).destination, "Slack · channel (original thread)");

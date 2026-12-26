@@ -544,6 +544,8 @@ const RUN_NOW_FAILURES: Record<string, string> = {
 async function runNowPlan(auth: MemberAuth, id: string, resendRunId?: string) {
   const member = await settingsActor(auth);
   const row = await lookup({ ...member, teamOnly: (await chatAudience(auth)).audience !== "direct" }, id);
+  // First, because an admin cannot run such a task either. An admin can send a saved result again.
+  if (!resendRunId && isCreatorOnlyTask(member, row)) throw new Error(RUN_NOW_FAILURES.private_chat_task);
   if (!canManageReminder(member, row)) throw new Error(RUN_NOW_FAILURES.forbidden);
   if (resendRunId) {
     const { runs } = await loadReminderRuns([row], 0, resendRunId);
@@ -551,8 +553,7 @@ async function runNowPlan(auth: MemberAuth, id: string, resendRunId?: string) {
     if (!run || row.status === "cancelled") throw new Error("There is no saved result to send for this run. Do not run the task again.");
     return { member, row, run, pin: JSON.stringify([id, resendRunId, row.title, row.visibility, row.chatId, row.createdByUserId]) };
   }
-  const error = isCreatorOnlyTask(member, row) ? "private_chat_task" : row.status !== "active" ? "not_runnable" : null;
-  if (error) throw new Error(RUN_NOW_FAILURES[error]);
+  if (row.status !== "active") throw new Error(RUN_NOW_FAILURES.not_runnable);
   const { title, instruction, visibility, contextMode, chatId, createdByUserId, aisaBudgetMicros } = row;
   return { member, row, pin: JSON.stringify([id, title, instruction, visibility, contextMode, chatId, createdByUserId, aisaBudgetMicros]) };
 }

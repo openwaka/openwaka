@@ -1,11 +1,10 @@
-import { APPROVAL_COPY, numberedApprovalText, SETTINGS_APPROVAL_HEADINGS } from "../../lib/approval-copy";
+import { APPROVAL_COPY, numberedApprovalText, ReviewTooLong, SETTINGS_APPROVAL_HEADINGS } from "../../lib/approval-copy";
 import { alwaysOffer, offeredAlwaysApprove } from "../../lib/connector-always-approve";
 import { connectorToolName, sendsDraft } from "./connector-approval";
 import { ROW_BREAK, whatsappBatchText } from "../../lib/batch-selection";
 import type { Locale } from "../../lib/locale";
 import { rowLine, shownPart, shownPartLine } from "../../lib/shown-part";
 import type { ConnectorBatch } from "./connector-batch";
-import { ReviewTooLong } from "./review-limit";
 import { reviewModal } from "./slack-review-modal";
 
 type Item = { actionId: string; input?: Record<string, unknown> };

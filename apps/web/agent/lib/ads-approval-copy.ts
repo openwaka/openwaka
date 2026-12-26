@@ -1,7 +1,7 @@
+import { ReviewTooLong } from "../../lib/approval-copy";
 import type { Locale } from "../../lib/locale";
 import { cardFieldLines } from "./approval-card-fields";
 import type { AdsCardFacts, PreparedAdsCall } from "./ads-catalog";
-import { ReviewTooLong } from "./review-limit";
 
 type Words = Record<Locale, string>;
 

@@ -1,6 +1,6 @@
+import { ReviewTooLong } from "../../lib/approval-copy";
 import { localeTag, type Locale } from "../../lib/locale";
 import { cardFieldLines, cardValue, type CardField } from "./approval-card-fields";
-import { ReviewTooLong } from "./review-limit";
 import { record } from "./tool-support";
 import { socialCardFacts, type PostPlan, type PreparedSocialCall } from "./social-catalog";
 

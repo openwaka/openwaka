@@ -1,8 +1,6 @@
+import { ReviewTooLong } from "../../lib/approval-copy";
 import { consoleUrl } from "../../lib/org-link";
 import { memberScope, type MemberAuth } from "./tool-support";
-
-/** The details of an approval do not fit the chat app. Nobody can approve what they cannot read in full. */
-export class ReviewTooLong extends Error {}
 
 /** Why an approval cannot be asked for. One that is too long moves to web chat, which does not know this conversation. */
 export function deniedApproval(error: unknown, auth: MemberAuth) {

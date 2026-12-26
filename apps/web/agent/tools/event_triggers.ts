@@ -13,7 +13,7 @@ import { listAppTriggers, planAppTrigger, saveAppTrigger, subscriptionHealth } f
 import { claimReviewTarget, reviewedApproval } from "../lib/reviewed-change";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { isTeamsPlaceholderEmail } from "../../lib/auth/placeholder-email";
-import { EVENT_APPROVAL_COPY } from "../../lib/approval-copy";
+import { EVENT_APPROVAL_COPY, ReviewTooLong } from "../../lib/approval-copy";
 import { intervalText } from "../../lib/locale";
 import { inboundUrl, setupUrl, trackHandler } from "../../lib/event-links";
 import { consoleUrl } from "../../lib/org-link";
@@ -29,7 +29,7 @@ import { movedToPrivate, privateChatUrl } from "../lib/private-chat";
 import { readableSlackSource } from "../lib/slack-event-access";
 import { findTeamsEventChannel } from "../lib/teams-event-access";
 import { TeamsReachError } from "../lib/teams-reach";
-import { deniedApproval, ReviewTooLong } from "../lib/review-limit";
+import { deniedApproval } from "../lib/review-limit";
 import { memberScope, requireMember, type MemberAuth } from "../lib/tool-support";
 import { sameMemberConnectorResponder } from "./connectors";
 

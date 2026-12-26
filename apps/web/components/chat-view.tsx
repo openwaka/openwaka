@@ -28,7 +28,7 @@ import { WakaMark } from "@/components/waka-mark";
 import { ChatSkeleton } from "@/components/workbench-loading";
 import { ComposerAttachments, fileParts, UserAttachments, useChatAttachments } from "@/components/chat-attachments";
 import { ChatQueue } from "@/components/chat-queue";
-import { CHAT_UPLOAD_MAX_FILES } from "@/lib/chat-upload-limits";
+import { CHAT_UPLOAD_MAX_FILES } from "@waka/protocol/chat-upload-limits";
 import {
   SEND_MODE_KEY, alternateSend, longPasteFile, nextQueued, preferredMode, queuedUser, restorePaste, withSteers,
   type QueuedMessage, type SendMode,

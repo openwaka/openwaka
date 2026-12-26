@@ -38,7 +38,7 @@ import { APPROVAL_COPY, inferApprovalLocale, localizeApprovalOptionLabel } from 
 import { recordAiReadiness } from "../../lib/ai-readiness";
 import { batchRows, selectedIndices } from "@waka/protocol/batch-selection";
 import { goalPlan } from "@waka/protocol/goal-plan";
-import { CHAT_UPLOAD_MAX_BYTES } from "../../lib/chat-upload-limits";
+import { CHAT_UPLOAD_MAX_BYTES } from "@waka/protocol/chat-upload-limits";
 import { isLocale, type Locale } from "../../lib/locale";
 import { splitScript } from "@waka/protocol/script-approval";
 import {

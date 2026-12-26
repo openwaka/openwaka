@@ -1,7 +1,7 @@
 import { defineEval } from "eve/evals";
 import type config from "../evals.config";
 import { live, amount } from "./live";
-import { CHAT_UPLOAD_PART_BYTES } from "../../lib/chat-upload-limits";
+import { CHAT_UPLOAD_PART_BYTES } from "@waka/protocol/chat-upload-limits";
 import { nodes } from "../slack/assertions";
 import { attach, reads } from "./live-files";
 

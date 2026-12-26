@@ -24,7 +24,7 @@ import { GET as downloadUpload } from "../../app/api/orgs/[orgId]/uploads/[hash]
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { shareChatFile } from "../../lib/api/chat-file";
 import { chatUploadKey, chatUploadUrl, parseChatUploadUrl, receiveChatUploadPart } from "../../lib/api/chat-upload";
-import { CHAT_UPLOAD_PART_BYTES } from "../../lib/chat-upload-limits";
+import { CHAT_UPLOAD_PART_BYTES } from "@waka/protocol/chat-upload-limits";
 import { approvalCard } from "./approval-fixture";
 import { listDocsTool, publishDocTool, readDocTool } from "../tools/docs";
 import { fileSender } from "../tools/send_file";

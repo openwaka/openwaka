@@ -47,11 +47,13 @@ export default defineEval<typeof config>({
       const [guide] = await docs(f);
       f.check(guide?.visibility === "team" && JSON.stringify(draft.posts).includes(f.origin + "/p/" + guide.id),
         "table preview includes the private guide link");
+      // A posted draft leaves one line in the DM.
+      const shown = structuredClone(draft.posts);
       if (draft.review) await f.click(draft.review, post);
       const published = f.messages.filter(m => m.channel === f.rooms.connect && m.thread_ts === draft.root && m.user === f.users.bot);
       f.check(!!guide && JSON.stringify(published).includes("https://docs.example.test/p/" + guide.id) &&
         !JSON.stringify(published).includes(f.origin + "/p/" + guide.id), "guide link rewritten before posting");
-      for (const [label, messages] of [["preview", draft.posts], ["approved", published]] as const) {
+      for (const [label, messages] of [["preview", shown], ["approved", published]] as const) {
         f.check(["Free", "Basic", "Plus", "Pro", "19", "39", "89"].every(x => visibleText(messages).includes(x)) && JSON.stringify(messages).includes("example.test/guide"), label + " data retained");
         f.check(nodes(messages).some(n => n.type === "table"), "G7 native table in " + label);
       }

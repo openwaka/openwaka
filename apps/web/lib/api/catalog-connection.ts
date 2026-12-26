@@ -116,17 +116,21 @@ type CatalogField = {
   description: string | null;
 };
 
-type CatalogServiceCard = {
+/** What a form asks for to connect a service with an API key or other entered values. */
+type CredentialForm = {
+  apiKeyLabel: string | null;
+  apiKeyDescription: string | null;
+  apiKeyFields: CatalogField[];
+  customFields: CatalogField[];
+};
+
+type CatalogServiceCard = CredentialForm & {
   service: string;
   displayName: string;
   iconUrl: string | null;
   authTypes: string[];
   modes: CatalogConnectMode[];
   description: string | null;
-  apiKeyLabel: string | null;
-  apiKeyDescription: string | null;
-  apiKeyFields: CatalogField[];
-  customFields: CatalogField[];
   /** Return only parsed field metadata so secret defaults cannot leak through the raw config. */
   oauthClientConfig: ServiceDetail["oauthClientConfig"];
   clientConfigFields: CatalogClientConfigField[];
@@ -314,6 +318,34 @@ export function readConnectionTarget(body: unknown): ({ ok: true } & ConnectionT
   if (value === undefined) return scope ? { ok: true, scope, ...named } : { ok: false };
   if (typeof value !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(value)) return { ok: false };
   return { ok: true, connectionId: value, ...(scope ? { scope } : {}), ...named };
+}
+
+/** The API key a form posted, with the other values the service asks for beside it. */
+export function readApiKey(value: unknown): { apiKey: string; extra?: Record<string, string> } | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const row = value as Record<string, unknown>;
+  if (typeof row.apiKey !== "string" || row.apiKey.length === 0 || row.apiKey.length > VALUE_MAX) return null;
+  if (row.extra === undefined) return { apiKey: row.apiKey };
+  const extra = readStringMap(row.extra);
+  if (!extra) return null;
+  return { apiKey: row.apiKey, extra: Object.fromEntries(Object.entries(extra).filter(([, item]) => item.length > 0)) };
+}
+
+/** The values a form posted for a service that takes neither a sign-in nor one API key. */
+export function readCustomValues(value: unknown): Record<string, string> | null {
+  const values = value && typeof value === "object" ? readStringMap((value as Record<string, unknown>).values) : null;
+  return values && Object.keys(values).length > 0 ? values : null;
+}
+
+function readStringMap(value: unknown): Record<string, string> | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const values: Record<string, string> = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (!/^[A-Za-z0-9_]{1,64}$/.test(key)) return null;
+    if (typeof item !== "string" || item.length > VALUE_MAX) return null;
+    values[key] = item;
+  }
+  return values;
 }
 
 export function parseServiceId(value: string): string | null {
@@ -682,10 +714,7 @@ async function toCard(
     authTypes: summary.authTypes,
     modes,
     description: summary.description?.trim() || detail?.description?.trim() || null,
-    apiKeyLabel: detail?.apiKeyConfig?.label ?? null,
-    apiKeyDescription: detail?.apiKeyConfig?.description ?? null,
-    apiKeyFields: (detail?.apiKeyConfig?.fields ?? []).map(catalogField),
-    customFields: (detail?.customCredentialConfig?.fields ?? []).map(catalogField),
+    ...credentialForm(detail),
     oauthClientConfig: detail?.oauthClientConfig ? { ...detail.oauthClientConfig, clientConfigFields } : null,
     clientConfigFields,
     categories: summary.categories,
@@ -710,6 +739,15 @@ function adminApproval(
     otherApp: original === undefined || (kept ? !DEPLOYMENT_OAUTH_SLUG_RE.test(kept.slug) : Boolean(findOrganizationOAuthConfig(configs, organizationId, detail.service))),
     callbackUrl: callback.ok ? callback.uri : null,
   });
+}
+
+function credentialForm(detail: ServiceDetail | null): CredentialForm {
+  return {
+    apiKeyLabel: detail?.apiKeyConfig?.label ?? null,
+    apiKeyDescription: detail?.apiKeyConfig?.description ?? null,
+    apiKeyFields: (detail?.apiKeyConfig?.fields ?? []).map(catalogField),
+    customFields: (detail?.customCredentialConfig?.fields ?? []).map(catalogField),
+  };
 }
 
 function catalogField(field: {
@@ -1019,9 +1057,8 @@ async function checkTarget(actor: OrgActor, service: string, target: ConnectionT
   }
   if (target.scope !== "personal" && target.scope !== "team") return { ok: false, status: 400, error: "invalid_input" };
   let ownerMemberId: string | null = null;
-  if (target.scope === "team") {
-    if (!isOrgAdminRole(actor.role)) return { ok: false, status: 403, error: "forbidden_role" };
-  } else {
+  // Any member can add a team account. canManageAccount decides who can change it afterwards.
+  if (target.scope === "personal") {
     const member = await db.query.member.findFirst({ where: { organizationId: actor.organizationId, userId: actor.userId }, columns: { id: true } }).then((row) => row ?? null);
     if (!member) return { ok: false, status: 404, error: "not_found" };
     ownerMemberId = member.id;
@@ -1136,8 +1173,9 @@ export async function saveCatalogApiKey(
   actor: OrgActor,
   service: string,
   input: { apiKey: string; extra?: Record<string, string> } & ConnectionTarget,
+  options: { fromChat?: boolean } = {},
 ): Promise<{ ok: true; status: "active"; connectionId: string; label: string; externalName: string } | Failure> {
-  return saveCredential(actor, service, "api_key", input);
+  return saveCredential(actor, service, "api_key", input, options);
 }
 
 export async function saveCatalogCustom(
@@ -1145,8 +1183,9 @@ export async function saveCatalogCustom(
   service: string,
   values: Record<string, string>,
   target: ConnectionTarget,
+  options: { fromChat?: boolean } = {},
 ): Promise<{ ok: true; status: "active"; connectionId: string; label: string; externalName: string } | Failure> {
-  return saveCredential(actor, service, "custom", { values, ...target });
+  return saveCredential(actor, service, "custom", { values, ...target }, options);
 }
 
 async function saveCredential(
@@ -1154,6 +1193,7 @@ async function saveCredential(
   service: string,
   mode: "api_key" | "custom",
   credential: { apiKey?: string; extra?: Record<string, string>; values?: Record<string, string> } & ConnectionTarget,
+  options: { fromChat?: boolean },
 ): Promise<{ ok: true; status: "active"; connectionId: string; label: string; externalName: string } | Failure> {
   if (!parseServiceId(service)) return { ok: false, status: 400, error: "invalid_input" };
   const checked = await checkTarget(actor, service, credential);
@@ -1181,7 +1221,7 @@ async function saveCredential(
     const authType = mode === "api_key" ? "api_key" : "custom_credential";
     const ensured = await project.ensureProviderConfig({ service, authType });
     captureProductEvent("waka_connection_started", { userId: actor.userId, orgId: actor.organizationId }, {
-      kind: "connector", provider_class: "catalog", method: mode, scope: row.ownerMemberId ? "personal" : "team", entry_point: "console",
+      kind: "connector", provider_class: "catalog", method: mode, scope: row.ownerMemberId ? "personal" : "team", entry_point: options.fromChat ? "chat" : "console",
     });
     submittingCredential = true;
     const account =
@@ -1627,7 +1667,7 @@ function canonicalConnectorReturnUri(pathname: "/connector/callback" | "/connect
   return { ok: true, uri: url.toString() };
 }
 
-export type ChatConnectRequest = { orgId: string; userId: string; memberId: string; service: string; scope: ConnectionScope; connectionId?: string };
+export type ChatConnectRequest = { orgId: string; userId: string; memberId: string; service: string; scope: ConnectionScope; connectionId?: string; missingAccess?: boolean };
 
 export type ChatConnectSummary = {
   actor: OrgActor;
@@ -1636,8 +1676,9 @@ export type ChatConnectSummary = {
   serviceName: string;
   /** The service's logo from the catalog, shown so the person can tell at a glance what they are connecting. */
   iconUrl: string | null;
-  /** oauth: starts sign-in; web_only: connect on Integrations; unsupported: not available on Integrations yet. */
   mode: ChatConnectMode;
+  /** What the page asks for when the service takes entered values instead of a sign-in. */
+  credentials: (CredentialForm & { methods: ("api_key" | "custom")[] }) | null;
   /** The account a reconnect link is for. */
   account: { id: string; label: string; connectedByRequester: boolean } | null;
   /** Accounts the person can choose from that already work, offered instead of a new sign-in. */
@@ -1646,6 +1687,8 @@ export type ChatConnectSummary = {
   takenNames: string[];
   /** For a Microsoft service: how an administrator of the person's organization approves Waka. */
   adminApproval: AdminApproval | null;
+  /** A member from Slack or Teams who has no web login. */
+  chatOnly: boolean;
 };
 
 /** A service's logo for the chat sign-in result page, or null when the catalog can't say. */
@@ -1681,12 +1724,13 @@ export async function chatConnectSummary(request: ChatConnectRequest, bothScopes
   const account = request.connectionId ? rows.find((row) => row.id === request.connectionId) ?? null : null;
   if (request.connectionId && !account) return null;
   const now = new Date();
-  const usable = rows
+  const usable = request.missingAccess ? [] : rows
     .filter((row) => (account ? row.id === account.id : true) && connectionAccountStatus(row, now) === "active")
     .map((row) => ({ id: row.id, label: row.accountLabel ?? "", scope: row.ownerMemberId ? "personal" as const : "team" as const }));
   let serviceName = request.service;
   let iconUrl: string | null = null;
   let mode: ChatConnectSummary["mode"] = "unsupported";
+  let credentials: ChatConnectSummary["credentials"] = null;
   let approval: AdminApproval | null = null;
   const catalog = teamClient();
   const project = projectClient();
@@ -1703,6 +1747,9 @@ export async function chatConnectSummary(request: ChatConnectRequest, bothScopes
       // The team's own app, or the one a reconnect keeps, replaces the deployment's, whose link would then approve the wrong app.
       if (approval?.url) approval = adminApproval(detail, await project.listProviderConfigs(), request.orgId, account);
       mode = resolveChatConnectMode(detail, deployment || Boolean(findOrganizationOAuthConfig(configs, request.orgId, request.service)));
+      if (mode === "credentials") {
+        credentials = { ...credentialForm(detail), methods: connectModes(detail).filter((item) => item === "api_key" || item === "custom") };
+      }
     } catch (error) {
       logOomolFailure(error, request.orgId);
       // Shown as unsupported; the person can still use an account that already works.
@@ -1715,9 +1762,11 @@ export async function chatConnectSummary(request: ChatConnectRequest, bothScopes
     serviceName,
     iconUrl,
     mode,
+    credentials,
     account: account ? { id: account.id, label: account.accountLabel ?? "", connectedByRequester: account.connectedByUserId === request.userId } : null,
     usable,
     takenNames: rows.map((row) => row.accountLabel ?? ""),
     adminApproval: approval,
+    chatOnly: isTeamPlaceholderEmail(member.user.email),
   };
 }

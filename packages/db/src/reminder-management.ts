@@ -8,9 +8,12 @@ import type { ReminderContextMode, ReminderRow } from "./reminder";
 import { minIntervalMinutesForEnv } from "./reminder-cadence";
 import { parseScheduleInput, type ScheduleInput, type ScheduleValidationOptions } from "./reminder-schedule";
 
-/** A verified workspace member, or the team service restricted to the current Slack Connect channel. */
-export type ReminderActor = { organizationId: string; userId: string; role?: string }
-  | { organizationId: string; userId: null; role?: never; slackChatIds: string[] };
+/**
+ * A verified workspace member, or the team service restricted to the current Slack Connect channel. `openChatId` is a
+ * task's Slack or Teams chat that the caller has just confirmed this member can open.
+ */
+export type ReminderActor = { openChatId?: string } & ({ organizationId: string; userId: string; role?: string }
+  | { organizationId: string; userId: null; role?: never; slackChatIds: string[] });
 
 export function visibleReminderWhere(actor: ReminderActor) {
   if (actor.userId === null) return {
@@ -42,13 +45,35 @@ export function isOwnedBy(actor: ReminderActor, userId: string | null): boolean 
 export type ChatTypeRef = { chatId: string | null; chat?: { chatType: string; platform?: string } | null };
 
 /**
- * Web and chat restrict non-creator instruction edits, retargeting and manual runs in private chat-app chats.
- * The task's creator may still edit the instruction of their own task; a web chat task is the member's own
- * console conversation, so it is managed like a console task.
+ * A task that delivers to a private chat-app chat, Slack or Teams. It cannot be retargeted, run records carry no body
+ * text, and some actions are left to its creator (isCreatorOnlyTask). A web chat task is the member's own console
+ * conversation, so it is managed like a console task.
  */
 export function isPrivateChatTask(row: ChatTypeRef): boolean {
   if (row.chatId === null || row.chat?.platform === "web") return false;
   return row.chat?.chatType !== "group" || row.chat.platform === "slack" || row.chat.platform === "teams";
+}
+
+/** Someone else's private-chat task: even an admin cannot run it now. */
+export function isCreatorOnlyTask(actor: ReminderActor, row: ChatTypeRef & { createdByUserId: string | null }): boolean {
+  return isPrivateChatTask(row) && !isOwnedBy(actor, row.createdByUserId);
+}
+
+type InstructionRef = ChatTypeRef & { createdByUserId: string | null; visibility: string };
+
+/** Someone else's team task in a Slack or Teams channel or group. An admin who can open that room can change its instruction. */
+export function isTeammatesRoomTask(actor: ReminderActor, row: InstructionRef): boolean {
+  return isCreatorOnlyTask(actor, row) && row.visibility === "org" && row.chat?.chatType === "group";
+}
+
+/**
+ * Why this admin cannot change the instruction. Runs in a private chat can use the creator's personal accounts. Runs in a
+ * room use team accounts only, but read the room for the creator, so the admin must be able to open it too.
+ */
+function instructionError(actor: ReminderActor, row: InstructionRef) {
+  if (!isCreatorOnlyTask(actor, row)) return;
+  if (!isTeammatesRoomTask(actor, row)) return "private_chat_task" as const;
+  if (actor.openChatId !== row.chatId) return "room_access_required" as const;
 }
 
 type ManagedReminder = ReminderRow & ChatTypeRef;
@@ -143,6 +168,8 @@ export type ReminderUpdate = {
   visibility?: unknown;
   contextMode?: unknown;
   aisaBudgetMicros?: unknown;
+  /** Actions a chat edit approves or ends. Only checked here: whoever may only pause a task cannot send them along. */
+  actions?: unknown;
 };
 
 /** Validate a partial edit before it is applied. Web uses the same checks. */
@@ -168,9 +195,8 @@ export async function prepareReminderUpdate(
   if (body.instruction !== undefined) {
     const value = textField(body.instruction, INSTRUCTION_MAX);
     if (!value) return { ok: false as const, error: "instruction_required" as const };
-    if (actor.userId !== null && isPrivateChatTask(existing) && !isOwnedBy(actor, existing.createdByUserId) && value !== existing.instruction) {
-      return { ok: false as const, error: "private_chat_task" as const };
-    }
+    const error = actor.userId !== null && value !== existing.instruction && instructionError(actor, existing);
+    if (error) return { ok: false as const, error };
     validatedInstruction = value;
     if (value !== existing.instruction) instruction = value;
   }
@@ -235,7 +261,7 @@ export async function prepareReminderUpdate(
   return { ok: true as const, patch: { title, instruction, schedule, status, chatId, visibility, contextMode, aisaBudgetMicros } };
 }
 
-export type LockedReminderUpdateError = "not_found" | "forbidden" | "instruction_required";
+export type LockedReminderUpdateError = "not_found" | "forbidden" | "instruction_required" | "private_chat_task" | "room_access_required" | "run_pending";
 
 export class LockedReminderUpdateRejection extends Error {
   readonly code: LockedReminderUpdateError;
@@ -246,13 +272,24 @@ export class LockedReminderUpdateRejection extends Error {
 }
 
 /**
- * Re-verify visibility, ownership, pause-only permission, and org->personal instruction confirmation
- * after locking the task. Hold the member's role stable through the edit or cancellation.
+ * A requested run reads the task's chat only when it starts. Until then the task cannot move, so the result goes to the
+ * chat the requester saw. Lock the task first: runReminderNow takes the same lock.
+ */
+export async function assertNoRequestedRun(tx: Database, reminderId: string) {
+  const waiting = await tx.query.reminderOccurrence.findFirst({
+    where: { reminderId, trigger: "manual", status: "pending" }, columns: { id: true },
+  });
+  if (waiting) throw new LockedReminderUpdateRejection("run_pending");
+}
+
+/**
+ * Re-verify visibility, ownership, pause-only permission, a new target, who may change the instruction, and
+ * org->personal instruction confirmation after locking the task. Hold the member's role stable through the edit or cancellation.
  */
 export async function assertLockedReminderUpdateAllowed(
   tx: Database,
   actor: ReminderActor,
-  locked: Pick<ReminderRow, "organizationId" | "executionMode" | "visibility" | "createdByUserId"> & { chatId?: string | null },
+  locked: Pick<ReminderRow, "id" | "organizationId" | "executionMode" | "visibility" | "createdByUserId" | "chatId">,
   patch: ReminderUpdate = {},
 ) {
   if (locked.organizationId !== actor.organizationId || locked.executionMode !== "turn") {
@@ -282,6 +319,12 @@ export async function assertLockedReminderUpdateAllowed(
       throw new LockedReminderUpdateRejection("instruction_required");
     }
   }
+  if (patch.instruction !== undefined && actor.userId !== null && !isOwnedBy(actor, locked.createdByUserId)) {
+    const chat = locked.chatId === null ? null : await tx.query.chat.findFirst({ where: { id: locked.chatId }, columns: destinationSelect });
+    const error = instructionError(actor, { ...locked, chat });
+    if (error) throw new LockedReminderUpdateRejection(error);
+  }
+  if (patch.chatId !== undefined && patch.chatId !== locked.chatId) await assertNoRequestedRun(tx, locked.id);
 }
 
 export async function lockedRunTask(tx: Database, actor: ReminderActor, id: string) {
@@ -309,7 +352,7 @@ export async function runReminderNow(actor: ReminderActor, existing: ManagedRemi
     const checked = await lockedRunTask(tx, actor, existing.id);
     if (!checked.ok) return checked;
     const { current } = checked;
-    if (isPrivateChatTask(current)) return { ok: false as const, error: "private_chat_task" as const };
+    if (isCreatorOnlyTask(actor, current)) return { ok: false as const, error: "private_chat_task" as const };
     if (current.status !== "active") return { ok: false as const, error: "not_runnable" as const };
     const channelError = await reminderChannelError({
       organizationId: actor.organizationId, creatorUserId: current.createdByUserId, chatId: current.chatId,

@@ -1,6 +1,6 @@
 import { readyCustomApis } from "@waka/db";
-import { listReadyMcpServers } from "../../lib/mcp-oauth-lock";
-import { oomolTeamConfigFromEnv } from "@waka/connector-client";
+import { mcpServersByReadiness } from "../../lib/mcp-oauth-lock";
+import { oomolProjectConfigFromEnv, oomolTeamConfigFromEnv } from "@waka/connector-client";
 
 import type { Locale } from "../../lib/locale";
 import { chatConnectionAccounts } from "./connector-accounts";
@@ -48,7 +48,11 @@ type ActiveConnectedAccount = {
 export type ConnectedSummary = {
   accounts: ActiveConnectedAccount[];
   mcpServers: string[];
+  /** Enabled MCP servers whose tools are missing until a team admin signs in to them. */
+  mcpSignIn?: Array<{ id: string; name: string }>;
   customApis?: string[];
+  /** The deployment can open a sign-in for a new account from a chat. */
+  canConnect?: boolean;
 };
 
 export function emptyConnectedSummary(): ConnectedSummary {
@@ -99,13 +103,13 @@ export async function activeConnectedSummary(input: {
   const includeMcp = input.includeMcp ?? !personalOnly;
   const connectorsEnabled = Boolean(oomolTeamConfigFromEnv(env));
 
-  const [rawAccounts, rawMcp, apis] = await Promise.all([
+  const [rawAccounts, mcp, apis] = await Promise.all([
     connectorsEnabled
       ? chatConnectionAccounts(input.orgId, input.userId, personalOnly).catch(() => [])
       : Promise.resolve([]),
     includeMcp
-      ? listReadyMcpServers(input.orgId).catch(() => [])
-      : Promise.resolve([]),
+      ? mcpServersByReadiness(input.orgId).catch(() => null)
+      : null,
     personalOnly ? [] : readyCustomApis(input.orgId).catch(() => []),
   ]);
 
@@ -124,11 +128,14 @@ export async function activeConnectedSummary(input: {
     });
   }
 
-  const mcpServers = rawMcp
+  const mcpServers = (mcp?.ready ?? [])
     .map((server) => sanitizeDisplayText(server.name))
     .filter(Boolean);
 
-  return { accounts, mcpServers, ...(apis.length && { customApis: apis.map(api => sanitizeDisplayText(api.name)) }) };
+  return { accounts, mcpServers,
+    ...(mcp?.waiting.length && { mcpSignIn: mcp.waiting.map(({ id, name }) => ({ id, name: sanitizeDisplayText(name) })) }),
+    ...(apis.length && { customApis: apis.map(api => sanitizeDisplayText(api.name)) }),
+    ...(connectorsEnabled && oomolProjectConfigFromEnv(env) && { canConnect: true }) };
 }
 
 type ConnectedServiceGroup = {

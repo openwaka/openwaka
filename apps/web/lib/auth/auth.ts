@@ -553,7 +553,7 @@ function buildAuth(passwordSignIn: boolean) {
                 .findFirst({ where: { id: invitation.inviterId }, columns: { email: true, locale: true } })
                 .then((row) => row ?? null);
               if (inviter && inviter.email.toLowerCase() !== user.email.toLowerCase()) {
-                await sendNotice(inviter, { kind: "invite_accepted", team: organization.name, member: user.name.trim() || user.email });
+                await sendNotice(inviter, { kind: "invite_accepted", organizationId: organization.id, team: organization.name, member: user.name.trim() || user.email });
               }
             }));
           },
@@ -571,7 +571,7 @@ function buildAuth(passwordSignIn: boolean) {
                 userId: member.userId, orgId: organization.id,
               }, { action: "role_change", prior_role: priorRole, next_role: role, account_kind: isPlaceholderEmail(user.email) ? "placeholder" : "account" }));
               await queueAfterTransactionHook(() => bestEffortNotice(() =>
-                sendNotice({ email: user.email, locale: (user as { locale?: unknown }).locale }, { kind: "role_changed", team: organization.name, role })));
+                sendNotice({ email: user.email, locale: (user as { locale?: unknown }).locale }, { kind: "role_changed", organizationId: organization.id, team: organization.name, role })));
             }
             if (isOrgAdminRole(previousRole) && !isOrgAdminRole(member.role)) {
               await cancelPendingInvitations(currentAuthTransaction(), {

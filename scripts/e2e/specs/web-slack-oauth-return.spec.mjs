@@ -24,6 +24,16 @@ test("Slack consent distinguishes Back, cancellation, Web chat and a successful 
     t.assert.equal(abandoned.properties.surface, "setup");
     t.assert.ok(abandoned.properties.duration_ms >= 0);
 
+    // Cancelling an install that started on the setup page is reported there.
+    await page.goto(web.url + "/setup");
+    await link("Add to Slack").click();
+    await link("Cancel").click();
+    await page.waitForURL(web.url + "/setup");
+    await link("Retry").waitFor();
+    t.assert.equal(await link("Use Web chat for now").count(), 0);
+    const cancelled = await received("waka_slack_notice_interacted", "shown");
+    t.assert.deepEqual([cancelled.properties.surface, cancelled.properties.result], ["setup", "denied"]);
+
     await page.goto(web.url + "/channels");
     await link("Add to Slack").click();
     await link("Cancel").waitFor();
@@ -31,7 +41,7 @@ test("Slack consent distinguishes Back, cancellation, Web chat and a successful 
     await link("Cancel").click();
     await page.waitForURL(web.url + "/channels");
     await link("Retry").waitFor();
-    const notice = await received("waka_slack_notice_interacted", "shown");
+    const notice = await t.waitFor(() => events("waka_slack_notice_interacted", "shown")[1], { message: "second notice shown", timeout: 20_000 });
     t.assert.equal(notice.properties.result, "denied");
     t.assert.equal(notice.properties.surface, "channels");
     await t.screenshot(page, "slack-cancelled", { caption: "After cancellation, the admin can retry or start using Web chat." });
@@ -45,8 +55,8 @@ test("Slack consent distinguishes Back, cancellation, Web chat and a successful 
     await received("waka_slack_notice_interacted", "dismiss");
     await page.goto(web.url + "/channels?slack=invalid_state");
     await page.waitForURL(web.url + "/channels");
-    // Analytics starts after a session check. Retry leaves the page, so a click before that is lost: wait for the third notice.
-    await t.waitFor(() => events("waka_slack_notice_interacted", "shown").length === 3, { message: "third notice shown", timeout: 20_000 });
+    // Analytics starts after a session check. Retry leaves the page, so a click before that is lost: wait for the fourth notice.
+    await t.waitFor(() => events("waka_slack_notice_interacted", "shown").length === 4, { message: "fourth notice shown", timeout: 20_000 });
     await link("Retry").click();
     await link("Allow").click();
     await received("waka_slack_notice_interacted", "retry");
@@ -59,7 +69,7 @@ test("Slack consent distinguishes Back, cancellation, Web chat and a successful 
     await open.click();
     await received("waka_channel_opened");
     t.assert.equal(events("waka_slack_oauth_abandoned_return").length, 1);
-    t.assert.equal(events("waka_slack_notice_interacted", "shown").length, 3);
+    t.assert.equal(events("waka_slack_notice_interacted", "shown").length, 4);
     t.assert.equal(events("waka_slack_onboarding_channels", "shown").length, 1);
     t.assert.ok(state && !JSON.stringify(t.posthog.events).includes(state));
     t.assert.deepEqual(page.errors, []);

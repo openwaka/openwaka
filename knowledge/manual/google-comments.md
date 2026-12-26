@@ -26,7 +26,7 @@ To change a file, Waka also needs the matching account, for example Google Docs 
 1. Open **Integrations**, choose Google Drive and your account, and open **Settings**. Turn on **Answer me in file comments**. You can also ask Waka in a direct chat to turn it on. It asks you to confirm.
 2. Open a Google file, add a comment and write your request, such as “@Waka is this total the same as in our December report?” If your team gave Waka another name, that name works too.
 3. Waka replies “Working on it…” after a minute or two and then replaces it with the answer. To continue, reply in the same thread and mention @Waka again.
-4. If Waka needs your approval, for example to change the text of the file, the comment tells you. Open your Waka web chat and use the buttons on the card with the file’s name. A typed reply does not answer it. Waka then finishes and updates the comment.
+4. If Waka needs your approval, for example to change the text of the file, the comment tells you and links to web chat. Open it and use the buttons on the card with the file’s name. A typed reply does not answer it. Waka then finishes and updates the comment.
 
 ## Limits and boundaries
 

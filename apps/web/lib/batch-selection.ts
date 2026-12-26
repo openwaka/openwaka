@@ -1,3 +1,4 @@
+import { splitDetails } from "./approval-details";
 import type { Locale } from "./locale";
 import { shownPart } from "./shown-part";
 
@@ -45,7 +46,7 @@ export function batchCopy(heading: string, locale: Locale) {
 export const ROW_BREAK = "<br>";
 
 export function batchRows(prompt: string) {
-  const lines = prompt.trim().split(/\n+/);
+  const lines = splitDetails(prompt).card.trim().split(/\n+/);
   if (shownPart(prompt)) lines.pop();
   const heading = lines.shift() ?? "";
   const count = heading.match(/^(?:Send (\d+) emails|Proceed with these (\d+) actions|Enviar (\d+) e-mails|Realizar estas (\d+) ações)\b/) ??
@@ -73,6 +74,16 @@ export function selectedIndices(reply: unknown, count: number): number[] | null 
   if (!/^[1-9]\d?(?:\s*[,，]\s*[1-9]\d?)*$/.test(value)) return null;
   const indices = value.split(/[,，]/).map(Number);
   return indices.every(i => i <= count) && new Set(indices).size === indices.length ? indices.sort((a, b) => a - b) : null;
+}
+
+/**
+ * The one-based positions an answered web card sent, from the label its history keeps. Null when nobody chose on the card:
+ * typed words, even "Approve", are a message that voids it and send nothing.
+ */
+export function answeredIndices(label: string | null | undefined, card: { heading: string; rows: readonly string[] }, locale: Locale) {
+  const copy = batchCopy(card.heading, locale);
+  if (label === copy.deny) return [];
+  return label?.startsWith(copy.sent + " ") ? selectedIndices(label.slice(copy.sent.length), card.rows.length) : null;
 }
 
 export function webBatchCard(body: string) {

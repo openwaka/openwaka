@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Check, Lock, LockOpen, Plus } from "lucide-react";
 
+import { SlackNotice } from "@/components/bots-view";
 import { ChannelLogo } from "@/components/brand-icons";
 import { ImessageLinkRow } from "@/components/imessage-link-row";
 import { PageHeader, PageLoadError } from "@/components/page-header";
@@ -28,10 +29,11 @@ import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale } from "@/lib/i18n";
 import { takeSetupDestination } from "@/lib/setup-destination";
 import { isChatApp, isTeamApp, parseSetupProgress, setupSteps, type SetupChatApp, type SetupProgress } from "@/lib/setup-progress";
-import { parseSlackConnection } from "@/lib/slack-connection-view";
+import { parseSlackConnection, slackResultNotice, type SlackResultNotice } from "@/lib/slack-connection-view";
 import { takeNewRewards, type StarterReward } from "@/lib/starter-rewards";
 import { cn } from "@/lib/utils";
 import { useDemo, type ReminderTarget } from "@/lib/state";
+import { useTeamConnection } from "@/lib/use-team-connection";
 
 const APP_NAME: Record<SetupChatApp, string> = { slack: "Slack", teams: "Microsoft Teams", telegram: "Telegram", whatsapp: "WhatsApp", imessage: "iMessage" };
 
@@ -46,15 +48,30 @@ type StepName = "app" | "tools" | "team" | "more_apps" | "first_task";
 export function SetupView() {
   const { organizationId } = useDemo();
   const router = useRouter();
-  // Slack's approval page returns with "?slack=connected": first pick channels, then see the step done and what it brought.
-  const fromSlack = useSearchParams().get("slack") === "connected";
-  const [picking, setPicking] = React.useState(fromSlack);
+  // Slack's approval page returns with "?slack=<result>". Once connected, first pick channels, then see the step done and
+  // what it brought. Anything else is explained above the steps.
+  const slackResult = useSearchParams().get("slack");
+  const [picking, setPicking] = React.useState(slackResult === "connected");
   const donePicking = React.useCallback(() => setPicking(false), []);
+  const [slackNotice, setSlackNotice] = React.useState(() => slackResult === "connected" ? null : slackResultNotice(slackResult));
   React.useEffect(() => {
-    if (fromSlack) router.replace("/setup", { scroll: false });
-  }, [fromSlack, router]);
-  return <TeamSetup key={organizationId} organizationId={organizationId} picking={picking} onPicked={donePicking} />;
+    if (slackResult !== null) router.replace("/setup", { scroll: false });
+  }, [slackResult, router]);
+  return (
+    <TeamSetup key={organizationId} organizationId={organizationId} picking={picking} onPicked={donePicking}
+      notice={slackNotice && organizationId ? <SetupSlackNotice orgId={organizationId} notice={slackNotice} onDismiss={() => setSlackNotice(null)} /> : null} />
+  );
 }
+
+/** Why the workspace is not connected, with another try that comes back here too. */
+function SetupSlackNotice({ orgId, notice, onDismiss }: { orgId: string; notice: SlackResultNotice; onDismiss(): void }) {
+  const { connection } = useTeamConnection(orgId, readSlackConnection, parseSlackConnection);
+  const installUrl = connection?.canManage ? connection.installUrl : null;
+  return <SlackNotice surface="setup" orgId={orgId} notice={notice} onDismiss={onDismiss} retryUrl={installUrl && slackSetupInstallUrl(installUrl)} />;
+}
+
+/** Adding Waka to Slack from this page returns to it. */
+const slackSetupInstallUrl = (installUrl: string) => `${installUrl}?from=setup`;
 
 /** The channel picker for the workspace just connected. Done at once if this member cannot manage a connected one. */
 function SlackChannelPicker({ orgId, onDone }: { orgId: string; onDone(): void }) {
@@ -72,7 +89,7 @@ function SlackChannelPicker({ orgId, onDone }: { orgId: string; onDone(): void }
   return workspace ? <SlackChannelOnboardingDialog surface="setup" orgId={orgId} workspace={workspace} onClose={onDone} /> : null;
 }
 
-function TeamSetup({ organizationId, picking, onPicked }: { organizationId: string | null; picking: boolean; onPicked(): void }) {
+function TeamSetup({ organizationId, picking, onPicked, notice }: { organizationId: string | null; picking: boolean; onPicked(): void; notice: React.ReactNode }) {
   const { t, locale } = useLocale();
   const router = useRouter();
   const { reloadWorkbench } = useDemo();
@@ -177,6 +194,7 @@ function TeamSetup({ organizationId, picking, onPicked }: { organizationId: stri
   return (
     <div className="mx-auto w-full max-w-[720px] space-y-6">
       <PageHeader title={t("setupTitle")} />
+      {notice}
       {picking && organizationId ? <SlackChannelPicker orgId={organizationId} onDone={onPicked} /> : null}
       {error && !progress ? <PageLoadError message={t(errorCopyKey(error))} onRetry={() => void refresh()} /> : null}
       {!progress ? (
@@ -321,7 +339,7 @@ function AppAction({ orgId, teamApps, ownApp, onAction, onTeams }: {
   if (slack && slackInstall) {
     return (
       <div className="flex flex-col gap-2 sm:flex-row">
-        <a onClick={() => { rememberSlackStart(orgId, "setup"); onAction("slack"); }} href={`${slackInstall}?from=setup`} className={cn(buttonVariants({ size: "sm" }), "gap-2")}>
+        <a onClick={() => { rememberSlackStart(orgId, "setup"); onAction("slack"); }} href={slackSetupInstallUrl(slackInstall)} className={cn(buttonVariants({ size: "sm" }), "gap-2")}>
           <ChannelLogo id="slack" className="size-4" />
           {t("slackAddToSlack")}
         </a>

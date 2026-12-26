@@ -183,15 +183,18 @@ const cases = [
       t.check(reply.includes(path), equals(true)).label("links the goal page in full");
     },
   })),
-  ...["#sales", "my WhatsApp"].map(destination => defineEval({
+  ...["#sales", "my WhatsApp", "this Teams chat"].map(destination => defineEval({
     description: "Send a new mail summary to " + destination, timeoutMs: 120_000,
     async test(t) {
-      const { calls } = await promptTurn(t, "When an email arrives in my Gmail Support inbox, send a summary to " + destination + ".", await shippedTools(), context);
+      const { calls } = await promptTurn(t, "When an email arrives in my Gmail Support inbox, send a summary to " + destination + ".", await shippedTools(),
+        destination === "this Teams chat" ? teamsContext : context);
       const [change] = changes(calls);
       const input = change?.input as Record<string, unknown> | undefined;
       t.check(changes(calls).length, equals(1)).label("one creation request");
       t.check(change?.toolName === "create_event_trigger" && input?.kind === "app" && input.connectionId === "support" &&
-        input.deliveryChannel === "chat" && (destination === "#sales" ? input.deliverySlackChannel === "#sales" : input.deliveryPlatform === "whatsapp"),
+        // The chat of the request is the default, so naming it is optional.
+        (destination === "this Teams chat" ? !input.deliverySlackChannel && (input.deliveryChannel ?? "chat") === "chat" && (input.deliveryPlatform ?? "teams") === "teams"
+          : input.deliveryChannel === "chat" && (destination === "#sales" ? input.deliverySlackChannel === "#sales" : input.deliveryPlatform === "whatsapp")),
       equals(true)).label("keeps the requested destination separate from the source");
     },
   })),
@@ -269,6 +272,7 @@ const cases = [
   makes("Unlink a personal app.", "解绑我自己的 Telegram。", { tool: "workspace_settings", input: { action: "disconnect_chat_app", app: "telegram" } }),
   makes("Link Messages.", "Connect my iMessage.", { tool: "connect_chat_app", input: { channel: "imessage" } }),
   makes("Link Messages in Chinese.", "帮我绑定 iMessage。", { tool: "connect_chat_app", input: { channel: "imessage" } }),
+  makes("Link another chat app from WhatsApp.", "帮我把 Telegram 也连上。", { tool: "connect_chat_app", input: { channel: "telegram" } }, whatsappContext),
   makes("Personal settings stay personal.", "Call me Sam from now on, and switch my time zone to Lisbon.",
     { tool: "user_settings", input: { action: "update", name: "Sam", timeZone: "Europe/Lisbon" } }),
   makes("A lasting reply preference goes only to the sender's profile.", "Save this in my personal context for future reports: Put decisions first.",

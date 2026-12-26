@@ -90,7 +90,7 @@ async function dueRun(visibility: "personal" | "org" = "personal", title = "Week
   const report = (outcome: string) => inside(() => dynamicEvaluate(reportProblem)({ session }).execute({ outcome, problem: "other", what: "The send needs approval" }, { session }));
   const record = async () => (await readStoppedRun(ada, runId))?.run ?? null;
   return { auth, taskId: task.id, segmentId, runId, play, call, report, inside, record,
-    url: `https://waka.example/reminders/${task.id}?tab=runs&run=${runId}` };
+    url: `https://waka.example/reminders/${task.id}?tab=runs&run=${runId}&org=${orgId}` };
 }
 
 const rows = async () => (await db.select().from(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, PREFIX)))
@@ -116,7 +116,7 @@ test("a run refused an approval delivers its reply with the link and can be cont
   await run.play("turn.settled", { turnId: "turn", outcome: "completed" });
 
   assert.deepEqual(sent.map(({ text, link }) => ({ text, link })), [{ text: "The report is ready but not sent.",
-    link: { label: "View this run", path: new URL(run.url).pathname + new URL(run.url).search, stopped: true, hint: "You can continue it from the run page." } }]);
+    link: { organizationId: orgId, label: "View this run", path: `/reminders/${run.taskId}?tab=runs&run=${run.runId}`, stopped: true, hint: "You can continue it from the run page." } }]);
   const record = await run.record();
   assert.equal(record?.reason, "approval_required");
   assert.deepEqual(record?.steps?.map(({ name, outcome }) => [name, outcome]), [["read_file", "done"], ["send_email", "needs_approval"], ["call_api", "needs_approval"]]);
@@ -379,7 +379,7 @@ test("the notice says why in each language, with a link; continuing is offered o
       assert.match(text, /View this run: https/);
     }
   }
-  assert.match((await notice("credits_exhausted")).text, /out of credits\. Ask an admin to add credits\./);
+  assert.match((await notice("credits_exhausted")).text, /out of credits\. Ask an admin \(Member\) to add credits\./);
   assert.match((await notice("turn_limit_reached")).text, /raise the limit\.\n\nYou can continue it/);
 });
 

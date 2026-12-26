@@ -1,4 +1,4 @@
-export { db, transaction, requireRow, hasDatabaseError, type Database, whereSql, type Where, nullable } from "./client";
+export { db, transaction, withAdvisoryLocks, requireRow, hasDatabaseError, type Database, whereSql, type Where, nullable } from "./client";
 export * from "./custom-api";
 export * from "./connector-tool-policy";
 export * from "./doc-data";
@@ -244,7 +244,9 @@ export {
   SLACK_PURGE_PREFIX,
   USAGE_ALERT_PREFIX,
   QUIET_TASK_PREFIX,
+  RUN_NOTICE_PREFIX,
   DOC_OPENED_PREFIX,
+  DOC_REQUEST_PREFIX,
   withDeletionLock,
   withDeletionLocks,
   type EveMemorySlot,

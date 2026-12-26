@@ -1,12 +1,11 @@
 import { defineEval } from "eve/evals";
 import type config from "../evals.config";
-import { begin, click, has, next, stopWaiting } from "../slack/flows";
-import { nodes } from "../slack/assertions";
+import { begin, has, next, openSignIn, stopWaiting } from "../slack/flows";
 import { accounts, complete, start } from "./connect";
 import { everyday, room } from "./fixture";
 
 export default defineEval<typeof config>({
-  description: "A room member needs an admin handoff before a team OAuth connection.",
+  description: "A regular member asks once in a room, picks who the account is for on the sign-in page, and nobody else gets their link. Their own account is read at once, and changes still ask.",
   tags: ["everyday-protocol", "everyday-core"],
   timeoutMs: 120_000,
   async test(t) {
@@ -17,45 +16,60 @@ export default defineEval<typeof config>({
         const admin = await f.web({ orgId: s.org, memberId: s.bob.member, userId: s.bob.user });
         const member = await f.web({ orgId: s.org, memberId: s.alice.member, userId: s.alice.user });
         const before = f.setup.connector.linkCount;
-        const connect = async (actor: "alice" | "bob") => {
-          const from = s.models.length;
-          s.script = (_, i) => i === from ? [{ toolName: "connector_connect", input: { service: "linear", scope: "team" } }] : "Done.";
-          const flow = await begin(s, "Connect our issue tracker.", { actor });
-          const card = flow.posts.find(m => has(m, "waka_sign_in:open"));
-          const url = nodes(card?.blocks).find(n => n.action_id === "waka_sign_in:open")?.url;
-          const token = url && new URL(String(url)).origin === s.origin ? new URL(String(url)).pathname.split("/").at(-1) : undefined;
-          return { flow, card, token, link: token ? openConnectLink(token) : null,
-            result: JSON.stringify(flow.turn.toolCalls.find(c => c.name === "connector_connect")?.output) };
-        };
-        const a = await connect("alice");
-        f.check(!a.card && !a.token && !a.flow.turn.interactions.length && /admin/i.test(a.result), "member.admin-handoff-without-challenge");
-        f.check(a.flow.turn.status === "completed" && !a.flow.session.pendingInteractions.length, "member turn settled without a pending sign-in");
-        if (a.token) {
-          const mine = await start(member, a.token), other = await start(admin, a.token);
-          if (a.link?.userId !== s.alice.user || a.link.scope !== "team" || mine.state !== "admin_required" || other.state !== "admin_required")
-            throw new Error("Unexpected redemption of a member challenge");
-          f.t.log("Member and different admin both redirected to admin_required");
-        }
-        await stopWaiting(s, a.flow);
-        f.check((await accounts(f, s.org, "linear")).length === 0 && f.setup.connector.linkCount === before, "member created no grant or provider link");
-        const b = await connect("bob");
-        f.check(!!b.card && s.messages.includes(b.card) && !!b.card.thread_ts && b.link?.scope === "team" && b.link.userId === s.bob.user &&
-          b.flow.turn.interactions.length === 1, "one admin challenge in the thread");
-        if (!b.token || !b.card) return stopWaiting(s, b.flow);
-        await click(s, b.card, "waka_sign_in:open", "bob");
-        await f.sql("UPDATE member SET role='member' WHERE id=$1", s.bob.member);
-        f.check((await start(admin, b.token)).state, "stale admin role denied", "admin_required");
-        await f.sql("UPDATE member SET role='admin' WHERE id=$1", s.bob.member);
+        const from = s.models.length;
+        s.script = (_, i) => i === from ? [{ toolName: "connector_connect", input: { service: "linear" } }] : "Done.";
+        const flow = await begin(s, "Connect our issue tracker.", { actor: "alice" });
+        const card = flow.posts.find(m => has(m, "waka_sign_in:open"));
+        const shared = JSON.stringify(card ?? "").includes("/connect/") || (card && await openSignIn(s, card, "bob"));
+        const url = card && await openSignIn(s, card, "alice");
+        const token = url && url.origin === s.origin ? url.pathname.split("/").at(-1) : undefined;
+        const link = token ? openConnectLink(token) : null;
+        f.check(!!card && s.messages.includes(card) && !!card.thread_ts && !shared && link?.chooseScope === true && link.userId === s.alice.user &&
+          flow.turn.interactions.length === 1, "one member challenge in the thread");
+        if (!token || !card) return stopWaiting(s, flow);
+        const other = await start(admin, token, { scope: "team" });
+        f.check(other.url.origin === s.origin && other.url.pathname === "/connect/" + token && f.setup.connector.linkCount === before &&
+          (await accounts(f, s.org, "linear")).length === 0, "another person, even an admin, cannot use the link");
         const index = s.accepted.length;
-        await complete(f, await start(admin, b.token));
-        const resumed = await next(s, b.flow, index);
+        await complete(f, await start(member, token, { scope: "team" }));
+        const resumed = await next(s, flow, index);
         const rows = await accounts(f, s.org, "linear");
         f.check(rows.length === 1 && rows[0].status === "active" && rows[0].ownerMemberId === null &&
-          f.setup.connector.linkCount === before + 1 && resumed.turn.status === "completed", "single active team grant and resume");
+          rows[0].connectedByUserId === s.alice.user &&
+          f.setup.connector.linkCount === before + 1 && resumed.turn.status === "completed" &&
+          s.models.at(-1)!.input.includes('"status":"connected"'), "single active team grant, and the resumed call knows it was just connected");
         f.check(!s.messages.some(m => m.channel === s.rooms.room && m.user === s.users.bot && /\/connect\//.test(JSON.stringify(m))),
           "the finished card keeps no link");
         await stopWaiting(s, resumed);
       });
+      await room(f, async s => {
+        await f.sql('UPDATE slack_connection SET allow_team_accounts_in_channels=true WHERE id=$1', s.installation);
+        const member = await f.web({ orgId: s.org, memberId: s.alice.member, userId: s.alice.user });
+        const from = s.models.length;
+        const read = { toolName: "connector_execute_action", input: { actionId: "linear.list_issues", language: "en" } };
+        const write = { toolName: "connector_execute_action", input: { actionId: "linear.create_issue", input: { title: "Follow up" }, scope: "personal", language: "en" } };
+        s.script = (_, i) => i === from ? [read] : i === from + 1 ? "No open issues." : i === from + 2 ? [write] : "Done.";
+        const flow = await begin(s, "Which issues are open?", { actor: "alice" });
+        const card = flow.posts.find(m => has(m, "waka_sign_in:open"));
+        const token = card && (await openSignIn(s, card, "alice"))?.pathname.split("/").at(-1);
+        if (!token || !card) {
+          f.check(false, "a read without an account asks its reader to sign in");
+          return stopWaiting(s, flow);
+        }
+        const index = s.accepted.length;
+        await complete(f, await start(member, token, { scope: "personal" }));
+        const resumed = await next(s, flow, index);
+        const rows = await accounts(f, s.org, "linear");
+        f.check(rows.length === 1 && rows[0].ownerMemberId === s.alice.member && resumed.turn.status === "completed" &&
+          resumed.reply.includes("No open issues."), "signing in as only me answers in the thread");
+        f.check([...flow.turn.interactions, ...resumed.turn.interactions].filter(i => i.request.kind !== "sign-in").length === 0 &&
+          !resumed.posts.some(m => has(m, "approve")), "no second card for the read");
+        f.check(s.receipts.map(r => [r.actionId, r.connectedAccountId]), "the read ran once, on the new account",
+          [["linear.list_issues", rows[0]?.connectedAccountId]]);
+        const change = await begin(s, "File an issue called Follow up.", { actor: "alice", thread: flow.root });
+        f.check(change.posts.some(m => has(m, "approve")) && s.receipts.length === 1, "a change still asks in the same thread");
+        await stopWaiting(s, change);
+      }, "read ");
     });
   },
 });

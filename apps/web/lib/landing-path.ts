@@ -3,6 +3,11 @@ import { isLocale, LOCALES, type Locale } from "@/lib/locale";
 
 export const OPENWAKA_REPOSITORY_URL = "https://github.com/openwaka/openwaka";
 
+export const AISA_URL = "https://aisa.one";
+
+/** The public catalog the "more services" links open. */
+export const CONNECTOR_CATALOG_URL = `${AISA_URL}/catalog/connectors`;
+
 /** A host's public booking page for live demos, from any provider. */
 export function demoBookingUrl(value: string | undefined) {
   if (value && URL.canParse(value) && new URL(value).protocol === "https:") return value;
@@ -17,7 +22,7 @@ export function isEasternVisitor(now = new Date()) {
 }
 
 /** Solution pages (`/solutions/<page>`), in menu order: the primary team audiences that Waka serves. */
-export const SOLUTION_PAGES = ["agencies", "ecommerce", "small-business"] as const;
+export const SOLUTION_PAGES = ["agencies", "ecommerce", "tech"] as const;
 export type SolutionPageId = (typeof SOLUTION_PAGES)[number];
 
 /** The product page's path in English: how Waka works. It has no subpages; the old task pages redirect (next.config.ts). */
@@ -29,8 +34,12 @@ export const PLAYBOOKS_PATH = "/playbooks";
 /** The public pricing page's path in English: Free, Team, Self-Hosted and top-up packs. */
 export const PRICING_PATH = "/pricing";
 export const EXPERTS_PATH = "/experts";
+/** The Slack install page: the homepage's Slack card and the footer link it. */
 export const SLACK_PATH = "/slack";
+/** The Microsoft Teams pilot's guide. Teams is opt-in, so no public page links it: pilot teams get its address. */
 export const TEAMS_PATH = "/teams";
+/** The automation template library; each template's page is `/templates/<id>`. */
+export const TEMPLATES_PATH = "/templates";
 
 /** Public legal and support pages (`/privacy`, `/terms`, `/support`), in display order. */
 export const PRIVACY_PATH = "/privacy";

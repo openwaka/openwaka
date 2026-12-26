@@ -31,7 +31,7 @@ import type { GoalDetail } from "@/lib/goals";
 import { useLocale } from "@/lib/i18n";
 import type { Locale } from "@/lib/locale";
 import { orgResources, useOrgResource } from "@/lib/org-data";
-import { asksEveryone, parseApprovalCardContent, parseChatPromptOptions, webReplyPrefix, type ChatPromptParts, type ResolvedMessagePrompt } from "@/lib/web-chat";
+import { asksEveryone, parseApprovalCardContent, webReplyPrefix, type ChatPromptParts, type ResolvedMessagePrompt } from "@/lib/web-chat";
 
 /** What the page around the conversation knows. The conversation itself lays out inside it (ChatPlace). */
 export type GoalPageValue = {
@@ -222,11 +222,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
   };
   const open = (item: ResolvedMessagePrompt | null) => !!item && (!item.disabled || !!item.paused);
   const prompts = (chat?.prompts ?? []).map((item, index): ResolvedMessagePrompt | null => {
-    if (!item) {
-      // A batch that was decided shows what it was about, without the choices it had.
-      const batch = messages[index]!.role === "assistant" ? parseChatPromptOptions(textOf(messages[index]!)) : null;
-      return batch && webBatchCard(batch.body) ? { prompt: batch, disabled: true, selectedLabel: null, readOnly: true } : null;
-    }
+    if (!item) return null;
     const seen = { ...item, ...(owner && { owner }), ...(passedBy(index) && { selectedLabel: null }) };
     if (!open(item) || (!owner && !rests(index))) return seen;
     // Nobody here can answer it now: a question reads as words, a card stays without its buttons.
@@ -265,8 +261,8 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
   // Waka seldom asks in the words it saved. Any question in its last message stands for them.
   const last = messages.findLast(({ role }) => role === "assistant");
   const unsaid = !!asked && askedIn < 0 && !(inWait(last) && /？|\?(?!\S*[\w=])/.test(plain(textOf(last!))));
-  /** Someone the owner chose may answer what a check asks. Anything else waits for the owner, and Waka reads their words after that. */
-  const mayAnswer = !owner || !reader && (openPrompt >= 0 ? asksEveryone({ id: messages[openPrompt]!.id, text: textOf(messages[openPrompt]!) }) : !!asked && !goal!.approval && (askedIn < 0 || asksInCheck(askedIn)));
+  /** Someone the owner chose may answer a question. A card waits for the owner, and Waka reads their words after that. */
+  const mayAnswer = !owner || !reader && (openPrompt >= 0 ? asksEveryone({ text: textOf(messages[openPrompt]!) }) : !!asked && !goal!.approval);
   const behind = !mayAnswer && (openPrompt >= 0 || goal!.state === "waiting");
 
   // The conversation, with what Waka said in none of its messages.

@@ -4,6 +4,7 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { Shell } from "@/components/shell";
@@ -45,11 +46,13 @@ describe("app shell landmarks", () => {
 
   it("renders one main landmark and one sidebar", () => {
     const html = renderToStaticMarkup(
-      <LocaleProvider initialLocale="en">
-        <Shell>
-          <p>page</p>
-        </Shell>
-      </LocaleProvider>,
+      <AppRouterContext.Provider value={{} as AppRouterInstance}>
+        <LocaleProvider initialLocale="en">
+          <Shell>
+            <p>page</p>
+          </Shell>
+        </LocaleProvider>
+      </AppRouterContext.Provider>,
     );
     assert.equal(count(html, /<main\b/g), 1);
     assert.match(html, /<main[^>]*data-slot="sidebar-inset"/);

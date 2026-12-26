@@ -13,7 +13,7 @@ ownerDoc: docs/agent.md
 
 ## What it does
 
-You can ask Waka to look up or change many settings instead of opening the web console. The same permissions apply in both places.
+Ask Waka to look up or change many settings instead of opening the web console. The same permissions apply in both places.
 
 | Who | What you can ask for |
 | --- | --- |
@@ -28,7 +28,7 @@ Other articles cover what else you can do in chat: [connected accounts](connecte
 
 ## Availability and prerequisites
 
-Use web chat, your linked WhatsApp, Telegram or iMessage, or a verified internal Slack or Microsoft Teams chat. In Teams, the approval card arrives in your private chat. This is unavailable in Slack Connect channels, chats with guests, unverified chats and automations.
+Use web chat, your linked WhatsApp, Telegram or iMessage, or a verified internal Slack or Microsoft Teams chat. In an internal Teams room, everyone can read the approval card, but only you can answer. This is unavailable in Slack Connect channels, chats with guests, unverified chats and automations.
 
 Personal settings need a Waka account you can sign in with. If you use Waka only through Slack or Teams, your name comes from that app.
 
@@ -50,7 +50,7 @@ Tell Waka a lasting preference, such as “Start my weekly reports with decision
 - “Who hasn’t accepted our invitation?” Ask in a private chat. In a channel, give the address: “Revoke the invitation for leo@example.com.”
 - “Only let ana@example.com use Waka in Teams” or “Use Claude Haiku in the Teams channel deals.” Ask from a private chat to see the current list and channels.
 - “Ask our admins for more credits.” The request names the admins who will get the email. You can send one every 10 minutes.
-- “Which automation templates would suit us?”
+- “Which automation templates suit us?”
 
 If a setting changes after Waka shows you the request, the approval no longer counts. Ask again to see the current values.
 
@@ -64,7 +64,7 @@ These stay in the web console:
 - Plans, purchases, automatic top-ups and invoices.
 - Inviting someone as an admin or sending that invitation again, changing roles and removing members.
 - Creating, resetting or viewing the invite link.
-- Opening Waka in Teams to everyone again after limiting it to chosen people.
+- Opening Waka in Teams to everyone again after limiting it.
 - Deleting your account or team.
 
 Waka never shows an API's or server's address or keys in chat. Without email on your installation, an admin copies the invitation links from Members, and credit requests are unavailable.

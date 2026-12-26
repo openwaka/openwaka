@@ -30,11 +30,14 @@ export function scriptedTurn(f: Fixture, steps: (string | Tool[])[], options: Op
 }
 
 export async function preview(f: Fixture, text: string, actor: Actor = "alice", steps: (string | Tool[])[] = [text]) {
-  const start = f.accepted.length;
+  const start = f.accepted.length, from = f.calls.length;
   const turn = await scriptedTurn(f, steps, { channel: f.rooms.connect, actor });
   const review = card(f, post, start);
-  f.check(!!review && review.channel === f.dm(f.users[actor]) && !turn.posts.some(p => p.channel === f.rooms.connect),
-    "review held in requester's DM");
+  const [note, ...others] = f.calls.slice(from).filter(c => c.op === "chat.postEphemeral" && c.ok && c.fields.channel === f.rooms.connect).map(c => c.fields);
+  // The room shows nothing. Only the requester reads that a draft waits in their DM, and not what it says.
+  f.check(!!review && review.channel === f.dm(f.users[actor]) && !turn.posts.some(p => p.channel === f.rooms.connect && !f.ephemeral.includes(p)) &&
+    !others.length && note?.user === f.users[actor] && /^I sent a draft to your DM[^<>]*<[^|>]+\/archives\/([^/]+)\/[^|>]+\|Review it>$/.exec(String(note.text))?.[1] === review.channel,
+    "review held in requester's DM, with a link only they can see");
   return { ...turn, review };
 }
 
@@ -48,6 +51,16 @@ export async function click(f: Fixture, msg: Message, value: string, actor: Acto
   const payload = action(f, msg, f.users[actor], button, selected);
   await f.send(payload);
   return payload;
+}
+
+/** Press a sign-in card. Returns the link in the dialog Slack opened for that person, if any. A DM card holds its own link. */
+export async function openSignIn(f: Fixture, msg: Message, actor: Actor = "alice") {
+  const control = "waka_sign_in:open", from = f.calls.length;
+  const own = nodes(msg.blocks).find(n => n.action_id === control)?.url;
+  await click(f, msg, control, actor);
+  const view = f.calls.slice(from).find(c => c.op === "views.open" && c.ok)?.fields.view;
+  const url = own ?? nodes(typeof view === "string" ? JSON.parse(view) : view).find(n => n.action_id === control)?.url;
+  return url ? new URL(String(url)) : null;
 }
 
 export type Flow = {
@@ -95,15 +108,6 @@ export async function stopWaiting(f: Fixture, flow: Flow) {
     await bounded(flow.session.nextTurn(), "withdraw pending input", f.signal);
   });
   await until("stop unresolved request", async () => !(await f.active()).some(r => r.sessionId === flow.session.id), f.signal);
-}
-
-export async function selectedOption(f: Fixture, flow: Flow, match: RegExp) {
-  const start = f.accepted.length;
-  const question = flow.posts.find(p => nodes(p.blocks).some(n => Array.isArray(n.options)));
-  const option = nodes(question?.blocks).find(n => n.value && match.test(visibleText(n)));
-  if (!question || !option) throw new Error("No matching question option");
-  await f.click(question, String(option.value), flow.actor);
-  return boundary(f, { ...flow, start });
 }
 
 export async function next(f: Fixture, flow: Flow, start: number) {

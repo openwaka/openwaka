@@ -196,6 +196,14 @@ export function commentRun(auth: MemberAuth) {
     typeof attrs?.eventRunId === "string" && typeof attrs.googleCommentFileId === "string" ? attrs.eventRunId : undefined;
 }
 
+/**
+ * Whether a call of an unattended run ended because it needs approval. A policy refuses most of these before the tool
+ * starts ("rejected"). Some tools check once they run ("failed").
+ */
+export function refusedApproval(outcome: string, output: unknown, error: unknown) {
+  return (outcome === "rejected" || outcome === "failed") && JSON.stringify([output, error]).includes(APPROVAL_UNATTENDED);
+}
+
 export function needsUserApproval(auth: MemberAuth) {
   if (auth.current?.attributes.scheduledOccurrenceId && !isGoalWake(auth.current) && !commentRun(auth)) {
     const channel = reminderChannelName(auth.current.authenticator);

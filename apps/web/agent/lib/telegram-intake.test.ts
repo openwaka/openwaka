@@ -2,17 +2,21 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { db, startTelegramBinding, tables, telegramMemberOf } from "@waka/db";
 import { eq } from "drizzle-orm";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
-import { storeTelegramConnectCallback, setConnectCallbackDeliveryForTests } from "../../lib/chat-connect-callback";
+import { storeAppLinkCallback, setConnectCallbackDeliveryForTests } from "../../lib/chat-connect-callback";
 import type { TelegramMessage } from "eve/channels/telegram";
 
+import { LOCALES } from "../../lib/locale";
+import { activeConnectedSummary } from "./connected-summary";
 import { telegramAuth } from "./telegram-auth";
 import { fileSender } from "../tools/send_file";
 import { telegramIntake } from "./telegram-intake";
 import { linkedWelcome } from "./chat-link-copy";
 
 const sendFile = fileSender();
+// The welcome after linking depends on the connector keys, which a local .env may set.
+process.env.OOMOL_PROJECT_API_KEY = "";
 
 const message: TelegramMessage = {
   chat: { type: "private", id: "998877001" },
@@ -33,6 +37,29 @@ test("an unlinked private Telegram sender gets a console link", async () => {
 test("Telegram ignores groups and bot senders before resolving bindings", async () => {
   assert.equal(await telegramIntake({ ...message, chat: { type: "supergroup", id: "-1001" } }), null);
   assert.equal(await telegramIntake({ ...message, from: { id: message.chat.id, isBot: true } }), null);
+});
+
+test("someone who mentions Waka in a Telegram group learns once a day that it works in private chats", async (t) => {
+  t.mock.property(process, "env", { ...process.env, TELEGRAM_BOT_TOKEN: randomUUID() });
+  const original = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (...args: Parameters<typeof fetch>) =>
+    String(args[0]).endsWith("/getMe") ? Response.json({ ok: true, result: { username: "TeamBot" } }) : original(...args));
+  const chat = { type: "supergroup" as const, id: "-100" + randomUUID() };
+  const say = (text: string, languageCode?: string, over: Partial<TelegramMessage> = {}) =>
+    telegramIntake({ ...message, chat, text, from: { ...message.from!, languageCode }, ...over });
+  assert.equal(await say("hello @TeamBotany and @other"), null);
+  assert.equal(await say("@TeamBot hi", "en", { from: { id: "1", isBot: true } }), null);
+  const both = await Promise.all([say("@teambot, was steht heute an?", "de"), say("/start@TeamBot", "de")]);
+  assert.deepEqual(both.filter(Boolean), [{ reply: "Ich arbeite nur in privaten Chats. Schreiben Sie mir hier:\nhttps://t.me/TeamBot" }]);
+  assert.equal(await say("@TeamBot again"), null);
+  assert.deepEqual(await say("", "zh-hans", { chat: { type: "group", id: "-" + randomUUID() }, caption: "看看这个 @TeamBot" }),
+    { reply: "我只在私聊里工作，请在这里和我对话：\nhttps://t.me/TeamBot" });
+});
+
+test("a wrong Telegram link code comes with the page that makes a new one", async () => {
+  assert.deepEqual(await telegramIntake({ ...message, text: "/start wrong" }, { NODE_ENV: "test", BETTER_AUTH_URL: "https://waka.example" }), {
+    reply: "This link code is wrong or expired. Get a new one in Waka.\nhttps://waka.example/login?next=%2Fchannels%3Fconnect%3Dtelegram",
+  });
 });
 
 test("Telegram confirms the destination before moving the link and resuming the connect callback", async (t) => {
@@ -63,7 +90,7 @@ test("Telegram confirms the destination before moving the link and resuming the 
   const deliveries: unknown[] = [];
   setConnectCallbackDeliveryForTests(async (_url, params) => { deliveries.push(params); return "delivered"; });
   t.after(() => setConnectCallbackDeliveryForTests(null));
-  await storeTelegramConnectCallback(code, "https://callback.example.test", second, expiresAt);
+  await storeAppLinkCallback("telegram", createHash("sha256").update(code).digest("hex"), { callbackUrl: "https://callback.example.test", memberId: second }, expiresAt);
   const prompt = await send("/start " + code);
   assert.ok(prompt && "reply" in prompt);
   for (const part of ["Source", "Destination", second + "@example.com", "/confirm_move"]) assert.ok(prompt.reply.includes(part));
@@ -126,6 +153,22 @@ test("the welcome after linking speaks the language Waka uses with the member", 
   // A team reply language wins over the account language, as in conversations.
   await db.update(tables.organization).set({ replyLanguage: "zh" }).where(eq(tables.organization.id, id));
   assert.deepEqual(await send("/start"), { reply: "你的 Waka 账号已关联，现在可以在这里对话了。" });
+});
+
+test("the welcome after linking offers a sign-in link only where Waka can send one", async () => {
+  const keys = { OOMOL_PERSONAL_API_KEY: "test-key", OOMOL_PROJECT_API_KEY: "test-key", OOMOL_PROJECT_ID: "project" };
+  const lines = {
+    en: ["say “connect Gmail”", "Connect your team's tools in Waka"], zh: ["直接说「连接 Gmail」", "在 Waka 里连上团队的工具后"],
+    "pt-BR": ["diga “conectar Gmail”", "Conecte as ferramentas da equipe na Waka"], de: ["schreiben Sie „Gmail verbinden“", "Verbinden Sie in Waka die Tools Ihres Teams"],
+  };
+  for (const [missing, offered] of [[undefined, true], ["OOMOL_PERSONAL_API_KEY", false], ["OOMOL_PROJECT_API_KEY", false], ["OOMOL_PROJECT_ID", false]] as const) {
+    const env = { NODE_ENV: "test", ...keys, ...(missing && { [missing]: "" }) } as NodeJS.ProcessEnv;
+    const connected = await activeConnectedSummary({ orgId: randomUUID(), userId: randomUUID(), env });
+    for (const locale of LOCALES) {
+      const text = linkedWelcome[locale]("Acme", connected);
+      assert.deepEqual(lines[locale].map(line => text.includes(line)), [offered, !offered], `${locale} without ${missing}`);
+    }
+  }
 });
 
 test("the Telegram welcome after linking lists active connected tools and MCP servers", async (t) => {

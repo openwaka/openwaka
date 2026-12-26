@@ -8,6 +8,7 @@ import {
   CONNECTION_SHARE_LIMIT, db, listConnectionAccounts, markConnectionExpired, requireRow, setConnectionToolPolicy, tables,
 } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
+import { organizationOAuthConfigSlug } from "@waka/connector-client";
 
 import { activeConnectedSummary, formatConnectedSummaryForPrompt } from "../../agent/lib/connected-summary";
 import { approvalCard } from "../../agent/lib/approval-fixture";
@@ -78,6 +79,8 @@ async function setup(t: TestContext) {
 
   Object.assign(process.env, env);
   const calls: { userId?: string }[] = [];
+  /** What the connector service answers: an error for the next actions, and the team's own OAuth apps. */
+  const remote: { errorCode?: string; configs: Record<string, unknown>[] } = { configs: [] };
   const fetch = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (url: string | URL | Request, options?: RequestInit) => {
     const target = String(url instanceof Request ? url.url : url);
@@ -88,7 +91,10 @@ async function setup(t: TestContext) {
       const result = actionId ? { action: actions.find((a) => a.actionId === actionId) } : { actions };
       return Response.json({ jsonrpc: "2.0", id: rpc.id, result: { structuredContent: result } });
     }
-    calls.push(JSON.parse(String(options?.body)));
+    if (target.includes("/provider-configs")) return Response.json({ success: true, data: remote.configs });
+    if (typeof options?.body !== "string") throw new TypeError("Not served here: " + target);
+    if (remote.errorCode) return Response.json({ success: false, errorCode: remote.errorCode }, { status: 403 });
+    calls.push(JSON.parse(options.body));
     return Response.json({ data: { output: { ok: true } } });
   });
 
@@ -133,8 +139,132 @@ async function setup(t: TestContext) {
   const visible = async (who: Person) => (await listConnectionAccounts(orgId, service, who.userId)).map((account) => account.id);
   const grants = () => db.query.connectionMemberAccess.findMany({ where: { connectionId: id } });
   const row = () => db.query.connection.findFirst({ where: { id } }).then(requireRow);
-  return { f, orgId, id, owner, mate, peer, admin, join, connect, calls, patch, request, share, chat, tools, run, ask, visible, grants, row };
+  return { f, orgId, id, owner, mate, peer, admin, join, connect, calls, remote, patch, request, share, chat, tools, run, ask, visible, grants, row };
 }
+
+test("an account that stopped working says who can fix it and where", async (t) => {
+  const { f, orgId, admin, mate, join, connect, share, chat, tools, remote } = await setup(t);
+  Object.assign(process.env, { BETTER_AUTH_URL: "https://waka.test", WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS: orgId });
+  const page = "https://waka.test/connector/github";
+  const nora = await join("Nora");
+  const team = await connect(null, "Company", nora.userId);
+  const mine = await connect(mate.memberId, "My own", mate.userId);
+  const status = (id: string, value: string) => db.update(tables.connection).set({ status: value }).where(eq(tables.connection.id, id));
+  const act = async (context: unknown, scope?: string) => {
+    const result = await tools.connector_execute_action.execute({ actionId: read, scope } as never,
+      { callId: randomUUID(), getToken, ...context as object } as unknown as ToolContext) as { ok: boolean; guidance?: string };
+    return result.guidance ?? "";
+  };
+  const failing = async (context: unknown, scope?: string) => {
+    try { return await act(context, scope); } catch (error) { return String(error); }
+  };
+  const task = (await scheduledToolsContext(f, "web", "personal")).ctx;
+
+  // Someone who does not manage a team account hears who connected it. Whoever does gets the link right away.
+  await status(team, "expired");
+  assert.match(await failing(chat(mate), "team"), new RegExp(`Tell the person to ask Nora to reconnect it at ${page} and then try again`));
+  assert.match(await failing(chat(nora), "team"), /requires authorization/);
+  assert.match(await failing(chat(admin), "team"), /requires authorization/);
+  await assert.rejects(async () => tools.connector_connect.execute({ service, scope: "team", account: "Company" }, chat(mate)), /ask Nora/);
+  // The same answer when the sign-in turns out to be gone in the middle of a call.
+  await status(team, "active");
+  remote.errorCode = "credential_expired";
+  assert.match(await failing(chat(mate), "team"), /sign-in expired.*ask Nora/);
+  await status(team, "active");
+  assert.match(await failing(chat(nora), "team"), /Retry once to send the user a link/);
+  // Nobody is told to ask a person who left.
+  await db.delete(tables.member).where(eq(tables.member.id, nora.memberId));
+  const left = await failing(chat(mate), "team");
+  assert.match(left, /ask Admin to reconnect it/);
+  assert.doesNotMatch(left, /Nora/);
+  // An external channel names nobody.
+  await db.update(tables.connection).set({ status: "active", allowExternalChannels: true }).where(eq(tables.connection.id, team));
+  f.room.external = true;
+  const partners = await failing(f.makeContext("CPARTNER"), "team");
+  assert.match(partners, /Ask a team admin or the member who connected it/);
+  assert.doesNotMatch(partners, /Admin to|Nora|\/connector\//);
+  f.room.external = false;
+
+  // A scheduled run tells a missing account from an expired one, links to where it is fixed, and never names it.
+  await db.delete(tables.connection).where(eq(tables.connection.id, team));
+  remote.errorCode = undefined;
+  await status(mine, "expired");
+  const expired = await failing(task);
+  assert.match(expired, new RegExp(`GitHub account's sign-in has expired.*reconnect it: ${page} .*run the task again`));
+  assert.doesNotMatch(expired, /My own/);
+  assert.match(await failing(task, "team"), new RegExp(`GitHub is not connected.*connect it: ${page} .*run the task again`));
+
+  // A missing permission: the tool to call where the person can sign in at once, and otherwise whom to ask. Whoever reads
+  // it also hears what to approve, and what else can be wrong once a new sign-in did not help.
+  await status(mine, "active");
+  remote.errorCode = "scope_missing";
+  await connect(null, "Company", admin.userId);
+  const goal = chat(admin);
+  Object.assign(goal.session.auth.current!.attributes, { webAudience: "team" });
+  const ways: [unknown, string, string][] = [
+    [chat(mate), "personal", 'connector_connect now with service "github", scope "personal", account "My own" and missingPermission true.*approve every permission there'],
+    [chat(admin), "team", 'connector_connect now with service "github", scope "team", account "Company" and missingPermission true.*approve every permission there'],
+    [chat(mate), "team", `ask Admin to reconnect it and approve that permission at ${page}`],
+    [goal, "team", `Tell the person to reconnect it and approve that permission at ${page}`],
+    [task, "personal", `Tell the person to reconnect it and approve that permission at ${page}`],
+  ];
+  const app = { service, authType: "oauth2", oauthConfig: { clientConfigSource: "custom" } };
+  const own = { ...app, id: "config", slug: organizationOAuthConfigSlug(orgId, service) };
+  const useless = "If it still fails with scope_missing after a new sign-in, do not ask for another one: ";
+  const tried: [typeof remote.configs, string][] = [
+    // A reconnect would keep the app that lacks the permission.
+    [[], `${useless}.*register the team's own OAuth app with it at ${page}, or whoever runs this deployment.*added again as a new one`],
+    [[own], `${useless}the team's own OAuth app does not request.* must enable it at ${page}, which signs out every account on that app, and then the account must be reconnected`],
+  ];
+  for (const [configs, after] of tried) {
+    remote.configs = configs;
+    for (const [context, scope, way] of ways) assert.match(await act(context, scope), new RegExp(`${way}.*${after}`));
+  }
+  assert.match(await act(chat(admin), "team"), /This person, a team admin, must enable it/);
+  assert.match(await act(chat(mate), "personal"), /Admin must enable it/);
+
+  // The team has its own app, and the account signed in with another one. Only a new account uses the team's.
+  remote.configs = [{ ...app, id: "config", slug: "hosted", oauthConfig: { clientConfigSource: "system" } }, { ...own, id: "team-app" }];
+  for (const [context, scope, way] of [
+    [chat(mate), "personal", 'connector_connect now with service "github", scope "personal" and another true.*with the new account'],
+    [chat(mate), "team", `ask Admin to add the account again as a new one at ${page}`],
+    [task, "personal", `Tell the person to add the account again as a new one at ${page}`],
+  ] as [unknown, string, string][]) {
+    const said = await act(context, scope);
+    assert.match(said, new RegExp(way + ".*Do not suggest a reconnect.*only a new account uses the team's own OAuth app"));
+    assert.doesNotMatch(said, /missingPermission|register|must enable/);
+  }
+
+  // A key has no app and nothing to approve.
+  remote.configs = [{ id: "config", service, authType: "api_key", slug: "key" }, { ...own, id: "team-app" }];
+  for (const [context, scope, way] of [
+    [chat(mate), "personal", 'account "My own" and missingPermission true.*enter a key there that has this permission, created at GitHub'],
+    [chat(mate), "team", `ask Admin to create a key with that permission at GitHub and reconnect it with that key at ${page}`],
+    [task, "personal", `Tell the person to create a key with that permission at GitHub and reconnect it with that key at ${page}`],
+  ] as [unknown, string, string][]) {
+    const said = await act(context, scope);
+    assert.match(said, new RegExp(way));
+    assert.doesNotMatch(said, /OAuth app|approve|sign-in/);
+  }
+
+  // Only its owner can fix an account that a teammate shares.
+  await db.delete(tables.connection).where(eq(tables.connection.id, mine));
+  await share(mate);
+  remote.configs = [];
+  assert.match(await act(chat(mate), "personal"), new RegExp(`Only Olivia.*ask them to reconnect it and approve that permission\\..*${useless}`));
+});
+
+test("an account that lacks a permission can be signed in to again without its name", async (t) => {
+  const { f, mate, connect, tools } = await setup(t);
+  const id = await connect(mate.memberId, "My own", mate.userId);
+  const started: string[] = [];
+  const context = { ...f.makeContext("CROOM"), callId: randomUUID(), abortSignal: AbortSignal.timeout(30_000),
+    getToken: async (_: unknown, options: { authKey: string }) => { started.push(options.authKey); return { token: id }; } } as unknown as ToolContext;
+  const reconnect = (fields: object) => tools.connector_connect.execute({ service, scope: "personal", ...fields }, context) as Promise<{ status: string }>;
+  assert.equal((await reconnect({ missingPermission: true })).status, "connected");
+  assert.equal(started.length, 1);
+  assert.ok(started[0]!.startsWith(`connector:github:personal:${id}:`), "it reconnects that account");
+});
 
 /** The catalog reads need the service list, which the plain fetch mock above does not serve. */
 async function withCatalog(t: TestContext) {
@@ -202,7 +332,7 @@ test("internal Slack rooms require consent for shared accounts, while external r
       await assert.rejects(run(context), /requires approval/);
       await assert.rejects(run(context, { actionId: read, account: label, scope: "personal" }), /requires approval/);
     });
-    await assert.rejects(run(context, { actionId: read, account: label, scope: "team" }), /Only a team admin/);
+    await assert.rejects(run(context, { actionId: read, account: label, scope: "team" }), SIGN_IN);
   }
   assert.deepEqual(await search(teamTask), []);
   for (const scope of ["team", "personal", undefined]) {
@@ -663,7 +793,7 @@ test("the member who connected a team account manages it from chat, and other me
     await assert.rejects(async () => call(), managersOnly);
   }
   for (const who of [owner, admin]) await assert.rejects(async () => tools.connector_connect.execute(target, chat(who)), SIGN_IN);
-  await assert.rejects(async () => tools.connector_connect.execute({ service, scope: "team", another: true }, chat(owner)), /Only a team admin can authorize a team account/);
+  await assert.rejects(async () => tools.connector_connect.execute({ service, scope: "team", another: true }, chat(mate)), SIGN_IN, "any member can add one");
   const actor = (who: Person) => ({ organizationId: orgId, userId: who.userId, role: "member" });
   assert.equal((await chatConnectSummary({ orgId, ...owner, service, scope: "team", connectionId: id }))?.account?.connectedByRequester, true);
   assert.equal((await chatConnectSummary({ orgId, ...mate, service, scope: "team", connectionId: id }))?.account?.connectedByRequester, false);
@@ -673,7 +803,6 @@ test("the member who connected a team account manages it from chat, and other me
   assert.equal((await startCatalogOAuth(actor(owner), service, { connectionId: id, scope: "team" })).ok, true);
   const reconnecting = await row();
   assert.deepEqual([reconnecting.status, reconnecting.ownerMemberId, reconnecting.connectedByUserId], ["pending", null, owner.userId]);
-  assert.deepEqual(await startCatalogOAuth(actor(owner), service, { scope: "team" }), { ok: false, status: 403, error: "forbidden_role" }, "adding a team account stays with admins");
 
   // Disconnect, from a direct chat and from a room, where only team accounts are listed.
   await db.update(tables.connection).set({ status: "active", connectedAccountId, providerConfigId: "config", remoteProjectId: "fixture" }).where(eq(tables.connection.id, id));

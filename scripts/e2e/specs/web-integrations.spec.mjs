@@ -95,10 +95,10 @@ test("integrations: scope selection requires Save and keeps existing authorizati
   t.assert.deepEqual(chinese.errors, []);
 }, { timeout: 150_000 });
 
-test("integrations: a member sees team accounts but cannot rename or disconnect them", async (t) => {
+test("integrations: a member adds a team account but cannot rename or disconnect someone else's", async (t) => {
   const admin = await t.user("Ann");
   const team = await t.team(admin, "Read Team");
-  await t.api(admin, `/api/orgs/${team.id}/connectors/e2e_shop/api-key`, { method: "POST", body: { scope: "team", apiKey: "key-1" } });
+  const theirs = await t.api(admin, `/api/orgs/${team.id}/connectors/e2e_shop/api-key`, { method: "POST", body: { scope: "team", apiKey: "key-1" } });
   const member = await t.user("Mo");
   await t.query(`insert into member (id, "organizationId", "userId", role, "createdAt") values ($1, $2, $3, 'member', now())`, [
     t.uid("m-"),
@@ -116,8 +116,23 @@ test("integrations: a member sees team accounts but cannot rename or disconnect 
   t.assert.deepEqual(await page.getByRole("main").getByRole("tab").allTextContents(), ["Access", "Tools"], "members have no Settings tab");
   t.assert.equal(await page.getByRole("button", { name: "Disconnect" }).count(), 0);
   await t.screenshot(page, "member-access");
-  const denied = await t.request(`/api/orgs/${team.id}/connectors/e2e_shop/api-key`, { method: "POST", body: { scope: "team", apiKey: "k" }, cookie: member.cookie });
+  const denied = await t.request(`/api/orgs/${team.id}/connectors/e2e_shop/accounts/${theirs.connectionId}`, { method: "DELETE", cookie: member.cookie });
   t.assert.equal(denied.status, 403);
+
+  // Their own team account: everyone on the team sees it, and they manage it.
+  await page.goto("/connector/e2e_shop");
+  await page.getByRole("button", { name: "Add account" }).click();
+  await page.getByRole("dialog").getByRole("radio", { name: /^Team/ }).check();
+  await settleDialog(page);
+  await t.screenshot(page, "member-adds-team-account", { caption: "A regular member can add an account for the whole team." });
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  await addAccount(page, "key-2", "Mo's shop");
+  await page.getByRole("link", { name: "Mo's shop", exact: true }).click();
+  await page.getByRole("tab", { name: "Settings" }).waitFor();
+  t.assert.equal(await page.getByRole("radio", { name: "Whole team" }).isChecked(), true);
+  const seen = (await t.api(admin, `/api/orgs/${team.id}/connectors/e2e_shop/accounts`)).accounts;
+  t.assert.deepEqual(seen.map((account) => [account.label, account.canManage]).sort(), [["Ann's E2E Shop", true], ["Mo's shop", true]]);
   t.assert.deepEqual(page.errors, []);
 }, { timeout: 150_000 });
 

@@ -2,7 +2,7 @@
 id: google-comments
 title: Waka in Kommentaren zu Google-Dateien fragen
 summary: Schreiben Sie @Waka in einen Kommentar in Google Docs, Tabellen oder Präsentationen und erhalten Sie die Antwort im selben Thread. Einschalten, Freigaben und extern geteilte Dateien.
-source: 9bd9de401577
+source: d4882d7e6f6d
 ---
 
 ## Überblick
@@ -20,7 +20,7 @@ Um eine Datei zu ändern, braucht Waka außerdem das passende Konto, zum Beispie
 1. Öffnen Sie **Integrationen**, wählen Sie Google Drive und Ihr Konto und öffnen Sie **Einstellungen**. Schalten Sie **In Dateikommentaren antworten** ein. Sie können Waka auch in einem direkten Chat darum bitten. Waka fragt dann nach Ihrer Bestätigung.
 2. Öffnen Sie eine Google-Datei, fügen Sie einen Kommentar hinzu und schreiben Sie Ihre Anfrage, zum Beispiel „@Waka stimmt diese Summe mit unserem Dezemberbericht überein?“ Hat Ihr Team Waka einen anderen Namen gegeben, funktioniert auch dieser.
 3. Nach ein bis zwei Minuten antwortet Waka „Ich kümmere mich darum …“ und ersetzt diesen Text später durch die Antwort. Um weiterzufragen, antworten Sie im selben Thread und erwähnen @Waka erneut.
-4. Braucht Waka Ihre Freigabe, etwa um den Text der Datei zu ändern, steht das im Kommentar. Öffnen Sie Ihren Waka-Webchat und nutzen Sie die Schaltflächen auf der Karte mit dem Dateinamen. Eine getippte Antwort zählt nicht. Danach schließt Waka die Aufgabe ab und aktualisiert den Kommentar.
+4. Braucht Waka Ihre Freigabe, etwa um den Text der Datei zu ändern, steht das im Kommentar, mit einem Link zum Webchat. Öffnen Sie ihn und nutzen Sie die Schaltflächen auf der Karte mit dem Dateinamen. Eine getippte Antwort zählt nicht. Danach schließt Waka die Aufgabe ab und aktualisiert den Kommentar.
 
 ## Grenzen
 

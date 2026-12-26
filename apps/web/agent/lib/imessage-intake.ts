@@ -12,6 +12,7 @@ import type { Lock } from "chat";
 
 import { captureConversion } from "../../lib/analytics/server";
 import { appBaseURL } from "../../lib/auth/origin";
+import { resumeAppLink } from "../../lib/chat-connect-callback";
 import type { Locale } from "../../lib/locale";
 import { linkedWelcome, memberLocale, teamName } from "./chat-link-copy";
 import { activeConnectedSummary, emptyConnectedSummary } from "./connected-summary";
@@ -36,7 +37,7 @@ export type ImessageIntakeStore = {
  * - a short message carrying a link code gets a question naming the team, and links nothing yet;
  * - YES after that question links the sender (moving the handle away from another team when it had one) and gets the
  *   fixed welcome in the language Waka speaks with that member;
- * - a sender with no linked member gets the sign-in link once a day (nothing when the app's public origin is unknown);
+ * - a sender with no linked member gets the sign-in link once an hour (nothing when the app's public origin is unknown);
  * - a linked member's message starts or continues an Eve turn as that member.
  */
 export type ImessageIntake =
@@ -48,7 +49,7 @@ const CONFIRM_TTL_MS = 10 * 60 * 1000;
 const CODE_LOCK_TTL_MS = 30 * 1000;
 const ATTEMPT_WINDOW_MS = 60 * 60 * 1000;
 export const IMESSAGE_LINK_ATTEMPTS = 5;
-const NOTICE_INTERVAL_MS = 24 * 60 * 60 * 1000;
+const NOTICE_INTERVAL_MS = 60 * 60 * 1000;
 
 const YES = /^\s*(?:yes|y|sim|s|ja|j|是|好|确认)\s*[.!。！]?\s*$/i;
 const NO = /^\s*(?:no|n|não|nao|nein|否|不|取消)\s*[.!。！]?\s*$/i;
@@ -115,6 +116,8 @@ export async function imessageIntake(input: {
   const handle = input.isGroup ? null : normalizeImessageHandle(input.handle);
   if (!handle) return { kind: "ignore" };
   const text = copy[localeOf(handle)];
+  const origin = webOrigin(input.env ?? process.env);
+  const linkUrl = origin && new URL("/login?next=%2Fchannels%3Fconnect%3Dimessage", origin).href;
   const confirmKey = `imessage-link:${handle}`;
   const attemptsKey = `imessage-link-attempts:${handle}`;
 
@@ -123,6 +126,7 @@ export async function imessageIntake(input: {
     if (outcome.status === "linked") {
       captureConversion("waka_channel_connected", outcome.userId, undefined, { org_id: outcome.organizationId, channel: "imessage", source: "agent", ...(outcome.relinked && { change_kind: "relink" }) });
       await Promise.all([store.delete(confirmKey), store.delete(attemptsKey)]);
+      await resumeAppLink("imessage", outcome.memberId);
       const [locale, connected] = await Promise.all([
         memberLocale(outcome),
         activeConnectedSummary({ orgId: outcome.organizationId, userId: outcome.userId, env: input.env }).catch(() => emptyConnectedSummary()),
@@ -140,7 +144,7 @@ export async function imessageIntake(input: {
     }
     await store.delete(confirmKey);
     if (outcome.status === "email_verification_required") return { kind: "reply", reason: outcome.status, text: text.verifyEmail };
-    return { kind: "reply", reason: "link_invalid", text: text.invalid };
+    return { kind: "reply", reason: "link_invalid", text: text.invalid + (linkUrl ? `\n${linkUrl}` : "") };
   };
 
   const code = imessageBindCodeIn(input.text);
@@ -173,10 +177,9 @@ export async function imessageIntake(input: {
 
   const member = await imessageMemberOf(handle);
   if (!member) {
-    const origin = webOrigin(input.env ?? process.env);
-    // Claimed in one step, so messages handled at the same time still get one notice a day.
-    if (!origin || !await store.setIfNotExists(`imessage-unlinked:${handle}`, true, NOTICE_INTERVAL_MS)) return { kind: "ignore" };
-    return { kind: "reply", reason: "not_linked", text: `${text.notLinked}\n${new URL("/login?next=%2Fchannels%3Fconnect%3Dimessage", origin).href}` };
+    // Claimed in one step, so messages handled at the same time still get one notice an hour.
+    if (!linkUrl || !await store.setIfNotExists(`imessage-unlinked:${handle}`, true, NOTICE_INTERVAL_MS)) return { kind: "ignore" };
+    return { kind: "reply", reason: "not_linked", text: `${text.notLinked}\n${linkUrl}` };
   }
   // The provider opens a new chat when the line changes: a linked member who writes there is connected through it.
   if (member.threadId !== threadId || member.line !== line) await confirmImessageChat(member.memberId, { threadId, line });

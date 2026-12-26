@@ -38,17 +38,21 @@ type CatalogField = {
   description?: string | null;
 };
 
-export type CatalogCard = {
+/** What a service asks for when it is connected with an API key or other entered values. */
+export type CredentialForm = {
+  apiKeyLabel: string | null;
+  apiKeyDescription?: string | null;
+  apiKeyFields: CatalogField[];
+  customFields: CatalogField[];
+};
+
+export type CatalogCard = CredentialForm & {
   service: string;
   displayName: string;
   iconUrl: string | null;
   description?: string | null;
   authTypes: string[];
   modes: CatalogMode[];
-  apiKeyLabel: string | null;
-  apiKeyDescription?: string | null;
-  apiKeyFields: CatalogField[];
-  customFields: CatalogField[];
   categories?: { id: string; displayName: string }[];
   /** Reconnecting is counted apart so a card with only a sign-in in progress does not say Sign-in expired. */
   accounts: { active: number; reconnecting: number; expired: number };
@@ -224,7 +228,6 @@ function ConnectorScopePicker({ value, onChange, scopes, organizationName }: {
 export function ConnectDialog({
   organizationId,
   organizationName,
-  canManageOrg,
   card,
   target,
   takenNames,
@@ -237,7 +240,6 @@ export function ConnectDialog({
 }: {
   organizationId: string | null;
   organizationName?: string;
-  canManageOrg: boolean;
   card: CatalogCard | null;
   /** Names of the accounts this service already shows, so the proposed name for a new one is free. */
   takenNames?: readonly string[];
@@ -510,28 +512,8 @@ export function ConnectDialog({
             void saveKey();
           }}
         >
-          <SecretField
-            id={`apikey-${card.service}`}
-            label={card.apiKeyLabel ?? t("connectorApiKeyLabel")}
-            help={card.apiKeyDescription}
-            secret
-            required
-            autoFocus
-            value={apiKey}
-            onChange={setApiKey}
-          />
-          {card.apiKeyFields.map((field) => (
-            <SecretField
-              key={field.key}
-              id={`apikey-${card.service}-${field.key}`}
-              label={field.label ?? field.key}
-              help={field.description}
-              secret={field.secret}
-              required={field.required}
-              value={extra[field.key] ?? ""}
-              onChange={(value) => setExtra((current) => ({ ...current, [field.key]: value }))}
-            />
-          ))}
+          <CredentialInputs form={card} method="api_key" autoFocus apiKey={apiKey} onApiKey={setApiKey} values={extra}
+            onValue={(key, value) => setExtra((current) => ({ ...current, [key]: value }))} />
         </form>
       ) : null}
       {method === "custom" && methods.includes("custom") ? (
@@ -543,19 +525,8 @@ export function ConnectDialog({
             void saveCustom();
           }}
         >
-          {card.customFields.map((field, index) => (
-            <SecretField
-              key={field.key}
-              id={`custom-${card.service}-${field.key}`}
-              label={field.label ?? field.key}
-              help={field.description}
-              secret={field.secret}
-              required={field.required}
-              autoFocus={index === 0}
-              value={values[field.key] ?? ""}
-              onChange={(value) => setValues((current) => ({ ...current, [field.key]: value }))}
-            />
-          ))}
+          <CredentialInputs form={card} method="custom" autoFocus values={values}
+            onValue={(key, value) => setValues((current) => ({ ...current, [key]: value }))} />
         </form>
       ) : null}
       {incomplete && method === "oauth" && adminApproval ? (
@@ -593,7 +564,7 @@ export function ConnectDialog({
         ) : null}
       </div>
       <ConnectorScopePicker value={draftScope} onChange={(next) => { setDraftScope(next); setTakenName(null); }}
-        scopes={canManageOrg ? ["personal", "team"] : ["personal"]} organizationName={organizationName} />
+        scopes={["personal", "team"]} organizationName={organizationName} />
     </div>
   ) : connecting ? (
     <div className="flex items-center justify-center gap-3 py-2">
@@ -692,6 +663,41 @@ function DialogShell({
   );
 }
 
+/** The fields of one way to connect a service with entered values. */
+export function CredentialInputs({ form, method, autoFocus, apiKey = "", onApiKey, values, onValue }: {
+  form: CredentialForm;
+  method: "api_key" | "custom";
+  autoFocus?: boolean;
+  apiKey?: string;
+  onApiKey?: (value: string) => void;
+  values: Record<string, string>;
+  onValue: (key: string, value: string) => void;
+}) {
+  const { t } = useLocale();
+  const key = method === "api_key";
+  return (
+    <>
+      {key ? (
+        <SecretField id="credential-api-key" label={form.apiKeyLabel ?? t("connectorApiKeyLabel")} help={form.apiKeyDescription}
+          secret required autoFocus={autoFocus} value={apiKey} onChange={(value) => onApiKey?.(value)} />
+      ) : null}
+      {(key ? form.apiKeyFields : form.customFields).map((field, index) => (
+        <SecretField
+          key={field.key}
+          id={`credential-${field.key}`}
+          label={field.label ?? field.key}
+          help={field.description}
+          secret={field.secret}
+          required={field.required}
+          autoFocus={autoFocus && !key && index === 0}
+          value={values[field.key] ?? ""}
+          onChange={(value) => onValue(field.key, value)}
+        />
+      ))}
+    </>
+  );
+}
+
 export function SecretField({
   id,
   label,
@@ -722,7 +728,7 @@ export function SecretField({
   };
   return (
     <div className="space-y-1.5">
-      <label htmlFor={id} className="text-sm font-medium text-foreground">
+      <label htmlFor={id} className="block text-sm font-medium text-foreground">
         {label}
       </label>
       {help ? (

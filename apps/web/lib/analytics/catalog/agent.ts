@@ -1,6 +1,6 @@
 const channel = ["web", "slack", "whatsapp", "telegram", "imessage", "teams"] as const;
-const dimensions = { channel, chat_type: ["p2p", "group"], trigger: ["message", "scheduled", "introduction"] } as const;
-const approval_kind = ["budget", "batch", "goal", "action", "external_post"] as const;
+const dimensions = { channel, chat_type: ["p2p", "group"], trigger: ["message", "scheduled", "introduction", "continuation"] } as const;
+const approval_kind = ["budget", "batch", "goal", "task_actions", "action", "external_post"] as const;
 const cost = ["free", "up_to_5c", "up_to_1usd", "over_1usd"] as const;
 
 export const events = {
@@ -23,7 +23,7 @@ export const events = {
   waka_approval_requested: { ...dimensions, approval_kind, batch_size: "count" },
   waka_approval_resolved: { ...dimensions, approval_kind, wait_ms: "duration", selected_count: "count", replaced: "boolean", decision: ["accepted", "declined", "invalid", "failed", "withdrawn", "interrupted", "abandoned", "expired"] },
   waka_approval_presented: { channel, delivery_evidence: ["provider_accepted", "viewport"] },
-  waka_approval_action_failed: { ...dimensions, reason: ["wrong_requester", "stale_card", "invalid_selection"] },
+  waka_approval_action_failed: { ...dimensions, reason: ["wrong_requester", "stale_card", "invalid_selection", "details_undelivered"] },
   waka_approval_policy_changed: { ...dimensions, scope: ["conversation", "team", "personal"], mode: ["budget", "auto", "ask", "off", "reset", "mixed"], entry_point: ["tools", "chat", "approval"] },
   waka_approval_mode_changed: { mode: ["standard", "autonomous", "strict", "manual"] },
   waka_paid_call_quoted: { cost_band: cost, ceiling_known: "boolean", requires_approval: "boolean", blocked: "boolean", budget_mode: ["scheduled", "conversation", "default"] },
@@ -33,6 +33,11 @@ export const events = {
   waka_browser_live_opened: { waiting: "boolean" },
   waka_browser_handover_finished: { ...dimensions, outcome: ["done", "skipped", "expired", "interrupted"], wait_ms: "duration" },
   waka_browser_sign_in_changed: { ...dimensions, action: ["saved", "removed"] },
-  waka_policy_blocked: { ...dimensions, rule_class: ["tool_policy", "external_paused", "membership_required"] },
+  waka_policy_blocked: { ...dimensions, rule_class: ["tool_policy", "needs_approval", "external_paused", "membership_required"], connector_action: "boolean" },
   waka_credit_blocked: { ...dimensions, reason: ["exhausted", "low_balance_busy", "quote_exceeds_balance", "held_by_pending_jobs"] },
+  waka_credit_request_continued: {
+    channel, outcome: ["started", "dropped"],
+    reason: ["expired", "new_message", "cancelled", "access", "audience_changed", "session_ended", "not_started"],
+    wait_band: ["up_to_10m", "up_to_1h", "up_to_6h", "over_6h"],
+  },
 } as const;

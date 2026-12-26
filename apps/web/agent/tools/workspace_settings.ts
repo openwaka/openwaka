@@ -26,10 +26,12 @@ import { INVITE_BATCH_MAX, normalizeInviteBatch } from "../../lib/invite-emails"
 import { isLocale, LOCALE_LABELS, LOCALES, type Locale } from "../../lib/locale";
 import { isAllowedModelId, modelDisplayName, resolveStoredModelId } from "../../lib/model-catalog";
 import { teamAdminRecipients } from "../../lib/notification-emails";
+import { consoleUrl } from "../../lib/org-link";
 import { ROUTINE_KINDS, setRoutinePaused } from "../../lib/proactive-updates";
 import { DEFAULT_WAKA_NAME, normalizeTeamPatch, TEAM_LOGO_MAX_CHARS, TEAM_NAME_MAX, WAKA_NAME_MAX } from "../../lib/team-settings";
 import { turnChatAudience } from "../lib/chat-audience";
 import { memberLocale } from "../lib/connector-sign-in";
+import { movedToPrivate } from "../lib/private-chat";
 import { claimReview, reviewedApproval } from "../lib/reviewed-change";
 import { SETTINGS_LABELS, settingsPrompt } from "../lib/settings-approval-copy";
 import { parseToolInput } from "../lib/tool-support";
@@ -444,7 +446,10 @@ async function inviteMembers(actor: Actor, input: Input): Promise<Change> {
 
 async function listInvitations(actor: Actor) {
   requireAdmin(actor);
-  if (actor.sharedRoom) throw new Error("Invited people's email addresses are listed only in a direct chat with Waka or on the Members page.");
+  if (actor.sharedRoom) {
+    throw new Error(movedToPrivate("Invited people's email addresses are listed only in a direct chat with Waka or on the Members page.",
+      actor.privateChatUrl, consoleUrl("/members", actor.organizationId)));
+  }
   const rows = await (await teamApi()).pendingInvitations(actor);
   return { invitations: rows.map(({ email, role, expiresAt, user }) => ({
     email, role: isOrgAdminRole(role) ? "admin" : "member", invitedBy: user.name, expiresAt: expiresAt.toISOString(), expired: expiresAt.getTime() <= Date.now(),

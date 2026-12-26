@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { createRequire, registerHooks } from "node:module";
 import { test, type TestContext } from "node:test";
 import { db, tables } from "@waka/db";
@@ -6,10 +7,14 @@ import { dropTestOrgs, dropTestUsers, makeTestOrg, makeTestUser } from "@waka/db
 import { eq } from "drizzle-orm";
 import { APPROVAL_COPY } from "../../lib/approval-copy";
 import { alwaysApproved } from "../../lib/connector-always-approve";
-import { approveConnectorTarget, rememberConnectorTarget } from "../../lib/connector-approval-target";
+import { withDetails } from "../../lib/approval-details";
+import { approveConnectorTarget, heldForDetails, rememberConnectorTarget } from "../../lib/connector-approval-target";
 import { teamsMessaging } from "./teams-messaging";
 import telegram from "../channels/telegram";
+import { chatAppSignInInstructions } from "./chat-app-sign-in";
 import { signInInstructions } from "./connector-sign-in";
+import { eveInteractions } from "./eve-interaction-fixture";
+import { whatsappAuth } from "./whatsapp-auth";
 
 test("Telegram delivers an Eve callback only for the message that opened the prompt", async () => {
   const adapter = Reflect.get(telegram, "adapter");
@@ -131,6 +136,14 @@ test("Telegram shows a connector sign-in as Waka's card and edits it when the ac
   assert.equal(body.text, "✅ <b>GitHub connected</b>\nPersonal account\nPicking up your request now…");
   assert.deepEqual(body.reply_markup, { inline_keyboard: [] });
   assert.deepEqual(Object.keys(context.state.connectorSignIns as object), ["i0"]);
+
+  // Linking another chat app gets the same card with its own steps.
+  const instructions = chatAppSignInInstructions("whatsapp", "zh");
+  const whatsapp = { name: "chat-app:whatsapp:0123456789abcdef", displayName: "WhatsApp", url: "https://example.test/connect/w", instructions };
+  await adapter["interaction.opened"]({ data: { interactionId: "i2", subject: {}, request: { kind: "sign-in", prompt: "", signIn: whatsapp } } }, context);
+  assert.equal((posts.at(-1) as { text: string }).text, `🔗 <b>连接 WhatsApp</b>\n\n${instructions}`);
+  await adapter["interaction.settled"]({ data: { interactionId: "i2", outcome: "failed" } }, context);
+  assert.equal(requests.at(-1)![1].text, "⚠️ <b>没能连上 WhatsApp</b>\n跟我说「再试一次」，我就发新链接。");
 });
 
 async function whatsappForTest(t: TestContext, phoneNumberId: string) {
@@ -175,23 +188,41 @@ test("WhatsApp rebuilds Eve's delivery context with the configured Chat SDK adap
   assert.equal(result.position, context.position);
 });
 
+test("WhatsApp asks for a sign-in and says how it ended in the chat's language, only in a linked chat", async (t) => {
+  const { active } = await whatsappForTest(t, "102");
+  const [orgId, userId, memberId, waUserId] = [await makeTestOrg(), await makeTestUser(), randomUUID(), `DE.${randomUUID().replaceAll("-", "")}`];
+  t.after(async () => { await dropTestOrgs([orgId]); await dropTestUsers([userId]); });
+  await db.insert(tables.member).values({ id: memberId, organizationId: orgId, userId, role: "member" });
+  await db.insert(tables.whatsappBinding).values({ memberId, waUserId, boundAt: new Date(), teamNumber: "100" });
+  const post = t.mock.method(active.whatsapp, "postMessage", async () => ({ id: "m", threadId: "", raw: {} }));
+
+  const adapter = Reflect.get(active.channel, "adapter");
+  const instructions = chatAppSignInInstructions("telegram", "de");
+  const url = "https://example.test/connect/a_b_c-_d_";
+  const request = { kind: "sign-in", prompt: "", signIn: { name: "chat-app:telegram:0123456789abcdef", displayName: "Telegram", url, instructions } };
+  const { view, run } = eveInteractions([{ interactionId: "i1", request }]);
+  const current = whatsappAuth({ orgId, userId, memberId }, { waUserId });
+  const thread = { id: `whatsapp:102:${waUserId}`, adapter: active.whatsapp, async startTyping() {} };
+  const context = { state: {}, session: { auth: { current } }, thread, view };
+  const opened = { type: "interaction.opened", data: { interactionId: "i1", subject: { turnId: "turn" }, request } };
+  await run(() => adapter["interaction.opened"](opened, { ...context, session: { auth: { current: { ...current, principalId: "someone" } } } }));
+  assert.equal(post.mock.callCount(), 0);
+  await run(() => adapter["interaction.opened"](opened, context));
+  await run(() => adapter["interaction.opened"](opened, context));
+  await run(() => adapter["interaction.settled"]({ type: "interaction.settled", data: { interactionId: "i1", outcome: "expired" } }, context));
+  assert.deepEqual(post.mock.calls.map((call) => (call.arguments as unknown[])[1]), [
+    `${instructions}\n\n${url}`,
+    "⌛️ Der Link für Telegram ist abgelaufen\nSchreiben Sie „noch einmal versuchen“, dann schicke ich Ihnen einen neuen Link.",
+  ]);
+});
+
 test("WhatsApp settles prompts when edits are unsupported and propagates other sign-in edit failures", async (t) => {
   const { active, edit } = await whatsappForTest(t, "101");
   const adapter = Reflect.get(active.channel, "adapter");
   const signIn = { kind: "sign-in", prompt: "Connect your account", signIn: { name: "store", displayName: "Store" } } as const;
   const approval = { kind: "approval", prompt: "Approve?" } as const;
   const interactions = [{ interactionId: "login", request: signIn }, { interactionId: "approval", request: approval }];
-  const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels"));
-  const { ContextContainer, contextStorage } = requireEve("#context/container.js");
-  const { SessionKey } = requireEve("#context/keys.js");
-  const { emptySessionView, foldLine } = requireEve("#protocol/session-projection/fold.js");
-  const context = new ContextContainer();
-  context.set(SessionKey, { sessionId: "test", auth: { current: null } });
-  const view = emptySessionView();
-  for (const interaction of interactions) {
-    const fact = { type: "interaction.opened", data: { ...interaction, subject: { turnId: "turn" } } };
-    foldLine(view, { facts: [fact] }, view.position, { retention: "operational" });
-  }
+  const { view, run } = eveInteractions(interactions);
   const post = t.mock.fn(async () => ({ id: "new-message" }));
   const state = {
     pendingAuthMessageIds: { store: "sign-in-message" },
@@ -200,7 +231,7 @@ test("WhatsApp settles prompts when edits are unsupported and propagates other s
     editSupported: true,
   };
   const thread = { id: "whatsapp:101:200", adapter: active.whatsapp, post, async startTyping() {} };
-  const settle = (interactionId: string) => contextStorage.run(context, () => adapter["interaction.settled"](
+  const settle = (interactionId: string) => run(() => adapter["interaction.settled"](
     { type: "interaction.settled", data: { interactionId, outcome: "accepted" } }, { state, thread, view },
   ));
   await settle("approval");
@@ -349,6 +380,41 @@ test("the Chat SDK skips the usage prompt only for a scheduled run", async t => 
     });
     assert.equal(post.mock.callCount(), scheduledOccurrenceId ? 0 : 1);
   }
+});
+
+for (const lost of ["nothing", "the card", "a message"]) test("WhatsApp sends the details of a long approval in order, once, before its card. Lost: " + lost, async t => {
+  const { active } = await whatsappForTest(t, "105");
+  const adapter = Reflect.get(active.channel, "adapter");
+  const callId = randomUUID(), orgId = "details-org", userId = "details-user";
+  const session = { id: randomUUID(), auth: { current: { authenticator: "waka-whatsapp", principalType: "user", principalId: userId, attributes: { orgId, userId } } } };
+  const answers: object[] = [];
+  const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels"));
+  t.after(requireEve("#execution/hosts.js").registerInProcessRuntime({ async dispatchSession(input: { sessionId: string; command: { payload: { answers: object[] } } }) {
+    answers.push(...input.command.payload.answers);
+    return { status: "accepted", sessionId: input.sessionId };
+  } }));
+  const pin = ["connector-action-target", orgId, userId, JSON.stringify([session.id, callId])] as const;
+  await rememberConnectorTarget(...pin, heldForDetails("{}"));
+  const request = { kind: "approval", prompt: withDetails(["part 1", "part 2"], "Send an email?\nThe 2 messages above show everything: 60 recipients."),
+    options: [{ id: "approve", label: "Approve" }, { id: "deny", label: "Deny" }] };
+  const { view, run } = eveInteractions([{ interactionId: "long", request }]);
+  const tried: string[] = [];
+  const post = async (message: string | { fallbackText: string }) => {
+    const text = typeof message === "string" ? message : "CARD " + message.fallbackText.split("\n")[0];
+    tried.push(text);
+    if ((lost === "the card" && tried.length === 3) || (lost === "a message" && text === "part 2")) throw new Error("not delivered");
+    return { id: "wamid." + tried.length };
+  };
+  const ctx = { state: {}, thread: { id: "whatsapp:105:200", adapter: active.whatsapp, post }, view, session };
+  await run(async () => {
+    await adapter["interaction.opened"]({ data: { interactionId: "long", subject: { callId }, request } }, ctx);
+    // Eve tries again after each event until the card has a message ID.
+    for (let i = 0; i < 3; i++) await Promise.resolve(adapter.committed({ facts: [{ type: "turn.paused", data: { turnId: "turn" } }] }, ctx)).catch(() => {});
+  });
+  const card = "CARD Send an email?";
+  assert.deepEqual(tried, ["part 1", "part 2", ...(lost === "a message" ? [] : lost === "the card" ? [card, card] : [card])]);
+  assert.equal(await approveConnectorTarget(...pin), lost !== "a message");
+  assert.deepEqual(answers.map(answer => Reflect.get(answer, "optionId")), lost === "a message" ? ["deny"] : []);
 });
 
 test("WhatsApp numbered budget replies require the displayed offer and keep denial in third position", async t => {

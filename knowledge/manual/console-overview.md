@@ -19,6 +19,7 @@ Main pages:
 
 - Chat: your private web conversation with Waka for the current team.
 - [Activity](activity.md): your approvals, failed scheduled automations and more.
+- [Goals](slack-goals.md): ongoing work toward a result.
 - Chat apps: connect your own WhatsApp, Telegram or iMessage, and open the team's Slack or Teams chat.
 - [Automations](scheduled-tasks.md): your and team automations in one list, and scheduled ones in a calendar. Filter by schedule or event. New automation offers [templates](automation-templates.md) or your own. Edit, duplicate, pause, resume or cancel scheduled ones; pause, resume or delete event ones.
 - Integrations: connect outside services, choose who can use each account, and see custom APIs and MCP servers. Ad accounts for AIsa Ads and social media accounts for AIsa Social are connected in chat instead; see [Ad campaigns](ad-campaigns.md) and [Social media posts](social-media.md).
@@ -29,7 +30,7 @@ Settings pages:
 
 - Team: the team's name and avatar, the name Waka uses in chats, its reply language and the team time zone. Set the [communication style and workspace instructions or start a brand kit](personalization-and-brand-kit.md).
 - Members: everyone on the team, with role, join date and linked chat apps.
-- Billing: the team's credits and plan, if billing is on for your installation.
+- Billing: the team's credits, plan and [stopped requests](top-ups.md), if billing is on.
 - Profile: manage your name, email, language, time zone and teams, connect the Microsoft account you use in Teams (if shown), and remove [websites](use-websites.md) you stay signed in to. Leave a team, delete your account or sign out.
 
 New teams start on Setup. Add Waka to Slack, [Microsoft Teams](channel-teams.md) or another chat app, connect a tool and invite teammates. Where the first two steps are required, admins see locks on Chat, Automations, Docs and Skills and no personal chat apps until setup. The Set up Waka card tracks progress and credits. Hide it with × if setup is optional. See [Getting started](getting-started.md).
@@ -43,8 +44,6 @@ Console members can view all pages. Teams-only members can use Continue with Mic
 Switch or create teams (where allowed) from the top menu. The account menu below shows credits when enabled, Profile, language and Sign out.
 
 ## How to use it
-
-What members and admins can do:
 
 - Chat apps: everyone connects and disconnects only their own accounts. Only admins connect Slack. **Manage** has settings and Disconnect.
 - In Chat apps, a Waka admin who is a Microsoft Teams or Global admin can connect one organization and download the [Teams pilot](channel-teams.md) package. Configure the bot. Owners approve message access on install or update. Install or update the personal app for private files. Admins manage shared files, auto-join (on by default), Teams access and channel models.
@@ -60,8 +59,8 @@ What members and admins can do:
 ## Limits and boundaries
 
 - Web chat takes text and files up to 100 MB each. Voice recordings are transcribed only in WhatsApp.
-- Everything you see is for the current team.
-- The console cannot set up WhatsApp, Telegram, iMessage or the Slack app itself; that is done by whoever runs your installation. When an app is not set up, members see "Not available yet — ask your admin".
+- You see only the current team.
+- Whoever runs your installation sets up WhatsApp, Telegram, iMessage and the Slack app outside the console. When an app is not set up, members see "Not available yet — ask your admin".
 - Deleting a team from the Team page or deleting your account from Profile is immediate and permanent and requires secondary verification; see [Data and privacy](data-and-privacy.md).
 
 ## Common misconceptions

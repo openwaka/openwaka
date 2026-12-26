@@ -36,6 +36,7 @@ import { requireMember } from "./tool-support";
 import { runtimeCapabilities } from "./runtime-capabilities";
 import localTime from "../instructions/local-time";
 import { goalMayRun, notifyWebGoal } from "./goals";
+import { COLLEAGUE_FIRST } from "./goal-auth";
 import { webGoalRoom } from "./web-conversation";
 import { fetchWebUpload } from "./web-uploads";
 import credits from "../hooks/credits";
@@ -611,6 +612,43 @@ test("a question from before anyone was added takes the owner's answer, while a 
   assert.deepEqual(f.cancelled, []);
 });
 
+test("a colleague's words end a question of the owner's own turn, and leave its card to the owner", async t => {
+  const f = await sharing(t), yields = t.mock.method(sessions, "respond", async () => {});
+  await f.people(f.joined);
+  // The owner's own words answer it, so nothing ends early.
+  await f.save("prompt:", { id: "first", asks: f.sessionId });
+  await f.post("Zero");
+  f.as(f.guest);
+  await f.save("prompt:", { id: "own-card" });
+  await f.post("One");
+  assert.equal(yields.mock.callCount(), 0);
+  await f.save("prompt:", { id: "own", asks: f.sessionId });
+  await f.post("Two");
+  assert.deepEqual([f.inbox.at(-1)!.message, f.inbox.at(-1)!.answers, yields.mock.callCount()], ["Two", undefined, 1]);
+  const [sessionId, [answer], { auth }] = yields.mock.calls[0].arguments as unknown as [string, { interactionId: string; text: string }[], { auth: { principalId: string } }];
+  assert.deepEqual([sessionId, answer, auth.principalId], [f.sessionId, { interactionId: "own", text: COLLEAGUE_FIRST }, f.userId]);
+});
+
+test("another channel can send a message into a goal conversation only as its owner", async t => {
+  const f = await sharing(t), { orgId, userId, actor, threadId, web, joined, guest } = f;
+  await f.people(joined);
+  const sent: Input[] = [];
+  const from = (address: string) => ({ send: async (message: string, input: Input) => { sent.push({ ...input, address, message }); } });
+  const own = { orgId, userId, memberId: actor.memberId }, bo = { orgId, userId: guest, memberId: joined };
+  const auth = (member: typeof own, attributes = {}, authenticator: "waka-web" | "waka-teams" = "waka-web") => memberAuth(authenticator, member, { webThreadId: threadId, ...attributes });
+  const receive = async (current: object, target = threadId) => web.channel.receive({ message: "North", target: { threadId: target }, auth: current } as never, { from } as never);
+  await receive(auth(own));
+  assert.partialDeepStrictEqual(sent.splice(0), [{ address: threadId, message: "North", answerText: "" }]);
+  const main = webThreadId(actor.memberId);
+  for (const [who, current, target] of [
+    ["a colleague in the goal", auth(bo)], ["a colleague marked as one", auth(bo, { webParticipant: "true" })],
+    ["the owner of another conversation", auth(own, { webThreadId: main })], ["another place than the verified one", auth(own), main],
+    ["the private main chat", auth(own, { webThreadId: main }), main], ["another channel", auth(own, {}, "waka-teams")],
+    ["no person", { ...auth(own), principalType: "service" }],
+  ] as const) await assert.rejects(receive(current, target), /verified/, who);
+  assert.deepEqual(sent, []);
+});
+
 test("a participant cannot open an interaction, even for sign-in or a budget", async t => {
   const f = await sharing(t);
   await f.people(f.joined);
@@ -1010,7 +1048,13 @@ async function goalPublisher(t: TestContext) {
   };
   const open = (docId: string, userId: string) => readDocHtml({ docId, userId, blobs });
   const report = { title: "Report", markdown: "Orders received" };
-  return { ...f, blobs, tool, ctx, speaker, publish, open, report };
+  const check = async (hours: number) => {
+    const { nextRunAt } = await changeGoal(f.actor, f.row.id, { action: "check", at: new Date(Date.now() + hours * 3600_000) });
+    const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
+    await dispatchDueReminders(async job => { jobs.push(job); }, nextRunAt!, { reminderIds: [f.row.id] });
+    return ctx(jobs[0].auth);
+  };
+  return { ...f, blobs, tool, ctx, speaker, check, publish, open, report };
 }
 
 test("web goal Docs use the current people for both speakers and checks, regardless of the proposed readers", async t => {
@@ -1081,13 +1125,7 @@ test("web goal Docs use the current people for both speakers and checks, regardl
 });
 
 test("a check keeps updating its own Doc after its goal opens to the whole team", async t => {
-  const { actor, row, publish, report, open, ctx, userId, third, people, joined } = await goalPublisher(t);
-  const check = async (hours: number) => {
-    const { nextRunAt } = await changeGoal(actor, row.id, { action: "check", at: new Date(Date.now() + hours * 3600_000) });
-    const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
-    await dispatchDueReminders(async job => { jobs.push(job); }, nextRunAt!, { reminderIds: [row.id] });
-    return ctx(jobs[0].auth);
-  };
+  const { actor, row, publish, report, open, check, userId, third, people, joined } = await goalPublisher(t);
   const listed = async (wake: ToolContext) => {
     const result = await listDocsTool("https://example.test").execute({}, wake);
     assert.ok("items" in result);
@@ -1107,6 +1145,26 @@ test("a check keeps updating its own Doc after its goal opens to the whole team"
     await people(joined);
     assert.deepEqual(await listed(await check(3)), [doc.id]);
   });
+});
+
+test("a check updates a public Doc once its owner approves the card, and a plain automation never asks", async t => {
+  const { orgId, userId, tool, publish, report, check, ctx, speaker } = await goalPublisher(t);
+  const owner = await speaker(userId), { docId } = await publish(owner, report);
+  await updateDoc({ organizationId: orgId, userId }, docId, { visibility: "public" });
+  const wake = await check(1), edit = { docId, expectedVersion: 1, markdown: "Orders sent" };
+  const run = wake.session.auth.current!;
+  const plain = approvalCard(tool, edit, ctx({ ...run, issuer: "scheduled:" + run.attributes.scheduledOccurrenceId, attributes: { ...run.attributes, goalId: "" } }));
+  assert.match(await plain.denial(), /needs approval/);
+  await assert.rejects(plain.execute(), /changed to public/);
+
+  assert.match(await approvalCard(tool, { ...edit, expectedVersion: 2 }, wake).denial(), /newer version/);
+  const card = approvalCard(tool, edit, wake);
+  assert.equal(await card.request(), "user-approval");
+  assert.match(card.prompt(), /Report/);
+  assert.equal((await card.answer()).status, "rejected", "the check cannot answer its own card");
+  assert.equal((await card.answer("approve", owner.session.auth.current!)).status, "allowed");
+  await assert.rejects(card.unapproved(), /changed to public/);
+  assert.equal((await card.execute()).version, 2);
 });
 
 test("a shared goal updates any Doc its speaker could update elsewhere, and later changes of people leave the readers alone", async t => {

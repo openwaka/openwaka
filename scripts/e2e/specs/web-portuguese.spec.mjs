@@ -8,12 +8,12 @@ test("locale: Portuguese browser suggestion, landing, sign-up email and saved pr
   await page.addInitScript(() => Object.defineProperty(navigator, "languages", { get: () => ["pt-BR", "pt", "en"] }));
   // `/` stays English for every browser; a bar in Portuguese offers the Portuguese address.
   await page.goto("/");
-  await page.getByRole("heading", { level: 1, name: /your AI coworker\./ }).waitFor({ timeout: 60_000 });
+  await page.getByRole("heading", { level: 1, name: /your team’s AI coworker\./ }).waitFor({ timeout: 60_000 });
   const offer = page.getByRole("complementary", { name: "Esta página também está disponível em português." });
   await offer.getByRole("link", { name: "Ver em português" }).waitFor({ timeout: 30_000 });
   await t.screenshot(page, "01-landing-suggestion-pt", { caption: "A Brazilian Portuguese browser on / sees English with a bar that offers the Portuguese page." });
   await offer.getByRole("link", { name: "Ver em português" }).click();
-  await page.getByRole("heading", { level: 1, name: /Conheça a Waka,\s*sua colega de IA\./ }).waitFor({ timeout: 60_000 });
+  await page.getByRole("heading", { level: 1, name: /Conheça a Waka,\s*a colega de IA da equipe\./ }).waitFor({ timeout: 60_000 });
   t.assert.equal(new URL(page.url()).pathname, "/pt-br");
   await page.waitForFunction(() => document.documentElement.lang === "pt-BR");
   t.assert.equal(await offer.count(), 0, "no bar once the page is in the preferred language");

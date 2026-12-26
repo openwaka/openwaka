@@ -17,6 +17,7 @@ import { ChannelLogo } from "@/components/brand-icons";
 import { webBatchCard } from "@/lib/batch-selection";
 import { BatchApprovalChoices, ChatApprovalCard, ChatApprovalChoices } from "@/components/chat-approval-choices";
 import { ChatCopyReply } from "@/components/chat-reply-parts";
+import { DocAccessCard } from "@/components/doc-access-card";
 import { GoalPlanCard } from "@/components/goal-plan-card";
 import { SkillSubmissionCard } from "@/components/skill-submission";
 import { ChatSignInCard } from "@/components/chat-sign-in-card";
@@ -64,6 +65,8 @@ import {
   withAsides,
   withoutNarration,
   conversationEnd,
+  docAccessMessage,
+  isPostedCard,
   loadContinuedRun,
   promptInteraction,
   skillReviewId,
@@ -79,6 +82,8 @@ const CHAT_API = "/eve/v1/web";
 /** How often an open, visible chat page rereads the history for scheduled results that arrived in the background. */
 const HISTORY_REFRESH_MS = 30_000;
 const PENDING_REFRESH_MS = 5_000;
+/** How many times, a second apart, the page rereads a history that lacks the reply it just streamed. */
+const REPLY_SAVE_READS = 5;
 
 /** `started`: Waka is known to have begun on it, in this page's own stream or as history reports, so it was never unsent. */
 type InterruptedSend = {
@@ -243,6 +248,8 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
   const [rejected, setRejected] = React.useState<UIMessage[]>([]);
   const [sendFailed, setSendFailed] = React.useState(false);
   const timedOut = React.useRef(false);
+  /** The message whose whole reply was just streamed. The server saves that reply a moment later. */
+  const replied = React.useRef<string | null>(null);
   const refused = React.useRef(false);
   const [request, setRequest] = React.useState<{ id: string; started: number; reply?: string } | null>(null);
   const seenReply = React.useRef<string | null>(null);
@@ -285,6 +292,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
       if (last?.role === "assistant" && textOf(last)) {
         // A stream that was cut leaves its text open, even when the connection closed without an error.
         const cut = last.parts.findLast(part => part.type === "text")?.state === "streaming";
+        if (!cut && !isError && !isDisconnect) replied.current = user.id;
         if (cut) setInterrupted(current => [...current, { user, priorId, since: Date.now(), confirmed: true, started: "here" }]);
         else if (!isError && !isDisconnect && user.parts.some(isIntro)) setIntroReply(last.id);
         return;
@@ -405,7 +413,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
   const running = busy || !!pending;
   const last = messages.at(-1);
   const elsewhere = last?.role === "assistant" && answeredElsewhere(textOf(last));
-  useHistoryRefresh(place?.conversation, messages, streaming, interrupted, elsewhere, () => void place?.onRefused(), (history) => {
+  useHistoryRefresh(place?.conversation, messages, streaming, interrupted, elsewhere, replied, () => void place?.onRefused(), (history) => {
     if (history) place?.onHistory?.(history);
     if (history && !streaming) {
       const known = new Map(messages.map(message => [message.id, textOf(message)])), read = new Map(history.messages.map(message => [message.id, message]));
@@ -465,8 +473,8 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
   );
   const hasUserTurn = visible.some((message) => message.role === "user");
   const skillsData = skillsState.status === "ready" ? skillsState.data : null;
-  // A skill that waits for this admin needs the room.
-  const starters = place || hasUserTurn || !skillsData || visibleItems.some((item) => skillReviewId(item.text))
+  // A skill or a request that waits for this person needs the room.
+  const starters = place || hasUserTurn || !skillsData || visibleItems.some((item) => isPostedCard(item.text))
     ? []
     : featuredChatStarters(skillsData.managed, skillsData.skills, locale, 4);
 
@@ -490,9 +498,9 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
     input.current?.focus();
   }, [orgId, main]);
 
-  // A conversation with nothing but skills waiting for this admin asks Waka to introduce itself; the server answers this at most once per conversation.
+  // A conversation with nothing but cards that Waka posted by itself asks Waka to introduce itself; the server answers this at most once per conversation.
   // Sent after mount, so a mount React throws away (Strict Mode) never starts a request that gets cut off.
-  const empty = main && initialMessages.every((message) => skillReviewId(textOf(message)));
+  const empty = main && initialMessages.every((message) => isPostedCard(textOf(message)));
   // Between mount and the introduction request, Waka already looks busy rather than the page looking empty.
   const waiting = working || (empty && messages.length === 0 && !error);
   const resolvedPrompts = React.useMemo(
@@ -1026,8 +1034,7 @@ export function ChatMessages({ surface, label, messages, prompts, waiting, pendi
           const author = authorOf(message);
           const click = message.role === "user" ? parseClickMessage(textOf(message)) : null;
           // The card shows what was clicked. A prompt that is no longer a card gets a line under it, as does what someone else chose.
-          const card = click && prompts.find(item => item?.selectedLabel && item.prompt.options[0]?.answer &&
-            encodeURIComponent(item.prompt.options[0].answer.interactionId) === click.interactionId);
+          const card = click && prompts.find(item => item?.selectedLabel && encodeURIComponent(promptInteraction(item.prompt) ?? "") === click.interactionId);
           return (
             <React.Fragment key={message.id}>
               {above}
@@ -1199,12 +1206,14 @@ function AssistantText({
   onSelectOption: (option: ChatPromptOption) => void;
 }) {
   const submission = skillReviewId(text);
+  const access = docAccessMessage(text);
+  const card = submission || access?.request;
   const scheduled = isAnimating ? null : scheduledReply(text);
   const signIn = scheduled || resolvedPrompt ? null : parseChatSignIn(text);
   const markdown = resolvedPrompt ? resolvedPrompt.prompt.body : scheduled ? withoutPromptAnswers(scheduled.body) : signIn ? signIn.body
     // The rest of the message is the link that stands in for the card in places without it.
-    : submission ? text.split("\n").find((line) => line && !line.startsWith("<!--")) ?? ""
-    : withoutPromptAnswers(text);
+    : card ? text.split("\n").find((line) => line && !line.startsWith("<!--")) ?? ""
+    : withoutPromptAnswers(access?.body ?? text);
   const batch = resolvedPrompt && webBatchCard(markdown);
   const approvalCard = resolvedPrompt && !batch && resolvedPrompt.prompt.kind === "approval"
     ? parseApprovalCardContent(markdown)
@@ -1222,11 +1231,13 @@ function AssistantText({
         <MessageResponse animated caret="block" isAnimating={isAnimating}>{prose}</MessageResponse>
       ) : null}
       {submission ? <SkillSubmissionCard key={submission} id={submission} orgId={orgId} /> : null}
+      {access?.request ? <DocAccessCard request={access.request} /> : null}
       {signIn ? <ChatSignInCard messageId={messageId} orgId={orgId} service={signIn.service} url={signIn.url} settled={signIn.settled} /> : null}
       {resolvedPrompt?.prompt.goal ? (
         <GoalPlanCard surface={surface} plan={resolvedPrompt.prompt.goal} resolved={resolvedPrompt} onSelect={onSelectOption} className={cn("max-w-[560px]", prose ? "mt-3" : "mt-0.5")} />
       ) : batch && resolvedPrompt ? (
-        <BatchApprovalChoices key={batch.id} card={batch} disabled={resolvedPrompt.disabled} readOnly={resolvedPrompt.readOnly} onSelect={onSelectOption} />
+        <BatchApprovalChoices key={batch.id} card={batch} disabled={resolvedPrompt.disabled} paused={resolvedPrompt.paused}
+          readOnly={resolvedPrompt.readOnly} selectedLabel={resolvedPrompt.selectedLabel} onSelect={onSelectOption} />
       ) : approvalCard && resolvedPrompt ? (
         <ChatApprovalCard
           heading={approvalCard.heading}
@@ -1249,7 +1260,7 @@ function AssistantText({
           onSelect={onSelectOption}
         />
       ) : null}
-      {prose && !isAnimating && !signIn && !resolvedPrompt && !submission ? <ChatCopyReply text={prose} /> : null}
+      {prose && !isAnimating && !signIn && !resolvedPrompt && !card ? <ChatCopyReply text={prose} /> : null}
     </div>
   );
 }
@@ -1259,7 +1270,7 @@ function AssistantText({
  * answer, even when another tab or schedule also adds a reply. The stored and streamed copies have different ids.
  */
 function useHistoryRefresh(conversation: string | undefined, messages: UIMessage[], streaming: boolean, interrupted: InterruptedSend[], elsewhere: boolean,
-  onGone: () => void, onRead: (history: ChatHistory | null) => void) {
+  replied: React.RefObject<string | null>, onGone: () => void, onRead: (history: ChatHistory | null) => void) {
   const latest = React.useRef(messages);
   const deferred = React.useRef(false);
   React.useEffect(() => { latest.current = messages; }, [messages]);
@@ -1270,11 +1281,13 @@ function useHistoryRefresh(conversation: string | undefined, messages: UIMessage
     if (streaming && !interrupted.length) return;
     let reading = false;
     const controller = new AbortController();
-    const url = historyUrl(conversation, interrupted.map(({ user }) => user.id));
+    let retry: number | undefined, rereads = REPLY_SAVE_READS;
     async function refresh() {
       if (reading || document.visibilityState !== "visible") return;
       reading = true;
       const shown = latest.current;
+      const saving = replied.current;
+      const url = historyUrl(conversation, [...interrupted.map(({ user }) => user.id), ...(saving ? [saving] : [])]);
       let history: ChatHistory | null = null;
       try {
         const response = await fetch(url, { cache: "no-store", signal: controller.signal });
@@ -1285,7 +1298,10 @@ function useHistoryRefresh(conversation: string | undefined, messages: UIMessage
       } finally {
         reading = false;
       }
-      if (!controller.signal.aborted && latest.current === shown) apply(history);
+      if (controller.signal.aborted) return;
+      // Read before the reply on this page was saved: it would take that reply away.
+      if (saving && history?.pending?.includes(saving) && rereads-- > 0) retry = window.setTimeout(() => void refresh(), 1_000);
+      else if (latest.current === shown) apply(history);
     }
     // Keep tracking earlier sends during a follow-up, and replace the transcript once its live stream ends.
     if (interrupted.length || deferred.current) void refresh();
@@ -1301,12 +1317,13 @@ function useHistoryRefresh(conversation: string | undefined, messages: UIMessage
     document.addEventListener("visibilitychange", onFocus);
     return () => {
       controller.abort();
+      window.clearTimeout(retry);
       window.clearTimeout(slowDown);
       window.clearInterval(timer);
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onFocus);
     };
-  }, [conversation, streaming, interrupted, elsewhere]);
+  }, [conversation, streaming, interrupted, elsewhere, replied]);
 }
 
 function AssistantAvatar() {

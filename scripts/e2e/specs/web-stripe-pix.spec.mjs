@@ -1,4 +1,5 @@
 import { test } from "../harness.mjs";
+import { runSchedules } from "../top-up.mjs";
 
 test("billing: Pix free state, mandate, prorated upgrade, unpaid renewal, Pix top-ups and the top-up reminder", async (t) => {
   const admin = await t.user("Ada Pix");
@@ -307,8 +308,24 @@ test("billing: Pix free state, mandate, prorated upgrade, unpaid renewal, Pix to
     await setLocale(admin, "en");
     t.assert.equal((await request(admin, api + "/auto-top-up", { ...settings, thresholdMicros: "1", mode: "reminder" }, "PUT")).status, 200);
     t.assert.equal(reminders().length, 1);
+    // A request that stopped meanwhile waits on this page. After the return from the Pix code the page follows it by itself.
+    await page.goto(web.url + "/chat");
+    const replies = page.locator(".is-assistant");
+    await replies.filter({ hasText: "Your team has no credits right now" }).waitFor({ timeout: 90_000 });
+    await page.getByRole("textbox", { name: "Message Waka" }).fill("Compare our suppliers");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await replies.filter({ hasText: "I will start on my own if credits arrive within 24 hours." }).waitFor({ timeout: 60_000 });
+    await page.goto(web.url + "/billing");
+    const waits = page.getByRole("region", { name: "Stopped requests" }).getByText("Continues when credits arrive");
+    await waits.waitFor();
+    await page.goto(reminders()[0].hosted_invoice_url);
     await stripe.completeHostedInvoice(reminders()[0].hosted_invoice_url);
     t.assert.equal((await billing()).balanceMicros, "50000000");
+    await page.goBack();
+    await waits.waitFor();
+    t.assert.equal(await paused.count(), 0);
+    await runSchedules(t, web.url);
+    await waits.waitFor({ state: "hidden", timeout: 60_000 });
 
     // A pending cancellation of a Pix team: the notice says Waka also ends the Pix Automático authorization.
     const cancelPlan = { customerType: "organization", referenceId: team.id, returnUrl: "/billing", disableRedirect: true };
@@ -354,7 +371,7 @@ test("billing: Pix free state, mandate, prorated upgrade, unpaid renewal, Pix to
   } finally {
     await web.stop();
   }
-}, { billing: true, stripe: true, oneTimeTopUps: true, timeout: 240_000 });
+}, { billing: true, stripe: true, oneTimeTopUps: true, timeout: 330_000 });
 
 test("billing: the pricing selection follows a free team into its own catalog without starting checkout", async (t) => {
   const admin = await t.user("Pricing visitor");

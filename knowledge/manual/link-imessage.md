@@ -29,23 +29,25 @@ Linking iMessage gives you a private one-to-one chat with your team's Waka in th
 - Waka names the team and asks you to confirm. Reply YES to link the number, or NO to cancel. Nothing is linked until you reply YES. Then Waka welcomes you with your team's name, a few things to try, and any tools already connected for you or your team, in your team's reply language or, if none is set, your account language.
 - Once linked, Chat apps shows the linked number or email and Open chat, which opens Messages with the Waka number. Open chat is missing when your admin gave you the number.
 - Messages run in the team of the member that requested the link code.
+- Connect an account, such as email or a CRM: say “connect Gmail”, or just ask for something that needs it. Waka texts you a private link that works for one hour, and continues your request once the account is connected.
 - Approvals and questions arrive as numbered options, because iMessage has no buttons. Type the number or label. For one action, you can also reply in your own words. For a list of items, reply with numbers such as 1,3, or ALL or NONE.
+- If the recipients or other details of an approval for a connected app do not fit on one card, Waka first sends everything in up to six numbered messages. Then a short card asks. Check the messages, then answer the card. An answer sent before the card does not count. If a message cannot be sent, Waka cancels the request and gives you a link to web chat. Longer lists also go to web chat.
+- If only the text of a message is too long, the card shows the beginning of it and Waka sends nothing ahead. Ask Waka for the full text before you approve.
 - Send photos and files like any other message. Waka reads them in the same chat.
 - Files Waka sends, and PDFs of published Docs, arrive as attachments.
 - Ask Waka to schedule an automation in this chat, and its results come back here.
 - Disconnect: on Chat apps, choose Manage next to iMessage, then Disconnect, and confirm. This deletes this chat's history with Waka.
 
-Ask Waka in a private web or Slack chat to start linking. You can also ask in a direct chat to disconnect your own account. After approval, Waka stops replying there for this team.
+Ask Waka in web chat or a private Slack, WhatsApp or Telegram chat to start linking. It shows a connect button and goes on once iMessage is linked. You can also ask in a direct chat to disconnect your own account. After approval, Waka stops replying there for this team.
 
 ## Limits and boundaries
 
 - One-to-one chats only. Waka ignores group chats.
 - One number belongs to one member at a time. Linking it for another team moves it there after you reply YES, and the old conversation history is not carried over.
-- A number that is not linked gets one short reply a day pointing to Chat apps, and no request runs. Where your admin hands out the number, a number they have not added gets no reply at all.
+- A number that is not linked gets at most one reply an hour with a link to Chat apps, and no request runs. Where your admin hands out the number, a number they have not added gets no reply at all.
 - If your installation changes its Waka number or iMessage setup, Chat apps shows iMessage as not connected until you text Waka through the new setup. That message reconnects you without a new code. Automations scheduled in the old chat stop; ask for them again.
-- After five wrong link codes in an hour, Waka stops accepting codes from that number for an hour.
+- A wrong or expired link code gets a reply with a link to get a new one. After five wrong codes in an hour, Waka stops accepting codes from that number for an hour.
 - Attachments you send are not saved to your private files, and voice notes are not transcribed.
-- You cannot connect an account, such as email or a CRM, from the iMessage chat. Connect it on the Integrations page, then ask again.
 - You cannot sign in to the web console with iMessage.
 - Waka can't open HEIC photos yet, the format an iPhone camera usually saves. Send a screenshot or a JPEG instead.
 - Files Waka sends are limited to 25 MB each.

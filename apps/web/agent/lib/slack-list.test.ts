@@ -7,7 +7,7 @@ import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import { SLACK_BOT_SCOPES } from "../../lib/slack-app-manifest";
 import { invalidateSlackConnections } from "../../lib/slack-connection";
 import tools, { slackListTools } from "../tools/slack_list";
-import { RECONNECT, UNCONFIRMED } from "./slack-channel-manage";
+import { UNCONFIRMED } from "./slack-channel-manage";
 import { createList, editList, readList } from "./slack-list";
 import { slackWorkspace } from "./slack-room-fixture";
 
@@ -152,11 +152,11 @@ test("reject invalid schemas, stale installs and unavailable plans with actionab
   }
   f.state.scopes = "files:read,lists:read";
   await f.read();
-  await assert.rejects(f.create(), { message: RECONNECT });
+  await assert.rejects(f.create(), /must reconnect Slack.*\/channels\?org=[\w-]+$/);
   assert.equal(f.bodies("slackLists.create").length, 0);
   f.state.scopes = SLACK_BOT_SCOPES.join(",");
   f.state.errors["slackLists.create"] = ["lists_disabled_user_team", "free_team", "missing_scope", "over_column_maximum", "offline"];
-  for (const message of [/paid Slack plan.*Doc or a table/, /paid Slack plan/, { message: RECONNECT }, /fewer columns/, { message: UNCONFIRMED }]) {
+  for (const message of [/paid Slack plan.*Doc or a table/, /paid Slack plan/, /must reconnect Slack.*\/channels\?org=[\w-]+$/, /fewer columns/, { message: UNCONFIRMED }]) {
     await assert.rejects(f.create(), message);
   }
   assert.equal(f.bodies("slackLists.create").length, 5);

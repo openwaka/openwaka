@@ -1,37 +1,44 @@
 import { db } from "@waka/db";
 import { sql } from "drizzle-orm";
 
-import { isChatAppChannel, type ChatAppChannel, type ConnectScope } from "../../lib/connect-link";
+import { CONNECT_LINK_TTL_MS, isAisaProduct, isChatAppChannel, type AisaProduct, type ChatAppChannel, type ConnectScope } from "../../lib/connect-link";
 import type { Locale } from "../../lib/locale";
+import { aisaSignInLocale } from "./aisa-sign-in";
 import { chatAppSignInInstructions } from "./chat-app-sign-in";
 import { instructionsLocale, type SignInScope } from "./connector-sign-in";
-import { parseConnectorSignIn, signInEnding, type ConnectedAccount, type SignInMember } from "./telegram-sign-in";
+import { reviewModalCopy } from "./slack-review-modal";
+import { parseConnectorSignIn, signInEnding, signInPageLabel, type ConnectedAccount, type SignInEnding, type SignInMember } from "./telegram-sign-in";
 
 /**
  * Slack connect card rendering, cancellation, and settlement.
  *
  * - In DMs and internal rooms, Waka posts one normal Block Kit card into the thread via `chat.postMessage` (requires only
  *   `chat:write`, not `im:write`), and updates it in place via `chat.update` when the sign-in finishes, cancels, expires,
- *   or fails. In a room the card names the requester. The web page refuses the link to anyone else.
+ *   or fails. In a room the card names the requester and holds no link. Pressing it opens a dialog with the link for
+ *   that person only: Slack signs who pressed, so this also works for a member without a web login.
  * - Rooms requiring reply review send that card to the requester's DM by user ID, without the room's thread_ts.
  * - Failed sends fall back to a requester-only ephemeral card (`postEphemeral`). Clicking
  *   Connect or Cancel records Slack's `response_url` so the ephemeral card is replaced in place (`replace_original: true`)
  *   when settled, and a late click after settlement still replaces it immediately.
  */
 
-export type SignInEnding = "connected" | "cancelled" | "expired" | "failed";
-
 export type ParsedSignInTarget =
   | { kind: "connector"; service: string; scope: SignInScope; connectionId?: string }
-  | { kind: "chat-app"; channel: ChatAppChannel; scope: ConnectScope };
+  | { kind: "chat-app"; channel: ChatAppChannel; scope: ConnectScope }
+  | { kind: AisaProduct; service: string; scope: "team" };
 
 export const SLACK_SIGN_IN_OPEN_ACTION_ID = "waka_sign_in:open";
 export const SLACK_SIGN_IN_CANCEL_ACTION_ID = "waka_sign_in:cancel";
 
+const SLACK_SIGN_IN_PAGE_ACTION_ID = "waka_sign_in:page";
+
 const RESPONSE_URL_PREFIX = "slack-sign-in-response-url";
 const SETTLED_CARD_PREFIX = "slack-sign-in-settled";
+const LINK_PREFIX = "slack-sign-in-link";
 const RESPONSE_URL_TTL_MS = 35 * 60 * 1000;
 const SETTLED_CARD_TTL_MS = 60 * 60 * 1000;
+/** Kept long after the link itself expired, so that pressing an old card can still say so. */
+const LINK_ROW_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 export type SlackSignInCancelPayload = {
   channelId: string;
@@ -52,7 +59,7 @@ type TrackedSlackSignIn = {
   channelId: string;
   /** Message ts of the DM card (mode === "dm"). */
   ts?: string;
-  kind: "connector" | "chat-app";
+  kind: ParsedSignInTarget["kind"];
   provider: string;
   serviceName: string;
   scope: SignInScope;
@@ -61,6 +68,8 @@ type TrackedSlackSignIn = {
   locale: Locale;
   member: SignInMember | null;
   slackUserId?: string;
+  /** The sign-in link of a card in a DM. A room's link stays out of the card (storeSlackSignInLink). */
+  url?: string;
 };
 
 export type SlackSignInState = {
@@ -79,7 +88,20 @@ export function parseSignInTarget(name: string | undefined): ParsedSignInTarget 
   if (connector) return { kind: "connector", ...connector };
   const chatApp = parseChatAppSignIn(name);
   if (chatApp) return { kind: "chat-app", ...chatApp };
+  const [product, platform, call, ...rest] = name?.split(":") ?? [];
+  if (isAisaProduct(product) && platform && call && !rest.length) return { kind: product, service: platform, scope: "team" };
   return null;
+}
+
+/** The service's ID when the sign-in brings no name of its own. */
+export function signInProvider(target: ParsedSignInTarget): string {
+  return target.kind === "chat-app" ? target.channel : target.service;
+}
+
+/** How product analytics name what a sign-in connects. */
+export function signInClass(target: ParsedSignInTarget) {
+  if (target.kind === "chat-app") return { kind: "channel", provider_class: target.channel } as const;
+  return { kind: "connector", provider_class: target.kind === "connector" ? "catalog" : target.kind } as const;
 }
 
 export function resolveSignInLocale(
@@ -91,6 +113,7 @@ export function resolveSignInLocale(
   if (target.kind === "connector") {
     return instructionsLocale(instructions, serviceName, target.scope) ?? fallback;
   }
+  if (target.kind !== "chat-app") return aisaSignInLocale(target.kind, target.service, instructions ?? "") ?? fallback;
   if (instructions) {
     const locales: Locale[] = ["zh", "en", "pt-BR", "de"];
     const matched = locales.find((locale) => chatAppSignInInstructions(target.channel, locale) === instructions);
@@ -121,19 +144,21 @@ const COPY: Record<Locale, {
     title: { personal: (s) => `连接你的 ${s} 账号`, team: (s) => `为团队连接 ${s}`, choose: (s) => `连接 ${s}` },
     connectButton: (s) => `连接 ${s}`,
     cancelButton: "取消",
-    waiting: (who) => `等待 ${who} 连接，链接只对本人有效。`,
+    waiting: (who) => `等待 ${who} 点按钮连接，其他人点了不会打开。`,
     scopeName: { personal: "个人账号", team: "团队账号" },
     ended: {
       connected: (s) => `${s} 已连接`,
       cancelled: (s) => `已取消连接 ${s}`,
       expired: (s) => `连接 ${s} 的链接已过期`,
       failed: (s) => `没能连上 ${s}`,
+      later: (s) => `${s} 还没连上`,
     },
     next: {
       connected: "正在接着处理你刚才的请求…",
       cancelled: "需要时再让我连接就行。",
-      expired: "需要时让我再发一个新链接。",
-      failed: "可以再试一次，或者在网页的集成页里连接。",
+      expired: "跟我说「再试一次」，我就重新发按钮。",
+      failed: "跟我说「再试一次」，我就重新发按钮。",
+      later: "我先看你的新消息。链接还能用，连好后我会在这里告诉你。",
     },
     resumingStatus: (s) => `已连接 ${s}，正在继续处理…`,
   },
@@ -141,19 +166,21 @@ const COPY: Record<Locale, {
     title: { personal: (s) => `Connect your ${s} account`, team: (s) => `Connect ${s} for the team`, choose: (s) => `Connect ${s}` },
     connectButton: (s) => `Connect ${s}`,
     cancelButton: "Cancel",
-    waiting: (who) => `Waiting for ${who} to connect. The link works only for them.`,
+    waiting: (who) => `Waiting for ${who} to connect. The button works only for them.`,
     scopeName: { personal: "Personal account", team: "Team account" },
     ended: {
       connected: (s) => `${s} connected`,
       cancelled: (s) => `${s} connection cancelled`,
       expired: (s) => `The ${s} link expired`,
       failed: (s) => `Couldn't connect ${s}`,
+      later: (s) => `${s} isn't connected yet`,
     },
     next: {
       connected: "Picking up your request now…",
       cancelled: "Ask me again whenever you need it.",
-      expired: "Ask me for a new link whenever you need it.",
-      failed: "Try again, or connect it from Integrations in the web app.",
+      expired: "Say “try again” and I'll send a new button.",
+      failed: "Say “try again” and I'll send a new button.",
+      later: "I'm answering your new message first. The link still works, and I'll tell you here once it's connected.",
     },
     resumingStatus: (s) => `Connected to ${s}. Resuming…`,
   },
@@ -161,19 +188,21 @@ const COPY: Record<Locale, {
     title: { personal: (s) => `Conecte sua conta ${s}`, team: (s) => `Conecte ${s} para a equipe`, choose: (s) => `Conecte ${s}` },
     connectButton: (s) => `Conectar ${s}`,
     cancelButton: "Cancelar",
-    waiting: (who) => `Aguardando ${who} conectar. O link só funciona para essa pessoa.`,
+    waiting: (who) => `Aguardando ${who} conectar. O botão só funciona para essa pessoa.`,
     scopeName: { personal: "Conta pessoal", team: "Conta da equipe" },
     ended: {
       connected: (s) => `${s} conectado`,
       cancelled: (s) => `Conexão com ${s} cancelada`,
       expired: (s) => `O link do ${s} expirou`,
       failed: (s) => `Não foi possível conectar ${s}`,
+      later: (s) => `${s} ainda não está conectado`,
     },
     next: {
       connected: "Continuando seu pedido agora…",
       cancelled: "É só me pedir de novo quando precisar.",
-      expired: "Peça um novo link quando precisar.",
-      failed: "Tente de novo ou conecte pela página Integrações do app web.",
+      expired: "Diga “tentar de novo” e eu envio um novo botão.",
+      failed: "Diga “tentar de novo” e eu envio um novo botão.",
+      later: "Vou responder primeiro à sua nova mensagem. O link continua valendo, e eu aviso aqui quando estiver conectado.",
     },
     resumingStatus: (s) => `${s} conectado. Continuando…`,
   },
@@ -181,19 +210,21 @@ const COPY: Record<Locale, {
     title: { personal: (s) => `${s}-Konto verbinden`, team: (s) => `${s} für das Team verbinden`, choose: (s) => `${s} verbinden` },
     connectButton: (s) => `${s} verbinden`,
     cancelButton: "Abbrechen",
-    waiting: (who) => `Wartet auf ${who}. Der Link funktioniert nur für diese Person.`,
+    waiting: (who) => `Wartet auf ${who}. Die Schaltfläche funktioniert nur für diese Person.`,
     scopeName: { personal: "Persönliches Konto", team: "Team-Konto" },
     ended: {
       connected: (s) => `${s} verbunden`,
       cancelled: (s) => `Verbindung mit ${s} abgebrochen`,
       expired: (s) => `Der Link für ${s} ist abgelaufen`,
       failed: (s) => `${s} konnte nicht verbunden werden`,
+      later: (s) => `${s} ist noch nicht verbunden`,
     },
     next: {
       connected: "Ich mache mit Ihrer Anfrage weiter…",
       cancelled: "Fragen Sie einfach erneut, wenn Sie so weit sind.",
-      expired: "Fordern Sie einen neuen Link an, wenn Sie so weit sind.",
-      failed: "Versuchen Sie es erneut oder verbinden Sie den Dienst auf der Seite „Integrationen“ in der Web-App.",
+      expired: "Schreiben Sie „noch einmal versuchen“, dann schicke ich Ihnen eine neue Schaltfläche.",
+      failed: "Schreiben Sie „noch einmal versuchen“, dann schicke ich Ihnen eine neue Schaltfläche.",
+      later: "Ich antworte zuerst auf Ihre neue Nachricht. Der Link gilt weiter, und ich melde mich hier, sobald die Verbindung steht.",
     },
     resumingStatus: (s) => `${s} verbunden. Es geht weiter…`,
   },
@@ -204,6 +235,7 @@ const ICON: Record<SignInEnding, string> = {
   cancelled: ":white_circle:",
   expired: ":hourglass:",
   failed: ":warning:",
+  later: ":hourglass_flowing_sand:",
 };
 
 export function slackSignInOpenCard(input: {
@@ -212,23 +244,23 @@ export function slackSignInOpenCard(input: {
   service: string;
   instructions?: string;
   url: string;
-  interactionId: string;
+  interactionId?: string;
   cancel?: SlackSignInCancelPayload;
-  /** In a shared room, the person the link works for. */
+  /** In a shared room, the person it waits for. That card holds no link: pressing it opens slackSignInModal for them. */
   requester?: string;
 }): SlackSignInCardPayload {
   const t = COPY[input.locale];
   const service = escapeMrkdwn(input.service);
   const title = t.title[input.scope](service);
-  const body = [`*${title}*`, input.instructions && escapeMrkdwn(input.instructions), input.requester && t.waiting(`<@${input.requester}>`)]
+  const body = [`*${title}*`, input.requester ? t.waiting(`<@${input.requester}>`) : input.instructions && escapeMrkdwn(input.instructions)]
     .filter(Boolean).join("\n\n");
   const elements: Record<string, unknown>[] = [
     {
       type: "button",
       action_id: SLACK_SIGN_IN_OPEN_ACTION_ID,
       text: { type: "plain_text", text: truncatePlainText(t.connectButton(input.service)) },
-      url: input.url,
-      value: input.interactionId,
+      ...(input.requester ? {} : { url: input.url }),
+      ...(input.interactionId ? { value: input.interactionId } : {}),
       style: "primary",
     },
   ];
@@ -245,8 +277,61 @@ export function slackSignInOpenCard(input: {
       { type: "section", text: { type: "mrkdwn", text: body } },
       { type: "actions", elements },
     ],
-    text: input.instructions ? `${title}: ${input.instructions}` : title,
+    text: input.instructions && !input.requester ? `${title}: ${input.instructions}` : title,
   };
+}
+
+/** A room card's link, kept on the server because anyone in the room can read what the card itself holds. */
+export type SlackSignInLink = {
+  slackUserId: string; url: string; locale: Locale; scope: SignInScope; service: string; instructions?: string;
+  expiresAt: number;
+  /** The dialog last opened for the person, to finish along with the card. */
+  viewId?: string;
+};
+
+function modalView(locale: Locale, blocks: Record<string, unknown>[]) {
+  return { type: "modal", title: { type: "plain_text", text: "Waka" }, close: { type: "plain_text", text: reviewModalCopy[locale].close }, blocks };
+}
+
+/** What the requester alone sees after pressing a room card. */
+export function slackSignInModal(link: SlackSignInLink) {
+  return modalView(link.locale, slackSignInOpenCard(link).blocks);
+}
+
+export function slackSignInEndedModal(locale: Locale, ended: SlackSignInCardPayload) {
+  return modalView(locale, ended.blocks);
+}
+
+export async function storeSlackSignInLink(interactionId: string, input: Omit<SlackSignInLink, "expiresAt">): Promise<void> {
+  await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${LINK_PREFIX} AND expires_at <= now()`);
+  const link: SlackSignInLink = { ...input, expiresAt: Date.now() + CONNECT_LINK_TTL_MS };
+  const expiresAt = new Date(Date.now() + LINK_ROW_TTL_MS).toISOString();
+  await db.execute(sql`
+    INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at)
+    VALUES (${LINK_PREFIX}, ${interactionId}, ${JSON.stringify(link)}, ${expiresAt})
+    ON CONFLICT (key_prefix, cache_key) DO NOTHING
+  `);
+}
+
+export async function readSlackSignInLink(interactionId: string): Promise<SlackSignInLink | null> {
+  const rows = await db.execute<{ value: string }>(sql`
+    SELECT value FROM chat_state_cache WHERE key_prefix = ${LINK_PREFIX} AND cache_key = ${interactionId} AND expires_at > now()
+  `, "objects");
+  return rows[0] ? JSON.parse(rows[0].value) as SlackSignInLink : null;
+}
+
+/** Remember the open dialog. A link that ended meanwhile is gone, and stays gone. */
+export async function rememberSlackSignInView(interactionId: string, link: SlackSignInLink, viewId: string): Promise<void> {
+  await db.execute(sql`
+    UPDATE chat_state_cache SET value = ${JSON.stringify({ ...link, viewId })} WHERE key_prefix = ${LINK_PREFIX} AND cache_key = ${interactionId}
+  `);
+}
+
+export async function takeSlackSignInLink(interactionId: string): Promise<SlackSignInLink | null> {
+  const rows = await db.execute<{ value: string }>(sql`
+    DELETE FROM chat_state_cache WHERE key_prefix = ${LINK_PREFIX} AND cache_key = ${interactionId} RETURNING value
+  `, "objects");
+  return rows[0] ? JSON.parse(rows[0].value) as SlackSignInLink : null;
 }
 
 export function slackSignInEndedCard(input: {
@@ -255,20 +340,37 @@ export function slackSignInEndedCard(input: {
   service: string;
   ending: SignInEnding;
   account?: ConnectedAccount | null;
+  /** In a shared room, a personal account's name stays out: it is often an email address. So does every link. */
+  shared?: boolean;
+  /** The sign-in link while it still works ("later"), or the service's page (signInRetryPage). */
+  url?: string | null;
+  /** Finds a room card's link while it still works. */
+  interactionId?: string;
 }): SlackSignInCardPayload {
   const t = COPY[input.locale];
   const service = escapeMrkdwn(input.service);
   const headline = `${ICON[input.ending]} *${t.ended[input.ending](service)}*`;
   const lines = [headline];
+  const label = input.shared && input.account?.scope === "personal" ? undefined : input.account?.label;
   if (input.ending === "connected") {
     const scope = input.account?.scope ?? input.scope;
-    const detail = [input.account && escapeMrkdwn(input.account.label), scope !== "choose" && t.scopeName[scope]].filter(Boolean).join(" · ");
+    const detail = [label && escapeMrkdwn(label), scope !== "choose" && t.scopeName[scope]].filter(Boolean).join(" · ");
     if (detail) lines.push(detail);
   }
   lines.push(t.next[input.ending]);
+  const url = input.shared ? undefined : input.url;
+  const button = input.ending === "later"
+    ? { action_id: SLACK_SIGN_IN_OPEN_ACTION_ID, label: t.connectButton(input.service), value: input.interactionId }
+    : url && { action_id: SLACK_SIGN_IN_PAGE_ACTION_ID, label: signInPageLabel(input.locale, input.service), value: undefined };
   return {
-    blocks: [{ type: "section", text: { type: "mrkdwn", text: lines.join("\n") } }],
-    text: `${t.ended[input.ending](input.service)}${input.ending === "connected" && input.account ? ` (${input.account.label})` : ""}`,
+    blocks: [
+      { type: "section", text: { type: "mrkdwn", text: lines.join("\n") } },
+      ...(button ? [{ type: "actions", elements: [{
+        type: "button", action_id: button.action_id, text: { type: "plain_text", text: truncatePlainText(button.label) },
+        ...(url && { url }), ...(button.value && { value: button.value }),
+      }] }] : []),
+    ],
+    text: `${t.ended[input.ending](input.service)}${input.ending === "connected" && label ? ` (${label})` : ""}`,
   };
 }
 

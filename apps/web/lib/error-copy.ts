@@ -34,6 +34,7 @@ const CODE_KEYS: Record<string, TranslationKey> = {
   setup_required: "errorSetupRequired",
   oauth_incomplete: "connectorOauthIncomplete",
   label_taken: "errorLabelTaken",
+  credential_rejected: "connectorErrorCredentialRejected",
   // Custom MCP
   invalid_name: "mcpErrorName",
   name_taken: "mcpErrorNameTaken",
@@ -66,6 +67,7 @@ const CODE_KEYS: Record<string, TranslationKey> = {
   import_failed: "errorServer",
   // Scheduled tasks
   private_chat_task: "errorPrivateChatTask",
+  room_access_required: "errorRoomAccess",
   not_runnable: "errorNotRunnable",
   aisa_budget_invalid: "remindersErrorAisaBudgetInvalid",
   whatsapp_unavailable: "whatsappUnavailable",

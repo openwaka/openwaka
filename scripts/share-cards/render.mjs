@@ -5,12 +5,13 @@ import { openBrowser } from "../e2e/browser.mjs";
 import headlines from "../../apps/web/i18n/share-cards.json" with { type: "json" };
 
 const scenes = { playbooks: "library", terms: "legal", privacy: "approval", slack: "team", teams: "meeting" };
+// The audience pages' art; the software and tech page shows the product drawing until it has its own
+// (apps/web/components/landing/illustration.tsx does the same).
+const audiences = { agencies: "agencies", ecommerce: "ecommerce", tech: "product" };
 function illustration(id) {
   if (["home", "docs", "integrations"].includes(id)) return `./${id}.webp`;
   const [section, slug] = id.split("/");
-  const scene = slug && !["agencies", "ecommerce", "small-business"].includes(slug)
-    ? `tasks/${slug}`
-    : slug ?? scenes[section] ?? section;
+  const scene = slug ? audiences[slug] ?? `tasks/${slug}` : scenes[section] ?? section;
   return `../../apps/web/public/editorial/${scene}.webp`;
 }
 

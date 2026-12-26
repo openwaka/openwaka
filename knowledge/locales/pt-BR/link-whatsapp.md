@@ -2,7 +2,7 @@
 id: link-whatsapp
 title: Vincular o WhatsApp
 summary: Vincule sua conta do WhatsApp em "Apps de mensagens" para conversar com a Waka no privado, mandar fotos, documentos e áudios e receber arquivos.
-source: 783309f23660
+source: 6a2f7d167572
 ---
 
 ## O que faz
@@ -18,12 +18,14 @@ Vincular o WhatsApp dá a você um chat privado e individual com a Waka da sua e
 
 ## Como usar
 
-- Vincular: peça à Waka no chat na web ou em uma mensagem direta individual no Slack para conectar o WhatsApp (a Waka envia um botão privado no chat que abre a janela de vinculação do WhatsApp em "Apps de mensagens" e confirma assim que você concluir), ou entre no console web, abra "Apps de mensagens" e escolha "Conectar" ao lado de WhatsApp. Depois, mande o código já preenchido para o número comercial (ou escaneie o QR code). O código funciona uma vez só e expira em 10 minutos. A Waka dá as boas-vindas no WhatsApp com o nome da sua equipe, alguns exemplos para experimentar e as ferramentas já conectadas para você ou sua equipe, no idioma de resposta da equipe ou, se não houver um, no idioma da sua conta. Membros que usam só o Slack sem conta web vinculada precisam primeiro entrar no console web com o Slack, o que os coloca na equipe, ou entrar na equipe com o e-mail verificado do perfil do Slack.
+- Vincular: peça à Waka no chat na web ou em um chat privado no Slack ou Telegram para conectar o WhatsApp (a Waka envia um botão privado no chat que abre a janela de vinculação do WhatsApp em "Apps de mensagens" e confirma assim que você concluir), ou entre no console web, abra "Apps de mensagens" e escolha "Conectar" ao lado de WhatsApp. Depois, mande o código já preenchido para o número comercial (ou escaneie o QR code). O código funciona uma vez só e expira em 10 minutos. A Waka dá as boas-vindas no WhatsApp com o nome da sua equipe, alguns exemplos para experimentar e as ferramentas já conectadas para você ou sua equipe, no idioma de resposta da equipe ou, se não houver um, no idioma da sua conta. Membros que usam só o Slack sem conta web vinculada precisam primeiro entrar no console web com o Slack, o que os coloca na equipe, ou entrar na equipe com o e-mail verificado do perfil do Slack. A Waka envia o link quando a pessoa pede.
 - Depois de vincular, "Apps de mensagens" mostra "Abrir conversa", que abre a conversa com o número comercial.
 - As mensagens rodam na equipe do membro que pediu o código de vínculo.
 - Arquivos que você manda: fotos, documentos e áudios. A Waka pode guardar uma cópia nos seus arquivos privados e transcreve os áudios; se não conseguir, ela pede para você digitar.
 - Os arquivos que a Waka manda chegam como anexo.
 - Toque no botão de aprovação ou digite o número ou o texto da opção. Para uma ação, também pode responder com suas palavras.
+- Se os destinatários ou outros detalhes da aprovação de um app conectado não couberem em um cartão, a Waka primeiro manda tudo em até seis mensagens numeradas. Depois vem um cartão curto. Confira as mensagens e só então responda ao cartão. Uma resposta enviada antes do cartão não conta. Se uma mensagem não puder ser enviada, a Waka cancela o pedido e passa um link para o chat na web. Listas maiores também vão para o chat na web.
+- Se só o texto da mensagem for longo demais, o cartão mostra o começo dele e a Waka não manda nada antes. Peça o texto completo à Waka antes de aprovar.
 - Para desconectar: em "Apps de mensagens", escolha "Gerenciar" ao lado de WhatsApp, depois "Desconectar", e confirme. A Waka apaga o histórico desta conversa. Sair da equipe também desconecta.
 
 Em uma conversa privada, você também pode pedir para desconectar sua conta. Após a confirmação, a Waka deixa de responder ali para esta equipe.

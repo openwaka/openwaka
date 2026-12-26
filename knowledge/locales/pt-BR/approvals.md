@@ -2,7 +2,7 @@
 id: approvals
 title: Aprovações
 summary: Algumas ações esperam sua aprovação antes de a Waka rodá-las; você aprova ou recusa no chat, e automações nunca aprovam sozinhas.
-source: 79988e672387
+source: e599d67be621
 ---
 
 ## O que faz
@@ -56,6 +56,7 @@ No [piloto do Teams](channel-teams.md), aprovações, até para [outros chats](t
 - Automações param se exigirem login e recusam ações que exigem aprovação. Peça no chat. As de horário podem fazer consultas pagas da AIsa dentro do orçamento aprovado.
 - Sem aprovação, a automação pessoal por horário pode se cancelar ou, se avulsa, se adiar até 3 vezes em 7 dias sem orçamento AIsa próprio.
 - Sem mensagens brutas codificadas, cabeçalhos ou credenciais. Informe destinatários e texto. Se faltar texto, use **Ver tudo** no Slack ou peça a íntegra.
+- Em chats privados do WhatsApp, iMessage, Telegram e Teams, detalhes longos de apps conectados chegam em até seis mensagens numeradas antes do cartão. Os maiores vão para o chat na web.
 - Para 2–20 itens por conta, selecione na web, Slack ou Teams, toque nos números no Telegram ou envie números, ALL ou NONE no WhatsApp ou iMessage. A Waka relata falhas e itens pulados. Acesso vencido interrompe a execução. Mudanças exigem nova aprovação.
 - Por repositório GitHub, confira caminhos, branch, mensagem, substituições e exclusões. Conteúdo oculto. Um commit por arquivo escolhido.
 - Aprovar não dá novos acessos.

@@ -2,7 +2,7 @@
 id: link-whatsapp
 title: WhatsApp verknüpfen
 summary: Verknüpfen Sie Ihr WhatsApp-Konto unter Chat-Apps, um privat mit Waka zu chatten, Fotos, Dokumente und Sprachnachrichten zu senden und Dateien zurückzuerhalten.
-source: 6553e36b4ebd
+source: b605cdc5ef61
 ---
 
 ## Überblick
@@ -25,6 +25,7 @@ Mit der WhatsApp-Verknüpfung haben Sie über die WhatsApp-Business-Nummer von W
 - Dateien, die Sie senden: Fotos, Dokumente und Sprachnachrichten. Waka kann eine Kopie in Ihren privaten Dateien ablegen und transkribiert Sprachnachrichten. Gelingt das nicht, bittet er Sie zu tippen.
 - Dateien, die Waka sendet, kommen als Anhänge an.
 - Nutzen Sie die Freigabetaste oder tippen Sie die Nummer oder Beschriftung ein. Bei einer einzelnen Aktion können Sie auch frei antworten.
+- Passt eine Freigabe für eine verbundene App nicht auf eine Karte, sendet Waka zuerst alle Einzelheiten, zum Beispiel jeden Empfänger, in bis zu sechs nummerierten Nachrichten. Danach folgt eine kurze Karte. Prüfen Sie die Nachrichten, bevor Sie antworten. Lässt sich eine nicht senden, bricht Waka die Anfrage ab und gibt Ihnen einen Link zum Web-Chat. Noch längere Freigaben gehen ebenfalls in den Web-Chat.
 - Trennen: Wählen Sie unter Chat-Apps neben WhatsApp „Verwalten“, dann „Trennen“, und bestätigen Sie. Waka löscht den Verlauf dieses Chats. Auch das Verlassen des Teams trennt die Verbindung.
 
 Im Einzelchat können Sie Waka auch bitten, Ihr eigenes Konto zu trennen. Nach der Bestätigung antwortet Waka dort für dieses Team nicht mehr.

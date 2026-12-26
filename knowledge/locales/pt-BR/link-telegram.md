@@ -2,7 +2,7 @@
 id: link-telegram
 title: Vincular o Telegram
 summary: Vincule sua conta do Telegram em "Apps de mensagens" para conversar com a Waka no privado, mandar fotos e documentos, responder aprovações com botões e receber arquivos.
-source: 55ba11fbd55a
+source: ea860d065fca
 ---
 
 ## O que faz
@@ -23,6 +23,7 @@ Vincular o Telegram dá a você um chat privado e individual com a Waka da sua e
 - Arquivos que você manda: fotos e documentos, com ou sem legenda.
 - Os arquivos que a Waka manda chegam como anexo.
 - Toque num botão ou digite o texto dele. Para uma ação, também pode responder com suas palavras. Só você pode respondê-las, e um botão de uma conversa antiga não responde a um pedido novo.
+- Se a aprovação de um app conectado não couber em um cartão, a Waka primeiro manda todos os detalhes, como cada destinatário, em até seis mensagens numeradas. Depois vem um cartão curto. Confira as mensagens antes de responder. Se uma não puder ser enviada, a Waka cancela o pedido e passa um link para o chat na web. Pedidos mais longos também vão para o chat na web.
 - Para desconectar: em "Apps de mensagens", escolha "Gerenciar" ao lado de Telegram, depois "Desconectar", e confirme. Os resultados das automações deixam de chegar no Telegram.
 
 Em uma conversa privada, você também pode pedir para desconectar sua conta. Após a confirmação, a Waka deixa de responder ali para esta equipe.

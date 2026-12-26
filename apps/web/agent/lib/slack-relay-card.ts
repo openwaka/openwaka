@@ -65,11 +65,14 @@ export function relayMessage(relay: SlackRelay, option: RelayOption, answer: str
   return permalink ? `${message}\n\n${originalThreadLink(relay.locale, permalink)}` : message;
 }
 
-/** The card's question. It holds the exact message, so one press is the whole approval. */
+/** The start of the colleague's question on one line. The person who answers has read it in their DM. */
+const quoted = ({ question }: SlackRelay) => "> " + cut(withoutBroadcast(question).replace(/\s+/g, " ").trim(), 200).text;
+
+/** The card's question. It names what is answered and holds the exact message, so one press is the whole approval. */
 export function relayQuestion(relay: SlackRelay, locale: Locale, options: RelayOption[], message: string, outside: boolean) {
   const copy = COPY[locale], title = escapeName(relay.asker.name);
   return {
-    title, prompt: [`**${copy.ask(title)}**`, message, ...(outside ? [`_${copy.outside}_`] : [])].join("\n\n"),
+    title, prompt: [`**${copy.ask(title)}**`, quoted(relay), message, ...(outside ? [`_${copy.outside}_`] : [])].join("\n\n"),
     options: options.map((id, index) => ({ id, label: copy.options[id].short, ...(index === 0 && { style: "primary" as const }) })),
   };
 }

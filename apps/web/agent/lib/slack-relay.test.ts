@@ -112,6 +112,20 @@ test("one press posts the approved answer in the original thread, once", async t
   assert.equal(f.posts().length, 1);
 });
 
+test("with two open questions from one person, each card shows which one it answers", async t => {
+  const f = await setup(t);
+  const release = await f.ask({ question: "Can we release\non Friday? <!here>" });
+  const review = await f.ask({ question: "Can we do the pay review on Friday? " + "Details. ".repeat(60) });
+  const prompts = await Promise.all([release, review].map(async id => {
+    const card = await prepareRelayAnswer(f.auth, id, "Yes, Friday works.");
+    assert.ok("prompt" in card);
+    return card.prompt.split("\n\n");
+  }));
+  assert.deepEqual(prompts[0], ["**Tell Alex this answer?**", "> Can we release on Friday?", "@Alex Chen says: Yes, Friday works."]);
+  assert.match(prompts[1]![1]!, /^> Can we do the pay review on Friday\? .{1,180}…$/, "a long question is cut");
+  assert.equal(prompts[1]![2], prompts[0]![2]);
+});
+
 test("the private choice reaches only the person who asked, with a link only while they can open the channel", async t => {
   const f = await setup(t);
   f.origin.members = ["UBOT", "USENDER"];
@@ -282,7 +296,7 @@ test("a clear refusal reopens the question, an unknown result never does", async
   assert.equal(new Date(row!.expiresAt!).getTime(), expiresAt.getTime());
   assert.deepEqual(await readSlackRelay(f.connection.id, "USENDER", id), f.relay);
   const timeout = AbortSignal.timeout.bind(AbortSignal);
-  t.mock.method(AbortSignal, "timeout", (ms: number) => timeout(ms === 15_000 ? 20 : ms));
+  const short = t.mock.method(AbortSignal, "timeout", (ms: number) => timeout(ms === 15_000 ? 20 : ms));
   const hanging = () => new Promise<Response>(() => {});
   const busy = (wait: string) => () => new Response(null, { status: 429, headers: { "retry-after": wait } });
   for (const [name, ...responses] of [
@@ -303,6 +317,7 @@ test("a clear refusal reopens the question, an unknown result never does", async
     assert.equal(f.posts().length, before + posts, name);
   }
   f.origin.post = post;
+  short.mock.restore();
   assert.equal((await f.press(id, "post_in_thread")).status, "sent");
 });
 

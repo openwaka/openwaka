@@ -1,4 +1,4 @@
-import { db, tables } from "@waka/db";
+import { db, setGoalPeople, startGoal, tables, webConversationThreadId } from "@waka/db";
 import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
 import { eq } from "drizzle-orm";
 import type { RouteHandlerArgs } from "eve/channels";
@@ -13,13 +13,16 @@ import type { CallbackDelivery } from "../../lib/connect-link";
 import { leftConnectOrigin, rememberConnectOrigin, tellConnectOrigin } from "../../lib/connect-origin";
 import followUp from "../channels/connect-follow-up";
 import hook from "../hooks/connect-origin";
-import { chatAppSignIn } from "./chat-app-sign-in";
-import { connectorSignIn } from "./connector-sign-in";
+import { aisaAuthKey } from "./aisa-sign-in";
+import { chatAudience } from "./chat-audience";
+import { chatAppAuthKey, chatAppSignIn } from "./chat-app-sign-in";
+import { connectAuthKey, connectorSignIn } from "./connector-sign-in";
 import { teamsWorkspace } from "./teams-room-fixture";
+import { webGoalRoom } from "./web-conversation";
 
 after(() => db.$client.end());
 
-type Sent = { kind: "send" | "reply"; session: string; text: string; options: { auth: { attributes: Record<string, unknown> }; turnPolicy?: string; idempotencyKey?: string } };
+type Sent = { kind: "send" | "reply"; session: string; text: string; options: { auth: { attributes: Record<string, unknown> }; context?: string[]; turnPolicy?: string; idempotencyKey?: string } };
 type Event = string | { type: string; data: unknown };
 
 const route = followUp.routes[0] as unknown as { path: string; handler(request: Request, args: RouteHandlerArgs<never>): Promise<Response> };
@@ -27,8 +30,11 @@ const originOf = (sessionId: string) => db.query.chatStateCache.findMany({
   where: { keyPrefix: "connect-origin", value: { like: `%${sessionId}%` } }, columns: { cacheKey: true, value: true, expiresAt: true },
 });
 
-const signIn = (interactionId: string, displayName: string) =>
-  ({ type: "interaction.opened", data: { interactionId, request: { kind: "sign-in", signIn: { displayName } } } });
+const signIn = (interactionId: string, name: string, displayName = "Gmail") =>
+  ({ type: "interaction.opened", data: { interactionId, request: { kind: "sign-in", signIn: { name, displayName } } } });
+/** A sign-in to Gmail that another call asked for. */
+const gmail = (target: { service?: string; scope?: "personal" | "team"; connectionId?: string } = {}) =>
+  connectAuthKey({ service: "gmail", scope: "personal", callId: "other", ...target });
 const opened = (interactionId: string, kind: string) => ({ type: "interaction.opened", data: { interactionId, request: { kind } } });
 const settled = (interactionId: string) => ({ type: "interaction.settled", data: { interactionId, outcome: "accepted" } });
 
@@ -50,7 +56,13 @@ async function fixture(t: TestContext, { events = [] as Event[], gone = false, e
 
   const sent: Sent[] = [], tried: unknown[] = [];
   const attachSession = (session: string) => ({
-    async *stream() { for (const type of events) yield typeof type === "string" ? { type, data: {} } : type; },
+    // Like Eve's own, it just ends when it is stopped.
+    async *stream({ signal }: { signal: AbortSignal }) {
+      for (const type of events) {
+        if (signal.aborted) return;
+        yield typeof type === "string" ? { type, data: {} } : type;
+      }
+    },
     ...Object.fromEntries((["send", "reply"] as const).map(kind => [kind, async (text: string, options: Sent["options"]) => {
       if (gone) throw new SessionNotActiveError();
       tried.push(options.idempotencyKey);
@@ -121,22 +133,69 @@ test("a chat in the middle of a turn gets a reply, which cannot withdraw an appr
   assert.deepEqual(f.sent.map(({ kind, text }) => [kind, text]), [["reply", "✅ Gmail 已连接。回复「继续」，我就接着处理你之前的请求。"]]);
 });
 
-test("a turn that only waits for a sign-in to the same service goes on at once, and any other turn is left alone", async t => {
+test("a chat whose history could not be read in time gets a reply, because an approval may be open in the rest", async t => {
+  const f = await fixture(t, { events: ["turn.started", opened("approval", "approval")] });
+  await f.start();
+  const timeout = AbortSignal.timeout;
+  t.mock.method(AbortSignal, "timeout", (ms: number) => ms === 10_000 ? AbortSignal.abort() : timeout.call(AbortSignal, ms));
+  assert.equal(await f.finish(), "asked");
+  assert.deepEqual(f.sent.map(({ kind }) => kind), ["reply"]);
+});
+
+test("a turn that only waits for the same sign-in goes on at once, and any other turn is left alone", async t => {
   const cases: [Event[], "send" | "reply"][] = [
-    [[signIn("again", "Gmail")], "send"],
-    [[opened("question", "question"), settled("question"), signIn("again", "Gmail")], "send"],
-    [[signIn("other", "Notion")], "reply"],
-    [[signIn("again", "Gmail"), opened("approval", "approval")], "reply"],
-    [[signIn("again", "Gmail"), settled("again")], "reply"],
+    [[signIn("again", gmail())], "send"],
+    [[opened("question", "question"), settled("question"), signIn("again", gmail())], "send"],
+    [[signIn("other", gmail({ service: "notion" }), "Notion")], "reply"],
+    // They have the same name on the card, but this account does not help them.
+    [[signIn("team", gmail({ scope: "team" }))], "reply"],
+    [[signIn("account", gmail({ connectionId: "row" }))], "reply"],
+    [[signIn("product", aisaAuthKey({ product: "social", platform: "gmail", callId: "other" }))], "reply"],
+    [[signIn("again", gmail()), opened("approval", "approval")], "reply"],
+    [[signIn("again", gmail()), settled("again")], "reply"],
     [[], "reply"],
   ];
   for (const [events, kind] of cases) {
-    const f = await fixture(t, { events: ["turn.started", signIn("before", "Gmail"), "turn.settled", "turn.started", ...events] });
+    const f = await fixture(t, { events: ["turn.started", signIn("before", gmail()), "turn.settled", "turn.started", ...events] });
     await f.start();
     assert.equal(await f.finish(), "asked");
     assert.deepEqual(f.sent.map(({ kind, options }) => [kind, options.turnPolicy]), [[kind, kind === "send" ? "queue" : undefined]], JSON.stringify(events));
     t.mock.restoreAll();
   }
+});
+
+test("a goal that was shared or made private since the sign-in is told as it is read now", async t => {
+  const f = await fixture(t);
+  const { orgId, userId, memberId } = f, colleague = randomUUID();
+  await makeTestUser(colleague);
+  await makeTestMember(orgId, colleague);
+  t.after(() => dropTestUsers([colleague]));
+  const threadId = webConversationThreadId(memberId, "goal-" + randomUUID());
+  const actor = { app: "web" as const, organizationId: orgId, userId, memberId, threadId };
+  const goal = await startGoal(actor, { title: "Orders", instruction: "Count orders", plan: ["Count"], capMicros: BigInt(1000) });
+  const asking: Record<string, string> = Object.assign(f.session.auth.current.attributes, { webThreadId: threadId });
+  await f.start();
+  await setGoalPeople(actor, goal.id, [`m-${orgId}-${colleague}`]);
+  const room = await webGoalRoom({ orgId, userId, memberId }, threadId);
+  assert.equal(await f.finish(), "asked");
+  const [shared] = f.sent;
+  assert.equal(shared!.options.auth.attributes.webAudience, room!.audience);
+  assert.equal((await chatAudience({ current: shared!.options.auth as never })).audience, "private");
+  assert.match(shared!.options.context!.join(), /^Shared goal\. Speaker .* is the owner\. Everyone in this goal can read the result/);
+
+  asking.webAudience = room!.audience;
+  await f.start();
+  await setGoalPeople(actor, goal.id, []);
+  // Nobody tells the chat before it is known who reads it.
+  t.mock.method(console, "warn", () => {});
+  const select = t.mock.method(db, "select", () => { throw new Error("The database is down"); });
+  assert.equal(await tellConnectOrigin(f.callbackUrl, f.callbackUrl, { retryAfterMs: [] }), "failed");
+  assert.equal(select.mock.callCount(), 1);
+  select.mock.restore();
+  assert.equal(f.sent.length, 1);
+  assert.equal(await f.finish(), "asked");
+  const alone = f.sent[1]!.options;
+  assert.deepEqual([alone.auth.attributes.webAudience, alone.context], [undefined, undefined]);
 });
 
 test("a sign-in that a delegated task asked for is reported in the chat, not in the task's own session", async t => {
@@ -200,8 +259,12 @@ test("a room whose members cannot be checked is kept for another try, and one th
   }) } as never);
   const tell = () => tellConnectOrigin(secret, "https://waka.test", { send, retryAfterMs: [] });
   await rememberConnectOrigin(secret, session as never, { name: "Gmail", then: "ask", locale: "en" }, new Date(Date.now() + 60_000));
-  f.state.mode = "down";
-  assert.equal(await tell(), "failed");
+  // Microsoft gives the bot no token, and then the room does not answer.
+  for (const mode of ["no token", "down"] as const) {
+    f.state.mode = mode;
+    assert.equal(await tell(), "failed", mode);
+    assert.equal((await originOf(session.id)).length, 1, mode);
+  }
   f.state.mode = "ok";
   assert.equal(await tell(), "asked");
   assert.equal(sent.length, 1);
@@ -239,9 +302,10 @@ test("somebody who left the team, a chat that is gone and a forged request get n
 });
 
 test("linking a chat app is reported the same way", async t => {
-  const f = await fixture(t);
+  const f = await fixture(t, { events: ["turn.started", signIn("again", chatAppAuthKey({ channel: "telegram", callId: "other" }), "Telegram")] });
   await chatAppSignIn({ orgId: f.orgId, userId: f.userId, memberId: f.memberId, channel: "telegram", locale: "de", callId: "call", session: f.session })
     .startAuthorization!({ principal: { type: "user", id: f.userId }, callbackUrl: f.callbackUrl } as never);
   assert.equal(await f.finish(), "asked");
+  assert.equal(f.sent[0]!.kind, "send");
   assert.match(f.sent[0]!.text, /Telegram is connected now/);
 });

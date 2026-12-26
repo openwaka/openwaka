@@ -5,12 +5,15 @@ import { SessionNotActiveError } from "eve/sessions";
 import type { ConnectOrigin } from "../../lib/connect-origin";
 import type { Locale } from "../../lib/locale";
 import { chatAudience, verifiedInteractiveChat } from "./chat-audience";
+import { signInTarget } from "./connector-sign-in";
 import { CONTINUED_RUN } from "./continued-run";
+import { sharedWebContext, webGoalRoom } from "./web-conversation";
+import { webMemberById } from "./web-member";
 
 type Session = Pick<ReturnType<RouteHandlerArgs<unknown>["attachSession"]>, "send" | "reply" | "stream">;
 
-/** What the asking turn's sender carried for that one message: a clicked card, a followed thread, a picked model. */
-const ONE_MESSAGE = new Set(["webMessageId", "webIntroduction", "webAnswers", "slackModelCommand", "slackFollow", "teamsFollow", "continuesRun", CONTINUED_RUN]);
+/** What the asking turn's sender carried for that one message: a clicked card, a followed thread, a picked model, who could read it. */
+const ONE_MESSAGE = new Set(["webMessageId", "webAudience", "webIntroduction", "webAnswers", "slackModelCommand", "slackFollow", "teamsFollow", "continuesRun", CONTINUED_RUN]);
 const oneMessage = (key: string) => ONE_MESSAGE.has(key) || /^(?:always|batch|budget)[A-Z]/.test(key);
 
 const NOTE = "Note from Waka, not written by the person:";
@@ -35,27 +38,36 @@ const REPLY: Record<Locale, (name: string) => string> = {
 };
 
 /**
- * Whether a turn is busy with something else. A turn that only waits for a sign-in to this same service is not: that
- * sign-in is no longer needed, and a message takes its place.
+ * Whether a turn is busy with something else. A turn that only waits for this same sign-in is not: that sign-in is no
+ * longer needed, and a message takes its place.
  */
-async function busy(session: Pick<Session, "stream">, service: string) {
+async function busy(session: Pick<Session, "stream">, signIn: string | undefined) {
   let running = false;
-  const open = new Map<string, boolean>();
-  for await (const { type, data } of session.stream({ follow: false, signal: AbortSignal.timeout(10_000) })) {
+  const open = new Map<string, boolean>(), signal = AbortSignal.timeout(10_000);
+  for await (const { type, data } of session.stream({ follow: false, signal })) {
     if (type === "turn.started") running = true;
     else if (type === "turn.settled" || type === "session.ended") {
       running = false;
       open.clear();
-    } else if (type === "interaction.opened") open.set(data.interactionId, data.request.kind === "sign-in" && data.request.signIn?.displayName === service);
+    } else if (type === "interaction.opened") open.set(data.interactionId, !!signIn && signInTarget(data.request.signIn?.name ?? "") === signIn);
     else if (type === "interaction.settled") open.delete(data.interactionId);
   }
-  return running && !(open.size && [...open.values()].every(Boolean));
+  // Eve ends the stream without an error when the time is up. An approval may be in the part that was not read.
+  return signal.aborted || (running && !(open.size && [...open.values()].every(Boolean)));
+}
+
+/** Who reads a goal's conversation now. It may have been shared, or no longer be, since the sign-in was asked for. */
+async function goalReaders({ authenticator, attributes: { webThreadId, memberId } }: SessionAuthContext) {
+  if (authenticator !== "waka-web" || typeof webThreadId !== "string" || typeof memberId !== "string") return null;
+  const member = await webMemberById(memberId), room = member && await webGoalRoom(member, webThreadId);
+  return room && { audience: room.audience, context: [sharedWebContext(room, member.name)] };
 }
 
 /** Tell the chat that asked. False when it is gone, or no longer private to the team. Throws when that could not be found out. */
 export async function followUpConnection(origin: ConnectOrigin, attachSession: (id: string) => Session, idempotencyKey: string): Promise<boolean> {
   const attributes = Object.fromEntries(Object.entries(origin.auth.attributes).filter(([key]) => !oneMessage(key)));
-  const auth: SessionAuthContext = { ...origin.auth, attributes };
+  const readers = await goalReaders(origin.auth);
+  const auth: SessionAuthContext = { ...origin.auth, attributes: { ...attributes, ...(readers && { webAudience: readers.audience }) } };
   const member = { current: auth };
   let unanswered = false;
   const chat = await verifiedInteractiveChat({ id: origin.sessionId, auth: member }, undefined, async () => {
@@ -68,8 +80,8 @@ export async function followUpConnection(origin: ConnectOrigin, attachSession: (
   const session = attachSession(origin.sessionId);
   try {
     // Even a queued message from this person withdraws an approval that the running turn waits on. A reply waits its turn.
-    if (await busy(session, origin.name)) await session.reply(REPLY[origin.locale](origin.name), { auth, idempotencyKey });
-    else await session.send(notice(origin), { auth, turnPolicy: "queue", idempotencyKey });
+    if (await busy(session, origin.signIn)) await session.reply(REPLY[origin.locale](origin.name), { auth, idempotencyKey });
+    else await session.send(notice(origin), { auth, ...(readers && { context: readers.context }), turnPolicy: "queue", idempotencyKey });
     return true;
   } catch (error) {
     if (SessionNotActiveError.is(error) || SessionStrandedError.is(error)) return false;

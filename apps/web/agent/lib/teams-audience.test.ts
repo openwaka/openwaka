@@ -241,6 +241,9 @@ test("a Teams directory that never answers closes the turn at the deadline", asy
 
 test("a Teams outage is told apart from a refusal", async t => {
   const f = await teamsWorkspace(t);
+  // Before the first token, which is kept from then on.
+  f.state.mode = "no token";
+  assert.deepEqual(await chatAudience(f.context("groupChat").session.auth), { ...unknown, unanswered: "Teams" });
   for (const scope of scopes) {
     f.state.mode = "down";
     const { auth } = f.context(scope).session;

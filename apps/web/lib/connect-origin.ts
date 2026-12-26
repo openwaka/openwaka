@@ -22,6 +22,8 @@ export type ConnectOrigin = {
   auth: SessionAuthContext;
   /** What was connected, as people know it. Never an account's name: a room reads it too. */
   name: string;
+  /** What the sign-in was for (signInTarget). Absent for a setup that has none. */
+  signIn?: string;
   /** "ask": the turn moved on, so ask before going back to the request. "continue": nothing waited, so go on with it. */
   then: "ask" | "continue";
   /** Set once the turn stopped waiting (leaveConnectOrigin). */
@@ -40,7 +42,7 @@ const row = (cacheKey: string) => and(eq(cache.keyPrefix, PREFIX), eq(cache.cach
 /** `secret` is what the page that finishes the connection holds too. */
 export async function rememberConnectOrigin(
   secret: string, session: AskingSession,
-  origin: Pick<ConnectOrigin, "name" | "then" | "locale">, expiresAt: Date,
+  origin: Pick<ConnectOrigin, "name" | "signIn" | "then" | "locale">, expiresAt: Date,
 ): Promise<void> {
   const auth = session.auth.current;
   if (!auth) return;

@@ -56,6 +56,9 @@ export function connectAuthKey(target: Pick<ConnectTarget, "service" | "scope" |
   return `connector:${target.service}:${signInScope(target)}:${target.connectionId ?? "new"}:${call}`;
 }
 
+/** What a sign-in is for, from its authKey: the product or service, the scope and the account, without the call that asked. */
+export const signInTarget = (authKey: string) => authKey.replace(/:[\da-f]{16}$/, "");
+
 const SIGN_IN_TEXT: Record<Locale, Record<SignInScope, (service: string) => string>> = {
   zh: {
     personal: (service) => `打开链接，连接你自己的 ${service} 账号。链接 1 小时内有效，只供你本人使用，请不要转发。连接后我会接着把刚才的事做完。`,
@@ -127,7 +130,7 @@ export function linkSignIn(name: string, input: LinkSignIn, env: Record<string, 
       const url = connectLinkUrl({ ...input.link, callbackUrl }, env);
       if (!url) throw new ConnectionAuthorizationFailedError(name, { reason: "link_unavailable", retryable: false });
       await input.opened?.(callbackUrl);
-      if (input.session) await rememberConnectOrigin(callbackUrl, input.session, { name: displayName, then: "ask", locale: input.locale }, signInEndsAt());
+      if (input.session) await rememberConnectOrigin(callbackUrl, input.session, { name: displayName, signIn: signInTarget(name), then: "ask", locale: input.locale }, signInEndsAt());
       return { challenge: { url, displayName, instructions } };
     },
     completeAuthorization: ({ callback }) => completeSignIn(name, callback.params),

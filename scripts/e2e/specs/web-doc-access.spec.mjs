@@ -187,7 +187,8 @@ async function walkthrough(t, origin) {
   await t.query("DELETE FROM doc WHERE id = $1", [forecast]);
   await last.getByRole("button", { name: "允许查看" }).click();
   await last.getByText(ENDED).waitFor();
-  t.assert.equal(await last.getByRole("link", { name: "打开文档" }).count(), 0);
+  // The link goes when the card has read the request again, right after the words change.
+  await last.getByRole("link", { name: "打开文档" }).waitFor({ state: "detached" });
   await t.screenshot(adaPhone, "phone-4-ended", { caption: "文档已被删除，申请随之失效。" });
 
   // 6. The events have categories only.

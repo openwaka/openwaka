@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 
 import { test, waitFor } from "../harness.mjs";
+import { CONTINUES, continuesAfterTopUp } from "../top-up.mjs";
 
 const model = "anthropic/claude-sonnet-5.5";
 const line = "+14155550100";
@@ -69,7 +70,8 @@ test("iMessage through Linq links a member, answers, reads a file, approves and 
       if (said.includes("Book the meeting room") && !said.includes("for Friday at 10")) await firstReply.promise;
       const file = workspaceFileCall(prompt);
       const schedule = said.includes("Schedule iMessage test") && !prompt.includes("imessage-task");
-      const reply = said.includes("[Scheduled task") ? "Scheduled iMessage reply."
+      const reply = prompt.includes(CONTINUES) ? "The menu is ready."
+        : said.includes("[Scheduled task") ? "Scheduled iMessage reply."
         : said.includes("Schedule iMessage test") ? "iMessage task saved."
         : said.includes("#e2e workspace file") ? "Workspace file delivered."
         : said.includes("What is on this receipt?") ? "One coffee, 12 reais."
@@ -122,6 +124,7 @@ test("iMessage through Linq links a member, answers, reads a file, approves and 
       LINQ_API_BASE_URL: fakeOrigin,
       WAKA_E2E_GATEWAY_ORIGIN: fakeOrigin,
       WAKA_MODEL: model,
+      WAKA_BILLING: "1",
       AI_GATEWAY_API_KEY: "test-gateway-key",
       WAKA_E2E_BASE_SANDBOX: "1",
       AISA_API_KEY: "",
@@ -233,6 +236,12 @@ test("iMessage through Linq links a member, answers, reads a file, approves and 
     const tick = await fetch(web.url + "/eve/v1/dev/schedules/reminders", { method: "POST" });
     t.assert.equal(tick.status, 200, await tick.text());
     await findReply("Scheduled iMessage reply.");
+
+    await continuesAfterTopUp(t, {
+      team, origin: web.url, ask: async () => t.assert.equal((await webhook(text("Prepare the lunch menu"))).status, 200),
+      posts: () => sent.filter((message) => message.chatId === chatId).flatMap(({ parts }) => parts.filter((part) => part.type === "text").map((part) => part.value)),
+      notice: "I will start on my own if credits arrive within 24 hours.", line: "Credits arrived, I am continuing “Prepare the lunch menu”.", answer: "The menu is ready.",
+    });
 
     await manage.click();
     await dialog.getByRole("button", { name: "Disconnect", exact: true }).click();

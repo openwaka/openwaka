@@ -2,7 +2,7 @@
 id: credits-and-billing
 title: Guthaben und Abrechnung
 summary: Prüfen Sie Teamguthaben, Tarif und Verbrauch in der Abrechnung oder im Chat. Erfahren Sie, wer Details sieht, was Credits kostet und was bei null passiert.
-source: 2366c4bbcf34
+source: ea1cc9b06989
 ---
 
 ## Überblick
@@ -57,7 +57,7 @@ Alle im Team können die Seite Abrechnung öffnen. Mitglieder sehen das Guthaben
 
 ## Grenzen
 
-- Bei null Credits pausiert Waka für das ganze Team. Neue Anfragen erhalten einen kurzen Hinweis statt einer Antwort: Admins erhalten einen Link zur Abrechnung, Mitglieder werden gebeten, einen Admin zu fragen, in den meisten Chat-Apps mit Namen. Eine Anfrage, die bereits läuft, stoppt bei ihrem nächsten Schritt mit einem Hinweis im Chat. Bitten Sie Waka nach dem Aufladen, weiterzumachen.
+- Bei null Credits pausiert Waka für das ganze Team. Neue Anfragen erhalten einen kurzen Hinweis statt einer Antwort: Admins erhalten einen Link zur Abrechnung, Mitglieder werden gebeten, einen Admin zu fragen, in den meisten Chat-Apps mit Namen. Eine Anfrage, die bereits läuft, stoppt bei ihrem nächsten Schritt mit einem Hinweis im Chat. Sobald Guthaben da ist, geht eine Anfrage aus dem Chat [von selbst weiter](top-ups.md), wenn der Hinweis im Chat das sagt. **Unterbrochene Anfragen** in der Abrechnung listet Ihre auf und nennt bei anderen nur die Anzahl.
 - Liegt das Guthaben eines Teams bei 0,50 US-Dollar oder darunter und ist das automatische Aufladen per Karte aus, läuft für dieses Team nur eine Anfrage gleichzeitig. Eine zweite Anfrage, die gleichzeitig gestartet wird, bittet Sie, es erneut zu versuchen, sobald die laufende Anfrage beendet ist, oder Guthaben aufzuladen.
 - Geplante Automatisierungen, die fällig werden, während das Team kein Guthaben hat, werden übersprungen und nicht später ausgeführt. Die Person, die die Automatisierung erstellt hat, erhält eine Nachricht, dass sie nicht laufen konnte.
 - Waka arbeitet wieder, sobald Guthaben aufgeladen wird. Setzen Sie pausierte ereignisgesteuerte Automatisierungen fort.

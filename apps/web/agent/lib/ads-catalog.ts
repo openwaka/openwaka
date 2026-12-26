@@ -221,6 +221,12 @@ export function prepareAdsCall(op: AdsOperation, input: AdsCallInput): PreparedA
   return { operation: op, path, query, body, effect, startsDelivery, defaults, pathParams };
 }
 
+// Creatives, images, videos, labels and lists of excluded keywords. Changes to what exists name it only by its ID, so a check cannot tell whether it is the right one.
+const UNUSED_PATH = /^\/apis\/v1\/ads\/(?:creatives|images|videos|labels|accounts\/negative-keyword-lists)$/;
+
+/** Adds something new that costs nothing and changes no ad. */
+export const createsUnused = ({ operation, effect }: PreparedAdsCall) => effect === "write" && operation.method === "POST" && UNUSED_PATH.test(operation.path);
+
 function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
   const object = record(value);

@@ -15,6 +15,10 @@ const appSecret = "mock-app-secret";
 const verifyToken = "mock-verify-token";
 const sender = "5511955551234";
 const introduction = "Hi, I'm Waka, your team's AI coworker.";
+const question = "Which orders are late?";
+const questionAnswer = "Two orders are late.";
+const replyTo = (prompt) => prompt.includes(question) ? questionAnswer
+  : prompt.includes("opened web chat with you for the first time") ? introduction : null;
 const emailSetupNotice = "Email isn't ready: verify a sending domain in Resend (Vercel → your project → Integrations → Resend).";
 
 test("a fresh install accepts public sign-ups, uploads a skill and reports AI Gateway setup errors", async (t) => {
@@ -22,6 +26,8 @@ test("a fresh install accepts public sign-ups, uploads a skill and reports AI Ga
   await createMigratedDatabase(dbURL);
   const db = new pg.Pool({ connectionString: dbURL });
   const sent = [];
+  const cards = [];
+  const asked = [];
   let aiGatewayError;
   let emailCode;
   const graph = createServer(async (req, res) => {
@@ -48,11 +54,12 @@ test("a fresh install accepts public sign-ups, uploads a skill and reports AI Ga
         }));
       } else if (aiGatewayError) {
         res.writeHead(403, { "content-type": "application/json" }).end(JSON.stringify({ error: aiGatewayError }));
-      } else if (req.method === "POST" && req.url?.endsWith("/language-model") &&
-        Buffer.concat(chunks).toString().includes("opened web chat with you for the first time")) {
+      } else if (req.method === "POST" && req.url?.endsWith("/language-model") && replyTo(Buffer.concat(chunks).toString())) {
+        const prompt = Buffer.concat(chunks).toString();
+        if (prompt.includes(question)) asked.push(prompt);
         const parts = [
           { type: "text-start", id: "intro" },
-          { type: "text-delta", id: "intro", delta: introduction },
+          { type: "text-delta", id: "intro", delta: replyTo(prompt) },
           { type: "text-end", id: "intro" },
           { type: "finish", finishReason: { unified: "stop" }, usage: { inputTokens: { total: 10 }, outputTokens: { total: 5 } } },
         ];
@@ -72,6 +79,7 @@ test("a fresh install accepts public sign-ups, uploads a skill and reports AI Ga
       return;
     }
     if (message.type === "text") sent.push(message);
+    if (message.type === "interactive") cards.push(message);
     res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ messaging_product: "whatsapp", messages: [{ id: "wamid.mock" }] }));
   });
   let web;
@@ -229,8 +237,10 @@ test("a fresh install accepts public sign-ups, uploads a skill and reports AI Ga
     t.assert.equal((await denied.json()).error, "email_verification_required");
 
     await web.stop();
+    // Waka answers a number that is not linked only when it knows its own address, which startWeb sets.
+    const { BETTER_AUTH_URL, ...addressedEnv } = webEnv;
     web = await t.stack.startWeb("whatsapp-deploy", {
-      ...webEnv, RESEND_API_KEY: "re_ready_fixture", RESEND_EMAIL_DOMAIN: "verified.example.test",
+      ...addressedEnv, RESEND_API_KEY: "re_ready_fixture", RESEND_EMAIL_DOMAIN: "verified.example.test",
       WHATSAPP_PHONE_NUMBER_ID: phoneNumberId, WHATSAPP_DISPLAY_NUMBER: displayNumber,
       WHATSAPP_ACCESS_TOKEN: accessToken, WHATSAPP_APP_SECRET: appSecret, WHATSAPP_VERIFY_TOKEN: verifyToken,
     }, { cleanEnv: true });
@@ -258,14 +268,15 @@ test("a fresh install accepts public sign-ups, uploads a skill and reports AI Ga
     const binding = await signedIn.request.post(web.url + `/api/orgs/${orgId}/channels/whatsapp`);
     t.assert.equal(binding.status(), 200);
     const { code } = await binding.json();
-    function post(secret, text = code) {
+    function post(secret, text = code, { from = sender, button } = {}) {
       const body = JSON.stringify({
         object: "whatsapp_business_account",
         entry: [{ id: "mock-waba", changes: [{ field: "messages", value: {
           messaging_product: "whatsapp",
           metadata: { phone_number_id: phoneNumberId, display_phone_number: displayNumber },
-          contacts: [{ profile: { name: "Mock Sender" }, wa_id: sender }],
-          messages: [{ from: sender, id: `wamid.${randomUUID()}`, timestamp: String(Math.floor(Date.now() / 1000)), type: "text", text: { body: text } }],
+          contacts: [{ profile: { name: "Mock Sender" }, wa_id: from }],
+          messages: [{ from, id: `wamid.${randomUUID()}`, timestamp: String(Math.floor(Date.now() / 1000)),
+            ...(button ? { type: "interactive", interactive: { type: "button_reply", button_reply: button } } : { type: "text", text: { body: text } }) }],
         } }] }],
       });
       const signature = createHmac("sha256", secret).update(body).digest("hex");
@@ -290,6 +301,28 @@ test("a fresh install accepts public sign-ups, uploads a skill and reports AI Ga
     await signedIn.reload();
     await signedIn.getByText(/isn't available in AI Gateway\. Choose another model/).waitFor();
     t.assert.equal(await signedIn.getByText("WAKA_MODEL").count(), 0);
+
+    // A question from a number that is not linked waits until it is. Then one press of the button runs it, once.
+    aiGatewayError = undefined;
+    const from = "5511955555678";
+    const received = (messages, body) => messages.find((message) => message.to === from && body.test(message.text?.body ?? message.interactive.body.text));
+    t.assert.equal((await post(appSecret, question, { from })).status, 200);
+    await waitFor(() => received(sent, /entre ou crie sua conta e vincule seu WhatsApp/), { message: "sign-in reply to the new number" });
+    const relink = await signedIn.request.post(web.url + `/api/orgs/${orgId}/channels/whatsapp`);
+    t.assert.equal(relink.status(), 200);
+    t.assert.equal((await post(appSecret, (await relink.json()).code, { from })).status, 200);
+    const offer = await waitFor(() => received(cards, /You wrote/), { message: "the offer to answer the earlier question" });
+    t.assert.equal(offer.interactive.body.text, `Linked to Owner Team. You wrote: "${question}". Shall I go on with it now?`);
+    const [yes, no] = offer.interactive.action.buttons.map(({ reply }) => reply);
+    t.assert.deepEqual([yes.title, no.title], ["Do it now", "Not now"]);
+    t.assert.equal(asked.length, 0);
+    t.assert.equal((await post(appSecret, "", { from, button: yes })).status, 200);
+    await waitFor(() => received(sent, new RegExp(questionAnswer)), { message: "the answer to the earlier question", timeout: 45_000 });
+    t.assert.equal((await post(appSecret, "", { from, button: yes })).status, 200);
+    await waitFor(() => received(sent, /already answered or is no longer saved/), { message: "the reply to a second press" });
+    t.assert.equal(asked.length, 1);
+    const { rows: copies } = await db.query("SELECT key_prefix FROM chat_state_lists WHERE key_prefix LIKE 'whatsapp:%'");
+    t.assert.deepEqual(copies, []);
   } finally {
     await web?.stop();
     await new Promise((resolve) => graph.close(resolve));

@@ -15,6 +15,7 @@ import { telegramIntake } from "./telegram-intake";
 import { linkedWelcome } from "./chat-link-copy";
 
 const sendFile = fileSender();
+process.env.CHANNEL_SECRET_KEY = "telegram-intake-tests-only";
 // The welcome after linking depends on the connector keys, which a local .env may set.
 process.env.OOMOL_PROJECT_API_KEY = "";
 
@@ -127,6 +128,27 @@ test("Telegram confirms the destination before moving the link and resuming the 
   const moved = await events.next();
   assert.deepEqual([moved.distinct_id, moved.properties.change_kind], [second, "relink"]);
   await events.none();
+});
+
+test("Telegram offers the last question of an unlinked sender once they link, and no command replaces it", async (t) => {
+  const id = randomUUID(), sender = randomUUID();
+  await db.insert(tables.user).values({ id, name: "Ana", email: id + "@example.com", emailVerified: true, locale: "de" });
+  await db.insert(tables.organization).values({ id, name: "Bäckerei", slug: id });
+  await db.insert(tables.member).values({ id, userId: id, organizationId: id, role: "member" });
+  t.after(async () => {
+    await db.delete(tables.organization).where(eq(tables.organization.id, id));
+    await db.delete(tables.user).where(eq(tables.user.id, id));
+  });
+  const send = async (text: string) => {
+    const intake = await telegramIntake({ ...message, text, chat: { type: "private", id: sender }, from: { id: sender, isBot: false, languageCode: "en" } });
+    assert.ok(intake && "reply" in intake);
+    return intake;
+  };
+  for (const text of ["Which orders are late?", "/start", "/start@TeamBot", "/start wrong", "/cancel_move", "ok"]) await send(text);
+  const { offer, ...linked } = await send("/start " + (await startTelegramBinding(id)).code);
+  assert.deepEqual(linked, { welcome: { orgId: id, userId: id }, reply: offer!.text + "\n" + offer!.hint });
+  assert.equal(offer!.text, "Mit dem Team Bäckerei verknüpft. Sie haben geschrieben: „Which orders are late?“. Soll ich jetzt damit weitermachen?");
+  assert.deepEqual([offer!.yes, offer!.no], ["Jetzt erledigen", "Nicht jetzt"]);
 });
 
 test("Telegram answers an unlinked sender in their Telegram app's language", async () => {

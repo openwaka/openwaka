@@ -5,9 +5,11 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
 import { resolveWhatsappInputAuth } from "./whatsapp-auth";
-import { whatsappIntake } from "./whatsapp-intake";
+import { isWhatsappMoveReply, whatsappIntake } from "./whatsapp-intake";
 import { linkedWelcome } from "./chat-link-copy";
+import { keepFirstQuestion, takeFirstQuestion } from "./first-question";
 
+process.env.CHANNEL_SECRET_KEY = "whatsapp-intake-tests-only";
 const tag = randomUUID().slice(0, 8);
 const orgId = randomUUID();
 const userId = randomUUID();
@@ -117,8 +119,47 @@ describe("whatsapp intake", { concurrency: 1 }, () => {
     assert.equal((await whatsappMemberOf(BR))?.memberId, other);
   });
 
+  it("offers the question in the team the sender moves to, and closes the first team's offer when it asks about the move", async (t) => {
+    const other = randomUUID();
+    await db.insert(tables.user).values({ id: other, email: other + "@example.com", name: "Beatriz", emailVerified: true });
+    await db.insert(tables.organization).values({ id: other, name: "Cafe", slug: other });
+    await db.insert(tables.member).values({ id: other, organizationId: other, userId: other, role: "member" });
+    t.after(async () => {
+      await db.delete(tables.organization).where(eq(tables.organization.id, other));
+      await db.delete(tables.user).where(eq(tables.user.id, other));
+    });
+    const waUserId = `3518${Date.now().toString().slice(-8)}`;
+    const send = async (text: string) => {
+      const reply = await whatsappIntake({ text, waUserId, env: ENV });
+      assert.ok(reply.kind === "reply");
+      return reply;
+    };
+    const press = (team: { memberId: string; organizationId: string; userId: string }, offerId: string) =>
+      takeFirstQuestion("whatsapp", waUserId, { member: async () => team, locale: "en" }, { offerId, yes: true });
+    await keepFirstQuestion("whatsapp", waUserId, "Which orders are late?", false);
+    const first = await send((await startWhatsappBinding(memberId)).code);
+    assert.equal(first.offer?.text, 'Linked to Padaria Boa. You wrote: "Which orders are late?". Shall I go on with it now?');
+    assert.equal(first.text, first.offer.text + "\nReply YES to do it now, or NO to skip it.");
+    assert.deepEqual(first.welcome, { orgId, userId });
+    assert.equal((await send((await startWhatsappBinding(other)).code)).reason, "confirmation_required");
+    const from = { memberId, organizationId: orgId, userId }, to = { memberId: other, organizationId: other, userId: other };
+    const closed = await press(from, first.offer.id);
+    assert.ok(closed && closed !== "early" && "reply" in closed && closed.used);
+    const second = await send("CONFIRM MOVE");
+    assert.match(second.offer?.text ?? "", /^Linked to Cafe\. You wrote: "Which orders are late\?"/);
+    const run = await press(to, second.offer!.id);
+    assert.ok(run && run !== "early" && "run" in run && run.run === "Which orders are late?");
+  });
+
+  it("knows a move reply in every language, so none is kept as a question", () => {
+    for (const text of ["confirm move", " CANCEL MOVE ", "确认迁移", "取消迁移", "Confirmar", "cancelar"]) assert.ok(isWhatsappMoveReply(text), text);
+    assert.ok(!isWhatsappMoveReply("cancelar o pedido 12"));
+  });
+
   it("links a sender outside the AI markets but still answers with the notice, never a turn", async () => {
     const { code } = await startWhatsappBinding(memberId);
+    // Also when a question waits: Waka cannot answer it here.
+    await keepFirstQuestion("whatsapp", US, "Which orders are late?", false);
     assert.deepEqual(await whatsappIntake({ waUserId: US, text: code, env: ENV }), {
       kind: "reply",
       reason: "linked",

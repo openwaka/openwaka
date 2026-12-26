@@ -15,7 +15,7 @@ import { offeredBudget } from "../../lib/aisa-choices";
 import { recordAiReadiness } from "../../lib/ai-readiness";
 import { withWebhookEvent } from "../../lib/event-log";
 import { updateStopNotice } from "../../lib/stopped-runs";
-import { TELEGRAM_WEBHOOK_PATH, telegramBotToken, telegramWebhookSecret, validTelegramWebhook } from "../../lib/telegram-bot";
+import { retireTelegramButtons, sendTelegramText, TELEGRAM_WEBHOOK_PATH, telegramBotToken, telegramWebhookSecret, validTelegramWebhook } from "../../lib/telegram-bot";
 import { inferApprovalLocale } from "../../lib/approval-copy";
 import { splitDetails } from "../../lib/approval-details";
 import { declineUnshown, showDetails } from "../lib/approval-details";
@@ -34,6 +34,7 @@ import {
 import { telegramBatchClick, telegramBatchControls, telegramBudgetSelection, telegramAlwaysSelection } from "../lib/batch-channel-controls";
 import { batchRows, selectedIndices } from "../../lib/batch-selection";
 import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
+import { runFirstQuestion, takeFirstQuestion, type FirstQuestionOffer } from "../lib/first-question";
 import { deliverFinalReply, fetchFinalReply, RefusedDelivery } from "../lib/final-reply";
 import { CONTINUED_RUN, giveBackContinuedRun, privateChatBusy, sendReply } from "../lib/continued-run";
 import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, unfinishedRunLine, withholdScheduledRun } from "../lib/scheduled-result";
@@ -46,13 +47,13 @@ import {
   handleTelegramContentDelta, handleTelegramTurnStarted, isScheduledTelegramTurn, resetTelegramProgressForInteraction,
   type TelegramProgressState,
 } from "../lib/telegram-progress";
-import { telegramIntake } from "../lib/telegram-intake";
+import { isTelegramLinkCommand, telegramIntake } from "../lib/telegram-intake";
 import type { SignInScope } from "../lib/connector-sign-in";
 import { parseSignInTarget, resolveSignInLocale, signInClass, signInProvider } from "../lib/slack-sign-in";
 import {
   connectedAccount, signInCard, signInEndedCard, signInEnding, signInLocale, signInMember, signInRetryPage, type SignInMember,
 } from "../lib/telegram-sign-in";
-import type { Locale } from "../../lib/locale";
+import { acceptLanguageLocale, type Locale } from "../../lib/locale";
 import { memberScope, record } from "../lib/tool-support";
 import { applySkillCommand } from "../lib/skill-command";
 import { turnFailureNotice } from "../lib/turn-failure";
@@ -132,7 +133,8 @@ const bridge = telegramChannel({
     const intake = await telegramIntake(message);
     if (!intake) return null;
     if ("reply" in intake) {
-      await postLinkReply("telegram", intake.welcome, () => telegram.post(intake.reply));
+      const { offer } = intake;
+      await postLinkReply("telegram", intake.welcome, () => telegram.post(offer ? offerMessage(offer) : intake.reply), offer);
       return null;
     }
     await telegram.startTyping().catch(() => undefined);
@@ -214,12 +216,39 @@ const route = bridge.routes.find((candidate) => candidate.transport !== "websock
 if (!route) throw new Error("Eve Telegram webhook route is missing");
 const handleUpdate = route.handler;
 
+function offerMessage({ id, text, yes, no }: FirstQuestionOffer) {
+  return { text, reply_markup: { inline_keyboard: [[{ text: yes, callback_data: `first:${id}:yes` }, { text: no, callback_data: `first:${id}:no` }]] } };
+}
+
+function takeSavedQuestion(sender: Record<string, unknown>, answer: Parameters<typeof takeFirstQuestion>[3]) {
+  const userId = String(sender.id);
+  const member = async () => {
+    const linked = await telegramMemberOf(userId);
+    return linked && { ...linked, organizationId: linked.orgId };
+  };
+  const locale = (typeof sender.language_code === "string" ? acceptLanguageLocale(sender.language_code) : null) ?? "en";
+  return takeFirstQuestion("telegram", userId, { member, locale }, answer);
+}
+
+/** What a private message means for the question its sender asked before linking. Null for a message Eve would not read. */
+async function typedAnswer(message: Record<string, unknown>) {
+  const chat = record(message.chat);
+  const sender = record(message.from);
+  if (chat?.type !== "private" || typeof sender?.id !== "number" || sender.id !== chat.id || sender.is_bot === true) return null;
+  const text = typeof message.text === "string" ? message.text.trim() : "";
+  const hasFiles = !text && ["caption", "photo", "document", "video", "video_note"].some((part) => message[part]);
+  if ((!text && !hasFiles) || isTelegramLinkCommand(text)) return null;
+  return takeSavedQuestion(sender, { text, hasFiles, sentAt: typeof message.date === "number" ? message.date * 1_000 : undefined });
+}
+
 async function webhook(request: Request, args: RouteHandlerArgs<TelegramChannelState>) {
   const received = Date.now();
   if (!telegramWebhookSecret()) return new Response("Telegram is not configured", { status: 503 });
   if (!validTelegramWebhook(request)) return new Response("unauthorized", { status: 401 });
-  const update = record(await request.clone().json().catch(() => null));
+  let update = record(await request.clone().json().catch(() => null));
   const callback = record(update?.callback_query);
+  const incoming = record(update?.message);
+  let saved = !callback && incoming ? await typedAnswer(incoming) : null;
   let callbackAuth: ReturnType<typeof telegramAuth> | undefined;
   let callbackMessageId: string | undefined;
   if (callback) {
@@ -236,31 +265,67 @@ async function webhook(request: Request, args: RouteHandlerArgs<TelegramChannelS
       await answerScheduledBudget(scheduled[1]!, scheduled[2]!, { channel: "waka-telegram", ...member });
       return new Response("ok");
     }
-    const click = telegramBatchClick(callback.data);
-    callbackAuth = telegramAuth(member, userId, click ? { batchInteraction: click.interactionId, batchSelection: click.selected.join(",") || "NONE" } : telegramBudgetSelection(callback.data) ?? telegramAlwaysSelection(callback.data) ?? {});
-    callbackMessageId = String(message.message_id);
+    const question = typeof callback.data === "string" && /^first:([0-9a-f]{16}):(yes|no)$/.exec(callback.data);
+    if (question) {
+      saved = await takeSavedQuestion(sender, { offerId: question[1]!, yes: question[2] === "yes" });
+      const notice = saved && saved !== "early" && "reply" in saved && saved.used ? saved.reply : undefined;
+      args.waitUntil(retireTelegramButtons(String(callback.id), userId, message.message_id, notice));
+      if (!saved || notice) return new Response("ok");
+    } else {
+      const click = telegramBatchClick(callback.data);
+      callbackAuth = telegramAuth(member, userId, click ? { batchInteraction: click.interactionId, batchSelection: click.selected.join(",") || "NONE" } : telegramBudgetSelection(callback.data) ?? telegramAlwaysSelection(callback.data) ?? {});
+      callbackMessageId = String(message.message_id);
+    }
   }
+  if (saved === "early") return new Response("ok");
+  const say = (text: string) => sendTelegramText(String(record((callback ?? incoming)?.from)?.id), text);
+  if (saved && "reply" in saved) {
+    args.waitUntil(say(saved.reply).catch(() => console.warn("Could not answer about a saved Telegram question")));
+    return new Response("ok");
+  }
+  if (saved) {
+    // Eve reads the question as the person's own message. A press has no time of its own, only that of its card.
+    const { message_id, date, chat } = record(callback?.message) ?? incoming!;
+    const from = (callback ?? incoming)!.from;
+    update = { update_id: update!.update_id, message: { message_id, date: callback ? Math.floor(Date.now() / 1_000) : date, from, chat, text: saved.run } };
+    request = new Request(request.url, { method: "POST", body: JSON.stringify(update), headers: {
+      "content-type": "application/json", "x-telegram-bot-api-secret-token": request.headers.get("x-telegram-bot-api-secret-token")!,
+    } });
+  }
+  const run = saved;
+  let handedOver = false;
 
   return handleUpdate(request, {
     ...args,
+    waitUntil(task) {
+      // Eve logs an error before the hand-over, such as a failed member lookup, and ends its task as usual. The question is
+      // no longer saved, so the person has to hear of it.
+      args.waitUntil(run ? task.finally(async () => {
+        if (!handedOver) await say(run.failed).catch(() => console.warn("Could not say that a saved Telegram question did not start"));
+      }) : task);
+    },
     from(address) {
       return {
         ...args.from(address),
         async send(message, options) {
-          const input = await applySkillCommand(message, options.auth?.attributes.orgId, "telegram");
-          const { answer, turnPolicy } = await privateChatInput(options.auth, extractPlainMessageText(message));
-          if (answer) return answer;
-          const destination = linkAddress(address, options.auth);
-          const { message_id: messageId, date } = record(update?.message) ?? {};
-          const sentAt = typeof date === "number" ? date * 1_000 : undefined;
-          const send = (chosen: typeof options) => args.from(destination).send(input, {
-            ...chosen, turnPolicy, idempotencyKey: typeof update?.update_id === "number" ? String(update.update_id) : undefined,
-            state: { ...chosen.state, ...messageTime(received, sentAt) },
-          });
-          return typeof messageId === "number" && sentAt !== undefined ? sendReply(options, {
-            // Intake admits only the person's own private chat.
-            channel: "telegram", thread: noticeThread(address), messageId: String(messageId), shared: false, sentAt,
-          }, async () => answer === null || privateChatBusy(options.auth, () => args.resolveSession(destination)), send) : send(options);
+          handedOver = true;
+          const start = async () => {
+            const input = await applySkillCommand(message, options.auth?.attributes.orgId, "telegram");
+            const { answer, turnPolicy } = await privateChatInput(options.auth, extractPlainMessageText(message));
+            if (answer) return answer;
+            const destination = linkAddress(address, options.auth);
+            const { message_id: messageId, date } = record(update?.message) ?? {};
+            const sentAt = typeof date === "number" ? date * 1_000 : undefined;
+            const send = (chosen: typeof options) => args.from(destination).send(input, {
+              ...chosen, turnPolicy, idempotencyKey: typeof update?.update_id === "number" ? String(update.update_id) : undefined,
+              state: { ...chosen.state, ...messageTime(received, sentAt) },
+            });
+            return typeof messageId === "number" && sentAt !== undefined ? sendReply(options, {
+              // Intake admits only the person's own private chat.
+              channel: "telegram", thread: noticeThread(address), messageId: String(messageId), shared: false, sentAt,
+            }, async () => answer === null || privateChatBusy(options.auth, () => args.resolveSession(destination)), send) : send(options);
+          };
+          return run ? runFirstQuestion(run, start, say) : start();
         },
         respond(answers, options) {
           if (!callbackAuth) throw new Error("Telegram callback requires a linked member");

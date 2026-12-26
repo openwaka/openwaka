@@ -2,7 +2,7 @@
 id: link-imessage
 title: iMessage verknüpfen
 summary: Verknüpfen Sie Ihre Telefonnummer unter Chat-Apps, um in der Nachrichten-App privat mit Waka zu chatten, Freigaben per Textantwort zu beantworten und Dateien zurückzuerhalten.
-source: f30070fb89e0
+source: 0ed6840031bf
 ---
 
 ## Überblick
@@ -21,6 +21,7 @@ Mit der iMessage-Verknüpfung haben Sie in der Nachrichten-App einen privaten Ei
 
 - Verknüpfen: Wählen Sie unter Chat-Apps neben iMessage „Verbinden“. Sie erhalten einen Code wie IMSG-7K2M-Q9XD-4T6W-8HPN. Er funktioniert einmal und läuft nach 10 Minuten ab. Senden Sie ihn an die Waka-Nummer: Wählen Sie Nachrichten-App öffnen, scannen Sie den QR-Code mit Ihrem Handy oder tippen Sie den Code in eine neue Nachricht an die angezeigte Nummer. Zeigt Chat-Apps nur den Code, senden Sie ihn per iMessage an die Nummer, die Sie von Ihrem Admin erhalten haben.
 - Waka nennt das Team und bittet Sie um Bestätigung. Antworten Sie mit JA (oder YES), um die Nummer zu verknüpfen, oder mit NEIN (oder NO), um abzubrechen. Bis Sie mit JA antworten, wird nichts verknüpft. Danach begrüßt Waka Sie mit dem Namen Ihres Teams, ein paar Beispielen zum Ausprobieren und den bereits für Sie oder Ihr Team verbundenen Tools, in der Antwortsprache des Teams oder, falls keine eingestellt ist, in der Sprache Ihres Kontos.
+- Wenn Sie vor dem Verknüpfen etwas fragen, behält Waka den Text Ihrer letzten Frage eine Stunde lang. Nach dem Verknüpfen zeigt Waka Ihnen die Frage und bearbeitet sie erst, wenn Sie zustimmen. Dateien und lange Nachrichten werden nicht behalten.
 - Nach der Verknüpfung zeigt Chat-Apps die verknüpfte Nummer oder E-Mail-Adresse und Chat öffnen, was die Nachrichten-App mit der Waka-Nummer öffnet. Hat Ihnen Ihr Admin die Nummer gegeben, fehlt Chat öffnen.
 - Nachrichten laufen in dem Team des Mitglieds, das den Verknüpfungscode angefordert hat.
 - Ein Konto verbinden, etwa E-Mail oder ein CRM: Schreiben Sie „Gmail verbinden“ oder fragen Sie einfach nach etwas, das es braucht. Waka schickt Ihnen einen Link nur für Sie, der eine Stunde gilt, und macht mit Ihrer Anfrage weiter, sobald das Konto verbunden ist.

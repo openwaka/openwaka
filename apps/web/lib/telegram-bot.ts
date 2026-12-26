@@ -26,7 +26,7 @@ export function validTelegramWebhook(request: Request, env = process.env) {
 
 async function botRequest(
   token: string,
-  method: "getMe" | "setWebhook" | "sendDocument" | "sendMessage",
+  method: "getMe" | "setWebhook" | "sendDocument" | "sendMessage" | "answerCallbackQuery" | "editMessageReplyMarkup",
   body?: object,
   signal = AbortSignal.timeout(5000),
 ) {
@@ -49,6 +49,16 @@ export async function sendTelegramText(chatId: string, text: string) {
   const token = telegramBotToken();
   if (!token) throw new Error("Telegram is not configured");
   await botRequest(token, "sendMessage", { chat_id: chatId, text });
+}
+
+/** After a button press: ends its progress indicator, with `notice` as a pop-up if there is one, and takes the buttons off the message. */
+export async function retireTelegramButtons(callbackId: string, chatId: string, messageId: number, notice?: string) {
+  const token = telegramBotToken();
+  if (!token) return;
+  await Promise.allSettled([
+    botRequest(token, "answerCallbackQuery", { callback_query_id: callbackId, ...(notice && { text: notice, show_alert: true }) }),
+    botRequest(token, "editMessageReplyMarkup", { chat_id: chatId, message_id: messageId }),
+  ]);
 }
 
 export async function sendTelegramDocument(chatId: string, filename: string, bytes: Uint8Array, signal: AbortSignal) {

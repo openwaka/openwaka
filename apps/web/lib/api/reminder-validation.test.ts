@@ -149,7 +149,7 @@ describe("scheduled task schedules", () => {
       assert.equal(stored.chatId, null);
       assert.equal(stored.kind, schedule.kind);
     }
-    const weekly = (await list()).find((item) => JSON.stringify(item.schedule).includes("09:30"));
+    const weekly = (await list()).find((item) => JSON.stringify(item.schedule).includes("weekly"));
     assert.deepEqual(weekly?.schedule, { kind: "weekly", time: "09:30", weekdays: [1, 2, 3, 4, 5] });
   });
 

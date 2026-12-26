@@ -1,4 +1,4 @@
-import { whatsappKeyPrefix, whatsappThreadId } from "@waka/db";
+import { openChannelSecret, whatsappKeyPrefix, whatsappThreadId } from "@waka/db";
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 
@@ -7,6 +7,7 @@ import { recordWindowClosedStatuses } from "./scheduled-delivery";
 import { brazilAlternateWaId, createBrazilFallback } from "./whatsapp-brazil-fallback";
 import { wrapWhatsappFetch } from "./whatsapp-delivery-diagnostics";
 
+process.env.CHANNEL_SECRET_KEY = "brazil-fallback-tests-only";
 const legacy = "558587654321";
 const mobile = "5585987654321";
 const phoneNumberId = "10000099";
@@ -86,7 +87,8 @@ test("concurrent and repeated 131026 statuses replay once, then delivery teaches
   const response = await send();
   assert.equal((await response.json()).messages[0].id, "wamid.1");
   assert.deepEqual(sends, [{ ...content, to: legacy }]);
-  assert.deepEqual(values.get("br-fallback:wamid.1"), {
+  assert.ok(!JSON.stringify([...values]).includes(content.text.body));
+  assert.deepEqual(JSON.parse(openChannelSecret(String(values.get("br-fallback:wamid.1")))), {
     url, bodyJson: sends[0], originalTo: legacy, actualTo: legacy, fallbackTo: mobile, usedSavedRoute: false,
   });
   assert.equal(ttls.get("br-fallback:wamid.1"), pendingTtl);
@@ -121,7 +123,7 @@ test("concurrent and repeated 131026 statuses replay once, then delivery teaches
   assert.ok(!values.has("br-pending-route:wamid.retry"));
   await send();
   assert.deepEqual(sends[1], { ...content, to: mobile });
-  assert.deepEqual(values.get("br-fallback:wamid.2"), {
+  assert.deepEqual(JSON.parse(openChannelSecret(String(values.get("br-fallback:wamid.2")))), {
     url, bodyJson: sends[1], originalTo: legacy, actualTo: mobile, fallbackTo: legacy, usedSavedRoute: true,
   });
   await status([{ id: "wamid.2", status: "sent" }]);
@@ -134,6 +136,26 @@ test("concurrent and repeated 131026 statuses replay once, then delivery teaches
   for (const secret of [legacy, mobile, "87654321", content.text.body, "old-token", "new-token"]) {
     assert.ok(!JSON.stringify({ logs, events }).includes(secret));
   }
+});
+
+// Remove with the branch it covers, one release after messages are saved sealed.
+test("a message the previous version saved unsealed is still replayed", async t => {
+  const { state, values, status, replay } = fixture(t);
+  await state.set("br-fallback:wamid.old", {
+    url, bodyJson: { ...content, to: legacy }, originalTo: legacy, actualTo: legacy, fallbackTo: mobile, usedSavedRoute: false,
+  }, pendingTtl);
+  await status([failed("wamid.old")]);
+  assert.equal(replay.mock.callCount(), 1);
+  assert.deepEqual(JSON.parse(String(replay.mock.calls[0].arguments[1]?.body)), { ...content, to: mobile });
+  assert.ok(!values.has("br-fallback:wamid.old"));
+});
+
+test("a saved message that cannot be opened is neither claimed nor deleted", async t => {
+  const { state, values, status, replay } = fixture(t);
+  await state.set("br-fallback:wamid.bad", "not sealed by this deployment", pendingTtl);
+  await status([failed("wamid.bad")]);
+  assert.equal(replay.mock.callCount(), 0);
+  assert.ok(values.has("br-fallback:wamid.bad") && !values.has("br-retried:wamid.bad"));
 });
 
 test("a stale route is removed before replaying the original number and stays cleared on success", async t => {

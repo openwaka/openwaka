@@ -16,22 +16,35 @@ import {
 import { captureConversion } from "../../lib/analytics/server";
 import { appBaseURL } from "../../lib/auth/origin";
 import { resumeAppLink } from "../../lib/chat-connect-callback";
+import type { Locale } from "../../lib/locale";
 import { withOrg } from "../../lib/org-link";
-import { linkedWelcome, memberLocale } from "./chat-link-copy";
-import { activeConnectedSummary, emptyConnectedSummary } from "./connected-summary";
+import { linkedReply, withdrawFirstQuestionOffer, type FirstQuestionOffer } from "./first-question";
 
 /**
  * What the WhatsApp channel does with an inbound message, decided before any model call:
- * - a short message carrying a link code links the sender's WhatsApp account and gets the fixed welcome in the
- *   language Waka speaks with that member;
+ * - a short message carrying a link code links the sender's WhatsApp account and gets an offer to answer what they asked
+ *   before, or the fixed welcome, in the language Waka speaks with that member;
  * - a sender outside the WhatsApp AI markets gets the availability notice unless their linked team is exempt;
  * - a sender with no linked member gets the sign-in link (nothing when BETTER_AUTH_URL is unset);
  * - a linked member's message starts or continues an Eve turn as that member.
  */
 export type WhatsappIntake =
-  | { kind: "reply"; reason: "linked" | "link_invalid" | "confirmation_required" | "move_pending" | "cancelled" | "rate_limited" | "email_verification_required" | "region_unavailable" | "not_linked"; text: string; welcome?: WelcomeRecipient }
+  | { kind: "reply"; reason: "linked" | "link_invalid" | "confirmation_required" | "move_pending" | "cancelled" | "rate_limited" | "email_verification_required" | "region_unavailable" | "not_linked"; text: string; welcome?: WelcomeRecipient; offer?: FirstQuestionOffer }
   | { kind: "turn"; member: WhatsappMember }
   | { kind: "ignore" };
+
+const CONFIRM_MOVE = ["CONFIRM MOVE", "确认迁移", "CONFIRMAR"];
+const CANCEL_MOVE = ["CANCEL MOVE", "取消迁移", "CANCELAR"];
+const commandIn = (text: string) => text.trim().toUpperCase();
+
+/** Whether the message answers a move question, also when no move is waiting. */
+export const isWhatsappMoveReply = (text: string) => [...CONFIRM_MOVE, ...CANCEL_MOVE].includes(commandIn(text));
+
+/** A sender has no account language until linked: go by the country of the number. */
+export function whatsappSenderLocale(waUserId: string): Locale {
+  const market = whatsappSenderCountry(waUserId);
+  return market === "CN" ? "zh" : market === "BR" ? "pt-BR" : "en";
+}
 
 export async function whatsappIntake(input: { waUserId: string; text: string; displayNumber?: string; env?: NodeJS.ProcessEnv }): Promise<WhatsappIntake> {
   const env = input.env ?? process.env;
@@ -44,9 +57,9 @@ export async function whatsappIntake(input: { waUserId: string; text: string; di
   const portuguese = market === "BR";
 
   const code = whatsappBindCodeIn(input.text);
-  const command = input.text.trim().toUpperCase();
-  const confirm = ["CONFIRM MOVE", "确认迁移", "CONFIRMAR"].includes(command);
-  const cancel = ["CANCEL MOVE", "取消迁移", "CANCELAR"].includes(command);
+  const command = commandIn(input.text);
+  const confirm = CONFIRM_MOVE.includes(command);
+  const cancel = CANCEL_MOVE.includes(command);
   const outcome = code ? await consumeWhatsappBindCode({ codeHash: hashWhatsappBindCode(code), waUserId, teamNumber })
     : confirm || cancel ? await resolveWhatsappMove(waUserId, teamNumber, confirm ? "confirm" : "cancel") : null;
   // Without a pending move, let the conversation handle the Portuguese reply.
@@ -56,6 +69,7 @@ export async function whatsappIntake(input: { waUserId: string; text: string; di
     switch (outcome.status) {
       case "confirmation_required": {
         const { currentTeam, targetTeam, targetEmail } = outcome;
+        await withdrawFirstQuestionOffer("whatsapp", waUserId);
         return { kind: "reply", reason: outcome.status, text: localized(
           `This WhatsApp is linked to ${currentTeam}. Move it to ${targetTeam} (${targetEmail})? Reply CONFIRM MOVE within 5 minutes, or CANCEL MOVE to cancel.`,
           `此 WhatsApp 当前关联到「${currentTeam}」。要迁移到「${targetTeam}」（${targetEmail}）吗？请在 5 分钟内回复“确认迁移”，或回复“取消迁移”。`,
@@ -85,12 +99,7 @@ export async function whatsappIntake(input: { waUserId: string; text: string; di
       return { kind: "reply", reason, text: confirmation + "\n" + whatsappAvailabilityNotice(market, origin, outcome.status === "linked" ? outcome.organizationId : undefined) };
     }
     if (outcome.status === "linked") {
-      const [locale, connected] = await Promise.all([
-        memberLocale(outcome),
-        activeConnectedSummary({ orgId: outcome.organizationId, userId: outcome.userId, env }).catch(() => emptyConnectedSummary()),
-      ]);
-      const resolvedLocale = locale ?? (market === "CN" ? "zh" : portuguese ? "pt-BR" : "en");
-      return { kind: "reply", reason, welcome: { orgId: outcome.organizationId, userId: outcome.userId }, text: linkedWelcome[resolvedLocale](outcome.organizationName, connected) };
+      return { kind: "reply", reason, ...await linkedReply("whatsapp", waUserId, outcome, whatsappSenderLocale(waUserId), env) };
     }
     let text = portuguese ? "Este código expirou ou é inválido. Gere outro no Waka." : "This link code is wrong or expired. Get a new one in Waka.";
     if (origin) text += "\n" + new URL("/login?next=%2Fchannels%3Fconnect%3Dwhatsapp", origin).href;

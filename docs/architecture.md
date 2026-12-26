@@ -80,7 +80,7 @@ Each channel is an Eve channel in [`agent/channels/`](../apps/web/agent/channels
 
 After authentication the principal carries `orgId`, `userId` and `memberId`. Everything downstream (tools, files, connectors, credits) is scoped to that team and member. [`identity.ts`](../apps/web/agent/lib/identity.ts) defines the identity shape and which chat a scheduled task posts back to.
 
-Chat SDK keeps subscriptions, locks and thread history for the channels in `chat_state_*` tables, namespaced by a key prefix per channel.
+Chat SDK keeps the channels' subscriptions and locks, and web chat's thread history, in `chat_state_*` tables, namespaced by a key prefix per channel.
 
 ## Data model
 
@@ -149,6 +149,7 @@ One row per key prefix, in alphabetical order, so that branches adding entries r
 | `openwaka:ai` | The last AI provider setup error, shown on the Chat apps page. |
 | `openwaka:doc-opened` | When a Doc was last opened, never by whom. |
 | `openwaka:doc-request:{memberId}` | [Who asked to open a Doc](#requests-to-open-a-doc) and the answer, for 14 days. |
+| `openwaka:first-question` | The last [question asked before linking](channels.md#a-question-asked-before-linking) (encrypted). |
 | `openwaka:quiet-task` | [Questions about unread tasks](scheduled-tasks.md#tasks-nobody-reacts-to). |
 | `openwaka:run-notice` | The [failures a task's creator was told about](scheduled-tasks.md#a-slack-destination-that-fails). |
 | `openwaka:slack-purge` | Pending [Slack purges](channels.md#slack). |

@@ -7,11 +7,11 @@ import { resumeAppLink } from "../../lib/chat-connect-callback";
 import { telegramBotUsername } from "../../lib/telegram-bot";
 import { appBaseURL } from "../../lib/auth/origin";
 import { acceptLanguageLocale, type Locale } from "../../lib/locale";
-import { linkedWelcome, memberLocale, teamName } from "./chat-link-copy";
-import { activeConnectedSummary, emptyConnectedSummary } from "./connected-summary";
+import { memberLocale } from "./chat-link-copy";
+import { keepFirstQuestion, linkedReply, withdrawFirstQuestionOffer, type FirstQuestionOffer } from "./first-question";
 import { claimNotice } from "./notice-limit";
 
-type Intake = { reply: string; welcome?: WelcomeRecipient } | {
+type Intake = { reply: string; welcome?: WelcomeRecipient; offer?: FirstQuestionOffer } | {
   member: NonNullable<Awaited<ReturnType<typeof telegramMemberOf>>>;
   telegramUserId: string;
 };
@@ -67,6 +67,12 @@ const copy = {
   },
 } satisfies Record<Locale, unknown>;
 
+const START = /^\/start(?:@[a-z0-9_]+)?(?:\s+(.*))?$/i;
+const MOVE = /^\/(confirm|cancel)_move(?:@([a-z0-9_]+))?$/i;
+
+/** Commands that link or move an account. They are never a question, and leave one that waits alone. */
+export const isTelegramLinkCommand = (text: string) => START.test(text.trim()) || MOVE.test(text.trim());
+
 /** Waka has no group mode. Someone who mentions it in a group learns where it works, once a day per group. */
 async function groupNotice({ chat, from, text, caption }: TelegramMessage): Promise<Intake | null> {
   const words = text || caption;
@@ -78,8 +84,9 @@ async function groupNotice({ chat, from, text, caption }: TelegramMessage): Prom
 
 /**
  * What the Telegram channel does with a message, decided before any model call. Only private chats start a turn.
- * Replies before a link use the language of the sender's Telegram app; the welcome after a link, and replies to a linked
- * member, use the language Waka speaks with that member ([`memberLocale`](./chat-link-copy.ts)).
+ * Replies before a link use the language of the sender's Telegram app. After a link the sender gets an offer to answer what
+ * they asked before, or the welcome. Both, and replies to a linked member, use the language Waka speaks with that member
+ * ([`memberLocale`](./chat-link-copy.ts)).
  */
 export async function telegramIntake(message: TelegramMessage, env = process.env): Promise<Intake | null> {
   if (message.chat.type === "group" || message.chat.type === "supergroup") return groupNotice(message);
@@ -90,10 +97,10 @@ export async function telegramIntake(message: TelegramMessage, env = process.env
 
   const senderLocale = acceptLanguageLocale(message.from?.languageCode) ?? "en";
   const say = copy[senderLocale];
-  const start = /^\/start(?:@[a-z0-9_]+)?(?:\s+(.*))?$/i.exec(text);
+  const start = START.exec(text);
   const origin = appBaseURL(env);
   const linkUrl = origin ? "\n" + new URL("/login?next=%2Fchannels%3Fconnect%3Dtelegram", origin).href : "";
-  const move = /^\/(confirm|cancel)_move(?:@([a-z0-9_]+))?$/i.exec(text);
+  const move = MOVE.exec(text);
   if (move?.[2] && move[2].toLowerCase() !== (await telegramBotUsername()).toLowerCase()) {
     return { reply: say.otherBot };
   }
@@ -103,6 +110,7 @@ export async function telegramIntake(message: TelegramMessage, env = process.env
     const outcome = action ? await resolveTelegramMove(userId, action)
       : code && /^[a-zA-Z0-9_-]{32}$/.test(code) ? await consumeTelegramCode(userId, code) : null;
     if (outcome?.status === "confirmation_required") {
+      await withdrawFirstQuestionOffer("telegram", userId);
       return { reply: say.move(outcome.currentTeam, outcome.targetTeam, outcome.targetEmail) };
     }
     if (outcome?.status === "move_pending") return { reply: say.movePending };
@@ -112,15 +120,15 @@ export async function telegramIntake(message: TelegramMessage, env = process.env
     if (outcome?.status !== "linked") return { reply: say.invalid + linkUrl };
     captureConversion("waka_channel_connected", outcome.userId, undefined, { org_id: outcome.organizationId, channel: "telegram", source: "agent", ...(outcome.relinked && { change_kind: "relink" }) });
     await resumeAppLink("telegram", outcome.codeHash);
-    const [locale, connected] = await Promise.all([
-      memberLocale(outcome),
-      activeConnectedSummary({ orgId: outcome.organizationId, userId: outcome.userId, env }).catch(() => emptyConnectedSummary()),
-    ]);
-    return { welcome: { orgId: outcome.organizationId, userId: outcome.userId }, reply: linkedWelcome[locale ?? senderLocale](teamName(outcome.organizationName), connected) };
+    const { text: reply, ...linked } = await linkedReply("telegram", userId, outcome, senderLocale, env);
+    return { reply, ...linked };
   }
 
   const member = await telegramMemberOf(userId);
-  if (!member) return { reply: say.linkFirst + linkUrl };
+  if (!member) {
+    if (!isTelegramLinkCommand(text)) await keepFirstQuestion("telegram", userId, text, !text);
+    return { reply: say.linkFirst + linkUrl };
+  }
   if (start) {
     const locale = await memberLocale({ userId: member.userId, organizationId: member.orgId }) ?? senderLocale;
     return { reply: copy[locale].alreadyLinked };

@@ -32,7 +32,7 @@ export function buildTeamsManifestJson({ appId, packageId, appOrigin, docsOrigin
         "**Before you start**",
         `- One-time setup by an admin: a Microsoft Teams Administrator or Global Administrator needs a Waka account ([sign up or sign in](${origin}/login)) and must [connect your organization](${origin}/setup?app=teams) as a Waka team admin before anyone can use Waka.\n` +
         "- After that, colleagues don't need to sign up. They can message Waka in Teams, unless an admin limits who can use it.\n" +
-        "- On openwaka.com, requests use your team's credits, which are managed on the web, outside Teams.",
+        "- On openwaka.com, Waka is a paid service. Requests and scheduled tasks use your team's credits, and paid data lookups and image or video generation use more. A team admin manages credits and plans on the web, outside Teams.",
         "**Good to know**",
         "- Waka is for people in your organization. Guests can't use it, and shared channels and chats with external participants aren't supported.\n" +
         "- With consent at installation, Waka receives all new messages in that team or group chat, including those without a mention, so it can answer follow-ups. It keeps up to 20 recent messages per conversation for 24 hours, and reads earlier ones only when someone asks or an automation needs them.\n" +

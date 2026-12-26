@@ -379,6 +379,8 @@ test("the notice says why in each language, with a link; continuing is offered o
       assert.match(text, /View this run: https/);
     }
   }
+  // Only Teams leaves topping up out.
+  assert.match((await notice("low_balance_busy")).text, /Retry later or add credits\./);
   assert.match((await notice("credits_exhausted")).text, /out of credits\. Ask an admin \(Member\) to add credits\./);
   assert.match((await notice("turn_limit_reached")).text, /raise the limit\.\n\nYou can continue it/);
 });

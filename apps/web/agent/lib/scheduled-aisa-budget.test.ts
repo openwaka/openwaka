@@ -8,7 +8,9 @@ import { after, before, test } from "node:test";
 import { calls, type CallObservation } from "eve/events";
 import type { DynamicContext, ToolContext } from "eve/tools";
 
+import { LOCALES, type Locale } from "../../lib/locale";
 import { dispatchDueReminders } from "./scheduled-run";
+import { teamsPrompt } from "./teams-credits";
 import { record } from "./tool-support";
 import { MAX_CHARGE_MICROS, splitChargeMicros } from "./turn-credits";
 import { memberAuth } from "./whatsapp-auth";
@@ -35,7 +37,7 @@ after(async () => {
   await db.$client.end();
 });
 
-async function createMember(locale: "en" | "zh" | "pt-BR" = "en", role: "member" | "admin" = "member") {
+async function createMember(locale: Locale = "en", role: "member" | "admin" = "member") {
   const userId = randomUUID();
   const memberId = randomUUID();
   users.push(userId);
@@ -141,6 +143,48 @@ function mockAisaFetch(
     return await handler(name, args.calls ?? []);
   });
 }
+
+test("the card of paid lookups and of their budget is in credits in Teams only, in every language", async t => {
+  const env = { ...process.env, AISA_API_KEY: "fixture", WAKA_BILLING: "", WAKA_AISA_TURN_USD_LIMIT: "0.30" };
+  t.mock.property(process, "env", env);
+  const inTeams = (prompt: string) => {
+    env.WAKA_BILLING = "1";
+    try { return teamsPrompt(prompt); } finally { env.WAKA_BILLING = ""; }
+  };
+  mockAisaFetch(t, (_, items) => {
+    const data = { currency: "USD", estimated_cost_micros_usd: 310_000, may_exceed_estimate: true };
+    return Response.json({ jsonrpc: "2.0", id: 1, result: { structuredContent: { results: items.map(({ call_id }) => ({ call_id, successful: true, data })) } } });
+  });
+  for (const locale of LOCALES) {
+    const who = await createMember(locale), session = { ...who.session, id: randomUUID() };
+    const h = makeHarness(session);
+    await contextStorage.run(new ContextContainer(), async () => {
+      for (const count of [1, 2]) {
+        const input = { calls: Array.from({ length: count }, (_, i) => ({ tool: "lookup", arguments: { query: `deals under US$${i + 5}` } })) };
+        h.startTurn();
+        const { aisa_quote, aisa_set_budget } = await h.step("quote-" + count);
+        if (count === 2) await exec(aisa_set_budget!, { budgetUsd: 0.5 }, { ...approved(who), session } as never);
+        h.settle("quote-" + count, "aisa_quote", input, await exec(aisa_quote, input, { ...who.toolCtx, session, callId: `quote-${count}-call` } as never));
+        const { request, prompt } = (await h.step("run-" + count)).aisa_run.approval as unknown as
+          { request(input: object): Promise<unknown>; prompt(input: object): string };
+        assert.equal(await request({ toolInput: input, session, callId: "run" }), "user-approval");
+        const original = prompt({ input, callId: "run", toolName: "aisa_run" }), shown = inTeams(original);
+        assert.match(original.split("\n")[0]!, count === 1 ? /US\$0\.31/ : /US\$0\.62/);
+        assert.match(original, /· US\$\d+$/);
+        if (count === 2) assert.match(original, /US\$0\.00 \/ US\$0\.50/);
+        assert.match(shown.split("\n")[0]!, count === 1 ? /\b124 / : /\b248 /);
+        // Only what a lookup asks for may still name a price.
+        assert.equal(shown.match(/under US\$\d/g)?.length, count);
+        assert.doesNotMatch(shown.replace(/under US\$\d/g, ""), /\$/, shown);
+      }
+      const { prompt } = (await h.step("budget")).aisa_set_budget!.approval as unknown as { prompt(input: object): string };
+      const card = prompt({ input: { budgetUsd: 3, language: locale }, callId: "set", toolName: "aisa_set_budget" });
+      assert.match(card, /US\$3\.00/);
+      assert.doesNotMatch(inTeams(card), /\$/);
+      assert.match(inTeams(card), /1[.,]?200 (credits|积分|créditos|Credits)/);
+    });
+  }
+});
 
 test("exact quotes survive Eve's inline input boundary and still require approval", async t => {
   t.mock.property(process, "env", { ...process.env, AISA_API_KEY: "fixture", WAKA_BILLING: "", WAKA_AISA_TURN_USD_LIMIT: "0.30" });

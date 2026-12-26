@@ -76,6 +76,7 @@ export function LandingNav({ copy, locale, menus, locales }: { copy: LandingCopy
   const [menuLoaded, loadMenu] = useMobileMenuLoad();
   const menuButton = React.useRef<HTMLButtonElement>(null);
   const pathname = usePathname();
+  const legal = isLegalPath(pathname);
 
   // Homepage sections (in the Resources menu). On the homepage they stay on the page; from any other public page they go
   // back to the homepage in the same language.
@@ -87,7 +88,7 @@ export function LandingNav({ copy, locale, menus, locales }: { copy: LandingCopy
   const trustHref = localized(SECURITY_PATH);
   const directLinks = [
     { href: "/integrations", label: copy.nav.integrations },
-    ...(isLegalPath(pathname) ? [] : [{ href: PRICING_PATH, label: copy.nav.pricing }]),
+    ...(legal ? [] : [{ href: PRICING_PATH, label: copy.nav.pricing }]),
     ...(menus.resources.partners ? [menus.resources.partners] : []),
   ];
   /** A menu page as a drawer link: its address in the page's language, marked when it is the current page. */
@@ -204,13 +205,13 @@ export function LandingNav({ copy, locale, menus, locales }: { copy: LandingCopy
           </div>
           {pickLanguage ? <LocalePicker locale={locale} onChange={onChangeLocale} className="hidden lg:inline-flex lg:gap-1 lg:px-1 lg:text-[12px] xl:gap-1.5 xl:px-1.5 xl:text-[13px]" /> : null}
           <div className="flex items-center gap-1.5 sm:ml-1 sm:gap-3 sm:pl-3 lg:ml-0 lg:gap-2 lg:border-l lg:border-[#dedfe2] lg:pl-2 xl:ml-1 xl:gap-3 xl:pl-3">
-            {signedIn ? null : (
+            {signedIn || legal ? null : (
               <Link href="/login" className="hidden h-9 items-center text-[13px] font-medium transition-colors hover:text-[#5E5E5E] sm:inline-flex lg:text-[12.5px] xl:text-[13px]">
                 {copy.signIn}
               </Link>
             )}
             <Link href={entryHref} className={`h-9 rounded-[6px] px-2.5 text-[13px] sm:px-4 lg:px-2.5 lg:text-[12.5px] xl:px-4 xl:text-[13px] ${PRIMARY_BUTTON}`} onClick={() => captureEntryClick(signedIn, "navigation", entryHref, CONSOLE_HOME)}>
-              {signedIn ? copy.openConsole : copy.start}
+              {signedIn ? copy.openConsole : legal ? copy.signIn : copy.start}
             </Link>
           </div>
           <button

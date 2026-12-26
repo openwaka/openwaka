@@ -7,6 +7,7 @@ import { interactionLocale } from "./approval-ux";
 import { cardText } from "./connector-approval-copy";
 import { goalCardLocale, goalUrl, type OpenRequest, type WebGoal } from "./goals";
 import { goalCard } from "./teams-approval-card";
+import { teamsPrompt } from "./teams-credits";
 import { installedTeamsHandle, teamsRetryCheck, validService, verifiedTeamsConversation } from "./teams-directory";
 import { noteTeamsReply } from "./teams-follow";
 import { postGoalCard, privateTeamsChat, questionHash } from "./teams-interactions";
@@ -107,7 +108,7 @@ async function messageCopy({ id, title, board, owner }: WebGoal) {
   const name = `**${cardText(title, "waka-teams")}**`, link = `[${words.open}](${goalUrl(owner.organizationId, id)})`;
   return { words, name, message(news: News, note = "") {
     const detail = news === "finished" ? board?.result
-      : news === "approval" || news === "answer" ? cardText(board?.approval ?? board?.waitingFor ?? "", "waka-teams") : "";
+      : news === "approval" || news === "answer" ? cardText(board?.approval ? teamsPrompt(board.approval) : board?.waitingFor ?? "", "waka-teams") : "";
     return [words[news](name), note, detail, link].filter(Boolean).join("\n\n");
   } };
 }

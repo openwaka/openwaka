@@ -347,7 +347,10 @@ describe("legal and support pages", () => {
       for (const path of ["/privacy", "/terms"] as const) assert.ok(!links(path).some((href) => href.includes("/pricing")), `${locale} ${path}`);
       assert.ok(links("/support").some((href) => href.includes("/pricing")));
     }
-    assert.match(readFileSync(new URL("../components/landing/landing-nav.tsx", import.meta.url), "utf8"), /isLegalPath\(pathname\) \? \[\]/);
+    const nav = readFileSync(new URL("../components/landing/landing-nav.tsx", import.meta.url), "utf8");
+    assert.match(nav, /legal \? \[\] : \[\{ href: PRICING_PATH/);
+    // The button says "Sign in" there instead of offering a free start.
+    assert.match(nav, /legal \? copy\.signIn : copy\.start/);
   });
 
   it("states in every language how Slack data is used, who processes it and when it is deleted", () => {

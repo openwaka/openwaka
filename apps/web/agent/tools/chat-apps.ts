@@ -27,8 +27,8 @@ const CHAT_APP_CONNECT_AUTHENTICATORS = new Set(["waka-web", "waka-slack", "waka
 /** The dialog that links the app. A person who is not signed in passes through sign-in first and then lands on it. */
 const linkUrl = (app: string, orgId: string, env: NodeJS.ProcessEnv) => consoleUrl(`/channels?connect=${app}`, orgId, env);
 
-/** Somebody Waka knows only from Slack has no web sign-in yet, which the link in WhatsApp or Telegram needs. */
-function webAccountRequired<Channel extends "whatsapp" | "telegram">(channel: Channel, orgId: string, env: NodeJS.ProcessEnv) {
+/** Somebody Waka knows only from Slack has no web sign-in yet, which linking a personal app needs. */
+function webAccountRequired<Channel extends "whatsapp" | "telegram" | "imessage">(channel: Channel, orgId: string, env: NodeJS.ProcessEnv) {
   const name = chatAppDisplayName(channel);
   return {
     ok: false as const, status: "requires_web_account" as const, channel, openUrl: linkUrl(channel, orgId, env),
@@ -49,7 +49,7 @@ export function chatAppTools(canConnectSlack: boolean, env: NodeJS.ProcessEnv = 
     language,
   }).strict();
 
-  async function runConnect(channel: ChatAppChannel | "imessage", chatLocale: "zh" | "en" | "pt-BR" | "de" | undefined, ctx: ToolContext) {
+  async function runConnect(channel: ChatAppChannel, chatLocale: "zh" | "en" | "pt-BR" | "de" | undefined, ctx: ToolContext) {
     const current = ctx.session.auth.current;
     if (ctx.session.schedule || !current || current.principalType !== "user" || current.attributes.eventRunId || current.attributes.scheduledSegmentId || current.attributes.scheduledOccurrenceId ||
         !CHAT_APP_CONNECT_AUTHENTICATORS.has(current.authenticator)) {
@@ -72,16 +72,25 @@ export function chatAppTools(canConnectSlack: boolean, env: NodeJS.ProcessEnv = 
     }).then((row) => row ?? null);
     if (!member) throw new Error("A current workspace member is required.");
 
-    if (channel === "imessage") {
-      if (!imessage || !appBaseURL(env)) return { ok: false, status: "not_configured", channel };
-      if (!canLinkChat(member.user)) return { ok: false, status: "email_verification_required", channel, message: verifyEmail("iMessage") };
-      const binding = await readOwnImessageBinding({ organizationId: orgId, userId }, imessage);
-      if (binding?.linked) return { ok: true, status: "already_connected", channel, openUrl: binding.openUrl };
-      return { ok: true, status: "link_required", channel, openUrl: linkUrl("imessage", orgId, env),
-        note: "Give this private link to the requester. They send the code in Messages and confirm there." };
-    }
     const locale = chatLocale ?? await memberLocale(userId);
     const getToken = ctx.getToken.bind(ctx);
+
+    if (channel === "imessage") {
+      if (!imessage || !appBaseURL(env)) return { ok: false as const, status: "not_configured" as const, channel };
+      if (isTeamPlaceholderEmail(member.user.email)) return webAccountRequired(channel, orgId, env);
+      if (!canLinkChat(member.user)) return { ok: false as const, status: "email_verification_required" as const, channel, message: verifyEmail("iMessage") };
+      const readBinding = () => readOwnImessageBinding({ organizationId: orgId, userId }, imessage);
+      const existing = await readBinding();
+      if (existing?.linked) {
+        const finished = await finishedChatAppSignIn(getToken, { channel, callId: ctx.callId });
+        return { ok: true as const, status: finished ? "connected" as const : "already_connected" as const, channel, openUrl: existing.openUrl };
+      }
+      const target = { orgId, userId, memberId, channel, locale, callId: ctx.callId, session: ctx.session };
+      await ctx.getToken(chatAppSignIn(target, env), { authKey: chatAppAuthKey(target), displayName: chatAppDisplayName(channel) });
+      const linked = await readBinding();
+      if (!linked?.linked) throw new Error("The iMessage link finished, but no linked account was found. Ask the user to try again.");
+      return { ok: true as const, status: "connected" as const, channel, openUrl: linked.openUrl };
+    }
 
     if (channel === "whatsapp") {
       const displayNumber = readWhatsappSettings(env)?.displayNumber ?? null;
@@ -111,7 +120,7 @@ export function chatAppTools(canConnectSlack: boolean, env: NodeJS.ProcessEnv = 
           openUrl: openUrlFor(currentBinding.aiChatAvailable),
         };
       }
-      const target = { orgId, userId, memberId, channel: "whatsapp" as const, locale, callId: ctx.callId };
+      const target = { orgId, userId, memberId, channel: "whatsapp" as const, locale, callId: ctx.callId, session: ctx.session };
       await ctx.getToken(chatAppSignIn(target, env), { authKey: chatAppAuthKey(target), displayName: chatAppDisplayName("whatsapp") });
       const refreshed = await whatsappBindingView(memberId, displayNumber);
       if (!refreshed.linked) {
@@ -154,7 +163,7 @@ export function chatAppTools(canConnectSlack: boolean, env: NodeJS.ProcessEnv = 
           message: verifyEmail("Telegram"),
         };
       }
-      const target = { orgId, userId, memberId, channel: "telegram" as const, locale, callId: ctx.callId };
+      const target = { orgId, userId, memberId, channel: "telegram" as const, locale, callId: ctx.callId, session: ctx.session };
       await ctx.getToken(chatAppSignIn(target, env), { authKey: chatAppAuthKey(target), displayName: chatAppDisplayName("telegram") });
       const refreshed = await db.query.telegramBinding.findFirst({
         where: { memberId },
@@ -195,7 +204,7 @@ export function chatAppTools(canConnectSlack: boolean, env: NodeJS.ProcessEnv = 
         openUrl: slackOpenUrl(existing),
       };
     }
-    const target = { orgId, userId, memberId, channel: "slack" as const, locale, callId: ctx.callId };
+    const target = { orgId, userId, memberId, channel: "slack" as const, locale, callId: ctx.callId, session: ctx.session };
     await ctx.getToken(chatAppSignIn(target, env), { authKey: chatAppAuthKey(target), displayName: chatAppDisplayName("slack") });
     const refreshed = await db.query.slackConnection.findFirst({
       where: { organizationId: orgId },
@@ -216,9 +225,7 @@ export function chatAppTools(canConnectSlack: boolean, env: NodeJS.ProcessEnv = 
   return {
     connect_chat_app: defineTool({
       availableInSubagents: false,
-      description: (imessage ? "For iMessage return a private setup link. " : "") + (canConnectSlack
-        ? "Show a connect button in this chat to link the user's WhatsApp or Telegram account, or connect Slack for the team, and wait for it to finish. Pass language (the language the person is writing in)."
-        : "Show a connect button in this chat to link the user's WhatsApp or Telegram account, and wait for it to finish. Pass language (the language the person is writing in)."),
+      description: `Show a connect button in this chat to link the user's ${imessage ? "WhatsApp, Telegram or iMessage" : "WhatsApp or Telegram"} account${canConnectSlack ? ", or connect Slack for the team," : ","} and wait for it to finish. Pass language (the language the person is writing in).`,
       inputSchema,
       async execute(input, ctx) {
         return runConnect(input.channel, input.language, ctx);

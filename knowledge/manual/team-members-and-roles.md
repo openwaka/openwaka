@@ -23,17 +23,17 @@ A team shares Waka’s skills, files, connections and memory. It has two roles:
 - Only admins let Waka [cover for others](proactive-updates.md) or [use websites](use-websites.md) (Members → Settings).
 - Everyone can read the [communication style and workspace instructions](personalization-and-brand-kit.md) and help set up the brand kit. Only admins can change the style or instructions.
 
-In verified internal [Teams](channel-teams.md) rooms, find participants’ names and available emails by name or email. Private, external or unverified chats and automations cannot use this lookup.
+In verified internal [Teams](channel-teams.md) rooms, find participants’ names and available emails by name or email. No lookup in private, external or unverified chats or automations.
 
-The creator starts as admin. Every team needs one. In verified internal chats outside Teams, ask for your role, admins’ names and emails, or colleagues’ emails and Slack IDs. Automations there can also look up colleagues.
+The creator starts as admin. Every team needs one. To connect Slack or Teams, pay, or set up a service's OAuth app, the page names admins and has **Copy link**. In verified internal chats outside Teams, ask for your role, admins’ names and emails, or colleagues’ emails and Slack IDs. Automations there can look up colleagues.
 
-Search by name, email or Slack handle, including full Slack members outside Waka. Large lists may be incomplete. Matches do not verify channel membership. No lookup in Slack Connect, guest or unverified chats.
+Search by name, email or Slack handle, including full Slack members outside Waka. Large lists may be incomplete. Matches do not prove channel membership. No lookup in Slack Connect, guest or unverified chats.
 
 ## Availability and prerequisites
 
 Manage your team in Settings (the gear beside your name). Use Members for people and roles, Team for settings and admin transfers, and Profile for your teams.
 
-Waka emails invitations when email is set up. Otherwise, admins share the links privately.
+Waka emails invitations when email is set up. Otherwise, admins share links privately.
 
 ## How to use it
 
@@ -51,10 +51,10 @@ Waka emails invitations when email is set up. Otherwise, admins share the links 
 
 - Limit: 100 members, excluding Slack-only and Teams-only users. Members labeled Teams cannot become admins.
 - An installation your organization runs has one team unless its operator turns on several. People join it by invitation, invite link, or Slack or Teams sign-in.
-- An invite link always adds people as members. Only an email invitation can make someone an admin directly.
+- An invite link always adds members. Only an email invitation can add an admin.
 - The last admin cannot leave, be removed or be made a member. Hand over admin first. Deleting your Waka account from Profile follows the same sole-admin rule when other console members remain; see [Data and privacy](data-and-privacy.md).
-- You cannot change your own role or remove yourself on the Members page; use Transfer admin or Leave team.
-- When email is set up, a team can send up to 50 invitation emails in any 24 hours, resends included. The invite link keeps working past that.
+- On Members you cannot change your own role or remove yourself.
+- When email is set up, a team can send up to 50 invitation emails in any 24 hours, resends included. The invite link still works.
 - Unmatched full Slack members join on first DM, mention, form reply or [eligible post](channel-slack.md). Labeled Slack, they lack console access and admin roles. Continue with Slack gives regular access. A matching verified account can join by invitation.
 - After removal or departure, Slack messages and signing in with Slack cannot restore membership. Ask an admin for a new invitation and accept it with an account matching your Slack email.
 

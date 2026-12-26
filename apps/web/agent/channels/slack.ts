@@ -62,7 +62,9 @@ import {
   postSlackSignInCard,
   readSlackSignInSettled,
   resolveSignInLocale,
+  signInClass,
   signInEnding,
+  signInProvider,
   slackSignInEndedCard,
   slackSignInEndedModal,
   slackSignInModal,
@@ -76,7 +78,7 @@ import {
   storeSlackSignInSettled,
   type SlackSignInState,
 } from "../lib/slack-sign-in";
-import { connectedAccount, signInMember } from "../lib/telegram-sign-in";
+import { connectedAccount, signInMember, signInRetryPage } from "../lib/telegram-sign-in";
 import { downloadLink, publishedDocPdf } from "../lib/doc-export";
 import { creditNotice, lowCreditNotice, lowCreditScope, notContinuing } from "../lib/credit-notice";
 import { memberLocale } from "../lib/connector-sign-in";
@@ -973,7 +975,7 @@ const slack = slackChannel({
             const isDm = channelId.startsWith("D");
             const member = signInMember(attrs);
             const inThread = isDm || !externalTurn(ctx);
-            const serviceName = signIn.displayName ?? (target.kind === "connector" ? target.service : target.channel);
+            const serviceName = signIn.displayName ?? signInProvider(target);
             const locale = resolveSignInLocale(signIn.instructions, target, serviceName, fallback);
             const turnId = event.scope?.turnId ?? ctx.session.turn.id;
             const cancel = turnId
@@ -997,7 +999,7 @@ const slack = slackChannel({
             const presented = () => {
               if (member) captureProductEvent("waka_connection_prompt_presented", {
                 ...member, source: "slack", key: event.data.interactionId,
-              }, { kind: target.kind === "connector" ? "connector" : "channel", provider_class: target.kind === "connector" ? "catalog" : target.channel, source_surface: "slack" });
+              }, { ...signInClass(target), source_surface: "slack" });
             };
             const teamId = typeof attrs?.slackTeamId === "string" ? attrs.slackTeamId : state.installationTeamId;
             const verified = slackWebhookContext.getStore()?.connection;
@@ -1025,7 +1027,7 @@ const slack = slackChannel({
                   channelId: posted.channelId,
                   ts: posted.ts,
                   kind: target.kind,
-                  provider: target.kind === "connector" ? target.service : target.channel,
+                  provider: signInProvider(target),
                   serviceName,
                   scope: target.scope,
                   ...(target.kind === "connector" && target.connectionId ? { connectionId: target.connectionId } : {}),
@@ -1033,6 +1035,7 @@ const slack = slackChannel({
                   locale,
                   member,
                   slackUserId,
+                  ...(posted.channelId.startsWith("D") && { url: signIn.url }),
                 },
               };
               if (!inThread) await pointToDirectCard(ctx, locale, { channelId: posted.channelId, ts: posted.ts });
@@ -1046,7 +1049,7 @@ const slack = slackChannel({
                 mode: "ephemeral",
                 channelId,
                 kind: target.kind,
-                provider: target.kind === "connector" ? target.service : target.channel,
+                provider: signInProvider(target),
                 serviceName,
                 scope: target.scope,
                 ...(target.kind === "connector" && target.connectionId ? { connectionId: target.connectionId } : {}),
@@ -1133,8 +1136,14 @@ const slack = slackChannel({
             ending,
             account,
             shared: !trackedSignIn.channelId.startsWith("D"),
+            url: ending === "later" ? trackedSignIn.url
+              : signInRetryPage(ending, trackedSignIn.kind === "connector" ? trackedSignIn.provider : undefined, trackedSignIn.member),
+            interactionId: event.data.interactionId,
           });
-          const link = await takeSlackSignInLink(event.data.interactionId).catch(() => null);
+          // The link still works, so the dialog, the room card's link and a card only this person sees all stay as they are.
+          const later = ending === "later";
+          if (later && trackedSignIn.mode === "ephemeral") return;
+          const link = later ? null : await takeSlackSignInLink(event.data.interactionId).catch(() => null);
           if (link?.viewId) {
             // The person may have closed the dialog. The card in the thread says the same.
             await ctx.channel.slack.request("views.update", { view_id: link.viewId, view: slackSignInEndedModal(link.locale, ended) }).catch(() => undefined);

@@ -4,7 +4,8 @@ import type { ReminderRoom } from "../../lib/reminder-destination";
 import { resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { type chatAudience, slackNeedsReview } from "./chat-audience";
-import { readSlackRoom, SLACK_VERIFICATION_MS } from "./slack-channel-meta";
+import { internalSlackRoom, readSlackRoom, SLACK_VERIFICATION_MS } from "./slack-channel-meta";
+import { verifiedTeamsConversation } from "./teams-directory";
 import { teamsChannelRooms } from "./teams-rooms";
 import { readTeamsDestination } from "./teams-scheduled";
 
@@ -42,4 +43,23 @@ export async function reminderRoom(orgId: string, chat: Chat | null, current?: C
     if (info.audience === "external") room.preview = (await resolveSlackChannelPolicy(orgId, live.slackTeamId, id)).newPostsMode !== "auto";
   }
   return room;
+}
+
+/** A display name or a disabled preview does not establish who can read a saved task's results. */
+export async function internalTaskRoom(orgId: string, creator: string | null, chat: Chat) {
+  if (chat.platform === "teams") {
+    const target = readTeamsDestination(chat.channelId);
+    if (creator && target && await verifiedTeamsConversation(orgId, creator, target.fields)) {
+      return target.fields.teamsConversationType === "groupChat" ? "an internal Teams group chat" : "an internal Teams channel";
+    }
+  }
+  if (chat.platform === "slack") {
+    const connection = await db.query.slackConnection.findFirst({ where: { organizationId: orgId }, columns: { slackTeamId: true } });
+    const live = await slackConnectionForTeam(connection?.slackTeamId, true);
+    const id = chat.channelId.split(":")[0];
+    if (live?.organizationId === orgId && id) {
+      const room = await internalSlackRoom(live, id, AbortSignal.timeout(SLACK_VERIFICATION_MS));
+      if (room) return "internal Slack channel " + (room.channelName ? "#" + room.channelName : `<#${id}>`);
+    }
+  }
 }

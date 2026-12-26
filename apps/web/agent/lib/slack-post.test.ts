@@ -11,6 +11,8 @@ import { getReminderDetailForOrg, getReminderRoomForOrg, runReminderNowForOrg } 
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { reminderTools } from "../tools/reminders";
 import slackPost from "../tools/slack_post";
+import { reasonCopy } from "./connector-approval-copy";
+import { scriptedDecisions } from "./decision-fixture";
 import { dispatchDueReminders } from "./scheduled-run";
 import { slackDeliveryTarget, slackThreadTarget } from "./slack-auth";
 import { handleSlackReviewAction, SLACK_EXT_REVIEW_POST_ACTION_ID as post } from "./slack-external-review";
@@ -474,7 +476,7 @@ async function proposal(f: Workspace, name: "schedule_task" | "update_scheduled_
   const execute = tool.execute as unknown as (input: unknown, ctx: unknown) => Promise<{ task: { id: string }; note?: string }>;
   const run = <T>(fn: () => T): T => contextStorage.run(context, fn);
   return {
-    request: (extra = {}) => run(() => approval.request({ callId, session: f.ctx.session, toolInput: { ...input, ...extra } })),
+    request: (extra = {}) => run(() => approval.request({ ...f.ctx, callId, toolInput: { ...input, ...extra } })),
     prompt: () => run(() => approval.prompt({ callId, input })),
     execute: (approved = true, extra = {}) => run(() => execute({ ...input, ...extra }, { ...f.ctx, callId, approval: approved ? {} : undefined })),
   };
@@ -577,6 +579,48 @@ async function threadTask(f: Workspace) {
   assert.ok(original && original.chat?.channelId.includes(":"));
   return { id, original, read, prompt: task.prompt() };
 }
+
+test("internal Slack posts and moves use the pinned channel, while Slack Connect always asks even with automatic posts", async t => {
+  const f = await setup(t);
+  const { say, states, logs, model } = scriptedDecisions(t, f.userId);
+  say("Post the hourly digest here, then move it to #other");
+  const task = await schedule(f, "current");
+  assert.equal(await task.request(), "approved");
+  assert.match(states[0], /Reaches: this channel \(#sales\)/);
+  const { task: { id } } = await task.execute(false);
+  const target = async () => (await db.query.reminder.findFirst({ where: { id }, with: { chat: true } }))?.chat?.channelId;
+  assert.equal(await target(), "CROOM");
+  model.asked = 0;
+  for (const ask of [await schedule(f, "#other"), await move(f, id, "#other")]) {
+    assert.equal(await ask.request(), "user-approval");
+    assert.ok(ask.prompt().endsWith(reasonCopy.unrequested.en));
+    await assert.rejects(ask.execute(false), /approval/);
+  }
+  model.asked = 1;
+  const change = await move(f, id, "#other");
+  assert.equal(await change.request(), "approved");
+  assert.match(states.at(-1)!, /Reaches: internal Slack channel #other/);
+  await assert.rejects(change.execute(false, { slackChannel: "#sales" }), /destination changed/);
+  await change.execute(false);
+  assert.equal(await target(), "COTHER");
+  const other = await schedule(f, "#other");
+  assert.equal(await other.request(), "approved");
+  await other.execute(false);
+  await f.policy("auto");
+  for (const external of [await schedule(f, "#partners"), await move(f, id, "#partners")]) {
+    assert.equal(await external.request(), "user-approval");
+    await assert.rejects(external.execute(false), /approval/);
+  }
+  const connected = await schedule(f, "#partners");
+  assert.equal(await connected.request(), "user-approval");
+  const external = await connected.execute();
+  const edit = await proposal(f, "update_scheduled_task", { id: external.task.id, instruction: "Report orders." });
+  assert.equal(await edit.request(), "user-approval");
+  await assert.rejects(edit.execute(false), /approval/);
+  Object.assign(f.ctx.session.auth, { steeredBy: [f.ctx.session.auth.current] });
+  assert.equal(await (await schedule(f, "current")).request(), "user-approval");
+  assert.equal(logs.length, 5);
+});
 
 test("a late move skips the elapsed slot in the new channel", async t => {
   const f = await setup(t);

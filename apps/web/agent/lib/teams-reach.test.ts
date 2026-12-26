@@ -11,6 +11,7 @@ import { teamsMessageText } from "./teams-room-history";
 import { rememberTeamsRoom, trackTeamsRooms } from "./teams-rooms";
 import { readTeamsDestination, teamsDestination } from "./teams-scheduled";
 import { memberAuth } from "./whatsapp-auth";
+import { approvalCard } from "./approval-fixture";
 import { reasonCopy } from "./connector-approval-copy";
 import { scriptedDecisions } from "./decision-fixture";
 
@@ -344,6 +345,40 @@ test("a Teams reply names the channel and the current thread", async t => {
   const input = { kind: "weekly", time: "09:00", weekdays: [1], title: "Sales", instruction: "Report sales." };
   assert.equal(await w.session(() => card.request({ toolInput: input, session } as never)), "not-applicable");
   assert.match(card.prompt({ input } as never), /First run: .*09:00.*UTC.*\nDestination: Microsoft Teams · Sales › Deals \(this thread\)/);
+});
+
+test("an internal Teams schedule checks the named place, and a guest blocks execution after the check", async t => {
+  const w = await world(t);
+  const { model, say, states } = scriptedDecisions(t, w.userId);
+  const ctx = { ...w.context(personal(w)) as { session: object; abortSignal: AbortSignal }, approval: undefined };
+  const tools = await w.session(() => reminderTools({ ...ctx, now: new Date(), memo: (_key: unknown, run: () => unknown) => run() } as never));
+  assert.ok(tools);
+  const input = { kind: "weekly", time: "09:00", weekdays: [1], title: "Pipeline", instruction: "Report sales.", teamsRoom: "Deals" };
+  const propose = () => approvalCard(tools.schedule_task, input, ctx);
+  say("Post the pipeline in Sales › Deals every Monday at 9");
+  await w.session(async () => {
+    model.asked = 0;
+    const ask = propose();
+    assert.equal(await ask.request(), "user-approval");
+    assert.ok(ask.prompt().endsWith(reasonCopy.unrequested.en));
+    await assert.rejects(ask.unapproved, /approval/);
+    model.asked = 1;
+    const first = propose();
+    assert.equal(await first.request(), "approved");
+    assert.match(states[1], /Reaches: internal Teams channel Sales › Deals/);
+    const { id } = (await first.unapproved()).task as { id: string };
+    const edit = () => approvalCard(tools.update_scheduled_task, { id, instruction: "Report open deals" }, ctx);
+    const run = () => approvalCard(tools.run_scheduled_task!, { id }, ctx);
+    assert.equal(await edit().request(), "approved");
+    assert.equal(await run().request(), "approved");
+    const later = propose();
+    assert.equal(await later.request(), "approved");
+    w.rosters[deals] = w.rosters[mixed];
+    await assert.rejects(later.unapproved, /available|checked/);
+    assert.equal(await edit().request(), "user-approval");
+    assert.equal(await run().request(), "user-approval");
+    assert.equal(states.length, 5, "saved rooms with a guest never reach the check");
+  });
 });
 
 test("a team task can post to a named Teams place on each run", async t => {

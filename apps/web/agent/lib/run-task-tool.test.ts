@@ -15,6 +15,8 @@ import { requireSlackDeliveryTarget } from "./slack-auth";
 import { inferApprovalLocale } from "../../lib/approval-copy";
 import { LOCALES } from "../../lib/locale";
 import reminders from "../tools/reminders";
+import { reasonCopy } from "./connector-approval-copy";
+import { scriptedDecisions } from "./decision-fixture";
 import { approvalCard } from "./approval-fixture";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
 import { slackWorkspace } from "./slack-room-fixture";
@@ -75,6 +77,34 @@ test("run_scheduled_task queues one run after a card, and a second request withi
   assert.deepEqual([sent.event, sent.distinct_id, ownProperties(sent).source, ownProperties(sent).trigger], ["waka_scheduled_run_requested", f.userId, "agent", "manual"]);
   assert.doesNotMatch(JSON.stringify(ownProperties(sent)), /Digest|orders/);
   await events.none();
+});
+
+test("run now checks the request once and rechecks the saved audience before dispatch", async t => {
+  const { f, add, card, runs } = await setup(t);
+  const { say, states, logs, model } = scriptedDecisions(t, f.userId);
+  say("Run my weekly report now");
+  const task = await add("Weekly report");
+  model.asked = 0;
+  const ask = card(task.id);
+  assert.equal(await ask.request(), "user-approval");
+  assert.ok(ask.prompt().endsWith(reasonCopy.unrequested.en));
+  await assert.rejects(ask.unapproved, /fresh approval/);
+  model.asked = 1;
+  const run = card(task.id);
+  assert.equal(await run.request(), "approved");
+  assert.match(states[1], /Action: run_scheduled_task[^]*Weekly report/);
+  assert.equal((await run.unapproved()).ok, true);
+  await assert.rejects(run.unapproved, /fresh approval/);
+  assert.equal((await runs(task.id)).length, 1);
+
+  const room = await add("Room", { platform: "slack" });
+  const changed = card(room.id);
+  assert.equal(await changed.request(), "approved");
+  f.room.external = true;
+  await assert.rejects(changed.unapproved, /fresh approval/);
+  assert.equal(await card(room.id).request(), "user-approval");
+  assert.equal((await runs(room.id)).length, 0);
+  assert.equal(logs.length, 3);
 });
 
 test("only the creator or an admin can run a task, and only one that can run now", async t => {
@@ -174,10 +204,19 @@ test("Send again reviews one saved run and its current destination without rerun
   assert.equal((await resendResult(actor, task.id, runId)).ok, false);
   assert.deepEqual(posts, []);
   f.room.external = false;
+  const { say, model, states } = scriptedDecisions(t, f.userId);
+  say("Resend that saved result");
+  model.asked = 0;
+  const ambiguous = review();
+  assert.equal(await ambiguous.request(), "user-approval");
+  assert.ok(ambiguous.prompt().endsWith(reasonCopy.unrequested.en));
+  model.asked = 1;
   const approved = review();
-  await approved.approve();
+  assert.equal(await approved.request(), "approved");
+  assert.match(states[1], /"resendSavedResult":/);
+  assert.ok(!states[1].includes(content));
   const events = captureProductEvents(t);
-  assert.equal((await approved.execute()).status, "delivered");
+  assert.equal((await approved.unapproved()).status, "delivered");
   const event = await events.next();
   const resent = event.event === "waka_scheduled_result_resent" ? event : await events.next();
   assert.deepEqual([resent.event, resent.distinct_id, ownProperties(resent).channel, ownProperties(resent).outcome],

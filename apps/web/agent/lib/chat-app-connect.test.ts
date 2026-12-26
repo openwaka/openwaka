@@ -465,7 +465,7 @@ test("an iMessage link from chat goes on in the signed-in dialog and resumes the
   const handle = `+1203${String(Date.now()).slice(-7)}`;
   const { code } = await startImessageBinding(regularMemberId);
   const text = (message: string) => imessageIntake({
-    handle, threadId: "linq:chat", isGroup: false, text: message, line, env,
+    handle, threadId: "linq:chat", isGroup: false, text: message, hasFiles: false, line, env,
     store: {
       get: async <T>(key: string) => (store.get(key) as T | undefined) ?? null,
       set: async (key, value) => { store.set(key, value); },

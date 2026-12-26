@@ -6,7 +6,7 @@ category: capabilities
 visibility: public
 status: shipped
 coversTools: []
-coversSkills: [skill-creator, docx, pdf, pptx, xlsx, ad-library-spy, amazon-category-report, b2b-lead-finder, ai-visibility-check, competitor-site-intel, influencer-outreach, keyword-niche-research, social-trend-radar, demand-signal-finder, voice-of-customer-miner, account-tracker, cn-content-research]
+coversSkills: [skill-creator, docx, pdf, pptx, xlsx, ad-library-spy, amazon-category-report, b2b-lead-finder, ai-visibility-check, competitor-site-intel, influencer-outreach, keyword-niche-research, social-trend-radar, demand-signal-finder, voice-of-customer-miner, account-tracker, cn-content-research, client-report, contract-reconciliation, client-profitability, renewal-triage, ad-spend-audit]
 coversChannels: [web, whatsapp, telegram, imessage, slack]
 ownerDoc: docs/skills.md
 ---
@@ -29,11 +29,13 @@ Waka comes with these built-in skills, all on by default:
 - Competitor website comparison: compare up to three websites on visits, search traffic, links and keywords, with three next moves and an Excel workbook.
 - Influencer outreach: find and vet creators on TikTok, Instagram or YouTube and deliver an Excel shortlist.
 - Keyword and niche research: check a keyword's Google searches, click cost, difficulty, trend and top 10, then give a verdict with an Excel keyword and competitor sheet.
-- Social trend radar: find the most-engaged posts about a topic on X, Reddit, YouTube, TikTok, Xiaohongshu or Douyin, or the latest posts from a list of X accounts, grouped into themes with next steps, and repeat it as a daily or weekly digest.
-- Account tracker: watch a list of brand or creator accounts on Instagram, TikTok, YouTube, Xiaohongshu or Douyin, see what each posted, which posts got at least twice that account's usual engagement and how followers changed since the last run, with an Excel tracker, and repeat it as a weekly digest.
-- Chinese social media research: search a topic on Xiaohongshu, WeChat official accounts, Zhihu, Weibo and Bilibili, read the comments under the top posts, and get the themes, the accounts behind them and an Excel workbook, weekly if you like.
-- Demand and pain point radar: find people on Reddit and X asking for, leaving or complaining about a problem or tool, with their pains, wanted features, named alternatives and prices, a verdict on how strong the demand is and an Excel sheet with links, and repeat it as a weekly feed of new threads.
+- Social trend radar: group a topic’s most engaging posts on X, Reddit, YouTube, TikTok, Xiaohongshu or Douyin, or recent posts from selected X accounts, by theme with next steps. Daily or weekly digests available.
+- Account tracker: track brand or creator posts and follower changes on Instagram, TikTok, YouTube, Xiaohongshu or Douyin. See posts with at least twice the account’s usual engagement flagged in Excel. Optional weekly digest.
+- Chinese social media research: get themes, accounts and top post comments from Xiaohongshu, WeChat official accounts, Zhihu, Weibo and Bilibili in Excel, once or weekly.
+- Demand and pain point radar: assess demand from Reddit and X requests, complaints and reasons for switching. Get problems, features, alternatives, prices and links in Excel, once or weekly.
 - Review miner: group feedback from stores, review sites and social media. See counts, priorities and links in Excel, once or on a schedule.
+
+Five client skills use authorized records to draft results without sending or publishing them. Prepare separate weekly or monthly client reports from past templates, reconcile contracts and receivables as of a date, check project profit from hours and rates, flag renewal risks and contact restrictions, or compare ad spend with account and total limits. Use a private chat for sensitive costs.
 
 ## Availability and prerequisites
 
@@ -45,7 +47,7 @@ Everyone can browse skills and download them as ZIP files on the Skills page. On
 
 Admins see recent team skills and read counts under Skill usage. In web chat, /usage checks team credits. For private preferences, open Profile → Personal context. Waka may shorten long notes and active team skills overnight without sending a message. This uses credits when billing is on.
 
-Just ask for the work; Waka picks the matching skill. To ask for a specific skill, start your message with a slash and its name, for example "/xlsx clean up this sheet". In Slack, including direct messages, mention Waka first, then the slash command.
+Ask naturally or name a skill with a slash, like "/xlsx clean up this sheet". In Slack, even in direct messages, mention Waka before the command.
 
 Teams can add their own team skills, shared with every member. An admin can ask Waka in chat to create, change, remove or install one ("turn what we just did into a team skill"), or import a ZIP, folder or public GitHub repository on the Skills page.
 

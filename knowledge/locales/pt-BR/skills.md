@@ -2,7 +2,7 @@
 id: skills
 title: Habilidades
 summary: Habilidades são procedimentos escritos que ensinam a Waka a fazer um tipo de trabalho, de arquivos do Office e relatórios de pesquisa aos fluxos da sua equipe.
-source: 5a74768d9dd3
+source: 49030edae67e
 ---
 
 ## O que faz
@@ -28,6 +28,8 @@ A Waka vem com estas habilidades nativas, todas ativadas por padrão:
 - Pesquisa em redes sociais chinesas: pesquisar um tema no Xiaohongshu, nas contas oficiais do WeChat, no Zhihu, no Weibo e no Bilibili, ler os comentários dos posts principais e receber os temas, as contas por trás deles e uma pasta de trabalho em Excel, toda semana se você quiser.
 - Identificar demandas e problemas no Reddit e no X. Veja citações, alternativas, preços e links em Excel ou resumos periódicos.
 - Agrupar avaliações e comentários de lojas e redes sociais. Receba contagens, prioridades e links em Excel, inclusive em resumos periódicos.
+
+Cinco habilidades para atender clientes usam dados autorizados e preparam rascunhos sem enviar nem publicar. Você pode preparar relatórios semanais ou mensais por cliente com modelos anteriores, conciliar contratos e valores a receber em uma data, calcular o resultado dos projetos com horas e custos por hora, verificar riscos de renovação e restrições de contato ou comparar os gastos com anúncios com os limites por conta e no total. Use uma conversa privada para custos confidenciais.
 
 ## Disponibilidade e pré-requisitos
 

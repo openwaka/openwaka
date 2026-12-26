@@ -55,7 +55,133 @@ export type SkillShowcaseCard = {
 };
 
 /** Fallback metadata for managed skills that do not yet have a `skills/<name>/solution.md`. */
-const MANAGED_SHOWCASE_FALLBACK: Record<string, ShowcaseTemplate> = {};
+const MANAGED_SHOWCASE_FALLBACK: Record<string, ShowcaseTemplate> = {
+  "client-report": {
+    category: "ads-social",
+    setup: "ready",
+    featured: false,
+    order: 12,
+    title: { en: "Client reports", zh: "客户周报与月报", "pt-BR": "Relatórios por cliente", de: "Kundenberichte" },
+    tagline: {
+      en: "Draft each client’s weekly or monthly report using their previous layout and combined return on ad spend.",
+      zh: "沿用每位客户上次的格式，分客户起草周报或月报，汇总各渠道的广告支出回报率。",
+      "pt-BR": "Prepare relatórios semanais ou mensais no modelo de cada cliente, com o retorno consolidado sobre o investimento em anúncios.",
+      de: "Erstellen Sie Wochen- oder Monatsberichte im bisherigen Format jedes Kunden mit dem kanalübergreifenden ROAS.",
+    },
+    deliverable: {
+      en: "Separate drafts and a list of missing inputs",
+      zh: "分客户报告草稿和缺件清单",
+      "pt-BR": "Rascunhos separados e lista de dados faltantes",
+      de: "Ein Entwurf pro Kunde und eine Liste fehlender Angaben",
+    },
+    prompts: {
+      en: ["Draft this week’s reports from the attached templates. Put clients with missing files on hold.", "Use last month’s layout. Calculate blended ROAS from total attributed revenue and total spend for each client."],
+      zh: ["按附件里的历史模板分客户起草本周周报，资料不齐的客户先暂停。", "沿用上月格式，按客户汇总归因收入和广告花费，再算综合 ROAS。"],
+      "pt-BR": ["Prepare os relatórios desta semana com os modelos anexos. Deixe em espera os clientes com arquivos faltantes.", "Use o modelo do mês passado. Calcule o ROAS de cada cliente com a receita atribuída total e o gasto total."],
+      de: ["Nutze die beigefügten Vorlagen für die Wochenberichte. Stelle Kunden mit fehlenden Dateien zurück.", "Nutze das Format vom Vormonat. Berechne den ROAS je Kunde aus dem gesamten zugeordneten Umsatz und den gesamten Werbekosten."],
+    },
+  },
+  "contract-reconciliation": {
+    category: "commerce",
+    setup: "ready",
+    featured: false,
+    order: 13,
+    title: { en: "Contract reconciliation", zh: "合同与应收核对", "pt-BR": "Conciliação de contratos", de: "Vertragsabgleich" },
+    tagline: {
+      en: "Check signatures, media orders and outstanding balances as of a date you choose.",
+      zh: "按指定截止日核对合同签署状态、媒体订单和应收余额。",
+      "pt-BR": "Confira assinaturas, pedidos de mídia e saldos a receber na data escolhida.",
+      de: "Prüfen Sie Unterschriften, Mediabuchungen und offene Forderungen zum gewählten Stichtag.",
+    },
+    deliverable: {
+      en: "Discrepancies and missing records by contract",
+      zh: "逐份合同的差异和待补凭证",
+      "pt-BR": "Divergências e documentos faltantes por contrato",
+      de: "Abweichungen und fehlende Belege je Vertrag",
+    },
+    prompts: {
+      en: ["Which contracts lacked a signature at month-end? Compare them with the media orders.", "Reconcile receivables as of June 30. List later payments separately."],
+      zh: ["截至月末，哪些合同还缺签？请和媒体订单逐一核对。", "核对截至 6 月 30 日的应收余额，之后到账的款项另列。"],
+      "pt-BR": ["Quais contratos estavam sem assinatura no fim do mês? Compare com os pedidos de mídia.", "Confira os valores a receber em 30 de junho. Liste à parte os pagamentos posteriores."],
+      de: ["Bei welchen Verträgen fehlten zum Monatsende Unterschriften? Vergleiche sie mit den Mediabuchungen.", "Prüfe die offenen Forderungen zum 30. Juni. Liste spätere Zahlungen getrennt auf."],
+    },
+  },
+  "client-profitability": {
+    category: "commerce",
+    setup: "ready",
+    featured: false,
+    order: 14,
+    title: { en: "Client profitability", zh: "客户项目损益", "pt-BR": "Rentabilidade por cliente", de: "Rentabilität je Kunde" },
+    tagline: {
+      en: "Check what each project earned after actual hours, labor rates and other costs.",
+      zh: "按实际工时、对应费率和其他成本核算每个客户项目的盈亏。",
+      "pt-BR": "Calcule o resultado de cada projeto com as horas trabalhadas, o custo por hora e as demais despesas.",
+      de: "Ermitteln Sie Gewinn oder Verlust je Projekt anhand der geleisteten Stunden, Kostensätze und weiteren Ausgaben.",
+    },
+    deliverable: {
+      en: "Project results and gaps in cost data",
+      zh: "分项目损益和待补成本项",
+      "pt-BR": "Resultado por projeto e custos a confirmar",
+      de: "Projektergebnisse und fehlende Kostenangaben",
+    },
+    prompts: {
+      en: ["Use the approved timesheets and rates to check project margins. Omit individual rates from the summary.", "Which projects lost money last month? Flag missing costs separately."],
+      zh: ["用获准使用的工时表和费率核算项目利润率，摘要里不要列出个人费率。", "上月哪些项目亏损？成本数据不全的项目请单列。"],
+      "pt-BR": ["Calcule as margens com as horas e taxas autorizadas. Omita os valores individuais no resumo.", "Quais projetos deram prejuízo no mês passado? Separe os que têm custos incompletos."],
+      de: ["Berechne die Projektmargen mit den freigegebenen Zeiten und Sätzen. Lass persönliche Stundensätze in der Übersicht weg.", "Welche Projekte machten letzten Monat Verlust? Führe Projekte mit fehlenden Kostendaten getrennt auf."],
+    },
+  },
+  "renewal-triage": {
+    category: "leads",
+    setup: "ready",
+    featured: false,
+    order: 15,
+    title: { en: "Renewal priorities", zh: "续约风险排查", "pt-BR": "Prioridades de renovação", de: "Anstehende Verlängerungen" },
+    tagline: {
+      en: "Review signs of churn using your renewal window, price increase rules and contact restrictions.",
+      zh: "按你指定的续约时间范围和涨价规则排查流失信号，标注联系限制。",
+      "pt-BR": "Avalie sinais de perda de clientes conforme o prazo de renovação, as regras de reajuste e as restrições de contato.",
+      de: "Prüfen Sie Kündigungssignale anhand Ihrer Verlängerungsfristen, Preisgrenzen und Kontaktvorgaben.",
+    },
+    deliverable: {
+      en: "Renewal groups with reasons and contact restrictions",
+      zh: "续约分组、判断依据和联系限制",
+      "pt-BR": "Grupos de renovação com motivos e restrições de contato",
+      de: "Verlängerungen nach Gruppe mit Begründung und Kontaktvorgaben",
+    },
+    prompts: {
+      en: ["Review renewals in the next 30 days. Flag price increases strictly above 5%.", "Group upcoming renewals by churn signals and flag anyone we must not contact. Draft only."],
+      zh: ["检查未来 30 天内的续约，只标记涨幅严格超过 5% 的项目。", "按流失信号给即将续约的客户分组，标明禁止联系的客户，只起草清单。"],
+      "pt-BR": ["Confira as renovações dos próximos 30 dias. Marque apenas reajustes acima de 5%.", "Agrupe as renovações por sinais de cancelamento e destaque clientes que não podemos contatar. Prepare só a lista."],
+      de: ["Prüfe die Verlängerungen der nächsten 30 Tage. Markiere nur Preiserhöhungen von mehr als 5 %.", "Gruppiere anstehende Verlängerungen nach Kündigungssignalen und markiere Kontaktsperren. Erstelle nur die Liste."],
+    },
+  },
+  "ad-spend-audit": {
+    category: "ads-social",
+    setup: "ready",
+    featured: false,
+    order: 16,
+    title: { en: "Ad spend check", zh: "广告花费巡检", "pt-BR": "Conferência de gastos com anúncios", de: "Werbeausgaben prüfen" },
+    tagline: {
+      en: "Compare daily spend with account limits, the overall cap and the planned pace.",
+      zh: "对照各账户上限和总限额，检查当天广告花费及消耗进度。",
+      "pt-BR": "Compare o gasto diário com os limites por conta, o teto total e o ritmo previsto.",
+      de: "Vergleichen Sie die Tagesausgaben mit den Kontolimits, dem Gesamtlimit und dem geplanten Verlauf.",
+    },
+    deliverable: {
+      en: "Limit breaches, pacing gaps and unknowns",
+      zh: "超限项、进度偏差和无法判断的项目",
+      "pt-BR": "Limites excedidos, desvios de ritmo e dados pendentes",
+      de: "Überschreitungen, Planabweichungen und offene Punkte",
+    },
+    prompts: {
+      en: ["Check today’s spend against each account’s limit and the combined cap. Leave budgets unchanged.", "Compare spend through noon with the planned pace. Mark missing figures as unknown."],
+      zh: ["核对今天各账户花费和合计花费是否超限，不调整预算。", "检查截至中午的花费是否符合计划进度，缺数据的地方标为未知。"],
+      "pt-BR": ["Confira os gastos de hoje por conta e no total contra os respectivos limites. Mantenha os orçamentos.", "Compare o gasto até o meio-dia com o ritmo planejado. Marque dados ausentes como desconhecidos."],
+      de: ["Prüfe die heutigen Ausgaben je Konto und insgesamt gegen die jeweiligen Limits. Lass die Budgets unverändert.", "Vergleiche die Ausgaben bis Mittag mit dem Plan. Kennzeichne fehlende Werte als unbekannt."],
+    },
+  },
+};
 
 /** Turn a slug like `weekly-sales-report` into `Weekly sales report` when no curated title exists. */
 export function humanizeSkillName(name: string): string {

@@ -21,6 +21,8 @@ export const REVIEWED_CHANGES = {
   publish_site: "site-publish-target",
   site_data: "site-data-target",
   run_scheduled_task: "task-run-target",
+  schedule_task: "task-actions-target",
+  update_scheduled_task: "task-actions-target",
   workspace_settings: "workspace-settings-target",
   update_slack_channel_settings: "slack-channel-settings-target",
   update_workspace_instructions: "workspace-instructions-target",

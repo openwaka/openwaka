@@ -1,7 +1,7 @@
 ---
 id: approvals
 title: Approvals
-summary: Some actions wait for your approval before Waka runs them; you approve or deny from the chat, and automations never approve on their own.
+summary: Some actions wait for your approval before Waka runs them; you approve or deny from the chat, and automations run only what you approved ahead.
 category: capabilities
 visibility: public
 status: shipped
@@ -35,7 +35,7 @@ Decline to cancel. Waka asks before:
 
 In chat, Waka usually asks after 25 minutes. Choose **Approve** to continue or **Stop**. It uses your team's language, then yours.
 
-If an [automation](scheduled-tasks.md) continues a private web, WhatsApp, Telegram or Slack chat, Waka reads new messages. Ask again after the run for actions needing approval.
+If an [automation](scheduled-tasks.md) continues a private web, WhatsApp, Telegram or Slack chat, Waka reads new messages. Ask again after the run for actions not approved ahead.
 
 Only the creator can **Continue** for another full window. **Stop here**, 24 hours of silence or no safe way to ask means Waka sends finished work and lists gaps. Another message in that chat while the card is open does the same, then gets a reply. Shared rooms and iMessage skip the card.
 
@@ -54,7 +54,7 @@ Only the requester can decide. Any admin can decide on a [submitted skill](skill
 
 ## How to use it
 
-For one action, reply in your own words in the original chat. “Go ahead and send it” can approve that exact action once. “Yes, but make it 3pm” gets a new card. Questions, hesitation, refusals and topic changes give no approval. Use the controls for browser steps, time limits, automatic approval and new budgets.
+For one action, reply in your own words in the same chat. “Go ahead, send it” can approve that action once. “Yes, but make it 3pm” gets a new card. Questions, hesitation, refusals and topic changes give no approval. Use the controls for browser steps, time limits, automatic approval and new budgets.
 
 Say “let me approve first” to get a card for direct app actions.
 
@@ -64,11 +64,11 @@ Internal [Teams](channel-teams.md) rooms show cards where you ask, even for [pos
 
 ## Limits and boundaries
 
-- Automations stop for sign-in and refuse actions needing approval. Scheduled ones can use paid AIsa lookups within the approved budget.
+- Automations stop for sign-in and skip actions needing approval. Scheduled ones can take [steps approved ahead](automation-approvals.md) and use the approved AIsa budget.
 - Without approval, a scheduled run can cancel its own personal automation or postpone a one-off (up to 3 times in 7 days, without an explicit AIsa budget).
 - Give recipients and text. Waka rejects encoded messages, headers and credentials. If shortened, choose **View all** in Slack or ask for the full text.
-- For 2–20 items on one account, select on web, Slack or pilot Teams, tap numbers on Telegram or reply with numbers, ALL or NONE on WhatsApp or iMessage. Waka reports skips and failures. Expired access stops the rest. Changes need new approval.
-- Review GitHub files together per repository. Check paths, branch, commit message and any overwrites or deletions. Contents are hidden. Files are committed one by one.
+- For 2–20 items on one account, select on web, Slack or pilot Teams, tap numbers on Telegram or reply with numbers, ALL or NONE on WhatsApp or iMessage. Waka reports skips and failures. Expired access stops the rest. Changes need approval.
+- Review GitHub files by repository. Check paths, branch, commit message and overwrites or deletions. Contents are hidden. Commits go one by one.
 - Waka’s [check-ins and cover answers](proactive-updates.md) in Slack need no approval.
 
 ## Common misconceptions

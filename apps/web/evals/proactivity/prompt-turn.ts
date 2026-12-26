@@ -19,12 +19,15 @@ export async function promptTurn(t: EveEvalContext, prompt: string | ModelMessag
   const path = locations(file).find(candidate => existsSync(candidate));
   if (!path) throw new Error(`agent/${file} not found; tried ${locations(file).join(", ")}`);
   const instructions = await readFile(path, "utf8");
+  const model = process.env.WAKA_MODEL?.trim() || "anthropic/claude-sonnet-5.5";
   const result = await generateText({
-    model: process.env.WAKA_MODEL?.trim() || "anthropic/claude-sonnet-5.5",
+    model,
     system: [instructions, context].filter(Boolean).join("\n\n"),
     prompt, tools, stopWhen: stepCountIs(10), abortSignal: t.abortSignal,
   });
   const calls = result.steps.flatMap(step => step.toolCalls);
+  const cost = result.steps.reduce((sum, step) => sum + Number(step.providerMetadata?.gateway?.cost ?? 0), 0);
+  t.log(JSON.stringify({ model, steps: result.steps.length, cost, tokens: result.totalUsage.totalTokens }));
   t.log(JSON.stringify({ calls: calls.map(({ toolName, input }) => ({ toolName, input })), reply: result.text }));
   t.check(result.finishReason, equals("stop")).label("completed the first reply");
   return { reply: result.text, calls, messages: result.steps.map(step => step.text).filter(text => text.trim()) };

@@ -561,7 +561,7 @@ export async function createReminderForOrg(
   const jobThread = body.job === undefined ? null : await ownJobThread(actor, body.job);
   if (body.job !== undefined && !jobThread) return { ok: false as const, error: "target_invalid" as const };
   let chatId: string | null = target.chatId;
-  const slackChat = inSlack ? await slackTaskChat(actor, body) : null;
+  const slackChat = inSlack ? await slackTaskChat(actor, body, title) : null;
   if (slackChat && !slackChat.ok) return slackChat;
   const post = slackChat?.post;
   if (slackChat) {

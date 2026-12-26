@@ -655,10 +655,10 @@ where.me_about:
   de: "In Ihrem Slack-Chat mit Waka"
 
 where.no_scope:
-  en: "Slack doesn't let Waka write to you yet. An admin has to connect Slack again."
-  zh: "Slack 还不允许 Waka 给你发私信。请管理员重新连接一次 Slack。"
-  pt-BR: "O Slack ainda não permite que a Waka escreva para você. Um administrador precisa conectar o Slack de novo."
-  de: "Slack erlaubt Waka noch nicht, Ihnen zu schreiben. Ein Admin muss Slack erneut verbinden."
+  en: "Waka is missing a permission in Slack. An admin has to connect Slack again."
+  zh: "Waka 在 Slack 里少一项权限。请管理员重新连接一次 Slack。"
+  pt-BR: "A Waka precisa de mais uma permissão no Slack. Um administrador precisa conectar o Slack de novo."
+  de: "Waka fehlt in Slack eine Berechtigung. Ein Admin muss Slack erneut verbinden."
 
 where.no_answer:
   en: "Slack didn't answer. Try again."

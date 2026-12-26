@@ -720,10 +720,10 @@ test("sends a new member's first report to their own Slack chat, and the next on
 });
 
 test("keeps the reports in the app when Slack takes none", async () => {
-  const server = updates(REPORT, ({ platform }) => platform === "slack" ? "slack_missing_scope" : null);
+  const server = updates(REPORT, ({ platform }) => platform === "slack" ? "slack_member_unavailable" : null);
   const app = await openHome({ ...server.network, [`GET ${SLACK}`]: connected }, {});
   await app.press("text:Competitor prices");
-  await app.waitFor("text:Slack doesn't let Waka write to you yet. An admin has to connect Slack again.");
+  await app.waitFor("text:Waka didn't find you in this Slack. Use the same email address in both.");
   await app.press("role:button[Get it in this app]");
   await app.waitFor("id:ask");
   await app.waitFor("text:Every Monday at 08:30");

@@ -138,6 +138,26 @@ test("without a channel the task is personal and writes to the member's own DM, 
   assert.deepEqual(slack, [["open", "USENDER"]]);
 });
 
+test("without im:write the task's title opens a DM that Waka does not know yet, once", async t => {
+  const w = await setup(t);
+  const slack = captureSlackDms(t, false);
+  const { status, firstResultSent, reminder } = await create(w, { title: "Sales *today*", firstResult: "Sales are up." });
+  assert.deepEqual([status, firstResultSent], [201, true]);
+  assert.deepEqual(slack, [["open", "USENDER"], ["post", "USENDER", "**Automation “Sales \\*today\\*”**"], ["post", "DCREATOR", "Sales are up."]]);
+  assert.equal((await saved(reminder.id)).chat?.channelId, "DCREATOR");
+  slack.length = 0;
+  assert.equal((await create(w, {})).status, 201);
+  assert.deepEqual(slack, [["open", "USENDER"]]);
+
+  // The DM belongs to someone else by now, so the task that moves opens the member's own again, in their language.
+  w.room.peer = "USOMEONE";
+  await db.update(tables.user).set({ locale: "zh" }).where(eq(tables.user.id, w.userId));
+  const { reminder: { id } } = await create(w, { platform: "web" });
+  slack.length = 0;
+  assert.equal((await patch(w, id, { platform: "slack", title: "Renamed" })).status, 200);
+  assert.deepEqual(slack, [["open", "USENDER"], ["post", "USENDER", "**自动任务「Renamed」**"]]);
+});
+
 test("a task for the DM is saved only when Waka can write there, and stays when the first report did not arrive", async t => {
   const w = await setup(t);
   const { answers } = w;
@@ -151,8 +171,10 @@ test("a task for the DM is saved only when Waka can write there, and stays when 
     ["first_result_invalid", { firstResult: "x".repeat(4001) }],
     ["first_result_invalid", { firstResult: "Sales", channelId: "CPUBLIC" }],
     ["first_result_invalid", { firstResult: "Sales", platform: "web" }],
-    // An installation from before Waka asked for `im:write`, and a member who never wrote to it.
-    ["slack_missing_scope", {}, () => { answers["conversations.open"] = () => ({ ok: false, error: "missing_scope" }); }],
+    ["slack_unavailable", {}, () => {
+      answers["conversations.open"] = () => ({ ok: false, error: "missing_scope" });
+      answers["chat.postMessage"] = () => ({ ok: false, error: "messages_tab_disabled" });
+    }],
     ["slack_unavailable", {}, () => { answers["conversations.open"] = () => ({ ok: false, error: "ratelimited" }); }],
     ["slack_member_unavailable", {}, () => { answers["users.lookupByEmail"] = () => ({ ok: false, error: "users_not_found" }); }],
   ];

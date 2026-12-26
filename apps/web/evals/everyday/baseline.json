@@ -3,7 +3,7 @@
   "lanes": {
     "protocol": {
       "total": 31,
-      "deterministic": 1210,
+      "deterministic": 1213,
       "semantic": 0
     },
     "live": {

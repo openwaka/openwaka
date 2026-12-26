@@ -152,6 +152,18 @@ export function slackDmPrompt(dm: SlackDm) {
   return [group ? labels.group : labels.question(dm.recipients[0].name), (group ? labels.people : labels.recipient) + recipients, preview].join("\n");
 }
 
+/** The message as Autonomous checks it: the people it was resolved to, not the names that were typed. */
+export function slackDmCall({ recipients, senderSlackUserId, body }: SlackDm) {
+  const others = recipients.filter(person => person.id !== senderSlackUserId);
+  const group = recipients.length > 1;
+  return {
+    action: "send_slack_dm", send: true,
+    description: group ? "Opens one Slack group chat with these people and the person, and sends this message there in the person's name." : "Sends a private Slack message in the person's name.",
+    reaches: !others.length ? "only the person themselves" : others.length === 1 ? "1 colleague" : others.length + " colleagues",
+    input: { to: [...others.map(person => withHandle(person.name, person.handle)), ...(group || !others.length ? ["the person themselves"] : [])], text: body },
+  };
+}
+
 /** Keep a question asked from a channel thread, so that its answer can go back there. */
 async function awaitAnswer(auth: MemberAuth, dm: SlackDm, dmTs: string) {
   const { orgId, memberId } = memberScope(auth) ?? {};

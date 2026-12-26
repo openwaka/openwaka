@@ -10,6 +10,8 @@ import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import historyTools from "../tools/slack_channel_history";
 import channelTools from "../tools/slack_channels";
 import dmTools from "../tools/slack_dm";
+import { reasonCopy } from "./connector-approval-copy";
+import { chooseMode, scriptedDecisions } from "./decision-fixture";
 import { readSlackChannelFile } from "./slack-channel-history";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
 import { openSlackRelays } from "./slack-proactive-cache";
@@ -431,7 +433,7 @@ function proposal(tool: Awaited<ReturnType<Workspace["tools"]>>["send_slack_dm"]
   const run = <T>(fn: () => T): T => contextStorage.run(context, fn);
   const callId = randomUUID(), input = { recipient, text };
   return {
-    request: (id = callId) => run(() => tool.approval.request({ session: ctx.session, callId: id, toolInput: input })),
+    request: (id = callId) => run(() => tool.approval.request({ ...ctx, callId: id, toolInput: input })),
     prompt: () => run(() => tool.approval.prompt({ input, callId })),
     execute: (extra = {}, approved = true) => run(() => tool.execute({ ...input, ...extra }, { ...ctx, callId, approval: approved ? {} : undefined })),
   };
@@ -473,6 +475,52 @@ test("only the requester can approve a pinned, attributed Slack DM, including a 
   assert.doesNotMatch(JSON.stringify(event), /UTARGET|Weekly sales|alice/i);
   assert.equal(tool.approval.response({ request: { principal: actor }, response: { principal: { ...actor, principalId: "other" } } }).status, "rejected");
   assert.equal((await events.next()).event, "waka_approval_action_failed");
+});
+
+test("Autonomous sends a DM the person asked for and shows a card for anything else", async t => {
+  const f = await setup(t);
+  const tool = (await f.tools()).send_slack_dm;
+  const { say, model, states, logs } = scriptedDecisions(t, f.userId);
+  say("Tell Alice the report is ready");
+  const sent = () => f.all("chat.postMessage").length;
+  for (const mode of ["standard", "strict", "manual"] as const) {
+    await chooseMode(f, mode);
+    const draft = proposal(tool, f.ctx, "@alex");
+    assert.equal(await draft.request(), "user-approval");
+    await assert.rejects(draft.execute({}, false), /approval/);
+  }
+  assert.equal(states.length, 0, "no other mode asks the model");
+
+  await chooseMode(f, "autonomous");
+  const asked = proposal(tool, f.ctx, "@alex", "The report is ready");
+  assert.equal(await asked.request(), "approved");
+  assert.match(states[0], /Action: send_slack_dm\n[^]*Reaches: 1 colleague\nInput: \{"to":\["Alice \(@alex\)"\],"text":"The report is ready"\}/);
+  await assert.rejects(asked.execute({ text: "Changed" }, false), /changed/);
+  assert.equal(sent(), 0);
+  assert.equal((await asked.execute({}, false)).ok, true);
+  assert.equal(sent(), 1);
+  assert.equal(states.length, 1, "the run uses the same decision");
+  await assert.rejects(proposal(tool, f.ctx, "@alex", "Never reviewed").execute({}, false), /approval/);
+
+  // Someone leaves Autonomous between the decision and the message.
+  const late = proposal(tool, f.ctx, "@alex", "Second");
+  assert.equal(await late.request(), "approved");
+  await chooseMode(f, "standard");
+  await assert.rejects(late.execute({}, false), /approval/);
+  await chooseMode(f, "autonomous");
+
+  model.asked = 0.64;
+  const extra = proposal(tool, f.ctx, "@alex", "Also cancel lunch");
+  assert.equal(await extra.request(), "user-approval");
+  assert.ok(extra.prompt().endsWith("\n\n" + reasonCopy.unrequested.en));
+  await assert.rejects(extra.execute({}, false), /approval/);
+  assert.equal(sent(), 1);
+  assert.equal((await extra.execute()).ok, true, "the person's own approval still sends it");
+  assert.deepEqual([logs.at(-1)?.service, logs.at(-1)?.action, logs.at(-1)?.reason], ["waka", "send_slack_dm", "unrequested"]);
+
+  // A message to a colleague does not depend on the model being up, as with a connected Slack account.
+  model.error = true;
+  assert.equal(await proposal(tool, f.ctx, "@alex", "Third").request(), "approved");
 });
 
 test("DM approval resolves exact identifiers and refuses ambiguous names or ineligible users", async t => {

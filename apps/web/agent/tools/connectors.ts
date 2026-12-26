@@ -1517,7 +1517,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
     }),
     ...(!options?.scheduled ? {
       connector_list_tool_permissions: defineTool({
-        description: "Check tool permissions on one connected account. Specify name and scope when ambiguous. Filter by name, ID or description.",
+        description: "Check tool permissions on one connected account. Specify name and scope when ambiguous. Filter by name, ID or description. overrideMode is what someone set and effectiveMode is what applies. An effectiveMode of auto without an overrideMode is only the default: such a tool still asks before it reaches outside the company or does something that cannot be undone, and scheduled runs need approval for those steps.",
         inputSchema: permissionQuery,
         toModelOutput: projectOutput,
         async execute(raw, ctx) {

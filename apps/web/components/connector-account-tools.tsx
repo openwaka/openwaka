@@ -70,7 +70,7 @@ export function ConnectorAccountTools({ orgId, service, accountId, ownerName }: 
   const available = tools.filter(tool => tool.available);
   return (
     <section className="min-w-0 space-y-4" aria-busy={saving}>
-      <p className="text-[13px] text-muted-foreground">{t("connectorToolHelp")}</p>
+      <p className="text-[13px] text-muted-foreground">{t(service === null ? "apiToolHelp" : "connectorToolHelp")}</p>
       <div className="flex flex-wrap items-center gap-2">
         <Input className="min-w-0 flex-1 basis-52" type="search" placeholder={t("connectorToolSearch")}
           aria-label={t("connectorToolSearch")} value={query} onChange={event => setQuery(event.target.value)} />

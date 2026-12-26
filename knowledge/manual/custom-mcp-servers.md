@@ -36,7 +36,7 @@ Admins can ask Waka to allow or block use in external channels. Check the connec
 
 ## Limits and boundaries
 
-- Tools run without asking only when the server marks them as read-only. Every other tool waits for approval from the person who asked. In an automation, such a tool is refused; ask for it in chat instead.
+- In [Autonomous](approval-modes.md), as in Standard, tools marked read-only run directly unless also marked destructive. Automations can use only those read-only tools. For other tools, Autonomous checks your request, who is affected and whether anything could be lost for good in chats and goal checks. When unsure, Waka asks.
 - Every member uses a server with the same credentials the admin entered or authorized. There are no per-member accounts on a custom MCP server. In authorized [Slack Connect channels](channel-slack.md) and external [Teams chats](channel-teams.md), only enabled servers marked **External** by an admin are available.
 - The address must be secure (https) and public. Private and local network addresses are refused, and redirects are not followed.
 - Servers that need an app registered by hand in their developer console are not supported for OAuth.
@@ -48,4 +48,4 @@ Admins can ask Waka to allow or block use in external channels. Check the connec
 
 - "Any member can add a custom MCP server." Only admins can.
 - "A custom MCP server shows up under connected services." Find it under Custom, and its tools are shared by the whole team.
-- "Waka will use any tool on the server without asking." Only tools the server marks read-only run straight away.
+- "A read-only label always wins." If the server also marks the tool as destructive, Waka checks it more carefully in Autonomous.

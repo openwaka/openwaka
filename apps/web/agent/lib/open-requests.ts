@@ -21,13 +21,13 @@ const WHATSAPP_ANSWER_MS = 23 * 60 * 60_000;
 /** Names a card to the app without its session. */
 const keyOf = ({ sessionId, interactionId }: WaitingApproval) => createHash("sha256").update(JSON.stringify([sessionId, interactionId])).digest("hex");
 
-/** The request as the session recorded it, or undefined once it no longer waits. */
-export async function waitingRequest(session: Pick<SessionReader, "stream">, interactionId: string) {
+/** The request as the session recorded it, or undefined once it no longer waits. `ends`: whether the end of the session closes it too. */
+export async function waitingRequest(session: Pick<SessionReader, "stream">, interactionId: string, ends = true) {
   let request: InteractionRequest | undefined;
   for await (const event of session.stream({ follow: false })) {
     if (event.type === "interaction.opened" && event.data.interactionId === interactionId) request = event.data.request;
     if ((event.type === "interaction.settled" && event.data.interactionId === interactionId) ||
-        event.type === "session.ended" || event.type === "turn.settled") request = undefined;
+        (ends && event.type === "session.ended") || event.type === "turn.settled") request = undefined;
   }
   return request;
 }

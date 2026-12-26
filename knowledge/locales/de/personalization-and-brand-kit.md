@@ -19,7 +19,7 @@ Im [Microsoft-Teams-Pilotprojekt](channel-teams.md) gelten in privaten Chats und
 
 1. Wählen Sie unter Team im Bereich Waka den **Kommunikationsstil**. **Standard** ist voreingestellt und klingt neutral und direkt. **Herzlich** klingt freundlich und ermutigend. Die Auswahl wird sofort gespeichert.
 2. Geben Sie unter **Anweisungen für den Arbeitsbereich** bis zu 4.000 Zeichen ein und klicken Sie auf **Speichern**. Zum Beispiel „Beginne Berichte mit drei Kernpunkten für die Geschäftsleitung.“ Zum Löschen leeren Sie das Feld und speichern erneut.
-3. Admins können beide Einstellungen auch im internen Chat ändern. Prüfen Sie die Vorschau und bestätigen Sie die Änderung für das ganze Team. Bei Ablehnung bleiben die bisherigen Einstellungen erhalten. Falls jemand während der Prüfung dieselbe Einstellung ändert, fordern Sie die Änderung erneut an und prüfen Sie die neue Vorschau.
+3. Admins können beide Einstellungen auch im internen Chat ändern. Prüfen Sie die Vorschau und bestätigen Sie die Änderung für das ganze Team. Bei Ablehnung bleiben die bisherigen Einstellungen erhalten. Im Modus [Autonom](approval-modes.md) speichert Waka eine gewünschte Änderung ohne Karte. Ersetzt sie Anweisungen, zitiert Waka den alten Text, damit Sie ihn wiederherstellen lassen können. Falls jemand während der Prüfung dieselbe Einstellung ändert, fordern Sie die Änderung erneut an und prüfen Sie die neue Vorschau.
 4. Wählen Sie unter **Markenkit** die Option **Im Chat einrichten**. Prüfen und senden Sie den Entwurf. Teilen Sie Ihre Website, laden Sie einen Leitfaden oder ein Logo hoch oder beschreiben Sie Ton, Farben und Zielgruppe. Bei Änderungen können Sie Waka um eine Aktualisierung bitten.
 
 ## Grenzen

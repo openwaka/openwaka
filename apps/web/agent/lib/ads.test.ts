@@ -11,10 +11,12 @@ import dynamicAds, { adsTools } from "../tools/ads";
 import { adsRequest } from "./ads-client";
 import { aisaApiConfigFromEnv, orgProfileId, pickProfile, resetAisaCachesForTests } from "./aisa-api";
 import { buildAdsCatalog, prepareAdsCall } from "./ads-catalog";
+import { chooseMode, scriptedDecisions } from "./decision-fixture";
 import { slackRoomFixture } from "./slack-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
+const { ContextContainer, contextStorage } = requireEve("#context/container.js");
 const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
 
 const KEY = "aisa-test-key-7f3a9";
@@ -66,6 +68,13 @@ const openapi = {
         operationId: "updateCampaignStatus", summary: "Pause or resume a campaign", parameters: [campaignParam, connectionParam],
         "x-aisa-capabilities": { required_scope: "ads:write", scope_rule: "Pausing needs ads:write; turning delivery on needs ads:spend and X-Aisa-Confirm: spend." },
         requestBody: json({ type: "object", required: ["status"], properties: { status: { type: "string", enum: ["ACTIVE", "PAUSED"] } } }),
+      },
+    },
+    "/apis/v1/ads/labels": {
+      post: {
+        operationId: "createLabel", summary: "Create a Google Ads label", parameters: [connectionParam],
+        "x-aisa-capabilities": { required_scope: "ads:write" },
+        requestBody: json({ type: "object", properties: { name: { type: "string" } } }),
       },
     },
     "/apis/v1/ads/boost": {
@@ -237,6 +246,7 @@ const server = createServer(async (req, res) => {
   }
   if (/^(?:POST|PATCH) \/apis\/v1\/ads\/(?:accounts|accounts\/billing|conversions\/goals)$/.test(route)) return send(200, { success: true });
   if (route === "POST /apis/v1/ads/accounts/users") return send(200, { success: true });
+  if (route === "POST /apis/v1/ads/labels") return send(201, { id: "label_1" });
   if (route === "POST /apis/v1/ads/boost") {
     if (body?.validateOnly === true) return send(200, { valid: true });
     if (!confirmed) return fail(409, "confirmation_required", "Send X-Aisa-Confirm: spend.");
@@ -330,7 +340,7 @@ test("the ads configuration needs a key and an HTTPS or loopback API", () => {
 test("the catalog keeps connection-scoped ads operations and classifies them by declared scope", () => {
   const catalog = buildAdsCatalog(openapi);
   assert.deepEqual(catalog.operations.map((op) => op.operationId).sort(),
-    ["assignAdAccountUser", "boostPost", "createAdAccount", "createCampaign", "getCampaign", "listAdAccounts", "listCampaigns", "removeCampaignAssets", "setNegativeKeywords", "setUpBilling", "updateAccountGoals", "updateAd", "updateAdAccount", "updateCampaign", "updateCampaignStatus"]);
+    ["assignAdAccountUser", "boostPost", "createAdAccount", "createCampaign", "createLabel", "getCampaign", "listAdAccounts", "listCampaigns", "removeCampaignAssets", "setNegativeKeywords", "setUpBilling", "updateAccountGoals", "updateAd", "updateAdAccount", "updateCampaign", "updateCampaignStatus"]);
   // Everything else, from campaigns to creatives, stays with every member's own approval.
   assert.deepEqual(catalog.operations.filter((op) => op.adminOnly).map((op) => op.operationId).sort(),
     ["assignAdAccountUser", "createAdAccount", "setUpBilling", "updateAccountGoals", "updateAdAccount"]);
@@ -455,7 +465,7 @@ test("a spend operation needs the requester's approval, is created paused and se
   ]) assert.ok(prompt.includes(line), `${line}\n---\n${prompt}`);
 
   assert.equal((await respond(tools.ads_execute, member, "call-create", peer)).status, "rejected");
-  await assert.rejects(() => run(tools.ads_execute, member, input, "call-create"), /needs the requesting member's approval/);
+  await assert.rejects(() => run(tools.ads_execute, member, input, "call-create"), /approval is missing/);
   // An approval context without the requester's answer (a recheck on resume) cannot use the pin.
   await assert.rejects(() => runWithoutResponse(tools.ads_execute, member, input, "call-create"), /approval is missing, was used/);
   assert.equal(sent("POST", /^\/apis\/v1\/ads\/campaigns$/).length, 0);
@@ -513,6 +523,31 @@ test("a write needs approval but no spend confirmation, and an approved call can
   assert.deepEqual((await run(tools.ads_execute, member, validate, "call-validate")).result, { valid: true });
   assert.equal(sent("POST", /\/boost$/).at(-1)?.headers["x-aisa-confirm"], undefined);
 });
+
+test("Autonomous adds what no ad uses yet when asked, and still asks for changes to the account", t => contextStorage.run(new ContextContainer(), async () => {
+  const member = makeSession(memberUserId, memberMemberId), team = { orgId, userId: adminUserId };
+  t.after(() => chooseMode(team, "standard"));
+  const { say, model, states } = scriptedDecisions(t, memberUserId);
+  say("Create a label called Spring in our ad account");
+  await chooseMode(team, "autonomous");
+  const session = { ...member, turn: { id: "turn", sequence: 0 } };
+  const label = { operationId: "createLabel", connectionId: "adc_A1", body: { name: "Spring" }, language: "en" };
+  assert.equal(await ask(tools.ads_execute, session, label, "auto-label"), "approved");
+  assert.match(states[0], /Action: add_to_labels\n[^]*runs nowhere until an ad uses it[^]*"name":"Spring"/);
+  await assert.rejects(() => run(tools.ads_execute, session, { ...label, body: { name: "Other" } }, "auto-label"), /no longer matches/);
+  assert.equal(await ask(tools.ads_execute, session, label, "auto-label-2"), "approved");
+  assert.equal((await run(tools.ads_execute, session, label, "auto-label-2")).ok, true);
+  assert.equal(sent("POST", /\/labels$/).length, 1);
+  const change = { connectionId: "adc_A1", pathParams: { campaignId: "cmp_1" }, language: "en" }, asked = states.length;
+  for (const [id, input] of Object.entries({
+    rename: { ...change, operationId: "updateCampaign", body: { name: "Spring" } },
+    pause: { ...change, operationId: "updateCampaignStatus", body: { status: "PAUSED" } },
+    boost: { operationId: "boostPost", connectionId: "adc_A1", body: { postId: "p1", budgetAmount: 20 }, language: "en" },
+  })) assert.equal(await ask(tools.ads_execute, session, input, "auto-" + id), "user-approval", id);
+  assert.equal(states.length, asked, "changes to what exists and spending never reach the model");
+  model.error = true;
+  assert.equal(await ask(tools.ads_execute, session, { ...label, body: { name: "Summer" } }, "auto-down"), "user-approval", "without the model, it waits");
+}));
 
 test("the card shows every value of a change, and refuses one it cannot show in full", async (t) => {
   const member = makeSession(memberUserId, memberMemberId);

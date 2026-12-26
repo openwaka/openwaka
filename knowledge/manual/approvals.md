@@ -13,7 +13,7 @@ ownerDoc: docs/channels.md
 
 ## What it does
 
-Waka asks about these actions. Decline to cancel. In [Autonomous](approval-modes.md), Slack DMs and channel changes you ask for can run without a card.
+Waka asks about these actions. Decline to cancel. In [Autonomous](approval-modes.md), Slack messages, Slack channel changes, many team settings and some Doc changes you ask for can run without a card.
 
 - Every built-in Slack DM, including groups and yourself. Check recipients and text.
 - Your [answer](channel-slack.md) to a teammate’s DM question, in their thread or privately.

@@ -403,7 +403,8 @@ test("in Teams a run that stopped for credits never asks for payment or names ad
       }
       assert.equal(texts.length, 3);
       for (const text of texts) {
-        assert.doesNotMatch(text, /top.?up|add credits|pay|billing|充值|补充积分|付款|账单|adicion|recarga|Cobrança|Faturamento|auflad|aufzuladen|Abrechnung|Member/i);
+        // The link carries a random id, which can spell "pay".
+        assert.doesNotMatch(text.replace(/https?:\/\/[^\s)]+/g, ""), /top.?up|add credits|pay|billing|充值|补充积分|付款|账单|adicion|recarga|Cobrança|Faturamento|auflad|aufzuladen|Abrechnung|Member/i);
         if (reason === "credits_exhausted") assert.ok(text.includes(contact[locale]), text);
       }
     }

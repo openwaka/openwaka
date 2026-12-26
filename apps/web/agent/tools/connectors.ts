@@ -1138,7 +1138,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
         metadata: (output) => output.ok
           ? { ok: output.ok, service: output.service, account: output.account, operationType: output.operationType, ...(output.note && { note: output.note }) }
           : output,
-        summarize: (output) => output.ok ? summarizeResult(output.result.output) : {},
+        summarize: (output) => output.ok ? summarizeResult(output.result.output, ".result.output") : {},
       }),
       approval: {
         async request({ session, toolInput, abortSignal, callId }) {

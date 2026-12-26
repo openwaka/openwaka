@@ -61,7 +61,7 @@ test("manage_doc renames a Doc after a card with both titles", async t => {
   });
 });
 
-test("Autonomous renames or restores a Doc the person asked for, and asks before more people can open it", async t => {
+test("Autonomous renames or restores a Doc the person asked for, and asks before it changes who outside can read", async t => {
   const { f, actor, card, read, doc, peer } = await setup(t);
   const { say, model, states } = scriptedDecisions(t, f.userId);
   say("Rename the launch notes to Launch plan");
@@ -94,11 +94,17 @@ test("Autonomous renames or restores a Doc the person asked for, and asks before
     model.asked = 1;
     assert.equal(await card({ action: "make_private" }).request(), "approved");
     assert.match(states.at(-1)!, /Action: manage_doc\.make_private\n[^]*Input: \{"doc":"Launch plan","openToNow":"Everyone in the team"\}/);
-    const asked = states.length;
     await updateDoc(actor, doc.id, { visibility: "specific" });
-    for (const action of ["share_team", "make_public"]) assert.equal(await card({ action }).request(), "user-approval", action);
+    const share = card({ action: "share_team" });
+    assert.equal(await share.request(), "approved");
+    assert.match(states.at(-1)!, /Action: manage_doc\.share_team\n[^]*Input: \{"doc":"Launch plan","giveAccessTo":"Everyone in the team"\}/);
+    assert.equal((await share.unapproved()).ok, true);
+    const asked = states.length;
+    assert.equal(await card({ action: "make_public" }).request(), "user-approval");
     await updateDoc(actor, doc.id, { visibility: "public" });
-    assert.equal(await card({ action: "rename", title: "Seen by readers outside" }).request(), "user-approval");
+    for (const input of [{ action: "rename", title: "Seen by readers outside" }, { action: "make_private" }, { action: "turn_off_public_link" }]) {
+      assert.equal(await card(input).request(), "user-approval", input.action);
+    }
     assert.equal(states.length, asked, "code decides these without the model");
     assert.equal((await card({ action: "rename", title: "Mine" }, peer).request() as unknown as { type: string }).type, "denied");
   });

@@ -33,13 +33,13 @@ test("members can read the defaults but cannot request or execute an update", as
   assert.deepEqual(await read.execute({}, ctx), { isAdmin: false, personality: "standard", workspaceInstructions: null, maxLength: 4000 });
 });
 
-test("Autonomous adds instructions an admin asked for, and asks before it loses any or when they are too long to check in full", async t => {
+test("Autonomous changes instructions as an admin asked, gives back what it replaced, and asks when they are too long to check in full", async t => {
   const f = await slackWorkspace(t);
   await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
   const ctx = f.makeContext("CROOM");
   ctx.session.auth.current = ctx.session.auth.initiator = memberAuth("waka-web", f);
   const { workspace_instructions: read, update_workspace_instructions: update } = await tools(ctx);
-  const { say, states } = scriptedDecisions(t, f.userId);
+  const { say, model, states } = scriptedDecisions(t, f.userId);
   say("Tell Waka to always answer in metric units");
   await chooseMode(f, "autonomous");
   await contextStorage.run(new ContextContainer(), async () => {
@@ -50,13 +50,16 @@ test("Autonomous adds instructions an admin asked for, and asks before it loses 
     assert.equal((await read.execute({}, ctx)).workspaceInstructions, "Use metric units.");
     assert.equal(await approvalCard(update, { workspaceInstructions: "Use metric units.\nQuote prices in euros." }, ctx).request(), "approved");
     assert.equal(await approvalCard(update, { personality: "warm" }, ctx).request(), "approved");
-    assert.equal(states.length, 3);
-    for (const workspaceInstructions of [null, "Use imperial units.", "Quote prices in euros.", "Use metric units.\n" + "Rule. ".repeat(400)]) {
-      const card = approvalCard(update, { workspaceInstructions }, ctx);
-      assert.equal(await card.request(), "user-approval");
-      await assert.rejects(card.unapproved, /fresh approval/);
-    }
-    assert.equal(states.length, 3, "code decides these without the model");
+    const reword = approvalCard(update, { workspaceInstructions: "Use imperial units." }, ctx);
+    assert.equal(await reword.request(), "approved");
+    assert.match(states[3]!, /"- Use metric units\.","\+ Use imperial units\."/);
+    assert.deepEqual((await reword.unapproved() as { replaced?: string[] }).replaced, ["Use metric units."]);
+    const long = approvalCard(update, { workspaceInstructions: "Use metric units.\n" + "Rule. ".repeat(400) }, ctx);
+    assert.equal(await long.request(), "user-approval");
+    await assert.rejects(long.unapproved, /fresh approval/);
+    assert.equal(states.length, 4, "a change that cannot be read in full never reaches the model");
+    model.asked = 0.64;
+    assert.equal(await approvalCard(update, { workspaceInstructions: null }, ctx).request(), "user-approval");
   });
 });
 

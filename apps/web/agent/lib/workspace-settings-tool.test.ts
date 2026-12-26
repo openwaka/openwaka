@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import { startFakeMcpServer } from "@waka/connector-client/testing";
@@ -90,7 +91,7 @@ function captureEmails(t: TestContext) {
   return sent;
 }
 
-test("Autonomous changes a setting an admin asked for, and asks before Waka or outsiders can do more", async t => {
+test("Autonomous changes a setting an admin asked for, and asks before it reaches anyone outside or changes when Waka asks", async t => {
   const { f, peerCtx, card, org, actor } = await setup(t);
   assert.ok((await addMcpServer(actor, { name: "Orders", url: "https://orders.example.test/mcp", auth: { type: "none" } })).ok);
   await addApi(f.orgId, "Billing");
@@ -106,9 +107,18 @@ test("Autonomous changes a setting an admin asked for, and asks before Waka or o
     const off = card({ action: "manage_mcp_server", server: "Orders", enabled: false });
     assert.equal(await off.request(), "approved");
     assert.equal((await off.unapproved()).ok, true);
+    assert.equal(await card({ action: "manage_mcp_server", server: "Orders", enabled: true }).request(), "approved");
+    const domain = "acme-" + randomUUID().slice(0, 8) + ".test";
+    await db.update(tables.user).set({ email: "admin@" + domain, emailVerified: true }).where(eq(tables.user.id, f.userId));
+    const invite = card({ action: "invite_members", emails: ["new@" + domain] });
+    assert.equal(await invite.request(), "approved");
+    assert.match(states.at(-1)!, /Invites these colleagues[^]*new@acme-/);
+    assert.equal((await invite.unapproved()).ok, true);
     const asked = states.length;
     for (const input of [
-      { action: "update_org", name: "Acme", approvalMode: "standard" }, { action: "manage_mcp_server", server: "Orders", enabled: true },
+      { action: "invite_members", emails: ["new@" + domain, "someone@partner.test"] },
+      { action: "invite_members", emails: Array.from({ length: 10 }, (_, i) => `new${i}@${domain}`) },
+      { action: "update_org", name: "Acme", approvalMode: "standard" },
       { action: "manage_custom_api", api: "Billing", permission: { actionId: "GET", mode: "ask" } }, { action: "invite_members", emails: ["new@example.test"] },
     ]) {
       const wide = card({ ...input, language: "en" });

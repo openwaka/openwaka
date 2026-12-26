@@ -1094,11 +1094,12 @@ async function planSharing({ action, docId, people }: z.infer<typeof manageInput
   const confirmData = sources.length ? await docDataConfirmation(currentVersionId, sources, visibility, after) : undefined;
   return {
     pin: JSON.stringify([action, doc.id, doc.title, currentVersionId, doc.visibility, before, visibility, after, confirmData]),
-    wider,
+    /** People outside could open it, or the console asks again: a public link, or live data that more people will see. */
+    asks: doc.visibility === "public" || visibility === "public" || sources.length > 0,
     /** The change itself. A model reads it more reliably than both full lists of readers on the card. */
-    change: { doc: doc.title, ...(action === "remove_people" ? { remove: list(chosen) } : {
-      openToNow: doc.visibility === "public" ? "Anyone with the link" : specific ? list(before) : "Everyone in the team", ...(action === "share_only_with" && { onlyThesePeople: list(chosen) }),
-    }) },
+    change: { doc: doc.title, ...(action === "remove_people" ? { remove: list(chosen) } : action === "add_people" ? { giveAccessTo: list(chosen) }
+      : action === "share_team" ? { giveAccessTo: "Everyone in the team" }
+      : { openToNow: specific ? list(before) : "Everyone in the team", ...(action === "share_only_with" && { onlyThesePeople: list(chosen) }) }) },
     async lines(locale: Locale): Promise<Line[]> {
       const labels = SETTINGS_LABELS[locale];
       const who = (scope: DocVisibility, ids: string[]) => scope === "public" ? labels.anyoneWithLink : scope === "team" ? labels.wholeTeam
@@ -1124,12 +1125,13 @@ async function planSharing({ action, docId, people }: z.infer<typeof manageInput
   };
 }
 
-/** What Autonomous reads about a change after which nobody new can open the Doc. */
-const FEWER_READERS: Partial<Record<z.infer<typeof manageInputSchema>["action"], string>> = {
+/** What Autonomous reads about a change of who in the team can open a Doc. */
+const TEAM_READERS: Partial<Record<z.infer<typeof manageInputSchema>["action"], string>> = {
   make_private: "Makes a Doc private: from now on only its creator and the team's admins can open it. It can be shared again.",
   share_only_with: "Limits who can open a Doc to these people, next to its creator and the team's admins, who always can. It can be shared again.",
   remove_people: "Removes these people from the list of who can open a Doc. Everyone else on the list keeps access. They can be added again.",
-  turn_off_public_link: "Turns off the public link of a Doc. From now on only the team can open it.",
+  add_people: "Lets these colleagues open a Doc, too. They can be removed again.",
+  share_team: "Lets everyone in the team open a Doc. It can be limited again.",
 };
 
 export function manageDocTool(blobs: () => BlobStore = workspaceBlobStore) {
@@ -1178,11 +1180,11 @@ export function manageDocTool(blobs: () => BlobStore = workspaceBlobStore) {
       const planned = await plan(input, session).catch(error => { throw failure(error) ?? error; });
       const { actor, pin } = planned, locale = input.language ?? await memberLocale(actor.userId), channel = session.auth.current!.authenticator;
       const autonomous = (description: string, change: Record<string, unknown>) => ({
-        action: "manage_doc." + input.action, description, locale, reaches: "only people in the team who can open this Doc", input: change,
+        action: "manage_doc." + input.action, description, locale, reaches: "only colleagues in the team", input: change,
       });
       if ("apply" in planned) return {
         actor, pin, prompt: settingsPrompt("shareDoc", await planned.lines(locale), locale, channel),
-        ...(!planned.wider && FEWER_READERS[input.action] && { autonomous: autonomous(FEWER_READERS[input.action]!, planned.change) }),
+        ...(!planned.asks && TEAM_READERS[input.action] && { autonomous: autonomous(TEAM_READERS[input.action]!, planned.change) }),
       };
       const { doc, currentVersion, live } = planned, labels = SETTINGS_LABELS[locale];
       const lines = input.action === "rename" ? [{ from: doc.title, to: input.title }] : [

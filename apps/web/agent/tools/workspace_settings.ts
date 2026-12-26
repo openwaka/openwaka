@@ -32,6 +32,7 @@ import { DEFAULT_WAKA_NAME, normalizeTeamPatch, TEAM_LOGO_MAX_CHARS, TEAM_NAME_M
 import { turnChatAudience } from "../lib/chat-audience";
 import { memberLocale } from "../lib/connector-sign-in";
 import { movedToPrivate } from "../lib/private-chat";
+import { isColleague, teamEmails } from "../lib/connector-reach";
 import { claimReview, reviewedApproval } from "../lib/reviewed-change";
 import { SETTINGS_LABELS, settingsPrompt, settingsTitle } from "../lib/settings-approval-copy";
 import { parseToolInput } from "../lib/tool-support";
@@ -52,9 +53,9 @@ const FIELDS = {
 type Action = keyof typeof FIELDS;
 const READS = new Set<Action>(["get_settings", "list_templates", "test_mcp_server", "list_invitations", "list_skill_submissions", "get_teams_settings"]);
 
-/** Changes that Autonomous can run when an admin asks for them. Inviting people, access lists, API permissions and credits always ask. */
+/** Changes that Autonomous can run when an admin asks for them, as the console does without a second question. Access lists, API permissions and credits always ask. */
 const REVERSIBLE = new Set<Action>(["update_org", "toggle_managed_skill", "toggle_team_skill", "toggle_system_routine", "manage_mcp_server", "manage_custom_api",
-  "revoke_invitations", "turn_off_invite_link", "set_teams_channel_model", "submit_team_skill", "review_skill_submission"]);
+  "invite_members", "resend_invitations", "revoke_invitations", "turn_off_invite_link", "set_teams_channel_model", "submit_team_skill", "review_skill_submission"]);
 
 const inputSchema = z.object({
   action: z.enum(Object.keys(FIELDS) as [Action, ...Action[]]),
@@ -182,8 +183,10 @@ export type Change = {
   lines: (labels: Labels, locale: Locale, channel: string) => Parameters<typeof settingsPrompt>[1];
   /** The current state and the change. Execution plans again and refuses when this differs from what was approved. */
   pin: unknown[];
-  /** It lets Waka or people outside do more than before, or gives the team something the admin has to read first. It asks in every mode. */
-  widens?: boolean;
+  /** It reaches people outside the company, changes when Waka asks, or gives the team something the admin has to read first. It asks in every mode. */
+  asks?: boolean;
+  /** How many people it affects, when that can be many. */
+  people?: number;
   apply: () => Promise<Record<string, unknown>>;
 };
 
@@ -267,7 +270,7 @@ async function updateOrg(actor: Actor, input: Input, ctx: PlanContext): Promise<
       ...(browser !== undefined ? [{ label: labels.cloudBrowser, from: browser ? labels.off : labels.on, to: browser ? labels.on : labels.off }] : []),
     ],
     pin: [current, { ...patch, ...(patch.logo && { logo: logoDigest }) }, model, cover, mode, browser],
-    widens: !!mode || browser === true,
+    asks: !!mode,
     async apply() {
       if (browser !== undefined && !await setCloudBrowserEnabled(actor, browser)) throw new Error(NO_BROWSER);
       if (changesProfile) {
@@ -363,7 +366,7 @@ async function changeIntegration(
       ...(external && (changed || enabled && !item.enabled) ? [labels.externalWarning] : []),
     ],
     pin: [item.id, item.name, item.enabled, item.allowExternalChannels, name, enabled, external, revision],
-    widens: enabled && !item.enabled || external && changed,
+    asks: external && (changed || enabled && !item.enabled),
     async apply() {
       const error = await save({ ...(name !== item.name && { name }), ...(enabled !== item.enabled && { enabled }), ...(changed && { allowExternalChannels: external }) });
       if (error) throw new Error(`${heading === "mcp" ? "The MCP server" : "The custom API"} was not changed (${error}).`);
@@ -411,7 +414,7 @@ async function changeApi(actor: Actor, input: Input, ctx: PlanContext): Promise<
         return [{ label: labels.name, to: name }, { label: actionId, from: show(from), to: show(mode) },
           ...(api.allowExternalChannels && (mode ?? defaultApiMode(actionId)) !== "off" ? [labels.externalWarning] : [])];
       },
-      pin: [api.id, revision, name, actionId, from, mode], widens: true,
+      pin: [api.id, revision, name, actionId, from, mode], asks: true,
       async apply() {
         const result = await changeMethods(actor, api.id, { actionId, mode }, agentDimensions(ctx.session.auth.current), { revision, from });
         if (!result.ok) throw new Error("The API changed. Request fresh approval.");
@@ -430,6 +433,12 @@ const inviteResults = (done: "invited" | "resent", results: { email: string; err
   failed: results.flatMap(({ email, error }) => error ? [{ email, reason: error.code ?? "request_failed" }] : []),
 });
 
+/** Invitations to a colleague's address can run in Autonomous. Any other address may belong to someone outside. */
+async function invited({ organizationId, userId }: Actor, emails: string[]) {
+  const mail = await teamEmails(organizationId, userId);
+  return { people: emails.length, asks: !emails.every(email => isColleague(mail, email)) };
+}
+
 async function inviteMembers(actor: Actor, input: Input): Promise<Change> {
   requireAdmin(actor);
   const batch = normalizeInviteBatch(input.emails);
@@ -440,6 +449,7 @@ async function inviteMembers(actor: Actor, input: Input): Promise<Change> {
     heading: "invite",
     lines: labels => [{ label: labels.team, to: name }, { label: labels.role, to: labels.member }, ...emails.map(item => ({ item }))],
     pin: [name, "member", emails],
+    ...await invited(actor, emails),
     async apply() {
       const { batchInviteMembers } = await teamApi();
       const sent = await batchInviteMembers(actor, { emails, role: "member" }, null);
@@ -479,6 +489,7 @@ async function changeInvitations(actor: Actor, { emails, action }: Input): Promi
     heading: resend ? "resendInvite" : "revokeInvite",
     lines: labels => [{ label: labels.team, to: name }, ...(resend ? [{ label: labels.role, to: labels.member }] : []), ...batch.emails.map(item => ({ item }))],
     pin: [name, rows.map(({ id, role, expiresAt }) => [id, role, expiresAt])],
+    ...(resend && await invited(actor, batch.emails)),
     async apply() {
       if (!resend) {
         for (const { id } of rows) await revokeInvitation(actor, id);
@@ -568,10 +579,12 @@ export const workspaceSettings = defineTool({
     const change = await plan(actor, input, ctx);
     const locale = input.language ?? await memberLocale(actor.userId);
     const channel = session.auth.current!.authenticator;
-    const autonomous = REVERSIBLE.has(input.action) && !change.widens ? {
+    const autonomous = REVERSIBLE.has(input.action) && !change.asks ? {
       action: "workspace_settings." + input.action, locale, reaches: "only the team's own settings in Waka",
+      people: change.people,
       description: input.action === "submit_team_skill" ? "Sends a skill this person has in the chat to the team's admins, who decide whether to publish it."
         : input.action === "review_skill_submission" ? "Returns a submitted skill to the colleague who wrote it, with the reason. They can submit it again."
+        : input.action === "invite_members" ? "Invites these colleagues to the team in Waka as members. An admin can withdraw an invitation or remove a member."
         : "Changes the team's settings in Waka. An admin can change them back.",
       input: { change: settingsTitle(change.heading, "en"), details: change.lines(SETTINGS_LABELS.en, "en", channel) },
     } : undefined;

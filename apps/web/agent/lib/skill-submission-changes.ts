@@ -205,7 +205,7 @@ export async function reviewSkill(actor: Actor, { submission, decision, reason }
   return {
     heading: publish ? "publishSkill" : "returnSkill",
     // A colleague wrote it, and the card is where the admin reads it.
-    widens: publish,
+    asks: publish,
     lines: (labels, locale, app) => {
       const copy = SKILL_REVIEW_COPY[locale];
       const title = [{ label: labels.name, to: draft.name }, { to: copy.settledTitle(submitterName(draft, locale)) }];

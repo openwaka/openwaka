@@ -113,17 +113,15 @@ export function workspaceInstructionTools() {
         const delta = hasEffectiveChange(current, next);
         if (!delta.styleChanged && !delta.instructionsChanged) throw new Error("No changes requested.");
         const locale = next.language ?? await memberLocale(current.userId);
-        const after = new Set(next.workspaceInstructions?.split("\n"));
-        const keepsAll = !delta.instructionsChanged || (current.workspaceInstructions ?? "").split("\n").every(line => !line.trim() || after.has(line));
         return {
           actor: { organizationId: current.orgId, userId: current.userId },
           pin: pin(current, next),
           prompt: prompt(current, next, locale),
-          // No copy of the old text is kept, so removing or rewording any of it asks. So does a change too long for the check to read in full.
-          autonomous: keepsAll ? {
+          // A change too long for the check to read in full asks.
+          autonomous: {
             action: "update_workspace_instructions", locale, reaches: "only how Waka works for this team", input: { changes: prompt(current, next, "en").split("\n").slice(1) },
-            description: "Changes the team's communication style or adds to the standing instructions Waka follows for everyone in the team. All existing instructions stay, and an admin can take the change back.",
-          } : undefined,
+            description: "Changes the team's communication style or the standing instructions Waka follows for everyone in the team. Lines with - go away, lines with + are new, and all other instructions stay. The replaced text is kept in the chat, so an admin can put it back.",
+          },
         };
       }),
       async execute(input, ctx) {
@@ -145,7 +143,10 @@ export function workspaceInstructionTools() {
             scope: "team", setting_class: setting,
           });
         }
-        return { ok: true, message: "Team settings saved." };
+        // Nothing else keeps the old text, and no card showed it.
+        const kept = new Set(workspaceInstructions?.split("\n"));
+        const replaced = ctx.approval || workspaceInstructions === undefined ? [] : (current.workspaceInstructions ?? "").split("\n").filter(line => line.trim() && !kept.has(line));
+        return { ok: true, message: "Team settings saved.", ...(replaced.length && { replaced, next: "Quote every replaced line word for word in your reply, so that the admin can have it put back." }) };
       },
     }),
   };

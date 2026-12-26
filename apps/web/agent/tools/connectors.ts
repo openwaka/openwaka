@@ -1597,13 +1597,23 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
           const [name, locale] = await Promise.all([serviceName(input.service, abortSignal), approvalLocale(input.language, session.auth)]);
           if (input.action === "rename") {
             const { targets, pin } = await renamePlan(actor, { service: input.service, renames: input.renames! });
-            return { actor, pin, prompt: renamePrompt(name, targets, locale, channel) };
+            return { actor, pin, prompt: renamePrompt(name, targets, locale, channel), autonomous: {
+              action: "rename_accounts", locale, reaches: "only colleagues in the team",
+              description: "Changes the name a connected account has in Waka. Nothing changes in the connected app.",
+              input: { accounts: input.renames!.map(({ account, newName }) => ({ account: `${name} · ${account}`, "new name": newName })) },
+            } };
           }
           const labels = SETTINGS_LABELS[locale];
+          /** What the Integrations page saves at once. It confirms sharing with the whole team and leaving a shared account. External channels and file comments reach outsiders. */
+          const atOnce = (label: string, change: Record<string, unknown>, people?: number) => ({ autonomous: {
+            action: input.action + "_account", locale, people, reaches: "only colleagues in the team",
+            description: "Changes one setting of a connected account in Waka. The account stays connected, and the setting can be changed again.",
+            input: { account: `${name} · ${label}`, ...change },
+          } });
           if (input.action === "share_team" || input.action === "make_personal") {
             const { target, scope, grants, pin } = await scopePlan(actor, input);
             const whole = scope === "team";
-            return { actor, pin, prompt: settingsPrompt("accountAccess", [
+            return { actor, pin, ...(!whole && atOnce(target.label, { "who can use it": { now: "the whole team", new: "only the person who asks" } })), prompt: settingsPrompt("accountAccess", [
               { to: `${name} · ${target.label}` },
               { label: labels.viewers, from: whole ? grants.length ? `${labels.onlyMe} + ${grants.length}` : labels.onlyMe : labels.wholeTeam, to: whole ? labels.wholeTeam : labels.onlyMe },
               whole ? labels.teamGrant : labels.takeBack,
@@ -1611,15 +1621,15 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
           }
           if (input.action === "share" || input.action === "remove_teammate") {
             const { target, recipients, existing, pin } = await sharePlan(actor, input);
-            if (input.action === "remove_teammate") return { actor, pin, prompt: settingsPrompt("accountAccess", [
+            if (input.action === "remove_teammate") return { actor, pin, ...atOnce(target.label, { "no longer usable by": recipients[0]! }), prompt: settingsPrompt("accountAccess", [
               { to: `${name} · ${target.label}` }, { to: recipients[0]!.email }, { label: labels.status, from: labels.on, to: labels.off },
             ], locale, channel) };
-            return { actor, pin, prompt: sharePrompt(name, target.label, recipients, existing, locale, channel) };
+            return { actor, pin, ...atOnce(target.label, { "also usable by": recipients }, recipients.length), prompt: sharePrompt(name, target.label, recipients, existing, locale, channel) };
           }
           if (input.action === "close_external_access" || input.action === "open_external_access") {
             const open = input.action === "open_external_access";
             const { target, pin } = await externalPlan(actor, input);
-            return { actor, pin, prompt: settingsPrompt(open ? "team" : "closeAccount", [
+            return { actor, pin, ...(!open && atOnce(target.label, { "usable in channels with people outside the company": { now: "yes", new: "no" } })), prompt: settingsPrompt(open ? "team" : "closeAccount", [
               { to: `${name} · ${target.label}` }, { label: labels.externalChannels, from: open ? labels.off : labels.on, to: open ? labels.on : labels.off },
               ...(open ? [labels.externalWarning] : []),
             ], locale, channel) };
@@ -1627,7 +1637,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
           if (input.action === "comment_requests") {
             const { target, enabled, pin } = await commentPlan(actor, input);
             const labels = SETTINGS_LABELS[locale], [from, to] = enabled ? [labels.off, labels.on] : [labels.on, labels.off];
-            return { actor, pin, prompt: settingsPrompt("commentRequests", [
+            return { actor, pin, ...(!enabled && atOnce(target.label, { "answers comments in Google files": { now: "yes", new: "no" } })), prompt: settingsPrompt("commentRequests", [
               { to: `${name} · ${target.label}` }, { label: labels.commentRequests, from, to }, ...(enabled ? [labels.commentRequestsNote] : []),
             ], locale, channel) };
           }

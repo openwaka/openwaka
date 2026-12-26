@@ -1,6 +1,7 @@
 import type { InteractionRequest } from "eve/events";
 
 import { LOCALES, type Locale } from "../../lib/locale";
+import type { OwnCall } from "./connector-judge";
 import { withoutBroadcast } from "./proactive-runner";
 import { cut } from "./skill-review-cards";
 import { escapeName, originalThreadLink } from "./slack-attribution";
@@ -67,6 +68,19 @@ export function relayMessage(relay: SlackRelay, option: RelayOption, answer: str
 
 /** The start of the colleague's question on one line. The person who answers has read it in their DM. */
 const quoted = ({ question }: SlackRelay) => "> " + cut(withoutBroadcast(question).replace(/\s+/g, " ").trim(), 200).text;
+
+/** The same for the check in Autonomous, which has read neither the question nor the card. */
+export function relayCall({ asker: { name }, question }: SlackRelay, option: RelayOption, answer: string): OwnCall {
+  const alone = option === "tell_privately";
+  return {
+    action: "pass_on_answer", inStep: true,
+    description: alone ? "Sends the user's answer to a colleague's question back to that colleague, in a private message."
+      : "Replies in the original thread, for all colleagues in the channel to read, with the user's answer to a colleague's question. "
+        + "Requested only when the user mentions the thread, topic or channel; telling the colleague is not enough.",
+    reaches: alone ? `only ${name}, a colleague` : `only colleagues in that thread's channel, including ${name}`,
+    input: { ["question from " + name]: question, answer, sent: alone ? "privately to " + name : "as a reply in the original thread" },
+  };
+}
 
 /** The card's question. It names what is answered and holds the exact message, so one press is the whole approval. */
 export function relayQuestion(relay: SlackRelay, locale: Locale, options: RelayOption[], message: string, outside: boolean) {

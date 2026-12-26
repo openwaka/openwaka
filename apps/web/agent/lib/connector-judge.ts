@@ -156,11 +156,13 @@ async function review(ctx: DecisionContext, call: DecisionCall, catalog: Record<
   }
 }
 
-export async function autonomousDecision(ctx: DecisionContext, call: DecisionCall, catalog: Record<string, unknown>, rawId: string, target: Target) {
+export async function autonomousDecision(ctx: DecisionContext, call: DecisionCall, catalog: Record<string, unknown>, rawId: string, target: Target, inStep = false) {
   const turn = ctx.session.turn?.id;
   if (!turn) return review(ctx, call, catalog, rawId, target);
   const key = connectorFingerprint([ctx.callId, ctx.session.auth.current?.principalId, rawId, call],
     "account" in target ? target.account : "server" in target ? target.server : "waka");
+  // A workflow step cannot use Eve's state. It decides once, right before it runs the call.
+  if (inStep) return review(ctx, call, catalog, rawId, target, key);
   const saved = decisions.get();
   if (saved.turn === turn && saved.calls[key]) return saved.calls[key];
   const verdict = await review(ctx, call, catalog, rawId, target, key);
@@ -176,6 +178,8 @@ export type OwnCall = Pick<DecisionCall, "action" | "input"> & {
   people?: number;
   /** A message to colleagues. Like a connector's, it runs when the check itself is unavailable. */
   send?: boolean;
+  /** Asked from a workflow tool's step. */
+  inStep?: boolean;
 };
 
 /** The team is in Autonomous and this is a member's own chat or a check of their goal. Read live. */
@@ -190,9 +194,9 @@ export async function autonomousChat(auth: DecisionContext["session"]["auth"]) {
  * Whether Autonomous runs a change by one of Waka's own tools without a card. Otherwise why it asks, when there is a reason to show.
  * Ask again right before running it: the answer is kept for the turn, and the mode is read live.
  */
-export async function checkOwnTool(ctx: DecisionContext, { reaches, people, send, ...call }: OwnCall): Promise<"approved" | { reason?: ReviewReason }> {
+export async function checkOwnTool(ctx: DecisionContext, { reaches, people, send, inStep, ...call }: OwnCall): Promise<"approved" | { reason?: ReviewReason }> {
   if (!await autonomousChat(ctx.session.auth)) return {};
-  const verdict = await autonomousDecision(ctx, { service: "waka", kind: "write", ...call }, {}, call.action, { reaches, people, send });
+  const verdict = await autonomousDecision(ctx, { service: "waka", kind: "write", ...call }, {}, call.action, { reaches, people, send }, inStep);
   if (verdict !== "approved" && verdict !== "fallback_auto") return typeof verdict === "object" ? verdict : {};
   // The decision can take seconds. Someone may have changed the mode meanwhile.
   return await autonomousChat(ctx.session.auth) ? "approved" : {};

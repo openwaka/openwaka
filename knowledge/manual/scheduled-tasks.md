@@ -55,7 +55,7 @@ Use web chat, linked WhatsApp, Telegram or iMessage, Slack, the [Teams pilot](ch
 - Titles up to 60 characters, instructions 2,000.
 - A new one skips approval in a DM (personal) or internal room (team) if it reports there without an AIsa budget or steps approved ahead. One-offs must also be due within 7 days, with under 5 active. If a colleague joins your request, Waka asks first.
 - Approve a per-run AIsa budget in chat or on the Automations page for automatic paid lookups up to that amount. Raising or enabling it, editing instructions, schedule or visibility, or resuming in chat needs approval. Switching one to personal needs the full instruction for review.
-- They cannot create others and run only Auto tools and [steps you approved ahead](automation-approvals.md). A personal one can cancel itself. Without a positive AIsa budget, a one-off can move up to 3 times within 7 days of creation.
+- They cannot create others and run only Auto tools and [steps you approve](automation-approvals.md). A personal one can cancel itself. Without a positive AIsa budget, a one-off can move up to 3 times within 7 days of creation.
 - Only creators manage personal ones. Any member can pause a scheduled team one. Other changes need the creator or an admin.
 - Only creators can run those made in chat apps now, or edit their instructions. Admins can edit those of team ones in rooms they can open. The web app cannot move them. In Slack, creators can move team ones to new posts in joined channels. For DMs or other apps, make a new one and cancel the old.
 - Teams also delivers to [a room you name](teams-other-rooms.md). Personal ones run in DMs. Internal rooms allow only team ones. History shows no sent content. Members can follow up for seven days.

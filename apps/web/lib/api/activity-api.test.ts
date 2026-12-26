@@ -93,6 +93,14 @@ const fine = { status: "done" as const, outcome: "completed" as const };
 
 const names = (items: ActivityItem[]) => items.map(({ title, outcome }) => [title, outcome]);
 
+test("a run that waits on a card is listed once, as its approval", async t => {
+  const w = await workspace(t);
+  const { runs: [run] } = await w.task("Weekly report", [{ ago: 5, turn: failed }]);
+  await w.task("Another report", [{ ago: 5, turn: failed }]);
+  await w.card({ run });
+  assert.deepEqual((await w.waiting()).map(({ kind, title }) => [kind, title]).sort(), [["approval", "Send this email?"], ["run", "Another report"]]);
+});
+
 test("a member sees only their own items, and an admin gets no more", async t => {
   const w = await workspace(t);
   await w.card();

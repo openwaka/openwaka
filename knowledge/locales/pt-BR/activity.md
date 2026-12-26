@@ -32,7 +32,7 @@ Todos os membros têm a página. Se você não a vê, ela não foi ativada na su
 
 - Não é possível aprovar nesta página. Use os botões do cartão ou responda no próprio chat. Veja [Aprovações](approvals.md).
 - Só você vê a sua página. Nem admins podem abri-la.
-- Uma aprovação aguarda até ser respondida, retirada ou perder a validade. Um cartão do Teams e a prévia para um canal externo do Slack expiram após 24 horas.
+- Uma aprovação aguarda até ser respondida, retirada ou perder a validade. Um cartão do Teams, uma [etapa de uma automação por horário](automation-approvals.md) e a prévia para um canal externo do Slack expiram após 24 horas.
 - Uma execução aguarda por 7 dias ou até a automação ser executada de novo. Depois passa para **Resolvidos**. Uma execução que concluiu só parte do trabalho vai direto para lá.
 - **Resolvidos** alcança até 12 meses atrás. Aprovações e perguntas de antes de a página guardá-las não aparecem.
 - De cada aprovação, a página guarda a primeira linha do cartão e onde ele estava. Ela nunca mostra o texto de um resultado.

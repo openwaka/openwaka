@@ -12,6 +12,7 @@ import { readSlackRoom } from "./slack-channel-meta";
 import { goalWakeIssuerPrefix, isGoalWake } from "./goal-auth";
 import { slackThreadTarget, verifySlackScheduledRun } from "./slack-auth";
 import { currentImessageLink, verifyImessageScheduledRun } from "./imessage-auth";
+import { APPROVAL_UNATTENDED } from "./step-answers";
 import { currentTelegramLink, verifyTelegramScheduledRun } from "./telegram-auth";
 import { webTurnAllowed } from "./web-conversation";
 import { verifyWebScheduledRun } from "./web-scheduled";
@@ -185,9 +186,6 @@ export function channelEvent(auth: MemberAuth) {
   return auth.current?.authenticator === "waka-slack" && typeof attrs?.eventRunId === "string" &&
     typeof attrs.threadId === "string" && /^[CG][A-Z0-9]+$/.test(attrs.threadId) ? attrs.eventRunId : undefined;
 }
-
-/** Starts the refusal of an action that needs approval while nobody can give it. */
-export const APPROVAL_UNATTENDED = "This action needs approval.";
 
 /** The run that answers a member's comment on a Google file. It uses their own accounts, and its approval cards go to their web chat. */
 export function commentRun(auth: MemberAuth) {

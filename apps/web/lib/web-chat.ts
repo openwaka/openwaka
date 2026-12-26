@@ -52,7 +52,7 @@ export function commentCardForPage(text: string, waiting: (interactionId: string
 export const withoutPromptAnswers = (text: string) => text.trimEnd().replace(PROMPT_ANSWERS, "").trimEnd();
 
 /** What a prompt's marker names. The model can write a marker too, so anything unexpected counts as none. */
-function readPromptAnswers(text: string): string[] {
+export function readPromptAnswers(text: string): string[] {
   try {
     const ids: unknown = JSON.parse(decodeURIComponent(PROMPT_ANSWERS.exec(text)?.[2] ?? "[]"));
     return Array.isArray(ids) && ids.every(id => typeof id === "string") ? ids : [];

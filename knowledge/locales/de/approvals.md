@@ -1,8 +1,8 @@
 ---
 id: approvals
 title: Freigaben
-summary: Einige Aktionen warten auf Ihre Freigabe, bevor Waka sie ausführt. Sie geben im Chat frei oder lehnen ab, und Automatisierungen tun nur, was Sie vorab freigegeben haben.
-source: d3e7ac7593b0
+summary: Einige Aktionen warten auf Ihre Freigabe, bevor Waka sie ausführt. Sie geben im Chat frei oder lehnen ab. Geplante Automatisierungen können auch in Ihrem privaten Chat fragen.
+source: da29df7f0603
 ---
 
 ## Überblick
@@ -28,7 +28,7 @@ Bei Ablehnung entfällt die Aktion. Im Modus [Autonom](approval-modes.md) könne
 
 Im Chat nach meist 25 Minuten **Freigeben** oder **Stoppen** wählen (Team-, sonst Kontosprache). Kostenlimits sind optional. Konto und Umfang prüfen. Kontowechsel oder Neuverbindung hebt offene Freigaben auf.
 
-Läuft Ihre [Automatisierung](scheduled-tasks.md) im selben privaten Chat im Web, in WhatsApp, Telegram oder Slack, liest Waka neue Nachrichten mit. Bitten Sie nach dem Lauf erneut um Aktionen, die nicht vorab freigegeben sind.
+Läuft Ihre [Automatisierung](scheduled-tasks.md) im selben privaten Chat im Web, in WhatsApp, Telegram oder Slack, liest Waka neue Nachrichten mit. Bitten Sie nach dem Lauf erneut um andere Aktionen, die eine Freigabe brauchen.
 
 Nur wer die Automatisierung erstellt hat, kann mit **Fortsetzen** die volle Zeit erneut nutzen. Bei **Hier aufhören**, nach 24 Stunden ohne Antwort oder ohne sichere Rückfrage sendet Waka die Ergebnisse und nennt Lücken. Andere Nachrichten im selben Chat bei offener Karte beenden den Lauf. Dann antwortet Waka. In Gruppen und iMessage entfällt die Karte.
 
@@ -53,7 +53,7 @@ Im [Teams-Pilotprojekt](channel-teams.md) erscheinen Freigaben, auch für [ander
 
 ## Grenzen
 
-- Automatisierungen stoppen bei Anmeldung und überspringen freigabepflichtige Aktionen. Im Chat erneut fragen. Geplante Automatisierungen dürfen [vorab freigegebene Schritte](automation-approvals.md) ausführen und bezahlte AIsa-Abfragen im genehmigten Budget nutzen.
+- Automatisierungen stoppen bei Anmeldung und überspringen freigabepflichtige Aktionen. Im Chat erneut fragen. Geplante Automatisierungen dürfen [Schritte ausführen, die Sie vorab oder auf Nachfrage freigeben](automation-approvals.md), und bezahlte AIsa-Abfragen im genehmigten Budget nutzen.
 - Ohne Freigabe kann ein geplanter Lauf die eigene persönliche Automatisierung abbrechen oder eine einmalige verschieben (bis zu 3 Mal in 7 Tagen ohne eigenes AIsa-Budget).
 - Keine codierten Rohmails, Header oder Zugangsdaten. Empfänger und Text angeben, bei Auszügen in Slack **Alles ansehen** wählen oder Volltext anfordern.
 - In privaten Chats in WhatsApp, iMessage, Telegram und Teams kommen Angaben verbundener Apps, die nicht auf die Karte passen, etwa viele Empfänger, vorher in bis zu sechs nummerierten Nachrichten. Antworten Sie erst nach der Karte. Längere Listen gehen in den Web-Chat. Langer Nachrichtentext wird nur gekürzt.

@@ -61,7 +61,7 @@ export async function getActivity(actor: OrgActor): Promise<ActivityFeed> {
   const open: Omit<ActivityItem, "unread" | "outcome">[] = [
     ...cards.map((card) => ({ id: approvalItemId(card.sessionId, card.interactionId), at: card.at, direct: card.direct, ...approvalItem(card, chats) })),
     ...questions.map(({ goal, direct, room }) => ({ id: questionItemId(goal), at: goal.board?.waitingSince ?? null, direct, room, ...questionItem(goal, goal.board!.waitingFor!) })),
-    ...runs.map((run) => ({ at: run.at, direct: run.direct, ...runItem(run, null) })),
+    ...runs.filter(({ id }) => !cards.some(({ run }) => run === id)).map((run) => ({ at: run.at, direct: run.direct, ...runItem(run, null) })),
   ];
   const kept = await keptItems(actor, open.map(({ id }) => id));
   const waiting = open.filter(({ id }) => kept.get(id)?.outcome !== "dismissed")

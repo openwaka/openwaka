@@ -12,3 +12,9 @@ export function splitDetails(prompt: string) {
   const details = prompt.startsWith(BREAK) ? prompt.slice(1).split(BREAK) : [prompt];
   return { card: details.pop()!, details };
 }
+
+/** The first line says what Waka will do. The rest of the card can hold message text, which the console does not repeat. */
+export function approvalTitle(prompt: string) {
+  const line = splitDetails(prompt).card.trim().split("\n")[0]!.replace(/\*\*|`/g, "").trim();
+  return line.length <= 200 ? line : line.slice(0, 199).replace(/[\uD800-\uDBFF]$/, "") + "…";
+}

@@ -764,11 +764,12 @@ test("invites whom the admin chooses, and reminds once those who have not come",
   await app.waitFor("text:Hi Person, I'm Waka.");
   await app.press("role:button[Close]");
   await app.waitFor("text:Hi Person, I'm Waka.", { state: "gone" });
-  // Nobody is chosen yet.
-  await app.press("role:button[Choose people]");
+  // Everyone is chosen at first, and nothing is sent yet.
+  await app.waitFor("role:button[Invite all 7 people]");
+  expect(asked).toEqual([]);
+  await app.press("text:Everyone, 7 people");
   await app.waitFor("role:checkbox[#sales 2]");
   expect(app.count("role:checkbox[#general 7]")).toBe(0);
-  await app.press("role:checkbox[All 7]");
   await app.press("role:checkbox[All 7]");
   await app.press("role:checkbox[#sales 2]");
   await app.press("role:checkbox[Person 0]");

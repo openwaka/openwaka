@@ -82,7 +82,7 @@ export function AskAdmin(props: { back: Back; visit: SlackVisit; onSetUp: () => 
       }
     >
       <View class="gap-4 pt-6">
-        <Each of={["slack.does_work", "slack.does_ask", "slack.does_read"] as const}>
+        <Each of={["slack.does_work", "slack.does_ask"] as const}>
           {(line) => (
             <View class="flex-row items-start gap-3">
               <View class="h-6 w-6 items-center justify-center"><Icon name="check" size={20} class="tint-success" /></View>

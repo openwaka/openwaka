@@ -161,14 +161,15 @@ function MessagePanel(props: { open: boolean; text: string; onClose: () => void 
 /** What Waka does for parts of a team, each with the service it works in. */
 const WORK = [["ads", "googleads"], ["deals", "hubspot"], ["reviews", "github"], ["meetings", "googlecalendar"]] as const;
 
-/** Invites people of the Slack workspace. `begins` says that it follows the member's first report. Nobody is chosen until the admin does it. */
+/** Invites people of the Slack workspace. `begins` says that it follows the member's first report. Everyone is chosen at first, and the admin can leave people out. */
 export function InvitePage(props: { back?: Back | null; people: People; begins?: boolean; onDone: () => void }) {
   const { people } = props;
   const fresh = () => people.at("new");
   const joined = () => people.at("joined");
   const invited = () => joined().length + people.at("invited").length;
-  const chosen = signal<string[]>([]);
-  const picked = () => fresh().filter(({ id }) => chosen().includes(id));
+  /** Null until the admin chooses: everyone. */
+  const chosen = signal<string[] | null>(null);
+  const picked = () => fresh().filter(({ id }) => chosen()?.includes(id) ?? true);
   const everyone = () => picked().length > 1 && picked().length === fresh().length;
   const shown = () => picked().length ? picked() : fresh();
   const panel = signal<"people" | "message" | null>(null);

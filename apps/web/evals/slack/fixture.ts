@@ -16,8 +16,9 @@ type Context = EveEvalContext<EveEvalConfigContext<typeof config>>;
 type Setup = Awaited<ReturnType<typeof import("../../../../scripts/e2e/slack-evals.mjs").startSlackEvals>>;
 export type Options = { actor?: Actor; channel?: string; thread?: string; follow?: boolean; files?: Fields[]; ts?: string };
 const identity = () => ({ user: randomUUID(), member: randomUUID() });
+/** A call that always shows a card, because of its data budget. */
 export const schedule = (title = "Weekly release check") => ({ toolName: "schedule_task", input: {
-  title, kind: "interval", everyMinutes: 30, visibility: "org", instruction: "Check release status and post a short summary.",
+  title, kind: "interval", everyMinutes: 30, visibility: "org", instruction: "Check release status and post a short summary.", aisaBudgetUsd: 1,
 } });
 
 export class Fixture extends SlackApi {

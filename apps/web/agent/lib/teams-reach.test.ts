@@ -311,7 +311,7 @@ test("a Teams reply names the channel and the current thread", async t => {
   const card = tools?.schedule_task.approval;
   assert.ok(card && "request" in card && typeof card.request === "function" && card.prompt);
   const input = { kind: "weekly", time: "09:00", weekdays: [1], title: "Sales", instruction: "Report sales." };
-  assert.equal(await w.session(() => card.request({ toolInput: input, session } as never)), "user-approval");
+  assert.equal(await w.session(() => card.request({ toolInput: input, session } as never)), "not-applicable");
   assert.match(card.prompt({ input } as never), /First run: .*09:00.*UTC.*\nDestination: Microsoft Teams · Sales › Deals \(this thread\)/);
 });
 

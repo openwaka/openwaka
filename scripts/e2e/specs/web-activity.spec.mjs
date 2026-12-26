@@ -15,7 +15,7 @@ test("activity: an approval left in Slack, a goal question and task runs link to
   const team = await t.team(ada, "Paper Kite");
   const bob = await t.member(ada, team, "Bob", "admin");
 
-  // Slack and the model. The model asks to schedule a task, which needs an approval.
+  // Slack and the model. The model asks to schedule a task with a data budget, which needs an approval.
   const posts = [];
   const fake = await startFakeSlack({ teamId: TEAM, handleRequest: async (req, res) => {
     let raw = "";
@@ -27,7 +27,7 @@ test("activity: an approval left in Slack, a goal question and task runs link to
     if (req.url.endsWith("/language-model")) {
       const ask = input.prompt.at(-1).role === "user" && JSON.stringify(input.prompt.at(-1)).includes("beta customers");
       const parts = ask ? [{ type: "tool-call", toolCallId: "schedule", toolName: "schedule_task", input: JSON.stringify({
-        title: "Follow up with beta customers", instruction: "Check who has not replied.", kind: "interval", everyMinutes: 1440 }) }]
+        title: "Follow up with beta customers", instruction: "Check who has not replied.", kind: "interval", everyMinutes: 1440, aisaBudgetUsd: 1 }) }]
         : [{ type: "text-start", id: "r" }, { type: "text-delta", id: "r", delta: "It is scheduled." }, { type: "text-end", id: "r" }];
       parts.push({ type: "finish", finishReason: { unified: ask ? "tool-calls" : "stop" }, usage: { inputTokens: { total: 10 }, outputTokens: { total: 5 } } });
       return res.writeHead(200, { "content-type": "text/event-stream" }).end(parts.map((part) => `data: ${JSON.stringify(part)}\n\n`).join(""));

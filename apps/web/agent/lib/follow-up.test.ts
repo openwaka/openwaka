@@ -10,10 +10,13 @@ import type { DynamicContext, ToolContext } from "eve/tools";
 
 import { FOLLOW_UP_LIMIT_MESSAGE, reminderTools, scheduledRunTools } from "../tools/reminders";
 import { dispatchDueReminders } from "./scheduled-run";
+import { slackWorkspace } from "./slack-room-fixture";
+import { teamsWorkspace } from "./teams-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
 
-// 1.1 self follow-up: Waka saves a personal one-off task for this chat within 7 days without asking while the member
-// has fewer than 5 active one-off tasks, and a scheduled run of a personal task can move it later or cancel it.
+// Waka saves a task that stays in the chat it was asked in without a card: a recurring one always, a one-off within
+// 7 days while the member has fewer than 5 active one-off tasks. A scheduled run of a personal one-off task can move it
+// later or cancel it.
 const orgId = randomUUID();
 const users: string[] = [];
 const DAY = 86_400_000;
@@ -95,14 +98,31 @@ test("a personal once task for this chat within 7 days saves without approval; a
   assert.equal(await request(once(new Date(base.getTime() + 7 * DAY + 2 * 60_000))), "user-approval");
 });
 
-test("team tasks, recurring tasks and invalid input never skip approval", async () => {
+const recurring = [
+  { kind: "weekly" as const, time: "09:00", weekdays: [1], title: "Weekly", instruction: "Report." },
+  { kind: "monthly" as const, time: "09:00", dayOfMonth: 1, title: "Monthly", instruction: "Report." },
+  { kind: "interval" as const, everyMinutes: 60, title: "Hourly", instruction: "Check." },
+];
+
+test("in a direct chat personal recurring tasks save without approval; team tasks, a data budget and actions ask", async () => {
   const who = await member();
-  const { request } = await chatTools(who);
-  const soon = minute(Date.now() + 60 * 60_000);
-  assert.equal(await request({ ...once(soon), visibility: "org" }), "user-approval");
-  assert.equal(await request({ kind: "weekly", time: "09:00", weekdays: [1], title: "Weekly", instruction: "Report." }), "user-approval");
-  assert.equal(await request({ kind: "interval", everyMinutes: 60, title: "Hourly", instruction: "Check." }), "user-approval");
-  const invalid = await request({ ...once(soon), visibility: "org", contextMode: "conversation" });
+  const { tools, request } = await chatTools(who);
+  const soon = once(minute(Date.now() + 60 * 60_000));
+  for (const input of recurring) {
+    assert.equal(await request(input), "not-applicable", input.kind);
+    assert.equal((await save(tools, input, who.toolCtx)).ok, true, input.kind);
+  }
+  const saved = () => db.$count(tables.reminder, eq(tables.reminder.createdByUserId, who.userId));
+  assert.equal(await saved(), 3);
+  for (const input of [...recurring, soon]) for (const extra of [{ visibility: "org" }, { aisaBudgetUsd: 0 }, { aisaBudgetUsd: 1 }]) {
+    assert.equal(await request({ ...input, ...extra }), "user-approval", input.kind + JSON.stringify(extra));
+    await assert.rejects(save(tools, { ...input, ...extra }, who.toolCtx), /requires the user's approval/);
+  }
+  const actions = [{ tool: "googlesheets.append_row", fixed: {} }];
+  assert.notEqual(await request({ ...recurring[0], actions }), "not-applicable");
+  await assert.rejects(save(tools, { ...recurring[0], actions }, who.toolCtx), /requires the user's approval/);
+  assert.equal(await saved(), 3);
+  const invalid = await request({ ...soon, visibility: "org", contextMode: "conversation" });
   assert.equal(typeof invalid === "object" && invalid.type, "denied");
 });
 
@@ -133,7 +153,8 @@ for (const late of [true, false]) test(`Monday in New York, approval ${late ? "a
     },
   } as unknown as DynamicContext);
   const tools = await rebuild(new Date(shown.getTime() - 600_000));
-  const input = { kind: "weekly" as const, time: "09:00", weekdays: [1], title: "Weekly", instruction: "Report." };
+  // The data budget brings the card.
+  const input = { ...recurring[0], aisaBudgetUsd: 1 };
   const approval = tools?.schedule_task.approval;
   assert.ok(approval && "request" in approval && typeof approval.request === "function" && approval.prompt);
   assert.equal(await approval.request({ toolInput: input, session: who.session } as never), "user-approval");
@@ -267,6 +288,117 @@ test("concurrent unapproved calls at 4 active once tasks save exactly one", asyn
   assert.equal(await activeOnce(who), 5);
   assert.ok((await save(tools, once(soon, "C"), approved(who))).ok);
   assert.equal(await activeOnce(who), 6);
+});
+
+test("recurring tasks saved without approval stop at 30 tasks", async () => {
+  const who = await member();
+  const { tools, request } = await chatTools(who);
+  for (let index = 0; index < 29; index += 1) {
+    await createReminder({
+      organizationId: orgId, createdByUserId: who.userId, chatId: who.chatId, visibility: "personal", title: `Weekly ${index}`,
+      instruction: "Report.", timeZone: "UTC", schedule: { kind: "weekly", minuteOfDay: 540, weekdays: [1] },
+    });
+  }
+  assert.equal(await request(recurring[0]), "not-applicable");
+  const results = await Promise.allSettled([save(tools, recurring[0], who.toolCtx), save(tools, recurring[1], who.toolCtx)]);
+  assert.deepEqual(results.map(result => result.status).sort(), ["fulfilled", "rejected"]);
+  await assert.rejects(save(tools, recurring[2], who.toolCtx), /already have 30 active or paused tasks/);
+  assert.equal(await db.$count(tables.reminder, eq(tables.reminder.createdByUserId, who.userId)), 30);
+});
+
+/** schedule_task in a shared room, as the approval policy and then the call see it. */
+async function roomTool(ctx: { session: unknown }) {
+  const tools = await reminderTools(ctx as unknown as DynamicContext);
+  assert.ok(tools);
+  const approval = tools.schedule_task.approval;
+  assert.ok(approval && "request" in approval && typeof approval.request === "function");
+  return {
+    request: (toolInput: unknown) => approval.request({ toolInput, session: ctx.session, callId: "call" } as never),
+    save: (input: unknown) => save(tools, input, ctx as unknown as ToolContext),
+  };
+}
+
+const roomTasks = (organizationId: string) => db.query.reminder.findMany({ where: { organizationId }, orderBy: { createdAt: "asc" } });
+
+test("an internal Slack channel saves team tasks for its thread without approval", async t => {
+  const f = await slackWorkspace(t);
+  const { request, save } = await roomTool(f.makeContext("CPUBLIC"));
+  const soon = once(minute(Date.now() + DAY));
+  for (const input of [...recurring, soon]) {
+    assert.equal(await request(input), "not-applicable", input.kind);
+    assert.equal((await save(input)).ok, true, input.kind);
+  }
+  const rows = await roomTasks(f.orgId);
+  assert.deepEqual(rows.map(row => [row.kind, row.visibility, row.createdByUserId]),
+    ["weekly", "monthly", "interval", "once"].map(kind => [kind, "org", f.userId]));
+  const chat = await db.query.chat.findFirst({ where: { id: rows[0]!.chatId! } }).then(requireRow);
+  assert.equal(chat.channelId, "CPUBLIC:123.456");
+
+  // slack-post.test.ts covers the card for another channel.
+  await assert.rejects(save({ ...recurring[0], slackChannel: "#partners" }), /requires the user's approval/);
+  const asks: [string, object][] = [
+    ["a budget", { ...recurring[0], aisaBudgetUsd: 1 }],
+    ["later than 7 days", once(minute(Date.now() + 8 * DAY))],
+  ];
+  for (const [name, input] of asks) {
+    assert.equal(await request(input), "user-approval", name);
+    await assert.rejects(save(input), /requires the user's approval/, name);
+  }
+  // Team one-off tasks count towards the limit of 5 too.
+  for (let index = 2; index <= 5; index += 1) assert.equal((await save({ ...soon, title: `Once ${index}` })).ok, true);
+  assert.equal(await request({ ...soon, title: "Sixth" }), "user-approval");
+  assert.deepEqual(await save({ ...soon, title: "Sixth" }), { ok: false, error: FOLLOW_UP_LIMIT_MESSAGE });
+  assert.equal(await request(recurring[0]), "not-applicable");
+  assert.equal((await roomTasks(f.orgId)).length, 8);
+});
+
+test("a Slack room that is external or unknown, or turns external before saving, saves nothing without approval", async t => {
+  const f = await slackWorkspace(t);
+  const { request, save } = await roomTool(f.makeContext("CPUBLIC"));
+  const inputs = [...recurring, once(minute(Date.now() + DAY))];
+  for (const input of inputs) assert.equal(await request(input), "not-applicable", input.kind);
+  for (const [name, change] of [["external", { external: true }], ["unknown", { unavailable: true }]] as const) {
+    Object.assign(f.room, { external: false, unavailable: false }, change);
+    for (const input of inputs) {
+      await assert.rejects(save(input), undefined, `${name} ${input.kind}`);
+      assert.notEqual(await request(input), "not-applicable", `${name} ${input.kind}`);
+    }
+  }
+  assert.deepEqual(await roomTasks(f.orgId), []);
+});
+
+test("a call made after a colleague's message joined the caller's turn asks", async t => {
+  const f = await slackWorkspace(t);
+  const ctx = f.makeContext("CPUBLIC");
+  const { request, save } = await roomTool(ctx);
+  assert.equal(await request(recurring[0]), "not-applicable");
+  const colleague = memberAuth("waka-slack", { orgId: f.orgId, userId: randomUUID(), memberId: randomUUID() }, {});
+  Object.assign(ctx.session.auth, { steeredBy: [colleague] });
+  assert.equal(await request(recurring[0]), "user-approval");
+  await assert.rejects(save(recurring[0]), /requires the user's approval/);
+  assert.deepEqual(await roomTasks(f.orgId), []);
+});
+
+test("internal Teams channels and group chats save team tasks without approval, a room with a guest does not", async t => {
+  const f = await teamsWorkspace(t);
+  const inputs = [...recurring, once(minute(Date.now() + DAY))];
+  for (const scope of ["channel", "groupChat"] as const) {
+    f.state.mode = "ok";
+    const before = (await roomTasks(f.orgId)).length;
+    const { request, save } = await roomTool(f.context(scope));
+    for (const input of inputs) {
+      assert.equal(await request(input), "not-applicable", `${scope} ${input.kind}`);
+      assert.equal((await save(input)).ok, true, `${scope} ${input.kind}`);
+    }
+    assert.equal(await request({ ...recurring[0], aisaBudgetUsd: 1 }), "user-approval");
+    for (const mode of ["guest", "down"] as const) {
+      f.state.mode = mode;
+      for (const input of inputs) await assert.rejects(save(input), undefined, `${scope} ${mode} ${input.kind}`);
+      assert.notEqual(await request(recurring[0]), "not-applicable", `${scope} ${mode}`);
+    }
+    const rows = (await roomTasks(f.orgId)).slice(before);
+    assert.deepEqual(rows.map(row => row.visibility), ["org", "org", "org", "org"]);
+  }
 });
 
 /** Create a task due a minute ago and claim it, as the scheduler does, returning the run's session. */
@@ -447,7 +579,7 @@ test("schedule_task and update_scheduled_task adapt their minimum interval to th
         toolInput: { kind: "interval", everyMinutes: 10, title: "Ten min", instruction: "Check status." },
         session: who.session,
       } as never);
-      assert.equal(tenReq, "user-approval");
+      assert.equal(tenReq, "not-applicable");
       const nineReq = await approval.request({
         toolInput: { kind: "interval", everyMinutes: 9, title: "Nine min", instruction: "Check status." },
         session: who.session,
@@ -480,7 +612,7 @@ test("schedule_task and update_scheduled_task adapt their minimum interval to th
         toolInput: { kind: "interval", everyMinutes: 30, title: "Hobby thirty", instruction: "Check status." },
         session: who.session,
       } as never);
-      assert.equal(thirtyReq, "user-approval");
+      assert.equal(thirtyReq, "not-applicable");
       const created = await save(
         tools,
         { kind: "interval", everyMinutes: 30, title: "Hobby thirty", instruction: "Check status." },

@@ -24,7 +24,7 @@ Decline to cancel. Waka asks before:
 - [Custom API](custom-integrations.md) methods set to Ask and all writes in external Slack channels.
 - Custom MCP tools unless marked read-only.
 - [Website](use-websites.md) changes, and the first step on a site you signed in to.
-- Scheduling automations, except personal one-off follow-ups in this chat due within 7 days without a custom AIsa budget if you have fewer than 5 active one-offs.
+- New automations that start on an event, post outside this chat, have an AIsa budget or run steps approved ahead, and [a few others](scheduled-tasks.md).
 - In chat, changing an automation’s instruction, schedule, visibility or Slack channel, resuming it or enabling or raising its AIsa budget. Pausing, renaming and lowering the budget skip approval.
 - Cancelling, running now or resending a saved result.
 - Creating, editing, resuming, live-testing or deleting [event automations](event-triggers.md).

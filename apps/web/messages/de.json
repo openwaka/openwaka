@@ -165,7 +165,7 @@
           },
           {
             "chat": "produkt",
-            "label": "Beispiel für einen Slack-Kanal. Leo gibt ein wöchentliches Produkt-Briefing frei. Waka postet es jeden Montag um 9:00 Uhr im selben Thread.",
+            "label": "Beispiel für einen Slack-Kanal. Leo bittet um ein wöchentliches Produkt-Briefing. Waka postet es jeden Montag um 9:00 Uhr im selben Thread.",
             "messages": [
               {
                 "kind": "person",
@@ -177,16 +177,7 @@
               {
                 "kind": "waka",
                 "time": "16:05",
-                "text": "Jeden Montag um 9:00 Uhr poste ich das Produkt-Briefing der letzten Woche in diesem Thread: gemergte Pull Requests, geschlossene Issues und Registrierungen. Soll ich die Aufgabe planen?",
-                "buttons": [
-                  "Freigeben",
-                  "Ablehnen"
-                ]
-              },
-              {
-                "kind": "waka",
-                "time": "16:06",
-                "text": "Gespeichert. Das erste Briefing poste ich am Montag um 9:00 Uhr hier."
+                "text": "Gespeichert. Jeden Montag um 9:00 Uhr poste ich das Produkt-Briefing der letzten Woche in diesem Thread: gemergte Pull Requests, geschlossene Issues und Registrierungen. Das erste kommt diesen Montag."
               },
               {
                 "kind": "waka",
@@ -509,7 +500,7 @@
           },
           {
             "chat": "Montagsbericht",
-            "label": "In Telegram bittet Waka um Freigabe für einen wöchentlichen Shop-Bericht. Am Montag trifft die Zusammenfassung mit einer Tabelle ein.",
+            "label": "In Telegram plant Waka einen wöchentlichen Shop-Bericht. Am Montag trifft die Zusammenfassung mit einer Tabelle ein.",
             "messages": [
               {
                 "kind": "person",
@@ -520,16 +511,7 @@
               {
                 "kind": "waka",
                 "time": "17:02",
-                "text": "Ich sende den Shop-Bericht der letzten Woche jeden Montag um 8:00 Uhr hierher. Soll ich die Aufgabe planen?",
-                "buttons": [
-                  "Freigeben",
-                  "Ablehnen"
-                ]
-              },
-              {
-                "kind": "waka",
-                "time": "17:03",
-                "text": "Gespeichert. Sie erhalten den ersten Bericht am Montag um 8:00 Uhr hier."
+                "text": "Gespeichert. Ich sende den Shop-Bericht der letzten Woche jeden Montag um 8:00 Uhr hierher. Den ersten erhalten Sie diesen Montag."
               },
               {
                 "kind": "divider",
@@ -948,12 +930,12 @@
         "points": [
           "Einmalig, an gewählten Wochentagen oder an einem festen Tag im Monat",
           "Ergebnisse genau dort erhalten, wo Sie gefragt haben",
-          "Wiederkehrende Aufgaben freigeben, bevor Waka sie speichert"
+          "Den Zeitpunkt in der Antwort von Waka sehen und im selben Chat ändern oder abbrechen"
         ]
       },
       "approvals": {
         "title": "Sie geben sensible Aktionen frei.",
-        "body": "Waka fragt die Person, die die Anfrage gestellt hat, bevor er eine E-Mail sendet, Daten löscht, eine Zahlung anfordert oder eine wiederkehrende Aufgabe einrichtet. Eine Chat-Anweisung kann diese Regeln nicht außer Kraft setzen, und eine Automatisierung kann ihre eigenen Aktionen nicht freigeben."
+        "body": "Waka fragt die Person, die die Anfrage gestellt hat, bevor er eine E-Mail sendet, Daten löscht, eine Zahlung anfordert oder Beiträge für einen anderen Kanal plant. Eine Chat-Anweisung kann diese Regeln nicht außer Kraft setzen, und eine Automatisierung kann ihre eigenen Aktionen nicht freigeben."
       },
       "team": {
         "title": "Was wird geteilt und was bleibt privat?",
@@ -1263,7 +1245,7 @@
           },
           {
             "q": "Kann ich das Briefing jeden Morgen erhalten?",
-            "a": "Ja. Bitten Sie zum Beispiel an jedem Werktag um 8:00 Uhr darum. Nach Ihrer Freigabe postet Waka es jedes Mal im selben Chat. WhatsApp erlaubt Antworten nur innerhalb von 24 Stunden nach Ihrer letzten Nachricht."
+            "a": "Ja. Bitten Sie zum Beispiel an jedem Werktag um 8:00 Uhr darum. Waka postet es dann jedes Mal im selben Chat. WhatsApp erlaubt Antworten nur innerhalb von 24 Stunden nach Ihrer letzten Nachricht."
           }
         ]
       },

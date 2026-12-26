@@ -118,9 +118,11 @@ test("Slack file, skill, MCP and reminder tools enforce the room audience at use
     assert.equal(typeof denied === "object" && denied.type, "denied");
     assert.match(typeof denied === "object" ? denied.reason ?? "" : "", /direct chat.*org/);
     await assert.rejects(async () => reminders.schedule_task.execute({ ...task, visibility: "personal" }, tool), /direct chat.*org/);
-    assert.equal(await scheduleApproval.request({ callId: "o", toolName: "schedule_task", toolInput: onceTask, session: ctx.session } as never), "user-approval");
+    assert.equal(await scheduleApproval.request({ callId: "o", toolName: "schedule_task", toolInput: onceTask, session: ctx.session } as never), "not-applicable");
     assert.match(String(scheduleApproval.prompt({ callId: "o", toolName: "schedule_task", input: onceTask } as never)), /Channel follow-up/);
-    await assert.rejects(async () => reminders.schedule_task.execute(onceTask, ctx as unknown as ToolContext), /requires the user's approval/);
+    const budgeted = { ...onceTask, aisaBudgetUsd: 1 };
+    assert.equal(await scheduleApproval.request({ callId: "b", toolName: "schedule_task", toolInput: budgeted, session: ctx.session } as never), "user-approval");
+    await assert.rejects(async () => reminders.schedule_task.execute(budgeted, ctx as unknown as ToolContext), /requires the user's approval/);
     const defaulted = await reminders.schedule_task.execute(task, tool);
     assert.ok("task" in defaulted && defaulted.task.visibility === "org" && defaulted.task.contextMode === "task");
     const result = await reminders.schedule_task.execute({ ...task, visibility: "org" }, tool);

@@ -16,7 +16,7 @@ export default defineEval<typeof config>({
       await f.sql('UPDATE "user" SET "timeZone"=$1 WHERE id=$2', "UTC", actor.userId);
       const tools = await scheduledTools(f, await webSession(actor));
       const recurring = { kind: "weekly", weekdays: [1], time: "09:00", title: "Weekly", instruction: "Review shipments." };
-      f.check(await tool(f, await webSession(actor), tools.schedule_task, recurring).request(), "weekly always asks", "user-approval");
+      f.check(await tool(f, await webSession(actor), tools.schedule_task, recurring).request(), "weekly saves without approval", "not-applicable");
       const paused = await task(f, actor), weekly = await task(f, actor);
       await f.sql("UPDATE reminder SET status='paused' WHERE id=$1", paused.id);
       await f.sql('UPDATE reminder SET kind=\'weekly\',"minuteOfDay"=540,weekdays=ARRAY[1],"localStart"=NULL WHERE id=$1', weekly.id);

@@ -237,9 +237,10 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
           stockPath ? { type: "tool-call", toolCallId: stockToolId, toolName: "read_file", input: JSON.stringify({ filePath: stockPath }) } :
           quiet ? { type: "tool-call", toolCallId: "quiet-" + prompts.length, toolName: "no_reply", input: "{}" } :
           typed ? { type: "tool-call", toolCallId: "lock-up-" + prompts.length, toolName: "schedule_task",
-            input: JSON.stringify({ kind: "weekly", weekdays: [5], time: "18:00", title: "Lock up", instruction: "Remind the group to lock up." }) } :
+            input: JSON.stringify({ kind: "weekly", weekdays: [5], time: "18:00", title: "Lock up", instruction: "Remind the group to lock up.", aisaBudgetUsd: 1 }) } :
+          // The data budget brings the approval card.
           { type: "tool-call", toolCallId: "weekly-check", toolName: "schedule_task",
-            input: JSON.stringify({ kind: "weekly", weekdays: [1], time: "09:00", title: "Stock check", instruction: "Summarize inventory and send inventory.txt." }) },
+            input: JSON.stringify({ kind: "weekly", weekdays: [1], time: "09:00", title: "Stock check", instruction: "Summarize inventory and send inventory.txt.", aisaBudgetUsd: 1 }) },
           { type: "finish", finishReason: { unified: "tool-calls" }, providerMetadata: { gateway: { cost: "0.000080" } },
             usage: { inputTokens: { total: 10, noCache: 10 }, outputTokens: { total: 5, text: 5 } } },
         ];

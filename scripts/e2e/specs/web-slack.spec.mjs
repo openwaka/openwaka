@@ -142,7 +142,7 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
         type: "tool-call",
         toolCallId: "schedule-test",
         toolName: "schedule_task",
-        input: JSON.stringify({ kind: "interval", everyMinutes: 30, visibility: "org", title: "Slack reminder", instruction: "Send the Slack reminder." }),
+        input: JSON.stringify({ kind: "interval", everyMinutes: 30, visibility: "org", title: "Slack reminder", instruction: "Send the Slack reminder.", aisaBudgetUsd: 1 }),
       }] : [
         { type: "text-start", id: "reply" },
         { type: "text-delta", id: "reply", delta: reply },
@@ -678,7 +678,7 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
       // Followed replies carry guidance; mentions and scheduled runs do not.
       const unmentioned = latest.includes("<guidance>");
       const text = (value) => [{ type: "text-start", id: "r" }, { type: "text-delta", id: "r", delta: value }, { type: "text-end", id: "r" }];
-      // #e2e schedule in a mention asks for a reminder, which needs approval. Unmentioned replies are answered only when
+      // #e2e schedule in a mention asks for a reminder with a data budget, which needs approval. Unmentioned replies are answered only when
       // they ask for it (an edit's diff may repeat an earlier marker); otherwise the model stays quiet.
       const parts = latest.includes("#e2e follow fail")
         ? [{ type: "tool-call", toolCallId: "follow-fail", toolName: "list_scheduled_tasks", input: "{}" }]
@@ -686,7 +686,7 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
         : answered("follow-schedule") ? text("Follow reminder saved.")
           : latest.includes("#e2e schedule") && !unmentioned ? [{
             type: "tool-call", toolCallId: "follow-schedule", toolName: "schedule_task",
-            input: JSON.stringify({ kind: "interval", everyMinutes: 60, visibility: "org", title: "Follow reminder", instruction: "Remind the thread." }),
+            input: JSON.stringify({ kind: "interval", everyMinutes: 60, visibility: "org", title: "Follow reminder", instruction: "Remind the thread.", aisaBudgetUsd: 1 }),
           }]
             : unmentioned && (!latest.includes("#e2e follow reply") || latest.includes("slack_message_edit"))
               ? [{ type: "tool-call", toolCallId: `quiet-${modelRequests.length}`, toolName: "no_reply", input: "{}" }]
@@ -991,7 +991,7 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
   }
 }, { timeout: 420_000 });
 
-test("Slack channel history, internal teammate lookup and DM approvals reach the original Eve thread", async t => {
+test("Slack channel history, internal teammate lookup, a weekly task without a card and DM approvals reach the original Eve thread", async t => {
   const admin = await t.user("Slack history");
   const team = await t.team(admin, "Slack history");
   const workspace = "THISTORY";
@@ -1019,6 +1019,7 @@ test("Slack channel history, internal teammate lookup and DM approvals reach the
       const lookup = last.role === "user" && JSON.stringify(last.content).includes("#e2e channel history");
       const directory = last.role === "user" && JSON.stringify(last.content).includes("#e2e find colleague");
       const schedule = last.role === "user" && JSON.stringify(last.content).includes("#e2e schedule");
+      const weekly = last.role === "user" && JSON.stringify(last.content).includes("#e2e weekly");
       if (directory || schedule) directoryOffered.push(input.tools.some(tool => tool.name === "list_team_members"));
       const fileId = last.role === "user" && JSON.stringify(last.content).includes("#e2e earlier image") &&
         JSON.stringify(input.prompt).match(/chart\.png \(id=(\w+), image\/png\)/)?.[1];
@@ -1033,6 +1034,9 @@ test("Slack channel history, internal teammate lookup and DM approvals reach the
       }] : schedule ? [{
         type: "tool-call", toolCallId: "schedule-test", toolName: "schedule_task",
         input: JSON.stringify({ kind: "interval", everyMinutes: 60, visibility: "org", title: "Shared reminder", instruction: "Remind the thread." }),
+      }] : weekly ? [{
+        type: "tool-call", toolCallId: "weekly-test", toolName: "schedule_task",
+        input: JSON.stringify({ kind: "weekly", weekdays: [1], time: "09:00", title: "Weekly planning", instruction: "Post the open planning questions." }),
       }] : directory ? [{
         type: "tool-call", toolCallId: "directory-test", toolName: "list_team_members", input: JSON.stringify({ query: "studio" }),
       }] : lookup ? [{
@@ -1140,6 +1144,14 @@ test("Slack channel history, internal teammate lookup and DM approvals reach the
       slackUserId: "USTUDIO", email: "studio@example.test",
     }]);
     t.assert.ok(JSON.stringify(posts[3]).includes("<@USTUDIO>"), "outbound Slack reply tags the looked-up colleague");
+
+    // A weekly task that stays in this internal thread is saved without a card.
+    await mention(channel, "#e2e weekly", `${slackBase}.000280`, rootTs);
+    await waitFor(() => posts.length === 5, { message: "reply after saving the weekly task" });
+    t.assert.equal(posts[4].thread_ts, rootTs);
+    t.assert.ok(!posts.some(p => JSON.stringify(p).includes("eve_input:")), "no approval card");
+    t.assert.deepEqual(await t.query(`SELECT r.kind, r.visibility, c."channelId" FROM reminder r JOIN chat c ON c.id = r."chatId"
+      WHERE r."organizationId" = $1 AND r.title = 'Weekly planning'`, [team.id]), [{ kind: "weekly", visibility: "org", channelId: `${channel}:${rootTs}` }]);
 
     // No public reply exists under this mention. A DM click must resume that thread and leave the reply in review.
     const root = `${slackBase}.000300`;

@@ -230,6 +230,16 @@ export function teamsDraftPrompt(draft: TeamsDraft) {
     ...(text.length > SHOWN ? [text.slice(0, SHOWN).replace(/[\uD800-\uDBFF]$/, "") + "…", labels.cut(String(text.length))] : [text])].join("\n");
 }
 
+/** The message as Autonomous checks it. Places with outside participants never get this far. */
+export function teamsDraftCall({ kind, label, detail, body }: TeamsDraft) {
+  const room = kind === "room";
+  return {
+    action: room ? "post_to_teams_room" : "send_teams_dm", send: true,
+    description: room ? "Posts a new message in the person's name in a Microsoft Teams channel or group chat." : "Sends a private Microsoft Teams message in the person's name.",
+    reaches: room ? "colleagues in 1 internal Teams conversation" : "1 colleague", input: { to: detail ?? label, text: body },
+  };
+}
+
 type Input = { kind: TeamsDraft["kind"]; requested: string; body: string };
 
 async function interactiveSource(auth: MemberAuth, signal: AbortSignal) {

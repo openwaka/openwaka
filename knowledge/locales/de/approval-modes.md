@@ -2,7 +2,7 @@
 id: approval-modes
 title: Freigabemodi
 summary: Ein Admin legt fest, wann Waka vor Änderungen in verbundenen Konten fragt: Standard, Autonom, Streng oder Manuell. Was die Modi bedeuten und was immer eine Freigabe braucht.
-source: 642f512311fc
+source: 2d1fd50490bc
 ---
 
 ## Überblick
@@ -44,7 +44,8 @@ Der neue Modus gilt ab der nächsten Anfrage.
 - Auch im Modus Autonom brauchen E-Mails, Nachrichten und Einladungen an Externe Ihre Freigabe, selbst wenn Sie darum gebeten haben. Waka prüft Ihren Auftrag oder bei [Zielen](slack-goals.md) den genehmigten Plan und Ihre späteren Nachrichten. Kollegen und Webseiten können ihn nicht erweitern. Fällt die Prüfung aus, können nur gewöhnliche Nachrichten an bestätigte interne Empfänger in Ihrem Chat ohne Rückfrage rausgehen. Zielprüfungen warten auf Sie.
 - Wenn der Grund für die Rückfrage feststeht, steht er auf der Karte. Nur Ihr Auftrag oder Ihre Bestätigung zählt, einschließlich der eindeutig nötigen Schritte. Bei Nachrichten müssen Inhalt und Empfänger dem Auftrag entsprechen.
 - Jede Prüfung im Modus Autonom verbraucht eine kleine Menge [Credits](credits-and-billing.md), auch wenn Waka danach nachfragt.
-- Wie im Modus Standard laufen im Modus Autonom [eigene MCP-Tools](custom-mcp-servers.md) mit Schreibschutz direkt, sofern sie nicht auch als destruktiv markiert sind. Autonom prüft die übrigen Tools. Für integrierte Slack-Aktionen, Docs, Websites, Anzeigen, Social Media, [eigene APIs](custom-integrations.md) und kostenpflichtige Daten gelten weiter [eigene Freigaben](approvals.md).
+- Wie im Modus Standard laufen im Modus Autonom [eigene MCP-Tools](custom-mcp-servers.md) mit Schreibschutz direkt, sofern sie nicht auch als destruktiv markiert sind. Autonom prüft die übrigen Tools.
+- Autonom prüft auch, was Waka auf Ihren Wunsch selbst sendet oder ändert: Nachrichten an Kollegen in Slack und [Teams](teams-other-rooms.md) sowie [Änderungen an Slack-Kanälen](slack-channel-management.md). Ab 10 hinzugefügten oder entfernten Personen fragt Waka weiterhin. Für Docs, Websites, Anzeigen, Social Media, [eigene APIs](custom-integrations.md) und kostenpflichtige Daten gelten weiter [eigene Freigaben](approvals.md).
 - Mehrere Aktionen auf einer Karte, externe Kanäle und die erste Nutzung eines persönlichen Kontos in einem Slack-Thread brauchen weiterhin eine Freigabe, auch im Modus Autonom.
 - Waka erkennt Teamadressen und Ihre bestätigte Firmendomain. Derselbe öffentliche E-Mail-Anbieter reicht nicht aus. Waka prüft Slack-Kanäle auf externe Freigaben und zählt jeden Kanal als ein Ziel. Gäste und Empfänger von Gruppen-E-Mails sind nicht immer sichtbar.
 

@@ -15,7 +15,41 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Every server of the run starts from this build. To go back to `next dev`, remove this job, `needs`, the two steps that
+  # fetch the build and WAKA_E2E_PREBUILT.
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: node scripts/e2e/prebuild.mjs
+
+      # One archive: the build has links and tens of thousands of files.
+      - run: tar -C apps/web --exclude=.next-e2e-built/cache -cf - .next-e2e-built | zstd -T0 -3 -o e2e-build.tar.zst
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: e2e-build
+          path: e2e-build.tar.zst
+          compression-level: 0
+          if-no-files-found: error
+          # Long enough to run a failed part again.
+          retention-days: 2
+
   e2e:
+    needs: build
     # One after another, the specs take longer than the time limit. GitHub runs 20 jobs of the organization at once, so ten
     # parts leave room for a second run.
     strategy:
@@ -41,6 +75,7 @@ jobs:
     env:
       # The harness creates a disposable waka_e2e_<run> database and accepts only a loopback host.
       WAKA_E2E_DATABASE_URL: postgresql://waka:waka@localhost:5432/waka
+      WAKA_E2E_PREBUILT: "1"
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v4
@@ -69,13 +104,11 @@ jobs:
       - name: Install a Chinese font
         run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends fonts-noto-cjk
 
-      # Cache Turbopack output for next dev (.next-e2e in apps/web/next.config.ts), for the same sources only. With the entry of
-      # another commit, the Tailwind loader returned that commit's styles.
-      - name: Cache Next dev build
-        uses: actions/cache@v4
+      - uses: actions/download-artifact@v4
         with:
-          path: apps/web/.next-e2e/dev/cache
-          key: next-e2e-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('apps/web/**/*.ts', 'apps/web/**/*.tsx', 'apps/web/**/*.css', 'packages/*/src/**') }}
+          name: e2e-build
+
+      - run: zstd -dc e2e-build.tar.zst | tar -C apps/web -xf -
 
       # Starting a sandbox container gives Docker's bridge and the container's interface an IPv6 address. Chromium then drops
       # every request that is waiting for a connection (net::ERR_NETWORK_CHANGED), so a page loses a message or its account.

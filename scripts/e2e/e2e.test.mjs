@@ -13,6 +13,7 @@ import { startFakeConnector } from "./fake-connector.mjs";
 import { startFakeSlack } from "./fake-slack.mjs";
 import { startMemberEvals } from "./member-evals.mjs";
 import { localDatabaseUrl } from "../local-db.mjs";
+import { BUILD_DIR, BUILD_ENV, PLACEHOLDERS, assertPlaceholders, withOwnValues } from "./one-build.mjs";
 import { splitSpecs } from "./split.mjs";
 import { assertLocalOnly, buildStackEnv } from "./stack.mjs";
 
@@ -49,6 +50,14 @@ test("the parts of a run cover every spec once, with or without a time, and shar
   for (let part = 1; part <= 10; part++) {
     assert.equal(splitSpecs(specs, { part, total: 10 }).filter((file) => slowest.includes(file)).length, 1);
   }
+});
+
+test("a server that starts from the one build gets its own values, and none that the build cannot hold", () => {
+  const env = { WAKA_NEXT_DIST_DIR: ".next-e2e-x", EVE_BASE_URL: "http://127.0.0.1:4200", NEXT_PUBLIC_POSTHOG_KEY: "phc_own", WAKA_DOCS_PUBLIC_ORIGIN: "http://127.0.0.1:4300" };
+  const text = [BUILD_DIR, BUILD_ENV.EVE_BASE_URL + "/eve", ...Object.values(PLACEHOLDERS), "127\\\\.0\\\\.0\\\\.1:65125"].join("|");
+  assert.equal(withOwnValues(text, env), ".next-e2e-x|http://127.0.0.1:4200/eve|phc_own|||127\\\\.0\\\\.0\\\\.1:4300");
+  assert.doesNotThrow(() => assertPlaceholders({ ...env, NEXT_PUBLIC_UNSET: "" }));
+  assert.throws(() => assertPlaceholders({ ...env, NEXT_PUBLIC_NEW: "1" }), /NEXT_PUBLIC_NEW.*PLACEHOLDERS/);
 });
 
 test("stack env blanks external services", () => {

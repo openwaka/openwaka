@@ -17,6 +17,22 @@ export default defineEval<typeof config>({
         await bounded(lock.query("SELECT pg_advisory_lock(hashtext('eval-reminders'))"), "schedule lock", f.signal);
         const mail = await mailbox(f, actor, "Orders");
         const goal = (input: Record<string, unknown>) => ({ toolName: "goal", input });
+        // Typed words that answer a question stay with the turn that goes on. Otherwise the page says they were not sent.
+        const options = ["Singapore", "Tokyo"].map(label => ({ label, description: "Dinner in " + label }));
+        for (const [place, words, answer] of [[await f.web(actor, "goal-" + id()), "Somewhere warm", "Somewhere warm"], [await f.web(await f.member()), "2", "Tokyo"]] as const) {
+          const { session: asking } = await place.park([{ toolName: "ask_question", input: { question: "Which city?", options } }], "Plan a dinner");
+          const thinking = f.gate(), messageId = id();
+          f.script = async () => { await thinking.hold(f.signal); return "Booked in " + answer; };
+          const sent = place.send(words, {}, [], messageId);
+          try {
+            await bounded(thinking.entered, "typed answer", f.signal);
+            f.check((await place.history(messageId)).pending, words + " is being worked on", [messageId]);
+          } finally { thinking.release(); }
+          f.check((await sent).text.includes("Booked in " + answer), words + " gets the reply in its own stream");
+          const turn = await bounded(asking.nextTurn(), "answered question", f.signal);
+          f.check(contains(turn.toolCalls.find(c => c.name === "ask_question")?.output, answer), words + " reaches the question");
+          await until(words + " is handled", async () => (await place.history(messageId)).handled.includes(messageId), f.signal);
+        }
         const { session, request } = await web.park([goal({ action: "start", title: "Check orders",
           doneWhen: "Report the confirmed quantity", plan: ["Read the count"], capCredits: 500, connectionIds: [mail.row] })], "Start order review");
         f.check(request.prompt.includes("Read the count"), "plan on the start card");

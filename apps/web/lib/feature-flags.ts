@@ -67,7 +67,7 @@ export function isSlackGoalsEnabled(organizationId: string): Promise<boolean> {
 }
 
 export function isWebGoalsEnabled(organizationId: string): Promise<boolean> {
-  return evaluateBooleanFlag("web-goals", false, { team: { id: organizationId } });
+  return evaluateBooleanFlag("web-goals", true, { team: { id: organizationId } });
 }
 
 /** Shows Activity in the console menu. Waiting approvals are recorded either way, so the page is complete once it is on. */

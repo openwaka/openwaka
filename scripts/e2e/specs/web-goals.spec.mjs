@@ -1498,7 +1498,7 @@ test("goals: an admin takes over the goal of someone who left the team", async (
 }, { timeout: 300_000, billing: true });
 
 test("goals: Slack goals, a teammate's goal, phones and languages", async (t) => {
-  const { ada, bob, team, members, channels, seed, web, close } = await workspace(t);
+  const { ada, bob, team, members, channels, seed, web, close } = await workspace(t, { WAKA_FLAG_WEB_GOALS: "0" });
   const shot = async (page, name, caption, options) => {
     await fits(t, page, name);
     await t.screenshot(page, name, { caption, ...options });

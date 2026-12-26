@@ -517,7 +517,7 @@ Verified conversations can use [Docs](agent.md#tools), team skills, custom MCP s
 
 - Verification reads the live membership, installation and roster. It has 20 seconds. Any failure closes access.
 - Tool, skill and connection discovery shares one check per turn. Each file, Doc or team tool call checks again. The cache key includes the member, room, reply anchor, service URL and scheduled run, so a result never carries over to another principal.
-- A Teams-only member has no web login, unless [Continue with Microsoft Teams](auth-and-teams.md#joining-a-team-by-signing-in-with-microsoft-teams) is on, and is treated as unable to open team-only Doc links. Tool results mark this so Waka offers a PDF or sends the content in chat. Room download cards also need a web login. Their [event handlers](scheduled-tasks.md#event-handlers) report only to Teams, and an admin opens a webhook’s setup link for them. They cannot start goals, because only the goal page can pause, resume or stop one.
+- A Teams-only member has no web login, unless [Continue with Microsoft Teams](auth-and-teams.md#joining-a-team-by-signing-in-with-microsoft-teams) is on, and is treated as unable to open team-only Doc links. Tool results mark this so Waka offers a PDF or sends the content in chat. Room download cards also need a web login. Without a web login, their [event handlers](scheduled-tasks.md#results-in-teams) report only to Teams, an admin opens a webhook’s setup link for them, and they cannot start goals, because only the goal page can pause, resume or stop one.
 
 ### External Teams text preview
 

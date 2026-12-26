@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, gt, inArray, isNotNull, isNull, ne, not, notInArray, or, sql } from "drizzle-orm";
+import { settleGoalQuestion, settleWaitingApproval, type QuestionOutcome } from "./activity";
 import { CHARGE_ROW_ID_PREFIX, ensureChat, parseWebThreadId, webConversationThreadId } from "./chat";
 import { db, transaction, type Database } from "./client";
 import { billingEnabled, readCreditMarkup } from "./credits";
@@ -250,7 +251,7 @@ export async function acceptGoal(actor: Creator, id: string, { entry, capMicros,
     const previous: Board = goal.row.board!, log = appendLog(previous, entry);
     // The goal ends here, and with it this right to read it. Whoever took it over stays among its people.
     if (goal.takeOver) await tx.insert(chatParticipant).values({ organizationId, chatId: goal.chatId, memberId, addedByUserId: userId }).onConflictDoNothing();
-    await leaveGoal(tx, id, goal.threadId);
+    await leaveGoal(tx, goal.row, goal.threadId);
     await tx.update(reminder).set({ status: "cancelled", nextRunAt: null, board: { ...previous, log }, scheduleVersion: version }).where(eq(reminder.id, id));
     const target = await ensureChat({ organizationId, platform: "web", chatType: "p2p", threadRootId: memberId,
       channelId: webConversationThreadId(memberId, "goal-" + randomUUID()) }, tx);
@@ -286,17 +287,20 @@ async function retainHistory(tx: Database, threadId: string, open: boolean) {
 }
 
 /** Everything that ends with a goal. `webThread` is its conversation, if it has one here. */
-async function leaveGoal(tx: Database, id: string, webThread?: string) {
+async function leaveGoal(tx: Database, goal: GoalRow, webThread?: string, question: QuestionOutcome | null = "withdrawn") {
+  const { id } = goal;
   // The event subscription sweep reconciles sources that lost their last handler.
   await tx.delete(eventHandler).where(eq(eventHandler.reminderId, id));
+  // After the handler: a member who leaves takes both locks in this order too.
+  await settleGoalQuestion(tx, goal, question);
   await tx.delete(chatStateCache).where(and(eq(chatStateCache.keyPrefix, planPrefix), eq(chatStateCache.cacheKey, id)));
   if (!webThread) return;
   await retainHistory(tx, webThread, false);
   await tx.delete(chatStateCache).where(offerOf(id));
-  // The card of a check takes no answer now, so Activity must not list it. A card for the owner's own message still works.
+  // The card of a check takes no answer now, so it no longer waits in Activity. A card for the owner's own message still works.
   const prompt = await tx.query.chatStateCache.findFirst({ where: { keyPrefix: "web", cacheKey: `prompt:${webThread}` }, columns: { value: true } });
   const { id: card, check } = JSON.parse(prompt?.value ?? "{}") as { id?: string; check?: { sessionId: string } };
-  if (check) await tx.delete(chatStateCache).where(and(eq(chatStateCache.keyPrefix, "openwaka:waiting-approval"), eq(chatStateCache.cacheKey, `${check.sessionId}/${card}`)));
+  if (check && card) await settleWaitingApproval(check.sessionId, card, "withdrawn", undefined, tx);
 }
 
 // The board is rewritten by the agent. Only the steps accepted at start or handover describe the owner's request.
@@ -404,7 +408,9 @@ async function applyChange(actor: Creator, id: string, change: GoalChange, threa
       return save({ visibility: change.visibility, updatedAt: row.updatedAt });
     }
     if (change.action === "pause" || change.action === "finish" || change.action === "stop") {
-      if (change.action !== "pause") await leaveGoal(tx, id, result.platform === "web" ? result.threadId : undefined);
+      // Someone's own words led Waka to finish. A check may have found the result without an answer.
+      if (change.action !== "pause") await leaveGoal(tx, row, result.platform === "web" ? result.threadId : undefined,
+        change.action === "stop" ? "withdrawn" : thread?.wakeId ? null : "answered");
       if (change.action === "finish") {
         const previous: Board = row.board!;
         const board: Board = {
@@ -430,14 +436,19 @@ async function applyChange(actor: Creator, id: string, change: GoalChange, threa
         waitingSince: change.waitingFor || previous.approval ? previous.waitingSince ?? new Date().toISOString() : undefined,
         log: appendLog(previous, change.progress), postTo: previous.postTo, takenOver: previous.takenOver, takenFrom: previous.takenFrom,
       };
+      // A check can put an open question in other words. Nobody answered it then.
+      if (change.waitingFor !== previous.waitingFor && !(thread?.wakeId && change.waitingFor)) await settleGoalQuestion(tx, row, "answered");
       return save({ board });
     }
     throw new Error("Unknown goal action.");
   });
 }
 
-/** Record the card that waits for the creator in this thread, or clear it. Only the creator's own page shows it. */
-export async function setGoalApproval(actor: GoalActor, prompt: string | null, kind: "approval" | "question" = "approval") {
+/**
+ * Record the card that waits for the creator in this thread, or clear it. Only the creator's own page shows it.
+ * `ended`: how the question it replaces ended, null when that is not known.
+ */
+export async function setGoalApproval(actor: GoalActor, prompt: string | null, kind: "approval" | "question" = "approval", ended: QuestionOutcome | null = "answered") {
   return transaction(async tx => {
     const [item] = await tx.select({ row: reminder }).from(reminder).innerJoin(chat, eq(chat.id, reminder.chatId))
       .where(and(scope(actor, actor), eq(reminder.createdByUserId, actor.userId), inArray(reminder.status, ["active", "paused"])))
@@ -445,6 +456,7 @@ export async function setGoalApproval(actor: GoalActor, prompt: string | null, k
     const board: Board | null = item?.row.board;
     const field = kind === "question" ? "waitingFor" : "approval";
     if (!board || (board[field] ?? null) === prompt) return;
+    if (kind === "question") await settleGoalQuestion(tx, item.row, ended);
     const started = prompt && !board.waitingSince;
     board[field] = prompt?.slice(0, 500);
     board.waitingSince = board.approval || board.waitingFor ? board.waitingSince ?? new Date().toISOString() : undefined;

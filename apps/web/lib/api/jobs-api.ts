@@ -152,7 +152,7 @@ export async function getJob(actor: OrgActor, jobId: string): Promise<JobDetail 
   if (!job) return null;
   const { memberId, task } = job;
   const tasks = task ? [task] : [];
-  const [runs, names] = await Promise.all([loadReminderRuns(tasks, RUNS_READ, null, actor.userId), roomNames(actor, memberId, tasks)]);
+  const [runs, names] = await Promise.all([loadReminderRuns(tasks, RUNS_READ, [], actor.userId), roomNames(actor, memberId, tasks)]);
   const last = runElsewhere(memberId, job, runs);
   const state = task && last && runState(actor, task, last);
   const shown = (runs.runs.get(task?.id ?? "") ?? []).filter((run) => run === last && (state === "failed" || state === "asks") ||
@@ -174,7 +174,7 @@ export async function jobTask(actor: OrgActor, jobId: string) {
   const job = await findJob(actor, jobId);
   if (!job?.task) return job?.record?.taskId ? "gone" as const : null;
   const { memberId, task } = job;
-  const { runs } = await loadReminderRuns([task], RUNS_READ, null, actor.userId);
+  const { runs } = await loadReminderRuns([task], RUNS_READ, [], actor.userId);
   return { task, here: task.chat?.channelId === webThreadId(memberId, jobId), result: runs.get(task.id)?.find(({ messages }) => messages.length) ?? null };
 }
 

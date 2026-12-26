@@ -431,6 +431,13 @@ test("nothing is left of a deleted job, whatever Waka was doing", async () => {
   const answered = await running.turn!.ask("Send the plan to Rui?");
   assert.ok((await rows(job)).length > 3);
   const keptRows = await rows(kept);
+  // What the Activity page keeps of requests in both conversations: answered ones, and one that Ana only opened.
+  const item = { organizationId: ana.organizationId, userId: ana.userId, kind: "approval" as const, title: "Send the plan?", channel: "web" as const };
+  await db.insert(tables.activityItem).values([
+    { ...item, id: randomUUID(), url: "/chat?job=" + job, outcome: "approved", at: new Date() },
+    { ...item, id: randomUUID(), url: "/chat?job=" + job, seenAt: new Date() },
+    { ...item, id: randomUUID(), url: "/chat?job=" + kept, outcome: "approved", at: new Date() },
+  ]);
 
   assert.deepEqual(await deleteJob(ben, job), { ok: false, error: "not_found" });
   assert.deepEqual(await deleteJob(ana, job), { ok: true });
@@ -444,6 +451,7 @@ test("nothing is left of a deleted job, whatever Waka was doing", async () => {
   assert.equal(await db.$count(tables.chat, eq(tables.chat.channelId, threadId)), 0);
   assert.equal(await db.$count(tables.chatStateCache, and(eq(tables.chatStateCache.keyPrefix, jobPrefix(ana.memberId)), eq(tables.chatStateCache.cacheKey, job))), 0);
   assert.equal(await db.$count(tables.chatStateCache, and(eq(tables.chatStateCache.keyPrefix, "openwaka:waiting-approval"), sql`strpos(${tables.chatStateCache.value}, ${job}) > 0`)), 0);
+  assert.deepEqual((await db.select().from(tables.activityItem).where(eq(tables.activityItem.userId, ana.userId))).map(({ url }) => url), ["/chat?job=" + kept]);
   assert.equal(await read(ana, job), 404);
   assert.equal((await post(ana, job, "Hello?")).status, 404);
 

@@ -11,10 +11,13 @@ import { inferApprovalLocale } from "@waka/protocol/approval-copy";
 import dynamicSocial, { socialTools } from "../tools/social";
 import { aisaApiConfigFromEnv, orgProfileId, resetAisaCachesForTests } from "./aisa-api";
 import { buildSocialCatalog, postPlan, prepareSocialCall, publicationMicros } from "./social-catalog";
+import { chooseMode, scriptedDecisions } from "./decision-fixture";
+import { reasonCopy } from "./connector-approval-copy";
 import { slackRoomFixture } from "./slack-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
+const { ContextContainer, contextStorage } = requireEve("#context/container.js");
 const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
 
 const KEY = "fake-aisa-key";
@@ -413,7 +416,7 @@ test("publishing and scheduling wait for the requester's approval, and the card 
   ]) assert.ok(card.includes(line), `${line}\n---\n${card}`);
 
   assert.equal((await respond(tools.social_execute, member, "call-schedule", peer)).status, "rejected");
-  await assert.rejects(() => run(tools.social_execute, member, input, "call-schedule"), /needs the requesting member's approval/);
+  await assert.rejects(() => run(tools.social_execute, member, input, "call-schedule"), /approval is missing/);
   // An approval context without the requester's answer (a recheck on resume) cannot use the pin.
   await assert.rejects(() => runWithoutResponse(tools.social_execute, member, input, "call-schedule"), /approval is missing, was used/);
   assert.equal(await ask(tools.social_execute, member, input, "call-schedule"), "user-approval");
@@ -464,6 +467,45 @@ test("publishing and scheduling wait for the requester's approval, and the card 
   assert.match(await reason(tools.social_execute, member, mismatch, "call-mismatch"), /that account is on LinkedIn/);
   assert.equal(sent("POST", /^\/apis\/v1\/social\/posts$/).length, count);
 });
+
+test("Autonomous saves a draft the person asked for, and everything that goes out still asks", t => contextStorage.run(new ContextContainer(), async () => {
+  const member = makeSession(memberUserId, memberMemberId), team = { orgId, userId: adminUserId };
+  t.after(() => chooseMode(team, "standard"));
+  const { say, model, states } = scriptedDecisions(t, memberUserId);
+  say("Draft a LinkedIn post about the summer sale");
+  const session = { ...member, turn: { id: "turn", sequence: 0 } };
+  const draft = { operationId: "createPost", language: "en", body: { content: "Summer sale starts Monday", platforms: [{ accountId: "acc_L1" }] } };
+  assert.equal(await ask(tools.social_execute, session, draft, "auto-standard"), "user-approval");
+  assert.equal(states.length, 0, "no other mode asks the model");
+  await chooseMode(team, "autonomous");
+  const posts = () => sent("POST", /^\/apis\/v1\/social\/posts$/), before = posts().length;
+  assert.equal(await ask(tools.social_execute, session, draft, "auto-draft"), "approved");
+  assert.match(states[0], /Action: save_social_draft\n[^]*Nothing is published or scheduled\.[^]*Input: \{"accounts":\["[^"]+ \(LinkedIn\)"\],"content":"Summer sale starts Monday"/);
+  assert.doesNotMatch(states[0], /prf_/);
+  await assert.rejects(() => run(tools.social_execute, session, { ...draft, body: { ...draft.body, publishNow: true } }, "auto-draft"), /no longer matches/);
+  assert.equal(await ask(tools.social_execute, session, draft, "auto-draft-2"), "approved");
+  assert.equal((await run(tools.social_execute, session, draft, "auto-draft-2")).ok, true);
+  await assert.rejects(() => run(tools.social_execute, session, draft, "auto-draft-2"), /approval is missing, was used/);
+  assert.equal(posts().length, before + 1);
+
+  const asked = states.length;
+  const out = [
+    { ...draft, body: { ...draft.body, publishNow: true } },
+    { ...draft, body: { ...draft.body, scheduledFor: "2027-01-04T09:00:00", timezone: "Europe/Berlin" } },
+    { operationId: "updatePost", language: "en", pathParams: { postId: "pst_S1" }, body: { content: "Winter sale" } },
+    { operationId: "deletePost", language: "en", pathParams: { postId: "pst_S1" } },
+  ];
+  for (const [i, input] of out.entries()) assert.equal(await ask(tools.social_execute, session, input, "auto-out-" + i), "user-approval");
+  assert.equal(states.length, asked, "what goes out, was scheduled or is deleted never reaches the model");
+
+  model.asked = 0.2;
+  assert.equal(await ask(tools.social_execute, session, { ...draft, body: { ...draft.body, content: "Something else" } }, "auto-other"), "user-approval");
+  assert.ok(prompt(draft, "auto-other").endsWith(reasonCopy.unrequested.en));
+  model.asked = 0.9;
+  assert.equal(await ask(tools.social_execute, session, { ...draft, body: { ...draft.body, content: "Last one" } }, "auto-switch"), "approved");
+  await chooseMode(team, "standard");
+  await assert.rejects(() => run(tools.social_execute, session, { ...draft, body: { ...draft.body, content: "Last one" } }, "auto-switch"), /approval is missing/);
+}));
 
 test("edits, deletes and replies check that the post and account are the team's", async () => {
   const member = makeSession(memberUserId, memberMemberId);

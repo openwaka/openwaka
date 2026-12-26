@@ -857,8 +857,8 @@ export function aisaTools(
         metadata: ({ ok, spentMicros, billedMicros, report }) => ({ ok, spentMicros, billedMicros, report }),
         summarize: ({ calls = [] }) => {
           const previewChars = Math.min(240, Math.floor(1_200 / Math.max(1, calls.length)));
-          return { calls: calls.map((call) => call.ok
-            ? { tool: call.tool, ok: true, ...summarizeResult(call.data, previewChars),
+          return { calls: calls.map((call, index) => call.ok
+            ? { tool: call.tool, ok: true, ...summarizeResult(call.data, `.calls[${index}].data`, previewChars),
               ...(call.images && { images: call.images }), ...(call.imageError && { imageError: call.imageError }) }
             : call) };
         },

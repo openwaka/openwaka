@@ -134,7 +134,7 @@ test("Autonomous passes the answer on without a card, only where the person aske
   assert.equal(await answer("tell_privately"), ASKER);
   assert.match(states.at(-1)!, /Tell Alex Friday works[^]*Reaches: only Alex, a colleague[^]*Does Friday work\?[^]*privately to Alex/);
   assert.equal(await answer("post_in_thread"), ORIGIN);
-  assert.match(states.at(-1)!, /publicly in the original channel thread/);
+  assert.match(states.at(-1)!, /as a reply in the original thread/);
   assert.doesNotMatch(states.join(), PRIVATE);
 
   const asked = states.length;

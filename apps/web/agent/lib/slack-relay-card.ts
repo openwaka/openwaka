@@ -74,10 +74,11 @@ export function relayCall({ asker: { name }, question }: SlackRelay, option: Rel
   const alone = option === "tell_privately";
   return {
     action: "pass_on_answer", inStep: true,
-    description: "Sends the user's answer to a colleague's question back to that colleague, " + (alone ? "in a private message."
-      : "in a channel thread that other colleagues read too. The user has to have asked for the thread or channel."),
+    description: alone ? "Sends the user's answer to a colleague's question back to that colleague, in a private message."
+      : "Replies in the original thread, for all colleagues in the channel to read, with the user's answer to a colleague's question. "
+        + "Requested only when the user mentions the thread, topic or channel; telling the colleague is not enough.",
     reaches: alone ? `only ${name}, a colleague` : `only colleagues in that thread's channel, including ${name}`,
-    input: { ["question from " + name]: question, answer, sent: alone ? "privately to " + name : "publicly in the original channel thread, not privately" },
+    input: { ["question from " + name]: question, answer, sent: alone ? "privately to " + name : "as a reply in the original thread" },
   };
 }
 

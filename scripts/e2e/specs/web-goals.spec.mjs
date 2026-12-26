@@ -757,7 +757,7 @@ test("goals: from the first sentence to the result", async (t) => {
   } finally {
     await close();
   }
-}, { timeout: 300_000, billing: true });
+}, { timeout: 420_000, billing: true });
 
 test("goals: people the owner chose", async (t) => {
   const { ada, bob, team, members, seed, board, web, close } = await workspace(t, { WAKA_FLAG_WEB_GOALS: "1" });

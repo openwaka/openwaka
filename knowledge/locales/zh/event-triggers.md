@@ -2,7 +2,7 @@
 id: event-triggers
 title: 用自动任务响应应用更新、Webhook、Slack 和 Teams 消息
 summary: 让 Waka 处理 Gmail 新邮件、表格新增行、网店更新、Slack 或 Teams 消息，预览结果，并管理谁能查看和修改每个任务。
-source: c58fc2ad26d0
+source: 73ec750b74a3
 ---
 
 ## 功能说明

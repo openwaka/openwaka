@@ -18,7 +18,7 @@ An [automation](scheduled-tasks.md) can start when something happens: an app upd
 Choose a type:
 
 - **Agent**: Waka reads each event and decides what to say. Use it when the answer needs judgment, such as spotting an upset customer. Each event uses credits like a normal request.
-- **Script** runs Python rules, such as flagging orders over $500. Only the text it prints is sent. Waka can write it for you. It uses no credits.
+- **Script** runs Python rules, such as flagging orders over $500. Only the text it prints is sent. Waka can write it for you. It uses no AI credits.
 
 ## Availability and prerequisites
 

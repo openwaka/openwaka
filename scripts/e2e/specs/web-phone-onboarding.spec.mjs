@@ -76,7 +76,8 @@ async function startSite(t, { email, reply }) {
         return id ? ok({ user: slackUser(id) }) : json({ ok: false, error: "users_not_found" });
       }
       case "users.list": return ok({ members: [...Object.keys(PEOPLE), "UBOT"].map(slackUser) });
-      case "conversations.open": return ok({ channel: { id: "D" + input.users } });
+      // Waka does not ask for im:write.
+      case "conversations.open": return json({ ok: false, error: "missing_scope" });
       case "conversations.list": return ok({ channels: [] });
       case "conversations.info": return ok({ channel: { id: input.channel, is_im: true, user: reader, is_shared: false } });
       case "conversations.members": return ok({ members: [reader, "UBOT"] });

@@ -10,7 +10,7 @@ import { APPROVAL_COPY, inferApprovalLocale } from "../../../packages/protocol/s
 import { answeredIndices, batchCopy, ROW_BREAK, webBatchCard } from "../../../packages/protocol/src/batch-selection";
 import { CHAT_UPLOAD_MAX_BYTES } from "../../../packages/protocol/src/chat-upload-limits";
 import { readReport } from "../../../packages/protocol/src/morning-updates";
-import { docAccessMessage, parseApprovalCardContent, parseChatSignIn, scheduledReply, settledApproval, withoutPromptAnswers, type ChatPromptOption } from "../../../packages/protocol/src/web-chat";
+import { docAccessMessage, parseApprovalCardContent, parseChatSignIn, scheduledReply, settledApproval, withoutPromptAnswers, type ChatPromptOption, type ChatSignInSettled } from "../../../packages/protocol/src/web-chat";
 import type { Chat, ChatMessage, OpenPrompt } from "./chat";
 import { Attachments, createPictures, isPicture, readReply } from "./files";
 import type { AwayRequest, Requests } from "./requests";
@@ -280,6 +280,9 @@ function Message(props: { message: ChatMessage; room: Room; foot?: JSX.Element }
     return sent?.length ? { outcome: "approved", label: `${copy.approved} (${sent.length}/${rows.length})` }
       : sent ? { outcome: "declined", label: copy.denied } : { outcome: "expired", label: copy.expired };
   };
+  /** How a sign-in ended. The link of one that failed or ran out is of no more use, so it says how to get another. */
+  const ended = ({ ending, account }: ChatSignInSettled) =>
+    ending === "connected" ? account ?? t("chat.connected") : t(ending === "cancelled" ? "chat.not_connected" : "chat.ask_again");
   const visit = (url: string) => void props.room.visit(url);
   return (
     <View class={mine() ? "max-w-[78%] items-end gap-2 self-end" : "w-full gap-3.5"}>
@@ -306,7 +309,7 @@ function Message(props: { message: ChatMessage; room: Room; foot?: JSX.Element }
             >
               <View class="px-4 py-3">
                 <Text class="text-base font-semibold leading-[22px] text-foreground">{link().service}</Text>
-                <Text class="text-sm leading-5 text-muted-foreground">{link().settled?.ending === "connected" ? link().settled?.account ?? t("chat.connected") : t("chat.not_connected")}</Text>
+                <Text class="text-sm leading-5 text-muted-foreground">{ended(link().settled!)}</Text>
               </View>
             </If>
           </Card>

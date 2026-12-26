@@ -1434,6 +1434,12 @@ chat.not_connected:
   pt-BR: "Não conectado"
   de: "Nicht verbunden"
 
+chat.ask_again:
+  en: "Not connected. Say “try again” and I'll send a new button."
+  zh: "没有连接。跟我说「再试一次」，我就重新发按钮。"
+  pt-BR: "Não conectado. Diga “tentar de novo” e eu envio um novo botão."
+  de: "Nicht verbunden. Schreiben Sie „noch einmal versuchen“, dann schicke ich Ihnen eine neue Schaltfläche."
+
 chat.idea:
   en: "What can you do?"
   zh: "你能做什么？"

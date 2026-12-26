@@ -5,7 +5,7 @@ import type {
   WaitingRequests,
 } from "../../packages/protocol/src/api";
 import type { ChatUpload } from "../../packages/protocol/src/chat-upload-limits";
-import { clickMessage, docAccessMarker, promptAnswers, WEB_CHAT_INTRO } from "../../packages/protocol/src/web-chat";
+import { chatSignInMarkdown, chatSignInSettledMarkdown, clickMessage, docAccessMarker, promptAnswers, WEB_CHAT_INTRO } from "../../packages/protocol/src/web-chat";
 
 const SERVER = "https://waka.test";
 const ORG = `${SERVER}/api/orgs/org`;
@@ -268,6 +268,16 @@ test("opens a linked doc in the app, and a site in the browser", async () => {
   await app.press("id:doc >> role:button[Back]");
   await app.waitFor("text:Here are Week 51 and Store board.");
   expect(app.openedUrls().length).toBe(1);
+});
+
+test("opens the sign-in of a card that still waits, and says how to get another once one ran out", async () => {
+  const card = (service: string) => chatSignInMarkdown(`I need your ${service} account.`, service, `${SERVER}/connect/${service}`);
+  const server = waka([assistant("old", chatSignInSettledMarkdown(card("Notion"), { ending: "expired", service: "notion" })), assistant("now", card("Linear"))]);
+  const app = await openChat(server.network);
+  await app.waitFor("text:Not connected. Say “try again” and I'll send a new button.");
+  expect(app.count("role:button[Connect Notion]")).toBe(0);
+  await app.press("role:button[Connect Linear]");
+  expect(app.openedUrls()).toEqual([`${SERVER}/connect/Linear`]);
 });
 
 test("lets whoever may share a doc answer a teammate's request, which does not count as the start of a conversation", async () => {

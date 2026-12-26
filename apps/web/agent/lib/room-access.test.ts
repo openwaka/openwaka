@@ -6,7 +6,7 @@ import { dropTestUsers, makeTestMember } from "@waka/db/testing";
 import { eq } from "drizzle-orm";
 import type { DynamicContext, ToolContext } from "eve/tools";
 
-import { updateReminderForOrg } from "../../lib/api/reminders-api";
+import { getReminderRoomForOrg, updateReminderForOrg } from "../../lib/api/reminders-api";
 import { reminderTools } from "../tools/reminders";
 import { slackWorkspace } from "./slack-room-fixture";
 import { teamsWorkspace } from "./teams-room-fixture";
@@ -27,8 +27,12 @@ async function teammatesTask(t: Parameters<typeof slackWorkspace>[0], f: { orgId
     organizationId: orgId, createdByUserId: creator, chatId: chat.id, visibility: "org", title: "Digest", instruction: "Summarize usage.",
     timeZone: "UTC", schedule: { kind: "weekly", minuteOfDay: 540, weekdays: [1] },
   });
+  const actor = { organizationId: orgId, userId, role: "admin", source: "web" } as unknown as Parameters<typeof updateReminderForOrg>[0];
   const edit = async (instruction: string) => {
-    const result = await updateReminderForOrg({ organizationId: orgId, userId, role: "admin", source: "web" } as unknown as Parameters<typeof updateReminderForOrg>[0], task.id, { instruction });
+    // The form locks the field exactly when a save would be refused.
+    const form = await getReminderRoomForOrg(actor, task.id);
+    const result = await updateReminderForOrg(actor, task.id, { instruction });
+    assert.equal(form?.instructionLocked, !result.ok);
     return result.ok ? "saved" : result.error;
   };
   return { task, edit };

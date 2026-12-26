@@ -41,12 +41,8 @@ export function isCreatorOnly(item: Pick<ReminderItem, "chatId" | "chatType" | "
 }
 
 /** A team task in a channel or group. An admin who can open it can change its instruction (instructionError on the server). */
-function isRoomTask(item: Pick<ReminderItem, "chatType" | "visibility">): boolean {
+export function isRoomTask(item: Pick<ReminderItem, "chatType" | "visibility">): boolean {
   return item.visibility === "org" && item.chatType === "group";
-}
-
-export function isInstructionLocked(item: Pick<ReminderItem, "chatId" | "chatType" | "channel" | "mine" | "visibility">): boolean {
-  return isCreatorOnly(item) && !isRoomTask(item);
 }
 
 /** Explain web limits on chat-app tasks without telling the creator it is someone else's chat or blocking instructions. */

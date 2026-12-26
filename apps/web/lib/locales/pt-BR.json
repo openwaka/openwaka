@@ -779,7 +779,7 @@
   "errorUpstream": "O outro serviço não respondeu. Tente novamente em instantes.",
   "errorSetupRequired": "Um administrador da equipe precisa configurar este serviço primeiro.",
   "errorPrivateChatTask": "Esta automação foi criada em um app de chat. Só quem a criou pode executá-la agora e, em uma conversa privada, alterar as instruções. O destino não pode ser alterado aqui.",
-  "errorRoomAccess": "Só quem criou a automação, ou um administrador que pode abrir o canal ou grupo, pode alterar as instruções. Entre nele e salve de novo. Se você já participa, tente novamente em instantes.",
+  "errorRoomAccess": "Só quem criou a automação, ou um administrador que pode abrir o canal ou grupo, pode alterar as instruções. Entre nele e abra a edição de novo. Se você já participa, tente novamente em instantes.",
   "errorNotRunnable": "Somente automações ativas podem ser executadas agora.",
   "errorAlreadyMember": "Esta pessoa já faz parte da equipe.",
   "errorAlreadyInvited": "Este e-mail já recebeu um convite. Aguarde a aceitação ou copie o link nos convites pendentes e envie novamente.",

@@ -33,7 +33,7 @@ import { runNotSent } from "@waka/db/turn-outcome";
 import { onceAtInZone, parseLocalDateTime, wallToInstant, weeklySlot, type WeeklyPace } from "@waka/db/reminder-schedule";
 import { sql } from "drizzle-orm";
 import { reminderRoom } from "../../agent/lib/reminder-room";
-import { withRoomAccess } from "../../agent/lib/room-access";
+import { instructionLocked, withRoomAccess } from "../../agent/lib/room-access";
 import type { ActivityRun } from "../activity";
 import { captureProductEvent } from "../analytics/product-server";
 import { quietPaces } from "../quiet-tasks";
@@ -464,11 +464,13 @@ export async function getReminderDetailForOrg(actor: OrgActor, reminderId: strin
   return toReminderView(actor, row, list.map((run) => kept.has(run.id) ? { ...run, continuable: true as const } : run), totals.get(row.id) ?? 0, paces.get(row.id));
 }
 
-/** The shared room a task posts to, for someone who can edit it. Null when the task is not visible. */
+/** For someone who can edit a task: the shared room it posts to, and whether its instruction is locked for them. Null when the task is not visible. */
 export async function getReminderRoomForOrg(actor: OrgActor, reminderId: string) {
   const row = await getReminderForOrg(actor, reminderId);
   if (!row) return null;
-  return { room: toReminderView(actor, row, [], 0).canManage ? await reminderRoom(actor.organizationId, row.chat) : undefined };
+  if (!canManageReminder(actor, row)) return { room: undefined, instructionLocked: true };
+  const [room, locked] = await Promise.all([reminderRoom(actor.organizationId, row.chat), instructionLocked(actor, row)]);
+  return { room, instructionLocked: locked };
 }
 
 type ChatAppTarget = "telegram" | "imessage";

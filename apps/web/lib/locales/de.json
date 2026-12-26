@@ -779,7 +779,7 @@
   "errorUpstream": "Der andere Dienst hat nicht geantwortet. Versuchen Sie es gleich noch einmal.",
   "errorSetupRequired": "Ein Team-Admin muss diesen Dienst zuerst einrichten.",
   "errorPrivateChatTask": "Diese Automatisierung wurde in einer Chat-App erstellt. Nur die Person, die sie erstellt hat, kann sie jetzt ausführen und in einem privaten Chat die Anweisung ändern. Das Ziel lässt sich hier nicht ändern.",
-  "errorRoomAccess": "Die Anweisung ändern kann nur die Person, die sie erstellt hat, oder ein Admin, der den Kanal oder die Gruppe öffnen kann. Treten Sie bei und speichern Sie erneut. Wenn Sie schon dabei sind, versuchen Sie es gleich noch einmal.",
+  "errorRoomAccess": "Die Anweisung ändern kann nur die Person, die sie erstellt hat, oder ein Admin, der den Kanal oder die Gruppe öffnen kann. Treten Sie bei und öffnen Sie das Bearbeiten erneut. Wenn Sie schon dabei sind, versuchen Sie es gleich noch einmal.",
   "errorNotRunnable": "Nur aktive Automatisierungen können jetzt ausgeführt werden.",
   "errorAlreadyMember": "Diese Person ist bereits Mitglied des Teams.",
   "errorAlreadyInvited": "Diese E-Mail-Adresse ist bereits eingeladen. Warten Sie, bis die Person annimmt, oder kopieren Sie den Link aus den offenen Einladungen und senden Sie ihn erneut.",

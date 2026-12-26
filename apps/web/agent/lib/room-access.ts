@@ -1,5 +1,5 @@
 import { db } from "@waka/db";
-import { canManageReminder, isTeammatesRoomTask, type ReminderActor } from "@waka/db/reminder-management";
+import { canManageReminder, isCreatorOnlyTask, isTeammatesRoomTask, type ReminderActor } from "@waka/db/reminder-management";
 
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { slackChannelVisible, SLACK_VERIFICATION_MS } from "./slack-channel-meta";
@@ -29,17 +29,28 @@ async function canOpenRoom(organizationId: string, userId: string, chat: { platf
   return !!linked && await slackChannelVisible(live.botToken, channel, undefined, linked.slackUserId, signal);
 }
 
+type RoomTask = Parameters<typeof isTeammatesRoomTask>[1] & { chat: { platform: string; channelId: string } | null };
+
+/** The task's chat when this admin can change a teammate's instruction there now. Undefined when they cannot, or when the rule does not apply. */
+async function openRoom(actor: ReminderActor, task: RoomTask) {
+  if (!task.chatId || !task.chat || actor.userId === null || !canManageReminder(actor, task) || !isTeammatesRoomTask(actor, task)) return;
+  return await canOpenRoom(actor.organizationId, actor.userId, task.chat).catch(() => false) ? task.chatId : undefined;
+}
+
+/** Whether the edit form must lock the instruction: it is a teammate's, and this person cannot open its room. */
+export async function instructionLocked(actor: ReminderActor, task: RoomTask): Promise<boolean> {
+  return isCreatorOnlyTask(actor, task) && !await openRoom(actor, task);
+}
+
 /**
  * An admin can change the instruction of a teammate's task only in a room they can open. Its runs read the room for the
  * creator, so a new instruction could otherwise bring a private channel's messages to someone outside it.
  */
 export async function withRoomAccess<A extends ReminderActor>(
   actor: A,
-  task: Parameters<typeof isTeammatesRoomTask>[1] & { instruction: string; chat: { platform: string; channelId: string } | null } | null,
+  task: RoomTask & { instruction: string } | null,
   instruction: unknown,
 ): Promise<A & { openChatId?: string }> {
-  if (!task?.chatId || !task.chat || actor.userId === null || instruction === undefined || instruction === task.instruction ||
-      !canManageReminder(actor, task) || !isTeammatesRoomTask(actor, task)) return actor;
-  const open = await canOpenRoom(actor.organizationId, actor.userId, task.chat).catch(() => false);
-  return { ...actor, openChatId: open ? task.chatId : undefined };
+  if (!task || instruction === undefined || instruction === task.instruction) return actor;
+  return { ...actor, openChatId: await openRoom(actor, task) };
 }

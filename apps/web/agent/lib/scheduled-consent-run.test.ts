@@ -57,6 +57,7 @@ async function setup(t: TestContext) {
   const fetch = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
     if (!String(url).includes("connector.example.test") && !String(url).endsWith("/mcp")) return fetch(url, options);
+    if (String(url).includes("/v1/actions?")) return Response.json({ data: catalog.map(({ actionId: id, ...action }) => ({ id, ...action })) });
     if (String(url).endsWith("/mcp")) {
       const rpc = JSON.parse(String(options.body)), id = rpc.params.arguments.actionId;
       return Response.json({ jsonrpc: "2.0", id: rpc.id, result: { structuredContent: id ? { action: catalog.find(item => item.actionId === id) } : { actions: catalog } } });

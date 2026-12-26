@@ -2,7 +2,7 @@
 id: approval-modes
 title: Modos de aprovação
 summary: Um admin escolhe quando a Waka pergunta antes de mudar algo em contas conectadas: Padrão, Autônomo, Rigoroso ou Manual. Veja o que cada modo pergunta e o que sempre exige aprovação.
-source: 8ee7ea386abf
+source: c6e4cba274a1
 ---
 
 ## O que faz
@@ -18,7 +18,7 @@ O modo de aprovação é uma configuração única para toda a equipe. Ele defin
 
 A leitura funciona igual em todos os modos. Uma equipe que nunca escolheu um modo usa o Padrão.
 
-**O que sempre pergunta.** A menos que a ferramenta esteja em Auto, a Waka pergunta antes de pagamentos, compras, reembolsos, faturas, documentos fiscais, contratos, publicações, compartilhamentos ou mudanças de acesso. Também pergunta antes de enviar campanhas, mencionar todos ou enviar para 10 pessoas ou mais. Se não souber o que a ferramenta faz ou quem recebe a mensagem, ela pergunta. Isso inclui enviar um rascunho salvo, responder a todos, escrever para uma lista ou grupo e avisar convidados não identificados sobre a alteração de um evento.
+**O que sempre pergunta.** A menos que a ferramenta esteja em Auto, a Waka pergunta antes de solicitar ou capturar pagamentos, fazer compras, reembolsos, faturas, documentos fiscais, contratos, publicações, compartilhamentos ou mudanças de acesso. Também pergunta antes de enviar campanhas, mencionar todos ou enviar para 10 pessoas ou mais. Se não souber o que a ferramenta faz ou quem recebe a mensagem, ela pergunta. Isso inclui enviar um rascunho salvo, responder a todos, escrever para uma lista ou grupo e avisar convidados não identificados sobre a alteração de um evento.
 
 ## Disponibilidade e pré-requisitos
 

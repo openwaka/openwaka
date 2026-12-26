@@ -17,7 +17,6 @@ const NOT_CONVERTED = new Set([
   "app/(app)/login/login-form.tsx",
   "app/(app)/onboarding/org/create-team-form.tsx",
   "app/(app)/orgs/page.tsx",
-  "components/account-menu.tsx",
   "components/auth-shell.tsx",
   "components/automation-templates.tsx",
   "components/browser-sign-ins.tsx",
@@ -55,7 +54,6 @@ const NOT_CONVERTED = new Set([
   "components/markdown.tsx",
   "components/mcp-servers.tsx",
   "components/members-view.tsx",
-  "components/org-switcher.tsx",
   "components/page-header.tsx",
   "components/person-avatar.tsx",
   "components/reminder-calendar.tsx",
@@ -83,7 +81,6 @@ const NOT_CONVERTED = new Set([
   "components/ui/sidebar.tsx",
   "components/ui/tabs.tsx",
   "components/ui/textarea.tsx",
-  "components/user-menu.tsx",
   "components/workbench-loading.tsx",
   "components/workbench-state.tsx",
 ]);

@@ -2,7 +2,7 @@
 id: approval-modes
 title: Freigabemodi
 summary: Ein Admin legt fest, wann Waka vor Änderungen in verbundenen Konten fragt: Standard, Autonom, Streng oder Manuell. Was die Modi bedeuten und was immer eine Freigabe braucht.
-source: 8ee7ea386abf
+source: c6e4cba274a1
 ---
 
 ## Überblick
@@ -18,7 +18,7 @@ Der Freigabemodus ist eine Einstellung für das ganze Team. Er legt fest, wann W
 
 Lesen funktioniert in jedem Modus gleich. Ein Team, das nie einen Modus gewählt hat, nutzt Standard.
 
-**Was immer eine Freigabe braucht.** Sofern das Tool nicht auf Auto steht, fragt Waka vor Zahlungen, Käufen, Erstattungen, Rechnungen, Steuerbelegen, Verträgen, Veröffentlichungen, dem Teilen und Änderungen von Zugriffsrechten. Das gilt auch für Kampagnen, Erwähnungen aller und den Versand an mindestens 10 Personen. Waka fragt, wenn die Aktion oder die Empfänger unklar sind, etwa bei gespeicherten Entwürfen, Antworten an alle, Listen, Gruppen oder Terminänderungen mit ungenannten Gästen.
+**Was immer eine Freigabe braucht.** Sofern das Tool nicht auf Auto steht, fragt Waka vor Zahlungsanforderungen, Zahlungseinzügen, Käufen, Erstattungen, Rechnungen, Steuerbelegen, Verträgen, Veröffentlichungen, dem Teilen und Änderungen von Zugriffsrechten. Das gilt auch für Kampagnen, Erwähnungen aller und den Versand an mindestens 10 Personen. Waka fragt, wenn die Aktion oder die Empfänger unklar sind, etwa bei gespeicherten Entwürfen, Antworten an alle, Listen, Gruppen oder Terminänderungen mit ungenannten Gästen.
 
 ## Verfügbarkeit und Voraussetzungen
 

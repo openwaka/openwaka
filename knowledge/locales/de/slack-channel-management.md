@@ -2,12 +2,12 @@
 id: slack-channel-management
 title: Slack-Kanäle verwalten und Verfügbarkeit prüfen
 summary: Kanäle erstellen oder archivieren, Themen ändern, Personen einladen oder entfernen, Waka beitreten oder austreten lassen und den Slack-Status von Kollegen prüfen.
-source: e6e2094ab90d
+source: 80b3a5cf2dad
 ---
 
 ## Überblick
 
-Waka bittet vor jeder Kanaländerung um Ihre Freigabe. Die Verfügbarkeit von Kollegen können Sie ohne Freigabe prüfen.
+Waka bittet vor jeder Kanaländerung um Ihre Freigabe. Im Modus [Autonom](approval-modes.md) führt Waka gewünschte Änderungen direkt aus, außer wenn sie mindestens 10 Personen hinzufügen oder entfernen, über Ihren Auftrag hinausgehen oder sich möglicherweise nicht rückgängig machen lassen. Die Verfügbarkeit von Kollegen können Sie ohne Freigabe prüfen.
 
 Beim Erstellen fügt Waka Sie und alle genannten Personen hinzu. Der Kanal ist öffentlich, sofern Sie keinen privaten verlangen.
 
@@ -28,7 +28,7 @@ Beim Erstellen fügt Waka Sie und alle genannten Personen hinzu. Der Kanal ist �
 3. Beitreten: „Tritt #vertrieb bei.“ Bei öffentlichen Kanälen ersetzt das /invite @Waka. Außerhalb von Slack sagen Sie „Tritt unserem Slack-Kanal #vertrieb bei.“
 4. „Ändere das Thema von #vertrieb in Vertragsverlängerungen im Juni.“ Das Thema darf bis zu 250 Zeichen lang sein.
 5. „Entferne Clara aus #vertrieb.“ Clara bleibt im Workspace. Um Waka selbst zu entfernen, sagen Sie „Verlasse #vertrieb“. Waka antwortet dort dann nicht mehr.
-6. „Archiviere #launch-plan.“ Niemand kann dort posten, bis ein Slack-Admin den Kanal wiederherstellt. Bei 4 bis 6 tritt Waka öffentlichen Kanälen bei Bedarf zuerst bei. Prüfen Sie Kanal und Änderungen auf jeder Karte und geben Sie die Aktion frei oder lehnen Sie sie ab.
+6. „Archiviere #launch-plan.“ Niemand kann dort posten, bis ein Slack-Admin den Kanal wiederherstellt. Bei 4 bis 6 tritt Waka öffentlichen Kanälen bei Bedarf zuerst bei. Erscheint eine Karte, prüfen Sie Kanal und Änderungen und geben Sie die Aktion frei oder lehnen Sie sie ab.
 7. „Ist @Anna gerade da?“ Waka zeigt an, ob ein Vollmitglied aktiv oder abwesend ist, die Ortszeit, den aktuellen Status und ob die Person in einem Huddle ist. Aktivität garantiert keine schnelle Antwort.
 
 Bei gleichen Namen fragt Waka nach, wen Sie meinen. Eine @Erwähnung ist eindeutig.

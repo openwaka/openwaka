@@ -13,7 +13,7 @@ ownerDoc: docs/channels.md
 
 ## What it does
 
-Waka asks for your approval before each channel change. Checking a teammate’s availability needs no approval.
+Waka asks for your approval before each channel change. In [Autonomous](approval-modes.md), a change you ask for runs directly, unless it adds or removes 10 or more people, goes beyond your request or may be impossible to undo. Checking a teammate’s availability needs no approval.
 
 When Waka creates a channel, it adds you and anyone you name. Channels are public unless you ask for a private one.
 
@@ -34,7 +34,7 @@ When Waka creates a channel, it adds you and anyone you name. Channels are publi
 3. Join: “Join #sales.” This replaces /invite @Waka for public channels. Outside Slack, say “Join our Slack channel #sales.”
 4. “Set the topic of #sales to June renewals.” Topics can have up to 250 characters.
 5. “Remove Carol from #sales.” She stays in the workspace. To remove Waka itself, say “Leave #sales.” Waka stops answering there.
-6. “Archive #launch-plan.” Nobody can post there until a Slack admin restores it. For 4 to 6, Waka joins a public channel first if needed. Check the channel and proposed changes on each card, then approve or deny.
+6. “Archive #launch-plan.” Nobody can post there until a Slack admin restores it. For 4 to 6, Waka joins a public channel first if needed. If a card appears, check the channel and proposed changes, then approve or deny.
 7. “Is @Alice around?” Waka can show a full member’s active or away indicator, local time, current status and whether they’re in a huddle. Active doesn’t guarantee a quick reply.
 
 If several people share a name, Waka asks which one you mean. Use an @mention to be exact.

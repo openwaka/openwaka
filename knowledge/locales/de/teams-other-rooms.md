@@ -2,7 +2,7 @@
 id: teams-other-rooms
 title: Andere Teams-Kanäle, Gruppenchats und Kollegen erreichen
 summary: Lassen Sie Waka in Microsoft Teams ältere Nachrichten lesen, in anderen Kanälen oder Gruppenchats posten, Kollegen privat schreiben oder Beiträge planen.
-source: 510258784f34
+source: dac64acfba8c
 ---
 
 ## Überblick
@@ -26,7 +26,7 @@ Ein Kanal oder Gruppenchat erscheint, nachdem Waka dort hinzugefügt oder zum er
 - „Welche Kanäle erreichst du?“ zeigt die Liste. Gruppenchats tragen die Namen ihrer Mitglieder, weil Teams den Chatnamen nicht an Apps weitergibt.
 - „Fasse diese Woche in Sales › deals zusammen.“ Waka liest die Beiträge und ihre Antworten. Bitten Sie um ältere Nachrichten, um weiter zurückzugehen.
 - „Was haben wir gestern in diesem Thread beschlossen?“ funktioniert im aktuellen Kanal oder Gruppenchat.
-- „Poste diese Zusammenfassung in Marketing › General.“ Dort, wo Sie fragen, erscheint eine Karte mit dem Ziel und dem Text. In einem internen Gruppenchat oder Kanal können alle sie lesen, aber nur Sie können sie freigeben. Bei sehr langem Text zeigt sie den Anfang und weist darauf hin. Erst nach Ihrer Freigabe wird gepostet. Die Nachricht trägt Ihren Namen.
+- „Poste diese Zusammenfassung in Marketing › General.“ Dort, wo Sie fragen, erscheint eine Karte mit dem Ziel und dem Text. In einem internen Gruppenchat oder Kanal können alle sie lesen, aber nur Sie können sie freigeben. Bei sehr langem Text zeigt sie den Anfang und weist darauf hin. Erst nach Ihrer Freigabe wird gepostet. Im Modus [Autonom](approval-modes.md) kann eine gewünschte Nachricht ohne Karte rausgehen. Die Nachricht trägt Ihren Namen.
 - „Sag Ana Lima, dass der Bericht fertig ist.“ Die Karte nennt die Person und zeigt die Nachricht.
 - „Poste jeden Montag um 9 Uhr die offenen Deals in Sales › deals.“ Jeder Lauf postet eine neue Nachricht. Ohne Zielangabe antwortet eine geplante [Automatisierung](scheduled-tasks.md) dort, wo Sie sie erstellt haben. Wer eine Team-Automatisierung erstellt hat, kann sie später verschieben.
 - Passen mehrere Kanäle oder Personen, fragt Waka nach. Haben zwei Gruppenchats dieselben Mitglieder, bitten Sie direkt im gewünschten Chat um den Beitrag.

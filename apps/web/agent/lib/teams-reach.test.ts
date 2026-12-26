@@ -11,6 +11,8 @@ import { teamsMessageText } from "./teams-room-history";
 import { rememberTeamsRoom, trackTeamsRooms } from "./teams-rooms";
 import { readTeamsDestination, teamsDestination } from "./teams-scheduled";
 import { memberAuth } from "./whatsapp-auth";
+import { reasonCopy } from "./connector-approval-copy";
+import { chooseMode, scriptedDecisions } from "./decision-fixture";
 
 after(async () => { await db.$client.end(); });
 
@@ -150,6 +152,36 @@ test("only places the requester belongs to are listed, and shared conversations 
   assert.deepEqual(await available(personal(w)), ["list_teams_rooms", "read_teams_history", "post_to_teams_room", "send_teams_dm"]);
   assert.deepEqual(await available({ current: { ...personal(w).current, attributes: { ...personal(w).current.attributes, scheduledSegmentId: "x" } } }),
     ["list_teams_rooms", "read_teams_history"], "nobody can approve a post during a scheduled run");
+});
+
+test("Autonomous sends a Teams message the person asked for and shows a card for anything else", async t => {
+  const w = await world(t);
+  const { say, model, states } = scriptedDecisions(t, w.userId);
+  say("Post the review time in Sales Deals and tell Kim Park");
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.userId, w.userId));
+  await chooseMode(w, "autonomous");
+  const propose = (tool: "post_to_teams_room" | "send_teams_dm", input: Record<string, string>) => {
+    const { approval, execute } = interactiveTools[tool] as unknown as {
+      approval: { request(input: object): Promise<string>; prompt(input: object): string }; execute(input: object, ctx: object): Promise<{ ok: boolean }>;
+    };
+    const callId = randomUUID(), ctx = { ...w.context(personal(w), callId) as { session: object; abortSignal: AbortSignal }, approval: undefined };
+    return { request: () => w.session(() => approval.request({ ...ctx, toolInput: input, callId })), card: () => w.session(() => approval.prompt({ callId, input })),
+      run: () => w.session(() => execute(input, ctx)) };
+  };
+  const post = propose("post_to_teams_room", { room: "sales > deals", text: "Review at 3." });
+  assert.equal(await post.request(), "approved");
+  assert.match(states[0], /Action: post_to_teams_room\n[^]*Reaches: colleagues in 1 internal Teams conversation\nInput: \{"to":"Sales › Deals","text":"Review at 3."\}/);
+  assert.equal((await post.run()).ok, true);
+  const dm = propose("send_teams_dm", { recipient: "Kim Park", text: "Review at 3." });
+  assert.equal(await dm.request(), "approved");
+  assert.equal((await dm.run()).ok, true);
+  assert.equal(states.length, 2);
+  assert.equal(w.sent.filter(({ path }) => path.endsWith("/activities")).length, 2);
+  model.asked = 0.64;
+  const extra = propose("send_teams_dm", { recipient: "Kim Park", text: "Bring the budget too." });
+  assert.equal(await extra.request(), "user-approval");
+  assert.ok(extra.card().endsWith("\n\n" + reasonCopy.unrequested.en));
+  await assert.rejects(extra.run(), /approval/);
 });
 
 test("a post goes to the approved place with the sender's name, and same-named channels are asked about", async t => {

@@ -2,7 +2,7 @@
 id: approval-modes
 title: Modos de aprovação
 summary: Um admin escolhe quando a Waka pergunta antes de mudar algo em contas conectadas: Padrão, Autônomo, Rigoroso ou Manual. Veja o que cada modo pergunta e o que sempre exige aprovação.
-source: 642f512311fc
+source: 2d1fd50490bc
 ---
 
 ## O que faz
@@ -44,7 +44,8 @@ O novo modo vale a partir do próximo pedido.
 - No modo Autônomo, até um e-mail, mensagem ou convite que você pediu exige aprovação se sair da empresa. A Waka confere o pedido ou, nas [metas](slack-goals.md), o plano aprovado e suas mensagens posteriores. Colegas e páginas não podem autorizar mais. Se a verificação falhar, só mensagens comuns a destinatários internos confirmados podem pular a aprovação no seu chat. As metas esperam por você.
 - Quando a Waka sabe por que precisa de aprovação, o cartão mostra o motivo. Só vale o que você pediu ou confirmou, incluindo os passos claramente necessários. A mensagem e os destinatários devem corresponder ao pedido.
 - Cada verificação no modo Autônomo consome uma pequena quantidade de [créditos](credits-and-billing.md), mesmo quando a Waka pergunta depois.
-- Assim como no modo Padrão, no Autônomo as [ferramentas MCP personalizadas](custom-mcp-servers.md) marcadas como somente leitura são executadas diretamente, exceto se também forem marcadas como destrutivas. O modo Autônomo verifica as demais. Ações nativas do Slack, Docs, sites, anúncios, redes sociais, [APIs personalizadas](custom-integrations.md) e dados pagos mantêm [suas próprias aprovações](approvals.md).
+- Assim como no modo Padrão, no Autônomo as [ferramentas MCP personalizadas](custom-mcp-servers.md) marcadas como somente leitura são executadas diretamente, exceto se também forem marcadas como destrutivas. O modo Autônomo verifica as demais.
+- O modo Autônomo também verifica o que a Waka envia ou altera em nome próprio a seu pedido: mensagens a colegas no Slack e no [Teams](teams-other-rooms.md) e [alterações em canais do Slack](slack-channel-management.md). Adicionar ou remover 10 pessoas ou mais ainda exige aprovação. Docs, sites, anúncios, redes sociais, [APIs personalizadas](custom-integrations.md) e dados pagos mantêm [suas próprias aprovações](approvals.md).
 - Várias ações em um cartão, canais externos e o primeiro uso de uma conta pessoal em uma conversa do Slack continuam exigindo aprovação, também no Autônomo.
 - A Waka reconhece e-mails da equipe e do domínio verificado da sua empresa. Usar o mesmo provedor público não basta. Cada canal do Slack conta como um destino. A Waka verifica se o canal é compartilhado com outras empresas, mas nem sempre vê convidados ou quem recebe e-mails de grupo.
 

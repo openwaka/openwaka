@@ -4,7 +4,9 @@ import { z } from "zod";
 
 import { teamsEnabled } from "../../lib/teams-config";
 import { sameMemberResponder } from "../lib/approval-ux";
-import { prepareTeamsDraft, reachableTeamsPlaces, sendTeamsDraft, teamsDraftPrompt, teamsPlaceLabel, TeamsReachError, teamsSource, type TeamsDraft } from "../lib/teams-reach";
+import type { ReviewReason } from "../lib/connector-approval-copy";
+import { checkOwnTool, withReason } from "../lib/connector-judge";
+import { prepareTeamsDraft, reachableTeamsPlaces, sendTeamsDraft, teamsDraftCall, teamsDraftPrompt, teamsPlaceLabel, TeamsReachError, teamsSource, type TeamsDraft } from "../lib/teams-reach";
 import { readTeamsRoomHistory } from "../lib/teams-room-history";
 import { scheduledTeamsPrincipal } from "../lib/teams-scheduled";
 import { memberScope, parseToolInput, type MemberAuth } from "../lib/tool-support";
@@ -52,8 +54,8 @@ const history = defineTool({
   },
 });
 
-// Never resolve a name again after the requester has seen the approval card.
-const drafts = defineState<{ turnId: string; calls: Record<string, TeamsDraft> }>("waka.teams.outgoingDrafts", () => ({ turnId: "", calls: {} }));
+// Never resolve a name again after the request was reviewed.
+const drafts = defineState<{ turnId: string; calls: Record<string, TeamsDraft & { reason?: ReviewReason }> }>("waka.teams.outgoingDrafts", () => ({ turnId: "", calls: {} }));
 const text = z.string().trim().min(1).max(20_000).describe("The Markdown message. Waka adds the sender's name.");
 
 function senderTool<T extends z.ZodType<{ text: string }>>(kind: TeamsDraft["kind"], description: string, inputSchema: T, to: (input: z.output<T>) => string) {
@@ -61,13 +63,15 @@ function senderTool<T extends z.ZodType<{ text: string }>>(kind: TeamsDraft["kin
   return defineTool({
     availableInSubagents: false, description, inputSchema,
     approval: {
-      async request({ toolInput, session, callId }) {
+      async request({ toolInput, session, callId, abortSignal }) {
         const turnId = session.turn.id, state = drafts.get();
-        if (state.turnId === turnId && state.calls[callId]) return "user-approval";
+        const pinned = state.turnId === turnId ? state.calls[callId] : undefined;
         try {
-          const draft = await prepareTeamsDraft(session.auth, draftInput(parseToolInput(inputSchema, toolInput)), AbortSignal.timeout(TIMEOUT_MS));
-          drafts.update(previous => ({ turnId, calls: { ...(previous.turnId === turnId && previous.calls), [callId]: draft } }));
-          return "user-approval";
+          const draft = pinned ?? await prepareTeamsDraft(session.auth, draftInput(parseToolInput(inputSchema, toolInput)), AbortSignal.timeout(TIMEOUT_MS));
+          const check = await checkOwnTool({ session, callId, abortSignal }, teamsDraftCall(draft));
+          const reviewed = check === "approved" ? draft : { ...draft, reason: check.reason };
+          if (!pinned) drafts.update(previous => ({ turnId, calls: { ...(previous.turnId === turnId && previous.calls), [callId]: reviewed } }));
+          return check === "approved" ? check : "user-approval";
         } catch (error) {
           return { type: "denied", reason: error instanceof TeamsReachError ? error.message : "Teams could not be checked. Try again shortly." };
         }
@@ -76,13 +80,13 @@ function senderTool<T extends z.ZodType<{ text: string }>>(kind: TeamsDraft["kin
       prompt({ callId }) {
         const draft = drafts.get().calls[callId];
         if (!draft) throw new Error("Teams approval details are unavailable.");
-        return teamsDraftPrompt(draft);
+        return withReason(teamsDraftPrompt(draft), draft.reason, draft.locale);
       },
     },
     async execute(input, ctx) {
       const { turnId, calls } = drafts.get();
       const draft = turnId === ctx.session.turn.id ? calls[ctx.callId] : undefined;
-      if (!ctx.approval || !draft) throw new Error("Sending in Teams requires the requester's approval.");
+      if (!draft || (!ctx.approval && await checkOwnTool(ctx, teamsDraftCall(draft)) !== "approved")) throw new Error("Sending in Teams requires the requester's approval.");
       return sendTeamsDraft(ctx.session.auth, draftInput(parseToolInput(inputSchema, input)), draft, limit(ctx.abortSignal));
     },
   });
@@ -91,11 +95,11 @@ function senderTool<T extends z.ZodType<{ text: string }>>(kind: TeamsDraft["kin
 export const interactiveTools = {
   list_teams_rooms: list, read_teams_history: history,
   post_to_teams_room: senderTool("room", "Post a new message in a Microsoft Teams channel or group chat this person belongs to. Only when they explicitly ask to post there. " +
-      "For ordinary replies, answer in this conversation without this tool. The requester approves the destination and text on a card. If several places match, ask which one. " +
+      "For ordinary replies, answer in this conversation without this tool. When it needs approval, the requester sees a card by itself. If several places match, ask which one. " +
       "Afterwards confirm briefly without repeating the text.",
     z.object({ room: z.string().trim().min(1).max(300).describe("Channel name, \"Team › Channel\", an ID from list_teams_rooms, or \"current\" for a new post here."), text }).strict(), input => input.room),
   send_teams_dm: senderTool("person", "Send a private Microsoft Teams message to a colleague, only when the person explicitly asks. They must share a Teams team or group chat with the requester and Waka. " +
-      "The requester approves the recipient and text on a card. If several people match, ask which one. Afterwards confirm briefly without repeating the text.",
+      "When it needs approval, the requester sees a card by itself. If several people match, ask which one. Afterwards confirm briefly without repeating the text.",
     z.object({ recipient: z.string().trim().min(1).max(200).describe("A colleague's full name or email."), text }).strict(), input => input.recipient),
 };
 const scheduledTools = { list_teams_rooms: list, read_teams_history: history };

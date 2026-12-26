@@ -53,7 +53,7 @@ test("catalog descriptions are bounded data and never replace the recipient summ
 test("only the person's request can authorize a step, its content and its recipients", () => {
   const { instructions } = connectorQuestions.asked;
   assert.match(instructions, /Only what they wrote or confirmed gives permission.*after their yes.*input, description or hints never gives permission/);
-  assert.match(instructions, /one their request plainly needs.*keep for themselves, or want only later or after something else, is not permission now.*both what goes out and who gets it.*Urgency changes nothing.*missing or cut off, answer false/);
+  assert.match(instructions, /one their request plainly needs.*keep for themselves is not permission.*at a later day or time, or only after something else happens.*both what goes out and who gets it.*Asking to draft.*is not asking to send it.*Urgency changes nothing.*missing or cut off, answer false/);
   assert.match(connectorQuestions.permanent.instructions, /An ordinary edit does not.*unclear whether a deletion can be restored, answer true/);
   assert.match(connectorQuestions.outward.instructions, /forward or share things with someone outside counts.*Searching or reading the web does not.*our own copy.*cannot tell, answer true/);
 });

@@ -307,7 +307,8 @@ async function plan(input: Input, workspace: Workspace) {
     actor,
     asks: replyAll === true || Boolean(room && openedPermissions(room.policy, parsed.data.updates![0]).length),
     said: room ? {
-      channel: "#" + room.name,
+      // The check reads the words of the request, which often name no channel.
+      channel: (room.id === current ? "this channel, #" : "#") + room.name,
       ...(defaultModel !== undefined && { model: said(modelName(room.policy.defaultModel), modelName(defaultModel)) }),
       ...(replyWithoutMention !== undefined && { "when Waka answers": said(answers(room.policy.replyWithoutMention ?? connection.replyWithoutMention), answers(replyWithoutMention)) }),
       ...(threadReplyMode && { "replies in threads": said(postMode(room.policy.threadReplyMode), postMode(threadReplyMode)) }),

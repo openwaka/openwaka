@@ -578,6 +578,11 @@ test("Autonomous saves what the Slack page saves at once, and asks for what the 
       assert.equal((await change.unapproved()).ok, true);
     }
 
+    const here = f.makeContext("CGENERAL");
+    const inRoom = f.card({ defaultModel: null, replyWithoutMention: false }, { ...turn, session: { ...turn.session, auth: here.session.auth } });
+    assert.equal(await inRoom.request(), "approved");
+    assert.match(states.at(-1)!, /this channel, #general/, "a request often says only this channel");
+
     const asked = states.length;
     const confirmed = [
       { replyWithoutMentionInAllChannels: true }, { channel: "acme-partners", externalPeopleCanAsk: true },

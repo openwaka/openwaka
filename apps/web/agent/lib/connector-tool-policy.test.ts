@@ -349,6 +349,17 @@ for (const failure of ["error", "timeout"] as const) test(`when the check fails 
   });
 });
 
+test("a tool set to Auto still runs when its input cannot be reviewed, such as headers", async t => {
+  const { setAll, action, turn, model, review } = await kindsSetup(t);
+  await setAll("auto");
+  const withHeaders = { actionId: send, input: { to: "colleague@company.test", body: "Ready", headers: { "X-Tag": "launch" } } };
+  await contextStorage.run(new ContextContainer(), async () => {
+    assert.equal(await review(action, withHeaders, turn).request(), "not-applicable", "Auto with headers runs directly");
+    model.asked = 0;
+    assert.equal(await review(action, kinds.colleague, turn).request(), "user-approval", "unrequested reviewable call still asks");
+  });
+});
+
 for (const missing of ["a custom model endpoint", "no Gateway key"]) test("an installation without the check runs a tool set to Auto directly: " + missing, async t => {
   const { setAll, outcomes, states } = await kindsSetup(t);
   // setup isolates process.env for this test.

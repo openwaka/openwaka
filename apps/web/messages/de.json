@@ -35,7 +35,10 @@
       "book": "Live-Demo buchen",
       "otherTimes": "Weitere Termine ansehen",
       "video": "Video ansehen",
-      "title": ["So erledigt Waka", "Ihre Aufgabe."],
+      "title": [
+        "So erledigt Waka",
+        "Ihre Aufgabe."
+      ],
       "body": "Wählen Sie eine regelmäßige Aufgabe Ihres Teams, etwa den wöchentlichen Umsatzbericht. In einem 30-minütigen Videogespräch zeigen wir Ihnen den Ablauf mit Beispieldaten und beantworten Ihre Fragen.",
       "contact": "Vertrieb kontaktieren"
     },
@@ -692,7 +695,7 @@
       "title": "Sie entscheiden, was ausgeführt wird.",
       "points": [
         "Waka kann selbstständig Daten nachsehen und einen Bericht zusammenstellen.",
-        "Waka bittet um Freigabe, bevor er eine E-Mail sendet, eine Zahlung anfordert oder Daten löscht.",
+        "Waka bittet um Freigabe, bevor er etwas nach außerhalb Ihres Unternehmens sendet, eine Zahlung anfordert oder Daten endgültig löscht.",
         "Ihr persönlicher Bereich ist vom Team-Bereich getrennt. Nur Sie können Ihre privaten Verbindungen nutzen.",
         "Waka speichert Zugangsdaten für Verbindungen verschlüsselt."
       ],
@@ -883,7 +886,7 @@
     "overview": {
       "kicker": "Produkt",
       "title": "Ein KI-Kollege für das ganze Team.",
-      "body": "Geben Sie Waka eine Aufgabe im Chat. Er nutzt Ihre verbundenen Tools, um Daten zu finden, einen Bericht zusammenzustellen und ihn in derselben Unterhaltung zu teilen. Aktionen wie das Senden von E-Mails oder das Löschen von Einträgen geben Sie frei.",
+      "body": "Geben Sie Waka eine Aufgabe im Chat. Er nutzt Ihre verbundenen Tools, um Daten zu finden, einen Bericht zusammenzustellen und ihn in derselben Unterhaltung zu teilen. Aktionen wie Nachrichten an Externe, Ausgaben oder das endgültige Löschen von Einträgen geben Sie frei.",
       "card": {
         "label": "Wakas Team-Profil",
         "badge": "Teammitglied",
@@ -935,7 +938,7 @@
       },
       "approvals": {
         "title": "Sie geben sensible Aktionen frei.",
-        "body": "Waka fragt die Person, die die Anfrage gestellt hat, bevor er eine E-Mail sendet, Daten löscht, eine Zahlung anfordert oder Beiträge für einen anderen Kanal plant. Eine Chat-Anweisung kann diese Regeln nicht außer Kraft setzen, und eine Automatisierung kann ihre eigenen Aktionen nicht freigeben."
+        "body": "Waka fragt die Person, die die Anfrage gestellt hat, bevor er Nachrichten an Externe sendet, etwas öffentlich postet, Geld ausgibt, Daten endgültig löscht oder Beiträge für einen anderen Kanal plant. Bei internen Nachrichten und wiederherstellbaren Änderungen prüft er zuerst, ob Sie darum gebeten haben, und eine Automatisierung kann ihre eigenen Aktionen nicht freigeben."
       },
       "team": {
         "title": "Was wird geteilt und was bleibt privat?",
@@ -971,7 +974,7 @@
         },
         {
           "q": "Worin unterscheidet sich Waka von einem Chatbot?",
-          "a": "Waka kann auf Ihre Anfrage hin handeln. Er ruft Daten aus einem verbundenen Konto ab, erstellt eine Tabelle, ein PDF oder ein Doc und wiederholt die Aufgabe nach Zeitplan gemäß den Vorgaben Ihres Teams. Vor dem Senden von E-Mails oder Löschen von Daten fragt er nach."
+          "a": "Waka kann auf Ihre Anfrage hin handeln. Er ruft Daten aus einem verbundenen Konto ab, erstellt eine Tabelle, ein PDF oder ein Doc und wiederholt die Aufgabe nach Zeitplan gemäß den Vorgaben Ihres Teams. Bevor er Nachrichten an Externe sendet, Geld ausgibt oder Daten endgültig löscht, fragt er nach."
         },
         {
           "q": "Muss ich zuerst einen Workflow bauen?",
@@ -1099,7 +1102,7 @@
             },
             {
               "h": "Nichts erreicht den Kunden ohne Freigabe",
-              "b": "Standardmäßig fragt Waka, bevor er eine E-Mail sendet, etwas veröffentlicht oder löscht. Jedes andere Tool, etwa Kampagnenänderungen, können Sie auf Fragen stellen."
+              "b": "Standardmäßig fragt Waka, bevor er E-Mails an Kunden sendet, etwas öffentlich postet, Geld ausgibt oder Daten endgültig löscht. Jedes andere Tool, etwa Kampagnenänderungen oder interne Nachrichten, können Sie auf Fragen stellen."
             }
           ]
         },
@@ -1114,7 +1117,7 @@
           },
           {
             "q": "Schickt Waka einem Kunden ungefragt eine E-Mail?",
-            "a": "Standardmäßig nicht. Waka zeigt Ihnen zuerst Empfänger, Nachricht und Anhang, und die E-Mail geht erst nach Ihrer Freigabe raus. Das ändert sich nur, wenn Ihr Team das Sende-Tool auf Auto stellt."
+            "a": "Standardmäßig nicht. Da Kunden außerhalb Ihres Unternehmens sind, zeigt Waka Ihnen zuerst Empfänger, Nachricht und Anhang, und die E-Mail geht erst nach Ihrer Freigabe raus. Selbst wenn ein Team das Sende-Tool auf Auto stellt, prüft Waka noch, ob Sie darum gebeten haben."
           },
           {
             "q": "Kann das ganze Team Waka nutzen?",
@@ -1352,7 +1355,7 @@
             },
             {
               "h": "Sie entscheiden, was er ändern darf",
-              "b": "Stellen Sie jedes Tool auf Auto, Fragen oder Aus. Standardmäßig fragt Waka, bevor er etwas sendet, jemanden einlädt oder etwas löscht."
+              "b": "Stellen Sie jedes Tool auf Auto, Fragen oder Aus. Standardmäßig fragt Waka, bevor er etwas nach außerhalb Ihres Unternehmens sendet, Externe einlädt, Geld ausgibt oder Daten endgültig löscht."
             },
             {
               "h": "Open Source, mit dem Modell Ihrer Wahl",

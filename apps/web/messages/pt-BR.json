@@ -35,7 +35,10 @@
       "book": "Agendar demo ao vivo",
       "otherTimes": "Ver outros horários",
       "video": "Assistir ao vídeo",
-      "title": ["Veja a Waka em ação", "na sua rotina."],
+      "title": [
+        "Veja a Waka em ação",
+        "na sua rotina."
+      ],
       "body": "Escolha uma tarefa que sua equipe repete, como preparar o relatório semanal de vendas. Em uma videochamada de 30 minutos, mostramos o passo a passo com dados de exemplo e tiramos suas dúvidas.",
       "contact": "Falar com a equipe de vendas"
     },
@@ -692,7 +695,7 @@
       "title": "Você tem a palavra final.",
       "points": [
         "A Waka pode consultar dados e preparar relatórios por conta própria.",
-        "Antes de enviar um e-mail, solicitar um pagamento ou excluir dados, a Waka pede sua autorização.",
+        "Antes de enviar algo para fora da empresa, solicitar um pagamento ou excluir dados permanentemente, a Waka pede sua autorização.",
         "Seu espaço pessoal é separado do espaço da equipe. Só você pode usar suas conexões privadas.",
         "As chaves de acesso ficam armazenadas de forma criptografada."
       ],
@@ -883,7 +886,7 @@
     "overview": {
       "kicker": "Produto",
       "title": "Uma colega de IA para a equipe toda.",
-      "body": "Diga no chat o que precisa. A Waka consulta as ferramentas conectadas, organiza os dados e envia o relatório na mesma conversa. Antes de enviar um e-mail ou excluir dados, ela pede sua autorização.",
+      "body": "Diga no chat o que precisa. A Waka consulta as ferramentas conectadas, organiza os dados e envia o relatório na mesma conversa. Antes de enviar algo para fora da empresa, gastar dinheiro ou excluir registros permanentemente, ela pede sua autorização.",
       "card": {
         "label": "Perfil da Waka",
         "badge": "Integrante da equipe",
@@ -935,7 +938,7 @@
       },
       "approvals": {
         "title": "Você autoriza as ações mais delicadas.",
-        "body": "Antes de enviar um e-mail, excluir dados, solicitar um pagamento ou agendar publicações em outro canal, a Waka pede autorização a quem fez o pedido. Uma mensagem não pode desativar essas regras, e as automações não podem aprovar as próprias ações."
+        "body": "Antes de enviar mensagens para fora da empresa, publicar abertamente, gastar dinheiro, excluir dados permanentemente ou agendar publicações em outro canal, a Waka pede autorização a quem fez o pedido. Em mensagens internas e alterações reversíveis, ela confirma antes se você pediu, e as automações não podem aprovar as próprias ações."
       },
       "team": {
         "title": "O que é da equipe e o que é só seu?",
@@ -971,7 +974,7 @@
         },
         {
           "q": "Qual a diferença entre a Waka e um chatbot?",
-          "a": "Além de responder, a Waka consulta as contas conectadas, gera planilhas, PDFs ou documentos e pode repetir a tarefa nos horários combinados. Ela segue as orientações da equipe e pede autorização antes de enviar e-mails ou excluir dados."
+          "a": "Além de responder, a Waka consulta as contas conectadas, gera planilhas, PDFs ou documentos e pode repetir a tarefa nos horários combinados. Ela segue as orientações da equipe e pede autorização antes de enviar mensagens para fora da empresa, gastar dinheiro ou excluir dados permanentemente."
         },
         {
           "q": "Preciso montar um fluxo de automação?",
@@ -1099,7 +1102,7 @@
             },
             {
               "h": "Nada chega ao cliente sem aprovação",
-              "b": "Por padrão, a Waka pergunta antes de enviar um e-mail, publicar ou excluir. Qualquer outra ferramenta, como a edição de campanhas, pode ser definida como Perguntar."
+              "b": "Por padrão, a Waka pergunta antes de enviar e-mails a clientes, publicar abertamente, gastar dinheiro ou excluir dados permanentemente. Qualquer outra ferramenta, como edição de campanhas ou envios internos, pode ser definida como Perguntar."
             }
           ]
         },
@@ -1114,7 +1117,7 @@
           },
           {
             "q": "A Waka envia e-mail a um cliente sem perguntar?",
-            "a": "Por padrão, não. A Waka mostra antes o destinatário, a mensagem e o anexo, e o e-mail só sai depois da sua aprovação. Isso só muda se a equipe deixar a ferramenta de envio em Auto."
+            "a": "Por padrão, não. Como clientes estão fora da empresa, a Waka mostra antes o destinatário, a mensagem e o anexo, e o e-mail só sai depois da sua aprovação. Mesmo que a equipe deixe a ferramenta de envio em Auto, a Waka ainda confirma se você pediu aquele envio."
           },
           {
             "q": "A equipe toda pode usar a Waka?",
@@ -1352,7 +1355,7 @@
             },
             {
               "h": "Você decide o que ela pode alterar",
-              "b": "Defina cada ferramenta como Auto, Perguntar ou Desativar. Por padrão, a Waka pergunta antes de enviar, convidar ou excluir."
+              "b": "Defina cada ferramenta como Auto, Perguntar ou Desativar. Por padrão, a Waka pergunta antes de enviar mensagens para fora da empresa, convidar pessoas externas, gastar dinheiro ou excluir dados permanentemente."
             },
             {
               "h": "Código aberto, com o modelo que você escolher",

@@ -69,7 +69,7 @@ async function review(ctx: DecisionContext, call: DecisionCall, catalog: Record<
       return verdict = "ask";
     }
     const scope = memberScope(ctx.session.auth);
-    if (!scope?.userId || !reviewableConnectorInput({ actionId: call.action, input: call.input })) return verdict = ordinary ? "fallback_auto" : "ask";
+    if (!scope?.userId || !reviewableConnectorInput({ actionId: call.action, input: call.input })) return verdict = ordinary || allowed ? "fallback_auto" : "ask";
     const signal = AbortSignal.any([ctx.abortSignal, AbortSignal.timeout(5000)]);
     const audience = own ? { reach: "inside", text: own.reaches, count: own.people ?? 0, comment: false } as const : await connectorReach(catalog, rawId, call.input, scope.orgId, scope.userId,
       "account" in target && target.project ? { account: target.account, project: target.project, signal } : undefined);
@@ -87,7 +87,7 @@ async function review(ctx: DecisionContext, call: DecisionCall, catalog: Record<
     }
     if (!ctx.session.turn) return verdict;
     const state = await stateFor({ ...ctx, abortSignal: signal }, { ...call, reach: audience.text }, inStep);
-    if (!state) return verdict = ordinary ? "fallback_auto" : "ask";
+    if (!state) return verdict = ordinary || allowed ? "fallback_auto" : "ask";
     if (!hasDecisionModel()) return verdict;
     const questions: Partial<typeof connectorQuestions> = ordinary ? { outward: connectorQuestions.outward }
       : allowed ? { asked: connectorQuestions.asked } : connectorQuestions;

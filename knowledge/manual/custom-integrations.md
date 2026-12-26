@@ -30,7 +30,7 @@ Admins can ask Waka to allow or block use in external channels. Check the connec
 
 ## Limits and boundaries
 
-Automations can only use automatic methods. Access from external Slack Connect channels and [Teams chats](channel-teams.md) starts off. Even when an admin enables it, writes still need approval there. Only public addresses work. Redirects are refused.
+Automations can read with GET. They can use another method only if an admin sets it to Auto. Access from external Slack Connect channels and [Teams chats](channel-teams.md) starts off. Even when an admin enables it, writes still need approval there. Only public addresses work. Redirects are refused.
 
 ## Common misconceptions
 

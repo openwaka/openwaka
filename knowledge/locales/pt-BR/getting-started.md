@@ -27,7 +27,7 @@ Para começar pelo Slack, escolha Adicionar ao Slack na página da Waka e aprove
 6. Em Apps de mensagens, escolha **Conectar** ao lado do WhatsApp, Telegram ou iMessage para sua conta pessoal. Admins podem escolher **Adicionar ao Slack** para conectar o workspace da equipe.
 7. Se quiser, conecte serviços em Integrações para a Waka consultar e agir.
 8. Peça um resumo de um link ou tarefas abertas toda segunda às 9h. A Waka pede aprovação quando necessário.
-9. Respostas e resultados agendados voltam ao chat de origem por padrão. Arquivos chegam por link privado na web e anexo nos apps. No [Slack](channel-slack.md), aprove DMs a colegas ou leve relatórios da equipe ao canal. Use `!stop` para parar uma resposta e `!mute` para pausar respostas na conversa do canal.
+9. Respostas e resultados agendados voltam ao chat de origem por padrão. Arquivos chegam por link privado na web e anexo nos apps. No [Slack](channel-slack.md), envie DMs a colegas ou leve relatórios da equipe ao canal. Use `!stop` para parar uma resposta e `!mute` para pausar respostas na conversa do canal.
 
 ## Limites
 

@@ -21,13 +21,14 @@ A Waka faz [o que você pede claramente](approval-modes.md) sem cartão quando f
 Sempre pedem aprovação:
 
 - Publicar, transmitir, compartilhar, cobrar, reembolsar, comprar e emitir documentos fiscais (NF-e, NFS-e) em apps conectados, a menos que a ferramenta esteja em Auto.
-- Mudar permissões de ferramentas, permitir perguntas externas no Slack, desconectar contas, compartilhá-las com todos ou mudar as [contas de anúncios](ad-campaigns.md) ou de [redes sociais](social-media.md) da equipe. Perguntas externas usam créditos da equipe e ferramentas liberadas, e as respostas ficam visíveis a todos sem revisão.
+- Mudar permissões de ferramentas, permitir perguntas externas no Slack, liberar contas da equipe em canais do Slack, responder sem menção em todos os canais, desconectar contas ou sair delas, compartilhá-las com todos ou mudar as [contas de anúncios](ad-campaigns.md) ou de [redes sociais](social-media.md) da equipe. Perguntas externas usam créditos da equipe e ferramentas liberadas, e as respostas ficam visíveis a todos sem revisão.
 - Métodos de APIs em Perguntar, toda gravação em canais externos do Slack e ferramentas MCP marcadas como destrutivas.
 - Um passo que altera algo em um [site](use-websites.md) e o primeiro passo em um site em que você entrou na sua conta.
 - Criar automações iniciadas por evento, que publiquem fora deste chat, com orçamento AIsa ou com etapas aprovadas antes, e [alguns outros casos](scheduled-tasks.md).
 - Mudar instrução, horário, visibilidade ou canal do Slack pelo chat, retomar, ativar ou aumentar orçamento AIsa. Pausar, renomear ou reduzir dispensa aprovação.
 - Cancelar uma automação em definitivo, executar agora ou enviar novamente um resultado salvo.
 - Criar automações por evento que não sejam [acompanhamento de páginas](watch-pages.md), testá-las ao vivo ou excluí-las, e qualquer script nelas.
+- Convidar 10 pessoas ou mais ou alguém de fora da empresa, e publicar uma [habilidade enviada](skill-submissions.md).
 - Atualizar um Doc público ou abrir um Doc ao público (o link exibe a nova versão na hora), restaurar uma versão ou excluir um Doc.
 - Adicionar ou mudar [dados ao vivo](sites.md). Confira os campos e quem pode ver.
 - Publicar ou mudar um [site com login](sites-with-sign-in.md), mudar seus dados e adicionar ou remover clientes.

@@ -7,7 +7,7 @@ source: c645fadf2097
 
 ## Überblick
 
-In [Slack](channel-slack.md)-Kanälen und Gruppen-DMs teilt das Team standardmäßig Threadverlauf und Toolergebnisse. Alle sehen Karten, nur Anfragende bestätigen. Beiträge anderswo zeigen ggf. Ihren Namen. Stummschalten behält den Verlauf. Lassen Sie Waka aus einem Kanal-Thread jemanden per DM etwas fragen, speichert Waka die Frage, beide Namen und den Ort des Threads bis zu 30 Tage oder bis zur Antwort. Die Antwort gibt die gefragte Person frei.
+In [Slack](channel-slack.md)-Kanälen und Gruppen-DMs teilt das Team standardmäßig Threadverlauf und Toolergebnisse. Alle sehen Karten, nur Anfragende bestätigen. Beiträge anderswo zeigen ggf. Ihren Namen. Stummschalten behält den Verlauf. Lassen Sie Waka aus einem Kanal-Thread jemanden per DM etwas fragen, speichert Waka die Frage, beide Namen und den Ort des Threads bis zu 30 Tage oder bis zur Antwort. Über das Senden der Antwort entscheidet die gefragte Person.
 
 Privat, auch gegenüber Admins:
 

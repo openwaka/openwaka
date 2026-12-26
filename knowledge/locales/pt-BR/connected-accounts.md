@@ -30,7 +30,7 @@ Ao mudar uma conta da equipe que gerencia para **Somente eu** ou **Pessoas espec
 - Uma conta compartilhada com você mostra de quem ela é. Você pode ver as permissões das ferramentas. **Remover da minha lista**, ou um pedido em uma conversa direta, encerra seu acesso.
 - Se mais de uma conta servir e a escolha fizer diferença, a Waka pergunta qual usar.
 - Chats diretos aceitam os três tipos. Em canais internos verificados e DMs de grupo do Slack, diga “minha caixa de entrada” para usar sua conta ou uma compartilhada com você. Sem indicação, a Waka prefere a conta da equipe e usa a sua se for a única opção. Sem **Contas da equipe nos canais do Slack**, só valem suas contas privadas não compartilhadas. O [Slack Connect](channel-slack.md) exige essa opção e contas **External**. Salas não verificadas ficam sem acesso.
-- Em Integrações, renomeie, reconecte ou desconecte. No chat, confirme até 20 renomeações por serviço ou uma desconexão. Gerencie contas pessoais e permissões por DM. Renomear mantém o acesso. Desconectar remove a conta e seus dados em [sites](sites.md).
+- Em Integrações, renomeie, reconecte ou desconecte. No chat, renomeie até 20 por serviço ou desconecte uma, com sua aprovação. Gerencie contas pessoais e permissões por DM. Renomear mantém o acesso. Desconectar remove a conta e seus dados em [sites](sites.md).
 
 Confira o serviço em Integrações. Reconecte contas que gerencia ali ou no chat. Para outras, a Waka diz quem pode e dá o link da página. Uma única conta expirada mantém nome e acesso, salvo pedido de outra. Se várias expiraram, escolha uma. Conclua o login em uma hora. Se só alguns itens do pedido precisam de uma conta não conectada, a Waka entrega os outros primeiro e depois oferece a conexão.
 

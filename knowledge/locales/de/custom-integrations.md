@@ -24,7 +24,7 @@ Admins können im Chat die externe Nutzung erlauben oder sperren. Prüfe die Ver
 
 ## Grenzen
 
-Automatisierungen dürfen nur automatische Methoden nutzen. Externe Slack-Connect-Kanäle und [Teams-Chats](channel-teams.md) haben zunächst keinen Zugriff. Auch nach Freischaltung durch einen Admin brauchen Schreibvorgänge dort eine Freigabe. Nur öffentliche Adressen ohne Weiterleitung sind möglich.
+Automatisierungen dürfen mit GET lesen. Eine andere Methode nutzen sie nur, wenn ein Admin sie auf Auto stellt. Externe Slack-Connect-Kanäle und [Teams-Chats](channel-teams.md) haben zunächst keinen Zugriff. Auch nach Freischaltung durch einen Admin brauchen Schreibvorgänge dort eine Freigabe. Nur öffentliche Adressen ohne Weiterleitung sind möglich.
 
 ## Häufige Irrtümer
 

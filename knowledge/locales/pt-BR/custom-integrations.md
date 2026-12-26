@@ -24,7 +24,7 @@ Administradores podem permitir ou bloquear o uso em canais externos pelo chat. C
 
 ## Limites
 
-Automações só podem usar métodos automáticos. O acesso em canais externos do Slack Connect e em [conversas externas do Teams](channel-teams.md) começa desativado. Mesmo quando um admin o libera, as gravações ainda pedem aprovação. Só funcionam endereços públicos, sem redirecionamentos.
+Automações podem ler com GET. Só usam outro método se um admin o definir como Auto. O acesso em canais externos do Slack Connect e em [conversas externas do Teams](channel-teams.md) começa desativado. Mesmo quando um admin o libera, as gravações ainda pedem aprovação. Só funcionam endereços públicos, sem redirecionamentos.
 
 ## Equívocos comuns
 

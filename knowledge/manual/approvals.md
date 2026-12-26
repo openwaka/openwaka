@@ -15,7 +15,7 @@ ownerDoc: docs/channels.md
 
 Waka does [what you clearly ask for](approval-modes.md) without a card when it stays in your company and can be undone. If it is not sure, a card asks you about:
 
-- Slack DMs, including groups and yourself, and your [answer](channel-slack.md) to a teammate’s DM question. Check recipients and text.
+- Slack DMs, including groups and yourself, and your [answer](channel-slack.md) to a teammate’s DM question.
 - [Creating, joining, leaving or archiving Slack channels, topic changes, invites and removals](slack-channel-management.md).
 - Admin changes to style, instructions, invitations or [settings](change-settings-in-chat.md).
 - App sends, forwards, deletes, [SharePoint](sharepoint.md) overwrites and calendar changes with guests or notifications.
@@ -27,19 +27,20 @@ Waka does [what you clearly ask for](approval-modes.md) without a card when it s
 It always asks about:
 
 - App posts, broadcasts, sharing, payments, refunds, purchases and tax documents (NF-e, NFS-e), unless the tool is set to Auto.
-- Tool permissions, Slack outside access, disconnecting accounts, sharing them with everyone and changing team [ad](ad-campaigns.md) or [social](social-media.md) accounts.
+- Tool permissions, Slack outside access, team accounts in Slack channels, replies without mentions in all channels, disconnecting or leaving accounts, sharing them with everyone and changing team [ad](ad-campaigns.md) or [social](social-media.md) accounts.
 - Custom API methods set to Ask, writes in external Slack channels and MCP tools marked destructive.
 - [Website](use-websites.md) changes, and the first step on a site you signed in to.
 - New automations that start on an event, post outside this chat, have an AIsa budget or run steps approved ahead, and [a few others](scheduled-tasks.md).
 - In chat, editing instructions, schedules, visibility or Slack channels, resuming or enabling or raising an AIsa budget. Pausing, renaming and lowering budgets run directly.
 - Cancelling, running now or resending a saved result.
 - Creating event automations other than [page watches](watch-pages.md), live-testing or deleting them, and any script in one.
-- Updating a public Doc or opening one to the public. The link updates immediately to the version shown.
+- Inviting 10 or more people or anyone outside your company, and publishing a [submitted skill](skill-submissions.md).
+- Restoring a Doc version, updating a public Doc or opening one to the public. The link updates immediately.
 - Adding or changing [live data](sites.md). Check fields and viewers.
 - Publishing or changing a [site with sign-in](sites-with-sign-in.md), its data or its clients.
-- Paid data above US$0.30 per request by default or above your chat or run budget. Cards warn if costs can exceed the estimate. Approve once, set a seven-day chat budget or deny. Chat budget changes need approval.
+- Paid data above US$0.30 per request by default or above your chat or run budget, and chat budget changes. Cards warn if the cost can be higher. Approve once, set a 7-day chat budget or deny.
 
-After 25 minutes, Waka usually asks to continue in your team’s language or yours. Choose **Approve** or **Stop**.
+After 25 minutes, Waka usually asks to continue. Choose **Approve** or **Stop**.
 
 If an [automation](scheduled-tasks.md) continues a private web, WhatsApp, Telegram or Slack chat, Waka reads new messages. Ask again after the run for more.
 
@@ -49,7 +50,7 @@ Switching or reconnecting accounts voids pending approvals.
 
 ## Availability and prerequisites
 
-Only the requester decides, or any admin for a [submitted skill](skill-submissions.md). Use the card’s button, label or number.
+Only the requester decides, or any admin for a submitted skill. Use the card’s button, label or number.
 
 - Web buttons lock after a choice or new message. [Google comment](google-comments.md) cards stay open: click only.
 - WhatsApp has buttons or a numbered list, iMessage only numbers.

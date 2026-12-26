@@ -27,7 +27,7 @@ In Slack starten? Auf Wakas Slack-Seite Zu Slack hinzufügen wählen und in Slac
 6. Wählen Sie unter Chat-Apps neben WhatsApp, Telegram oder iMessage **Verbinden** für Ihr eigenes Konto. Admins verbinden den Workspace des Teams über **Zu Slack hinzufügen**.
 7. Unter Integrationen Dienste zum Lesen und Handeln verbinden.
 8. Etwa um eine Link-Zusammenfassung oder montags um 9 Uhr offene Aufgaben bitten. Waka fragt bei Bedarf nach Freigabe.
-9. Antworten und geplante Ergebnisse kommen meist im selben Chat, Dateien im Web per privatem Link, sonst als Anhang. In [Slack](channel-slack.md) Kollegen-DMs bestätigen oder Teamberichte in Kanäle verlegen. `!stop` stoppt Antworten, `!mute` pausiert den Kanal-Thread.
+9. Antworten und geplante Ergebnisse kommen meist im selben Chat, Dateien im Web per privatem Link, sonst als Anhang. In [Slack](channel-slack.md) DMs an Kollegen senden oder Teamberichte in Kanäle verlegen. `!stop` stoppt Antworten, `!mute` pausiert den Kanal-Thread.
 
 ## Grenzen
 

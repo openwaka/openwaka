@@ -40,7 +40,7 @@ source: 03645912c0a7
 - “不要再在外部频道使用 Order desk API。”
 - “这个频道用 Claude Haiku。”在其他对话中请说出 Slack 频道名。
 - “团队外的人能在 #partners 里向 Waka 提问吗？”或“允许他们在那儿提问。”请核对频道后确认修改。“暂停所有 Slack 外部频道里的 Waka”会影响整个工作区。
-- “邀请 ana@example.com 和 leo@example.com。”批准前请核对每个地址。一次最多邀请 20 人。
+- “邀请 ana@example.com 和 leo@example.com。”有公司外的人，或一次邀请 10 人及以上时，Waka 会先请你批准。一次最多邀请 20 人。
 - “还有谁没接受我们的邀请？”请在私聊里问。在频道里请直接给出地址，比如“撤销发给 leo@example.com 的邀请。”
 - “只允许 ana@example.com 在 Teams 里使用 Waka。”或“Teams 的 deals 频道用 Claude Haiku。”想查看当前名单和频道，请在私聊里问。
 - “请管理员补充积分。”审批会写明哪些管理员会收到邮件。每 10 分钟可以发一次。

@@ -21,13 +21,14 @@ Waka erledigt [worum Sie eindeutig bitten](approval-modes.md) ohne Karte, wenn e
 Immer eine Freigabe brauchen:
 
 - Posts, Rundsendungen, Teilen, Zahlungen, Erstattungen, Käufe und Steuerbelege (NF-e, NFS-e) in verbundenen Apps, sofern das Tool nicht auf Auto steht.
-- Tool-Rechte, externe Fragen in Slack, das Trennen von Konten, das Teilen mit allen und Änderungen an [Werbe-](ad-campaigns.md) oder [Social-Media-Konten](social-media.md) des Teams. Externe Fragen nutzen Team-Guthaben und freigegebene Tools. Antworten erscheinen ohne Prüfung für alle im Kanal.
+- Tool-Rechte, externe Fragen in Slack, Teamkonten in Slack-Kanälen, Antworten ohne Erwähnung in allen Kanälen, das Trennen oder Verlassen von Konten, das Teilen mit allen und Änderungen an [Werbe-](ad-campaigns.md) oder [Social-Media-Konten](social-media.md) des Teams. Externe Fragen nutzen Team-Guthaben und freigegebene Tools. Antworten erscheinen ohne Prüfung für alle im Kanal.
 - API-Methoden auf Fragen, alle Schreibzugriffe in externen Slack-Kanälen und MCP-Tools mit der Kennzeichnung „destruktiv“.
 - Änderungen auf [Websites](use-websites.md) und der erste Schritt nach Anmeldung.
 - Neue Automatisierungen, die auf ein Ereignis reagieren, außerhalb dieses Chats posten, ein AIsa-Budget oder vorab freigegebene Schritte haben, und [einige weitere](scheduled-tasks.md).
 - Änderungen im Chat an Auftrag, Zeitplan, Sichtbarkeit oder Slack-Kanal, Fortsetzen, AIsa-Budget aktivieren oder erhöhen. Pausieren, Umbenennen und Senken gehen direkt.
 - Endgültiger Abbruch oder Sofortstart einer Automatisierung und erneutes Senden eines gespeicherten Ergebnisses.
 - Automatisierungen bei einem Ereignis außer [Seitenbeobachtungen](watch-pages.md) erstellen, live testen oder löschen sowie jedes Skript darin.
+- 10 oder mehr Personen oder jemanden außerhalb des Unternehmens einladen und einen [eingereichten Skill](skill-submissions.md) veröffentlichen.
 - Ein öffentliches Doc aktualisieren oder ein Doc öffentlich machen (Link sofort aktuell), eine Version wiederherstellen oder ein Doc löschen.
 - [Live-Daten](sites.md) hinzufügen oder ändern. Felder und Personen mit Zugriff prüfen.
 - Eine [Website mit Anmeldung](sites-with-sign-in.md) veröffentlichen oder ändern, Daten ändern, Kunden hinzufügen oder entfernen.

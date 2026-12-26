@@ -1198,7 +1198,7 @@ test("web chat approves the usage limit and then a conversation AIsa budget", as
   const owner = await t.user("AIsa Approver");
   await t.team(owner, "AIsa Approvals");
   const task = "#e2e quote and run the paid lookup";
-  const approval = "Run this paid request for an estimated US$0.11?";
+  const approval = "Run this paid request for an estimated 55 credits?";
   const detail = "• Keyword overview — 3 keywords (tenda, tenda atacado, …) · Brazil · pt";
   const done = "Paid lookup complete.";
   const budget = "Waka paused this conversation as a safety check";
@@ -1256,6 +1256,9 @@ test("web chat approves the usage limit and then a conversation AIsa budget", as
       AI_GATEWAY_API_KEY: "test-gateway-key",
       AISA_API_KEY: "test-aisa-key",
       AISA_MCP_URL: origin + "/mcp",
+      // Cards show what the team pays: US$0.11 and US$1 are 55 and 500 credits at this rate.
+      WAKA_BILLING: "1",
+      WAKA_CREDIT_MARKUP: "1.25",
       // Keep the US$0.11 quote above the automatic limit, whatever its default.
       WAKA_AISA_TURN_USD_LIMIT: "0.10",
       WAKA_SESSION_USD_LIMIT: "0.010",
@@ -1272,22 +1275,22 @@ test("web chat approves the usage limit and then a conversation AIsa budget", as
     await approve(budget).click({ timeout: 40_000 });
     await approve(approval).waitFor({ timeout: 40_000 });
     const card = page.locator('[data-slot="chat-approval-card"]').filter({ hasText: approval });
-    t.assert.equal(await card.locator('[data-slot="chat-approval-details"]').innerText(), detail + "\n\nOptional conversation budget (7 days) · US$1");
+    t.assert.equal(await card.locator('[data-slot="chat-approval-details"]').innerText(), detail + "\n\nOptional conversation budget (7 days) · 500 credits");
     t.assert.doesNotMatch(await card.innerText(), /dataforseo|arguments|[{}]/);
     await t.screenshot(page, "paid-batch-preview", { caption: "The member can review the lookup, market and price before approving the batch." });
     t.assert.deepEqual(rpcCalls, ["batch_quote"], "continuing the session cannot authorize the paid batch");
-    await card.getByRole("button", { name: "Approve up to US$1", exact: true }).click();
+    await card.getByRole("button", { name: "Approve up to 500 credits", exact: true }).click();
     await replies.filter({ hasText: done }).or(replies.filter({ hasText: approval }).nth(1)).waitFor({ timeout: 35_000 });
     t.assert.equal(await replies.filter({ hasText: approval }).count(), 1, "the paid approval must not reopen");
     await page.reload();
     await replies.filter({ hasText: done }).waitFor();
     t.assert.equal(await replies.filter({ hasText: budget }).count(), 1);
     t.assert.equal(await replies.filter({ hasText: approval }).count(), 1);
-    t.assert.equal(await card.locator('[data-slot="chat-approval-details"]').innerText(), detail + "\n\nOptional conversation budget (7 days) · US$1");
+    t.assert.equal(await card.locator('[data-slot="chat-approval-details"]').innerText(), detail + "\n\nOptional conversation budget (7 days) · 500 credits");
     t.assert.equal(await page.locator(".is-user").getByText("Approve", { exact: false }).count(), 0, "a click answers the card, it is not a message");
     t.assert.equal(await card.getAttribute("data-outcome"), "approved");
     t.assert.deepEqual(rpcCalls, ["batch_quote", "batch_use"]);
-    await t.screenshot(page, "paid-batch-approved", { caption: "The session continued, then the member approved a US$1 conversation budget and received its result." });
+    await t.screenshot(page, "paid-batch-approved", { caption: "The session continued, then the member approved a 500-credit conversation budget and received its result." });
   } finally {
     await web?.stop();
     gateway.closeAllConnections();

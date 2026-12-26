@@ -42,7 +42,7 @@ Each charge is multiplied by `WAKA_CREDIT_MARKUP` (a decimal of at least 1, defa
 
 Deduction spends the grants in this order: grants that expire, earliest expiry first; then grants without expiry: top-ups, manual grants, starter stages. Ties go to the older grant. The balance never goes below zero: the part of a charge beyond the remaining balance is not recorded as debt.
 
-**Display.** Credits are a display unit: `credits = USD / WAKA_CREDIT_USD`, with `WAKA_CREDIT_USD` defaulting to `0.0025`. Balances round down, spend rounds to nearest, and anything positive under one credit shows as `<1`. Billing views and emails show credits; the database and APIs keep micro-USD.
+**Display.** Credits are a display unit: `credits = USD / WAKA_CREDIT_USD`, with `WAKA_CREDIT_USD` defaulting to `0.0025`. Balances round down, spend rounds to nearest, and anything positive under one credit shows as `<1`. Billing views and emails show credits; the database and APIs keep micro-USD. With billing on, approval cards, task budgets and the agent's answers also give AIsa prices in credits, with the markup included and rounded up ([`aisa-price.ts`](../apps/web/lib/aisa-price.ts)). Without billing they show US$. The agent's tools take and return US$ either way.
 
 **Session and turn caps.** The 25-minute check is on by default. Both model spend checks are opt-in and use the raw cost reported by AI Gateway. These checks apply independently of billing. Turning them off leaves [team credit checks](#balance-and-zero-balance) in place when billing is enabled. In interactive chat, before the next model call, [Eve](../apps/web/agent/agent.ts) pauses for a [localized continuation prompt](channels.md) (**Approve** or **Stop**) if any enabled limit is reached.
 

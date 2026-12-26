@@ -250,7 +250,8 @@ test("WhatsApp settles prompts when edits are unsupported and propagates other s
   assert.equal(post.mock.callCount(), 1);
 });
 
-test("Telegram only accepts the offered budget on its own message and removes all buttons on settlement", async () => {
+test("Telegram only accepts the offered budget on its own message and removes all buttons on settlement", async t => {
+  t.mock.property(process, "env", { ...process.env, WAKA_BILLING: "1", WAKA_CREDIT_USD: "0.0025", WAKA_CREDIT_MARKUP: "1" });
   const adapter = Reflect.get(telegram, "adapter");
   type Keyboard = { inline_keyboard: { text: string; callback_data: string }[][] };
   let keyboard: Keyboard = { inline_keyboard: [] };
@@ -264,19 +265,22 @@ test("Telegram only accepts the offered budget on its own message and removes al
       },
     },
   };
-  const prompt = "Run this paid request for an estimated US$0.11?\nOptional conversation budget (7 days) · US$1";
-  await adapter["interaction.opened"]({ data: { interactionId: "card", request: { kind: "approval", prompt,
-    options: [{ id: "approve", label: "Approve" }, { id: "deny", label: "Deny" }] } } }, context);
-  const data = keyboard.inline_keyboard.flat()[1].callback_data;
-  const click = (value: string, messageId = "20") => adapter.deliver({
-    answers: [{ interactionId: `telegram_callback:${messageId}:${value}` }], state: { callbackMessageId: messageId },
-  }, context);
-  assert.equal(await click(data, "19"), undefined);
-  assert.equal(await click(data + "0"), undefined);
-  assert.deepEqual((await click(data)).answers, [{ interactionId: "card", optionId: "approve" }]);
-  await adapter["interaction.settled"]({ data: { interactionId: "card", outcome: "accepted" } }, context);
-  assert.deepEqual(keyboard.inline_keyboard, []);
-  assert.equal(await click(data), undefined);
+  // The second card is from before cards showed credits.
+  for (const prompt of ["Run this paid request for an estimated 44 credits?\nOptional conversation budget (7 days) · 400 credits",
+    "Run this paid request for an estimated US$0.11?\nOptional conversation budget (7 days) · US$1"]) {
+    await adapter["interaction.opened"]({ data: { interactionId: "card", request: { kind: "approval", prompt,
+      options: [{ id: "approve", label: "Approve" }, { id: "deny", label: "Deny" }] } } }, context);
+    const data = keyboard.inline_keyboard.flat()[1].callback_data;
+    const click = (value: string, messageId = "20") => adapter.deliver({
+      answers: [{ interactionId: `telegram_callback:${messageId}:${value}` }], state: { callbackMessageId: messageId },
+    }, context);
+    assert.equal(await click(data, "19"), undefined);
+    assert.equal(await click(data + "0"), undefined);
+    assert.deepEqual((await click(data)).answers, [{ interactionId: "card", optionId: "approve" }]);
+    await adapter["interaction.settled"]({ data: { interactionId: "card", outcome: "accepted" } }, context);
+    assert.deepEqual(keyboard.inline_keyboard, []);
+    assert.equal(await click(data), undefined);
+  }
 });
 
 test("a settled approval updates its card or says it is always approved, with the view Eve gives an adapter", async (t) => {
@@ -420,15 +424,19 @@ for (const lost of ["nothing", "the card", "a message"]) test("WhatsApp sends th
 test("WhatsApp numbered budget replies require the displayed offer and keep denial in third position", async t => {
   const { active } = await whatsappForTest(t, "103");
   const adapter = Reflect.get(active.channel, "adapter");
-  const prompt = "Run this paid request for an estimated US$0.11?\nOptional conversation budget (7 days) · US$1";
-  const state = { shownPromptId: "card", wakaPendingApprovals: { card: { interactionId: "card", prompt } } };
-  const answer = (message: string, budgetMicros?: string) => adapter.deliver({
-    message, auth: { attributes: { budgetInteraction: "card", budgetMicros } },
-  }, { state });
-  assert.equal(await answer("2"), undefined);
-  assert.equal(await answer("2", "2000000"), undefined);
-  assert.deepEqual((await answer("2", "1000000")).answers, [{ interactionId: "card", optionId: "approve" }]);
-  assert.deepEqual((await answer("3")).answers, [{ interactionId: "card", optionId: "deny" }]);
+  Object.assign(process.env, { WAKA_BILLING: "1", WAKA_CREDIT_USD: "0.0025", WAKA_CREDIT_MARKUP: "1" });
+  // The second card is from before cards showed credits.
+  for (const prompt of ["Run this paid request for an estimated 44 credits?\nOptional conversation budget (7 days) · 400 credits",
+    "Run this paid request for an estimated US$0.11?\nOptional conversation budget (7 days) · US$1"]) {
+    const state = { shownPromptId: "card", wakaPendingApprovals: { card: { interactionId: "card", prompt } } };
+    const answer = (message: string, budgetMicros?: string) => adapter.deliver({
+      message, auth: { attributes: { budgetInteraction: "card", budgetMicros } },
+    }, { state });
+    assert.equal(await answer("2"), undefined);
+    assert.equal(await answer("2", "2000000"), undefined);
+    assert.deepEqual((await answer("2", "1000000")).answers, [{ interactionId: "card", optionId: "approve" }]);
+    assert.deepEqual((await answer("3")).answers, [{ interactionId: "card", optionId: "deny" }]);
+  }
 });
 
 test("Telegram deliver resolves Eve's real telegramCallbackAnswer format including pre-upgrade 1.6.1 approval state", async () => {

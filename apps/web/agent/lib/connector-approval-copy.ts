@@ -386,7 +386,12 @@ function splitReview(lines: string[], total: number, people: boolean, locale: Lo
   const { heading, note } = detailsCopy[locale];
   const text = lines.join("\n").replace(directionMarks, "").split("\n")
     .flatMap(line => chunkPlainText(line, DETAILS_CHARS / 2).map((part, i) => i ? "  " + part : part)).join("\n");
-  const pages = chunkPlainText(text, DETAILS_CHARS);
+  // The number of an item never stays behind at the end of a message, away from what it numbers.
+  const pages = chunkPlainText(text, DETAILS_CHARS - 4);
+  for (let i = 1; i < pages.length; i++) {
+    const number = /\n(\d+\.)$/.exec(pages[i - 1]!);
+    if (number) [pages[i - 1], pages[i]] = [pages[i - 1]!.slice(0, number.index), number[1] + "\n" + pages[i]];
+  }
   if (pages.length > MAX_DETAILS) throw new ReviewTooLong(failure);
   return withDetails(pages.map((page, i) => `${heading} (${i + 1}/${pages.length})\n${page}`), card(note(pages.length, total, people)));
 }

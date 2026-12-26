@@ -301,6 +301,13 @@ test("a long batch keeps its numbers on a short card where items can still be pi
     assert.deepEqual([...text.matchAll(/^(\d)\.$/gm)].map(match => match[1]), ["1", "2", "3", "4", "5"]);
     items.forEach((item, i) => assert.ok(text.split(/^\d\.$/m)[i + 1]!.includes(item.input.to.map(address => "    " + address).join("\n"))));
   }
+  // However the text falls, the number of an item is in the same message as the item.
+  for (let extra = 0; extra < 60; extra++) {
+    const many = Array.from({ length: 20 }, (_, i) => ({ ...email, input: { to: guests.slice(i, i + 6), subject: "Visit " + "x".repeat(extra), body: "Hello" } }));
+    const { details } = splitDetails(batchPrompt({ service: "gmail", scope: "team", items: many, direct: true }, "waka-whatsapp"));
+    assert.ok(details.length > 1 && details.every(part => !/\n\d+\.$/.test(part) && part.length < 2050));
+    assert.deepEqual([...details.join("\n").matchAll(/^(\d+)\.$/gm)].map(match => Number(match[1])), many.map((_, i) => i + 1));
+  }
   const mixed = [{ ...email, input: { to: guests, body: "Hi" } }, { actionId: "slack.chat.postMessage", input: { channel: "C1", text: "x".repeat(4000) } }];
   assert.match(splitDetails(batchPrompt({ service: "mix", account: "Sales", scope: "team", items: mixed, direct: true }, "waka-whatsapp")).card, /• Send an email — guest/);
 });

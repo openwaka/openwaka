@@ -5,7 +5,7 @@ import { sessions } from "eve/server";
 import type { ToolContext } from "eve/tools";
 
 import { usesModelEndpoint } from "../../lib/model-endpoint";
-import { BULK_RECIPIENTS, defaultConnectorToolPolicy, needsHumanReview, protectedEffect, teamConnectorToolPolicy } from "./connector-approval";
+import { BULK_RECIPIENTS, defaultConnectorToolPolicy, needsHumanReview, protectedEffect, recognizedSend } from "./connector-approval";
 import { connectorReach, recipients, type SlackLookup } from "./connector-reach";
 import { actionKind, reviewableConnectorInput, type ReviewReason } from "./connector-approval-copy";
 import { connectorFingerprint } from "./connector-batch";
@@ -113,7 +113,7 @@ async function review(ctx: DecisionContext, call: DecisionCall, catalog: Record<
     if (!ordinary) {
       if (audience.count >= BULK_RECIPIENTS) return verdict = { reason: "bulk" };
       if (reach === "outside" || (reach === "unknown" && !audience.comment)) return verdict = { reason: reach };
-      if (!goal && reach === "inside" && "account" in target && teamConnectorToolPolicy("autonomous", true, catalog, rawId, call.input) === "auto") {
+      if (!goal && reach === "inside" && "account" in target && recognizedSend(catalog, rawId)) {
         verdict = "fallback_auto";
       }
     }

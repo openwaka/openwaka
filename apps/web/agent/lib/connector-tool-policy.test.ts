@@ -994,8 +994,8 @@ test("only an exact team address or a verified company domain counts as inside",
 test("a work comment leaves visibility to the decision, even without a recipient", async t => {
   const { f, ctx, action, connectionId } = await setup(t);
   await db.update(tables.connection).set({ provider: "linear" }).where(eq(tables.connection.id, connectionId));
-  const actionId = "linear.create_comment";
-  actions.push({ actionId, service: "linear", operationType: "write", description: "Create a comment" });
+  const actionId = "linear.create_linear_comment";
+  actions.push({ actionId, service: "linear", operationType: "write", description: "Creates a comment for the specified Linear issue." });
   t.after(() => actions.pop());
   await chooseMode(f, "autonomous");
   const { say, model, states } = scriptedDecisions(t, f.userId);
@@ -1405,6 +1405,7 @@ for (const origin of ["chat", "web", "teams", "slack"] as const) test("Autonomou
     assert.equal(await card(rows).request(), "user-approval");
     model.error = true;
     assert.equal(await card(rows).request(), "not-applicable");
+    assert.equal(await write("create_event", { event: { attendees: guests } }).request(), "user-approval");
     assert.equal(await card({ actionId: send, input: { to: "any@outside.test" } }).request(), "user-approval");
     assert.equal(logs.at(-1)?.decidedBy, "code");
   });

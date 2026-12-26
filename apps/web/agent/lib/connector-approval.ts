@@ -263,10 +263,17 @@ export function needsHumanReview(action: Record<string, unknown>, actionId: stri
 /** A work comment can be visible to others without addressing anyone. */
 export function deliveryKind(action: Record<string, unknown>, id: string, input: Record<string, unknown>) {
   const labels = operationLabels(action, id);
-  if ((workTools.test(words(action.service)) || action.service === "mcp") &&
-      operationLabels({ ...action, description: "" }, id).some(label => ordinaryComment.test(label))) return "comment";
+  // The catalog may call a comment a note or story. For custom tools only the name is available.
+  if (workTools.test(words(action.service)) && labels.some(label => ordinaryComment.test(label) ||
+      /^(?:creates?|adds?|posts?|reply|replies) .*\bcomments?\b/.test(label))) return "comment";
+  if (action.service === "mcp" && ordinaryComment.test(words(id))) return "comment";
   if (!outgoingConnectorAction(action, id, input)) return "none";
   return labels.some(label => /\brepl(?:y|ies)\b/.test(label)) ? "reply" : "message";
+}
+
+/** After the protection and recipient checks, only a send can run without an answer. */
+export function recognizedSend(action: Record<string, unknown>, actionId: string) {
+  return action.operationType === "write" && operationLabels({ ...action, description: "" }, actionId).some(title => ordinarySend.test(title));
 }
 
 function ordinaryMessage(action: Record<string, unknown>, actionId: string, input: Record<string, unknown>) {

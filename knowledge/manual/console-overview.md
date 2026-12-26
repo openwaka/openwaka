@@ -30,7 +30,7 @@ Settings pages:
 
 - Team: the team's name and avatar, the name Waka uses in chats, its reply language and the team time zone. Set the [communication style and workspace instructions or start a brand kit](personalization-and-brand-kit.md).
 - Members: everyone on the team, with role, join date and linked chat apps.
-- Billing: the team's credits and plan, if billing is on for your installation.
+- Billing: the team's credits, plan and [stopped requests](top-ups.md), if billing is on.
 - Profile: manage your name, email, language, time zone and teams, connect the Microsoft account you use in Teams (if shown), and remove [websites](use-websites.md) you stay signed in to. Leave a team, delete your account or sign out.
 
 New teams start on Setup. Add Waka to Slack, [Microsoft Teams](channel-teams.md) or another chat app, connect a tool and invite teammates. Where the first two steps are required, admins see locks on Chat, Automations, Docs and Skills and no personal chat apps until setup. The Set up Waka card tracks progress and credits. Hide it with × if setup is optional. See [Getting started](getting-started.md).
@@ -59,7 +59,7 @@ Switch or create teams (where allowed) from the top menu. The account menu below
 ## Limits and boundaries
 
 - Web chat takes text and files up to 100 MB each. Voice recordings are transcribed only in WhatsApp.
-- Everything you see is for the current team.
+- You see only the current team.
 - Whoever runs your installation sets up WhatsApp, Telegram, iMessage and the Slack app outside the console. When an app is not set up, members see "Not available yet — ask your admin".
 - Deleting a team from the Team page or deleting your account from Profile is immediate and permanent and requires secondary verification; see [Data and privacy](data-and-privacy.md).
 

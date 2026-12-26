@@ -2,6 +2,7 @@ import { createHmac, randomUUID } from "node:crypto";
 
 import { startFakeSlack } from "../fake-slack.mjs";
 import { test, waitFor } from "../harness.mjs";
+import { CONTINUES, continuesAfterTopUp } from "../top-up.mjs";
 
 test("One switch turns on Slack replies without an @mention in all internal channels, and a channel can differ", async t => {
   const admin = await t.user("Alex");
@@ -171,6 +172,7 @@ const modelId = "anthropic/claude-sonnet-5.5";
 const INSTRUCTION = "Compare the stock file with this week's orders.";
 const RESULT = "I checked the orders, but the stock file is missing.";
 const CONTINUED = "Thanks, I'm picking up where the run stopped.";
+const COUNTED = "The top shelf holds 40 boxes.";
 const BACKGROUND = "a run of their own scheduled task stopped part-way";
 
 test("The creator of a task continues a stopped run by replying under its message in a Slack channel", async t => {
@@ -206,6 +208,7 @@ test("The creator of a task continues a stopped run by replying under its messag
         return void res.end(answered ? say(RESULT) : call("gap", "report_problem", { problem: "source_unavailable", outcome: "partial", what: "The stock file is missing" }));
       }
       prompts.push(users);
+      if (users.some(text => text.includes(CONTINUES))) return void res.end(say(COUNTED));
       // Only Ada's request is for Waka.
       return void res.end((users.at(-1) ?? "").includes("carry on with the task") ? say(CONTINUED) : call("quiet-" + prompts.length, "no_reply", {}));
     }
@@ -244,7 +247,7 @@ test("The creator of a task continues a stopped run by replying under its messag
   try {
     const env = {
       ...fake.env, SLACK_API_URL: origin + "/api/", WAKA_E2E_GATEWAY_ORIGIN: origin, WAKA_MODEL: modelId,
-      AI_GATEWAY_API_KEY: "test-gateway-key", WAKA_E2E_BASE_SANDBOX: "1", WHATSAPP_ACCESS_TOKEN: "",
+      AI_GATEWAY_API_KEY: "test-gateway-key", WAKA_E2E_BASE_SANDBOX: "1", WHATSAPP_ACCESS_TOKEN: "", WAKA_BILLING: "1",
     };
     // Reuse the other Slack tests' process names, so no new Next.js type paths are generated.
     eve = await t.stack.startEve("slack", env);
@@ -272,11 +275,10 @@ test("The creator of a task continues a stopped run by replying under its messag
     t.assert.ok(JSON.stringify(notice).includes(`/reminders/${task}?tab=runs`));
     await waitFor(async () => (await t.query("SELECT 1 FROM chat_state_cache WHERE key_prefix = 'openwaka:stopped-notice'")).length, { message: "the notice's thread to be saved" });
 
-    const reply = async (user, words) => {
-      const before = prompts.length;
+    const write = async (user, words, type = "message") => {
       const body = JSON.stringify({
         type: "event_callback", team_id: teamId, event_id: randomUUID(), api_app_id: appId, authorizations: [{ team_id: teamId, user_id: "UBOT", is_bot: true }],
-        event: { type: "message", channel, channel_type: "channel", user, text: words, ts: clock(), thread_ts: notice.ts },
+        event: { type, channel, channel_type: "channel", user, text: words, ts: clock(), thread_ts: notice.ts },
       });
       const timestamp = String(Math.floor(Date.now() / 1_000));
       const response = await fetch(web.url + "/eve/v1/slack", { method: "POST", body, headers: {
@@ -284,6 +286,10 @@ test("The creator of a task continues a stopped run by replying under its messag
         "x-slack-signature": "v0=" + createHmac("sha256", fake.env.SLACK_SIGNING_SECRET).update(`v0:${timestamp}:${body}`).digest("hex"),
       } });
       t.assert.equal(response.status, 200);
+    };
+    const reply = async (user, words) => {
+      const before = prompts.length;
+      await write(user, words);
       return waitFor(() => prompts.slice(before).find(users => users.at(-1)?.includes(words)), { timeout: 120_000, message: "the model to read: " + words });
     };
     // Bob is an admin. His reply is an ordinary one and Waka reads nothing about the run.
@@ -299,6 +305,13 @@ test("The creator of a task continues a stopped run by replying under its messag
     const answer = await waitFor(() => posts.find(post => text(post).includes(CONTINUED)), { timeout: 60_000, message: "the continued run" });
     t.assert.equal(answer.thread_ts, notice.ts);
     t.assert.equal(posts.filter(post => post.channel === channel).length, 2, "nothing else was posted");
+
+    // Without credits a request to Waka waits, and after a top-up Waka goes on in the same thread.
+    await continuesAfterTopUp(t, {
+      team, origin: eve.url, ask: () => write("UADA", "<@UBOT> count the top shelf", "app_mention"),
+      posts: () => posts.filter(post => post.channel === channel && post.thread_ts === notice.ts).map(text),
+      notice: "I will start on my own if credits arrive within 24 hours.", line: "Credits arrived, I am continuing “count the top shelf”.", answer: COUNTED,
+    });
     t.assert.deepEqual(unexpected, []);
     t.assert.deepEqual(page.errors, []);
   } finally {

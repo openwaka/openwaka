@@ -20,6 +20,7 @@ Private, even from admins:
 - Direct chats. If you leave, admins can read and [take over](slack-goals.md) your unfinished web goals.
 - Slack listeners, private automations, files and memory. Only direct chats use personal memory.
 - Accounts you have not [shared](connected-accounts.md).
+- Requests [waiting for credits](top-ups.md), up to 24 hours. Others see only how many.
 
 Shared with your team:
 
@@ -42,7 +43,7 @@ With consent, Waka can link sign-up, new subscriptions and manual top-ups to a G
 ## How to use it
 
 - Use private files, personal memory or a private account on Integrations.
-- Share files, memory, Docs or an account. Its users see what you can see there, for example in [SharePoint](sharepoint.md).
+- Share files, memory, Docs or an account. Its users see what you see there, such as in [SharePoint](sharepoint.md).
 - “Forget my report format” removes that memory everywhere.
 - Cancel or delete automations, your Docs and site data (admins can delete any). Disconnect accounts in Integrations or chat, and WhatsApp, Telegram or iMessage in Chat apps or private chat.
 - Leave a team on Profile. An admin can remove you on Members. Both remove your WhatsApp, Telegram and iMessage links for it.
@@ -70,5 +71,4 @@ With consent, Waka can link sign-up, new subscriptions and manual top-ups to a G
 ## Common misconceptions
 
 - "An admin can see everything." No. Only team settings, shared resources and goals of people who left.
-- "My web chat is visible to my team." No. Direct chats are private.
 - "Leaving a team deletes what I put in the team files." No. They stay.

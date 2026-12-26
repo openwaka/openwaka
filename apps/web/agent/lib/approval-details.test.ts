@@ -6,6 +6,7 @@ import { db, tables } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestOrg, makeTestUser } from "@waka/db/testing";
 
 import { splitDetails } from "../../lib/approval-details";
+import { claimDetails } from "../../lib/connector-approval-target";
 import telegram from "../channels/telegram";
 import { connectorTools } from "../tools/connectors";
 import { approvalCard } from "./approval-fixture";
@@ -35,7 +36,11 @@ async function fixture(t: TestContext, { web = false, session: extra = {} } = {}
     if (!String(url).endsWith("/mcp")) { calls.push(body); return Response.json({ data: { output: {} } }); }
     return Response.json({ jsonrpc: "2.0", id: body.id, result: { structuredContent: { action: { service: "gmail", actionId: mail.actionId, operationType: "write" } } } });
   });
-  const drop = registerInProcessRuntime({ async dispatchSession(input: { sessionId: string; command: { payload: { answers: typeof answers } } }) {
+  /** How many answers Eve refuses before it takes one, and the key of each it was given. */
+  const eve = { down: 0, keys: [] as unknown[] };
+  const drop = registerInProcessRuntime({ async dispatchSession(input: { sessionId: string; command: { payload: { answers: typeof answers }; idempotencyKey?: string } }) {
+    eve.keys.push(input.command.idempotencyKey);
+    if (eve.down > 0) { eve.down--; throw new Error("Eve is down"); }
     answers.push(...input.command.payload.answers);
     return { status: "accepted", sessionId: input.sessionId };
   } });
@@ -55,7 +60,7 @@ async function fixture(t: TestContext, { web = false, session: extra = {} } = {}
     await chat.takes(message.text);
     return { id: String(posts.length) };
   } } });
-  return { session, calls, answers, posts, chat, ask, open };
+  return { session, calls, answers, posts, chat, eve, ask, open, call: [orgId, userId, session.id] as const };
 }
 
 test("one approval of a list sent ahead sends once, to everyone on it, and only with what was listed", async t => {
@@ -98,6 +103,69 @@ test("a message without a receipt leaves no card and nothing to approve, and the
   assert.equal(f.calls.length, 0);
 });
 
+/** The request is over: Waka declined it once, later tries show nothing more, and no answer sends anything. */
+async function declined(f: Awaited<ReturnType<typeof fixture>>, card: ReturnType<typeof f.ask>, shown: number) {
+  await f.open(card);
+  await f.open(card, {});
+  assert.deepEqual([f.posts.length, f.answers.map(answer => answer.optionId)], [shown, ["deny"]]);
+  await card.answer();
+  await assert.rejects(card.execute(), /Request fresh approval/);
+  assert.equal(f.calls.length, 0);
+}
+
+test("when Waka cannot look up whether a list went out, it declines the request and sends no part of it", async t => {
+  const f = await fixture(t), card = f.ask();
+  await card.request();
+  const down = async () => { throw new Error("The database is down"); };
+  t.mock.method(db, "transaction", down, { times: 1 });
+  t.mock.method(db, "execute", down, { times: 1 });
+  await f.open(card);
+  assert.equal(f.answers.length, 1);
+  await declined(f, card, 0);
+});
+
+test("a decline that does not arrive is sent again, and only once counts", async t => {
+  const f = await fixture(t), card = f.ask();
+  await card.request();
+  f.chat.takes = async () => { throw new Error("Telegram did not answer"); };
+  f.eve.down = 1;
+  await f.open(card);
+  f.chat.takes = async () => {};
+  assert.equal(f.eve.keys.length, 2);
+  assert.equal(new Set(f.eve.keys).size, 1);
+  await declined(f, card, 1);
+});
+
+test("a request that cannot be declined tells the person where to go, and the next try declines it without a list", async t => {
+  const f = await fixture(t), card = f.ask();
+  await card.request();
+  f.chat.takes = async text => { if (text.includes("(2/")) throw new Error("Telegram did not answer"); };
+  f.eve.down = 3;
+  await f.open(card);
+  assert.deepEqual([f.eve.keys.length, f.answers.length, f.posts.length], [3, 0, 3]);
+  assert.match(f.posts[2]!.text, /^I couldn't show you everything here, so I haven't done anything\. Please ask me again in web chat: http\S+\/chat/);
+  await declined(f, card, 3);
+});
+
+test("a list whose sender is gone is declined and not started over", async t => {
+  const f = await fixture(t), card = f.ask();
+  await card.request();
+  assert.equal(await claimDetails(...f.call, card.callId), "send");
+  await f.open(card);
+  assert.equal(f.answers.length, 0, "it can still be on its way");
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 16 * 60_000 });
+  await f.open(card);
+  await declined(f, card, 0);
+});
+
+test("a list whose card does not arrive cannot be approved", async t => {
+  const f = await fixture(t), card = f.ask();
+  await card.request();
+  f.chat.takes = async text => { if (text.startsWith("Send an email")) throw new Error("Telegram did not answer"); };
+  await f.open(card);
+  await declined(f, card, f.posts.length);
+});
+
 test("while the list is still going out, nothing can be approved and nobody else sends it", async t => {
   const f = await fixture(t), card = f.ask();
   await card.request();
@@ -106,7 +174,7 @@ test("while the list is still going out, nothing can be approved and nobody else
   const sending = f.open(card);
   await reached.promise;
   await f.open(card, {});
-  assert.equal(f.posts.length, 2);
+  assert.deepEqual([f.posts.length, f.answers.length], [2, 0]);
   await card.answer();
   release.resolve();
   await sending;

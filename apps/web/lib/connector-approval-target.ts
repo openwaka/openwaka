@@ -123,30 +123,59 @@ export async function consumeConnectorTarget(prefix: ConnectorPin, orgId: string
   return rows[0]?.value ?? null;
 }
 
-/** A long review goes out as messages before its card. Until each has a receipt, the pin has one of these and nobody can approve it. */
-const HELD = "^(details|sending):";
+/**
+ * A long review goes out as messages before its card. Until each has a receipt, the pin says how far that got and nobody can
+ * approve it: not started, being sent since a time, or given up.
+ */
+const HELD = "^(details|sending:[0-9]+|failed):";
 export const heldForDetails = (target: string) => "details:" + target;
+/** No function runs longer, so whoever started before that is gone. */
+const SENDING_MS = 15 * 60_000;
 
-/** "send" once, for whoever then sends the messages, and "shown" after all of them arrived. */
-export async function claimDetails(orgId: string, userId: string, sessionId: string, callId: string) {
-  const [pin] = await db.execute<{ value: string }>(sql`
-    UPDATE chat_state_cache SET value = regexp_replace(value, '^details:', 'sending:')
-    WHERE key_prefix IN ('connector-action-target', 'connector-batch-target')
-      AND cache_key = ${targetKey(orgId, userId, JSON.stringify([sessionId, callId]))} AND value !~ '^(approved|sending):'
-    RETURNING value
-  `, "objects");
-  return pin && (pin.value.startsWith("sending:") ? "send" : "shown");
+type Call = [orgId: string, userId: string, sessionId: string, callId: string];
+const detailsPin = ([orgId, userId, sessionId, callId]: Call) => sql`key_prefix IN ('connector-action-target', 'connector-batch-target')
+  AND cache_key = ${targetKey(orgId, userId, JSON.stringify([sessionId, callId]))}`;
+
+/**
+ * "send" once, for whoever then sends the messages, "shown" after all of them arrived, "answered" after the approval, and
+ * "failed" when they never will. Undefined while someone else is sending them, and once the request is declined.
+ */
+export async function claimDetails(...call: Call) {
+  return db.transaction(async tx => {
+    const [pin] = await tx.execute<{ value: string }>(sql`SELECT value FROM chat_state_cache WHERE ${detailsPin(call)} FOR UPDATE`, "objects");
+    if (!pin) return;
+    if (pin.value.startsWith("approved:")) return "answered";
+    const [held, state] = new RegExp(HELD).exec(pin.value) ?? [];
+    if (!held || !state) return "shown";
+    if (state.startsWith("sending:") && Number(state.slice("sending:".length)) > Date.now() - SENDING_MS) return;
+    const claim = state === "details" ? "send" : "failed";
+    await tx.execute(sql`UPDATE chat_state_cache SET value = ${(claim === "send" ? `sending:${Date.now()}:` : "failed:") + pin.value.slice(held.length)}
+      WHERE ${detailsPin(call)}`);
+    return claim;
+  });
 }
 
 /** The person has the whole review in the chat, so the call can be approved. */
-export async function confirmDetails(orgId: string, userId: string, sessionId: string, callId: string) {
+export async function confirmDetails(...call: Call) {
   const rows = await db.execute(sql`
     UPDATE chat_state_cache SET value = regexp_replace(value, ${HELD}, '')
-    WHERE key_prefix IN ('connector-action-target', 'connector-batch-target')
-      AND cache_key = ${targetKey(orgId, userId, JSON.stringify([sessionId, callId]))} AND value ~ ${HELD}
+    WHERE ${detailsPin(call)} AND value ~ ${HELD} AND value NOT LIKE 'failed:%'
     RETURNING 1
   `, "objects");
   return rows.length === 1;
+}
+
+/** The person never got all of it, so the call can no longer be approved. */
+export async function failDetails(...call: Call) {
+  await db.execute(sql`
+    UPDATE chat_state_cache SET value = 'failed:' || regexp_replace(value, ${HELD}, '')
+    WHERE ${detailsPin(call)} AND value NOT LIKE 'approved:%'
+  `);
+}
+
+/** The request is declined, so nothing is left to send or to approve. */
+export async function dropDetails(...call: Call) {
+  await db.execute(sql`DELETE FROM chat_state_cache WHERE ${detailsPin(call)} AND value NOT LIKE 'approved:%'`);
 }
 
 /** Eve can recheck request policy on resume. Only a real response marks the pinned target as executable. */

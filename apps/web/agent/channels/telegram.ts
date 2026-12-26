@@ -18,7 +18,7 @@ import { updateStopNotice } from "../../lib/stopped-runs";
 import { TELEGRAM_WEBHOOK_PATH, telegramBotToken, telegramWebhookSecret, validTelegramWebhook } from "../../lib/telegram-bot";
 import { inferApprovalLocale } from "../../lib/approval-copy";
 import { splitDetails } from "../../lib/approval-details";
-import { showDetails } from "../lib/approval-details";
+import { declineUnshown, showDetails } from "../lib/approval-details";
 import {
   buildLocalizedTelegramApproval,
   clearTrackedInteractions,
@@ -402,14 +402,18 @@ handlers["interaction.opened"] = async (event, ctx) => {
     });
   }
   if ((request?.kind === "approval" || request?.kind === "budget") && typeof request.prompt === "string") {
-    if (ctx.state.wakaPendingApprovals?.[interactionId]) return;
+    const known = ctx.state.wakaPendingApprovals?.[interactionId];
+    if (known && (known.shownAt || !known.details)) return;
     const attrs = ctx.session?.auth?.current?.attributes;
     const locale = request.kind === "budget"
       ? await interactionLocale(request, attrs)
       : inferApprovalLocale(request.prompt, await signInLocale(signInMember(attrs)));
     const { card: prompt, details } = splitDetails(request.prompt);
     const callId = subject && "callId" in subject ? String(subject.callId) : undefined;
-    if (details.length && !await showDetails(ctx.session, { interactionId, callId }, details, async text => (await ctx.telegram.post({ text })).id)) return;
+    const track = (prompt: string, messageId?: string, shownAt?: number) => trackOpenedInteraction(
+      ctx.state, { interactionId, kind: request.kind, prompt, options: request.options, messageId, subject, shownAt }, locale);
+    const send = async (text: string) => (await ctx.telegram.post({ text })).id;
+    if (details.length && !await showDetails(ctx.session, { interactionId, callId, locale }, details, send)) return track(request.prompt);
     const card = buildLocalizedTelegramApproval(
       ctx.state,
       interactionId,
@@ -418,11 +422,12 @@ handlers["interaction.opened"] = async (event, ctx) => {
     );
     const batch = batchRows(prompt);
     const rendered = batch ? telegramBatchControls(prompt, interactionId, locale, selectedIndices("ALL", batch.rows.length)!)! : card;
-    let messageId: string | undefined;
+    let messageId: string | undefined, shownAt: number | undefined;
     try {
       const sent = await ctx.telegram.post({ text: rendered.text, reply_markup: rendered.reply_markup });
       if (sent.id) {
         messageId = sent.id;
+        shownAt = Date.now();
         approvalShown(ctx.state, ctx.session, interactionId, locale);
         approvalPresentation(ctx.session?.auth?.current?.attributes, "telegram", interactionId);
         await approvalWaits(ctx.session, { interactionId, channel: "telegram", title: rendered.text });
@@ -440,11 +445,8 @@ handlers["interaction.opened"] = async (event, ctx) => {
     } catch {
       console.error("Telegram approval card delivery failed");
     }
-    trackOpenedInteraction(
-      ctx.state,
-      { interactionId, kind: request.kind, prompt: card.text, options: request.options, messageId, subject },
-      locale,
-    );
+    track(details.length ? request.prompt : card.text, messageId, shownAt);
+    if (details.length && !messageId) await declineUnshown(ctx.session, { interactionId, callId, locale }, send);
     return;
   }
 

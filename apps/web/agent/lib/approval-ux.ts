@@ -70,6 +70,8 @@ export type PendingApprovalRecord = {
   prompt: string;
   /** What has to reach the chat before the card, when it does not fit there. */
   details?: string[];
+  /** When the chat app took the card that follows the details. */
+  shownAt?: number;
   messageId?: string;
   /** Slack user ID of the member who can answer. */
   requester?: string;
@@ -106,6 +108,7 @@ export function trackOpenedInteraction(
     messageId?: string;
     requester?: string;
     subject?: object;
+    shownAt?: number;
   },
   locale: Locale,
 ) {
@@ -129,7 +132,7 @@ export function trackOpenedInteraction(
           ...(option.style ? { style: option.style } : {}),
         })),
         prompt: input.kind === "budget" ? APPROVAL_COPY[locale].usageLimitPrompt : card,
-        ...(details.length ? { details } : {}),
+        ...(details.length ? { details, ...(input.shownAt && { shownAt: input.shownAt }) } : {}),
         ...(input.subject && "callId" in input.subject ? { callId: String(input.subject.callId) } : {}),
         ...(input.messageId ? { messageId: input.messageId } : {}),
         ...(input.requester ? { requester: input.requester } : {}),

@@ -19,7 +19,7 @@ import { alwaysApproved, offeredAlwaysApprove } from "../../lib/connector-always
 import type { Locale } from "../../lib/locale";
 import { readTeamsSettings, teamsEnabled, teamsPrivateMessageUrl } from "../../lib/teams-config";
 import { saveWaitingApproval } from "../../lib/waiting-approvals";
-import { showDetails } from "./approval-details";
+import { declineUnshown, showDetails } from "./approval-details";
 import { approvalShown } from "./approval-steer";
 import { trackOpenedInteraction, trackSettledInteraction, type ApprovalUxState, settledAlwaysApprove } from "./approval-ux";
 import { memberLocale } from "./connector-sign-in";
@@ -396,9 +396,13 @@ export const teamsInteractionEvents = {
       leaseUntil: Date.now() + 60_000, owner: identity.data, botId, sessionId: ctx.session.id, interactionId, locale, login: request.kind === "sign-in",
     };
     const { details } = splitDetails(request.prompt);
-    // Only a private chat gets them. Its card can still come later, with the next message, but not before the details.
-    if (details.length && !await showDetails(ctx.session, { interactionId, callId: "callId" in data.subject ? data.subject.callId : undefined }, details,
-      text => postTo(item.owner.teamsConversationId, ctx.channel.teams, item, detailsMessage(text)))) return;
+    const track = (shownAt?: number) => trackOpenedInteraction(ctx.channel.state as ApprovalUxState,
+      { interactionId, kind: request.kind, prompt: request.prompt, options: request.options, subject: data.subject, shownAt }, locale);
+    // Only a private chat gets them, and its card right after. Without either, Waka declines the request.
+    const long = details.length ? { interactionId, callId: "callId" in data.subject ? data.subject.callId : undefined, locale } : undefined;
+    const send = (text: string, notice?: true) => postTo(item.owner.teamsConversationId, ctx.channel.teams, item,
+      notice ? { type: "message", textFormat: "markdown", text } : detailsMessage(text));
+    if (long && !await showDetails(ctx.session, long, details, send)) return track();
     const keyPrefix = prefix(item.owner.teamsTenantId, item.owner.teamsUserId);
     const expiresAt = new Date(Date.now() + (item.login ? CONNECT_LINK_TTL_MS : 24 * 60 * 60_000));
     await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix LIKE 'openwaka:teams-card:%' AND expires_at <= now()`);
@@ -422,7 +426,7 @@ export const teamsInteractionEvents = {
       return card || await readable() || !await known() ? card : direct();
     });
     if (sent) {
-      trackOpenedInteraction(ctx.channel.state as ApprovalUxState, { interactionId, kind: request.kind, prompt: request.prompt, options: request.options }, locale);
+      track(Date.now());
       approvalShown(ctx.channel.state, ctx.session, interactionId, locale);
       if (personal || sent.dm === ctx.channel.teams.conversationId) return;
       if (external) return notePrivateReply(ctx.channel, locale, known);
@@ -436,6 +440,11 @@ export const teamsInteractionEvents = {
       if (await readable()) await teamsRetryCheck.run(readable, () => ctx.channel.thread.post(
         { textFormat: "markdown", text: `${text} [${copy[locale].openCard}](${url})` })).catch(() => undefined);
       return;
+    }
+    if (long) {
+      track();
+      await db.delete(cache).where(recordKey(item));
+      return declineUnshown(ctx.session, long, send);
     }
     const allowed = async (value: string) => {
       if (external ? await known() : await readable()) return true;

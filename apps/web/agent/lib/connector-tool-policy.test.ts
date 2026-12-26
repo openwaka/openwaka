@@ -1229,7 +1229,7 @@ test("only the last six attributed chat turns count, including the owner's own a
 test("a long conversation is read from its end, as far back as the person's own turns or the goal need", async t => {
   const { f, ctx, action } = await setup(t);
   await chooseMode(f, "autonomous");
-  const { say, fact, states, reads } = scriptedDecisions(t, f.userId);
+  const { say, fact, states, reads, old, logs } = scriptedDecisions(t, f.userId);
   const goal = (await goalWake(f, false)).current;
   let turns = 0;
   const talk = (count: number, words: number, speaker = f.userId) => {
@@ -1261,6 +1261,12 @@ test("a long conversation is read from its end, as far back as the person's own 
     talk(40, 40, randomUUID());
     const last = talk(1, 0);
     assert.deepEqual(await seen(), [[...long.slice(-5), ...last], [-500, -2000, -8000]]);
+    // What came before Eve 1.24 cannot be read in time. The turns after it still decide, but a goal needs all of its own.
+    old.lines = 1300;
+    assert.deepEqual(await seen(), [last, [-500, -2000, -8000]]);
+    const session = { ...ctx.session, turn: { id: randomUUID(), sequence: 0 }, auth: { current: goal, initiator: goal } };
+    await approvalCard(action, message, { ...ctx, session }).request();
+    assert.deepEqual([states.length, logs.at(-1)!.failed], [0, "TimeoutError"]);
   });
 });
 

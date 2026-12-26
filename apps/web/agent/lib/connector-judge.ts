@@ -21,6 +21,8 @@ import { costMicros, recordTurnCharge } from "./turn-credits";
 const MODEL = "typesafe-ai/jev";
 /** How many of the person's own last turns the model sees in an ordinary chat. */
 const TURNS = 6;
+/** How long to look for more of those turns once some are found. The model needs the rest of the decision's five seconds. */
+const OLDER_TURNS_MS = 2500;
 
 export type DecisionContext = Pick<ToolContext, "callId" | "session" | "abortSignal">;
 type Verdict = "approved" | "ask" | "fallback_auto" | "fallback_ask" | { reason: ReviewReason };
@@ -87,8 +89,13 @@ async function transcript(ctx: DecisionContext, userId: string, since?: Date, li
   ctx.abortSignal.throwIfAborted();
   // One turn more than needed, because a message can arrive before the turn that takes it up.
   const complete = since ? firstTime > 0 && firstTime <= since.getTime() : turns.size > TURNS;
-  if (firstLine && !complete) return transcript(ctx, userId, since, lines * 4);
-  return [...turns.values()].slice(since ? 0 : -TURNS).flat();
+  const own = [...turns.values()].slice(since ? 0 : -TURNS).flat();
+  if (!firstLine || complete) return own;
+  if (since || !own.length) return transcript(ctx, userId, since, lines * 4);
+  // Lines from before Eve 1.24 do not say who wrote them, and Eve re-reads all of them for one that is asked for.
+  // Without them the model sees fewer turns, but a read that never ends would ask the person about every action.
+  return transcript({ ...ctx, abortSignal: AbortSignal.any([ctx.abortSignal, AbortSignal.timeout(OLDER_TURNS_MS)]) }, userId, since, lines * 4)
+    .catch(error => { if (ctx.abortSignal.aborted) throw error; return own; });
 }
 
 async function stateFor(ctx: DecisionContext, call: DecisionCall) {

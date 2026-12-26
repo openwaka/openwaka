@@ -179,7 +179,7 @@ export type Change = {
   lines: (labels: Labels, locale: Locale, channel: string) => Parameters<typeof settingsPrompt>[1];
   /** The current state and the change. Execution plans again and refuses when this differs from what was approved. */
   pin: unknown[];
-  /** It reaches people outside the company, changes when Waka asks, or gives the team something the admin has to read first. It asks in every mode. */
+  /** It reaches people outside the company, changes when Waka asks, or gives the team something the admin has to read first. It always asks. */
   asks?: boolean;
   /** How many people it affects, when that can be many. */
   people?: number;

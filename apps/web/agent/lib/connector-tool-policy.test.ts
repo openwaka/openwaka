@@ -315,6 +315,25 @@ test("a payment tool set to Auto runs once the person asked for the payment, and
   });
 });
 
+test("Always approve on a card keeps the check of its own call, and only the next call is checked under Auto", async t => {
+  const { action, review, role, turn, model, calls, questions, mode } = await kindsSetup(t);
+  await role("admin");
+  await contextStorage.run(new ContextContainer(), async () => {
+    model.permanent = 1;
+    const card = review(action, kinds.permanent, turn);
+    assert.equal(await card.request(), "user-approval");
+    assert.equal((await card.respond({ alwaysApprove: card.interactionId })).status, "allowed");
+    assert.equal(await mode(kinds.permanent.actionId), "auto");
+    // Eve asks the policy again before it runs the approved call.
+    assert.equal(await card.request(), "user-approval");
+    assert.ok("result" in await action.execute(kinds.permanent, card.approved));
+    assert.equal(calls.length, 1);
+    assert.equal(questions.length, 1, "one call is checked and paid for once");
+    assert.equal(await review(action, kinds.permanent, turn).request(), "approved");
+    assert.deepEqual(questions.slice(1), [["typesafe-ai/jev", { asked: connectorQuestions.asked }]]);
+  });
+});
+
 for (const failure of ["error", "timeout"] as const) test(`when the check fails with an ${failure}, a message to colleagues runs and everything else that needs it shows a card`, async t => {
   const { setAll, outcomes, model, states } = await kindsSetup(t);
   const timeout = AbortSignal.timeout;

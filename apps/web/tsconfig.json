@@ -118,15 +118,7 @@
     ".next-e2e-web-next-step/types/**/*.ts",
     ".next-e2e-web-next-step/dev/types/**/*.ts",
     ".next-e2e-web-doc-access/types/**/*.ts",
-    ".next-e2e-web-doc-access/dev/types/**/*.ts",
-    ".next-e2e-web-cloud-browser/types/**/*.ts",
-    ".next-e2e-web-cloud-browser/dev/types/**/*.ts",
-    ".next-e2e-web-browser-sign-in/types/**/*.ts",
-    ".next-e2e-web-browser-sign-in/dev/types/**/*.ts",
-    ".next-e2e-web-browser-schedule/types/**/*.ts",
-    ".next-e2e-web-browser-schedule/dev/types/**/*.ts",
-    ".next-e2e-web-browser-wrap-up/types/**/*.ts",
-    ".next-e2e-web-browser-wrap-up/dev/types/**/*.ts"
+    ".next-e2e-web-doc-access/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

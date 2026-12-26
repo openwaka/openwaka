@@ -120,15 +120,18 @@ async function review(ctx: DecisionContext, call: DecisionCall, catalog: Record<
 }
 
 /** Whether the person asked for this call and, unless its tool is set to Auto, whether it stays inside the company and can be undone. Only for an `ownChat`. */
-export async function judgeCall(ctx: DecisionContext, call: DecisionCall, catalog: Record<string, unknown>, rawId: string, target: Target, { allowed, inStep }: JudgeOptions = {}) {
+export async function judgeCall(ctx: DecisionContext, call: DecisionCall, catalog: Record<string, unknown>, rawId: string, target: Target, { allowed = false, inStep }: JudgeOptions = {}) {
   const turn = ctx.session.turn?.id;
   if (!turn) return review(ctx, call, catalog, rawId, target, allowed);
-  const key = connectorFingerprint([ctx.callId, ctx.session.auth.current?.principalId, rawId, call, allowed],
+  const keyFor = (allowed: boolean) => connectorFingerprint([ctx.callId, ctx.session.auth.current?.principalId, rawId, call, allowed],
     "account" in target ? target.account : "server" in target ? target.server : "waka");
+  const key = keyFor(allowed);
   // A workflow step cannot use Eve's state. It decides once, right before it runs the call.
   if (inStep) return review(ctx, call, catalog, rawId, target, allowed, key, inStep);
   const saved = decisions.get();
-  if (saved.turn === turn && saved.calls[key]) return saved.calls[key];
+  // Always approve on this call's own card sets the tool to Auto. The stricter check from before that still holds for the call.
+  const earlier = saved.turn === turn && (saved.calls[key] ?? (allowed && saved.calls[keyFor(false)]));
+  if (earlier) return earlier;
   const verdict = await review(ctx, call, catalog, rawId, target, allowed, key);
   decisions.update(current => ({ turn, calls: { ...(current.turn === turn && current.calls), [key]: verdict } }));
   return verdict;

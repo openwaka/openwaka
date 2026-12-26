@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import { db, LocalDirBlobStore, publishDoc, tables } from "@waka/db";
+import { db, grantManualCredits, LocalDirBlobStore, publishDoc, readCreditBalance, tables, UNATTRIBUTED_CHARGE_CHANNEL } from "@waka/db";
 import { eq } from "drizzle-orm";
 
 import type { RouteHandlerArgs } from "eve/channels";
 import type { SlackChannelState } from "eve/channels/slack";
 import { envelope, signed } from "../../evals/slack/events";
+import { readUsageBreakdown } from "../../lib/api/billing-usage";
 import channel from "../channels/slack";
 import { coverCandidate, coverQuestion, coverReply, detectOutOfOfficeStatus, observeSlackMessage, sendCoverRecap } from "./slack-cover";
 import { proactiveTeam } from "./proactive-fixture";
@@ -251,7 +252,7 @@ test("the switch for all internal channels covers new channels, keeps exceptions
 
 test("the channel filter skips only clear chatter and lets everything uncertain through", async t => {
   const team = await proactiveTeam(t);
-  const skip = (text = "Is the export broken?") => skipChannelPost("C1", "1.1", text);
+  const skip = (text = "Is the export broken?") => skipChannelPost(team.orgId, "C1", "1.1", text);
   team.forWaka.push(0.29, 0.3, new Error("gateway"));
   assert.deepEqual([await skip(), await skip(), await skip()], [true, false, false]);
   assert.equal(team.decisions.length, 3, "a failed call is not retried");
@@ -261,4 +262,82 @@ test("the channel filter skips only clear chatter and lets everything uncertain 
   process.env.WAKA_MODEL_BASE_URL = "http://127.0.0.1:9";
   assert.equal(await skip(), false, "a custom model endpoint has no gateway");
   assert.equal(team.decisions.length, 3);
+});
+
+/** A team with billing on, 1,000 micro-USD of credits and replies without a mention in every internal channel. */
+async function payingTeam(t: Parameters<typeof proactiveTeam>[0]) {
+  const team = await proactiveTeam(t), { orgId } = team;
+  Object.assign(process.env, { WAKA_BILLING: "1", WAKA_CREDIT_MARKUP: "2" }); // The fixture isolates process.env for this test.
+  await db.update(tables.slackConnection).set({ replyWithoutMention: true }).where(eq(tables.slackConnection.organizationId, orgId));
+  await grantManualCredits(orgId, BigInt(1_000));
+  const { sends, deliver } = slackDelivery(team);
+  return {
+    ...team, sends, deliver,
+    post: (text = "Is the export broken?") => ({ ...team.say("alice", text), channel_type: "channel" }),
+    charges: () => db.query.message.findMany({ where: { organizationId: orgId, role: "assistant" } }),
+    balance: async () => Number(await readCreditBalance(orgId)),
+  };
+}
+
+test("the team pays the gateway cost of each checked post once, also for chatter, without counting a run", async t => {
+  const { orgId, adminId, forWaka, decisions, sends, deliver, post, charges, balance } = await payingTeam(t);
+  const chatter = post("Lunch at noon anyone?");
+  forWaka.push(0.1, 0.1);
+  await deliver(chatter);
+  assert.deepEqual([sends.length, await balance()], [0, 918], "a skipped post costs 41 micro-USD, doubled by the markup");
+  await deliver(chatter);
+  assert.equal(decisions.length, 1, "a known event is not checked again");
+  assert.equal(await skipChannelPost(orgId, chatter.channel, chatter.ts, chatter.text), true);
+  assert.deepEqual([decisions.length, (await charges()).length, await balance()], [2, 1, 918], "a second check of the post is not charged");
+  await deliver(post());
+  assert.deepEqual([sends.length, await balance()], [1, 836]);
+
+  const rows = await charges();
+  assert.deepEqual(rows.map(row => [row.model, row.costMicrosUsd, row.inputTokens, row.outputTokens, row.parts]), Array(2).fill(["typesafe-ai/jev", 41, 965, 56, []]));
+  const [chat] = await db.query.chat.findMany({ where: { id: rows[0]!.chatId } });
+  assert.equal(chat!.channelId, UNATTRIBUTED_CHARGE_CHANNEL);
+  const usage = await readUsageBreakdown({ organizationId: orgId, userId: adminId, role: "admin" }, "7d", null);
+  assert.ok(usage.scope === "team");
+  assert.deepEqual([usage.totals, usage.activeDays], [{ totalMicros: "164", turnCount: 0 }, 0]);
+  assert.deepEqual(usage.byMember.map(row => [row.userId, row.totalMicros]), [[null, "164"]], "no person pays for it");
+});
+
+test("a failed, late or costless check is free, and a charge that cannot be written holds up no post", async t => {
+  const { orgId, forWaka, gateway, charges, balance } = await payingTeam(t);
+  const warn = t.mock.method(console, "warn", () => {});
+  const skip = (ts: string) => skipChannelPost(orgId, "C1", ts, "Is the export broken?");
+  forWaka.push(new Error("gateway"));
+  assert.equal(await skip("1.1"), false);
+  const timeout = t.mock.method(AbortSignal, "timeout", () => AbortSignal.abort(new DOMException("Timed out", "TimeoutError")));
+  assert.equal(await skip("1.2"), false);
+  timeout.mock.restore();
+  assert.ok(!warn.mock.calls.some(call => String(call.arguments[0]).includes("unreconciled")));
+
+  delete gateway.cost;
+  forWaka.push(0.1);
+  assert.equal(await skip("1.3"), true, "the answer still counts");
+  assert.deepEqual(JSON.parse(String(warn.mock.calls.at(-1)!.arguments[0])), {
+    event: "waka.billing.slack_filter_unreconciled", orgId, channelId: "C1", ts: "1.3", generationId: "gen_filter", inputTokens: 965, outputTokens: 56,
+  });
+
+  gateway.cost = "0.000041";
+  const insert = t.mock.method(db, "insert", () => { throw new Error("database"); });
+  forWaka.push(0.9, 0.1);
+  assert.deepEqual([await skip("1.4"), await skip("1.5")], [false, true]);
+  assert.equal(insert.mock.callCount(), 2);
+  insert.mock.restore();
+  assert.deepEqual([await charges(), await balance()], [[], 1_000]);
+});
+
+test("without credits a post is dropped unchecked and unanswered, while a mention still starts its turn", async t => {
+  const { orgId, slack, decisions, sends, deliver, post, charges } = await payingTeam(t);
+  await db.update(tables.creditGrant).set({ remainingMicros: BigInt(0) }).where(eq(tables.creditGrant.organizationId, orgId));
+  await deliver(post());
+  assert.deepEqual([decisions.length, sends.length, slack.accepted.length, await charges()], [0, 0, 0, []]);
+  await deliver({ ...post("<@" + slack.users.bot + "> Is the export broken?"), type: "app_mention" });
+  assert.deepEqual([decisions.length, sends.length], [0, 1]);
+
+  process.env.WAKA_BILLING = "0";
+  await deliver(post());
+  assert.deepEqual([decisions.length, sends.length, await charges()], [1, 2, []], "without billing every post is checked and none is charged");
 });

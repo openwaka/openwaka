@@ -35,6 +35,7 @@ import { chatFileLink } from "@waka/protocol/chat-media";
 import { offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
 import { offeredBudget } from "@waka/protocol/aisa-choices";
 import { APPROVAL_COPY, inferApprovalLocale, localizeApprovalOptionLabel } from "@waka/protocol/approval-copy";
+import { splitDetails } from "@waka/protocol/approval-details";
 import { recordAiReadiness } from "../../lib/ai-readiness";
 import { batchCopy, batchRows, selectedIndices } from "@waka/protocol/batch-selection";
 import { goalPlan } from "@waka/protocol/goal-plan";
@@ -1540,8 +1541,9 @@ async function requests(request: Request) {
   if (!member) return Response.json({ error: "Unauthorized" }, { status: 401 });
   const items = await Promise.all((await openRequestsOf(member)).map(async ({ key, platform, request: { kind, title, prompt, options }, auth, onCard }) => {
     const locale = await interactionLocale({ kind, prompt }, auth.attributes);
+    const { card } = splitDetails(prompt);
     // The last line can offer a third choice, which only the request's own card has.
-    const plain = offeredAlwaysApprove(prompt) || offeredBudget(prompt) ? prompt.slice(0, prompt.lastIndexOf("\n")).trimEnd() : prompt;
+    const plain = offeredAlwaysApprove(card) || offeredBudget(card) ? card.slice(0, card.lastIndexOf("\n")).trimEnd() : card;
     return {
       key, platform,
       text: kind === "budget" ? APPROVAL_COPY[locale].usageLimitPrompt : [title, plain].filter(Boolean).join("\n"),

@@ -4,6 +4,7 @@ import { callSlackApi } from "eve/channels/slack";
 import { sessions } from "eve/server";
 
 import type { ActivityChannel } from "../../lib/activity";
+import { splitDetails } from "@waka/protocol/approval-details";
 import { resolveSlackBotToken, slackConnectionForTeam, slackOpenUrl } from "../../lib/slack-connection";
 import { saveWaitingApproval, sweepWaitingApprovals, type WaitingApproval } from "../../lib/waiting-approvals";
 import { isGoalWake } from "./goal-auth";
@@ -15,7 +16,7 @@ type Card = Pick<WaitingApproval, "interactionId" | "title"> & { channel: Activi
 
 /** The first line says what Waka will do. The rest of the card can hold message text, which the console does not repeat. */
 export function approvalTitle(prompt: string) {
-  const line = prompt.trim().split("\n")[0]!.replace(/\*\*|`/g, "").trim();
+  const line = splitDetails(prompt).card.trim().split("\n")[0]!.replace(/\*\*|`/g, "").trim();
   return line.length <= 200 ? line : line.slice(0, 199).replace(/[\uD800-\uDBFF]$/, "") + "…";
 }
 

@@ -2,6 +2,7 @@ import type { TeamsOutboundActivity } from "eve/channels/teams";
 
 import { offeredBudget } from "@waka/protocol/aisa-choices";
 import { localizeApprovalOptionLabel } from "@waka/protocol/approval-copy";
+import { splitDetails } from "@waka/protocol/approval-details";
 import { batchCopy, batchRows, ROW_BREAK } from "@waka/protocol/batch-selection";
 import { offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
 import type { Locale } from "../../lib/locale";
@@ -62,6 +63,9 @@ export function adaptiveCard(content: { body: object[]; actions?: object[] }): T
   return { type: "message", attachments: [{ contentType: "application/vnd.microsoft.card.adaptive",
     content: { type: "AdaptiveCard", version: "1.5", ...JSON.parse(JSON.stringify(content)) } }] };
 }
+
+/** One message of a review that is too long for its card. */
+export const detailsMessage = (text: string) => adaptiveCard({ body: rowBlocks({ lines: text.split("\n").map(spaced) }) });
 
 type CardLink = { title: string; url: string };
 /** No button without a link: the card itself must still arrive. */
@@ -154,11 +158,12 @@ type Options = readonly { id: string; label: string }[];
 
 /** The reviewed content and its choices. `data` identifies the card in every submission. `web`: the prompt was written for web chat. */
 export function approvalCard(request: { prompt: string; options?: Options }, data: Record<string, string>, locale: Locale, web = false) {
-  const batch = batchRows(request.prompt);
-  const budget = offeredBudget(request.prompt);
-  const always = offeredAlwaysApprove(request.prompt);
-  const page = browserLink(request.prompt);
-  const prompt = shown(page ? request.prompt.replace(page.markdown, page.label) : request.prompt, web);
+  const { card } = splitDetails(request.prompt);
+  const batch = batchRows(card);
+  const budget = offeredBudget(card);
+  const always = offeredAlwaysApprove(card);
+  const page = browserLink(card);
+  const prompt = shown(page ? card.replace(page.markdown, page.label) : card, web);
   const copy = batch && batchCopy(batch.heading, locale);
   const choices = batch?.rows.map((row, i) => ({ title: web ? row.split(ROW_BREAK).map(unescaped).join("\n") : row, value: String(i + 1) }));
   const body: Element[] = batch && choices ? [runs({ text: shown(batch.heading, web), weight: "Bolder", size: "Medium" }), {
@@ -208,7 +213,8 @@ export function goalCard(goal: { title: string; url: string }, request: { kind?:
 }
 
 /** Keep what was reviewed readable after the decision. A batch omits its rows because some may be unselected. */
-export function settledCard(prompt: string, outcome: string, locale: Locale, web = false) {
+export function settledCard(full: string, outcome: string, locale: Locale, web = false) {
+  const { card: prompt } = splitDetails(full);
   const batch = batchRows(prompt);
   const lines = prompt.split("\n");
   const page = browserLink(prompt);

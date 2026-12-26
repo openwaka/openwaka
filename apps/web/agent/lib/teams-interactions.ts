@@ -2,13 +2,14 @@ import { createHash } from "node:crypto";
 import { db, openChannelSecret, sealChannelSecret, tables, transaction } from "@waka/db";
 import { and, eq, gt, sql } from "drizzle-orm";
 import type { ChannelResolveSession, RouteHandlerArgs } from "eve/channels";
-import type { TeamsChannelContext, TeamsChannelEvents, TeamsContext, TeamsHandle, TeamsInvokeActivity, TeamsMessageActivity } from "eve/channels/teams";
+import type { TeamsChannelContext, TeamsChannelEvents, TeamsContext, TeamsHandle, TeamsInvokeActivity, TeamsMessageActivity, TeamsOutboundActivity } from "eve/channels/teams";
 import { interaction, type InteractionRequest } from "eve/events";
 import { sessions } from "eve/server";
 import { z } from "zod";
 
 import { offeredBudget } from "@waka/protocol/aisa-choices";
 import { APPROVAL_COPY, approvalWaitingStatus, inferApprovalLocale, localizeApprovalOutcome } from "@waka/protocol/approval-copy";
+import { splitDetails } from "@waka/protocol/approval-details";
 import { appBaseURL } from "../../lib/auth/origin";
 import { isPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { batchRows, selectedIndices } from "@waka/protocol/batch-selection";
@@ -17,13 +18,14 @@ import { alwaysApproved, offeredAlwaysApprove } from "@waka/protocol/connector-a
 import type { Locale } from "../../lib/locale";
 import { readTeamsSettings, teamsEnabled, teamsPrivateMessageUrl } from "../../lib/teams-config";
 import { saveWaitingApproval } from "../../lib/waiting-approvals";
+import { declineUnshown, showDetails } from "./approval-details";
 import { approvalShown } from "./approval-steer";
 import { trackOpenedInteraction, trackSettledInteraction, type ApprovalUxState, settledAlwaysApprove } from "./approval-ux";
 import { memberLocale } from "./connector-sign-in";
 import { goalUrl } from "./goals";
 import { waitingRequest } from "./open-requests";
 import { rejectedApproval } from "./product-events";
-import { adaptiveCard, approvalCard, goalCopy, linkAction, outcomeMessage, runs, settledCard } from "./teams-approval-card";
+import { adaptiveCard, approvalCard, detailsMessage, goalCopy, linkAction, outcomeMessage, runs, settledCard } from "./teams-approval-card";
 import { installedTeamsHandle, matchesTeamsThread, teamsRetryCheck, validService } from "./teams-directory";
 import { externalRoom } from "./teams-external";
 import type { TeamsTurnState } from "./teams-feedback";
@@ -187,17 +189,20 @@ export async function privateTeamsChat(target: TeamsHandle, person: { tenantId: 
   return response.ok ? z.object({ id: z.string().min(1) }).parse(response.body).id : undefined;
 }
 
+/** Returns the ID of the message, which Teams gives only to one it took. */
+async function postTo(dm: string, target: TeamsHandle, item: Pick<Ticket, "owner" | "botId">, payload: TeamsOutboundActivity) {
+  const posted = await teamsRetryCheck.run(() => current(item.owner, item.botId),
+    () => target.request("/v3/conversations/" + encodeURIComponent(dm) + "/activities", payload));
+  return posted.ok ? z.object({ id: z.string().min(1) }).parse(posted.body).id : undefined;
+}
+
 async function sendCard(target: TeamsHandle, item: Ticket, request: InteractionRequest, dm?: string) {
   const payload = await render(item, request);
   if (!payload) return null;
   dm ??= await privateTeamsChat(target, { tenantId: item.owner.teamsTenantId, botId: item.botId, userId: item.owner.teamsUserId });
   if (!dm) return null;
-  const path = "/v3/conversations/" + encodeURIComponent(dm) + "/activities";
-  const posted = await teamsRetryCheck.run(() => current(item.owner, item.botId),
-    () => target.request(path, payload));
-  if (!posted.ok) return null;
-  const messageId = z.object({ id: z.string().min(1) }).parse(posted.body).id;
-  return { ...item, dm, messageId, cardServiceUrl: target.serviceUrl };
+  const messageId = await postTo(dm, target, item, payload);
+  return messageId ? { ...item, dm, messageId, cardServiceUrl: target.serviceUrl } : null;
 }
 
 /** In the thread the request came from, for the members who read it. */
@@ -379,6 +384,14 @@ export const teamsInteractionEvents = {
     const item: Ticket = {
       leaseUntil: Date.now() + 60_000, owner: identity.data, botId, sessionId: ctx.session.id, interactionId, locale, login: request.kind === "sign-in",
     };
+    const { details } = splitDetails(request.prompt);
+    const track = (shownAt?: number) => trackOpenedInteraction(ctx.channel.state as ApprovalUxState,
+      { interactionId, kind: request.kind, prompt: request.prompt, options: request.options, subject: data.subject, shownAt }, locale);
+    // Only a private chat gets them, and its card right after. Without either, Waka declines the request.
+    const long = details.length ? { interactionId, callId: "callId" in data.subject ? data.subject.callId : undefined, locale } : undefined;
+    const send = (text: string, notice?: true) => postTo(item.owner.teamsConversationId, ctx.channel.teams, item,
+      notice ? { type: "message", textFormat: "markdown", text } : detailsMessage(text));
+    if (long && !await showDetails(ctx.session, long, details, send)) return track();
     const keyPrefix = prefix(item.owner.teamsTenantId, item.owner.teamsUserId);
     const expiresAt = new Date(Date.now() + (item.login ? CONNECT_LINK_TTL_MS : 24 * 60 * 60_000));
     await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix LIKE 'openwaka:teams-card:%' AND expires_at <= now()`);
@@ -402,7 +415,7 @@ export const teamsInteractionEvents = {
       return card || await readable() || !await known() ? card : direct();
     });
     if (sent) {
-      trackOpenedInteraction(ctx.channel.state as ApprovalUxState, { interactionId, kind: request.kind, prompt: request.prompt, options: request.options }, locale);
+      track(Date.now());
       approvalShown(ctx.channel.state, ctx.session, interactionId, locale);
       if (personal || sent.dm === ctx.channel.teams.conversationId) return;
       if (external) return notePrivateReply(ctx.channel, locale, known);
@@ -416,6 +429,11 @@ export const teamsInteractionEvents = {
       if (await readable()) await teamsRetryCheck.run(readable, () => ctx.channel.thread.post(
         { textFormat: "markdown", text: `${text} [${copy[locale].openCard}](${url})` })).catch(() => undefined);
       return;
+    }
+    if (long) {
+      track();
+      await db.delete(cache).where(recordKey(item));
+      return declineUnshown(ctx.session, long, send);
     }
     const allowed = async (value: string) => {
       if (external ? await known() : await readable()) return true;

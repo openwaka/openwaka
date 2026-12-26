@@ -5,7 +5,8 @@ import { after, test, type TestContext } from "node:test";
 import { db } from "@waka/db";
 import { sessions } from "eve/server";
 
-import { rememberConnectorTarget } from "../../lib/connector-approval-target";
+import { withDetails } from "@waka/protocol/approval-details";
+import { approveConnectorTarget, heldForDetails, pinnedDigest, rememberConnectorTarget } from "../../lib/connector-approval-target";
 import { answering, approvalShown, installApprovalSteering } from "./approval-steer";
 import { memberAuth, MEMBER_AUTHENTICATORS } from "./whatsapp-auth";
 
@@ -163,6 +164,20 @@ for (const [target, answers] of [["same plan", 1], ["edited by a colleague", 0]]
   await f.open();
   assert.equal(f.submitted.length, answers);
   assert.deepEqual(f.cards, answers ? [] : ["b"]);
+});
+
+test("a typed yes to a list sent ahead of its card approves the identical repeat without the list again", async t => {
+  const f = await fixture(t);
+  f.prior.request.prompt = f.current.request.prompt = withDetails(["1. a", "2. b"], "Send an email?");
+  const pin = (callId: string) => ["connector-action-target", "team", "user", JSON.stringify([f.ctx.session.id, callId])] as const;
+  for (const callId of ["before", "after"]) await rememberConnectorTarget(...pin(callId), heldForDetails("{}"));
+  Object.assign(f.ctx.state, { wakaPinned: { interactionId: "a", digest: await pinnedDigest("team", "user", f.ctx.session.id, "before") } });
+  assert.equal(await approveConnectorTarget(...pin("after")), false);
+  await f.steer();
+  await f.open();
+  assert.equal(f.submitted.length, 1);
+  assert.deepEqual(f.cards, []);
+  assert.equal(await approveConnectorTarget(...pin("after")), true);
 });
 
 for (const reason of ["later message", "turn end", "different action"]) test(reason + " consumes the opportunity", async t => {

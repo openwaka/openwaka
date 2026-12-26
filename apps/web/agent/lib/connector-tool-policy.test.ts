@@ -1028,8 +1028,13 @@ for (const goal of [false, true]) test("Slack checks the selected grant once in 
     lookups.push(body);
     const { channelId, userId } = body.input;
     if (channelId === "CFAIL") throw new Error("lookup failed");
-    const output = userId ? { user: { id: userId, team_id: userId === "UOTHER" ? "OTHER" : team, is_restricted: userId === "UGUEST" } }
-      : { channel: { id: channelId, name: "Private lookup text", is_channel: true, is_private: false, is_ext_shared: channelId === "CSHARED" } };
+    // The fields the connector really returns. Slack's own names differ.
+    const output = userId ? { user: { userId, username: "ana", realName: "Ana", displayName: "", isBot: userId === "UBOT", isDeleted: false, isAdmin: false,
+      isOwner: false, teamId: userId === "UOTHER" ? "OTHER" : team, isRestricted: userId === "UGUEST", isUltraRestricted: false, isAppUser: false } }
+      : { conversation: { channelId, name: "Private lookup text", type: channelId[0] === "D" ? "im" : channelId === "CGROUP" ? "mpim" : channelId === "CPRIVATE" ? "private_channel" : "public_channel",
+        isArchived: false, isPrivate: channelId === "CPRIVATE", isMember: true, topic: "", purpose: "", creatorId: "UPEER", isOrgShared: false,
+        ...(channelId[0] === "D" ? { userId: channelId === "DGUEST" ? "UGUEST" : "UPEER" } : { isShared: channelId === "CSHARED", isExtShared: channelId === "CSHARED",
+          contextTeamId: channelId === "COTHER" ? "OTHER" : team }) } };
     return Response.json({ data: { output } });
   });
   const { say, states, logs } = scriptedDecisions(t, f.userId);
@@ -1048,19 +1053,24 @@ for (const goal of [false, true]) test("Slack checks the selected grant once in 
     assert.deepEqual(lookups, [{ providerConfigId: "config", connectedAccountId: "account", userId: f.orgId, input: { channelId: "CINTERNAL" } }]);
     assert.match(states[0], /Reaches: 1 internal Slack channel/);
     assert.doesNotMatch(states[0], /Private lookup text/);
-    for (const id of ["CSHARED", "UGUEST", "UOTHER", "CFAIL"]) {
+    for (const [id, reach] of [["CSHARED", "outside"], ["COTHER", "outside"], ["UGUEST", "outside"], ["UOTHER", "outside"], ["UBOT", "unknown"], ["CGROUP", "unknown"], ["CFAIL", "unknown"]] as const) {
       const card = post(id);
       assert.equal(await card.request(), "user-approval");
       assert.equal(await card.request(), "user-approval");
-      assert.equal(logs.at(-1)?.reach, id === "CFAIL" ? "unknown" : "outside");
-      assert.ok(card.prompt().includes(id === "CFAIL" ? reasonCopy.unknown.en : reasonCopy.outside.en));
+      assert.equal(logs.at(-1)?.reach, reach, id);
+      assert.ok(card.prompt().includes(reasonCopy[reach].en));
     }
-    assert.equal(lookups.length, 5);
+    assert.equal(lookups.length, 8);
     assert.equal(states.length, 1);
-    assert.equal(await post("UPEER").request(), "approved");
+    // A direct message reaches the person in it.
+    assert.equal(await post("DGUEST").request(), "user-approval");
+    assert.equal(logs.at(-1)?.reach, "outside");
+    assert.equal(states.length, 1);
+    for (const id of ["UPEER", "CPRIVATE", "DPEER"]) assert.equal(await post(id).request(), "approved", id);
+    lookups.length = 0;
     await set("slack.get_conversation", "off");
     assert.equal(await post("CINTERNAL").request(), "user-approval");
-    assert.equal(lookups.length, 6);
+    assert.equal(lookups.length, 0);
   });
 });
 

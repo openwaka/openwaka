@@ -47,7 +47,7 @@ Wählen Sie in Slack einen oder alle geeigneten Kanäle mit Lesezugriff. In Team
 
 Ein Skript darf pro Ereignis bis zu 10 Minuten laufen. Manche Installationen beenden es früher. Es läuft für sich in einer abgeschotteten Umgebung, ohne Ihre Dateien, verbundenen Konten oder Erinnerungen. Echte Läufe können auf das Internet zugreifen, Vorschauen laufen ohne Internetzugang. Schreiben Sie keine Passwörter in ein Skript. Ein Skript darf bis zu 16.000 Zeichen lang sein und pro Ereignis bis zu 8.000 Zeichen senden. Gibt es nichts aus, wird nichts gesendet.
 
-Nach drei Fehlern in Folge pausiert Waka die Automatisierung. Überschreitet ein Skript die Zeit, zählt das als Fehler; ein vorübergehender Systemausfall pausiert eine funktionierende hingegen nicht. Beheben Sie den Fehler vor dem Fortsetzen.
+Nach drei Fehlern in Folge pausiert Waka die Automatisierung und informiert privat die Person, die sie erstellt hat. Überschreitet ein Skript die Zeit, zählt das als Fehler; ein vorübergehender Systemausfall pausiert eine funktionierende hingegen nicht. Beheben Sie den Fehler vor dem Fortsetzen.
 
 ## Häufige Irrtümer
 

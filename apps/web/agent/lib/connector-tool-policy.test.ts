@@ -1226,6 +1226,44 @@ test("only the last six attributed chat turns count, including the owner's own a
   });
 });
 
+test("a long conversation is read from its end, as far back as the person's own turns or the goal need", async t => {
+  const { f, ctx, action } = await setup(t);
+  await chooseMode(f, "autonomous");
+  const { say, fact, states, reads } = scriptedDecisions(t, f.userId);
+  const goal = (await goalWake(f, false)).current;
+  let turns = 0;
+  const talk = (count: number, words: number, speaker = f.userId) => {
+    const texts: string[] = [];
+    for (let i = 0; i < count; i++) {
+      const id = String(turns++);
+      fact("turn.started", { turnId: id, follows: "before", cause: {} }, id);
+      say("Turn " + id, speaker, id);
+      for (let n = 0; n < words; n++) fact("content.delta", { partId: "p", delta: "word" }, id);
+      texts.push("Turn " + id);
+    }
+    return texts;
+  };
+  /** What the model sees of the person's messages, and where each read started. */
+  const seen = async (current = ctx.session.auth.current!) => {
+    reads.length = 0;
+    const session = { ...ctx.session, turn: { id: randomUUID(), sequence: 0 }, auth: { current, initiator: current } };
+    assert.equal(await approvalCard(action, message, { ...ctx, session }).request(), "approved");
+    return [states.pop()!.split("\n").flatMap(line => /^(?:Person|Owner): (.*)/.exec(line)?.[1] ?? []), [...reads]];
+  };
+  await contextStorage.run(new ContextContainer(), async () => {
+    // The first read starts in the middle of streamed text, which then has no known time.
+    const all = talk(30, 40);
+    assert.deepEqual(await seen(goal), [all, [-500, -2000]], "a goal needs everything since its approval");
+    assert.deepEqual(await seen(), [all.slice(-6), [-500]]);
+    const long = talk(8, 200);
+    assert.deepEqual(await seen(), [long.slice(-6), [-500, -2000]]);
+    // In a shared thread only the person's own turns count.
+    talk(40, 40, randomUUID());
+    const last = talk(1, 0);
+    assert.deepEqual(await seen(), [[...long.slice(-5), ...last], [-500, -2000, -8000]]);
+  });
+});
+
 for (const origin of ["chat", "web", "teams", "slack"] as const) test("Autonomous judges the approved scope once in " + origin, async t => {
   const { f, ctx, action, set, calls, connectionId } = await setup(t);
   const remove = "shop.delete_order";
@@ -1276,7 +1314,7 @@ for (const origin of ["chat", "web", "teams", "slack"] as const) test("Autonomou
       'Input: {"to":"buyer@example.test","text":"Order received"}'].join("\n")]);
     assert.deepEqual(questions, [["typesafe-ai/jev", connectorQuestions]]);
     assert.deepEqual(logs, [{ event: "connector.decision", service: "shop", action: send, asked: 0.65, permanent: 0.5, outward: 0.5, reach: "inside", decidedBy: "model",
-      outcome: "approved", reason: null, ms: logs[0]?.ms, source: check ? "goal" : "chat" }]);
+      outcome: "approved", reason: null, ms: logs[0]?.ms, readMs: logs[0]?.readMs, failed: null, source: check ? "goal" : "chat" }]);
     // Restore only the checkpoint, with a new tool instance and no in-memory decision.
     const resumed = new ContextContainer();
     for (const [key, value] of context.entries()) resumed.set(key, JSON.parse(JSON.stringify(value)));

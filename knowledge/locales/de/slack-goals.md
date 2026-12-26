@@ -1,8 +1,8 @@
 ---
 id: slack-goals
-title: Längerfristige Ziele im Webchat, in Slack und in Microsoft Teams
+title: Längerfristige Ziele im Webchat und in Microsoft Teams
 summary: Starten Sie ein Ziel, prüfen Sie Plan und Kreditlimit, beantworten Sie Fragen und wählen Sie, wer den Fortschritt sehen kann.
-source: 6e2db30c601d
+source: fb9563c3439b
 ---
 
 ## Überblick
@@ -11,7 +11,7 @@ Nennen Sie Waka das Ergebnis, das Sie in den nächsten Tagen erreichen möchten.
 
 ## Verfügbarkeit und Voraussetzungen
 
-Ihr Team braucht Zugriff auf die Vorschau. Im Web brauchen Sie keine Chat-App. In Teams starten Sie im privaten Chat mit Waka oder in einem Gruppenchat oder Kanal ohne Gäste. Sie brauchen einen Webzugang zu Waka. Sind Ziele in Slack freigeschaltet, verwenden Sie Ihr verknüpftes Konto in einer Direktnachricht oder einem internen Kanal mit Waka. Gruppen-Direktnachrichten und mit anderen Unternehmen geteilte Kanäle sind ausgeschlossen.
+Im Web brauchen Sie keine Chat-App. In Teams starten Sie im privaten Chat mit Waka oder in einem Gruppenchat oder Kanal ohne Gäste. Sie brauchen einen Webzugang zu Waka. Sind Ziele in Slack freigeschaltet, verwenden Sie Ihr verknüpftes Konto in einer Direktnachricht oder einem internen Kanal mit Waka. Gruppen-Direktnachrichten und mit anderen Unternehmen geteilte Kanäle sind ausgeschlossen.
 
 ## Verwendung
 
@@ -26,7 +26,7 @@ Ihr Team braucht Zugriff auf die Vorschau. Im Web brauchen Sie keine Chat-App. I
 
 - Auf der Seite eines Webziels gibt es unter **Wer es sehen kann** drei Möglichkeiten. Mit **Nur ich** kann niemand sonst das Ziel öffnen, solange Sie im Team sind. Mit **Ausgewählte Personen** erhalten bis zu 20 Teammitglieder eine E-Mail mit Link, lesen den gesamten Chat und öffnen alle Dateien darin, auch frühere. Dazu gehört, was Waka dort bereits aus Ihren Konten und Dateien wiedergegeben hat. Sehen Sie den Chat daher vorher durch. Mit **Ganzes Team** kann jeder im Team all das lesen, auch den gesamten Chat und die Dateien. Schreiben können nur Personen, die Sie ausgewählt haben. Ein Admin kann das Limit eines für das Team sichtbaren Ziels ändern.
 - Wer einen Slack-Kanal öffnen kann, findet dessen Ziele unter **Ziele**, mit Plan, Fortschritt und Ergebnis. Admins können **Ziele** auf **Team** umschalten und sehen, was am längsten wartet. Von Zielen, die sie nicht öffnen können, sehen sie nur Zahlen pro Person: wie viele offen sind, die verbrauchten Credits und wie viele seit über einem Tag warten.
-- Ausgewählte Personen können schreiben, solange das Ziel aktiv ist. Sie können beantworten, was Waka bei einer Prüfung fragt, die nötige Datei anhängen und Waka früher prüfen lassen. Freigaben warten auf Sie. Mit **Ändern** entfernen Sie einzelne Personen, mit **Nur ich** alle. Entfernte Personen können den Chat und seine Dateien nicht mehr öffnen. Begonnene Arbeit läuft weiter, wenn Sie Personen hinzufügen oder entfernen. Nur was die entfernte Person gerade angefragt hat, wird abgebrochen.
+- Ausgewählte Personen können schreiben, solange das Ziel aktiv ist. Sie können Fragen von Waka beantworten, die nötige Datei anhängen und Waka früher prüfen lassen. Freigaben warten auf Sie. Mit **Ändern** entfernen Sie einzelne Personen, mit **Nur ich** alle. Entfernte Personen können den Chat und seine Dateien nicht mehr öffnen. Begonnene Arbeit läuft weiter, wenn Sie Personen hinzufügen oder entfernen. Nur was die entfernte Person gerade angefragt hat, wird abgebrochen.
 - Bei einem Webziel mit **Nur ich** können nur Sie und Team-Admins ein neues [Doc](online-docs.md) öffnen, sofern Sie nichts anderes sagen. Ein Doc, auf das ein Ergebnis in einem Gruppenchat oder Kanal in Teams verlinkt, kann das ganze Team öffnen. Mit **Ausgewählte Personen** können nur die aktuellen Chatteilnehmer und Team-Admins ein neues Doc öffnen. Mit **Ganzes Team** ist es standardmäßig für das Team offen. Es gehört der Person, die es angefordert hat, bei automatischen Prüfungen der Person, die das Ziel erstellt hat. Spätere Änderungen am Teilnehmerkreis ändern den Zugriff auf bestehende Docs nicht. Entfernen Sie Leser direkt im Doc. Nur wer ein Doc erstellt hat oder Team-Admin ist, kann es hier von Waka aktualisieren lassen.
 - Sobald andere den Chat lesen können, liest Waka dort keine persönlichen Dateien oder privaten Notizen. Hinzugefügte Personen können nur Teamkonten nutzen. Waka fragt Sie vor der Nutzung Ihres persönlichen Kontos für die Gruppe um Erlaubnis. Automatische Prüfungen nutzen weiter die Konten, die Sie für das Ziel freigegeben haben.
 - Verlassen Sie das Team, können Admins Ihre offenen Webziele samt Chat lesen und mit **Übernehmen** weiterführen. Danach erteilt wie nach einer Übergabe die neue Person die Freigaben. Waka fragt nach ihren Konten und nutzt Ihre nicht mehr. An den alten Chat erinnert sich Waka im neuen Ziel nicht, hängen Sie Benötigtes also erneut an. Wer daran teilgenommen hat, kann ihn weiter öffnen, auch über **Früherer Chat** auf der neuen Seite. In einen Gruppenchat oder Kanal in Teams kommt das Ergebnis nur, wenn die neue Person dort Mitglied ist.

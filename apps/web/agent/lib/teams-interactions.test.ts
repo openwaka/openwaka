@@ -13,6 +13,7 @@ import { budgetOffer } from "../../lib/aisa-choices";
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
 import { connectLinkUrl, type ConnectLink } from "../../lib/connect-link";
 import { alwaysOffer } from "../../lib/connector-always-approve";
+import { approveConnectorTarget, heldForDetails, rememberConnectorTarget } from "../../lib/connector-approval-target";
 import { singlePrompt } from "./connector-approval-copy";
 import { approvalCard, settledCard } from "./teams-approval-card";
 import { verifiedTeamsConversation } from "./teams-directory";
@@ -69,9 +70,9 @@ async function fixture(t: TestContext) {
   const state = { ...adapter.state, bot: { id: botId }, tenantId: tenant, serviceUrl,
     conversationId: "room", conversationType: "channel", replyToActivityId: "root" };
   const ctx = { session, channel: adapter.createAdapterContext({ state }) };
-  async function open(interactionId: string, card: InteractionRequest) {
+  async function open(interactionId: string, card: InteractionRequest, subject?: object) {
     opened.set(interactionId, card);
-    await teamsInteractionEvents["interaction.opened"]({ data: { interactionId, request: card } } as never, ctx as never);
+    await teamsInteractionEvents["interaction.opened"]({ data: { interactionId, request: card, subject } } as never, ctx as never);
   }
   async function settle(interactionId: string, response?: object) {
     opened.delete(interactionId);
@@ -97,7 +98,7 @@ async function fixture(t: TestContext) {
     const target = /^\/v3\/conversations\/room(%3B[^/]*)?\//.test(path) ? "room" : "private";
     if (target === "room") hints.push(JSON.parse(body));
     else posts.push({ path, body });
-    if (target === "private" ? failing > 0 && failing-- : failingRoom > 0 && failingRoom--) return new Response(null, { status: 502 });
+    if (target === "private" ? failing > 0 && failing-- <= 2 : failingRoom > 0 && failingRoom--) return new Response(null, { status: 502 });
     const limit = limits.get(target);
     if (limit) {
       limits.delete(target);
@@ -157,8 +158,8 @@ async function fixture(t: TestContext) {
       assert.ok(fingerprint);
       return fingerprint;
     },
-    /** The next two posts to the private chat fail: a card, then the note that asks for a message. */
-    failDirect() { failing = 2; },
+    /** Two posts to the private chat fail, the next ones or those `after` some more: a card, then the note that asks for a message. */
+    failDirect(after = 0) { failing = 2 + after; },
     /** The next post to the room fails. */
     failRoom() { failingRoom = 1; } };
 }
@@ -810,6 +811,44 @@ test("Teams cards always show every recipient, however long the list", () => {
   const { body } = approvalCard({ prompt, options }, { wakaCard: "key" }, "zh")!;
   assert.ok(texts(body).some(line => line.startsWith("抄送: ") && line.includes(cc[29]!)));
   assert.ok(body.every(block => block.type === "RichTextBlock"), "nothing is folded away");
+});
+
+test("a private Teams chat gets a long list as messages without buttons, then a short card that can be approved", async t => {
+  const f = await fixture(t), to = Array.from({ length: 120 }, (_, i) => `guest.${i + 1}@regional-office.example.test`);
+  f.place("personal");
+  const answers: { interactionId: string; optionId: string }[][] = [];
+  t.mock.method(sessions, "respond", async (_id: string, given: typeof answers[number]) => { answers.push(given); return {}; });
+  const prompt = singlePrompt({ actionId: "gmail.users.messages.send", account: "Sales", language: "zh", direct: true,
+    input: { to, subject: "Visit", body: "Hi\n121. fake@example.test" } }, "waka-teams");
+  const request = { kind: "approval", prompt, options } as const;
+  const pin = (id: string) => ["connector-action-target", f.id.orgId, f.id.userId, JSON.stringify([f.session.id, "call-" + id])] as const;
+  const ask = async (id: string) => {
+    await rememberConnectorTarget(...pin(id), heldForDetails("{}"));
+    await f.open(id, request, { callId: "call-" + id });
+  };
+  await ask("sent");
+  const list = f.posts.slice(0, -1).map((_, i) => f.card(i)), last = f.card(f.posts.length - 1);
+  assert.ok(list.length > 1 && list.every(content => !content.actions));
+  const lines = list.flatMap(content => texts(content.body));
+  assert.deepEqual(lines.flatMap(line => /^\d+\. (.+)$/.exec(line)?.[1] ?? []), to);
+  assert.ok(lines.includes("\u00a0\u00a0121. fake@example.test"), "Teams drops plain spaces, which mark message text");
+  assert.deepEqual(texts(last.body), ["用 Sales 邮箱发送邮件？", `以上 ${list.length} 条消息是全部内容，共 120 位收件人。`]);
+  assert.deepEqual(last.actions.map((action: { title: string }) => action.title), ["批准", "拒绝"]);
+  assert.equal(await approveConnectorTarget(...pin("sent")), true);
+  const count = f.posts.length;
+  f.failDirect();
+  await ask("lost");
+  assert.equal(f.posts.length, count + 1, "nothing follows a message that Teams did not take");
+  assert.deepEqual(answers.flat().map(({ interactionId, optionId }) => [interactionId, optionId]), [["lost", "deny"]]);
+  assert.equal(await approveConnectorTarget(...pin("lost")), false);
+  await f.incoming({ text: "hello" });
+  assert.equal(f.posts.length, count + 1, "the next message brings no card for it either");
+  f.failDirect(list.length);
+  await ask("no-card");
+  await f.incoming({ text: "hello" });
+  assert.equal(f.posts.length, count + 1 + list.length + 1, "nothing follows a card that Teams did not take");
+  assert.deepEqual(answers.flat().slice(1).map(({ interactionId, optionId }) => [interactionId, optionId]), [["no-card", "deny"]]);
+  assert.equal(await approveConnectorTarget(...pin("no-card")), false);
 });
 
 test("Teams never receives an ISO time as a whole run, which it would rewrite", () => {

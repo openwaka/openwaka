@@ -30,6 +30,11 @@ export function suggestionKey(event: Pick<React.KeyboardEvent, "key" | "shiftKey
   return event.key === "Tab" ? "accept" : event.key === "Escape" ? "dismiss" : null;
 }
 
+/** Whether a key pressed on the page can go to the suggestion: nothing has the focus, or only a click gave it to `at`, outside a dialog or menu. */
+function fromPage(at: Element | null, clicked: EventTarget | null) {
+  return !at || at === document.body || (at === clicked && !at.closest("[role=dialog], [role=alertdialog], [role=menu], [role=listbox]"));
+}
+
 /**
  * One suggested next message after the reply to `answered`, asked for once. It goes for good when anything enters the
  * box or on Escape, and hides while `quiet` is false. `streaming` tells that the reply comes to this page. No answer, a late one or a failure shows nothing.
@@ -72,21 +77,36 @@ export function useNextStep({ orgId, answered, streaming, quiet, empty, onAccept
     trackProductEvent("waka_next_step", { org_id: orgId, action: "accepted", method });
     onAccept(text);
   }
-  return {
-    text, accept,
-    /** True when the suggestion took the key. */
-    onKeyDown(event: React.KeyboardEvent) {
-      const action = text ? suggestionKey(event) : null;
-      if (!action) return false;
-      event.preventDefault();
-      if (action === "accept") accept("keyboard");
-      else {
-        setRetired(answered);
-        trackProductEvent("waka_next_step", { org_id: orgId, action: "dismissed" });
-      }
-      return true;
-    },
-  };
+  /** True when the suggestion took the key. */
+  function onKeyDown(event: Pick<KeyboardEvent, "key" | "shiftKey" | "altKey" | "ctrlKey" | "metaKey" | "preventDefault">) {
+    const action = text ? suggestionKey(event) : null;
+    if (!action) return false;
+    event.preventDefault();
+    if (action === "accept") accept("keyboard");
+    else {
+      setRetired(answered);
+      trackProductEvent("waka_next_step", { org_id: orgId, action: "dismissed" });
+    }
+    return true;
+  }
+  // Sending with the mouse or a click elsewhere takes the focus out of the box, where the Tab hint still shows.
+  // Browsers show the focus of a clicked control from the next key on, so `:focus-visible` is read when it gets the focus. Text fields always match.
+  const clicked = React.useRef<EventTarget | null>(null);
+  React.useEffect(() => {
+    const listen = ({ target }: FocusEvent) => { clicked.current = target instanceof Element && !target.matches(":focus-visible") ? target : null; };
+    document.addEventListener("focusin", listen);
+    return () => document.removeEventListener("focusin", listen);
+  }, []);
+  const onPageKey = React.useEffectEvent((event: KeyboardEvent) => {
+    if (!event.defaultPrevented && fromPage(document.activeElement, clicked.current)) onKeyDown(event);
+  });
+  React.useEffect(() => {
+    if (!text) return;
+    const listen = (event: KeyboardEvent) => onPageKey(event);
+    document.addEventListener("keydown", listen);
+    return () => document.removeEventListener("keydown", listen);
+  }, [text]);
+  return { text, accept, onKeyDown };
 }
 
 /**

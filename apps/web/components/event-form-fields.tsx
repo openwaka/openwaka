@@ -22,7 +22,7 @@ if event["total"] >= 100:
 const SAMPLE_EVENT = `{"id": "A-1042", "total": 480}`;
 
 export type CreatedEvent = { id: string; setupUrl: string };
-export const appNames = { whatsapp: "WhatsApp", telegram: "Telegram", imessage: "iMessage" };
+export const appNames = { whatsapp: "WhatsApp", telegram: "Telegram", imessage: "iMessage", teams: "Microsoft Teams" };
 type EventChoices = { apps: (keyof typeof appNames)[]; slackConnected: boolean; channels: { id: string; name: string }[] };
 
 type EventTarget = "web" | "slack_dm" | "slack" | keyof typeof appNames;
@@ -40,9 +40,12 @@ export function useEventChoices(needed = true) {
   return { choices: data as EventChoices | undefined, error, reload };
 }
 
-/** Whether results can go there. A saved channel may be gone, or not be known yet while the channels load. */
+/**
+ * Whether this form can choose it. A saved channel may be gone, or not be known yet while the channels load.
+ * A Teams conversation is chosen by asking Waka there, as for scheduled tasks.
+ */
 export const canDeliver = ({ target, channel }: Selection, choices?: EventChoices) =>
-  target !== "slack" || Boolean(choices?.channels.some(c => c.id === channel));
+  target === "slack" ? Boolean(choices?.channels.some(c => c.id === channel)) : target !== "teams";
 
 export function EventDestination({ value, onChange, personal, error }: {
   value: Selection; onChange: (next: Selection) => void; personal?: boolean; error?: string;

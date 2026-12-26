@@ -142,6 +142,36 @@ test("web chat suggests one next message that Tab or a tap puts in the box", asy
     t.assert.equal(await focused(input), false);
     t.assert.equal(await input.inputValue(), "");
 
+    // The focus does not have to be in the box: after a click on Send, on the page or on a button, Tab still takes it.
+    const elsewhere = {
+      "a click on Send": async () => {},
+      "a click on the page": async () => { await input.focus(); await page.locator(".is-user").last().click(); },
+      "a click on a button": async () => { await page.getByRole("button", { name: "Copy", exact: true }).last().click(); },
+    };
+    for (const [name, leave] of Object.entries(elsewhere)) {
+      const answered = page.waitForResponse((response) => response.url().includes("/next-step"), { timeout: 60_000 });
+      await input.fill(`After ${name}`);
+      await page.getByRole("button", { name: "Send" }).click();
+      await replies.filter({ hasText: `echo: After ${name}` }).waitFor({ timeout: 60_000 });
+      await answered;
+      await suggestion.waitFor({ timeout: 10_000 });
+      await leave();
+      t.assert.equal(await focused(input), false, name);
+      const messages = await sent();
+      await page.keyboard.press("Tab");
+      t.assert.equal(await input.inputValue(), LONG, name);
+      t.assert.equal(await focused(input), true, name);
+      t.assert.equal(await sent(), messages, name);
+    }
+    // On a control reached with the keyboard, Tab goes to the next one.
+    await send("The keyboard is elsewhere");
+    await suggestion.waitFor({ timeout: 10_000 });
+    await input.press("Shift+Tab");
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    t.assert.equal(await input.inputValue(), "");
+    t.assert.equal(await suggestion.count(), 1);
+
     // Typing hides it for good, and so does a file.
     await send("Typing hides it");
     await suggestion.waitFor();
@@ -251,12 +281,12 @@ test("web chat suggests one next message that Tab or a tap puts in the box", asy
     // Product events name what happened and never carry the text.
     const events = await waitFor(() => {
       const found = t.posthog.events.filter((event) => event.event.startsWith("waka_next_step") && event.properties.org_id === team.id);
-      return found.filter((event) => event.properties.action === "accepted").length >= 4 && found;
+      return found.filter((event) => event.properties.action === "accepted").length >= 7 && found;
     }, { timeout: 30_000, message: "the product events" });
     const of = (event, name) => events.filter((item) => item.event === event).map((item) => item.properties[name]);
-    t.assert.deepEqual(of("waka_next_step", "method").filter(Boolean).sort(), ["keyboard", "keyboard", "touch", "touch"]);
+    t.assert.deepEqual(of("waka_next_step", "method").filter(Boolean).sort(), ["keyboard", "keyboard", "keyboard", "keyboard", "keyboard", "touch", "touch"]);
     t.assert.equal(of("waka_next_step", "action").filter((action) => action === "dismissed").length, 1);
-    t.assert.equal(of("waka_next_step", "action").filter((action) => action === "shown").length, 8);
+    t.assert.equal(of("waka_next_step", "action").filter((action) => action === "shown").length, 12);
     t.assert.equal(of("waka_next_step_generated", "outcome").filter((outcome) => outcome === "failed").length, 1);
     t.assert.equal(of("waka_next_step_generated", "outcome").filter((outcome) => outcome === "none").length, 1);
     t.assert.doesNotMatch(JSON.stringify(events), /overdue|发票/);

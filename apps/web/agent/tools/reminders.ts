@@ -26,7 +26,7 @@ import {
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import {
-  assertLockedReminderUpdateAllowed, canManageReminder, contextModeFor, destinationSelect, INSTRUCTION_MAX, isPrivateChatTask,
+  assertLockedReminderUpdateAllowed, assertNoRequestedRun, canManageReminder, contextModeFor, destinationSelect, INSTRUCTION_MAX, isCreatorOnlyTask,
   LockedReminderUpdateRejection, parseAisaBudgetMicros, prepareReminderUpdate, textField, TITLE_MAX, visibleReminderWhere, type ReminderActor,
 } from "@waka/db/reminder-management";
 import { nextSlotAfter, weeklySlot, type Schedule, type WeeklyPace } from "@waka/db/reminder-schedule";
@@ -43,6 +43,7 @@ import { loadReminderRuns, runReminderNowForOrg } from "../../lib/api/reminders-
 import { inferApprovalLocale } from "../../lib/approval-copy";
 import { reminderCopy, reminderDestination, type ReminderRoom } from "../../lib/reminder-destination";
 import { reminderRoom } from "../lib/reminder-room";
+import { withRoomAccess } from "../lib/room-access";
 import { isDeliveryChannel } from "../../lib/channels-data";
 import { LOCALES, type Locale } from "../../lib/locale";
 import { formatAisaUsd, latestTurnAisaQuote, type LatestAisaQuote } from "./aisa";
@@ -577,7 +578,7 @@ function view(task: Task, destination = taskDestination(task, "en"), pace?: Week
 const RUN_NOW_FAILURES: Record<string, string> = {
   not_found: "Scheduled task was not found in this workspace.",
   forbidden: "Only the task's creator or a workspace admin can run it.",
-  private_chat_task: "Tasks that deliver to Slack, Microsoft Teams or a private Telegram or iMessage chat only run on their schedule.",
+  private_chat_task: "Only the task's creator can run a task that delivers to Slack, Microsoft Teams or a private chat in another app.",
   not_runnable: "Only an active task can run now. Resume it first.",
   channel_not_connected: "The chat this task delivers to is not connected.",
 };
@@ -586,6 +587,8 @@ const RUN_NOW_FAILURES: Record<string, string> = {
 async function runNowPlan(auth: MemberAuth, id: string, resendRunId?: string) {
   const member = await settingsActor(auth);
   const row = await lookup({ ...member, teamOnly: (await chatAudience(auth)).audience !== "direct" }, id);
+  // First, because an admin cannot run such a task either. An admin can send a saved result again.
+  if (!resendRunId && isCreatorOnlyTask(member, row)) throw new Error(RUN_NOW_FAILURES.private_chat_task);
   if (!canManageReminder(member, row)) throw new Error(RUN_NOW_FAILURES.forbidden);
   if (resendRunId) {
     const { runs } = await loadReminderRuns([row], 0, resendRunId);
@@ -593,8 +596,7 @@ async function runNowPlan(auth: MemberAuth, id: string, resendRunId?: string) {
     if (!run || row.status === "cancelled") throw new Error("There is no saved result to send for this run. Do not run the task again.");
     return { member, row, run, pin: JSON.stringify([id, resendRunId, row.title, row.visibility, row.chatId, row.createdByUserId]) };
   }
-  const error = isPrivateChatTask(row) ? "private_chat_task" : row.status !== "active" ? "not_runnable" : null;
-  if (error) throw new Error(RUN_NOW_FAILURES[error]);
+  if (row.status !== "active") throw new Error(RUN_NOW_FAILURES.not_runnable);
   const { title, instruction, visibility, contextMode, chatId, createdByUserId, aisaBudgetMicros } = row;
   return { member, row, pin: JSON.stringify([id, title, instruction, visibility, contextMode, chatId, createdByUserId, aisaBudgetMicros]) };
 }
@@ -608,7 +610,8 @@ export const runScheduledTask = defineTool({
     const { member, row, pin, run } = await runNowPlan(session.auth, id, resendRunId);
     const locale = language ?? await memberLocale(member.userId);
     const labels = SETTINGS_LABELS[locale];
-    const channel = taskDestination(row, locale, undefined, member.userId === row.createdByUserId ? null : row.createdBy?.name);
+    const room = await reminderRoom(member.organizationId, row.chat, reminderChatOf(session.auth.current) ?? undefined);
+    const channel = taskDestination(row, locale, room, member.userId === row.createdByUserId ? null : row.createdBy?.name);
     return { actor: member, pin, prompt: settingsPrompt(run ? "resendTask" : "runTask", [
       { label: labels.task, to: run ? `${row.title} · #${run.number} · ${describeInstant(new Date(run.runAt), row.timeZone)}` : row.title }, { label: labels.destination, to: channel },
       ...(row.createdBy ? [{ label: labels.creator, to: row.createdBy.name }] : []),
@@ -714,7 +717,8 @@ const MAX_SELF_RESCHEDULES = 3;
 const FOLLOW_UP_LIMIT = 5;
 export const FOLLOW_UP_LIMIT_MESSAGE = "Not saved: the limit of 5 active once tasks without approval was reached. Call schedule_task again and the user will be asked to approve it.";
 
-const updateDescription = (posts?: Posts) => `Update a task by an id from list_scheduled_tasks. Set status to paused or active to pause or resume. Send the full new schedule when changing timing. ${posts === "slack" ? "To move a Slack team task to a new top-level channel post, set slackChannel with approval. Never move to a DM or another platform. To send its results to a DM instead, create the task in that DM and cancel this one." : posts === "teams" ? "To move a Teams team task to a new post in a channel or group chat, set teamsRoom with approval. Never move to a private chat or another platform." : "It cannot change the delivery channel."} contextMode switches a personal task between conversation and task; a team task stays task, and making a task a team task switches it to task. Switching a team task to personal requires supplying the full instruction so the user can review and approve it. aisaBudgetUsd sets the per-run AIsa data spend cap in USD (any non-negative amount), or null to return to the default automatic limit (up to ${formatAisaUsd(aisaTurnLimitMicros())}/run); raising or enabling budget, or changing instruction, schedule, visibility, or resuming a task, asks the user to approve. On private-chat, Slack or Teams tasks, only the creator can edit instruction; non-creator admins can edit title, schedule, contextMode, aisaBudgetUsd, pause and resume only.`;
+const ROOM_ACCESS_REQUIRED = "This task is unchanged. Only its creator, or an admin who can open its Slack or Teams channel or group, can change its instruction. If this person is in it, Slack or Teams may not have answered: try again shortly.";
+const updateDescription = (posts?: Posts) => `Update a task by an id from list_scheduled_tasks. Set status to paused or active to pause or resume. Send the full new schedule when changing timing. ${posts === "slack" ? "To move a Slack team task to a new top-level channel post, set slackChannel with approval. Never move to a DM or another platform. To send its results to a DM instead, create the task in that DM and cancel this one." : posts === "teams" ? "To move a Teams team task to a new post in a channel or group chat, set teamsRoom with approval. Never move to a private chat or another platform." : "It cannot change the delivery channel."} contextMode switches a personal task between conversation and task; a team task stays task, and making a task a team task switches it to task. Switching a team task to personal requires supplying the full instruction so the user can review and approve it. aisaBudgetUsd sets the per-run AIsa data spend cap in USD (any non-negative amount), or null to return to the default automatic limit (up to ${formatAisaUsd(aisaTurnLimitMicros())}/run); raising or enabling budget, or changing instruction, schedule, visibility, or resuming a task, asks the user to approve. On private-chat tasks, only the creator can edit instruction; non-creator admins can edit title, schedule, contextMode, aisaBudgetUsd, pause and resume only. On a team task in a Slack or Teams channel or group, admins who can open it can edit instruction too.`;
 const updateScheduledSentence = `In a scheduled run of a personal once task without an explicit positive AIsa budget, it can only move that task to a later time, up to ${MAX_SELF_RESCHEDULES} times within 7 days after the task was created, without asking.`;
 export const updateScheduledTaskTool = (minInterval = MIN_INTERVAL_MINUTES, posts?: Posts) => ({
   description: `${updateDescription(posts)} ${updateScheduledSentence}`, inputSchema: updateTaskSchema(minInterval, posts),
@@ -1078,8 +1082,9 @@ export async function reminderTools(ctx: DynamicContext) {
           try {
             const { id, slackChannel, teamsRoom, aisaBudgetUsd: budgetInput, actions, ...rest } = parseToolInput(updateTask, toolInput);
             const requested = postTarget({ slackChannel, teamsRoom });
-            const actor = await reminderActor(session.auth, rest.visibility);
-            const row = await lookup(actor, id);
+            const member = await reminderActor(session.auth, rest.visibility);
+            const row = await lookup(member, id);
+            const actor = await withRoomAccess(member, row, rest.instruction);
             const aisaBudgetMicros = usdToBudgetMicros(budgetInput);
             const update = await prepareReminderUpdate(
               actor,
@@ -1092,6 +1097,7 @@ export async function reminderTools(ctx: DynamicContext) {
               if (update.error === "forbidden") {
                 return { type: "denied", reason: `This task is unchanged. Ask ${row.createdBy?.name ?? "the creator or a workspace admin"} to change it.` };
               }
+              if (update.error === "room_access_required") return { type: "denied", reason: ROOM_ACCESS_REQUIRED };
               if (update.error === "context_mode_invalid") {
                 return { type: "denied", reason: "This task is unchanged. A team task always runs separately each time (contextMode task)." };
               }
@@ -1143,8 +1149,9 @@ export async function reminderTools(ctx: DynamicContext) {
       },
       async execute({ id, slackChannel, teamsRoom, aisaBudgetUsd: budgetInput, actions, ...rest }, ctx) {
         const requested = postTarget({ slackChannel, teamsRoom });
-        const actor = await reminderActor(ctx.session.auth, rest.visibility);
-        const row = await lookup(actor, id);
+        const member = await reminderActor(ctx.session.auth, rest.visibility);
+        const row = await lookup(member, id);
+        const actor = await withRoomAccess(member, row, rest.instruction);
         const now = new Date();
         const aisaBudgetMicros = usdToBudgetMicros(budgetInput);
         const update = await prepareReminderUpdate(
@@ -1156,6 +1163,7 @@ export async function reminderTools(ctx: DynamicContext) {
         );
         if (!update.ok) {
           if (update.error === "forbidden") throw new Error(`This task is unchanged. Ask ${row.createdBy?.name ?? "the creator or a workspace admin"} to change it.`);
+          if (update.error === "room_access_required") throw new Error(ROOM_ACCESS_REQUIRED);
           if (update.error === "context_mode_invalid") throw new Error("This task is unchanged. A team task always runs separately each time (contextMode task).");
           if (update.error === "interval_too_short") throw new Error(`The task could not be updated (interval_too_short): ${intervalFloorError(minInterval)}`);
           if (update.error === "instruction_required" && row.visibility === "org" && rest.visibility === "personal") {
@@ -1209,6 +1217,7 @@ export async function reminderTools(ctx: DynamicContext) {
               if (!schedule || schedule.kind === "once") throw new Error("The scheduled time passed. Choose a new time.");
               patch.schedule = schedule;
             }
+            if (chat.id !== locked.chatId) await assertNoRequestedRun(tx, id);
             patch.chatId = chat.id;
             if (actor.userId === null) actor.slackChatIds.push(chat.id);
           });
@@ -1217,6 +1226,9 @@ export async function reminderTools(ctx: DynamicContext) {
           if (error instanceof LockedReminderUpdateRejection) {
             if (error.code === "not_found") throw new Error("Scheduled task was not found in this workspace.");
             if (error.code === "forbidden") throw new Error(`This task is unchanged. Ask ${row.createdBy?.name ?? "the creator or a workspace admin"} to change it.`);
+            if (error.code === "run_pending") throw new Error("A run of this task is about to start in its current chat. Move the task after it has started.");
+            if (error.code === "room_access_required") throw new Error(ROOM_ACCESS_REQUIRED);
+            if (error.code === "private_chat_task") throw new Error("This task is unchanged. Only its creator can change its instruction.");
             throw new Error("Switching a team task to personal requires supplying the full instruction so the user can review and approve it.");
           }
           throw error;

@@ -56,14 +56,15 @@ const label = (field: string, locale: Locale) => {
   return Object.hasOwn(names, name) ? names[name]![locale] : name || field;
 };
 
-function consentLines({ action, actionId, account, fixed, variable }: ShownConsent, locale: Locale, channel: string) {
+/** One approved action in words: what it does with which account, then each fixed input and what a run fills in. */
+export function consentLines({ action, actionId, account, fixed, variable }: ShownConsent, locale: Locale, channel: string) {
   const show = (text: string) => cardText(text, channel);
   const colon = locale === "zh" ? "：" : ": ";
   const rule = consentRule(actionId);
   const name = !rule || rule.kind === "change" ? connectorToolName(action, actionId) : actions[rule.kind][locale];
   const owner = account.sharedBy ? sharedByNames[locale](account.sharedBy) : scopeNames[account.scope][locale];
   return [
-    `• ${show(formatProviderName(account.provider))} · ${show(name)} · ${show(`${account.label} (${owner})`)}`,
+    `${show(formatProviderName(account.provider))} · ${show(name)} · ${show(`${account.label} (${owner})`)}`,
     ...(rule?.kind === "message" && !rule.target ? [cardFields.to[locale] + colon + goesTo[locale]] : []),
     ...Object.entries(fixed).map(([field, value]) => {
       const meaning = rule?.kind === "share" && Object.hasOwn(rule.fixedValues ?? {}, field) ? access[String(value)] : undefined;
@@ -76,7 +77,10 @@ function consentLines({ action, actionId, account, fixed, variable }: ShownConse
 
 /** The part of a task's card that names what its runs do without asking. It comes last, so no text of the task can follow it. */
 export function consentSection(consents: readonly ShownConsent[], locale: Locale, channel: string): string[] {
-  return consents.length ? [heading[locale], ...consents.flatMap(consent => consentLines(consent, locale, channel))] : [];
+  return consents.length ? [heading[locale], ...consents.flatMap(consent => {
+    const [name, ...rest] = consentLines(consent, locale, channel);
+    return ["• " + name, ...rest];
+  })] : [];
 }
 
 export function hasConsentSection(prompt: string) {

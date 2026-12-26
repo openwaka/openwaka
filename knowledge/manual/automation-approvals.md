@@ -28,16 +28,17 @@ Your approval counts for this automation and this account only. In chat, Waka st
 
 ## Availability and prerequisites
 
-- Ask in web chat, your linked WhatsApp, Telegram or iMessage, or an internal Slack or Teams chat. The Automations page cannot add approved steps.
+- Ask in web chat, your linked WhatsApp, Telegram or iMessage, or an internal Slack or Teams chat. The Automations page shows approved steps but cannot add them.
 - A personal automation uses your accounts, a team one only [team accounts](connected-accounts.md). Only the creator can approve steps for a personal one.
+- Everyone who can read an automation's instruction sees its approved steps. Only its creator or an admin can revoke them.
 - If a tool was set to **Ask** on purpose, only someone who manages the account can approve it here.
 
 ## How to use it
 
 1. Say what should happen on each run and who gets it, for example “Every Monday at 9, email the sales summary to anna@example.com from my Gmail account” or “Every evening, write today's orders into the Sales sheet.”
 2. Check the card: account, recipients or file, and the parts Waka fills in. Then choose **Approve**.
-3. To see approved steps later, ask “What may my automations do without asking?”
-4. To take an approval back, tell Waka “Remove the approved steps from my weekly report.” The automation stays.
+3. To see approved steps later, open the automation on the Automations page. **Approved steps** shows each one, who approved it and when. Or ask “What may my automations do without asking?”
+4. To take one approval back, choose **Revoke** next to it. To remove all of them, tell Waka “Remove the approved steps from my weekly report.” The automation stays.
 
 ## Limits and boundaries
 
@@ -47,6 +48,7 @@ Your approval counts for this automation and this account only. In chat, Waka st
 - These end an approval: changing the instruction or who can see the automation, someone else changing its schedule or destination, and cancelling. When you change the instruction in chat, Waka can list the steps again on the new card. A copy starts without approvals.
 - It also stops counting when the account is disconnected or reconnected, its tool is set to **Off**, or the person who approved leaves the team or loses access to the account. The same applies when the tool is set to **Ask** and that person does not manage the account.
 - Pausing, renaming or changing the schedule yourself keeps it.
+- If the tool is set to **Auto**, runs take the step even after you revoke its approval. To stop it, set the tool to **Ask** or **Off** in the [account's tool permissions](connected-accounts.md).
 - WhatsApp shows only short cards. If yours does not fit, nothing is saved. Ask in web chat, or save the automation without these steps.
 - Not for [automations started by an event](event-triggers.md), goals, requests in Google comments, or chats with people outside your team.
 

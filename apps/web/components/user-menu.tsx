@@ -7,8 +7,9 @@ import { cn } from "cn";
 import { toast } from "sonner";
 import { errorCopyKey } from "@/lib/error-copy";
 
-import { AccountMenu, AccountMenuItem, AccountMenuLink, AccountMenuSeparator } from "@/components/account-menu";
+import { AccountMenu, AccountMenuGroup, AccountMenuItem, AccountMenuLink, AccountMenuSeparator } from "@/components/account-menu";
 import { PersonAvatar } from "@/components/person-avatar";
+import { RAIL_BLOCK, RailLink } from "@/components/sidebar-rail";
 import { useSidebar } from "@/components/ui/sidebar";
 import { useWarmLink, useWorkbenchOrg } from "@/components/workbench-state";
 import { authClient } from "@/lib/auth/client";
@@ -21,19 +22,20 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { LOCALES, LOCALE_LABELS } from "@/lib/locale";
 import { visibleEmail } from "@/lib/utils";
 
-/** The sidebar footer has the account menu on the left (team credits, profile, language and sign-out) and settings on the right. Fetch credits on open only when billing is enabled. */
+/** The sidebar footer: settings and the account menu (who is signed in, team credits, profile, language and sign-out). The drawer has them side by side. Fetch credits on open only when billing is enabled. */
 export function UserMenu({ settingsActive, creditUsd }: { settingsActive: boolean; creditUsd?: string }) {
   const { locale, t } = useLocale();
   const switchLocale = useSwitchLocale();
-  const { setOpenMobile } = useSidebar();
+  const { isMobile, setOpenMobile } = useSidebar();
   const workbench = useWorkbenchOrg();
   const session = authClient.useSession();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const user = session.data?.user;
-  const label = user?.name?.trim() || visibleEmail(user?.email) || t("navAccount");
-  // Admins enter settings on the Members page. Other members manage their own profile.
-  const settingsHref = workbench.role === "admin" ? "/members" : "/account";
+  const email = visibleEmail(user?.email);
+  const label = user?.name?.trim() || email || t("navAccount");
+  // Admins enter settings on the Members page, or on Team while setup still locks Members. Other members manage their own profile.
+  const settingsHref = workbench.role !== "admin" ? "/account" : workbench.setupRequired ? "/team" : "/members";
   const warmSettings = useWarmLink(settingsHref);
   // The balance alone, without Stripe. A failed read shows no number rather than a lasting placeholder.
   const billing = useOrgResource(creditUsd && open && workbench.orgId ? orgResources.billingBalance(workbench.orgId) : null);
@@ -53,30 +55,38 @@ export function UserMenu({ settingsActive, creditUsd }: { settingsActive: boolea
     window.location.assign("/login");
   }
 
-  return (
-    <div className="flex items-center gap-0.5">
-      <AccountMenu
-        open={open}
-        onOpenChange={setOpen}
-        label={t("userMenuLabel")}
-        side="top"
-        align="start"
-        sideOffset={6}
-        popupClassName="w-56"
-        trigger={
-          <button
-            type="button"
-            aria-label={t("userMenuLabel")}
-            className={cn(
-              "flex h-11 min-w-0 flex-1 items-center gap-2.5 px-2 text-left outline-hidden hover:bg-accent focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring",
-              open && "bg-accent",
-            )}
-          >
-            <PersonAvatar id={user?.id ?? label} label={label} />
-            <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{label}</span>
-          </button>
-        }
-      >
+  const menu = (
+    <AccountMenu
+      open={open}
+      onOpenChange={setOpen}
+      label={t("userMenuLabel")}
+      side={isMobile ? "top" : "right"}
+      align={isMobile ? "start" : "end"}
+      sideOffset={isMobile ? 6 : 12}
+      popupClassName="w-56"
+      trigger={
+        <button
+          type="button"
+          aria-label={t("userMenuLabel")}
+          className={cn("h-11 hover:bg-accent data-popup-open:bg-accent", isMobile
+            ? "flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring"
+            : cn(RAIL_BLOCK, "justify-center"))}
+        >
+          <PersonAvatar id={user?.id ?? label} label={label} className="size-8 text-sm" />
+          {isMobile ? <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{label}</span> : null}
+        </button>
+      }
+    >
+      <AccountMenuGroup label={
+        <>
+          <PersonAvatar id={user?.id ?? label} label={label} className="size-8 text-sm" />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-medium">{label}</span>
+            {email && email !== label ? <span className="block truncate text-xs text-muted-foreground" title={email}>{email}</span> : null}
+          </span>
+        </>
+      }>
+        <AccountMenuSeparator />
         {creditUsd ? (
           <>
             <AccountMenuLink render={<Link href="/billing" />} onClick={() => setOpenMobile(false)}>
@@ -91,28 +101,41 @@ export function UserMenu({ settingsActive, creditUsd }: { settingsActive: boolea
         <AccountMenuLink render={<Link href="/account" />} onClick={() => setOpenMobile(false)}>
           {t("navAccount")}
         </AccountMenuLink>
-        <AccountMenuSeparator />
-        {LOCALES.map((value) => (
-          <AccountMenuItem key={value} disabled={session.isPending} onClick={() => void switchLocale(value)}>
-            <span className="flex-1">{LOCALE_LABELS[value]}</span>
-            {locale === value ? <Check className="size-4" aria-hidden="true" /> : null}
-          </AccountMenuItem>
-        ))}
-        <AccountMenuSeparator />
-        <AccountMenuItem closeOnClick={false} disabled={busy} onClick={() => void onSignOut()}>
-          {busy ? t("accountSigningOut") : t("accountSignOut")}
+      </AccountMenuGroup>
+      <AccountMenuSeparator />
+      {LOCALES.map((value) => (
+        <AccountMenuItem key={value} disabled={session.isPending} onClick={() => void switchLocale(value)}>
+          <span className="flex-1">{LOCALE_LABELS[value]}</span>
+          {locale === value ? <Check className="size-4" aria-hidden="true" /> : null}
         </AccountMenuItem>
-      </AccountMenu>
+      ))}
+      <AccountMenuSeparator />
+      <AccountMenuItem closeOnClick={false} disabled={busy} onClick={() => void onSignOut()}>
+        {busy ? t("accountSigningOut") : t("accountSignOut")}
+      </AccountMenuItem>
+    </AccountMenu>
+  );
+
+  if (!isMobile) {
+    return (
+      <>
+        <RailLink href={settingsHref} icon={Settings} name={t("navSettings")} short={t("navSettingsShort")} isActive={settingsActive} {...warmSettings} />
+        {menu}
+      </>
+    );
+  }
+  return (
+    <div className="flex items-center gap-0.5">
+      {menu}
       <Link
         href={settingsHref}
         onClick={() => setOpenMobile(false)}
         {...warmSettings}
         aria-label={t("navSettings")}
-        title={t("navSettings")}
         aria-current={settingsActive ? "page" : undefined}
         className={cn(
-          "flex size-9 shrink-0 items-center justify-center text-muted-foreground outline-hidden hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring",
-          settingsActive && "bg-accent text-foreground",
+          "flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-hidden hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring",
+          settingsActive && "bg-sidebar-selected text-sidebar-selected-foreground hover:bg-sidebar-selected-hover hover:text-sidebar-selected-foreground",
         )}
       >
         <Settings className="size-[18px]" strokeWidth={1.7} aria-hidden />

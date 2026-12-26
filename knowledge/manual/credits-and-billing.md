@@ -13,7 +13,7 @@ ownerDoc: docs/billing.md
 
 ## What it does
 
-The team shares prepaid credits across chat apps. Model work, tool steps, paid AIsa calls (data, images, video at actual cost), automation runs and Waka’s [own checks](proactive-updates.md) use credits. Automations that run a [script](event-triggers.md) do not. Long chats and large files cost more.
+The team shares prepaid credits across chat apps. Model work, tool steps, paid AIsa calls (data, images, video at actual cost), automation runs, suggested messages and Waka’s [own checks](proactive-updates.md) use credits. Automations that run a [script](event-triggers.md) do not. Long chats and large files cost more.
 
 Only your first team gets starter credits. They never expire and unlock in four steps, by default up to US$25:
 
@@ -36,7 +36,7 @@ The account menu shows the team balance. In Settings, open Billing. Overview sho
 - For your own usage in the current team, open **Usage** in Profile. It also shows the hours you work and the models used.
 - In a verified internal chat, ask Waka for the balance, plan or usage breakdown. The same access rules apply. Shared chats hide the names of all private automations. These checks are unavailable in Slack Connect, guest chats and automations.
 - Teams start on Free. Choosing monthly credits on Home or Pricing only preselects a Team size in Billing, if available. Admins confirm upgrades in USD (BRL in Brazil).
-- Email links apply offers automatically after sign-in. With a code, choose **Have a promotion code?** on Pricing or paste it in Billing, which checks it. Admins can switch plans and review the team, first month and renewal before paying on Stripe.
+- Email links apply offers after sign-in. With a code, choose **Have a promotion code?** on Pricing or paste it in Billing, which checks it. Admins can switch plans and review the team, first month and renewal before paying on Stripe.
 - Codes are for new subscriptions only. Some work once per team, even across admins and resubscriptions.
 - Team trials share the smallest allowance without a card or auto-renewal. Billing shows the balance and expiry, which an upgrade does not change.
 - Unused plan credits roll over for one month, then expire.
@@ -49,7 +49,7 @@ The account menu shows the team balance. In Settings, open Billing. Overview sho
 ## Limits and boundaries
 
 - At zero credits Waka pauses, including balance checks. Work stops at the next step with a notice. Once credits arrive, a chat request [continues by itself](top-ups.md) if its notice says so. **Stopped requests** in Billing lists yours and counts colleagues’. New requests point admins to Billing (no link in Teams) and members to an admin, by name in most chat apps.
-- At US$0.50 or less without automatic card top-up, the team runs one request at a time. Retry after it finishes or add credits.
+- At US$0.50 or less without automatic card top-up, the team runs one request at a time. Retry later or add credits.
 - At zero, Waka skips scheduled runs permanently and notifies the creator.
 - After a top-up, resume paused event automations.
 - Unfinished videos and similar jobs hold credits. Billing shows what is left.

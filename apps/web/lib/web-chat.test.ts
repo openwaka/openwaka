@@ -6,6 +6,7 @@ import { LOCALES } from "./locale";
 import {
   AUTOMATION_HEADING,
   answeredElsewhere,
+  continuesElsewhere,
   answersPrompt,
   canRestoreDraft,
   stopWebSend,
@@ -580,6 +581,8 @@ describe("chat sign-in link", () => {
     assert.equal(answeredElsewhere(`[Open the browser](${origin}/browser/session_1) and do it there yourself.\n\n${options}`, origin), true);
     assert.equal(answeredElsewhere(options, origin), false, "answered right here");
     assert.equal(answeredElsewhere("The orders are ready.", origin), false);
+    const settled = chatSignInSettledMarkdown(open, { ending: "cancelled" });
+    for (const [text, more] of [[open, true], [settled, true], [options, false], ["The orders are ready.", false]] as const) assert.equal(continuesElsewhere(text, origin), more, text);
   });
 
   it("round-trips settled sign-in states alongside the service link", () => {

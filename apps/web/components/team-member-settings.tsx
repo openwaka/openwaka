@@ -31,7 +31,7 @@ export function TeamMemberSettings({ orgId }: { orgId: string }) {
     return () => controller.abort();
   }, [url, attempt]);
 
-  async function save(patch: { coverOutOfOffice: boolean } | { approvalMode: ApprovalMode } | { cloudBrowserEnabled: boolean }) {
+  async function save(patch: { coverOutOfOffice: boolean } | { approvalMode: ApprovalMode } | { nextStepSuggestions: boolean } | { cloudBrowserEnabled: boolean }) {
     setSaving(true);
     try {
       const response = await fetch(url, {
@@ -49,7 +49,7 @@ export function TeamMemberSettings({ orgId }: { orgId: string }) {
   if (settings === "error") return <PageLoadError message={t("errorGeneric")} onRetry={() => setAttempt(attempt + 1)} />;
   if (!settings) return <p role="status">{t("liveDataLoading")}</p>;
   const { label, kept, modes } = APPROVAL_MODE_COPY[locale];
-  const { approvalMode, coverOutOfOffice, cloudBrowserEnabled, canManage } = settings;
+  const { approvalMode, coverOutOfOffice, nextStepSuggestions, cloudBrowserEnabled, canManage } = settings;
   const row = (name: string, title: string, hint: string, checked: boolean, change: (checked: boolean) => void) => (
     <div className="flex items-center gap-6 px-5 py-4">
       <div className="min-w-0 flex-1 space-y-[3px]">
@@ -75,6 +75,10 @@ export function TeamMemberSettings({ orgId }: { orgId: string }) {
       </SettingRow>
       {row("cover", t("coverOutOfOffice"), t(canManage ? "coverOutOfOfficeHint" : "coverOutOfOfficeMember"), coverOutOfOffice,
         checked => void save({ coverOutOfOffice: checked }))}
+      {/* Missing with a custom model endpoint, which has no suggestions. */}
+      {nextStepSuggestions === undefined ? null
+        : row("next-step", t("nextStepSuggestions"), t("nextStepSuggestionsHint"), nextStepSuggestions,
+          checked => void save({ nextStepSuggestions: checked }))}
       {/* Missing when the installation does not offer the cloud browser to this team. */}
       {cloudBrowserEnabled === undefined ? null
         : row("browser", t("cloudBrowser"), t(canManage || cloudBrowserEnabled ? "cloudBrowserHint" : "cloudBrowserMember"), cloudBrowserEnabled,

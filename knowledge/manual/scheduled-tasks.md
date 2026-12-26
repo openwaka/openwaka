@@ -53,16 +53,16 @@ Use web chat, linked WhatsApp, Telegram or iMessage, Slack, the [Teams pilot](ch
 - Up to 30 active or paused ones per member and team from chat.
 - Every N minutes: at least 10 (30 on some self-hosted ones), at most 31 days.
 - Titles up to 60 characters, instructions 2,000.
-- A follow-up skips the card only if it is personal, one-off, for this chat, due within 7 days, has no custom AIsa data budget, and you have fewer than 5 active one-off personal ones.
+- A follow-up skips the card only if it is personal, one-off, for this chat, due within 7 days, has no custom AIsa data budget, and you have under 5 active one-off personal ones.
 - Approve a per-run AIsa budget in chat or on the Automations page for automatic paid lookups up to that amount. Raising or enabling it, editing instructions, schedule or visibility, or resuming in chat needs approval. Switching a team one to personal needs the full instruction. Channel and group ones stay team ones.
-- Automations cannot create others. They run only Auto tools and [steps you approved ahead](automation-approvals.md). A personal one can cancel itself. Without a positive AIsa budget, a one-off can move up to 3 times within 7 days of creation.
-- Only the creator manages a personal one. Any member can pause a scheduled team one; other changes need its creator or an admin.
-- Only creators can edit the instructions of those made in WhatsApp, Telegram, iMessage, Slack or Teams, or run them now. The web app cannot move them. In Slack, creators can move team ones to new posts in joined channels. For a DM or another app, create one there and cancel the old one.
+- They cannot create others and run only Auto tools and [steps you approved ahead](automation-approvals.md). A personal one can cancel itself. Without a positive AIsa budget, a one-off can move up to 3 times within 7 days of creation.
+- Only creators manage personal ones. Any member can pause a scheduled team one. Other changes need the creator or an admin.
+- Only creators can run those made in WhatsApp, Telegram, iMessage, Slack or Teams now, or edit their instructions. Admins can edit those of team ones in rooms they can open. The web app cannot move them. In Slack, creators can move team ones to new posts in joined channels. For DMs or other apps, make a new one and cancel the old.
 - Teams also delivers to [a room you name](teams-other-rooms.md). Personal ones run in DMs. Internal rooms allow only team ones. History shows no sent content. Members can follow up for 7 days.
 
 ## Common misconceptions
 
-- Silence means nothing to report, not a failure.
+- Silence means nothing to report, not failure.
 - A run names missed checks even if nothing changed.
 - Waka does not "remember to check later" unless it scheduled a follow-up.
 - Replying to a separately-run result continues your normal chat, which did not see that run.

@@ -12,7 +12,7 @@ import { EventFields, NEW_EVENT_DRAFT, createWebhookAutomation, type CreatedEven
 import { MemberTemplates } from "@/components/automation-templates";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { templateCopy } from "@/lib/automation-template-copy";
-import { TaskChannelLogo, isCreatorOnly, privateChatNoteKey, useReminderCopy } from "@/components/reminder-parts";
+import { TaskChannelLogo, isCreatorOnly, isRoomTask, privateChatNoteKey, useReminderCopy } from "@/components/reminder-parts";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 import { formatBudgetInput, parseBudgetInput } from "@/lib/reminder-budget";
 import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
@@ -164,7 +164,7 @@ function ReminderFormBody({
   });
 
   const [title, setTitle] = React.useState(initial.title);
-  const [instruction, setInstruction] = React.useState(initial.instruction);
+  const [typedInstruction, setInstruction] = React.useState(initial.instruction);
   const [trigger, setTrigger] = React.useState<"schedule" | "event">((mode.kind === "create" && mode.trigger) || "schedule");
   const onEvent = trigger === "event";
   const [eventDraft, setEventDraft] = React.useState(NEW_EVENT_DRAFT);
@@ -196,13 +196,18 @@ function ReminderFormBody({
   const runTime = preview.ok ? `${formatClockIn(preview.nextRunAt, formTimeZone, locale, now)} (${formTimeZone})` : null;
   const shared = editing?.chatType === "group";
   const detail = useOrgResource(shared && organizationId ? orgResources.reminderRoom(organizationId, editing.id) : null);
-  const room = (detail.data?.reminder as { room?: ReminderRoom } | undefined)?.room;
+  const access = detail.data?.reminder as { room?: ReminderRoom; instructionLocked?: boolean } | undefined;
+  const room = access?.room;
   const destination = shared && !room ? targetLabel(editing)
     : reminderDestination(editing?.channel ?? platform, locale, room, editing && !editing.mine ? editing.createdBy?.name : null);
   const runsPerDay = scheduleRunsPerDay(draftSchedule);
   const highFrequency = runsPerDay > HIGH_FREQUENCY_RUNS_PER_DAY;
 
-  const instructionLocked = !!editing && isCreatorOnly(editing);
+  // A teammate's channel task stays locked until the server confirms that this admin can open the channel.
+  const checksRoom = !!editing && isCreatorOnly(editing) && isRoomTask(editing);
+  const instructionLocked = checksRoom ? access?.instructionLocked !== false : !!editing && isCreatorOnly(editing);
+  const instruction = instructionLocked ? initial.instruction : typedInstruction;
+  const lockedNote = !instructionLocked || !editing ? null : !checksRoom ? privateChatNoteKey(editing) : access || detail.error ? "errorRoomAccess" : null;
 
   const cadenceLabel = (value: ScheduleCadence) =>
     t(
@@ -281,6 +286,8 @@ function ReminderFormBody({
     void saved
       .then((result) => {
         if (result.error) {
+          // They left the channel while the form was open: ask again, which locks the field.
+          if (result.error === "room_access_required") void detail.reload();
           const mapped = saveErrorField(result.error);
           failed("save", mapped?.field ?? "save");
           if (mapped) {
@@ -564,7 +571,7 @@ function ReminderFormBody({
               className="text-sm leading-normal"
             />
             {errors.instruction && <p className="text-xs text-destructive">{errors.instruction}</p>}
-            {instructionLocked && editing ? <p className="text-xs text-muted-foreground">{t(privateChatNoteKey(editing))}</p> : null}
+            {lockedNote ? <p className="text-xs text-muted-foreground">{t(lockedNote)}</p> : null}
           </div>
 
           {mode.kind === "create" ? (

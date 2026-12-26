@@ -10,6 +10,7 @@ import { keepStoppedRun } from "./stopped-run";
 export const failureCopy = {
   en: {
     page: (title: string) => `Waka couldn’t read the page for “${title}” three times in a row. I’ll keep checking. If the page was redesigned, pause the watch and resume it to start from the new version.`,
+    paused: (title: string) => `“${title}” failed three times in a row, so I paused it. New events won’t start it. You can see the last error in Automations. Once it’s fixed, resume it there or ask me to.`,
     silent: (title: string) => `The page for “${title}” keeps changing, but the last 10 changes had nothing you asked for. Reviewing each change costs credits. You can ask me to check less often or to stop the watch.`,
     approval: (title: string) => `“${title}” stopped because it needs your approval.`,
     approvalShared: (title: string) => `“${title}” stopped because a step needs approval.`,
@@ -33,6 +34,7 @@ export const failureCopy = {
   },
   zh: {
     page: (title: string) => `「${title}」已连续三次无法读取网页。我会继续检查。如果网页改版了，先暂停监控再继续，我会从新版本开始。`,
+    paused: (title: string) => `「${title}」连续三次运行失败，我已将它暂停，有新事件也不会再运行。你可以在「自动任务」里查看最近一次的错误，解决后在那里恢复，或者让我来恢复。`,
     silent: (title: string) => `「${title}」关注的网页经常变化，但最近连续 10 次变化都没有你要的内容。每次查看变化都会消耗积分。你可以让我降低检查频率，或停止监控。`,
     approval: (title: string) => `「${title}」已停止，因为有一步需要你批准。`,
     approvalShared: (title: string) => `「${title}」已停止，因为有一步需要批准。`,
@@ -56,6 +58,7 @@ export const failureCopy = {
   },
   "pt-BR": {
     page: (title: string) => `Não consegui ler a página de “${title}” em três verificações seguidas. Vou continuar verificando. Se a página foi reformulada, pause e retome o monitoramento para começar pela nova versão.`,
+    paused: (title: string) => `A automação “${title}” falhou três vezes seguidas, então eu a pausei. Novos eventos não vão iniciá-la. Você pode ver o último erro em Automações. Depois de corrigir, retome por lá ou me peça para retomar.`,
     silent: (title: string) => `A página de “${title}” muda com frequência, mas as últimas 10 mudanças não tinham nada do que você pediu. Analisar cada mudança consome créditos. Você pode me pedir para verificar com menos frequência ou parar o monitoramento.`,
     approval: (title: string) => `A automação “${title}” parou porque precisa da sua aprovação.`,
     approvalShared: (title: string) => `A automação “${title}” parou porque uma etapa precisa de aprovação.`,
@@ -79,6 +82,7 @@ export const failureCopy = {
   },
   de: {
     page: (title: string) => `Ich konnte die Seite für „${title}“ dreimal in Folge nicht lesen. Ich prüfe sie weiter. Wenn die Seite neu gestaltet wurde, pausieren Sie die Überwachung und setzen Sie sie fort, damit ich mit der neuen Version beginne.`,
+    paused: (title: string) => `„${title}“ ist dreimal in Folge fehlgeschlagen, deshalb habe ich die Automatisierung pausiert. Neue Ereignisse starten sie nicht mehr. Den letzten Fehler sehen Sie unter Automatisierungen. Wenn er behoben ist, setzen Sie sie dort fort oder bitten Sie mich darum.`,
     silent: (title: string) => `Die Seite für „${title}“ ändert sich oft, aber die letzten 10 Änderungen enthielten nichts, wonach Sie gefragt haben. Jede geprüfte Änderung kostet Guthaben. Sie können mich bitten, seltener zu prüfen oder die Überwachung zu beenden.`,
     approval: (title: string) => `„${title}“ wurde angehalten, weil Ihre Freigabe nötig ist.`,
     approvalShared: (title: string) => `„${title}“ wurde angehalten, weil ein Schritt eine Freigabe braucht.`,

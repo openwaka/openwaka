@@ -47,7 +47,7 @@ No Slack, escolha um canal ou todos os canais permitidos que você pode ler. No 
 
 Um script pode rodar por até 10 minutos a cada evento. Algumas instalações o interrompem antes. Ele roda sozinho em um espaço isolado, sem acesso aos seus arquivos, contas conectadas ou memória. Execuções reais podem acessar a internet, enquanto prévias rodam sem acesso à internet. Não coloque senhas em um script. O script pode ter até 16.000 caracteres e enviar até 8.000 por evento. Se ele não gerar texto, nada é enviado.
 
-Após três falhas seguidas, a automação é pausada. Um script que passa do tempo conta como falha, mas uma indisponibilidade temporária do sistema não pausa uma automação saudável. Confira o erro e corrija o problema antes de retomar.
+Após três falhas seguidas, a automação é pausada, e a Waka avisa em particular quem a criou. Um script que passa do tempo conta como falha, mas uma indisponibilidade temporária do sistema não pausa uma automação saudável. Confira o erro e corrija o problema antes de retomar.
 
 ## Equívocos comuns
 

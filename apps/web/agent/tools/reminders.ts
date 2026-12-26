@@ -408,13 +408,15 @@ function budgetIncreased(existingMicros: number | null, nextMicros: number | nul
 
 type TaskPatch = Extract<Awaited<ReturnType<typeof prepareReminderUpdate>>, { ok: true }>["patch"];
 
-/** A higher spending limit, restoring a one-off's ability to reschedule itself or changing visibility always asks. */
+/** A higher spending limit, changing a task with a positive budget, restoring a one-off's ability to reschedule itself or changing visibility always asks. */
 function updatePolicy(existing: Pick<Task, "aisaBudgetMicros" | "status" | "visibility" | "kind">, patch: TaskPatch, moves: boolean) {
   const budget = patch.aisaBudgetMicros === undefined ? existing.aisaBudgetMicros : patch.aisaBudgetMicros;
   if (budgetIncreased(existing.aisaBudgetMicros, budget) ||
       (existing.kind === "once" && hasExplicitPositiveBudget(existing) && budget === null) ||
       (patch.visibility !== undefined && patch.visibility !== existing.visibility)) return "user-approval";
-  if (moves || patch.instruction !== undefined || patch.schedule || (patch.status === "active" && existing.status !== "active")) return "check";
+  if (moves || patch.instruction !== undefined || patch.schedule || (patch.status === "active" && existing.status !== "active")) {
+    return budget !== null && budget > 0 ? "user-approval" : "check";
+  }
   return "not-applicable";
 }
 
@@ -620,10 +622,11 @@ export const runScheduledTask = defineTool({
       ...(row.createdBy ? [{ label: labels.creator, to: row.createdBy.name }] : []),
     ], locale, session.auth.current!.authenticator);
     return { actor: member, pin, prompt, ...(reaches && { check: {
-      action: "run_scheduled_task", locale, reaches,
+      action: "run_scheduled_task", locale,
+      reaches: `nobody new: the task's own existing internal chat (${reaches})`,
       description: run ? "Sends one saved result again to the task's internal chat without running the task again."
         : "Runs an existing task once now and sends the result to its internal chat. Its schedule stays the same.",
-      input: { task: row.title, ...(run ? { resendSavedResult: run.number } : { instruction: row.instruction }), destination: reaches },
+      input: { task: row.title, ...(run && { resendSavedResult: run.number }) },
     } }) };
   }),
   async execute(input, ctx) {
@@ -739,7 +742,8 @@ const cancelScheduledSentence = "In a scheduled run of a personal task, it can c
 function postReach(post: PostDestination) {
   const name = post.place ? teamsPlaceLabel(post.place, "en", true) : post.label;
   const room = post.place?.scope === "groupChat" ? "group chat" : "channel";
-  return post.requested === "current" ? `this ${room} (${name})` : `internal ${post.place ? "Teams" : "Slack"} ${room} ${name}`;
+  const platform = post.place ? "Teams" : "Slack";
+  return post.requested === "current" ? `this internal ${platform} ${room} (${name})` : `internal ${platform} ${room} ${name}`;
 }
 
 /** Keep ordinary same-chat reminders fast. Only longer waits and internal channel posts need a decision. */
@@ -755,24 +759,35 @@ async function scheduleReview(auth: ToolContext["session"]["auth"], input: NewTa
     action: "schedule_task", reaches,
     description: `Schedules a ${once ? "one-off" : "recurring"} task that reports to ${post ? "an internal " + (post.place ? "Teams conversation" : "Slack channel") : "the chat"}. It adds no paid data budget or pre-approved actions and can be paused or cancelled.`,
     input: { title: task.title, schedule: formatScheduleSummary(task.schedule, "en"),
-      when: task.schedule.kind === "interval" && !input.at ? "starting in " + task.schedule.everyMinutes + " minutes" : describeInstant(task.nextRunAt, task.timeZone), instruction: task.instruction, destination: reaches },
+      when: task.schedule.kind === "interval" && !input.at ? "starting in " + task.schedule.everyMinutes + " minutes" : describeInstant(task.nextRunAt, task.timeZone),
+      currentTime: describeInstant(now, task.timeZone), instruction: task.instruction, destination: reaches },
   };
 }
 
-async function updateCheck(auth: ToolContext["session"]["auth"], row: Task, patch: TaskPatch, post?: PostDestination, startAt?: string): Promise<OwnCall | undefined> {
-  if (auth.steeredBy?.length || post?.external) return;
+async function updateCheck(auth: ToolContext["session"]["auth"], row: Task, patch: TaskPatch, post?: PostDestination): Promise<OwnCall | undefined> {
+  const effectiveBudget = patch.aisaBudgetMicros === undefined ? row.aisaBudgetMicros : patch.aisaBudgetMicros;
+  if (auth.steeredBy?.length || post?.external || (effectiveBudget !== null && effectiveBudget > 0)) return;
   const destination = post ? postReach(post) : await internalResults(auth, row);
   if (!destination) return;
   const resumed = row.status === "paused" ? patch.status === "active" : row.status === "completed" && !!patch.schedule && patch.status !== "paused";
   const onlyResume = resumed && !post && !patch.schedule && !patch.instruction && !patch.title && !patch.contextMode && patch.aisaBudgetMicros === undefined;
+  const currentSchedule = scheduleFromColumns(row);
   return {
     action: onlyResume ? "resume_scheduled_task" : "update_scheduled_task",
     description: onlyResume ? "Turns a scheduled task back on. It can be paused again."
       : "Updates a scheduled task or where it reports inside the team. It adds no paid data budget or pre-approved actions and can be changed back.",
-    reaches: post ? destination : `nobody new: results still go to ${destination}`,
-    input: { task: row.title, currentInstruction: row.instruction, newInstruction: patch.instruction,
-      newSchedule: patch.schedule && { ...scheduleToInput(patch.schedule), ...(patch.schedule.kind === "interval" && !startAt && { at: undefined }), timeZone: row.timeZone },
-      newDestination: post && destination, resumed, newTitle: patch.title },
+    reaches: post ? destination : `nobody new: results still go to the task's existing internal chat (${destination})`,
+    input: {
+      task: row.title,
+      ...(patch.instruction !== undefined && { currentInstruction: row.instruction, newInstruction: patch.instruction }),
+      ...(patch.schedule && {
+        ...(currentSchedule && { currentSchedule: formatScheduleSummary(currentSchedule, "en") }),
+        newSchedule: `${formatScheduleSummary(patch.schedule, "en")} (${row.timeZone})`,
+      }),
+      ...(post && { newDestination: destination }),
+      ...(resumed && { resumed }),
+      ...(patch.title && { newTitle: patch.title }),
+    },
   };
 }
 
@@ -1197,7 +1212,7 @@ export async function reminderTools(ctx: DynamicContext) {
               requireWholeCard(updatePrompt(parseToolInput(updateTask, toolInput), callId), session.auth.current!.authenticator);
               await pinReview("task-actions-target", await settingsActor(session.auth), session, callId, pin);
             } else if (policy === "check" && shown) {
-              return await decide({ session, callId, abortSignal }, await updateCheck(session.auth, row, update.patch, post, rest.schedule?.at));
+              return await decide({ session, callId, abortSignal }, await updateCheck(session.auth, row, update.patch, post));
             }
             return "user-approval";
           } catch (error) {
@@ -1238,7 +1253,7 @@ export async function reminderTools(ctx: DynamicContext) {
         if (!ctx.approval && next) {
           const post = requested !== undefined ? postDestinations.get().calls[ctx.callId] : undefined;
           if (!next.shown || next.reviewed.length || (requested !== undefined && post?.taskId !== id)) throw new Error(UPDATE_APPROVAL_REQUIRED);
-          const check = await updateCheck(ctx.session.auth, row, update.patch, post, rest.schedule?.at);
+          const check = await updateCheck(ctx.session.auth, row, update.patch, post);
           if (!check || await checkOwnTool(ctx, check) !== "approved") throw new Error(UPDATE_APPROVAL_REQUIRED);
         }
         if (next && (next.reviewed.length || actions?.length)) {

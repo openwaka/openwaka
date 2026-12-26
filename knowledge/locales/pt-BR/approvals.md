@@ -26,7 +26,7 @@ Sempre pedem aprovação:
 - Métodos de APIs em Perguntar, toda gravação em canais externos do Slack e ferramentas MCP marcadas como destrutivas.
 - Um passo que altera algo em um [site](use-websites.md) e o primeiro passo em um site em que você entrou na sua conta.
 - Cancelar automações agendadas, alterar a visibilidade, aprovar etapas ou aumentar o limite de gastos. Novas automações com orçamento próprio sempre pedem aprovação.
-- Executar agora ou reenviar com orçamento AIsa positivo ou etapas aprovadas. Destinos externos sempre exigem aprovação.
+- Editar, mover, retomar, executar agora ou reenviar uma automação agendada com orçamento AIsa positivo ou etapas aprovadas. Destinos externos sempre exigem aprovação.
 - Criar automações por evento que não sejam [acompanhamento de páginas](watch-pages.md), testá-las ao vivo ou excluí-las, e qualquer script nelas.
 - Convidar 10 pessoas ou mais ou alguém de fora da empresa, e publicar uma [habilidade enviada](skill-submissions.md).
 - Atualizar um Doc público ou abrir um Doc ao público (o link exibe a nova versão na hora), restaurar uma versão ou excluir um Doc.

@@ -586,7 +586,7 @@ test("internal Slack posts and moves use the pinned channel, while Slack Connect
   say("Post the hourly digest here, then move it to #other");
   const task = await schedule(f, "current");
   assert.equal(await task.request(), "approved");
-  assert.match(states[0], /Reaches: this channel \(#sales\)/);
+  assert.match(states[0], /Reaches: this internal Slack channel \(#sales\)/);
   const { task: { id } } = await task.execute(false);
   const target = async () => (await db.query.reminder.findFirst({ where: { id }, with: { chat: true } }))?.chat?.channelId;
   assert.equal(await target(), "CROOM");

@@ -45,7 +45,7 @@ test("edits and resumes check the requested change and explain when a card is ne
     assert.equal((await allowed.unapproved()).ok, true);
   }
   assert.match(states[1], /Action: update_scheduled_task[^]*Reaches: nobody new[^]*"newInstruction":"Summarize orders"/);
-  assert.match(states[3], /"newSchedule".*"10:00"/);
+  assert.match(states[3], /"currentSchedule":"Every Mon 09:00","newSchedule":"Every Tue 10:00 \(UTC\)"/);
   assert.match(states[5], /Action: resume_scheduled_task[^]*"resumed":true/);
   assert.equal((await row())?.instruction, "Summarize orders");
   assert.equal((await row())?.status, "active");
@@ -74,6 +74,22 @@ test("visibility, paid budgets, approved actions, a second speaker and cancellat
     time: undefined, weekdays: undefined, aisaBudgetUsd: 1 });
   assert.equal(await (await s.update({ id: paid.id, aisaBudgetUsd: null })).request(), "user-approval");
   assert.equal(await approvalCard(tools.run_scheduled_task!, { id: paid.id }, s.chat).request(), "user-approval");
+  const weeklyPaid = await s.saved([], { aisaBudgetUsd: 5 });
+  for (const patch of [
+    { schedule: { kind: "interval", everyMinutes: 60 } },
+    { instruction: "Fetch more paid data" },
+    { aisaBudgetUsd: 1, schedule: { kind: "interval", everyMinutes: 60 } },
+  ]) {
+    const card = await s.update({ id: weeklyPaid.id, ...patch });
+    assert.equal(await card.request(), "user-approval");
+    await assert.rejects(card.unapproved, /approval/);
+  }
+  const pausePaid = await s.update({ id: weeklyPaid.id, status: "paused" });
+  assert.equal(await pausePaid.request(), "not-applicable");
+  assert.equal((await pausePaid.unapproved()).ok, true);
+  const resumePaid = await s.update({ id: weeklyPaid.id, status: "active" });
+  assert.equal(await resumePaid.request(), "user-approval");
+  await assert.rejects(resumePaid.unapproved, /approval/);
   Object.assign(s.chat.session.auth, { steeredBy: [s.chat.session.auth.current] });
   assert.equal(await (await edit({ instruction: "Changed" })).request(), "user-approval");
   assert.equal(await approvalCard(tools.run_scheduled_task!, { id }, s.chat).request(), "user-approval");

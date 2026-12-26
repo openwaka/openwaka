@@ -938,7 +938,7 @@
       },
       "approvals": {
         "title": "Você autoriza as ações mais delicadas.",
-        "body": "Antes de enviar mensagens para fora da empresa, publicar abertamente, gastar dinheiro, excluir dados permanentemente ou agendar publicações em outro canal, a Waka pede autorização a quem fez o pedido. Em mensagens internas e alterações reversíveis, ela confirma antes se você pediu, e as automações não podem aprovar as próprias ações."
+        "body": "Antes de enviar mensagens para fora da empresa, publicar abertamente, gastar dinheiro ou excluir dados permanentemente, a Waka pede autorização a quem fez o pedido. Em mensagens internas, automações e alterações reversíveis, ela confirma antes se você pediu, e as automações não podem aprovar as próprias ações."
       },
       "team": {
         "title": "O que é da equipe e o que é só seu?",

@@ -26,7 +26,7 @@ Immer eine Freigabe brauchen:
 - API-Methoden auf Fragen, alle Schreibzugriffe in externen Slack-Kanälen und MCP-Tools mit der Kennzeichnung „destruktiv“.
 - Änderungen auf [Websites](use-websites.md) und der erste Schritt nach Anmeldung.
 - Geplante Automatisierungen endgültig abbrechen, Sichtbarkeit ändern, Schritte vorab freigeben oder Ausgaben erhöhen. Neue mit eigenem Budget brauchen immer eine Freigabe.
-- Sofortstart oder erneutes Senden bei positivem AIsa-Budget oder freigegebenen Schritten. Externe Ziele erfordern immer eine Freigabe.
+- Ändern, Verschieben, Fortsetzen, Sofortstart oder erneutes Senden bei positivem AIsa-Budget oder freigegebenen Schritten. Externe Ziele erfordern immer eine Freigabe.
 - Automatisierungen bei einem Ereignis außer [Seitenbeobachtungen](watch-pages.md) erstellen, live testen oder löschen sowie jedes Skript darin.
 - 10 oder mehr Personen oder jemanden außerhalb des Unternehmens einladen und einen [eingereichten Skill](skill-submissions.md) veröffentlichen.
 - Ein öffentliches Doc aktualisieren oder ein Doc öffentlich machen (Link sofort aktuell), eine Version wiederherstellen oder ein Doc löschen.

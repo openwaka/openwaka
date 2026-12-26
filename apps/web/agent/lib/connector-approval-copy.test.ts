@@ -237,6 +237,8 @@ test("every person counts once, whatever shape the service wants them in", () =>
   const people = guests.concat(guests);
   for (const input of [
     { to: people.join(", ") }, { to: people.join(";") },
+    { to: people.map(address => `Smith, John <${address}>`).join(", ") }, { to: people.map(address => `"Smith, John" <${address}>`).join(";") },
+    { to: people.map(address => `5" Pipe, Sales <${address}>`).slice(0, 119).concat(`"Sales <${people[119]}>`).join(", ") + ' "' },
     { message: { toRecipients: people.map((address, i) => ({ emailAddress: { name: "Guest " + i, address } })) } },
     { attendees: people.map(address => ({ email: address, optional: true })) },
   ]) {
@@ -252,6 +254,26 @@ test("every person counts once, whatever shape the service wants them in", () =>
     const { card, details } = splitDetails(singlePrompt({ actionId: "crm.update_deal", input, direct: true }, "waka-whatsapp"));
     assert.match(card, /everything: 120 items\.$/);
     assert.deepEqual(numbered(details).at(-1), [120, last]);
+  }
+  // One destination and a long list of something else: every row counts, and the destination is one of them.
+  for (const [actionId, input] of Object.entries({
+    "chat.conversations.invite": { channel: "C-general", users: people.map((_, i) => "U-member-number-" + i) },
+    "chat.messages.delete": { channel: "C-general", message_ids: people.map((_, i) => "message-number-" + i) },
+  })) {
+    const { card, details } = splitDetails(singlePrompt({ actionId, input, direct: true }, "waka-whatsapp"));
+    assert.match(card, /everything: 121 items\.$/, actionId);
+    const rows = numbered(details);
+    assert.equal(rows.length, 121);
+    assert.match(rows[0]![1], /: C-general$/);
+    assert.match(rows.at(-1)![1], /number-119$/);
+  }
+});
+
+test("a very long recipient text is read in one pass", () => {
+  for (const part of [",,,", '",', "@,", "a,", '"@,']) {
+    const start = process.cpuUsage();
+    assert.throws(() => singlePrompt({ ...email, input: { to: part.repeat(40_000 / part.length) }, direct: true }, "waka-telegram"), tooLong, part);
+    assert.ok(process.cpuUsage(start).user < 3_000_000, part + " took " + process.cpuUsage(start).user / 1000 + " ms");
   }
 });
 

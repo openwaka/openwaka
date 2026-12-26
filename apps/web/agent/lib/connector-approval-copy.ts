@@ -120,10 +120,22 @@ function cardLines(value: string, max = MAX_CARD_LINES) {
   return [...lines.slice(0, max - 1), lines.slice(max - 1).filter(Boolean).join(" ")].join("\n").trim();
 }
 
-/** The addresses of a list written as one text. Commas inside a quoted name do not separate them. */
+/** The addresses of a list written as one text. A comma ends one only after its "@", so "Smith, John <john@example.test>" stays one. */
 function addresses(text: string) {
-  const parts = text.split(/[,;]\s*(?=(?:[^"]*"[^"]*")*[^"]*$)/).filter(Boolean);
-  return parts.every(part => part.includes("@")) ? parts : [text];
+  const parts: string[] = [], pairs = text.split('"').length % 2 === 1;
+  let part = "", quoted = false, address = false;
+  for (const token of text.split(/([",;])/)) {
+    if (token === '"') quoted = pairs && !quoted;
+    if ((token === "," || token === ";") && !quoted && address) {
+      parts.push(part);
+      part = "";
+      address = false;
+    } else {
+      part += token;
+      address ||= token.includes("@");
+    }
+  }
+  return [...parts, part].map(part => part.trim()).filter(Boolean);
 }
 
 function fields(item: Item, locale: Locale, excerpt: number, web: boolean, card = false) {
@@ -188,7 +200,7 @@ function fields(item: Item, locale: Locale, excerpt: number, web: boolean, card 
   }
   for (const [key, value] of Object.entries(item.input ?? {})) visit(key, value);
   return { to: to.join(", "), subject: subject.join(" / "), body: body.join(" / "), extra, letter: letter.join("\n\n"),
-    people: people.map(row => row.label + row.text), others: others.map(row => row.label + row.text) };
+    people, others: others.map(row => row.label + row.text) };
 }
 
 const nested = (value: unknown): value is object => value !== null && typeof value === "object";
@@ -363,7 +375,7 @@ const detailsCopy: Record<Locale, { heading: string; note: (messages: number, to
 /** What one call sends, one field per line. Message text is indented, so none of its lines can pass for a person or a field. */
 function detailLines(item: Item, locale: Locale) {
   const { people, subject, others, letter } = fields(item, locale, Infinity, false);
-  return { people, rest: [
+  return { people: people.map(row => row.label + row.text), named: people.map(row => (row.label || cardFields.to[locale] + ": ") + row.text), rest: [
     ...(subject ? [`${fieldNames.subject[locale]}: ${subject}`] : []), ...others,
     ...(letter ? [[`${cardFields.body[locale]}:`, ...letter.split("\n")].join("\n  ")] : []),
   ] };
@@ -418,9 +430,11 @@ export function singlePrompt(item: Item & { account?: string; scope?: "personal"
   const toolName = displayText(connectorToolName(catalog, typeof catalog?.actionId === "string" ? catalog.actionId : item.actionId), web);
   const tool = (item.canAlwaysApprove || kind === "read" || (item.channelService && kind === "change")) && toolName;
   function split() {
-    const { people, rest } = detailLines(item, locale);
-    const rows = (people.length ? people : rest).map((row, i) => `${i + 1}. ${row}`);
-    return splitReview(people.length ? [cardFields.to[locale] + ":", ...rows, ...rest] : rows, rows.length, people.length > 0, locale, failure,
+    const { people, named, rest } = detailLines(item, locale);
+    // A long list can also be something else, such as messages to delete in one channel. Then every row counts.
+    const guests = people.length > rest.length;
+    const rows = (guests ? people : [...named, ...rest]).map((row, i) => `${i + 1}. ${row}`);
+    return splitReview(guests ? [cardFields.to[locale] + ":", ...rows, ...rest] : rows, rows.length, guests, locale, failure,
       note => [withAccount(verb, source, locale), tool, note, item.canAlwaysApprove && alwaysOffer[locale]].filter(Boolean).join("\n"));
   }
   const prompt = fitPreview(limits[channel] ?? 1024, excerpt => {

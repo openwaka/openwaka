@@ -6,6 +6,7 @@ import type { Job, JobDetail, JobList } from "@waka/protocol/api";
 import { readableSlackSource } from "../../agent/lib/slack-event-access";
 import { readTeamsDestination } from "../../agent/lib/teams-scheduled";
 import { conversationPath, conversationState, mayStillWork, readJob, readJobs, type JobRecord } from "../jobs";
+import { listStoppedRequests, removeStoppedRequest } from "../stopped-requests";
 import { clearWaitingApprovals } from "../waiting-approvals";
 import { workspaceBlobStore } from "./blob-runtime";
 import type { OrgActor } from "./org-context";
@@ -198,6 +199,8 @@ export async function deleteJob(actor: OrgActor, jobId: string): Promise<{ ok: t
   const threadId = webThreadId(memberId, jobId);
   await forgetTasksOf(actor.organizationId, threadId).catch(() => console.warn("Could not delete the memory of a job's tasks"));
   await transaction((tx) => deleteJobConversations(tx, actor.organizationId, memberId, jobId));
-  await clearWaitingApprovals({ orgId: actor.organizationId, userId: actor.userId, url: conversationPath(threadId) });
+  const owner = { orgId: actor.organizationId, userId: actor.userId }, url = conversationPath(threadId);
+  await clearWaitingApprovals({ ...owner, url });
+  for (const request of (await listStoppedRequests(owner)).own) if (request.url === url) await removeStoppedRequest(request.key);
   return { ok: true };
 }

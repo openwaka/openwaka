@@ -1,4 +1,4 @@
-import { parseWebThreadId } from "@waka/db";
+import { jobOfThread, parseWebThreadId } from "@waka/db";
 import type { SessionAuthContext } from "eve/context";
 import { calls, deliveries, tasks, type DeliveryObservation, type SessionView } from "eve/events";
 import type { HookContext } from "eve/hooks";
@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 
 import type { ActivityChannel } from "../../lib/activity";
 import { captureProductEvent } from "../../lib/analytics/product-server";
+import { readJob, threadExists } from "../../lib/jobs";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import {
   cancelStoppedRequest, forgetStoppedTurn, saveStoppedRequest, stoppedRequestKey, supersedeStoppedRequests, type RequestText, type StoppedRequest, type StoppedRequestState,
@@ -93,6 +94,7 @@ export async function readersOf(auth: SessionAuthContext): Promise<Readers> {
   if (!await verifiedChat({ current: auth }, async () => room) || room.canvas) return room.unanswered ? unanswered : refused;
   if (auth.authenticator === "waka-web") {
     const threadId = String(attrs.webThreadId);
+    if (!await threadExists(threadId)) return refused;
     if (!parseWebThreadId(threadId)?.conversation) return { audience: "direct" };
     const goal = await webGoalRoom({ orgId: String(attrs.orgId), userId: String(attrs.userId), memberId: String(attrs.memberId) }, threadId);
     // The turn keeps the readers it was admitted with, so a changed list is a refusal to both.
@@ -133,6 +135,12 @@ async function conversationUrl(auth: SessionAuthContext) {
   return typeof ts === "string" ? (await slackCardPlace(String(attrs.slackTeamId), channelId, { channelId, ts })).url : null;
 }
 
+/** The person never saw the message that the app wrote to start a job, so the job's title stands for it. */
+async function named(requests: RequestText[], { webThreadId, webMessageId }: SessionAuthContext["attributes"]) {
+  const job = jobOfThread(webThreadId), record = job && await readJob(job.memberId, job.jobId);
+  return record?.quiet?.includes(String(webMessageId)) ? requests.map((request) => ({ ...request, title: harmless(record.title) })) : requests;
+}
+
 /** A reply in a followed Slack or Teams thread that does not mention Waka, so it may be meant for someone else. */
 const isFollowUp = (attrs: SessionAuthContext["attributes"]) => attrs.slackFollow !== undefined || attrs.teamsFollow !== undefined;
 
@@ -165,9 +173,9 @@ export async function rememberStoppedRequest({ session, view }: Pick<HookContext
   const save = async () => {
     const stop = continuable({ session, view }, turnId);
     if (!stop) return;
-    const { orgId, userId, requests } = stop;
+    const { orgId, userId } = stop;
     const auth = { ...stop.auth, attributes: Object.fromEntries(Object.entries(stop.auth.attributes).filter(([name]) => !ONE_TIME.test(name))) };
-    const [readers, url] = await Promise.all([readersOf(auth), conversationUrl(auth).catch(() => null)]);
+    const [readers, url, requests] = await Promise.all([readersOf(auth), conversationUrl(auth).catch(() => null), named(stop.requests, auth.attributes)]);
     if (readers.audience === undefined || readers.audience === "changed" || signal.aborted) return;
     await saveStoppedRequest({
       orgId, userId, sessionId: session.id, turnId, auth, audience: readers.audience, url, requests,

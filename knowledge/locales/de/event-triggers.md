@@ -2,7 +2,7 @@
 id: event-triggers
 title: Automatisierungen für Apps, Webhooks, Slack und Teams
 summary: Lassen Sie Waka auf Gmail-Nachrichten, neue Tabellenzeilen, Bestellungen, Slack-Beiträge oder Teams-Nachrichten reagieren. Prüfen und verwalten Sie jede Automatisierung.
-source: 1a99397075d4
+source: 03056debfe28
 ---
 
 ## Überblick
@@ -22,13 +22,13 @@ Gmail sendet Betreff und Nachrichten-ID ohne den Text der E-Mail. Wählen Sie **
 
 Für private oder nur mit Einzelnen geteilte Konten nutzen Sie den Privatchat. Nur Sie sehen und verwalten diese Automatisierungen. Bei Teamkonten sehen sie alle, verwalten dürfen sie die erstellende Person und Admins.
 
-Nutzen Sie einen internen Chat, in dem Sie angemeldet oder mit Ihrem Konto verknüpft sind. Reine Teams-Mitglieder können diese Funktion nicht nutzen. Richten Sie Automatisierungen für Slack- und Teams-Nachrichten im privaten Chat ein. Verbinden Sie Slack und laden Sie Waka in den Kanal ein. Verbinden Sie für Teams zuerst Teams, fügen Sie Waka dem Team hinzu und nutzen Sie in Waka und Teams dieselbe E-Mail-Adresse oder verbinden Sie Ihr Microsoft-Konto im Profil, sofern verfügbar. Nur Sie können diese Automatisierungen sehen und verwalten. Das gilt auch gegenüber Admins. Gemeinsame Webhook-Automatisierungen sieht das ganze Team, einschließlich der Skripte und der letzten Fehler. Ersteller und Admins können sie verwalten. Nur der Ersteller sieht die letzte Skriptausgabe.
+Nutzen Sie einen internen Chat, in dem Sie angemeldet oder mit Ihrem Konto verknüpft sind. Richten Sie Automatisierungen für Slack- und Teams-Nachrichten im privaten Chat ein. Verbinden Sie Slack und laden Sie Waka in den Kanal ein. Verbinden Sie für Teams zuerst Teams, fügen Sie Waka dem Team hinzu und nutzen Sie in Waka und Teams dieselbe E-Mail-Adresse oder verbinden Sie Ihr Microsoft-Konto im Profil, sofern verfügbar. Nur Sie können diese Automatisierungen sehen und verwalten. Das gilt auch gegenüber Admins. Gemeinsame Webhook-Automatisierungen sieht das ganze Team, einschließlich der Skripte und der letzten Fehler. Ersteller und Admins können sie verwalten. Nur der Ersteller sieht die letzte Skriptausgabe.
 
-Standardmäßig gehen Ergebnisse an den Chat, in dem Sie die Automatisierung einrichten (aus Teams an den Web-Chat). In der Konsole ist unter **Ergebnisse senden an** der **Web-Chat** vorausgewählt. Wählen Sie Ihre Slack-DM, WhatsApp, Telegram, iMessage oder einen Slack-Kanal, dem Sie und Waka angehören. Verknüpfen Sie fehlende Apps unter **Chat-Apps**. Wer die Automatisierung erstellt hat, kann Waka um eine Änderung bitten oder in ihrem Menü **Ziel ändern** wählen.
+Standardmäßig gehen Ergebnisse an den Chat, in dem Sie die Automatisierung einrichten. Sollen sie in einem Teams-Chat oder Kanal-Thread erscheinen, bitten Sie Waka dort darum. In der Konsole ist unter **Ergebnisse senden an** der **Web-Chat** vorausgewählt. Wählen Sie Ihre Slack-DM, WhatsApp, Telegram, iMessage oder einen Slack-Kanal, dem Sie und Waka angehören. Verknüpfen Sie fehlende Apps unter **Chat-Apps**. Wer die Automatisierung erstellt hat, kann Waka um eine Änderung bitten oder in ihrem Menü **Ziel ändern** wählen. Reine Teams-Mitglieder erhalten Ergebnisse nur in Teams. Einrichtungslinks für Webhooks öffnet für sie ein Admin.
 
-Alle im Kanal können die Ergebnisse lesen, auch private Nachrichten oder Angaben aus dem Quellkonto. Solange Sie Zugriff haben, kann der Agent darüber Informationen lesen. Ihre anderen privaten Konten, Dateien, Notizen und Erinnerungen bleiben privat. Für externe Kanäle bestätigen Sie zuerst eine private Vorschau, außer wenn automatisches Posten aktiv ist. Eine Pause im Workspace blockiert die Veröffentlichung.
+Alle im Kanal oder Gruppenchat können die Ergebnisse lesen, auch private Nachrichten oder Angaben aus dem Quellkonto. Solange Sie Zugriff haben, kann der Agent darüber Informationen lesen. Ihre anderen privaten Konten, Dateien, Notizen und Erinnerungen bleiben privat. In Kanälen und Gruppenchats in Teams erscheinen nur Ergebnisse von Team-Automatisierungen, und keine, solange Externe dabei sind. Für externe Slack-Kanäle bestätigen Sie zuerst eine private Vorschau, außer wenn automatisches Posten aktiv ist. Eine Pause im Workspace blockiert die Veröffentlichung.
 
-Scheitert die Zugriffsprüfung, stoppt die Zustellung. Waka benachrichtigt Sie einmal im Web-Chat und per verknüpfter Slack-DM. Nach Ablauf des 24-Stunden-Fensters bei WhatsApp antworten Sie auf eine Benachrichtigung, um alle wartenden Ergebnisse der Reihe nach mit Titel zu erhalten. Sie verfallen nach sieben Tagen.
+Scheitert die Zugriffsprüfung, stoppt die Zustellung. Waka benachrichtigt Sie einmal im Web-Chat und per verknüpfter Slack-DM, bei Ergebnissen für Teams auch in Ihrem privaten Teams-Chat. Nach Ablauf des 24-Stunden-Fensters bei WhatsApp antworten Sie auf eine Benachrichtigung, um alle wartenden Ergebnisse der Reihe nach mit Titel zu erhalten. Sie verfallen nach sieben Tagen.
 
 ## Verwendung
 

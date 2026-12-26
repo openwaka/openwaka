@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { byteRange } from "./api/chat-file";
 import { chatFileLink, chatMediaLink, chatMediaType, isChatDocLink } from "./chat-media";
 
 const ORIGIN = "https://waka.example";
@@ -69,25 +68,5 @@ describe("isChatDocLink", () => {
       `${ORIGIN}/p/doc_123#top`,
       "streamdown:incomplete-link",
     ]) assert.equal(isChatDocLink(href, ORIGIN), false, href);
-  });
-});
-
-describe("byteRange", () => {
-  it("parses single ranges as inclusive offsets clamped to the file", () => {
-    assert.deepEqual(byteRange("bytes=0-1", 10), [0, 1]);
-    assert.deepEqual(byteRange("bytes=4-", 10), [4, 9]);
-    assert.deepEqual(byteRange("bytes=5-99", 10), [5, 9]);
-    assert.deepEqual(byteRange("bytes=-3", 10), [7, 9]);
-    assert.deepEqual(byteRange("bytes=-30", 10), [0, 9]);
-  });
-
-  it("rejects ranges past the end and ignores ones it does not serve", () => {
-    assert.equal(byteRange("bytes=10-", 10), "unsatisfiable");
-    assert.equal(byteRange("bytes=-0", 10), "unsatisfiable");
-    assert.equal(byteRange("bytes=0-", 0), "unsatisfiable");
-    assert.equal(byteRange("bytes=5-2", 10), null);
-    assert.equal(byteRange("bytes=0-1,4-5", 10), null);
-    assert.equal(byteRange("items=0-1", 10), null);
-    assert.equal(byteRange("bytes=-", 10), null);
   });
 });

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import type { TeamsAttachment, TeamsMessageActivity } from "eve/channels/teams";
-import { TEAMS_FILES_MAX_BYTES } from "../../lib/chat-upload-limits";
+import { TEAMS_FILES_MAX_BYTES } from "@waka/protocol/chat-upload-limits";
 import { teamsPrivateContent } from "./teams-files";
 
 const tenantId = randomUUID();

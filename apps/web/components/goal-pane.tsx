@@ -23,15 +23,15 @@ import { trackProductEvent } from "@/lib/analytics/product-client";
 import { isOrgAdminRole } from "@/lib/api/org-role";
 import type { OrgGoalChange } from "@/lib/api/real-client";
 import { isTeamPlaceholderEmail } from "@/lib/auth/placeholder-email";
-import { webBatchCard } from "@/lib/batch-selection";
+import { webBatchCard } from "@waka/protocol/batch-selection";
 import { errorCopyKey } from "@/lib/error-copy";
 import { between, dateLabel, dayKey, headline, plain } from "@/lib/goal-days";
-import { planAnswer } from "@/lib/goal-plan";
+import { planAnswer } from "@waka/protocol/goal-plan";
 import type { GoalDetail } from "@/lib/goals";
 import { useLocale } from "@/lib/i18n";
 import type { Locale } from "@/lib/locale";
 import { orgResources, useOrgResource } from "@/lib/org-data";
-import { asksEveryone, parseApprovalCardContent, webReplyPrefix, type ChatPromptParts, type ResolvedMessagePrompt } from "@/lib/web-chat";
+import { asksEveryone, parseApprovalCardContent, webReplyPrefix, type ChatPromptParts, type ResolvedMessagePrompt } from "@waka/protocol/web-chat";
 
 /** What the page around the conversation knows. The conversation itself lays out inside it (ChatPlace). */
 export type GoalPageValue = {

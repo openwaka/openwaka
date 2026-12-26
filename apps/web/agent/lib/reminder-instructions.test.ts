@@ -1,4 +1,5 @@
-import { db, requireRow, tables, webThreadId } from "@waka/db";
+import { createReminder, db, ensureChat, requireRow, tables, webThreadId } from "@waka/db";
+import { dropTestUsers, makeTestUser } from "@waka/db/testing";
 import { eq } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -7,6 +8,8 @@ import { after, before, test } from "node:test";
 
 import type { DynamicContext } from "eve/instructions";
 
+import { linkJobTask, startJob } from "../../lib/jobs";
+import jobTask from "../instructions/job-task";
 import localTime from "../instructions/local-time";
 import reminders from "../instructions/reminders";
 import { slackWorkspace } from "./slack-room-fixture";
@@ -33,9 +36,9 @@ after(async () => {
 });
 
 /** A web session whose memo keeps results per definition and canonical key, as Eve's does. */
-function session(attributes: Record<string, unknown> = {}) {
+function session(attributes: Record<string, string> = {}, who: { orgId: string; userId: string; memberId: string } = { orgId, userId, memberId }) {
   const memos = new Map<string, unknown>();
-  const auth = memberAuth("waka-web", { orgId, userId, memberId }, { webThreadId: webThreadId(memberId), ...attributes });
+  const auth = memberAuth("waka-web", who, { webThreadId: webThreadId(who.memberId), ...attributes });
   return (definition: unknown, turnId: string, now: Date) => {
     const ctx = {
       session: { auth: { current: auth } }, turn: { id: turnId, status: "running", input: [] }, now,
@@ -106,4 +109,82 @@ test("Slack channel and DM reminder instructions state exact delivery rules, cha
   assert.match(dmResult.content, /joined Slack channel.*slackChannel to schedule_task/);
   assert.match(dmResult.content, /update_scheduled_task with slackChannel.*Never move personal tasks, move across platforms or move a task to a DM/);
   assert.doesNotMatch(dmResult.content, /shared Slack channel/);
+});
+
+test("the conversation about a job is told which task runs it, and again only when something about that task changed", async (t) => {
+  const job = "a1b2c3d4e5f6a7b8c9d0e1f2", thread = webThreadId(memberId, job);
+  const ben = { orgId, userId: await makeTestUser(), memberId: randomUUID() };
+  await db.insert(tables.member).values({ id: ben.memberId, organizationId: orgId, userId: ben.userId, role: "admin" });
+  t.after(() => dropTestUsers([ben.userId]));
+  let turns = 0;
+  /** What a new turn is told. */
+  const told = (webThread: string, attributes: Record<string, string> = {}, who?: typeof ben) =>
+    session({ webThreadId: webThread, ...attributes }, who)(jobTask, `turn-${turns += 1}`, t0);
+  const chatIn = (platform: "slack" | "telegram", channelId: string) => ensureChat({
+    organizationId: orgId, platform, channelId, threadRootId: platform === "slack" ? "" : memberId, chatType: platform === "slack" ? "group" : "p2p",
+  });
+  const teamTask = (chatId: string, title: string, instruction = "Do it.") => createReminder({
+    organizationId: orgId, createdByUserId: userId, chatId, title, instruction, visibility: "org", timeZone: "Asia/Shanghai",
+    schedule: { kind: "weekly", minuteOfDay: 540, weekdays: [1] },
+  });
+  async function ran(reminderId: string, chatId: string, minutesAgo: number, text?: string) {
+    const at = new Date(Date.now() - minutesAgo * 60_000), turnId = randomUUID(), row = { turnId, organizationId: orgId, chatId, createdAt: at };
+    const parts = text === undefined ? [] : [{ type: "tool-post_message" as const, toolCallId: "post", state: "output-available" as const, input: { text }, output: { ok: true } }];
+    await db.insert(tables.message).values([{ ...row, id: turnId, role: "user", parts: [] }, { ...row, id: randomUUID(), role: "assistant", parts, status: "done", finishedAt: at }]);
+    await db.insert(tables.reminderOccurrence).values({ reminderId, scheduledAt: at, executedAt: at, status: "executed", messageId: turnId });
+  }
+
+  assert.equal(await told(thread), null, "there is no such job");
+  await startJob(memberId, job, { title: "Sales", service: null, taskId: null });
+  assert.equal(await told(thread), null, "no task runs it");
+  const sales = await chatIn("slack", "CSALES");
+  const digest = await teamTask(sales.id, "Sales digest", "Compare “orders” with last week.\nLeave out tests.");
+  await linkJobTask(thread, digest.id);
+  const first = await told(thread);
+  assert.equal(first?.role, "user", "the system prompt must not change with the task");
+  for (const part of [`"id":"${digest.id}"`, '"title":"Sales digest"', '"schedule":{"kind":"weekly","time":"09:00","weekdays":[1]}', '"destination":"Slack · channel (new top-level channel post)"',
+    '"instruction":"Compare “orders” with last week.\\nLeave out tests."', "no result of it yet"]) assert.ok(first!.content.includes(part), `${part} in ${first!.content}`);
+
+  await ran(digest.id, sales.id, 30, "Orders fell by 12%.");
+  const second = (await told(thread))!.content;
+  assert.match(second, /latest result, from the run at .+ \(Asia\/Shanghai\): "Orders fell by 12%\."/);
+  // The next run is planned, and one that found nothing says nothing. Neither is news.
+  await ran(digest.id, sales.id, 20);
+  await db.update(tables.reminder).set({ nextRunAt: new Date(Date.now() + 9 * 86_400_000) }).where(eq(tables.reminder.id, digest.id));
+  assert.equal((await told(thread))?.content, second);
+  // A run that shares this session reads the same, or Eve would add the text again after it. One in its own session does not need it.
+  const run = { scheduledOccurrenceId: "occ-1" };
+  assert.equal((await told(thread, { ...run, scheduledContextMode: "conversation" }))?.content, second);
+  assert.equal(await told(thread, { ...run, scheduledContextMode: "task" }), null);
+  // Nobody hears of it anywhere else.
+  assert.equal(await told(webThreadId(memberId)), null);
+  assert.equal(await told(webThreadId(memberId, "f2e1d0c9b8a7f6e5d4c3b2a1")), null);
+  assert.equal(await told(thread, {}, ben), null, "not even an admin who names the conversation");
+
+  // A turn that changes the task keeps what it was told at its start.
+  const talk = session({ webThreadId: thread });
+  await talk(jobTask, "change", t0);
+  await db.update(tables.reminder).set({ minuteOfDay: 600 }).where(eq(tables.reminder.id, digest.id));
+  assert.equal((await talk(jobTask, "change", t1))?.content, second);
+  assert.match((await talk(jobTask, "after", t1))!.content, /"time":"10:00"/);
+  await db.update(tables.reminder).set({ status: "cancelled" }).where(eq(tables.reminder.id, digest.id));
+  const gone = (await told(thread))!.content;
+  assert.match(gone, /was cancelled.*Ignore every earlier description/);
+  assert.doesNotMatch(gone, /Sales digest|Orders/);
+
+  // What a team's task writes to its creator's private chat stays theirs, also from a colleague who asks about the task.
+  const direct = await chatIn("telegram", "telegram:1");
+  const payroll = await teamTask(direct.id, "Payroll");
+  await ran(payroll.id, direct.id, 10, "Salaries rose by 4%.");
+  for (const id of [memberId, ben.memberId]) await startJob(id, payroll.id, { title: "Payroll", service: null, taskId: payroll.id });
+  const seen = (await told(webThreadId(ben.memberId, payroll.id), {}, ben))!.content;
+  assert.match(seen, /"title":"Payroll"/);
+  assert.match(seen, /no result of it yet that this person can see/);
+  assert.doesNotMatch(seen, /Salaries/);
+  assert.match((await told(webThreadId(memberId, payroll.id)))!.content, /Salaries rose by 4%/);
+  await db.update(tables.reminder).set({ visibility: "personal" }).where(eq(tables.reminder.id, payroll.id));
+  assert.match((await told(webThreadId(ben.memberId, payroll.id), {}, ben))!.content, /no longer see it. Ignore every earlier/);
+
+  t.mock.method(db.query.reminder, "findMany", async () => { throw new Error("The database is away."); });
+  assert.equal(await told(webThreadId(memberId, payroll.id)), null, "a turn goes on without the text");
 });

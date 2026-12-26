@@ -4,7 +4,7 @@ import type { DemoMessage, DemoReaction, DemoScene, LandingCopy } from "@/compon
 import type { ChatSample } from "@/components/landing/product-copy";
 import { FileIcon, SceneChips, SceneStack, type SkinProps } from "@/components/landing/demo-parts";
 import { SampleAvatar } from "@/components/landing/sample-avatar";
-import { approvalWaitingStatus, localizeApprovalOutcome } from "@/lib/approval-copy";
+import { approvalWaitingStatus, localizeApprovalOutcome } from "@waka/protocol/approval-copy";
 import type { Locale } from "@/lib/locale";
 import { WakaMark } from "@/components/waka-mark";
 

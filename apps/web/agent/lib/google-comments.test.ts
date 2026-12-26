@@ -14,7 +14,7 @@ import { PATCH as change } from "../../app/api/orgs/[orgId]/connectors/[service]
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
 import { listServiceAccounts } from "../../lib/api/catalog-connection";
 import { detachAppSources } from "../../lib/app-subscriptions";
-import { inferApprovalLocale } from "../../lib/approval-copy";
+import { inferApprovalLocale } from "@waka/protocol/approval-copy";
 import { setSessionResolverForTests } from "../../lib/auth/session-user";
 import { COMMENT_PREFIX, MAX_REPLY, plainReply, shortReply } from "../../lib/google-comment-reply";
 import { LOCALES } from "../../lib/locale";

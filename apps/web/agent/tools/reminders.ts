@@ -37,11 +37,12 @@ import { z } from "zod";
 
 import { aisaTurnLimitMicros } from "../../lib/aisa-limit";
 import { aisaPrice } from "../../lib/aisa-price";
+import { linkJobTask, threadExists } from "../../lib/jobs";
 import { cancelTrackedReminder, captureReminderCreated, editTrackedReminder } from "../../lib/reminder-analytics";
 import { quietPaces } from "../../lib/quiet-tasks";
 import { resendResult } from "../lib/resend-result";
 import { loadReminderRuns, runReminderNowForOrg } from "../../lib/api/reminders-api";
-import { inferApprovalLocale } from "../../lib/approval-copy";
+import { inferApprovalLocale } from "@waka/protocol/approval-copy";
 import { reminderCopy, reminderDestination, type ReminderRoom } from "../../lib/reminder-destination";
 import { reminderRoom } from "../lib/reminder-room";
 import { withRoomAccess } from "../lib/room-access";
@@ -467,8 +468,8 @@ async function reminderActor(auth: MemberAuth, visibility?: "org" | "personal", 
   const attrs = auth.current?.attributes;
   const destination = reminderChatOf(auth.current);
   if (!scope || !destination || attrs?.scheduledOccurrenceId) throw new Error("A linked member's chat is required to manage reminders.");
-  // A goal conversation is read on its goal's page only and ends with the goal. Other tasks report in the main chat.
-  if (destination.platform === "web" && scope.memberId) destination.channelId = webThreadId(scope.memberId);
+  // A goal conversation is read on its goal's page only and ends with the goal. Other tasks made there report in the main chat.
+  if (scope.memberId && parseWebThreadId(destination.channelId)?.conversation) destination.channelId = webThreadId(scope.memberId);
   if (post) {
     if (destination.platform !== "slack" && destination.platform !== "teams") throw new Error("A Slack or Teams session is required.");
     destination.channelId = post.channelId;
@@ -516,6 +517,9 @@ async function reminderActor(auth: MemberAuth, visibility?: "org" | "personal", 
       if (typeof attrs?.waUserId !== "string") throw new Error("A linked member's WhatsApp chat is required to manage reminders.");
       await checkScheduledRecipient({ ...scope, userId: scope.userId, memberId: scope.memberId, waUserId: attrs.waUserId, threadId: destination.channelId });
       break;
+    case "web":
+      if (!await threadExists(destination.channelId)) throw new Error("This conversation was deleted.");
+      break;
   }
   const member = await db.query.member
     .findFirst({
@@ -562,7 +566,8 @@ export function stillNeeded(nextRunAt: Date, { from }: WeeklyPace, timeZone: str
     : `Nobody reacted to its results, so the creator was asked whether it is still needed. Without an answer it runs once a week from ${describeInstant(from, timeZone)}. Status active keeps the schedule.`;
 }
 
-function view(task: Task, destination = taskDestination(task, "en"), pace?: WeeklyPace) {
+/** A task as the model reads it. */
+export function view(task: Task, destination = taskDestination(task, "en"), pace?: WeeklyPace) {
   const schedule = scheduleFromColumns(task);
   const nextRunAt = pace && schedule && task.nextRunAt ? weeklySlot(schedule, task.timeZone, task.nextRunAt, pace) : task.nextRunAt;
   return {
@@ -1075,6 +1080,7 @@ export async function reminderTools(ctx: DynamicContext) {
         });
         if (!created) return { ok: false, error: FOLLOW_UP_LIMIT_MESSAGE } as { ok: false; error: string };
         captureReminderCreated(created, reminderChatOf(ctx.session.auth.current)?.platform, "agent", "chat", consents.length);
+        await linkJobTask(ctx.session.auth.current?.attributes.webThreadId, created.id, { keep: true });
         const saved = await lookup(actor, created.id);
         const note = ctx.approval && (input.kind !== "interval" || input.at)
           ? movedNote(task.schedule, timeZone, reviewedAt, created.nextRunAt) : undefined;

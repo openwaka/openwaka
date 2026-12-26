@@ -8,13 +8,13 @@ import {
 } from "../../lib/api/doc-access-requests";
 import { authBaseURL } from "../../lib/auth/origin";
 import { isSlackPlaceholderEmail } from "../../lib/auth/placeholder-email";
-import { DOC_ACCESS_COPY, docAccessText, settlesDocRequest, type DocRequestNames } from "../../lib/doc-access-copy";
+import { DOC_ACCESS_COPY, docAccessText, settlesDocRequest, type DocRequestNames } from "@waka/protocol/doc-access-copy";
 import { docReaderPath } from "../../lib/doc-path";
 import { docUrl } from "../../lib/docs-origin";
 import { emailLocale, type Locale } from "../../lib/locale";
 import { bestEffortNotice, MAX_ADMIN_RECIPIENTS, sendNotice, type Notice } from "../../lib/notification-emails";
 import { withOrg } from "../../lib/org-link";
-import type { DocAccessRequest } from "../../lib/web-chat";
+import type { DocAccessRequest } from "@waka/protocol/web-chat";
 import { escapeSlackTextChunk } from "./approval-ux";
 import { cardText } from "./connector-approval-copy";
 import { memberLocale } from "./connector-sign-in";

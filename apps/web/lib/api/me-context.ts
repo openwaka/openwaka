@@ -6,6 +6,7 @@ import { isDevHeaderAuthEnabled, resolveActiveOrganizationId, resolveRequestUser
 import { isActivityEnabled, isSlackGoalsEnabled, isWebGoalsEnabled } from "../feature-flags";
 import { setupRequired } from "./setup-required";
 import { MeContextResponseSchema, type MeContextBody, type MeError, type MeOrganization } from "../contracts/me";
+import type { MemberContext } from "@waka/protocol/api";
 
 type MembershipRow = {
   id: string;
@@ -36,10 +37,12 @@ export async function resolveMeContext(
       organizations: toOrganizations(memberships),
       canCreateTeam: await canCreateTeam(userId),
       ...(chosen && await setupRequired({ organizationId: chosen.organizationId, userId, role: chosen.role }) ? { setupRequired: true } : {}),
-      // Tabs opened before this field reject a response that has it, so only pages that ask get it.
+      // Tabs opened before these fields reject a response that has them, so only pages that ask get them.
       ...(chosen && new URL(request.url).searchParams.has("goals") && await hasGoals(chosen, userId) ? { goals: true } : {}),
       ...(chosen && new URL(request.url).searchParams.has("activity") && await isActivityEnabled(chosen.organizationId) ? { activity: true } : {}),
-    }),
+      ...(new URL(request.url).searchParams.has("user")
+        ? { user: await db.query.user.findFirst({ where: { id: userId }, columns: { name: true, image: true } }) } : {}),
+    }) satisfies MemberContext,
   };
 }
 

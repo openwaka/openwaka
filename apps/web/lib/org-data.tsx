@@ -30,9 +30,9 @@ import {
   fetchOrgSkills,
 } from "@/lib/api/real-client";
 import type { UsageRange } from "@/lib/billing-model";
-import type { DocRequestNames, DocRequestState } from "@/lib/doc-access-copy";
+import type { DocRequestNames, DocRequestState } from "@waka/protocol/doc-access-copy";
 import { fetchMembers, type MembersData } from "@/lib/members-data";
-import type { DocAccessRequest } from "@/lib/web-chat";
+import type { DocAccessRequest } from "@waka/protocol/web-chat";
 
 /**
  * Client-side SWR cache for workbench pages. Show the last data immediately while refreshing it in the background.

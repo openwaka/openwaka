@@ -2,8 +2,7 @@ import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
 
-import { endBareUrls } from "./bare-urls";
-import { chatFileLink, chatMediaLink, isChatDocLink } from "./chat-media";
+import { chatFileLink, chatMediaLink, isChatDocLink } from "@waka/protocol/chat-media";
 
 /** A Waka Doc or a sent file that a reply links, as web chat lists it under the reply and in the conversation's file list. */
 export type ChatFileRef =
@@ -56,6 +55,6 @@ export function chatFileRefs(markdown: string, docsOrigin: string | null, curren
     }
     node.children?.forEach(visit);
   };
-  visit(parser.parse(endBareUrls(markdown)) as MdNode);
+  visit(parser.parse(markdown) as MdNode);
   return refs;
 }

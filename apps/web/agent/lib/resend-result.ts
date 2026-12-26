@@ -1,5 +1,6 @@
 import { canResendTo, db, effectiveContextMode, readParts, refusedResultOf, resolveScheduledTarget, scheduledTriggerOf, tables, transaction, WHATSAPP_AWAITING_REPLY } from "@waka/db";
 import { lockedRunTask } from "@waka/db/reminder-management";
+import type { Resent } from "@waka/protocol/api";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { SlackEventContext } from "eve/channels/slack";
 import type { TelegramChannelContext } from "eve/channels/telegram";
@@ -153,7 +154,7 @@ export async function resendResult(actor: OrgActor, reminderId: string, runId: s
   // Sending it later does not make the run longer.
   await db.update(m).set({ finishedAt: result.failure.finishedAt, ...(lost && { parts: [{ type: "data-refused-result", data: { text } }] }) })
     .where(and(eq(m.id, segmentId), inArray(m.status, ["done", "failed"])));
-  const status = row?.status === "done" ? sent === "awaiting_approval" ? sent : "delivered" : row?.error === WHATSAPP_AWAITING_REPLY ? "awaiting_reply"
+  const status: Resent["status"] = row?.status === "done" ? sent === "awaiting_approval" ? sent : "delivered" : row?.error === WHATSAPP_AWAITING_REPLY ? "awaiting_reply"
     : row?.status === "failed" ? "failed" : "unknown";
   captureProductEvent("waka_scheduled_result_resent", {
     orgId: actor.organizationId, userId: actor.userId, source: actor.source ?? "web", key: crypto.randomUUID(),

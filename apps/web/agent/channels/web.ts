@@ -6,17 +6,21 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import { createPostgresState } from "@chat-adapter/state-pg";
 import { createWebAdapter } from "@chat-adapter/web";
-import { billingEnabled, db, ensureGoalCheck, finishEventRun, GOOGLE_COMMENT_HOLD_MS, listGoals, parseWebThreadId, readAvailableCredits, webThreadId, type GoalRow } from "@waka/db";
+import { billingEnabled, db, ensureGoalCheck, finishEventRun, GOOGLE_COMMENT_HOLD_MS, jobOfThread, listGoals, parseWebThreadId, readAvailableCredits, webThreadId, type GoalRow } from "@waka/db";
+import { visibleReminderWhere } from "@waka/db/reminder-management";
 import { Message, link as linkNode, paragraph, parseMarkdown, root, stringifyMarkdown, text as textNode, toPlainText, walkAst, type Thread } from "chat";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { DELETE, GET, POST, SessionStrandedError, type MessageContent, type RouteHandlerArgs } from "eve/channels";
 import { chatSdkChannel } from "eve/channels/chat-sdk";
+import type { SessionAuthContext } from "eve/context";
 import { calls, deliveries, interaction, openInteractions, reply, type InteractionRequest } from "eve/events";
 import { sessions } from "eve/server";
 import { SessionNotActiveError, type Delivery } from "eve/sessions";
+import type { ChatHistory, NewJob, WaitingRequests } from "@waka/protocol/api";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
+import { jobTitle, markJobOpened, readJob, startJob, threadExists, trackJob, trackReply, type JobRecord } from "../../lib/jobs";
 import { continueRun } from "../lib/continued-run";
 import { COLLEAGUE_FIRST, isGoalWake, MESSAGE_FIRST } from "../lib/goal-auth";
 import { askInTeams, GOAL_DRAFT } from "../lib/goals";
@@ -29,17 +33,18 @@ import { sessionIdentity } from "../lib/identity";
 import { copyToConversation } from "../../lib/api/chat-file";
 import { isNextStepEnabled } from "../../lib/api/team-settings";
 import { authBaseURL } from "../../lib/auth/origin";
-import { chatFileLink } from "../../lib/chat-media";
-import { offeredAlwaysApprove } from "../../lib/connector-always-approve";
+import { chatFileLink } from "@waka/protocol/chat-media";
+import { offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
 import { offeredBudget } from "../../lib/aisa-choices";
-import { APPROVAL_COPY, inferApprovalLocale, localizeApprovalOptionLabel } from "../../lib/approval-copy";
+import { APPROVAL_COPY, inferApprovalLocale, localizeApprovalOptionLabel } from "@waka/protocol/approval-copy";
+import { splitDetails } from "@waka/protocol/approval-details";
 import { recordAiReadiness } from "../../lib/ai-readiness";
-import { batchCopy, batchRows, selectedIndices } from "../../lib/batch-selection";
-import { goalPlan } from "../../lib/goal-plan";
-import { CHAT_UPLOAD_MAX_BYTES } from "../../lib/chat-upload-limits";
+import { batchCopy, batchRows, selectedIndices } from "@waka/protocol/batch-selection";
+import { goalPlan } from "@waka/protocol/goal-plan";
+import { CHAT_UPLOAD_MAX_BYTES } from "@waka/protocol/chat-upload-limits";
 import { isLocale, type Locale } from "../../lib/locale";
 import { usesModelEndpoint } from "../../lib/model-endpoint";
-import { splitScript } from "../../lib/script-approval";
+import { splitScript } from "@waka/protocol/script-approval";
 import {
   AUTOMATION_HEADING,
   MAX_REPLY_WAIT_MS,
@@ -64,7 +69,7 @@ import {
   webReplyPrefix,
   type ChatSignInSettled,
   type DocAccessRequest,
-} from "../../lib/web-chat";
+} from "@waka/protocol/web-chat";
 import {
   clearTrackedInteractions,
   extractPlainMessageText,
@@ -82,8 +87,9 @@ import { connectedAccount, signInMember, type SignInMember } from "../lib/telegr
 import { showsBrowser } from "../lib/browser-address";
 import { downloadFile, downloadLink, fileLink } from "../lib/doc-export";
 import { lowCreditNotice, lowCreditScope, readCreditNotice } from "../lib/credit-notice";
+import { answerOpenRequest, openRequestsOf } from "../lib/open-requests";
 import { answerScheduledBudget, hasScheduledBudget, hasScheduledCard, privateChatInput, scheduledBudgetId, settledChoice, showScheduledBudget } from "../lib/scheduled-budget";
-import { scheduledSessionAddress } from "../lib/scheduled-run";
+import { isIsolatedScheduledAuth, scheduledSessionAddress } from "../lib/scheduled-run";
 import { claimNextStep, offerNextStep, writeNextStep, type ChatTurn, type RepliedTurn } from "../lib/next-step";
 import { applySkillCommand } from "../lib/skill-command";
 import { turnFailureNotice, type TurnFailure } from "../lib/turn-failure";
@@ -239,14 +245,22 @@ export async function retireWebTurn(threadId: string, sessionId: string, turnId:
       AND value::jsonb ->> 'turnId' = ${turnId}`);
 }
 
+/** Keeps the record of a job current while Waka works in its conversation. No other conversation has one. */
+async function track(auth: { current?: SessionAuthContext | null }, state: JobRecord["state"], only?: JobRecord["state"]) {
+  const attrs = auth.current?.attributes;
+  await trackJob(attrs?.webThreadId, state, { only, run: isIsolatedScheduledAuth(auth.current) ? String(attrs?.scheduledOccurrenceId) : null });
+}
+
 async function showPrompt(channelState: object, session: NonNullable<Parameters<typeof approvalShown>[1]> & { turn: { id: string } },
   prompt: { interactionId: string; request: InteractionRequest }, locale: Locale, comment?: { heading: string; note: string }) {
   const attrs = session.auth.current?.attributes;
   if (typeof attrs?.webThreadId !== "string") return;
-  await appendReply(attrs.webThreadId, replyId(attrs.webMessageId, session.id, prompt.interactionId),
+  const shown = await appendReply(attrs.webThreadId, replyId(attrs.webMessageId, session.id, prompt.interactionId),
     (comment ? `${stringifyMarkdown(root([paragraph([textNode(comment.heading)])])).trimEnd()}\n\n${comment.note}\n\n` : "") +
       promptText(prompt.request, locale, session.id + "." + prompt.interactionId, Boolean(comment)));
+  if (!shown) return;
   approvalShown(channelState, session, prompt.interactionId, locale);
+  await track(session.auth, "asks");
   // A comment run is another session, and a check of a goal keeps its request below.
   if (!comment && !isGoalWake(session.auth.current)) {
     const { kind, options, allowFreeform } = prompt.request;
@@ -270,7 +284,7 @@ async function showPrompt(channelState: object, session: NonNullable<Parameters<
   if (prompt.request.kind === "approval" || prompt.request.kind === "budget") {
     await approvalWaits(session, { interactionId: prompt.interactionId, channel: "web",
       // One can still ask for something after the goal ended. Before it starts, its plan waits on the page of a new goal.
-      ...(inGoal && { url: goalId ? `/goals/${goalId}` : await webChatPage(attrs.webThreadId) }),
+      url: goalId ? `/goals/${goalId}` : await webChatPage(attrs.webThreadId),
       title: prompt.request.kind === "budget" ? APPROVAL_COPY[locale].usageLimitPrompt : prompt.request.prompt });
   }
 }
@@ -288,6 +302,7 @@ const bridge = chatSdkChannel({
   events: {
     "turn.started": quiet,
     async "delivery.consumed"({ data }, ctx) {
+      await track(ctx.session.auth, "working");
       const attrs = ctx.session.auth.current?.attributes;
       if (typeof attrs?.webThreadId !== "string") return;
       const messageId = typeof attrs.webMessageId === "string" ? attrs.webMessageId : undefined;
@@ -370,7 +385,9 @@ const bridge = chatSdkChannel({
         return showScheduledBudget(ctx.session, data.interactionId, async (card, id, locale) => {
           // Markdown would run the lines of a step's card together.
           const prompt = data.request.kind === "approval" ? card.prompt.split("\n").map(line => line.trim()).filter(Boolean).join("  \n") + "\n" : card.prompt;
-          await appendReply(threadId, id, usageLimitText(card.options, locale, prompt) + "\n\n" + promptAnswers(id, card.options.map(o => o.id)));
+          const shown = await appendReply(threadId, id, usageLimitText(card.options, locale, prompt) + "\n\n" + promptAnswers(id, card.options.map(o => o.id)));
+          if (!shown) throw new Error("The member deleted this conversation.");
+          await track(ctx.session.auth, "asks");
         }, data);
       }
       if (data.request.kind === "sign-in" && (data.request.link?.url || data.request.signIn?.url) && typeof attrs?.webThreadId === "string") {
@@ -423,7 +440,7 @@ const bridge = chatSdkChannel({
           : null;
         const scope = account?.scope ?? tracked.scope;
         // While its link still works, the card keeps its button. The chat hears about it when the sign-in finishes.
-        if (ending !== "later") await saveWebSignInSettled(tracked.threadId, tracked.messageId, {
+        if (ending !== "later" && await threadExists(tracked.threadId)) await saveWebSignInSettled(tracked.threadId, tracked.messageId, {
           ending,
           ...(tracked.kind === "connector" && (ending === "failed" || ending === "expired") ? { service: tracked.provider } : {}),
           ...(account ? { account: account.label } : {}),
@@ -432,7 +449,7 @@ const bridge = chatSdkChannel({
       }
       trackSettledInteraction(ctx.channel.state as ApprovalUxState, data.interactionId);
       const threadId = ctx.session.auth.current?.attributes.webThreadId;
-      if (typeof threadId === "string") {
+      if (typeof threadId === "string" && await threadExists(threadId)) {
         await state.connect();
         if ((await state.get<PendingApprovalRecord>(`question:${threadId}`))?.interactionId === data.interactionId) await state.delete(`question:${threadId}`);
         if (parseWebThreadId(threadId)?.conversation) {
@@ -449,6 +466,8 @@ const bridge = chatSdkChannel({
           await settledChoice(ctx, data.interactionId, data.response?.text);
         const id = scheduled ? scheduledBudgetId(data.interactionId) : data.interactionId;
         await state.set(answeredKey(threadId, id), scheduled || true, await webHistoryTtl(threadId));
+        // The turn may have ended with its question.
+        await track(ctx.session.auth, "working", "asks");
       }
     },
     async "response.settled"({ data }, ctx) {
@@ -477,6 +496,7 @@ const bridge = chatSdkChannel({
         .flatMap((part) => part.kind === "text" && !part.interrupted && typeof part.value === "string" ? [part.value] : []);
       const text = words.concat(files.map(file => file.link)).join("\n\n");
       if (typeof auth.attributes.scheduledSegmentId === "string") {
+        await track(ctx.session.auth, error ? "failed" : "idle");
         const { eventRunId, eventTitle, scheduledSegmentId, webThreadId } = auth.attributes;
         if (isGoalWake(auth)) {
           const id = String(scheduledSegmentId);
@@ -535,7 +555,9 @@ const bridge = chatSdkChannel({
         const member = data.outcome === "cancelled" && typeof auth.attributes.memberId === "string"
           ? await webMemberById(auth.attributes.memberId) : null;
         const memberId = auth.attributes.memberId;
-        const notice = (member && room && goalClosed(room.status, member.locale)) || (member && await webCreditNotice(data, member, auth.attributes.webIntroduction === "true", { view: ctx.view, sessionId: ctx.session.id })) || await turnFailureNotice(data) ||
+        const closed = member && room && goalClosed(room.status, member.locale);
+        const unpaid = !closed && member && await webCreditNotice(data, member, auth.attributes.webIntroduction === "true", { view: ctx.view, sessionId: ctx.session.id });
+        const notice = closed || unpaid || await turnFailureNotice(data) ||
           (typeof memberId === "string" && await lowCreditNotice(data, lowCreditScope(auth), { sessionId: ctx.session.id, webMember: () => webMemberById(memberId) }));
         const body = [text, notice].filter(Boolean).join("\n\n");
         const id = replyId(auth.attributes.webMessageId, ctx.session.id, data.turnId);
@@ -544,6 +566,7 @@ const bridge = chatSdkChannel({
             auth.attributes.webIntroduction !== "true" && !usesModelEndpoint(process.env)) {
           await offerNextStep(threadId, id, { sessionId: ctx.session.id, turnId: data.turnId }).catch(() => console.warn("Could not offer a next step"));
         }
+        await track(ctx.session.auth, unpaid || data.outcome === "failed" ? "failed" : "idle");
         if (body) await appendReply(auth.attributes.webThreadId, id, body);
       } finally {
         await retire();
@@ -552,7 +575,9 @@ const bridge = chatSdkChannel({
     async "session.ended"({ data }, ctx) {
       clearTrackedInteractions(ctx.channel.state as ApprovalUxState);
       const attrs = ctx.session.auth.current?.attributes;
-      if (data.outcome !== "failed" || !attrs || attrs.scheduledSegmentId || typeof attrs.webThreadId !== "string" || !await webTurnAllowed(ctx.session.auth.current)) return;
+      if (data.outcome !== "failed" || !attrs || typeof attrs.webThreadId !== "string") return;
+      await track(ctx.session.auth, "failed");
+      if (attrs.scheduledSegmentId || !await webTurnAllowed(ctx.session.auth.current)) return;
       const notice = await turnFailureNotice(data as TurnFailure, true);
       if (notice) await appendReply(attrs.webThreadId, replyId(attrs.webMessageId, ctx.session.id, ctx.session.turn.id), notice);
     },
@@ -1041,9 +1066,12 @@ function replyId(messageId: unknown, sessionId: string, eventId: string) {
   return webReplyPrefix(typeof messageId === "string" ? messageId : "") + sessionId + ":" + eventId;
 }
 
-/** Keep private setup links out of model output and any shared conversation. */
-export async function deliverSetupLink(memberId: string, id: string, label: string, url: string) {
-  await appendReply(webThreadId(memberId), id, "[" + label + "](" + url + ")");
+/** Keep private setup links out of model output and any shared conversation. One goes to the member's job that asked for it, or to their main chat. True when it went to the job. */
+export async function deliverSetupLink(memberId: string, id: string, label: string, url: string, threadId?: unknown) {
+  const job = jobOfThread(threadId);
+  const jobId = job?.memberId === memberId ? job.jobId : undefined;
+  await appendReply(webThreadId(memberId, jobId), id, "[" + label + "](" + url + ")");
+  return !!jobId;
 }
 
 const SKILL_REVIEW_ID = "skill-review:";
@@ -1089,13 +1117,16 @@ export async function postWebGoalReply(threadId: string, id: string, text: strin
   await appendReply(threadId, id, text);
 }
 
+/** False when the thread was about a job that the member deleted meanwhile, so nothing was written. */
 export async function appendReply(threadId: string, id: string, text: string, scheduled?: { heading?: string; link?: RunLink | null }) {
   await bridge.bot.initialize();
   const history = bridge.bot.history.thread;
   // Eve serializes channel events for a turn. A replay after a successful append sees the same id.
   for await (const prior of history.collect(threadId)) {
-    if (prior.author.isMe && prior.id === id) return;
+    if (prior.author.isMe && prior.id === id) return true;
   }
+  const dateSent = new Date();
+  if (!await trackReply(threadId, dateSent)) return false;
   const formatted = scheduled && !scheduled.heading ? root([paragraph([textNode(text)])]) : parseMarkdown(text);
   if (scheduled?.heading) formatted.children.unshift(paragraph([textNode(scheduled.heading)]));
   if (scheduled?.link) {
@@ -1108,8 +1139,9 @@ export async function appendReply(threadId: string, id: string, text: string, sc
     // Keep a batch prompt verbatim so its visible list still matches Eve's request after a reload.
     text: !scheduled?.heading && isVerbatim(text) ? text : toPlainText(formatted), formatted, raw: null,
     author: { userId: "Waka", userName: "Waka", fullName: "Waka", isBot: true, isMe: true },
-    metadata: { dateSent: new Date(), edited: false }, attachments: [],
+    metadata: { dateSent, edited: false }, attachments: [],
   }));
+  return true;
 }
 
 /**
@@ -1301,6 +1333,22 @@ function promptMarkdown(
   return [request.title, asks, ...options, link].filter(Boolean).join("\n");
 }
 
+/**
+ * The conversation that a request to read or to stop names. Null when it is not the member's to read. A job is theirs when they
+ * began it, or when they can see the scheduled task with that ID.
+ */
+async function conversationOf(member: WebMember, id: string | null) {
+  const place = await resolveWebConversation(member, id);
+  const jobId = jobOfThread(place?.threadId)?.jobId;
+  if (!place || !jobId) return place && { ...place, jobId, job: null };
+  const job = await readJob(member.memberId, jobId);
+  return job || await taskOf(member, jobId) ? { ...place, jobId, job } : null;
+}
+
+const taskOf = ({ orgId, userId, role }: WebMember, id: string) => db.query.reminder.findFirst({
+  where: { ...visibleReminderWhere({ organizationId: orgId, userId, role }), id }, columns: { id: true, title: true },
+});
+
 /** Whether the marked turn is still working on this message. A paused turn stays marked, but its messages have settled. */
 async function worksOn(turn: ActiveTurn, threadId: string, messageId: string) {
   const receipt = await state.get<string>(`receipt:${threadId}:${messageId}`);
@@ -1320,13 +1368,14 @@ async function history(request: Request, args: RouteHandlerArgs<ChannelState>) {
   const member = await webMemberOf(request);
   if (!member) return Response.json({ error: "Unauthorized" }, { status: 401 });
   await bridge.bot.initialize();
-  const place = await resolveWebConversation(member, new URL(request.url).searchParams.get("conversation"));
+  const query = new URL(request.url).searchParams;
+  const place = await conversationOf(member, query.get("conversation"));
   if (!place) return Response.json({ error: "not_found" }, { status: 404 });
-  const { threadId, room } = place;
+  const { threadId, room, jobId, job } = place;
   // The goal ended on its page. What a colleague wrote behind a waiting check gets its word only once that check is closed.
   const ended = room && !["active", "paused"].includes(room.status) && await openPrompt(threadId);
   if (ended) await closeCheck(threadId, ended, args).catch(() => console.warn("Could not close the check of an ended goal"));
-  const watching = new Set(new URL(request.url).searchParams.getAll("watch"));
+  const watching = new Set(query.getAll("watch"));
   // Read settlement before history so a just-finished delivery cannot hide a concurrently appended reply.
   const pending: string[] = [];
   const handled: string[] = [];
@@ -1352,7 +1401,10 @@ async function history(request: Request, args: RouteHandlerArgs<ChannelState>) {
   const opens = (url: string) => room && !url.includes("?") ? `${url}?chat=${room.chatId}` : url;
   const messages: ReturnType<typeof uiMessage>[] = [];
   const clicked = new Set<string>();
+  let readUpTo = "";
   for await (const message of bridge.bot.history.thread.collect(threadId)) {
+    if (message.author.isMe && message.metadata.dateSent.toISOString() > readUpTo) readUpTo = message.metadata.dateSent.toISOString();
+    if (job?.quiet?.includes(message.id)) continue;
     const settled = message.author.isMe && message.id.startsWith("run-") && answered.find(row => row.cache_key === answeredKey(threadId, message.id));
     if (settled && settled.value === '"expired"') continue;
     const files = message.author.isMe ? undefined : uploads.get(message.id)?.map(file => ({ ...file, url: opens(file.url) }));
@@ -1385,7 +1437,13 @@ async function history(request: Request, args: RouteHandlerArgs<ChannelState>) {
       if (choice) part.text = withoutPromptAnswers(part.text) + "\n\n" + promptAnswers(id, [...choices, choice]);
     }
   }
-  const result = watching.size ? { messages, running, pending, handled } : { messages, running };
+  // An app reads on while the member looks elsewhere, and says so.
+  if (jobId && job && !query.has("unread")) {
+    // A reply that arrives now is not in this answer, so it stays unread. An expired history has nothing left to read.
+    const read = readUpTo || (job.repliedAt ?? "");
+    if (read > (job.openedAt ?? "")) await markJobOpened(member.memberId, jobId, read);
+  }
+  const result = (watching.size ? { messages, running, pending, handled } : { messages, running }) satisfies ChatHistory;
   if (!parseWebThreadId(threadId)?.conversation) return Response.json(result);
   if (room) return Response.json({ ...result, goalId: room.id });
   await state.set(`present:${threadId}`, true, 120_000);
@@ -1420,6 +1478,33 @@ function uiMessage(message: Message, settledSignIn?: ChatSignInSettled, files: W
 
 type ChannelState = (typeof bridge.channel.routes)[number] extends import("eve/channels").RouteDefinition<infer State> ? State : never;
 
+type SentMessage = { id?: unknown; role?: string; metadata?: Record<string, unknown>; parts?: { type?: string; text?: string }[] };
+const newJob = z.object({ title: z.string(), service: z.string().max(64), quiet: z.boolean() }).partial() satisfies z.ZodType<NewJob>;
+
+/**
+ * Whether a message may go to this job of the member's. The first one starts the job's conversation, either because it says
+ * so or because the job is a scheduled task they can see.
+ */
+async function admitToJob(member: WebMember, jobId: string, message: SentMessage | null | undefined, args: RouteHandlerArgs<ChannelState>) {
+  const start = newJob.safeParse(message?.metadata?.job).data;
+  const known = await readJob(member.memberId, jobId);
+  if (known && !start?.quiet) return true;
+  const task = known ? null : await taskOf(member, jobId);
+  if (!known && !task && !start) return false;
+  const words = Array.isArray(message?.parts) ? message.parts.map((part: { text?: unknown } | null) => typeof part?.text === "string" ? part.text : "") : [];
+  const title = jobTitle(start?.title, task?.title, ...words, webUploadRefs(message, member.orgId)[0]?.filename);
+  if (!title) return false;
+  const isNew = await startJob(member.memberId, jobId, { title, service: start?.service ?? null, taskId: task?.id ?? null },
+    start?.quiet && typeof message?.id === "string" ? message.id : undefined);
+  if (!isNew) return true;
+  captureProductEvent("waka_job_started", { orgId: member.orgId, userId: member.userId, key: jobId }, { start: task ? "task" : start?.quiet ? "suggested" : "written" });
+  // The member may have deleted an earlier conversation about this task. Waka must not remember it.
+  await args.from(webThreadId(member.memberId, jobId)).end({ reason: "The member deleted this conversation." }).catch((error: unknown) => {
+    if (!(error instanceof SessionNotActiveError)) throw error;
+  });
+  return true;
+}
+
 /** Ends the check that waits on this request, so what is queued behind it can go on. */
 async function closeCheck(threadId: string, { id, check }: GoalPrompt, args: RouteHandlerArgs<ChannelState>) {
   if (!check || !await claimAnswer(threadId, id)) return;
@@ -1436,12 +1521,14 @@ async function chat(request: Request, args: RouteHandlerArgs<ChannelState>) {
   if (!route || route.transport === "websocket") return new Response("Not found", { status: 404 });
   const member = await webMemberOf(request);
   if (!member) return new Response(null, { status: 401 });
-  const body = await request.clone().json().catch(() => null) as { id?: unknown; messages?: { role?: string; metadata?: Record<string, unknown>; parts?: { type?: string; text?: string }[] }[] } | null;
+  const body = await request.clone().json().catch(() => null) as { id?: unknown; messages?: SentMessage[] } | null;
   const last = Array.isArray(body?.messages) ? body.messages.at(-1) : null;
   const meta = last?.metadata;
   const click = clickedAnswer.safeParse(meta?.answer).data;
   const place = await resolveWebConversation(member, body?.id);
-  if (!place) return Response.json({ error: "not_found" }, { status: 404 });
+  const jobId = jobOfThread(place?.threadId)?.jobId;
+  // The main chat takes any ID, but not a message that was meant to start a job.
+  if (!place || (jobId ? !await admitToJob(member, jobId, last, args) : meta?.job !== undefined)) return Response.json({ error: "not_found" }, { status: 404 });
   const { threadId, room } = place;
   if (room) {
     if (last?.role !== "user" || (Array.isArray(last.parts) && last.parts.some(part => typeof part?.text === "string" && parseClickMessage(part.text))) ||
@@ -1525,7 +1612,7 @@ async function cancel(request: Request, args: RouteHandlerArgs<ChannelState>) {
   const { searchParams } = new URL(request.url), messageId = searchParams.get("messageId"), conversation = searchParams.get("conversation");
   if (!messageId && !conversation) return new Response(null, { status: 400 });
   await state.connect();
-  const place = await resolveWebConversation(member, conversation);
+  const place = await conversationOf(member, conversation);
   if (!place) return new Response(null, { status: 404 });
   const { threadId, room } = place;
   const target = await state.get<ActiveTurn>(`active:${threadId}`);
@@ -1537,6 +1624,34 @@ async function cancel(request: Request, args: RouteHandlerArgs<ChannelState>) {
   return new Response(null, { status: 202 });
 }
 
+/** What waits for this member in their private chats with Waka in other chat apps. */
+async function requests(request: Request) {
+  const member = await webMemberOf(request);
+  if (!member) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const items = await Promise.all((await openRequestsOf(member)).map(async ({ key, platform, run, request: { kind, title, prompt, options }, auth, onCard }) => {
+    const locale = await interactionLocale({ kind, prompt }, auth.attributes);
+    const { card } = splitDetails(prompt);
+    // The last line can offer a third choice, which only the request's own card has.
+    const plain = offeredAlwaysApprove(card) || offeredBudget(card) ? card.slice(0, card.lastIndexOf("\n")).trimEnd() : card;
+    return {
+      key, platform, run,
+      text: kind === "budget" ? APPROVAL_COPY[locale].usageLimitPrompt : [title, plain].filter(Boolean).join("\n"),
+      options: onCard ? [] : (options ?? []).map((option) => ({ id: option.id, label: localizeApprovalOptionLabel(option, locale, kind) })),
+    };
+  }));
+  return Response.json({ items } satisfies WaitingRequests, { headers: { "cache-control": "no-store" } });
+}
+
+const requestAnswer = z.strictObject({ key: z.string().regex(/^[a-f0-9]{64}$/), optionId: z.string().min(1).max(200) });
+
+async function answerRequest(request: Request) {
+  const member = await webMemberOf(request);
+  if (!member) return new Response(null, { status: 401 });
+  const answer = requestAnswer.safeParse(await request.json().catch(() => null));
+  if (!answer.success) return new Response(null, { status: 400 });
+  return new Response(null, { status: await answerOpenRequest(member, answer.data) ? 202 : 409 });
+}
+
 /** The verified owner of a goal conversation, not a colleague in it. */
 function ownsGoalConversation(auth: MemberAuth["current"] | undefined, threadId: unknown) {
   const web = parseWebThreadId(threadId);
@@ -1546,7 +1661,8 @@ function ownsGoalConversation(auth: MemberAuth["current"] | undefined, threadId:
 
 export const channel = {
   ...bridge.channel,
-  routes: [POST("/eve/v1/web", chat), GET("/eve/v1/web", history), DELETE("/eve/v1/web", cancel), POST("/eve/v1/web/next-step", nextStep)],
+  routes: [POST("/eve/v1/web", chat), GET("/eve/v1/web", history), DELETE("/eve/v1/web", cancel),
+    GET("/eve/v1/web/requests", requests), POST("/eve/v1/web/requests", answerRequest), POST("/eve/v1/web/next-step", nextStep)],
   receive(input, ctx) {
     const occurrenceId = input.auth?.attributes.scheduledOccurrenceId;
     const threadId = input.auth?.attributes.webThreadId;

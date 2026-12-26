@@ -52,6 +52,10 @@ For [typed replies](channels.md), the main model judges agreement from the reque
 
 The [Eve wrapper](../patches/eve@1.24.0.patch) submits only the ordinary one-time approval as that member. The same response policy applies as on a click. Failed, refused or unresolved answers show the controls again. Missing evidence, multiple requests, batch selections, sign-ins, scheduled runs, subagent requests, usage limits, persistent approval and new spending budgets require their normal controls.
 
+The [native client](channels.md#native-client) can answer a request from the member's own private chat in another chat app. Listing and answering both check that the signed-in member of the active team is the requester, that the chat app is still linked to them where it has a personal link, and that the session still waits for this request. The answer carries the identity of the original chat, so the tool's own response policy applies as on a click there. It can only be one of the request's own options: a batch selection, conversation budget or automatic approval cannot be given this way.
+
+In web chat and the native client, Waka can also [read the member's own private chats in other chat apps](channels.md#continuing-from-another-chat-app) when they refer to one. The same checks run on every read. What it returns is background: an approval given there does not count here.
+
 In [Slack Connect channels](channels.md#slack-connect-permissions) that accept external requests, an external participant can approve their own team actions. The installation, Slack user and thread isolate approval responses. Personal resources and console access remain unavailable.
 
 | Action | Rule | Code |
@@ -108,9 +112,13 @@ A [script handler](scheduled-tasks.md#script-handlers) runs code a member approv
 
 The webhook secret is generated from 32 random bytes and [sealed](../packages/db/src/channel-secret.ts). The [setup page](../apps/web/app/webhook-setup) has no tracking scripts. Only a manager can consume a link, once by POST within 30 minutes. Reissuing overwrites the token hash while keeping the same secret. The response is private and uncached. HMAC mode accepts a SHA-256 signature of up to 256 KiB of raw body in `X-Waka-Signature` or `X-Hub-Signature-256`, hex with optional `sha256=` prefix. Shared token mode accepts a bearer token or the private URL with a token query. Prefer the header to keep credentials out of upstream URL logs. Senders must keep the credential private.
 
+A [task for a Slack channel](scheduled-tasks.md#destination) that a member creates or moves through the API passes the same checks of the member, Waka and the channel as one made in Slack, at that moment and again on every run. It accepts internal channels only. An admin cannot move someone else's task. A private channel that the member is not in gets the same answer as one that does not exist.
+
 ## Messages nobody asked for
 
 [System routines](scheduled-tasks.md#system-routines) and [out-of-office cover](channels.md#out-of-office-cover) read Slack messages that were not addressed to Waka and can post without approval. They run outside the agent's sessions, with a fixed list of read-only tools and one or two that deliver. They have no sandbox, connected accounts, memory or web access. Code limits what they read, how many messages they send and to whom. A message that contains instructions therefore cannot make them do anything else.
+
+[Slack invitations](channels.md#slack) go to colleagues who never wrote to Waka. Only an admin can send them, by choosing the people, so there is no approval card. The text is fixed, and names in it are reduced to plain text without links, mentions or formatting. The server checks each ID against the live workspace directory, the team and the people who left it or were removed. It never writes to guests, bots, external or deactivated accounts, and to nobody twice within 7 days.
 
 An AIsa Ads approval shows the platform, the connection, the operation, budgets and bids with the ad account's currency, the schedule, the status, whether delivery starts and every other input of the request; a card that cannot show them all in the chat is refused. New campaigns, ad sets and ads are created paused unless the member asked to start delivery. Approving pins the exact request and connection to that call: a changed request is refused and nothing is sent, and only the requester can approve. Every connection is checked against the team's own AIsa profile on each call, so one team cannot use another team's ad account ([integrations](integrations.md#aisa-ads)).
 

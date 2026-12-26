@@ -17,8 +17,8 @@ import { captureProductEvents, ownProperties } from "../../lib/analytics/capture
 import { POST as previewScriptRequest } from "../../app/api/orgs/[orgId]/event-triggers/preview-script/route";
 import { triggerRequest } from "../../lib/api/event-triggers";
 import { setSessionResolverForTests } from "../../lib/auth/session-user";
-import { splitScript, withScript } from "../../lib/script-approval";
-import { AUTOMATION_HEADING, parseApprovalCardContent, parseChatPromptOptions, resolveChatMessagePrompt, scheduledReply } from "../../lib/web-chat";
+import { splitScript, withScript } from "@waka/protocol/script-approval";
+import { AUTOMATION_HEADING, parseApprovalCardContent, parseChatPromptOptions, resolveChatMessagePrompt, scheduledReply } from "@waka/protocol/web-chat";
 import { VERCEL_WORKSPACE_IMAGE } from "../sandbox";
 import triggers from "../tools/event_triggers";
 import { localizeSlackApprovalCard } from "./approval-ux";

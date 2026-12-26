@@ -436,6 +436,12 @@ function trackResultOpened(organizationId: string | null, run: SimulationRecord,
   });
 }
 
+/** The web conversation the run was in: the one about a job, or else the member's own chat. */
+function chatHref({ job }: SimulationRecord, params: Record<string, string> = {}) {
+  const query = new URLSearchParams({ ...(job && { job }), ...params }).toString();
+  return query ? `/chat?${query}` : "/chat";
+}
+
 /** One run shows its number, time, trigger, duration, status, and any sent content and files. Show the reason for a failed delivery and a reconnect action for channel issues. */
 export function RunRow({ organizationId, run, timeZone, formatAt, resend, selected = false }: { resend?: (run: SimulationRecord) => Promise<void>; organizationId: string | null; run: SimulationRecord; selected?: boolean; timeZone: string; formatAt: (value: string | null, timeZone: string) => string }) {
   const { locale, t, runReason } = useReminderCopy();
@@ -477,7 +483,7 @@ export function RunRow({ organizationId, run, timeZone, formatAt, resend, select
         </p>
         {shown?.detail ? <p className="mt-1 font-mono text-[11px] break-all text-muted-foreground">{shown.detail}</p> : null}
         {run.channel === "web" && run.status === "delivered" ? (
-          <Link href="/chat" onClick={() => trackResultOpened(organizationId, run, "web_chat")} className="mt-1.5 mr-3 inline-block text-[13px] font-medium text-foreground underline underline-offset-4 hover:text-muted-foreground">
+          <Link href={chatHref(run)} onClick={() => trackResultOpened(organizationId, run, "web_chat")} className="mt-1.5 mr-3 inline-block text-[13px] font-medium text-foreground underline underline-offset-4 hover:text-muted-foreground">
             {t("remindersOpenWebChat")}
           </Link>
         ) : null}
@@ -491,7 +497,7 @@ export function RunRow({ organizationId, run, timeZone, formatAt, resend, select
           </Button>
         ) : null}
         {run.continuable ? (
-          <Button variant="outline" size="sm" className="mt-2 mr-2" nativeButton={false} render={<Link href={`/chat?run=${encodeURIComponent(run.id)}`} />}>
+          <Button variant="outline" size="sm" className="mt-2 mr-2" nativeButton={false} render={<Link href={chatHref(run, { run: run.id })} />}>
             {t("remindersContinueRun")}
           </Button>
         ) : null}

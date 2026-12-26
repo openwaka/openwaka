@@ -11,7 +11,7 @@ Ist die Abrechnung aktiviert, zahlt jedes Team aus einem gemeinsamen, vorausbeza
 
 Verbraucht wird das Guthaben durch:
 
-- Die Arbeit des KI-Modells bei jeder Anfrage: jede Antwort, die Schritte mit Tools auf dem Weg sowie die Transkription von Sprachnachrichten in WhatsApp.
+- Die Arbeit des KI-Modells bei jeder Anfrage: jede Antwort, die Schritte mit Tools auf dem Weg sowie das Umwandeln von Sprache in Text.
 - Vorschläge für die nächste Nachricht im [Webchat](web-chat.md), jeweils eine kleine Menge.
 - Kostenpflichtige AIsa-Aufrufe (Daten, Bilder, Videos), zu den tatsächlichen Kosten.
 - Läufe und [Vorschauen von Agent-Automatisierungen](event-triggers.md), persönlich und im Team, genauso wie eine Anfrage im Chat.

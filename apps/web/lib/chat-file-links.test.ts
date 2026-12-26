@@ -46,10 +46,6 @@ describe("chatFileRefs", () => {
     ]);
   });
 
-  it("finds a Doc whose bare address stands in a Chinese sentence", () => {
-    assert.deepEqual(chatFileRefs(`报告已交付（${ORIGIN}/p/doc_1）。下一步写文案。`, null, ORIGIN).map(({ href }) => href), [`${ORIGIN}/p/doc_1`]);
-  });
-
   it("treats Doc versions as different Docs and returns nothing for plain text", () => {
     assert.equal(chatFileRefs("[v1](/p/doc_1?version=1) and [v2](/p/doc_1?version=2)", null, ORIGIN).length, 2);
     assert.deepEqual(chatFileRefs("Nothing to see here.", null, ORIGIN), []);

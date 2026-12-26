@@ -1,8 +1,9 @@
 import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 
-import { parseWebThreadId, webConversationThreadId } from "./chat";
+import { jobPrefix, parseWebThreadId, webThreadId } from "./chat";
 import type { Database } from "./client";
+import { webConversationOf, WEB_STATE } from "./deletion";
 import type { ObjectStore } from "./object-store";
 import * as tables from "./schema";
 
@@ -99,8 +100,8 @@ export async function mergeMember(
   const chat = tables.chat;
   const chats = await tx.select().from(chat).where(and(eq(chat.organizationId, organizationId), eq(chat.threadRootId, from.memberId)));
   for (const row of chats) {
-    const web = parseWebThreadId(row.channelId);
-    const channelId = web?.memberId === from.memberId ? webConversationThreadId(to.memberId, web.conversation) : row.channelId;
+    // The main chat, a goal's or a job's.
+    const channelId = parseWebThreadId(row.channelId)?.memberId === from.memberId ? webThreadId(to.memberId, row.channelId.split(":")[2]) : row.channelId;
     const existing = await tx.query.chat.findFirst({
       where: { organizationId, platform: row.platform, channelId, threadRootId: to.memberId }, columns: { id: true },
     });
@@ -111,9 +112,27 @@ export async function mergeMember(
       await tx.update(chat).set({ channelId, threadRootId: to.memberId }).where(eq(chat.id, row.id));
     }
   }
+  await moveConversations(tx, from.memberId, to.memberId);
   const ownedChats = tx.select({ id: chat.id }).from(chat).where(and(eq(chat.organizationId, organizationId), eq(chat.threadRootId, to.memberId)));
   await tx.delete(people).where(and(eq(people.memberId, to.memberId), inArray(people.chatId, ownedChats)));
   await tx.delete(member).where(eq(member.id, from.memberId));
+}
+
+/**
+ * What `chat_state_*` holds of the member's conversations about goals and jobs. The main chat stays behind. Both may have asked
+ * about the same team task: the target's own conversation stays.
+ */
+async function moveConversations(tx: Database, from: string, to: string) {
+  const [old, next] = [webThreadId(from, ""), webThreadId(to, "")];
+  for (const { table, key } of WEB_STATE) {
+    const moved = sql`replace(${key}, ${old}, ${next})`, chosen = sql`key_prefix = 'web' AND ${webConversationOf(key, from)} <> 'chat'`;
+    await tx.execute(sql`UPDATE ${table} SET ${key} = ${moved} WHERE ${chosen} AND ${moved} NOT IN (SELECT ${key} FROM ${table} WHERE key_prefix = 'web')`);
+    await tx.execute(sql`DELETE FROM ${table} WHERE ${chosen}`);
+  }
+  const cache = tables.chatStateCache;
+  const kept = tx.select({ id: cache.cacheKey }).from(cache).where(eq(cache.keyPrefix, jobPrefix(to)));
+  await tx.update(cache).set({ keyPrefix: jobPrefix(to) }).where(and(eq(cache.keyPrefix, jobPrefix(from)), notInArray(cache.cacheKey, kept)));
+  await tx.delete(cache).where(eq(cache.keyPrefix, jobPrefix(from)));
 }
 
 /**

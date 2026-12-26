@@ -1,4 +1,4 @@
-import { batchRows } from "../../lib/batch-selection";
+import { batchRows } from "@waka/protocol/batch-selection";
 import { approvedBatchCount } from "../../lib/connector-approval-target";
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import { createMcpServer, db, ensureChat, requireRow, tables, webThreadId } from "@waka/db";

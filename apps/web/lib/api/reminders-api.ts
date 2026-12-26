@@ -8,6 +8,7 @@ import {
   ensureChat,
   isCurrentImessageLink,
   isToolPart,
+  jobOfThread,
   memberTimeZone,
   minIntervalMinutesForEnv,
   parseScheduleInput,
@@ -31,10 +32,14 @@ import {
 } from "@waka/db";
 import { runNotSent } from "@waka/db/turn-outcome";
 import { onceAtInZone, parseLocalDateTime, wallToInstant, weeklySlot, type WeeklyPace } from "@waka/db/reminder-schedule";
+import { FIRST_UPDATE_MAX } from "@waka/protocol/morning-updates";
 import { sql } from "drizzle-orm";
+import { deliverFinalReply } from "../../agent/lib/final-reply";
 import { reminderRoom } from "../../agent/lib/reminder-room";
 import { instructionLocked, withRoomAccess } from "../../agent/lib/room-access";
+import type { ActivityChannel } from "../activity";
 import { captureProductEvent } from "../analytics/product-server";
+import { linkJobTask, ownJobThread } from "../jobs";
 import { quietPaces } from "../quiet-tasks";
 import { cancelTrackedReminder, captureReminderCreated, editTrackedReminder } from "../reminder-analytics";
 import { aisaTurnLimitMicros } from "../aisa-limit";
@@ -42,6 +47,7 @@ import { creditPricing } from "../aisa-price";
 import { continuableRuns } from "../stopped-runs";
 import { telegramBotToken } from "../telegram-bot";
 import type { OrgActor } from "./org-context";
+import { prepareSlackMove, slackTaskChat, slackTaskVisibility, type SlackChoice } from "./reminder-slack-channel";
 import {
   asScheduleInput, assertLockedReminderUpdateAllowed, asVisibility, canManageReminder, contextModeFor, destinationSelect,
   INSTRUCTION_MAX, isOwnedBy, isPrivateChatTask, LockedReminderUpdateRejection, parseAisaBudgetMicros, prepareReminderUpdate,
@@ -92,7 +98,7 @@ export async function visibleReminderIds(actor: OrgActor, ids: Iterable<string |
 }
 
 /** Load the target chat and creator with the task. */
-const withRelations = (organizationId: string) => ({
+export const withRelations = (organizationId: string) => ({
   chat: { columns: destinationSelect },
   createdBy: { columns: { id: true, image: true, name: true } },
 }) as const;
@@ -133,6 +139,8 @@ export type ReminderRunView = {
   files: string[];
   /** Present for the task's creator while the run stopped part-way and can be continued in Web chat. */
   continuable?: true;
+  /** The creator's job whose conversation the run was in. Only the creator can open it. */
+  job?: string;
   canResend?: boolean;
 };
 
@@ -150,7 +158,7 @@ export function turnDurationMs(rows: ReadonlyArray<{ role: string; createdAt: Da
  * The message texts and file names a run confirmed sent, for the run row. Only that: the run's status and reason come
  * from runOf and summarizeTurn.
  */
-export function turnSentContent(rows: ReadonlyArray<{ role: string; parts: readonly MessagePart[] }>): { messages: string[]; files: string[] } {
+export function turnSentContent(rows: ReadonlyArray<{ role: string; parts: readonly MessagePart[] }>, chars = RUN_TEXT_CHARS): { messages: string[]; files: string[] } {
   const messages: string[] = [];
   const files: string[] = [];
   for (const row of rows) {
@@ -161,7 +169,7 @@ export function turnSentContent(rows: ReadonlyArray<{ role: string; parts: reado
       if (name !== POST_MESSAGE_TOOL && name !== SEND_FILE_TOOL) continue;
       if (name === POST_MESSAGE_TOOL) {
         const text = replyTextOf(part.input);
-        if (text && messages.length < RUN_TEXT_LIMIT) messages.push(Array.from(text).slice(0, RUN_TEXT_CHARS).join(""));
+        if (text && messages.length < RUN_TEXT_LIMIT) messages.push(Array.from(text).slice(0, chars).join(""));
       } else {
         const output = part.output && typeof part.output === "object" ? (part.output as Record<string, unknown>) : {};
         const filename = typeof output.filename === "string" ? output.filename : "file";
@@ -178,16 +186,19 @@ export function turnSentContent(rows: ReadonlyArray<{ role: string; parts: reado
  * Otherwise use the occurrence: pre-start failures and abandoned runs are failed with occurrence.error, slots
  * missed during scheduler downtime are missed, and runs waiting for the chat lock are pending.
  * Callers must select tasks with visibleReminderWhere first. For private chats, return only status and reason,
- * omitting message bodies and filenames.
+ * omitting message bodies and filenames. A `readerId` gets whole texts, and what their own tasks sent to private chats too.
+ * `threads` names the chat each started run was in.
  */
 export async function loadReminderRuns(
-  rows: Array<{ id: string } & ChatTypeRef>,
+  rows: Array<{ id: string; createdByUserId?: string | null } & ChatTypeRef>,
   limit = REMINDER_RUNS_SHOWN,
   selectedRunIds: readonly string[] = [],
-): Promise<{ runs: Map<string, ReminderRunView[]>; totals: Map<string, number> }> {
+  readerId?: string,
+): Promise<{ runs: Map<string, ReminderRunView[]>; totals: Map<string, number>; threads: Map<string, string> }> {
   const result = new Map<string, ReminderRunView[]>();
   const totals = new Map<string, number>();
-  if (rows.length === 0) return { runs: result, totals };
+  const threads = new Map<string, string>();
+  if (rows.length === 0) return { runs: result, totals, threads };
   const ids = rows.map((row) => row.id);
   // Include the selected occurrences even when newer scheduled slots have pushed them outside the history window.
   // Number occurrences in insertion order (createdAt, id). Occurrences are retained, so their numbers stay stable.
@@ -236,18 +247,19 @@ export async function loadReminderRuns(
         createdAt: true,
         finishedAt: true,
       },
-      with: { chat: { columns: { platform: true } } },
+      with: { chat: { columns: { platform: true, channelId: true } } },
     })
     : [];
   const refused = new Set<string>();
   const byTurn = new Map<
     string,
-    { platform: string; rows: TurnRow[]; times: Array<{ role: string; createdAt: Date; finishedAt: Date | null }> }
+    { platform: string; channelId: string; rows: TurnRow[]; times: Array<{ role: string; createdAt: Date; finishedAt: Date | null }> }
   >();
   for (const row of turnRows) {
     if (row.role === "assistant" && row.status === "failed" && refusedResultOf(row.parts)) refused.add(row.turnId);
     const entry = byTurn.get(row.turnId) ?? {
       platform: row.chat.platform,
+      channelId: row.chat.channelId,
       rows: [],
       times: [],
     };
@@ -258,7 +270,7 @@ export async function loadReminderRuns(
     byTurn.set(row.turnId, entry);
   }
   const destinations = new Map(rows.map((row) => [row.id, reminderChannel(row.chat?.platform)]));
-  const privateChat = new Set(rows.filter(isPrivateChatTask).map((row) => row.id));
+  const privateChat = new Set(rows.filter((row) => isPrivateChatTask(row) && !(readerId && row.createdByUserId === readerId)).map((row) => row.id));
   const listed = new Map<string, Array<{ view: ReminderRunView; recency: ReminderRunRecency }>>();
   for (const occurrence of occurrences) {
     const turn = occurrence.messageId ? byTurn.get(occurrence.messageId) : undefined;
@@ -269,7 +281,8 @@ export async function loadReminderRuns(
     let files: string[] = [];
     let durationMs: number | null = null;
     if (turn) {
-      if (occurrence.reminder.executionMode !== "memory" && !privateChat.has(occurrence.reminderId)) ({ messages, files } = turnSentContent(turn.rows));
+      threads.set(occurrence.id, turn.channelId);
+      if (occurrence.reminder.executionMode !== "memory" && !privateChat.has(occurrence.reminderId)) ({ messages, files } = turnSentContent(turn.rows, readerId ? Infinity : undefined));
       if (status !== "running" && status !== "unknown" && status !== "awaiting_continuation") durationMs = turnDurationMs(turn.times);
     }
     const runAt = (occurrence.executedAt ?? occurrence.scheduledAt).toISOString();
@@ -305,10 +318,10 @@ export async function loadReminderRuns(
   for (const [reminderId, list] of listed) {
     result.set(reminderId, [...list].sort((a, b) => compareReminderRunsByRecency(a.recency, b.recency)).map((item) => item.view));
   }
-  return { runs: result, totals };
+  return { runs: result, totals, threads };
 }
 
-function reminderChannel(platform: string | undefined) {
+function reminderChannel(platform: string | undefined): ActivityChannel {
   return platform === "teams" || platform === "slack" || platform === "telegram" || platform === "imessage" || platform === "web" ? platform : "whatsapp";
 }
 
@@ -318,7 +331,7 @@ type ReminderRecord = typeof tables.reminder.$inferSelect & {
 };
 
 /** API representation of a task. The schedule matches the write format so the form can send it back directly. */
-function toReminderView(actor: OrgActor, row: ReminderRecord, runs: ReminderRunView[] = [], runCount = runs.length, pace?: WeeklyPace) {
+export function toReminderView(actor: OrgActor, row: ReminderRecord, runs: ReminderRunView[] = [], runCount = runs.length, pace?: WeeklyPace) {
   const schedule = scheduleFromColumns(row);
   const nextRunAt = pace && schedule && row.nextRunAt ? weeklySlot(schedule, row.timeZone, row.nextRunAt, pace) : row.nextRunAt;
   return {
@@ -438,11 +451,14 @@ const REMINDER_DETAIL_RUNS = 50;
 export async function getReminderDetailForOrg(actor: OrgActor, reminderId: string, selectedRunId: string | null = null) {
   const row = await getReminderForOrg(actor, reminderId);
   if (!row) return null;
-  const [{ runs, totals }, paces] = await Promise.all([loadReminderRuns([row], REMINDER_DETAIL_RUNS, selectedRunId ? [selectedRunId] : []), quietPaces([row])]);
+  const [{ runs, totals, threads }, paces] = await Promise.all([loadReminderRuns([row], REMINDER_DETAIL_RUNS, selectedRunId ? [selectedRunId] : []), quietPaces([row])]);
   const list = runs.get(row.id) ?? [];
   const mine = isOwnedBy(actor, row.createdByUserId);
   const kept = mine ? await continuableRuns({ orgId: actor.organizationId, userId: actor.userId }, list.map((run) => run.id)) : new Set<string>();
-  return toReminderView(actor, row, list.map((run) => kept.has(run.id) ? { ...run, continuable: true as const } : run), totals.get(row.id) ?? 0, paces.get(row.id));
+  return toReminderView(actor, row, list.map((run) => {
+    const job = mine ? jobOfThread(threads.get(run.id))?.jobId : undefined;
+    return { ...run, ...(kept.has(run.id) && { continuable: true as const }), ...(job && { job }) };
+  }), totals.get(row.id) ?? 0, paces.get(row.id));
 }
 
 /** For someone who can edit a task: the shared room it posts to, and whether its instruction is locked for them. Null when the task is not visible. */
@@ -483,12 +499,15 @@ export function defaultVisibility(chatId: string | null): "org" | "personal" {
 }
 
 /**
- * Console creation targets the creator's own web chat or linked WhatsApp, Telegram or iMessage conversation.
+ * Console creation targets the creator's own web chat or linked WhatsApp, Telegram or iMessage conversation, or with
+ * `platform: "slack"` their own Slack DM with Waka or the channel in `channelId`.
+ * `job` is the ID of one of the creator's jobs, which the task then runs. `platform: "web"` delivers to its conversation.
+ * `firstResult` is what the creator has just seen of it, as Markdown. It goes to their Slack DM at once.
  * The creator's time zone (theirs, else the team's, else UTC) is captured on the task.
  */
 export async function createReminderForOrg(
   actor: OrgActor,
-  body: { entryPoint?: unknown; setupTemplate?: unknown; title?: unknown; instruction?: unknown; schedule?: unknown; chatId?: unknown; platform?: unknown; visibility?: unknown; contextMode?: unknown; aisaBudgetMicros?: unknown },
+  body: { entryPoint?: unknown; setupTemplate?: unknown; title?: unknown; instruction?: unknown; schedule?: unknown; chatId?: unknown; platform?: unknown; channelId?: unknown; firstResult?: unknown; job?: unknown; visibility?: unknown; contextMode?: unknown; aisaBudgetMicros?: unknown },
   now = new Date(),
 ) {
   const title = textField(body.title, TITLE_MAX);
@@ -509,22 +528,34 @@ export async function createReminderForOrg(
   });
   if (!parsed.ok) return { ok: false as const, error: parsed.error };
   const target = resolveTargetChat(body.chatId);
-  const platforms: unknown[] = ["web", "whatsapp", "telegram", "imessage"];
+  const platforms: unknown[] = ["web", "whatsapp", "telegram", "imessage", "slack"];
   if (!target.ok || (body.platform !== undefined && !platforms.includes(body.platform))) {
     return { ok: false as const, error: "target_invalid" as const };
   }
-  const visibility = body.visibility === undefined ? defaultVisibility(target.chatId) : asVisibility(body.visibility);
+  const inSlack = body.platform === "slack";
+  const visibility = inSlack ? slackTaskVisibility(body)
+    : body.visibility === undefined ? defaultVisibility(target.chatId) : asVisibility(body.visibility);
   if (!visibility) return { ok: false as const, error: "visibility_invalid" as const };
-  const contextMode = contextModeFor(body.contextMode, visibility);
+  // Every run starts a new message in Slack, so there is no conversation to go on with, as for a team task.
+  const contextMode = contextModeFor(body.contextMode, inSlack ? "org" : visibility);
   if (!contextMode.ok) return { ok: false as const, error: "context_mode_invalid" as const };
+  const firstResult = textField(body.firstResult, FIRST_UPDATE_MAX);
+  if (body.firstResult !== undefined && (!firstResult || !inSlack || visibility === "org")) return { ok: false as const, error: "first_result_invalid" as const };
   const aisaBudget = parseAisaBudgetMicros(body.aisaBudgetMicros);
   if (!aisaBudget.ok) return { ok: false as const, error: aisaBudget.error };
+  const jobThread = body.job === undefined ? null : await ownJobThread(actor, body.job);
+  if (body.job !== undefined && !jobThread) return { ok: false as const, error: "target_invalid" as const };
   let chatId: string | null = target.chatId;
-  if (body.platform === "web") {
+  const slackChat = inSlack ? await slackTaskChat(actor, body, title) : null;
+  if (slackChat && !slackChat.ok) return slackChat;
+  const post = slackChat?.post;
+  if (slackChat) {
+    chatId = slackChat.chatId;
+  } else if (body.platform === "web") {
     const member = await db.query.member.findFirst({ where: { organizationId: actor.organizationId, userId: actor.userId }, columns: { id: true } }).then((row) => row ?? null);
     if (!member) return { ok: false as const, error: "channel_not_connected" as const };
     const chat = await ensureChat({
-      organizationId: actor.organizationId, platform: "web", channelId: webThreadId(member.id), threadRootId: member.id, chatType: "p2p",
+      organizationId: actor.organizationId, platform: "web", channelId: jobThread ?? webThreadId(member.id), threadRootId: member.id, chatType: "p2p",
     });
     chatId = chat.id;
   } else if (body.platform === "telegram" || body.platform === "imessage") {
@@ -546,7 +577,7 @@ export async function createReminderForOrg(
     createdByUserId: actor.userId,
     chatId,
     visibility,
-    contextMode: contextMode.mode,
+    contextMode: inSlack ? "task" : contextMode.mode,
     aisaBudgetMicros: aisaBudget.value ?? null,
     title,
     instruction,
@@ -554,6 +585,7 @@ export async function createReminderForOrg(
     schedule: parsed.schedule,
     now,
   });
+  await linkJobTask(jobThread, reminder.id);
   const entry = body.entryPoint;
   const channel = typeof body.platform === "string" ? body.platform : "whatsapp";
   captureReminderCreated(reminder, channel, "web", entry === "form" || entry === "duplicate" || entry === "setup" ? entry : "api");
@@ -562,7 +594,10 @@ export async function createReminderForOrg(
     captureProductEvent("waka_setup_try_started", { userId: actor.userId, orgId: actor.organizationId, key: created.id, at: created.createdAt },
       { channel: reminderChannel(created.chat?.platform), edited: body.setupTemplate === "edited" });
   }
-  return { ok: true as const, reminder: toReminderView(actor, created) };
+  // The task exists by now. A message that Slack did not confirm may have arrived, so it is reported and never sent again.
+  const firstResultSent = firstResult && post ? await deliverFinalReply("slack", () => post(firstResult), undefined,
+    { userId: actor.userId, orgId: actor.organizationId, source: actor.source, key: reminder.id }, "rate-limit").then(() => true, () => false) : undefined;
+  return { ok: true as const, reminder: toReminderView(actor, created), firstResultSent };
 }
 
 async function getReminderForOrg(actor: OrgActor, reminderId: string) {
@@ -577,6 +612,8 @@ async function getReminderForOrg(actor: OrgActor, reminderId: string) {
 /**
  * Update title, instruction, schedule, target (chatId, or null for the creator's own private chat), visibility or
  * pause status. Interpret the schedule in the task's existing time zone.
+ * `platform: "slack"` moves the creator's own task to Slack: to the channel in `channelId`, which makes it a team task,
+ * or without one to their own DM with Waka.
  * A workspace member may pause a team task. Other edits require its creator or an admin.
  * Only the creator can change visibility. Even admins cannot make someone else's task personal or public.
  * Chat-app tasks reject retargeting with private_chat_task, and instruction edits by non-creators too. Exception: on a
@@ -585,16 +622,17 @@ async function getReminderForOrg(actor: OrgActor, reminderId: string) {
 export async function updateReminderForOrg(
   actor: OrgActor,
   reminderId: string,
-  body: ReminderUpdate,
+  body: ReminderUpdate & SlackChoice,
   now = new Date(),
 ) {
   const existing = await getReminderForOrg(actor, reminderId);
   const editor = await withRoomAccess(actor, existing, body.instruction);
-  const prepared = await prepareReminderUpdate(editor, existing, body, now);
+  const move = body.platform === "slack";
+  const prepared = await (move ? prepareSlackMove : prepareReminderUpdate)(editor, existing, body, now);
   if (!prepared.ok) return { ok: false as const, error: prepared.error };
   let updated;
   try {
-    updated = await editTrackedReminder(actor, "web", reminderChannel(existing?.chat?.platform), reminderId, prepared.patch, now,
+    updated = await editTrackedReminder(actor, "web", move ? "slack" : reminderChannel(existing?.chat?.platform), reminderId, prepared.patch, now,
       (locked, tx) => assertLockedReminderUpdateAllowed(tx, editor, locked, prepared.patch));
   } catch (error) {
     if (error instanceof LockedReminderUpdateRejection) {

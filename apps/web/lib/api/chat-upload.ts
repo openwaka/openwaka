@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { posix } from "node:path";
 import { fileScopePrefix, MAX_FILE_KEY_BYTES, MAX_FILE_SEGMENT_LENGTH, ObjectFileSystem, ObjectTooLargeError, readFileLimits, sniffContentType, withAdvisoryLocks } from "@waka/db";
 
-import { CHAT_UPLOAD_MAX_BYTES, CHAT_UPLOAD_MAX_FILES, CHAT_UPLOAD_MAX_PARTS, CHAT_UPLOAD_PART_BYTES, type ChatUpload } from "../chat-upload-limits";
+import { CHAT_UPLOAD_MAX_BYTES, CHAT_UPLOAD_MAX_FILES, CHAT_UPLOAD_MAX_PARTS, CHAT_UPLOAD_PART_BYTES, type ChatUpload } from "@waka/protocol/chat-upload-limits";
 import { workspaceBlobStore } from "./blob-runtime";
 
 const UPLOAD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

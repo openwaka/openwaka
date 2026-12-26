@@ -6,7 +6,7 @@ import { db, tables } from "@waka/db";
 import { eq } from "drizzle-orm";
 
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
-import { inferApprovalLocale, SLACK_CHANNEL_COPY } from "../../lib/approval-copy";
+import { inferApprovalLocale, SLACK_CHANNEL_COPY } from "@waka/protocol/approval-copy";
 import { DICTIONARY } from "../../lib/i18n";
 import { LOCALES } from "../../lib/locale";
 import slackSettings, { slackChannelSettingsPrompt, slackChannelSettingsTools, slackReplyAllPrompt } from "../tools/slack_channel_settings";

@@ -32,7 +32,6 @@ import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
 import { unified } from "unified";
 
-import { endBareUrls } from "../bare-urls";
 import { escapeHtml } from "../email";
 import docsTheme from "../generated/docs-theme.json";
 import { validateDocImageBytes } from "./image-meta";
@@ -216,7 +215,7 @@ export async function renderDocMarkdown(input: {
   const runtimeV1 = normalizeRuntimeBaseUrl(input.runtimeBaseUrl);
   const rawDocId = typeof input.docId === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(input.docId) ? input.docId : undefined;
   const attachmentDigests = normalizeAttachments(input.attachments);
-  const sourceTree = markdownParser.parse(endBareUrls(markdown)) as unknown as HastNode;
+  const sourceTree = markdownParser.parse(markdown) as unknown as HastNode;
 
   // Guard AST size and collect Markdown image references before transforms.
   const definitions = new Map<string, HastNode>();

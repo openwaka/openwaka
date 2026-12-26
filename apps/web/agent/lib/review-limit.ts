@@ -1,4 +1,4 @@
-import { ReviewTooLong } from "../../lib/approval-copy";
+import { ReviewTooLong } from "@waka/protocol/approval-copy";
 import { consoleUrl } from "../../lib/org-link";
 import { memberScope, type MemberAuth } from "./tool-support";
 

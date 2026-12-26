@@ -2,7 +2,7 @@ import { setTimeout } from "node:timers/promises";
 import type { SessionAuthContext } from "eve/context";
 import { sessions } from "eve/server";
 
-import { ReviewTooLong } from "../../lib/approval-copy";
+import { ReviewTooLong } from "@waka/protocol/approval-copy";
 import { claimDetails, confirmDetails, dropDetails, failDetails } from "../../lib/connector-approval-target";
 import type { Locale } from "../../lib/locale";
 import { consoleUrl } from "../../lib/org-link";

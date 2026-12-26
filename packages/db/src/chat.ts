@@ -8,23 +8,48 @@ import { eq } from "drizzle-orm";
 export type ChatPlatform = "whatsapp" | "web" | "telegram" | "slack" | "imessage" | "teams";
 export type ChatType = "p2p" | "group";
 
-/** One main web conversation per member, scoped to that user's membership in a team. */
-export function webThreadId(memberId: string) {
-  return `web:${memberId}:chat`;
+/** The member's main web chat, scoped to that user's membership in a team, or the conversation about one of their jobs. */
+export function webThreadId(memberId: string, jobId = "chat") {
+  return `web:${memberId}:${jobId}`;
+}
+
+/** What a job's ID looks like, in PostgreSQL too. */
+export const JOB_ID = "^[a-z0-9]{20,40}$";
+
+/** A job is something a member gave Waka to do. The ID of a scheduled task names a job too. */
+export function isJobId(value: unknown): value is string {
+  return typeof value === "string" && new RegExp(JOB_ID).test(value);
+}
+
+/** The member and the job of a job's conversation. Null for every other thread. */
+export function jobOfThread(threadId: unknown): { memberId: string; jobId: string } | null {
+  const web = parseWebThreadId(threadId);
+  return web?.jobId ? { memberId: web.memberId, jobId: web.jobId } : null;
+}
+
+/** `chat_state_cache` prefix of a member's job records (apps/web/lib/jobs.ts). The key is the job's ID. */
+export function jobPrefix(memberId: string) {
+  return `web-job:${memberId}`;
+}
+
+/** `chat_state_cache` prefix of the sessions behind a member's private chats with Waka in other chat apps. */
+export function privateChatPrefix(memberId: string) {
+  return `private-chat:${memberId}`;
 }
 
 const goalConversation = /^goal-[A-Za-z0-9_-]{24,64}$/;
 
 /** The adapter supplies a fresh, arbitrary ID for ordinary web chats. */
 export function webConversationThreadId(memberId: string, conversation: unknown) {
-  return typeof conversation === "string" && goalConversation.test(conversation)
-    ? `web:${memberId}:${conversation}` : webThreadId(memberId);
+  return webThreadId(memberId, isJobId(conversation) || (typeof conversation === "string" && goalConversation.test(conversation)) ? conversation : undefined);
 }
 
+/** Whose web conversation this is. `conversation` names a goal's, `jobId` a job's, and the main chat has neither. */
 export function parseWebThreadId(threadId: unknown) {
   const match = typeof threadId === "string" && /^web:([^:]+):([^:]+)$/.exec(threadId);
   if (!match || webConversationThreadId(match[1], match[2]) !== threadId) return null;
-  return { memberId: match[1], conversation: match[2] === "chat" ? null : match[2] };
+  const [, memberId, id] = match;
+  return { memberId, conversation: goalConversation.test(id) ? id : null, ...(isJobId(id) && { jobId: id }) };
 }
 
 /** Web channelId of the team chat that holds charge rows whose own conversation no longer exists. */

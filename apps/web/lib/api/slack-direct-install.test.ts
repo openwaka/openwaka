@@ -91,8 +91,8 @@ function slackApi(t: TestContext, { email, user, profile, token = "xoxb-new", te
   return calls;
 }
 
-async function start(cookie = "") {
-  const response = await directInstall(new Request(`${base}/api/slack/install`, { headers: { cookie, "accept-language": "pt-BR" } }));
+async function start(cookie = "", query = "") {
+  const response = await directInstall(new Request(`${base}/api/slack/install${query}`, { headers: { cookie, "accept-language": "pt-BR" } }));
   assert.equal(response.status, 302);
   const location = new URL(response.headers.get("location")!);
   const setCookie = response.headers.get("set-cookie");
@@ -422,6 +422,17 @@ test("cancelling in Slack and a rejected code return with the reason", async (t)
   assert.deepEqual(calls, []);
   assert.equal((await finish(await start())).path, loginWithInstall("exchange_failed"));
   assert.deepEqual(calls, ["oauth.v2.access"]);
+});
+
+test("an install that the native client opened gives its member a team, and ends on the page that leads back to the app", async (t) => {
+  const userId = await addUser(newEmail("app"));
+  const cookie = await signedIn(userId);
+  slackApi(t, { email: newEmail("app-slack") });
+  const page = (state: string, code: string) => `/connect/done?${new URLSearchParams({ state, service: "Slack", svc: "slack", from: "app", code })}`;
+  assert.equal((await finish(await start(cookie, "?from=app"), { cookie, query: { error: "access_denied" } })).path, page("failed", "denied"));
+  assert.deepEqual(await teamsOf(userId), []);
+  assert.equal((await finish(await start(cookie, "?from=app"), { cookie })).path, page("connected", "connected"));
+  assert.deepEqual(await teamsOf(userId), [{ organizationId: (await connection())?.organizationId, role: "admin" }]);
 });
 
 test("a deployment that already hosts its one team creates no account and no second team", async (t) => {

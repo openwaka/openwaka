@@ -4,7 +4,7 @@ import { callSlackApi } from "eve/channels/slack";
 import { sessions } from "eve/server";
 
 import type { ActivityChannel } from "../../lib/activity";
-import { approvalTitle } from "../../lib/approval-details";
+import { approvalTitle } from "@waka/protocol/approval-details";
 import { resolveSlackBotToken, slackConnectionForTeam, slackOpenUrl } from "../../lib/slack-connection";
 import { saveWaitingApproval, sweepWaitingApprovals, type WaitingApproval } from "../../lib/waiting-approvals";
 import { isGoalWake } from "./goal-auth";

@@ -8,7 +8,7 @@ import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { submitSkillDraft, type SubmissionChannel } from "../../lib/api/skill-submissions";
 import { readSkillUpload } from "../../lib/api/skill-upload";
 import { SKILL_REVIEW_COPY } from "../../lib/skill-review-copy";
-import { skillReviewId } from "../../lib/web-chat";
+import { skillReviewId } from "@waka/protocol/web-chat";
 import skillReview from "../channels/skill-review";
 import { cardWorkspace, channelRoute, laterTasks, type Json } from "./card-fixture";
 import { recordWindowClosedStatuses } from "./scheduled-delivery";

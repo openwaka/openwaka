@@ -10,7 +10,7 @@ import { ServiceIcon } from "@/components/connector-shared";
 import { buttonVariants } from "@/components/ui/button";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import type { ChatSignInEnding, ChatSignInSettled } from "@/lib/web-chat";
+import type { ChatSignInEnding, ChatSignInSettled } from "@waka/protocol/web-chat";
 
 const presented = new Set<string>();
 
@@ -29,7 +29,7 @@ function SettledIcon({ ending }: { ending: ChatSignInEnding }) {
 }
 
 /**
- * A connect request in web chat (parseChatSignIn in lib/web-chat.ts): while open, shows the service and one button
+ * A connect request in web chat (parseChatSignIn in packages/protocol/src/web-chat.ts): while open, shows the service and one button
  * that opens its sign-in page in a new tab; once settled, replaces the button with the final connection state.
  */
 export function ChatSignInCard({

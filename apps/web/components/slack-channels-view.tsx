@@ -53,7 +53,7 @@ import {
   type SlackPostMode,
 } from "@/lib/slack-channels-view-model";
 import { parseSlackConnection, type SlackConnection } from "@/lib/slack-connection-view";
-import { slackReplyCopy } from "@/lib/slack-reply-copy";
+import { slackReplyCopy } from "@waka/protocol/slack-reply-copy";
 import { useAutoSave } from "@/lib/use-auto-save";
 
 /** Same solid destructive confirm style used across Waka confirmation dialogs. */

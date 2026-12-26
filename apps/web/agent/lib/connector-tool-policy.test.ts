@@ -15,7 +15,7 @@ import { CONTINUED_RUN } from "./continued-run";
 import { approvedAlways, rememberRoomSignIn } from "../../lib/connector-approval-target";
 import { APPROVAL_MODES, type ApprovalMode } from "../../lib/approval-mode";
 import { setApprovalMode } from "../../lib/api/team-settings";
-import { offeredAlwaysApprove } from "../../lib/connector-always-approve";
+import { offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
 import { openConnectLink } from "../../lib/connect-link";
 import { connectorFingerprint } from "./connector-batch";
 import { singlePrompt, reasonCopy } from "./connector-approval-copy";

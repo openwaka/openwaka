@@ -2,7 +2,7 @@
 
 import { reportSocialCallbackError, signInStarted, signInFailed } from "@/lib/analytics/access-flow";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 
@@ -12,6 +12,7 @@ import { GoogleMark } from "@/components/google-mark";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth/client";
 import { callbackProvider, mapGoogleCallbackError, SOCIAL_SIGN_IN_ERRORS, type SocialLoginProvider } from "@/lib/auth/google-callback-error";
+import { takeChosenProvider } from "@/lib/auth/native-sign-in";
 import type { SocialProviders } from "@/lib/auth/social-providers";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 
@@ -66,6 +67,7 @@ export function useSocialCallbackError(): [TranslationKey | null, (key: Translat
  * Both outcomes return to the local callbackURL. Call onRedirect before leaving for the provider so invite pages
  * can remember to join on return.
  * When no provider is enabled, show only errors.
+ * On the login page, the provider that the person already chose in the Waka app starts by itself.
  */
 export function SocialSignIn({
   providers,
@@ -87,6 +89,14 @@ export function SocialSignIn({
     const restore = (event: PageTransitionEvent) => { if (event.persisted) setPending(false); };
     window.addEventListener("pageshow", restore);
     return () => window.removeEventListener("pageshow", restore);
+  }, []);
+  const startChosen = useEffectEvent((provider: SocialLoginProvider) => {
+    if (providers[provider]) void start(provider);
+    else onError(SOCIAL_SIGN_IN_ERRORS[provider]);
+  });
+  useEffect(() => {
+    const provider = takeChosenProvider();
+    if (provider) startChosen(provider);
   }, []);
   const error = errorKey ? (
     <p role="alert" className="text-sm text-destructive">

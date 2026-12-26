@@ -22,6 +22,7 @@ type ApiReminderRun = {
   messages?: unknown;
   files?: unknown;
   continuable?: boolean;
+  job?: string;
   canResend?: boolean;
 };
 
@@ -129,6 +130,7 @@ function mapReminderRun(run: ApiReminderRun): SimulationRecord {
     messages: strings(run.messages),
     files: strings(run.files),
     continuable: run.continuable === true,
+    job: asText(run.job) ?? undefined,
     canResend: run.status === "failed" && run.canResend === true,
     channelUsed: channel ?? rawChannel,
     channel: channel ?? undefined,

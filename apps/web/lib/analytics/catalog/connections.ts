@@ -8,7 +8,7 @@ export const searchCategories = [
 const scope = ["team", "personal"] as const;
 const accessScope = ["team", "shared", "personal"] as const;
 
-const entryPoint = ["console", "chat", "direct_install", "setup", "channels"] as const;
+const entryPoint = ["console", "chat", "direct_install", "setup", "channels", "app"] as const;
 
 export const events = {
   waka_connection_started: { kind, provider_class: provider, method: ["oauth", "link_code", "api_key", "custom", "headers", "none"], scope, entry_point: entryPoint },
@@ -31,6 +31,7 @@ export const events = {
   waka_slack_onboarding_channels: { surface: ["setup", "channels", "settings"], action: ["shown", "skipped", "load_failed", "copy_invite", "missing_scope", "submit"] },
   waka_channel_opened: { channel: ["slack"], surface: ["channels"] },
   waka_slack_channels_joined: { joined_count: "count", existing_count: "count", failed_count: "count", missing_scope: "boolean" },
+  waka_slack_teammates_invited: { sent_count: "count", failed_count: "count", reminded_count: "count" },
   waka_slack_form_posted: { kind: ["form", "answers"], respondents: ["requester", "anyone"] },
   waka_slack_thread_control: { action: ["mute", "unmute", "stop_text", "stop_button"] },
   waka_slack_list_action_finished: { action: ["create", "read", "edit"], outcome: ["success", "partial", "failed", "unconfirmed"] },

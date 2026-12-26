@@ -5,9 +5,9 @@ import type { SessionAuthContext } from "eve/context";
 import type { CallRequestedData, DeliveryAdmittedData, InteractionOpened, InteractionOpenedData } from "eve/events";
 import { sessions } from "eve/server";
 
-import { APPROVAL_COPY } from "../../lib/approval-copy";
-import { splitDetails } from "../../lib/approval-details";
-import { batchRows } from "../../lib/batch-selection";
+import { APPROVAL_COPY } from "@waka/protocol/approval-copy";
+import { splitDetails } from "@waka/protocol/approval-details";
+import { batchRows } from "@waka/protocol/batch-selection";
 import { confirmDetails, pinnedDigest } from "../../lib/connector-approval-target";
 import type { Locale } from "../../lib/locale";
 import { declineUnshown } from "./approval-details";

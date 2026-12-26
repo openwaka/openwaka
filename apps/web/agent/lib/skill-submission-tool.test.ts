@@ -20,7 +20,7 @@ import { LocaleProvider } from "../../lib/i18n";
 import { LOCALES } from "../../lib/locale";
 import { orgResources } from "../../lib/org-data";
 import { SKILL_REVIEW_COPY } from "../../lib/skill-review-copy";
-import { parseApprovalCardContent } from "../../lib/web-chat";
+import { parseApprovalCardContent } from "@waka/protocol/web-chat";
 import workspaceSettings, { type Change } from "../tools/workspace_settings";
 import { approvalCard } from "./approval-fixture";
 import { chooseMode, scriptedDecisions } from "./decision-fixture";

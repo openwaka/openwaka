@@ -683,16 +683,15 @@ export async function startEventRun(id: string, sync?: SubscriptionAction) {
     }
     // Slack verifies the live destination outside this transaction.
     if (item.deliveryChannel !== "web") return { ...started, chat: null };
-    const threadId = webThreadId(recipient.id);
     const chat = item.targetChatId
       ? await tx.query.chat.findFirst({ where: { id: item.targetChatId, organizationId } })
-      : await ensureChat({ organizationId, platform: "web", chatType: "p2p", channelId: threadId, threadRootId: recipient.id }, tx);
-    if (!chat || chat.platform !== "web" || chat.threadRootId !== recipient.id || chat.channelId !== threadId) {
+      : await ensureChat({ organizationId, platform: "web", chatType: "p2p", channelId: webThreadId(recipient.id), threadRootId: recipient.id }, tx);
+    if (!chat || chat.platform !== "web" || chat.threadRootId !== recipient.id || parseWebThreadId(chat.channelId)?.memberId !== recipient.id) {
       await settleRun(tx, id, "failed", "Delivery chat unavailable.", undefined, { sync });
       return;
     }
     if (item.handlerType === "agent") await recordTurn(tx, id, started, chat.id);
-    return { ...started, chat: { id: chat.id, threadId } };
+    return { ...started, chat: { id: chat.id, threadId: chat.channelId } };
   });
 }
 

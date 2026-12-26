@@ -1,4 +1,4 @@
-import { selectedIndices } from "./batch-selection";
+import { selectedIndices } from "@waka/protocol/batch-selection";
 import { db, type Database, type ConnectionAccount } from "@waka/db";
 import { sql } from "drizzle-orm";
 import { createHash } from "node:crypto";

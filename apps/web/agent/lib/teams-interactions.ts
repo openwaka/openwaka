@@ -5,17 +5,16 @@ import type { ChannelResolveSession, RouteHandlerArgs } from "eve/channels";
 import type { TeamsChannelContext, TeamsChannelEvents, TeamsContext, TeamsHandle, TeamsInvokeActivity, TeamsMessageActivity, TeamsOutboundActivity } from "eve/channels/teams";
 import { interaction, type InteractionRequest } from "eve/events";
 import { sessions } from "eve/server";
-import type { SessionReader } from "eve/sessions";
 import { z } from "zod";
 
 import { offeredBudget } from "../../lib/aisa-choices";
-import { APPROVAL_COPY, approvalWaitingStatus, inferApprovalLocale, localizeApprovalOutcome } from "../../lib/approval-copy";
-import { approvalTitle, splitDetails } from "../../lib/approval-details";
+import { APPROVAL_COPY, approvalWaitingStatus, inferApprovalLocale, localizeApprovalOutcome } from "@waka/protocol/approval-copy";
+import { approvalTitle, splitDetails } from "@waka/protocol/approval-details";
 import { appBaseURL } from "../../lib/auth/origin";
 import { isPlaceholderEmail } from "../../lib/auth/placeholder-email";
-import { batchRows, selectedIndices } from "../../lib/batch-selection";
+import { batchRows, selectedIndices } from "@waka/protocol/batch-selection";
 import { CONNECT_LINK_TTL_MS, openConnectLink } from "../../lib/connect-link";
-import { alwaysApproved, offeredAlwaysApprove } from "../../lib/connector-always-approve";
+import { alwaysApproved, offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
 import type { Locale } from "../../lib/locale";
 import { readTeamsSettings, teamsEnabled, teamsPrivateMessageUrl } from "../../lib/teams-config";
 import { saveWaitingApproval } from "../../lib/waiting-approvals";
@@ -24,6 +23,7 @@ import { approvalShown } from "./approval-steer";
 import { trackOpenedInteraction, trackSettledInteraction, type ApprovalUxState, settledAlwaysApprove } from "./approval-ux";
 import { memberLocale } from "./connector-sign-in";
 import { goalUrl } from "./goals";
+import { waitingRequest } from "./open-requests";
 import { rejectedApproval } from "./product-events";
 import { adaptiveCard, approvalCard, detailsMessage, goalCopy, linkAction, outcomeMessage, runs, settledCard } from "./teams-approval-card";
 import { installedTeamsHandle, matchesTeamsThread, teamsRetryCheck, validService } from "./teams-directory";
@@ -220,21 +220,10 @@ async function askedOnBoard({ id, asked }: NonNullable<Ticket["goal"]>) {
   return question && questionHash(question) === asked ? question : undefined;
 }
 
-/** `ends`: whether the end of the session closes the request too. */
-async function stillOpen(session: SessionReader, interactionId: string, ends = true) {
-  let request: InteractionRequest | undefined;
-  for await (const event of session.stream({ follow: false })) {
-    if (event.type === "interaction.opened" && event.data.interactionId === interactionId) request = event.data.request;
-    if ((event.type === "interaction.settled" && event.data.interactionId === interactionId) ||
-        (ends && event.type === "session.ended") || event.type === "turn.settled") request = undefined;
-  }
-  return request;
-}
-
 async function openRequest(item: Ticket, resolve: ChannelResolveSession) {
   const session = await resolve(item.owner.teamsAddress);
   if (!session || session.id !== item.sessionId) return;
-  const request = await stillOpen(session, item.interactionId);
+  const request = await waitingRequest(session, item.interactionId);
   return request && { session, request };
 }
 
@@ -570,7 +559,7 @@ async function answerGoal(item: Ticket & { goal: object }, record: string, data:
   // Read before the answer goes out, because Waka can clear it right after. A session that ended while its request was open
   // still has that question, and the owner's words can start a new session.
   const question = await askedOnBoard(goal);
-  const request = goal.asked ? undefined : await stillOpen(sessions.attach(sessionId), interactionId, false);
+  const request = goal.asked ? undefined : await waitingRequest(sessions.attach(sessionId), interactionId, false);
   if (!goal.asked && !request) return ended;
   const option = data.choice === undefined ? undefined : request?.options?.find(({ id }) => id === data.choice);
   const terms = request && option && approvedTerms(request.prompt, interactionId, data);

@@ -5,7 +5,7 @@ import { defineTool, toolOutput, toolOutputPart, type ToolContext, type ToolMode
 import { z } from "zod";
 
 import { isCloudBrowserEnabled } from "../../lib/api/team-settings";
-import { inferApprovalLocale } from "../../lib/approval-copy";
+import { inferApprovalLocale } from "@waka/protocol/approval-copy";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { readLiveBrowser, saveLiveBrowser, type LiveBrowser } from "../../lib/browser-live";
 import { hasBrowserSignIn, openBrowserSignIn, refreshBrowserSignIn, saveBrowserSignIn, type SignInOwner } from "../../lib/browser-sign-in";

@@ -1,5 +1,5 @@
 import { db, tables } from "@waka/db";
-import { inArray, or } from "drizzle-orm";
+import { eq, inArray, or } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { after, afterEach, before, describe, it } from "node:test";
 import { resolveMeContext } from "../api/me-context";
 import { requireOrgAdmin, requireOrgMember } from "../api/org-context";
+import type { MeContextBody } from "../contracts/me";
 import { setActiveOrgResolverForTests, setSessionResolverForTests } from "./session-user";
 
 const env = process.env as Record<string, string | undefined>;
@@ -97,6 +98,20 @@ describe("org API session auth", () => {
         canCreateTeam: false,
       },
     });
+  });
+
+  it("names the user only to the app, which asks: tabs opened before this field reject an answer with it", async () => {
+    const image = "https://images.example.test/mallory.png";
+    await db.update(tables.user).set({ image }).where(eq(tables.user.id, mallory));
+    for (const [id, picture] of [[alice, null], [mallory, image]] as const) {
+      setSessionResolverForTests(async () => id);
+      const context = async (query: string) => (await resolveMeContext(new Request(`http://localhost/api/me/context${query}`))).body as MeContextBody;
+      const { user, ...rest } = await context("?user");
+      assert.deepEqual(user, { name: id.slice(0, 8), image: picture });
+      assert.deepEqual(await context(""), rest);
+      assert.deepEqual(await context("?goals=1&activity=1"), { ...rest, ...(rest.orgId && { goals: true }) }, "what the web pages ask for");
+      assert.deepEqual(Object.keys(rest), ["userId", "orgId", "role", "organizations", "canCreateTeam"]);
+    }
   });
 
   it("dev header auth works only outside production with the flag", async () => {

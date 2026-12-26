@@ -8,7 +8,7 @@ import { sessions } from "eve/server";
 
 import type { ActivityChannel } from "../../lib/activity";
 import hook from "../hooks/waiting-approvals";
-import { approvalTitle } from "../../lib/approval-details";
+import { approvalTitle } from "@waka/protocol/approval-details";
 import { clearWaitingApprovals, listWaitingApprovals, saveWaitingApproval, SLACK_REVIEW_SESSION, sweepWaitingApprovals } from "../../lib/waiting-approvals";
 import { slackWorkspace } from "./slack-room-fixture";
 import { approvalWaits, checkWaitingApprovals, slackCardPlace } from "./waiting-approvals";

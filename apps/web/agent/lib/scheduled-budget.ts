@@ -7,9 +7,9 @@ import { sessions } from "eve/server";
 import { SessionStrandedError } from "eve/channels";
 import { SessionNotActiveError } from "eve/sessions";
 
+import { inferApprovalLocale, localizeApprovalOutcome, localizeStepOutcome } from "@waka/protocol/approval-copy";
+import { approvalTitle } from "@waka/protocol/approval-details";
 import type { ActivityChannel } from "../../lib/activity";
-import { inferApprovalLocale, localizeApprovalOutcome, localizeStepOutcome } from "../../lib/approval-copy";
-import { approvalTitle } from "../../lib/approval-details";
 import { approvedAlways, consumeConnectorTarget, pendingActionPin } from "../../lib/connector-approval-target";
 import { emailLocale, type Locale } from "../../lib/locale";
 import { saveWaitingApproval } from "../../lib/waiting-approvals";
@@ -60,6 +60,7 @@ const stepLabels: Record<StepChoice, Record<Locale, string>> = {
   "dont-allow": { en: "Don't allow", zh: "不允许", "pt-BR": "Não permitir", de: "Nicht erlauben" },
 };
 const stepStyles = { once: "primary", always: "default", "dont-allow": "danger" } as const;
+const stepOptions = (choices: StepChoice[], locale: Locale) => choices.map(id => ({ id, label: stepLabels[id][locale], style: stepStyles[id] }));
 
 type View = Parameters<typeof interaction>[0];
 type Settled = { session: { id: string; auth: { current?: SessionAuthContext | null } }; view?: View };
@@ -141,8 +142,7 @@ async function cardFor(auth: SessionAuthContext, sessionId: string, opened: Open
   if (!pin?.asked || !request?.prompt) return;
   const { locale, always, review } = pin.asked;
   const choices: StepChoice[] = always ? ["once", "always", "dont-allow"] : ["once", "dont-allow"];
-  const options = choices.map(id => ({ id, label: stepLabels[id][locale], style: stepStyles[id] }));
-  return { card: { prompt: request.prompt, options } as Card, locale, step: { callId, choices, ...(review && { review }) } };
+  return { card: { prompt: request.prompt, options: stepOptions(choices, locale) } as Card, locale, step: { callId, choices, ...(review && { review }) } };
 }
 
 /** Only a delivered card is routable. The pause hook hands off immediately if the channel couldn't show one. */
@@ -321,11 +321,26 @@ export async function answerScheduledBudget(id: string, choice: string, sender: 
   return resume(route, !person ? "unavailable" : answer === "continue" ? "continue" : "stop");
 }
 
-/** The full content of a step whose card shows only its beginning, for the person who was asked. */
-export async function stepReview(id: string, sender: { orgId: string; userId: string }) {
+/** The open card that this person was asked with. */
+async function askedOf(id: string, sender: { orgId: string; userId: string }) {
   const row = await db.query.chatStateCache.findFirst({ where: { keyPrefix: prefix, cacheKey: id }, columns: { value: true } });
   const route: Pending | null = row ? JSON.parse(row.value) : null;
-  return route?.creatorId === sender.userId && route.auth.attributes.orgId === sender.orgId ? route.step?.review : undefined;
+  return route?.creatorId === sender.userId && route.auth.attributes.orgId === sender.orgId ? route : undefined;
+}
+
+/** The full content of a step whose card shows only its beginning, for the person who was asked. */
+export async function stepReview(id: string, sender: { orgId: string; userId: string }) {
+  return (await askedOf(id, sender))?.step?.review;
+}
+
+/** The buttons of a step's open card and the run that waits for them, while this person can still answer. The Waka app shows them too. */
+export async function openStep(interactionId: string, sender: { orgId: string; userId: string }) {
+  const route = await askedOf(scheduledBudgetId(interactionId), sender);
+  const person = route?.step && await creator(route.auth).catch(() => undefined);
+  if (!route?.step || person?.userId !== sender.userId) return null;
+  const { auth, sessionId, step: { callId, choices } } = route;
+  const pin = await pendingActionPin(db, sender.orgId, auth.principalId, JSON.stringify([sessionId, callId]));
+  return pin?.asked ? { auth, options: stepOptions(choices, pin.asked.locale) } : null;
 }
 
 /** A card that the chat app accepted and then could not deliver. Nobody will ever answer it. */

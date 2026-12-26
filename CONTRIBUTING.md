@@ -51,6 +51,7 @@ apps/web/                   Next.js console, API, homepage and product docs site
 apps/web/agent/             Eve agent: channels, tools, skills, schedules, sandbox
 packages/db/                Drizzle schema, migrations, storage and data access
 packages/connector-client/  OOMOL connector client and custom MCP transport
+packages/protocol/          What the web app and the native client share (docs/architecture.md#native-client)
 skills/                     Built-in Waka skills
 knowledge/                  Product manual and its translations
 docs/                       Engineering documentation

@@ -1,6 +1,7 @@
 import { readOwnImessageBinding, startOwnImessageLink, unlinkOwnImessage } from "@/lib/api/imessage-binding";
-import { json, requireOrgMember } from "@/lib/api/org-context";
+import { connectEntry, json, requireOrgMember } from "@/lib/api/org-context";
 import { readImessageSettings } from "@waka/db";
+import type { ImessageLinkCode, ImessageLinkStatus } from "@waka/protocol/imessage-link-view";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +15,8 @@ export async function GET(request: Request, { params }: Params) {
   const settings = readImessageSettings();
   const status = await readOwnImessageBinding(ctx.actor, settings);
   if (!status) return json({ error: "not_found" }, 404);
-  return json({ available: Boolean(settings), phoneNumber: settings?.phoneNumber ?? null, ...status });
+  const link = { available: Boolean(settings), phoneNumber: settings?.phoneNumber ?? null, ...status };
+  return json(link satisfies ImessageLinkStatus);
 }
 
 /**
@@ -27,10 +29,10 @@ export async function POST(request: Request, { params }: Params) {
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
   const settings = readImessageSettings();
   if (!settings) return json({ error: "imessage_unavailable" }, 403);
-  const started = await startOwnImessageLink(ctx.actor, settings.phoneNumber);
+  const started = await startOwnImessageLink(ctx.actor, settings.phoneNumber, connectEntry(request));
   if (!started) return json({ error: "not_found" }, 404);
   if ("error" in started) return json(started, 403);
-  return json(started);
+  return json(started satisfies ImessageLinkCode);
 }
 
 /** Unlinks the caller's own iMessage handle, which also removes that chat's history with Waka. */

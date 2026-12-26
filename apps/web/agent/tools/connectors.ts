@@ -21,8 +21,8 @@ import { defineDynamic, defineTool, type ToolContext } from "eve/tools";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
-import { splitDetails } from "../../lib/approval-details";
-import { selectedIndices } from "../../lib/batch-selection";
+import { splitDetails } from "@waka/protocol/approval-details";
+import { selectedIndices } from "@waka/protocol/batch-selection";
 import { externalChannelsOffered } from "../../lib/teams-config";
 import { updateCommentRequests, updateServiceAccountScope, leaveSharedAccount, parseServiceId, renameServiceAccount, shareServiceAccount, updateServiceAccountExternalAccess } from "../../lib/api/catalog-connection";
 import { canManageAccount, isOrgAdminRole, managesTeamAccount } from "../../lib/api/org-role";
@@ -34,7 +34,7 @@ import { approveConnectorTarget, pendingActionPin, type ActionPin, connectorGran
 import { connectModes, resolveChatConnectMode, SERVICE_ID_RE, type ChatConnectMode } from "../../lib/connector-connect-mode";
 import { deploymentOAuthApp } from "../../lib/connector-oauth-apps";
 import { batchPrompt, leaveSharedPrompt, permissionPrompt, renamePrompt, repositoryBatch, sharePrompt, singlePrompt, type ReviewReason } from "../lib/connector-approval-copy";
-import { ReviewTooLong } from "../../lib/approval-copy";
+import { ReviewTooLong } from "@waka/protocol/approval-copy";
 import { stableJson, connectorFingerprint, connectorActionId as actionId, connectorBatch, type ConnectorBatch } from "../lib/connector-batch";
 import { SETTINGS_LABELS, settingsPrompt } from "../lib/settings-approval-copy";
 import { captureConversion } from "../../lib/analytics/server";

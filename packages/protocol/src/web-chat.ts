@@ -1,10 +1,8 @@
-import { offeredAlwaysApprove } from "./connector-always-approve";
-import { offeredBudget } from "./aisa-choices";
-import { APPROVAL_COPY, isApprovalOptionPair, localizeApprovalOptionLabel } from "./approval-copy";
+import { alwaysApproved, offeredAlwaysApprove } from "./connector-always-approve";
+import { APPROVAL_COPY, inferApprovalLocale, isApprovalOptionPair, localizeApprovalOptionLabel } from "./approval-copy";
 import { webBatchCard } from "./batch-selection";
-import { SERVICE_ID_RE } from "./connector-connect-mode";
 import { goalPlan, type GoalPlan } from "./goal-plan";
-import type { Locale } from "./locale";
+import { LOCALES, type Locale } from "./locale";
 
 /**
  * The hidden first message the chat page sends when a member's web conversation is empty. The web channel
@@ -139,7 +137,7 @@ export async function loadContinuedRun(orgId: string, runId: string, signal: Abo
   try {
     const response = await request(`/api/orgs/${encodeURIComponent(orgId)}/runs/${encodeURIComponent(runId)}`, { cache: "no-store", signal });
     if (response.status === 404) return null;
-    if (response.ok) return await response.json();
+    if (response.ok) return await response.json() as { title?: string; continuedAt?: string | null };
   } catch { /* As for any other error. */ }
   return {};
 }
@@ -279,6 +277,8 @@ const MAX_PROMPT_OPTIONS = 5;
 const MAX_OPTION_LABEL_LENGTH = 100;
 const NUMBERED_OPTION_LINE = /^(\d+)\.\s+(.+)$/;
 const FENCE_LINE = /^\s*(`{3,}|~{3,})/;
+/** The button of a budget in whole US$, from before cards named it in credits. */
+const OLD_BUDGET = /^(?:Approve up to US|本话题 |Aprovar até US|Bis US)\$([1-9]\d*)(?: 内放行| freigeben)?$/;
 const QUESTION_ENDING = /[?？]["'”’）)\]]*$/;
 const RECOMMENDED_MARKER = /(?:\((?:recommended|recomendado|推荐)\)|（(?:推荐|recommended)）)\s*$/i;
 const DISALLOWED_OPTION_MARKDOWN = /\]\(|`{3}|~~|\*\*|__|^#+\s/;
@@ -391,9 +391,10 @@ export function parseChatPromptOptions(text: string): ChatPromptParts | null {
   const answer = (i: number) => interactionId && optionIds.length === items.length ? { answer: { interactionId, optionId: optionIds[i]! } } : null;
   // The page does not know what a credit is worth, so the marker names the amount. Cards from before that have US$ in the text.
   const marker = /<!--waka-aisa:([\w-]+\.[\w-]+)(?:=([1-9]\d*))?--> *\n/.exec(body);
-  const old = marker && !marker[2] ? offeredBudget(body, null) : null;
-  const budget = marker && (marker[2] || labels[1] === old?.label) && labels.length === 3 && isConfirmationPair([labels[0]!, labels[2]!])
-    ? { budgetInteraction: marker[1]!, budgetMicros: marker[2] ?? String(old!.micros) } : null;
+  const dollars = marker && !marker[2] ? OLD_BUDGET.exec(labels[1] ?? "")?.[1] : undefined;
+  const micros = marker?.[2] ?? (dollars && body.endsWith(` · US$${dollars}`) ? dollars + "000000" : undefined);
+  const budget = marker && micros && labels.length === 3 && isConfirmationPair([labels[0]!, labels[2]!])
+    ? { budgetInteraction: marker[1]!, budgetMicros: micros } : null;
   const alwaysMarker = /<!--waka-always:([\w-]+\.[\w-]+)--> *\n/.exec(body);
   const always = alwaysMarker && labels.length === 3 && labels[1] === offeredAlwaysApprove(body)?.label && isConfirmationPair([labels[0]!, labels[2]!])
     ? { alwaysApprove: alwaysMarker[1]! } : null;
@@ -569,11 +570,36 @@ export function resolveChatMessagePrompt(input: {
   };
 }
 
+/** The language of an approval card: its Approve button's, else that of its text. */
+export function approvalCardLocale(options: readonly ChatPromptOption[], text: string): Locale {
+  const first = options[0]?.label.trim().toLowerCase();
+  return LOCALES.find((locale) => APPROVAL_COPY[locale].approve.toLowerCase() === first) ?? inferApprovalLocale(text);
+}
+
+/** How an approval card that no longer waits ended, and the words for it in the card's language. */
+export function settledApproval(options: readonly ChatPromptOption[], selectedLabel: string | null, text: string) {
+  const locale = approvalCardLocale(options, text);
+  const copy = APPROVAL_COPY[locale];
+  const chosen = options.filter((option) => option.label === selectedLabel);
+  const scheduled = options[0]?.answer?.interactionId.startsWith("run-");
+  // The middle button of an automation's step approves it as well.
+  const outcome = chosen.some((option) => option.index === 1 || option.budget || option.always || (scheduled && option !== options.at(-1))) ? "approved" as const
+    : selectedLabel === options.at(-1)?.label ? "declined" as const : "expired" as const;
+  const stops = scheduled || options.at(-1)?.label.trim().toLowerCase() === copy.stop.toLowerCase();
+  const label = scheduled && selectedLabel ? selectedLabel
+    : outcome === "approved" ? chosen.some((option) => option.always) ? alwaysApproved(locale) : copy.approved
+      : outcome === "declined" ? stops ? copy.stopped : copy.denied : copy.expired;
+  return { outcome, label };
+}
+
 type OriginConstructor = {
   from(value: URL | string): { isSameOrigin(other: unknown): boolean };
 };
 
 const SYNTHETIC_ORIGIN = "https://same-origin.invalid";
+
+/** The page's origin in a browser. The native client shares this file, and has no `window`. */
+export const pageOrigin = () => (globalThis as { window?: { location?: { origin?: string } } }).window?.location?.origin || undefined;
 
 function compareSameOrigin(resolved: URL, base: URL): boolean {
   const OriginApi = (globalThis as { Origin?: OriginConstructor }).Origin;
@@ -596,8 +622,7 @@ export function isSameOriginUrl(href: string, currentOrigin?: string): boolean {
   const trimmed = href.trim();
   if (!trimmed || trimmed === "streamdown:incomplete-link") return false;
 
-  const browserOrigin =
-    currentOrigin ?? (typeof window !== "undefined" && window.location?.origin ? window.location.origin : undefined);
+  const browserOrigin = currentOrigin ?? pageOrigin();
 
   if (!browserOrigin) {
     // Without a runtime origin (SSR/Node), only strictly relative path/fragment URLs can be verified same-origin.
@@ -626,6 +651,9 @@ export function isSameOriginUrl(href: string, currentOrigin?: string): boolean {
 const CONNECT_LINK_PATH = /^\/connect\/[A-Za-z0-9_-]+$/;
 const SIGN_IN_LINK_LINE = /^\[((?:\\.|[^\\\]\n])+)\]\((\S+)\)$/;
 const SIGN_IN_SETTLED_MARKER = /\n<!--waka-sign-in-settled:(\{[^\n]*\})-->$/;
+
+/** The ID of a service in the connector catalog. */
+export const SERVICE_ID_RE = /^[a-z0-9][a-z0-9_]{0,63}$/;
 
 export type ChatSignInEnding = "connected" | "cancelled" | "expired" | "failed";
 

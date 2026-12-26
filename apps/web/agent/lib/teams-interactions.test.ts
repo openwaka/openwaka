@@ -12,7 +12,7 @@ import { approveAisaBatch, conversationKey, pinTier } from "./aisa-budget";
 import { budgetOffer } from "../../lib/aisa-choices";
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
 import { connectLinkUrl, type ConnectLink } from "../../lib/connect-link";
-import { alwaysOffer } from "../../lib/connector-always-approve";
+import { alwaysOffer } from "@waka/protocol/connector-always-approve";
 import { approveConnectorTarget, heldForDetails, rememberConnectorTarget } from "../../lib/connector-approval-target";
 import { singlePrompt } from "./connector-approval-copy";
 import { approvalCard, settledCard } from "./teams-approval-card";

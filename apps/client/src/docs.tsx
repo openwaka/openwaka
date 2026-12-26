@@ -1,0 +1,169 @@
+import { signal, Text, View, WebView, type WebViewRef } from "nsh";
+import { t } from "nsh/i18n";
+import { Haptics } from "nsh/mobile";
+
+import type { Doc as SharedDoc, DocList, DocRequest, DocRequestReply } from "../../../packages/protocol/src/api";
+import { isChatDocLink } from "../../../packages/protocol/src/chat-media";
+import { DOC_ACCESS_COPY, docAccessText, settlesDocRequest, type DocRequestAnswer } from "../../../packages/protocol/src/doc-access-copy";
+import type { Locale } from "../../../packages/protocol/src/locale";
+import type { DocAccessRequest } from "../../../packages/protocol/src/web-chat";
+import { api, get, language, loadUrl, openLink, serverUrl, teamPath, token, whileOpen } from "./session";
+import { BackLink, Blank, Card, Chip, Cta, divided, Page, Row, TextButton, topSpace, Trouble, Waiting, type Back } from "./ui";
+
+/** `pinned` is the version a link names. */
+export type Doc = DocList["items"][number] & { pinned?: string | null };
+
+/** The doc behind a link in a conversation. Null leaves the link to the browser: a site, another page, or a doc this member cannot read. */
+export async function linkedDoc(link: string): Promise<Doc | null> {
+  if (!isChatDocLink(link, new URL(serverUrl("/")).origin)) return null;
+  const { pathname, searchParams } = new URL(serverUrl(link));
+  const pinned = searchParams.get("version");
+  const doc = await get<SharedDoc>(`/api/docs/${pathname.split("/")[2]}${pinned ? `?version=${pinned}` : ""}`).catch(() => null);
+  return doc?.kind === "doc" ? { ...doc, creatorName: null, pinned } : null;
+}
+
+const dayText = (iso: string) => new Date(iso).toLocaleDateString(language(), { month: "short", day: "numeric" });
+const about = (doc: Doc) => [doc.creatorName, doc.version && dayText(doc.version.createdAt)].filter(Boolean).join(" · ");
+
+/** The team's docs that the member can open, the latest first. */
+export function DocsPage(props: { back: Back | null; onOpen: (doc: Doc) => void }) {
+  const docs = signal<Doc[] | null>(null);
+  const failed = signal(false);
+  async function load() {
+    failed.set(false);
+    const list = await teamPath("docs?sort=updated&limit=50").then((path) => get<DocList>(path)).catch(() => null);
+    if (list) docs.set(list.items);
+    else failed.set(true);
+  }
+  void load();
+  // A site shows live data only in the web reader, so it opens in the browser.
+  const open = (doc: Doc) => doc.kind === "site" ? openLink(`/p/${doc.id}`) : props.onOpen(doc);
+  return (
+    <Page back={props.back} title={t("docs.title")}>
+      <If when={failed()}><Blank text={t("common.load_failed")} onRetry={() => void load()} /></If>
+      <If when={docs()} else={<If when={!failed()}><Waiting class="py-6" /></If>}>
+        {(list) => (
+          <If when={list().length} else={<Blank text={t("docs.empty")} />}>
+            <Card class="mt-5">
+              <Each of={list()} key={(doc) => doc.id}>{(doc, index) => <Row class={divided(index())} title={doc().title} detail={about(doc())} onPress={() => open(doc())} />}</Each>
+            </Card>
+          </If>
+        )}
+      </If>
+    </Page>
+  );
+}
+
+/** One doc, on white paper of its own. */
+export function DocPage(props: { doc: Doc; back: Back; onAsk: () => void }) {
+  const failed = signal(false);
+  let page: WebViewRef | undefined;
+  const load = () => {
+    failed.set(false);
+    page?.load({ src: loadUrl(`/api/docs/${props.doc.id}/file?inline=1${props.doc.pinned ? `&version=${props.doc.pinned}` : ""}`), headers: { Authorization: `Bearer ${token()}` } });
+  };
+  return (
+    <View testID="doc" class="flex-1 bg-card">
+      <View class="border-b border-border px-4 pb-4" style={{ paddingTop: topSpace() }}>
+        <View class="flex-row items-center justify-between gap-3 pr-1">
+          <BackLink back={props.back} />
+          <TextButton label={t("docs.ask")} onPress={props.onAsk} />
+        </View>
+        <Text role="header" class="px-1 pt-1 text-pretty text-[22px] font-bold leading-7 text-foreground">{props.doc.title}</Text>
+        <If when={about(props.doc)}>{(text) => <Text class="px-1 pt-1 text-sm leading-5 text-muted-foreground">{text()}</Text>}</If>
+      </View>
+      <If when={failed()}>
+        <View class="flex-1"><Blank text={t("common.load_failed")} onRetry={load} /></View>
+      </If>
+      <WebView
+        ref={(ref) => { page = ref; load(); }}
+        // Docs are written for white paper, and the page itself is transparent. Android would show its own error page.
+        class={failed() ? "hidden" : "flex-1 bg-white"}
+        allowNavigation={[new URL(loadUrl("/")).hostname]}
+        onError={(event) => {
+          const { code, url } = event as { code?: string; url?: string };
+          // A link that leaves the doc belongs in the browser.
+          if (code === "ERR_ACCESS_DENIED" && url) return openLink(url);
+          failed.set(true);
+        }}
+      />
+    </View>
+  );
+}
+
+const DECISION = "/eve/v1/doc-access/decision";
+const DECISION_REFRESH_MS = 30_000;
+
+/** A teammate's request to open a doc, for whoever may share it. The same card in Slack or Teams may be answered first. */
+export function AccessRequest(props: { request: DocAccessRequest }) {
+  const { docId, memberId } = props.request;
+  const locale = t("common.language") as Locale;
+  const copy = DOC_ACCESS_COPY[locale];
+  /** Null once the doc is gone or this person may no longer share it, and undefined until that is read. */
+  const asked = signal<DocRequest | null | undefined>(undefined);
+  const failed = signal(false);
+  const answering = signal(false);
+  const answer = signal<DocRequestAnswer | null>(null);
+
+  async function load() {
+    const response = await api(`${DECISION}?${new URLSearchParams({ doc: docId, member: memberId })}`).catch(() => null);
+    failed.set(!response?.ok && response?.status !== 404);
+    if (!failed()) asked.set(response!.ok ? await response!.json() as DocRequest : null);
+  }
+
+  async function decide(decision: "allow" | "decline") {
+    Haptics.impact("medium");
+    answering.set(true);
+    answer.set(null);
+    const response = await api(DECISION, { method: "POST", body: { docId, memberId, decision } }).catch(() => null);
+    answer.set(response?.ok ? (await response.json() as DocRequestReply).state : "failed");
+    await load();
+    answering.set(false);
+  }
+
+  /** How the request ended. While an answer is being saved, the server has it as ended. */
+  const outcome = () => {
+    const now = asked();
+    const last = answer();
+    if (now === null) return last === "forbidden" ? last : "ended";
+    if (now && now.state !== "open" && !answering()) return now.state;
+    return last && settlesDocRequest(last) ? last : null;
+  };
+  whileOpen(DECISION_REFRESH_MS, () => { if (!outcome() && !answering()) void load(); });
+
+  // Sharing, which the texts speak of, is on the doc's page on the web.
+  const open = () => openLink(`/p/${docId}`);
+  return (
+    <View testID="doc-request" class="w-full gap-3">
+      <If when={failed() && !asked()}>
+        <Trouble text={t("common.load_failed")} />
+        <View class="flex-row"><Chip label={t("common.retry")} onPress={() => void load()} /></View>
+      </If>
+      <If
+        when={outcome()}
+        else={
+          <If when={asked()}>
+            {(now) => (
+              <>
+                <If when={now().email !== now().name && now().email}>{(email) => <Text class="text-[15px] leading-[21px] text-muted-foreground">{email()}</Text>}</If>
+                <Trouble text={answer() && docAccessText(answer()!, now(), locale)} />
+                <View class="flex-row flex-wrap items-center gap-2.5">
+                  <Cta small label={copy.allow} disabled={answering()} onPress={() => void decide("allow")} />
+                  <Cta small look="quiet" label={copy.decline} disabled={answering()} onPress={() => void decide("decline")} />
+                  <TextButton label={copy.open} onPress={open} />
+                </View>
+              </>
+            )}
+          </If>
+        }
+      >
+        {(ended) => (
+          <Card class="items-start gap-2 px-4 py-3">
+            <Text testID="decision" class="text-base leading-6 text-foreground">{docAccessText(ended(), asked() ?? undefined, locale)}</Text>
+            <If when={asked()}><TextButton label={copy.open} onPress={open} /></If>
+          </Card>
+        )}
+      </If>
+    </View>
+  );
+}

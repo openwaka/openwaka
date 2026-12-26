@@ -66,3 +66,31 @@ test("cached Slack listener access reuses both allow and deny results until expi
   assert.equal(await readableSlackSource(orgId, memberId, "CPUBLIC", undefined, { useCache: true }), null);
   assert.equal(slackCalls, afterDeny);
 });
+
+test("a lookup that Slack did not answer is made again within a minute", async t => {
+  const { orgId, memberId, room } = await slackWorkspace(t);
+  const mine = sql`key_prefix = ${SLACK_EVENT_ACCESS_CACHE_PREFIX} AND cache_key LIKE ${`${orgId}:%`}`;
+  t.after(() => db.execute(sql`DELETE FROM chat_state_cache WHERE ${mine}`));
+  const read = () => readableSlackSource(orgId, memberId, "CPUBLIC", undefined, { useCache: true });
+  const minuteLater = () => db.execute(sql`UPDATE chat_state_cache SET expires_at = expires_at - interval '1 minute' WHERE ${mine}`);
+
+  for (const operation of ["users.lookupByEmail", "conversations.info"]) {
+    const answer = globalThis.fetch;
+    const limited = t.mock.method(globalThis, "fetch", (input: string | URL | Request, init?: RequestInit) =>
+      String(input instanceof Request ? input.url : input).endsWith(operation)
+        ? Promise.resolve(Response.json({ ok: false, error: "ratelimited" }, { status: 429, headers: { "retry-after": "30" } })) : answer(input, init));
+    assert.equal(await read(), null, operation);
+    limited.mock.restore();
+    assert.equal(await read(), null, "a busy channel does not ask Slack at every message");
+    await minuteLater();
+    assert.equal((await read())?.slackChannelId, "CPUBLIC", operation);
+    await db.execute(sql`DELETE FROM chat_state_cache WHERE ${mine}`);
+  }
+
+  // A real "no" holds for its five minutes.
+  room.external = true;
+  assert.equal(await read(), null);
+  room.external = false;
+  await minuteLater();
+  assert.equal(await read(), null);
+});

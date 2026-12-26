@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { EveEvalTurn } from "eve/evals";
-import { CHAT_UPLOAD_PART_BYTES } from "../../lib/chat-upload-limits";
+import { CHAT_UPLOAD_PART_BYTES } from "@waka/protocol/chat-upload-limits";
 import { contains, id, type Web } from "./fixture";
 import type { Live } from "./live";
 import { blobs, route, seedDoc } from "./storage";

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { readdirSync } from "node:fs";
 import { createRequire, registerHooks } from "node:module";
 import { after, test, type TestContext } from "node:test";
-import { changeGoal, db, setGoalPeople, startGoal, tables, webConversationThreadId } from "@waka/db";
+import { changeGoal, createReminder, db, setGoalPeople, startGoal, tables, webConversationThreadId, webThreadId } from "@waka/db";
 import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
 import { eq } from "drizzle-orm";
 import { emptySessionView, foldEvents } from "eve/events";
@@ -11,6 +11,8 @@ import { z } from "zod";
 
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { savePersonalContext } from "../../lib/api/personal-context";
+import { linkJobTask, startJob } from "../../lib/jobs";
+import jobTask from "../instructions/job-task";
 import proactive from "../instructions/proactive";
 import relayNote from "../instructions/slack-relay";
 import noReply from "../tools/no_reply";
@@ -25,6 +27,7 @@ const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/too
 const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
 const { ContextContainer, contextStorage } = requireEve("#context/container.js");
 process.env.WAKA_FLAG_SLACK_GOALS = "1";
+process.env.WAKA_FLAG_NATIVE_CLIENT = "1";
 after(() => db.$client.end());
 
 type Definition = { description?: string; inputSchema?: object; content?: string; role?: string };
@@ -154,6 +157,28 @@ test("a conversation keeps the same system prompt and tools with or without a me
   });
   assert.match(JSON.stringify(await dynamicEvaluate(relayNote)(dm)), /Does Friday work/);
   assert.deepEqual(await promptPrefix(dm), chat);
+});
+
+test("a member's web conversations have the same system prompt and tools, whatever happens to a job's task", async t => {
+  const f = await workspace(t);
+  const identity = { orgId: f.orgId, userId: f.userId, memberId: f.memberId };
+  const conversation = (jobId?: string) => {
+    const context = f.makeContext("");
+    const auth = memberAuth("waka-web", identity, { webThreadId: webThreadId(f.memberId, jobId) });
+    return { ...context, channel: { metadata: {} }, session: { ...context.session, auth: { current: auth, initiator: auth } } };
+  };
+  const own = await promptPrefix(conversation());
+  assert.ok(own["reminders.ts"] && own["reminders.ts:schedule_task"]);
+  const job = "a1b2c3d4e5f6a7b8c9d0e1f2";
+  await startJob(f.memberId, job, { title: "Stock", service: null, taskId: null });
+  assert.deepEqual(await promptPrefix(conversation(job)), own);
+  const task = await createReminder({ organizationId: f.orgId, createdByUserId: f.userId, chatId: null, title: "Stock", instruction: "Check stock.",
+    visibility: "personal", timeZone: "UTC", schedule: { kind: "weekly", minuteOfDay: 540, weekdays: [1] } });
+  await linkJobTask(webThreadId(f.memberId, job), task.id);
+  assert.match(JSON.stringify(await dynamicEvaluate(jobTask)(conversation(job))), /Check stock/);
+  assert.deepEqual(await promptPrefix(conversation(job)), own);
+  await db.update(tables.reminder).set({ status: "cancelled" }).where(eq(tables.reminder.id, task.id));
+  assert.deepEqual(await promptPrefix(conversation(job)), own);
 });
 
 test("private web goal prompt returns unchanged, shared speakers have the same tools and no private delivery shortcuts", async t => {

@@ -43,6 +43,7 @@ function isStandaloneAuthPath(pathname: string): boolean {
   return (
     pathname === "/" ||
     pathname === "/login" ||
+    pathname === "/native-sign-in" ||
     pathname === "/checkout" ||
     pathname === "/connector/callback" ||
     pathname.startsWith("/teams/upload/") ||
@@ -60,6 +61,7 @@ function isStandaloneAuthPath(pathname: string): boolean {
 function standaloneTitle(pathname: string, t: (key: TranslationKey) => string): string {
   if (pathname === "/") return `${t("appName")} · ${t("landingTagline")}`;
   if (pathname === "/login") return t("loginTitle");
+  if (pathname === "/native-sign-in") return `${t("nativeSignInTitle")} · ${t("appName")}`;
   if (pathname === "/checkout") return `Waka Team · ${t("navBilling")}`;
   if (pathname.startsWith("/onboarding")) return `${t("onboardingTitle")} · ${t("appName")}`;
   if (pathname === "/orgs") return `${t("orgsTitle")} · ${t("appName")}`;

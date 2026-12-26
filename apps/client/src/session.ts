@@ -1,0 +1,235 @@
+import { createHash, randomBytes } from "crypto";
+import { batch, cleanup, computed, effect, lifecycle, locale, network, openUrl, platform, signal, Storage, untracked, UrlScheme, wakeCount } from "nsh";
+import { t } from "nsh/i18n";
+
+import type { MemberContext, SignInMethod, SignInMethods, Transcript } from "../../../packages/protocol/src/api";
+
+/** The local web app. A release build needs the hosted address here, and no `android.usesCleartextTraffic` in nsh.json. */
+const DEFAULT_SERVER = "http://localhost:3000";
+/** Says who this is. A 401 from here always means signed out. */
+const CONTEXT = "/api/me/context?user";
+/** Where the open sign-in is kept, because the system may close the app while the person is in the browser. */
+const SIGN_IN = "sign-in";
+
+let server = DEFAULT_SERVER;
+/** The sign-in that is open in the browser. */
+let pending: { state: string; verifier: string; method?: SignInMethod } | null = null;
+
+/** undefined while the stored session loads, null when signed out. */
+export const token = signal<string | null | undefined>(undefined);
+/** The session here has ended, whoever ended it, and with it what Waka tells the person. */
+export const signedOut = signal(false);
+export const signInError = signal(false);
+
+/** The member's teams and the one this session works in, null until the server says. */
+export const me = signal<MemberContext | null>(null);
+/** Grows when the member moves to another team. All that is on screen belongs to one team, so the app then starts over. */
+export const moves = signal(0);
+
+const base64url = (bytes: Buffer) => bytes.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const secret = () => base64url(randomBytes(32));
+/** Letters and digits nobody can guess or meet twice. */
+export const randomId = (length: number) => Array.from(randomBytes(length), (byte) => "abcdefghijklmnopqrstuvwxyz0123456789"[byte % 36]).join("");
+
+export async function restoreSession() {
+  server = (await Storage.getItem("server")) ?? DEFAULT_SERVER;
+  pending = JSON.parse(await Storage.getItem(SIGN_IN) ?? "null");
+  token.set(await Storage.getItem("token"));
+  // The link that started the app comes now, too.
+  UrlScheme.on("open", ({ url }) => void followLink(url));
+}
+
+/**
+ * The language of the app's text, as the member's region writes it. `locale()` alone is how that region writes dates and
+ * numbers, which can be in another language, and dates stand in the app's sentences.
+ */
+export const language = () => {
+  const own = t("common.language");
+  return locale().split("-")[0] === own.split("-")[0] ? locale() : own;
+};
+
+/** Where the app itself loads a path from. `nsh run` on Android allows plain HTTP to 127.0.0.1, and not to "localhost". */
+export const loadUrl = (path: string) => platform.os === "android" ? serverUrl(path).replace("http://localhost:", "http://127.0.0.1:") : serverUrl(path);
+
+/** Calls the Waka API as the signed-in member, with JSON or the bytes of a `Blob`. Signs the app out when the session is over. */
+export async function api(path: string, init: { method?: string; body?: unknown; signal?: AbortSignal } = {}) {
+  const sent = token();
+  const bytes = init.body instanceof Blob ? init.body : null;
+  const response = await fetch(loadUrl(path), {
+    method: init.method ?? "GET",
+    signal: init.signal,
+    headers: {
+      // iOS and macOS keep the server's cookies, and Better Auth checks the origin of requests that carry one.
+      Origin: server,
+      "Accept-Language": language(),
+      ...(sent ? { Authorization: `Bearer ${sent}` } : {}),
+      ...(init.body === undefined ? {} : { "Content-Type": bytes ? bytes.type || "application/octet-stream" : "application/json" }),
+    },
+    body: bytes ?? (init.body === undefined ? undefined : JSON.stringify(init.body)),
+  });
+  if (response.status === 401 && sent && sent === token()) {
+    // The conversation answers 401 to a member without a team too.
+    if (path === CONTEXT) await forgetSession();
+    else await loadMe().catch(() => null);
+  }
+  return response;
+}
+
+/** Reads JSON from the Waka API, and throws unless it answers 200. */
+export async function get<T>(path: string): Promise<T> {
+  const response = await api(path);
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return await response.json() as T;
+}
+
+export async function loadMe() {
+  me.set(await get<MemberContext>(CONTEXT));
+}
+
+/** A path of the team's API. Waits for the server to say which team this session works in. */
+export async function teamPath(rest: string) {
+  if (!me()?.orgId) await loadMe();
+  const id = me()?.orgId;
+  if (!id) throw new Error("No team");
+  return `/api/orgs/${id}/${rest}`;
+}
+
+/** The team this session works in. */
+export const myTeam = computed(() => me()?.organizations.find((organization) => organization.id === me()?.orgId) ?? null);
+/** Admins connect the team's apps and invite people. */
+export const isAdmin = () => myTeam()?.role === "admin";
+
+/** Scheduled tasks run in the member's own time zone. The web console saves the browser's on the first visit, and so does this app the phone's. */
+export async function saveTimeZone() {
+  const account = await get<{ user?: { timeZone?: string | null } } | null>("/api/auth/get-session");
+  const { timeZone } = new Intl.DateTimeFormat().resolvedOptions();
+  if (account?.user && !account.user.timeZone && timeZone) await api("/api/auth/update-user", { method: "POST", body: { timeZone } });
+}
+
+/** A new team of the member's, which this session then works in. */
+export async function createTeam(name: string) {
+  const { timeZone } = new Intl.DateTimeFormat().resolvedOptions();
+  // Nobody sees the slug. It only has to be free.
+  const response = await api("/api/auth/organization/create", { method: "POST", body: { name, slug: randomId(12), ...(timeZone ? { timeZone } : {}) } });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const active = await api("/api/auth/organization/set-active", { method: "POST", body: { organizationId: (await response.json() as { id: string }).id } });
+  if (!active.ok) throw new Error(`HTTP ${active.status}`);
+  await loadMe();
+}
+
+/** Moves this app to another of the member's teams. The browser keeps the team it has. */
+export async function switchTeam(organizationId: string) {
+  const response = await api("/api/auth/organization/set-active", { method: "POST", body: { organizationId } });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  batch(() => {
+    me.update((current) => current && { ...current, orgId: organizationId });
+    moves.update((count) => count + 1);
+  });
+}
+
+/** The device has a network, as far as it can tell. */
+export const online = computed(() => network().online);
+
+/** How often the app reads while nobody can see it. */
+const HIDDEN_MS = 60_000;
+
+/**
+ * Reads from the server now, whenever the person comes back to the app or the network to the device, and every `ms` while the
+ * app is open. `stays` says whether it goes on, less often, while the app is out of sight.
+ */
+export function whileOpen(ms: number, read: () => void, stays = () => false) {
+  effect(() => {
+    wakeCount();
+    online();
+    const hidden = lifecycle() === "background";
+    if (hidden && !stays()) return;
+    untracked(read);
+    const timer = setInterval(read, hidden ? Math.max(ms, HIDDEN_MS) : ms);
+    cleanup(() => clearInterval(timer));
+  });
+}
+
+/** Runs `act` a moment after the person comes back from somewhere else, such as the browser. The server may need that moment too. */
+export function whenBack(act: () => void, ms = 4_000) {
+  let away = false;
+  effect(() => {
+    if (lifecycle() !== "active") return void (away = true);
+    if (!away) return;
+    away = false;
+    const timer = setTimeout(act, ms);
+    cleanup(() => clearTimeout(timer));
+  });
+}
+
+/** The words of a recording, empty when there were none. Null when the team has no credits left. */
+export async function sendRecording(wav: Uint8Array, signal: AbortSignal) {
+  const response = await api("/api/me/voice", { method: "POST", body: new Blob([wav], { type: "audio/wav" }), signal });
+  if (response.status === 402) return null;
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return (await response.json() as Transcript).text;
+}
+
+/** How to sign in to this server, and what the person agrees to. */
+export const signInMethods = () => get<SignInMethods>("/api/auth/native-app/methods");
+
+/** Opens the browser to sign in. The page answers with a `waka://signed-in` link (apps/web/lib/auth/native-app-plugin.ts). */
+export async function startSignIn(method?: SignInMethod) {
+  pending = { state: secret(), verifier: secret(), method };
+  await Storage.setItem(SIGN_IN, JSON.stringify(pending));
+  await openSignIn();
+}
+
+/** The page that answers the open sign-in, in whichever browser. */
+export function signInPage() {
+  const { state, verifier, method } = pending!;
+  const challenge = base64url(createHash("sha256").update(verifier).digest());
+  return `${server}/native-sign-in?${new URLSearchParams({ challenge, state, ...(method && { method }) })}`;
+}
+
+export async function openSignIn() {
+  signInError.set(false);
+  await openUrl(signInPage());
+}
+
+/** Any page can open a `waka://` link, so only the one that answers this sign-in counts. */
+async function followLink(url: string) {
+  const link = new URL(url);
+  if (link.host !== "signed-in" || token()) return;
+  if (!pending || link.searchParams.get("state") !== pending.state) return signInError.set(true);
+  await finishSignIn(link.searchParams.get("code") ?? "");
+}
+
+/** Signs in with what the browser gave: the code in its link, or the six digits that the person types. */
+export async function finishSignIn(code: string) {
+  if (!pending) return;
+  signInError.set(false);
+  const response = await api("/api/auth/native-app/session", { method: "POST", body: { code, verifier: pending.verifier } }).catch(() => null);
+  const issued = response?.ok ? response.headers.get("set-auth-token") : null;
+  // The other way in may have come first.
+  if (token()) return;
+  if (!issued) return signInError.set(true);
+  pending = null;
+  await Storage.removeItem(SIGN_IN);
+  await Storage.setItem("token", issued);
+  batch(() => { token.set(issued); signedOut.set(false); });
+}
+
+/** `gone` says that the account has ended, too. */
+export async function forgetSession(gone = false) {
+  batch(() => { token.set(null); me.set(null); signedOut.set(!gone); });
+  await Storage.removeItem("token");
+}
+
+/** A path on the Waka server, or another site's address unchanged. */
+export const serverUrl = (path: string) => new URL(path, server).toString();
+
+/** Opens a link from a reply or a doc in the browser. Replies are untrusted, so other schemes do nothing. */
+export function openLink(link: string) {
+  const url = serverUrl(link);
+  if (/^(?:https?|mailto):/.test(url)) void openUrl(url);
+}
+
+export async function signOut() {
+  await api("/api/auth/sign-out", { method: "POST", body: {} }).catch(() => null);
+  await forgetSession();
+}

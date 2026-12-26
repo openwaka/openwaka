@@ -1,4 +1,5 @@
 import { db, requireRow, tables } from "@waka/db";
+import { seedWebConversation, webConversation } from "@waka/db/testing";
 import { and, eq, inArray } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -402,6 +403,20 @@ describe("generic invite link", () => {
     assert.deepEqual(await readJoinInfo(token, null), { ok: false, status: 404, error: "not_found" });
     await product.none();
     assert.equal(await db.$count(tables.member, and(eq(tables.member.organizationId, t.organizationId), eq(tables.member.userId, erin.userId))), 0);
+  });
+
+  it("deletes a member's conversations about jobs when they are removed or leave", async () => {
+    const t = await team();
+    const auth = await getAuth();
+    const job = randomUUID().replaceAll("-", "").slice(0, 24), body = { organizationId: t.organizationId };
+    for (const memberId of [t.aliceMemberId, t.bobMemberId, t.carolMemberId]) await seedWebConversation(t.organizationId, memberId, job);
+    const left = async () => (await Promise.all([t.aliceMemberId, t.bobMemberId, t.carolMemberId].map(id => webConversation(id, job)))).map(rows => rows.length > 0);
+    assert.notEqual((await auth.api.removeMember({ body: { ...body, memberIdOrEmail: t.bobMemberId }, headers: t.carol.headers, asResponse: true })).status, 200);
+    assert.deepEqual(await left(), [true, true, true]);
+    assert.equal((await auth.api.removeMember({ body: { ...body, memberIdOrEmail: t.bobMemberId }, headers: t.alice.headers, asResponse: true })).status, 200);
+    assert.deepEqual(await left(), [true, false, true]);
+    assert.equal((await auth.api.leaveOrganization({ body, headers: t.carol.headers, asResponse: true })).status, 200);
+    assert.deepEqual(await left(), [true, false, false]);
   });
 
   it("disables the reusable invite link when a member is removed or leaves, while keeping it on failed attempts", async ctx => {

@@ -4,6 +4,7 @@ import { sql, type SQL } from "drizzle-orm";
 
 import { captureProductEvent } from "../analytics/product-server";
 import type { UsageRange } from "../billing-model";
+import { conversationPath } from "../jobs";
 import { modelDisplayName } from "../model-catalog";
 import type { OrgActor } from "./org-context";
 import { isOrgAdminRole } from "./org-role";
@@ -309,10 +310,10 @@ async function readRecentActivity(actor: OrgActor, charges: SQL, sharedRoom: boo
     }
     if (channelId === UNATTRIBUTED_CHARGE_CHANNEL) return { ...spend, kind: "other", private: false, title: null, href: null };
     const hidden = chatType === "p2p" && (!mine || sharedRoom);
-    // Only the main chat opens at /chat.
+    // The main chat and a job's have an address of their own. A goal's page is found by its task.
     const thread = platform === "web" && parseWebThreadId(channelId);
     const open = !hidden && thread && member && thread.memberId === member.id && !thread.conversation;
-    return { ...spend, kind: "chat", private: hidden, title: null, href: open ? "/chat" : null };
+    return { ...spend, kind: "chat", private: hidden, title: null, href: open ? conversationPath(channelId) : null };
   });
 }
 

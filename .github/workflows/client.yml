@@ -1,0 +1,110 @@
+# The native client (apps/client) on its four platforms. See docs/testing.md#native-client.
+name: client
+
+on:
+  pull_request:
+    paths: &paths
+      - .github/workflows/client.yml
+      - apps/client/**
+      - packages/protocol/**
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: client-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: apps/client
+
+env:
+  # nsh has frozen no compatible release yet, so every job pins the same one.
+  NSH_RELEASE: v0.11.0
+
+jobs:
+  headless:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Only what the client may import, so an import of anything else fails here. See docs/architecture.md#native-client.
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            apps/client
+            packages/protocol
+      - uses: native-shell/setup-nsh@v1
+        with:
+          version: ${{ env.NSH_RELEASE }}
+      - run: nsh check
+      - run: nsh test
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: native-shell/setup-nsh@v1
+        with:
+          version: ${{ env.NSH_RELEASE }}
+      - run: nsh test App.test.tsx --target windows
+      # A check of its own, so a failed test does not hide it.
+      - if: ${{ !cancelled() }}
+        run: nsh package . --target windows -o ${{ runner.temp }}/client
+
+  apple:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: native-shell/setup-nsh@v1
+        with:
+          version: ${{ env.NSH_RELEASE }}
+          components: ios
+      - run: nsh test App.test.tsx --target macos
+      # GitHub's simulator can stand still for over a minute, longer than nsh lets a step take. So a failed test runs once more by itself.
+      - name: nsh test --target ios
+        if: ${{ !cancelled() }}
+        shell: python3 {0}
+        run: |
+          import subprocess, sys
+          from xml.etree import ElementTree
+
+          def passes(file, *options):
+              return subprocess.run(["nsh", "test", file, "--target", "ios", *options]).returncode == 0
+
+          failed = []
+          for file in ["App.test.tsx", "voice.test.tsx"]:
+              report = f"{sys.argv[0]}.{file}.xml"
+              if passes(file, "--junit", report):
+                  continue
+              results = ElementTree.parse(report)
+              names = [case.get("name") for case in results.iter("testcase") if case.find("failure") is not None]
+              if names and results.find(".//error") is None:
+                  failed += [name for name in names if not passes(file, "--filter", name)]
+              else:
+                  failed.append(file)
+          sys.exit("Failed again: " + ", ".join(failed) if failed else 0)
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: native-shell/setup-nsh@v1
+        with:
+          version: ${{ env.NSH_RELEASE }}
+          components: android
+      - name: Let the emulator use KVM
+        run: sudo chmod 666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          working-directory: apps/client
+          script: nsh test App.test.tsx --target android

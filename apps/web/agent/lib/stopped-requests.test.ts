@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test, type TestContext } from "node:test";
-import { db, recordAisaAsyncJob, tables, transaction } from "@waka/db";
+import { db, recordAisaAsyncJob, tables, transaction, webThreadId } from "@waka/db";
 import { eq, sql } from "drizzle-orm";
 import type { SessionAuthContext } from "eve/context";
 
+import { deleteJob } from "../../lib/api/jobs-api";
 import { captureEvents } from "../../lib/event-log-fixture";
+import { startJob } from "../../lib/jobs";
 import { chatAudience } from "./chat-audience";
 import { linkifySlackMarkdown } from "./slack-markdown";
 import { stoppedRequestFixture } from "./stopped-request-fixture";
@@ -101,6 +103,28 @@ test("a file that came without words has no title", async (t) => {
   }
   assert.equal(await titled([{ kind: "text", text: "[Image] of a cat" }, file]), "Image of a cat");
   assert.equal(await titled("[Image]"), "Image", "typed, without a file");
+});
+
+test("a job's request leads back to its conversation, has the job's title where the app wrote it, and goes with the conversation", async (t) => {
+  captureEvents(t);
+  const f = await stoppedRequestFixture(t);
+  const job = randomUUID().replaceAll("-", "").slice(0, 24);
+  await startJob(f.memberId, job, { title: "Store *sales*", service: null, taskId: null }, "quiet");
+  const talk = (webMessageId: string) => f.chat(f.auth.web(f, { webThreadId: webThreadId(f.memberId, job), webMessageId }));
+  const [suggested, written, late] = [talk("quiet"), talk("written"), talk("late")];
+  await suggested.start("Look up yesterday's sales: the total and how many orders it came from.");
+  await written.start("Which product sells best?");
+  const shown = async (chat: typeof suggested) => { const row = await chat.row(); return [row?.requests[0]?.title, row?.url]; };
+  assert.deepEqual(await shown(suggested), ["Store sales", "/chat?job=" + job]);
+  assert.deepEqual(await shown(written), ["Which product sells best?", "/chat?job=" + job]);
+
+  await f.fund(1_000_000);
+  const running = await late.start("And the worst?");
+  assert.equal(running.cancelled, false);
+  assert.deepEqual(await deleteJob({ organizationId: f.orgId, userId: f.userId, role: "member" }, job), { ok: true });
+  assert.equal(await f.count(), 0);
+  await late.runDry(running);
+  assert.equal(await late.row(), null, "a turn that still ran saves nothing for a conversation that is gone");
 });
 
 test("nothing is saved where Waka cannot safely continue, and the old notice stays", async (t) => {

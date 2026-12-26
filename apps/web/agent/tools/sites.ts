@@ -6,7 +6,7 @@ import { z } from "zod";
 import { managedSite, publishSite, siteData } from "../../lib/api/sites";
 import { SiteError, sitesEnabled } from "../../lib/api/site-hosting";
 import { packSite, unpackSite } from "../../lib/api/site-source";
-import { inferApprovalLocale, SITE_APPROVAL_COPY } from "../../lib/approval-copy";
+import { inferApprovalLocale, SITE_APPROVAL_COPY } from "@waka/protocol/approval-copy";
 import { authBaseURL } from "../../lib/auth/origin";
 import { docUrl } from "../../lib/docs-origin";
 import { chatAudience, verifiedInteractiveChat } from "../lib/chat-audience";

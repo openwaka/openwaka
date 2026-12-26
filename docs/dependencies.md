@@ -3,7 +3,7 @@
 
 [Architecture](architecture.md) · [npm advisories](#npm-advisories) · [Data sharing](privacy.md) · [Permissions](security.md) · [Report a vulnerability](../SECURITY.md)
 
-**115 direct third-party packages** and **2 local packages** across 4 manifests. The [lockfile](../pnpm-lock.yaml) also records 1,177 transitive package versions and 17 package manager entries. A single installation uses a subset of these platform variants.
+**115 direct third-party packages** and **3 local packages** across 6 manifests. The [lockfile](../pnpm-lock.yaml) also records 1,177 transitive package versions and 17 package manager entries. A single installation uses a subset of these platform variants.
 
 [Web and interface](#web-and-interface) · [Agent and chat](#agent-and-chat) · [Identity and billing](#identity-and-billing) · [Database and storage](#database-and-storage) · [APIs and integrations](#apis-and-integrations)
 
@@ -13,7 +13,7 @@
 
 ## npm advisories
 
-**npm registry** · 2026-12-26 09:16 UTC · Stale after 2026-12-27 09:16 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
+**npm registry** · 2026-12-26 16:33 UTC · Stale after 2026-12-27 16:33 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
 
 | Severity | Production (907) | All (1,309) |
 | --- | ---: | ---: |
@@ -49,7 +49,7 @@ The [pnpm audit](https://pnpm.io/cli/audit) compares upstream npm releases with 
 
 Package names link to releases. Severity links open individual advisories. **History** covers all releases. **Version** opens [GitHub’s version lookup](https://docs.github.com/en/rest/security-advisories/global-advisories#list-global-security-advisories) as JSON where provided. Independent reports identify the version reviewed.
 
-Manifests · [Root](../package.json) · [apps/web](../apps/web/package.json) · [packages/connector-client](../packages/connector-client/package.json) · [packages/db](../packages/db/package.json)
+Manifests · [Root](../package.json) · [apps/client](../apps/client/package.json) · [apps/web](../apps/web/package.json) · [packages/connector-client](../packages/connector-client/package.json) · [packages/db](../packages/db/package.json) · [packages/protocol](../packages/protocol/package.json)
 
 ## Web and interface
 
@@ -212,6 +212,7 @@ Manifests · [Root](../package.json) · [apps/web](../apps/web/package.json) · 
 | --- | --- | --- | --- | --- |
 | [@waka/db](../packages/db) | 0.1.0 | Shares database queries, migrations and file access across the app | ⚪ Not scanned<br>[Project policy](../SECURITY.md) | — |
 | [@waka/connector-client](../packages/connector-client) | 0.1.0 | Connects to OOMOL accounts and custom MCP servers | ⚪ Not scanned<br>[Project policy](../SECURITY.md) | — |
+| [@waka/protocol](../packages/protocol) | 0.1.0 | Shares message parsing, approval texts and API answer types with the native client | ⚪ Not scanned<br>[Project policy](../SECURITY.md) | — |
 
 ## Sandbox
 
@@ -306,7 +307,9 @@ The [workflows](../.github/workflows) reference tags that can move.
 | [actions/checkout](https://github.com/actions/checkout/tree/v4) | v4 | Checks out the repository | ⚪ Not scanned<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:actions+affects:actions/checkout+sort:updated-desc) | — |
 | [actions/setup-node](https://github.com/actions/setup-node/tree/v4) | v4 | Installs Node.js for CI | ⚪ Not scanned<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:actions+affects:actions/setup-node+sort:updated-desc) | — |
 | [actions/upload-artifact](https://github.com/actions/upload-artifact/tree/v4) | v4 | Stores test reports and artifacts | ⚪ Not scanned<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:actions+affects:actions/upload-artifact+sort:updated-desc) | — |
+| [native-shell/setup-nsh](https://github.com/native-shell/setup-nsh/tree/v1) | v1 | Installs the Native Shell CLI that checks and packages the client | ⚪ Not scanned<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:actions+affects:native-shell/setup-nsh+sort:updated-desc) | — |
 | [pnpm/action-setup](https://github.com/pnpm/action-setup/tree/v4) | v4 | Provides the pnpm command | ⚪ Not scanned<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:actions+affects:pnpm/action-setup+sort:updated-desc) | — |
+| [reactivecircus/android-emulator-runner](https://github.com/reactivecircus/android-emulator-runner/tree/v2) | v2 | Runs the client's tests in an Android emulator | ⚪ Not scanned<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:actions+affects:reactivecircus/android-emulator-runner+sort:updated-desc) | — |
 
 ## Package manager
 

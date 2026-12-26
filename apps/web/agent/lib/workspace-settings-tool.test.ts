@@ -13,7 +13,7 @@ import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { disabledManagedSkills } from "../../lib/api/managed-skills";
 import { addMcpServer, editMcpServer } from "../../lib/api/mcp-servers";
 import { setApprovalMode } from "../../lib/api/team-settings";
-import { inferApprovalLocale, SETTINGS_APPROVAL_HEADINGS } from "../../lib/approval-copy";
+import { inferApprovalLocale, SETTINGS_APPROVAL_HEADINGS } from "@waka/protocol/approval-copy";
 import { resetAuthForTests } from "../../lib/auth/auth";
 import { DICTIONARY } from "../../lib/i18n";
 import { LOCALES } from "../../lib/locale";

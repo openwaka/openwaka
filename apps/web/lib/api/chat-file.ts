@@ -2,9 +2,9 @@ import { db, fileScopePrefix, mayTakeOver, ObjectTooLargeError, sha256Hex, table
 import { and, eq, gt, isNotNull, isNull, or, sql } from "drizzle-orm";
 
 import { authBaseURL } from "../auth/origin";
-import { chatFileLink, chatMediaType } from "../chat-media";
-import { CHAT_UPLOAD_MAX_BYTES } from "../chat-upload-limits";
-import { webReplyPrefix } from "../web-chat";
+import { chatFileLink, chatMediaType } from "@waka/protocol/chat-media";
+import { CHAT_UPLOAD_MAX_BYTES } from "@waka/protocol/chat-upload-limits";
+import { webReplyPrefix } from "@waka/protocol/web-chat";
 import { workspaceBlobStore } from "./blob-runtime";
 import { chatUploadUrl } from "./chat-upload";
 

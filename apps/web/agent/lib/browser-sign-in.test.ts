@@ -66,7 +66,7 @@ test("a sign-in is stored only when the person ticked the box, encrypted, and sh
   assert.deepEqual([more.length, row.organizationId, row.userId, row.site, row.allowedHosts], [0, f.orgId, f.userId, SITE, [SITE]]);
   assert.match(row.stateSealed, /^v1:/);
   const listed = await list();
-  assert.deepEqual(JSON.parse(listed.text), { signIns: [{ id: row.id, site: SITE, lastUsedAt: row.lastUsedAt.toISOString() }] });
+  assert.deepEqual(JSON.parse(listed.text), { offered: true, available: true, signIns: [{ id: row.id, site: SITE, lastUsedAt: row.lastUsedAt.toISOString() }] });
   assert.doesNotMatch(JSON.stringify([result, row, listed, commands, logged]), new RegExp(COOKIE));
   assert.equal(existsSync(file), false, "the file in memory is gone");
 
@@ -130,23 +130,27 @@ test("nobody else can use, list or remove it: a teammate, an admin, another team
     theirs.session.auth.current = theirs.session.auth.initiator = memberAuth("waka-web", { orgId: f.orgId, userId, memberId }, { webThreadId: webThreadId(memberId) });
     await call(tools.open, look, theirs);
     assert.deepEqual([page().url, page().signedIn], [ACCOUNT, undefined]);
-    assert.deepEqual(await list(userId), { status: 200, text: '{"signIns":[]}' });
+    assert.deepEqual(await list(userId), { status: 200, text: '{"offered":true,"available":true,"signIns":[]}' });
     assert.equal(await remove(id, userId), 404);
     change(null);
   }
   assert.equal((await list(stranger)).status, 404);
   assert.equal(await remove(id, stranger), 404);
   assert.equal(await hasBrowserSignIn({ ...owner, organizationId: "another-team" }, SITE), false);
+  const setSwitch = (cloudBrowserEnabled: boolean) => db.update(tables.organization).set({ cloudBrowserEnabled }).where(eq(tables.organization.id, f.orgId));
+  await setSwitch(false);
+  assert.match((await list()).text, /^\{"offered":true,"available":false,"signIns":\[\{.*shop\.example/, "they can still see it when an admin switches the browser off");
   process.env.WAKA_FLAG_CLOUD_BROWSER = "";
-  assert.match((await list()).text, /shop\.example/, "they can still see it when the installation no longer offers the browser");
+  assert.match((await list()).text, /^\{"offered":false,"available":false,"signIns":\[\{.*shop\.example/, "and when the installation no longer offers it");
 
   process.env.WAKA_FLAG_CLOUD_BROWSER = f.orgId;
+  await setSwitch(true);
   await db.delete(tables.member).where(eq(tables.member.id, f.memberId));
   assert.deepEqual(await rows(), [], "it goes when they leave the team");
   await assert.rejects(call(tools.open, look, web), /current workspace member/);
   assert.equal((await list()).status, 404);
   await makeTestMember(f.orgId, f.userId);
-  assert.equal((await list()).text, '{"signIns":[]}', "and does not come back with them");
+  assert.equal((await list()).text, '{"offered":true,"available":true,"signIns":[]}', "and does not come back with them");
 });
 
 test("a room with other people can neither save nor use it, a one-to-one Slack chat can", async t => {

@@ -58,7 +58,7 @@ Use web chat, linked WhatsApp, Telegram or iMessage, Slack, the [Teams pilot](ch
 - They cannot create others and run only Auto tools and [steps you approve](automation-approvals.md). A personal one can cancel itself. Without a positive AIsa budget, a one-off can move up to 3 times within 7 days of creation.
 - Only creators manage personal ones. Any member can pause a scheduled team one. Other changes need the creator or an admin.
 - Only creators can run those made in chat apps now, or edit their instructions. Admins can edit those of team ones in rooms they can open. The web app cannot move them. In Slack, creators can move team ones to new posts in joined channels. For DMs or other apps, make a new one and cancel the old.
-- Teams also delivers to [a room you name](teams-other-rooms.md). Personal ones run in DMs. Internal rooms allow only team ones. History shows no sent content. Members can follow up for seven days.
+- Personal ones run in DMs. Channels and groups allow only team ones. Teams also delivers to [a room you name](teams-other-rooms.md). History shows no sent content. Members can follow up for seven days.
 
 ## Common misconceptions
 

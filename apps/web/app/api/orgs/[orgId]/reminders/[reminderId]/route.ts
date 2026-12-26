@@ -18,7 +18,7 @@ export async function GET(request: Request, { params }: Params) {
 
 const STATUS_OF: Record<string, number> = { not_found: 404, forbidden: 403 };
 
-/** Body: { title?, instruction?, schedule?, status?: "active" | "paused", chatId?: string | null, visibility?: "org" | "personal" }. */
+/** Body: { title?, instruction?, schedule?, status?: "active" | "paused", chatId?: string | null, visibility?: "org" | "personal", platform?: "slack", channelId? }. */
 export async function PATCH(request: Request, { params }: Params) {
   const { orgId, reminderId } = await params;
   const ctx = await requireOrgMember(request, orgId);

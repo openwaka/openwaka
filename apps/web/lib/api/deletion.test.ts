@@ -4,7 +4,7 @@ import { afterEach, describe, it } from "node:test";
 import type { TestContext } from "node:test";
 import { OomolProjectClient } from "@waka/connector-client";
 import { createEventTrigger, db, eveMemoryObjectKey, tables, webConversationThreadId, webThreadId, withDeletionLock } from "@waka/db";
-import { dropTestOrgs, dropTestUsers, makeTestOrg, MemoryBlobStore } from "@waka/db/testing";
+import { dropTestOrgs, dropTestUsers, makeTestOrg, MemoryBlobStore, seedWebConversation, webConversation } from "@waka/db/testing";
 import { hashPassword } from "better-auth/crypto";
 import { eq, inArray, sql } from "drizzle-orm";
 
@@ -248,6 +248,11 @@ describe("self-service account and team deletion", () => {
       chatType: "p2p",
       threadRootId: regMemberId,
     }).returning();
+    const job = randomUUID().replaceAll("-", "").slice(0, 24);
+    const jobChat = await seedWebConversation(orgId, regMemberId, job);
+    const [jobTask] = await db.insert(tables.reminder).values({ organizationId: orgId, createdByUserId: memberUserId, title: "Job task", instruction: "Run it",
+      kind: "once", localStart: new Date(), timeZone: "UTC", visibility: "personal", chatId: jobChat.id }).returning();
+    const jobMemory = eveMemoryObjectKey("task", [orgId, jobTask!.id, "personal", "web", "direct", jobChat.id]);
     const [groupSlack] = await db.insert(tables.chat).values({
       organizationId: orgId,
       platform: "slack",
@@ -313,6 +318,7 @@ describe("self-service account and team deletion", () => {
     const personalMem = eveMemoryObjectKey("personal", [orgId, regMemberId]);
     const orgMem = eveMemoryObjectKey("organization", [orgId]);
     await objects.put(personalMem, Buffer.from("my pref"), { contentType: "text/markdown" });
+    await objects.put(jobMemory, Buffer.from("my report"), { contentType: "text/markdown" });
     // A team this account has left still holds its web goal, and a colleague's.
     const formerOrgId = await seedOrg("Former Team");
     const leftGoal = async (createdByUserId: string) => {
@@ -383,6 +389,7 @@ describe("self-service account and team deletion", () => {
     for await (const item of objects.list(`${orgId}/uploads/${memberUserId}/`)) remainingUploads.push(item.key);
     assert.deepEqual(remainingUploads, []);
     assert.equal(await objects.head(personalMem), null);
+    assert.deepEqual([await webConversation(regMemberId, job), await objects.head(jobMemory)], [[], null]);
     assert.deepEqual(disconnected, ["ca_reg_personal"]);
     assert.equal(await db.$count(tables.connectorRevocation, eq(tables.connectorRevocation.connectedAccountId, "ca_reg_personal")), 0);
 

@@ -1,14 +1,12 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { alwaysApproved } from "@/lib/connector-always-approve";
-import { answeredIndices, batchCopy, ROW_BREAK, type webBatchCard } from "@/lib/batch-selection";
-import { APPROVAL_COPY, inferApprovalLocale } from "@/lib/approval-copy";
-import type { Locale } from "@/lib/locale";
+import { answeredIndices, batchCopy, ROW_BREAK, type webBatchCard } from "@waka/protocol/batch-selection";
+import { APPROVAL_COPY, inferApprovalLocale } from "@waka/protocol/approval-copy";
 import { Check, X } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import type { ChatPromptOption } from "@/lib/web-chat";
+import { approvalCardLocale, settledApproval, type ChatPromptOption } from "@waka/protocol/web-chat";
 
 export type ChatApprovalChoicesProps = {
   options: readonly ChatPromptOption[];
@@ -92,19 +90,6 @@ export function ChatApprovalChoices({
   );
 }
 
-function approvalCardLocale(
-  options: readonly ChatPromptOption[],
-  heading: string,
-  details: readonly string[],
-): Locale {
-  const first = options[0]?.label.trim().toLowerCase();
-  if (first === APPROVAL_COPY.zh.approve.toLowerCase()) return "zh";
-  if (first === APPROVAL_COPY["pt-BR"].approve.toLowerCase()) return "pt-BR";
-  if (first === APPROVAL_COPY.de.approve.toLowerCase()) return "de";
-  if (first === APPROVAL_COPY.en.approve.toLowerCase()) return "en";
-  return inferApprovalLocale([heading, ...details].join("\n"));
-}
-
 type ApprovalOutcome = "approved" | "declined" | "expired";
 
 /** The one line that replaces the buttons of an answered card. */
@@ -144,23 +129,10 @@ export function ChatApprovalCard({
 }: ChatApprovalCardProps) {
   if (options.length === 0) return null;
 
-  const locale = approvalCardLocale(options, heading, details);
-  const copy = APPROVAL_COPY[locale];
+  const text = [heading, ...details].join("\n");
+  const { outcome, label: settledText } = settledApproval(options, selectedLabel, text);
   const settled = disabled && !paused;
   const scheduled = options[0]?.answer?.interactionId.startsWith("run-");
-  // The middle button of an automation's step approves it as well.
-  const outcome: ApprovalOutcome = options.some((option, i) => option.label === selectedLabel && (option.index === 1 || option.budget || option.always || (scheduled && i < options.length - 1)))
-    ? "approved"
-    : selectedLabel === options.at(-1)?.label
-      ? "declined"
-      : "expired";
-  const isStopOption = scheduled || options.at(-1)?.label.trim().toLowerCase() === copy.stop.toLowerCase();
-  const settledText =
-    scheduled && selectedLabel ? selectedLabel : outcome === "approved"
-      ? options.some(option => option.always && option.label === selectedLabel) ? alwaysApproved(locale) : copy.approved
-      : outcome === "declined"
-        ? (isStopOption ? copy.stopped : copy.denied)
-        : copy.expired;
 
   return (
     <div
@@ -171,7 +143,7 @@ export function ChatApprovalCard({
     >
       <div className="px-4 py-3">
         <p className="text-[15px] leading-snug font-semibold break-words text-foreground">{heading}</p>
-        {!settled && !scheduled && !readOnly ? <p className="mt-1 text-xs leading-5 text-muted-foreground">{copy.waitingStatus}</p> : null}
+        {!settled && !scheduled && !readOnly ? <p className="mt-1 text-xs leading-5 text-muted-foreground">{APPROVAL_COPY[approvalCardLocale(options, text)].waitingStatus}</p> : null}
       </div>
       {settled || !readOnly || details.length ? <div className="border-t border-border px-4 py-3.5">
         {details.length > 0 ? (

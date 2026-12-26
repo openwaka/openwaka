@@ -4,8 +4,8 @@ import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { conversationFileKey, shareConversationFile } from "../../lib/api/chat-file";
 import { chatUploadUrl, headChatUpload, parseChatUploadUrl, readChatUpload } from "../../lib/api/chat-upload";
 import { authBaseURL } from "../../lib/auth/origin";
-import { chatFileLink } from "../../lib/chat-media";
-import { CHAT_UPLOAD_MAX_BYTES, CHAT_UPLOAD_MAX_FILES } from "../../lib/chat-upload-limits";
+import { chatFileLink } from "@waka/protocol/chat-media";
+import { CHAT_UPLOAD_MAX_BYTES, CHAT_UPLOAD_MAX_FILES } from "@waka/protocol/chat-upload-limits";
 
 /** A file a web chat message carries, as the page shows it. */
 export type WebUpload = { url: string; filename: string; mediaType: string };

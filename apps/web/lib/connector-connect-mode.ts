@@ -1,10 +1,11 @@
 import type { CustomOAuthClient, ServiceDetail } from "@waka/connector-client";
 import { maskedOAuthSecret } from "./connector-oauth-scopes";
 
+export { SERVICE_ID_RE } from "@waka/protocol/web-chat";
+
 const VALUE_MAX = 4096;
 const ARRAY_MAX = 32;
 const FIELD_KEY_RE = /^[A-Za-z0-9_]{1,64}$/;
-export const SERVICE_ID_RE = /^[a-z0-9][a-z0-9_]{0,63}$/;
 
 export type CatalogConnectMode = "oauth" | "api_key" | "custom" | "setup_required" | "unavailable";
 

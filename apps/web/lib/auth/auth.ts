@@ -13,6 +13,7 @@ import { checkBotId } from "botid/server";
 import { aisaLoginEnabled, aisaOAuthConfig } from "./aisa";
 import { BOT_CHECK_LEVEL, BOT_PROTECTED_AUTH_PATHS } from "./bot-protection";
 import { googleLoginEnabled } from "./google";
+import { nativeAppPlugin } from "./native-app-plugin";
 import { slackLoginEnabled } from "./slack";
 import { slackInstallerPlugin } from "./slack-installer-plugin";
 import { joinSlackWorkspaceTeam, rememberSlackIdentity, slackWorkspaceForReturn } from "./slack-sign-in-team";
@@ -605,6 +606,7 @@ function buildAuth(passwordSignIn: boolean) {
       genericOAuth({ config: [...aisa] }),
       slackInstallerPlugin(),
       verifiedMemberPlugin(),
+      nativeAppPlugin(),
       // Email code sign-in registers an unknown address with emailVerified set to true.
       // Store only code hashes. Without Resend, log the code server-side outside production. In production, signInCodesOnly returns 503.
       // Log delivery failures. Better Auth does not propagate these errors to the endpoint, so the user can request a resend.

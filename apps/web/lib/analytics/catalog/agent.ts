@@ -25,6 +25,8 @@ export const events = {
   waka_reply_stream_recovered: { recovery_method: ["history", "return"], delay_ms: "duration" },
   waka_approval_requested: { ...dimensions, approval_kind, batch_size: "count" },
   waka_approval_resolved: { ...dimensions, approval_kind, wait_ms: "duration", selected_count: "count", replaced: "boolean", for_every_run: "boolean", decision: ["accepted", "declined", "invalid", "failed", "withdrawn", "interrupted", "abandoned", "expired"] },
+  waka_approval_answered_in_app: { ...dimensions, decision: ["approve", "deny"] },
+  waka_other_chat_read: { ...dimensions, app: ["telegram", "whatsapp", "imessage", "slack", "teams", "any"], outcome: ["found", "none", "unreadable"] },
   waka_approval_presented: { channel, delivery_evidence: ["provider_accepted", "viewport"] },
   waka_approval_action_failed: { ...dimensions, reason: ["wrong_requester", "stale_card", "invalid_selection", "details_undelivered"] },
   waka_approval_policy_changed: { ...dimensions, scope: ["conversation", "team", "personal"], mode: ["budget", "auto", "ask", "off", "reset", "mixed"], entry_point: ["tools", "chat", "approval"] },

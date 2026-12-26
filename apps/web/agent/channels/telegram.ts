@@ -9,15 +9,15 @@ import { sql } from "drizzle-orm";
 import { POST, type ChannelEventContext, type RouteHandlerArgs } from "eve/channels";
 import { telegramChannel, telegramContinuationToken, type TelegramChannelContext, type TelegramChannelState, type TelegramHandle } from "eve/channels/telegram";
 import { call } from "eve/events";
-import { offeredAlwaysApprove } from "../../lib/connector-always-approve";
+import { offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
 
 import { offeredBudget } from "../../lib/aisa-choices";
 import { recordAiReadiness } from "../../lib/ai-readiness";
 import { withWebhookEvent } from "../../lib/event-log";
 import { updateStopNotice } from "../../lib/stopped-runs";
 import { TELEGRAM_WEBHOOK_PATH, telegramBotToken, telegramWebhookSecret, validTelegramWebhook } from "../../lib/telegram-bot";
-import { inferApprovalLocale } from "../../lib/approval-copy";
-import { splitDetails } from "../../lib/approval-details";
+import { inferApprovalLocale } from "@waka/protocol/approval-copy";
+import { splitDetails } from "@waka/protocol/approval-details";
 import { declineUnshown, showDetails } from "../lib/approval-details";
 import {
   buildLocalizedTelegramApproval,
@@ -32,7 +32,7 @@ import {
   type TelegramHitlState,
 } from "../lib/approval-ux";
 import { telegramBatchClick, telegramBatchControls, telegramBudgetSelection, telegramAlwaysSelection } from "../lib/batch-channel-controls";
-import { batchRows, selectedIndices } from "../../lib/batch-selection";
+import { batchRows, selectedIndices } from "@waka/protocol/batch-selection";
 import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
 import { deliverFinalReply, fetchFinalReply, RefusedDelivery } from "../lib/final-reply";
 import { CONTINUED_RUN, giveBackContinuedRun, privateChatBusy, sendReply } from "../lib/continued-run";

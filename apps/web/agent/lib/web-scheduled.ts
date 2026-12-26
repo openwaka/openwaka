@@ -5,10 +5,11 @@ import { authBaseURL } from "../../lib/auth/origin";
 import { isPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { emailSenderFromEnv } from "../../lib/email";
 import { renderEmailHtml } from "../../lib/email-layout";
+import { conversationPath } from "../../lib/jobs";
 import { sendNotice } from "../../lib/notification-emails";
 import { withOrg } from "../../lib/org-link";
 import { isLocale, type Locale } from "../../lib/locale";
-import { AUTOMATION_HEADING } from "../../lib/web-chat";
+import { AUTOMATION_HEADING } from "@waka/protocol/web-chat";
 import { scheduledRecipient } from "./scheduled-recipient";
 import { sessionIdentity, type SessionIdentity } from "./identity";
 import { failScheduledRun, finishScheduledRun, recordScheduledOutcome, scheduledDeliveryParts, unfinishedRunLink, type DeliveredFile, type RunLink } from "./scheduled-result";
@@ -96,7 +97,7 @@ export async function settleWebScheduledRun(
   auth: { attributes: Record<string, unknown> },
   error: string | null,
   text: string,
-  append: (message: { id: string; threadId: string; heading?: string; text: string; link?: RunLink | null }) => Promise<void>,
+  append: (message: { id: string; threadId: string; heading?: string; text: string; link?: RunLink | null }) => Promise<unknown>,
   files: readonly DeliveredFile[] = [],
 ) {
   const { scheduledSegmentId: segmentId, webThreadId: threadId } = auth.attributes;
@@ -150,7 +151,7 @@ export async function settleWebScheduledRun(
   try {
     const send = await emailSenderFromEnv();
     if (!send) return;
-    const action = { label: notice.run?.label ?? COPY[notice.locale].link, url: new URL(withOrg(notice.run?.path ?? "/chat", notice.orgId), authBaseURL()).href };
+    const action = { label: notice.run?.label ?? COPY[notice.locale].link, url: new URL(withOrg(notice.run?.path ?? conversationPath(threadId), notice.orgId), authBaseURL()).href };
     const summary = resultSummary(text);
     await send({
       to: notice.to,

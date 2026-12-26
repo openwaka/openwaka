@@ -1,4 +1,4 @@
-import { SETTINGS_APPROVAL_HEADINGS, WORKSPACE_APPROVAL_COPY } from "../../lib/approval-copy";
+import { SETTINGS_APPROVAL_HEADINGS, WORKSPACE_APPROVAL_COPY } from "@waka/protocol/approval-copy";
 import type { Locale } from "../../lib/locale";
 import { cardText, reviewLimit, reviewPrompt } from "./connector-approval-copy";
 

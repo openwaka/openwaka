@@ -27,6 +27,9 @@ type Delivery = {
 type Notice = { userId: unknown; authorize?: () => Promise<void>; post: (text: string) => Promise<unknown> };
 const activeReply = new AsyncLocalStorage<Delivery>();
 
+/** Slack refused a message twice in a row because of its limit, so it was not sent. */
+export class SlackRateLimited extends Error {}
+
 function transient(failure: Failure | undefined) {
   return failure === "network" || failure === 429 ||
     (typeof failure === "number" && failure >= 500 && failure < 600);
@@ -113,7 +116,7 @@ export const fetchFinalReply: typeof fetch = async (input, init) => {
     // Eve's Slack transport retries HTTP 429 itself. Stop after our one retry, keeping the failure for the notice.
     if (delivery.channel === "slack" && result.response?.status === 429) {
       await result.response.body?.cancel();
-      throw new Error("Slack rate limited the final reply.");
+      throw new SlackRateLimited("Slack rate limited the final reply.");
     }
   }
   if (result.response) {

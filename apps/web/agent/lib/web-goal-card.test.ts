@@ -7,7 +7,7 @@ import { after, before, test } from "node:test";
 
 import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
 import { clearWaitingApprovals, listWaitingApprovals } from "../../lib/waiting-approvals";
-import { parseChatPromptOptions } from "../../lib/web-chat";
+import { parseChatPromptOptions } from "@waka/protocol/web-chat";
 import { memberAuth } from "./whatsapp-auth";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));

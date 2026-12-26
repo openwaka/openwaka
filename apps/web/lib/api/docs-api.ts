@@ -9,6 +9,7 @@ import { DOC_FRAME_SCRIPT_PATH, withDocFrameScript } from "./doc-frame";
 import { db, siteUrl, deleteDoc, docDataConfirmation, docDataSources, docKind, liveDocVersions, withDocData, listDocs, listDocAccessMembers, listDocVersionAttachments, listDocVersions, readDoc, openDocAttachment, openDocHtml, restoreDoc, updateDocWithPreviousVisibility, DocError, DOC_DATA_CSP, DOC_SNAPSHOT_SHA256, type BlobStore, type DocActor, type DocVisibility, type DocAttachmentMeta } from "@waka/db";
 import { docReaderPath } from "../doc-path";
 import { captureDocDataChange, describeDocData, docLiveData } from "./doc-data";
+import type { Doc, DocList, Sent } from "@waka/protocol/api";
 
 export const DOC_ROBOTS_HEADER = "noindex, nofollow, noarchive, nosnippet, noimageindex";
 export const DOC_ROBOTS_METADATA = {
@@ -69,7 +70,7 @@ export function docSnapshotParam(url: URL) {
 export async function docsListResponse(actor: DocActor, url: URL) {
   const offset = url.searchParams.get("offset"), limit = url.searchParams.get("limit");
   if ((offset !== null && !/^\d{1,8}$/.test(offset)) || (limit !== null && !/^\d{1,3}$/.test(limit))) throw new DocError("invalid_doc");
-  return docJson(await listDocs(actor, { query: url.searchParams.get("query") ?? undefined, sort: url.searchParams.get("sort") ?? undefined, visibility: url.searchParams.get("visibility") ?? undefined, creator: url.searchParams.get("creator") ?? undefined, offset: offset === null ? undefined : Number(offset), limit: limit === null ? undefined : Number(limit) }));
+  return docJson(await listDocs(actor, { query: url.searchParams.get("query") ?? undefined, sort: url.searchParams.get("sort") ?? undefined, visibility: url.searchParams.get("visibility") ?? undefined, creator: url.searchParams.get("creator") ?? undefined, offset: offset === null ? undefined : Number(offset), limit: limit === null ? undefined : Number(limit) }) satisfies Sent<DocList>);
 }
 type BlobStoreSource = BlobStore | null | undefined | (() => BlobStore | null | undefined);
 export async function docDetailResponse(docId: string, userId: string | null, version?: number, blobs?: BlobStoreSource) {
@@ -89,14 +90,15 @@ export async function docDetailResponse(docId: string, userId: string | null, ve
   // Members see the team in the reader's toolbar; visitors get no organization identifiers.
   const organization = f.member ? await db.query.organization.findFirst({ where: { id: f.doc.organizationId }, columns: { name: true } }).then((row) => row ?? null) : null;
   const live = await liveDocVersions([f.version.id, f.currentVersionId]);
-  return docJson({ id: f.doc.id, title: f.doc.title, kind: docKind(live.has(f.currentVersionId), f.sourceFormat),
+  const detail = { id: f.doc.id, title: f.doc.title, kind: docKind(live.has(f.currentVersionId), f.sourceFormat),
     siteUrl: f.member && f.sourceFormat === "app" ? siteUrl(f.doc.id) : null, live: live.has(f.version.id), visibility: f.doc.visibility, organizationId: f.member ? f.doc.organizationId : undefined, organizationName: organization?.name,
     viewerRelation: !f.member ? "visitor" : !f.doc.createdByUserId ? "service_created" : f.doc.createdByUserId === userId ? "creator" : "other_member",
     member: f.member, canManage: f.canManage, currentVersion: f.currentVersion, attachments, attachmentsStatus,
     createdByUserId: f.canManage ? f.doc.createdByUserId : undefined,
     sharedMembers: f.canManage && userId ? f.doc.visibility === "specific"
       ? await listDocAccessMembers({ organizationId: f.doc.organizationId, userId }, docId) : [] : undefined,
-    version: { number: f.version.number, sourceFormat: f.version.sourceFormat, createdAt: f.version.createdAt, size: f.version.size, snapshot: f.version.sourceSha256 } });
+    version: { number: f.version.number, sourceFormat: f.version.sourceFormat, createdAt: f.version.createdAt, size: f.version.size, snapshot: f.version.sourceSha256 } };
+  return docJson(detail satisfies Sent<Doc>);
 }
 export async function docHistoryResponse(actor: DocActor, docId: string) {
   const versions = await listDocVersions(actor, docId);

@@ -86,11 +86,6 @@ test("renders Craft/Notion theme, GFM tables, footnotes, TOC, anchors, callouts 
   validateDocHtml(result.bytes, { allowedRuntimeOrigin: "https://waka.test" });
 });
 
-test("ends a bare address before Chinese punctuation", async () => {
-  const { bytes } = await renderDocMarkdown({ title: "报告", markdown: "数据来源（https://example.test/a）。**下一步**：复查。" });
-  assert.match(bytes.toString("utf8"), /<a href="https:\/\/example\.test\/a"[^>]*>https:\/\/example\.test\/a<\/a>）。<strong>下一步<\/strong>：复查。/);
-});
-
 test("renders Mermaid diagrams with interactive controls and loads mermaid.min.js on demand", async () => {
   const markdown = [
     "# System Flow",

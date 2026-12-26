@@ -1,0 +1,51 @@
+{
+  "name": "Waka",
+  "id": "com.openwaka.client",
+  "version": "0.1.0",
+  "build": 1,
+  "icon": {
+    "ios": "assets/icon.svg", "macos": "assets/icon-macos.svg", "windows": "assets/icon-windows.svg",
+    "android": { "foreground": "assets/icon-android.png", "background": "#1029d6" }
+  },
+  "schemes": ["waka"],
+  "singleInstance": true,
+  "android": { "usesCleartextTraffic": true, "permissions": ["MODIFY_AUDIO_SETTINGS"] },
+  "ios": {
+    "infoPlist": { "NSMicrophoneUsageDescription": "Waka turns what you say into text in the message box." },
+    "infoPlistStrings": {
+      "zh-Hans": { "NSMicrophoneUsageDescription": "Waka 会把你说的话变成输入框里的文字。" },
+      "pt-BR": { "NSMicrophoneUsageDescription": "A Waka transforma o que você diz em texto na caixa de mensagem." },
+      "de": { "NSMicrophoneUsageDescription": "Waka wandelt Gesprochenes in Text im Nachrichtenfeld um." }
+    }
+  },
+  "macos": {
+    "infoPlist": { "NSMicrophoneUsageDescription": "Waka turns what you say into text in the message box." },
+    "infoPlistStrings": {
+      "zh-Hans": { "NSMicrophoneUsageDescription": "Waka 会把你说的话变成输入框里的文字。" },
+      "pt-BR": { "NSMicrophoneUsageDescription": "A Waka transforma o que você diz em texto na caixa de mensagem." },
+      "de": { "NSMicrophoneUsageDescription": "Waka wandelt Gesprochenes in Text im Nachrichtenfeld um." }
+    }
+  },
+  "capabilities": {
+    "network": { "hosts": ["*"] },
+    "webview": { "hosts": ["*"], "media": ["microphone"] },
+    "openUrl": true, "picker": true, "windows": true, "statusBar": true, "clipboard": true, "application": true, "notifications": true
+  },
+  "theme": {
+    "cssVars": {
+      "theme": { "radius": "20px" },
+      "light": {
+        "background": "#fbfbfb", "foreground": "#111111", "card": "#ffffff", "primary": "#1029d6",
+        "primary-foreground": "#ffffff", "primary-deep": "#0b1fae",
+        "link": "#1029d6", "pale": "#e3e7ff", "success": "#127a3a", "muted": "#f4f4f4", "muted-foreground": "#5e5e5e",
+        "accent": "#eaeaea", "destructive": "#b42318", "border": "#e5e5e5", "sidebar": "#f7f7f7", "bubble": "#eef0fc"
+      },
+      "dark": {
+        "background": "#111111", "foreground": "#f4f4f4", "card": "#1a1a1a", "primary": "#1b34dc",
+        "primary-foreground": "#ffffff", "primary-deep": "#1529b0",
+        "link": "#8c9bff", "pale": "#262d57", "success": "#4cc27f", "muted": "#262626", "muted-foreground": "#a3a3a3",
+        "accent": "#303030", "destructive": "#f97066", "border": "#2e2e2e", "sidebar": "#181818", "bubble": "#282d47"
+      }
+    }
+  }
+}

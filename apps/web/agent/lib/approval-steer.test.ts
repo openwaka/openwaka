@@ -6,7 +6,7 @@ import { approvalItemId, db, tables } from "@waka/db";
 import { eq } from "drizzle-orm";
 import { sessions } from "eve/server";
 
-import { withDetails } from "../../lib/approval-details";
+import { withDetails } from "@waka/protocol/approval-details";
 import { approveConnectorTarget, heldForDetails, pinnedDigest, rememberConnectorTarget } from "../../lib/connector-approval-target";
 import { answering, approvalShown, installApprovalSteering } from "./approval-steer";
 import { memberAuth, MEMBER_AUTHENTICATORS } from "./whatsapp-auth";

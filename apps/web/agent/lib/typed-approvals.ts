@@ -5,11 +5,11 @@ import { approvalWaits } from "./waiting-approvals";
 import type { Thread } from "chat";
 import type { SessionView } from "eve/events";
 
-import { alwaysApproved, offeredAlwaysApprove } from "../../lib/connector-always-approve";
+import { alwaysApproved, offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
 import { offeredBudget } from "../../lib/aisa-choices";
 import type { Locale } from "../../lib/locale";
 import { approvalShown, installApprovalSteering } from "./approval-steer";
-import { batchCopy, batchRows, selectedIndices } from "../../lib/batch-selection";
+import { batchCopy, batchRows, selectedIndices } from "@waka/protocol/batch-selection";
 import {
   buildLocalizedChatSdkApproval,
   extractPlainMessageText,

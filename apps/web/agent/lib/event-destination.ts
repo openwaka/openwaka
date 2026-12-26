@@ -1,34 +1,18 @@
 import { db, EventHandlerConfigError, readWhatsappSettings, whatsappThreadId } from "@waka/db";
 import { ownChatAppChats } from "../../lib/api/reminders-api";
 import { isSlackExternalPermissionsEnabled } from "../../lib/feature-flags";
-import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { joinedSlackChannels } from "../../lib/slack-joined-channels";
 import { reminderChannelNames, reminderChatOf } from "./identity";
 import { checkScheduledRecipient } from "./whatsapp-auth";
 import type { MemberAuth } from "./tool-support";
-import { slackThreadTarget, checkSlackScheduledMember } from "./slack-auth";
-import { slackChannelHasMember, SLACK_VERIFICATION_MS } from "./slack-channel-meta";
-import { scheduledSlackMember } from "./slack-member";
-import { resolveJoinedChannel, scheduleDestination, type SlackDestination } from "./slack-post";
+import { slackThreadTarget } from "./slack-auth";
+import { slackChannelHasMember } from "./slack-channel-meta";
+import { resolveJoinedChannel, scheduleDestination, slackActor, type SlackDestination } from "./slack-post";
 import { sameTeamsConversation } from "./teams-scheduled";
 
 type Actor = { organizationId: string; userId: string };
 /** The chat the person is asking in, already verified. */
 type ChatActor = Actor & { memberId?: string; chat?: ReturnType<typeof reminderChatOf> };
-
-async function slackActor({ organizationId, userId }: Actor) {
-  const member = await db.query.member.findFirst({
-    where: { organizationId, userId }, columns: { id: true }, with: { user: { columns: { email: true } } },
-  });
-  if (!member) throw new Error("slack_member_unavailable");
-  const team = await checkSlackScheduledMember(organizationId, userId, member.id);
-  const connection = await slackConnectionForTeam(team, true);
-  if (connection?.organizationId !== organizationId) throw new Error("slack_not_configured");
-  const signal = AbortSignal.timeout(SLACK_VERIFICATION_MS);
-  const linked = await scheduledSlackMember(connection.botToken, team, organizationId, member.user.email, undefined, signal);
-  if (linked?.id !== member.id) throw new Error("slack_member_unavailable");
-  return { connection, slackUserId: linked.slackUserId, signal, memberId: member.id };
-}
 
 export async function eventChannels(actor: Actor) {
   const { connection, slackUserId, signal } = await slackActor(actor);

@@ -1,0 +1,465 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { createRequire, registerHooks } from "node:module";
+import { after, before, test } from "node:test";
+import { createReminder, db, ensureChat, isJobId, jobPrefix, tables, webThreadId } from "@waka/db";
+import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
+import { WEB_CHAT_INTRO } from "@waka/protocol/web-chat";
+import type { ChatHistory, NewJob } from "@waka/protocol/api";
+import { and, eq, sql } from "drizzle-orm";
+import type { SessionAuthContext } from "eve/context";
+
+import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
+import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
+import { deleteJob, listJobs } from "../../lib/api/jobs-api";
+import { conversationState, readJob } from "../../lib/jobs";
+import { resendResult } from "./resend-result";
+import { failScheduledRun } from "./scheduled-result";
+import { dispatchDueReminders, scheduledSessionAddress } from "./scheduled-run";
+import { turnChargeAnchor } from "./turn-credits";
+
+const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
+const { SessionKey } = requireEve("#context/keys.js");
+const { ContextContainer, contextStorage } = requireEve("#context/container.js");
+const { emptySessionView, foldLine } = requireEve("#protocol/session-projection/fold.js");
+
+type Person = { organizationId: string; userId: string; memberId: string; role: string };
+type Channel = typeof import("../channels/web").channel;
+let web: Channel;
+let orgId: string;
+const userIds: string[] = [];
+
+async function join(role = "member"): Promise<Person> {
+  const userId = await makeTestUser();
+  userIds.push(userId);
+  await makeTestMember(orgId, userId);
+  const memberId = `m-${orgId}-${userId}`;
+  await db.update(tables.member).set({ role }).where(eq(tables.member.id, memberId));
+  return { organizationId: orgId, userId, memberId, role };
+}
+
+before(async () => {
+  // tsx loads the channel as CommonJS. Chat SDK exposes only its import condition.
+  registerHooks({
+    resolve(specifier, context, next) {
+      try {
+        return next(specifier, context);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ERR_PACKAGE_PATH_NOT_EXPORTED") throw error;
+        return next(specifier, { ...context, conditions: [...context.conditions, "import"] });
+      }
+    },
+  });
+  web = (await import("../channels/web")).channel;
+  setSessionResolverForTests(async (request) => request.headers.get("x-test-user"));
+  setActiveOrgResolverForTests(async () => null);
+  orgId = await makeTestOrg();
+});
+
+after(async () => {
+  setSessionResolverForTests();
+  setActiveOrgResolverForTests();
+  await dropTestOrgs([orgId]);
+  await dropTestUsers(userIds);
+  await db.$client.end();
+});
+
+const newId = () => randomUUID().replaceAll("-", "").slice(0, 24);
+
+const sessionIds = new Map<string, string>();
+
+/** One turn of the session at an address, which goes the way the test says. */
+function startTurn(address: string, auth: SessionAuthContext) {
+  if (!sessionIds.has(address)) sessionIds.set(address, randomUUID());
+  const session = { id: sessionIds.get(address)!, view: emptySessionView(), state: {} };
+  const turnId = randomUUID(), deliveryId = randomUUID();
+  const outcome = Promise.withResolvers<object[]>();
+  const emit = async (type: string, data: object) => {
+    const event = { type, data, scope: { turnId } };
+    foldLine(session.view, { facts: [event] }, session.view.position, { retention: "operational" });
+    const current = { id: session.id, sessionId: session.id, auth: { current: auth, initiator: auth }, turn: { id: turnId } };
+    const container = new ContextContainer();
+    container.set(SessionKey, current);
+    await contextStorage.run(container, () => Reflect.get(web, "adapter")[type]?.(event, { waitUntil() {}, state: session.state, session: current, view: session.view }));
+  };
+  return {
+    address, auth, sessionId: session.id, turnId,
+    delivery: { sessionId: session.id, deliveryId, async *stream() { yield* await outcome.promise; } },
+    async begin() {
+      await emit("delivery.admitted", { deliveryId, principal: { id: auth.principalId, type: auth.principalType } });
+      await emit("turn.started", { turnId, follows: null, cause: { deliveryId } });
+      await emit("delivery.consumed", { deliveryId, turnId });
+    },
+    /** Waka asks for an approval. Returns how to settle it. */
+    async ask(prompt: string) {
+      const interactionId = randomUUID();
+      const request = { kind: "approval", prompt, options: [{ id: "approve", label: "Yes" }, { id: "deny", label: "No" }] };
+      await emit("interaction.opened", { interactionId, subject: { turnId }, request });
+      await emit("turn.paused", { turnId, awaiting: [{ interactionId }] });
+      return () => emit("interaction.settled", { interactionId, outcome: "accepted", response: { optionId: "approve" } });
+    },
+    async settle(text: string | null) {
+      const partId = randomUUID();
+      if (text !== null) await emit("content.completed", { partId, kind: "text", phase: "reply", value: text });
+      const settled = { turnId, ...(text === null ? { outcome: "failed", error: { code: "model_failed" } } : { outcome: "completed" }) };
+      await emit("turn.settled", settled);
+      await emit("delivery.settled", { deliveryId, outcome: "handled" });
+      const scope = { turnId };
+      outcome.resolve([
+        { type: "delivery.consumed", data: { deliveryId, turnId } },
+        ...(text === null ? [] : [{ type: "content.completed", scope, data: { partId, kind: "text", phase: "reply", value: text } }]),
+        { type: "turn.settled", scope, data: settled },
+      ]);
+    },
+  };
+}
+type Turn = ReturnType<typeof startTurn>;
+
+/** Eve at the channel's boundary: the turns it started by message ID, the sessions it ended and the turns it cancelled. */
+const arrivals = new Map<string, (turn: Turn) => void>();
+const ended: string[] = [];
+const cancelled: [string, string][] = [];
+const eve = {
+  from: (address: string) => ({
+    async send(_message: unknown, { auth }: { auth: SessionAuthContext }) {
+      const turn = startTurn(address, auth);
+      await turn.begin();
+      arrivals.get(String(auth.attributes.webMessageId))!(turn);
+      return turn.delivery;
+    },
+    async end() { ended.push(address); },
+  }),
+  attachSession: (sessionId: string) => ({ cancel: async ({ turnId }: { turnId: string }) => { cancelled.push([sessionId, turnId]); } }),
+  waitUntil() {},
+};
+
+function call(who: Person, method: "GET" | "POST" | "DELETE", query: Record<string, string> = {}, body?: unknown): Promise<Response> {
+  const route = web.routes.find((candidate) => candidate.method === method && candidate.path === "/eve/v1/web")!;
+  const request = new Request("http://localhost/eve/v1/web?" + new URLSearchParams(query), {
+    method, headers: { "x-test-user": who.userId, "content-type": "application/json" }, ...(body !== undefined && { body: JSON.stringify(body) }),
+  });
+  return (route.handler as (request: Request, args: unknown) => Promise<Response>)(request, eve);
+}
+
+type Post = { messageId?: string; job?: NewJob };
+/** Send a message. `turn` is null when Waka did not take it as one, and `done` ends with the streamed answer. */
+async function post(who: Person, id: unknown, text: string, { messageId = randomUUID(), job }: Post = {}) {
+  const arrival = Promise.withResolvers<Turn>();
+  arrivals.set(messageId, arrival.resolve);
+  const response = await call(who, "POST", {}, { id, messages: [{ id: messageId, role: "user", parts: [{ type: "text", text }], ...(job && { metadata: { job } }) }] });
+  const done = response.text();
+  const turn = response.ok ? await Promise.race([arrival.promise, done.then(() => null)]) : null;
+  return { status: response.status, messageId, turn, done };
+}
+
+/** A whole exchange. */
+async function talk(who: Person, id: unknown, text: string, reply: string, options?: Post) {
+  const sent = await post(who, id, text, options);
+  assert.ok(sent.turn, `${sent.status} for ${JSON.stringify(id)}`);
+  await sent.turn.settle(reply);
+  await sent.done;
+  return { ...sent, turn: sent.turn };
+}
+
+async function read(who: Person, job?: string, unread = false) {
+  const response = await call(who, "GET", { ...(job !== undefined && { conversation: job }), ...(unread && { unread: "1" }) });
+  return response.ok ? await response.json() as ChatHistory : response.status;
+}
+const texts = (history: ChatHistory | number) => typeof history === "number" ? history
+  : history.messages.map(({ parts }) => parts.map((part) => part.type === "text" ? part.text : part.filename).join("\n"));
+const stop = async (who: Person, messageId: string, job?: string) => (await call(who, "DELETE", { messageId, ...(job && { conversation: job }) })).status;
+const stateOf = async ({ memberId }: Person, job: string) => {
+  const record = await readJob(memberId, job);
+  return record && conversationState(record);
+};
+/** Everything the web channel keeps about a thread, wherever it is. */
+async function stored(threadId: string) {
+  const rows = await db.execute<{ key: string }>(sql`
+    SELECT cache_key AS key FROM chat_state_cache WHERE strpos(cache_key, ${threadId}) > 0
+    UNION ALL SELECT list_key FROM chat_state_lists WHERE strpos(list_key, ${threadId}) > 0
+    UNION ALL SELECT thread_id FROM chat_state_locks WHERE strpos(thread_id, ${threadId}) > 0
+    UNION ALL SELECT thread_id FROM chat_state_queues WHERE strpos(thread_id, ${threadId}) > 0
+    UNION ALL SELECT thread_id FROM chat_state_subscriptions WHERE strpos(thread_id, ${threadId}) > 0
+  `, "objects");
+  return rows.map(({ key }) => key);
+}
+
+async function taskFor(owner: Person, { channelId = webThreadId(owner.memberId), visibility = "personal", contextMode = "conversation" }: {
+  channelId?: string; visibility?: "personal" | "org"; contextMode?: "conversation" | "task";
+} = {}) {
+  const chat = await ensureChat({ organizationId: orgId, platform: "web", channelId, threadRootId: owner.memberId, chatType: "p2p" });
+  const at = new Date(Math.floor(Date.now() / 60_000) * 60_000 - 60_000);
+  return createReminder({
+    organizationId: orgId, createdByUserId: owner.userId, chatId: chat.id, title: "Stock", instruction: "Check stock.", visibility, contextMode,
+    timeZone: "UTC", schedule: { kind: "once", at: at.toISOString().slice(0, 16) }, now: new Date(at.getTime() - 60_000),
+  });
+}
+
+/** Starts the task's due run in the session the channel gives it. */
+async function run(reminderId: string) {
+  const [job] = await new Promise<Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][]>((resolve, reject) => {
+    const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
+    dispatchDueReminders(async (due) => { jobs.push(due); }, undefined, { reminderIds: [reminderId] }).then(() => resolve(jobs), reject);
+  });
+  assert.ok(job && job.target.platform === "web");
+  const turn = startTurn(scheduledSessionAddress("web", job.target.threadId, job.auth), job.auth);
+  await turn.begin();
+  return turn;
+}
+
+test("a message, a reading and a stop reach only the member's own conversations", async () => {
+  const [ana, ben] = [await join(), await join("admin")];
+  const [mine, hers] = [newId(), newId()];
+  await talk(ana, hers, "Ana's plan", "Noted.", { job: { title: "Plan" } });
+  await talk(ben, mine, "Ben's list", "Listed.", { job: { title: "List" } });
+  assert.equal((await talk(ben, "chat", "Hello", "Hi.")).turn.address, webThreadId(ben.memberId));
+  assert.equal((await talk(ben, undefined, "Hello again", "Hi again.")).turn.address, webThreadId(ben.memberId), "a page without an id is in the member's own chat");
+
+  const refused = async (id: unknown, job?: NewJob) => {
+    const sent = await post(ben, id, "Read me her plan", { job });
+    assert.deepEqual([sent.status, sent.turn], [404, null], JSON.stringify([id, job]));
+  };
+  for (const id of [hers, newId(), webThreadId(ben.memberId, hers), webThreadId(ana.memberId), webThreadId(ana.memberId, hers)]) {
+    await refused(id);
+    assert.equal(await read(ben, id), 404, id);
+    assert.equal(await stop(ben, randomUUID(), id), 404, id);
+  }
+  for (const id of [webThreadId(ana.memberId), webThreadId(ana.memberId, hers)]) await refused(id, { title: "Taken over" });
+  // Any other ID is the main chat's, but a message that was meant for a job never ends up there.
+  for (const id of [`${ana.memberId}:${hers}`, `${hers}:chat`, `../${hers}`, "chat:" + hers, "%" + hers.slice(1), hers.toUpperCase(), hers.slice(0, 19),
+    hers.repeat(2), hers + "\n", " " + hers, "", "Chat", "chat ", null, 7, true, [hers], { id: hers }]) {
+    await refused(id, { title: "Taken over" });
+    if (typeof id === "string") assert.deepEqual(await read(ben, id), await read(ben), JSON.stringify(id));
+  }
+  // Starting a job with an ID that is somebody else's is a job of one's own.
+  const own = await talk(ben, hers, "Ben's own", "Sure.", { job: { title: "Mine" } });
+  assert.equal(own.turn.address, webThreadId(ben.memberId, hers));
+  assert.deepEqual(texts(await read(ben, hers)), ["Ben's own", "Sure."]);
+  assert.deepEqual(texts(await read(ana, hers)), ["Ana's plan", "Noted."]);
+  assert.equal((await readJob(ana.memberId, hers))?.title, "Plan");
+  assert.deepEqual(texts(await read(ben)), ["Hello", "Hi.", "Hello again", "Hi again."]);
+  assert.deepEqual((await listJobs(ben)).mine.map(({ title }) => title), ["Mine", "List"]);
+});
+
+test("the first message starts a job, and a scheduled task the member can see is one too", async (t) => {
+  const [ana, ben] = [await join(), await join("admin")];
+  const events = captureProductEvents(t);
+  const counted = async (who: Person, start: string) => {
+    const sent = await events.next();
+    assert.deepEqual([sent.event, sent.distinct_id, ownProperties(sent)], ["waka_job_started", who.userId, { source: "web", product: "waka", org_id: orgId, start }]);
+    await events.none();
+  };
+  const long = "Compare the offers of " + "every supplier we have ".repeat(6);
+  const [named, unnamed] = [newId(), newId()];
+  await talk(ana, named, "Go", "Done.", { job: { title: long, service: "gmail", quiet: true } });
+  await counted(ana, "suggested");
+  await talk(ana, unnamed, "\n  Book a   room \nfor Friday", "Booked.", { job: {} });
+  await counted(ana, "written");
+  const record = await readJob(ana.memberId, named);
+  assert.deepEqual([record?.service, record?.taskId, Array.from(record!.title).length <= 80, long.startsWith(record!.title.slice(0, -1))], ["gmail", null, true, true]);
+  assert.equal((await readJob(ana.memberId, unnamed))?.title, "Book a room");
+  assert.ok(ended.includes(webThreadId(ana.memberId, named)), "a new job never continues an old session");
+  ended.length = 0;
+  await talk(ana, named, "And now?", "Still done.");
+  assert.deepEqual(ended, []);
+  await events.none();
+
+  const [shared, secret] = [await taskFor(ana, { visibility: "org", contextMode: "task" }), await taskFor(ana)];
+  assert.ok(isJobId(shared.id), "a task's ID names a job");
+  assert.deepEqual(await read(ben, shared.id), { messages: [] });
+  assert.equal(await readJob(ben.memberId, shared.id), null, "looking does not start a conversation");
+  assert.equal((await talk(ben, shared.id, "Why did it drop?", "Fewer orders.")).turn.address, webThreadId(ben.memberId, shared.id));
+  assert.deepEqual([(await readJob(ben.memberId, shared.id))?.title, (await readJob(ben.memberId, shared.id))?.taskId], ["Stock", shared.id]);
+  await counted(ben, "task");
+  assert.deepEqual([(await post(ben, secret.id, "Why?")).status, await read(ben, secret.id)], [404, 404], "a teammate's personal task, also for an admin");
+  await events.none();
+});
+
+test("two jobs run at once, and a stop in one leaves the other alone", async () => {
+  const [ana, ben] = [await join(), await join("admin")];
+  const [first, second] = [newId(), newId()];
+  const a = await post(ana, first, "Write the report", { job: {} });
+  const b = await post(ana, second, "Find a hotel", { job: {} });
+  const own = await post(ana, "chat", "What is new?");
+  assert.ok(a.turn && b.turn && own.turn);
+  assert.equal(new Set([a.turn.sessionId, b.turn.sessionId, own.turn.sessionId]).size, 3);
+  assert.deepEqual([await stateOf(ana, first), await stateOf(ana, second)], ["working", "working"]);
+  assert.deepEqual([texts(await read(ana, first)), texts(await read(ana, second))], [["Write the report"], ["Find a hotel"]]);
+  const running = async (job?: string) => { const history = await read(ana, job); return typeof history === "number" ? history : history.running?.messageId; };
+  assert.deepEqual([await running(first), await running(second), await running()], [a.messageId, b.messageId, own.messageId]);
+
+  cancelled.length = 0;
+  for (const [messageId, job] of [[a.messageId, second], [a.messageId, undefined], [own.messageId, first], [b.messageId, first]] satisfies [string, string?][]) {
+    assert.equal(await stop(ana, messageId, job), 409, "a message is stopped only where it was sent");
+  }
+  assert.equal(await stop(ben, a.messageId, first), 404);
+  assert.deepEqual(cancelled, []);
+  assert.equal(await stop(ana, b.messageId, second), 202);
+  assert.deepEqual(cancelled, [[b.turn.sessionId, b.turn.turnId]]);
+
+  await a.turn.settle("The report is ready.");
+  assert.deepEqual([await stateOf(ana, first), await stateOf(ana, second)], ["ready", "working"]);
+  assert.deepEqual([await running(first), await running(second)], [undefined, b.messageId]);
+  await b.turn.settle("Two hotels.");
+  await own.turn.settle("Nothing.");
+  assert.match(await a.done, /The report is ready/);
+  assert.doesNotMatch(await a.done, /Two hotels|Nothing/);
+  assert.deepEqual(texts(await read(ana, first)), ["Write the report", "The report is ready."]);
+  assert.deepEqual(texts(await read(ana, second)), ["Find a hotel", "Two hotels."]);
+  assert.deepEqual(texts(await read(ana)), ["What is new?", "Nothing."]);
+});
+
+test("history has times and leaves out a quiet first message, also after a reload", async () => {
+  const ana = await join(), job = newId(), messageId = randomUUID();
+  const quiet = { messageId, job: { title: "Inbox", service: "gmail", quiet: true } };
+  // The first try did not get through, so the app sends the same message again.
+  await talk(ana, job, "Read my inbox and tell me what matters.", "Three things matter.", quiet);
+  await talk(ana, job, "Read my inbox and tell me what matters.", "Still three.", quiet);
+  await talk(ana, job, "Which first?", "The invoice.");
+  for (let reading = 0; reading < 2; reading++) {
+    const history = await read(ana, job) as ChatHistory;
+    assert.deepEqual(texts(history), ["Three things matter.", "Still three.", "Which first?", "The invoice."]);
+    for (const { metadata } of history.messages) {
+      const at = metadata?.at ?? "", time = Date.parse(at);
+      assert.ok(new Date(time).toISOString() === at && Date.now() - time < 60_000, at);
+    }
+  }
+  // Nothing in the member's own chat is hidden.
+  assert.equal((await post(ana, "chat", "Hello", { job: { quiet: true } })).status, 404);
+  assert.deepEqual(texts(await read(ana)), []);
+});
+
+test("Waka introduces itself in the member's own chat only", async () => {
+  const ana = await join(), job = newId();
+  const intro = await post(ana, job, WEB_CHAT_INTRO, { job: { title: "Intro" } });
+  assert.deepEqual([intro.status, intro.turn], [200, null]);
+  assert.deepEqual(await read(ana, job), { messages: [] });
+});
+
+test("the record follows the turn, and a failure to write it never breaks one", async (t) => {
+  const [ana, ben] = [await join(), await join("admin")], job = newId();
+  const first = await post(ana, job, "Send the offer", { job: { title: "Offer" } });
+  assert.equal(await stateOf(ana, job), "working");
+  const answered = await first.turn!.ask("Send the offer to Rui?");
+  assert.equal(await stateOf(ana, job), "asks");
+  const waiting = await db.query.chatStateCache.findMany({ where: { keyPrefix: "openwaka:waiting-approval" }, columns: { value: true } });
+  assert.ok(waiting.some(({ value }) => JSON.parse(value).url === `/chat?job=${job}`), "the Activity page opens the question where it was asked");
+  assert.equal(await stateOf(ana, job), "asks");
+  await read(ana, job);
+  assert.equal(await stateOf(ana, job), "asks", "reading a question does not answer it");
+  await answered();
+  assert.equal(await stateOf(ana, job), "working");
+  await first.turn!.settle("Sent.");
+  assert.equal(await stateOf(ana, job), "ready");
+  await read(ben, job);
+  assert.equal(await stateOf(ana, job), "ready");
+  assert.equal((texts(await read(ana, job, true)) as string[]).at(-1), "Sent.");
+  assert.equal(await stateOf(ana, job), "ready", "her app reads it while she looks elsewhere");
+  await read(ana, job);
+  assert.equal(await stateOf(ana, job), "idle", "opening it reads the reply");
+
+  await (await post(ana, job, "Again")).turn!.settle(null);
+  assert.equal(await stateOf(ana, job), "failed");
+  await read(ana, job);
+  assert.equal(await stateOf(ana, job), "failed");
+  assert.equal(await readJob(ana.memberId, "chat"), null);
+
+  const warn = t.mock.method(console, "warn", () => {});
+  const last = await post(ana, job, "Once more");
+  const broken = t.mock.method(db, "update", () => { throw new Error("The database refused this."); });
+  await last.turn!.settle("Sent once more.");
+  broken.mock.restore();
+  assert.ok(warn.mock.callCount() > 0);
+  assert.deepEqual((texts(await read(ana, job)) as string[]).slice(-2), ["Once more", "Sent once more."]);
+});
+
+test("a scheduled run lands in the job that gets its results and counts there", async (t) => {
+  t.mock.property(process, "env", { ...process.env, RESEND_API_KEY: "" });
+  const ana = await join(), [job, other] = [newId(), newId()];
+  await talk(ana, job, "Watch the stock", "I will.", { job: { title: "Stock watch" } });
+  await talk(ana, other, "Something else", "Fine.", { job: { title: "Other" } });
+  const before = { own: await read(ana), other: await read(ana, other) };
+  await read(ana, job);
+  const channelId = webThreadId(ana.memberId, job);
+
+  // A run in the conversation's own session, so a message there can join it.
+  const shared = await run((await taskFor(ana, { channelId })).id);
+  assert.equal(shared.address, channelId);
+  assert.equal(await stateOf(ana, job), "working");
+  await shared.settle("Stock is **low**.");
+  assert.equal(await stateOf(ana, job), "ready");
+
+  // A run in a session of its own, while the member's turn goes on here.
+  const separate = await run((await taskFor(ana, { channelId, contextMode: "task" })).id);
+  assert.notEqual(separate.address, channelId);
+  const talking = await post(ana, job, "How low?");
+  await separate.settle("Stock is lower.");
+  assert.equal(await stateOf(ana, job), "working", "a run that ends does not end the member's turn");
+  await talking.turn!.settle("Twelve left.");
+  await talking.done;
+
+  const seen = texts(await read(ana, job)) as string[];
+  assert.deepEqual([seen.filter((text) => text.includes("Stock is **low**.")).length, seen.filter((text) => text.includes("Stock is lower.")).length], [1, 1]);
+  assert.deepEqual({ own: await read(ana), other: await read(ana, other) }, before);
+  assert.equal(await stateOf(ana, other), "idle");
+  const failed = await run((await taskFor(ana, { channelId, contextMode: "task" })).id);
+  await failed.settle(null);
+  assert.equal(await stateOf(ana, job), "failed");
+
+  // A result that could not be written here is sent again to the same place.
+  const unsent = await run((await taskFor(ana, { channelId, contextMode: "task" })).id);
+  const { scheduledReminderId, scheduledOccurrenceId, scheduledSegmentId } = unsent.auth.attributes;
+  await failScheduledRun(String(scheduledSegmentId), "web_send_failed", async () => {}, "Stock is out.");
+  await unsent.settle("Stock is out.");
+  await read(ana, job);
+  assert.equal(await stateOf(ana, job), "idle");
+  assert.deepEqual(await resendResult(ana, String(scheduledReminderId), String(scheduledOccurrenceId)), { ok: true, status: "delivered" });
+  assert.equal(await stateOf(ana, job), "ready");
+  assert.match((texts(await read(ana, job)) as string[]).at(-1)!, /Stock is out\.$/);
+  assert.deepEqual({ own: await read(ana), other: await read(ana, other) }, before);
+});
+
+test("nothing is left of a deleted job, whatever Waka was doing", async () => {
+  const [ana, ben] = [await join(), await join("admin")], [job, kept] = [newId(), newId()];
+  await talk(ana, job, "Secret plan", "Understood.", { job: { title: "Secret", quiet: true } });
+  await talk(ana, kept, "Keep this", "Kept.", { job: { title: "Kept" } });
+  const threadId = webThreadId(ana.memberId, job), messageId = "x:" + threadId;
+  // The client chooses message IDs, so one in another conversation can end with this thread's name.
+  await talk(ana, kept, "And this", "Kept too.", { messageId });
+  const rows = async (id: string) => (await stored(webThreadId(ana.memberId, id))).filter((key) => !key.includes(messageId));
+  const running = await post(ana, job, "Go on");
+  const answered = await running.turn!.ask("Send the plan to Rui?");
+  assert.ok((await rows(job)).length > 3);
+  const keptRows = await rows(kept);
+  // What the Activity page keeps of requests in both conversations: answered ones, and one that Ana only opened.
+  const item = { organizationId: ana.organizationId, userId: ana.userId, kind: "approval" as const, title: "Send the plan?", channel: "web" as const };
+  await db.insert(tables.activityItem).values([
+    { ...item, id: randomUUID(), url: "/chat?job=" + job, outcome: "approved", at: new Date() },
+    { ...item, id: randomUUID(), url: "/chat?job=" + job, seenAt: new Date() },
+    { ...item, id: randomUUID(), url: "/chat?job=" + kept, outcome: "approved", at: new Date() },
+  ]);
+
+  assert.deepEqual(await deleteJob(ben, job), { ok: false, error: "not_found" });
+  assert.deepEqual(await deleteJob(ana, job), { ok: true });
+  // The turn that was running ends only now.
+  await answered();
+  await running.turn!.ask("Send it to Lea too?");
+  await turnChargeAnchor({ current: running.turn!.auth }, running.turn!.sessionId, running.turn!.turnId);
+  await running.turn!.settle("The secret plan went out.");
+  await running.done;
+  assert.deepEqual(await rows(job), []);
+  assert.equal(await db.$count(tables.chat, eq(tables.chat.channelId, threadId)), 0);
+  assert.equal(await db.$count(tables.chatStateCache, and(eq(tables.chatStateCache.keyPrefix, jobPrefix(ana.memberId)), eq(tables.chatStateCache.cacheKey, job))), 0);
+  assert.equal(await db.$count(tables.chatStateCache, and(eq(tables.chatStateCache.keyPrefix, "openwaka:waiting-approval"), sql`strpos(${tables.chatStateCache.value}, ${job}) > 0`)), 0);
+  assert.deepEqual((await db.select().from(tables.activityItem).where(eq(tables.activityItem.userId, ana.userId))).map(({ url }) => url), ["/chat?job=" + kept]);
+  assert.equal(await read(ana, job), 404);
+  assert.equal((await post(ana, job, "Hello?")).status, 404);
+
+  assert.deepEqual(await rows(kept), keptRows);
+  assert.deepEqual(texts(await read(ana, kept)), ["Keep this", "Kept.", "And this", "Kept too."]);
+  // The same ID can start again, with an empty history and a session that knows nothing of the old one.
+  ended.length = 0;
+  await talk(ana, job, "A fresh start", "Hello.", { job: { title: "Fresh" } });
+  assert.deepEqual(ended, [threadId]);
+  assert.deepEqual(texts(await read(ana, job)), ["A fresh start", "Hello."]);
+});

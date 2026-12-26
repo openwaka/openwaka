@@ -8,6 +8,8 @@ export const publicChannelId = /^C[A-Z0-9]{4,32}$/;
 
 type PublicChannel = {
   id: string; name: string; isExternal: boolean; isMember: boolean; topic: string; numMembers: number;
+  /** Null when Slack leaves the count out, where `numMembers` says 0. */
+  people: number | null;
 };
 
 export async function publicSlackChannels(botToken: string) {
@@ -28,7 +30,7 @@ export async function publicSlackChannels(botToken: string) {
       if (audience !== "public" && audience !== "external") continue;
       channels.set(room.id, {
         id: room.id, name: room.name, isMember: room.is_member === true, isExternal: audience === "external",
-        numMembers: room.num_members ?? 0, topic: room.topic?.value ?? "",
+        numMembers: room.num_members ?? 0, people: room.num_members ?? null, topic: room.topic?.value ?? "",
       });
       if (channels.size === 500) break;
     }

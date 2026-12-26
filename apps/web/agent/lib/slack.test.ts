@@ -60,7 +60,7 @@ import { SLACK_ACCESS_PREFIX, claimPublicSlackRefusal, claimSlackHomeWelcome, hy
 import { sessions } from "eve/server";
 import { turnMark } from "./turn-limits";
 import { closeScheduledBudget } from "./scheduled-budget";
-import { shownPartLine } from "../../lib/shown-part";
+import { shownPartLine } from "@waka/protocol/shown-part";
 import { askedStep } from "./scheduled-step-fixture";
 import { recordScheduledOutcome } from "./scheduled-result";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";

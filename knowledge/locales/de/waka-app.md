@@ -1,0 +1,42 @@
+---
+id: waka-app
+title: Die Waka-App für Smartphone und Computer
+summary: Nutzen Sie Waka in einer eigenen App: anmelden, Aufträge geben, sprechen statt tippen, Anfragen aus anderen Chat-Apps beantworten und einen privaten Chat von dort fortsetzen.
+source: 69586fc62254
+---
+
+## Überblick
+
+Die Waka-App zeigt denselben privaten Chat wie der [Web-Chat](web-chat.md) und daneben Ihre Aufträge. Ein Auftrag ist etwas, das Sie oder Ihr Team Waka gegeben haben. Er hat einen eigenen Chat mit den Ergebnissen und feste Zeiten, wenn er sich wiederholt.
+
+In der App und im Web-Chat kann Waka auch einen privaten Chat fortsetzen, den Sie mit Waka in einer anderen Chat-App geführt haben.
+
+## Verfügbarkeit und Voraussetzungen
+
+- Ihr Team braucht Zugriff auf diese Vorschau.
+- Die App ist für iPhone, Android-Smartphones, Mac und Windows. In den App-Stores gibt es sie noch nicht.
+- Melden Sie sich mit dem Konto an, das Sie in der Web-Konsole nutzen.
+
+## Verwendung
+
+1. Öffnen Sie die App und wählen Sie, wie Sie sich anmelden. Ihr Browser öffnet sich. Bestätigen Sie dort, dass Sie die App selbst geöffnet haben, und Sie sind wieder in der App. Passiert nichts, geben Sie in der App die sechs Ziffern aus dem Browser ein.
+2. Die Startseite zeigt **Waka fragen**, das ist Ihr eigener Chat, und darunter **Meine Aufträge** und **Aufträge vom Team**. Ein Schloss kennzeichnet Aufträge, die nur Sie sehen. Bei einem erledigten Auftrag sehen Sie, wie Wakas letzte Antwort beginnt.
+3. Wählen Sie **Neuer Auftrag** und sagen Sie, was Sie brauchen. Öffnen Sie einen Auftrag, um Ergebnisse zu lesen, die Zeiten zu ändern, ihn zu pausieren oder zu löschen. Kam das letzte Ergebnis nicht an, steht dort der Grund, und ein gespeichertes Ergebnis lässt sich dort erneut senden.
+4. Beantworten Sie Anfragen von Waka auf der Karte. Ihr eigener Chat zeigt auch Freigaben, die in Ihren privaten Chats mit Waka in Telegram, WhatsApp, iMessage, Slack und Teams warten. Einen Schritt, nach dem dort [eine Automatisierung fragt](automation-approvals.md), finden Sie auch auf der Seite des Auftrags. Nach Ihrer Antwort macht Waka in dieser App weiter.
+5. Tippen Sie auf das Mikrofon und sprechen Sie bis zu zwei Minuten. Der Text landet im Nachrichtenfeld, damit Sie ihn vor dem Senden prüfen können. Mit der Büroklammer fügen Sie Fotos und Dateien hinzu.
+6. Um einen Chat aus einer anderen App fortzusetzen, sagen Sie hier oder im Web-Chat „Mach mit dem Angebot aus Telegram weiter“. Waka liest diesen Chat und antwortet dort, wo Sie gefragt haben.
+7. Am Computer sagen Ihnen Mitteilungen, wann Waka Ihr Ja braucht oder etwas fertig ist. Sind Sie abgemeldet, kommen keine mehr, bis Sie sich wieder anmelden. Unter **Dieser Computer** in Ihrem Konto schalten Sie sie ein oder aus und legen fest, ob sich Waka beim Start des Computers öffnet.
+
+## Grenzen
+
+- Waka kann nur Ihre eigenen, in den letzten 30 Tagen genutzten Einzelchats in verknüpften Apps fortsetzen, niemals Gruppen oder Kanäle. Schreiben Sie dort einmal, nachdem Ihr Team Zugriff auf die Vorschau hat, damit Waka den Chat findet. Andere Apps können weder den Web-Chat noch einander lesen. Dort erteilte Freigaben gelten hier nicht.
+- Anfragen aus Gruppen und Kanälen erscheinen nicht in der App. Das gilt auch für die Frage einer Automatisierung, die in einer anderen Chat-App ihr Zeitlimit erreicht hat. Antworten Sie dort, wo sie angekommen sind. Liegt Ihre letzte WhatsApp-Nachricht an Waka mehr als 23 Stunden zurück, antworten Sie ebenfalls dort.
+- Eine Nachricht kann bis zu 10 Dateien mit jeweils höchstens 100 MB enthalten. Am Computer darf eine hineingezogene oder eingefügte Datei bis zu 64 MB groß sein.
+- Waka speichert Ihre Aufnahme nicht. Das Umwandeln in Text verbraucht eine kleine Menge [Credits](credits-and-billing.md).
+- Auf dem Smartphone sendet die App keine Mitteilungen. Waka meldet sich weiterhin in Ihren Chat-Apps.
+- Abrechnung, Rollen, Team-Einstellungen, Tool-Berechtigungen, eigene APIs und das Veröffentlichen von Skills bleiben in der Web-Konsole. Nur der Web-Chat schlägt Ihre nächste Nachricht vor.
+
+## Häufige Irrtümer
+
+- „Die App ist ein zweites Waka.“ Nein. Sie zeigt denselben Chat, dieselben Aufträge und dasselbe Team wie im Web.
+- „Mein Team kann meinen Chat in der App lesen.“ Nein. Andere sehen nur Aufträge, die das ganze Team teilt.

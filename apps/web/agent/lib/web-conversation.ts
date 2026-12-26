@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { db, mayTakeOver, parseWebThreadId, tables, webConversationThreadId, type GoalRow } from "@waka/db";
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 
+import { conversationPath } from "../../lib/jobs";
 import type { Locale } from "../../lib/locale";
 import type { SessionIdentity } from "./identity";
 import type { MemberAuth } from "./tool-support";
@@ -12,7 +13,7 @@ const { chat, chatParticipant: grant, member, reminder, user } = tables;
 /** A short ID always names the speaker's own conversation. A colleague opens a goal by its full address. Null without access. */
 export async function resolveWebConversation(speaker: WebMember, id: unknown) {
   const web = parseWebThreadId(id);
-  if (!web || web.memberId === speaker.memberId) return { threadId: webConversationThreadId(speaker.memberId, web ? web.conversation : id), room: null };
+  if (!web || web.memberId === speaker.memberId) return { threadId: webConversationThreadId(speaker.memberId, web ? web.conversation ?? web.jobId : id), room: null };
   const room = await webGoalRoom(speaker, String(id));
   return room && { threadId: String(id), room };
 }
@@ -57,7 +58,7 @@ export const webGoal = async (threadId: string): Promise<Pick<GoalRow, "id" | "s
 /** The page with this conversation. Before a goal starts, its plan waits on the page of a new goal. */
 export async function webChatPage(threadId: string) {
   const talk = parseWebThreadId(threadId)?.conversation;
-  return talk ? `/goals/${(await webGoal(threadId))?.id ?? `new?talk=${talk}`}` : "/chat";
+  return talk ? `/goals/${(await webGoal(threadId))?.id ?? `new?talk=${talk}`}` : conversationPath(threadId);
 }
 
 export const whoReads = (team: boolean) => team ? "The whole team can read this conversation, its files and the result." : "Everyone in this goal can read the result.";

@@ -1,0 +1,304 @@
+import { batch, cleanup, computed, lifecycle, signal } from "nsh";
+import { Haptics } from "nsh/mobile";
+
+import type { ChatHistory, JobResult, NewJob } from "../../../packages/protocol/src/api";
+import { webBatchCard } from "../../../packages/protocol/src/batch-selection";
+import {
+  clickMessage, isPostedCard, MAX_REPLY_WAIT_MS, parseApprovalCardContent, parseClickMessage, resolveChatMessagePrompt, scheduledReply, stopWebSend, WEB_CHAT_INTRO,
+  webReplyPrefix, withoutNarration,
+  type ChatPromptOption,
+} from "../../../packages/protocol/src/web-chat";
+import { asFile, type Attachment } from "./files";
+import type { OpenJob } from "./jobs";
+import { notifies } from "./notify";
+import { api, whileOpen } from "./session";
+import type { Upload } from "./uploads";
+
+/** `files` are the ones the person sent with it. `run` is the job's last run when it brought no result: it failed, or it asks whether to go on. */
+export type ChatMessage = { id: string; role: "user" | "assistant"; text: string; at?: string; files?: Attachment[]; run?: JobResult };
+
+/** What a press carries: the request and option it answers, and the terms on that card. */
+type Metadata = Pick<ChatPromptOption, "answer"> & Partial<NonNullable<ChatPromptOption["always"]> & NonNullable<ChatPromptOption["budget"]> &
+  { batchInteraction: string; batchSelection: string; batchPreview: string }> & { job?: NewJob };
+
+const CHAT = "/eve/v1/web";
+const IDLE_REFRESH_MS = 30_000;
+const PENDING_REFRESH_MS = 5_000;
+
+export type Chat = ReturnType<typeof createChat>;
+export type OpenPrompt = NonNullable<ReturnType<Chat["open"]>>;
+
+/** What was last read of each conversation, to show while the server answers. */
+export type Kept = Map<string, ChatMessage[]>;
+
+/**
+ * The member's own conversation with Waka, which is the web chat page's too, or the one about a job. `onChange` is called when the server took
+ * a message or gave the conversation, because either can change how a job stands.
+ */
+export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void) {
+  const place = job?.id ?? "chat";
+  const messages = signal<ChatMessage[]>(kept.get(place) ?? []);
+  const loaded = signal(kept.has(place));
+  /** What the job's task did somewhere else, which is part of its story. */
+  const results = signal<JobResult[]>([]);
+  /** The conversation is on screen, so Waka may introduce itself. */
+  let greets = false;
+  const failed = signal(false);
+  /** The message whose reply this app waits for. */
+  const sending = signal<string | null>(null);
+  const streamed = signal("");
+  /** The reply on the screen is whole. The server saves it a moment later. */
+  let whole = false;
+  /** When the current wait began. */
+  const since = signal(0);
+  /** The person stopped the last reply and has not written since. */
+  const stopped = signal(false);
+  const stopFailed = signal(false);
+  /** What never reached the server, for the person to send again. */
+  const returned = signal<{ text: string; files: Upload[] } | null>(null);
+  /** What this app sent and has not seen in history yet. `known` means the server confirmed it. */
+  let unsettled: { id: string; text: string; files: Upload[]; own: boolean; known: boolean }[] = [];
+  let closed = false;
+
+  const items = computed<ChatMessage[]>(() => {
+    const id = sending();
+    return id && streamed() ? [...messages(), { id: `live:${id}`, role: "assistant", text: streamed() }] : messages();
+  });
+
+  async function load(watch?: string) {
+    // What comes in while the person looks elsewhere stays unread.
+    const unread = job && lifecycle() !== "active";
+    const query = new URLSearchParams({ ...(job && { conversation: job.id }), ...(unread && { unread: "1" }), ...(watch && { watch }) }).toString();
+    const response = await api(query ? `${CHAT}?${query}` : CHAT);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const history = await response.json() as ChatHistory;
+    const next = history.messages.map(({ id, role, metadata, parts }) => ({
+      id, role, at: metadata?.at, text: parts.map((part) => part.type === "text" ? part.text : "").join(""),
+      files: parts.flatMap((part) => part.type === "file" ? [asFile(part.url, part.filename)] : []),
+    }));
+    return { history, next };
+  }
+
+  async function refresh() {
+    try {
+      const { history: { running }, next } = await load();
+      // A send that started meanwhile owns the list until its reply is stored.
+      if (closed || sending()) return;
+      batch(() => {
+        keep(next);
+        loaded.set(true);
+        failed.set(false);
+        // Waka works on something sent from another device, or from here before the app was closed.
+        if (running) wait(running.messageId, Date.now() - running.elapsedMs);
+      });
+      if (running) void settle(running.messageId, false);
+      else if (greets) greet();
+    } catch {
+      if (!closed && !loaded()) failed.set(true);
+    }
+  }
+
+  function keep(next: ChatMessage[]) {
+    kept.set(place, next);
+    messages.set(next);
+    onChange();
+  }
+
+  /** Nobody has said anything yet. Skills that wait for an admin and requests to open a doc come by themselves. */
+  const untouched = () => messages().every(({ text }) => isPostedCard(text));
+
+  /** Waka speaks first in the member's own conversation, once somebody looks at it. */
+  function greet() {
+    greets = true;
+    if (!job && loaded() && !sending() && untouched()) void send(WEB_CHAT_INTRO);
+  }
+
+  /** Begins to wait for the reply to a message, which was sent at `from`. */
+  const wait = (id: string, from: number) => batch(() => {
+    // The person writes again before the last reply is saved. It stays on the screen.
+    if (whole && streamed()) messages.update((current) => [...current, { id: webReplyPrefix(sending()!), role: "assistant", text: streamed() }]);
+    whole = false;
+    failed.set(false);
+    stopped.set(false);
+    stopFailed.set(false);
+    streamed.set("");
+    since.set(from);
+    sending.set(id);
+  });
+
+  /** Ends the wait on what history holds. What the server does not have goes back to the person, and is never sent again by itself. */
+  function finish(next: ChatMessage[], delivered: boolean) {
+    const last = unsettled.at(-1);
+    const lost = unsettled.filter((sent) => !(delivered && sent === last) && !next.some((message) => message.id === sent.id));
+    const own = lost.filter((sent) => sent.own);
+    unsettled = [];
+    whole = false;
+    batch(() => {
+      keep(next);
+      sending.set(null);
+      streamed.set("");
+      failed.set(lost.some((sent) => sent.text !== WEB_CHAT_INTRO));
+      if (own.length) returned.set({ text: own.map((sent) => sent.text).filter(Boolean).join("\n"), files: own.flatMap((sent) => sent.files) });
+    });
+  }
+
+  /** Follow a sent message until its reply is in history. Never send it again: the server may already be working on it. */
+  async function settle(id: string, refused: boolean) {
+    const started = Date.now();
+    for (let pause = 500; !closed && sending() === id; pause = Math.min(pause * 2, Date.now() - started < PENDING_REFRESH_MS ? 2_000 : PENDING_REFRESH_MS)) {
+      const result = await load(id).catch(() => null);
+      if (sending() !== id) return;
+      const sent = unsettled.find((message) => message.id === id);
+      const late = refused || Date.now() - started >= PENDING_REFRESH_MS;
+      if (result) {
+        const { running, handled, pending: open } = result.history;
+        // Waka can go on after a card it showed. The card is then not its reply.
+        const works = running?.messageId === id;
+        const answered = result.next.some((message) => message.role === "assistant" && message.id.startsWith(webReplyPrefix(id)));
+        const delivered = !works && (answered || Boolean(handled?.includes(id)));
+        // A turn that died never settles.
+        const pending = !delivered && (works || Boolean(open?.includes(id))) && Date.now() - since() < MAX_REPLY_WAIT_MS;
+        // A connection can drop just before the server takes the message in.
+        if (!pending && (delivered || late || result.next.some((message) => message.id === id))) return finish(result.next, delivered);
+        if (sent && pending) sent.known = true;
+      } else if (sent && !sent.known && late) {
+        // Nobody answers, and the server never said it has the message.
+        const lost = new Set(unsettled.filter((message) => !message.known).map((message) => message.id));
+        return finish(messages().filter((message) => !lost.has(message.id)), false);
+      }
+      await new Promise((resolve) => setTimeout(resolve, pause));
+    }
+  }
+
+  /** Waka introduces itself first. Nothing can be added to that turn. */
+  const greeting = () => !job && sending() !== null && untouched();
+
+  /** A message sent while Waka works joins that turn, and the turn's one reply then answers the newest message. */
+  async function send(text: string, metadata?: Metadata, files: Upload[] = []) {
+    if (greeting()) return;
+    const id = crypto.randomUUID();
+    const stored = files.flatMap((file) => file.stored ?? []);
+    const hidden = text === WEB_CHAT_INTRO || Boolean(metadata?.job?.quiet);
+    unsettled.push({ id, text, files, own: !hidden && (!metadata || Boolean(metadata.job)), known: false });
+    batch(() => {
+      wait(id, Date.now());
+      if (!hidden) messages.update((current) => [...current, { id, role: "user", text, at: new Date().toISOString(), files: stored.map(({ url, filename }) => asFile(url, filename)) }]);
+    });
+    let refused = false;
+    try {
+      const parts = [...stored.map(({ url, filename, mediaType }) => ({ type: "file", url, filename, mediaType })), ...(text ? [{ type: "text", text }] : [])];
+      const response = await api(CHAT, { method: "POST", body: { id: place, messages: [{ id, role: "user", parts, metadata }] } });
+      if (response.status === 409) {
+        // The card was answered already, here or on another device. What came of it is in history.
+        unsettled = [];
+        batch(() => { messages.update((current) => current.filter((message) => message.id !== id)); sending.set(null); });
+        return void await refresh();
+      }
+      refused = !response.ok;
+      if (response.ok && response.body) {
+        const sent = unsettled.find((message) => message.id === id);
+        if (sent) sent.known = true;
+        onChange();
+        let raw = "";
+        let rest = "";
+        for await (const chunk of response.body.pipeThrough(new TextDecoderStream())) {
+          const lines = (rest + chunk).split("\n");
+          rest = lines.pop() ?? "";
+          for (const line of lines) {
+            if (!line.startsWith("data: {")) continue;
+            const event = JSON.parse(line.slice(6)) as { type: string; delta?: string };
+            if (event.type === "text-delta") raw += event.delta ?? "";
+          }
+          if (sending() === id) streamed.set(withoutNarration(raw));
+        }
+        if (sending() === id) whole = true;
+      }
+    } catch {
+      // A dropped connection says nothing about the turn. History does.
+    }
+    await settle(id, refused);
+  }
+
+  async function stop() {
+    const id = sending();
+    if (!id) return;
+    stopFailed.set(false);
+    try {
+      if (await stopWebSend(id, () => sending() === id, api as typeof fetch, job?.id)) stopped.set(true);
+    } catch {
+      if (sending() !== id) return;
+      stopFailed.set(true);
+      Haptics.notification("error");
+    }
+  }
+
+  /** Answers the prompt the person pressed. The answer names its request, so it can never settle another one. */
+  async function answer(option: ChatPromptOption) {
+    if (sending()) return;
+    const { answer: chosen, batch: choice } = option;
+    const terms = choice
+      ? { batchInteraction: choice.interactionId, batchSelection: choice.selection, batchPreview: choice.preview }
+      : option.always ?? option.budget;
+    await send(chosen ? clickMessage(chosen.interactionId, option.label) : option.label, { ...terms, ...(chosen && { answer: chosen }) });
+  }
+
+  /** The job's first message, which also makes the job. Again when it did not go through. */
+  function begin() {
+    if (!job?.start || messages().length || sending()) return;
+    const { text, ...start } = job.start;
+    loaded.set(true);
+    void send(text, { job: start });
+  }
+
+  const promptAt = (index: number) => resolveChatMessagePrompt({
+    messages: items(), index, busy: sending() !== null, waiting: false, promptHistory: {},
+  });
+  const promptOf = (id: string) => promptAt(items().findIndex((message) => message.id === id));
+
+  /** The messages of this conversation. A pressed answer shows on its card, or as the person's words where there is no card to show it. */
+  const said = computed(() => items().flatMap((message, index) => {
+    const click = message.role === "user" ? parseClickMessage(message.text) : null;
+    if (!click) return [message];
+    // The card names its request. Messages can come between a scheduled run's or a file comment's card and the answer.
+    const card = items().findLastIndex((other, at) => at < index && other.role === "assistant" && other.text.includes(click.interactionId));
+    return promptAt(card)?.selectedLabel ? [] : [{ ...message, text: click.label }];
+  }));
+
+  /** What to show: the conversation, and what the job's task did elsewhere, each at its time. */
+  const shown = computed<ChatMessage[]>(() => {
+    const sent = results().map((result): ChatMessage => ({
+      id: `result:${result.id}`, role: "assistant", at: result.at, text: [result.text, ...result.files].filter(Boolean).join("\n\n"),
+      run: result.problem || result.status === "awaiting_continuation" ? result : undefined,
+    }));
+    if (!sent.length) return said();
+    const now = "9";
+    return [...sent, ...said()].sort((a, b) => (a.at ?? now).localeCompare(b.at ?? now));
+  });
+
+  /** The questions and approvals that wait for the person. Those of scheduled runs and file comments wait while the conversation goes on, so there can be several. */
+  const waiting = computed(() => sending() ? [] : items().flatMap(({ id, text }, index) => {
+    const resolved = promptAt(index);
+    if (resolved?.disabled !== false) return [];
+    const { prompt } = resolved;
+    const batch = webBatchCard(prompt.body);
+    return [{
+      id, prompt, batch,
+      /** Lines under a batch's first one hold for all of its rows. */
+      card: batch || prompt.kind === "approval" ? parseApprovalCardContent(batch?.heading ?? prompt.body) : null,
+      /** Says which file's comment asks. */
+      about: scheduledReply(text)?.heading ?? null,
+      /** Only its buttons answer it. What the person writes goes to the conversation. */
+      apart: id.startsWith("run-") || Boolean(prompt.comment),
+    }];
+  }));
+  const picked = signal<string | null>(null);
+  /** The one to answer now: the one the person picked, or else the latest. */
+  const open = computed(() => waiting().find(({ id }) => id === picked()) ?? waiting().at(-1) ?? null);
+
+  if (job?.start) begin();
+  // How a job stands comes with the list of jobs, so out of sight only the member's own conversation is read.
+  whileOpen(IDLE_REFRESH_MS, () => { if (!sending() && (!job?.start || messages().length)) void refresh(); }, () => !job && notifies());
+  cleanup(() => { closed = true; });
+
+  return { items, shown, results, loaded, failed, sending, greeting, streamed, since, stopped, stopFailed, returned, waiting, picked, open, untouched, greet, begin, refresh, send, stop, answer, promptOf };
+}

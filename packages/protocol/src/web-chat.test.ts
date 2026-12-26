@@ -38,7 +38,7 @@ import {
   isPostedCard,
   skillReviewMarker,
   workingBrowser,
-} from "@/lib/web-chat";
+} from "./web-chat";
 
 it("restores a rejected message only into an empty composer", () => {
   assert.ok(canRestoreDraft("", 0, 0));

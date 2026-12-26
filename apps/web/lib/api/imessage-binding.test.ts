@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { randomInt, randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { DELETE, GET, POST } from "../../app/api/orgs/[orgId]/channels/imessage/route";
-import { parseImessageLinkCode, parseImessageStatus, validImessageOpenUrl } from "../imessage-link-view";
+import { parseImessageLinkCode, parseImessageStatus, validImessageOpenUrl } from "@waka/protocol/imessage-link-view";
 import { captureProductEvents, ownProperties } from "../analytics/capture-fixture";
 import { setSessionResolverForTests } from "../auth/session-user";
 

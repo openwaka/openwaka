@@ -1,5 +1,5 @@
+import { ReviewTooLong } from "@waka/protocol/approval-copy";
 import { aisaPrice } from "../../lib/aisa-price";
-import { ReviewTooLong } from "../../lib/approval-copy";
 import { localeTag, type Locale } from "../../lib/locale";
 import { cardFieldLines, cardValue, type CardField } from "./approval-card-fields";
 import { record } from "./tool-support";

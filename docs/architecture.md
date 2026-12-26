@@ -18,13 +18,14 @@ OpenWaka is one Next.js application that hosts both the team console and the age
 | Shared records | [Drizzle](https://orm.drizzle.team/) · [PostgreSQL](https://www.postgresql.org/) · [Neon](https://neon.com/) | [`@waka/db`](../packages/db) gives the console and agent one schema and query layer for teams, tasks, billing and integration settings. |
 | Durable files and isolated commands | [Amazon S3](https://aws.amazon.com/s3/) · [Vercel Sandbox](https://vercel.com/docs/vercel-sandbox) | [Object storage](../packages/db/src/object-store.ts) holds files, skills and Doc versions. A [session policy](../packages/db/src/sandbox-credentials.ts) restricts which paths the shell can mount. |
 | Connected accounts and tools | [OOMOL connectors](integrations.md#connectors) ([OpenConnector](https://github.com/oomol-lab/open-connector)) · [Model Context Protocol](https://modelcontextprotocol.io/) | The [connector client](../packages/connector-client) calls connected apps and team-configured MCP servers. The agent checks [approval rules](security.md#actions-that-need-a-members-approval) before dispatch. |
+| Apps for iOS, Android, macOS and Windows | [Native Shell](https://github.com/longbridge/nsh) | The [native client](channels.md#native-client) shows web chat and [jobs](channels.md#jobs), the team, chat apps, integrations and Docs. [`@waka/protocol`](../packages/protocol) is [all it shares](#native-client) with the web app. |
 
 Production deployments require Vercel. Local development uses Docker and a [local file store](../apps/web/lib/api/blob-runtime.ts) but still needs AI Gateway for model replies, unless `WAKA_MODEL_BASE_URL` points at your own OpenAI-compatible endpoint. The [Docker Compose stack](../docker/README.md) runs the app, PostgreSQL, S3-compatible storage and the sandbox on one machine for a trial, with the same need for AI Gateway. See [hosting requirements](../README.md#deploy-on-vercel) and the [full dependency catalog](dependencies.md) for package versions, local patches and security advisories.
 
 ## Dependency security
 
 <!-- npm-audit:start -->
-**npm registry** · 2026-12-26 09:16 UTC · Stale after 2026-12-27 09:16 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
+**npm registry** · 2026-12-26 16:33 UTC · Stale after 2026-12-27 16:33 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
 
 | Severity | Production (907) | All (1,309) |
 | --- | ---: | ---: |
@@ -72,7 +73,7 @@ Each channel is an Eve channel in [`agent/channels/`](../apps/web/agent/channels
 
 | Channel | Endpoint | Sender resolved by | Reply |
 | --- | --- | --- | --- |
-| Web chat | `POST /eve/v1/web` (send), `GET /eve/v1/web` (history) | The Better Auth session cookie and the console's active team ([`web-member.ts`](../apps/web/agent/lib/web-member.ts)). No signed-in member gets `401`. Each member has a main chat and a [thread per web goal](channels.md#web-chat), private until the owner adds people. | Streamed in the same HTTP response as text, followed by any open approval or question as numbered options. |
+| Web chat, also in the [native client](../apps/client) | `POST /eve/v1/web` (send), `GET /eve/v1/web` (history) | The Better Auth session (a cookie, or the client's [bearer token](auth-and-teams.md#signing-in-to-the-native-client)) and the console's active team ([`web-member.ts`](../apps/web/agent/lib/web-member.ts)). No signed-in member gets `401`. Each member has a main chat, a private thread per [job](channels.md#jobs) and a [thread per web goal](channels.md#web-chat), which is private until the owner adds people. | Streamed in the same HTTP response as text, followed by any open approval or question as numbered options. |
 | WhatsApp | `GET`/`POST /eve/v1/whatsapp` | The sender's `WhatsappBinding` ([`whatsapp-intake.ts`](../apps/web/agent/lib/whatsapp-intake.ts)). A one-time link code links an account; an unlinked sender gets a sign-in link; unsupported regions get a notice. | One message per completed reply through the WhatsApp Cloud API ([`whatsapp.ts`](../apps/web/agent/channels/whatsapp.ts)). Files go out with `send_file`. |
 | Telegram | `POST /eve/v1/telegram` | The sender's `TelegramBinding`, private chats only ([`telegram-intake.ts`](../apps/web/agent/lib/telegram-intake.ts)); `/start <code>` links an account. Approval buttons are accepted from linked members only. | One Telegram message per completed reply. |
 | iMessage | `POST /eve/v1/imessage` | The sender's `ImessageBinding`, 1:1 chats only ([`imessage-intake.ts`](../apps/web/agent/lib/imessage-intake.ts)). Webhooks come from one provider, [Linq](https://linqapp.com) or [Photon](https://photon.codes), and are signed. A one-time link code plus a YES reply links a phone number or Apple ID. | One message per completed reply through the provider's API ([`imessage.ts`](../apps/web/agent/channels/imessage.ts)). Approvals are typed replies. |
@@ -81,6 +82,10 @@ Each channel is an Eve channel in [`agent/channels/`](../apps/web/agent/channels
 After authentication the principal carries `orgId`, `userId` and `memberId`. Everything downstream (tools, files, connectors, credits) is scoped to that team and member. [`identity.ts`](../apps/web/agent/lib/identity.ts) defines the identity shape and which chat a scheduled task posts back to.
 
 Chat SDK keeps subscriptions, locks and thread history for the channels in `chat_state_*` tables, namespaced by a key prefix per channel.
+
+### Native client
+
+The [native client](../apps/client) draws its own screens in [Native Shell](https://github.com/longbridge/nsh)'s TSX, which does not mix with React, so it shares no pages or components with the web app. The two share only [`@waka/protocol`](../packages/protocol): parsers, approval texts and the [answers of the API routes](../packages/protocol/src/api.ts), with no screens and no runtime dependencies. The web app imports it by name and the client by relative path, because the client's CI jobs and Native Shell install no npm packages; the [headless job](../.github/workflows/client.yml) checks out only these two folders, so any other import fails there. Routes check their answers against these types with `satisfies`, and a field stays for as long as installed apps read it, because they are not redeployed with the server.
 
 ## Data model
 
@@ -151,12 +156,15 @@ One row per key prefix, in alphabetical order, so that branches adding entries r
 | `openwaka:doc-request:{memberId}` | [Who asked to open a Doc](#requests-to-open-a-doc) and the answer, for 14 days. |
 | `openwaka:quiet-task` | [Questions about unread tasks](scheduled-tasks.md#tasks-nobody-reacts-to). |
 | `openwaka:run-notice` | The [failures a task's creator was told about](scheduled-tasks.md#a-slack-destination-that-fails). |
+| `openwaka:slack-invitation` | The people [invited by Slack DM](channels.md#slack). |
 | `openwaka:slack-purge` | Pending [Slack purges](channels.md#slack). |
 | `openwaka:stopped-notice` | The conversations of the notices about [stopped task runs](scheduled-tasks.md#continuing-a-stopped-run). |
 | `openwaka:stopped-request` | [Chat requests that wait for credits](billing.md#requests-that-continue-after-a-top-up) (encrypted). |
 | `openwaka:stopped-run` | The steps of [stopped task runs](scheduled-tasks.md#continuing-a-stopped-run) (encrypted). |
 | `openwaka:usage-alert` | The balance that [usage alerts](billing.md#emails) measure against and the alerts already sent. |
 | `openwaka:waiting-approval` | Open approval cards of the [Activity page](channels.md#activity-page). |
+| `private-chat:{memberId}` | The session behind [a member's private chat](channels.md#continuing-from-another-chat-app): the encrypted session and sender identity, without message text. It goes when the session ends, 30 days after the last message, or with the member or team. |
+| `web-job:{memberId}` | The records of a member's [jobs](channels.md#jobs), which go with the job, the member or the team. |
 
 The Drizzle schema includes CHECK constraints and partial unique indexes. PostgreSQL trigger functions and triggers live in the baseline SQL.
 
@@ -224,7 +232,7 @@ Whoever decides is chosen once, when the request is made. If the creator leaves 
 
 A Doc with [live data](#live-data-in-docs) is never shared from the card, because sharing it needs a look at the rows. The card says so and keeps its buttons. After the member was added under Share, or in chat, **Allow viewing** sends them the link. When the data comes from a teammate's personal account, only that teammate can share it.
 
-A card in web chat reads its state from the request each time it is shown. A card in Slack or Teams changes when its reader presses a button, so an older one can still show buttons. Pressing them then says how the request ended. [Tests](../apps/web/agent/lib/doc-access.test.ts)
+A card in web chat or the [native client](channels.md#native-client) reads its state from the request each time it is shown. A card in Slack or Teams changes when its reader presses a button, so an older one can still show buttons. Pressing them then says how the request ended. [Tests](../apps/web/agent/lib/doc-access.test.ts)
 
 ### Live data in Docs
 
@@ -243,7 +251,7 @@ Workbench pages are under [`app/(app)/(workbench)/`](<../apps/web/app/(app)/(wor
 
 | Route | Page |
 | --- | --- |
-| `/chat` | Web chat with Waka. |
+| `/chat` | Web chat with Waka. `/chat?job={id}` shows the conversation about a [job](channels.md#jobs). |
 | `/activity` | What waits for the member and what was handled: [approvals, goal questions and task runs](channels.md#activity-page). |
 | `/goals/new` | A [new goal](scheduled-tasks.md#goal-pages): a private conversation that agrees on the plan. |
 | `/goals`, `/goals/{id}` | The member’s own [goals](scheduled-tasks.md#goals), web goals shared with them or the team, and goals in Slack channels they can open. Admins switch to the team’s goals. |
@@ -269,7 +277,7 @@ The footer ([`footerColumns`](../apps/web/components/landing/product-nav.ts)) li
 
 The public product documentation is under `app/(product-docs)/[locale]`, a root layout of its own built with Fumadocs UI ([`docs.css`](../apps/web/app/docs.css) is its stylesheet, so Fumadocs' styles and dark theme stay on these pages), from the [product manual](../knowledge/README.md) by [`product-docs.ts`](../apps/web/lib/product-docs.ts); only articles that are `public` and `shipped` are published. `/docs` lists them by group as cards, `/docs/{id}` shows one article with the sidebar (the page tree from `docsPageTree`), table of contents and previous / next links, and `/docs/{id}.md` serves its Markdown: [`proxy.ts`](../apps/web/proxy.ts) rewrites that address to the internal route handler `app/(landing)/[locale]/docs-markdown/{id}` and answers direct requests for the internal path with 404. The search dialog calls [`/api/docs-search`](../apps/web/app/api/docs-search/route.ts), an in-memory Fumadocs search index over the published articles (`docsSearchIndexes`). `/llms.txt` and `/llms-full.txt` list the articles for AI tools. The Docs exist in the languages in `DOCS_LOCALES` ([`landing-path.ts`](../apps/web/lib/landing-path.ts)): English, and Chinese, Portuguese and German (`/zh/docs`, `/pt-br/docs`, `/de/docs`) from the translations in [`knowledge/locales`](../knowledge/README.md#translations), compiled by [`build-docs-locales.mjs`](../apps/web/scripts/build-docs-locales.mjs); each translation records the fingerprint of the English article it was made from, and the test suite fails when one is missing or out of date. The page tree, search index (one per language, chosen by the dialog's `locale`) and H2 anchors are the same in every language. The Markdown, `/llms.txt` and `/llms-full.txt` are English only, and the agent's runtime manual never reads the translations.
 
-Locales are `en`, `zh`, `pt-BR` and `de` ([`lib/locale.ts`](../apps/web/lib/locale.ts), strings in [`messages/`](../apps/web/messages)). The language is the `waka_locale` cookie, then the browser's `Accept-Language`, then English; signed-in users also have a stored preference that sets the language of emails sent to them.
+Locales are `en`, `zh`, `pt-BR` and `de` ([`locale.ts`](../packages/protocol/src/locale.ts), strings in [`messages/`](../apps/web/messages)). The language ([`lib/locale.ts`](../apps/web/lib/locale.ts)) is the `waka_locale` cookie, then the browser's `Accept-Language`, then English; signed-in users also have a stored preference that sets the language of emails sent to them.
 
 ## APIs
 

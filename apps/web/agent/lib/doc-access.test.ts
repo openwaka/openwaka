@@ -7,9 +7,9 @@ import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser,
 import { eq, sql } from "drizzle-orm";
 
 import { claimDocRequest, decideDocRequest } from "../../lib/api/doc-access-requests";
-import { DOC_ACCESS_COPY, docAccessText } from "../../lib/doc-access-copy";
+import { DOC_ACCESS_COPY, docAccessText } from "@waka/protocol/doc-access-copy";
 import { LOCALES } from "../../lib/locale";
-import { docAccessMessage, WEB_CHAT_INTRO } from "../../lib/web-chat";
+import { docAccessMessage, WEB_CHAT_INTRO } from "@waka/protocol/web-chat";
 import docAccess from "../channels/doc-access";
 import { cardWorkspace, channelRoute, laterTasks, type Json } from "./card-fixture";
 import { submitTeamsDocAccess } from "./doc-access";

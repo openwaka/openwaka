@@ -1,7 +1,8 @@
+import { jobOfThread } from "@waka/db";
 import { type WorkflowStepToolContext } from "eve/tools";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
-import { inferApprovalLocale } from "../../lib/approval-copy";
+import { inferApprovalLocale } from "@waka/protocol/approval-copy";
 import { liveBrowserUrl } from "../../lib/browser-live";
 import type { Locale } from "../../lib/locale";
 import { browserMember, guard, keepSignIns, pageHost, shareBrowser } from "./cloud-browser";
@@ -17,7 +18,7 @@ type Copy = {
   heading: (site: string) => string;
   /** The words on the link, and what follows them. */
   open: [string, string];
-  /** The question at the end is what makes the web chat show the choices as buttons (lib/web-chat.ts). */
+  /** The question at the end is what makes the web chat show the choices as buttons (packages/protocol/src/web-chat.ts). */
   last: (minutes: number) => string;
   done: string; skip: string;
 };
@@ -75,7 +76,8 @@ export async function offerBrowser(reason: string, callback: string, ctx: Workfl
   const waitMs = Number(process.env.WAKA_E2E_BROWSER_WAIT_MS) || WAIT_MS;
   const locale = inferApprovalLocale(reason, await memberLocale(userId));
   const { authenticator, attributes } = ctx.session.auth.current!;
-  const prompt = handOverPrompt({ site, reason, url, minutes: Math.ceil(waitMs / 60_000) }, locale, authenticator, attributes.slackUserId);
+  const job = jobOfThread(attributes.webThreadId);
+  const prompt = handOverPrompt({ site, reason, url: job ? `${url}?job=${job.jobId}` : url, minutes: Math.ceil(waitMs / 60_000) }, locale, authenticator, attributes.slackUserId);
   return { waitMs, prompt, done: COPY[locale].done, skip: COPY[locale].skip };
 }
 

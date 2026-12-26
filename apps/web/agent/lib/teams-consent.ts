@@ -7,7 +7,7 @@ import { z } from "zod";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { chatFileKey, shareChatFile } from "../../lib/api/chat-file";
 import { cleanUploadName } from "../../lib/api/chat-upload";
-import { TEAMS_FILES_MAX_BYTES } from "../../lib/chat-upload-limits";
+import { TEAMS_FILES_MAX_BYTES } from "@waka/protocol/chat-upload-limits";
 import { logEvent } from "../../lib/event-log";
 import { memberLocale } from "./connector-sign-in";
 import { teamsEnabled } from "../../lib/teams-config";

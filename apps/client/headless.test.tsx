@@ -1,0 +1,590 @@
+import { createHash } from "crypto";
+import { expect, open, test, type App } from "nsh/test";
+
+import type { ChatHistory, Job, JobDetail, JobList, MemberContext, SignInMethods, WaitingRequests } from "../../packages/protocol/src/api";
+import type { ChatUpload } from "../../packages/protocol/src/chat-upload-limits";
+import { alwaysOffer } from "../../packages/protocol/src/connector-always-approve";
+import { clickMessage, docAccessMarker, promptAnswers } from "../../packages/protocol/src/web-chat";
+
+// Headless only: the platforms' test hosts take no links and cannot leave the app.
+const SERVER = "http://localhost:3000";
+const TOKEN = "session.signature";
+const METHODS = `GET ${SERVER}/api/auth/native-app/methods`;
+const CONTEXT = `GET ${SERVER}/api/me/context?user`;
+const hello = (text = "Hi, I'm Waka.") => ({ body: { messages: [{ id: "hello", role: "assistant", parts: [{ type: "text", text }] }] } satisfies ChatHistory });
+const context = (team?: { id: string; name: string }) =>
+  ({ body: { orgId: team?.id ?? null, organizations: team ? [{ ...team, role: "admin" }] : [], user: { name: "Ann Lee", image: null } } satisfies MemberContext });
+
+/** The member's own conversation, which a wide window shows beside the home page. */
+async function chat(app: App) {
+  await app.waitFor("id:ask");
+  if (!app.count("id:composer")) await app.press("id:ask");
+}
+
+/** A server that signs in whoever brings the code. */
+function signInServer() {
+  const exchanged: { code: string; verifier: string }[] = [];
+  return {
+    exchanged,
+    network: {
+      [`POST ${SERVER}/api/auth/native-app/session`]: (request: { body?: string | null }) => {
+        exchanged.push(JSON.parse(request.body!));
+        return { headers: { "set-auth-token": TOKEN }, body: { ok: true } };
+      },
+      [`GET ${SERVER}/eve/v1/web`]: (request: { headers: Record<string, string> }) => request.headers.authorization === `Bearer ${TOKEN}` ? hello() : { status: 401 },
+    },
+  };
+}
+
+test("signs in the way the person picks, with the link that answers its own request", async () => {
+  const { exchanged, network } = signInServer();
+  const app = await open("./App.tsx", { network: { [METHODS]: { body: { methods: ["slack", "google", "email"], legal: { terms: null, privacy: null } } satisfies SignInMethods }, ...network } });
+  await app.press("role:button[Continue with Email]");
+  const page = new URL(app.openedUrls()[0]!);
+  expect(page.origin + page.pathname).toBe(`${SERVER}/native-sign-in`);
+  expect(page.searchParams.get("method")).toBe("email");
+
+  await app.openWithUrl("waka://signed-in?code=forged&state=forged");
+  expect(exchanged).toEqual([]);
+
+  await app.openWithUrl(`waka://signed-in?code=issued&state=${page.searchParams.get("state")}`);
+  await chat(app);
+  await app.waitFor("text:Hi, I'm Waka.");
+  expect(exchanged.length).toBe(1);
+  expect(exchanged[0]!.code).toBe("issued");
+  const digest = createHash("sha256").update(exchanged[0]!.verifier).digest("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  expect(page.searchParams.get("challenge")).toBe(digest);
+  expect(app.storage().token).toBe(TOKEN);
+});
+
+test("signs in with a link that starts the app again, once", async () => {
+  const { exchanged, network } = signInServer();
+  // A server that does not say how to sign in still has its own page for that.
+  const closed = await open("./App.tsx", { network });
+  await closed.press("role:button[Continue in your browser]");
+  const urlScheme = `waka://signed-in?code=issued&state=${new URL(closed.openedUrls()[0]!).searchParams.get("state")}`;
+
+  const app = await open("./App.tsx", { network, urlScheme, storage: closed.storage() });
+  await chat(app);
+  await app.waitFor("text:Hi, I'm Waka.");
+  expect(exchanged.length).toBe(1);
+
+  const { token: _, ...signedOut } = app.storage();
+  const later = await open("./App.tsx", { network, urlScheme, storage: signedOut });
+  await later.waitFor("text:Couldn't sign in. Try again.");
+  expect(exchanged.length).toBe(1);
+});
+
+test("keeps a member without a team signed in, and goes on once a colleague's link has put them in one", async () => {
+  let team: { id: string; name: string } | undefined;
+  const app = await open("./App.tsx", {
+    storage: { token: TOKEN },
+    network: { [CONTEXT]: () => context(team), [`GET ${SERVER}/eve/v1/web`]: () => team ? hello() : { status: 401 } },
+  });
+  await app.waitFor("text:Hi Ann, where does your team chat?");
+  expect(app.storage().token).toBe(TOKEN);
+  await app.setLifecycle("background");
+  team = { id: "org", name: "Green Foods" };
+  await app.setLifecycle("active");
+  await app.waitFor("id:ask", { timeout: 2000 });
+});
+
+test("makes a team for a member whose company does not use Slack or Teams", async () => {
+  let team: { id: string; name: string } | undefined;
+  const app = await open("./App.tsx", {
+    storage: { token: TOKEN },
+    network: {
+      [CONTEXT]: () => context(team),
+      [`POST ${SERVER}/api/auth/organization/create`]: (request) => {
+        const { name, slug } = JSON.parse(request.body!) as { name: string; slug: string };
+        expect(slug).toMatch(/^[a-z0-9]{12}$/);
+        team = { id: "org", name };
+        return { body: { id: "org" } };
+      },
+      [`POST ${SERVER}/api/auth/organization/set-active`]: { body: {} },
+      [`GET ${SERVER}/eve/v1/web`]: hello(),
+    },
+  });
+  await app.press("text:Somewhere else");
+  await app.type("label:Team name", "Green Foods");
+  await app.press("role:button[Create team]");
+  await app.waitFor("id:team-pill >> text:Green Foods");
+});
+
+test("says what else a person can do when they come back from Slack without it", async () => {
+  const app = await open("./App.tsx", { storage: { token: TOKEN }, network: { [CONTEXT]: context() } });
+  await app.press("text:Slack");
+  expect(app.openedUrls()).toEqual([`${SERVER}/api/slack/install?from=app`]);
+  await app.setLifecycle("background");
+  await app.setLifecycle("active");
+  // The server may need a moment to hear from Slack.
+  expect(app.count("text:Slack isn't connected yet")).toBe(0);
+  await app.waitFor("text:Slack isn't connected yet");
+  await app.press("text:My admin has to approve it");
+  await app.press("role:button[Copy message]");
+  await app.waitFor("text:Waiting for your admin");
+  // The app remembers that, however long the admin takes.
+  expect(app.storage()["slack-asked"]).toBe("1");
+});
+
+test("reads the conversation again as soon as the person comes back or the computer wakes", async () => {
+  let text = "Before.";
+  const app = await open("./App.tsx", { storage: { token: TOKEN }, network: { [`GET ${SERVER}/eve/v1/web`]: () => hello(text) } });
+  await chat(app);
+  await app.waitFor("text:Before.");
+  await app.setLifecycle("background");
+  text = "While away.";
+  await app.setLifecycle("active");
+  await app.waitFor("text:While away.", { timeout: 2000 });
+  text = "While asleep.";
+  await app.wake();
+  await app.waitFor("text:While asleep.", { timeout: 2000 });
+});
+
+test("goes on waiting for what Waka began before the app was opened, past the card it showed", async () => {
+  const card = `Update the price?\n\n1. Approve\n2. Deny\n\n${promptAnswers("ask", ["approve", "deny"])}`;
+  const messages: ChatHistory["messages"] = [
+    { id: "price", role: "user", parts: [{ type: "text", text: "Lower the price" }] },
+    { id: "reply:price:s:ask", role: "assistant", parts: [{ type: "text", text: card }] },
+    { id: "press", role: "user", parts: [{ type: "text", text: clickMessage("ask", "Approve") }] },
+  ];
+  let running: ChatHistory["running"] = { messageId: "price", elapsedMs: 180_000 };
+  const stops: string[] = [];
+  const app = await open("./App.tsx", {
+    storage: { token: TOKEN },
+    network: {
+      [`GET ${SERVER}/eve/v1/web*`]: () => ({ body: { messages, running, pending: running ? ["price"] : [], handled: running ? [] : ["price"] } satisfies ChatHistory }),
+      [`DELETE ${SERVER}/eve/v1/web*`]: (request: { url: string }) => { stops.push(new URL(request.url).searchParams.get("messageId")!); return { status: 503 }; },
+    },
+  });
+  await chat(app);
+  await app.waitFor("text:On it · 3 min");
+  await app.wait(2000);
+  await app.press("role:button[Stop]");
+  await app.waitFor("text:Couldn't stop. Try again.");
+  expect(stops).toEqual(["price"]);
+  running = undefined;
+  messages.push({ id: "reply:price:s:end", role: "assistant", parts: [{ type: "text", text: "It is lower now." }] });
+  await app.waitFor("text:It is lower now.", { timeout: 6000 });
+  expect(app.count("role:button[Stop]")).toBe(0);
+});
+
+test("keeps a reply on the screen when the person writes again before the server has saved it", async () => {
+  const say = (id: string, role: "user" | "assistant", text: string) => ({ id, role, parts: [{ type: "text" as const, text }] });
+  const frame = (delta: string) => `data: ${JSON.stringify({ type: "text-delta", id: "r", delta })}\n\n`;
+  const replies = [["12 are on the way."], ["You are ", "welcome."]];
+  const sent: { id: string; text: string }[] = [];
+  let saved = false;
+  const app = await open("./App.tsx", {
+    storage: { token: TOKEN },
+    network: {
+      [`GET ${SERVER}/eve/v1/web*`]: () => ({
+        body: {
+          messages: [say("hello", "assistant", "Hi, I'm Waka."), ...sent.flatMap(({ id, text }, at) => [say(id, "user", text), ...(saved ? [say(`reply:${id}:s:t`, "assistant", replies[at]!.join(""))] : [])])],
+          pending: saved ? [] : sent.map(({ id }) => id), handled: saved ? sent.map(({ id }) => id) : [],
+        } satisfies ChatHistory,
+      }),
+      [`POST ${SERVER}/eve/v1/web`]: (request: { body?: string | null }) => {
+        const [{ id, parts }] = JSON.parse(request.body!).messages;
+        const [first, ...rest] = replies[sent.push({ id, text: parts[0].text }) - 1]!;
+        return { headers: { "content-type": "text/event-stream" }, body: frame(first!), parts: rest.map((delta) => ({ body: frame(delta), delay: 1500 })) };
+      },
+    },
+  });
+  await chat(app);
+  await app.type("id:composer", "Order more throws");
+  await app.press("role:button[Send]");
+  await app.waitFor("text:12 are on the way.");
+  await app.wait(300);
+  await app.type("id:composer", "Thanks");
+  await app.press("role:button[Send]");
+  await app.waitFor("text:You are");
+  expect(app.texts().filter((text) => /^(Order|12 are|Thanks|You are)/.test(text))).toEqual(["Order more throws", "12 are on the way.", "Thanks", "You are"]);
+  await app.waitFor("text:You are welcome.");
+  saved = true;
+  await app.waitFor("role:button[Stop]", { state: "gone" });
+  expect(app.texts().filter((text) => /^(Order|12 are|Thanks|You are)/.test(text))).toEqual(["Order more throws", "12 are on the way.", "Thanks", "You are welcome."]);
+});
+
+test("counts a press when the conversation is read again before the finger lifts", async () => {
+  const prompts = {
+    "Stock": `Which report?\n\n1. Sales\n2. Stock\n\n${promptAnswers("ask", ["sales", "stock"])}`,
+    "Always approve this tool": `<!--waka-always:session.ask-->  \nUpdate the price?  \n${alwaysOffer.en}\n\n1. Approve\n2. Always approve this tool\n3. Deny\n\n${promptAnswers("ask", ["approve", "always", "deny"])}`,
+  };
+  const pressed: string[] = [];
+  for (const [option, text] of Object.entries(prompts)) {
+    const app = await open("./App.tsx", {
+      storage: { token: TOKEN },
+      network: {
+        [`GET ${SERVER}/eve/v1/web`]: () => hello(text),
+        [`POST ${SERVER}/eve/v1/web`]: (request: { body?: string | null }) => {
+          pressed.push(JSON.parse(request.body!).messages[0].metadata.answer.optionId);
+          return { status: 503 };
+        },
+      },
+    });
+    await chat(app);
+    // A click on a window in the background does the same: it brings the app to the front, which reads the conversation.
+    await app.dragAndHold(`role:button[${option}]`, { x: 0, y: 0 });
+    await app.wake();
+    await app.drop();
+    await app.wait(100);
+  }
+  expect(pressed).toEqual(["stock", "always"]);
+});
+
+/** Opens the days and the time of a job that runs on weekdays at 18:00. */
+async function openTime(options: { platform?: "android"; hourCycle: "h12" | "h23" }) {
+  const stock: Job = {
+    id: "stock", title: "Stock check", service: null, state: "idle", at: "2026-12-20T08:00:00Z", from: null,
+    task: { id: "task", status: "active", visibility: "personal", canManage: true, schedule: { kind: "weekly", time: "18:00", weekdays: [1, 2, 3, 4, 5] }, channel: "web", room: null },
+    reply: null,
+  };
+  // Not localhost, which the app on Android calls 127.0.0.1.
+  const host = "https://waka.test";
+  const server = { reads: 0, saved: [] as { schedule: { time: string; weekdays: number[] } }[] };
+  const app = await open("./App.tsx", {
+    platform: options.platform, storage: { server: host, token: TOKEN }, localeSettings: { languages: ["en"], hourCycle: options.hourCycle },
+    network: {
+      [CONTEXT.replace(SERVER, host)]: context({ id: "org", name: "Green Foods" }),
+      [`GET ${host}/eve/v1/web*`]: hello(),
+      [`GET ${host}/api/orgs/org/jobs`]: () => { server.reads++; return { body: { mine: [stock], team: [] } satisfies JobList }; },
+      [`PATCH ${host}/api/orgs/org/reminders/task`]: (request: { body?: string | null }) => { server.saved.push(JSON.parse(request.body!)); return { body: {} }; },
+    },
+  });
+  await app.press("id:job-stock");
+  await app.press("id:bar");
+  await app.press("text:When it runs");
+  return { app, server };
+}
+
+test("keeps the days and the time a person picks while the jobs are read again", async () => {
+  const { app, server } = await openTime({ hourCycle: "h23" });
+  await app.press("role:checkbox[Saturday]");
+  await app.scroll("label:Hour", 43);
+  const before = server.reads;
+  await app.wake();
+  await app.wait(100);
+  expect(server.reads).toBeGreaterThan(before);
+  await app.press("role:button[Save, 19:00]");
+  expect(server.saved).toEqual([{ schedule: { kind: "weekly", time: "19:00", weekdays: [1, 2, 3, 4, 5, 6] } }]);
+});
+
+test("sets a time on the clock of an Android phone, as the phone counts the hours", async () => {
+  for (const [hourCycle, presses, time] of [
+    // Twelve stays after noon until the person says otherwise.
+    ["h12", ["12", "45"], "12:45"], ["h12", ["12", "45", "AM"], "00:45"], ["h12", ["Minute", "05", "Hour", "7"], "19:05"],
+    ["h23", ["00", "05"], "00:05"], ["h23", ["12", "30"], "12:30"], ["h23", ["7", "00"], "07:00"],
+  ] as const) {
+    const { app, server } = await openTime({ platform: "android", hourCycle });
+    for (const press of presses) await app.press(/^\d/.test(press) ? `id:dial >> role:button[${press}]` : `role:radio[${press}]`);
+    await app.press("role:button[OK]");
+    expect(server.saved.map(({ schedule }) => schedule.time)).toEqual([time]);
+  }
+});
+
+test("says where a run of a job asks, until the member has answered it there", async () => {
+  let asks = true;
+  const digest = (): Job => ({
+    id: "digest", title: "Mail digest", service: null, state: asks ? "asks" : "working", at: "2026-12-20T08:00:00Z", from: null,
+    task: { id: "task", status: "active", visibility: "personal", canManage: true, schedule: { kind: "weekly", time: "18:00", weekdays: [1] }, channel: "telegram", room: null },
+    reply: null,
+  });
+  const app = await open("./App.tsx", { storage: { token: TOKEN }, network: {
+    [CONTEXT]: context({ id: "org", name: "Green Foods" }),
+    [`GET ${SERVER}/eve/v1/web*`]: hello(),
+    [`GET ${SERVER}/api/orgs/org/jobs`]: () => ({ body: { mine: [digest()], team: [] } satisfies JobList }),
+    [`GET ${SERVER}/api/orgs/org/jobs/digest`]: () => ({ body: {
+      ...digest(), results: asks ? [{ id: "run", at: digest().at, status: "awaiting_continuation", text: "", files: [] }] : [],
+    } satisfies JobDetail }),
+  } });
+  await app.press("id:job-digest");
+  await app.waitFor("id:run >> text:Answer this in Telegram.");
+  // The run goes on. Its time stays the one at which it started.
+  asks = false;
+  await app.wake();
+  await app.waitFor("id:run", { state: "gone" });
+});
+
+test("answers on a job's page what its run asks in another app", async () => {
+  const at = "2026-12-20T08:00:00Z";
+  const asking = (id: string, title: string, channel: "slack" | "web"): Job => ({
+    id, title, service: null, state: "asks", at, from: null,
+    task: { id: `task-${id}`, status: "active", visibility: "personal", canManage: true, schedule: { kind: "weekly", time: "18:00", weekdays: [1] }, channel, room: null },
+    reply: null,
+  });
+  const numbers = asking("numbers", "Weekly numbers", "slack"), stock = asking("stock", "Stock check", "web");
+  let waits = true, reads = 0;
+  const answers: unknown[] = [];
+  const detail = (job: Job) => () => ({ body: { ...job, results: [{ id: `run-of-${job.id}`, at, status: "awaiting_continuation", text: "", files: [] }] } satisfies JobDetail });
+  const app = await open("./App.tsx", { storage: { token: TOKEN }, network: {
+    [CONTEXT]: context({ id: "org", name: "Green Foods" }),
+    [`GET ${SERVER}/api/orgs/org/jobs`]: () => ({ body: { mine: [{ ...numbers, state: waits ? "asks" : "working" }, stock], team: [] } satisfies JobList }),
+    [`GET ${SERVER}/api/orgs/org/jobs/numbers`]: detail(numbers),
+    [`GET ${SERVER}/api/orgs/org/jobs/stock`]: detail(stock),
+    // The run began to ask after the app was opened.
+    [`GET ${SERVER}/eve/v1/web/requests`]: () => ({ body: { items: reads++ && waits ? [{
+      key: "step", run: "run-of-numbers", platform: "slack", text: "“Weekly numbers” has a step that needs your approval\nPost a comment?",
+      options: [{ id: "once", label: "Only this time" }, { id: "always", label: "Always for this task" }, { id: "dont-allow", label: "Don't allow" }],
+    }] : [] } satisfies WaitingRequests }),
+    [`GET ${SERVER}/eve/v1/web*`]: hello(),
+    [`POST ${SERVER}/eve/v1/web/requests`]: (request: { body?: string | null }) => { answers.push(JSON.parse(request.body!)); waits = false; return { status: 202, body: "" }; },
+  } });
+  // The run of another job asks in the member's own chat, and its page leads there.
+  await app.press("id:job-stock");
+  await app.waitFor("id:run >> text:Answer it in your chat with Waka.");
+  expect(app.count("role:button[Always for this task]")).toBe(0);
+  await app.press("id:run >> role:button[Ask Waka]");
+  await app.waitFor("id:chat");
+  await app.press("role:button[Back]");
+  await app.press("role:button[Back]");
+
+  await app.press("id:job-numbers");
+  await app.waitFor("id:approval >> text:Post a comment?");
+  expect(app.count("id:run")).toBe(0);
+  await app.waitUntil(() => app.enabled("role:button[Always for this task]"));
+  await app.press("role:button[Always for this task]");
+  await app.waitFor("id:approval", { state: "gone" });
+  expect(answers).toEqual([{ key: "step", optionId: "always" }]);
+  // The home page knows at once.
+  await app.press("role:button[Back]");
+  await app.waitFor("id:job-numbers >> text:Needs your answer", { state: "gone", timeout: 3000 });
+});
+
+/** A Mac or a Windows computer, whose window has room for the home page beside another one. */
+const COMPUTER = { platform: "macos", width: 1280, height: 800 } as const;
+
+test("signs in on a computer with the digits from the browser when its link opens nothing", async () => {
+  const entered: string[] = [];
+  const app = await open("./App.tsx", {
+    ...COMPUTER,
+    network: {
+      [METHODS]: { body: { methods: ["google"], legal: { terms: null, privacy: null } } satisfies SignInMethods },
+      [`POST ${SERVER}/api/auth/native-app/session`]: (request: { body?: string | null }) => {
+        const { code } = JSON.parse(request.body!) as { code: string };
+        entered.push(code);
+        return code === "048213" ? { headers: { "set-auth-token": TOKEN }, body: { ok: true } } : { status: 400 };
+      },
+      [`GET ${SERVER}/eve/v1/web`]: hello(),
+    },
+  });
+  await app.press("role:button[Continue with Google]");
+  await app.waitFor("text:Finish in your browser");
+  await app.press("role:button[Open it again]");
+  await app.press("role:button[Copy link]");
+  const [page, again] = app.openedUrls();
+  expect([again, app.clipboard()]).toEqual([page, page]);
+
+  await app.type("id:digits", "048214");
+  await app.waitFor("text:That didn't work. Check the code, or open the browser again.");
+  // The same request takes the right ones.
+  await app.type("id:digits", "048213");
+  await app.waitFor("id:ask");
+  expect(entered).toEqual(["048214", "048213"]);
+});
+
+test("takes files that are pasted or dropped on a computer, and leaves pasted text in the message", async () => {
+  const sent: string[] = [];
+  const file = new URL("./nsh.json", import.meta.url).href;
+  const app = await open("./App.tsx", {
+    ...COMPUTER, storage: { token: TOKEN },
+    network: {
+      [CONTEXT]: context({ id: "org", name: "Green Foods" }), [`GET ${SERVER}/eve/v1/web`]: hello(),
+      [`POST ${SERVER}/api/orgs/org/uploads*`]: ({ url }) => {
+        const filename = new URL(url).searchParams.get("name")!;
+        sent.push(filename);
+        return { body: { url: `/api/orgs/org/uploads/${"b".repeat(24)}/${filename}`, filename, mediaType: "text/plain", size: 1 } satisfies ChatUpload };
+      },
+    },
+  });
+  await app.waitFor("text:Hi, I'm Waka.");
+  await app.paste("id:composer", { text: "Is this right?" });
+  // A file manager copies the name of a file along with it.
+  await app.paste("id:composer", { text: "nsh.json", uris: [file] });
+  await app.waitFor("text:JSON");
+  await app.dropFiles("id:chat", [file, new URL("./assets", import.meta.url).href]);
+  await app.waitFor("text:Can't be read. Try the paperclip.");
+  await app.waitUntil(() => app.count("text:JSON") === 2);
+  expect(app.value("id:composer")).toBe("Is this right?");
+  expect(sent).toEqual(["nsh.json", "nsh.json"]);
+});
+
+/** A computer whose person looks elsewhere now and then, with what the system was asked to tell them. */
+async function watched(platform: "macos" | "windows", permission: "default" | "granted") {
+  const stock: Job = { id: "stock", title: "Stock check", service: null, state: "working", at: "2026-12-20T08:00:00Z", from: null, task: null, reply: null };
+  const server = { mine: null as Job[] | null, reply: "Hi, I'm Waka.", ended: false };
+  const told = { shown: [] as unknown[], closed: [] as string[], badges: [] as number[] };
+  const app = await open("./App.tsx", {
+    ...COMPUTER, platform, storage: { token: TOKEN }, clock: {},
+    network: {
+      [CONTEXT]: () => server.ended ? { status: 401 } : context({ id: "org", name: "Green Foods" }),
+      [`GET ${SERVER}/eve/v1/web*`]: () => ({ body: { messages: [{ id: server.reply, role: "assistant", parts: [{ type: "text", text: server.reply }] }] } satisfies ChatHistory }),
+      [`GET ${SERVER}/api/orgs/org/jobs`]: () => server.ended ? { status: 401 } : server.mine ? { body: { mine: server.mine, team: [] } satisfies JobList } : { status: 503 },
+    },
+    modules: { nsh: {
+      "Notifications.permission": () => permission,
+      "Notifications.requestPermission": () => permission = "granted",
+      "Notifications.show": (options: unknown) => { told.shown.push(options); return true; },
+      "Notifications.close": (id: string) => { told.closed.push(id); },
+      "Notifications.closeAll": () => null,
+      "Notifications.setBadge": (count: number) => { told.badges.push(count); },
+    } },
+  });
+  return { app, server, stock, ...told, read: () => app.clock!.runFor(60_000) };
+}
+
+test("tells the person on a computer what waits for them, but only while they look elsewhere", async () => {
+  const { app, server, stock, shown, closed, badges, read } = await watched("macos", "default");
+  await app.press("role:button[Turn on notifications]");
+  await app.waitFor("text:Know when Waka needs you", { state: "gone" });
+
+  // The app may open behind other windows when the computer starts. What it finds then is not new.
+  await app.setLifecycle("background");
+  server.mine = [{ ...stock, state: "failed" }];
+  await read();
+  await app.setLifecycle("active");
+  server.mine = [{ ...stock, state: "asks", at: "2026-12-20T08:01:00Z" }];
+  await read();
+  await app.waitFor("id:job-stock >> text:Needs your answer");
+  await app.setLifecycle("background");
+  await read();
+  expect(shown).toEqual([]);
+
+  server.mine = [{ ...stock, state: "ready", at: "2026-12-20T08:02:00Z" }];
+  server.reply = "Ben answered your email.";
+  await read();
+  expect(shown.length).toBe(2);
+  expect(shown).toContainEqual({ id: "stock", title: "Stock check", body: "Ready for you to check" });
+  expect(shown).toContainEqual({ id: "chat", title: "Waka", body: "Ready for you to check" });
+  // Read on the phone meanwhile.
+  server.mine = [{ ...stock, state: "idle", at: "2026-12-20T08:02:00Z" }];
+  await read();
+  await read();
+  expect([shown.length, closed]).toEqual([2, ["stock"]]);
+
+  server.reply = `${docAccessMarker({ docId: "plan", memberId: "ben" })}\n\nBen wants to see your document “Q3 plan”`;
+  await read();
+  expect(shown.at(-1)).toEqual({ id: "chat", title: "Waka", body: "1 thing needs your OK" });
+  expect(badges).toEqual([]);
+
+  // Nothing else would come once the server has ended the session.
+  server.ended = true;
+  await read();
+  expect(shown.at(-1)).toEqual({ id: "signed-out", title: "You're signed out", body: "Sign in again to get your updates." });
+  await app.waitFor("text:Sign in again to get your updates.");
+});
+
+test("tells the person on Windows without asking first, and counts on the taskbar what they have not come back for", async () => {
+  const { app, server, stock, shown, badges, read } = await watched("windows", "granted");
+  server.mine = [stock];
+  await read();
+  await app.waitFor("id:job-stock");
+  expect(app.count("text:Know when Waka needs you")).toBe(0);
+  await app.setLifecycle("background");
+  server.mine = [{ ...stock, state: "asks" }];
+  server.reply = "Ben answered your email.";
+  await read();
+  // Windows writes the app's name over each of them.
+  expect(shown).toContainEqual({ id: "chat", title: "Ready for you to check", body: "" });
+  expect(badges.at(-1)).toBe(2);
+  // The same job again is one thing to look at, and one that was answered on the phone is none.
+  server.mine = [{ ...stock, state: "ready", at: "2026-12-20T08:02:00Z" }];
+  await read();
+  expect([shown.length, badges.at(-1)]).toEqual([3, 2]);
+  server.mine = [{ ...stock, state: "idle", at: "2026-12-20T08:02:00Z" }];
+  await read();
+  expect(badges.at(-1)).toBe(1);
+  await app.setLifecycle("active");
+  expect(badges.at(-1)).toBe(0);
+});
+
+test("keeps what a page has at its top right clear of the window's buttons on Windows", async () => {
+  const buttons = { height: 44, left: 0, right: 138 };
+  const app = await open("./App.tsx", {
+    ...COMPUTER, platform: "windows", width: 1000, storage: { token: TOKEN },
+    network: {
+      [CONTEXT]: context({ id: "org", name: "Green Foods" }), [`GET ${SERVER}/eve/v1/web`]: hello(),
+      [`GET ${SERVER}/api/orgs/org/docs*`]: { body: { items: [{ id: "plan", title: "Q3 plan", creatorName: null, kind: "doc", version: { createdAt: "2026-12-20T08:00:00Z" } }] } },
+    },
+    modules: { "nsh/desktop": { titleBar: buttons } },
+  });
+  const top = (control: string) => app.layout(`role:button[${control}]`)!.y;
+  await app.waitFor("text:Hi, I'm Waka.");
+  expect(top("Tools")).toBeGreaterThanOrEqual(buttons.height);
+  await app.press("role:button[Your account]");
+  await app.press("text:Docs");
+  await app.press("text:Q3 plan");
+  await app.waitFor("role:button[Ask about this doc]");
+  expect(top("Ask about this doc")).toBeGreaterThanOrEqual(buttons.height);
+});
+
+test("does not ask again about notifications after a no, and says where they can be turned on", async () => {
+  let permission = "default";
+  const start = (storage: Record<string, string>) => open("./App.tsx", {
+    ...COMPUTER, storage, network: { [CONTEXT]: context({ id: "org", name: "Green Foods" }), [`GET ${SERVER}/eve/v1/web`]: hello() },
+    modules: { nsh: { "Notifications.permission": () => permission, "Notifications.closeAll": () => null } },
+  });
+  const first = await start({ token: TOKEN });
+  await first.press("role:button[Not now]");
+  const app = await start(first.storage());
+  await app.waitFor("text:Hi, I'm Waka.");
+  expect(app.count("text:Know when Waka needs you")).toBe(0);
+  permission = "denied";
+  await app.setLifecycle("background");
+  await app.setLifecycle("active");
+  await app.press("role:button[Your account]");
+  await app.press("text:This computer");
+  await app.waitFor("text:Turned off in your computer's settings. Turn them on there.");
+  await app.press("text:Notifications");
+  expect(app.openedUrls().at(-1)).toMatch(/^x-apple\.systempreferences:/);
+});
+
+test("goes on without its window on a computer, or ends with it when the person prefers that", async () => {
+  let opens = false;
+  const app = await open("./App.tsx", {
+    ...COMPUTER, storage: { token: TOKEN }, network: { [CONTEXT]: context({ id: "org", name: "Green Foods" }), [`GET ${SERVER}/eve/v1/web`]: hello() },
+    modules: { "nsh/desktop": { "Application.launchAtLogin": () => opens, "Application.setLaunchAtLogin": (on: boolean) => { opens = on; } } },
+  });
+  await app.press("role:button[Your account]");
+  await app.press("text:This computer");
+  await app.press("text:Open when the computer starts");
+  expect(opens).toBe(true);
+
+  const shown = () => app.window("main").state()?.visible;
+  await app.window("main").pressClose();
+  expect([app.quit(), shown()]).toEqual([false, false]);
+  await app.reopen();
+  expect(shown()).toBe(true);
+  await app.press("text:Keep running when the window is closed");
+  await app.window("main").pressClose();
+  expect(app.quit()).toBe(true);
+});
+
+test("says that there is no internet before anything is read, and goes on when it is back", async () => {
+  let down = true;
+  const answer = <T,>(reply: T) => () => down ? { error: "offline" } : reply;
+  const app = await open("./App.tsx", {
+    storage: { token: TOKEN },
+    network: { [CONTEXT]: answer(context({ id: "org", name: "Green Foods" })), [`GET ${SERVER}/api/orgs/org/jobs`]: answer({ body: { mine: [], team: [] } satisfies JobList }), [`GET ${SERVER}/eve/v1/web`]: answer(hello()) },
+  });
+  await app.setNetworkState({ kind: "none" });
+  await app.waitFor("text:No internet");
+  await app.press("role:button[Try again]");
+  await app.waitFor("text:No internet");
+  down = false;
+  await app.setNetworkState({ kind: "wifi" });
+  await app.waitFor("text:Compare 2 competitors", { timeout: 2000 });
+});
+
+test("offers to restart once a new version is there", async () => {
+  const done: string[] = [];
+  const app = await open("./App.tsx", {
+    ...COMPUTER, storage: { token: TOKEN }, network: { [CONTEXT]: context({ id: "org", name: "Green Foods" }), [`GET ${SERVER}/eve/v1/web`]: hello() },
+    modules: { "nsh/updater": {
+      checkForUpdate: () => ({ version: "0.2.0", url: "https://waka.test/waka.zip", canInstall: true, shell: false }),
+      downloadUpdate: () => { done.push("downloaded"); }, installAndRestart: () => { done.push("restarted"); },
+    } },
+  });
+  await app.press("role:button[Restart to update]");
+  expect(done).toEqual(["downloaded", "restarted"]);
+});

@@ -10,7 +10,7 @@ import { db, tables, webThreadId } from "@waka/db";
 import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
 import { eq } from "drizzle-orm";
 
-import { inferApprovalLocale, SETTINGS_APPROVAL_HEADINGS } from "../../lib/approval-copy";
+import { inferApprovalLocale, SETTINGS_APPROVAL_HEADINGS } from "@waka/protocol/approval-copy";
 import { readLiveBrowser } from "../../lib/browser-live";
 import { REVIEWED_CHANGES } from "../../lib/connector-approval-target";
 import { LOCALES } from "../../lib/locale";
@@ -359,6 +359,11 @@ test("the person gets a link to their own browser, in their language", async t =
       assert.ok(plain.endsWith(page) && !plain.includes("["), plain);
     }
   }
+  // From the conversation about a job, the page leads back to that conversation.
+  const { current } = web.session.auth, job = "a1b2c3d4e5f6a7b8c9d0e1f2";
+  const inJob = { ...web, session: { ...web.session, auth: { current: { ...current, attributes: { ...current.attributes, webThreadId: webThreadId(f.memberId, job) } } } } };
+  const asked = await offerBrowser(REASONS.de, callback, inJob as never);
+  assert.ok(typeof asked === "object" && asked.prompt.includes(`](${page}?job=${job})`));
   const live = await readLiveBrowser(web.session.id);
   assert.deepEqual([live?.orgId, live?.userId, live?.waiting], [f.orgId, f.userId, { reason: REASONS.de, callback }]);
   await takeBrowserBack("done", Date.now(), { ...web, callId: "hand" } as never);

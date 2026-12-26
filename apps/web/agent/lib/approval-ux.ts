@@ -1,11 +1,11 @@
 import { chunkPlainText, slackPreviewMrkdwn } from "./slack-markdown";
 import { approvedAlways, REVIEWED_CHANGES } from "../../lib/connector-approval-target";
-import { alwaysApproved, offeredAlwaysApprove } from "../../lib/connector-always-approve";
+import { alwaysApproved, offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
 import { offeredBudget } from "../../lib/aisa-choices";
-import { rowCells, shownPart } from "../../lib/shown-part";
+import { rowCells, shownPart } from "@waka/protocol/shown-part";
 import { slackBatchControls, withSlackViewAll } from "./batch-channel-controls";
-import { splitDetails } from "../../lib/approval-details";
-import { batchRows, whatsappBatchText } from "../../lib/batch-selection";
+import { splitDetails } from "@waka/protocol/approval-details";
+import { batchRows, whatsappBatchText } from "@waka/protocol/batch-selection";
 import {
   APPROVAL_COPY,
   approvalWaitingStatus,
@@ -13,9 +13,9 @@ import {
   numberedApprovalText,
   localizeApprovalOptionLabel,
   localizeApprovalOutcome,
-} from "../../lib/approval-copy";
+} from "@waka/protocol/approval-copy";
 import type { Locale } from "../../lib/locale";
-import { splitScript } from "../../lib/script-approval";
+import { splitScript } from "@waka/protocol/script-approval";
 
 import { memberLocale as chatLocale } from "./chat-link-copy";
 import { memberLocale } from "./connector-sign-in";

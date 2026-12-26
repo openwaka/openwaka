@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { COMPOSER_FIELD_CLASSES, ComposerSkillMirror, UserMessageText } from "@/components/chat-skill-highlight";
-import { splitLeadingSkillCommand } from "@/lib/web-chat";
+import { splitLeadingSkillCommand } from "@waka/protocol/web-chat";
 
 const KNOWN = new Set(["ad-library-spy", "b2b-lead-finder", "aisa"]);
 

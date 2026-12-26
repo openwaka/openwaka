@@ -243,15 +243,36 @@ test("An install started on the setup page returns there, whatever the outcome",
   }
 });
 
+test("An install the native client opened signs in first and always ends with a way back to the app", async (t) => {
+  slackApi(t);
+  const open = () => install(new Request(`${base}/api/orgs/${orgId}/channels/slack/install?from=app`), { params: Promise.resolve({ orgId }) });
+  const result = (response: Response) => {
+    const url = new URL(response.headers.get("location")!);
+    return [url.pathname, url.searchParams.get("state"), url.searchParams.get("code"), url.searchParams.get("from")];
+  };
+  setSessionResolverForTests(async () => null);
+  assert.equal((await open()).headers.get("location"), `${base}/login?next=${encodeURIComponent(`/api/orgs/${orgId}/channels/slack/install?from=app`)}`);
+  setSessionResolverForTests(async () => member);
+  assert.deepEqual(result(await open()), ["/connect/done", "failed", "forbidden", "app"]);
+
+  setSessionResolverForTests(async () => admin);
+  const started = await open();
+  const cookie = started.headers.get("set-cookie")!.split(";")[0]!;
+  const state = new URL(started.headers.get("location")!).searchParams.get("state")!;
+  const finishWith = (query: Record<string, string>) => callback(new Request(`${callbackUrl}?${new URLSearchParams({ state, ...query })}`, { headers: { cookie } }));
+  assert.deepEqual(result(await finishWith({ error: "access_denied" })), ["/connect/done", "failed", "denied", "app"]);
+  assert.deepEqual(result(await finishWith({ code: "primary" })), ["/connect/done", "connected", "connected", "app"]);
+});
+
 test("Slack starts and committed connections share the original entry point", async t => {
   slackApi(t);
   setSessionResolverForTests(async () => admin);
   setSlackConnectCallbackDeliveryForTests(async () => "delivered");
   t.after(() => setSlackConnectCallbackDeliveryForTests(null));
   const events = captureProductEvents(t);
-  for (const entry of ["channels", "setup", "chat"]) {
+  for (const entry of ["channels", "setup", "chat", "app"]) {
     const response = await startSlackOAuth(new Request(base), orgId, {
-      fromSetup: entry === "setup", connectCallbackUrl: entry === "chat" ? base + "/private-callback" : undefined,
+      fromSetup: entry === "setup", fromApp: entry === "app", connectCallbackUrl: entry === "chat" ? base + "/private-callback" : undefined,
     });
     const cookie = response.headers.get("set-cookie")!.split(";")[0]!;
     const state = new URL(response.headers.get("location")!).searchParams.get("state")!;
@@ -697,7 +718,7 @@ test("Slack onboarding checks admins, filters public rooms and reports joins, st
       assert.equal(fields.get("exclude_archived"), "true");
       return Response.json(fields.get("cursor") ? { ok: true, channels: [
         { ...room, id: "CEXT1", name: "partners", is_ext_shared: true },
-        { ...room, id: "COLD1", name: "old", is_member: true },
+        { ...room, id: "COLD1", name: "old", is_member: true, num_members: undefined },
         { ...room, id: "CFAIL" },
       ] } : { ok: true, response_metadata: { next_cursor: "more" }, channels: [
         { ...room, id: "CNEW1" }, { ...room, id: "CPRIV", is_private: true }, { ...room, id: "CARCH", is_archived: true },
@@ -722,8 +743,9 @@ test("Slack onboarding checks admins, filters public rooms and reports joins, st
   assert.equal(body.workspaceName, fixture.team.name);
   assert.deepEqual(body.channels.map((item: { id: string }) => item.id).sort(), ["CEXT1", "CFAIL", "CNEW1", "COLD1"]);
   assert.deepEqual(body.channels.find((item: { id: string }) => item.id === "CEXT1"), {
-    name: "partners", topic: "Orders", id: "CEXT1", isExternal: true, isMember: false, numMembers: 13,
+    name: "partners", topic: "Orders", id: "CEXT1", isExternal: true, isMember: false, numMembers: 13, people: 13,
   });
+  assert.equal(body.channels.find((item: { id: string }) => item.id === "COLD1").people, null, "an unknown size is not zero people");
   for (const ids of [[], ["GPRIV"], ["C12"], ["CNEW1", "CNEW1"], Array.from({ length: 51 }, (_, i) => "C1000" + i)]) {
     assert.equal((await join(ids)).status, 400);
   }

@@ -10,7 +10,7 @@ import type { DynamicContext, ToolContext } from "eve/tools";
 
 import { LOCALES, type Locale } from "../../lib/locale";
 import { dispatchDueReminders } from "./scheduled-run";
-import { inferApprovalLocale } from "../../lib/approval-copy";
+import { inferApprovalLocale } from "@waka/protocol/approval-copy";
 import { teamsPrompt } from "./teams-credits";
 import { record } from "./tool-support";
 import { MAX_CHARGE_MICROS, splitChargeMicros } from "./turn-credits";

@@ -1,7 +1,7 @@
 import { defineEval } from "eve/evals";
 import type config from "../evals.config";
 import { everydayLive, done } from "./live";
-import { WEB_CHAT_INTRO } from "../../lib/web-chat";
+import { WEB_CHAT_INTRO } from "@waka/protocol/web-chat";
 import { opened, preview } from "../user-cases/live";
 import { contains, type Web } from "../user-cases/fixture";
 

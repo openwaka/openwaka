@@ -11,6 +11,10 @@
         "scripts/e2e/specs/*.spec.mjs"
       ]
     },
+    "apps/client": {
+      "entry": ["App.tsx", "*.test.tsx"],
+      "ignoreDependencies": ["nsh"]
+    },
     "apps/web": {
       "entry": ["scripts/sign-in-code.ts", "evals/user-cases/event-sink.ts", "evals/everyday/prepare-office.ts", "evals/workflows/page.tsx", "**/*.test.tsx", "lib/docs-runtime/v1/ui.ts", "public/doc-reader/frame.js"],
       "ignoreDependencies": ["tsx"]
@@ -22,6 +26,10 @@
       "ignoreDependencies": ["tsx"]
     },
     "packages/connector-client": {
+      "includeEntryExports": true,
+      "includeSubpathExports": true
+    },
+    "packages/protocol": {
       "includeEntryExports": true,
       "includeSubpathExports": true
     }

@@ -7,6 +7,7 @@ import { logEvent } from "../../lib/event-log";
 import { notifyCreditBalance } from "../../lib/api/billing-balance";
 import { claimBalanceAlert } from "../../lib/billing/low-credit-notice";
 import { configuredAutoTopUp } from "../../lib/billing/top-ups";
+import { threadExists } from "../../lib/jobs";
 import { reminderChatOf } from "./identity";
 import { memberScope, type MemberAuth } from "./tool-support";
 
@@ -372,7 +373,7 @@ async function chargeChatId(auth: MemberAuth, scope: NonNullable<ReturnType<type
     const destination = auth.current?.authenticator === "waka-web" && attrs?.webAudience
       ? { platform: "web" as const, channelId: attrs.webParticipant ? webThreadId(scope.memberId) : String(attrs.webThreadId), chatType: "p2p" as const }
       : reminderChatOf(auth.current);
-    if (destination) return (await ensureChat({ ...destination, organizationId: scope.orgId, threadRootId: scope.memberId })).id;
+    if (destination && await threadExists(destination.channelId)) return (await ensureChat({ ...destination, organizationId: scope.orgId, threadRootId: scope.memberId })).id;
   }
   // Never skip a charge because its conversation is gone: bill the organization on an unattributed chat.
   return (await ensureChat({ organizationId: scope.orgId, platform: "web", channelId: UNATTRIBUTED_CHARGE_CHANNEL, chatType: "p2p" })).id;

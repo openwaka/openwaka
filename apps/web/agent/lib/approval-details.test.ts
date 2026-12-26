@@ -5,7 +5,7 @@ import { after, test, type TestContext } from "node:test";
 import { db, tables } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestOrg, makeTestUser } from "@waka/db/testing";
 
-import { splitDetails } from "../../lib/approval-details";
+import { splitDetails } from "@waka/protocol/approval-details";
 import { claimDetails } from "../../lib/connector-approval-target";
 import telegram from "../channels/telegram";
 import { connectorTools } from "../tools/connectors";

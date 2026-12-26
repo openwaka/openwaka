@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import type { slackTaskChat } from "@/lib/api/reminder-slack-channel";
 import { errorCopyKey } from "@/lib/error-copy";
-import { DICTIONARY } from "@/lib/i18n";
+import { DICTIONARY, type TranslationKey } from "@/lib/i18n";
 
 describe("errorCopyKey", () => {
   it("maps our API codes", () => {
@@ -20,6 +21,25 @@ describe("errorCopyKey", () => {
     assert.equal(errorCopyKey("name_reserved"), "skillsErrorReserved");
     assert.equal(errorCopyKey("import_failed"), "errorServer");
     assert.equal(errorCopyKey("forbidden_role"), "errorForbidden");
+  });
+
+  it("explains every refusal of a Slack destination or an invitation", () => {
+    // The type makes a new refusal in the API an error here until it has its copy.
+    const expected: Record<Extract<Awaited<ReturnType<typeof slackTaskChat>>, { ok: false }>["error"] | "invalid_people", TranslationKey> = {
+      target_invalid: "errorInvalidInput",
+      slack_channel_not_found: "errorSlackChannelNotFound",
+      slack_channel_not_joined: "errorSlackChannelNotJoined",
+      slack_channel_join_failed: "errorSlackChannelJoin",
+      slack_channel_external: "errorSlackChannelExternal",
+      slack_channel_guests: "errorSlackChannelGuests",
+      slack_channel_archived: "errorSlackChannelArchived",
+      slack_member_unavailable: "errorSlackMember",
+      slack_missing_scope: "errorSlackPermission",
+      slack_not_connected: "slackAskAdmin",
+      slack_unavailable: "errorUpstream",
+      invalid_people: "errorInvalidInput",
+    };
+    for (const [code, key] of Object.entries(expected)) assert.equal(errorCopyKey({ code, status: 400 }), key);
   });
 
   it("falls back to run reason codes", () => {

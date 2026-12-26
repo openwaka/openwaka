@@ -1,6 +1,6 @@
 # Auth and teams
 
-OpenWaka uses [Better Auth](https://www.better-auth.com) for accounts, sessions and teams (its `organization` plugin; the UI and the database call a team an "organization"). The instance is built on the first account request in [auth.ts](../apps/web/lib/auth/auth.ts). Sessions are cookies; every API route resolves the user from the session and checks team membership from the database.
+OpenWaka uses [Better Auth](https://www.better-auth.com) for accounts, sessions and teams (its `organization` plugin; the UI and the database call a team an "organization"). The instance is built on the first account request in [auth.ts](../apps/web/lib/auth/auth.ts). Sessions are cookies, or a signed bearer token in the [native client](#signing-in-to-the-native-client); every API route resolves the user from the session and checks team membership from the database.
 
 ## Sign-in methods
 
@@ -133,6 +133,25 @@ The connected team is the first match:
 3. A new team named after the workspace, within the [team limits](#one-team-per-deployment). The limit is checked before an account is created.
 
 The session cookie is sent only after the workspace is connected. If a later step fails, the new session is deleted. The account and team stay, and a repeat install finds them. Code: [slack-installer.ts](../apps/web/lib/auth/slack-installer.ts), [slack-installer-plugin.ts](../apps/web/lib/auth/slack-installer-plugin.ts), a server-only Better Auth endpoint that no HTTP request can reach.
+
+### Signing in to the native client
+
+[`apps/client`](../apps/client) has no sign-in form. It opens `/native-sign-in?challenge=…&state=…` in the system browser, where every method above and its bot check already work. After the person confirms, the page asks for a one-time code, which it gets only when the [`native-client` flag](observability.md#feature-flags) is on for one of their teams. It then opens `waka://signed-in?code=…&state=…`, and shows six digits for the case that this link opens nothing. The client exchanges the code, or the digits that the person types, for a session of its own, and sends the session's signed token as `Authorization: Bearer`. The endpoints are in [`native-app-plugin.ts`](../apps/web/lib/auth/native-app-plugin.ts).
+
+- A code and its digits work once, for 5 minutes, and only with the PKCE verifier of the client that asked. Five wrong codes end the request, because six digits can be guessed. Asking again on the page replaces both. Signing out in the browser before the exchange cancels them.
+- Whoever sends someone else the address of their own client's request can sign in as that person, once the person confirms and also tells them the digits. The page therefore asks people to continue only when they opened the app themselves.
+- On a computer the browser does not cover the client, so the client says to go on there. It can open the page again or copy its address, and has a field for the digits.
+- The client keeps its open request across a restart, because the system can close it while the person is in the browser. It exchanges only a code whose `state` is that of this request. Any other link shows an error.
+- The new session starts with the browser's active team and sign-in time. Later, switching teams or signing out in one leaves the other alone.
+- An unsigned session token, as the database stores it, is refused.
+- Only the exchange answers with a token that scripts can read. The browser's session token stays in its `HttpOnly` cookie.
+
+**Going straight to one method.** `GET /api/auth/native-app/methods` needs no session and lists the methods that `/login` offers on this deployment, in this order: `slack`, `google`, `microsoft`, `aisa`, and always `email`. `legal` holds the addresses of the deployment's terms and privacy policy, or null without one. The client shows both beside its sign-in buttons. `/native-sign-in` accepts one of the methods as `&method=`, so nobody has to choose again in the browser ([`native-sign-in.ts`](../apps/web/lib/auth/native-sign-in.ts)):
+
+- `/login` starts a provider by itself, as if the person had pressed its button. For `email` it shows only the email form. An unknown method counts as none.
+- A provider starts once. `/login` first takes `method` out of its address, and ignores it next to an `error`. Back and a reload therefore show the ordinary login page, and a cancelled or failed sign-in shows it with the usual error. A provider that the deployment does not offer shows that error without a start.
+- `method` counts only when `next` is `/native-sign-in`, where the person still confirms the account. No other link can send people to a provider by itself.
+- In a browser that is already signed in, `method` changes nothing: the page names the account and asks. **Use another account** signs the browser out and opens the ordinary login page.
 
 ### WhatsApp channel linking
 
@@ -351,6 +370,7 @@ After each green push to `main`, the `waf` job of the [release workflow](../.git
 | `waka-auth-invite-member` | 20 per 10 minutes per IP | single invite member and resends |
 | `waka-org-invite-batch` | 20 per 10 minutes per IP | batch invite members (`POST /api/orgs/{orgId}/invitations/batch`) |
 | `waka-org-promotion-check` | 30 per 10 minutes per IP | [promotion code previews](billing.md#stripe) (`POST /api/orgs/{orgId}/billing/promotion`) |
+| `waka-voice-input` | 60 per 10 minutes per IP | [voice input](channels.md#native-client) in the native client (`POST /api/me/voice`) |
 | `waka-auth-subscription-upgrade` | 30 per 10 minutes per IP | subscription checkout and plan changes, which also accept a promotion code |
 | `waka-auth-third-party-sign-in` | 3 per 10 seconds per IP | other `/api/auth/sign-in/*` (Google, AIsa) |
 | `waka-auth-other` | 100 per 10 seconds per IP | remaining `/api/auth/*` except `get-session` |

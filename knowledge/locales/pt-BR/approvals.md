@@ -7,24 +7,31 @@ source: da29df7f0603
 
 ## O que faz
 
-Recusar cancela a ação. No modo [Autônomo](approval-modes.md), mensagens no Slack, alterações em canais, muitas configurações da equipe, alterações por APIs personalizadas e algumas mudanças em Docs que você pede podem ser feitas sem cartão. A Waka pede aprovação para:
+A Waka faz [o que você pede claramente](approval-modes.md) sem cartão quando fica dentro da empresa e pode ser desfeito. Se não tiver certeza, um cartão pede sua aprovação. Recusar cancela a ação. Isso vale para:
 
-- Toda DM no Slack que você pedir, inclusive em grupo ou para você. Confira todos os destinatários e a prévia.
-- Sua [resposta](channel-slack.md) à pergunta que um colega enviou por DM, na conversa dele ou em particular.
+- DMs no Slack, inclusive em grupo ou para você, e sua [resposta](channel-slack.md) à pergunta que um colega enviou por DM. Confira os destinatários e o texto.
 - [Criar, entrar, sair ou arquivar um canal do Slack, mudar o tópico, convidar ou remover pessoas](slack-channel-management.md).
-- Admins mudarem [estilo, instruções](personalization-and-brand-kit.md), [configurações](change-settings-in-chat.md) ou convites pelo chat. Permitir perguntas externas no Slack usa créditos da equipe e ferramentas liberadas. As respostas ficam visíveis a todos sem revisão.
-- No [modo Padrão](approval-modes.md), enviar, encaminhar, publicar, transmitir, convidar, compartilhar, cobrar, reembolsar, comprar, emitir documentos fiscais (NF-e, NFS-e), excluir, substituir conteúdo no [SharePoint](sharepoint.md) ou alterar agendas com convidados ou avisos em apps conectados.
-- Alterar permissões pelo chat, renomear ou desconectar contas, mudar quem pode usá-las ou mudar as [contas de anúncios](ad-campaigns.md) ou de [redes sociais](social-media.md) da equipe.
-- Métodos de [APIs](custom-integrations.md) em Perguntar e toda gravação em canais externos do Slack. Por padrão, [ferramentas MCP](custom-mcp-servers.md) marcadas como destrutivas ou sem indicação de somente leitura.
+- Admins mudarem [estilo, instruções](personalization-and-brand-kit.md), [configurações](change-settings-in-chat.md) ou convites pelo chat.
+- Enviar, encaminhar, excluir, substituir conteúdo no [SharePoint](sharepoint.md) ou alterar agendas com convidados ou avisos em apps conectados.
+- Renomear contas ou compartilhá-las com colegas específicos.
+- Alterações por [APIs personalizadas](custom-integrations.md) e [ferramentas MCP](custom-mcp-servers.md) sem indicação de somente leitura.
+- Editar ou retomar [automações por evento](event-triggers.md).
+- Renomear um [Doc](online-docs.md) ou mudar quem na equipe pode abri-lo.
+
+Sempre pedem aprovação:
+
+- Publicar, transmitir, compartilhar, cobrar, reembolsar, comprar e emitir documentos fiscais (NF-e, NFS-e) em apps conectados, a menos que a ferramenta esteja em Auto.
+- Mudar permissões de ferramentas, permitir perguntas externas no Slack, desconectar contas, compartilhá-las com todos ou mudar as [contas de anúncios](ad-campaigns.md) ou de [redes sociais](social-media.md) da equipe. Perguntas externas usam créditos da equipe e ferramentas liberadas, e as respostas ficam visíveis a todos sem revisão.
+- Métodos de APIs em Perguntar, toda gravação em canais externos do Slack e ferramentas MCP marcadas como destrutivas.
 - Um passo que altera algo em um [site](use-websites.md) e o primeiro passo em um site em que você entrou na sua conta.
 - Criar automações iniciadas por evento, que publiquem fora deste chat, com orçamento AIsa ou com etapas aprovadas antes, e [alguns outros casos](scheduled-tasks.md).
 - Mudar instrução, horário, visibilidade ou canal do Slack pelo chat, retomar, ativar ou aumentar orçamento AIsa. Pausar, renomear ou reduzir dispensa aprovação.
 - Cancelar uma automação em definitivo, executar agora ou enviar novamente um resultado salvo.
-- Atualizar Doc público (confira a versão, o link exibe a nova versão na hora), renomear, restaurar, alterar quem pode abrir ou excluir [Docs](online-docs.md) com aviso se afetar link público.
+- Criar automações por evento que não sejam [acompanhamento de páginas](watch-pages.md), testá-las ao vivo ou excluí-las, e qualquer script nelas.
+- Atualizar um Doc público ou abrir um Doc ao público (o link exibe a nova versão na hora), restaurar uma versão ou excluir um Doc.
 - Adicionar ou mudar [dados ao vivo](sites.md). Confira os campos e quem pode ver.
 - Publicar ou mudar um [site com login](sites-with-sign-in.md), mudar seus dados e adicionar ou remover clientes.
 - Dados acima de US$ 0,30 por pedido por padrão ou do orçamento da conversa ou automação. Há aviso se puder passar da estimativa. Aprove uma vez, recuse ou defina orçamento de 7 dias no chat. Sempre confirme mudanças nesse orçamento.
-- Criar, editar, retomar, testar ao vivo ou excluir [automações por evento](event-triggers.md) no chat.
 
 No chat, após cerca de 25 minutos, escolha **Aprovar** ou **Parar** no idioma da equipe ou da conta. Limites de gastos opcionais. Confira conta e escopo. Trocar ou reconectar cancela pedidos abertos.
 
@@ -64,5 +71,4 @@ No [piloto do Teams](channel-teams.md), aprovações, até para [outros chats](t
 
 ## Equívocos comuns
 
-- No modo Padrão, salvar um rascunho é automático e enviá-lo exige aprovação.
 - **Sempre aprovar esta ferramenta** ativa Auto para gestores em ações individuais na web, Slack, Telegram, WhatsApp ou chat privado do Teams. Em conversas internas do Slack, só você confirma o primeiro uso de cada conta pessoal, até para ler com Auto, exceto se a conectou ali. Todos veem o resultado. Altere [permissões](connected-accounts.md) em privado.

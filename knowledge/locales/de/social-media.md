@@ -29,7 +29,7 @@ Ein Team-Admin verbindet jedes Konto einmal, in einem direkten Chat mit Waka (We
 
 ## Grenzen
 
-- Jeder Beitrag, jede Bearbeitung, Löschung, Antwort oder andere Änderung fragt die Person, die sie angefordert hat, und nur diese Person kann sie freigeben, auch bei einem Entwurf. Im Modus [Autonom](approval-modes.md) speichert Waka einen gewünschten Entwurf ohne Freigabe.
+- Jeder Beitrag, jede Bearbeitung, Löschung, Antwort oder andere Änderung fragt die Person, die sie angefordert hat, und nur diese Person kann sie freigeben. Nur einen gewünschten kostenlosen Entwurf speichert Waka [ohne Karte](approval-modes.md).
 - Geben Sie eine geplante Uhrzeit mit Zeitzone an, sonst fragt Waka nach. Die Freigabe zeigt beides; prüfen Sie, ob es so gemeint ist.
 - Das Veröffentlichen kostet pro Plattform einen kleinen Betrag, den AIsa Ihrer Installation berechnet, sobald der Beitrag erscheint. Ein X-Beitrag mit Link kostet mehr. Die Freigabe zeigt den Höchstbetrag, und Entwürfe sind kostenlos. Manche Statistikabfragen kosten jeweils einen Bruchteil eines Cents und laufen ohne Freigabe.
 - Automatisierungen können Beiträge und Statistiken lesen und Berichte senden, aber nichts posten oder ändern. Automatisierungen mit einem [Skript](event-triggers.md) können sie nicht lesen. Bitten Sie im Chat um Änderungen.

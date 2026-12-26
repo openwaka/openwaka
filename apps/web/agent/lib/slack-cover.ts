@@ -8,6 +8,7 @@ import { recordHumanActivity } from "../../lib/proactive-updates";
 import { runBoundedTurn } from "./bounded-turn";
 import { COVER_PROMPT } from "./proactive-prompts";
 import { withoutBroadcast } from "./proactive-runner";
+import { escapeName, linkText } from "./slack-attribution";
 import { readSlackRoom, SLACK_VERIFICATION_MS, verifiedSlackAudience } from "./slack-channel-meta";
 import { slackEventMessage } from "./slack-event-access";
 import { postSlackChannelMessage } from "./slack-external-review";
@@ -109,9 +110,6 @@ const COPY: Record<Locale, { label: (name: string) => string; source: string; me
     recap: "Willkommen zurück. Während Ihrer Abwesenheit habe ich in diesen Threads Fragen an Sie beantwortet:",
   },
 };
-
-const escapeName = (name: string) => name.replace(/\s+/g, " ").replace(/[\\`*_~<>[\]@]/g, "").trim().slice(0, 80);
-const linkText = (text: string) => text.replace(/[\\[\]<>|\s]+/g, " ").trim().slice(0, 120);
 
 /** The label, sources and disclaimer come from here, so an answer can never appear without them. */
 export function coverReply(locale: Locale, absentName: string, answer: string, sources: { title: string | null; url: string }[]) {

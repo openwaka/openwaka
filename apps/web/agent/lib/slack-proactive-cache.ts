@@ -1,14 +1,17 @@
 import { db } from "@waka/db";
 import { sql } from "drizzle-orm";
 
+import type { Locale } from "../../lib/locale";
+
 /**
- * What Waka said in Slack without being asked, kept in `chat_state_cache` for 30 days. Every key starts with the
- * installation's ID, so `clearSlackThreadCache` removes the rows with the installation.
+ * What Waka said in Slack outside the conversation that a reply arrives in, kept in `chat_state_cache` for 30 days.
+ * Every key starts with the installation's ID, so `clearSlackThreadCache` removes the rows with the installation.
  */
 const POST_PREFIX = "openwaka:slack-proactive-post";
 const COVER_PREFIX = "openwaka:slack-cover";
 const RECAP_PREFIX = "openwaka:slack-cover-recap";
-export const SLACK_PROACTIVE_PREFIXES = [POST_PREFIX, COVER_PREFIX, RECAP_PREFIX];
+const RELAY_PREFIX = "openwaka:slack-relay";
+export const SLACK_PROACTIVE_PREFIXES = [POST_PREFIX, COVER_PREFIX, RECAP_PREFIX, RELAY_PREFIX];
 const RECAP_THREADS = 5;
 const RECENT_POSTS = 30;
 
@@ -100,4 +103,62 @@ export async function claimCoverRecap(connectionId: string, slackUserId: string)
     RETURNING value, expires_at > now() AS live
   `, "objects");
   return row?.live ? JSON.parse(row.value) as string[] : [];
+}
+
+/** A question one member asked another by DM from a channel thread. `locale` is the language of that DM. */
+export type SlackRelay = {
+  orgId: string;
+  dmTs: string;
+  question: string;
+  locale: Locale;
+  recipientName: string;
+  asker: { memberId: string; slackUserId: string; name: string };
+  origin: { channelId: string; threadTs: string };
+};
+
+/** Only the person who was asked can find the question: their Slack user is part of the key. */
+const relayKey = (connectionId: string, slackUserId: string, relayId = "") => [connectionId, slackUserId, relayId].join(":");
+
+/** Keep the question so that its answer can go back. False when it was not saved. */
+export async function rememberSlackRelay(connectionId: string, slackUserId: string, relayId: string, relay: SlackRelay, expiresAt?: Date): Promise<boolean> {
+  const rows = await db.execute(sql`
+    INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at)
+    SELECT ${RELAY_PREFIX}, ${relayKey(connectionId, slackUserId, relayId)}, ${JSON.stringify(relay)},
+      ${expiresAt ? sql`${expiresAt.toISOString()}::timestamptz` : sql`now() + interval '30 days'`}
+    FROM slack_connection WHERE id = ${connectionId} FOR KEY SHARE
+    ON CONFLICT (key_prefix, cache_key) DO NOTHING
+    RETURNING 1
+  `, "objects");
+  return rows.length > 0;
+}
+
+/** The questions this person has not answered yet, newest first. */
+export async function openSlackRelays(connectionId: string, slackUserId: string): Promise<{ id: string; relay: SlackRelay }[]> {
+  const key = relayKey(connectionId, slackUserId);
+  const rows = await db.execute<{ id: string; value: string }>(sql`
+    SELECT substr(cache_key, ${key.length + 1}::int) AS id, value FROM chat_state_cache
+    WHERE key_prefix = ${RELAY_PREFIX} AND starts_with(cache_key, ${key}) AND expires_at > now()
+    ORDER BY expires_at DESC
+  `, "objects");
+  return rows.map(({ id, value }) => ({ id, relay: JSON.parse(value) as SlackRelay }));
+}
+
+export async function readSlackRelay(connectionId: string, slackUserId: string, relayId: string): Promise<SlackRelay | null> {
+  const [row] = await db.execute<{ value: string }>(sql`
+    SELECT value FROM chat_state_cache
+    WHERE key_prefix = ${RELAY_PREFIX} AND cache_key = ${relayKey(connectionId, slackUserId, relayId)} AND expires_at > now()
+  `, "objects");
+  return row ? JSON.parse(row.value) as SlackRelay : null;
+}
+
+/** Take the question just before its answer is posted. Of two presses, one gets it. `restore` puts it back as it was. */
+export async function claimSlackRelay(connectionId: string, slackUserId: string, relayId: string) {
+  const [row] = await db.execute<{ value: string; at: Date | string }>(sql`
+    DELETE FROM chat_state_cache
+    WHERE key_prefix = ${RELAY_PREFIX} AND cache_key = ${relayKey(connectionId, slackUserId, relayId)} AND expires_at > now()
+    RETURNING value, expires_at AS at
+  `, "objects");
+  if (!row) return null;
+  const relay = JSON.parse(row.value) as SlackRelay;
+  return { relay, restore: () => rememberSlackRelay(connectionId, slackUserId, relayId, relay, new Date(row.at)) };
 }

@@ -33,7 +33,7 @@ import { isTeamPlaceholderEmail, isTeamsPlaceholderEmail } from "../../lib/auth/
 import { approveConnectorTarget, pendingActionPin, type ActionPin, connectorGrant, consumeConnectorTarget, heldForDetails, rememberConnectorTarget, signedInFromRoom } from "../../lib/connector-approval-target";
 import { connectModes, resolveChatConnectMode, SERVICE_ID_RE, type ChatConnectMode } from "../../lib/connector-connect-mode";
 import { deploymentOAuthApp } from "../../lib/connector-oauth-apps";
-import { batchPrompt, leaveSharedPrompt, permissionPrompt, renamePrompt, repositoryBatch, sharePrompt, singlePrompt } from "../lib/connector-approval-copy";
+import { batchPrompt, leaveSharedPrompt, permissionPrompt, renamePrompt, repositoryBatch, sharePrompt, singlePrompt, type ReviewReason } from "../lib/connector-approval-copy";
 import { stableJson, connectorFingerprint, connectorActionId as actionId, connectorBatch, type ConnectorBatch } from "../lib/connector-batch";
 import { SETTINGS_LABELS, settingsPrompt } from "../lib/settings-approval-copy";
 import { captureConversion } from "../../lib/analytics/server";
@@ -49,7 +49,7 @@ import { chatConnectionAccounts } from "../lib/connector-accounts";
 import { accountTools, connectorToolCatalog, lockManagedAccount, policyMetric } from "../../lib/api/connector-tools";
 import { readApprovalMode } from "../../lib/api/team-settings";
 import { autonomousDecision, type DecisionContext } from "../lib/connector-judge";
-import { defaultConnectorToolPolicy, needsHumanReview, outgoingConnectorAction, teamConnectorToolPolicy } from "../lib/connector-approval";
+import { defaultConnectorToolPolicy, outgoingConnectorAction, teamConnectorToolPolicy } from "../lib/connector-approval";
 import { type ConsentFields, consentProblem, consentRule, notAheadOfTime, notInManualMode } from "../lib/scheduled-consent";
 import { approvedForTask, approverMayUse, countsAheadOfTime } from "../lib/scheduled-consent-run";
 import type { TaskConsent } from "../lib/scheduled-consent-store";
@@ -159,8 +159,8 @@ function requireEnabled(mode: ToolPolicyMode | null | undefined, account: Connec
 
 /** "requested" means only askFirst asks. "approved" is Eve's policy clearance, never a human's card. */
 async function needsActionApproval(auth: MemberAuth, account: ConnectionAccount | null, action: Record<string, unknown>, input: z.infer<typeof execution>,
-  { external, consent, unattended, ctx }: { external?: boolean; consent?: RoomConsent; unattended?: boolean; ctx?: DecisionContext } = {},
-): Promise<"rule" | "requested" | "approved" | false> {
+  { external, consent, unattended, ctx, project }: { project?: OomolProjectClient | null; external?: boolean; consent?: RoomConsent; unattended?: boolean; ctx?: DecisionContext } = {},
+): Promise<"rule" | "requested" | "approved" | false | { reason: ReviewReason }> {
   const id = canonicalId(action, input.actionId);
   const override = account ? await readConnectionToolPolicy(account.id, [id, input.actionId]) : null;
   if (account) requireEnabled(override, account, id, !!consent);
@@ -179,15 +179,15 @@ async function needsActionApproval(auth: MemberAuth, account: ConnectionAccount 
   const attrs = auth.current?.attributes;
   const attended = !unattended && !attrs?.scheduledOccurrenceId && !attrs?.scheduledSegmentId && !attrs?.eventRunId && !attrs?.webParticipant;
   const mode = await readApprovalMode((await requireMember(auth)).orgId);
-  const policy = teamConnectorToolPolicy(mode, attended, action, input.actionId, input.input);
-  const fallback = policy === "ask" ? "rule" : requested;
   if (mode !== "autonomous" || !ctx || external || input.askFirst || unattended || attrs?.webParticipant || attrs?.eventRunId ||
-      (!attended && !isGoalWake(auth.current))) return fallback;
-  if ((kind !== "write" && kind !== "destructive") || needsHumanReview(action, input.actionId, input.input)) return "rule";
-  if (defaultConnectorToolPolicy(action, input.actionId, input.input) === "auto" || account?.status !== "active") return fallback;
-
-  const verdict = await autonomousDecision(ctx, account, { service: account.provider, action: id, kind, input: input.input ?? {} }, input.actionId, policy);
-  return verdict === "fallback" ? fallback : verdict === "approved" ? "approved" : "rule";
+      (!attended && !isGoalWake(auth.current))) {
+    return teamConnectorToolPolicy(mode, attended, action, input.actionId, input.input) === "ask" ? "rule" : requested;
+  }
+  if (kind !== "write" && kind !== "destructive") return "rule";
+  if (account?.status !== "active") return defaultConnectorToolPolicy(action, input.actionId, input.input) === "ask" ? "rule" : false;
+  const verdict = await autonomousDecision(ctx, { service: account.provider, action: id, kind, input: input.input ?? {},
+    description: typeof action.description === "string" ? action.description : undefined }, action, input.actionId, { account, project });
+  return verdict === "approved" || typeof verdict === "object" ? verdict : verdict === "fallback_auto" ? false : "rule";
 }
 
 async function verifiedPolicyMember(auth: MemberAuth) {
@@ -697,7 +697,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
       }
     }
     if (!approvedByTask && (shared || approvedByPolicy)) {
-      const asks = await needsActionApproval(ctx.session.auth, account, action, input, { consent, ctx: ctx.approval ? undefined : ctx });
+      const asks = await needsActionApproval(ctx.session.auth, account, action, input, { consent, project, ctx: ctx.approval ? undefined : ctx });
       if (asks && asks !== "approved" && !ctx.approval) throw new Error("The connector action requires approval.");
     }
     const label = consent ? "personal" : account.label;
@@ -1149,7 +1149,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
           try {
             const account = await resolveActionAccount(session.auth, input, provider, audience, action.operationType);
             const consent = roomConsent(session, audience, account);
-            const required = await needsActionApproval(session.auth, account, action, input, { external: audience === "external-team", consent, ctx: { session, abortSignal, callId } });
+            const required = await needsActionApproval(session.auth, account, action, input, { external: audience === "external-team", consent, project, ctx: { session, abortSignal, callId } });
             if (required === "approved") return "approved";
             const decision = needsUserApproval(session.auth);
             if (required && decision !== "user-approval" && await coveredByTask(session.auth, action, input, account, audience)) return "not-applicable";
@@ -1158,10 +1158,11 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
             if (!required || !account || account.status === "expired") return "not-applicable";
             if (account.status !== "active") throw new Error("Finish the sign-in already in progress.");
             const language = await approvalLocale(input.language, session.auth);
-            const canAlwaysApprove = required === "rule" && !consent && CHAT_CONNECT_CHANNELS.has(session.auth.current!.authenticator)
+            const reason = typeof required === "object" ? required.reason : undefined;
+            const canAlwaysApprove = required !== "requested" && !consent && CHAT_CONNECT_CHANNELS.has(session.auth.current!.authenticator)
               && audience !== "external-team" && Boolean(await verifiedPolicyMember(session.auth))
               && await managesAccount(session.auth, account) && await readApprovalMode(memberScope(session.auth)!.orgId) !== "manual";
-            const prompt = singlePrompt({ ...input, account: account.label, scope: account.scope, sharedBy: account.sharedBy, channelService: consent && formatProviderName(provider), language, canAlwaysApprove, direct: audience === "direct" && !session.parent }, session.auth.current?.authenticator, action);
+            const prompt = singlePrompt({ ...input, reason, account: account.label, scope: account.scope, sharedBy: account.sharedBy, channelService: consent && formatProviderName(provider), language, canAlwaysApprove, direct: audience === "direct" && !session.parent }, session.auth.current?.authenticator, action);
             if (connectorInputProblem(action, input.input)) return "not-applicable";
             const { orgId } = memberScope(session.auth)!;
             const target: ActionPin = { grant: connectorGrant(account), connectionId: account.id,
@@ -1225,7 +1226,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
         let account = await resolveActionAccount(ctx.session.auth, input, provider, audience, action.operationType);
         const consent = roomConsent(ctx.session, audience, account);
         const check = (consent?: RoomConsent) => needsActionApproval(ctx.session.auth, account, action, input,
-          { external: audience === "external-team", consent, ctx: ctx.approval ? undefined : ctx });
+          { external: audience === "external-team", consent, project, ctx: ctx.approval ? undefined : ctx });
         const initial = await check(consent);
         const asks = initial !== "approved" && initial;
         const approval = needsUserApproval(ctx.session.auth);

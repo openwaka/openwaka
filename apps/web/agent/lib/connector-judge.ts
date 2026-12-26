@@ -5,17 +5,19 @@ import { sessions } from "eve/server";
 import type { ToolContext } from "eve/tools";
 
 import { usesModelEndpoint } from "../../lib/model-endpoint";
-import { reviewableConnectorInput } from "./connector-approval-copy";
+import { BULK_RECIPIENTS, defaultConnectorToolPolicy, needsHumanReview, protectedEffect, teamConnectorToolPolicy } from "./connector-approval";
+import { connectorReach, recipients, type SlackLookup } from "./connector-reach";
+import { actionKind, reviewableConnectorInput, type ReviewReason } from "./connector-approval-copy";
 import { connectorFingerprint } from "./connector-batch";
-import { ASKED_MIN, PERMANENT_MAX, connectorDecisionState, connectorQuestions, type DecisionMessage } from "./connector-decision";
+import { ASKED_MIN, PERMANENT_MAX, DESTRUCTIVE_MAX, OUTWARD_MAX, OUTWARD_SURE, connectorDecisionState, connectorQuestions, type DecisionCall, type DecisionMessage } from "./connector-decision";
 import { COLLEAGUE_FIRST, isGoalWake, MESSAGE_FIRST } from "./goal-auth";
 import { messageText } from "./message-text";
 import { typedCommand } from "./skill-command";
 import { memberScope } from "./tool-support";
 
 export type DecisionContext = Pick<ToolContext, "callId" | "session" | "abortSignal">;
-type Call = Parameters<typeof connectorDecisionState>[0];
-type Verdict = "approved" | "ask" | "fallback";
+type Verdict = "approved" | "ask" | "fallback_auto" | "fallback_ask" | { reason: ReviewReason };
+type Target = { account: ConnectionAccount; project?: SlackLookup["project"] | null } | { server: string };
 
 // Approval policies and execute receive the same callId, but only a person's approval supplies ctx.approval.
 // Keep only this turn's digests and verdicts in Eve's checkpoint, including a failed lookup.
@@ -72,7 +74,7 @@ async function transcript(ctx: DecisionContext, userId: string, since?: Date) {
   return [...turns.values()].slice(since ? 0 : -6).flat();
 }
 
-async function stateFor(ctx: DecisionContext, call: Call) {
+async function stateFor(ctx: DecisionContext, call: DecisionCall) {
   const { session } = ctx;
   const current = session.auth.current, scope = memberScope(session.auth);
   if (!current || !scope?.userId || !scope.memberId || session.parent || current.attributes.webIntroduction) return null;
@@ -86,38 +88,69 @@ async function stateFor(ctx: DecisionContext, call: Call) {
   return connectorDecisionState(call, await transcript(ctx, scope.userId, goal?.createdAt), goal);
 }
 
-async function review(ctx: DecisionContext, call: Call, fallback: "auto" | "ask"): Promise<Verdict> {
-  const start = performance.now();
-  let asked: number | null = null, permanent: number | null = null, verdict: Verdict = "fallback";
+async function review(ctx: DecisionContext, call: DecisionCall, catalog: Record<string, unknown>, rawId: string, target: Target): Promise<Verdict> {
+  const start = performance.now(), goal = isGoalWake(ctx.session.auth.current);
+  const ordinary = "account" in target && defaultConnectorToolPolicy(catalog, rawId, call.input) === "auto";
+  let verdict: Verdict = ordinary ? "fallback_auto" : "fallback_ask";
+  let reach = "none", asked: number | null = null, permanent: number | null = null, outward: number | null = null;
   try {
-    if (usesModelEndpoint(process.env) || !(process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN || process.env.VERCEL)) return verdict;
+    if (!ordinary && needsHumanReview(catalog, rawId, call.input)) {
+      reach = "unknown";
+      const kind = actionKind(rawId, catalog);
+      const effect = protectedEffect(catalog, rawId) ?? (kind === "payment" ? "money" : kind === "publish" || kind === "share" ? kind : undefined);
+      if (effect) return verdict = { reason: effect };
+      const count = recipients(call.input).length;
+      if (count >= BULK_RECIPIENTS) return verdict = { reason: "bulk" };
+      if (!count && (kind === "draft" || kind === "reply" || kind === "email" || kind === "message")) return verdict = { reason: "unknown" };
+      return verdict = "ask";
+    }
+    const scope = memberScope(ctx.session.auth);
+    if (!scope?.userId || !reviewableConnectorInput({ actionId: call.action, input: call.input })) return verdict = ordinary ? "fallback_auto" : "ask";
     const signal = AbortSignal.any([ctx.abortSignal, AbortSignal.timeout(5000)]);
-    const state = await stateFor({ ...ctx, abortSignal: signal }, call);
-    if (!state || !reviewableConnectorInput({ actionId: call.action, input: call.input })) return verdict = "ask";
+    const audience = await connectorReach(catalog, rawId, call.input, scope.orgId, scope.userId,
+      "account" in target && target.project ? { account: target.account, project: target.project, signal } : undefined);
+    reach = audience.reach;
+    if (!ordinary) {
+      if (audience.count >= BULK_RECIPIENTS) return verdict = { reason: "bulk" };
+      if (reach === "outside" || (reach === "unknown" && !audience.comment)) return verdict = { reason: reach };
+      if (!goal && reach === "inside" && "account" in target && teamConnectorToolPolicy("autonomous", true, catalog, rawId, call.input) === "auto") {
+        verdict = "fallback_auto";
+      }
+    }
+    if (!ctx.session.turn || usesModelEndpoint(process.env) || !(process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN || process.env.VERCEL)) return verdict;
+    const state = await stateFor({ ...ctx, abortSignal: signal }, { ...call, reach: audience.text });
+    if (!state) return verdict = ordinary ? "fallback_auto" : "ask";
     const { answers } = await decide({
-      model: "typesafe-ai/jev", questions: connectorQuestions, state, maxRetries: 0,
-      signal,
-      providerOptions: { gateway: { tags: ["connector-approval"] } },
+      model: "typesafe-ai/jev", questions: ordinary ? { outward: connectorQuestions.outward } : connectorQuestions, state, maxRetries: 0,
+      signal, providerOptions: { gateway: { tags: ["connector-approval"] } },
     });
+    outward = answers.outward.probability;
+    if (ordinary) return verdict = outward >= OUTWARD_SURE ? { reason: "outward" } : "approved";
+    if (!("asked" in answers)) return verdict;
     asked = answers.asked.probability;
     permanent = answers.permanent.probability;
-    return verdict = asked >= ASKED_MIN && permanent <= PERMANENT_MAX ? "approved" : "ask";
+    const max = call.hints?.destructiveHint ? DESTRUCTIVE_MAX : PERMANENT_MAX;
+    if (outward > OUTWARD_MAX) return verdict = { reason: "outward" };
+    if (permanent > max) return verdict = { reason: "permanent" };
+    return verdict = asked >= ASKED_MIN ? "approved" : { reason: "unrequested" };
   } catch {
     return verdict;
   } finally {
-    console.info(JSON.stringify({ event: "connector.decision", service: call.service, action: call.action, asked, permanent,
-      outcome: verdict === "fallback" ? "fallback_" + fallback : verdict, ms: Math.round(performance.now() - start),
-      source: isGoalWake(ctx.session.auth.current) ? "goal" : "chat" }));
+    console.info(JSON.stringify({ event: "connector.decision", service: call.service, action: call.hints ? "custom" : call.action,
+      asked, permanent, outward, reach, decidedBy: outward === null ? "code" : "model",
+      outcome: typeof verdict === "object" ? "ask" : verdict, reason: typeof verdict === "object" ? verdict.reason : null,
+      ms: Math.round(performance.now() - start), source: goal ? "goal" : "chat" }));
   }
 }
 
-export async function autonomousDecision(ctx: DecisionContext, account: ConnectionAccount, call: Call, rawId: string, fallback: "auto" | "ask") {
-  if (!ctx.session.turn) return "fallback";
-  const turn = ctx.session.turn.id;
-  const key = connectorFingerprint([ctx.callId, ctx.session.auth.current?.principalId, rawId, call], account);
+export async function autonomousDecision(ctx: DecisionContext, call: DecisionCall, catalog: Record<string, unknown>, rawId: string, target: Target) {
+  const turn = ctx.session.turn?.id;
+  if (!turn) return review(ctx, call, catalog, rawId, target);
+  const key = connectorFingerprint([ctx.callId, ctx.session.auth.current?.principalId, rawId, call],
+    "account" in target ? target.account : target.server);
   const saved = decisions.get();
   if (saved.turn === turn && saved.calls[key]) return saved.calls[key];
-  const verdict = await review(ctx, call, fallback);
+  const verdict = await review(ctx, call, catalog, rawId, target);
   decisions.update(current => ({ turn, calls: { ...(current.turn === turn && current.calls), [key]: verdict } }));
   return verdict;
 }

@@ -13,7 +13,7 @@ export function defaultConnectorToolPolicy(action: Record<string, unknown>, acti
 }
 
 /** What an action without its own setting does under the team's approval mode. `attended`: a person is there to answer.
- * For Autonomous this is the fallback when the decision service is unavailable. */
+ * For Autonomous this identifies fallback candidates. Execution must also verify the recipients. */
 export function teamConnectorToolPolicy(mode: ApprovalMode, attended: boolean, action: Record<string, unknown>, actionId: string, input: Record<string, unknown> = {}) {
   const standard = defaultConnectorToolPolicy(action, actionId, input);
   if (action.operationType !== "write" || mode === "standard") return standard;
@@ -39,6 +39,19 @@ const fiscalIssuance = [
   /^fatur(?:ar|a|e) (?:(?:o|os|um) )?pedidos?\b/,
 ];
 
+const publicPosts = [
+  // A public post by its kind, such as "create text post". A poll or thread in a chat app is not one of these.
+  /^(?:creates?|adds?|submits?|schedules?) (?:an? |the )?(?:new )?(?:(?:text|article|link|image|photo|video|media|carousel|organic|company|page|feed|social) ){1,3}posts?\b(?! (?:draft|template)s?\b)/,
+  /^uploads? (?:an? |the )?(?:you ?tube|tik ?tok) (?:videos?|shorts?)\b/,
+];
+const sharedLinks = [
+  // A new link that opens a file, folder, record or report to others. "Import a file from a share link" is not one.
+  /^(?:creates?|generates?) (?:(?!(?:from|by|with|using|via|for|in|on|to) )\w+ ){0,4}shar(?:e|ed|ing) links?\b/,
+  // Changing who can open one that is already shared.
+  /^(?:modif(?:y|ies)|updates?|changes?|edits?) (?:(?:an?|the|existing) )*(?:shar(?:e|ed|ing) links?|(?:drive|file|folder|document) permissions?)\b/,
+  /^(?:grants? (?:an? )?collaborator permissions?|creates? or updates? shared access)\b/,
+];
+
 // Match the operation, never a mention of a possible future send in a draft's description.
 const outgoing = [
   /^(?:sends?|resends?|forwards?|schedules?) (?:an? |the )?(?:(?:direct|channel|chat|text|email|scheduled) )?(?:e ?mails?|mails?|messages?|drafts?|sms|invitations?|invites?|notifications?|quotes?|invoices?)\b/,
@@ -50,14 +63,7 @@ const outgoing = [
   /^(?:posts? ephemeral|requests? (?:a )?payment|(?:creates?|sends?) (?:a )?payment request|(?:grants?|gives?) (?:\w+ )?access)\b/,
   /^(?:emails?|messages?|mail|drafts?|posts?|comments?|tweets?|permissions?|invitations?) (?:send|reply|forward|post|publish|share|invite)$/,
   /^(?:posts?|comments?|tweets?|invitations?|permissions?) (?:create|insert)$/,
-  // A public post by its kind, such as "create text post". A poll or thread in a chat app is not one of these.
-  /^(?:creates?|adds?|submits?|schedules?) (?:an? |the )?(?:new )?(?:(?:text|article|link|image|photo|video|media|carousel|organic|company|page|feed|social) ){1,3}posts?\b(?! (?:draft|template)s?\b)/,
-  /^uploads? (?:an? |the )?(?:you ?tube|tik ?tok) (?:videos?|shorts?)\b/,
-  // A new link that opens a file, folder, record or report to others. "Import a file from a share link" is not one.
-  /^(?:creates?|generates?) (?:(?!(?:from|by|with|using|via|for|in|on|to) )\w+ ){0,4}shar(?:e|ed|ing) links?\b/,
-  // Changing who can open one that is already shared.
-  /^(?:modif(?:y|ies)|updates?|changes?|edits?) (?:(?:an?|the|existing) )*(?:shar(?:e|ed|ing) links?|(?:drive|file|folder|document) permissions?)\b/,
-  /^(?:grants? (?:an? )?collaborator permissions?|creates? or updates? shared access)\b/,
+  ...publicPosts, ...sharedLinks,
   ...fiscalIssuance,
 ];
 
@@ -136,15 +142,30 @@ function eventGuests(input: Record<string, unknown>) {
   return { named, notified };
 }
 
+function moneyAction(action: Record<string, unknown>, actionId: string) {
+  return operationLabels({ ...action, description: "" }, actionId).some(label => movesMoney.some(pattern => pattern.test(label)));
+}
+
+function protectedTransaction(action: Record<string, unknown>, actionId: string) {
+  return [actionId, action.actionId].some(id => asksById.has(String(id))) || moneyAction(action, actionId);
+}
+
+/** Only give a specific reason when the existing policy identifies the effect. */
+export function protectedEffect(action: Record<string, unknown>, id: string) {
+  if (moneyAction(action, id)) return "money";
+  const labels = operationLabels(action, id);
+  if (labels.some(label => publicPosts.some(pattern => pattern.test(label)))) return "publish";
+  if (labels.some(label => sharedLinks.some(pattern => pattern.test(label)))) return "share";
+}
+
 /** By default destructive catalog entries, and writes that overwrite a file or cells, need approval. For other writes,
  * match outgoing operations, including issuing a fiscal document, in catalog IDs, titles or the leading description. A
  * calendar write only becomes an invitation when it has recipients or requests notifications. Reads and ordinary
  * internal writes (including drafts) use the normal path. */
 export function connectorNeedsApproval(action: Record<string, unknown>, actionId: string, input: Record<string, unknown> = {}) {
   return action.operationType === "destructive" ||
-    action.operationType === "write" && [actionId, action.actionId].some(id => asksById.has(String(id))) ||
+    action.operationType === "write" && protectedTransaction(action, actionId) ||
     action.operationType === "write" && overwritesContent.test(words(action.description)) ||
-    action.operationType === "write" && operationLabels({ ...action, description: "" }, actionId).some(label => movesMoney.some(pattern => pattern.test(label))) ||
     outgoingConnectorAction(action, actionId, input);
 }
 
@@ -208,7 +229,7 @@ const unseenAudience = /^(?:pushover|pushsafer|intuiface|vestaboard)$/;
 /** A group here is a chat channel, and the only place a message can go. */
 const groupIsChannel = /^roam\b/;
 /** From this many recipients or list entries on, sending counts as bulk. */
-const BULK_RECIPIENTS = 10;
+export const BULK_RECIPIENTS = 10;
 
 /** Boundaries shared by the ordinary-message fallback and Autonomous decisions. */
 function protectedAudienceOrAction(action: Record<string, unknown>, actionId: string, input: Record<string, unknown>) {
@@ -226,6 +247,7 @@ function protectedAudienceOrAction(action: Record<string, unknown>, actionId: st
 
 // The fallback already excludes these operations because they are not ordinary messages.
 const changesAccessOrPublishes = [
+  ...publicPosts, ...sharedLinks,
   /^(?:shares?|grants?|invites?|tweets?|retweets?|reposts?)\b|\b(?:shared links?|collaborators?|permissions?)\b/,
   /^adds? (?:a )?(?:user|member)s? to (?:a |the )?(?:channel|group|team)\b/,
   /^(?:creates?|posts?|schedules?|submits?|adds?) (?:an? |the )?(?:new )?(?:blog )?(?:posts?|tweets?)\b|^(?:posts?|tweets?) (?:create|insert)$/,
@@ -234,8 +256,17 @@ const changesAccessOrPublishes = [
 
 export function needsHumanReview(action: Record<string, unknown>, actionId: string, input: Record<string, unknown> = {}) {
   if (action.operationType !== "write" && action.operationType !== "destructive") return true;
-  return protectedAudienceOrAction(action, actionId, input) ||
+  return protectedTransaction(action, actionId) || protectedAudienceOrAction(action, actionId, input) ||
     operationLabels(action, actionId).some(label => changesAccessOrPublishes.some(pattern => pattern.test(label)));
+}
+
+/** A work comment can be visible to others without addressing anyone. */
+export function deliveryKind(action: Record<string, unknown>, id: string, input: Record<string, unknown>) {
+  const labels = operationLabels(action, id);
+  if ((workTools.test(words(action.service)) || action.service === "mcp") &&
+      operationLabels({ ...action, description: "" }, id).some(label => ordinaryComment.test(label))) return "comment";
+  if (!outgoingConnectorAction(action, id, input)) return "none";
+  return labels.some(label => /\brepl(?:y|ies)\b/.test(label)) ? "reply" : "message";
 }
 
 function ordinaryMessage(action: Record<string, unknown>, actionId: string, input: Record<string, unknown>) {

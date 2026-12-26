@@ -14,6 +14,19 @@ type Item = { actionId: string; input?: Record<string, unknown> };
 type CatalogAction = Record<string, unknown>;
 type Words = Record<Locale, string>;
 
+export const reasonCopy = {
+  outside: { en: "This reaches people outside your company.", zh: "公司以外的人会收到这条内容。", "pt-BR": "Pessoas de fora da sua empresa vão receber este conteúdo.", de: "Das erreicht Personen außerhalb deines Unternehmens." },
+  unknown: { en: "Waka cannot tell whether everyone who gets this is in your company.", zh: "Waka 无法确认收件人是否都在公司内部。", "pt-BR": "A Waka não sabe se todos os destinatários são da sua empresa.", de: "Waka weiß nicht, ob alle Empfänger zu deinem Unternehmen gehören." },
+  money: { en: "This involves a payment, purchase or refund.", zh: "这涉及付款、购买或退款。", "pt-BR": "Isso envolve um pagamento, uma compra ou um reembolso.", de: "Es geht um eine Zahlung, einen Kauf oder eine Erstattung." },
+  publish: { en: "This will be public.", zh: "这会公开发布。", "pt-BR": "Isso ficará público.", de: "Das wird öffentlich." },
+  share: { en: "This changes who has access.", zh: "这会改变谁能访问这些内容。", "pt-BR": "Isso altera quem tem acesso.", de: "Das ändert, wer Zugriff hat." },
+  bulk: { en: "This goes to 10 or more recipients.", zh: "这会发给至少 10 人。", "pt-BR": "Isso vai para 10 ou mais destinatários.", de: "Das geht an mindestens 10 Empfänger." },
+  outward: { en: "This may affect people outside your company, move money or publish something.", zh: "这可能影响公司外的人、动用资金或公开发布内容。", "pt-BR": "Isso pode afetar pessoas de fora da empresa, movimentar dinheiro ou publicar algo.", de: "Das kann Personen außerhalb deines Unternehmens betreffen, Geld bewegen oder etwas veröffentlichen." },
+  permanent: { en: "This may not be possible to undo.", zh: "这项操作可能无法撤销。", "pt-BR": "Talvez não seja possível desfazer esta ação.", de: "Das lässt sich möglicherweise nicht rückgängig machen." },
+  unrequested: { en: "You did not ask for exactly this.", zh: "这和你的要求不完全一致。", "pt-BR": "Isso não é exatamente o que você pediu.", de: "Das entspricht nicht genau deiner Bitte." },
+} satisfies Record<string, Words>;
+export type ReviewReason = keyof typeof reasonCopy;
+
 export const actions = {
   read: { en: "Run this lookup", zh: "执行这项查询", "pt-BR": "Fazer esta consulta", de: "Diese Abfrage ausführen" },
   draft: { en: "Send this draft", zh: "发送这份草稿", "pt-BR": "Enviar este rascunho", de: "Diesen Entwurf senden" },
@@ -37,7 +50,7 @@ function words(key: string) {
 }
 
 // Only use catalog labels to recognize a known operation. Never put a provider's action ID on the card.
-function actionKind(id: string, action?: CatalogAction): Kind {
+export function actionKind(id: string, action?: CatalogAction): Kind {
   if (action?.operationType === "read") return "read";
   if (sendsDraft(action ?? {}, id)) return "draft";
   const operation = id.includes(".") ? id.slice(id.indexOf(".") + 1) : id;
@@ -88,7 +101,7 @@ const MAX_CARD_LINES = 40;
 const isoTime = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::00(?:\.0+)?|(:\d{2}))?(Z|[+-]\d{2}:?\d{2})?$/;
 const textField = /^(?:text|body|content|message|description|html|plain text|body plain|body html)$/;
 const destination = /^(?:to|to recipients?|recipient(?:s| emails?)?|to emails?|channel(?: id)?|chat id|target|attendees|invitees)$/;
-const recipient = new RegExp(destination.source + "|^b?cc(?: recipients)?$");
+export const recipient = new RegExp(destination.source + "|^b?cc(?: recipients)?$");
 export const sensitive = /authorization|password|secret|(?:api key|token)\b|^headers$|^raw$/;
 /** Feishu and Lark call the ID of a document, folder or table a token. Reviewers need to see it like any other ID. */
 const larkAction = /^(?:feishu|lark)(?:_\w+)?\./;
@@ -121,7 +134,7 @@ function cardLines(value: string, max = MAX_CARD_LINES) {
 }
 
 /** The addresses of a list written as one text. A comma ends one only after its "@", so "Smith, John <john@example.test>" stays one. */
-function addresses(text: string) {
+export function addresses(text: string) {
   const parts: string[] = [], pairs = text.split('"').length % 2 === 1;
   let part = "", quoted = false, address = false;
   for (const token of text.split(/([",;])/)) {
@@ -431,9 +444,10 @@ function channelNotice(service: string, sharedBy: string | null | undefined, loc
 }
 
 /** `direct`: a private chat, which can get a review that does not fit the card as messages of its own. */
-export function singlePrompt(item: Item & { account?: string; scope?: "personal" | "team"; sharedBy?: string | null; language?: Locale; canAlwaysApprove?: boolean; channelService?: string; direct?: boolean }, channel = "waka-whatsapp", catalog?: CatalogAction) {
+export function singlePrompt(item: Item & { reason?: ReviewReason; account?: string; scope?: "personal" | "team"; sharedBy?: string | null; language?: Locale; canAlwaysApprove?: boolean; channelService?: string; direct?: boolean }, channel = "waka-whatsapp", catalog?: CatalogAction) {
   const locale = item.language ?? "en";
   const kind = actionKind(item.actionId, catalog);
+  const reason = item.reason && reasonCopy[item.reason][locale];
   const web = channel === "waka-web";
   const slack = channel === "waka-slack";
   const accountMode = kind === "email" || kind === "draft" ? "mail" : ["forward", "reply", "message"].includes(kind) ? "channel" : "account";
@@ -450,7 +464,7 @@ export function singlePrompt(item: Item & { account?: string; scope?: "personal"
     const guests = people.length > rest.length;
     const rows = (guests ? people : [...named, ...rest]).map((row, i) => `${i + 1}. ${row}`);
     return splitReview(guests ? [cardFields.to[locale] + ":", ...rows, ...rest] : rows, rows.length, guests, locale, failure,
-      note => [withAccount(verb, source, locale), tool, note, item.canAlwaysApprove && alwaysOffer[locale]].filter(Boolean).join("\n"));
+      note => [withAccount(verb, source, locale), reason, tool, note, item.canAlwaysApprove && alwaysOffer[locale]].filter(Boolean).join("\n"));
   }
   const prompt = fitPreview(limits[channel] ?? 1024, excerpt => {
     const short = slack && excerpt !== Infinity ? shorten(item, kind, excerpt) : null;
@@ -462,7 +476,7 @@ export function singlePrompt(item: Item & { account?: string; scope?: "personal"
     if (channel === "waka-teams") {
       const named = (name: keyof typeof cardFields, value?: string | false) => value && cardFields[name][locale] + ": " + value;
       const prompt = [
-        locale === "zh" ? verb + "？" : verb + "?", named("tool", (catalog || item.canAlwaysApprove) && toolName),
+        locale === "zh" ? verb + "？" : verb + "?", reason, named("tool", (catalog || item.canAlwaysApprove) && toolName),
         named(accountMode === "mail" ? "mail" : "account", displayText(label ?? "", web)), named("to", to),
         // Everything that decides who receives what comes before a message that may be long.
         ...extra, subject && fieldNames.subject[locale] + ": " + subject, named("body", body),
@@ -472,7 +486,7 @@ export function singlePrompt(item: Item & { account?: string; scope?: "personal"
     }
     // A quoted message must never become the offer line of a one-time approval, or claim that a complete card is shortened.
     const quoted = (text: string) => offeredAlwaysApprove(text) || (slack && shownPart(text)) ? `“${text}”` : text;
-    const details = [heading, item.channelService && channelNotice(item.channelService, item.sharedBy, locale, web), tool, !targeted && quoted(to), subject && fieldNames.subject[locale] + ": " + subject,
+    const details = [heading, reason, item.channelService && channelNotice(item.channelService, item.sharedBy, locale, web), tool, !targeted && quoted(to), subject && fieldNames.subject[locale] + ": " + subject,
       ...(short ? [...extra, quoted(body), ...short.lines, shownPartLine(locale, short.rows)] : [quoted(body), ...extra])];
     if (item.canAlwaysApprove) details.push(alwaysOffer[locale]);
     const prompt = details.filter(Boolean).join(web ? "\n\n" : "\n");

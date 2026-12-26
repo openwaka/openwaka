@@ -2,7 +2,7 @@
 id: custom-mcp-servers
 title: Eigene MCP-Server
 summary: Team-Admins können auf der Seite Integrationen Remote-MCP-Server hinzufügen, und ihre Tools stehen allen im Team zur Verfügung.
-source: 3f41944b64bb
+source: 98f90b084441
 ---
 
 ## Überblick
@@ -30,7 +30,7 @@ Admins können im Chat die externe Nutzung erlauben oder sperren. Prüfe die Ver
 
 ## Grenzen
 
-- Tools laufen nur dann ohne Rückfrage, wenn der Server sie als schreibgeschützt kennzeichnet. Jedes andere Tool wartet auf die Freigabe der Person, die gefragt hat. In einem automatischen Lauf wird ein solches Tool abgelehnt. Fordern Sie es stattdessen im Chat an.
+- Standardmäßig laufen nur als schreibgeschützt und nicht destruktiv gekennzeichnete Tools ohne Freigabe. Automatisierungen können nur diese nutzen. Im Modus [Autonom](approval-modes.md) prüft Waka im Chat und bei Zielen Ihren Auftrag, wer betroffen ist und ob etwas endgültig verloren geht. Im Zweifel fragt Waka nach.
 - Alle Mitglieder nutzen einen Server mit denselben Zugangsdaten, die der Admin eingegeben oder autorisiert hat. Auf einem eigenen MCP-Server gibt es keine Konten pro Mitglied. In autorisierten [Slack-Connect-Kanälen](channel-slack.md) und externen [Teams-Chats](channel-teams.md) stehen nur aktivierte Server zur Verfügung, die ein Admin als **External** markiert hat.
 - Die Adresse muss sicher (https) und öffentlich sein. Private Adressen und Adressen im lokalen Netzwerk werden abgelehnt, und Weiterleitungen werden nicht verfolgt.
 - Server, die eine von Hand in ihrer Entwicklerkonsole registrierte App brauchen, werden für OAuth nicht unterstützt.
@@ -42,4 +42,4 @@ Admins können im Chat die externe Nutzung erlauben oder sperren. Prüfe die Ver
 
 - „Jedes Mitglied kann einen eigenen MCP-Server hinzufügen.“ Nur Admins können das.
 - „Ein eigener MCP-Server erscheint unter den verbundenen Diensten.“ Er steht unter Eigene, und seine Tools werden vom ganzen Team gemeinsam genutzt.
-- „Waka nutzt jedes Tool auf dem Server ohne Rückfrage.“ Nur Tools, die der Server als schreibgeschützt kennzeichnet, laufen sofort.
+- „Der Server kann seine Tools selbst freigeben.“ Im Modus Autonom reicht weder die Beschreibung noch die Kennzeichnung als schreibgeschützt.

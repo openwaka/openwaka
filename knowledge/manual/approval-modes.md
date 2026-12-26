@@ -18,7 +18,7 @@ The approval mode is one setting for the whole team. It decides when Waka asks b
 | Mode | Runs directly | Asks first |
 | --- | --- | --- |
 | **Standard** | Changes such as updating a record or saving a draft | Sending, inviting, sharing, publishing and deleting |
-| **Autonomous** | The same changes, plus sends and recoverable deletions you ask for | Anything Waka cannot restore or is unsure about, and the actions below |
+| **Autonomous** | Ordinary changes, plus messages to colleagues or internal channels and recoverable deletions you request | Outside or unknown recipients, permanent deletion, anything beyond your request or unclear, and the actions below |
 | **Strict** | Saving a message draft | Every other change |
 | **Manual** | Nothing | Every change, drafts included |
 
@@ -47,10 +47,11 @@ The new mode applies from the next request.
 - In Manual, approval cards no longer offer **Always approve this tool**. Account managers can still set a tool to Auto under **Tools**.
 - [Automations](scheduled-tasks.md) cannot ask, so they only run what needs no approval. Autonomous does not let them send more than Standard does. In Manual, they can only make changes with tools set to Auto. In Strict, a scheduled automation can also make the changes [approved on its card](automation-approvals.md).
 - Automations created in Standard have no approval for changes that did not ask then. After a switch to Strict or Manual, they skip those steps until someone sets the tool to Auto. In Strict, you can also edit a scheduled one in chat and approve the steps.
-- In Autonomous, Waka checks your request and its target. For a [goal](slack-goals.md), it uses the plan you approved and your later messages, even during automatic checks. A teammate or a web page cannot give that permission. If the check is unavailable, ordinary messages to a few people can still go out in your chat. Automatic goal checks ask first.
-- The mode covers connected accounts only. Slack messages, Docs, sites, ads, social media, [custom integrations](custom-integrations.md) and paid data keep [their own approvals](approvals.md).
+- In Autonomous, even an email, message or invitation you requested needs approval if it goes outside the company. Waka checks your request or, for a [goal](slack-goals.md), your approved plan and later messages. A colleague or web page cannot authorize more. If the check is unavailable, only ordinary messages to verified internal recipients can skip review in your own chat. Goal checks wait for you.
+- When Waka can tell why it needs approval, the card explains why. Only your words or your confirmation count. Asking for a result covers steps it clearly needs. For a message, both the content and recipients must follow from your request.
+- Autonomous also checks [custom MCP tools](custom-mcp-servers.md). Built-in Slack actions, Docs, sites, ads, social media, [custom APIs](custom-integrations.md) and paid data keep [their own approvals](approvals.md).
 - Several actions on one card, external channels and the first use of a personal account in a Slack thread still ask, also in Autonomous.
-- Waka counts the recipients it can see. A group email address or a group chat counts as one.
+- Waka recognizes team email addresses and addresses on your verified company domain. A shared email provider does not make someone a colleague. Waka checks Slack channels for external sharing and counts a channel as one destination. It cannot see every guest or who receives a group email.
 
 ## Common misconceptions
 

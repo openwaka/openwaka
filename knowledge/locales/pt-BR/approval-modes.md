@@ -2,7 +2,7 @@
 id: approval-modes
 title: Modos de aprovação
 summary: Um admin escolhe quando a Waka pergunta antes de mudar algo em contas conectadas: Padrão, Autônomo, Rigoroso ou Manual. Veja o que cada modo pergunta e o que sempre exige aprovação.
-source: c6e4cba274a1
+source: e60b9a0ac011
 ---
 
 ## O que faz
@@ -12,7 +12,7 @@ O modo de aprovação é uma configuração única para toda a equipe. Ele defin
 | Modo | Faz diretamente | Pergunta antes |
 | --- | --- | --- |
 | **Padrão** | Alterações como atualizar um registro ou salvar um rascunho | Enviar, convidar, compartilhar, publicar e excluir |
-| **Autônomo** | As mesmas alterações, mais envios e exclusões recuperáveis que você pedir | Ações irreversíveis, as que geram dúvidas e as listadas abaixo |
+| **Autônomo** | Alterações comuns e, a seu pedido, mensagens a colegas ou canais internos e exclusões recuperáveis | Destinatários externos ou desconhecidos, exclusões definitivas, ações que excedem o pedido ou geram dúvidas e as listadas abaixo |
 | **Rigoroso** | Salvar um rascunho de mensagem | Todas as outras alterações |
 | **Manual** | Nada | Todas as alterações, incluindo rascunhos |
 
@@ -41,10 +41,11 @@ O novo modo vale a partir do próximo pedido.
 - No modo Manual, os cartões de aprovação não oferecem mais **Sempre aprovar esta ferramenta**. Quem gerencia a conta ainda pode definir uma ferramenta como Auto em **Ferramentas**.
 - [Automações](scheduled-tasks.md) não podem perguntar, então só fazem o que não exige aprovação. O modo Autônomo não permite que elas enviem mais do que no Padrão. No Manual, elas só podem fazer alterações com ferramentas em Auto. No Rigoroso, uma automação por horário também pode fazer as alterações [aprovadas no cartão dela](automation-approvals.md).
 - Automações criadas no Padrão não têm aprovação para alterações que não perguntavam naquele modo. Depois de mudar para Rigoroso ou Manual, elas pulam essas etapas até alguém definir a ferramenta como Auto. No Rigoroso, você também pode editar no chat uma automação por horário e aprovar as etapas.
-- No modo Autônomo, a Waka confere o que você pediu e para quem. Para uma [meta](slack-goals.md), usa o plano que você aprovou e suas mensagens posteriores, inclusive nas verificações automáticas. Colegas e páginas da web não podem dar essa permissão. Se a conferência estiver indisponível, mensagens comuns para poucas pessoas ainda podem sair no seu chat. Nas verificações automáticas, a Waka pergunta antes.
-- O modo vale só para contas conectadas. Mensagens do Slack, Docs, sites, anúncios, redes sociais, [integrações personalizadas](custom-integrations.md) e dados pagos mantêm [suas próprias aprovações](approvals.md).
+- No modo Autônomo, até um e-mail, mensagem ou convite que você pediu exige aprovação se sair da empresa. A Waka confere o pedido ou, nas [metas](slack-goals.md), o plano aprovado e suas mensagens posteriores. Colegas e páginas não podem autorizar mais. Se a verificação falhar, só mensagens comuns a destinatários internos confirmados podem pular a aprovação no seu chat. As metas esperam por você.
+- Quando a Waka sabe por que precisa de aprovação, o cartão mostra o motivo. Só vale o que você pediu ou confirmou, incluindo os passos claramente necessários. A mensagem e os destinatários devem corresponder ao pedido.
+- O modo Autônomo também verifica [ferramentas MCP personalizadas](custom-mcp-servers.md). Ações nativas do Slack, Docs, sites, anúncios, redes sociais, [APIs personalizadas](custom-integrations.md) e dados pagos mantêm [suas próprias aprovações](approvals.md).
 - Várias ações em um cartão, canais externos e o primeiro uso de uma conta pessoal em uma conversa do Slack continuam exigindo aprovação, também no Autônomo.
-- A Waka conta os destinatários que consegue ver. Um endereço de e-mail de grupo ou uma conversa em grupo conta como um.
+- A Waka reconhece e-mails da equipe e do domínio verificado da sua empresa. Usar o mesmo provedor público não basta. Cada canal do Slack conta como um destino. A Waka verifica se o canal é compartilhado com outras empresas, mas nem sempre vê convidados ou quem recebe e-mails de grupo.
 
 ## Equívocos comuns
 

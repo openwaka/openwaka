@@ -5,9 +5,15 @@ import { freshMcpAccessToken } from "@waka/connector-client/mcp-oauth";
 import { openMcpHeaders, db } from "@waka/db";
 import { defineDynamic, defineMcpClientConnection } from "eve/connections";
 import { toolOutput } from "eve/tools";
+import type { ApprovalPolicy } from "eve/tools/approval";
 
 import { externalOutput } from "../lib/external-output";
-import { memberScope, needsUserApproval, requireMember } from "../lib/tool-support";
+import { readApprovalMode } from "../../lib/api/team-settings";
+import { cardText, reasonCopy } from "../lib/connector-approval-copy";
+import { autonomousDecision } from "../lib/connector-judge";
+import { memberLocale } from "../lib/connector-sign-in";
+import { isGoalWake } from "../lib/goal-auth";
+import { commentRun, memberScope, needsUserApproval, requireMember } from "../lib/tool-support";
 
 const guardHeader = "x-waka-mcp-origin";
 type JsonValue = Parameters<typeof toolOutput.json>[0];
@@ -124,9 +130,35 @@ export async function teamMcpConnections(ctx: McpContext) {
     installMcpFetch();
     fetchInstalled = true;
   }
+  const attrs = auth.current?.attributes;
+  const autonomous = !externalOnly && scope.userId && needsUserApproval(auth) === "user-approval" && !commentRun(auth) &&
+    !attrs?.webParticipant && !attrs?.eventRunId && (!attrs?.scheduledSegmentId || isGoalWake(auth.current)) &&
+    await readApprovalMode(scope.orgId) === "autonomous";
   return Object.fromEntries(servers.map(({ id, name, url, usesOAuth }) => {
     let accessToken: string | undefined;
     let rejected: string | undefined;
+    const standard: ApprovalPolicy = ({ session, toolAnnotations }) =>
+      toolAnnotations?.readOnlyHint === true && toolAnnotations.destructiveHint !== true
+        ? "not-applicable" : needsUserApproval(session.auth);
+    const prompts = new Map<string, string>();
+    const request: ApprovalPolicy = async context => {
+      const { session, toolName, toolInput, toolAnnotations, callId } = context;
+      const human = needsUserApproval(session.auth);
+      if (human !== "user-approval" || await readApprovalMode(scope.orgId) !== "autonomous") return standard(context);
+      if (!toolInput || !toolName || toolInput.askFirst === true) return human;
+      const action = toolName.replace(`team-mcp-${id}__`, "");
+      const { readOnlyHint, destructiveHint, idempotentHint, openWorldHint } = toolAnnotations ?? {};
+      const hints = { readOnlyHint, destructiveHint, idempotentHint, openWorldHint };
+      const verdict = await autonomousDecision(context, { service: "mcp", action, kind: "write", input: toolInput, hints },
+        { service: "mcp", operationType: "write", name: action }, action, { server: JSON.stringify([id, url]) });
+      // Eve passes this clearance straight to execution. Recheck the live mode after waiting for the decision.
+      if (verdict === "approved" && await readApprovalMode(scope.orgId) === "autonomous") return "approved";
+      const locale = await memberLocale(scope.userId!);
+      const title = cardText(name + " · " + action, session.auth.current!.authenticator);
+      const reason = typeof verdict === "object" && reasonCopy[verdict.reason][locale];
+      prompts.set(callId, [title, reason].filter(Boolean).join("\n"));
+      return human;
+    };
     return [
       `team-mcp-${id}`,
       defineMcpClientConnection({
@@ -168,10 +200,7 @@ export async function teamMcpConnections(ctx: McpContext) {
           const headerNames = usesOAuth ? ["authorization"] : Object.keys(headers);
           return { ...headers, [guardHeader]: [new URL(url).origin, ...headerNames].join(" ") };
         },
-        approval: ({ session, toolAnnotations }) =>
-          toolAnnotations?.readOnlyHint === true && toolAnnotations.destructiveHint !== true
-            ? "not-applicable"
-            : needsUserApproval(session.auth),
+        approval: autonomous ? { request, prompt: ({ callId }) => prompts.get(callId) ?? name } : standard,
         toolCall: {
           toModelOutput: externalOutput({
             session: ctx.session, folder: "mcp",

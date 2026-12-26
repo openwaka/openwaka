@@ -12,6 +12,7 @@ import { teamAdminNames, teamsAccess } from "../../lib/teams-access";
 import { readTeamsSettings, teamsEnabled, teamsExternalEnabled, teamsOpenToNewTeams } from "../../lib/teams-config";
 import { channelMembers, teamsMessageReferences, teamsVerificationDeadline } from "./teams-channel-members";
 import { claimNotice } from "./notice-limit";
+import { goalCopy } from "./teams-approval-card";
 import { teamsRetryCheck } from "./teams-directory";
 import { withPrivateChatLink } from "./teams-private-chat";
 import { teamsChannelHost, followsTeamsThread, isTeamsShared, markTeamsShared, rememberTeamsMessage, reviseTeamsMessage, setTeamsFollow, teamsFollowEnabled, teamsChannelContext, teamsSharedChannel, type TeamsRoom } from "./teams-history";
@@ -388,7 +389,7 @@ const claimRefusal = (...key: (string | null | undefined)[]) => claimNotice("ope
 type Click = TeamsMessageActivity | TeamsInvokeActivity;
 
 /** One line where the card is, for a click that did nothing. Only for a verified person, and never in a room with outsiders. */
-async function answerClick(activity: Click, target: TeamsHandle, reason: "card" | "requester", text: string) {
+async function answerClick(activity: Click, target: TeamsHandle, reason: "card" | "requester" | "paused" | "ended", text: string) {
   const { tenantId, conversation, replyToId } = activity;
   if ((activity.scope === "personal" && conversation.isGroup) || !tenantId || target.conversationId !== conversation.id) return;
   const verified = async () => !!await teamsSender(activity, target, tenantId).catch(() => null);
@@ -406,6 +407,11 @@ export async function noteExpiredCard(activity: Click, target: TeamsHandle) {
 /** Answers a click by someone else on a card in a room. The card names the requester too. */
 export async function noteRequesterCard(activity: Click, target: TeamsHandle, { requester, locale }: { requester: string; locale: Locale }) {
   await answerClick(activity, target, "requester", requesterOnly[locale](requester));
+}
+
+/** Answers a click on the card of a goal that takes no answer now. */
+export async function noteGoalCard(activity: Click, target: TeamsHandle, { goal, locale }: { goal: "paused" | "ended"; locale: Locale }) {
+  await answerClick(activity, target, goal, goalCopy[locale][goal]);
 }
 
 const unlinked = {

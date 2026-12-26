@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { db, mayTakeOver, parseWebThreadId, tables, webConversationThreadId } from "@waka/db";
+import { db, mayTakeOver, parseWebThreadId, tables, webConversationThreadId, type GoalRow } from "@waka/db";
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 
 import type { Locale } from "../../lib/locale";
@@ -49,8 +49,9 @@ export async function webGoalRoom(speaker: SessionIdentity, threadId: string) {
 }
 
 /** A goal conversation holds one goal, from the approved start on. */
-export const webGoal = (threadId: string) => db.query.reminder.findFirst({
-  where: { chat: { platform: "web", channelId: threadId }, capMicros: { isNotNull: true } }, columns: { id: true, status: true },
+export const webGoal = async (threadId: string): Promise<Pick<GoalRow, "id" | "status" | "createdByUserId" | "board"> | undefined> => db.query.reminder.findFirst({
+  where: { chat: { platform: "web", channelId: threadId }, capMicros: { isNotNull: true } },
+  columns: { id: true, status: true, createdByUserId: true, board: true },
 });
 
 /** The page with this conversation. Before a goal starts, its plan waits on the page of a new goal. */

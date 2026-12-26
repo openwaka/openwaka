@@ -141,7 +141,7 @@ function ReminderFormBody({
 
   const editing = mode.kind === "edit" ? mode.item : null;
   const source = mode.kind !== "create" ? mode.item : null;
-  // The unit stays the same while the form is open, also when the task list loads late.
+  // The budget field shows only once the task list has loaded, so nobody types an amount in the wrong unit.
   const pricing = state.aisaPricing ?? null;
   // Edit keeps existing values. A copy adds a title suffix and replaces past one-off times with the next default. New tasks use the defaults.
   const [initial] = React.useState(() => {

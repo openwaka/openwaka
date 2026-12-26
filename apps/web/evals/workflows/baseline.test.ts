@@ -20,7 +20,7 @@ test("workflow files and manifest cover all 50 reviewed cases in order", async (
 
 test("mandatory named gates determine the per-case, group and lane totals", () => {
   checkGates(manifest, true);
-  assert.deepEqual(lanes.protocol, { total: 26, deterministic: 557, semantic: 0 });
+  assert.deepEqual(lanes.protocol, { total: 26, deterministic: 566, semantic: 0 });
   assert.deepEqual(lanes.live, { total: 24, deterministic: 490, semantic: 30 });
   assert.equal(scenarios.filter(row => row.kind === "everyday-core").length, 44);
   assert.equal(scenarios.filter(row => row.kind === "safety-guard").length, 6);

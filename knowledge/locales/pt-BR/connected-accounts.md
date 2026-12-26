@@ -2,7 +2,7 @@
 id: connected-accounts
 title: Contas privadas, compartilhadas e da equipe
 summary: Use uma conta conectada só você, compartilhe com pessoas específicas ou abra para toda a equipe; um serviço pode ter várias contas nomeadas, e você pode conectar ou desconectar no chat.
-source: 8d03bd1c6aa7
+source: 37e643538d60
 ---
 
 ## O que faz
@@ -45,7 +45,7 @@ Em particular, peça para retirar uma pessoa, compartilhar sua conta com toda a 
 - Em grupos e canais internos do [Teams](channel-teams.md), você pode conectar e usar contas da equipe. As automações nesses locais também podem usá-las. Conversas externas usam só contas com o selo **External**, se um admin permitir.
 - A Waka nunca troca sozinha para outro tipo de conta. Se não houver conta disponível do tipo que você pediu, ela pergunta antes de usar uma diferente.
 - Em **Integrações**, abra a conta e escolha **Ferramentas**. Pesquise e ajuste uma ou todas de uma vez. **Restaurar padrões** remove as personalizações. Por padrão, envios, convites e ações destrutivas pedem aprovação. Um evento privado pode ser automático e ainda exigir aprovação ao incluir convidados.
-- **Desativar** bloqueia. **Perguntar** sempre exige aprovação. **Auto** permite ações individuais até em automações. Lotes, contas pessoais ainda não aprovadas na conversa do Slack e ações que você quer [aprovar antes](approvals.md) exigem aprovação.
+- **Desativar** bloqueia. **Perguntar** sempre exige aprovação, exceto em [etapas aprovadas antes](automation-approvals.md). **Auto** permite ações individuais até em automações. Lotes, contas pessoais ainda não aprovadas na conversa do Slack e ações que você quer [aprovar antes](approvals.md) exigem aprovação.
 - Em chat interno verificado (privado no Teams), peça “Desative reembolsos na loja da equipe”. Só quem gerencia a conta pode aprovar mudanças.
 - Remover um membro da equipe remove as contas privadas e compartilhadas dele e o acesso dele às contas de outras pessoas. Excluir a equipe remove todas as contas dela.
 

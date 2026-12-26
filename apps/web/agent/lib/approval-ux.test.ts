@@ -16,6 +16,7 @@ import { alwaysApproved, alwaysOffer, offeredAlwaysApprove } from "../../lib/con
 import { shownPart, shownPartLine } from "../../lib/shown-part";
 import { slackAlwaysSelection, slackViewSelection, telegramAlwaysSelection, whatsappAlwaysSelection, slackBatchSelection, telegramBatchControls, telegramBudgetSelection, whatsappBudgetSelection } from "./batch-channel-controls";
 import { batchPrompt, renamePrompt, singlePrompt } from "./connector-approval-copy";
+import { consentSection } from "./scheduled-consent-copy";
 import { formatScheduleSummary } from "../tools/reminders";
 import {
   buildLocalizedChatSdkApproval,
@@ -893,6 +894,21 @@ describe("approval-ux channel card rendering", () => {
       const longText = (settledLong.controls.blocks[0] as { text: { text: string } }).text.text;
       assert.doesNotMatch(longText, /(?:<[@#]?[A-Z0-9]*|&[a-z]*)…/);
     }
+  });
+
+  it("shows the actions a scheduled task may take in full and as plain text", () => {
+    const actions = consentSection([{
+      action: {}, actionId: "gmail.send_email", account: { provider: "gmail", label: "work@example.test", scope: "personal", sharedBy: null },
+      fixed: { to: "boss@example.test", subject: "Report <!channel>" }, variable: ["body"],
+    }], "en", "waka-slack");
+    const prompt = ["Schedule Weekly report?", "Every Mon 09:00", "x".repeat(2000), "y".repeat(1500), ...actions].join("\n");
+    const card = localizeSlackApprovalCard({ interaction: { status: "open", call: { name: "schedule_task" }, request: { kind: "approval", prompt } } }, { controls: { text: "", blocks: [{
+      type: "container", title: { type: "plain_text", text: "" }, subtitle: { type: "mrkdwn", text: "" }, child_blocks: [{ type: "rich_text", elements: [] }],
+    }] } }, "en");
+    const text = JSON.stringify(card.controls.blocks);
+    for (const line of actions.slice(0, 3)) assert.ok(text.includes(line), line);
+    assert.match(text, /Waka fills in on each run: Message/);
+    assert.doesNotMatch(text, /"mrkdwn"[^}]*Report <!channel>/);
   });
 
   it("builds localized WhatsApp Chat SDK approval cards with Eve action IDs", () => {

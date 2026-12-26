@@ -3,7 +3,7 @@ import { defineHarness } from "eve/experimental/harness";
 import { defineDynamic } from "eve/models";
 
 import { approvalNote } from "../../lib/approval-note";
-import { compactionThreshold } from "../../lib/compaction";
+import { compactionCache, compactionThreshold } from "../../lib/compaction";
 import { modelSelection, resolveTurnModel, statedContextWindow, turnModel } from "../../lib/model-selection";
 import { scheduledWrapUp } from "../../lib/scheduled-wrap-up";
 import { readSessionUsdLimit, sessionUsageReached } from "../../lib/session-usage";
@@ -26,7 +26,7 @@ export default defineAgent({
     return modelSelection(process.env, decision);
   }),
   ...(compactionAt !== undefined && { compaction: { threshold: compactionAt } }),
-  experimental: { harness: defineHarness([approvalNote, scheduledWrapUp]) },
+  experimental: { harness: defineHarness([approvalNote, scheduledWrapUp, compactionCache]) },
   limits: {
     sessionUsage: usage =>
       sessionUsageReached(sessionUsdLimit, usage) || turnMustStop(turnLimits, currentTurnMark(), usage, Date.now()),

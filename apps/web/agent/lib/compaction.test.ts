@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { compactionThreshold } from "./compaction";
+import waka from "../agent";
+import browser from "../subagents/browser/agent";
+import { compactionCache, compactionThreshold } from "./compaction";
 
 test("converts a token budget to a fraction of the assumed one-million-token window", () => {
   assert.equal(compactionThreshold(" 80000 "), 0.08);
@@ -29,4 +31,17 @@ test("defaults to 200,000 tokens on larger windows and leaves smaller windows to
 test("explicit zero restores Eve's threshold even on a large window", () => {
   assert.equal(compactionThreshold("0"), undefined);
   assert.equal(compactionThreshold(" 0 ", 400_000), undefined);
+});
+
+test("both agents ask for the prompt cache on compaction and leave every other request alone", async () => {
+  for (const agent of [waka, browser]) {
+    const { harness } = agent.experimental ?? {};
+    assert.ok(typeof harness === "object" && "layers" in harness);
+    assert.ok(harness.layers.includes(compactionCache.layers[0]));
+  }
+  const shape = (purpose: string, request: object) =>
+    compactionCache.layers[0].request!({ purpose } as never, async () => request as never);
+  assert.deepEqual(await shape("compaction", { messages: [] }), { messages: [], promptCache: { mode: "auto" } });
+  assert.deepEqual(await shape("compaction", { promptCache: { mode: "off" } }), { promptCache: { mode: "off" } });
+  assert.deepEqual(await shape("turn", { messages: [] }), { messages: [] });
 });

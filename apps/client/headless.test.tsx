@@ -3,7 +3,7 @@ import { expect, open, test, type App } from "nsh/test";
 
 import type { ChatHistory, Job, JobList, MemberContext, SignInMethods } from "../../packages/protocol/src/api";
 import { alwaysOffer } from "../../packages/protocol/src/connector-always-approve";
-import { clickMessage, promptAnswers } from "../../packages/protocol/src/web-chat";
+import { clickMessage, docAccessMarker, promptAnswers } from "../../packages/protocol/src/web-chat";
 
 // Headless only: the platforms' test hosts take no links and cannot leave the app.
 const SERVER = "http://localhost:3000";
@@ -342,6 +342,10 @@ test("tells the person on a computer what waits for them, but only while they lo
   await read();
   await read();
   expect([shown.length, closed]).toEqual([2, ["stock"]]);
+
+  reply = `${docAccessMarker({ docId: "plan", memberId: "ben" })}\n\nBen wants to see your document “Q3 plan”`;
+  await read();
+  expect(shown.at(-1)).toEqual({ id: "chat", title: "Waka", body: "1 thing needs your OK" });
 });
 
 test("does not ask again about notifications after a no, and says where they can be turned on", async () => {

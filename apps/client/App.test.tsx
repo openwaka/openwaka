@@ -1,10 +1,10 @@
 import { expect, open, test, type App } from "nsh/test";
 
 import type {
-  AccountDeletion, ConnectorAccount, ConnectorService, Job, JobDetail, JobList, JobTask, McpServerList, MemberContext, NewTask, SlackPeople, SlackPerson, SlackStatus, TeamsStatus, TemplateList,
+  AccountDeletion, ConnectorAccount, ConnectorService, DocRequest, DocRequestReply, Job, JobDetail, JobList, JobTask, McpServerList, MemberContext, NewTask, SlackPeople, SlackPerson, SlackStatus, TeamsStatus, TemplateList,
   WaitingRequests,
 } from "../../packages/protocol/src/api";
-import { clickMessage, promptAnswers } from "../../packages/protocol/src/web-chat";
+import { clickMessage, docAccessMarker, promptAnswers, WEB_CHAT_INTRO } from "../../packages/protocol/src/web-chat";
 
 const SERVER = "https://waka.test";
 const ORG = `${SERVER}/api/orgs/org`;
@@ -215,6 +215,36 @@ test("opens a linked doc in the app, and a site in the browser", async () => {
   await app.press("id:doc >> role:button[Back]");
   await app.waitFor("text:Here are Week 51 and Store board.");
   expect(app.openedUrls().length).toBe(1);
+});
+
+test("lets whoever may share a doc answer a teammate's request, which does not count as the start of a conversation", async () => {
+  const request = { docId: "plan", memberId: "ben" };
+  const server = waka([assistant("ask", `${docAccessMarker(request)}\n\nBen wants to see your document “Q3 plan”`)]);
+  const answers: DocRequestReply["state"][] = ["live", "allowed"];
+  const asked: unknown[] = [];
+  const app = await openChat({
+    ...server.network,
+    [`GET ${SERVER}/eve/v1/doc-access/decision?doc=plan&member=ben`]: () =>
+      ({ body: { state: answers.length ? "open" : "allowed", title: "Q3 plan", name: "Ben", email: "ben@shop.test" } satisfies DocRequest }),
+    [`POST ${SERVER}/eve/v1/doc-access/decision`]: (press: Request) => {
+      asked.push(bodyOf(press));
+      return { body: { state: answers.shift()! } satisfies DocRequestReply };
+    },
+  });
+  await app.waitFor("text:Ben wants to see your document “Q3 plan”");
+  await app.waitFor("text:ben@shop.test");
+  await app.waitUntil(() => server.sent.length > 0);
+  expect(server.sent).toEqual([WEB_CHAT_INTRO]);
+  await app.press("role:button[Open document]");
+  expect(app.openedUrls()).toEqual([`${SERVER}/p/plan`]);
+  // A doc with live data is not shared from here. The card says so and can be answered again.
+  await app.press("role:button[Allow viewing]");
+  await app.waitFor("role:alert");
+  await app.press("role:button[Allow viewing]");
+  await app.waitFor("id:decision");
+  expect(app.texts().join("\n")).toContain("Ben can see “Q3 plan”.");
+  expect(app.count("role:button[Allow viewing]") + app.count("role:alert")).toBe(0);
+  expect(asked).toEqual([{ ...request, decision: "allow" }, { ...request, decision: "allow" }]);
 });
 
 test("sends another message while Waka still works", async () => {

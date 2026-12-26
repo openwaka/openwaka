@@ -205,7 +205,7 @@ Whoever decides is chosen once, when the request is made. If the creator leaves 
 
 A Doc with [live data](#live-data-in-docs) is never shared from the card, because sharing it needs a look at the rows. The card says so and keeps its buttons. After the member was added under Share, or in chat, **Allow viewing** sends them the link. When the data comes from a teammate's personal account, only that teammate can share it.
 
-A card in web chat reads its state from the request each time it is shown. A card in Slack or Teams changes when its reader presses a button, so an older one can still show buttons. Pressing them then says how the request ended. [Tests](../apps/web/agent/lib/doc-access.test.ts)
+A card in web chat or the [native client](channels.md#native-client) reads its state from the request each time it is shown. A card in Slack or Teams changes when its reader presses a button, so an older one can still show buttons. Pressing them then says how the request ended. [Tests](../apps/web/agent/lib/doc-access.test.ts)
 
 ### Live data in Docs
 

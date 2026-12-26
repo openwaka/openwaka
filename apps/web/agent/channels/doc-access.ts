@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { docRequestUserId } from "../../lib/api/doc-access";
 import { readDocRequest } from "../../lib/api/doc-access-requests";
+import type { DocRequest, DocRequestReply, Sent } from "@waka/protocol/api";
 import { announceDocRequest, answerDocRequest, docRequestSchema } from "../lib/doc-access";
 
 const headers = { "cache-control": "no-store" };
@@ -45,7 +46,7 @@ export default defineChannel({
       const input = docRequestSchema.safeParse({ docId: searchParams.get("doc"), memberId: searchParams.get("member") }).data;
       const actor = input && await actorFor(input.docId, userId);
       const found = actor && await readDocRequest(actor, input);
-      return found ? reply(found) : reply({ error: "not_found" }, 404);
+      return found ? reply(found satisfies Sent<DocRequest>) : reply({ error: "not_found" }, 404);
     }),
     POST("/eve/v1/doc-access/decision", async (request: Request, { waitUntil }) => {
       const found = await signedIn(request, decisionSchema);
@@ -53,7 +54,7 @@ export default defineChannel({
       const { userId, input: { decision, ...input } } = found;
       const actor = await actorFor(input.docId, userId);
       const answer = actor && await answerDocRequest(actor, input, decision, "web", waitUntil);
-      return reply({ state: answer?.state ?? "ended" });
+      return reply({ state: answer?.state ?? "ended" } satisfies DocRequestReply);
     }),
   ],
 });

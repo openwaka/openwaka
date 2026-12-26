@@ -4,7 +4,7 @@ import { Haptics } from "nsh/mobile";
 import type { ChatHistory, JobResult, NewJob } from "../../../packages/protocol/src/api";
 import { webBatchCard } from "../../../packages/protocol/src/batch-selection";
 import {
-  clickMessage, MAX_REPLY_WAIT_MS, parseApprovalCardContent, parseClickMessage, resolveChatMessagePrompt, scheduledReply, skillReviewId, stopWebSend, WEB_CHAT_INTRO,
+  clickMessage, isPostedCard, MAX_REPLY_WAIT_MS, parseApprovalCardContent, parseClickMessage, resolveChatMessagePrompt, scheduledReply, stopWebSend, WEB_CHAT_INTRO,
   webReplyPrefix, withoutNarration,
   type ChatPromptOption,
 } from "../../../packages/protocol/src/web-chat";
@@ -103,8 +103,8 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
     onChange();
   }
 
-  /** Nobody has said anything yet. Skills that wait for an admin come by themselves. */
-  const untouched = () => messages().every(({ text }) => skillReviewId(text));
+  /** Nobody has said anything yet. Skills that wait for an admin and requests to open a doc come by themselves. */
+  const untouched = () => messages().every(({ text }) => isPostedCard(text));
 
   /** Waka speaks first in the member's own conversation, once somebody looks at it. */
   function greet() {
@@ -295,5 +295,5 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
   whileOpen(IDLE_REFRESH_MS, () => { if (!sending() && (!job?.start || messages().length)) void refresh(); }, () => !job && notifies());
   cleanup(() => { closed = true; });
 
-  return { items, shown, results, loaded, failed, sending, greeting, streamed, since, stopped, stopFailed, returned, waiting, picked, open, greet, begin, refresh, send, stop, answer, promptOf };
+  return { items, shown, results, loaded, failed, sending, greeting, streamed, since, stopped, stopFailed, returned, waiting, picked, open, untouched, greet, begin, refresh, send, stop, answer, promptOf };
 }

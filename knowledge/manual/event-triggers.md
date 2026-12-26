@@ -17,7 +17,7 @@ An [automation](scheduled-tasks.md) can start when something happens: an app upd
 
 Choose a type:
 
-- **Agent**: Waka reads each event and decides what to say. Use it when the answer needs judgment, such as spotting an upset customer. Each event uses credits like a normal request.
+- **Agent**: Waka reads each event and decides what to say, suited for judgment like spotting an upset customer. Runs and previews use credits like normal requests.
 - **Script** runs Python rules, such as flagging orders over $500. Only the text it prints is sent. Waka can write it for you. It uses no AI credits.
 
 ## Availability and prerequisites
@@ -40,7 +40,7 @@ If access fails, Waka stops delivery and alerts you once in web chat, your linke
 
 1. Ask in a linked internal chat. Check the source, destination, instructions and full script before approving. For a long script, continue in web chat.
 2. For a webhook, open the setup link in your private chat with Waka. Sign in and choose **Reveal credential**. Copy the details into the sending app. If it cannot sign updates, ask for a link with a shared token when creating the webhook. Keep that address private.
-3. Ask Waka to try a sample order. A preview shows the reply or the script’s result without sending it, reaching the internet, or changing other apps. A real test needs your approval.
+3. Ask Waka to try a sample order. A preview shows the reply or script result without sending, reaching the internet, or changing apps. Agent previews use credits; script previews do not. A real test needs approval.
 4. In **Automations**, choose **New automation**, then **When something happens** to create one for a webhook, optionally with your own script. Open a row to read its script and last run. Its menu can pause, resume or delete it. **New setup link** replaces the previous link. Links work once within 30 minutes.
 5. For **Script**, open **Test script**. Edit the sample JSON and choose **Run preview**. This offline test shows output or errors within 30 seconds. It saves and sends nothing and uses no credits.
 6. If a script fails, ask Waka “Why did my order alert stop? Fix it and try a sample order.” Approve the corrected script, then resume it.
@@ -51,7 +51,7 @@ Some apps check only every few minutes. Events can cost extra, even for scripts.
 
 Slack listeners can cover one channel or all eligible channels you can read. A Teams listener covers one standard channel and its replies, not edits, deletions, group chats or meetings. Disconnecting Teams deletes it. Do not let it post to its channel through a connected account, or it starts itself again. Waka skips bots, direct messages, shared channels with other companies, rooms with guests and channels it cannot verify. Each source accepts up to 240 updates a minute. A team can have 240 runs waiting or in progress, with up to 10 script runs at once and 30 a minute.
 
-A script can run for up to 10 minutes per event, or less on some installations. It runs alone in an isolated space, without your files, connected accounts or memory. Live runs can reach the internet. Previews cannot. Never put passwords in one. A script can have up to 16,000 characters and send 8,000 per event.
+A script runs up to 10 minutes per event (or less on some installations) in an isolated space, without your files, accounts or memory. Live runs can reach the internet; previews cannot. Never put passwords in one. Scripts allow up to 16,000 characters and send up to 8,000 per event.
 
 Waka pauses an automation after three consecutive failures. Timeouts count, temporary outages do not. Fix the error before resuming.
 

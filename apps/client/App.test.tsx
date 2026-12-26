@@ -27,7 +27,7 @@ const frame = (delta: string) => `data: ${JSON.stringify({ type: "text-delta", i
  * The member's conversations with scripted replies: `POST` streams one in parts and history then holds it. `jobs` are the conversations about
  * jobs. A key of `replies` starts with a capital, because an iPhone's English keyboard types one, and "*" answers everything else.
  */
-function waka(history: Entry[], replies: Record<string, string[]> = {}, { drop = false, jobs = {} as Record<string, Entry[]> } = {}) {
+function waka(history: Entry[], replies: Record<string, string[]> = {}, { drop = false, delay = 1500, jobs = {} as Record<string, Entry[]> } = {}) {
   const sent: string[] = [];
   const metadata: unknown[] = [];
   const handled: string[] = [];
@@ -54,7 +54,7 @@ function waka(history: Entry[], replies: Record<string, string[]> = {}, { drop =
         handled.push(message!.id);
         const [first = "", ...rest] = deltas;
         if (drop) return { error: "connection lost" };
-        return { headers: { "content-type": "text/event-stream" }, body: frame(first), parts: rest.map((delta) => ({ body: frame(delta), delay: 1500 })) };
+        return { headers: { "content-type": "text/event-stream" }, body: frame(first), parts: rest.map((delta) => ({ body: frame(delta), delay })) };
       },
     },
   };
@@ -162,7 +162,8 @@ function answer(app: App, label: string) {
 }
 
 test("streams a reply and keeps the stored one", async () => {
-  const server = waka([assistant("hello", "Hi, I'm Waka.")], { 你好: ["第一段，", "第二段。"] });
+  // A slow phone still has to see the first part alone.
+  const server = waka([assistant("hello", "Hi, I'm Waka.")], { 你好: ["第一段，", "第二段。"] }, { delay: 4000 });
   const app = await openChat(server.network);
   await app.waitFor("text:Hi, I'm Waka.");
   await app.type("id:composer", "你好");

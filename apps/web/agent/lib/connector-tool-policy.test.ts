@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createRequire, registerHooks } from "node:module";
 import { after, test, type TestContext } from "node:test";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { ToolContext } from "eve/tools";
-import { claimGoalGrants, setGoalPeople, listGoals, webConversationThreadId, webThreadId, createEventTrigger, enqueueEvent, expireEventRuns, startGoal } from "@waka/db";
+import { changeGoal, claimGoalGrants, setGoalPeople, listGoals, webConversationThreadId, webThreadId, createEventTrigger, enqueueEvent, expireEventRuns, startGoal } from "@waka/db";
 import { createReminder, db, ensureChat, listConnectionAccounts, tables, readConnectionToolPolicy, setConnectionToolPolicy, type ToolPolicyMode } from "@waka/db";
 import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
 import { webGoalRoom } from "./web-conversation";
@@ -14,7 +14,7 @@ import { offeredAlwaysApprove } from "../../lib/connector-always-approve";
 import { openConnectLink } from "../../lib/connect-link";
 import { connectorFingerprint } from "./connector-batch";
 import dynamicConnectors, { connectorTools } from "../tools/connectors";
-import goals from "../tools/goal";
+import goals, { goal as goalTool } from "../tools/goal";
 import { dispatchEvents } from "./event-dispatch";
 import { approvalCard } from "./approval-fixture";
 import { goalActor, goalMayRun } from "./goals";
@@ -804,7 +804,7 @@ for (const named of [false, true]) test("Shared goal uses only creator-approved 
   });
 });
 
-for (const shared of [false, true]) for (const named of [false, true]) test("main web chat transfers only grants on the start card, shared: " + shared + ", reviewed: " + named, async t => {
+for (const shared of [false, true]) for (const named of [false, true]) test("main web chat transfers the accounts on the start card, shared: " + shared + ", reviewed: " + named, async t => {
   const { f, ctx, action, calls, connectionId, review } = await setup(t, true);
   process.env.WAKA_FLAG_WEB_GOALS = f.orgId;
   await db.delete(tables.slackConnection).where(eq(tables.slackConnection.organizationId, f.orgId));
@@ -861,8 +861,8 @@ for (const shared of [false, true]) for (const named of [false, true]) test("mai
     await goalsHook.events["turn.started"]!({} as never, wake as never);
     assert.deepEqual(await claimGoalGrants(actor), []);
     const lookup = { actionId: read, scope: "personal" as const };
-    if (!named) {
-      await assert.rejects(async () => action.execute(lookup, wake), /No account|not connected|account is available/);
+    if (shared && !named) {
+      await assert.rejects(async () => action.execute(lookup, wake), /goal with action authorize/);
       assert.equal(calls.length, 0);
       return;
     }
@@ -881,6 +881,122 @@ for (const shared of [false, true]) for (const named of [false, true]) test("mai
     await action.execute(message, outbound.approved);
     await assert.rejects(async () => action.execute(message, outbound.approved), /fresh approval/);
     assert.equal(calls.length, 2, "one read and one approved send");
+  });
+});
+
+const teamsPlace = (teamsConversationType: "personal" | "groupChat") => teamsDestination({ teamsConnectionId: "connection", teamsTenantId: "tenant", teamsUserId: "user",
+  teamsAadObjectId: "directory", teamsConversationType, teamsConversationId: "conversation", teamsReplyToId: teamsConversationType === "personal" ? "" : "root" })!.channelId;
+
+/** A web goal of the member, whose own account is "Store". The team has "Team", and a teammate shares "Borrowed" with the member. */
+async function webGoal(t: TestContext, postTo?: string) {
+  const w = await setup(t, true), { f, ctx } = w, organizationId = f.orgId;
+  const userId = await makeTestUser();
+  await makeTestMember(organizationId, userId);
+  t.after(() => dropTestUsers([userId]));
+  const peerId = `m-${organizationId}-${userId}`;
+  for (const [accountLabel, ownerMemberId] of [["Team", null], ["Borrowed", peerId]] as const) {
+    const id = randomUUID();
+    await db.insert(tables.connection).values({ id, organizationId, provider: "shop", status: "active", accountLabel, connectedAccountId: id,
+      remoteProjectId: "fixture", providerConfigId: "config", remoteUserId: ownerMemberId ?? organizationId, ownerMemberId });
+    if (ownerMemberId) await db.insert(tables.connectionMemberAccess).values({ connectionId: id, organizationId, memberId: f.memberId });
+  }
+  const actor = { app: "web" as const, organizationId, userId: f.userId, memberId: f.memberId, threadId: webConversationThreadId(f.memberId, "goal-" + randomUUID()) };
+  const row = await startGoal({ ...actor, postTo }, { title: "Orders", instruction: "Count orders", plan: ["Count"], capMicros: BigInt(1000) });
+  /** The next check, dispatched as the goal is now. */
+  async function check() {
+    const due = (await db.query.reminder.findFirst({ where: { id: row.id } }))!.nextRunAt!;
+    const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
+    await dispatchDueReminders(async job => { jobs.push(job); }, due, { reminderIds: [row.id] });
+    const next = new Date(due.getTime() + 60_000);
+    await db.update(tables.reminder).set({ localStart: next, nextRunAt: next }).where(eq(tables.reminder.id, row.id));
+    const current = jobs[0]!.auth;
+    assert.ok(isGoalWake(current));
+    return { ...ctx, session: { ...ctx.session, id: randomUUID(), auth: { current, initiator: current } } } as unknown as ToolContext;
+  }
+  const batch = [1, 2].map(n => ({ actionId: send, input: { ...message.input, text: "Order " + n } }));
+  /** What each account gets in this check: it runs, or the reason why not. */
+  async function uses(wake: ToolContext) {
+    const tried: Record<string, string> = {};
+    for (const [label, scope] of [["Store", "personal"], ["Team", "team"], ["Borrowed", "personal"]] as const) {
+      const before = w.calls.length;
+      const error = await Promise.resolve(w.action.execute({ actionId: read, account: label, scope }, wake)).then(() => "", (error: Error) => error.message);
+      assert.equal(w.calls.length - before, error ? 0 : 1);
+      const together = await w.review(w.tools.connector_execute_batch, { service: "shop", scope, account: label, items: batch }, wake).request();
+      assert.equal(together === "user-approval", !error, label + " in a batch: " + JSON.stringify(together));
+      tried[label] = !error ? "used" : /goal with action authorize/.test(error) ? "authorize" : "refused";
+    }
+    return tried;
+  }
+  /** The owner approves their own account for the goal on the card. */
+  async function authorize(wake: ToolContext) {
+    const card = approvalCard(goalTool, { action: "authorize", connectionId: w.connectionId }, wake);
+    assert.equal(await card.request(), "user-approval");
+    assert.match(card.prompt(), /shop · Store/);
+    assert.equal((await card.answer("approve", memberAuth("waka-web", f, { webThreadId: actor.threadId }))).status, "allowed");
+    assert.deepEqual(await card.execute(), { authorized: true });
+  }
+  return { ...w, actor, row, peerId, check, uses, authorize };
+}
+
+for (const readers of ["owner", "people", "team", "Teams room", "Teams chat"] as const) test("a check uses team accounts, and the owner's own without approval only while nobody else reads its results: " + readers, async t => {
+  const postTo = readers === "Teams room" ? teamsPlace("groupChat") : readers === "Teams chat" ? teamsPlace("personal") : undefined;
+  const { actor, row, peerId, check, uses, authorize, tools, action, review, set, calls } = await webGoal(t, postTo);
+  if (readers === "people") await setGoalPeople(actor, row.id, [peerId]);
+  if (readers === "team") await changeGoal(actor, row.id, { action: "visibility", visibility: "org" });
+  const direct = readers === "owner" || readers === "Teams chat";
+  const wake = await check();
+  await contextStorage.run(new ContextContainer(), async () => {
+    assert.deepEqual(await uses(wake), { Store: direct ? "used" : "authorize", Team: "used", Borrowed: "refused" });
+    const found = async () => {
+      const { actions } = await tools.connector_search_actions.execute({ q: "orders" }, wake) as { actions: { connected: boolean; note?: string; accounts: { scope: string }[] }[] };
+      return [actions[0]!.connected, actions[0]!.accounts.map(({ scope }) => scope).sort(), !!actions[0]!.note];
+    };
+    assert.deepEqual(await found(), [true, direct ? ["personal", "team"] : ["team"], false]);
+    if (!direct) {
+      // With no team account the search says what to do, instead of that nothing is connected.
+      const team = and(eq(tables.connection.organizationId, actor.organizationId), eq(tables.connection.accountLabel, "Team"));
+      await db.update(tables.connection).set({ status: "expired" }).where(team);
+      assert.deepEqual(await found(), [false, ["team"], true]);
+      await db.update(tables.connection).set({ status: "active" }).where(team);
+      await authorize(wake);
+      assert.deepEqual(await uses(wake), { Store: "used", Team: "used", Borrowed: "refused" });
+    }
+
+    // What a tool may do is decided as before.
+    const own = { actionId: read, account: "Store", scope: "personal" as const }, mail = { ...message, account: "Store", scope: "personal" as const };
+    const before = calls.length;
+    assert.equal(await review(action, mail, wake).request(), "user-approval");
+    await assert.rejects(async () => action.execute(mail, wake), /requires approval/);
+    await set(read, "ask");
+    assert.equal(await review(action, own, wake).request(), "user-approval");
+    await assert.rejects(async () => action.execute(own, wake), /requires approval/);
+    await set(read, "off");
+    assert.match(JSON.stringify(await review(action, own, wake).request()), /turned off/);
+    await assert.rejects(async () => action.execute(own, wake), /turned off/);
+    assert.equal(calls.length, before);
+  });
+});
+
+test("sharing a goal also counts for a check that began alone, and one approval lasts while the goal is shared", async t => {
+  const { actor, row, peerId, check, uses, authorize } = await webGoal(t);
+  const alone = await check();
+  await setGoalPeople(actor, row.id, [peerId]);
+  const shared = await check();
+  await contextStorage.run(new ContextContainer(), async () => {
+    assert.equal((await uses(alone)).Store, "authorize");
+    assert.equal((await uses(shared)).Store, "authorize");
+    // A check from before an upgrade does not say who gets the result.
+    const { goalReportsPrivately, ...attributes } = alone.session.auth.current!.attributes;
+    assert.equal(goalReportsPrivately, "true");
+    const current = { ...alone.session.auth.current!, attributes };
+    assert.equal((await uses({ ...alone, session: { ...alone.session, auth: { current, initiator: current } } } as ToolContext)).Store, "authorize");
+
+    await setGoalPeople(actor, row.id, []);
+    assert.equal((await uses(alone)).Store, "used");
+    assert.equal((await uses(shared)).Store, "authorize");
+    await authorize(shared);
+    await changeGoal(actor, row.id, { action: "visibility", visibility: "org" });
+    assert.equal((await uses(await check())).Store, "used");
   });
 });
 

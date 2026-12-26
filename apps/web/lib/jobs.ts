@@ -1,4 +1,5 @@
 import { db, isJobId, jobOfThread, jobPrefix, tables, webThreadId } from "@waka/db";
+import { readPromptAnswers } from "@waka/protocol/web-chat";
 import { and, eq, inArray, notExists, sql, type SQL } from "drizzle-orm";
 
 const cache = tables.chatStateCache;
@@ -57,6 +58,28 @@ export async function readJob(memberId: string, jobId: string): Promise<JobRecor
 export async function readJobs(memberId: string): Promise<Map<string, JobRecord>> {
   const rows = await db.select({ id: cache.cacheKey, value: cache.value }).from(cache).where(eq(cache.keyPrefix, jobPrefix(memberId)));
   return new Map(rows.map(({ id, value }) => [id, JSON.parse(value) as JobRecord]));
+}
+
+/**
+ * How Waka's latest reply begins in each of these conversations of the member's, by job ID. A card only asks, so it tells
+ * nothing, and an expired history is gone. Each conversation is read from its end.
+ */
+export async function readReplies(memberId: string, jobIds: string[]): Promise<Map<string, string>> {
+  if (!jobIds.length) return new Map();
+  const keys = jobIds.map((id) => "msg-history:" + webThreadId(memberId, id));
+  const rows = await db.execute<{ id: string; text: string | null }>(sql`
+    SELECT job.id, last.text FROM unnest(${sql.param(jobIds)}::text[], ${sql.param(keys)}::text[]) AS job(id, key)
+    CROSS JOIN LATERAL (
+      SELECT value::jsonb ->> 'text' AS text FROM chat_state_lists
+      WHERE key_prefix = 'web' AND list_key = job.key AND (expires_at IS NULL OR expires_at > now())
+        AND value::jsonb -> 'author' ->> 'isMe' = 'true'
+      ORDER BY seq DESC LIMIT 1
+    ) last
+  `, "objects");
+  return new Map(rows.flatMap(({ id, text }) => {
+    const line = text && !readPromptAnswers(text).length ? jobTitle(text.replace(/\s+/g, " ")) : "";
+    return line ? [[id, line] as const] : [];
+  }));
 }
 
 /** Several turns, runs and requests write one record, so each changes only its own fields. False when there is none. */

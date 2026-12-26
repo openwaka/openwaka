@@ -20,7 +20,7 @@ In der App und im Web-Chat kann Waka auch einen privaten Chat fortsetzen, den Si
 ## Verwendung
 
 1. Öffnen Sie die App und wählen Sie, wie Sie sich anmelden. Ihr Browser öffnet sich. Bestätigen Sie dort, dass Sie die App selbst geöffnet haben, und Sie sind wieder in der App. Passiert nichts, geben Sie in der App die sechs Ziffern aus dem Browser ein.
-2. Die Startseite zeigt **Waka fragen**, das ist Ihr eigener Chat, und darunter **Meine Aufträge** und **Aufträge vom Team**. Ein Schloss kennzeichnet Aufträge, die nur Sie sehen.
+2. Die Startseite zeigt **Waka fragen**, das ist Ihr eigener Chat, und darunter **Meine Aufträge** und **Aufträge vom Team**. Ein Schloss kennzeichnet Aufträge, die nur Sie sehen. Bei einem erledigten Auftrag sehen Sie, wie Wakas letzte Antwort beginnt.
 3. Wählen Sie **Neuer Auftrag** und sagen Sie, was Sie brauchen. Öffnen Sie einen Auftrag, um Ergebnisse zu lesen, die Zeiten zu ändern, ihn zu pausieren oder zu löschen. Kam das letzte Ergebnis nicht an, steht dort der Grund, und ein gespeichertes Ergebnis lässt sich dort erneut senden.
 4. Beantworten Sie Anfragen von Waka auf der Karte. Ihr eigener Chat zeigt auch Freigaben, die in Ihren privaten Chats mit Waka in Telegram, WhatsApp, iMessage, Slack und Teams warten. Einen Schritt, nach dem dort [eine Automatisierung fragt](automation-approvals.md), finden Sie auch auf der Seite des Auftrags. Nach Ihrer Antwort macht Waka in dieser App weiter.
 5. Tippen Sie auf das Mikrofon und sprechen Sie bis zu zwei Minuten. Der Text landet im Nachrichtenfeld, damit Sie ihn vor dem Senden prüfen können. Mit der Büroklammer fügen Sie Fotos und Dateien hinzu.

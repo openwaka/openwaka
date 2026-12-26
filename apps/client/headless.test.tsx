@@ -238,6 +238,7 @@ async function openTime(options: { platform?: "android"; hourCycle: "h12" | "h23
   const stock: Job = {
     id: "stock", title: "Stock check", service: null, state: "idle", at: "2026-12-20T08:00:00Z", from: null,
     task: { id: "task", status: "active", visibility: "personal", canManage: true, schedule: { kind: "weekly", time: "18:00", weekdays: [1, 2, 3, 4, 5] }, channel: "web", room: null },
+    reply: null,
   };
   // Not localhost, which the app on Android calls 127.0.0.1.
   const host = "https://waka.test";
@@ -287,6 +288,7 @@ test("says where a run of a job asks, until the member has answered it there", a
   const digest = (): Job => ({
     id: "digest", title: "Mail digest", service: null, state: asks ? "asks" : "working", at: "2026-12-20T08:00:00Z", from: null,
     task: { id: "task", status: "active", visibility: "personal", canManage: true, schedule: { kind: "weekly", time: "18:00", weekdays: [1] }, channel: "telegram", room: null },
+    reply: null,
   });
   const app = await open("./App.tsx", { storage: { token: TOKEN }, network: {
     [CONTEXT]: context({ id: "org", name: "Green Foods" }),
@@ -309,6 +311,7 @@ test("answers on a job's page what its run asks in another app", async () => {
   const asking = (id: string, title: string, channel: "slack" | "web"): Job => ({
     id, title, service: null, state: "asks", at, from: null,
     task: { id: `task-${id}`, status: "active", visibility: "personal", canManage: true, schedule: { kind: "weekly", time: "18:00", weekdays: [1] }, channel, room: null },
+    reply: null,
   });
   const numbers = asking("numbers", "Weekly numbers", "slack"), stock = asking("stock", "Stock check", "web");
   let waits = true, reads = 0;
@@ -408,7 +411,7 @@ test("takes files that are pasted or dropped on a computer, and leaves pasted te
 
 /** A computer whose person looks elsewhere now and then, with what the system was asked to tell them. */
 async function watched(platform: "macos" | "windows", permission: "default" | "granted") {
-  const stock: Job = { id: "stock", title: "Stock check", service: null, state: "working", at: "2026-12-20T08:00:00Z", from: null, task: null };
+  const stock: Job = { id: "stock", title: "Stock check", service: null, state: "working", at: "2026-12-20T08:00:00Z", from: null, task: null, reply: null };
   const server = { mine: null as Job[] | null, reply: "Hi, I'm Waka.", ended: false };
   const told = { shown: [] as unknown[], closed: [] as string[], badges: [] as number[] };
   const app = await open("./App.tsx", {

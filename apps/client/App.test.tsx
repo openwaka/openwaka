@@ -511,7 +511,7 @@ test("offers no choice where only the other app can answer", async () => {
 
 const task = (changes: Partial<JobTask> = {}): JobTask =>
   ({ id: "task", status: "active", visibility: "personal", canManage: true, schedule: { kind: "weekly", time: "18:00", weekdays: [1, 2, 3, 4, 5] }, channel: "web", room: null, ...changes });
-const job = (id: string, title: string, changes: Partial<Job> = {}): Job => ({ id, title, service: null, state: "idle", at: "2026-12-20T08:00:00Z", from: null, task: null, ...changes });
+const job = (id: string, title: string, changes: Partial<Job> = {}): Job => ({ id, title, service: null, state: "idle", at: "2026-12-20T08:00:00Z", from: null, task: null, reply: null, ...changes });
 const jobs = (mine: Job[], team: Job[] = []) => ({ body: { mine, team } satisfies JobList });
 
 test("goes on with a job in a conversation of its own, which also holds what its task sent elsewhere", async () => {
@@ -575,7 +575,7 @@ test("makes a job of what the member asks for", async () => {
   const server = waka([assistant("hello", "Hi, I'm Waka.")], { "Compare Prices": ["Fernhill is cheaper."] });
   const app = await openHome({
     ...server.network,
-    [`GET ${ORG}/jobs`]: () => jobs(Object.keys(server.jobs).map((id) => job(id, "Compare Prices"))),
+    [`GET ${ORG}/jobs`]: () => jobs([...Object.keys(server.jobs).map((id) => job(id, "Compare Prices", { reply: "Fernhill is cheaper." })), job("stock", "Stock check")]),
     [`GET ${ORG}/automation-templates`]: { body: { items: [{ id: "digest", title: "Channel digest", summary: "", suggestedCadence: "Weekdays", setupPrompt: "", recommendedTools: [] }] } satisfies TemplateList, delay: 3000 },
   });
   await app.press("role:button[New job]");
@@ -590,7 +590,9 @@ test("makes a job of what the member asks for", async () => {
   expect(server.metadata).toEqual([{ job: {} }]);
   expect(server.history.length).toBe(1);
   if (app.count("role:button[Back]")) await app.press("role:button[Back]");
-  await app.waitFor(`id:job-${Object.keys(server.jobs)[0]}`, { timeout: 2000 });
+  // The row says how Waka's last answer began, and that a job without one is done.
+  await app.waitFor(`id:job-${Object.keys(server.jobs)[0]} >> text:Fernhill is cheaper.`, { timeout: 2000 });
+  await app.waitFor("id:job-stock >> text:Done");
 });
 
 test("changes the days of a job, pauses it, and says when the server refuses", async () => {

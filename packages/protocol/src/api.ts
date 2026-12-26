@@ -61,6 +61,11 @@ export type Job = {
   from: { name: string; image: string | null } | null;
   /** The scheduled task that runs it. */
   task: JobTask | null;
+  /**
+   * How Waka's latest reply in the member's conversation about it begins: one line of plain text, at most 80 characters.
+   * Null with a task, and when there is no such reply, the last one is a card, or the history has expired.
+   */
+  reply: string | null;
 };
 export type JobTask = Pick<Task, "id" | "status" | "visibility" | "canManage" | "schedule"> & {
   /** Where its results go. */

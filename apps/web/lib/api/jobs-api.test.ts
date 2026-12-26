@@ -7,6 +7,7 @@ import { after, test, type TestContext } from "node:test";
 import { createReminder, db, ensureChat, eveMemoryObjectKey, tables, webThreadId } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser, seedWebConversation, webConversation } from "@waka/db/testing";
 import type { Job, JobDetail, JobList } from "@waka/protocol/api";
+import { promptAnswers } from "@waka/protocol/web-chat";
 import { eq } from "drizzle-orm";
 
 import { slackRoomFixture } from "../../agent/lib/slack-room-fixture";
@@ -101,6 +102,11 @@ const teams = (teamsConversationId: string) => ({ platform: "teams" as const, gr
   teamsConnectionId: "c", teamsTenantId: "t", teamsUserId: "u", teamsAadObjectId: "a", teamsConversationType: "channel", teamsConversationId, teamsReplyToId: "",
 }, true)!.channelId });
 const taskOf = (id: string) => db.query.reminder.findFirst({ where: { id }, with: { chat: true } });
+/** A message in the member's conversation about a job, by Waka unless `member`. */
+const say = ({ memberId }: Person, jobId: string, text: string, { member = false, expiresAt = null as Date | null } = {}) =>
+  db.insert(tables.chatStateLists).values({
+    keyPrefix: "web", listKey: "msg-history:" + webThreadId(memberId, jobId), value: JSON.stringify({ id: randomUUID(), text, author: { isMe: !member } }), expiresAt,
+  });
 
 test("each thing is listed once: the member's own, and what teammates share", async (t) => {
   const w = await team(t), ana = await w.join("Ana"), ben = await w.join("Ben", "admin");
@@ -132,13 +138,23 @@ test("each thing is listed once: the member's own, and what teammates share", as
     { ...listener, kind: "teams_channel", name: "HR › Layoffs", teamsChannelId: "19:layoffs", ownerMemberId: ben.memberId },
   ]);
 
+  await say(ana, talk, "Which offer is better?");
+  await say(ana, talk, "Pause the spring sale.", { member: true });
+  await say(ana, talk, "Paused in Google Ads.\n\nThe campaign “Spring sale”   stays off until you turn it on again.", { expiresAt: new Date(Date.now() + DAY) });
+  await say(ana, talk, "Thanks!", { member: true });
+  await say(ana, watch, "Stock is fine.");
+  await say(ben, talk, "Ben's own conversation.");
+
   const anas = await w.list(ana), calls = [...asked];
   const byId = (jobs: Job[]) => jobs.map(({ id }) => id).sort();
   assert.deepEqual(byId(anas.mine), [talk, watch, own.id, paused.id, deals.id, layoffs.id].sort());
   assert.deepEqual(byId(anas.team), [shared.id]);
   const find = (id: string) => [...anas.mine, ...anas.team].find((job) => job.id === id)!;
-  assert.deepEqual({ ...find(talk), at: "" }, { id: talk, title: "Compare offers", service: "gmail", state: "idle", at: "", from: null, task: null });
-  assert.deepEqual([find(watch).title, find(watch).task?.id, find(watch).task?.channel], ["Stock watch", linked.id, "slack"]);
+  assert.deepEqual({ ...find(talk), at: "" }, {
+    id: talk, title: "Compare offers", service: "gmail", state: "idle", at: "", from: null, task: null,
+    reply: "Paused in Google Ads. The campaign “Spring sale” stays off until you turn it on…",
+  });
+  assert.deepEqual([find(watch).title, find(watch).task?.id, find(watch).task?.channel, find(watch).reply], ["Stock watch", linked.id, "slack", null]);
   assert.deepEqual([find(own.id).title, find(own.id).task?.canManage, find(own.id).task?.schedule], ["Own", true, { kind: "weekly", time: "09:00", weekdays: [1] }]);
   assert.equal(find(paused.id).state, "paused");
   assert.deepEqual([find(shared.id).from, find(shared.id).task?.canManage, find(shared.id).task?.visibility], [{ name: "Ben", image: null }, false, "org"]);
@@ -150,6 +166,14 @@ test("each thing is listed once: the member's own, and what teammates share", as
   assert.deepEqual(calls.filter((call) => /^conversations\.(info|list) /.test(call)).sort(), ["conversations.info CPRIVATE", "conversations.info CSALES"], "each channel once, by its ID");
   assert.deepEqual([await w.list(ana), (await w.detail(ana, watch)).body.task?.room], [anas, "sales"]);
   assert.deepEqual(asked, calls, "Slack's answers hold for five minutes");
+
+  // The page of a job tells the same. An expired history is gone, and a card only asks.
+  const replies = async () => [(await w.list(ana)).mine.find(({ id }) => id === talk)?.reply, (await w.detail(ana, talk)).body.reply];
+  assert.deepEqual(await replies(), [find(talk).reply, find(talk).reply]);
+  await db.update(tables.chatStateLists).set({ expiresAt: new Date(Date.now() - 1) }).where(eq(tables.chatStateLists.listKey, "msg-history:" + webThreadId(ana.memberId, talk)));
+  assert.deepEqual(await replies(), [null, null]);
+  await say(ana, talk, `Turn the sale on again?\n\n1. Yes\n2. No\n${promptAnswers("i1", ["yes", "no"])}`);
+  assert.deepEqual(await replies(), [null, null]);
 
   // An admin manages Ana's team tasks, and sees neither her conversations nor her personal tasks.
   const down = t.mock.method(globalThis, "fetch", async () => { throw new Error("Slack is down."); });

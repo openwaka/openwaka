@@ -172,7 +172,7 @@ export function stateText(job: Job): { text: string; calls: boolean } {
   if (job.state === "working") return { text: t("job.working"), calls: false };
   if (job.state === "failed") return { text: t("job.failed"), calls: true };
   if (job.state === "paused") return { text: t("job.paused"), calls: false };
-  return { text: job.task ? taskText(job.task) : t("job.done"), calls: false };
+  return { text: job.task ? taskText(job.task) : job.reply ?? t("job.done"), calls: false };
 }
 
 /** Why the job's last run brought no result, by the server's code (docs/scheduled-tasks.md), or where it asks the member. */

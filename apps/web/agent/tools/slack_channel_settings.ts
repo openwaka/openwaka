@@ -10,6 +10,7 @@ import { modelDisplayName, selectableModels } from "../../lib/model-catalog";
 import type { Locale } from "../../lib/locale";
 import { normalizeSlackChannelPolicy, slackChannelPatchSchema } from "../../lib/slack-channel-policy";
 import { saveSlackTeamAccounts } from "../../lib/slack-connection";
+import { openedPermissions } from "../../lib/slack-channels-view-model";
 import { slackReplyCopy } from "@waka/protocol/slack-reply-copy";
 import { turnChatAudience } from "../lib/chat-audience";
 import { reviewLimit, reviewPrompt } from "../lib/connector-approval-copy";
@@ -169,6 +170,13 @@ async function adminWorkspace(auth: MemberAuth) {
   const visible = (room: Room) => !actor.sharedRoom || !room.isPrivate || room.id === current;
   return { actor, connection, externalPermissionsEnabled, current, visible };
 }
+/** How the check in Autonomous reads a change. The card's own words, such as "Reply", sound to it like sending something. */
+const said = (now: string, next: string) => ({ now, new: next });
+const answers = (on: boolean) => on ? "also when nobody mentions it" : "only when someone mentions it";
+const accountsInUse = (team: boolean) => team ? "team accounts" : "only the personal account of whoever asks";
+const postMode = (mode: "preview" | "auto") => mode === "auto" ? "posted directly" : "reviewed by a person first";
+const modelName = (id: string | null) => id ? modelDisplayName(id) : "the team's default";
+const yesNo = (on: boolean) => on ? "yes" : "no";
 type Workspace = Awaited<ReturnType<typeof adminWorkspace>>;
 
 async function rooms({ connection, actor }: Workspace) {
@@ -194,7 +202,8 @@ async function planJoin({ actor, connection }: Workspace, channel: string) {
   const { id, name, isExternal } = room;
   if (room.isMember) throw new Error(`Waka is already in #${name}. Nothing changed.`);
   return {
-    actor, pin: ["join", connectionId, id, name, isExternal, replyWithoutMention],
+    actor, pin: ["join", connectionId, id, name, isExternal, replyWithoutMention], asks: isExternal,
+    said: { channel: "#" + name, "Waka is in it": said("no", "yes") },
     card(locale: Locale) {
       const { join, channel, joinNote } = SLACK_CHANNEL_COPY[locale], reply = slackReplyCopy[locale];
       return [join, `${channel}#${name}`, joinNote, ...(isExternal ? [copy[locale].external] : replyWithoutMention ? [`${reply.title}: ${reply.on}`, reply.cost] : [])].join("\n");
@@ -229,7 +238,9 @@ async function workspaceSwitch({ actor, connection, externalPermissionsEnabled }
   const before = accounts ? connection.allowTeamAccountsInChannels : connection.allowExternalChannels;
   if (before === enabled) throw new Error("That is already the setting. Nothing changed.");
   return {
-    actor, pin: [connection.id, connection.slackTeamId, key, before, enabled],
+    actor, pin: [connection.id, connection.slackTeamId, key, before, enabled], asks: enabled,
+    said: accounts ? { channel: "every channel", "accounts Waka may use": said(accountsInUse(before), accountsInUse(enabled)) }
+      : { channel: "every external channel", "Waka works there": said("yes", "no") },
     card(locale: Locale, channel: string) {
       const labels = SETTINGS_LABELS[locale], text = copy[locale];
       const value = (on: boolean) => accounts ? (on ? labels.slackTeamAccountsOn : labels.slackPersonalAccounts) : (on ? labels.on : labels.off);
@@ -250,6 +261,7 @@ async function workspaceSwitch({ actor, connection, externalPermissionsEnabled }
   };
 }
 
+/** `asks` marks what gives outsiders more (Waka or team accounts in external channels, or more allowed there) and replies to every post in all channels. */
 async function plan(input: Input, workspace: Workspace) {
   const { actor, connection, externalPermissionsEnabled, current, visible } = workspace;
   const { channel, join, externalChannelsAllowed, teamAccountsInChannels, replyWithoutMentionInAllChannels: replyAll,
@@ -293,6 +305,16 @@ async function plan(input: Input, workspace: Workspace) {
   const keepsOwn = shown.some(room => room.id === current);
   return {
     actor,
+    asks: replyAll === true || Boolean(room && openedPermissions(room.policy, parsed.data.updates![0]).length),
+    said: room ? {
+      // The check reads the words of the request, which often name no channel.
+      channel: (room.id === current ? "this channel, #" : "#") + room.name,
+      ...(defaultModel !== undefined && { model: said(modelName(room.policy.defaultModel), modelName(defaultModel)) }),
+      ...(replyWithoutMention !== undefined && { "when Waka answers": said(answers(room.policy.replyWithoutMention ?? connection.replyWithoutMention), answers(replyWithoutMention)) }),
+      ...(threadReplyMode && { "replies in threads": said(postMode(room.policy.threadReplyMode), postMode(threadReplyMode)) }),
+      ...(newPostsMode && { "new messages by Waka": said(postMode(room.policy.newPostsMode), postMode(newPostsMode)) }),
+      ...(externalPeopleCanAsk !== undefined && { "people outside the team can ask Waka": said(yesNo(room.policy.allowExternalPrompt), yesNo(externalPeopleCanAsk)) }),
+    } : { channel: "every internal channel", "when Waka answers": said(answers(connection.replyWithoutMention), answers(Boolean(replyAll))) },
     pin: [connection.id, connection.slackTeamId, connection.replyWithoutMention, connection.allowExternalChannels,
       room ?? exceptions.map(({ id, name, isPrivate }) => [id, name, isPrivate]), parsed.data],
     card: (locale: Locale, channel: string) => room ? slackChannelSettingsPrompt(room, input, locale, connection.replyWithoutMention, connection.allowExternalChannels)
@@ -370,9 +392,17 @@ export function slackChannelSettingsTools(canJoin = true) {
       inputSchema: schema,
       approval: reviewedApproval("slack-channel-settings-target", async (toolInput, { session }) => {
         const input: Input = parseToolInput(schema, toolInput);
-        const { actor, pin, card } = await plan(input, await adminWorkspace(session.auth));
+        const { actor, pin, card, asks, said } = await plan(input, await adminWorkspace(session.auth));
         const locale = input.language ?? await memberLocale(actor.userId), channel = session.auth.current!.authenticator;
-        return { actor, pin: JSON.stringify(pin), prompt: reviewPrompt(card(locale, channel), channel) };
+        return {
+          actor, pin: JSON.stringify(pin), prompt: reviewPrompt(card(locale, channel), channel),
+          ...(!asks && { autonomous: {
+            action: input.join ? "join_slack_channel" : "change_slack_settings", locale, input: said,
+            // Every change that gives people outside the company more is marked `asks`.
+            reaches: "colleagues only: people outside the company get nothing new",
+            description: "Changes how Waka works in the team's Slack. An admin can change it back.",
+          } }),
+        };
       }),
       async execute(raw, ctx) {
         const input: Input = parseToolInput(schema, raw);

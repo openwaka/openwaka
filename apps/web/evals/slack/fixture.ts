@@ -16,9 +16,10 @@ type Context = EveEvalContext<EveEvalConfigContext<typeof config>>;
 type Setup = Awaited<ReturnType<typeof import("../../../../scripts/e2e/slack-evals.mjs").startSlackEvals>>;
 export type Options = { actor?: Actor; channel?: string; thread?: string; follow?: boolean; files?: Fields[]; ts?: string };
 const identity = () => ({ user: randomUUID(), member: randomUUID() });
-/** A call that always shows a card, because of its data budget. */
+/** A call that always shows a card, because it is due in more than 7 days. A data budget would refuse a typed yes. */
 export const schedule = (title = "Weekly release check") => ({ toolName: "schedule_task", input: {
-  title, kind: "interval", everyMinutes: 30, visibility: "org", instruction: "Check release status and post a short summary.", aisaBudgetUsd: 1,
+  title, kind: "once", at: new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10) + " 09:00", visibility: "org",
+  instruction: "Check release status and post a short summary.",
 } });
 
 export class Fixture extends SlackApi {

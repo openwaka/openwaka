@@ -57,6 +57,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
   const recapAnswer = "Shelf D is in the north room. Should I add the date?";
   const shelfCount = "Shelf F holds 12 boxes.";
   const lateMention = "Late mention ", lateAnswer = "Shelf E is free.";
+  const lockUpAt = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10) + " 18:00";
   const typedRequest = "Remind this group to lock up", typedYes = "Sounds good to me", typedSaved = "Lock-up reminder saved";
   const goalRequest = "Keep counting until every shelf is done", goalResult = "All 37 shelves are counted.";
   const goalQuestion = "Does the back room count too?", goalAnswer = "Yes, count both rooms";
@@ -237,7 +238,8 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
           stockPath ? { type: "tool-call", toolCallId: stockToolId, toolName: "read_file", input: JSON.stringify({ filePath: stockPath }) } :
           quiet ? { type: "tool-call", toolCallId: "quiet-" + prompts.length, toolName: "no_reply", input: "{}" } :
           typed ? { type: "tool-call", toolCallId: "lock-up-" + prompts.length, toolName: "schedule_task",
-            input: JSON.stringify({ kind: "weekly", weekdays: [5], time: "18:00", title: "Lock up", instruction: "Remind the group to lock up.", aisaBudgetUsd: 1 }) } :
+            // More than 7 days ahead brings the card. A typed yes never approves a data budget.
+            input: JSON.stringify({ kind: "once", at: lockUpAt, title: "Lock up", instruction: "Remind the group to lock up." }) } :
           // The data budget brings the approval card.
           { type: "tool-call", toolCallId: "weekly-check", toolName: "schedule_task",
             input: JSON.stringify({ kind: "weekly", weekdays: [1], time: "09:00", title: "Stock check", instruction: "Summarize inventory and send inventory.txt.", aisaBudgetUsd: 1 }) },

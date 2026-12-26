@@ -24,7 +24,7 @@ The approval mode is one setting for the whole team. It decides when Waka asks b
 
 Reading works the same in every mode. A team that never chose a mode uses Standard.
 
-**What always asks.** Unless someone set that tool to Auto, Waka asks in every mode before it deletes something, publishes, shares files or access, requests a payment, sends an invoice or issues a fiscal document, sends a campaign, mentions a whole channel or writes to 10 or more people. It also asks when it cannot see who receives a message: a saved draft, a reply to all, a contact list, a group or team, or a changed event whose guests are notified but not named. The same applies when it cannot tell what kind of message a tool sends.
+**What always asks.** Unless someone set that tool to Auto, Waka asks in every mode before it deletes something, publishes, shares files or access, requests, captures or refunds a payment, buys something, sends an invoice or issues a fiscal document, sends a campaign, mentions a whole channel or writes to 10 or more people. It also asks when it cannot see who receives a message: a saved draft, a reply to all, a contact list, a group or team, or a changed event whose guests are notified but not named. The same applies when it cannot tell what kind of message a tool sends.
 
 ## Availability and prerequisites
 

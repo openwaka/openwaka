@@ -34,7 +34,7 @@ test("one team: the first account creates the team, a later sign-up asks for an 
     t.assert.deepEqual(others, []);
 
     // The team menu no longer offers Create team.
-    await admin.getByRole("button", { name: "Current team" }).click({ timeout: 60_000 });
+    await admin.getByRole("button", { name: "Switch team" }).click({ timeout: 60_000 });
     await admin.getByText("Manage account and teams").waitFor({ timeout: 30_000 });
     t.assert.equal(await admin.getByText("Create team", { exact: true }).count(), 0);
     // This web shares no agent with its database, so capture the menu alone rather than the chat behind it.

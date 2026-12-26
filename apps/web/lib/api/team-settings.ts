@@ -4,11 +4,14 @@ import { and, eq, ne } from "drizzle-orm";
 import { captureProductEvent } from "../analytics/product-server";
 import { isApprovalMode, type ApprovalMode } from "../approval-mode";
 import { isCloudBrowserOffered } from "../feature-flags";
+import { usesModelEndpoint } from "../model-endpoint";
 import type { OrgActor } from "./org-context";
 import { isOrgAdminRole } from "./org-role";
 
-/** `cloudBrowserEnabled` is missing when the installation does not offer the cloud browser to this team. */
-export type TeamSettings = { coverOutOfOffice: boolean; approvalMode: ApprovalMode; cloudBrowserEnabled?: boolean; canManage: boolean };
+/** `cloudBrowserEnabled` and `nextStepSuggestions` are missing when the installation does not offer them to this team. */
+export type TeamSettings = {
+  coverOutOfOffice: boolean; approvalMode: ApprovalMode; nextStepSuggestions?: boolean; cloudBrowserEnabled?: boolean; canManage: boolean;
+};
 
 function parseMetadata(metadata: string | null): Record<string, unknown> {
   try {
@@ -31,6 +34,16 @@ export async function readApprovalMode(organizationId: string, tx: Database = db
   return approvalModeOf(org.metadata);
 }
 
+/** Suggested next messages in web chat are on until an admin turns them off, which is one key of the organization's metadata. */
+const nextStepSuggestionsOf = (metadata: string | null) => parseMetadata(metadata).nextStepSuggestions !== false;
+
+/** Whether web chat may write a suggestion at this team's expense now. */
+export async function isNextStepEnabled(organizationId: string): Promise<boolean> {
+  if (usesModelEndpoint(process.env)) return false;
+  const org = await db.query.organization.findFirst({ where: { id: organizationId }, columns: { metadata: true } });
+  return org !== undefined && nextStepSuggestionsOf(org.metadata);
+}
+
 export async function teamSettings({ organizationId, role }: OrgActor): Promise<TeamSettings | null> {
   const [org, cloudBrowser] = await Promise.all([
     db.query.organization.findFirst({ where: { id: organizationId }, columns: { coverOutOfOffice: true, metadata: true } }),
@@ -38,21 +51,34 @@ export async function teamSettings({ organizationId, role }: OrgActor): Promise<
   ]);
   return org ? {
     coverOutOfOffice: org.coverOutOfOffice, approvalMode: approvalModeOf(org.metadata),
+    ...(!usesModelEndpoint(process.env) && { nextStepSuggestions: nextStepSuggestionsOf(org.metadata) }),
     ...(cloudBrowser !== null && { cloudBrowserEnabled: cloudBrowser }), canManage: isOrgAdminRole(role),
   } : null;
 }
 
-/** The caller has checked that the actor is an admin. */
-export async function setApprovalMode({ organizationId, userId, source }: OrgActor, mode: ApprovalMode): Promise<void> {
+/** Changes keys of the organization's metadata and keeps the others. JSON leaves out an undefined key. False when `isSet` finds nothing to change. */
+async function changeMetadata(organizationId: string, isSet: (metadata: string | null) => boolean, keys: Record<string, unknown>): Promise<boolean> {
   const { organization } = tables;
-  const changed = await db.transaction(async tx => {
+  return db.transaction(async tx => {
     const [org] = await tx.select({ metadata: organization.metadata }).from(organization).where(eq(organization.id, organizationId)).for("update");
-    if (!org || approvalModeOf(org.metadata) === mode) return false;
-    // JSON leaves out an undefined key, so Standard removes the stored mode.
-    const metadata = JSON.stringify({ ...parseMetadata(org.metadata), approvalMode: mode === "standard" ? undefined : mode });
-    await tx.update(organization).set({ metadata }).where(eq(organization.id, organizationId));
+    if (!org || isSet(org.metadata)) return false;
+    await tx.update(organization).set({ metadata: JSON.stringify({ ...parseMetadata(org.metadata), ...keys }) }).where(eq(organization.id, organizationId));
     return true;
   });
+}
+
+/** The caller has checked that the actor is an admin. False when the installation has no suggestions. */
+export async function setNextStepSuggestions({ organizationId, userId, source }: OrgActor, enabled: boolean): Promise<boolean> {
+  if (usesModelEndpoint(process.env)) return false;
+  const changed = await changeMetadata(organizationId, metadata => nextStepSuggestionsOf(metadata) === enabled, { nextStepSuggestions: enabled ? undefined : false });
+  if (changed) captureProductEvent("waka_next_step_toggled", { orgId: organizationId, userId, source }, { enabled });
+  return true;
+}
+
+/** The caller has checked that the actor is an admin. */
+export async function setApprovalMode({ organizationId, userId, source }: OrgActor, mode: ApprovalMode): Promise<void> {
+  // Standard removes the stored mode.
+  const changed = await changeMetadata(organizationId, metadata => approvalModeOf(metadata) === mode, { approvalMode: mode === "standard" ? undefined : mode });
   if (changed) captureProductEvent("waka_approval_mode_changed", { orgId: organizationId, userId, source }, { mode });
 }
 

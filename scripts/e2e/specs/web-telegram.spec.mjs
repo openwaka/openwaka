@@ -82,7 +82,8 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
         input: JSON.stringify({ title: "Telegram test", instruction: "Run the Telegram test", kind: "interval", everyMinutes: 30, aisaBudgetUsd: 1 }),
       }] : zhSchedule ? [{
         type: "tool-call", toolCallId: zhTask, toolName: "schedule_task",
-        input: JSON.stringify({ title: "喝水提醒", instruction: "提醒我喝水", kind: "interval", everyMinutes: 30, aisaBudgetUsd: 1 }),
+        // A team task from a private chat brings the card. A typed yes never approves a data budget.
+        input: JSON.stringify({ title: "喝水提醒", instruction: "提醒我喝水", kind: "interval", everyMinutes: 30, visibility: "org" }),
       }] : [
         { type: "text-start", id: "reply" },
         ...(greeting ? [{ type: "text-delta", id: "reply", delta: "Hello" }] : []),

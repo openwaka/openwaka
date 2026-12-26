@@ -35,6 +35,62 @@ test("drafts, templates and internal writes can run directly", () => {
   }
 });
 
+test("moving money and posting in public ask; records and uploads that publish nothing do not", () => {
+  // Action IDs and the first sentence of each description come from the connector catalog.
+  const asks = (actionId: string, description?: string) =>
+    connectorNeedsApproval({ ...write, actionId, service: actionId.split(".")[0], name: actionId.split(".")[1], description }, actionId);
+  for (const [id, description] of [
+    ["shopify.create_refund", "Refund order line items, shipping, and transactions."],
+    ["alipay.refund_payment", "Request a full or partial Alipay refund."],
+    ["gumroad.refund_sale", "Refund a Gumroad sale, optionally as a partial refund in cents."],
+    ["paypal.capture_order", "Capture payment for an approved PayPal order with CAPTURE intent."],
+    ["paypal.capture_authorization", "Capture all or part of an authorized PayPal payment."],
+    ["ecologi.purchase_trees", "Purchase Ecologi tree planting with optional test mode, attribution, notification, and idempotency."],
+    ["linkedin.create_text_post", "Create a text-only organic LinkedIn post for a member author."],
+    ["linkedin.create_article_post", "Create a LinkedIn article or link post with explicit source URL metadata using the Posts API."],
+    ["bluesky.create_text_post", "Create a Bluesky text post in the authenticated account's repository."],
+    ["youtube.upload_video_from_url", "Upload a YouTube video from an HTTPS media URL using the resumable upload API."],
+  ]) assert.equal(asks(id, description), true, id);
+  for (const id of ["store.issue_partial_refund", "store.process_payout", "store.capture_payment_intent", "store.buy_shipping_label"]) assert.equal(asks(id), true, id);
+  for (const [id, description] of [
+    ["quickbooks.create_payment", "Record a customer payment, optionally applying it to specific invoices."],
+    ["quickbooks.create_purchase_order", "Create a purchase order."],
+    ["quickbooks.create_refund_receipt", "Create a refund receipt."],
+    ["invoice_ninja.create_payment", "Record a payment in Invoice Ninja and optionally apply it to invoices."],
+    ["linkedin.upload_image", "Upload a JPG, PNG, or GIF from a public URL for the authenticated member (20 MiB connector limit)."],
+    ["twitter.upload_media", "Upload a single image to X and return the created media identifiers."],
+    ["linear.create_linear_issue", "Create a new Linear issue in the specified team and support fields such as project, person in charge, status, label, etc."],
+    ["googledocs.update_existing_document", "Apply one or more programmatic edits to an existing Google Docs document through `batchUpdate`."],
+  ]) assert.equal(asks(id, description), false, id);
+  for (const id of ["browser.capture_screenshot", "store.update_refund_policy", "store.create_refund_reason", "feed.create_text_post_draft", "store.purchase_order_create"]) assert.equal(asks(id), false, id);
+});
+
+test("actions whose names hide a purchase or a public post ask by ID; similar records do not", () => {
+  // Descriptions come from the connector catalog.
+  const asks = (actionId: string, description: string, operationType = "write") =>
+    connectorNeedsApproval({ operationType, actionId, service: actionId.split(".")[0], name: actionId.split(".")[1], description }, actionId);
+  for (const [id, description] of [
+    ["bilibili.upload_video", "Upload a video file to Bilibili and submit it as a new archive."],
+    ["planly.create_schedules", "Create scheduled or immediate social posts in Planly."],
+    ["publora.update_post", "Change a Publora draft or scheduled post: its text, accounts, media, settings, comments or time, move it between draft and scheduled, or publish it now."],
+    ["sf_express.create_order", "Create a real SF Express shipment order (下订单) and allocate waybill numbers; charges may apply."],
+    ["didi.taxi_create_order", "Create a real ride order using an unexpired taxi_estimate traceId."],
+    ["tremendous.create_order", "Create a Tremendous reward order with an optional external ID for idempotent retries."],
+    ["happy_scribe.create_translation_order", "Submit a translation order for an existing Happy Scribe transcription."],
+    ["apollo.activate_sequence", "Activate an Apollo sequence and resume scheduled outreach."],
+    ["tinyfish.top_up_wallet", "Request a wallet top-up or submit caller-supplied MPP payment authorization."],
+  ]) assert.equal(asks(id, description), true, id);
+  for (const [id, description] of [
+    ["bling.create_sales_order", "Create a sales order with its customer, items, and payment terms."],
+    ["woocommerce.create_order", "Create a WooCommerce order with customer, address, line item, and coupon fields."],
+    ["sf_express.freight_forward_start_pay", "Get the payment QR code for an unpaid SF Freight forwarding waybill."],
+    ["canny.update_post", "Update mutable fields on an existing Canny post."],
+  ]) assert.equal(asks(id, description), false, id);
+  assert.equal(asks("sf_express.create_order", "Read an order.", "read"), false);
+  // The model can call an action by another name. The catalog's own ID still counts.
+  assert.equal(connectorNeedsApproval({ operationType: "write", actionId: "sf_express.create_order", service: "sf_express" }, "sf_express.new_parcel"), true);
+});
+
 test("SharePoint reads and additions run directly; sharing and overwriting ask", () => {
   // Action names, operation types and the start of each write's description come from OpenConnector's sharepoint provider.
   const asks = (name: string, operationType: string, description?: string) =>

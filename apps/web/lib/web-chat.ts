@@ -713,3 +713,8 @@ export function answeredElsewhere(text: string, currentOrigin?: string): boolean
   if (signIn) return !signIn.settled;
   return /\]\([^)\s]+\/browser\/[^)\s]+\)/.test(text) && parseChatPromptOptions(text) !== null;
 }
+
+/** Whether Waka still has something to say after this reply. It also does once the sign-in is settled. */
+export function continuesElsewhere(text: string, currentOrigin?: string): boolean {
+  return parseChatSignIn(text, currentOrigin) !== null || answeredElsewhere(text, currentOrigin);
+}

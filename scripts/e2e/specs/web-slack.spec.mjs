@@ -678,7 +678,7 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
       // Followed replies carry guidance; mentions and scheduled runs do not.
       const unmentioned = latest.includes("<guidance>");
       const text = (value) => [{ type: "text-start", id: "r" }, { type: "text-delta", id: "r", delta: value }, { type: "text-end", id: "r" }];
-      // #e2e schedule in a mention asks for a reminder with a data budget, which needs approval. Unmentioned replies are answered only when
+      // #e2e schedule in a mention asks for a reminder more than 7 days ahead, which needs approval. Unmentioned replies are answered only when
       // they ask for it (an edit's diff may repeat an earlier marker); otherwise the model stays quiet.
       const parts = latest.includes("#e2e follow fail")
         ? [{ type: "tool-call", toolCallId: "follow-fail", toolName: "list_scheduled_tasks", input: "{}" }]
@@ -686,7 +686,7 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
         : answered("follow-schedule") ? text("Follow reminder saved.")
           : latest.includes("#e2e schedule") && !unmentioned ? [{
             type: "tool-call", toolCallId: "follow-schedule", toolName: "schedule_task",
-            input: JSON.stringify({ kind: "interval", everyMinutes: 60, visibility: "org", title: "Follow reminder", instruction: "Remind the thread.", aisaBudgetUsd: 1 }),
+            input: JSON.stringify({ kind: "once", at: new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10) + " 09:00", visibility: "org", title: "Follow reminder", instruction: "Remind the thread." }),
           }]
             : unmentioned && (!latest.includes("#e2e follow reply") || latest.includes("slack_message_edit"))
               ? [{ type: "tool-call", toolCallId: `quiet-${modelRequests.length}`, toolName: "no_reply", input: "{}" }]

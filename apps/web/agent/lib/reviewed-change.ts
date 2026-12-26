@@ -13,7 +13,7 @@ type Requester = { organizationId: string; userId: string };
 /** `pin` is everything the card promises: the current state and the change. The change runs only while it is the same. */
 export type Review = {
   actor: Requester; pin: string; prompt: string;
-  /** Set only for a change that stays inside the company, costs nothing and can be changed back. Autonomous then runs it when the person asked for it. */
+  /** Set only for a change that stays inside the company, buys nothing and can be changed back. What it does later may use credits, as a page watch's reports do. Autonomous then runs it when the person asked for it. */
   autonomous?: OwnCall & { locale: Locale };
 };
 

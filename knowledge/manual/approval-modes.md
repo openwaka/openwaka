@@ -45,7 +45,8 @@ The new mode applies from the next request.
 
 - Tools set to Auto, Ask or Off individually keep that setting in every mode. That includes tools set with **Always approve this tool**.
 - In Manual, approval cards no longer offer **Always approve this tool**. Account managers can still set a tool to Auto under **Tools**.
-- [Automations](scheduled-tasks.md) cannot ask, so they only run what needs no approval. Autonomous does not let them send more than Standard does. After a switch to Strict or Manual, they can only make changes with tools set to Auto. Set those tools before you switch.
+- [Automations](scheduled-tasks.md) cannot ask, so they only run what needs no approval. Autonomous does not let them send more than Standard does. In Manual, they can only make changes with tools set to Auto. In Strict, a scheduled automation can also make the changes [approved on its card](automation-approvals.md).
+- Automations created in Standard have no approval for changes that did not ask then. After a switch to Strict or Manual, they skip those steps until someone sets the tool to Auto. In Strict, you can also edit a scheduled one in chat and approve the steps.
 - When Waka works on a [goal](slack-goals.md) by itself, or for someone you added to a web goal, Autonomous works like Standard: it still asks before each message.
 - The mode covers connected accounts only. Slack messages, Docs, sites, ads, social media, [custom integrations](custom-integrations.md) and paid data keep [their own approvals](approvals.md).
 - Several actions on one card, external channels and the first use of a personal account in a Slack thread still ask, also in Autonomous.

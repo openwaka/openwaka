@@ -2,7 +2,7 @@
 id: approval-modes
 title: Modos de aprovação
 summary: Um admin escolhe quando a Waka pergunta antes de mudar algo em contas conectadas: Padrão, Autônomo, Rigoroso ou Manual. Veja o que cada modo pergunta e o que sempre exige aprovação.
-source: 246026f03ead
+source: 574519d056f0
 ---
 
 ## O que faz
@@ -39,7 +39,8 @@ O novo modo vale a partir do próximo pedido.
 
 - Ferramentas definidas individualmente como Auto, Perguntar ou Desativar mantêm essa configuração em todos os modos. Isso inclui as definidas com **Sempre aprovar esta ferramenta**.
 - No modo Manual, os cartões de aprovação não oferecem mais **Sempre aprovar esta ferramenta**. Quem gerencia a conta ainda pode definir uma ferramenta como Auto em **Ferramentas**.
-- [Automações](scheduled-tasks.md) não podem perguntar, então só fazem o que não exige aprovação. O modo Autônomo não permite que elas enviem mais do que no Padrão. Depois de mudar para Rigoroso ou Manual, elas só podem fazer alterações com ferramentas em Auto. Defina essas ferramentas antes de mudar.
+- [Automações](scheduled-tasks.md) não podem perguntar, então só fazem o que não exige aprovação. O modo Autônomo não permite que elas enviem mais do que no Padrão. No Manual, elas só podem fazer alterações com ferramentas em Auto. No Rigoroso, uma automação por horário também pode fazer as alterações [aprovadas no cartão dela](automation-approvals.md).
+- Automações criadas no Padrão não têm aprovação para alterações que não perguntavam naquele modo. Depois de mudar para Rigoroso ou Manual, elas pulam essas etapas até alguém definir a ferramenta como Auto. No Rigoroso, você também pode editar no chat uma automação por horário e aprovar as etapas.
 - Quando a Waka trabalha sozinha em uma [meta](slack-goals.md), ou para alguém que você adicionou a uma meta na web, o modo Autônomo funciona como o Padrão: ela ainda pergunta antes de cada mensagem.
 - O modo vale só para contas conectadas. Mensagens do Slack, Docs, sites, anúncios, redes sociais, [integrações personalizadas](custom-integrations.md) e dados pagos mantêm [suas próprias aprovações](approvals.md).
 - Várias ações em um cartão, canais externos e o primeiro uso de uma conta pessoal em uma conversa do Slack continuam exigindo aprovação, também no Autônomo.

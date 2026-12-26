@@ -2,7 +2,7 @@
 id: automation-approvals
 title: Aprovar etapas de uma automação com antecedência
 summary: Aprove uma vez e a automação por horário envia, compartilha ou atualiza algo em cada execução. O que dá para aprovar antes, o que não dá e o que encerra a aprovação.
-source: bf26ff4ab95a
+source: dc46ffb83dfa
 ---
 
 ## O que faz
@@ -16,7 +16,7 @@ Você pode aprovar:
 - Compartilhar arquivos do Google Drive ou SharePoint com pessoas indicadas, um grupo, um domínio ou sua organização. Cada execução pode compartilhar um arquivo ou uma pasta diferente. Links que qualquer pessoa abre não são possíveis.
 - Novo conteúdo em um arquivo do Google Sheets, Excel, OneDrive, SharePoint ou Google Drive, uma página do Notion, um documento ou planilha do Feishu ou Lark, ou a descrição de um projeto do Linear.
 - Comentários em uma tarefa do Linear ou página do Notion, e eventos do Feishu ou Lark com convidados fixos.
-- Adicionar linhas no Google Sheets, rascunhos do Gmail e novas tarefas no Linear, se essas ferramentas estiverem em **Perguntar**.
+- Adicionar linhas no Google Sheets, rascunhos do Gmail e novas tarefas no Linear, se essas ferramentas estiverem em **Perguntar**. Se a equipe usa o [modo de aprovação](approval-modes.md) Rigoroso, também as linhas e tarefas sem essa configuração.
 
 A aprovação vale só para esta automação e esta conta. No chat, a Waka continua perguntando.
 
@@ -37,6 +37,7 @@ A aprovação vale só para esta automação e esta conta. No chat, a Waka conti
 ## Limites
 
 - Qualquer outra ação ainda precisa de aprovação no chat, ou da ferramenta em **Auto** quando isso é possível. Isso inclui encaminhar, convites do Google Agenda e do Outlook, excluir, mover, pagamentos, gastos com anúncios, notas fiscais, publicações, vários itens de uma vez, [APIs personalizadas](custom-integrations.md), [ferramentas MCP personalizadas](custom-mcp-servers.md) e ferramentas de anúncios ou redes sociais.
+- Se a equipe usa o modo de aprovação Manual, não dá para aprovar etapas com antecedência, e as execuções pulam as já aprovadas. Elas voltam a valer em outro modo, a menos que uma mudança na automação tenha encerrado a aprovação.
 - Até 10 etapas por automação. Os destinatários e o item a alterar ficam fixos. Uma execução pode realizar a mesma etapa mais de uma vez.
 - Uma etapa fora da lista, ou diferente dela, continua sendo pulada. A Waka avisa no resultado, e você pode pedi-la no chat.
 - Encerram a aprovação: mudar a instrução ou quem pode ver a automação, outra pessoa mudar o horário ou o destino, e cancelar. Quando você muda a instrução no chat, a Waka pode listar as etapas de novo no novo cartão. Uma cópia começa sem aprovações.

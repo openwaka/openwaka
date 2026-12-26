@@ -2,7 +2,7 @@
 id: automation-approvals
 title: Schritte einer Automatisierung vorab freigeben
 summary: Einmal freigeben, dann sendet, teilt oder aktualisiert eine geplante Automatisierung bei jedem Lauf. Was vorab möglich ist, was nicht und was die Freigabe beendet.
-source: bf26ff4ab95a
+source: dc46ffb83dfa
 ---
 
 ## Überblick
@@ -16,7 +16,7 @@ Freigeben können Sie:
 - Dateien aus Google Drive oder SharePoint mit genannten Personen, einer Gruppe, einer Domain oder Ihrer Organisation teilen. Jeder Lauf darf eine andere Datei oder einen anderen Ordner teilen. Links, die alle öffnen können, sind nicht möglich.
 - Neuer Inhalt in einer Datei in Google Sheets, Excel, OneDrive, SharePoint oder Google Drive, einer Notion-Seite, einem Dokument oder einer Tabelle in Feishu oder Lark oder einer Linear-Projektbeschreibung.
 - Kommentare zu einem Linear-Ticket oder einer Notion-Seite sowie Termine in Feishu oder Lark mit festen Gästen.
-- Zeilen in Google Sheets hinzufügen, Gmail-Entwürfe und neue Linear-Tickets, wenn diese Tools auf **Fragen** stehen.
+- Zeilen in Google Sheets hinzufügen, Gmail-Entwürfe und neue Linear-Tickets, wenn diese Tools auf **Fragen** stehen. Nutzt Ihr Team den [Freigabemodus](approval-modes.md) Streng, gilt das auch für Zeilen und Tickets ohne diese Einstellung.
 
 Die Freigabe gilt nur für diese Automatisierung und dieses Konto. Im Chat fragt Waka weiterhin nach.
 
@@ -37,6 +37,7 @@ Die Freigabe gilt nur für diese Automatisierung und dieses Konto. Im Chat fragt
 ## Grenzen
 
 - Jede andere Aktion braucht weiterhin eine Freigabe im Chat oder, wo möglich, ein Tool auf **Auto**. Dazu gehören Weiterleiten, Einladungen in Google Kalender und Outlook, Löschen, Verschieben, Zahlungen, Werbeausgaben, Rechnungen, öffentliche Beiträge, mehrere Elemente auf einmal, [eigene APIs](custom-integrations.md), [eigene MCP-Tools](custom-mcp-servers.md) sowie Werbe- und Social-Media-Tools.
+- Nutzt Ihr Team den Freigabemodus Manuell, können Sie keine Schritte vorab freigeben, und Läufe überspringen früher freigegebene. Diese gelten in einem anderen Modus wieder, sofern keine Änderung der Automatisierung sie beendet hat.
 - Bis zu 10 Schritte pro Automatisierung. Empfänger und das zu ändernde Element bleiben fest. Ein Lauf kann einen freigegebenen Schritt mehrmals ausführen.
 - Ein Schritt, der nicht auf der Liste steht oder davon abweicht, wird weiterhin übersprungen. Waka nennt ihn im Ergebnis, und Sie können ihn im Chat anfordern.
 - Diese Änderungen beenden eine Freigabe: eine neue Anweisung oder Sichtbarkeit, ein neuer Zeitplan oder ein neues Ziel durch eine andere Person und das Abbrechen. Ändern Sie die Anweisung im Chat, kann Waka die Schritte auf der neuen Karte wieder aufführen. Eine Kopie beginnt ohne Freigaben.

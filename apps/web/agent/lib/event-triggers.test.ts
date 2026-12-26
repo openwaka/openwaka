@@ -21,6 +21,8 @@ import { scheduledReply } from "@waka/protocol/web-chat";
 import { detachAppSources, retrySubscriptionDeletions, syncSubscription } from "../../lib/app-subscriptions";
 import goals from "../tools/goal";
 import { approvalCard } from "./approval-fixture";
+import { reasonCopy } from "./connector-approval-copy";
+import { chooseMode, scriptedDecisions } from "./decision-fixture";
 import { goalActor } from "./goals";
 import { receiveAppEvent } from "./app-events";
 import { setSessionResolverForTests } from "../../lib/auth/session-user";
@@ -296,8 +298,9 @@ test("interactive tools require approval, preview without tools or delivery, and
   assert.equal(listed.items.length, 1);
   assert.equal(listed.items[0].deliveryChannel, "slack_dm");
   const change = { action: "update", handlerId, deliveryChannel: "web" };
-  assert.match(manage.approval.prompt({ input: change }), /private web chat/);
-  await assert.rejects(manage.execute(change, ctx), /Approval/);
+  assert.equal(await manage.approval.request({ ...ctx, callId: "change", toolInput: change }), "user-approval");
+  assert.match(manage.approval.prompt({ callId: "change", input: change }), /private web chat/);
+  await assert.rejects(manage.execute(change, ctx), /requires approval/);
   parseJsonValue(await manage.execute(change, approved));
   assert.equal((await list.execute({}, ctx)).items[0].deliveryChannel, "web");
   assert.equal(typeof listed.items[0].lastRunAt, "string");
@@ -1770,6 +1773,92 @@ async function watchFixture(t: TestContext) {
   };
   return { ...w, ctx, tools, input, page, create, sent, to, tick, makeDue, runs, change };
 }
+test("Autonomous sets up, resumes and changes a watch when asked, and asks for deletions and anything else", async t => {
+  const { ctx, tools, input, page, orgId, userId } = await watchFixture(t);
+  const { say, model, states } = scriptedDecisions(t, userId);
+  say("Watch the pricing page and tell me when Standard changes");
+  await contextStorage.run(new ContextContainer(), async () => {
+    const turn = { session: { ...ctx.session, turn: { id: "turn", sequence: 0 } }, abortSignal: AbortSignal.timeout(60_000) };
+    const watch = (more = {}) => approvalCard(tools.create_event_trigger, { ...input, ...more }, turn);
+    const change = (more: Record<string, unknown>) => approvalCard(tools.manage_event_trigger, { handlerId, ...more }, turn);
+    assert.equal(await watch().request(), "user-approval");
+    assert.equal(states.length, 0, "no other mode asks the model");
+    await chooseMode({ orgId, userId }, "autonomous");
+    const first = watch();
+    await assert.rejects(first.unapproved, /fresh approval/, "nothing runs before it was reviewed");
+    assert.equal(await first.request(), "approved");
+    assert.match(states[0]!, /Action: watch_page\n[^]*"checkedEvery":"1 hour","whenItChanges":"Report changes to Standard pricing\."/);
+    assert.ok(states[0]!.includes(page.url) && !states[0]!.includes("Plans"), "a website cannot talk to the check through its title");
+    const handlerId = String((await first.unapproved()).handlerId);
+    await assert.rejects(first.unapproved, /fresh approval/, "a decision is used once");
+
+    assert.equal((await change({ action: "pause" }).unapproved()).action, "pause");
+    const resume = change({ action: "resume" });
+    assert.equal(await resume.request(), "approved");
+    assert.equal((await resume.unapproved()).action, "resume");
+    const reworded = change({ action: "update", instruction: "Report every price." });
+    assert.equal(await reworded.request(), "approved");
+    assert.equal((await reworded.unapproved()).replaced, input.instruction);
+
+    const asked = states.length;
+    assert.equal(await change({ action: "delete" }).request(), "user-approval");
+    await assert.rejects(change({ action: "delete" }).unapproved, /Approval required/);
+    assert.equal(await approvalCard(tools.create_event_trigger, { kind: "webhook", ...instruction }, turn).request(), "user-approval");
+    assert.equal(states.length, asked, "code decides these without the model");
+    model.asked = 0.3;
+    const extra = watch({ title: "Another" });
+    assert.equal(await extra.request(), "user-approval");
+    assert.ok(extra.prompt().endsWith(reasonCopy.unrequested.en));
+    await assert.rejects(extra.unapproved, /fresh approval/);
+    model.asked = 1;
+    const late = change({ action: "update", instruction: "Report nothing." });
+    assert.equal(await late.request(), "approved");
+    await chooseMode({ orgId, userId }, "standard");
+    await assert.rejects(late.unapproved, /requires approval/);
+  });
+});
+
+test("Autonomous always asks before results reach outsiders, or a room sees a personal account", async t => {
+  const { ctx, orgId, userId, room, review, tools } = await appWorkspace(t, true);
+  const { say, states } = scriptedDecisions(t, userId);
+  say("Send the results to #public instead");
+  room.members.push("USENDER");
+  const { handlerId } = await (await review())();
+  const page = await localPage();
+  t.after(page.close);
+  page.body = "<title>Plans</title><p>Standard $30</p>";
+  await chooseMode({ orgId, userId }, "autonomous");
+  await contextStorage.run(new ContextContainer(), async () => {
+    const turn = { session: { ...ctx.session, id: randomUUID(), turn: { id: "turn", sequence: 0 } }, abortSignal: AbortSignal.timeout(60_000) };
+    const toRoom = { deliveryChannel: "chat", deliverySlackChannel: "CPUBLIC" };
+    const change = (id: unknown, more: object) => approvalCard(tools.manage_event_trigger, { handlerId: id, action: "update", ...more }, turn);
+    const watch = (more = {}) => approvalCard(tools.create_event_trigger, { kind: "app", triggerId: "web.page_changed", config: { url: page.url }, ...instruction, ...toRoom, ...more }, turn);
+    const reword = { instruction: "Send every full message." };
+    const move = change(handlerId, toRoom);
+    await move.approve();
+    await move.execute();
+    assert.equal(await change(handlerId, reword).request(), "user-approval", "the room already reads the personal account");
+    assert.equal(await watch({ handlerType: "script", scriptSource: "print(1)" }).request(), "user-approval", "a script has to be read");
+    assert.equal(states.length, 0, "code decides these without the model");
+    const page1 = watch();
+    assert.equal(await page1.request(), "approved", "a public page may go to a room of the team");
+    assert.match(states[0]!, /the channel #/);
+    const watched = (await page1.unapproved()).handlerId;
+    const before = change(watched, reword);
+    assert.equal(await before.request(), "approved");
+    assert.match(states[1]!, /nobody new: results still go to the channel #/);
+    room.external = true;
+    const [connection] = await db.update(tables.slackConnection).set({ allowExternalChannels: true }).where(eq(tables.slackConnection.organizationId, orgId)).returning();
+    process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = orgId;
+    await db.insert(tables.slackChannelPolicy).values({ organizationId: orgId, slackTeamId: connection!.slackTeamId, slackChannelId: "CPUBLIC",
+      allowExternalPrompt: true, threadReplyMode: "auto", newPostsMode: "auto" });
+    assert.equal(await watch().request(), "user-approval", "people outside the company would read it");
+    await assert.rejects(before.unapproved, /fresh approval/, "outsiders joined after the decision");
+    for (const more of [reword, { action: "resume" }]) assert.equal(await change(watched, more).request(), "user-approval", "outsiders already read it");
+    assert.equal(states.length, 2, "code decides these without the model");
+  });
+});
+
 const paragraphs = (...lines: string[]) => "<title>Plans</title>" + lines.map(line => `<p>${line}</p>`).join("");
 
 test("page watch checks public pages once per tick and survives failed admission", async t => {

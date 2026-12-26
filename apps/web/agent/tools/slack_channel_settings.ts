@@ -170,7 +170,7 @@ async function adminWorkspace(auth: MemberAuth) {
   const visible = (room: Room) => !actor.sharedRoom || !room.isPrivate || room.id === current;
   return { actor, connection, externalPermissionsEnabled, current, visible };
 }
-/** How the check in Autonomous reads a change. The card's own words, such as "Reply", sound to it like sending something. */
+/** How the check reads a change. The card's own words, such as "Reply", sound to it like sending something. */
 const said = (now: string, next: string) => ({ now, new: next });
 const answers = (on: boolean) => on ? "also when nobody mentions it" : "only when someone mentions it";
 const accountsInUse = (team: boolean) => team ? "team accounts" : "only the personal account of whoever asks";
@@ -396,7 +396,7 @@ export function slackChannelSettingsTools(canJoin = true) {
         const locale = input.language ?? await memberLocale(actor.userId), channel = session.auth.current!.authenticator;
         return {
           actor, pin: JSON.stringify(pin), prompt: reviewPrompt(card(locale, channel), channel),
-          ...(!asks && { autonomous: {
+          ...(!asks && { check: {
             action: input.join ? "join_slack_channel" : "change_slack_settings", locale, input: said,
             // Every change that gives people outside the company more is marked `asks`.
             reaches: "colleagues only: people outside the company get nothing new",

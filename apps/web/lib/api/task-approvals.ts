@@ -17,8 +17,8 @@ export type TaskApproval = {
   details: string[];
   approvedBy: string | null;
   approvedAt: string;
-  /** What a run does with the step now: takes it as approved, takes it anyway because its tool is set to Auto, skips it, or skips it only while the team's approval mode is Manual. */
-  state: "approved" | "automatic" | "ended" | "manual";
+  /** What a run does with the step now: takes it as approved, takes it anyway because its tool runs without asking, or skips it. */
+  state: "approved" | "automatic" | "ended";
 };
 
 const visibleTask = (actor: OrgActor, reminderId: string) => db.query.reminder.findFirst({

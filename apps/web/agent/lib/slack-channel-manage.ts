@@ -114,7 +114,7 @@ function person(contact: SlackContact): Person | undefined {
 
 const label = ({ name, handle }: Person) => handle && handle !== name ? `${name} (@${handle})` : name;
 
-/** Someone as the Autonomous check reads them. The ID is how a Slack message names them. */
+/** Someone as the check reads them. The ID is how a Slack message names them. */
 export const slackPerson = ({ id, name, handle }: Person) => `${name} (${handle ? `@${handle}, ` : ""}<@${id}>)`;
 
 export function exactSlackMember(users: SlackContact[], value: string) {
@@ -288,7 +288,7 @@ const EFFECT = {
   archive: "Archives a Slack channel. Nobody can post there until someone restores it.",
 };
 
-/** The change as Autonomous checks it. Plans hold only channels and full members of this workspace. */
+/** The change as the check reads it. Plans hold only channels and full members of this workspace. */
 export function channelPlanCall({ request, people, channelId, channelName, isPrivate, joinFirst }: ChannelPlan) {
   return {
     action: request.action + "_slack_channel", description: EFFECT[request.action] + (joinFirst && request.action !== "join" ? " Waka joins the channel first." : ""),

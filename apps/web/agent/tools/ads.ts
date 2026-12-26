@@ -301,7 +301,7 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
           facts.money.length || facts.schedule.length || call.effect === "spend" ? adAccount(call, connection, owner.orgId, abortSignal) : null,
         ]);
         return {
-          ...(createsUnused(call) && { autonomous: {
+          ...(createsUnused(call) && { check: {
             action: "add_to_" + call.operation.path.split("/").at(-1)!.replaceAll("-", "_"), locale, reaches: "nobody: only the team's own ad account",
             description: `${call.operation.summary}. It is new, costs nothing and runs nowhere until an ad uses it.`,
             input: { adAccount: `${connectionName(connection)} (${adsPlatformName(connection.platform)})`, ...call.body },

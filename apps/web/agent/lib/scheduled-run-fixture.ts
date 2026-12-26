@@ -6,8 +6,6 @@ import { eq } from "drizzle-orm";
 import type { DynamicContext, ToolContext } from "eve/tools";
 import { db, ensureChat, setConnectionToolPolicy, tables, transaction, webThreadId, type ToolPolicyMode } from "@waka/db";
 
-import type { ApprovalMode } from "../../lib/approval-mode";
-import { setApprovalMode } from "../../lib/api/team-settings";
 import { connectorTools } from "../tools/connectors";
 import { reminderTools } from "../tools/reminders";
 import { approvalCard } from "./approval-fixture";
@@ -87,7 +85,6 @@ export async function setup(t: TestContext) {
     return { id: task.id, text };
   };
   const policy = (connectionId: string, actionId: string, mode: ToolPolicyMode | null) => setConnectionToolPolicy({ connectionId, actionId, mode, updatedByUserId: userId });
-  const mode = (mode: ApprovalMode) => setApprovalMode({ organizationId: orgId, userId, role: "admin" }, mode);
   /** Saves a task from its card and takes the run that the scheduler starts for it. */
   async function fromCard(actions: unknown[]) {
     await db.update(tables.user).set({ timeZone: "UTC" }).where(eq(tables.user.id, userId));
@@ -127,5 +124,5 @@ export async function setup(t: TestContext) {
   const covered = async (ctx: ToolContext, why: string, input: Record<string, unknown> = call) =>
     assert.deepEqual(await attempt(ctx, input), { decision: "not-applicable", ok: true, error: undefined, sent: 1 }, why);
   const role = (value: string) => db.update(tables.member).set({ role: value }).where(eq(tables.member.id, memberId));
-  return { f, held, hold, rows, sent, account, chat, create, update, saved, policy, mode, fromCard, run, attempt, refused, covered, role, connectors, weekly, tools };
+  return { f, held, hold, rows, sent, account, chat, create, update, saved, policy, fromCard, run, attempt, refused, covered, role, connectors, weekly, tools };
 }

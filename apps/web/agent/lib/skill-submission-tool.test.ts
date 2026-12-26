@@ -23,7 +23,7 @@ import { SKILL_REVIEW_COPY } from "../../lib/skill-review-copy";
 import { parseApprovalCardContent } from "../../lib/web-chat";
 import workspaceSettings, { type Change } from "../tools/workspace_settings";
 import { approvalCard } from "./approval-fixture";
-import { chooseMode, scriptedDecisions } from "./decision-fixture";
+import { scriptedDecisions } from "./decision-fixture";
 import { SETTINGS_LABELS, settingsPrompt } from "./settings-approval-copy";
 import { slackFileView, slackSkillCard, teamsSkillCard } from "./skill-review-cards";
 import { withWorkspace } from "./workspace";
@@ -117,9 +117,8 @@ test("a member submits a draft with one confirmation, and an admin reads and pub
   assert.match(await card({ action: "submit_team_skill", path: FOLDER }, member).denial(), /already has exactly this/);
 });
 
-test("Autonomous submits or returns a skill as asked, and an admin still reads one before it is published", async t => {
+test("a skill is submitted or returned as asked, and an admin still reads one before it is published", async t => {
   const { f, member, admin, card, lin } = await setup(t);
-  await chooseMode(f, "autonomous");
   await contextStorage.run(new ContextContainer(), async () => {
     const person = scriptedDecisions(t, lin);
     person.say("Submit my weekly report skill to the admins");

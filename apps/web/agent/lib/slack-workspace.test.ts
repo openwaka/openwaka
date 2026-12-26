@@ -11,7 +11,7 @@ import historyTools from "../tools/slack_channel_history";
 import channelTools from "../tools/slack_channels";
 import dmTools from "../tools/slack_dm";
 import { reasonCopy } from "./connector-approval-copy";
-import { chooseMode, scriptedDecisions } from "./decision-fixture";
+import { scriptedDecisions } from "./decision-fixture";
 import { readSlackChannelFile } from "./slack-channel-history";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
 import { openSlackRelays } from "./slack-proactive-cache";
@@ -79,6 +79,8 @@ async function setup(t: TestContext, source = "CROOM") {
   const tools = async () => ({
     ...await dynamicEvaluate(historyTools)(ctx), ...await dynamicEvaluate(channelTools)(ctx), ...await dynamicEvaluate(dmTools)(ctx),
   });
+  // The person asked for nothing yet, so every message shows a card.
+  scriptedDecisions(t, workspace.userId);
   return { ...workspace, ctx, team, tools, all, ts, directoryStatus: directory, channels, joined, recipient, users, file };
 }
 
@@ -477,21 +479,12 @@ test("only the requester can approve a pinned, attributed Slack DM, including a 
   assert.equal((await events.next()).event, "waka_approval_action_failed");
 });
 
-test("Autonomous sends a DM the person asked for and shows a card for anything else", async t => {
+test("a DM the person asked for is sent without a card, and anything else shows one", async t => {
   const f = await setup(t);
   const tool = (await f.tools()).send_slack_dm;
   const { say, model, states, logs } = scriptedDecisions(t, f.userId);
   say("<slack_message>\n<bot>\nid: UBOT\nmentioned: true\n</bot>\n<content>\n<@UBOT|waka> tell <@UTARGET> the report is ready\n</content>\n</slack_message>");
   const sent = () => f.all("chat.postMessage").length;
-  for (const mode of ["standard", "strict", "manual"] as const) {
-    await chooseMode(f, mode);
-    const draft = proposal(tool, f.ctx, "@alex");
-    assert.equal(await draft.request(), "user-approval");
-    await assert.rejects(draft.execute({}, false), /approval/);
-  }
-  assert.equal(states.length, 0, "no other mode asks the model");
-
-  await chooseMode(f, "autonomous");
   const asked = proposal(tool, f.ctx, "@alex", "The report is ready");
   assert.equal(await asked.request(), "approved");
   assert.match(states[0], /\nPerson: @Waka tell <@UTARGET> the report is ready\n/, "the check reads Waka's own mention as Waka");
@@ -502,13 +495,6 @@ test("Autonomous sends a DM the person asked for and shows a card for anything e
   assert.equal(sent(), 1);
   assert.equal(states.length, 1, "the run uses the same decision");
   await assert.rejects(proposal(tool, f.ctx, "@alex", "Never reviewed").execute({}, false), /approval/);
-
-  // Someone leaves Autonomous between the decision and the message.
-  const late = proposal(tool, f.ctx, "@alex", "Second");
-  assert.equal(await late.request(), "approved");
-  await chooseMode(f, "standard");
-  await assert.rejects(late.execute({}, false), /approval/);
-  await chooseMode(f, "autonomous");
 
   model.asked = 0.64;
   const extra = proposal(tool, f.ctx, "@alex", "Also cancel lunch");

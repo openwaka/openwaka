@@ -12,7 +12,7 @@ import { LOCALES } from "../../lib/locale";
 import { invalidateSlackConnections } from "../../lib/slack-connection";
 import relayNote from "../instructions/slack-relay";
 import answerTool from "../tools/answer_slack_dm";
-import { chooseMode, scriptedDecisions } from "./decision-fixture";
+import { scriptedDecisions } from "./decision-fixture";
 import { claimSlackRelay, openSlackRelays, readSlackRelay, rememberSlackRelay, type SlackRelay } from "./slack-proactive-cache";
 import { deliverRelayAnswer, prepareRelayAnswer } from "./slack-relay";
 import { relayMessage, relayQuestion, slackRelayCard, type RelayOption } from "./slack-relay-card";
@@ -113,7 +113,7 @@ test("one press posts the approved answer in the original thread, once", async t
   assert.equal(f.posts().length, 1);
 });
 
-test("Autonomous passes the answer on without a card, only where the person asked to send it", async t => {
+test("the answer is passed on without a card only where the person asked to send it", async t => {
   const f = await setup(t);
   const { say, model, states } = scriptedDecisions(t, f.userId);
   say("Tell Alex Friday works");
@@ -127,10 +127,6 @@ test("Autonomous passes the answer on without a card, only where the person aske
     assert.equal(posts.length, card ? 0 : 1);
     return card ? "card" : posts[0]!.channel;
   };
-  assert.equal(await answer("tell_privately"), "card");
-  assert.equal(states.length, 0, "no other mode asks the model");
-
-  await chooseMode(f, "autonomous");
   assert.equal(await answer("tell_privately"), ASKER);
   assert.match(states.at(-1)!, /Tell Alex Friday works[^]*Reaches: only Alex, a colleague[^]*Does Friday work\?[^]*privately to Alex/);
   assert.equal(await answer("post_in_thread"), ORIGIN);

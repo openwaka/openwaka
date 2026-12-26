@@ -11,7 +11,7 @@ import dynamicAds, { adsTools } from "../tools/ads";
 import { adsRequest } from "./ads-client";
 import { aisaApiConfigFromEnv, orgProfileId, pickProfile, resetAisaCachesForTests } from "./aisa-api";
 import { buildAdsCatalog, prepareAdsCall } from "./ads-catalog";
-import { chooseMode, scriptedDecisions } from "./decision-fixture";
+import { scriptedDecisions } from "./decision-fixture";
 import { slackRoomFixture } from "./slack-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
 
@@ -524,12 +524,10 @@ test("a write needs approval but no spend confirmation, and an approved call can
   assert.equal(sent("POST", /\/boost$/).at(-1)?.headers["x-aisa-confirm"], undefined);
 });
 
-test("Autonomous adds what no ad uses yet when asked, and still asks for changes to the account", t => contextStorage.run(new ContextContainer(), async () => {
-  const member = makeSession(memberUserId, memberMemberId), team = { orgId, userId: adminUserId };
-  t.after(() => chooseMode(team, "standard"));
+test("what no ad uses yet is added when asked for, and changes to the account still ask", t => contextStorage.run(new ContextContainer(), async () => {
+  const member = makeSession(memberUserId, memberMemberId);
   const { say, model, states } = scriptedDecisions(t, memberUserId);
   say("Create a label called Spring in our ad account");
-  await chooseMode(team, "autonomous");
   const session = { ...member, turn: { id: "turn", sequence: 0 } };
   const label = { operationId: "createLabel", connectionId: "adc_A1", body: { name: "Spring" }, language: "en" };
   assert.equal(await ask(tools.ads_execute, session, label, "auto-label"), "approved");

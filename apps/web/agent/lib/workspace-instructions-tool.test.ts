@@ -9,7 +9,7 @@ import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import { localizeSlackApprovalCard } from "./approval-ux";
 import workspaceTools from "../tools/workspace_instructions";
 import { approvalCard } from "./approval-fixture";
-import { chooseMode, scriptedDecisions } from "./decision-fixture";
+import { scriptedDecisions } from "./decision-fixture";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
 import { slackWorkspace } from "./slack-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
@@ -33,7 +33,7 @@ test("members can read the defaults but cannot request or execute an update", as
   assert.deepEqual(await read.execute({}, ctx), { isAdmin: false, personality: "standard", workspaceInstructions: null, maxLength: 4000 });
 });
 
-test("Autonomous changes instructions as an admin asked, gives back what it replaced, and asks when they are too long to check in full", async t => {
+test("instructions change as an admin asked, with what they replaced, and a card confirms ones too long to check in full", async t => {
   const f = await slackWorkspace(t);
   await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
   const ctx = f.makeContext("CROOM");
@@ -41,7 +41,6 @@ test("Autonomous changes instructions as an admin asked, gives back what it repl
   const { workspace_instructions: read, update_workspace_instructions: update } = await tools(ctx);
   const { say, model, states } = scriptedDecisions(t, f.userId);
   say("Tell Waka to always answer in metric units");
-  await chooseMode(f, "autonomous");
   await contextStorage.run(new ContextContainer(), async () => {
     const card = approvalCard(update, { workspaceInstructions: "Use metric units." }, ctx);
     assert.equal(await card.request(), "approved");
@@ -88,7 +87,9 @@ test("only an approved admin update persists and reports field names without con
     assert.equal(await review.request(), "user-approval");
     assert.equal((await review.answer("approve", { ...ctx.session.auth.current, principalId: "other" })).status, "rejected");
     assert.equal((await events.next()).event, "waka_approval_action_failed");
-    await assert.rejects(review.unapproved(), /approval/);
+    const early = approvalCard(update, input, ctx);
+    assert.equal(await early.request(), "user-approval");
+    await assert.rejects(early.unapproved(), /fresh approval/);
     assert.equal((await read.execute({}, ctx)).workspaceInstructions, null);
     assert.equal((await review.answer()).status, "allowed");
     assert.ok((await review.execute()).ok);

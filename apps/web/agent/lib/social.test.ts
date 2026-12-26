@@ -11,7 +11,7 @@ import { inferApprovalLocale } from "../../lib/approval-copy";
 import dynamicSocial, { socialTools } from "../tools/social";
 import { aisaApiConfigFromEnv, orgProfileId, resetAisaCachesForTests } from "./aisa-api";
 import { buildSocialCatalog, postPlan, prepareSocialCall, publicationMicros } from "./social-catalog";
-import { chooseMode, scriptedDecisions } from "./decision-fixture";
+import { scriptedDecisions } from "./decision-fixture";
 import { reasonCopy } from "./connector-approval-copy";
 import { slackRoomFixture } from "./slack-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
@@ -468,16 +468,12 @@ test("publishing and scheduling wait for the requester's approval, and the card 
   assert.equal(sent("POST", /^\/apis\/v1\/social\/posts$/).length, count);
 });
 
-test("Autonomous saves a draft the person asked for, and everything that goes out still asks", t => contextStorage.run(new ContextContainer(), async () => {
-  const member = makeSession(memberUserId, memberMemberId), team = { orgId, userId: adminUserId };
-  t.after(() => chooseMode(team, "standard"));
+test("a draft the person asked for is saved without a card, and everything that goes out still asks", t => contextStorage.run(new ContextContainer(), async () => {
+  const member = makeSession(memberUserId, memberMemberId);
   const { say, model, states } = scriptedDecisions(t, memberUserId);
   say("Draft a LinkedIn post about the summer sale");
   const session = { ...member, turn: { id: "turn", sequence: 0 } };
   const draft = { operationId: "createPost", language: "en", body: { content: "Summer sale starts Monday", platforms: [{ accountId: "acc_L1" }] } };
-  assert.equal(await ask(tools.social_execute, session, draft, "auto-standard"), "user-approval");
-  assert.equal(states.length, 0, "no other mode asks the model");
-  await chooseMode(team, "autonomous");
   const posts = () => sent("POST", /^\/apis\/v1\/social\/posts$/), before = posts().length;
   assert.equal(await ask(tools.social_execute, session, draft, "auto-draft"), "approved");
   assert.match(states[0], /Action: save_social_draft\n[^]*Nothing is published or scheduled\.[^]*Input: \{"accounts":\["[^"]+ \(LinkedIn\)"\],"content":"Summer sale starts Monday"/);
@@ -501,10 +497,6 @@ test("Autonomous saves a draft the person asked for, and everything that goes ou
   model.asked = 0.2;
   assert.equal(await ask(tools.social_execute, session, { ...draft, body: { ...draft.body, content: "Something else" } }, "auto-other"), "user-approval");
   assert.ok(prompt(draft, "auto-other").endsWith(reasonCopy.unrequested.en));
-  model.asked = 0.9;
-  assert.equal(await ask(tools.social_execute, session, { ...draft, body: { ...draft.body, content: "Last one" } }, "auto-switch"), "approved");
-  await chooseMode(team, "standard");
-  await assert.rejects(() => run(tools.social_execute, session, { ...draft, body: { ...draft.body, content: "Last one" } }, "auto-switch"), /approval is missing/);
 }));
 
 test("edits, deletes and replies check that the post and account are the team's", async () => {

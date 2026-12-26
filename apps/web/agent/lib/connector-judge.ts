@@ -3,24 +3,31 @@ import { experimental_decide as decide } from "ai";
 import { defineState } from "eve/context";
 import type { ToolContext } from "eve/tools";
 
-import { readApprovalMode } from "../../lib/api/team-settings";
 import type { Locale } from "../../lib/locale";
 import { usesModelEndpoint } from "../../lib/model-endpoint";
-import { BULK_RECIPIENTS, defaultConnectorToolPolicy, needsHumanReview, protectedEffect, recognizedSend } from "./connector-approval";
+import { BULK_RECIPIENTS, connectorNeedsApproval, needsHumanReview, protectedEffect, recognizedSend } from "./connector-approval";
 import { connectorReach, recipients, type SlackLookup } from "./connector-reach";
 import { actionKind, reasonCopy, reviewableConnectorInput, type ReviewReason } from "./connector-approval-copy";
 import { connectorFingerprint } from "./connector-batch";
-import { ASKED_MIN, PERMANENT_MAX, DESTRUCTIVE_MAX, OUTWARD_MAX, OUTWARD_SURE, connectorDecisionState, connectorQuestions, type DecisionCall } from "./connector-decision";
+import { ASKED_MIN, PERMANENT_MAX, OUTWARD_MAX, OUTWARD_SURE, connectorDecisionState, connectorQuestions, type DecisionCall } from "./connector-decision";
 import { isGoalWake } from "./goal-auth";
 import { heardInStep, heardState, wordsOf } from "./heard";
-import { commentRun, memberScope, record } from "./tool-support";
+import { memberScope, record, type MemberAuth } from "./tool-support";
 import { costMicros, recordTurnCharge } from "./turn-credits";
 
 const MODEL = "typesafe-ai/jev";
+/** An installation without the AI Gateway has no decision model at all. */
+const hasDecisionModel = () => !usesModelEndpoint(process.env) && Boolean(process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN || process.env.VERCEL);
 
 export type DecisionContext = Pick<ToolContext, "callId" | "session" | "abortSignal">;
 type Verdict = "approved" | "ask" | "fallback_auto" | "fallback_ask" | { reason: ReviewReason };
 type Target = { account: ConnectionAccount; project?: SlackLookup["project"] | null } | { server: string } | { reaches: string; people?: number; send?: boolean };
+type JudgeOptions = {
+  /** Someone who manages the account or API set this tool to Auto. Only whether the person asked for this call is still open. */
+  allowed?: boolean;
+  /** Asked from a workflow tool's step. */
+  inStep?: boolean;
+};
 
 // Approval policies and execute receive the same callId, but only a person's approval supplies ctx.approval.
 // Keep only this turn's digests and verdicts in Eve's checkpoint, including a failed lookup.
@@ -42,14 +49,16 @@ async function stateFor(ctx: DecisionContext, call: DecisionCall, inStep: boolea
   return messages && connectorDecisionState(call, messages, goal);
 }
 
-async function review(ctx: DecisionContext, call: DecisionCall, catalog: Record<string, unknown>, rawId: string, target: Target, key?: string, inStep = false): Promise<Verdict> {
+async function review(ctx: DecisionContext, call: DecisionCall, catalog: Record<string, unknown>, rawId: string, target: Target, allowed = false, key?: string, inStep = false): Promise<Verdict> {
   const start = performance.now(), goal = isGoalWake(ctx.session.auth.current);
   const own = "reaches" in target ? target : undefined;
-  const ordinary = "account" in target && defaultConnectorToolPolicy(catalog, rawId, call.input) === "auto";
+  const ordinary = "account" in target && !connectorNeedsApproval(catalog, rawId, call.input);
   let verdict: Verdict = ordinary ? "fallback_auto" : "fallback_ask";
   let reach = "none", asked: number | null = null, permanent: number | null = null, outward: number | null = null, failed: string | null = null;
   try {
-    if (!ordinary && !own && needsHumanReview(catalog, rawId, call.input)) {
+    if (allowed && !hasDecisionModel()) return verdict = "fallback_auto";
+    const listed = !ordinary && !own && needsHumanReview(catalog, rawId, call.input);
+    if (listed && !allowed) {
       reach = "unknown";
       const kind = actionKind(rawId, catalog);
       const effect = protectedEffect(catalog, rawId) ?? (kind === "payment" ? "money" : kind === "publish" || kind === "share" ? kind : undefined);
@@ -66,56 +75,61 @@ async function review(ctx: DecisionContext, call: DecisionCall, catalog: Record<
       "account" in target && target.project ? { account: target.account, project: target.project, signal } : undefined);
     reach = audience.reach;
     if (!ordinary) {
-      if (audience.count >= BULK_RECIPIENTS) return verdict = { reason: "bulk" };
-      if (reach === "outside" || (reach === "unknown" && !audience.comment)) return verdict = { reason: reach };
-      if (!goal && reach === "inside" && (own ? own.send : "account" in target && recognizedSend(catalog, rawId))) {
+      const bulk = audience.count >= BULK_RECIPIENTS;
+      if (!allowed) {
+        if (bulk) return verdict = { reason: "bulk" };
+        if (reach === "outside" || (reach === "unknown" && !audience.comment)) return verdict = { reason: reach };
+      }
+      // Auto is never stricter than no setting, so both send an ordinary message to colleagues when the check is unavailable.
+      if (!goal && !listed && !bulk && reach === "inside" && (own ? own.send : "account" in target && recognizedSend(catalog, rawId))) {
         verdict = "fallback_auto";
       }
     }
     if (!ctx.session.turn) return verdict;
     const state = await stateFor({ ...ctx, abortSignal: signal }, { ...call, reach: audience.text }, inStep);
     if (!state) return verdict = ordinary ? "fallback_auto" : "ask";
-    if (usesModelEndpoint(process.env) || !(process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN || process.env.VERCEL)) return verdict;
+    if (!hasDecisionModel()) return verdict;
+    const questions: Partial<typeof connectorQuestions> = ordinary ? { outward: connectorQuestions.outward }
+      : allowed ? { asked: connectorQuestions.asked } : connectorQuestions;
     // Eve's own decide leaves out the cost, which the team pays. It would also keep a private conversation out of the gateway's transcripts.
     const { answers, usage, providerMetadata } = await decide({
-      model: MODEL, questions: ordinary ? { outward: connectorQuestions.outward } : connectorQuestions, state, maxRetries: 0,
-      abortSignal: signal, telemetry: { isEnabled: false }, providerOptions: { gateway: { tags: ["connector-approval"], transcripts: false } },
+      model: MODEL, questions, state, maxRetries: 0, abortSignal: signal, telemetry: { isEnabled: false },
+      providerOptions: { gateway: { tags: ["connector-approval"], transcripts: false } },
     });
     if (billingEnabled()) await recordTurnCharge({
       auth: ctx.session.auth, sessionId: ctx.session.id, turnId: ctx.session.turn.id, chargeId: "connector-decision:" + key,
       costMicrosUsd: costMicros(Number(record(providerMetadata?.gateway)?.cost ?? 0), 1_000_000),
       model: { id: MODEL, inputTokens: usage.inputTokens ?? 0, outputTokens: usage.outputTokens ?? 0, cachedInputTokens: 0 },
     });
-    outward = answers.outward.probability;
-    if (ordinary) return verdict = outward >= OUTWARD_SURE ? { reason: "outward" } : "approved";
-    if (!("asked" in answers)) return verdict;
-    asked = answers.asked.probability;
-    permanent = answers.permanent.probability;
-    const max = call.hints?.destructiveHint ? DESTRUCTIVE_MAX : PERMANENT_MAX;
-    if (outward > OUTWARD_MAX) return verdict = { reason: "outward" };
-    if (permanent > max) return verdict = { reason: "permanent" };
-    return verdict = asked >= ASKED_MIN ? "approved" : { reason: "unrequested" };
+    asked = answers.asked?.probability ?? null;
+    permanent = answers.permanent?.probability ?? null;
+    outward = answers.outward?.probability ?? null;
+    if (ordinary) return outward === null ? verdict : verdict = outward >= OUTWARD_SURE ? { reason: "outward" } : "approved";
+    if (outward !== null && outward > OUTWARD_MAX) return verdict = { reason: "outward" };
+    if (permanent !== null && permanent > PERMANENT_MAX) return verdict = { reason: "permanent" };
+    return asked === null ? verdict : verdict = asked >= ASKED_MIN ? "approved" : { reason: "unrequested" };
   } catch (error) {
     failed = error instanceof Error ? error.name : "unknown";
     return verdict;
   } finally {
     console.info(JSON.stringify({ event: "connector.decision", service: call.service, action: call.hints || call.service === "custom_api" ? "custom" : call.action,
-      asked, permanent, outward, reach, decidedBy: outward === null ? "code" : "model",
+      asked, permanent, outward, reach, decidedBy: asked === null && outward === null ? "code" : "model",
       outcome: typeof verdict === "object" ? "ask" : verdict, reason: typeof verdict === "object" ? verdict.reason : null,
       ms: Math.round(performance.now() - start), failed, source: goal ? "goal" : "chat" }));
   }
 }
 
-export async function autonomousDecision(ctx: DecisionContext, call: DecisionCall, catalog: Record<string, unknown>, rawId: string, target: Target, inStep = false) {
+/** Whether the person asked for this call and, unless its tool is set to Auto, whether it stays inside the company and can be undone. Only for an `ownChat`. */
+export async function judgeCall(ctx: DecisionContext, call: DecisionCall, catalog: Record<string, unknown>, rawId: string, target: Target, { allowed, inStep }: JudgeOptions = {}) {
   const turn = ctx.session.turn?.id;
-  if (!turn) return review(ctx, call, catalog, rawId, target);
-  const key = connectorFingerprint([ctx.callId, ctx.session.auth.current?.principalId, rawId, call],
+  if (!turn) return review(ctx, call, catalog, rawId, target, allowed);
+  const key = connectorFingerprint([ctx.callId, ctx.session.auth.current?.principalId, rawId, call, allowed],
     "account" in target ? target.account : "server" in target ? target.server : "waka");
   // A workflow step cannot use Eve's state. It decides once, right before it runs the call.
-  if (inStep) return review(ctx, call, catalog, rawId, target, key, inStep);
+  if (inStep) return review(ctx, call, catalog, rawId, target, allowed, key, inStep);
   const saved = decisions.get();
   if (saved.turn === turn && saved.calls[key]) return saved.calls[key];
-  const verdict = await review(ctx, call, catalog, rawId, target, key);
+  const verdict = await review(ctx, call, catalog, rawId, target, allowed, key);
   decisions.update(current => ({ turn, calls: { ...(current.turn === turn && current.calls), [key]: verdict } }));
   return verdict;
 }
@@ -132,26 +146,24 @@ export type OwnCall = Pick<DecisionCall, "action" | "input"> & {
   inStep?: boolean;
 };
 
-/** The team is in Autonomous and this is a member's own chat or a check of their goal. Read live. */
-export async function autonomousChat(auth: DecisionContext["session"]["auth"]) {
-  const attrs = auth.current?.attributes, scope = memberScope(auth);
-  return Boolean(scope?.userId) && !attrs?.eventRunId && !attrs?.webParticipant && !commentRun(auth) &&
-    (!(attrs?.scheduledOccurrenceId || attrs?.scheduledSegmentId) || isGoalWake(auth.current)) &&
-    await readApprovalMode(scope!.orgId) === "autonomous";
+/** A member's own chat, or a check of their goal: only there can their words show what they asked for. */
+export function ownChat(auth: MemberAuth) {
+  const attrs = auth.current?.attributes;
+  return Boolean(memberScope(auth)?.userId) && !attrs?.eventRunId && !attrs?.webParticipant &&
+    (!(attrs?.scheduledOccurrenceId || attrs?.scheduledSegmentId) || isGoalWake(auth.current));
 }
 
 /**
- * Whether Autonomous runs a change by one of Waka's own tools without a card. Otherwise why it asks, when there is a reason to show.
- * Ask again right before running it: the answer is kept for the turn, and the mode is read live.
+ * Whether a change by one of Waka's own tools runs without a card. Otherwise why it asks, when there is a reason to show.
+ * Ask again right before running it: the answer is kept for the turn.
  */
 export async function checkOwnTool(ctx: DecisionContext, { reaches, people, send, inStep, ...call }: OwnCall): Promise<"approved" | { reason?: ReviewReason }> {
-  if (!await autonomousChat(ctx.session.auth)) return {};
-  const verdict = await autonomousDecision(ctx, { service: "waka", kind: "write", ...call }, {}, call.action, { reaches, people, send }, inStep);
-  if (verdict !== "approved" && verdict !== "fallback_auto") return typeof verdict === "object" ? verdict : {};
-  // The decision can take seconds. Someone may have changed the mode meanwhile.
-  return await autonomousChat(ctx.session.auth) ? "approved" : {};
+  if (!ownChat(ctx.session.auth)) return {};
+  const verdict = await judgeCall(ctx, { service: "waka", kind: "write", ...call }, {}, call.action, { reaches, people, send }, { inStep });
+  if (verdict === "approved" || verdict === "fallback_auto") return "approved";
+  return typeof verdict === "object" ? verdict : {};
 }
 
-/** The card of one of Waka's own tools, with why Autonomous asks. */
+/** The card of one of Waka's own tools, with why it asks. */
 export const withReason = (prompt: string, reason: ReviewReason | undefined, locale: Locale) =>
   reason ? prompt + "\n\n" + reasonCopy[reason][locale] : prompt;

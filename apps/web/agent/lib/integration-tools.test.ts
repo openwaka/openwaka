@@ -122,7 +122,7 @@ test("connector_manage_account binds one rename confirmation to the requester an
 
   await t.test("only the requester can approve, and the normalized personal name is committed once", async () => {
     const review = card([personal("My inbox", "  Order   Desk ")]);
-    await assert.rejects(review.unapproved, /requires approval/);
+    await assert.rejects(review.unapproved, /fresh approval/);
     assert.equal(await review.request(), "user-approval");
     assert.equal(review.prompt(), "Rename Gmail account?\n• My inbox (personal) → Order Desk");
     assert.equal((await review.answer(context(admin).session.auth.current!)).status, "rejected");
@@ -982,10 +982,9 @@ test("Eve MCP resolves only enabled servers from the session's team", async (t) 
   assertSavedRows((await project(raw, ctx)).value, files, "mcp", raw, rows, ".data.rows");
 
   const approval = connection.approval;
-  assert.equal(typeof approval, "function");
-  if (typeof approval !== "function") assert.fail("Expected an MCP approval policy");
+  if (!approval || !("request" in approval)) assert.fail("Expected an MCP approval policy with its own prompt");
   const approve = (toolAnnotations?: { readOnlyHint?: boolean; destructiveHint?: boolean }) =>
-    approval({ session: context(me).session, toolAnnotations } as Parameters<typeof approval>[0]);
+    approval.request!({ session: context(me).session, toolAnnotations } as Parameters<NonNullable<typeof approval.request>>[0]);
   assert.equal(await approve({ readOnlyHint: true }), "not-applicable");
   assert.equal(await approve({ destructiveHint: true }), "user-approval");
   assert.equal(await approve(), "user-approval");

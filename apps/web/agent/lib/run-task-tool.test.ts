@@ -59,7 +59,7 @@ test("run_scheduled_task queues one run after a card, and a second request withi
   const task = await add("Digest");
   const events = captureProductEvents(t);
   const first = card(task.id), second = card(task.id);
-  await assert.rejects(first.unapproved, /requires approval/);
+  await assert.rejects(first.unapproved, /fresh approval/);
   assert.equal(await first.approve(), "Run this automation now?\nAutomation · Digest\nDelivers to · Private Web chat with Waka\nCreator · Member");
   await second.approve();
   assert.equal((await runs(task.id)).length, 0);
@@ -160,7 +160,7 @@ test("Send again reviews one saved run and its current destination without rerun
   }
   const review = () => approvalCard(tool, { id: task.id, resendRunId: runId }, ctx);
   const card = review();
-  await assert.rejects(card.unapproved, /requires approval/);
+  await assert.rejects(card.unapproved, /fresh approval/);
   assert.match(await card.approve(), /Send this saved result again\?[\s\S]*Digest[\s\S]*Slack/);
   const next = await ensureChat({ organizationId: f.orgId, platform: "slack", channelId: "CNEW", threadRootId: f.memberId, chatType: "group" });
   await db.update(tables.reminder).set({ chatId: next.id }).where(eq(tables.reminder.id, task.id));

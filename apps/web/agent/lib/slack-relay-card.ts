@@ -69,7 +69,7 @@ export function relayMessage(relay: SlackRelay, option: RelayOption, answer: str
 /** The start of the colleague's question on one line. The person who answers has read it in their DM. */
 const quoted = ({ question }: SlackRelay) => "> " + cut(withoutBroadcast(question).replace(/\s+/g, " ").trim(), 200).text;
 
-/** The same for the check in Autonomous, which has read neither the question nor the card. */
+/** The same for the check, which has read neither the question nor the card. */
 export function relayCall({ asker: { name }, question }: SlackRelay, option: RelayOption, answer: string): OwnCall {
   const alone = option === "tell_privately";
   return {

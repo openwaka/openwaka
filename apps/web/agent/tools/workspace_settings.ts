@@ -18,9 +18,7 @@ import { readModelSettings, saveModelSettings } from "../../lib/api/model-settin
 import { isOrgAdminRole } from "../../lib/api/org-role";
 import { routineTitle, routinesView } from "../../lib/api/proactive-routines";
 import { listSkillsForOrg, setSkillEnabledForOrg } from "../../lib/api/skills-api";
-import { approvalModeOf, cloudBrowserSwitch, setApprovalMode, setCloudBrowserEnabled, setCoverOutOfOffice } from "../../lib/api/team-settings";
-import { APPROVAL_MODES } from "../../lib/approval-mode";
-import { APPROVAL_MODE_COPY } from "../../lib/approval-mode-copy";
+import { cloudBrowserSwitch, setCloudBrowserEnabled, setCoverOutOfOffice } from "../../lib/api/team-settings";
 import { emailSenderFromEnv } from "../../lib/email";
 import { INVITE_BATCH_MAX, normalizeInviteBatch } from "../../lib/invite-emails";
 import { isLocale, LOCALE_LABELS, LOCALES, type Locale } from "../../lib/locale";
@@ -43,7 +41,7 @@ import { workspaceDirectory } from "../lib/workspace";
 /** Every action, with the fields it takes. One flat schema keeps the tool small; model providers reject a union at its root. */
 const FIELDS = {
   disconnect_chat_app: ["app"], get_settings: [], list_templates: [], test_mcp_server: ["server"], request_credits: [],
-  update_org: ["name", "wakaName", "logo", "locale", "timeZone", "defaultModel", "coverOutOfOffice", "approvalMode", "cloudBrowserEnabled"], toggle_managed_skill: ["skill", "enabled"], toggle_team_skill: ["skill", "enabled"],
+  update_org: ["name", "wakaName", "logo", "locale", "timeZone", "defaultModel", "coverOutOfOffice", "cloudBrowserEnabled"], toggle_managed_skill: ["skill", "enabled"], toggle_team_skill: ["skill", "enabled"],
   toggle_system_routine: ["routine", "enabled"],
   manage_mcp_server: ["server", "newName", "enabled", "allowExternalChannels"], manage_custom_api: ["api", "newName", "enabled", "allowExternalChannels", "permission"],
   invite_members: ["emails"], list_invitations: [], resend_invitations: ["emails"], revoke_invitations: ["emails"], turn_off_invite_link: [],
@@ -53,7 +51,7 @@ const FIELDS = {
 type Action = keyof typeof FIELDS;
 const READS = new Set<Action>(["get_settings", "list_templates", "test_mcp_server", "list_invitations", "list_skill_submissions", "get_teams_settings"]);
 
-/** Changes that Autonomous can run when an admin asks for them, as the console does without a second question. Access lists, API permissions and credits always ask. */
+/** Changes that run without a card when an admin asks for them, as the console does without a second question. Access lists, API permissions and credits always ask. */
 const REVERSIBLE = new Set<Action>(["update_org", "toggle_managed_skill", "toggle_team_skill", "toggle_system_routine", "manage_mcp_server", "manage_custom_api",
   "invite_members", "resend_invitations", "revoke_invitations", "turn_off_invite_link", "set_teams_channel_model", "submit_team_skill", "review_skill_submission"]);
 
@@ -66,7 +64,6 @@ const inputSchema = z.object({
   timeZone: z.string().nullable().optional().describe("update_org: IANA name."),
   defaultModel: z.string().nullable().optional().describe("update_org, set_teams_channel_model: a model id from get_settings. Null restores the default."),
   coverOutOfOffice: z.boolean().optional().describe("update_org: whether Waka answers factual questions in Slack for teammates who are away."),
-  approvalMode: z.enum(APPROVAL_MODES).optional().describe("update_org: when connected-account actions nobody set individually ask first. standard: before outgoing and destructive ones. autonomous: requested internal sends and recoverable deletions can run directly in chat and goal checks. External or unknown recipients, 10 or more recipients, payments, refunds, purchases, publishing, sharing, permanent loss and uncertainty still ask. strict: before every change except message drafts. manual: before every change."),
   cloudBrowserEnabled: z.boolean().optional().describe("update_org: whether Waka may use websites in a cloud browser, which takes more credits. Only when get_settings shows it."),
   routine: z.enum(ROUTINE_KINDS).optional().describe("toggle_system_routine: heartbeat checks for stuck work, workflow_discovery looks for repeated work."),
   app: z.enum(["whatsapp", "telegram", "imessage"]).optional().describe("disconnect_chat_app: the requester's own account."),
@@ -133,22 +130,21 @@ const customApis = async ({ organizationId }: Actor) => (await db.query.customAp
 async function team(actor: Actor) {
   const org = await db.query.organization.findFirst({
     where: { id: actor.organizationId },
-    columns: { name: true, wakaName: true, logo: true, replyLanguage: true, timeZone: true, coverOutOfOffice: true, metadata: true },
+    columns: { name: true, wakaName: true, logo: true, replyLanguage: true, timeZone: true, coverOutOfOffice: true },
   });
   if (!org) throw new Error("The team was not found.");
-  const { metadata, ...profile } = org;
-  return { ...profile, approvalMode: approvalModeOf(metadata), logo: org.logo ? digest(org.logo) : null, replyLanguage: isLocale(org.replyLanguage) ? org.replyLanguage : null };
+  return { ...org, logo: org.logo ? digest(org.logo) : null, replyLanguage: isLocale(org.replyLanguage) ? org.replyLanguage : null };
 }
 
 async function readSettings(actor: Actor) {
-  const [{ name, wakaName, logo, replyLanguage, timeZone, coverOutOfOffice, approvalMode }, model, memberCount, disabled, { servers }, routines, apis, teamSkills, cloudBrowser] = await Promise.all([
+  const [{ name, wakaName, logo, replyLanguage, timeZone, coverOutOfOffice }, model, memberCount, disabled, { servers }, routines, apis, teamSkills, cloudBrowser] = await Promise.all([
     team(actor), models(actor), db.$count(tables.member, eq(tables.member.organizationId, actor.organizationId)),
     disabledManagedSkills(workspaceBlobStore().objects(), actor.organizationId), mcpServers().then(({ listMcpServerViews }) => listMcpServerViews(actor)),
     routinesView(actor, "en"), customApis(actor), listSkillsForOrg(actor, workspaceBlobStore()), cloudBrowserSwitch(actor.organizationId),
   ]);
   const external = (item: { allowExternalChannels: boolean }) => item.allowExternalChannels && { openToExternalChannels: true };
   return {
-    name, wakaName: wakaName ?? DEFAULT_WAKA_NAME, hasPicture: logo !== null, locale: replyLanguage, timeZone, memberCount, isAdmin: isOrgAdminRole(actor.role), coverOutOfOffice, approvalMode,
+    name, wakaName: wakaName ?? DEFAULT_WAKA_NAME, hasPicture: logo !== null, locale: replyLanguage, timeZone, memberCount, isAdmin: isOrgAdminRole(actor.role), coverOutOfOffice,
     ...(cloudBrowser !== null && { cloudBrowserEnabled: cloudBrowser }),
     systemRoutines: routines?.items.map(({ kind, title, status, pauseReason, nextEligibleAt }) => ({ routine: kind, title, enabled: status === "active", pauseReason, nextCheck: nextEligibleAt })) ?? [],
     ...(model.multiModelEnabled ? {
@@ -243,14 +239,13 @@ async function updateOrg(actor: Actor, input: Input, ctx: PlanContext): Promise<
   }
   const changesProfile = Object.keys(patch).length > 0;
   const cover = input.coverOutOfOffice === current.coverOutOfOffice ? undefined : input.coverOutOfOffice;
-  const mode = input.approvalMode === current.approvalMode ? undefined : input.approvalMode;
   const hadBrowser = input.cloudBrowserEnabled === undefined ? undefined : await cloudBrowserSwitch(actor.organizationId);
   if (hadBrowser === null) throw new Error(NO_BROWSER);
   const browser = input.cloudBrowserEnabled === hadBrowser ? undefined : input.cloudBrowserEnabled;
-  if (!changesProfile && !model && cover === undefined && !mode && browser === undefined) throw new Error("Pass at least one setting that differs from the current one. Nothing changed.");
+  if (!changesProfile && !model && cover === undefined && browser === undefined) throw new Error("Pass at least one setting that differs from the current one. Nothing changed.");
   return {
     heading: "team",
-    lines: (labels, locale) => [
+    lines: labels => [
       ...(patch.name !== undefined ? [{ label: labels.teamName, from: current.name, to: patch.name }] : []),
       ...(patch.wakaName !== undefined ? [{ label: labels.wakaName, from: current.wakaName ?? DEFAULT_WAKA_NAME, to: patch.wakaName ?? DEFAULT_WAKA_NAME }] : []),
       ...(patch.logo !== undefined ? [{ label: labels.picture, from: current.logo ? labels.current : labels.notSet, to: image?.filename ?? labels.notSet }] : []),
@@ -263,14 +258,9 @@ async function updateOrg(actor: Actor, input: Input, ctx: PlanContext): Promise<
         { label: labels.affected, to: String(model.affected) },
       ] : []),
       ...(cover !== undefined ? [{ label: labels.coverOutOfOffice, from: cover ? labels.off : labels.on, to: cover ? labels.on : labels.off }] : []),
-      ...(mode ? [
-        { label: APPROVAL_MODE_COPY[locale].label, from: APPROVAL_MODE_COPY[locale].modes[current.approvalMode].name, to: APPROVAL_MODE_COPY[locale].modes[mode].name },
-        APPROVAL_MODE_COPY[locale].modes[mode].note, APPROVAL_MODE_COPY[locale].kept,
-      ] : []),
       ...(browser !== undefined ? [{ label: labels.cloudBrowser, from: browser ? labels.off : labels.on, to: browser ? labels.on : labels.off }] : []),
     ],
-    pin: [current, { ...patch, ...(patch.logo && { logo: logoDigest }) }, model, cover, mode, browser],
-    asks: !!mode,
+    pin: [current, { ...patch, ...(patch.logo && { logo: logoDigest }) }, model, cover, browser],
     async apply() {
       if (browser !== undefined && !await setCloudBrowserEnabled(actor, browser)) throw new Error(NO_BROWSER);
       if (changesProfile) {
@@ -278,13 +268,12 @@ async function updateOrg(actor: Actor, input: Input, ctx: PlanContext): Promise<
         await updateTeamProfile(actor, patch);
       }
       if (cover !== undefined) await setCoverOutOfOffice(actor, cover);
-      if (mode) await setApprovalMode(actor, mode);
       if (model) {
         const saved = await saveModelSettings(actor, { workspaceDefaultModel: model.stored });
-        if (!saved.ok) throw new Error(`The default model was not changed (${saved.error}).${changesProfile || cover !== undefined || mode || browser !== undefined ? " The other settings were saved." : ""}`);
+        if (!saved.ok) throw new Error(`The default model was not changed (${saved.error}).${changesProfile || cover !== undefined || browser !== undefined ? " The other settings were saved." : ""}`);
       }
-      const { name, wakaName, hasPicture, locale, timeZone, coverOutOfOffice, approvalMode, cloudBrowserEnabled, ...rest } = await readSettings(actor);
-      return { name, wakaName, hasPicture, locale, timeZone, coverOutOfOffice, approvalMode, ...(cloudBrowserEnabled !== undefined && { cloudBrowserEnabled }), ...("defaultModel" in rest && { defaultModel: rest.defaultModel }) };
+      const { name, wakaName, hasPicture, locale, timeZone, coverOutOfOffice, cloudBrowserEnabled, ...rest } = await readSettings(actor);
+      return { name, wakaName, hasPicture, locale, timeZone, coverOutOfOffice, ...(cloudBrowserEnabled !== undefined && { cloudBrowserEnabled }), ...("defaultModel" in rest && { defaultModel: rest.defaultModel }) };
     },
   };
 }
@@ -433,7 +422,7 @@ const inviteResults = (done: "invited" | "resent", results: { email: string; err
   failed: results.flatMap(({ email, error }) => error ? [{ email, reason: error.code ?? "request_failed" }] : []),
 });
 
-/** Invitations to a colleague's address can run in Autonomous. Any other address may belong to someone outside. */
+/** Invitations to a colleague's address can run without a card. Any other address may belong to someone outside. */
 async function invited({ organizationId, userId }: Actor, emails: string[]) {
   const mail = await teamEmails(organizationId, userId);
   return { people: emails.length, asks: !emails.every(email => isColleague(mail, email)) };
@@ -563,7 +552,7 @@ async function plan(actor: Actor, input: Input, ctx: PlanContext): Promise<Chang
 const pinned = (input: Input, change: Change) => JSON.stringify([input.action, ...change.pin]);
 
 export const workspaceSettings = defineTool({
-  description: "Read or change the team's settings. Anyone: disconnect_chat_app (their own WhatsApp, Telegram or iMessage, in direct chat), get_settings (names, language, time zone, default model, member count, managed and team skills, MCP servers, custom APIs, out-of-office cover, approval mode, system routines), list_templates (automation ideas), request_credits (emails the admins), submit_team_skill (a member sends a skill draft to the admins to publish for the whole team), list_skill_submissions (own drafts and their outcome; admins also see those waiting for them). " +
+  description: "Read or change the team's settings. Anyone: disconnect_chat_app (their own WhatsApp, Telegram or iMessage, in direct chat), get_settings (names, language, time zone, default model, member count, managed and team skills, MCP servers, custom APIs, out-of-office cover, system routines), list_templates (automation ideas), request_credits (emails the admins), submit_team_skill (a member sends a skill draft to the admins to publish for the whole team), list_skill_submissions (own drafts and their outcome; admins also see those waiting for them). " +
     "Admins: update_org, toggle_managed_skill (built-in), toggle_team_skill, toggle_system_routine (turn on, pause or resume Waka's own checks), test_mcp_server, manage_mcp_server and manage_custom_api (rename, enable, allowExternalChannels, API method permission), " +
     "invite_members (as members only), list_invitations (pending ones, in direct chats), resend_invitations, revoke_invitations, turn_off_invite_link, " +
     "get_teams_settings, set_teams_channel_model, set_teams_access, review_skill_submission (publish or return a member's draft). " +
@@ -579,7 +568,7 @@ export const workspaceSettings = defineTool({
     const change = await plan(actor, input, ctx);
     const locale = input.language ?? await memberLocale(actor.userId);
     const channel = session.auth.current!.authenticator;
-    const autonomous = REVERSIBLE.has(input.action) && !change.asks ? {
+    const check = REVERSIBLE.has(input.action) && !change.asks ? {
       action: "workspace_settings." + input.action, locale, reaches: "only the team's own settings in Waka",
       people: change.people,
       description: input.action === "submit_team_skill" ? "Sends a skill this person has in the chat to the team's admins, who decide whether to publish it."
@@ -588,7 +577,7 @@ export const workspaceSettings = defineTool({
         : "Changes the team's settings in Waka. An admin can change them back.",
       input: { change: settingsTitle(change.heading, "en"), details: change.lines(SETTINGS_LABELS.en, "en", channel) },
     } : undefined;
-    return { actor, pin: pinned(input, change), autonomous, prompt: settingsPrompt(change.heading, change.lines(SETTINGS_LABELS[locale], locale, channel), locale, channel) };
+    return { actor, pin: pinned(input, change), check, prompt: settingsPrompt(change.heading, change.lines(SETTINGS_LABELS[locale], locale, channel), locale, channel) };
   }),
   async execute(value, ctx) {
     if (ctx.session.schedule) throw new Error("Settings can only be used in a verified internal chat.");

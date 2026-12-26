@@ -241,7 +241,7 @@ test("an admin reads Teams settings and changes a channel's model in chat after 
   const input = pick({ channel: "#Deals", teamsTeam: "sales", defaultModel: FAST });
   const events = captureProductEvents(t);
   const review = card(input);
-  await assert.rejects(review.unapproved, /requires approval/);
+  await assert.rejects(review.unapproved, /fresh approval/);
   assert.equal(await review.approve(), "Change the default model of this Teams channel?\nChannel · Sales › deals\nDefault model · Inherit default → Claude Haiku 5.5");
   assert.equal((await review.execute()).channel, "deals");
   assert.deepEqual(ownProperties(await events.next()), { product: "waka", source: "agent", org_id: w.orgId, scope: "channel", setting_class: "channelModel" });

@@ -86,7 +86,7 @@ test("the card shows the exact account, read, fields and viewers, and one answer
   await inTurn(async () => {
     const input = { title: "Order board", html: page("one"), data: [orders] };
     const review = card(input);
-    await assert.rejects(review.unapproved, /requires approval/);
+    await assert.rejects(review.unapproved, /fresh approval/);
     assert.equal(await review.approve(), [
       "Publish this Site with live data?", "Order board", "Who can see it · Everyone in the team",
       "• orders · crm · Main store (team account)", `Reads · crm.list\\_orders {"status":"open","limit":50}`, "Fields shown · items: id, owner.name", "Refreshes every · 60 min",

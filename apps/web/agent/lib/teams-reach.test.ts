@@ -12,7 +12,7 @@ import { rememberTeamsRoom, trackTeamsRooms } from "./teams-rooms";
 import { readTeamsDestination, teamsDestination } from "./teams-scheduled";
 import { memberAuth } from "./whatsapp-auth";
 import { reasonCopy } from "./connector-approval-copy";
-import { chooseMode, scriptedDecisions } from "./decision-fixture";
+import { scriptedDecisions } from "./decision-fixture";
 
 after(async () => { await db.$client.end(); });
 
@@ -154,12 +154,11 @@ test("only places the requester belongs to are listed, and shared conversations 
     ["list_teams_rooms", "read_teams_history"], "nobody can approve a post during a scheduled run");
 });
 
-test("Autonomous sends a Teams message the person asked for and shows a card for anything else", async t => {
+test("a Teams message the person asked for is sent without a card, and anything else shows one", async t => {
   const w = await world(t);
   const { say, model, states } = scriptedDecisions(t, w.userId);
   say("Post the review time in Sales Deals and tell Kim Park");
   await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.userId, w.userId));
-  await chooseMode(w, "autonomous");
   const propose = (tool: "post_to_teams_room" | "send_teams_dm", input: Record<string, string>) => {
     const { approval, execute } = interactiveTools[tool] as unknown as {
       approval: { request(input: object): Promise<string>; prompt(input: object): string }; execute(input: object, ctx: object): Promise<{ ok: boolean }>;

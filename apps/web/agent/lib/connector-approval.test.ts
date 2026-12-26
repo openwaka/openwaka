@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { connectorNeedsApproval, outgoingConnectorAction, teamConnectorToolPolicy } from "./connector-approval";
+import { connectorNeedsApproval, defaultConnectorToolPolicy, outgoingConnectorAction } from "./connector-approval";
 
 const write = { operationType: "write" };
 const read = { operationType: "read" };
@@ -243,9 +243,9 @@ test("calendar input traversal terminates on cycles and visits other branches", 
   assert.equal(outgoingConnectorAction(write, "calendar.create_event", input), true);
 });
 
-test("Autonomous frees ordinary messages and invitations only", () => {
-  const policy = (id: string, input: Record<string, unknown> = {}, action: Record<string, unknown> = {}, attended = true) =>
-    teamConnectorToolPolicy("autonomous", attended, { ...write, service: id.split(".")[0], ...action }, id, input);
+test("a tool that nobody set always asks for listed actions and audiences, not for ordinary messages and invitations", () => {
+  const policy = (id: string, input: Record<string, unknown> = {}, action: Record<string, unknown> = {}) =>
+    defaultConnectorToolPolicy({ ...write, service: id.split(".")[0], ...action }, id, input);
   const guest = "guest@example.test", many = Array.from({ length: 10 }, (_, i) => `guest${i}@example.test`);
   for (const [id, input] of [
     ["gmail.send_email", { to: guest, cc: "a@example.test, b@example.test", body: "One, two, three, four, five, six, seven, eight, nine, ten, eleven" }],
@@ -271,7 +271,6 @@ test("Autonomous frees ordinary messages and invitations only", () => {
   ] as [string, Record<string, unknown>][]) {
     assert.equal(connectorNeedsApproval({ ...write, service: id.split(".")[0] }, id, input), true, id);
     assert.equal(policy(id, input), "auto", id);
-    assert.equal(policy(id, input, {}, false), "ask", id + " without a person");
   }
   for (const [id, input, action] of [
     ["gmail.send_email", { to: many }], ["gmail.send_email", { to: many.join(", ") }], ["gmail.send_email", { to: many.slice(0, 5), bcc: many.slice(5) }],
@@ -300,27 +299,21 @@ test("Autonomous frees ordinary messages and invitations only", () => {
     ["slack.post_message", { text: "<!subteam^S1> Lunch" }], ["slack.post_message", { blocks: [{ elements: [{ type: "broadcast", range: "channel" }] }] }],
     ["discordbot.create_message", { content: "<@&12> Lunch" }], ["trello.create_comment", { text: "@board Done" }],
     ["mailchimp.send_campaign"], ["mail.send_newsletter"], ["mail.send_bulk_email"], ["mail.send_email_to_list"], ["mail.reply_all", { body: "Hi" }],
-    ["slack.broadcast_message"], ["blog.publish_post"], ["blog.create_comment"], ["x.create_post"], ["linkedin.send_message", { to: "1" }], ["reddit.create_comment"],
+    ["slack.broadcast_message"], ["blog.publish_post"], ["x.create_post"], ["linkedin.send_message", { to: "1" }], ["reddit.create_comment"],
     ["youtube.create_comment"], ["drive.share_file"], ["drive.permissions.create"], ["github.invite_member"], ["github.add_collaborator"],
     ["stripe.send_invoice"], ["stripe.create_payment_request"], ["paypal.send_payment"], ["omie.issue_nfe"], ["bling.nfe.enviar"], ["erp.faturar_pedido"],
     ["erp.send_message", {}, { description: "Sends the invoice to the customer." }], ["erp.send_message", {}, { name: "Transmit NF-e" }],
-    ["erp.send_quote"], ["pagerduty.notify_oncall"], ["shop.dispatch_order"], ["gmail.send_email", { to: guest }, { operationType: "destructive" }],
-    ["gmail.delete_message", {}, { operationType: "destructive" }],
+    ["erp.send_quote"],
   ] as [string, Record<string, unknown>?, Record<string, unknown>?][]) {
     assert.equal(policy(id, input, action), "ask", id + JSON.stringify(input ?? {}));
+  }
+  // The check decides about these: they need approval, but nothing about them says that they always do.
+  for (const [id, action] of [["blog.create_comment"], ["pagerduty.notify_oncall"], ["shop.dispatch_order"], ["gmail.delete_message", { operationType: "destructive" }]] as [string, Record<string, unknown>?][]) {
+    assert.equal(connectorNeedsApproval({ ...write, ...action, service: id.split(".")[0] }, id), true, id);
+    assert.equal(policy(id, {}, action), "auto", id);
   }
   assert.equal(policy("crm.create_record"), "auto");
   const cyclic: Record<string, unknown> = { to: guest };
   cyclic.self = cyclic;
   assert.equal(policy("gmail.send_email", cyclic), "auto");
-});
-
-test("Strict and Manual ask before every write, and only Strict saves message drafts directly", () => {
-  for (const mode of ["strict", "manual"] as const) for (const attended of [true, false]) {
-    const policy = (id: string, action: Record<string, unknown> = write) => teamConnectorToolPolicy(mode, attended, { ...action, service: id.split(".")[0] }, id);
-    for (const id of ["crm.create_record", "contaazul.create_draft_invoice", "gmail.send_email", "gmail.send_draft", "blog.publish_post"]) assert.equal(policy(id), "ask", id);
-    for (const id of ["gmail.create_draft", "gmail.drafts.create", "outlook.update_email_draft"]) assert.equal(policy(id), mode === "strict" ? "auto" : "ask", id);
-    assert.equal(policy("crm.delete_record", { operationType: "destructive" }), "ask");
-    assert.equal(policy("crm.list_records", read), "auto");
-  }
 });

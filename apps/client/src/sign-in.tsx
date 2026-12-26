@@ -19,7 +19,7 @@ import salesforce from "../assets/logos/salesforce.svg";
 import shopify from "../assets/logos/shopify.svg";
 import slack from "../assets/slack.svg";
 import teams from "../assets/teams.svg";
-import { createTeam, finishSignIn, loadMe, me, online, openLink, openSignIn, signInError, signInMethods, signInPage, signOut, startSignIn, whileOpen } from "./session";
+import { createTeam, finishSignIn, loadMe, me, online, openLink, openSignIn, signedOut, signInError, signInMethods, signInPage, signOut, startSignIn, whileOpen } from "./session";
 import { AskAdmin, createCopy, createSlackVisit, SlackTrouble } from "./slack";
 import { Card, Cta, divided, Field, Icon, Mark, NoInternet, Page, RIPPLE, Row, topSpace, Trouble, wide } from "./ui";
 
@@ -187,6 +187,13 @@ function Wide(props: { method?: SignInMethod; label: string; onPress: () => void
   );
 }
 
+const Heading = (props: { title: string; about: string }) => (
+  <View class="gap-2.5 pb-3">
+    <Text role="header" class={`text-pretty text-center text-[26px] font-bold leading-8 ${wide() ? "text-foreground" : "text-white"}`}>{props.title}</Text>
+    <Text class={`text-pretty text-center text-base leading-6 ${wide() ? "text-muted-foreground" : "text-white/80"}`}>{props.about}</Text>
+  </View>
+);
+
 /**
  * What a computer says while the browser asks. Unlike on a phone, the browser does not cover the app, its link back may open
  * nothing, and the person may use a browser that is not the default.
@@ -195,7 +202,6 @@ function InBrowser(props: { onBack: () => void }) {
   const digits = signal("");
   const busy = signal(false);
   const link = createCopy(signInPage);
-  const quiet = () => wide() ? "text-muted-foreground" : "text-white/80";
   async function finish(code: string) {
     busy.set(true);
     await finishSignIn(code);
@@ -204,11 +210,10 @@ function InBrowser(props: { onBack: () => void }) {
   }
   return (
     <View class="gap-2.5">
-      <Text role="header" class={`text-pretty text-center text-[26px] font-bold leading-8 ${wide() ? "text-foreground" : "text-white"}`}>{t("signin.finish")}</Text>
-      <Text class={`pb-3 text-pretty text-center text-base leading-6 ${quiet()}`}>{t("signin.finish_about")}</Text>
+      <Heading title={t("signin.finish")} about={t("signin.finish_about")} />
       <Wide label={t("signin.open_again")} onPress={() => void openSignIn()} />
       <Wide label={t(link.copied() ? "common.copied" : "common.copy_link")} onPress={link.copy} />
-      <Text class={`pt-4 text-center text-[15px] leading-5 ${quiet()}`}>{t("signin.digits")}</Text>
+      <Text class={`pt-4 text-center text-[15px] leading-5 ${wide() ? "text-muted-foreground" : "text-white/80"}`}>{t("signin.digits")}</Text>
       <OtpInput
         testID="digits"
         length={6}
@@ -253,8 +258,9 @@ function Agree(props: { legal: SignInMethods["legal"] }) {
 }
 
 /**
- * Waka introduces itself with what it does, then asks who is there. A wide window keeps the blue to a panel beside the
- * question, and a phone scrolls when its screen is too short for the text.
+ * Waka introduces itself with what it does, then asks who is there. Whoever has been signed out reads that instead on a
+ * phone. A wide window keeps the blue to a panel beside the question, and a phone scrolls when its screen is too short for
+ * the text.
  */
 export function SignIn() {
   const offer = signal<SignInMethods | null>(null);
@@ -268,12 +274,15 @@ export function SignIn() {
   const intro = () => (
     <>
       <Scene scale={scale()} />
-      <Text role="header" class="text-pretty text-center text-[26px] font-bold leading-8 text-white">{t("signin.title")}</Text>
-      <Sample />
+      <If when={wide() || !signedOut()}>
+        <Text role="header" class="text-pretty text-center text-[26px] font-bold leading-8 text-white">{t("signin.title")}</Text>
+        <Sample />
+      </If>
     </>
   );
   const question = () => (
     <>
+      <If when={signedOut()}><View class="pb-2.5"><Heading title={t("signin.signed_out")} about={t("signin.signed_out_about")} /></View></If>
       <If when={signInError()}><Text role="alert" class={`pb-3 text-center text-[15px] font-medium ${wide() ? "text-destructive" : "text-white"}`}>{t("signin.failed")}</Text></If>
       <View style={{ minHeight: 124 }}>
         <If when={asked()}>

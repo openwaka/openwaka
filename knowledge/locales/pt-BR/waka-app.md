@@ -2,7 +2,7 @@
 id: waka-app
 title: O app da Waka para celular e computador
 summary: Use a Waka no app dela: entre, dê tarefas, fale em vez de digitar, responda a pedidos dos seus outros apps de mensagens e retome uma conversa privada de outro app.
-source: 22fe3fdf352d
+source: 9cfbff86cb71
 ---
 
 ## O que faz
@@ -25,7 +25,7 @@ No app e no chat na web, a Waka também pode retomar uma conversa privada que vo
 4. Responda aos pedidos da Waka nos cartões. O seu próprio chat também mostra as aprovações que esperam nas suas conversas privadas com a Waka no Telegram, no WhatsApp, no iMessage, no Slack e no Teams. Depois da sua resposta, a Waka continua naquele app.
 5. Toque no microfone e fale por até dois minutos. O texto aparece na caixa de mensagem para você conferir antes de enviar. O clipe adiciona fotos e arquivos.
 6. Para retomar uma conversa de outro app, diga "continue o orçamento do Telegram" aqui ou no chat na web. A Waka lê essa conversa e responde onde você pediu.
-7. No computador, as notificações avisam quando a Waka precisa do seu sim ou tem algo pronto. Em **Este computador**, na sua conta, você as ativa ou desativa e escolhe se a Waka abre quando o computador liga.
+7. No computador, as notificações avisam quando a Waka precisa do seu sim ou tem algo pronto. Se você sair da conta, elas param até você entrar de novo. Em **Este computador**, na sua conta, você as ativa ou desativa e escolhe se a Waka abre quando o computador liga.
 
 ## Limites
 

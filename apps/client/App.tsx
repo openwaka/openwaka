@@ -17,7 +17,7 @@ import { tell } from "./src/notify";
 import { createPeople, InvitePage, TeamPage } from "./src/people";
 import { createRequests } from "./src/requests";
 import { createRoom, SIDEBAR } from "./src/room";
-import { isAdmin, me, moves, online, restoreSession, saveTimeZone, token } from "./src/session";
+import { isAdmin, me, moves, online, restoreSession, saveTimeZone, signedOut, token } from "./src/session";
 import { NoTeam, SignIn } from "./src/sign-in";
 import { AskAdmin, SlackTrouble } from "./src/slack";
 import { ToolsPage } from "./src/tools";
@@ -214,6 +214,9 @@ function App() {
   startOnComputer();
   /** Signed in, and in a team as far as the app knows. */
   const inside = () => Boolean(token()) && me()?.orgId !== null;
+  // On a computer the notifications end with the session, and the window that says so may be closed.
+  tell(() => token() === undefined ? null : signedOut() ? [{ id: "signed-out", title: t("signin.signed_out"), body: t("signin.signed_out_about"), mark: "" }] : []);
+  if (platform.desktop) effect(() => { if (signedOut()) cleanup(Notifications.on("press", showWindow)); });
   return (
     <View class="flex-1 bg-background">
       <If when={token() !== undefined && !inside()}>

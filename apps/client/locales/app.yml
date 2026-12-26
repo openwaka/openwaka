@@ -6,6 +6,18 @@ signin.failed:
   pt-BR: "Não foi possível entrar. Tente de novo."
   de: "Anmeldung fehlgeschlagen. Versuchen Sie es erneut."
 
+signin.signed_out:
+  en: "You're signed out"
+  zh: "你已退出登录"
+  pt-BR: "Sua sessão foi encerrada"
+  de: "Sie sind abgemeldet"
+
+signin.signed_out_about:
+  en: "Sign in again to get your updates."
+  zh: "重新登录，才能继续收到新结果。"
+  pt-BR: "Entre de novo para continuar recebendo as novidades."
+  de: "Melden Sie sich wieder an, um Ihre Updates zu bekommen."
+
 signin.title:
   en: "Give your whole team Waka"
   zh: "让整个团队用上 Waka"

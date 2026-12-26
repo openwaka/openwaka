@@ -343,14 +343,14 @@ test("takes files that are pasted or dropped on a computer, and leaves pasted te
 /** A computer whose person looks elsewhere now and then, with what the system was asked to tell them. */
 async function watched(platform: "macos" | "windows", permission: "default" | "granted") {
   const stock: Job = { id: "stock", title: "Stock check", service: null, state: "working", at: "2026-12-20T08:00:00Z", from: null, task: null };
-  const server = { mine: null as Job[] | null, reply: "Hi, I'm Waka." };
+  const server = { mine: null as Job[] | null, reply: "Hi, I'm Waka.", ended: false };
   const told = { shown: [] as unknown[], closed: [] as string[], badges: [] as number[] };
   const app = await open("./App.tsx", {
     ...COMPUTER, platform, storage: { token: TOKEN }, clock: {},
     network: {
-      [CONTEXT]: context({ id: "org", name: "Green Foods" }),
+      [CONTEXT]: () => server.ended ? { status: 401 } : context({ id: "org", name: "Green Foods" }),
       [`GET ${SERVER}/eve/v1/web*`]: () => ({ body: { messages: [{ id: server.reply, role: "assistant", parts: [{ type: "text", text: server.reply }] }] } satisfies ChatHistory }),
-      [`GET ${SERVER}/api/orgs/org/jobs`]: () => server.mine ? { body: { mine: server.mine, team: [] } satisfies JobList } : { status: 503 },
+      [`GET ${SERVER}/api/orgs/org/jobs`]: () => server.ended ? { status: 401 } : server.mine ? { body: { mine: server.mine, team: [] } satisfies JobList } : { status: 503 },
     },
     modules: { nsh: {
       "Notifications.permission": () => permission,
@@ -397,6 +397,12 @@ test("tells the person on a computer what waits for them, but only while they lo
   await read();
   expect(shown.at(-1)).toEqual({ id: "chat", title: "Waka", body: "1 thing needs your OK" });
   expect(badges).toEqual([]);
+
+  // Nothing else would come once the server has ended the session.
+  server.ended = true;
+  await read();
+  expect(shown.at(-1)).toEqual({ id: "signed-out", title: "You're signed out", body: "Sign in again to get your updates." });
+  await app.waitFor("text:Sign in again to get your updates.");
 });
 
 test("tells the person on Windows without asking first, and counts on the taskbar what they have not come back for", async () => {

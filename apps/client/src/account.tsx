@@ -96,7 +96,7 @@ function DeletePanel(props: { open: boolean; onClose: () => void }) {
     });
     if (response.ok) {
       props.onClose();
-      await forgetSession();
+      await forgetSession(true);
       return null;
     }
     if (response.status === 429) return "wait";

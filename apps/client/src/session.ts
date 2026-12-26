@@ -17,6 +17,8 @@ let pending: { state: string; verifier: string; method?: SignInMethod } | null =
 
 /** undefined while the stored session loads, null when signed out. */
 export const token = signal<string | null | undefined>(undefined);
+/** The session here has ended, whoever ended it, and with it what Waka tells the person. */
+export const signedOut = signal(false);
 export const signInError = signal(false);
 
 /** The member's teams and the one this session works in, null until the server says. */
@@ -208,11 +210,12 @@ export async function finishSignIn(code: string) {
   pending = null;
   await Storage.removeItem(SIGN_IN);
   await Storage.setItem("token", issued);
-  token.set(issued);
+  batch(() => { token.set(issued); signedOut.set(false); });
 }
 
-export async function forgetSession() {
-  batch(() => { token.set(null); me.set(null); });
+/** `gone` says that the account has ended, too. */
+export async function forgetSession(gone = false) {
+  batch(() => { token.set(null); me.set(null); signedOut.set(!gone); });
   await Storage.removeItem("token");
 }
 

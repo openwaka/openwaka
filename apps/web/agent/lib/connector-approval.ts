@@ -50,6 +50,9 @@ const outgoing = [
   /^(?:posts? ephemeral|requests? (?:a )?payment|(?:creates?|sends?) (?:a )?payment request|(?:grants?|gives?) (?:\w+ )?access)\b/,
   /^(?:emails?|messages?|mail|drafts?|posts?|comments?|tweets?|permissions?|invitations?) (?:send|reply|forward|post|publish|share|invite)$/,
   /^(?:posts?|comments?|tweets?|invitations?|permissions?) (?:create|insert)$/,
+  // A public post by its kind, such as "create text post". A poll or thread in a chat app is not one of these.
+  /^(?:creates?|adds?|submits?|schedules?) (?:an? |the )?(?:new )?(?:(?:text|article|link|image|photo|video|media|carousel|organic|company|page|feed|social) ){1,3}posts?\b(?! (?:draft|template)s?\b)/,
+  /^uploads? (?:an? |the )?(?:you ?tube|tik ?tok) (?:videos?|shorts?)\b/,
   // A new link that opens a file, folder, record or report to others. "Import a file from a share link" is not one.
   /^(?:creates?|generates?) (?:(?!(?:from|by|with|using|via|for|in|on|to) )\w+ ){0,4}shar(?:e|ed|ing) links?\b/,
   // Changing who can open one that is already shared.
@@ -62,6 +65,13 @@ const outgoing = [
 const outgoingWriteVerb = /^(?:sends?|resends?|forwards?|repl(?:y|ies)|publish(?:es)?|broadcasts?|notif(?:y|ies)|dispatch(?:es)?|delivers?|tweets?|retweets?|reposts?|invites?|shares?|posts?)\b/;
 // Some services mark replacing a file's content or a sheet's cells as an ordinary write, although the old content is lost.
 const overwritesContent = /^overwrites? (?:(?:an?|the|existing) )*(?:cells?|(?:\w+ ){0,2}files?)\b/;
+// Money that moves. "Create payment" is usually a record in an accounting tool, and a purchase order or a sales receipt is a document.
+const movesMoney = [
+  /^refunds? (?!(?:policy|policies|reasons?|receipts?|status)\b)/,
+  /^(?:creates?|issues?|process(?:es)?|submits?|makes?|requests?|executes?|initiates?) (?:an? |the )?(?:new )?(?:(?:full|partial|order|payment|charge|sale|transaction) )*(?:refunds?|payouts?)$/,
+  /^captures? (?:an? |the )?(?:(?:paypal|payment|authorized) )*(?:orders?|payments?|authorizations?|charges?|payment intents?)$/,
+  /^(?:purchases?|buys?) (?!(?:orders?|receipts?|returns?|requests?|requisitions?|invoices?)\b)/,
+];
 const postDraftOrTemplate = /^posts? (?:(?:create|save|update) )?(?:an? |the )?(?:new )?(?:(?:email|message|post|comment) )?(?:draft|template)s?$/;
 
 function eventHasInvitees(input: Record<string, unknown>) {
@@ -108,6 +118,7 @@ function eventGuests(input: Record<string, unknown>) {
 export function connectorNeedsApproval(action: Record<string, unknown>, actionId: string, input: Record<string, unknown> = {}) {
   return action.operationType === "destructive" ||
     action.operationType === "write" && overwritesContent.test(words(action.description)) ||
+    action.operationType === "write" && operationLabels({ ...action, description: "" }, actionId).some(label => movesMoney.some(pattern => pattern.test(label))) ||
     outgoingConnectorAction(action, actionId, input);
 }
 

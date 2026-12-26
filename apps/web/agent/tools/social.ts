@@ -324,7 +324,7 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
     social_execute: defineTool({
       description: "Run one AIsa Social operation for this team's social accounts. Find it with social_search_operations and read its inputs with social_get_operation first. " +
         "Name accounts by accountId from social_list_accounts and posts by their pst_ id; never pass profileId. " +
-        "Reads run directly. Publishing, scheduling, drafts, edits, deletes, replies and every other change wait for the requesting member's approval card, and scheduled tasks cannot make them. " +
+        "Reads run directly. Publishing, scheduling, drafts, edits, deletes, replies and every other change show the requesting member an approval card by themselves when needed, and scheduled tasks cannot make them. " +
         "Publish now only when the member asked to; otherwise schedule (scheduledFor with timezone) or keep a draft. " +
         "If a result says outcome_unknown, never run it again; check with a read first. If an approval was withdrawn or denied, do not ask again unless the member does. " +
         "Pass language (the language the person is writing in).",
@@ -352,7 +352,16 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
           check(owner, call, found, input.maxPriceUsd, abortSignal),
           approvalLocale(input.language, current.auth),
         ]);
+        // A draft that stays a draft. Deleting one, or anything that goes out or can cost money, asks.
+        const saves = call.post?.kind === "create" || (call.post?.kind === "update" && checked.stored?.status === "draft");
+        const draft = saves && !checked.price && call.post!.delivery !== "publish" && call.post!.delivery !== "schedule";
         return {
+          ...(draft && { autonomous: {
+            action: checked.stored ? "update_social_draft" : "save_social_draft", locale, reaches: "nobody: a draft is seen only in the team",
+            description: checked.stored ? "Changes a social media draft. It stays a draft: nothing is published or scheduled." : "Saves a social media post as a draft. Nothing is published or scheduled.",
+            input: { accounts: checked.accounts.map((account) => `${cardAccount(account).name} (${socialPlatformName(account.platform)})`),
+              ...(checked.stored && { draftNow: checked.stored.content }), ...Object.fromEntries(Object.entries(call.body ?? {}).filter(([key]) => key !== "profileId")) },
+          } }),
           actor: { organizationId: owner.orgId, userId: owner.userId },
           pin: checked.fingerprint,
           prompt: socialApprovalPrompt({
@@ -369,7 +378,6 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
         if (change) {
           const blocked = changeBlocked(ctx.session.auth);
           if (blocked) throw new Error(blocked);
-          if (!ctx.approval) throw new Error("This social media change needs the requesting member's approval.");
         }
         const owner = await team(ctx.session.auth, ctx.abortSignal);
         await requireAdmin(op, owner, ctx.session.auth);

@@ -5,7 +5,7 @@ import { z } from "zod";
 import { isOrgAdminRole } from "../../lib/api/org-role";
 import type { Locale } from "../../lib/locale";
 import { adsApprovalPrompt, adsDisconnectPrompt, adsPlatformName } from "../lib/ads-approval-copy";
-import { adsCallFingerprint, adsCardFacts, adsOperationDetail, prepareAdsCall, searchAdsOperations, type AdsCallInput, type PreparedAdsCall } from "../lib/ads-catalog";
+import { adsCallFingerprint, adsCardFacts, adsOperationDetail, createsUnused, prepareAdsCall, searchAdsOperations, type AdsCallInput, type PreparedAdsCall } from "../lib/ads-catalog";
 import {
   adsRequest,
   CONNECTION_ID,
@@ -272,7 +272,7 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
     ads_execute: defineTool({
       description: "Run one AIsa Ads operation on one of this team's ad connections. Find it with ads_search_operations and read its inputs with ads_get_operation first. " +
         "Pass connectionId from ads_list_connections, never profileId or accountId. Money amounts are whole units of the ad account's currency (50 means 50.00, not cents); " +
-        "dates without an offset are in the ad account's time zone. Reads run directly. Changes wait for the requesting member's approval card, and scheduled tasks cannot make them. " +
+        "dates without an offset are in the ad account's time zone. Reads run directly. Changes show the requesting member an approval card by themselves when needed, and scheduled tasks cannot make them. " +
         "Waka creates campaigns, ad sets and ads paused: set startDelivery: true only when the member explicitly asked to start delivery now. " +
         "If a result says outcome_unknown, never run it again; check with a read first. If an approval was withdrawn or denied, do not ask again unless the member does. " +
         "Pass language (the language the person is writing in).",
@@ -301,6 +301,11 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
           facts.money.length || facts.schedule.length || call.effect === "spend" ? adAccount(call, connection, owner.orgId, abortSignal) : null,
         ]);
         return {
+          ...(createsUnused(call) && { autonomous: {
+            action: "add_to_" + call.operation.path.split("/").at(-1)!.replaceAll("-", "_"), locale, reaches: "nobody: only the team's own ad account",
+            description: `${call.operation.summary}. It is new, costs nothing and runs nowhere until an ad uses it.`,
+            input: { adAccount: `${connectionName(connection)} (${adsPlatformName(connection.platform)})`, ...call.body },
+          } }),
           actor: { organizationId: owner.orgId, userId: owner.userId },
           pin: adsCallFingerprint(call, connection),
           prompt: adsApprovalPrompt({ call, facts, platform: connection.platform, connection: connectionName(connection), account, language: locale }, current.auth.current?.authenticator),
@@ -312,7 +317,6 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
         if (change) {
           const blocked = changeBlocked(ctx.session.auth);
           if (blocked) throw new Error(blocked);
-          if (!ctx.approval) throw new Error("This ad change needs the requesting member's approval.");
         }
         const owner = await team(ctx.session.auth, ctx.abortSignal);
         await requireAdmin(call, owner, ctx.session.auth);

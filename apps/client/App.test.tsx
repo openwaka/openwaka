@@ -141,11 +141,14 @@ function stored(url: string) {
 /** A phone asks in a menu of its system where a file is. A headless run does not have that menu, so it is a computer here. */
 const openToAttach = (network: object) => openChat(network, "macos").catch(() => openChat(network));
 
-/** Adds the files of `onPick` to the message. An iPhone ignores a tap on a menu that is still coming up, and nsh taps only once. */
+/**
+ * Adds the files of `onPick` to the message. An iPhone ignores a tap on a menu that is still coming up, and nsh taps only once. On a slow
+ * machine the first menu takes over a second.
+ */
 async function attach(app: App) {
   if (!app.count("id:attach")) return app.press("role:button[Add photos or files]");
   await app.press("id:attach");
-  await app.wait(1000);
+  await app.wait(3000);
   await app.chooseMenuItem("Files");
 }
 

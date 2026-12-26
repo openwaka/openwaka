@@ -13,7 +13,7 @@ ownerDoc: docs/billing.md
 
 ## What it does
 
-The team shares prepaid credits across chat apps. Model work, tool steps, WhatsApp voice transcription, suggested messages, paid AIsa calls (data, images, video at actual cost), automation runs, [agent previews](event-triggers.md) and Waka’s [own checks](proactive-updates.md) use credits. [Script](event-triggers.md) automations and previews do not. Long chats and large files cost more.
+The team shares prepaid credits across chat apps. Model work, tool steps, WhatsApp voice transcription, suggested messages, paid AIsa calls (data, images, video, [social posts](social-media.md) at actual cost), automation runs, [agent previews](event-triggers.md) and Waka’s [own checks](proactive-updates.md) use credits. [Script](event-triggers.md) automations and previews do not. Long chats and large files cost more.
 
 Only your first team gets starter credits. They never expire and unlock in four steps, by default up to US$25:
 
@@ -52,7 +52,7 @@ The account menu shows the team balance. In Settings, open Billing. Overview sho
 - At US$0.50 or less without automatic card top-up, the team runs one request at a time. Retry later or add credits.
 - At zero, Waka skips scheduled runs permanently and notifies the creator.
 - After a top-up, resume paused event automations.
-- Unfinished videos and similar jobs hold credits. Billing shows what is left.
+- Unfinished videos, similar jobs and scheduled posts hold credits. Billing shows what is left.
 - While a Team renewal invoice is unpaid, Waka grants 10% of the plan's monthly credits (up to US$25) for up to 7 days. Billing shows the deadline. Paying restores the rest and full validity; otherwise the unused part expires. Partial refunds or disputes cap remaining credits to the unrefunded, undisputed share; full refunds, disputes, voids or uncollectible invoices remove them.
 - Asking an admin for credits needs email set up on the installation.
 - A team with a pending or active Stripe subscription or an unpaid Pix upgrade invoice cannot be deleted (including via solo-admin account deletion) until the subscription is cancelled on Billing; see [Data and privacy](data-and-privacy.md).

@@ -10,6 +10,8 @@ import { chatAudience, liveInternalSlackChat, turnChatAudience } from "../lib/ch
 import { claimReview, reviewedApproval, reviewResponse } from "../lib/reviewed-change";
 import { memberLocale } from "../lib/connector-sign-in";
 import { externalOutput, SEARCH_INLINE_RESULT_CHARS, summarizeResult, type OutputSession } from "../lib/external-output";
+import { aisaPrice, creditPricing } from "../../lib/aisa-price";
+import { prepareSocialCharge } from "../lib/social-billing";
 import { socialApprovalPrompt, socialDisconnectPrompt, socialPlatformName, type CardAccount, type SocialPrice } from "../lib/social-approval-copy";
 import {
   parseStoredPost,
@@ -395,10 +397,19 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
         }
         const base = { operationId: op.operationId };
         try {
-          const { httpStatus, body } = await socialRequest(config, {
+          const charge = await prepareSocialCharge({
+            config, auth: ctx.session.auth, sessionId: ctx.session.id, turnId: ctx.session.turn?.id, callId: ctx.callId, orgId: owner.orgId, profileId: owner.profileId,
+            call, stored: checked.stored, paidRemoval: checked.price?.kind === "removal", signal: ctx.abortSignal,
+          });
+          const answer = await socialRequest(config, {
             method: op.method, path: call.path, query: call.query, body: call.body,
             maxPriceMicros: change ? checked.maxPriceMicros : null, change, orgId: owner.orgId, signal: ctx.abortSignal,
+          }).catch(async (error) => {
+            await charge?.finish(null, error);
+            throw error;
           });
+          await charge?.finish(answer);
+          const { httpStatus, body } = answer;
           const postId = call.post ? parseStoredPost(body)?.id ?? call.pathParams.postId : undefined;
           const read = postId ? ` Read the post (${postId}) to see each platform's outcome.` : "";
           const hint = httpStatus === 202
@@ -413,9 +424,10 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
           }
           if (!change) readFailure(error);
           if (error.code === "estimated_price_exceeds_max_price") {
+            const rate = creditPricing() ? ` Name it in credits: US$1 is ${aisaPrice(1_000_000, "en")}.` : "";
             return {
               ok: false, status: "price_above_approval", ...base, ...detail,
-              error: `${error.message} AIsa expects to charge more than the member approved. Nothing was sent or charged. Tell the member the price AIsa asked for; only if they agree, call again with maxPriceUsd for a new approval.`,
+              error: `${error.message} AIsa expects to charge more than the member approved. Nothing was sent or charged. Tell the member the price AIsa asked for; only if they agree, call again with maxPriceUsd for a new approval.${rate}`,
             };
           }
           const failed = error.httpStatus === 404 ? "not_found" : error.httpStatus === 429 || (error.httpStatus ?? 500) >= 500 ? "failed" : "rejected";

@@ -1,8 +1,9 @@
 import { waitUntil } from "@vercel/functions";
-import { CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, billingEnabled, transaction, db, deductCredits, type CreditDeduction, type Database, ensureChat, markedUpMicros, readAvailableCredits, readCreditMarkup, requireRow, tables, webThreadId } from "@waka/db";
+import { CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, billingEnabled, transaction, db, deductCredits, type CreditDeduction, type Database, ensureChat, markedUpMicros, readAvailableCredits, readCreditMarkup, readCreditUsd, requireRow, tables, webThreadId } from "@waka/db";
 import type { CreditUsageAlert } from "@waka/db/credits";
 import { and, eq, sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
+import { formatCredits } from "../../lib/credits";
 import { logEvent } from "../../lib/event-log";
 import { notifyCreditBalance } from "../../lib/api/billing-balance";
 import { claimBalanceAlert } from "../../lib/billing/low-credit-notice";
@@ -154,6 +155,23 @@ export async function reserveAisaCredits(input: { orgId: string; holdId: string;
     `);
     return { ok: true as const, balance, held, jobHeld: credits.held };
   });
+}
+
+/** Why paid work cannot start, with the numbers, so the model can say what is left and what is on hold. */
+export function creditsShortMessage(needed: bigint, available: bigint, heldByJobs: bigint) {
+  const credits = (micros: bigint, rounding?: "ceil") => formatCredits(micros, "en", readCreditUsd(), { grouping: false, rounding });
+  // Rounded up, so it never reads as the same number the team can use.
+  const short = `The team does not have enough credits for this AIsa quote: it needs ${credits(needed, "ceil")} and the team can use ${credits(available)} now.`;
+  return heldByJobs > BigInt(0)
+    ? `${short} Another ${credits(heldByJobs)} are on hold for jobs still running, such as a video, or for scheduled posts. Retry once they finish or add credits.`
+    : short;
+}
+
+/** Why `reserveAisaCredits` refused, as the reason to record and the message for the model. */
+export function creditHoldRefusal(needed: bigint, hold: { balance: bigint; held: bigint; jobHeld: bigint }) {
+  return hold.held > BigInt(0)
+    ? { reason: "low_balance_busy" as const, message: "The team's remaining credits are reserved by other AIsa calls still running. Retry once they finish or add credits." }
+    : { reason: hold.jobHeld > BigInt(0) ? "held_by_pending_jobs" as const : "quote_exceeds_balance" as const, message: creditsShortMessage(needed, hold.balance, hold.jobHeld) };
 }
 
 export async function releaseAisaCredits(input: { orgId: string; holdId: string }) {

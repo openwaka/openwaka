@@ -46,7 +46,13 @@ test("a social card shows its price in credits in Teams, and the post keeps its 
   for (const language of LOCALES) for (const kind of ["per_post", "fixed", "removal"] as const) {
     // A goal's card comes from web chat, which writes the same prompt with its own line breaks.
     for (const channel of ["waka-teams", "waka-web"]) {
+      const now = socialApprovalPrompt(input(language, { kind, micros: 15_000 }), channel);
+      assert.match(now, /\b6 (credits|积分|créditos|Credits)/);
+      assert.equal(teamsPrompt(now), now);
+      // A card from before teams paid for social posts can still be open.
+      process.env.WAKA_BILLING = "0";
       const prompt = socialApprovalPrompt(input(language, { kind, micros: 15_000 }), channel);
+      process.env.WAKA_BILLING = "1";
       assert.match(prompt, /US\$0\.015/);
       const shown = teamsPrompt(prompt);
       assert.doesNotMatch(shown, /US\$0\.015/);

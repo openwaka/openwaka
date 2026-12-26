@@ -19,11 +19,15 @@ const OPENAPI_PATH = "/info/openapi/aisa-social.json";
 export type SocialRequest = Omit<AisaApiRequest, "service" | "headers"> & {
   /** Sends `X-AISA-Max-Price-USD`, so AIsa refuses any charge above the price the member approved. */
   maxPriceMicros?: number | null;
+  /** Asks only for the price: AIsa creates, reserves and sends nothing. */
+  quote?: boolean;
 };
 
-export function socialRequest(config: AisaApiConfig, { maxPriceMicros, ...request }: SocialRequest) {
+export function socialRequest(config: AisaApiConfig, { maxPriceMicros, quote, ...request }: SocialRequest) {
   const cap = typeof maxPriceMicros === "number" ? (maxPriceMicros / 1_000_000).toFixed(6).replace(/\.?0+$/, "") : null;
-  return aisaApiRequest(config, { ...request, service: "AIsa Social", ...(cap && { headers: { "x-aisa-max-price-usd": cap } }) });
+  return aisaApiRequest(config, {
+    ...request, service: "AIsa Social", headers: { ...(cap && { "x-aisa-max-price-usd": cap }), ...(quote && { "x-aisa-cost-mode": "quote" }) },
+  });
 }
 
 /** The public AIsa Social OpenAPI, cached in memory for an hour; a stale copy is used while a refresh fails. */

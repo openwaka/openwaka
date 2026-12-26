@@ -12,6 +12,7 @@ import { emptySessionView } from "eve/events";
 import { aisaTools } from "../tools/aisa";
 import { parseAisaSettlement, settleAisaAsyncJob } from "./aisa-async-charges";
 import { pollAisaAsyncJobs } from "./aisa-async-poll";
+import { aloneInBackground } from "./aisa-background-fixture";
 import type { AisaBatchCall } from "./aisa-router";
 import { creditNotice } from "./credit-notice";
 import { acquireOrRenewLowBalanceLease, MAX_CHARGE_MICROS, recordTurnCharge, reserveAisaCredits } from "./turn-credits";
@@ -212,8 +213,8 @@ test("credits held by unsettled jobs block new spending without counting as an e
   assert.deepEqual(await acquireOrRenewLowBalanceLease({ orgId, sessionId: "s", turnId: "t" }), { status: "exhausted", balance: BigInt(0), heldByJobs: true });
   const event = { turnId: "turn", outcome: "cancelled" } as const;
   const scope = { orgId, userId, memberId };
-  assert.equal(await creditNotice(event, scope, { view: emptySessionView() }), "你的团队剩余积分已被进行中的任务暂时占用。请等任务完成后重试，或联系管理员充值。");
-  assert.match(await creditNotice(event, scope, { webMember: { role: "admin", locale: "en" } }) ?? "", /held by tasks still in progress.*\[Billing\]\(\/billing\)/);
+  assert.equal(await creditNotice(event, scope, { view: emptySessionView() }), "你的团队剩余积分已被进行中的任务或定时发布的帖子暂时占用。请等它们完成后重试，或联系管理员充值。");
+  assert.match(await creditNotice(event, scope, { webMember: { role: "admin", locale: "en" } }) ?? "", /held by tasks still in progress or scheduled posts.*\[Billing\]\(\/billing\)/);
 
   // Settling releases the hold; an empty balance is then the ordinary out-of-credits case.
   await settleAisaAsyncJob({ orgId, jobId, chargedMicros: 200_000, source: "chat" });
@@ -307,11 +308,14 @@ test("aisa_run records only the job its own team submits and charges it when a l
 });
 
 test("the background read settles jobs no turn finished reading, and closes the ones that never settle", async (t) => {
+  await aloneInBackground(t);
   billing(t);
+  // Social posts have their own tests, with an AIsa to read them from.
+  t.mock.property(process, "env", { ...process.env, AISA_API_KEY: "" });
   const warns = warnings(t);
   const { orgId } = await team(t, 1_000_000);
   // Leave other tests' jobs out of this run's claims.
-  await db.execute(sql`UPDATE aisa_async_job SET "nextPollAt" = NULL WHERE "organizationId" <> ${orgId}`);
+  await db.execute(sql`UPDATE aisa_async_job SET "nextPollAt" = NULL WHERE "organizationId" <> ${orgId} AND NOT starts_with("jobId", 'pst_')`);
   const ids = Array.from({ length: 6 }, (_, index) => `job-${index}-` + randomUUID());
   const [done, running, swapped, failing, stale, silent] = ids;
   for (const id of ids.slice(0, 5)) await submit(orgId, id, 100_000, null, { tool: "video.get", arguments: { id } });

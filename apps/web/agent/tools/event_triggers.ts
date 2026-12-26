@@ -509,7 +509,7 @@ export default defineDynamic(async ctx => {
           const credits = await readAvailableCredits(actor.organizationId);
           if (credits.available <= BigInt(0)) {
             throw new Error(credits.balance > BigInt(0)
-              ? "The team's remaining credits are held by tasks still in progress."
+              ? "The team's remaining credits are held by tasks still in progress or scheduled posts."
               : "The team has run out of credits.");
           }
         }

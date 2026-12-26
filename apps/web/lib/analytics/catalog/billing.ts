@@ -24,7 +24,7 @@ export const events = {
   waka_entitlement_applied: { kind: ["plan", "top_up"], latency_band: ["under_minute", "under_hour", "hour_plus"] },
   waka_async_charge_settled: {
     observed_by: ["chat", "background"], cost_band: ["free", "up_to_5c", "up_to_1usd", "over_1usd"], vs_hold: ["equal", "under", "over"],
-    latency_band: ["under_5m", "under_1h", "under_24h"], balance_covered: "boolean",
+    latency_band: ["under_5m", "under_1h", "under_24h", "over_24h"], balance_covered: "boolean",
   },
   waka_async_charge_expired: { has_read_call: "boolean", hold_band: ["free", "up_to_5c", "up_to_1usd", "over_1usd"] },
   waka_feature_exposed: { experiment_code: ["slack_external_permissions", "slack_external_ux"], variant: ["enabled"], surface: ["slack_review"] },

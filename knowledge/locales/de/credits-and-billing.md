@@ -13,7 +13,7 @@ Verbraucht wird das Guthaben durch:
 
 - Die Arbeit des KI-Modells bei jeder Anfrage: jede Antwort, die Schritte mit Tools auf dem Weg sowie die Transkription von Sprachnachrichten in WhatsApp.
 - Vorschläge für die nächste Nachricht im [Webchat](web-chat.md), jeweils eine kleine Menge.
-- Kostenpflichtige AIsa-Aufrufe (Daten, Bilder, Videos), zu den tatsächlichen Kosten.
+- Kostenpflichtige AIsa-Aufrufe (Daten, Bilder, Videos, [Social-Media-Beiträge](social-media.md)), zu den tatsächlichen Kosten.
 - Läufe und [Vorschauen von Agent-Automatisierungen](event-triggers.md), persönlich und im Team, genauso wie eine Anfrage im Chat.
 - Wakas eigene [Prüfungen und Vertretungsantworten](proactive-updates.md) in Slack, auch wenn Waka nichts sendet.
 
@@ -62,7 +62,7 @@ Alle im Team können die Seite Abrechnung öffnen. Mitglieder sehen das Guthaben
 - Liegt das Guthaben eines Teams bei 0,50 US-Dollar oder darunter und ist das automatische Aufladen per Karte aus, läuft für dieses Team nur eine Anfrage gleichzeitig. Eine zweite Anfrage, die gleichzeitig gestartet wird, bittet Sie, es erneut zu versuchen, sobald die laufende Anfrage beendet ist, oder Guthaben aufzuladen.
 - Geplante Automatisierungen, die fällig werden, während das Team kein Guthaben hat, werden übersprungen und nicht später ausgeführt. Die Person, die die Automatisierung erstellt hat, erhält eine Nachricht, dass sie nicht laufen konnte.
 - Waka arbeitet wieder, sobald Guthaben aufgeladen wird. Setzen Sie pausierte ereignisgesteuerte Automatisierungen fort.
-- Videos und ähnliche Aufgaben reservieren Guthaben, bis sie fertig sind. Die Seite Abrechnung zeigt, wie viel Sie jetzt nutzen können.
+- Videos, ähnliche Aufgaben und geplante Beiträge reservieren Guthaben, bis sie fertig sind. Die Seite Abrechnung zeigt, wie viel Sie jetzt nutzen können.
 - Solange eine Verlängerungsrechnung des Team-Tarifs unbezahlt ist, gewährt Waka nur eine begrenzte vorübergehende Kulanz (10 % des monatlichen Guthabens des Tarifs, höchstens 25 US-Dollar) für bis zu 7 Tage und zeigt auf der Seite Abrechnung ein Banner mit der Frist. Mit der Zahlung der Rechnung wird das übrige Tarif-Guthaben hinzugefügt und der volle Gültigkeitszeitraum wiederhergestellt. Bleibt sie unbezahlt, verfällt die nicht genutzte Kulanz. Bei einer teilweisen Erstattung oder einer Zahlungsanfechtung ist das verbleibende Guthaben aus dieser Rechnung auf seinen nicht erstatteten, nicht strittigen Anteil begrenzt. Bei einer vollständigen Erstattung, einer vollständigen Zahlungsanfechtung oder einer stornierten oder uneinbringlichen Rechnung entfällt das verbleibende Guthaben.
 - Für die Bitte an einen Admin um Guthaben muss auf der Installation E-Mail eingerichtet sein und mindestens ein Admin eine bestätigte E-Mail-Adresse haben.
 - Ein Team mit einem ausstehenden oder aktiven Stripe-Abonnement oder einer unbezahlten Pix-Upgrade-Rechnung kann nicht gelöscht werden (auch nicht über die Kontolöschung als einziger Admin), bis das Abonnement auf der Seite Abrechnung gekündigt ist. Siehe [Daten und Datenschutz](data-and-privacy.md).

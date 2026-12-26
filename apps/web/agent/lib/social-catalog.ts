@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 
+import { aisaPrice } from "../../lib/aisa-price";
 import { looksLikeIana } from "../../lib/time-zone";
 import { cardFields, type CardField } from "./approval-card-fields";
 import { record } from "./tool-support";
@@ -328,14 +329,16 @@ function canonicalJson(value: unknown): string {
 }
 
 /** An uploaded file is the same one wherever it is served from, so its id is pinned instead of its links. */
-function pinnedMedia(item: unknown) {
+export function pinnedMedia(item: unknown) {
   const media = record(item);
   if (typeof media?.mediaId !== "string") return item;
   return Object.fromEntries(Object.entries(media).filter(([key]) => key !== "url" && key !== "thumbnailUrl"));
 }
 
+/** Without what the post costs: that settles on its own while the card is open. */
 function pinnedPost(post: StoredPost) {
-  return { ...post, media: post.media.map(pinnedMedia), targets: post.targets.map((target) => ({ ...target, customMedia: target.customMedia.map(pinnedMedia) })) };
+  const targets = post.targets.map((target) => Object.fromEntries(Object.entries({ ...target, customMedia: target.customMedia.map(pinnedMedia) }).filter(([key]) => key !== "charge")));
+  return { ...post, media: post.media.map(pinnedMedia), targets };
 }
 
 /**
@@ -402,7 +405,10 @@ export type PostPlan = {
   removed: { accountId: string | null; platform: string | null }[];
 };
 
-type StoredPost = {
+/** What AIsa charges for one platform of the post's current submission. `micros` is the final cost, or the hold until then. */
+type SocialCharge = { status: "pending" | "charged" | "released"; micros: number };
+
+export type StoredPost = {
   status: string | null;
   title: string | null;
   content: string | null;
@@ -412,6 +418,8 @@ type StoredPost = {
   targets: {
     accountId: string | null; platform: string | null; customContent: string | null; customMedia: unknown[]; scheduledFor: string | null;
     platformSpecificData: Record<string, unknown> | null; status: string | null; retryable: boolean; live: boolean;
+    /** Null for a platform AIsa never billed. */
+    charge: SocialCharge | null;
   }[];
 };
 
@@ -503,6 +511,16 @@ export function publicationMicros(pricing: SocialPricing, targets: PostTarget[])
   }, 0);
 }
 
+function parseCharge(value: unknown): SocialCharge | null {
+  const charge = record(value);
+  if (!charge) return null;
+  const micros = (field: unknown) => (typeof field === "number" && Number.isSafeInteger(field) && field >= 0 ? field : null);
+  const cost = micros(charge.customerCostMicrosUsd);
+  if (charge.status === "released") return { status: "released", micros: 0 };
+  // A final cost that cannot be read is not final.
+  return charge.status === "charged" && cost !== null ? { status: "charged", micros: cost } : { status: "pending", micros: micros(charge.reservedMicrosUsd) ?? 0 };
+}
+
 export function parseStoredPost(value: unknown): (StoredPost & { id: string; profileId: string | null }) | null {
   const item = record(value);
   if (typeof item?.id !== "string") return null;
@@ -521,6 +539,7 @@ export function parseStoredPost(value: unknown): (StoredPost & { id: string; pro
         platformSpecificData: record(present(target.platformSpecificData)), status,
         retryable: error?.retryHint !== "never",
         live: (status === "published" || status === "partial") && !target.removedAt,
+        charge: parseCharge(target.charge),
       };
     }),
   };
@@ -550,7 +569,7 @@ function terms(value: string) {
 
 function priceLabel(op: SocialOperation) {
   if (op.pricing.kind === "free") return "free";
-  if (op.pricing.kind === "fixed") return op.pricing.micros ? `US$${op.pricing.micros / 1_000_000} per successful call` : "free";
+  if (op.pricing.kind === "fixed") return op.pricing.micros ? `${aisaPrice(op.pricing.micros, "en")} per successful call` : "free";
   if (op.pricing.kind === "per_post") return "charged per platform once published; drafts are free";
   return "see the operation";
 }

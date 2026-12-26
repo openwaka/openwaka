@@ -148,27 +148,27 @@ const lowBalanceBusy = {
   },
 };
 
-// The team has credits, but jobs that have not finished billing hold all of them. Topping up or waiting both work.
+// The team has credits, but jobs and social posts that have not finished billing hold all of them. Topping up or waiting both work.
 const creditsHeld = {
   en: {
-    admin: (url: string) => `Your team's remaining credits are held by tasks still in progress. Retry once they finish or add credits in [Billing](${url}).`,
-    member: () => "Your team's remaining credits are held by tasks still in progress. Retry once they finish or ask an admin to add credits.",
-    plain: () => "Your team's remaining credits are held by tasks still in progress. Retry once they finish.",
+    admin: (url: string) => `Your team's remaining credits are held by tasks still in progress or scheduled posts. Retry once they finish or add credits in [Billing](${url}).`,
+    member: () => "Your team's remaining credits are held by tasks still in progress or scheduled posts. Retry once they finish or ask an admin to add credits.",
+    plain: () => "Your team's remaining credits are held by tasks still in progress or scheduled posts. Retry once they finish.",
   },
   zh: {
-    admin: (url: string) => `你的团队剩余积分已被进行中的任务暂时占用。请等任务完成后重试，或前往[账单](${url})充值。`,
-    member: () => "你的团队剩余积分已被进行中的任务暂时占用。请等任务完成后重试，或联系管理员充值。",
-    plain: () => "你的团队剩余积分已被进行中的任务暂时占用。请等任务完成后重试。",
+    admin: (url: string) => `你的团队剩余积分已被进行中的任务或定时发布的帖子暂时占用。请等它们完成后重试，或前往[账单](${url})充值。`,
+    member: () => "你的团队剩余积分已被进行中的任务或定时发布的帖子暂时占用。请等它们完成后重试，或联系管理员充值。",
+    plain: () => "你的团队剩余积分已被进行中的任务或定时发布的帖子暂时占用。请等它们完成后重试。",
   },
   "pt-BR": {
-    admin: (url: string) => `Os créditos restantes da sua equipe estão reservados por tarefas ainda em andamento. Tente novamente quando terminarem ou adicione créditos em [Faturamento](${url}).`,
-    member: () => "Os créditos restantes da sua equipe estão reservados por tarefas ainda em andamento. Tente novamente quando terminarem ou peça a um administrador para adicionar créditos.",
-    plain: () => "Os créditos restantes da sua equipe estão reservados por tarefas ainda em andamento. Tente novamente quando terminarem.",
+    admin: (url: string) => `Os créditos restantes da sua equipe estão reservados por tarefas ainda em andamento ou posts agendados. Tente novamente quando terminarem ou adicione créditos em [Faturamento](${url}).`,
+    member: () => "Os créditos restantes da sua equipe estão reservados por tarefas ainda em andamento ou posts agendados. Tente novamente quando terminarem ou peça a um administrador para adicionar créditos.",
+    plain: () => "Os créditos restantes da sua equipe estão reservados por tarefas ainda em andamento ou posts agendados. Tente novamente quando terminarem.",
   },
   de: {
-    admin: (url: string) => `Das restliche Guthaben des Teams ist durch noch laufende Aufgaben reserviert. Versuchen Sie es nach deren Abschluss erneut oder laden Sie Guthaben in der [Abrechnung](${url}) auf.`,
-    member: () => "Das restliche Guthaben des Teams ist durch noch laufende Aufgaben reserviert. Versuchen Sie es nach deren Abschluss erneut oder bitten Sie einen Admin, Guthaben aufzuladen.",
-    plain: () => "Das restliche Guthaben des Teams ist durch noch laufende Aufgaben reserviert. Versuchen Sie es nach deren Abschluss erneut.",
+    admin: (url: string) => `Das restliche Guthaben des Teams ist durch noch laufende Aufgaben oder geplante Beiträge reserviert. Versuchen Sie es nach deren Abschluss erneut oder laden Sie Guthaben in der [Abrechnung](${url}) auf.`,
+    member: () => "Das restliche Guthaben des Teams ist durch noch laufende Aufgaben oder geplante Beiträge reserviert. Versuchen Sie es nach deren Abschluss erneut oder bitten Sie einen Admin, Guthaben aufzuladen.",
+    plain: () => "Das restliche Guthaben des Teams ist durch noch laufende Aufgaben oder geplante Beiträge reserviert. Versuchen Sie es nach deren Abschluss erneut.",
   },
 };
 

@@ -12,7 +12,7 @@ import { goalAccountsNotice, goalCap, goalCardCopy, goalSharedNotice } from "../
 import { turnChatAudience } from "../lib/chat-audience";
 import { connectorFingerprint } from "../lib/connector-batch";
 import { goalWatches, planWatch, stopWatch, watchInput } from "../lib/goal-events";
-import { channelNotice, goalAccounts, goalActor, goalCardLocale, goalRoom, goalUrl, goalView, notifyWebGoal, postGoalPaused, postGoalReply } from "../lib/goals";
+import { askInTeams, channelNotice, goalAccounts, goalActor, goalCardLocale, goalRoom, goalUrl, goalView, notifyWebGoal, postGoalPaused, postGoalReply } from "../lib/goals";
 import { claimReview, reviewedApproval } from "../lib/reviewed-change";
 import { sessionIdentity } from "../lib/identity";
 import { parseToolInput, type MemberAuth } from "../lib/tool-support";
@@ -77,15 +77,26 @@ async function selectedAccount(actor: GoalActor, id: string) {
   return account;
 }
 
+/** Whether people besides the owner can read an approval card of this goal: in a Slack channel, a Teams group chat or channel, or a shared goal. */
+async function cardIsShared(actor: GoalActor) {
+  if (actor.app === "slack") return !actor.threadId.startsWith("D");
+  return Boolean(goalRoom(actor.postTo) ?? await webGoalRoom({ ...actor, orgId: actor.organizationId }, actor.threadId));
+}
+
+/** An account as a card names it. An email in the name of a personal account keeps only its first letter and domain where others can read it. */
+function accountLine({ provider, scope, label }: { provider: string; scope: string; label: string }, shared: boolean) {
+  return provider + " · " + (shared && scope === "personal" ? label.replace(/([^\s@()<>"',;:])[^\s@()<>"',;:]*@(?=[^\s@]+\.[^\s@])/gu, "$1***@") : label);
+}
+
 async function review(actor: GoalActor, raw: unknown) {
   const input = parseToolInput(actionSchema, raw);
   if (inMainChat(actor) && input.action !== "start") return null;
   if (input.action === "start") {
     if (actor.app === "web" && !await isWebGoalsEnabled(actor.organizationId)) throw new Error("New web goals are disabled.");
-    // Only the goal page can answer, pause or stop a goal.
+    // Only the goal page can pause, resume or stop a goal.
     if (actor.postTo && !teamsSignInSettings() && isTeamsPlaceholderEmail((await db.query.user.findFirst({
       where: { id: actor.userId }, columns: { email: true },
-    }))?.email)) throw new Error("This person has no web login and could not open the goal page to answer or stop a goal. Offer a scheduled task instead.");
+    }))?.email)) throw new Error("This person has no web login and could not open the goal page to pause, resume or stop a goal. Offer a scheduled task instead.");
     if (actor.app === "slack" && input.visibility) throw new Error("Slack goals use the visibility of their thread.");
   }
   if (input.action === "watch") return (await planWatch(actor, input)).review;
@@ -98,7 +109,7 @@ async function review(actor: GoalActor, raw: unknown) {
     const account = await selectedAccount(actor, input.connectionId);
     const grant = connectorFingerprint(null, account);
     const locale = await goalCardLocale(actor.userId, existing.title);
-    const prompt = [addAccount[locale], ...await channelNotice(actor, locale, existing.board?.postTo), existing.title, account.provider + " · " + account.label].join("\n");
+    const prompt = [addAccount[locale], ...await channelNotice(actor, locale, existing.board?.postTo), existing.title, accountLine(account, await cardIsShared(actor))].join("\n");
     return { actor, prompt, grant, pin: JSON.stringify([actor, existing.id, grant, prompt]) };
   }
   if (actor.wakeId) throw new Error("Only a person can authorize a goal or cap.");
@@ -117,10 +128,12 @@ async function review(actor: GoalActor, raw: unknown) {
     lines.push(done + " · " + input.doneWhen, steps, ...input.plan.map((step, i) => `${i + 1}. ${step}`),
       actor.app === "web" ? goalAccountsNotice[locale] : notice, ...await channelNotice(actor, locale));
     if (input.visibility === "org") lines.push(goalSharedNotice[locale]);
+    // A card in the person's own chat has no other readers, whoever will read the goal.
+    const shared = (input.visibility === "org" && !inMainChat(actor)) || await cardIsShared(actor);
     for (const id of input.connectionIds ?? []) {
       const account = await selectedAccount(actor, id);
       grants.push(connectorFingerprint(null, account));
-      lines.push(account.provider + " · " + account.label);
+      lines.push(accountLine(account, shared));
     }
   }
   const prompt = lines.join("\n");
@@ -231,6 +244,7 @@ export const goal = defineTool({
     if (input.action === "pause" && actor.wakeId) await postGoalPaused(current.id, "asked");
     if (actor.app === "web") {
       if (changed.startedWaiting) await notifyWebGoal(current.id, "waiting");
+      if (input.action === "update" && changed.board?.waitingFor) await askInTeams(current.id);
       if (input.action === "finish") await notifyWebGoal(current.id, "finished");
     }
     return goalView(changed);

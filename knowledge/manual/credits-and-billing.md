@@ -48,7 +48,7 @@ The account menu shows the team balance. In Settings, open Billing. Overview sho
 
 ## Limits and boundaries
 
-- At zero credits Waka pauses, including balance checks. Work stops at the next step with a notice. Once credits arrive, a chat request [continues by itself](top-ups.md) if its notice says so. **Stopped requests** in Billing lists yours and counts colleagues’. New requests point admins to Billing and members to an admin, by name in most chat apps.
+- At zero credits Waka pauses, including balance checks. Work stops at the next step with a notice. Once credits arrive, a chat request [continues by itself](top-ups.md) if its notice says so. **Stopped requests** in Billing lists yours and counts colleagues’. New requests point admins to Billing (no link in Teams) and members to an admin, by name in most chat apps.
 - At US$0.50 or less without automatic card top-up, the team runs one request at a time. Retry later or add credits.
 - At zero, Waka skips scheduled runs permanently and notifies the creator.
 - After a top-up, resume paused event automations.
@@ -56,7 +56,7 @@ The account menu shows the team balance. In Settings, open Billing. Overview sho
 - While a Team renewal invoice is unpaid, Waka grants 10% of the plan's monthly credits (up to US$25) for up to 7 days. Billing shows the deadline. Paying restores the rest and full validity; otherwise the unused part expires. Partial refunds or disputes cap remaining credits to the unrefunded, undisputed share; full refunds, disputes, voids or uncollectible invoices remove them.
 - Asking an admin for credits needs email set up on the installation.
 - A team with a pending or active Stripe subscription or an unpaid Pix upgrade invoice cannot be deleted (including via solo-admin account deletion) until the subscription is cancelled on Billing; see [Data and privacy](data-and-privacy.md).
-- Waka normally pauses after 25 minutes per request. Choose **Approve** to continue or **Stop** to end the request. Model spending limits per request and per conversation are off by default. Your installation can change these settings. Approving does not add credits or authorize paid lookups. See [Approvals](approvals.md).
+- Waka normally pauses after 25 minutes per request. Choose **Approve** to continue or **Stop** to end it. Model spending limits per request and per conversation are off by default. Installations can change these. Approving does not add credits or authorize paid lookups. See [Approvals](approvals.md).
 
 ## Common misconceptions
 

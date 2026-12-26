@@ -18,22 +18,22 @@ const outOfCredits = {
   en: {
     admin: (url: string, own?: string) => `Your team is out of credits. Go to [Billing](${url}).${own ? " " + own : ""}`,
     member: (own?: string) => `Your team is out of credits. Ask an admin to top up.${own ? " " + own : ""}`,
-    card: (own?: string) => `Your team is out of credits.${own ? " " + own : ""}`,
+    plain: () => "Your team is out of credits.",
   },
   zh: {
     admin: (url: string, own = "") => `你的团队积分已用完。请前往[账单](${url})。${own}`,
     member: (own = "") => `你的团队积分已用完。请联系管理员充值。${own}`,
-    card: (own = "") => `你的团队积分已用完。${own}`,
+    plain: () => "你的团队积分已用完。",
   },
   "pt-BR": {
     admin: (url: string, own?: string) => `Sua equipe está sem créditos. Acesse [Faturamento](${url}).${own ? " " + own : ""}`,
     member: (own?: string) => `Sua equipe está sem créditos. Peça a um administrador para adicionar créditos.${own ? " " + own : ""}`,
-    card: (own?: string) => `Sua equipe está sem créditos.${own ? " " + own : ""}`,
+    plain: () => "Sua equipe está sem créditos.",
   },
   de: {
     admin: (url: string, own?: string) => `Das Team hat kein Guthaben mehr. Öffnen Sie die [Abrechnung](${url}).${own ? " " + own : ""}`,
     member: (own?: string) => `Das Team hat kein Guthaben mehr. Bitten Sie einen Admin, Guthaben aufzuladen.${own ? " " + own : ""}`,
-    card: (own?: string) => `Das Team hat kein Guthaben mehr.${own ? " " + own : ""}`,
+    plain: () => "Das Team hat kein Guthaben mehr.",
   },
 };
 
@@ -42,22 +42,22 @@ const outOfCreditsUnfinished = {
   en: {
     admin: (url: string, own?: string) => `Your team ran out of credits, so I stopped before finishing. Add credits in [Billing](${url})${own ? `. ${own}` : ", then ask me to continue."}`,
     member: (own?: string) => `Your team ran out of credits, so I stopped before finishing. Ask an admin to top up${own ? `. ${own}` : ", then ask me to continue."}`,
-    card: (own?: string) => `Your team ran out of credits, so I stopped before finishing. Add credits${own ? `. ${own}` : ", then ask me to continue."}`,
+    plain: (own?: string) => `Your team ran out of credits, so I stopped before finishing.${own ? "" : " Once it has credits, ask me to continue."}`,
   },
   zh: {
     admin: (url: string, own?: string) => `团队积分已用完，这个请求还没做完就停止了。请前往[账单](${url})充值${own ? `。${own}` : "，然后让我继续。"}`,
     member: (own?: string) => `团队积分已用完，这个请求还没做完就停止了。请联系管理员充值${own ? `。${own}` : "，然后让我继续。"}`,
-    card: (own?: string) => `团队积分已用完，这个请求还没做完就停止了。请充值${own ? `。${own}` : "，然后让我继续。"}`,
+    plain: (own?: string) => `团队积分已用完，这个请求还没做完就停止了。${own ? "" : "有积分后，让我继续即可。"}`,
   },
   "pt-BR": {
     admin: (url: string, own?: string) => `Os créditos da sua equipe acabaram e eu parei antes de terminar. Adicione créditos em [Faturamento](${url})${own ? `. ${own}` : " e depois peça para eu continuar."}`,
     member: (own?: string) => `Os créditos da sua equipe acabaram e eu parei antes de terminar. Peça a um administrador para adicionar créditos${own ? `. ${own}` : " e depois peça para eu continuar."}`,
-    card: (own?: string) => `Os créditos da sua equipe acabaram e eu parei antes de terminar. Adicione créditos${own ? `. ${own}` : " e depois peça para eu continuar."}`,
+    plain: (own?: string) => `Os créditos da sua equipe acabaram e eu parei antes de terminar.${own ? "" : " Quando houver créditos, peça para eu continuar."}`,
   },
   de: {
     admin: (url: string, own?: string) => `Das Guthaben des Teams ist aufgebraucht, deshalb habe ich vor dem Abschluss angehalten. Laden Sie in der [Abrechnung](${url}) Guthaben auf${own ? `. ${own}` : " und bitten Sie mich dann, weiterzumachen."}`,
     member: (own?: string) => `Das Guthaben des Teams ist aufgebraucht, deshalb habe ich vor dem Abschluss angehalten. Bitten Sie einen Admin, Guthaben aufzuladen${own ? `. ${own}` : ", und bitten Sie mich dann, weiterzumachen."}`,
-    card: (own?: string) => `Das Guthaben des Teams ist aufgebraucht, deshalb habe ich vor dem Abschluss angehalten. Laden Sie Guthaben auf${own ? `. ${own}` : " und bitten Sie mich dann, weiterzumachen."}`,
+    plain: (own?: string) => `Das Guthaben des Teams ist aufgebraucht, deshalb habe ich vor dem Abschluss angehalten.${own ? "" : " Sobald wieder Guthaben da ist, bitten Sie mich, weiterzumachen."}`,
   },
 };
 
@@ -129,22 +129,22 @@ const lowBalanceBusy = {
   en: {
     admin: (url: string) => `Your team's credit balance is low and another request is already running. Retry once it finishes or add credits in [Billing](${url}).`,
     member: () => "Your team's credit balance is low and another request is already running. Retry once it finishes or ask an admin to add credits.",
-    card: () => "Your team's credit balance is low and another request is already running. Retry once it finishes or add credits.",
+    plain: () => "Your team's credit balance is low and another request is already running. Retry once it finishes.",
   },
   zh: {
     admin: (url: string) => `你的团队余额较低且已有其他请求正在运行。请等待当前请求完成后重试，或前往[账单](${url})充值。`,
     member: () => "你的团队余额较低且已有其他请求正在运行。请等待当前请求完成后重试，或联系管理员充值。",
-    card: () => "你的团队余额较低且已有其他请求正在运行。请等待当前请求完成后重试，或先充值。",
+    plain: () => "你的团队余额较低且已有其他请求正在运行。请等待当前请求完成后重试。",
   },
   "pt-BR": {
     admin: (url: string) => `O saldo de créditos da sua equipe está baixo e outro pedido já está em andamento. Tente novamente quando terminar ou adicione créditos em [Faturamento](${url}).`,
     member: () => "O saldo de créditos da sua equipe está baixo e outro pedido já está em andamento. Tente novamente quando terminar ou peça a um administrador para adicionar créditos.",
-    card: () => "O saldo de créditos da sua equipe está baixo e outro pedido já está em andamento. Tente novamente quando terminar ou adicione créditos.",
+    plain: () => "O saldo de créditos da sua equipe está baixo e outro pedido já está em andamento. Tente novamente quando terminar.",
   },
   de: {
     admin: (url: string) => `Das Guthaben des Teams ist niedrig und eine andere Anfrage läuft bereits. Versuchen Sie es nach deren Abschluss erneut oder laden Sie Guthaben in der [Abrechnung](${url}) auf.`,
     member: () => "Das Guthaben des Teams ist niedrig und eine andere Anfrage läuft bereits. Versuchen Sie es nach deren Abschluss erneut oder bitten Sie einen Admin, Guthaben aufzuladen.",
-    card: () => "Das Guthaben des Teams ist niedrig und eine andere Anfrage läuft bereits. Versuchen Sie es nach deren Abschluss erneut oder laden Sie Guthaben auf.",
+    plain: () => "Das Guthaben des Teams ist niedrig und eine andere Anfrage läuft bereits. Versuchen Sie es nach deren Abschluss erneut.",
   },
 };
 
@@ -153,24 +153,35 @@ const creditsHeld = {
   en: {
     admin: (url: string) => `Your team's remaining credits are held by tasks still in progress. Retry once they finish or add credits in [Billing](${url}).`,
     member: () => "Your team's remaining credits are held by tasks still in progress. Retry once they finish or ask an admin to add credits.",
-    card: () => "Your team's remaining credits are held by tasks still in progress. Retry once they finish or add credits.",
+    plain: () => "Your team's remaining credits are held by tasks still in progress. Retry once they finish.",
   },
   zh: {
     admin: (url: string) => `你的团队剩余积分已被进行中的任务暂时占用。请等任务完成后重试，或前往[账单](${url})充值。`,
     member: () => "你的团队剩余积分已被进行中的任务暂时占用。请等任务完成后重试，或联系管理员充值。",
-    card: () => "你的团队剩余积分已被进行中的任务暂时占用。请等任务完成后重试，或先充值。",
+    plain: () => "你的团队剩余积分已被进行中的任务暂时占用。请等任务完成后重试。",
   },
   "pt-BR": {
     admin: (url: string) => `Os créditos restantes da sua equipe estão reservados por tarefas ainda em andamento. Tente novamente quando terminarem ou adicione créditos em [Faturamento](${url}).`,
     member: () => "Os créditos restantes da sua equipe estão reservados por tarefas ainda em andamento. Tente novamente quando terminarem ou peça a um administrador para adicionar créditos.",
-    card: () => "Os créditos restantes da sua equipe estão reservados por tarefas ainda em andamento. Tente novamente quando terminarem ou adicione créditos.",
+    plain: () => "Os créditos restantes da sua equipe estão reservados por tarefas ainda em andamento. Tente novamente quando terminarem.",
   },
   de: {
     admin: (url: string) => `Das restliche Guthaben des Teams ist durch noch laufende Aufgaben reserviert. Versuchen Sie es nach deren Abschluss erneut oder laden Sie Guthaben in der [Abrechnung](${url}) auf.`,
     member: () => "Das restliche Guthaben des Teams ist durch noch laufende Aufgaben reserviert. Versuchen Sie es nach deren Abschluss erneut oder bitten Sie einen Admin, Guthaben aufzuladen.",
-    card: () => "Das restliche Guthaben des Teams ist durch noch laufende Aufgaben reserviert. Versuchen Sie es nach deren Abschluss erneut oder laden Sie Guthaben auf.",
+    plain: () => "Das restliche Guthaben des Teams ist durch noch laufende Aufgaben reserviert. Versuchen Sie es nach deren Abschluss erneut.",
   },
 };
+
+/** Ends the Teams notice of a team without credits. */
+const creditsHelp = {
+  en: { admin: "You can manage credits in the Waka web console.", member: "Please contact a team admin." },
+  zh: { admin: "你可以在 Waka 网页控制台管理积分。", member: "请联系团队管理员。" },
+  "pt-BR": { admin: "Você pode gerenciar os créditos no console web da Waka.", member: "Fale com um administrador da equipe." },
+  de: { admin: "Sie können das Guthaben in der Waka-Webkonsole verwalten.", member: "Wenden Sie sich an einen Team-Admin." },
+};
+
+/** Whom to ask in Teams, without asking for payment. */
+export const teamsCreditsContact = (locale: Locale) => creditsHelp[locale].member;
 
 const lowCredits = {
   en: {
@@ -190,8 +201,6 @@ const lowCredits = {
     capped: (credits: string, url: string) => `Das automatische Aufladen hat das Limit dieses Abrechnungszeitraums erreicht. Das Team hat noch ${credits} Credits. Erhöhen Sie das Limit oder laden Sie in der [Abrechnung](${url}) Guthaben auf, bevor Waka pausiert.`,
   },
 };
-
-const addCredits = { en: "Add credits", zh: "充值", "pt-BR": "Adicionar créditos", de: "Guthaben aufladen" };
 
 type ChatMember = { orgId: string; memberId: string | null; userId: string | null };
 type NoticeMember = { role: string; locale: string | null };
@@ -213,15 +222,17 @@ export const browserStopped = (view: SessionView, turnId: string) =>
 /** Whether the turn ended with a whole reply. */
 export const repliedInFull = (view: SessionView, turnId: string) => parts(view, { turnId }).some((part) => part.phase === "reply" && !part.interrupted);
 
-export type CreditNotice = {
+type CreditNotice = {
   /** The team had no credits left before the turn called the model. */
   unstarted: boolean;
   /** What anyone in the chat may read. It never points to Billing. */
   member: string;
   /** Credits ran out: the member's text for a chat inside the team, with the names of the admins. */
   named?: () => Promise<string>;
-  /** Admins only: the same notice with a Billing link, or as card text with a top-up button. */
-  admin?: { text: string; card: string; button: { title: string; url: string } };
+  /** Admins only: the same notice with a Billing link. */
+  admin?: string;
+  /** For Teams, where Microsoft allows neither payment links nor text that asks for payment on phones. */
+  teams: string;
 };
 
 /**
@@ -262,22 +273,24 @@ export async function readCreditNotice(
   const member = webMember ?? await noticeMember({ ...scope, memberId: scope.memberId, userId: scope.userId });
   if (!member) return null;
   const locale = isLocale(member.locale) ? member.locale : "en";
-  if (stop?.state === "cancelled") return { unstarted: false, member: notContinuing[locale] };
+  if (stop?.state === "cancelled") return { unstarted: false, member: notContinuing[locale], teams: notContinuing[locale] };
   const copy = kind === "exhausted" ? (started ? outOfCreditsUnfinished : outOfCredits)[locale]
     : kind === "held" ? creditsHeld[locale] : lowBalanceBusy[locale];
   const ending = started ? "stopped" : "empty";
   const own = stop ? continuesAlone[locale][ending](waitHours(stop.channel)) : undefined;
   const unstarted = kind === "exhausted" && !started;
-  if (!isOrgAdminRole(member.role)) return { unstarted, member: copy.member(own),
+  const admin = isOrgAdminRole(member.role);
+  const teams = [copy.plain(own), kind === "exhausted" && creditsHelp[locale][admin ? "admin" : "member"], own].filter(Boolean).join(locale === "zh" ? "" : " ");
+  if (!admin) return { unstarted, member: copy.member(own), teams,
     ...(kind === "exhausted" && { named: async () => askAdmins[locale][ending](await adminsForCredits(scope.orgId, locale), own) }) };
   const url = webMember ? "/billing" : consoleUrl("/billing", scope.orgId);
-  return { unstarted, member: copy.member(own), admin: { text: copy.admin(url, own), card: copy.card(own), button: { title: addCredits[locale], url } } };
+  return { unstarted, member: copy.member(own), admin: copy.admin(url, own), teams };
 }
 
 /** The notice as one text, with a Billing link for admins. For one person's chat or a room inside the team. */
 export async function creditNotice(...args: Parameters<typeof readCreditNotice>): Promise<string | null> {
   const notice = await readCreditNotice(...args);
-  return notice && (notice.admin?.text ?? await notice.named?.() ?? notice.member);
+  return notice && (notice.admin ?? await notice.named?.() ?? notice.member);
 }
 
 /** The member of an interactive turn for lowCreditNotice. Scheduled runs never get the warning. */

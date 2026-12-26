@@ -325,8 +325,13 @@ test("sends another message while Waka still works", async () => {
 
 test("answers the request on the card by its ID and shows the decision there", async () => {
   const approve = clickMessage("stock", "Approve");
-  const server = waka([assistant("ask", approval("stock"))], { [approve]: ["The stock check is scheduled."] });
+  const steps = Array.from({ length: 14 }, (_, index) => `Step ${index + 1}`);
+  const server = waka([assistant("ask", approval("stock", undefined, steps.join("  \n")))], { [approve]: ["The stock check is scheduled."] });
   const app = await openChat(server.network);
+  await app.waitFor("role:button[Approve]");
+  const last = app.layout("text:Step 14")!;
+  // A long request pushes the buttons down. Nothing that a person approves is hidden.
+  expect(last.y + last.height).toBeLessThanOrEqual(app.layout("role:button[Approve]")!.y);
   await app.press("role:button[Approve]");
   await app.waitFor("text:The stock check is scheduled.");
   await app.waitFor("id:decision");

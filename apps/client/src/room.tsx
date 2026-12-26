@@ -1,5 +1,5 @@
 import {
-  cleanup, computed, createMotion, effect, fontScale, keyboardFrame, List, platform, safeArea, Scroll, signal, Text, View, windowSize,
+  cleanup, computed, createMotion, effect, fontScale, keyboardFrame, List, platform, safeArea, signal, Text, View, windowSize,
   type InputRef, type JSX, type ListRef, type MotionSpec, type PasteEvent,
 } from "nsh";
 import { Button, Checkbox, Input, TextView } from "nsh/base";
@@ -493,9 +493,9 @@ function Decision(props: { room: Room; open: OpenPrompt | AwayRequest }) {
       </View>
       <If when={props.open.card?.details.length}>
         <Card>
-          <Scroll class={wide() ? "" : "max-h-72"} contentClass="gap-1 px-4 py-3">
+          <View class="gap-1 px-4 py-3">
             <Each of={props.open.card?.details ?? []} key="index">{(detail) => <Text class="select-text text-[15px] leading-[22px] text-foreground">{detail()}</Text>}</Each>
-          </Scroll>
+          </View>
         </Card>
       </If>
       <If when={batch()}>

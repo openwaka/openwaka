@@ -15,7 +15,8 @@ ownerDoc: docs/channels.md
 
 Decline to cancel. Waka asks before:
 
-- Every Slack DM, including group DMs, replies and self-messages. Check recipients and the preview.
+- Every Slack DM, including group DMs and self-messages. Check recipients and text.
+- Your [answer](channel-slack.md) to a teammate’s DM question, in their thread or privately.
 - [Creating, joining, leaving or archiving Slack channels, topic changes, invites and removals](slack-channel-management.md).
 - Admin changes to style, instructions, invitations or [settings](change-settings-in-chat.md), including Slack outside access.
 - By default, connected apps ask before sending, forwarding, posting, broadcasting, inviting, sharing, requesting payment, issuing fiscal documents such as NF-e or NFS-e, deleting, overwriting in [SharePoint](sharepoint.md) or changing calendars with guests or notifications. Changing tool permissions in chat also asks.
@@ -38,7 +39,7 @@ If an [automation](scheduled-tasks.md) continues a private web, WhatsApp, Telegr
 
 Only the creator can **Continue** for another full window. **Stop here**, 24 hours of silence or no safe way to ask means Waka sends finished work and lists gaps. Another message in that chat while the card is open does the same, then gets a reply. Shared rooms and iMessage skip the card.
 
-Check the account. Switching or reconnecting it voids a pending approval.
+Switching or reconnecting an account voids a pending approval.
 
 Approve creating, editing, resuming, live-testing or deleting [event automations](event-triggers.md).
 
@@ -74,4 +75,3 @@ Internal [Teams](channel-teams.md) rooms show cards where you ask, even for [pos
 
 - By default, saving a draft runs directly and sending it asks first.
 - **Always approve this tool** enables Auto for managers on single actions in web, Slack, Telegram, WhatsApp or private Teams chats. In internal Slack threads, only you confirm each personal account’s first use, even Auto reads unless connected there. All see results. Change personal [permissions](connected-accounts.md) privately.
-- "My automation will wait for approval." Ask again after the run.

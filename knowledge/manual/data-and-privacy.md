@@ -13,7 +13,7 @@ ownerDoc: docs/auth-and-teams.md
 
 ## What it does
 
-In [Slack](channel-slack.md) channels and group DMs, teammates share thread history and tool results by default. Cards are visible but only requesters approve. Cross-posts include your name if available. Muting keeps history. DM relays need approval.
+In [Slack](channel-slack.md) channels and group DMs, teammates share thread history and tool results by default. Cards are visible but only requesters approve. Cross-posts include your name if available. Muting keeps history. If you DM someone a question from a channel thread, Waka keeps it, both names and the thread’s location for up to 30 days, or until answered. They approve the answer.
 
 Private, even from admins:
 
@@ -35,7 +35,7 @@ Applies across chats. Files and memory need storage.
 
 See openwaka.com’s Privacy Policy. Self-hosting admins manage data under their own notice. Analytics and telemetry exports default to off.
 
-Product analytics measures team usage, approvals, delivery and billing. Events carry categories, counts and timings, never chat text, filenames or credentials. Save confirmations can state the audience without quoting sensitive notes.
+Product analytics measures team usage, approvals, delivery and billing. Events carry categories, counts and timings, never chat text, filenames or credentials.
 
 Ad measurement is optional. With consent, Waka can link sign-up, new subscriptions and manual top-ups to a Google or Meta ad click for up to 90 days.
 
@@ -72,4 +72,3 @@ Ad measurement is optional. With consent, Waka can link sign-up, new subscriptio
 - "An admin can see everything." No. Only team settings and shared resources.
 - "My web chat is visible to my team." No. Direct chats are private.
 - "Leaving a team deletes what I put in the team files." No. They stay.
-- "Data from one team can show up in another." No. Teams stay apart.

@@ -1,20 +1,23 @@
+import { randomUUID } from "node:crypto";
+
 import { db } from "@waka/db";
 
 import { isLocale, type Locale } from "../../lib/locale";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { AUTOMATION_HEADING } from "../../lib/web-chat";
-import { automatedTurn, liveInternalSlackChat } from "./chat-audience";
+import { automatedTurn, liveInternalSlackChat, slackOriginThread } from "./chat-audience";
 import { deliverFinalReply } from "./final-reply";
 import { agentActor } from "./product-events";
-import { slackAttribution, slackLabel, slackSenderDetails } from "./slack-attribution";
+import { slackAttribution, slackLabel, slackOriginLine, slackSenderDetails } from "./slack-attribution";
 import { checkSlackScheduledMember } from "./slack-auth";
 import { missingScope, requireScopes } from "./slack-channel-manage";
-import { readSlackRoom, SLACK_VERIFICATION_MS } from "./slack-channel-meta";
+import { readSlackRoom, slackChannelVisible, SLACK_VERIFICATION_MS } from "./slack-channel-meta";
 import { postSlackChannelMessage } from "./slack-external-review";
 import { scheduledSlackMember, type SlackUser } from "./slack-member";
-import { requestSlack } from "./slack-webhook";
+import { rememberSlackRelay } from "./slack-proactive-cache";
+import { requestSlack, slackPermalink } from "./slack-webhook";
 import { fetchSlackDirectory, slackContact, type SlackContact } from "./team-directory";
-import { record, type MemberAuth } from "./tool-support";
+import { memberScope, record, type MemberAuth } from "./tool-support";
 
 const copy = {
   en: { question: (name: string) => `Send a Slack DM to ${name}?`, recipient: "Recipient: ", group: "Send one Slack group DM?", people: "Recipients: " },
@@ -31,9 +34,12 @@ export type SlackDm = {
   locale: Locale;
   requested: string | string[];
   body: string;
+  /** The channel thread that asked, for a DM to one teammate. Its name and link are there only if they can open the channel. */
+  origin?: { channelId: string; threadTs: string; visible: boolean; channelName?: string; permalink?: string | null };
 };
 
-type Input = { recipient: string | string[]; text: string };
+type Input = { recipient: string | string[]; text: string; expectsAnswer?: boolean };
+type Chat = NonNullable<Awaited<ReturnType<typeof liveInternalSlackChat>>>;
 const unavailable = "Choose an active full member of this Slack workspace by name, handle, email or mention.";
 const changed = "The approved Slack DM changed. Request a new approval.";
 
@@ -106,6 +112,21 @@ async function verifyDm(auth: MemberAuth, input: Input, pinned?: SlackDm, signal
   return { chat, recipients };
 }
 
+/** False also when Slack does not say who is in the channel. */
+function canOpenOrigin({ connection, audience, channelId }: Chat, slackUserId: string) {
+  return slackChannelVisible(connection.botToken, channelId, audience === "public", slackUserId, AbortSignal.timeout(SLACK_VERIFICATION_MS));
+}
+
+async function dmOrigin(auth: MemberAuth, chat: Chat, recipients: SlackDm["recipients"]): Promise<SlackDm["origin"]> {
+  const thread = slackOriginThread(auth, chat);
+  if (!thread || recipients.length !== 1 || recipients[0].id === chat.slackUserId) return;
+  if (!chat.channelName || !await canOpenOrigin(chat, recipients[0].id)) return { ...thread, visible: false };
+  return {
+    ...thread, visible: true, channelName: chat.channelName,
+    permalink: await slackPermalink(chat.connection.botToken, thread.channelId, thread.threadTs),
+  };
+}
+
 export async function prepareSlackDm(auth: MemberAuth, input: Input, pinned?: SlackDm): Promise<SlackDm> {
   const { chat, recipients } = await verifyDm(auth, input, pinned);
   if (pinned) return pinned;
@@ -113,12 +134,13 @@ export async function prepareSlackDm(auth: MemberAuth, input: Input, pinned?: Sl
   if (!sender) throw new Error("Could not verify your name for the Slack DM.");
   return {
     connectionId: chat.connection.id, senderSlackUserId: chat.slackUserId, ...sender,
-    recipients, requested: input.recipient, body: input.text,
+    recipients, requested: input.recipient, body: input.text, origin: await dmOrigin(auth, chat, recipients),
   };
 }
 
 function deliveredText(dm: SlackDm) {
-  return dm.recipients.length === 1 && dm.senderSlackUserId === dm.recipients[0].id ? dm.body : slackAttribution(dm) + "\n\n" + dm.body;
+  if (dm.recipients.length === 1 && dm.senderSlackUserId === dm.recipients[0].id) return dm.body;
+  return slackAttribution(dm) + (dm.origin ? "\n" + slackOriginLine(dm.locale, dm.origin) : "") + "\n\n" + dm.body;
 }
 
 export function slackDmPrompt(dm: SlackDm) {
@@ -130,8 +152,25 @@ export function slackDmPrompt(dm: SlackDm) {
   return [group ? labels.group : labels.question(dm.recipients[0].name), (group ? labels.people : labels.recipient) + recipients, preview].join("\n");
 }
 
+/** Keep a question asked from a channel thread, so that its answer can go back there. */
+async function awaitAnswer(auth: MemberAuth, dm: SlackDm, dmTs: string) {
+  const { orgId, memberId } = memberScope(auth) ?? {};
+  if (!dm.origin || !orgId || !memberId) return false;
+  const { channelId, threadTs } = dm.origin;
+  const [recipient] = dm.recipients;
+  return rememberSlackRelay(dm.connectionId, recipient.id, randomUUID(), {
+    orgId, dmTs, question: dm.body.slice(0, 1_000), locale: dm.locale, recipientName: recipient.name,
+    asker: { memberId, slackUserId: dm.senderSlackUserId, name: dm.senderName }, origin: { channelId, threadTs },
+  }).catch(() => {
+    console.warn("Could not save where to send the answer to a Slack DM");
+    return false;
+  });
+}
+
 export async function sendSlackDm(auth: MemberAuth, input: Input, dm: SlackDm, signal: AbortSignal, key: string) {
-  const { chat: { connection } } = await verifyDm(auth, input, dm, signal);
+  const { chat } = await verifyDm(auth, input, dm, signal);
+  const { connection } = chat;
+  if (dm.origin?.visible && !await canOpenOrigin(chat, dm.recipients[0].id)) throw new Error(changed);
   signal.throwIfAborted();
   try {
     const { botToken } = connection;
@@ -147,7 +186,8 @@ export async function sendSlackDm(auth: MemberAuth, input: Input, dm: SlackDm, s
     const ts = await deliverFinalReply("slack",
       () => postSlackChannelMessage(botToken, channel, deliveredText(dm), signal),
       undefined, agentActor(auth.current, key), "rate-limit");
-    return { ok: true, status: "sent", recipient: dm.recipients.map(person => person.name).join(", "), ts };
+    const waiting = !!ts && input.expectsAnswer !== false && await awaitAnswer(auth, dm, ts);
+    return { ok: true, status: "sent", recipient: dm.recipients.map(person => person.name).join(", "), ts, ...(waiting && { waiting }) };
   } catch {
     return { ok: false, error: "slack_send_failed", message: "Delivery could not be confirmed. Check the DM before sending again." };
   }

@@ -1304,3 +1304,31 @@ export const docVersionSource = pgTable("doc_version_source", {
   check("doc_version_source_refresh_check", sql`${t.refreshMinutes} >= 5`),
   check("doc_version_source_data_check", sql`octet_length(${t.data}) <= 262144`),
 ]);
+
+// MCP tools belong to one server and disappear with it. Only explicit overrides are stored.
+export const mcpServerToolPolicy = pgTable("mcp_server_tool_policy", {
+  mcpServerId: text().notNull().references(() => mcpServer.id, { onDelete: "cascade" }),
+  toolName: text().notNull(),
+  mode: text({ enum: ["off", "auto", "ask"] }).notNull(),
+  updatedByUserId: text().references(() => user.id, { onDelete: "set null" }),
+  updatedAt: timestamp({ precision: 3 }).defaultNow().notNull(),
+}, t => [
+  primaryKey({ columns: [t.mcpServerId, t.toolName] }),
+  check("mcp_server_tool_policy_mode_check", sql`${t.mode} in ('off','auto','ask')`),
+]);
+
+// These accounts live upstream. IDs are opaque and unique only within a team's service.
+// Use the provider operation ID without the agent's source prefix.
+export const serviceToolPolicy = pgTable("service_tool_policy", {
+  organizationId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
+  source: text({ enum: ["social", "ads", "aisa_data"] }).notNull(),
+  targetId: text().notNull(),
+  actionId: text().notNull(),
+  mode: text({ enum: ["off", "auto", "ask"] }).notNull(),
+  updatedByUserId: text().references(() => user.id, { onDelete: "set null" }),
+  updatedAt: timestamp({ precision: 3 }).defaultNow().notNull(),
+}, t => [
+  primaryKey({ columns: [t.organizationId, t.source, t.targetId, t.actionId] }),
+  check("service_tool_policy_source_check", sql`${t.source} in ('social','ads','aisa_data')`),
+  check("service_tool_policy_mode_check", sql`${t.mode} in ('off','auto','ask')`),
+]);

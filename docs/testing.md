@@ -395,6 +395,8 @@ Output goes to `.e2e/<run>/` (git-ignored): `logs/<process>.log`, `summary.json`
 
 `pnpm e2e web-ads` drives [AIsa Ads](integrations.md#aisa-ads) in web chat against a fake of the AIsa Ads API inside the spec: another team's ad connection is refused without a card, and a new campaign waits for the requester's approval card, then is created paused with the spend confirmation header.
 
+`pnpm e2e web-unified-integrations` checks the [unified Integrations page](integrations.md#unified-integrations) against fakes of the app catalog and AIsa, for a team with the flag and one without: the AIsa card, one card per platform, search and the Connected count, tool permissions of an ad and a social account for an admin and a member, connecting and disconnecting, and the phone layout in Chinese.
+
 `pnpm e2e web-social` drives [AIsa Social](integrations.md#aisa-social) in web chat against a fake of the AIsa Social API inside the spec: a post to another team's account is refused without a card, a scheduled post to two accounts waits for the requester's card with the accounts, text, media links, time and time zone, and price, then is sent for the team's profile with that price as its cap, and a connect request shows a connect button that opens the platform's page under the team's profile, then carries the turn on by itself once the account is approved, even with that tab closed.
 
 ### Fakes

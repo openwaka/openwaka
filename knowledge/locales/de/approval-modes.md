@@ -26,6 +26,8 @@ Für jedes Tool eines verbundenen Kontos können Sie das ändern:
 - **Fragen**: Waka fragt jedes Mal, sogar vor dem Lesen.
 - **Aus**: Niemand kann das Tool nutzen.
 
+Wenn Ihr Team Tool-Rechte für Werbe- und Social-Media-Konten hat, fragen Sie Waka nach den Einstellungen eines Kontos. Team-Admins können sie nach Prüfung der Karte im Chat ändern oder zurücksetzen. Aus sperrt die Aktion. Fragen verlangt auch beim Lesen eine Freigabe. Bei Auto fragt Waka vor einer Änderung, wenn sich Ihr Auftrag nicht bestätigen lässt. Änderungen, die nur Admins vornehmen dürfen, erfordern immer eine Freigabe im Direktchat. Automatisierungen dürfen nur lesen.
+
 ## Verfügbarkeit und Voraussetzungen
 
 Wer ein Konto nutzen darf, sieht die Einstellungen seiner Tools. Ändern können sie nur die Personen, die [das Konto verwalten](connected-accounts.md).
@@ -43,14 +45,14 @@ Wer ein Konto nutzen darf, sieht die Einstellungen seiner Tools. Ändern können
 - Wenn der Grund für die Rückfrage feststeht, steht er auf der Karte.
 - Waka erkennt Teamadressen und Ihre bestätigte Firmendomain. Derselbe öffentliche E-Mail-Anbieter macht niemanden zum Kollegen. Waka sieht nicht, wer eine Gruppen-E-Mail erhält, und fragt deshalb. Das gilt auch für gespeicherte Entwürfe, Antworten an alle, Listen und Terminänderungen, die nicht zuzuordnende Gäste benachrichtigen.
 - [Automatisierungen](scheduled-tasks.md) lesen, machen gewöhnliche Änderungen ohne Rückfrage und nutzen Tools auf Auto. Für alles andere braucht eine geplante Automatisierung einen Schritt, den Sie [vorab freigegeben haben, oder sie fragt die Person, die sie erstellt hat](automation-approvals.md). Alle anderen überspringen ihn.
-- Kann Waka Ihren Auftrag gerade nicht prüfen, laufen gewöhnliche Änderungen und Nachrichten an Kollegen in Ihrem eigenen Chat trotzdem. Alles andere zeigt eine Karte. Manche selbst betriebenen Installationen haben diese Prüfung nicht. Dort laufen Tools auf Auto immer direkt.
+- Kann Waka Ihren Auftrag gerade nicht prüfen, laufen gewöhnliche Änderungen und Nachrichten an Kollegen in Ihrem eigenen Chat trotzdem. Alles andere zeigt eine Karte. Manche selbst betriebenen Installationen haben diese Prüfung nicht. Dort laufen Tools verbundener Apps auf Auto direkt. Änderungen an Anzeigen und Social-Media-Konten erfordern weiterhin eine Freigabe.
 - Jede Prüfung verbraucht eine kleine Menge [Credits](credits-and-billing.md), auch wenn Waka danach nachfragt.
 - Mehrere Aktionen auf einer Karte, externe Kanäle und die erste Nutzung eines persönlichen Kontos in einem Slack-Thread brauchen immer eine Freigabe.
 - [Eigene MCP-Tools](custom-mcp-servers.md) haben diese Einstellungen nicht. [Eigene APIs](custom-integrations.md) haben sie für jede Methode.
 
 **Was Waka selbst sendet oder ändert.** Wenn Sie darum bitten, brauchen diese Dinge keine Karte: Nachrichten an Kollegen in Slack und [Teams](teams-other-rooms.md), [Änderungen an Slack-Kanälen](slack-channel-management.md), [Teameinstellungen und Teamanweisungen](change-settings-in-chat.md), Namen von Konten und Docs, [Social-Media-Entwürfe](social-media.md) und [Seitenbeobachtungen](watch-pages.md). Hier fragt Waka immer:
 
-- Geld ausgeben, etwa für Anzeigen oder kostenpflichtige Daten über Ihrem Limit
+- kostenpflichtige Daten über Ihrem Limit
 - Externen etwas zeigen oder zur Nutzung öffnen, etwa ein öffentliches Doc oder eine Integration in einem externen Kanal
 - ändern, was ein Tool tun darf
 - mindestens 10 Personen in einem Kanal hinzufügen oder entfernen, ein Konto mit dem ganzen Team teilen oder eine Doc-Version wiederherstellen

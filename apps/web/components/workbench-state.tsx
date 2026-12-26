@@ -36,6 +36,8 @@ type WorkbenchOrgValue = {
   goals: boolean;
   /** Whether the menu shows Activity, remembered the same way. */
   activity: boolean;
+  /** Whether Integrations shows one card per platform, with the team's social and ad accounts. */
+  unifiedIntegrations: boolean;
   refresh: () => void;
   phase: "loading" | "ready" | "unavailable";
   unavailableReason: string | null;
@@ -49,6 +51,7 @@ export const WorkbenchOrgContext = createContext<WorkbenchOrgValue>({
   setupRequired: false,
   goals: false,
   activity: false,
+  unifiedIntegrations: false,
   refresh: () => {},
   phase: "loading",
   unavailableReason: null,
@@ -108,6 +111,7 @@ export function WorkbenchOrgProvider({ goalsHint = false, activityHint = false, 
     setupRequired: ready && me.setupRequired,
     goals,
     activity,
+    unifiedIntegrations: ready && me.unifiedIntegrations,
     refresh,
     phase: me.state,
     unavailableReason: me.state === "unavailable" ? me.reason : null,

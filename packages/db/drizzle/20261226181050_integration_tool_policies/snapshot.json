@@ -1,0 +1,494 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "3992c5f1-f6d1-48dc-a471-d210c5c7caa3",
+  "prevIds": [
+    "469fedbd-7a92-431a-b06f-01c529482df8",
+    "7c992d98-5818-47ed-9bc8-1501c0266c16"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "mcp_server_tool_policy"
+      ],
+      "writes": [
+        "s|tbl|public.mcp_server_tool_policy",
+        "n|tbl|public.mcp_server_tool_policy",
+        "e|tbl|public.mcp_server_tool_policy",
+        "n|rel|public.mcp_server_tool_policy",
+        "n|type|public.mcp_server_tool_policy",
+        "n|rel|public.mcp_server_tool_policy_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "service_tool_policy"
+      ],
+      "writes": [
+        "s|tbl|public.service_tool_policy",
+        "n|tbl|public.service_tool_policy",
+        "e|tbl|public.service_tool_policy",
+        "n|rel|public.service_tool_policy",
+        "n|type|public.service_tool_policy",
+        "n|rel|public.service_tool_policy_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "mcp_server_tool_policy"
+      ],
+      "writes": [
+        "s|fk|public.mcp_server_tool_policy.mcp_server_tool_policy_mcpServerId_mcp_server_id_fkey",
+        "n|fk|public.mcp_server_tool_policy.mcp_server_tool_policy_mcpServerId_mcp_server_id_fkey",
+        "e|fk|public.mcp_server_tool_policy.mcp_server_tool_policy_mcpServerId_mcp_server_id_fkey",
+        "n|con|public.mcp_server_tool_policy.mcp_server_tool_policy_mcpServerId_mcp_server_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.mcp_server_tool_policy",
+        "n|sch|public",
+        "n|tbl|public.mcp_server",
+        "n|sch|public",
+        "n|col|public.mcp_server_tool_policy.mcpServerId",
+        "n|col|public.mcp_server.id",
+        "e|uniqueness|public.mcp_server.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "mcp_server_tool_policy"
+      ],
+      "writes": [
+        "s|fk|public.mcp_server_tool_policy.mcp_server_tool_policy_updatedByUserId_user_id_fkey",
+        "n|fk|public.mcp_server_tool_policy.mcp_server_tool_policy_updatedByUserId_user_id_fkey",
+        "e|fk|public.mcp_server_tool_policy.mcp_server_tool_policy_updatedByUserId_user_id_fkey",
+        "n|con|public.mcp_server_tool_policy.mcp_server_tool_policy_updatedByUserId_user_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.mcp_server_tool_policy",
+        "n|sch|public",
+        "n|tbl|public.user",
+        "n|sch|public",
+        "n|col|public.mcp_server_tool_policy.updatedByUserId",
+        "n|col|public.user.id",
+        "e|uniqueness|public.user.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "service_tool_policy"
+      ],
+      "writes": [
+        "s|fk|public.service_tool_policy.service_tool_policy_organizationId_organization_id_fkey",
+        "n|fk|public.service_tool_policy.service_tool_policy_organizationId_organization_id_fkey",
+        "e|fk|public.service_tool_policy.service_tool_policy_organizationId_organization_id_fkey",
+        "n|con|public.service_tool_policy.service_tool_policy_organizationId_organization_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.service_tool_policy",
+        "n|sch|public",
+        "n|tbl|public.organization",
+        "n|sch|public",
+        "n|col|public.service_tool_policy.organizationId",
+        "n|col|public.organization.id",
+        "e|uniqueness|public.organization.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "service_tool_policy"
+      ],
+      "writes": [
+        "s|fk|public.service_tool_policy.service_tool_policy_updatedByUserId_user_id_fkey",
+        "n|fk|public.service_tool_policy.service_tool_policy_updatedByUserId_user_id_fkey",
+        "e|fk|public.service_tool_policy.service_tool_policy_updatedByUserId_user_id_fkey",
+        "n|con|public.service_tool_policy.service_tool_policy_updatedByUserId_user_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.service_tool_policy",
+        "n|sch|public",
+        "n|tbl|public.user",
+        "n|sch|public",
+        "n|col|public.service_tool_policy.updatedByUserId",
+        "n|col|public.user.id",
+        "e|uniqueness|public.user.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "mcp_server_tool_policy",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "service_tool_policy",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mcp_server_tool_policy",
+        "name": "mcpServerId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mcp_server_tool_policy",
+        "name": "toolName",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mcp_server_tool_policy",
+        "name": "mode",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mcp_server_tool_policy",
+        "name": "updatedByUserId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mcp_server_tool_policy",
+        "name": "updatedAt",
+        "type": "timestamp(3)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "service_tool_policy",
+        "name": "organizationId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "service_tool_policy",
+        "name": "source",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "service_tool_policy",
+        "name": "targetId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "service_tool_policy",
+        "name": "actionId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "service_tool_policy",
+        "name": "mode",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "service_tool_policy",
+        "name": "updatedByUserId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "service_tool_policy",
+        "name": "updatedAt",
+        "type": "timestamp(3)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mcp_server_tool_policy",
+        "name": "mcp_server_tool_policy_mcpServerId_mcp_server_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "mcpServerId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "mcp_server",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mcp_server_tool_policy",
+        "name": "mcp_server_tool_policy_updatedByUserId_user_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "updatedByUserId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "user",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "service_tool_policy",
+        "name": "service_tool_policy_organizationId_organization_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "organizationId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "organization",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "service_tool_policy",
+        "name": "service_tool_policy_updatedByUserId_user_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "updatedByUserId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "user",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mcp_server_tool_policy",
+        "name": "mcp_server_tool_policy_pkey",
+        "columns": [
+          "mcpServerId",
+          "toolName"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "service_tool_policy",
+        "name": "service_tool_policy_pkey",
+        "columns": [
+          "organizationId",
+          "source",
+          "targetId",
+          "actionId"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mcp_server_tool_policy",
+        "name": "mcp_server_tool_policy_mode_check",
+        "value": "\"mode\" in ('off','auto','ask')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "service_tool_policy",
+        "name": "service_tool_policy_source_check",
+        "value": "\"source\" in ('social','ads','aisa_data')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "service_tool_policy",
+        "name": "service_tool_policy_mode_check",
+        "value": "\"mode\" in ('off','auto','ask')",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

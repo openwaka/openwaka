@@ -14,6 +14,7 @@ export const REVIEWED_CHANGES = {
   create_event_trigger: "app-trigger-target",
   manage_event_trigger: "event-destination-target",
   connector_manage_account: "connector-account-target",
+  integration_manage: "service-permissions-target",
   browser_open: "browser-step-target",
   browser_click: "browser-step-target",
   browser_fill: "browser-step-target",

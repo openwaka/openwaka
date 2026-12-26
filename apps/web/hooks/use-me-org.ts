@@ -7,7 +7,7 @@ import { authClient } from "@/lib/auth/client";
 
 export type MeOrgState =
   | { state: "loading" }
-  | { state: "ready"; userId: string; orgId: string; role: string | null; organizations: MeOrganization[]; canCreateTeam: boolean; setupRequired: boolean; goals: boolean; activity: boolean }
+  | { state: "ready"; userId: string; orgId: string; role: string | null; organizations: MeOrganization[]; canCreateTeam: boolean; setupRequired: boolean; goals: boolean; activity: boolean; unifiedIntegrations: boolean }
   | { state: "unavailable"; reason: string };
 
 function asOrganizations(value: unknown): MeOrganization[] {
@@ -76,6 +76,7 @@ export function useMeOrg(enabled: boolean, refreshKey = ""): MeOrgState {
             setupRequired: res.body.setupRequired === true,
             goals: res.body.goals === true,
             activity: res.body.activity === true,
+            unifiedIntegrations: res.body.unifiedIntegrations === true,
           });
         }
       } catch {

@@ -1,7 +1,7 @@
 ---
 id: ad-campaigns
 title: Ad campaigns
-summary: Team admins connect ad accounts on Meta, Google, TikTok and more from chat; members get reports and build campaigns, created paused, with approval before every change.
+summary: Team admins connect ad accounts on Meta, Google, TikTok and more from chat; members get reports and build campaigns, created paused.
 category: integrations
 visibility: public
 status: shipped
@@ -15,7 +15,9 @@ ownerDoc: docs/integrations.md
 
 Waka can work with your team's ad accounts through AIsa Ads: Meta (Facebook and Instagram), Google, TikTok, LinkedIn, Pinterest, Reddit and Microsoft Advertising. It reads campaigns, ad sets, ads, budgets and performance reports, and it creates or changes them when you ask, for example "create a Meta campaign for our winter sale with $50 a day".
 
-Nothing that can spend money happens without your approval. New campaigns, ad sets and ads are created paused, so nothing is delivered or charged until someone turns them on.
+By default, Waka asks before a change that could spend money. New campaigns, ad sets and ads are created paused, so nothing is delivered or charged until someone turns them on.
+
+If your team has account permissions for ads and social media, ask Waka to show the settings for one account. A team admin can change or reset them in chat after reviewing the card. Off blocks the action. Ask requires approval even for a read. With Auto, a change still needs a card if Waka cannot verify that you requested it. Admin-only changes always need approval in a direct chat. Automations can only read.
 
 ## Availability and prerequisites
 
@@ -27,17 +29,17 @@ A team admin connects each ad account once, from a direct chat with Waka (web ch
 
 - Connect: as a team admin, ask "connect our Meta ad account". Waka shows a connect button that works only for you, also in a Slack channel. First check which account your browser is signed in to at the ad platform, because that is the one that gets connected. Approve access and you can close the page: usually within a minute, Waka confirms the connection and goes on with your request.
 - See what is connected: "which ad accounts do we have connected?"
-- Report: "how did our Google campaigns do last week?" Reports and lookups run right away.
-- Build or change: describe what you want in plain words, with the budget, dates and goal. Waka prepares the change and shows an approval with the platform, the ad account, the action, the budget and currency, the schedule, the status, whether delivery starts and every other setting it changes. Approve to run it, or deny.
-- Start delivery: say so explicitly, for example "create it and start it now". Otherwise Waka creates it paused, and you can ask later to turn it on, which asks for approval again.
+- Report: "how did our Google campaigns do last week?" Reports and lookups run right away by default.
+- Build or change: describe what you want in plain words, with the budget, dates and goal. By default, Waka prepares the change and shows an approval with the platform, the ad account, the action, the budget and currency, the schedule, the status, whether delivery starts and every other setting it changes. Approve to run it, or deny.
+- Start delivery: say so explicitly, for example "create it and start it now". Otherwise Waka creates it paused, and you can ask later to turn it on, which asks for approval again by default.
 - Disconnect: as a team admin, ask "disconnect our TikTok ad account". Waka asks you to confirm first.
 
 ## Limits and boundaries
 
-- A change asks the person who requested it, and only that person can approve. Changes that can spend money, such as a new campaign, a higher budget or turning delivery on, always ask, however small. Only a new creative, image, video, label or list of excluded keywords you ask for is added [without a card](approval-modes.md), because no ad uses it yet.
+- Only the person who requested a change can approve it. Changes that can spend money, such as a new campaign, a higher budget or turning delivery on, ask by default, however small. By default, only a new creative, image, video, label or list of excluded keywords you ask for is added [without a card](approval-modes.md), because no ad uses it yet.
 - Budgets are in whole units of the ad account's currency: 50 means 50.00 in that currency, not cents. Dates without a time zone are read in the ad account's time zone.
 - Automations can read ad data and send reports, but they cannot make changes. Ask for changes in chat. Those that run a [script](event-triggers.md) cannot read ad data.
-- Only team admins connect or disconnect ad accounts. The sign-in link goes only to the admin who asked. Disconnecting works only in a direct chat. The same goes for changing who can use or manage an ad account or Page, such as inviting a person or linking a Google manager account, and for creating an ad account or changing its settings, spend cap, billing or default conversion goals. Members can still change campaigns, ad sets, ads, creatives and audiences, with their own approval.
+- Only team admins connect or disconnect ad accounts. The sign-in link goes only to the admin who asked. Disconnecting works only in a direct chat. The same goes for changing who can use or manage an ad account or Page, such as inviting a person or linking a Google manager account, and for creating an ad account or changing its settings, spend cap, billing or default conversion goals. Members can still change campaigns, ad sets, ads, creatives and audiences, with their own approval when required.
 - Waka does not work with ads in Slack Connect channels, even for your own team members there. Use a direct chat or an internal channel. Ads are not available in Microsoft Teams.
 - An approval must fit in one chat message. Waka never leaves details out: if a change has too many for the chat app, it gives you the link to web chat to do it there.
 - Disconnecting removes Waka's access only. Campaigns keep running on the ad platform; pause them first if they should stop.

@@ -225,7 +225,15 @@ export function prepareAdsCall(op: AdsOperation, input: AdsCallInput): PreparedA
 const UNUSED_PATH = /^\/apis\/v1\/ads\/(?:creatives|images|videos|labels|accounts\/negative-keyword-lists)$/;
 
 /** Adds something new that costs nothing and changes no ad. */
-export const createsUnused = ({ operation, effect }: PreparedAdsCall) => effect === "write" && operation.method === "POST" && UNUSED_PATH.test(operation.path);
+export const createsUnused = ({ operation, effect }: PreparedAdsCall) => effect === "write" && addsUnusedAsset(operation);
+
+function addsUnusedAsset(operation: Pick<AdsOperation, "method" | "path">) {
+  return operation.method === "POST" && UNUSED_PATH.test(operation.path);
+}
+
+export function adsDefaultMode(operation: AdsOperation) {
+  return operation.scope === "ads:read" || (operation.scope === "ads:write" && addsUnusedAsset(operation)) ? "auto" : "ask";
+}
 
 function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;

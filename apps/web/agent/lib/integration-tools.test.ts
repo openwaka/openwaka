@@ -1,5 +1,9 @@
+import { integrationTools } from "../tools/integrations";
 import { batchRows } from "../../lib/batch-selection";
-import { approvedBatchCount } from "../../lib/connector-approval-target";
+import adsApproval from "../hooks/ads-approval";
+import socialApproval from "../hooks/social-approval";
+import batchApproval from "../hooks/connector-batch";
+import { approvedBatchCount, rememberConnectorTarget, consumeConnectorTarget } from "../../lib/connector-approval-target";
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import { createMcpServer, db, ensureChat, requireRow, tables, webThreadId } from "@waka/db";
 import { eq, sql } from "drizzle-orm";
@@ -13,7 +17,7 @@ import { OomolProjectClient, OomolTeamClient, organizationOAuthConfigSlug } from
 import { startFakeMcpServer } from "@waka/connector-client/testing";
 
 import { isConnectionAuthorizationRequiredError } from "eve/connections";
-import { calls, type CallObservation } from "eve/events";
+import { calls, emptySessionView, foldEvents, type CallObservation } from "eve/events";
 import type { ToolContext, ToolModelOutputContext } from "eve/tools";
 
 import { logOomolFailure } from "../../lib/upstream-events";
@@ -69,6 +73,31 @@ function assertSavedRows(summary: unknown, files: Map<string, string>, folder: s
   assert.match(String(view.hint), /Python or jq.*openpyxl/);
   assert.ok(JSON.stringify(view).length < 1_000);
 }
+
+test("withdrawal clears the right native approval pin on either tool surface", async () => {
+  const organizationId = randomUUID(), userId = randomUUID();
+  const ctx = context({ organizationId, userId, memberId: randomUUID() });
+  for (const [hook, prefix, native, name, input] of [
+    [adsApproval, "ads-execute-target", "ads_execute", "integration_execute", { actionId: "ads:createCampaign", targetId: "adc_A" }],
+    [socialApproval, "social-disconnect-target", "social_disconnect", "integration_connect", { action: "disconnect", source: "social", targetId: "acc_A" }],
+    [batchApproval, "connector-batch-target", "connector_execute_batch", "integration_execute", {
+      service: "gmail", scope: "team", items: [1, 2].map(() => ({ actionId: "gmail.send_email", input: {} })),
+    }],
+    [batchApproval, "connector-permissions-target", "connector_update_tool_permissions", "integration_manage", { action: "update_permissions", service: "gmail" }],
+    [batchApproval, "service-permissions-target", null, "integration_manage", { action: "update_permissions", source: "ads", targetId: "adc_A" }],
+  ] as const) for (const tool of [native, name]) {
+    if (!tool) continue;
+    const callId = randomUUID(), key = JSON.stringify([ctx.session.id, callId]);
+    await rememberConnectorTarget(prefix, organizationId, userId, key, "plan");
+    const view = foldEvents(emptySessionView(), [
+      { type: "turn.started", data: { turnId: "turn", follows: null, cause: { deliveryId: "d" } } },
+      { type: "call.requested", data: { callId, owner: { turnId: "turn" }, capability: { kind: "tool", name: tool }, input } },
+    ].map((event, line) => ({ ...event, meta: { position: { line, index: 0 }, at: new Date(line * 1000).toISOString(), endOfLine: true } })) as never);
+    const settle = hook.events!["call.settled"] as unknown as (event: unknown, ctx: unknown) => Promise<void>;
+    await settle({ type: "call.settled", data: { callId, outcome: "cancelled" } }, { ...ctx, view });
+    assert.equal(await consumeConnectorTarget(prefix, organizationId, userId, key), null, tool);
+  }
+});
 
 test("connector_manage_account binds one rename confirmation to the requester and the whole plan", async t => {
   const organizationId = randomUUID();
@@ -426,11 +455,33 @@ test("connector calls see team and own accounts and only send server-selected se
       Object.assign(action, read);
     }
   });
-  await t.test("one native batch approval pins all six entries and the actual account", async (t) => {
+  const unified = integrationTools(process.env, context(me).session, { entries: tools })!;
+  await t.test("unified discovery, personal scope and askFirst use the same account resolver", async () => {
+    const ctx = context(me);
+    const found = await unified.integration_search.execute({ query: "search" }, ctx);
+    assert.ok("accounts" in found);
+    assert.deepEqual(found.accounts.map(a => a.label).sort(), ["Mine", "Team"]);
+    const partial = integrationTools(process.env, ctx.session, { entries: { ...tools, ads_search_operations: {} } })!;
+    const available = await partial.integration_search.execute({ query: "search" }, ctx);
+    assert.ok("unavailable" in available);
+    assert.deepEqual(available.unavailable, ["ads"]);
+    assert.deepEqual(available.accounts, found.accounts);
+    await assert.rejects(async () => partial.integration_search.execute({ source: "ads", query: "search" }, ctx), /unavailable/);
+    const info = await unified.integration_describe.execute({ actionIds: [action.actionId], scope: "personal" }, ctx);
+    assert.ok("actions" in info);
+    assert.equal(info.actions[0].permissions.length, 1);
+    const request = unified.integration_execute.approval!;
+    assert.ok("request" in request);
+    assert.equal(await request.request({ ...ctx, toolInput: { ...input, askFirst: true } } as never), "user-approval");
+    assert.ok("result" in await unified.integration_execute.execute(input, context(me)));
+    await assert.rejects(async () => unified.integration_execute.execute({ ...input, account: "Colleague" }, context(me)), /Select a connected account/);
+  });
+  for (const surface of ["legacy", "unified"]) await t.test(surface + " batch approval pins all six entries and the actual account", async (t) => {
     const saved = { ...action };
     Object.assign(action, { actionId: "github.send_email", operationType: "write" });
     t.after(() => Object.assign(action, saved));
-    const batch = tools.connector_execute_batch;
+    const batch = surface === "legacy" ? tools.connector_execute_batch
+      : unified.integration_execute as unknown as typeof tools.connector_execute_batch;
     const policy = batch.approval!;
     assert.ok("request" in policy && typeof policy.request === "function" && policy.response && policy.prompt);
     const request = policy.request;

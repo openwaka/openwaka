@@ -9,6 +9,8 @@ source: 6ac7db38d2e6
 
 Sobald ein Konto verbunden ist, kann Waka in externen Diensten arbeiten, etwa in Shops, Werbenetzwerken und Business-Apps. Bitten Sie um etwas, findet er die passende Aktion im Dienst, prüft, was die Aktion braucht, und führt sie mit einem Konto aus, das Sie nutzen können.
 
+Wenn Sie im Chat ein Social-Media- oder Werbekonto verbinden möchten, kann Waka eine eigene Teamverbindung anbieten. Ein Team-Admin meldet sich an. Bestehende App-Verbindungen bleiben nutzbar. Für Reddit-Beiträge und TikTok Shop nutzen Sie die normale App-Verbindung.
+
 ## Verfügbarkeit und Voraussetzungen
 
 Alles wird auf der Seite Integrationen der Waka-Web-Konsole eingerichtet. Verbundene Dienste funktionieren nur, wenn Ihre Installation den Integrationskatalog eingerichtet hat. Ist das nicht der Fall, zeigt die Seite Integrationen „Der Integrationskatalog ist in dieser Bereitstellung nicht eingerichtet“, und Waka kann keinen Dienst nutzen. [Eigene REST-APIs](custom-integrations.md) und MCP-Server funktionieren auch ohne ihn.

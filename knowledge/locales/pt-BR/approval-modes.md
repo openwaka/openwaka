@@ -26,6 +26,8 @@ Você pode mudar isso em cada ferramenta de uma conta conectada:
 - **Perguntar**: a Waka pergunta sempre, até para ler.
 - **Desativar**: ninguém pode usar a ferramenta.
 
+Se a equipe tiver permissões para anúncios e redes sociais, peça à Waka para mostrar as configurações de uma conta. Um admin pode alterá-las ou restaurar os padrões no chat após conferir o cartão. Desativado bloqueia a ação. Perguntar exige aprovação até para ler. Em Auto, a Waka pede aprovação se não puder confirmar que você solicitou a mudança. Alterações exclusivas de admins sempre exigem aprovação em conversa privada. Automações só podem ler.
+
 ## Disponibilidade e pré-requisitos
 
 Quem pode usar uma conta vê as configurações das ferramentas dela. Só quem [gerencia a conta](connected-accounts.md) pode mudá-las.
@@ -43,14 +45,14 @@ Quem pode usar uma conta vê as configurações das ferramentas dela. Só quem [
 - Quando a Waka sabe por que pergunta, o cartão mostra o motivo.
 - A Waka reconhece e-mails da equipe e do domínio verificado da sua empresa. Usar o mesmo provedor público não torna ninguém um colega. Ela não vê quem recebe um e-mail de grupo e, por isso, pergunta. O mesmo vale para rascunhos salvos, responder a todos, listas e alterações na agenda que avisam convidados que ela não consegue identificar.
 - [Automações](scheduled-tasks.md) leem, fazem alterações comuns sem perguntar e usam ferramentas em Auto. Para o resto, uma automação por horário precisa de uma etapa que você [aprovou antes ou pergunta a quem a criou](automation-approvals.md). As demais pulam a etapa.
-- Se a Waka não conseguir conferir seu pedido naquele momento, alterações comuns e mensagens a colegas ainda são feitas no seu chat. Todo o resto mostra um cartão. Algumas instalações próprias não têm essa verificação. Nelas, ferramentas em Auto são sempre usadas diretamente.
+- Se a Waka não conseguir conferir seu pedido naquele momento, alterações comuns e mensagens a colegas ainda são feitas no seu chat. Todo o resto mostra um cartão. Algumas instalações próprias não têm essa verificação. Nelas, as ferramentas de apps conectados em Auto são usadas diretamente. Mudanças em redes sociais e anúncios ainda pedem aprovação.
 - Cada verificação consome uma pequena quantidade de [créditos](credits-and-billing.md), mesmo quando a Waka pergunta depois.
 - Várias ações em um cartão, canais externos e o primeiro uso de uma conta pessoal em uma conversa do Slack sempre pedem aprovação.
 - [Ferramentas MCP personalizadas](custom-mcp-servers.md) não têm essas configurações. [APIs personalizadas](custom-integrations.md) têm uma para cada método.
 
 **O que a Waka faz em nome próprio.** Quando você pede, dispensam cartão: mensagens a colegas no Slack e no [Teams](teams-other-rooms.md), [alterações em canais do Slack](slack-channel-management.md), [configurações e instruções da equipe](change-settings-in-chat.md), nomes de contas e de Docs, [rascunhos para redes sociais](social-media.md) e [acompanhamento de páginas](watch-pages.md). Estas sempre perguntam:
 
-- gastar dinheiro, como em anúncios ou dados pagos acima do limite
+- dados pagos acima do limite
 - permitir que pessoas de fora da empresa vejam ou usem algo, como um Doc público ou uma integração em um canal externo
 - mudar o que uma ferramenta pode fazer
 - adicionar ou remover 10 pessoas ou mais em um canal, compartilhar uma conta com toda a equipe ou restaurar uma versão de um Doc

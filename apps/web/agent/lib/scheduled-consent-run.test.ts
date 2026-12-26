@@ -359,6 +359,8 @@ test("a run does only what was approved, and ordinary chat still asks", async t 
 
   await s.policy(id, send, "ask");
   await s.covered(ctx, "approved past Ask");
+  assert.equal((await s.attempt(ctx, call, true)).sent, 1, "same underlying consent on the unified surface");
+  assert.equal((await s.attempt(ctx, { ...call, input: { ...call.input, to: "another@example.test" } }, true)).sent, 0);
   assert.equal(await approvalCard(s.connectors.connector_execute_action, call, s.chat).request(), "user-approval");
   await s.policy(id, send, null);
   const batch = { service: "gmail", items: [{ actionId: send, input: call.input }, { actionId: send, input: call.input }] };

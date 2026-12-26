@@ -35,14 +35,23 @@ export function isPrivateChat(item: Pick<ReminderItem, "chatId" | "chatType" | "
   return item.chatType !== "group" || item.channel === "slack" || item.channel === "teams";
 }
 
-/** Someone else's chat-app task: only its creator can change the instruction or run it now (isCreatorOnlyTask on the server). */
+/** Someone else's chat-app task: only its creator can run it now (isCreatorOnlyTask on the server). */
 export function isCreatorOnly(item: Pick<ReminderItem, "chatId" | "chatType" | "channel" | "mine">): boolean {
   return isPrivateChat(item) && !item.mine;
 }
 
+/** A team task in a channel or group. Admins can change its instruction (isCreatorOnlyInstruction on the server). */
+function isRoomTask(item: Pick<ReminderItem, "chatType" | "visibility">): boolean {
+  return item.visibility === "org" && item.chatType === "group";
+}
+
+export function isInstructionLocked(item: Pick<ReminderItem, "chatId" | "chatType" | "channel" | "mine" | "visibility">): boolean {
+  return isCreatorOnly(item) && !isRoomTask(item);
+}
+
 /** Explain web limits on chat-app tasks without telling the creator it is someone else's chat or blocking instructions. */
-export function privateChatNoteKey(item: Pick<ReminderItem, "mine" | "channel" | "chatType">): TranslationKey {
-  if (item.channel === "teams" && item.chatType === "group") return "remindersTeamsGroupNote";
+export function privateChatNoteKey(item: Pick<ReminderItem, "mine" | "channel" | "chatType" | "visibility">): TranslationKey {
+  if (isRoomTask(item) && (item.channel === "teams" || !item.mine)) return "remindersRoomNote";
   return item.mine ? "remindersOwnChatAppNote" : "remindersPrivateChatNote";
 }
 

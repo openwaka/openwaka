@@ -51,9 +51,19 @@ export function isPrivateChatTask(row: ChatTypeRef): boolean {
   return row.chat?.chatType !== "group" || row.chat.platform === "slack" || row.chat.platform === "teams";
 }
 
-/** Someone else's private-chat task: even an admin can neither change its instruction nor run it now. */
+/** Someone else's private-chat task: even an admin cannot run it now. */
 export function isCreatorOnlyTask(actor: ReminderActor, row: ChatTypeRef & { createdByUserId: string | null }): boolean {
   return isPrivateChatTask(row) && !isOwnedBy(actor, row.createdByUserId);
+}
+
+/**
+ * Whether only the creator can change the instruction. Runs in a private chat can use the creator's personal accounts.
+ * A team task in a Slack or Teams channel or group uses team accounts only, so an admin can change its instruction.
+ */
+export function isCreatorOnlyInstruction(
+  actor: ReminderActor, row: ChatTypeRef & { createdByUserId: string | null; visibility: string },
+): boolean {
+  return isCreatorOnlyTask(actor, row) && !(row.visibility === "org" && row.chat?.chatType === "group");
 }
 
 type ManagedReminder = ReminderRow & ChatTypeRef;
@@ -175,7 +185,7 @@ export async function prepareReminderUpdate(
   if (body.instruction !== undefined) {
     const value = textField(body.instruction, INSTRUCTION_MAX);
     if (!value) return { ok: false as const, error: "instruction_required" as const };
-    if (actor.userId !== null && isCreatorOnlyTask(actor, existing) && value !== existing.instruction) {
+    if (actor.userId !== null && isCreatorOnlyInstruction(actor, existing) && value !== existing.instruction) {
       return { ok: false as const, error: "private_chat_task" as const };
     }
     validatedInstruction = value;
@@ -242,7 +252,7 @@ export async function prepareReminderUpdate(
   return { ok: true as const, patch: { title, instruction, schedule, status, chatId, visibility, contextMode, aisaBudgetMicros } };
 }
 
-export type LockedReminderUpdateError = "not_found" | "forbidden" | "instruction_required" | "run_pending";
+export type LockedReminderUpdateError = "not_found" | "forbidden" | "instruction_required" | "private_chat_task" | "run_pending";
 
 export class LockedReminderUpdateRejection extends Error {
   readonly code: LockedReminderUpdateError;
@@ -264,7 +274,8 @@ export async function assertNoRequestedRun(tx: Database, reminderId: string) {
 }
 
 /**
- * Re-verify visibility, ownership, pause-only permission, a new target, and org->personal instruction confirmation
+ * Re-verify visibility, ownership, pause-only permission, a new target, whose instruction it is, and org->personal
+ * instruction confirmation
  * after locking the task. Hold the member's role stable through the edit or cancellation.
  */
 export async function assertLockedReminderUpdateAllowed(
@@ -299,6 +310,10 @@ export async function assertLockedReminderUpdateAllowed(
     if (locked.visibility === "org" && patch.visibility === "personal" && patch.instruction === undefined) {
       throw new LockedReminderUpdateRejection("instruction_required");
     }
+  }
+  if (patch.instruction !== undefined && actor.userId !== null && !isOwnedBy(actor, locked.createdByUserId)) {
+    const chat = locked.chatId === null ? null : await tx.query.chat.findFirst({ where: { id: locked.chatId }, columns: destinationSelect });
+    if (isCreatorOnlyInstruction(actor, { ...locked, chat })) throw new LockedReminderUpdateRejection("private_chat_task");
   }
   if (patch.chatId !== undefined && patch.chatId !== locked.chatId) await assertNoRequestedRun(tx, locked.id);
 }

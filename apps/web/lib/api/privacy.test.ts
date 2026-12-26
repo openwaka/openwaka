@@ -205,7 +205,7 @@ describe("private chat tasks", () => {
     assert.equal((await cancelReminderRoute(req("DELETE"), params)).status, 200);
   });
 
-  it("lets the creator edit the instruction of their own Slack and private-chat tasks and run them now, while still blocking non-creator admins", async () => {
+  it("lets the creator edit the instruction of their own Slack and private-chat tasks and run them now, and an admin edit only the team task in a channel", async () => {
     const slackChat = await db
       .insert(tables.chat)
       .values({
@@ -251,11 +251,12 @@ describe("private chat tasks", () => {
     const slackParams = { params: Promise.resolve({ orgId, reminderId: slackTask.id }) };
     const waParams = { params: Promise.resolve({ orgId, reminderId: waTask.id }) };
 
-    // Non-creator admin (Bob) is still blocked from editing Alice's Slack task instruction.
+    // The channel task uses team accounts only, so an admin (Bob) can edit its instruction, but not run it now.
     as(bob);
     const adminEdit = await patchReminder(req("PATCH", { instruction: "Admin rewrite" }), slackParams);
-    assert.equal(adminEdit.status, 400);
-    assert.equal(((await adminEdit.json()) as { error: string }).error, "private_chat_task");
+    assert.equal(adminEdit.status, 200);
+    assert.equal(((await adminEdit.json()) as { reminder: { instruction: string } }).reminder.instruction, "Admin rewrite");
+    assert.equal((await patchReminder(req("PATCH", { instruction: "Admin rewrite" }), waParams)).status, 404);
     const adminRun = await runReminder(req("POST"), slackParams);
     assert.equal(adminRun.status, 400);
     assert.equal(((await adminRun.json()) as { error: string }).error, "private_chat_task");

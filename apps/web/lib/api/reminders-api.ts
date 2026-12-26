@@ -595,8 +595,8 @@ async function getReminderForOrg(actor: OrgActor, reminderId: string) {
  * pause status. Interpret the schedule in the task's existing time zone.
  * A workspace member may pause a team task. Other edits require its creator or an admin.
  * Only the creator can change visibility. Even admins cannot make someone else's task personal or public.
- * Private chat tasks allow their creator to edit the instruction, while rejecting instruction edits by non-creators
- * and retargeting with private_chat_task. A new target requires a connected channel and no requested run waiting to start (run_pending).
+ * Chat-app tasks reject retargeting with private_chat_task, and instruction edits by non-creators too, except by an
+ * admin on a team task in a channel or group. A new target requires a connected channel and no requested run waiting to start (run_pending).
  */
 export async function updateReminderForOrg(
   actor: OrgActor,

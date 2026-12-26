@@ -78,18 +78,39 @@ test("run_scheduled_task queues one run after a card, and a second request withi
 });
 
 test("only the creator or an admin can run a task, and only one that can run now", async t => {
-  const { admin, adminMember, card, add, runs, adminCtx } = await setup(t);
+  const { f, admin, adminMember, card, add, runs, adminCtx } = await setup(t);
   const theirs = await add("Admin report", { userId: admin, memberId: adminMember });
   const hidden = await add("Private", { userId: admin, memberId: adminMember, visibility: "personal" });
   const mine = await add("Mine"), paused = await add("Paused"), room = await add("Room", { platform: "slack" });
   await db.update(tables.reminder).set({ status: "paused" }).where(eq(tables.reminder.id, paused.id));
   for (const [id, reason] of [
-    [theirs.id, /creator or a workspace admin/], [hidden.id, /not found/], [paused.id, /Resume it first/], [room.id, /only run on their schedule/], ["missing", /./],
+    [theirs.id, /creator or a workspace admin/], [hidden.id, /not found/], [paused.id, /Resume it first/], ["missing", /./],
   ] as const) assert.match(await card(id).denial(), reason);
   const asAdmin = card(mine.id, adminCtx);
   assert.match(await asAdmin.approve(), /Private Web chat with Waka \(Member\)/);
   assert.equal((await asAdmin.execute()).ok, true);
   assert.equal((await runs(mine.id))[0]?.triggeredByUserId, admin);
+
+  // A task that delivers to a chat app is left to its creator.
+  assert.match(await card(room.id, adminCtx).denial(), /Only the task's creator can run/);
+  const inRoom = card(room.id);
+  assert.equal(await inRoom.approve(), "Run this automation now?\nAutomation · Room\nDelivers to · Slack · #partners (original thread)\nCreator · Member");
+  assert.equal((await inRoom.execute()).destination, "Slack · channel (original thread)");
+  assert.deepEqual((await runs(room.id)).map(run => run.triggeredByUserId), [f.userId]);
+});
+
+test("a run card in a shared chat names only this room or a public Slack channel", async t => {
+  const { f, card } = await setup(t);
+  const add = async (channelId: string) => createReminder({
+    organizationId: f.orgId, createdByUserId: f.userId, visibility: "org", title: "Digest", instruction: "Summarize the orders", timeZone: "UTC",
+    chatId: (await ensureChat({ organizationId: f.orgId, platform: "slack", channelId, threadRootId: f.memberId, chatType: "group" })).id,
+    schedule: { kind: "interval", everyMinutes: 1440, start: "2026-01-01T09:00" },
+  });
+  const room = { ...f.makeContext("CPUBLIC"), view: emptySessionView() };
+  assert.match(await card((await add("CPUBLIC:123.456")).id, room).approve(), /Delivers to · Slack · #partners \(this thread\)/);
+  const hidden = await add("CPRIVATE:1.1");
+  assert.match(await card(hidden.id, room).approve(), /Delivers to · Slack · channel \(original thread\)/);
+  assert.match(await card(hidden.id).approve(), /Delivers to · Slack · #partners \(original thread\)/, "the creator's own chat can name it");
 });
 
 test("Send again reviews one saved run and its current destination without rerunning the task", async t => {

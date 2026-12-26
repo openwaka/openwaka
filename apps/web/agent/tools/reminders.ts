@@ -26,7 +26,7 @@ import {
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import {
-  assertLockedReminderUpdateAllowed, canManageReminder, contextModeFor, destinationSelect, INSTRUCTION_MAX, isPrivateChatTask,
+  assertLockedReminderUpdateAllowed, canManageReminder, contextModeFor, destinationSelect, INSTRUCTION_MAX, isCreatorOnlyTask,
   LockedReminderUpdateRejection, parseAisaBudgetMicros, prepareReminderUpdate, textField, TITLE_MAX, visibleReminderWhere, type ReminderActor,
 } from "@waka/db/reminder-management";
 import { nextSlotAfter, weeklySlot, type Schedule, type WeeklyPace } from "@waka/db/reminder-schedule";
@@ -535,7 +535,7 @@ function view(task: Task, destination = taskDestination(task, "en"), pace?: Week
 const RUN_NOW_FAILURES: Record<string, string> = {
   not_found: "Scheduled task was not found in this workspace.",
   forbidden: "Only the task's creator or a workspace admin can run it.",
-  private_chat_task: "Tasks that deliver to Slack, Microsoft Teams or a private Telegram or iMessage chat only run on their schedule.",
+  private_chat_task: "Only the task's creator can run a task that delivers to Slack, Microsoft Teams or a private chat in another app.",
   not_runnable: "Only an active task can run now. Resume it first.",
   channel_not_connected: "The chat this task delivers to is not connected.",
 };
@@ -551,7 +551,7 @@ async function runNowPlan(auth: MemberAuth, id: string, resendRunId?: string) {
     if (!run || row.status === "cancelled") throw new Error("There is no saved result to send for this run. Do not run the task again.");
     return { member, row, run, pin: JSON.stringify([id, resendRunId, row.title, row.visibility, row.chatId, row.createdByUserId]) };
   }
-  const error = isPrivateChatTask(row) ? "private_chat_task" : row.status !== "active" ? "not_runnable" : null;
+  const error = isCreatorOnlyTask(member, row) ? "private_chat_task" : row.status !== "active" ? "not_runnable" : null;
   if (error) throw new Error(RUN_NOW_FAILURES[error]);
   const { title, instruction, visibility, contextMode, chatId, createdByUserId, aisaBudgetMicros } = row;
   return { member, row, pin: JSON.stringify([id, title, instruction, visibility, contextMode, chatId, createdByUserId, aisaBudgetMicros]) };
@@ -566,7 +566,8 @@ export const runScheduledTask = defineTool({
     const { member, row, pin, run } = await runNowPlan(session.auth, id, resendRunId);
     const locale = language ?? await memberLocale(member.userId);
     const labels = SETTINGS_LABELS[locale];
-    const channel = taskDestination(row, locale, undefined, member.userId === row.createdByUserId ? null : row.createdBy?.name);
+    const room = await reminderRoom(member.organizationId, row.chat, reminderChatOf(session.auth.current) ?? undefined);
+    const channel = taskDestination(row, locale, room, member.userId === row.createdByUserId ? null : row.createdBy?.name);
     return { actor: member, pin, prompt: settingsPrompt(run ? "resendTask" : "runTask", [
       { label: labels.task, to: run ? `${row.title} · #${run.number} · ${describeInstant(new Date(run.runAt), row.timeZone)}` : row.title }, { label: labels.destination, to: channel },
       ...(row.createdBy ? [{ label: labels.creator, to: row.createdBy.name }] : []),

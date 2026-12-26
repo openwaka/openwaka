@@ -626,7 +626,7 @@ export async function updateReminderForOrg(
 /**
  * Run now inserts a pending manual occurrence with the caller's identity. Eve claims it and runs a turn. The web
  * app calls neither the model nor the messaging service.
- * Only creators and admins can trigger a run. Private chat tasks reject web requests with private_chat_task.
+ * Only creators and admins can trigger a run, and only the creator that of a private-chat task (private_chat_task).
  */
 export async function runReminderNowForOrg(actor: OrgActor, reminderId: string) {
   const task = await getReminderForOrg(actor, reminderId);

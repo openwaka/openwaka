@@ -42,13 +42,18 @@ export function isOwnedBy(actor: ReminderActor, userId: string | null): boolean 
 export type ChatTypeRef = { chatId: string | null; chat?: { chatType: string; platform?: string } | null };
 
 /**
- * Web and chat restrict non-creator instruction edits, retargeting and manual runs in private chat-app chats.
- * The task's creator may still edit the instruction of their own task; a web chat task is the member's own
- * console conversation, so it is managed like a console task.
+ * A task that delivers to a private chat-app chat, Slack or Teams. It cannot be retargeted, run records carry no body
+ * text, and some actions are left to its creator (isCreatorOnlyTask). A web chat task is the member's own console
+ * conversation, so it is managed like a console task.
  */
 export function isPrivateChatTask(row: ChatTypeRef): boolean {
   if (row.chatId === null || row.chat?.platform === "web") return false;
   return row.chat?.chatType !== "group" || row.chat.platform === "slack" || row.chat.platform === "teams";
+}
+
+/** Someone else's private-chat task: even an admin can neither change its instruction nor run it now. */
+export function isCreatorOnlyTask(actor: ReminderActor, row: ChatTypeRef & { createdByUserId: string | null }): boolean {
+  return isPrivateChatTask(row) && !isOwnedBy(actor, row.createdByUserId);
 }
 
 type ManagedReminder = ReminderRow & ChatTypeRef;
@@ -168,7 +173,7 @@ export async function prepareReminderUpdate(
   if (body.instruction !== undefined) {
     const value = textField(body.instruction, INSTRUCTION_MAX);
     if (!value) return { ok: false as const, error: "instruction_required" as const };
-    if (actor.userId !== null && isPrivateChatTask(existing) && !isOwnedBy(actor, existing.createdByUserId) && value !== existing.instruction) {
+    if (actor.userId !== null && isCreatorOnlyTask(actor, existing) && value !== existing.instruction) {
       return { ok: false as const, error: "private_chat_task" as const };
     }
     validatedInstruction = value;
@@ -309,7 +314,7 @@ export async function runReminderNow(actor: ReminderActor, existing: ManagedRemi
     const checked = await lockedRunTask(tx, actor, existing.id);
     if (!checked.ok) return checked;
     const { current } = checked;
-    if (isPrivateChatTask(current)) return { ok: false as const, error: "private_chat_task" as const };
+    if (isCreatorOnlyTask(actor, current)) return { ok: false as const, error: "private_chat_task" as const };
     if (current.status !== "active") return { ok: false as const, error: "not_runnable" as const };
     const channelError = await reminderChannelError({
       organizationId: actor.organizationId, creatorUserId: current.createdByUserId, chatId: current.chatId,

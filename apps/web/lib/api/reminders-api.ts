@@ -39,6 +39,7 @@ import { captureProductEvent } from "../analytics/product-server";
 import { quietPaces } from "../quiet-tasks";
 import { cancelTrackedReminder, captureReminderCreated, editTrackedReminder } from "../reminder-analytics";
 import { aisaTurnLimitMicros } from "../aisa-limit";
+import { creditPricing } from "../aisa-price";
 import { continuableRuns } from "../stopped-runs";
 import { telegramBotToken } from "../telegram-bot";
 import type { OrgActor } from "./org-context";
@@ -384,6 +385,7 @@ export async function listRemindersForOrg(actor: OrgActor) {
     targets,
     aisaEnabled: Boolean(process.env.AISA_API_KEY?.trim()),
     aisaTurnLimitMicros: aisaTurnLimitMicros(),
+    aisaPricing: creditPricing(),
     minIntervalMinutes: minIntervalMinutesForEnv(),
   };
 }

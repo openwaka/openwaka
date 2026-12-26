@@ -34,8 +34,7 @@ export default defineDynamic(async (ctx) => {
             "schedule_task defaults to team (org) tasks here and asks for approval; personal tasks require a direct chat. After success, give a single factual sentence confirming the saved action, timing and location. Omit future promises, opening acknowledgments and the next run date unless specifically asked. Use the recipient’s display name in the confirmation to avoid an early ping. Keep requested mentions in the scheduled instruction. For ordinary confirmations, do not volunteer that it is a team task or that personal tasks require a direct chat unless the user asks for a personal/private task or asks about visibility. " +
             `Never print bare Slack channel or user IDs (such as C... or U...) in replies or task instructions: refer to this place as this thread or ${slackChannelLabel}, use people's display names for background context, and use Slack <@U...> or <#C...> tags only when Slack should render a clickable mention or actually ping someone on a scheduled run.`,
         ];
-  // Teams shows no prices.
-  const credits = chat.platform === "teams" && billingEnabled();
+  const credits = billingEnabled();
   return defineInstructions({ content: [
     scope.userId ? "Scheduled tasks use the current user's time zone, which is stated with their current local time."
       : `Use the workspace time zone (${timeZone}) for scheduled tasks.`,

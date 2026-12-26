@@ -14,7 +14,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { templateCopy } from "@/lib/automation-template-copy";
 import { TaskChannelLogo, isCreatorOnly, isRoomTask, privateChatNoteKey, useReminderCopy } from "@/components/reminder-parts";
 import { trackProductEvent } from "@/lib/analytics/product-client";
-import { formatBudgetInput, parseBudgetInput } from "@/lib/reminder-budget";
+import { aisaPrice, aisaUnit } from "@/lib/aisa-price";
+import { editedBudget, formatBudgetInput } from "@/lib/reminder-budget";
 import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogTitle } from "@/components/ui/dialog";
@@ -140,6 +141,8 @@ function ReminderFormBody({
 
   const editing = mode.kind === "edit" ? mode.item : null;
   const source = mode.kind !== "create" ? mode.item : null;
+  // The unit stays the same while the form is open, also when the task list loads late.
+  const [pricing] = React.useState(state.aisaPricing ?? null);
   // Edit keeps existing values. A copy adds a title suffix and replaces past one-off times with the next default. New tasks use the defaults.
   const [initial] = React.useState(() => {
     const schedule = source?.schedule ?? null;
@@ -157,7 +160,7 @@ function ReminderFormBody({
       dayOfMonth: schedule?.dayOfMonth ?? 1,
       everyMinutes: schedule?.everyMinutes ?? 60,
       intervalStart: schedule?.kind === "interval" && editing ? (schedule.at ?? null) : null,
-      aisaBudget: formatBudgetInput(source?.aisaBudgetMicros),
+      aisaBudget: formatBudgetInput(source?.aisaBudgetMicros, pricing),
       // New tasks go to web chat; a copy keeps its source's chat app while that app is still a target.
       platform: (targets.find((target) => target !== "web" && target === source?.channel) ?? "web") as ReminderTarget,
     };
@@ -181,7 +184,7 @@ function ReminderFormBody({
   const [aisaBudget, setAisaBudget] = React.useState(initial.aisaBudget);
   const showAisaBudget = state.aisaEnabled || (source?.aisaBudgetMicros !== null && source?.aisaBudgetMicros !== undefined);
   const showTargetSelector = shouldShowReminderTargetSelector(mode, targets);
-  const parsedBudgetPreview = parseBudgetInput(aisaBudget);
+  const parsedBudgetPreview = editedBudget(aisaBudget, source?.aisaBudgetMicros, pricing);
   const [errors, setErrors] = React.useState<FormErrors>({});
   const [saving, setSaving] = React.useState(false);
 
@@ -257,8 +260,8 @@ function ReminderFormBody({
     if (cadence === "interval" && (!Number.isInteger(everyMinutes) || everyMinutes < minIntervalMinutes)) {
       next.schedule = intervalTooShortMessage;
     }
-    const parsedBudget = showAisaBudget ? parseBudgetInput(aisaBudget) : { ok: true as const, micros: source?.aisaBudgetMicros ?? null };
-    if (!parsedBudget.ok) next.aisaBudget = t("remindersErrorAisaBudgetInvalid");
+    const parsedBudget = showAisaBudget ? parsedBudgetPreview : { ok: true as const, micros: source?.aisaBudgetMicros ?? null };
+    if (!parsedBudget.ok) next.aisaBudget = t(pricing ? "remindersErrorAisaBudgetCredits" : "remindersErrorAisaBudgetInvalid");
     function failed(phase: "validation" | "save", reason: string) {
       trackProductEvent("waka_schedule_save_failed", {
         org_id: organizationId, mode: mode.kind, phase, reason, schedule_kind: draftSchedule.kind,
@@ -447,7 +450,7 @@ function ReminderFormBody({
             {showAisaBudget && parsedBudgetPreview.ok && parsedBudgetPreview.micros && parsedBudgetPreview.micros > 0
               ? t("remindersWarnHighFrequencyWithBudget", {
                 count: String(runsPerDay),
-                daily: `US$${((runsPerDay * parsedBudgetPreview.micros) / 1_000_000).toFixed(2)}`,
+                daily: aisaPrice(runsPerDay * parsedBudgetPreview.micros, locale, pricing),
               })
               : t("remindersWarnHighFrequency", { count: String(runsPerDay) })}
           </p>
@@ -500,15 +503,15 @@ function ReminderFormBody({
       {showAisaBudget ? (
         <div className="space-y-2">
           <label htmlFor="reminder-aisa-budget" className={FIELD_LABEL}>
-            {t("remindersFieldAisaBudget")}
+            {t("remindersFieldAisaBudget", { unit: aisaUnit(locale, pricing) })}
           </label>
           <Input
             id="reminder-aisa-budget"
             type="number"
-            inputMode="decimal"
+            inputMode={pricing ? "numeric" : "decimal"}
             min={0}
-            step="any"
-            placeholder={state.aisaTurnLimitMicros === null ? undefined : t("remindersFieldAisaBudgetPlaceholder", { limit: `US$${formatBudgetInput(state.aisaTurnLimitMicros)}` })}
+            step={pricing ? 1 : "any"}
+            placeholder={state.aisaTurnLimitMicros === null ? undefined : t("remindersFieldAisaBudgetPlaceholder", { limit: aisaPrice(state.aisaTurnLimitMicros, locale, pricing) })}
             value={aisaBudget}
             aria-invalid={errors.aisaBudget ? true : undefined}
             onChange={(event) => {

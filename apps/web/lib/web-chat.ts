@@ -389,10 +389,11 @@ export function parseChatPromptOptions(text: string): ChatPromptParts | null {
   const chosen = interactionId?.startsWith("run-") && optionIds.length === items.length + 1 ? optionIds.pop() : undefined;
   const settledLabel = chosen && items[optionIds.indexOf(chosen)]?.label;
   const answer = (i: number) => interactionId && optionIds.length === items.length ? { answer: { interactionId, optionId: optionIds[i]! } } : null;
-  const marker = /<!--waka-aisa:([\w-]+\.[\w-]+)--> *\n/.exec(body);
-  const offer = marker && offeredBudget(body);
-  const budget = marker && offer && labels.length === 3 && labels[1] === offer.label && isConfirmationPair([labels[0]!, labels[2]!])
-    ? { budgetInteraction: marker[1]!, budgetMicros: String(offer.micros) } : null;
+  // The page does not know what a credit is worth, so the marker names the amount. Cards from before that have US$ in the text.
+  const marker = /<!--waka-aisa:([\w-]+\.[\w-]+)(?:=([1-9]\d*))?--> *\n/.exec(body);
+  const old = marker && !marker[2] ? offeredBudget(body, null) : null;
+  const budget = marker && (marker[2] || labels[1] === old?.label) && labels.length === 3 && isConfirmationPair([labels[0]!, labels[2]!])
+    ? { budgetInteraction: marker[1]!, budgetMicros: marker[2] ?? String(old!.micros) } : null;
   const alwaysMarker = /<!--waka-always:([\w-]+\.[\w-]+)--> *\n/.exec(body);
   const always = alwaysMarker && labels.length === 3 && labels[1] === offeredAlwaysApprove(body)?.label && isConfirmationPair([labels[0]!, labels[2]!])
     ? { alwaysApprove: alwaysMarker[1]! } : null;

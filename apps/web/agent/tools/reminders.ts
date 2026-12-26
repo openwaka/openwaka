@@ -36,6 +36,7 @@ import { defineDynamic, defineTool, type DynamicContext, type DynamicToolSet, ty
 import { z } from "zod";
 
 import { aisaTurnLimitMicros } from "../../lib/aisa-limit";
+import { aisaPrice } from "../../lib/aisa-price";
 import { cancelTrackedReminder, captureReminderCreated, editTrackedReminder } from "../../lib/reminder-analytics";
 import { quietPaces } from "../../lib/quiet-tasks";
 import { resendResult } from "../lib/resend-result";
@@ -139,39 +140,39 @@ const cancelQuestion = {
 export const quotePromptLine = {
   en: (quote: LatestAisaQuote) =>
     quote.mayExceedEstimate
-      ? `Latest AIsa quote: ~${formatAisaUsd(quote.totalMicros)} (actual cost may be higher)`
-      : `Latest AIsa quote: ${formatAisaUsd(quote.totalMicros)}`,
+      ? `Latest AIsa quote: ~${aisaPrice(quote.totalMicros, "en")} (actual cost may be higher)`
+      : `Latest AIsa quote: ${aisaPrice(quote.totalMicros, "en")}`,
   zh: (quote: LatestAisaQuote) =>
     quote.mayExceedEstimate
-      ? `本次询价：约 ${formatAisaUsd(quote.totalMicros)}（实扣可能更高）`
-      : `本次询价：${formatAisaUsd(quote.totalMicros)}`,
+      ? `本次询价：约 ${aisaPrice(quote.totalMicros, "zh")}（实扣可能更高）`
+      : `本次询价：${aisaPrice(quote.totalMicros, "zh")}`,
   "pt-BR": (quote: LatestAisaQuote) =>
     quote.mayExceedEstimate
-      ? `Cotação AIsa atual: ~${formatAisaUsd(quote.totalMicros)} (o custo real pode ser maior)`
-      : `Cotação AIsa atual: ${formatAisaUsd(quote.totalMicros)}`,
+      ? `Cotação AIsa atual: ~${aisaPrice(quote.totalMicros, "pt-BR")} (o custo real pode ser maior)`
+      : `Cotação AIsa atual: ${aisaPrice(quote.totalMicros, "pt-BR")}`,
   de: (quote: LatestAisaQuote) =>
     quote.mayExceedEstimate
-      ? `Aktuelle AIsa-Kostenschätzung: ca. ${formatAisaUsd(quote.totalMicros)} (die tatsächlichen Kosten können höher sein)`
-      : `Aktuelle AIsa-Kostenschätzung: ${formatAisaUsd(quote.totalMicros)}`,
+      ? `Aktuelle AIsa-Kostenschätzung: ca. ${aisaPrice(quote.totalMicros, "de")} (die tatsächlichen Kosten können höher sein)`
+      : `Aktuelle AIsa-Kostenschätzung: ${aisaPrice(quote.totalMicros, "de")}`,
 };
 
 export const budgetPromptLine = {
   en: (micros: number) =>
     micros === 0
-      ? "AIsa data budget: US$0.00 per run (paid calls blocked)"
-      : `AIsa data budget: up to ${formatAisaUsd(micros)} per run`,
+      ? `AIsa data budget: ${aisaPrice(0, "en")} per run (paid calls blocked)`
+      : `AIsa data budget: up to ${aisaPrice(micros, "en")} per run`,
   zh: (micros: number) =>
     micros === 0
-      ? "AIsa 数据预算：每次 US$0.00（禁止付费调用）"
-      : `AIsa 数据预算：每次最多 ${formatAisaUsd(micros)}`,
+      ? `AIsa 数据预算：每次 ${aisaPrice(0, "zh")}（禁止付费调用）`
+      : `AIsa 数据预算：每次最多 ${aisaPrice(micros, "zh")}`,
   "pt-BR": (micros: number) =>
     micros === 0
-      ? "Orçamento de dados AIsa: US$0.00 por execução (chamadas pagas bloqueadas)"
-      : `Orçamento de dados AIsa: até ${formatAisaUsd(micros)} por execução`,
+      ? `Orçamento de dados AIsa: ${aisaPrice(0, "pt-BR")} por execução (chamadas pagas bloqueadas)`
+      : `Orçamento de dados AIsa: até ${aisaPrice(micros, "pt-BR")} por execução`,
   de: (micros: number) =>
     micros === 0
-      ? "AIsa-Datenbudget: 0,00 US$ pro Ausführung (kostenpflichtige Aufrufe gesperrt)"
-      : `AIsa-Datenbudget: bis zu ${formatAisaUsd(micros)} pro Ausführung`,
+      ? `AIsa-Datenbudget: ${aisaPrice(0, "de")} pro Ausführung (kostenpflichtige Aufrufe gesperrt)`
+      : `AIsa-Datenbudget: bis zu ${aisaPrice(micros, "de")} pro Ausführung`,
 };
 
 export const defaultBudgetPromptLine = {
@@ -933,7 +934,7 @@ export async function reminderTools(ctx: DynamicContext) {
         updateQuestion[promptLocale](input.title ?? input.id),
         ...destination,
         ...(input.visibility ? [updateVisibilityLine[promptLocale](input.visibility)] : []),
-        ...(input.aisaBudgetUsd === null ? [defaultBudgetPromptLine[promptLocale](formatAisaUsd(aisaTurnLimitMicros()))] : []),
+        ...(input.aisaBudgetUsd === null ? [defaultBudgetPromptLine[promptLocale](aisaPrice(aisaTurnLimitMicros(), promptLocale))] : []),
         ...(typeof input.aisaBudgetUsd === "number" ? [budgetPromptLine[promptLocale](Math.round(input.aisaBudgetUsd * 1_000_000))] : []),
         ...(fallbackScheduleLine ? [fallbackScheduleLine] : []),
         ...(input.status === "active" ? [updateResumeLine[promptLocale]] : []),
@@ -949,7 +950,7 @@ export async function reminderTools(ctx: DynamicContext) {
       ...(target.budgetMicros !== null
         ? [budgetPromptLine[promptLocale](target.budgetMicros)]
         : target.budgetChanged
-          ? [defaultBudgetPromptLine[promptLocale](formatAisaUsd(aisaTurnLimitMicros()))]
+          ? [defaultBudgetPromptLine[promptLocale](aisaPrice(aisaTurnLimitMicros(), promptLocale))]
           : []),
       ...(target.schedule ? [updateScheduleLine[promptLocale](formatScheduleTiming(target.schedule, target.nextRunAt, target.timeZone, promptLocale, input.schedule?.at))] : []),
       ...(row && !target.nextRunAt ? [`${noRun[promptLocale]} (${target.timeZone})`]

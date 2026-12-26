@@ -1285,7 +1285,7 @@ function promptMarkdown(
       .filter(Boolean);
     const optionBlock = options.length > 0 ? options.join("\n") : null;
     if (always) lines.unshift("<!--waka-always:" + interactionId + "-->");
-    if (offer) lines.unshift(`<!--waka-aisa:${interactionId}-->`);
+    if (offer) lines.unshift(`<!--waka-aisa:${interactionId}=${offer.micros}-->`);
     // The page builds the plan card from this same text, so it shows exactly what is approved.
     if (interactionId && goalPlan(lines.join("\n"))) lines.unshift(goalPlanMarker(interactionId));
     return [script?.block, lines.join("  \n"), optionBlock, link].filter(Boolean).join("\n\n");

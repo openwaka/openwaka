@@ -130,6 +130,7 @@ import {
 } from "../lib/slack-follow";
 import { parseModelCommand, turnModel } from "../lib/model-selection";
 import { buildSlackReplyPayload, linkifySlackMarkdown } from "../lib/slack-markdown";
+import { slackRelayCard } from "../lib/slack-relay-card";
 import { welcomeSlackUser } from "../../lib/slack-welcome";
 import { handleSlackAccessAction, joinedExternalChannel, rememberSlackInviter, requestOutsideAccess, SLACK_ACCESS_ACTIONS, slackPausedNotice } from "../lib/slack-external-access";
 import { resolveSlackMember, resolveSlackSender, slackAutoJoinBlocked } from "../lib/slack-member";
@@ -888,7 +889,7 @@ const slack = slackChannel({
     interactionCard(card, next) {
       const pending = renderingApprovals.getStore()?.[card.interaction.interactionId];
       const parts = localizeSlackApprovalCard({ ...card, alwaysApproved: pending?.alwaysApproved, requester: pending?.requester }, next(card), pending?.locale) as ReturnType<typeof next>;
-      return slackBrowserCard(card.interaction, parts);
+      return slackRelayCard(card.interaction, slackBrowserCard(card.interaction, parts));
     },
     events: {
       async "turn.started"(event, ctx, next) {

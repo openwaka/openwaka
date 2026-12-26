@@ -308,6 +308,8 @@ test("due WhatsApp reminders can stay silent or queue results after both kinds o
     t.assert.deepEqual(await runs(), expected);
     t.assert.match(notices()[0].text.body, /Faturamento.*\/billing/);
     t.assert.equal(modelRequests.length, 7);
+    // The next message would continue the reminder that stopped here for credits. Such a reply never starts by itself later.
+    await t.query("DELETE FROM chat_state_cache WHERE key_prefix = 'openwaka:stopped-notice'");
     await continuesAfterTopUp(t, {
       team, origin: web.url, ask: async () => t.assert.equal((await inbound("wamid.CREDITS3")).status, 200),
       posts: () => outbound.filter((message) => message.to === sender && message.text).map((message) => message.text.body),

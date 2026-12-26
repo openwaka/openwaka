@@ -2,7 +2,7 @@
 id: channel-slack
 title: A Waka no Slack
 summary: Adicione a Waka ao Slack, ative respostas sem @menção, encontre canais, consulte mensagens e arquivos, publique novidades e aprove DMs.
-source: 22e823900660
+source: 7928737d3575
 ---
 
 ## O que faz
@@ -32,7 +32,7 @@ Admins escolhem o [modelo do canal](model-selection.md). Para uma resposta use `
 5. O cartão de login só abre para você. Ele, as respostas e [resultados](scheduled-tasks.md) geralmente ficam na conversa.
 6. Peça um post ou cole o link da conversa. Outros destinos levam seu nome se disponível. Confira a prévia na mesma conversa se o pedido foi feito em uma conversa interna, senão na DM. A Waka precisa participar e você também em canais privados ou compartilhados. Externos só postam ali com envio automático.
 7. Liste e leia canais privados ou compartilhados só como participante ali ou em DM. Indique o canal. Histórico da DM só nela. Automações por horário exigem criador verificado para outros canais e nunca leem DMs. Em conversas internas, pergunte “Quem reagiu com ✅?”. A lista do Slack pode ser parcial e mostra até 20 pessoas por emoji.
-8. Confira destinatário e texto da DM. Use identificadores para homônimos. Colegas veem seu nome. Pode enviar a si ou aprovar repasses. No Slack Connect e em salas com convidados ou sem verificação, sem busca ou DM a colegas. Histórico local só no chat interativo. Para uma DM em grupo, indique os colegas. A Waka inclui você automaticamente, totalizando de 2 a 7 membros plenos.
+8. Peça “Pergunte à Ana por DM se sexta funciona” e confira destinatário e texto. Use identificadores para homônimos. Colegas veem seu nome e, se puderem abrir o canal, o link da conversa. Se você perguntar em uma conversa de canal, a pessoa confere o texto exato da resposta em um cartão e o envia para essa conversa ou só para você. Nos outros casos, ela pode pedir à Waka que responda a você e aprova a mensagem antes do envio. Também pode enviar DMs a si. No Slack Connect e em salas com convidados ou sem verificação, sem busca ou DM a colegas. Histórico local só no chat interativo. Para uma DM em grupo, indique os colegas. A Waka inclui você automaticamente, totalizando de 2 a 7 membros plenos.
 
 Admins desconectam em **Apps de mensagens → Slack → Gerenciar → Conexão**, não pelo chat. Isso ou desinstalar o app no Slack interrompe as respostas e limpa o cache (até 30 dias). Sem reconexão a Waka exclui chats, gatilhos, memória do canal e membros só do Slack em 14 dias úteis. Trocar de workspace tem o mesmo efeito, exceto para chats de membros com console.
 

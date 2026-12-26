@@ -1117,7 +1117,7 @@
           },
           {
             "q": "Schickt Waka einem Kunden ungefragt eine E-Mail?",
-            "a": "Standardmäßig nicht. Da Kunden außerhalb Ihres Unternehmens sind, zeigt Waka Ihnen zuerst Empfänger, Nachricht und Anhang, und die E-Mail geht erst nach Ihrer Freigabe raus. Selbst wenn ein Team das Sende-Tool auf Auto stellt, prüft Waka noch, ob Sie darum gebeten haben."
+            "a": "Standardmäßig nicht. Da Kunden außerhalb Ihres Unternehmens sind, zeigt Waka Ihnen zuerst Empfänger, Nachricht und Anhang, und die E-Mail geht erst nach Ihrer Freigabe raus. Das ändert sich nur, wenn Ihr Team das Sende-Tool auf Auto stellt."
           },
           {
             "q": "Kann das ganze Team Waka nutzen?",
@@ -1366,7 +1366,7 @@
         "faq": [
           {
             "q": "Ändert Waka unseren Code oder deployt er etwas?",
-            "a": "Nur wenn Sie ein Tool verbinden, das das erlaubt, und Waka darum bitten. Mit verbundenem GitHub kann Waka Dateien committen, Pull Requests mergen und Workflows starten. Standardmäßig fragt er, bevor er eine Datei committet oder löscht. Jedes Tool lässt sich auf Auto, Fragen oder Aus stellen."
+            "a": "Nur wenn Sie ein entsprechendes Tool verbinden und Waka darum bitten. Mit verbundenem GitHub kann Waka Dateien committen, Pull Requests mergen und Workflows ausführen. Standardmäßig kann er einen Commit, um den Sie bitten, direkt ausführen und fragt nach, wenn er unsicher ist oder sich die Änderung nicht rückgängig machen lässt. Jedes Tool lässt sich auf Auto, Fragen oder Aus stellen."
           },
           {
             "q": "Mit welchen Tools arbeitet Waka?",
@@ -1565,7 +1565,7 @@
   "Meta": {
     "home": {
       "title": "Waka · Der KI-Kollege Ihres Teams",
-      "description": "Bitten Sie Waka im Browser, in Slack, WhatsApp oder Telegram um Kundenberichte, das Shop-Briefing am Morgen oder die Änderungen der Woche. E-Mails geben Sie frei."
+      "description": "Lassen Sie Waka Kundenberichte, das Morgenbriefing für den Shop oder die Wochenübersicht im Browser, in Slack, WhatsApp oder Telegram erstellen. E-Mails an Personen außerhalb Ihres Unternehmens geben Sie frei, bevor sie rausgehen."
     },
     "product": {
       "overview": {

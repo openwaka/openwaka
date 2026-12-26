@@ -381,7 +381,7 @@
   "activityEmpty": "Noch keine Aktivitäten",
   "activityEmptyDesc": "Drei Arten von Einträgen erscheinen hier:",
   "activityEmptyApprovals": "Freigaben",
-  "activityEmptyApprovalsDesc": "Bevor Waka aus Slack, Teams oder dem Web-Chat eine E-Mail sendet oder Ihren Kalender ändert, fragt es Sie.",
+  "activityEmptyApprovalsDesc": "Wenn Waka in Slack, Teams oder dem Web-Chat Ihre Freigabe braucht, erscheint das hier.",
   "activityEmptyGoals": "Fragen aus Zielen",
   "activityEmptyGoalsDesc": "Wenn Waka bei einem Ziel unsicher ist, hält es an und wartet auf Ihre Antwort.",
   "activityEmptyRunsDesc": "Wird eine nicht fertig, sehen Sie den Grund. Sonst sehen Sie, wohin das Ergebnis ging.",

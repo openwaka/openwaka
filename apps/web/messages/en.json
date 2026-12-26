@@ -1117,7 +1117,7 @@
           },
           {
             "q": "Will Waka email a client without asking?",
-            "a": "Not by default. Because clients are outside your company, Waka shows you the recipient, the message and the attachment first, and sends the email only after you approve. Even if a team sets the send tool to Auto, Waka still checks that you asked for it."
+            "a": "Not by default. Because clients are outside your company, Waka shows you the recipient, the message and the attachment first, and sends the email only after you approve. That changes only if your team sets the send tool to run automatically."
           },
           {
             "q": "Can the whole team use Waka?",
@@ -1366,7 +1366,7 @@
         "faq": [
           {
             "q": "Does Waka change our code or deploy anything?",
-            "a": "Only if you connect a tool that allows it and ask Waka to. With GitHub connected, Waka can commit files, merge pull requests and run workflows. By default, it asks before it commits or deletes a file. You can set each tool to run automatically, ask first or off."
+            "a": "Only if you connect a tool that allows it and ask Waka to. With GitHub connected, Waka can commit files, merge pull requests and run workflows. By default, it can make a commit you ask for directly, and asks first when it isn’t sure or the change can’t be undone. You can set each tool to run automatically, ask first or off."
           },
           {
             "q": "Which tools does Waka work with?",
@@ -1565,7 +1565,7 @@
   "Meta": {
     "home": {
       "title": "Waka · Your team’s AI coworker",
-      "description": "Ask Waka for client reports, the morning store brief or what shipped this week in your browser, Slack, WhatsApp or Telegram. You approve emails before they go out."
+      "description": "Ask Waka for client reports, the morning store brief or what shipped this week in your browser, Slack, WhatsApp or Telegram. You approve emails to people outside your company before they go out."
     },
     "product": {
       "overview": {

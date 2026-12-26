@@ -381,7 +381,7 @@
   "activityEmpty": "Ainda não há atividades",
   "activityEmptyDesc": "Três tipos de itens aparecerão aqui:",
   "activityEmptyApprovals": "Aprovações",
-  "activityEmptyApprovalsDesc": "Antes de enviar um e-mail ou alterar sua agenda pelo Slack, Teams ou chat na web, o Waka pergunta a você.",
+  "activityEmptyApprovalsDesc": "Quando a Waka precisar da sua aprovação no Slack, no Teams ou no chat da web, ela aparece aqui.",
   "activityEmptyGoals": "Perguntas das metas",
   "activityEmptyGoalsDesc": "Quando o Waka tem uma dúvida em uma meta, ele para e espera sua resposta.",
   "activityEmptyRunsDesc": "Se uma não terminar, você verá o motivo. Se terminar, verá para onde o resultado foi enviado.",

@@ -1117,7 +1117,7 @@
           },
           {
             "q": "A Waka envia e-mail a um cliente sem perguntar?",
-            "a": "Por padrão, não. Como clientes estão fora da empresa, a Waka mostra antes o destinatário, a mensagem e o anexo, e o e-mail só sai depois da sua aprovação. Mesmo que a equipe deixe a ferramenta de envio em Auto, a Waka ainda confirma se você pediu aquele envio."
+            "a": "Por padrão, não. Como clientes estão fora da empresa, a Waka mostra antes o destinatário, a mensagem e o anexo, e o e-mail só sai depois da sua aprovação. Isso só muda se a equipe deixar a ferramenta de envio em Auto."
           },
           {
             "q": "A equipe toda pode usar a Waka?",
@@ -1366,7 +1366,7 @@
         "faq": [
           {
             "q": "A Waka altera nosso código ou faz deploy?",
-            "a": "Só se você conectar uma ferramenta que permita isso e pedir à Waka. Com o GitHub conectado, a Waka pode fazer commit de arquivos, mesclar pull requests e executar workflows. Por padrão, ela pergunta antes de fazer commit de um arquivo ou excluí-lo. Cada ferramenta pode ficar em Auto, Perguntar ou Desativar."
+            "a": "Só se você conectar uma ferramenta que permita isso e pedir à Waka. Com o GitHub conectado, ela pode fazer commit de arquivos, mesclar pull requests e rodar workflows. Por padrão, ela pode fazer direto um commit que você pediu e pergunta antes quando não tem certeza ou a mudança não pode ser desfeita. Você pode deixar cada ferramenta em Auto, Perguntar ou Desativar."
           },
           {
             "q": "Com quais ferramentas a Waka trabalha?",
@@ -1565,7 +1565,7 @@
   "Meta": {
     "home": {
       "title": "Waka · A colega de IA da sua equipe",
-      "description": "Peça à Waka relatórios de clientes, o resumo diário da loja ou o que entrou no ar na semana, no navegador, Slack, WhatsApp ou Telegram. Você aprova os e-mails."
+      "description": "Peça à Waka relatórios de clientes, o resumo matinal da loja ou o que saiu nesta semana pelo navegador, Slack, WhatsApp ou Telegram. Você aprova e-mails para pessoas fora da empresa antes de serem enviados."
     },
     "product": {
       "overview": {

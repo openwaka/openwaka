@@ -5,6 +5,7 @@ import type { RouteHandlerArgs } from "eve/channels";
 import { emptySessionView, foldEvents } from "eve/events";
 import { SessionNotActiveError } from "eve/sessions";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { after, test, type TestContext } from "node:test";
 
@@ -125,6 +126,14 @@ test("a chat that stopped waiting is told although Eve still accepts the result"
   await settle(challenge.url, "withdrawn");
   assert.equal(await f.finish(), "asked");
   assert.equal(f.sent.length, 1);
+});
+
+test("the model is told that a sign-in it stopped waiting for still works", async () => {
+  // Our patch of Eve. Its own words said that the sign-in was cancelled, and Waka repeated that to the person.
+  const intake = await readFile(new URL("../../node_modules/eve/dist/src/execution/hitl/intake.js", import.meta.url), "utf8");
+  assert.match(intake, /You stopped waiting for the sign-in to .{0,40} because the user sent a new message\. The sign-in was not cancelled: the link they have still works/);
+  assert.match(intake, /`Stopped waiting because a new message arrived\. The sign-in link still works\.`/);
+  assert.doesNotMatch(intake, /was cancelled because the user sent a new message|Cancelled because a new message arrived/);
 });
 
 test("a turn that got the result says nothing more, even when Eve's answer to the page was lost", async t => {

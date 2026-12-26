@@ -2,7 +2,7 @@
 id: slack-notices
 title: Cartões, rascunhos e avisos no Slack
 summary: Onde aparecem no Slack os cartões de aprovação, os rascunhos e os avisos privados da Waka, o que um botão fez e por que ela não respondeu ou não publicou.
-source: 4f62a262646a
+source: 0afb2627d324
 ---
 
 ## O que faz
@@ -28,7 +28,7 @@ Não é preciso configurar nada. Em um canal que só a sua equipe lê, os cartõ
 - O Slack pode remover avisos privados, por exemplo quando você reabre o app. O cartão continua na sua DM com a Waka.
 - Se você não puder usar a Waka em um canal, o aviso diz o que ajuda, como um convite de um administrador.
 - Se faltar uma permissão do Slack, a Waka informa a quais administradores pedir e envia o link de Apps de mensagens, onde um administrador pode reconectar o Slack.
-- A Waka avisa uma vez sobre o mesmo problema de uma automação, até que uma execução dê certo. O rascunho de uma automação chega só à DM de quem a criou, sem aviso no canal.
+- A Waka avisa uma vez sobre o mesmo problema de uma automação, até que uma execução dê certo. Se você usar Executar agora, ela avisa todas as vezes. O rascunho de uma automação chega só à DM de quem a criou, sem aviso no canal.
 - Se o Slack também não aceitar a DM, o histórico de execuções da automação mostra o problema.
 
 ## Equívocos comuns

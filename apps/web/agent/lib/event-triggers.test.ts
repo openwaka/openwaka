@@ -32,6 +32,7 @@ import triggers from "../tools/event_triggers";
 import { dispatchEvents, receiveSlackMessage, receiveWebhook } from "./event-dispatch";
 import { dispatchDueReminders } from "./scheduled-run";
 import { SLACK_EVENT_ACCESS_CACHE_PREFIX } from "./slack-event-access";
+import { teamsDestination } from "./teams-scheduled";
 import { captureSlackDms, slackWorkspace } from "./slack-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
 
@@ -1554,6 +1555,57 @@ test("Gmail filters before admission, reuses a sibling subscription, and wakes t
     assert.deepEqual(calls, ["create"]);
     await changeEventHandler(actor, ordinary.handlerId, "delete", syncSubscription);
     assert.deepEqual(calls, ["create", "delete"]);
+  });
+});
+
+for (const own of [true, false]) test("a web goal can watch " + (own ? "its owner's account, with approval once others read the goal" : "a team account without approval"), async t => {
+  const w = await appWorkspace(t, own), { connection, input, orgId: organizationId, userId, memberId, peer } = w;
+  const actor = { app: "web" as const, organizationId, userId, memberId, threadId: webConversationThreadId(memberId, "goal-" + randomUUID()) };
+  const row = await startGoal(actor, { title: "Orders", instruction: "Count orders", plan: ["Count"], capMicros: BigInt(1000) });
+  const watch = { action: "watch", triggerId, config: input.config, connectionId: connection.id, match: { threadId: [gmailEvent.threadId] } };
+  const check = async (delay: number) => {
+    const due = new Date(row.nextRunAt!.getTime() + delay * 60_000), checks: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
+    await db.update(tables.reminder).set({ localStart: due, nextRunAt: due }).where(eq(tables.reminder.id, row.id));
+    await dispatchDueReminders(async job => { checks.push(job); }, due, { reminderIds: [row.id] });
+    const wake = { session: { ...w.session, auth: { current: checks[0].auth, initiator: checks[0].auth } } };
+    return { wake, goal: (await dynamicEvaluate(goals)(wake)).goal };
+  };
+  await contextStorage.run(new ContextContainer(), async () => {
+    const alone = await check(0);
+    assert.equal(await approvalCard(alone.goal, watch, alone.wake).request(), "not-applicable");
+    const { sourceId } = await alone.goal.execute(watch, alone.wake);
+    await w.fire(randomUUID());
+    assert.deepEqual(w.principals.map(({ attributes }) => [attributes.goalId, attributes.goalReportsPrivately]), [[row.id, "true"]]);
+    await alone.goal.execute({ action: "unwatch", sourceId }, alone.wake);
+
+    // Posting the result in a Teams group chat counts as others reading it.
+    const room = teamsDestination({ teamsConnectionId: "connection", teamsTenantId: "tenant", teamsUserId: "user", teamsAadObjectId: "directory",
+      teamsConversationType: "groupChat", teamsConversationId: "conversation", teamsReplyToId: "root" })!.channelId;
+    await db.update(tables.reminder).set({ board: { ...row.board!, postTo: room } as typeof row.board }).where(eq(tables.reminder.id, row.id));
+    const posting = await check(1), inRoom = approvalCard(posting.goal, watch, posting.wake);
+    if (own) assert.match(await inRoom.denial(), /goal with action authorize/);
+    else assert.equal(await inRoom.request(), "not-applicable");
+    await db.update(tables.reminder).set({ board: row.board }).where(eq(tables.reminder.id, row.id));
+
+    await changeGoal(actor, row.id, { action: "visibility", visibility: "org" });
+    const { goal, wake } = await check(2);
+    if (own) {
+      assert.match(await approvalCard(goal, watch, wake).denial(), /goal with action authorize/);
+      const card = approvalCard(goal, { action: "authorize", connectionId: connection.id }, wake);
+      assert.equal(await card.request(), "user-approval");
+      assert.equal((await card.answer("approve", memberAuth("waka-web", w, { webThreadId: actor.threadId }))).status, "allowed");
+      await card.execute();
+    }
+    assert.equal(await approvalCard(goal, watch, wake).request(), "not-applicable");
+    assert.ok((await goal.execute(watch, wake)).handlerId);
+
+    // An account that a teammate shares with the owner stays out of reach, also in a goal only the owner reads.
+    await changeGoal(actor, row.id, { action: "visibility", visibility: "personal" });
+    const peerId = `m-${organizationId}-${peer.userId}`;
+    await db.update(tables.connection).set({ ownerMemberId: peerId }).where(eq(tables.connection.id, connection.id));
+    await db.insert(tables.connectionMemberAccess).values({ connectionId: connection.id, organizationId, memberId });
+    const borrowed = await check(3);
+    assert.match(await approvalCard(borrowed.goal, watch, borrowed.wake).denial(), /approve this account|unavailable/);
   });
 });
 

@@ -2,7 +2,7 @@
 id: team-members-and-roles
 title: Membros da equipe e funções
 summary: Como consultar o e-mail ou ID do Slack de colegas, entrar numa equipe, convidar ou remover pessoas, gerenciar funções e trocar de equipe.
-source: 5fcb62267e01
+source: 83a6abc83577
 ---
 
 ## O que faz
@@ -20,7 +20,7 @@ No [Teams](channel-teams.md) só há busca interna verificada de participantes p
 
 ## Disponibilidade e pré-requisitos
 
-Em "Configurações" (engrenagem ao lado do seu nome), use "Membros" para pessoas e funções, "Equipe" para ajustes e transferência de administração e "Perfil" para suas equipes.
+Em "Configurações" (Ajustes, no fim da barra lateral), use "Membros" para pessoas e funções, "Equipe" para ajustes e transferência de administração e "Perfil" para suas equipes.
 
 Com o e-mail configurado, a Waka envia cada convite. Caso contrário, o admin copia o link e o envia em particular.
 

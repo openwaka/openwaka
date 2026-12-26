@@ -85,6 +85,7 @@ async function setup(t: TestContext) {
   t.mock.method(globalThis, "fetch", async (url: string | URL | Request, options?: RequestInit) => {
     const target = String(url instanceof Request ? url.url : url);
     if (!target.startsWith("https://connector.example.test")) return fetch(url, options);
+    if (target.includes("/v1/actions?")) return Response.json({ data: actions.map(({ actionId: id, ...action }) => ({ id, ...action })) });
     if (target.endsWith("/mcp")) {
       const rpc = JSON.parse(String(options?.body));
       const actionId = rpc.params.arguments.actionId;

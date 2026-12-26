@@ -19,6 +19,8 @@ Settings are validated at server start ([`validateBillingSettings`](../apps/web/
 
 [Overnight skill refinement](skills.md#overnight-refinement) uses the same credit checks and charges as model turns. Its content-free charges are unattributed to individual members. It sends no messages or balance notifications.
 
+The [suggested next message](channels.md#web-chat) in web chat is charged to the team like other model usage: at most one short fast-model call per finished reply, as part of the turn that gave the reply. The call is charged even when it finds nothing to suggest, but not when it fails or times out. A team without available credits gets no suggestions, and an admin can [turn them off](auth-and-teams.md#members-page).
+
 The [credits hook](../apps/web/agent/hooks/credits.ts) and [charge writer](../apps/web/agent/lib/turn-credits.ts) deduct credits for two kinds of usage.
 
 - **Model usage.** On each model usage event Eve reports, the provider cost in USD (AI Gateway) is charged.

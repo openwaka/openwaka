@@ -40,7 +40,7 @@ In the app and in web chat, Waka can also pick up a private chat that you had wi
 - A message carries up to 10 files of at most 100 MB each. A file that you drop or paste on a computer can have up to 64 MB.
 - Waka does not keep your recording, and speaking uses no credits.
 - On a phone the app sends no notifications. You still hear from Waka in your chat apps.
-- Billing, member roles, tool permissions, custom APIs and publishing skills stay in the web console.
+- Billing, member roles, team settings, tool permissions, custom APIs and publishing skills stay in the web console. Only web chat suggests your next message.
 
 ## Common misconceptions
 

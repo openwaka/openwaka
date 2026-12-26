@@ -177,7 +177,7 @@ test("web: PostHog records the acquisition funnel without credentials or busines
   t.assert.ok(!events.some((event) => ["$snapshot", "$autocapture"].includes(event.event)));
   t.assert.ok(events.every((event) => event.properties.product === "waka"));
   t.assert.ok(!t.posthog.requests.some((request) => request.path.includes("flags")));
-  await page.getByRole("button", { name: "Account menu", exact: true }).click({ position: { x: 180, y: 22 } });
+  await page.getByRole("button", { name: "Account menu", exact: true }).click();
   await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
   await page.waitForURL("**/login");
   await page.getByLabel("Work email").waitFor();

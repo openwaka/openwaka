@@ -150,7 +150,7 @@ export function DataTablePagination({
 }
 
 /**
- * Client-side table with sorting, pagination and an empty state. Below md, show caller-provided cards.
+ * Client-side table with sorting, pagination and an empty state. Below lg, show caller-provided cards.
  * The caller supplies all rows matching its search and filters. Changing resetKey returns to the first page.
  * While the first load is pending, show skeleton rows under the same headers.
  */
@@ -194,7 +194,7 @@ export function DataTable<T>({
     <div className="space-y-3">
       <ul
         aria-label={label}
-        className="min-w-0 divide-y divide-border overflow-hidden rounded-xl border border-border bg-card shadow-surface md:hidden"
+        className="min-w-0 divide-y divide-border overflow-hidden rounded-xl border border-border bg-card shadow-surface lg:hidden"
       >
         {visible.map((row) => (
           <li key={getRowId(row)} className="px-4 py-4">
@@ -203,7 +203,7 @@ export function DataTable<T>({
         ))}
       </ul>
 
-      <div className="hidden min-w-0 overflow-hidden rounded-xl border border-border bg-card shadow-surface md:block">
+      <div className="hidden min-w-0 overflow-hidden rounded-xl border border-border bg-card shadow-surface lg:block">
         <Table aria-label={label}>
           <TableHeader>
             <TableRow className="bg-muted/30 hover:bg-muted/30">
@@ -273,7 +273,7 @@ const SKELETON_ROWS = 6;
 function DataTableSkeleton<T>({ label, columns }: { label: string; columns: DataTableColumn<T>[] }) {
   return (
     <div aria-busy="true" aria-label={label}>
-      <ul aria-hidden className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card shadow-surface md:hidden">
+      <ul aria-hidden className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card shadow-surface lg:hidden">
         {Array.from({ length: 4 }, (_, index) => (
           <li key={index} className="space-y-3 px-4 py-4">
             <Skeleton className="h-4 w-2/5" />
@@ -282,7 +282,7 @@ function DataTableSkeleton<T>({ label, columns }: { label: string; columns: Data
           </li>
         ))}
       </ul>
-      <div aria-hidden className="hidden overflow-hidden rounded-xl border border-border bg-card shadow-surface md:block">
+      <div aria-hidden className="hidden overflow-hidden rounded-xl border border-border bg-card shadow-surface lg:block">
         <Table>
           <TableHeader>
             <TableRow className="bg-muted/30 hover:bg-muted/30">

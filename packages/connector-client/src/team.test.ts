@@ -89,7 +89,7 @@ describe("OomolTeamClient", () => {
         assert.equal(new Headers(init?.headers).get("x-oo-organization-name"), "operator-team");
         const path = new URL(String(input)).pathname;
         calls.push(path);
-        if (path === "/v1/providers") return new Response(JSON.stringify({ data: [] }));
+        if (path === "/v1/providers" || path === "/v1/actions") return new Response(JSON.stringify({ data: [] }));
         const body = JSON.parse(String(init?.body));
         assert.equal(body.params.teamName, undefined);
         assert.equal(body.params.arguments.teamName, undefined);
@@ -97,8 +97,9 @@ describe("OomolTeamClient", () => {
       },
     });
     await client.listServices();
+    await client.listActions("gmail");
     await client.mcp("tools/call", { name: "connector_get_action", teamName: "other-team", arguments: { actionId: "gmail.messages.list", teamName: "other-team" } });
-    assert.deepEqual(calls, ["/v1/providers", "/v1/mcp"]);
+    assert.deepEqual(calls, ["/v1/providers", "/v1/actions", "/v1/mcp"]);
   });
 
   const shopeeOAuth = {

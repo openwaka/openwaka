@@ -107,8 +107,9 @@ const approval = (id, lines) => lines.join("  \n") + buttons(id, ["Approve", "De
 /** A batch card names its request in its own marker only. */
 const batch = (id, heading, rows) => `<!--waka-batch:session.${id}-->\n${heading}\n${rows.map((row) => `- ${row}`).join("\n")}\n\n1. Approve\n2. Deny`;
 /** The card as the goal tool and the web channel write it (packages/protocol/src/goal-plan.ts, agent/channels/web.ts). */
-const planCard = (id, { title, cap, doneWhen, steps, accounts = [] }) => `<!--waka-goal:session.${id}-->  \n` + approval(id, ["Start this goal?", title, `Credit cap · ${cap}`, `Done when · ${doneWhen}`, "Plan",
-  ...steps.map((step, i) => `${i + 1}. ${step}`), "Automatic checks can only use accounts approved for this goal.", ...accounts]);
+const planCard = (id, { title, cap, doneWhen, steps, accounts = [], words = ["Start this goal?", "Credit cap", "Done when", "Plan"],
+  notice = ["Automatic checks can use your own accounts and team accounts."] }) => `<!--waka-goal:session.${id}-->  \n` + approval(id, [words[0], title, `${words[1]} · ${cap}`, `${words[2]} · ${doneWhen}`, words[3],
+  ...steps.map((step, i) => `${i + 1}. ${step}`), ...notice, ...accounts]);
 
 /**
  * Waka behind /eve/v1/web, as the page meets it: a history per conversation and a streamed reply to each message.
@@ -320,7 +321,7 @@ test("goals: from the first sentence to the result", async (t) => {
     const plans = page.locator("[data-slot=goal-plan-card]"), card = page.locator("[data-slot=goal-plan-card][data-open]");
     await card.getByRole("heading", { name: PLAN.title }).waitFor({ timeout: 30_000 });
     t.assert.deepEqual(await card.getByRole("listitem").allInnerTexts(), [...PLAN.steps, PLAN.doneWhen]);
-    await card.getByText("Automatic checks use only accounts you approve for this goal.").waitFor();
+    await card.getByText("Automatic checks can use your own accounts and team accounts.").waitFor();
     await page.getByRole("textbox", { name: "Message Waka" }).or(page.locator("textarea[name=message]")).first().fill("Leave out the last step");
     await page.keyboard.press("Enter");
     await t.waitFor(async () => await card.locator("ol").getByRole("listitem").count() === 4, { message: "the new plan" });
@@ -331,7 +332,7 @@ test("goals: from the first sentence to the result", async (t) => {
     // One row per account. The service stands beside a label that does not say it.
     t.assert.deepEqual(await card.locator("dl").getByRole("listitem").evaluateAll((rows) => rows.map((row) => [...row.children].map((part) => part.textContent))),
       [["ada@paperkite.example", "Gmail"], ["Team PostHog"], ["Café analytics", "PostHog"], ["Team Google Search Console"]]);
-    t.assert.equal(await card.getByText("None yet").count(), 0);
+    await card.getByText("Automatic checks can use your own accounts and team accounts.").waitFor();
 
     // Activity's link opens the waiting plan on another device too, whose own new goal stays another talk. Later it leads to the goal.
     const phone = await visitorPage(t, ada, { viewport: { width: 390, height: 844 }, timezoneId: "UTC" });
@@ -503,6 +504,7 @@ test("goals: from the first sentence to the result", async (t) => {
     await teammate.getByText("Goal not found").waitFor({ timeout: 60_000 });
     await facts.getByRole("radio", { name: /Whole team/ }).click();
     await dialog.getByText("Everyone in your team can read the whole conversation and its files").waitFor();
+    await dialog.getByText("Before a check uses an account of yours that you have not approved for this goal, Waka asks you once.").waitFor();
     t.assert.equal(await page.locator("aside input[value=personal]").isChecked(), true, "nothing changes before the answer");
     await t.screenshot(page, "share", { caption: "Sharing says that the team reads the whole conversation.", fullPage: false });
     await dialog.getByRole("button", { name: "Show it to the team" }).click();
@@ -756,6 +758,41 @@ test("goals: from the first sentence to the result", async (t) => {
   }
 }, { timeout: 420_000, billing: true });
 
+test("goals: plan cards say which accounts checks use", async (t) => {
+  const { ada, web, close } = await workspace(t, { WAKA_FLAG_WEB_GOALS: "1" });
+  try {
+    const en = { title: "Book ten café interviews", cap: 3000, doneWhen: "Ten interviews have a confirmed time", steps: ["Pick 30 cafés", "Write the invitation", "Invite in batches"] };
+    const zh = { title: "约十场咖啡馆访谈", cap: 3000, doneWhen: "十场访谈都定好时间", steps: ["选出 30 家咖啡馆", "写邀请信", "分批邀请"], words: ["开始这个目标？", "积分上限", "完成条件", "计划"] };
+    const cards = [
+      ["en", "private", en, ["Automatic checks can use your own accounts and team accounts."]],
+      ["en", "team", en, ["Automatic checks can use team accounts, but your own accounts only if they are listed here or you approve them later.",
+        "The whole team can read this goal: its conversation, files and everything I find for it."]],
+      // A card from before keeps its own words.
+      ["en", "earlier", en, ["Automatic checks can only use accounts approved for this goal."]],
+      ["zh", "private", zh, ["自动检查可以使用你自己的账号和团队账号。"]],
+      ["zh", "team", zh, ["自动检查可以使用团队账号。你自己的账号，只有列在这里或之后经你批准的才会使用。", "全团队都能看到这个目标的完整对话、文件，和我为它查到的所有内容。"]],
+    ];
+    const all = new Map(), at = new Date().toISOString();
+    for (const [i, [locale, kind, plan, notice]] of cards.entries()) {
+      const conversation = "goal-" + String(i).repeat(32);
+      all.set(conversation, { messages: [{ id: "m1", role: "user", metadata: { at }, parts: [{ type: "text", text: plan.title }] },
+        { id: "reply:m1:1", role: "assistant", metadata: { at }, parts: [{ type: "text", text: planCard("plan-" + i, { ...plan, notice }) }] }] });
+      await t.query('UPDATE "user" SET locale=$2 WHERE id=$1', [ada.userId, locale]);
+      const page = await visitorPage(t, ada, { viewport: { width: 1440, height: 900 }, timezoneId: "UTC", locale });
+      await talks(page, () => null, { all });
+      await page.goto(`${web.url}/goals/new?talk=${conversation}`);
+      const card = page.locator("[data-slot=goal-plan-card][data-open]");
+      await card.getByRole("heading", { name: plan.title }).waitFor({ timeout: 90_000 });
+      await card.getByText(notice[0], { exact: true }).waitFor();
+      t.assert.equal(await card.locator("dl").getByRole("listitem").count(), 0, "no account is listed");
+      await looks(t, page, `plan-card-${kind}-${locale}`, "The plan card of a goal with no account listed: " + kind);
+      await page.close();
+    }
+  } finally {
+    await close();
+  }
+}, { timeout: 240_000, billing: true });
+
 test("goals: people the owner chose", async (t) => {
   const { ada, bob, team, members, seed, board, web, close } = await workspace(t, { WAKA_FLAG_WEB_GOALS: "1" });
   try {
@@ -815,7 +852,7 @@ test("goals: people the owner chose", async (t) => {
     await see(/^Only me/).focus();
     await owner.page.keyboard.press("ArrowDown");
     const dialog = owner.page.getByRole("dialog", { name: "Choose who can read everything" });
-    await dialog.getByText("They get an email with a link. They can read the whole conversation, including anything Waka read from your accounts and files. Automatic checks keep using the accounts you approved for this goal, and they see those results too.").waitFor();
+    await dialog.getByText("They get an email with a link. They can read the whole conversation, including anything Waka read from your accounts and files. They also see what automatic checks find from then on. Before a check uses an account of yours that you have not approved for this goal, Waka asks you once.").waitFor();
     t.assert.equal(await owner.page.locator("aside input[value=personal]").isChecked(), true, "nothing changes before Share");
     const search = dialog.getByRole("searchbox", { name: "Search teammates" });
     const share = dialog.getByRole("button", { name: "Share" });
@@ -1519,7 +1556,7 @@ test("goals: Slack goals, a teammate's goal, phones and languages", async (t) =>
     const facts = page.getByRole("complementary", { name: "Plan and credits" });
     const chat = page.getByRole("log");
     await addToSlack(page, web);
-    t.assert.deepEqual((await nav(page).allTextContents()).slice(0, 3), ["Chat", "Goals", "Chat apps"]);
+    t.assert.deepEqual((await nav(page).allTextContents()).slice(0, 3), ["Chat", "Goals", "Docs"]);
 
     const interviews = await seed(ada, {
       title: "Book ten customer interviews", channel: "CRESEARCH", next: hours(20), spent: 142,
@@ -1731,7 +1768,7 @@ test("goals: Slack goals, a teammate's goal, phones and languages", async (t) =>
     await phone.goto(web.url + "/goals");
     await small.getByRole("link", { name: /Approve the follow-up email/ }).waitFor({ timeout: 30_000 });
     await shot(phone, "list-390", "The list on a phone.");
-    await phone.getByRole("button", { name: "Toggle Sidebar" }).or(phone.getByLabel("1 goal is waiting for you")).first().waitFor();
+    await phone.getByRole("button", { name: "Open navigation" }).or(phone.getByLabel("1 goal is waiting for you")).first().waitFor();
     await phone.goto(`${web.url}/goals/${interviews}`);
     const fold = small.getByRole("button", { name: /Follow up with people who have not replied/ });
     await fold.waitFor({ timeout: 30_000 });

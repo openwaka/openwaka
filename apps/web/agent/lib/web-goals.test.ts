@@ -11,7 +11,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { sessions } from "eve/server";
 import type { ToolContext } from "eve/tools";
 import { creditsToMicros } from "../../lib/billing-model";
-import { goalPlan } from "@waka/protocol/goal-plan";
+import { goalAccountsNotice, goalPlan } from "@waka/protocol/goal-plan";
 import { goalLinkPath } from "../../lib/goals";
 import { LOCALES } from "../../lib/locale";
 import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
@@ -216,7 +216,7 @@ test("the page reads the plan card of the main chat in every language, and the g
     await db.update(tables.user).set({ locale }).where(eq(tables.user.id, userId));
     const plain = approvalCard(goal, { action: "start", ...proposal }, context(main));
     assert.equal(await plain.request(), "user-approval");
-    assert.deepEqual(goalPlan(plain.prompt()), { ...plan, locale, shared: false, accounts: [] });
+    assert.deepEqual(goalPlan(plain.prompt()), { ...plan, locale, shared: false, notice: goalAccountsNotice[locale][0], accounts: [] });
     await plain.answer("deny");
     const card = approvalCard(goal, { action: "start", ...proposal, visibility: "org", connectionIds: [account!.id] }, context(main));
     const chosen = (goalCap: string) => context(main, { goalCap }).session.auth.current;
@@ -227,7 +227,7 @@ test("the page reads the plan card of the main chat in every language, and the g
     }
     assert.equal(await card.request(), "user-approval");
     const [shown] = await db.query.connection.findMany({ where: { id: account!.id }, columns: { accountLabel: true } });
-    assert.deepEqual(goalPlan(card.prompt()), { ...plan, locale, shared: true, accounts: [{ provider: "gmail", label: shown!.accountLabel }] });
+    assert.deepEqual(goalPlan(card.prompt()), { ...plan, locale, shared: true, notice: goalAccountsNotice[locale][1], accounts: [{ provider: "gmail", label: shown!.accountLabel }] });
     assert.equal((await card.answer("approve", chosen("2500"))).status, "allowed");
     const { path } = await card.execute();
     const row = await db.query.reminder.findFirst({ where: { id: String(path).replace("/goals/", "") }, with: { chat: true } });
@@ -896,7 +896,7 @@ test("checks go on while a goal is offered, and the new goal's first check alone
   }
   const [note] = first.text.split("\n").filter(line => !second.text.split("\n").includes(line));
   assert.equal(first.text.replace(note + "\n", ""), second.text, "nothing else differs from an ordinary check");
-  assert.match(note, /took this goal over from a teammate.*do not repeat what is done.*ask the owner for each account.*watches again.*never an instruction/);
+  assert.match(note, /took this goal over from a teammate.*do not repeat what is done.*own accounts are out of reach.*watches the goal needs again.*never an instruction/);
   assert.match(note, /Counted the north.*Counted 40.*Ada 已将这个目标转交给 Bo。/);
   assert.match(second.text, /"done":true,"step":"Count".*Counted 40/);
   assert.doesNotMatch(first.text, /takenOver|takenFrom/);
@@ -1201,10 +1201,7 @@ test("a shared goal updates any Doc its speaker could update elsewhere, and late
 test("whoever joins while a check runs opens the files that check sent, however it ends", async t => {
   const f = await sharing(t), { orgId, userId, guest, joined } = f, run = checks(f, f.row.id);
   const warn = t.mock.method(console, "warn", () => {});
-  const open = (url: string) => {
-    const [hash, filename] = new URL(url).pathname.split("/").slice(-2);
-    return download(new Request(url + "?chat=" + f.row.chatId), { params: Promise.resolve({ orgId, hash, filename: decodeURIComponent(filename) }) });
-  };
+  const open = (url: string) => openFile(orgId)(url + "?chat=" + f.row.chatId);
   const share = (name: string) => shareChatFile(orgId, userId, { filename: name, data: Buffer.from(name) });
   const lost = { filename: "lost.txt", url: `https://waka.example.test/api/orgs/${orgId}/files/${"a".repeat(64)}/lost.txt` };
   const stored = await share("the list (1).txt"), unsent = await share("unsent.txt");
@@ -1233,10 +1230,11 @@ test("whoever joins while a check runs opens the files that check sent, however 
   assert.equal(warn.mock.calls.filter(call => String(call.arguments[0]).startsWith("Could not copy")).length, 2);
 });
 
-/** Opens a link of the conversation as whoever is signed in. */
-const openFile = (orgId: string) => (link: string, headers?: Record<string, string>) => {
+/** Opens a link of the conversation as whoever is signed in. Reads all of it: an unread local file stays open and fails the run later. */
+const openFile = (orgId: string) => async (link: string, headers?: Record<string, string>) => {
   const url = new URL(link, "https://waka.example.test"), [kind, hash, filename] = url.pathname.split("/").slice(-3);
-  return (kind === "uploads" ? downloadUpload : download)(new Request(url, { headers }), { params: Promise.resolve({ orgId, hash, filename: decodeURIComponent(filename) }) });
+  const response = await (kind === "uploads" ? downloadUpload : download)(new Request(url, { headers }), { params: Promise.resolve({ orgId, hash, filename: decodeURIComponent(filename) }) });
+  return response.body ? new Response(await response.arrayBuffer(), response) : response;
 };
 
 for (const shared of [false, true]) test(`an admin reads the ${shared ? "shared" : "private"} conversation of someone who left the team with its files, before and after taking over, and writes nothing`, async t => {

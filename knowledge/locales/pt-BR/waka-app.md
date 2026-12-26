@@ -2,7 +2,7 @@
 id: waka-app
 title: O app da Waka para celular e computador
 summary: Use a Waka no app dela: entre, dê tarefas, fale em vez de digitar, responda a pedidos dos seus outros apps de mensagens e retome uma conversa privada de outro app.
-source: 8c6904f9de7f
+source: 22fe3fdf352d
 ---
 
 ## O que faz
@@ -34,7 +34,7 @@ No app e no chat na web, a Waka também pode retomar uma conversa privada que vo
 - Uma mensagem pode levar até 10 arquivos de até 100 MB cada. No computador, um arquivo arrastado ou colado pode ter até 64 MB.
 - A Waka não guarda a sua gravação, e falar não gasta créditos.
 - No celular, o app não envia notificações. A Waka continua escrevendo para você nos seus apps de mensagens.
-- Cobrança, funções dos membros, permissões das ferramentas, APIs personalizadas e publicação de habilidades continuam no console web.
+- Cobrança, funções dos membros, configurações da equipe, permissões das ferramentas, APIs personalizadas e publicação de habilidades continuam no console web. Só o chat na web sugere a sua próxima mensagem.
 
 ## Equívocos comuns
 

@@ -265,7 +265,7 @@ for (const scope of scopes) test("a goal approved in a Teams " + scope + " chat 
   const ctx = f.context(scope);
   assert.ok(await f.offered(ctx));
   const { prompt, started } = await f.start(ctx, { connectionIds: [connectionId] });
-  assert.ok(prompt.includes(goalAccountsNotice.en));
+  assert.ok(prompt.includes(goalAccountsNotice.en[scope === "personal" ? 0 : 1]));
   assert.match(prompt, /gmail · Private mailbox/);
   assert.equal(readers.test(prompt), scope !== "personal");
   assert.equal(started.path, link(f, started.id));

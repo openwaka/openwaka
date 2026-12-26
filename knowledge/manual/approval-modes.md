@@ -18,13 +18,13 @@ The approval mode is one setting for the whole team. It decides when Waka asks b
 | Mode | Runs directly | Asks first |
 | --- | --- | --- |
 | **Standard** | Changes such as updating a record or saving a draft | Sending, inviting, sharing, publishing and deleting |
-| **Autonomous** | The same changes, plus ordinary messages and invitations to a few people | Everything listed under “What always asks” below |
+| **Autonomous** | Ordinary changes, plus messages to colleagues or internal channels and recoverable deletions you request | Outside or unknown recipients, permanent deletion, anything beyond your request or unclear, and the actions below |
 | **Strict** | Saving a message draft | Every other change |
 | **Manual** | Nothing | Every change, drafts included |
 
 Reading works the same in every mode. A team that never chose a mode uses Standard.
 
-**What always asks.** Unless someone set that tool to Auto, Waka asks in every mode before it deletes something, publishes, shares files or access, requests, captures or refunds a payment, buys something, sends an invoice or issues a fiscal document, sends a campaign, mentions a whole channel or writes to 10 or more people. It also asks when it cannot see who receives a message: a saved draft, a reply to all, a contact list, a group or team, or a changed event whose guests are notified but not named. The same applies when it cannot tell what kind of message a tool sends.
+**What always asks.** Unless the tool is set to Auto, Waka asks before payment requests, captures, purchases, refunds, invoices, tax documents, contracts, publishing, sharing or changing access. It also asks before a campaign, a mention of everyone or a send to 10 or more people. It asks if it cannot tell what the tool does or who will receive a message. Examples include sending a saved draft, replying to all, writing to a list or group, and notifying unnamed guests of a calendar change.
 
 ## Availability and prerequisites
 
@@ -47,10 +47,12 @@ The new mode applies from the next request.
 - In Manual, approval cards no longer offer **Always approve this tool**. Account managers can still set a tool to Auto under **Tools**.
 - [Automations](scheduled-tasks.md) cannot ask, so they only run what needs no approval. Autonomous does not let them send more than Standard does. In Manual, they can only make changes with tools set to Auto. In Strict, a scheduled automation can also make the changes [approved on its card](automation-approvals.md).
 - Automations created in Standard have no approval for changes that did not ask then. After a switch to Strict or Manual, they skip those steps until someone sets the tool to Auto. In Strict, you can also edit a scheduled one in chat and approve the steps.
-- When Waka works on a [goal](slack-goals.md) by itself, or for someone you added to a web goal, Autonomous works like Standard: it still asks before each message.
-- The mode covers connected accounts only. Slack messages, Docs, sites, ads, social media, [custom integrations](custom-integrations.md) and paid data keep [their own approvals](approvals.md).
+- In Autonomous, even an email, message or invitation you requested needs approval if it goes outside the company. Waka checks your request or, for a [goal](slack-goals.md), your approved plan and later messages. A colleague or web page cannot authorize more. If the check is unavailable, only ordinary messages to verified internal recipients can skip review in your own chat. Goal checks wait for you.
+- When Waka can tell why it needs approval, the card explains why. Only your words or your confirmation count. Asking for a result covers steps it clearly needs. For a message, both the content and recipients must follow from your request.
+- Each check in Autonomous uses a small amount of [credits](credits-and-billing.md), also when Waka then asks you.
+- As in Standard, [custom MCP tools](custom-mcp-servers.md) marked read-only run directly in Autonomous unless also marked destructive. Autonomous checks the other tools. Built-in Slack actions, Docs, sites, ads, social media, [custom APIs](custom-integrations.md) and paid data keep [their own approvals](approvals.md).
 - Several actions on one card, external channels and the first use of a personal account in a Slack thread still ask, also in Autonomous.
-- Waka counts the recipients it can see. A group email address or a group chat counts as one.
+- Waka recognizes team email addresses and addresses on your verified company domain. A shared email provider does not make someone a colleague. Waka checks Slack channels for external sharing and counts a channel as one destination. It cannot see every guest or who receives a group email.
 
 ## Common misconceptions
 

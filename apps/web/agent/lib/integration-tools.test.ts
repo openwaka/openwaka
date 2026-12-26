@@ -868,13 +868,16 @@ test("connector calls see team and own accounts and only send server-selected se
     failureResponse = { status: 403, body: { errorCode: "scope_missing" } };
     const denied = await run({ project_id: 1, query: "SELECT 2" });
     assert.equal(record(denied)?.error, "scope_missing");
-    assert.match(String(record(denied)?.guidance), /Integrations/);
-    const guidance = String(record(denied)?.guidance);
-    assert.match(guidance, /reports.read/);
-    assert.match(guidance, /If your team uses its own OAuth app.*admin.*permission.*settings.*Reconnect your private account/);
+    assert.match(String(record(denied)?.guidance), /reports.read.*connector_connect.*scope "personal", account "Mine" and missingPermission true/);
+    // Another sign-in is worth one try. After that the app itself is what lacks the permission.
+    assert.match(String(record(denied)?.guidance), /approve every permission there/);
+    const useless = /still fails with scope_missing after a new sign-in, do not ask for another one.*team's own OAuth app with it at \S*\/connector\/github, or whoever runs this deployment/;
+    assert.match(String(record(denied)?.guidance), useless);
     await event("failed");
     const deniedTeam = await execute.execute({ ...query, scope: "team", input: { query: "SELECT 2" } }, ctx);
-    assert.match(String(record(deniedTeam)?.guidance), /settings.*Have the member who connected the team account or a team admin reconnect it/);
+    assert.match(String(record(deniedTeam)?.guidance), /Only a team admin or the member who connected it can reconnect.*approve that permission at \S*\/connector\/github/);
+    assert.match(String(record(deniedTeam)?.guidance), useless);
+    assert.doesNotMatch(String(record(deniedTeam)?.guidance), /connector_connect/);
     await event("failed");
     failureResponse = { status: 408, body: { errorCode: "timeout" } };
     await assert.rejects(async () => run({ query: "SELECT 3" }), /timeout/);
@@ -1725,6 +1728,9 @@ test("connector_connect and connector_execute_action enforce catalog connect eli
   const orgId = randomUUID();
   await db.insert(tables.organization).values({ id: orgId, name: "Eligibility Org", slug: orgId });
   const user = await member(orgId);
+  const ada = await member(orgId);
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, ada.memberId));
+  await db.update(tables.user).set({ name: "Ada Admin" }).where(eq(tables.user.id, ada.userId));
   const baseDetail = {
     searchAliases: [],
     iconUrl: null,
@@ -1853,23 +1859,32 @@ test("connector_connect and connector_execute_action enforce catalog connect eli
   );
   assert.equal(getTokenCalls, 3);
 
-  // 2. Web-only services (API key and unconfigured custom OAuth): guide to Integrations with direct link, without issuing a chat connect link.
+  // 2. An API key is entered on the page of the same link.
   getTokenCalls = 0;
   await assert.rejects(
     async () => tools.connector_connect.execute({ service: "api_service" }, trackedCtx),
-    /Cannot connect API Key Service from a chat link.*Integrations page \(.*\/connector\/api_service\)/,
+    (error) => isConnectionAuthorizationRequiredError(error),
   );
+  assert.equal(getTokenCalls, 1);
+  // Without the team's own OAuth app nobody can sign in, so no link goes out. A member learns whom to ask, an admin what to do.
+  getTokenCalls = 0;
   await assert.rejects(
     async () => tools.connector_connect.execute({ service: "attio" }, trackedCtx),
-    /Cannot connect Attio from a chat link.*Integrations page \(.*\/connector\/attio\)/,
+    /admin must first add the team's own OAuth app.*not an admin\. Tell them to ask Ada Admin to set it up at .*\/connector\/attio /,
   );
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, user.memberId));
+  await assert.rejects(
+    async () => tools.connector_connect.execute({ service: "attio" }, trackedCtx),
+    /This person is a team admin\. Tell them to set it up at .*\/connector\/attio /,
+  );
+  await db.update(tables.member).set({ role: "member" }).where(eq(tables.member.id, user.memberId));
   // Outside web chat the link names the team: the person may have another one open.
   const boundAt = new Date(), telegramUserId = user.userId;
   await db.insert(tables.telegramBinding).values({ memberId: user.memberId, telegramUserId, boundAt });
   const linked = memberAuth("waka-telegram", { ...user, orgId: user.organizationId }, { telegramUserId, telegramBoundAt: boundAt.toISOString() });
   const telegram = { ...trackedCtx, session: { ...trackedCtx.session, auth: { current: linked, initiator: linked } } } as ToolContext;
   await assert.rejects(async () => tools.connector_connect.execute({ service: "attio" }, telegram),
-    (error: Error) => error.message.includes(`/connector/attio?org=${user.organizationId})`));
+    (error: Error) => error.message.includes(`/connector/attio?org=${user.organizationId} `));
   assert.equal(getTokenCalls, 0);
 
   // 3. An app the deployment provides for Attio makes chat OAuth available before the team configures its own.

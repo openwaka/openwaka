@@ -2,7 +2,7 @@
 id: custom-integrations
 title: APIs REST personalizadas
 summary: Conecte um serviço da equipe pelo endereço HTTPS público, informe as credenciais em particular e decida quais pedidos exigem aprovação.
-source: 40cb6488e80d
+source: b71ff6d68767
 ---
 
 ## O que faz
@@ -16,7 +16,7 @@ Abra **Integrações → Personalizadas**. Só admins adicionam, alteram ou excl
 ## Como usar
 
 1. Escolha **Adicionar integração → API**. Informe um nome exclusivo e a URL base sem parâmetros ou fragmentos. Marque pelo menos um método. Informe um token Bearer ou a chave da API e o nome do cabeçalho. O link da documentação é opcional.
-2. Também é possível pedir à Waka em um chat interno que adicione a API. Essa opção aceita ainda usuário e senha, chave na URL ou chave de assinatura HMAC. Abra o link de uso único em até 24 horas. Entre, confira o endereço e os métodos e informe as credenciais. Só quem criou a API e ainda é membro ou um admin pode concluir. Se o link expirar, um admin pode concluir em **Configurações → Editar API**.
+2. Também é possível pedir à Waka em um chat interno que adicione a API. Essa opção aceita ainda usuário e senha, chave na URL ou chave de assinatura HMAC. Abra o link de uso único em até 24 horas. Entre, confira o endereço e os métodos e informe as credenciais. Depois, a Waka continua no chat em que você pediu. Só quem criou a API e ainda é membro ou um admin pode concluir. Se o link expirar, um admin pode concluir em **Configurações → Editar API**.
 3. Em **Ferramentas**, GET começa no modo automático. POST, PUT, PATCH e DELETE pedem aprovação. Desativar um método bloqueia seu uso em todos os lugares. Restaurar os padrões remove todas as exceções.
 4. Nas configurações, deixe as credenciais em branco para mantê-las. Ao mudar o destino ou a autenticação, informe novas credenciais. Desativar preserva a configuração. Admins também podem renomear, ativar ou desativar uma API [no chat](change-settings-in-chat.md). Excluir remove permanentemente configurações, credenciais e permissões.
 

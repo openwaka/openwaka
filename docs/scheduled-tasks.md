@@ -129,7 +129,7 @@ Times are wall-clock times in the task's own IANA time zone, which is the creato
 
 ## How runs are triggered
 
-A single Eve schedule, [`agent/schedules/reminders.ts`](../apps/web/agent/schedules/reminders.ts), wakes the app, finds due tasks in Postgres and starts one run per due task. It also runs in deployments with only web chat. After the due tasks, the same run checks open [ad and social sign-ins](integrations.md#connecting-and-disconnecting) and deletes [expired Slack review drafts and due Slack data](channels.md#slack).
+A single Eve schedule, [`agent/schedules/reminders.ts`](../apps/web/agent/schedules/reminders.ts), wakes the app, finds due tasks in Postgres and starts one run per due task. It also runs in deployments with only web chat. After the due tasks, the same run checks open [ad and social sign-ins](integrations.md#connecting-and-disconnecting), deletes [expired Slack review drafts and due Slack data](channels.md#slack) and starts [chat requests that waited for credits](billing.md#requests-that-continue-after-a-top-up).
 
 The cadence and minimum interval come from [`packages/db/src/reminder-cadence.ts`](../packages/db/src/reminder-cadence.ts) (re-exported by [`agent/lib/reminder-cron.ts`](../apps/web/agent/lib/reminder-cron.ts)):
 

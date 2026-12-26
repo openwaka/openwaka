@@ -23,6 +23,9 @@ import { activeStripeSubscription, ActiveSubscriptionRequired, CardConsentRequir
 import { notifyCreditsAdded } from "../billing/billing-email";
 import { readRunway } from "./billing-usage";
 import { autoTopUpAndNotify } from "./billing-balance";
+import type { ActivityChannel } from "../activity";
+import { listStoppedRequests } from "../stopped-requests";
+import { chatUrl } from "./activity-api";
 import { requestCredits } from "./credit-request";
 import { json, requireOrgAdmin, requireOrgMember } from "./org-context";
 import type Stripe from "stripe";
@@ -76,6 +79,11 @@ export type BillingReport = {
     expiresAt: string | null;
     createdAt: string;
   }[];
+  /**
+   * Chat requests that stopped without credits and continue by themselves after a top-up. Only the reader's own have a
+   * title and a link. Everyone else's are only a number, also for an admin.
+   */
+  continuing: { own: { title: string; state: "waiting" | "running"; channel: ActivityChannel; url: string | null }[]; others: number };
   unpaid?: { deadline: string } & ({ amountMinor: number; currency: BillingCurrency; invoiceUrl?: string | null }
     | { amountMinor?: never; currency?: never; invoiceUrl?: never });
   stripe?: {
@@ -191,7 +199,8 @@ export async function getOrgBilling(request: Request, orgId: string): Promise<Re
     freeMicros: totals.freeMicros.toString(),
     ...(trial && { trialMicros: trial.remainingMicros.toString() }),
   };
-  const [runway, unpaid, memberPlan] = await Promise.all([
+  const [continuing, runway, unpaid, memberPlan] = await Promise.all([
+    readContinuing(organizationId, ctx.actor.userId),
     readRunway(database, organizationId, balance, new Date()),
     unpaidPromise,
     // Members see the plan's price and credits a month from the cached catalog, when it answers.
@@ -228,10 +237,26 @@ export async function getOrgBilling(request: Request, orgId: string): Promise<Re
       expiresAt: grant.expiresAt?.toISOString() ?? null,
       createdAt: grant.createdAt.toISOString(),
     })) : undefined,
+    continuing,
     unpaid,
     stripe: stripeReport && { ...stripeReport, periodPlanChanged: period.subscriptionGrantIds.size > 1 },
   };
   return json(report);
+}
+
+async function readContinuing(orgId: string, userId: string): Promise<BillingReport["continuing"]> {
+  try {
+    const { own, others } = await listStoppedRequests({ orgId, userId });
+    return {
+      own: await Promise.all(own.map(async ({ requests, state, channel, url }) => ({
+        title: requests.at(-1)!.title, state: state === "running" ? "running" as const : "waiting" as const, channel, url: url ?? await chatUrl(channel),
+      }))),
+      others,
+    };
+  } catch {
+    console.warn("[billing] Stopped requests unavailable", orgId);
+    return { own: [], others: 0 };
+  }
 }
 
 /** The starter credits granted plus those still to unlock, or null when there are none (every stage set to `0`). */

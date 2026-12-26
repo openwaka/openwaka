@@ -9,6 +9,7 @@ import telegram from "../channels/telegram";
 import web from "../channels/web";
 import whatsapp from "../channels/whatsapp";
 import { checkAisaSignIns } from "../lib/aisa-sign-in";
+import { continueStoppedRequests } from "../lib/continue-stopped-requests";
 import { checkPages } from "../lib/page-check";
 import { observeReminderTick, reminderCron } from "../lib/reminder-cron";
 import { expireWhatsappScheduledResults } from "../lib/scheduled-delivery";
@@ -38,6 +39,7 @@ export default defineSchedule({
         await checkWaitingApprovals().catch(() => console.warn("Waiting approval check unavailable"));
         await retrySubscriptionDeletions().catch(() => console.warn("App subscription cleanup unavailable"));
         await purgeDueSlackData().catch(() => console.warn("Slack data purge unavailable"));
+        await continueStoppedRequests().catch(() => console.warn("Stopped requests could not be continued"));
       }
     });
   },

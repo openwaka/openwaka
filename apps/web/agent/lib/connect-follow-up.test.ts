@@ -111,19 +111,29 @@ test("a sign-in that finishes after the person wrote something else is reported 
   assert.equal(f.sent.length, 1);
 });
 
+/** What Eve reports when the sign-in behind `url` ends for its turn. */
+const settle = (url: string | undefined, outcome: string) => hook.events!["interaction.settled"]!({ data: { interactionId: "i", outcome } } as never,
+  { view: foldEvents(emptySessionView(), [{
+    type: "interaction.opened", scope: { turnId: "t" }, meta: { id: "0", position: { line: 0, event: 0 }, at: new Date().toISOString() },
+    data: { interactionId: "i", subject: { turnId: "t" }, request: { kind: "sign-in", prompt: "Sign in", signIn: { name: "x", attemptId: "a", url } } },
+  }] as never) } as never);
+
 test("a chat that stopped waiting is told although Eve still accepts the result", async t => {
   const f = await fixture(t, { eve: "delivered" });
   const { challenge } = await f.start();
-  const settle = (outcome: string) => hook.events!["interaction.settled"]!({ data: { interactionId: "i", outcome } } as never,
-    { view: foldEvents(emptySessionView(), [{
-      type: "interaction.opened", scope: { turnId: "t" }, meta: { id: "0", position: { line: 0, event: 0 }, at: new Date().toISOString() },
-      data: { interactionId: "i", subject: { turnId: "t" }, request: { kind: "sign-in", prompt: "Sign in", signIn: { name: "x", attemptId: "a", url: challenge.url } } },
-    }] as never) } as never);
-  await settle("accepted");
   assert.equal(await leftConnectOrigin(f.callbackUrl), false);
-  await settle("withdrawn");
+  await settle(challenge.url, "withdrawn");
   assert.equal(await f.finish(), "asked");
   assert.equal(f.sent.length, 1);
+});
+
+test("a turn that got the result says nothing more, even when Eve's answer to the page was lost", async t => {
+  const f = await fixture(t, { events: ["turn.started", "turn.settled"] });
+  const { challenge } = await f.start();
+  await settle(challenge.url, "accepted");
+  // The page tries again, and Eve says that no turn waits.
+  assert.equal(await f.finish(), "ended");
+  assert.deepEqual(f.sent, []);
 });
 
 test("a chat in the middle of a turn gets a reply, which cannot withdraw an approval the turn waits on", async t => {

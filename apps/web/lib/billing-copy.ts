@@ -20,6 +20,14 @@ const en = {
   pausedAdmin: "Until credits come back, Waka answers new requests with a link to this page and skips scheduled automations. It does not rerun them later.",
   topUp: "Top up",
 
+  stoppedBanner: "Your stopped requests continue by themselves when credits arrive.",
+  stoppedTitle: "Stopped requests",
+  stoppedUntitled: "Your request",
+  stoppedWaiting: "Continues when credits arrive",
+  stoppedRunning: "Continuing now",
+  stoppedOthers: "{count} more from other members",
+  stoppedOpen: "Open conversation",
+
   unpaidTitle: "This month's plan is not paid",
   unpaidPix: "Pix Automático could not charge {amount} on {date}.",
   unpaidCard: "{card} declined {amount} on {date}.",
@@ -277,6 +285,14 @@ const zh: BillingCopy = {
   pausedAdmin: "积分恢复之前，Waka 会用本页的链接回复新请求，并跳过按时间运行的自动任务，之后也不会补跑。",
   topUp: "充值",
 
+  stoppedBanner: "积分到账后，你中断的请求会自动继续。",
+  stoppedTitle: "中断的请求",
+  stoppedUntitled: "你的请求",
+  stoppedWaiting: "积分到账后继续",
+  stoppedRunning: "正在继续",
+  stoppedOthers: "其他成员还有 {count} 个",
+  stoppedOpen: "打开对话",
+
   unpaidTitle: "本月套餐尚未付款",
   unpaidPix: "Pix Automático 在 {date} 未能扣款 {amount}。",
   unpaidCard: "{card} 在 {date} 拒绝了 {amount} 的扣款。",
@@ -532,6 +548,14 @@ const ptBR: BillingCopy = {
   pausedAdmin: "Até os créditos voltarem, o Waka responde a novos pedidos com um link para esta página e pula as automações por horário. Elas não são executadas depois.",
   topUp: "Recarregar",
 
+  stoppedBanner: "Suas solicitações interrompidas continuam sozinhas quando os créditos chegarem.",
+  stoppedTitle: "Solicitações interrompidas",
+  stoppedUntitled: "Sua solicitação",
+  stoppedWaiting: "Continua quando os créditos chegarem",
+  stoppedRunning: "Continuando agora",
+  stoppedOthers: "Mais {count} de outros membros",
+  stoppedOpen: "Abrir conversa",
+
   unpaidTitle: "O plano deste mês não foi pago",
   unpaidPix: "O Pix Automático não conseguiu cobrar {amount} em {date}.",
   unpaidCard: "{card} recusou {amount} em {date}.",
@@ -786,6 +810,14 @@ const de: BillingCopy = {
   pausedPixCode: "Der Pix-Code, den Waka am {date} um {time} an die Admins gesendet hat, wurde nicht bezahlt.",
   pausedAdmin: "Bis wieder Guthaben vorhanden ist, antwortet Waka auf neue Anfragen mit einem Link zu dieser Seite und überspringt geplante Automatisierungen. Sie werden später nicht nachgeholt.",
   topUp: "Aufladen",
+
+  stoppedBanner: "Ihre unterbrochenen Anfragen gehen von selbst weiter, sobald Guthaben da ist.",
+  stoppedTitle: "Unterbrochene Anfragen",
+  stoppedUntitled: "Ihre Anfrage",
+  stoppedWaiting: "Geht weiter, sobald Guthaben da ist",
+  stoppedRunning: "Wird fortgesetzt",
+  stoppedOthers: "{count} weitere von anderen Mitgliedern",
+  stoppedOpen: "Unterhaltung öffnen",
 
   unpaidTitle: "Der Tarif dieses Monats ist nicht bezahlt",
   unpaidPix: "Pix Automático konnte {amount} am {date} nicht abbuchen.",

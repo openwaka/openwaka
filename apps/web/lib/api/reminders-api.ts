@@ -33,6 +33,7 @@ import { runNotSent } from "@waka/db/turn-outcome";
 import { onceAtInZone, parseLocalDateTime, wallToInstant, weeklySlot, type WeeklyPace } from "@waka/db/reminder-schedule";
 import { sql } from "drizzle-orm";
 import { reminderRoom } from "../../agent/lib/reminder-room";
+import { instructionLocked, withRoomAccess } from "../../agent/lib/room-access";
 import type { ActivityRun } from "../activity";
 import { captureProductEvent } from "../analytics/product-server";
 import { quietPaces } from "../quiet-tasks";
@@ -463,11 +464,13 @@ export async function getReminderDetailForOrg(actor: OrgActor, reminderId: strin
   return toReminderView(actor, row, list.map((run) => kept.has(run.id) ? { ...run, continuable: true as const } : run), totals.get(row.id) ?? 0, paces.get(row.id));
 }
 
-/** The shared room a task posts to, for someone who can edit it. Null when the task is not visible. */
+/** For someone who can edit a task: the shared room it posts to, and whether its instruction is locked for them. Null when the task is not visible. */
 export async function getReminderRoomForOrg(actor: OrgActor, reminderId: string) {
   const row = await getReminderForOrg(actor, reminderId);
   if (!row) return null;
-  return { room: toReminderView(actor, row, [], 0).canManage ? await reminderRoom(actor.organizationId, row.chat) : undefined };
+  if (!canManageReminder(actor, row)) return { room: undefined, instructionLocked: true };
+  const [room, locked] = await Promise.all([reminderRoom(actor.organizationId, row.chat), instructionLocked(actor, row)]);
+  return { room, instructionLocked: locked };
 }
 
 type ChatAppTarget = "telegram" | "imessage";
@@ -595,8 +598,8 @@ async function getReminderForOrg(actor: OrgActor, reminderId: string) {
  * pause status. Interpret the schedule in the task's existing time zone.
  * A workspace member may pause a team task. Other edits require its creator or an admin.
  * Only the creator can change visibility. Even admins cannot make someone else's task personal or public.
- * Private chat tasks allow their creator to edit the instruction, while rejecting instruction edits by non-creators
- * and retargeting with private_chat_task. A new target requires a connected channel and no requested run waiting to start (run_pending).
+ * Chat-app tasks reject retargeting with private_chat_task, and instruction edits by non-creators too. Exception: on a
+ * team task in a channel or group, an admin who can open it can edit the instruction (else room_access_required). A new target requires a connected channel and no requested run waiting to start (run_pending).
  */
 export async function updateReminderForOrg(
   actor: OrgActor,
@@ -605,12 +608,13 @@ export async function updateReminderForOrg(
   now = new Date(),
 ) {
   const existing = await getReminderForOrg(actor, reminderId);
-  const prepared = await prepareReminderUpdate(actor, existing, body, now);
+  const editor = await withRoomAccess(actor, existing, body.instruction);
+  const prepared = await prepareReminderUpdate(editor, existing, body, now);
   if (!prepared.ok) return { ok: false as const, error: prepared.error };
   let updated;
   try {
     updated = await editTrackedReminder(actor, "web", reminderChannel(existing?.chat?.platform), reminderId, prepared.patch, now,
-      (locked, tx) => assertLockedReminderUpdateAllowed(tx, actor, locked, prepared.patch));
+      (locked, tx) => assertLockedReminderUpdateAllowed(tx, editor, locked, prepared.patch));
   } catch (error) {
     if (error instanceof LockedReminderUpdateRejection) {
       return { ok: false as const, error: error.code };

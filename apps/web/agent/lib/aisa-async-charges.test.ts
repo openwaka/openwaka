@@ -220,7 +220,7 @@ test("credits held by unsettled jobs block new spending without counting as an e
   assert.equal((await readAvailableCredits(orgId)).available, BigInt(0));
   await db.delete(tables.aisaAsyncJob).where(eq(tables.aisaAsyncJob.organizationId, orgId));
   await db.delete(tables.creditGrant).where(eq(tables.creditGrant.organizationId, orgId));
-  assert.equal(await creditNotice(event, scope, { view: emptySessionView() }), "你的团队积分已用完。请联系管理员充值。");
+  assert.equal(await creditNotice(event, scope, { view: emptySessionView() }), "你的团队积分已用完。请联系管理员充值。充值后回来说一声「继续」。");
 });
 
 test("aisa_run records only the job its own team submits and charges it when a later read settles", async (t) => {

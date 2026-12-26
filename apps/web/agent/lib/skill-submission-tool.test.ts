@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { randomInt } from "node:crypto";
 import { createRequire } from "node:module";
 import { after, before, test, type TestContext } from "node:test";
-import { db, tables } from "@waka/db";
+import { db, openChannelSecret, tables } from "@waka/db";
 import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { SWRConfig } from "swr";
@@ -57,7 +57,7 @@ async function setup(t: TestContext) {
     ctx.session.auth.current = ctx.session.auth.initiator = waUserId ? whatsappAuth(identity, { waUserId }) : memberAuth("waka-web", identity);
     return { ...ctx, getSandbox: async () => ({
       async run({ command }: { command: string }) {
-        if (!command.startsWith("test -d ")) return { exitCode: 0, stdout: "", stderr: "" };
+        if (!command.startsWith("test -d '")) return { exitCode: 0, stdout: "", stderr: "" };
         return command.includes(`'${FOLDER}'`)
           ? { exitCode: 0, stdout: [FOLDER, ...Object.entries(files).map(([path, text]) => `${Buffer.byteLength(text)} ${path.endsWith(".py") ? 755 : 644} ${path}`)].join("\0") + "\0", stderr: "" }
           : { exitCode: 1, stdout: "", stderr: "" };
@@ -84,7 +84,7 @@ async function setup(t: TestContext) {
 }
 
 test("a member submits a draft with one confirmation, and an admin reads and publishes it in chat", async t => {
-  const { files, member, admin, card, lin } = await setup(t);
+  const { f, files, member, admin, card, lin } = await setup(t);
   files["SKILL.md"] = skillMd("Ask li.lei@acme.co first.");
   const submit = card({ action: "submit_team_skill", path: FOLDER, language: "zh" }, member);
   const text = await submit.approve();
@@ -100,6 +100,7 @@ test("a member submits a draft with one confirmation, and an admin reads and pub
   await assert.rejects(card({ action: "list_skill_submissions", submission: id }, member).unapproved(), /Only a team admin/);
   assert.match(await card({ action: "review_skill_submission", submission: id, decision: "publish" }, member).denial(), /Only a team admin/);
 
+  await assert.rejects(card({ action: "list_skill_submissions" }, f.makeContext("CROOM")).unapproved(), /direct chat.*app_redirect.*\/skills\?org=/);
   const waiting = await card({ action: "list_skill_submissions" }, admin).unapproved();
   assert.deepEqual((waiting.waitingForAdmin as { submission: string }[]).map(row => row.submission), [id]);
   const detail = await card({ action: "list_skill_submissions", submission: id }, admin).unapproved() as { files: { path: string; text: string }[] };
@@ -202,6 +203,39 @@ test("without the flag nothing is submitted, and a draft that already waits can 
   const publish = card({ action: "review_skill_submission", submission: id, decision: "publish" }, admin);
   await publish.approve();
   assert.equal((await publish.execute()).status, "published");
+});
+
+test("a draft from a channel thread keeps that thread for the decision, and one from a private chat does not", async t => {
+  const { f, files, member, card, lin } = await setup(t);
+  // In this test the person in Slack is the member, and Lin decides.
+  await db.update(tables.member).set({ role: "member" }).where(eq(tables.member.id, f.memberId));
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.userId, lin));
+  const submit = async (channel: string, thread?: string) => {
+    files["SKILL.md"] = skillMd(`Start with ${channel} ${thread}.`);
+    const context = { ...f.makeContext(channel), getSandbox: member.getSandbox };
+    if (thread) Object.assign(context.session.auth.current.attributes, { slackThreadId: thread });
+    const request = card({ action: "submit_team_skill", path: FOLDER, ...(channel !== "CPRIVATE" && { language: "de" }) }, context);
+    await request.approve();
+    const { submission, next } = await request.execute() as { submission: string; next: string };
+    const cache = tables.chatStateCache;
+    const [row] = await db.select().from(cache).where(and(eq(cache.keyPrefix, "openwaka:skill-card:" + submission), eq(cache.cacheKey, "origin")));
+    return { next, row, origin: row && JSON.parse(openChannelSecret(row.value)) as Record<string, string> };
+  };
+  const connection = (await db.query.slackConnection.findFirst({ where: { organizationId: f.orgId } }))!;
+  for (const [channel, locale] of [["CROOM", "de"], ["CPRIVATE", "en"]] as const) {
+    const { next, row, origin } = await submit(channel);
+    assert.deepEqual(origin, { teamId: connection.slackTeamId, connectionId: connection.id, channelId: channel, threadTs: "123.456", locale });
+    assert.ok(Math.abs(row!.expiresAt!.getTime() - Date.now() - 90 * 86_400_000) < 60_000);
+    assert.doesNotMatch(row!.value, /CROOM|CPRIVATE/, "the row is sealed");
+    assert.match(next, /privately and leaves a short note about it in this thread/);
+  }
+  for (const [channel, thread] of [["DDM"], ["GROOM"], ["CROOM", "CROOM"]] as const) {
+    const { next, row } = await submit(channel, thread);
+    assert.equal(row, undefined, channel);
+    assert.match(next, /in their private chat/);
+  }
+  process.env.WAKA_FLAG_SKILL_SUBMISSIONS = "";
+  await assert.rejects(submit("CROOM"), /./);
 });
 
 const draft = (content: Partial<SkillSubmissionContent>): SkillSubmissionDetail & { content: SkillSubmissionContent } => ({

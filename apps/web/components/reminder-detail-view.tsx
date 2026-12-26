@@ -32,6 +32,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TaskApprovals } from "@/components/task-approvals";
 import { describeSchedule, mapApiReminderToDemo } from "@/lib/api/reminder-view-model";
 import { LoadError, loadErrorText, orgResources, useOrgResource } from "@/lib/org-data";
 import { errorCopyKey } from "@/lib/error-copy";
@@ -167,7 +168,9 @@ export function ReminderDetailView({ reminderId }: { reminderId: string }) {
     trackProductEvent("waka_scheduled_resend_clicked", { org_id: organizationId, channel: item.channel });
     try {
       const response = await fetch(`/api/orgs/${organizationId}/reminders/${reminderId}/runs/${run.id}/resend`, { method: "POST" });
-      if (!response.ok || (await response.json()).status === "failed") toast.error(t("remindersResendFailed"));
+      const status = response.ok ? (await response.json()).status : "failed";
+      if (status === "failed") toast.error(t("remindersResendFailed"));
+      else if (status === "awaiting_approval") toast.success(t("remindersResendReview"));
     } catch {
       toast.error(t("remindersResultUnknown"));
     } finally {
@@ -334,6 +337,7 @@ export function ReminderDetailView({ reminderId }: { reminderId: string }) {
           <div className="rounded-xl border border-border bg-card px-5 py-4">
             <Markdown source={item.instruction} />
           </div>
+          {organizationId ? <TaskApprovals organizationId={organizationId} item={item} /> : null}
         </TabsContent>
         <TabsContent value="runs" className="mt-4 space-y-3">
           {item.simulationHistory.length > 0 ? (

@@ -236,7 +236,23 @@ test("a Teams directory that never answers closes the turn at the deadline", asy
   // The deadline alone does not keep the process running.
   const alive = setInterval(() => {}, 1000);
   t.after(() => clearInterval(alive));
-  assert.deepEqual(await chatAudience(f.context("groupChat").session.auth), unknown);
+  assert.deepEqual(await chatAudience(f.context("groupChat").session.auth), { ...unknown, unanswered: "Teams" });
+});
+
+test("a Teams outage is told apart from a refusal", async t => {
+  const f = await teamsWorkspace(t);
+  // Before the first token, which is kept from then on.
+  f.state.mode = "no token";
+  assert.deepEqual(await chatAudience(f.context("groupChat").session.auth), { ...unknown, unanswered: "Teams" });
+  for (const scope of scopes) {
+    f.state.mode = "down";
+    const { auth } = f.context(scope).session;
+    assert.deepEqual(await chatAudience(auth), { ...unknown, unanswered: "Teams" });
+    await assert.rejects(requireTeamAudience(auth), /^Error: Teams did not answer the check.*Access has not changed/);
+    f.state.mode = "denied";
+    assert.deepEqual(await chatAudience(auth), unknown);
+    await assert.rejects(requireTeamAudience(auth), /Team resources are unavailable in this chat/);
+  }
 });
 
 test("removed members, disabled Teams and disconnected installations stay closed", async t => {
@@ -418,7 +434,11 @@ test("Teams rooms allow Slack settings but keep invitation lists and private tas
 
     const invited = workspace_settings.execute({ action: "list_invitations" }, ctx);
     if (direct) assert.deepEqual((await invited).invitations.map((item: { email: string }) => item.email), ["ana@example.test"]);
-    else await assert.rejects(invited, /only in a direct chat/, scope);
+    else {
+      await assert.rejects(invited, /only in a direct chat.*https:\/\/teams\.microsoft\.com\/l\/chat.*\/members\?org=/, scope);
+      const access = approvalCard(workspace_settings, { action: "set_teams_access", emails: ["ana@example.test"], teamsAccess: "allow" }, ctx);
+      assert.match(await access.denial(), /only in a private chat.*https:\/\/teams\.microsoft\.com\/l\/chat.*\/channels\?org=/, scope);
+    }
     const slack = await dynamicEvaluate(slackSettings)(ctx);
     const general = (await slack.slack_channel_settings.execute({}, ctx)).otherChannels[0];
     assert.equal(general.name, "general");

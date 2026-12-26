@@ -2,7 +2,7 @@
 id: connected-accounts
 title: Private, geteilte und Teamkonten
 summary: Nutzen Sie ein verbundenes Konto allein, teilen Sie es mit ausgewählten Personen oder dem ganzen Team. Pro Dienst sind mehrere benannte Konten möglich, auch per Chat verbunden.
-source: 2b3632a7c523
+source: 37e643538d60
 ---
 
 ## Überblick
@@ -32,20 +32,20 @@ Verwaltete Teamkonten werden mit **Nur ich** oder **Ausgewählte Personen** Ihre
 - Direktchats erlauben alle drei Typen. In geprüften internen Slack-Kanälen und Gruppen-DMs wählen Sie mit „mein Postfach“ Ihr Konto oder ein mit Ihnen geteiltes. Sonst bevorzugt Waka passende Teamkonten, dann Ihr Konto. Ohne **Teamkonten in Slack-Kanälen** sind nur Ihre ungeteilten Privatkonten verfügbar. [Slack Connect](channel-slack.md) benötigt die Option und **External**. Ungeprüfte Räume bleiben gesperrt.
 - Unter Integrationen umbenennen, neu verbinden oder trennen. Im Chat bis zu 20 Umbenennungen je Dienst oder eine Trennung bestätigen. Persönliche Konten und Tool-Rechte nur im Direktchat verwalten. Umbenennen erhält Zugriff, Trennen entfernt Konto und [Website-Daten](sites.md).
 
-Prüfen Sie den Dienstnamen unter Integrationen. Verbinden Sie verwaltete Konten dort oder im Chat erneut. Bei anderen nennt Waka die zuständige Person. Das einzige abgelaufene Konto behält Namen und Zugriff, außer Sie wünschen ein weiteres. Bei mehreren wählen Sie eines. Anmeldung binnen einer Stunde abschließen. Brauchen nur einige Punkte einer Anfrage ein nicht verbundenes Konto, liefert Waka zuerst die übrigen und bietet dann die Verbindung an.
+Prüfen Sie den Dienstnamen unter Integrationen. Verbinden Sie verwaltete Konten dort oder im Chat erneut. Bei anderen nennt Waka die zuständige Person und den Link zur Seite. Das einzige abgelaufene Konto behält Namen und Zugriff, außer Sie wünschen ein weiteres. Bei mehreren wählen Sie eines. Anmeldung binnen einer Stunde abschließen. Brauchen nur einige Punkte einer Anfrage ein nicht verbundenes Konto, liefert Waka zuerst die übrigen und bietet dann die Verbindung an.
 
-Waka fragt ggf. nach fehlenden Angaben wie der Projekt-ID. Fehlen Rechte, wählen Sie ein berechtigtes Konto oder bitten die zuständige Person um erneute Verbindung. Bei eigener Anmelde-App aktiviert zuerst ein Admin die Berechtigung beim Dienst unter Integrationen.
+Waka fragt ggf. nach fehlenden Angaben wie der Projekt-ID. Fehlt eine Berechtigung, schickt Waka einen Link, um sich damit erneut anzumelden, oder nennt die zuständige Person. Fehlt sie danach noch, aktiviert ein Admin sie für die Anmelde-App des Teams beim Dienst unter Integrationen. Fügen Sie das Konto danach neu hinzu.
 
 Im Einzelchat kannst du eine Person entfernen, dein Konto für alle freigeben oder ein von dir verwaltetes Teamkonto übernehmen. Admins können auch die externe Nutzung im Chat erlauben. Prüfe vorher, wer Zugriff bekommt. Diese Personen sehen, was du siehst, zum Beispiel in [SharePoint](sharepoint.md).
 
 ## Grenzen
 
-- Pro Slack-Thread bestätigen Sie jedes persönliche Konto beim ersten Zugriff, auch zum Lesen. Alle im Kanal sehen Ergebnisse. Kontonamen erscheinen nur zur Auswahl, bei geteilten Konten nennt die Karte den Inhaber. Danach gelten die Tool-Regeln.
+- Pro Slack-Thread bestätigen Sie jedes persönliche Konto beim ersten Zugriff, auch zum Lesen. Verbinden Sie es in diesem Thread, ist Lesen schon erlaubt. Alle im Kanal sehen Ergebnisse. Kontonamen erscheinen nur zur Auswahl, bei geteilten Konten nennt die Karte den Inhaber. Danach gelten die Tool-Regeln.
 - Persönliche Automatisierungen prüfen Ihre eigenen und geteilten Konten bei jedem Lauf. Team-Automatisierungen haben darauf keinen Zugriff. Durch ein Ereignis gestartete Automatisierungen, die in einen Kanal posten, lesen von Ihren eigenen und geteilten Konten nur das, aus dem das Ereignis stammt.
 - In internen [Teams](channel-teams.md)-Gruppenchats und Kanälen können Sie Teamkonten verbinden und nutzen. Automatisierungen dort können sie auch nutzen. Externe Chats nutzen nur Konten mit dem Abzeichen **External**, wenn ein Admin das erlaubt.
 - Waka wechselt nie von selbst zu einer anderen Kontoart. Ist kein Konto der gewünschten Art verfügbar, fragt er, bevor er ein anderes nutzt.
 - Öffnen Sie unter **Integrationen** das Konto und dann **Tools**. Suchen Sie ein Tool und ändern Sie eine oder alle Einstellungen. **Standard wiederherstellen** entfernt Anpassungen. Versand, Einladungen und destruktive Aktionen fragen standardmäßig nach. Ein privater Termin kann automatisch laufen, während eine Einladung eine Freigabe erfordert.
-- **Aus** sperrt das Tool, **Fragen** verlangt immer Zustimmung. **Auto** erlaubt Einzelaktionen, auch geplante. Mehrfachversand, erster persönlicher Zugriff im Slack-Thread und Aktionen, die Sie [erst freigeben](approvals.md) möchten, brauchen Freigabe.
+- **Aus** sperrt das Tool, **Fragen** verlangt immer Zustimmung, außer bei [vorab freigegebenen Schritten](automation-approvals.md). **Auto** erlaubt Einzelaktionen, auch geplante. Mehrfachversand, noch nicht bestätigte persönliche Konten im Slack-Thread und Aktionen, die Sie [erst freigeben](approvals.md) möchten, brauchen Freigabe.
 - Bitten Sie Waka im internen Chat (Teams nur privat), Erstattungen im Teamshop zu sperren. Nur Kontoverwalter können Änderungen bestätigen.
 - Wird ein Mitglied aus dem Team entfernt, werden seine privaten und geteilten Konten und sein Zugriff auf Konten anderer entfernt. Wird das Team gelöscht, werden alle seine Konten entfernt.
 

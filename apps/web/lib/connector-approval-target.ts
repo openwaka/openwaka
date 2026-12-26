@@ -21,6 +21,8 @@ export const REVIEWED_CHANGES = {
   publish_site: "site-publish-target",
   site_data: "site-data-target",
   run_scheduled_task: "task-run-target",
+  schedule_task: "task-actions-target",
+  update_scheduled_task: "task-actions-target",
   workspace_settings: "workspace-settings-target",
   update_slack_channel_settings: "slack-channel-settings-target",
   update_workspace_instructions: "workspace-instructions-target",
@@ -72,6 +74,32 @@ export async function pinnedDigest(orgId: string, userId: string, sessionId: str
     ORDER BY key_prefix
   `, "objects");
   return createHash("sha256").update(JSON.stringify(pins.map(({ prefix, value }) => [prefix, value]))).digest("hex");
+}
+
+const ROOM_SIGN_IN = "connector-room-sign-in";
+const ROOM_SIGN_IN_DAYS = 30;
+
+/** The person connected this account from a room's sign-in link, whose page said that everyone there sees the results. */
+export async function rememberRoomSignIn(orgId: string, userId: string, sessionId: string, grant: string): Promise<void> {
+  await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${ROOM_SIGN_IN} AND expires_at <= now()`);
+  await db.execute(sql`
+    INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at)
+    VALUES (${ROOM_SIGN_IN}, ${targetKey(orgId, userId, JSON.stringify([sessionId, grant]))}, 'signed-in', now() + make_interval(days => ${ROOM_SIGN_IN_DAYS}))
+    ON CONFLICT (key_prefix, cache_key) DO UPDATE SET expires_at = excluded.expires_at
+  `);
+}
+
+/** Whether reads with this account are already agreed to in this thread. When that cannot be told, the approval card asks. */
+export async function signedInFromRoom(orgId: string, userId: string, sessionId: string, grant: string): Promise<boolean> {
+  try {
+    const rows = await db.execute(sql`
+      SELECT 1 FROM chat_state_cache
+      WHERE key_prefix = ${ROOM_SIGN_IN} AND cache_key = ${targetKey(orgId, userId, JSON.stringify([sessionId, grant]))} AND expires_at > now()
+    `, "objects");
+    return rows.length > 0;
+  } catch {
+    return false;
+  }
 }
 
 /** Read only the validated selection count at settlement. Execution still owns the one-time claim. */

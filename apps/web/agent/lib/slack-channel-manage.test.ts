@@ -293,7 +293,8 @@ test("an older connection is told to reconnect instead of getting a card", async
   const f = await setup(t);
   const events = captureProductEvents(t);
   f.state.scopes = SLACK_BOT_SCOPES.filter(scope => !["channels:manage", "groups:write", "channels:join"].includes(scope)).join(",");
-  assert.match(reason(await propose("create_slack_channel", f.ctx, { name: "launch" }).request()), /must reconnect Slack/);
+  assert.match(reason(await propose("create_slack_channel", f.ctx, { name: "launch" }).request()),
+    /must reconnect Slack.* Give the person this link: https?:\/\/[^/]+\/channels\?org=[\w-]+$/);
   const event = await events.next();
   assert.deepEqual([event.properties?.outcome, event.properties?.reason], ["blocked", "permission"]);
   assert.match(reason(await propose("join_slack_channel", f.ctx, { channel: "#sales" }).request()), /must reconnect Slack/);
@@ -302,7 +303,9 @@ test("an older connection is told to reconnect instead of getting a card", async
   f.state.refuse["conversations.create"] = "missing_scope";
   const draft = propose("create_slack_channel", f.ctx, { name: "launch" });
   assert.equal(await draft.request(), "user-approval");
-  assert.match(String((await draft.execute()).message), /must reconnect Slack/);
+  const refused = await draft.execute();
+  assert.match(String(refused.message), /must reconnect Slack/);
+  assert.match(String(refused.help), /\/channels\?org=/);
 });
 
 test("refusals, partial invitations and lost responses are reported as they are", async t => {

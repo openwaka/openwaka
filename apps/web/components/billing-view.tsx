@@ -18,12 +18,15 @@ import { requestOrgCredits } from "@/lib/api/real-client";
 import { moneyFormatter, declinedOn, defaultUpgradePlan, returnSettled, runwayOf, savedAutoTopUpLimit, SEGMENTS, stripeBilling, type Runway, type RunwaySetup, type StripeBilling } from "@/lib/billing-model";
 import { orgResources, useOrgResource } from "@/lib/org-data";
 import { capitalize, runwayText, useBillingFormat, type BillingFormat } from "./billing-format";
+import { StoppedRequests } from "./billing-stopped-requests";
 import { BillingUsageView } from "./billing-usage-view";
 import { BillingInvoices } from "./billing-invoices";
 import { MemberPlanCard, PlanCard, PlanSelection, TeamTrialSummary } from "./billing-plan";
 import { AutoTopUpSection, TopUpDialog } from "./billing-top-ups";
 
 const RETURN_REFRESHES = 10;
+/** Two minutes: Waka usually starts on a stopped request within one after the credits arrive. */
+const CONTINUING_REFRESHES = 24, CONTINUING_REFRESH_MS = 5_000;
 
 export function BillingView({ checkoutReturned, expectedPlan, preferredValueMicros, creditUsd }: {
   checkoutReturned: boolean;
@@ -59,6 +62,27 @@ export function BillingView({ checkoutReturned, expectedPlan, preferredValueMicr
     }, 1_500);
     return () => window.clearTimeout(timer);
   }, [reload, orgId, refreshes, waiting]);
+
+  // The reader's own requests go on by themselves once credits arrive, so show it without a reload of the page.
+  const stopped = Boolean(report?.continuing.own.length);
+  const [continuingRefreshes, setContinuingRefreshes] = useState(0);
+  const continuing = !waiting && stopped && (checkoutReturned || BigInt(report!.balanceMicros) > BigInt(0)) && continuingRefreshes < CONTINUING_REFRESHES;
+  useEffect(() => {
+    if (!continuing) return;
+    const timer = window.setTimeout(() => {
+      void reload().catch(() => undefined).finally(() => setContinuingRefreshes((count) => count + 1));
+    }, CONTINUING_REFRESH_MS);
+    return () => window.clearTimeout(timer);
+  }, [reload, continuing, continuingRefreshes]);
+  useEffect(() => {
+    if (!stopped) return;
+    const refreshFocusedPage = () => {
+      setContinuingRefreshes(0);
+      void reload().catch(() => undefined);
+    };
+    window.addEventListener("focus", refreshFocusedPage);
+    return () => window.removeEventListener("focus", refreshFocusedPage);
+  }, [reload, stopped]);
 
   // A hosted Stripe page returns with the browser's Back button: close dialogs, re-enable buttons, read the balance again.
   useEffect(() => {
@@ -110,6 +134,7 @@ export function BillingView({ checkoutReturned, expectedPlan, preferredValueMicr
         {tab === "overview" && report && BigInt(report.balanceMicros) <= BigInt(0) ? (
           <PausedBanner
             format={format} admin={admin} stripe={stripe} pix={pix} limit={capped ? autoLimit?.limit : undefined}
+            stopped={report.continuing.own.some(({ state }) => state === "waiting")}
             onTopUp={canTopUp ? () => setDialog("topUp") : undefined}
             onUpgrade={free && selectedPlan ? () => document.getElementById("billing-plan")?.scrollIntoView({ block: "start" }) : undefined}
           />
@@ -134,6 +159,7 @@ export function BillingView({ checkoutReturned, expectedPlan, preferredValueMicr
                 />
               ) : !admin && report.subscription ? <MemberPlanCard format={format} subscription={report.subscription} /> : null}
             </div>
+            {stopped || report.continuing.others ? <StoppedRequests format={format} continuing={report.continuing} /> : null}
             {stripe && !trialPlan && (stripe.autoTopUp || free) ? (
               <AutoTopUpSection
                 key={`${orgId}-${restored}-${auto?.mode ?? "free"}-${subscription?.plan ?? ""}`}
@@ -185,9 +211,10 @@ function Banner({ tone, title, children, action }: { tone: "warning" | "danger";
   );
 }
 
-/** `limit`: the automatic top-up limit in minor units, when automatic top-up stopped at it. */
-function PausedBanner({ format, admin, stripe, pix, limit, onTopUp, onUpgrade }: {
-  format: BillingFormat; admin: boolean; stripe: StripeBilling | null; pix: boolean; limit?: number; onTopUp?: () => void; onUpgrade?: () => void;
+/** `limit`: the automatic top-up limit in minor units, when automatic top-up stopped at it. `stopped`: a request of the reader waits for credits. */
+function PausedBanner({ format, admin, stripe, pix, limit, stopped, onTopUp, onUpgrade }: {
+  format: BillingFormat; admin: boolean; stripe: StripeBilling | null; pix: boolean; limit?: number; stopped: boolean;
+  onTopUp?: () => void; onUpgrade?: () => void;
 }) {
   const { copy, fill, money } = format;
   let why = copy.pausedMember;
@@ -204,7 +231,7 @@ function PausedBanner({ format, admin, stripe, pix, limit, onTopUp, onUpgrade }:
       : undefined;
   return (
     <Banner tone="warning" title={copy.pausedTitle} action={action}>
-      {why}
+      {format.sentences(why, stopped && copy.stoppedBanner)}
     </Banner>
   );
 }

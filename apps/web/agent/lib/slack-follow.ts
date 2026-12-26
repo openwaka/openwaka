@@ -39,7 +39,10 @@ export function isSlackHelp(text: string | undefined, botUserId: string) {
   return slackCommand(text, botUserId).name === "help";
 }
 
-/** Consume exact controls even when ineligible, so they never start a turn or withdraw an approval. */
+/**
+ * Consume exact controls even when ineligible, so they never start a turn or withdraw an approval. `misplaced` is a
+ * command that is certainly for Waka, in a place where it does nothing.
+ */
 export function slackTextControl(payload: unknown, botUserId: string) {
   const envelope = payload as { type?: unknown; event?: Record<string, unknown> } | null;
   const event = envelope?.event;
@@ -57,9 +60,10 @@ export function slackTextControl(payload: unknown, botUserId: string) {
   // Route each command through one event type, even if Slack delivers both copies.
   if (event.type !== (mentioned && !dm ? "app_mention" : "message")) return "ignore";
   const inThread = typeof root === "string" && /^\d+\.\d+$/.test(root) && root !== ts;
-  if (!inThread && !dm) return "ignore";
-  if (name === "!mute" && (dm || event.channel_type === "im" || event.channel_type === "mpim")) return "ignore";
-  return { name, channelId: channel, threadTs: inThread ? root : ts, userId: user, ts, dmRoot: dm && !inThread } as const;
+  const misplaced = name === "!mute" && (dm || event.channel_type === "im" || event.channel_type === "mpim") ? "chat"
+    : !inThread && !dm ? "channel" : undefined;
+  if (misplaced && !dm && !mentioned) return "ignore";
+  return { name, channelId: channel, threadTs: inThread ? root : ts, userId: user, ts, dmRoot: dm && !inThread, mentioned, misplaced } as const;
 }
 
 /** The `message` event Slack sends next to `app_mention` when a post outside a DM mentions the bot. Edits don't count. */

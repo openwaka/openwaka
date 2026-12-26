@@ -168,6 +168,7 @@ test("the model reads six short messages at most and none of the page's own", as
   await write("hidden", WEB_CHAT_INTRO);
   await write("click", clickMessage("run-1", "Approve"));
   await write("marked", "What is <!--waka-hidden--> open?");
+  await (await import("../channels/web")).deliverDocAccess(member.memberId, { docId: "doc", asked: new Date(), request: { docId: "doc", memberId: "colleague" }, text: "Dana asks to open a Doc." });
   assert.equal(await suggestion(await settle("long", "START" + "x".repeat(10_000) + "END")), null);
   const turns = JSON.parse((calls[0]!.body.prompt.find(message => message.role === "user")!.content as { text: string }[])[0]!.text) as { from: string; text: string }[];
   assert.deepEqual(turns.slice(0, 5), [

@@ -5,13 +5,14 @@ import { after, test, type TestContext } from "node:test";
 import { eq } from "drizzle-orm";
 import type { ToolContext } from "eve/tools";
 import { claimGoalGrants, setGoalPeople, listGoals, webConversationThreadId, webThreadId, createEventTrigger, enqueueEvent, expireEventRuns, startGoal } from "@waka/db";
-import { createReminder, db, ensureChat, tables, readConnectionToolPolicy, setConnectionToolPolicy, type ToolPolicyMode } from "@waka/db";
+import { createReminder, db, ensureChat, listConnectionAccounts, tables, readConnectionToolPolicy, setConnectionToolPolicy, type ToolPolicyMode } from "@waka/db";
 import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
 import { webGoalRoom } from "./web-conversation";
 import { chatAudience } from "./chat-audience";
-import { approvedAlways } from "../../lib/connector-approval-target";
+import { approvedAlways, rememberRoomSignIn } from "../../lib/connector-approval-target";
 import { offeredAlwaysApprove } from "../../lib/connector-always-approve";
 import { openConnectLink } from "../../lib/connect-link";
+import { connectorFingerprint } from "./connector-batch";
 import dynamicConnectors, { connectorTools } from "../tools/connectors";
 import goals from "../tools/goal";
 import { dispatchEvents } from "./event-dispatch";
@@ -29,7 +30,7 @@ import { slackWorkspace } from "./slack-room-fixture";
 import { teamsChannelHost } from "./teams-history";
 import { teamsMembership } from "./teams-member";
 import { teamsDestination } from "./teams-scheduled";
-import { memberAuth } from "./whatsapp-auth";
+import { memberAuth, whatsappAuth } from "./whatsapp-auth";
 
 const send = "shop.send_email", read = "shop.list_orders", add = "shop.add_rows", alias = "shop.send";
 const account = { service: "shop", account: "Store", scope: "team" as const };
@@ -258,8 +259,90 @@ test("Slack room consent applies to the selected batch, then reads follow policy
     const denied = JSON.stringify(await review(action, query, room).request());
     assert.match(denied, /turned off/);
     assert.doesNotMatch(denied, /Store/);
-    await assert.rejects(async () => tools.connector_list_tool_permissions!.execute({ ...account, scope: "personal" }, room), /direct chat/);
+    await assert.rejects(async () => tools.connector_list_tool_permissions!.execute({ ...account, scope: "personal" }, room), /direct chat.*app_redirect/);
   });
+});
+
+test("connecting an account from a Slack thread covers its reads there, and nothing else", async t => {
+  const { tools, action, review, f, calls, set, connectionId } = await setup(t, true);
+  const { ContextContainer, contextStorage } = createRequire(createRequire(import.meta.url).resolve("eve/tools"))("#context/container.js");
+  const make = (session?: string) => {
+    const made = { ...f.makeContext("CPUBLIC"), getToken: async () => ({ token: connectionId }) };
+    return { ...made, session: { ...made.session, ...(session && { id: session }) } } as unknown as ToolContext;
+  };
+  const room = make();
+  const query = { actionId: read };
+  const grant = async () => connectorFingerprint(null, (await listConnectionAccounts(f.orgId, "shop", f.userId, connectionId))[0]!);
+  const agree = async (session: string, user = f.userId) => rememberRoomSignIn(f.orgId, user, session, await grant());
+  // A fresh container is a thread whose own approvals are empty.
+  const inThread = <T>(run: () => Promise<T>): Promise<T> => contextStorage.run(new ContextContainer(), run);
+  const asks = (input: unknown, context = room) => inThread(() => review(action, input, context).request());
+
+  assert.equal(await asks(query), "user-approval", "an account connected earlier");
+  // The same call, resumed after the sign-in: Eve asks for approval again before it runs.
+  await agree(room.session.id);
+  await inThread(async () => {
+    const resumed = review(action, query, room);
+    assert.equal(await resumed.request(), "not-applicable");
+    assert.ok("ok" in await action.execute(query, { ...room, callId: resumed.callId }));
+    assert.equal(calls.length, 1);
+    // A change that would normally run on its own is still the first use of the account here.
+    assert.equal(await review(action, { actionId: add, input: {} }, room).request(), "user-approval");
+    assert.equal(await review(action, message, room).request(), "user-approval");
+    await assert.rejects(async () => action.execute({ actionId: add, input: {} }, room), /requires approval/);
+    const items = { service: "shop", scope: "personal" as const, items: [message, message] };
+    assert.equal(await review(tools.connector_execute_batch, items, room).request(), "user-approval");
+    assert.equal(calls.length, 1);
+  });
+  assert.equal(await asks({ ...query, askFirst: true }), "user-approval");
+  await set(read, "ask");
+  assert.equal(await asks(query), "user-approval");
+  await set(read, "off");
+  assert.match(JSON.stringify(await asks(query)), /turned off/);
+  await set(read, null);
+
+  assert.equal(await asks(query, make()), "user-approval", "another thread");
+  const other = make();
+  await agree(other.session.id, randomUUID());
+  assert.equal(await asks(query, other), "user-approval", "another member");
+  f.room.external = true;
+  await assert.rejects(async () => asks(query), /unavailable/);
+  await assert.rejects(async () => action.execute(query, room), /unavailable/);
+  f.room.external = false;
+
+  // Reconnected since: a new grant is a new question.
+  await db.update(tables.connection).set({ connectedAccountId: "replacement" }).where(eq(tables.connection.id, connectionId));
+  assert.equal(await asks(query), "user-approval");
+  await agree(room.session.id);
+  assert.equal(await asks(query), "not-applicable");
+  // A teammate who shares it did not agree for this person.
+  const lender = await makeTestUser();
+  t.after(() => dropTestUsers([lender]));
+  await makeTestMember(f.orgId, lender);
+  await db.update(tables.connection).set({ ownerMemberId: `m-${f.orgId}-${lender}` }).where(eq(tables.connection.id, connectionId));
+  await db.insert(tables.connectionMemberAccess).values({ organizationId: f.orgId, connectionId, memberId: f.memberId });
+  await agree(room.session.id);
+  assert.equal(await asks(query), "user-approval", "a shared account");
+});
+
+test("a WhatsApp approval with too many recipients moves to web chat, with the whole request written out", async t => {
+  const { f, tools, review, calls } = await setup(t);
+  Object.assign(process.env, { BETTER_AUTH_URL: "https://waka.test", WHATSAPP_PHONE_NUMBER_ID: "100", WHATSAPP_DISPLAY_NUMBER: "100",
+    WHATSAPP_ACCESS_TOKEN: "test", WHATSAPP_APP_SECRET: "test", WHATSAPP_VERIFY_TOKEN: "test" });
+  const waUserId = "DE." + randomUUID().replaceAll("-", "");
+  await db.insert(tables.whatsappBinding).values({ memberId: f.memberId, waUserId, boundAt: new Date(), teamNumber: "100" });
+  const current = whatsappAuth(f, { waUserId });
+  const phone = { ...f.makeContext("CPUBLIC"), session: { id: randomUUID(), auth: { current, initiator: current } } } as unknown as ToolContext;
+  const mail = (count: number) => ({ actionId: send, input: { ...message.input, to: Array.from({ length: count }, (_, i) => `customer-${i}@example.test`) } });
+  for (const [tool, input] of [
+    [tools.connector_execute_action, mail], [tools.connector_execute_batch, (count: number) => ({ ...account, items: [mail(count), message] })],
+  ] as const) {
+    assert.equal(await review(tool, input(2), phone).request(), "user-approval");
+    const denied = await review(tool, input(200), phone).request() as { type: string; reason: string };
+    assert.equal(denied.type, "denied");
+    assert.match(denied.reason, /Nothing changed.*https:\/\/waka\.test\/chat.*write out the complete request/);
+  }
+  assert.deepEqual(calls, []);
 });
 
 test("batch checks all items before asking and before dispatch", async t => {
@@ -420,7 +503,7 @@ for (const scope of ["groupChat", "channel"] as const) test("Internal Teams " + 
   let asked: { startAuthorization: (input: unknown) => Promise<{ challenge: { url: string } }> } | undefined;
   const waiting = { ...teams, getToken: async (provider: typeof asked) => { asked = provider; throw new Error("sign-in opened"); } } as unknown as ToolContext;
   const connect = (input: object) => tools.connector_connect.execute({ service: "shop", ...input }, waiting);
-  await assert.rejects(async () => connect({ scope: "personal" }), /direct chat/);
+  await assert.rejects(async () => connect({ scope: "personal" }), /own accounts.*direct chat.*https:\/\/teams\.microsoft\.com\/l\/chat/);
   assert.equal(asked, undefined);
   await assert.rejects(async () => connect({ another: true }), /sign-in opened/);
   const { challenge } = await asked!.startAuthorization({ principal: { type: "user", id: current.principalId }, connection: { url: "" }, callbackUrl: "https://waka.test/cb" });
@@ -437,6 +520,7 @@ for (const scope of ["groupChat", "channel"] as const) test("Internal Teams " + 
   peer.userRole = "guest";
   assert.equal(await discover(teams), null);
   await assert.rejects(async () => connect({ another: true }), /unavailable/);
+  await assert.rejects(async () => connect({ scope: "personal" }), (error: Error) => /unavailable/.test(error.message) && !/https:/.test(error.message));
   await assert.rejects(async () => action.execute(message, card.approved), /unavailable/);
   assert.equal(calls.length, 1);
   peer.userRole = "member";
@@ -836,6 +920,8 @@ test("a web goal asks the owner once per audience and gives colleagues only team
     await assert.rejects(async () => action.execute({ ...lookup, account: "Other" }, other), /direct chat/);
     await action.execute({ actionId: read, scope: "team" }, other);
     assert.equal(calls.length, 2);
+    // No sign-in link in a chat others read. The person gets the page where they connect the account themselves.
+    await assert.rejects(async () => connectorTools(env)!.connector_connect.execute({ service: "linear" }, owner), /connect Linear at \S*\/connector\/linear and then ask again here/);
     await setGoalPeople(actor, row.id, []);
     await assert.rejects(async () => action.execute({ actionId: read, scope: "team" }, other));
     await setGoalPeople(actor, row.id, [memberId]);

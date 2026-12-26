@@ -2,7 +2,7 @@
 id: overview
 title: Was Waka ist
 summary: Waka ist der KI-Kollege Ihres Teams. Chatten Sie privat oder arbeiten Sie in Slack-Threads mit den Skills, Dateien und verbundenen Apps des Teams zusammen.
-source: b2dc8ff1890f
+source: 83436412885b
 ---
 
 ## Überblick
@@ -39,7 +39,7 @@ Waka hält zwei Arten von Bereichen getrennt:
 - Team-Bereich: gemeinsame Dateien, Team-Skills, Teamverbindungen und das Team-Gedächtnis, die die Unterhaltungen aller Mitglieder nutzen können.
 - Ihr persönlicher Bereich enthält private Dateien, Konten und Erinnerungen. In geprüften internen Slack-Threads können Sie eigene oder mit Ihnen geteilte Konten freigeben. Alle dort sehen das Ergebnis.
 
-Jeder dieser Punkte hat einen eigenen Artikel: [Automatisierungsvorlagen](automation-templates.md), Automatisierungen, Gedächtnis, Dateien und Docs, verbundene Dienste, eigene APIs und MCP-Server, Werbekampagnen, Social-Media-Beiträge, Skills, aktuelle Webdaten und kostenpflichtige AIsa-Aufrufe, Slack sowie Web-Chat, WhatsApp, Telegram und iMessage.
+Jeder dieser Punkte hat einen eigenen Artikel: [Automatisierungsvorlagen](automation-templates.md), Automatisierungen und [vorab freigegebene Schritte](automation-approvals.md), Gedächtnis, Dateien und Docs, verbundene Dienste, eigene APIs und MCP-Server, Werbekampagnen, Social-Media-Beiträge, Skills, aktuelle Webdaten und kostenpflichtige AIsa-Aufrufe, Slack sowie Web-Chat, WhatsApp, Telegram und iMessage.
 
 ## Grenzen
 

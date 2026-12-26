@@ -16,7 +16,7 @@ export function resolveConnectorToolPolicy(override: ToolPolicyMode | null, acti
   return override ?? defaultConnectorToolPolicy(action, actionId, input);
 }
 
-function words(value: unknown) {
+export function words(value: unknown) {
   return typeof value === "string"
     ? value.normalize("NFD").replace(/\p{M}/gu, "").replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()
     : "";

@@ -13,10 +13,11 @@ import { listAppTriggers, planAppTrigger, saveAppTrigger, subscriptionHealth } f
 import { claimReviewTarget, reviewedApproval } from "../lib/reviewed-change";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { isTeamsPlaceholderEmail } from "../../lib/auth/placeholder-email";
-import { EVENT_APPROVAL_COPY } from "../../lib/approval-copy";
+import { EVENT_APPROVAL_COPY, ReviewTooLong } from "../../lib/approval-copy";
 import { intervalText } from "../../lib/locale";
 import { inboundUrl, setupUrl, trackHandler } from "../../lib/event-links";
-import { withScript } from "../../lib/script-approval";
+import { consoleUrl } from "../../lib/org-link";
+import { SCRIPT_PROMPT_LIMITS, withScript } from "../../lib/script-approval";
 import { chatAudience, teamAudience, turnChatAudience } from "../lib/chat-audience";
 import { memberLocale } from "../lib/connector-sign-in";
 import { defaultDelivery, eventDestination, privateApps } from "../lib/event-destination";
@@ -24,9 +25,11 @@ import { dispatchEvents } from "../lib/event-dispatch";
 import { eventPrompt } from "../lib/event-payload";
 import { runEventScript } from "../lib/event-script";
 import { modelSelection } from "../lib/model-selection";
+import { movedToPrivate, privateChatUrl } from "../lib/private-chat";
 import { readableSlackSource } from "../lib/slack-event-access";
 import { findTeamsEventChannel } from "../lib/teams-event-access";
 import { TeamsReachError } from "../lib/teams-reach";
+import { deniedApproval } from "../lib/review-limit";
 import { memberScope, requireMember, type MemberAuth } from "../lib/tool-support";
 import { sameMemberConnectorResponder } from "./connectors";
 
@@ -65,7 +68,8 @@ async function actorFor(auth: MemberAuth, audience = () => chatAudience(auth)) {
     const user = await db.query.user.findFirst({ where: { id: scope.userId }, columns: { email: true } });
     if (!user || isTeamsPlaceholderEmail(user.email)) return null;
   }
-  return { organizationId: scope.orgId, userId: scope.userId, memberId: scope.memberId, privateChat: room.audience === "direct" };
+  return { organizationId: scope.orgId, userId: scope.userId, memberId: scope.memberId, privateChat: room.audience === "direct",
+    app: auth.current?.authenticator.replace("waka-", "") };
 }
 
 async function requireActor(auth: MemberAuth) {
@@ -91,16 +95,30 @@ async function manageable(actor: Actor, id: string) {
   return item;
 }
 
-export async function sendSetup(actor: Actor, sourceId: string, token: string) {
+const SETUP_APPS = { slack: "Slack", teams: "Microsoft Teams", whatsapp: "WhatsApp", telegram: "Telegram", imessage: "iMessage" };
+
+/** The link goes to the person's own chat in the app they asked in, or else to their web chat. It never enters the result, which the model and a shared room can read. */
+export async function sendSetup(actor: Omit<Actor, "app"> & { app?: string }, sourceId: string, token: string) {
+  const result = { inboundUrl: inboundUrl(sourceId) };
+  const { link } = copy[await memberLocale(actor.userId)];
   const url = setupUrl(token);
-  const inbound = inboundUrl(sourceId);
+  const app = (Object.keys(SETUP_APPS) as (keyof typeof SETUP_APPS)[]).find(item => item === actor.app);
+  if (app) {
+    const { deliverPrivately } = await import("../lib/skill-review");
+    // iMessage drops the address of a Markdown link.
+    const sent = await deliverPrivately(app, actor, `${link}\n${url}`).then(() => true, () => false);
+    const openUrl = sent && !actor.privateChat && await privateChatUrl(actor.organizationId, "waka-" + app);
+    if (sent) return { ...result, setupLink: actor.privateChat ? "Sent as its own message in this chat. It works once, within 30 minutes."
+      : `Sent to this person's own ${SETUP_APPS[app]} chat with Waka. Say so, and give them openUrl to open that chat. It works once, within 30 minutes.`, ...(openUrl && { openUrl }) };
+  }
   try {
     const { deliverSetupLink } = await import("../channels/web");
-    await deliverSetupLink(actor.memberId, randomUUID(), copy[await memberLocale(actor.userId)].link, url);
-    return { inboundUrl: inbound, setupUrl: url };
+    await deliverSetupLink(actor.memberId, randomUUID(), link, url);
+    return { ...result, setupLink: "Sent to this person's main web chat. Say so, and give them openUrl to open it. It works once, within 30 minutes.", openUrl: consoleUrl("/chat", actor.organizationId) };
   } catch {
     // Creation has already committed. A delivery failure must not prompt a duplicate creation.
-    return { inboundUrl: inbound, setupUrl: null, recovery: "Open this handler on the Automations page and choose New setup link." };
+    return { ...result, setupLink: null, recovery: "The setup link could not be sent. Give the person openUrl. They open this automation there and choose New setup link.",
+      openUrl: consoleUrl("/reminders", actor.organizationId) };
   }
 }
 
@@ -158,20 +176,30 @@ const update = z.object({
   message: "Use update to change an instruction, script or delivery channel.",
 });
 
-// Slack shows a long script in several blocks. The other chat apps cut a long approval, so it moves to web chat.
-const PROMPT_LIMITS: Record<string, number> = { "waka-web": Infinity, "waka-slack": 24_000, "waka-telegram": 3900, "waka-teams": 3900, "waka-imessage": 3000 };
-/** Nobody can approve a script they cannot read in full. */
+const PROMPT_LIMITS: Record<string, number> = SCRIPT_PROMPT_LIMITS;
+function checkPrompt(prompt: string, auth: MemberAuth) {
+  if (prompt.length > (PROMPT_LIMITS[auth.current?.authenticator ?? ""] ?? 1024)) throw new ReviewTooLong("This automation is too long to review in this chat app.");
+  return prompt;
+}
 function reviewable(prompt: string, auth: MemberAuth) {
-  return prompt.length <= (PROMPT_LIMITS[auth.current?.authenticator ?? ""] ?? 1024) ? "user-approval" : {
-    type: "denied", reason: "This script is too long to review in this chat app. Nothing changed. Ask the user to continue in Waka's web chat.",
-  } as const;
+  try {
+    checkPrompt(prompt, auth);
+    return "user-approval" as const;
+  } catch (error) {
+    return deniedApproval(error, auth);
+  }
+}
+
+/** A listener reads a channel as the person who sets it up, so only their own chat can create one. */
+async function listenerRefusal({ organizationId, app }: Actor) {
+  return movedToPrivate("Listening to a channel uses this person's own access, so they set it up in their own chat with Waka. Nothing changed.",
+    await privateChatUrl(organizationId, "waka-" + app));
 }
 
 /** The card must name one exact channel, so a short name such as General is sent back with its Teams team. */
 async function unnamedTeamsChannel(auth: MemberAuth, requested?: string) {
   if (!requested) return "Choose a Teams channel. Nothing changed.";
   const actor = await requireActor(auth);
-  if (!actor.privateChat) return "Use a private chat for personal listeners. Nothing changed.";
   try {
     const { name } = await findTeamsEventChannel(actor.organizationId, actor.memberId, requested, new AbortController().signal);
     return name === requested ? null : `Nothing changed yet. Call again with teamsChannel set to exactly "${name}".`;
@@ -220,10 +248,6 @@ export default defineDynamic(async ctx => {
     return input.scriptSource ? withScript(text, input.scriptSource) : text;
   };
   const fingerprint = (input: unknown) => createHash("sha256").update(JSON.stringify(input)).digest("hex");
-  const checkPrompt = (prompt: string, auth: MemberAuth) => {
-    if (reviewable(prompt, auth) !== "user-approval") throw new Error("Review these settings in web chat.");
-    return prompt;
-  };
   const destinationCopy = (destination: Awaited<ReturnType<typeof eventDestination>>, personal = false) =>
     "platform" in destination ? labels.privateApp + " · " + destination.label
       : destination.label + "\n" + (personal ? labels.chat : labels.shared);
@@ -310,6 +334,10 @@ export default defineDynamic(async ctx => {
       approval: {
         request: async context => {
           const { toolInput, session } = context;
+          if (toolInput?.kind === "slack_channel" || toolInput?.kind === "teams_channel") {
+            const actor = await requireActor(session.auth);
+            if (!actor.privateChat) return { type: "denied", reason: await listenerRefusal(actor) };
+          }
           if ((toolInput?.deliveryChannel ?? defaults.deliveryChannel) === "slack_dm" && await slackUnavailable()) return disconnected;
           if (toolInput?.kind === "teams_channel" && !toolInput.sourceId) {
             const unnamed = await unnamedTeamsChannel(session.auth, toolInput.teamsChannel);
@@ -348,7 +376,7 @@ export default defineDynamic(async ctx => {
           return { handlerId, sourceId, kind };
         }
         if (destination && approved.hash !== fingerprint(input)) throw new Error("Request fresh approval for this destination.");
-        if (input.kind !== "webhook" && !actor.privateChat) throw new Error("Use a private chat for personal listeners.");
+        if (input.kind !== "webhook" && !actor.privateChat) throw new Error(await listenerRefusal(actor));
         let target;
         if (input.sourceId) {
           if (!(await visible(actor)).sources.some(s => s.id === input.sourceId && s.kind === input.kind && s.canManage)) throw new Error("Source unavailable.");
@@ -367,11 +395,6 @@ export default defineDynamic(async ctx => {
         const { token, ...created } = await createEventTrigger(actor, target, { ...input, destination });
         trackHandler(actor, "agent", { ...input, source: created }, "create", created.handlerId);
         return { ...created, ...token && await sendSetup(actor, created.sourceId, token) };
-      },
-      toModelOutput: output => {
-        if (!("setupUrl" in output)) return { type: "json", value: output };
-        const { setupUrl, ...result } = output;
-        return { type: "json", value: { ...result, sentToMainWebChat: !!setupUrl } };
       },
     }),
     test_event_trigger: defineTool({
@@ -474,11 +497,6 @@ export default defineDynamic(async ctx => {
         if (!result) throw new Error("Handler unavailable.");
         trackHandler(actor, "agent", result, action);
         return { handlerId, action };
-      },
-      toModelOutput: output => {
-        if (!("setupUrl" in output)) return { type: "json", value: output };
-        const { setupUrl, ...result } = output;
-        return { type: "json", value: { ...result, sentToMainWebChat: !!setupUrl } };
       },
     }),
   };

@@ -61,11 +61,12 @@ import { checkDocData, docDataInput, docDataLines, docDataSchema, requireDocData
 import { isGoalWake } from "../lib/goal-auth";
 import { TEAM_AUDIENCE, webGoalRoom } from "../lib/web-conversation";
 import { reminderChatOf } from "../lib/identity";
+import { movedToPrivate, privateChatUrl } from "../lib/private-chat";
 import { claimReview, reviewedApproval } from "../lib/reviewed-change";
 import { SETTINGS_LABELS, settingsPrompt, type Line } from "../lib/settings-approval-copy";
 import { hasSlackReview, stageSlackDoc } from "../lib/slack-external-review";
 import { currentTelegramLink } from "../lib/telegram-auth";
-import { commentRun, sameInteractiveRequester, type MemberAuth, isExternalSlackSender, memberScope, needsUserApproval, parseToolInput, requireMember, WRITE_UNKNOWN } from "../lib/tool-support";
+import { sameInteractiveRequester, type MemberAuth, isExternalSlackSender, memberScope, needsUserApproval, parseToolInput, requireMember, WRITE_UNKNOWN } from "../lib/tool-support";
 import { verifyScheduledRun } from "../lib/whatsapp-auth";
 import { CHAT_FILE_LIMIT, sandboxFilePath } from "../lib/whatsapp-files";
 import { shellQuote, workspaceDirectory } from "../lib/workspace";
@@ -619,9 +620,8 @@ export function publishDocTool(
           const actor = await docActor(session, "update");
           const { doc, canManage, currentVersion, sourceFormat } = await readDoc({ ...actor, docId: args.docId });
           if (sourceFormat === "app") return { type: "denied", reason: "Use publish_site for Sites with sign-in." };
-          if (doc.visibility === "public" && session.auth.current?.attributes.scheduledOccurrenceId && !commentRun(session.auth)) {
-            return needsUserApproval(session.auth);
-          }
+          const asked = needsUserApproval(session.auth);
+          if (doc.visibility === "public" && asked !== "user-approval") return asked;
           if (!canManage) {
             return { type: "denied", reason: "Only the document creator or a workspace admin can update this document." };
           }
@@ -648,7 +648,7 @@ export function publishDocTool(
           };
           if (callId) rememberTarget(callId, target);
           rememberTarget(doc.id, target);
-          return needsUserApproval(session.auth);
+          return asked;
         } catch (error) {
           return { type: "denied", reason: (error as Error).message };
         }
@@ -800,7 +800,7 @@ export function publishDocTool(
           const { doc, currentVersionId } = await readDoc({ ...actor, docId: args.docId! });
           if (!live) sources = await docDataSources(currentVersionId);
           effectiveTitle = doc.title;
-          if (doc.visibility === "public" && (!ctx.approval || (scheduled && !commentRun(auth)))) throw new DocError("visibility_conflict");
+          if (doc.visibility === "public" && (!ctx.approval || needsUserApproval(auth) !== "user-approval")) throw new DocError("visibility_conflict");
           expectedVisibility = doc.visibility;
         }
 
@@ -1053,7 +1053,10 @@ type ManagingActor = Awaited<ReturnType<typeof managingActor>>;
 async function planSharing({ action, docId, people }: z.infer<typeof manageInputSchema>, actor: ManagingActor, session: ToolContext["session"]) {
   const { organizationId } = actor, turnOff = action === "turn_off_public_link";
   // The card and the result name the people a Doc is shared with.
-  if (actor.teamOnly && !turnOff) throw new Error("Who can open a Doc is only changed in a direct chat with Waka. Nothing changed.");
+  if (actor.teamOnly && !turnOff) {
+    throw new Error(movedToPrivate("Who can open a Doc is only changed in a direct chat with Waka or with Share on its page. Nothing changed.",
+      await privateChatUrl(organizationId, session.auth.current?.authenticator), docUrl(docId, { visibility: "team", primaryOrigin: authBaseURL(), publicOrigin: docsPublicOrigin() })));
+  }
   const { doc, currentVersionId, canManage } = await readDoc({ ...actor, docId });
   if (!canManage) throw new DocError("forbidden");
   const { memberId, role } = await settingsActor(session.auth), specific = doc.visibility === "specific";

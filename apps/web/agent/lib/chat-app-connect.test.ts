@@ -1,4 +1,4 @@
-import { db, requireRow, startWhatsappBinding, tables, webThreadId } from "@waka/db";
+import { db, requireRow, startImessageBinding, startWhatsappBinding, tables, webThreadId } from "@waka/db";
 import { and, eq, inArray } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -13,9 +13,11 @@ import { GET as slackOAuthCallback } from "../../app/api/slack/oauth/callback/ro
 import { setActiveOrgSwitcherForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
 import { connectsDirectly, readChatConnect, setConnectCallbackDeliveryForTests, startChatConnect, startChatConnectDirect } from "../../lib/api/chat-connect";
 import { setSlackConnectCallbackDeliveryForTests } from "../../lib/api/slack-oauth";
+import { loginHref, sanitizeNextPath } from "../../lib/auth/post-auth-destination";
 import { sealConnectLink, type ConnectLink } from "../../lib/connect-link";
 import { invalidateSlackConnections } from "../../lib/slack-connection";
 import { chatAppAuthKey, chatAppSignIn, chatAppSignInInstructions } from "./chat-app-sign-in";
+import { imessageIntake } from "./imessage-intake";
 import { runtimeCapabilities } from "./runtime-capabilities";
 import { resolveSlackMember } from "./slack-member";
 import { slackRoomFixture } from "./slack-room-fixture";
@@ -85,9 +87,9 @@ beforeEach(async () => {
   await db.delete(tables.whatsappBinding).where(inArray(tables.whatsappBinding.memberId, [adminMemberId, regularMemberId]));
   await db.delete(tables.telegramBinding).where(inArray(tables.telegramBinding.memberId, [adminMemberId, regularMemberId]));
   await db.delete(tables.slackConnection).where(eq(tables.slackConnection.organizationId, orgId));
-  // Different suites share this database. Only WhatsApp reuses our member IDs as callback keys.
+  // Different suites share this database. Only WhatsApp and iMessage reuse our member IDs as callback keys.
   await db.delete(tables.chatStateCache).where(and(
-    eq(tables.chatStateCache.keyPrefix, "whatsapp-connect-cb"),
+    inArray(tables.chatStateCache.keyPrefix, ["whatsapp-connect-cb", "imessage-connect-cb"]),
     inArray(tables.chatStateCache.cacheKey, [adminMemberId, regularMemberId]),
   ));
   invalidateSlackConnections();
@@ -238,8 +240,11 @@ test("connect_chat_app hides slack from non-admins and from Slack chat, follows 
   assert.equal(adminSlackTools.connect_chat_app.inputSchema.safeParse({ channel: "telegram" }).success, true);
   assert.equal(adminSlackTools.connect_chat_app.inputSchema.safeParse({ channel: "slack" }).success, false);
   const withImessage = chatAppTools(false, { ...env, LINQ_API_KEY: "fixture", LINQ_WEBHOOK_SECRET: "fixture", LINQ_PHONE_NUMBER: "+15555550123" }).connect_chat_app;
-  const inSlack = await exec(withImessage, { channel: "imessage" }, { session: adminSlack("DDIRECT") } as unknown as ToolContext);
-  assert.ok(String(inSlack.openUrl).endsWith(`/channels?connect=imessage&org=${orgId}`), JSON.stringify(inSlack));
+  // iMessage waits behind a button like the others, from a Slack DM too.
+  await assert.rejects(() => exec(withImessage, { channel: "imessage" }, {
+    session: adminSlack("DDIRECT"), callId: "c-imessage",
+    async getToken(_provider: unknown, options: { authKey: string }) { throw new Error(`WAIT ${options.authKey}`); },
+  } as unknown as ToolContext), /WAIT chat-app:imessage:/);
 
   // A private WhatsApp or Telegram chat links the other app there. Slack stays in the web app, and scheduled runs get no tool.
   for (const [authenticator, channel] of [["waka-whatsapp", "telegram"], ["waka-telegram", "whatsapp"]] as const) {
@@ -303,7 +308,7 @@ test("connect_chat_app hides slack from non-admins and from Slack chat, follows 
   assert.ok(slackOnly);
   t.after(async () => { await db.delete(tables.user).where(eq(tables.user.id, slackOnly.userId)); });
   const slackOnlySession = { auth: { current: memberAuth("waka-slack", slackOnly, attrs("DSECOND:1.0", room.peer)) } };
-  const slackOnlyRes = await exec<{ ok: boolean; status: string }>(chatAppTools(false, env).connect_chat_app, { channel: "telegram" }, {
+  const slackOnlyRes = await exec<{ ok: boolean; status: string; message: string; openUrl: string }>(chatAppTools(false, env).connect_chat_app, { channel: "telegram" }, {
     session: slackOnlySession,
     callId: "c-slack-only",
     abortSignal: new AbortController().signal,
@@ -314,6 +319,19 @@ test("connect_chat_app hides slack from non-admins and from Slack chat, follows 
   } as unknown as ToolContext);
   assert.equal(slackOnlyRes.ok, false);
   assert.equal(slackOnlyRes.status, "requires_web_account");
+  assert.match(slackOnlyRes.message, /sign in to Waka on the web with Slack, then link Telegram/);
+  assert.equal(slackOnlyRes.openUrl, `${base}/channels?connect=telegram&org=${slackOnly.orgId}`);
+  // Signing in leads back to the same address, where the page opens the dialog.
+  const { pathname, search } = new URL(slackOnlyRes.openUrl);
+  assert.equal(sanitizeNextPath(new URL(loginHref(pathname + search), base).searchParams.get("next")), pathname + search);
+  const whatsappEnv = { ...env, SLACK_CLIENT_ID: "", WHATSAPP_PHONE_NUMBER_ID: "wa-phone-1", WHATSAPP_ACCESS_TOKEN: "wa-token-1", WHATSAPP_APP_SECRET: "wa-secret-1",
+    WHATSAPP_VERIFY_TOKEN: "wa-verify-1", WHATSAPP_DISPLAY_NUMBER: "15550001111" };
+  const whatsappRes = await exec<{ status: string; message: string; openUrl: string }>(chatAppTools(false, whatsappEnv).connect_chat_app, { channel: "whatsapp" }, {
+    session: slackOnlySession, callId: "c-slack-only-wa", abortSignal: new AbortController().signal,
+    async getToken() { signInCalled = true; return { token: "unused" }; },
+  } as unknown as ToolContext);
+  assert.match(whatsappRes.message, /on the web with the email address of their Slack profile, then link WhatsApp/);
+  assert.equal(whatsappRes.openUrl, `${base}/channels?connect=whatsapp&org=${slackOnly.orgId}`);
   assert.equal(signInCalled, false);
 
   // Defense-in-depth: non-admin invoking slack connect directly is denied with teamAdmins.
@@ -417,6 +435,62 @@ test("Telegram chat-connect link serves SVG icon, mints one-time /start code, an
   assert.equal(resumed.ok, true);
   assert.equal(resumed.status, "connected");
   assert.equal(resumed.openUrl, "https://t.me/waka_test_bot");
+});
+
+test("an iMessage link from chat goes on in the signed-in dialog and resumes the chat once the code is confirmed in Messages", async (t) => {
+  const line = "+15550002222";
+  const env: NodeJS.ProcessEnv = {
+    ...process.env, BETTER_AUTH_URL: base, BETTER_AUTH_SECRET: "test-auth-secret-32chars-minimum!",
+    LINQ_API_KEY: "key", LINQ_WEBHOOK_SECRET: "whsec_test", LINQ_PHONE_NUMBER: line,
+    PHOTON_PROJECT_ID: "", PHOTON_API_KEY: "", PHOTON_WEBHOOK_SECRET: "", PHOTON_PHONE_NUMBER: "",
+  };
+  t.mock.property(process, "env", env);
+  t.after(() => db.delete(tables.imessageBinding).where(eq(tables.imessageBinding.memberId, regularMemberId)));
+  const token = sealConnectLink({
+    kind: "channel", orgId, userId: memberUserId, memberId: regularMemberId,
+    service: "imessage", scope: "personal", callbackUrl, expiresAt: Date.now() + 60_000,
+  });
+  const icon = await connectIcon(new Request(`${base}/connect/${token}/icon`), { params: Promise.resolve({ token }) });
+  assert.match(await icon.text(), /#34C759/);
+
+  const start = async () => (await startChatConnect(new Request(`${base}/api/connect/start`, {
+    method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", origin: base }, body: new URLSearchParams({ token }).toString(),
+  }))).headers.get("location");
+  setSessionResolverForTests(async () => null);
+  assert.equal(await start(), `/login?next=${encodeURIComponent(`/connect/${token}`)}`);
+  setSessionResolverForTests(async () => memberUserId);
+  assert.equal(await start(), "/channels?connect=imessage");
+
+  const store = new Map<string, unknown>();
+  const handle = `+1203${String(Date.now()).slice(-7)}`;
+  const { code } = await startImessageBinding(regularMemberId);
+  const text = (message: string) => imessageIntake({
+    handle, threadId: "linq:chat", isGroup: false, text: message, line, env,
+    store: {
+      get: async <T>(key: string) => (store.get(key) as T | undefined) ?? null,
+      set: async (key, value) => { store.set(key, value); },
+      setIfNotExists: async () => true,
+      delete: async (key) => { store.delete(key); },
+      acquireLock: async (threadId) => ({ threadId, token: "lock", expiresAt: Date.now() + 1000 }),
+      releaseLock: async () => undefined,
+    },
+  });
+  const asked = await text(code);
+  assert.equal(asked.kind === "reply" && asked.reason, "confirm_link");
+  assert.equal(delivered.length, 0);
+  const linked = await text("YES");
+  assert.equal(linked.kind === "reply" && linked.reason, "linked");
+  assert.deepEqual(delivered, [{ url: callbackUrl, params: { outcome: "connected", connection: regularMemberId } }]);
+
+  // The link the chat showed is done too, and the resumed tool reports the new link.
+  assert.match((await start()) ?? "", /state=connected&service=iMessage&svc=imessage/);
+  const resumed = await exec<{ status: string; openUrl: string | null }>(chatAppTools(false, env).connect_chat_app, { channel: "imessage" }, {
+    session: webCtx(memberUserId, regularMemberId).session, callId: "c-im-resume",
+    async getToken(provider: ReturnType<typeof chatAppSignIn>) {
+      return provider.completeAuthorization({ callback: { params: { outcome: "connected", connection: regularMemberId } } } as never);
+    },
+  } as unknown as ToolContext);
+  assert.deepEqual(resumed, { ok: true, status: "connected", channel: "imessage", openUrl: `sms:${line}` });
 });
 
 test("Slack chat-connect link enforces admin session, serves SVG icon, completes OAuth once, and ignores tampered state callbacks", async (t) => {
@@ -536,8 +610,6 @@ test("Slack chat-connect link enforces admin session, serves SVG icon, completes
 });
 
 test("WhatsApp chat-connect guards unconfigured/unverified/slack-only, redirects to /channels?connect=whatsapp, stays reusable, switches active org, and resumes chat once on link", async (t) => {
-  const configured = chatAppTools(true, { ...process.env, BETTER_AUTH_URL: base, LINQ_API_KEY: "fixture", LINQ_WEBHOOK_SECRET: "fixture", LINQ_PHONE_NUMBER: "+15555550123" }).connect_chat_app;
-  assert.equal((await exec(configured, { channel: "imessage" }, webCtx(adminUserId, adminMemberId) as unknown as ToolContext)).openUrl, `${base}/channels?connect=imessage&org=${orgId}`);
   const waEnv = {
     ...process.env,
     BETTER_AUTH_URL: base,

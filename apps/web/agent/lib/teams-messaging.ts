@@ -17,6 +17,7 @@ import { agentActor, agentDimensions } from "./product-events";
 import { noteTeamsQuestion, teamsMessageFor, type TeamsSource } from "./teams-activity";
 import { privateTeamsChat, retryPrivateCards, submitTeamsCard, teamsInteractionEvents } from "./teams-interactions";
 import { submitTeamsSkill } from "./skill-review-teams";
+import { submitTeamsDocAccess } from "./doc-access";
 import { reviewTeamsDraft, retryTeamsDraft, submitTeamsDraft } from "./teams-draft";
 import { rememberSharedChannel } from "./teams-external";
 import { reserveTeamsUpload } from "./teams-upload";
@@ -26,7 +27,7 @@ import { clearWorking, createTeamsTypingEvents, privateTeamsIntro, restartTeamsP
 import { isTeamsStop, stopTeamsTurn } from "./teams-stop";
 import { handleTeamsConsent } from "./teams-consent";
 import { isTeamsFile, teamsPrivateContent } from "./teams-files";
-import { admitTeamsMessage, installedRoom, noteExpiredCard, noteRequesterCard, teamsInstallerAccess, teamsSender } from "./teams-member";
+import { admitTeamsMessage, installedRoom, noteExpiredCard, noteGoalCard, noteRequesterCard, teamsInstallerAccess, teamsSender } from "./teams-member";
 import { conversationLink, notePrivateReply } from "./teams-private-chat";
 import { memberLocale } from "./connector-sign-in";
 import { CONTINUED_RUN, giveBackContinuedRun, hasOpenRequest, privateChatBusy, sendReply } from "./continued-run";
@@ -266,16 +267,18 @@ export function* replyParts(text: string) {
   }
 }
 
-async function submitCard(activity: TeamsMessageActivity | TeamsInvokeActivity, ctx: TeamsContext, resolve: ChannelResolveSession) {
-  const outcome = await submitTeamsDraft(activity, ctx.teams) || await submitTeamsCard(activity, ctx, resolve);
+async function submitCard(activity: TeamsMessageActivity | TeamsInvokeActivity, ctx: TeamsContext, scope: Incoming) {
+  const outcome = await submitTeamsDraft(activity, ctx.teams) || await submitTeamsCard(activity, ctx, scope);
   if (outcome === "expired") await noteExpiredCard(activity, ctx.teams);
-  else if (typeof outcome === "object") await noteRequesterCard(activity, ctx.teams, outcome);
+  else if (typeof outcome === "object") await ("goal" in outcome ? noteGoalCard(activity, ctx.teams, outcome) : noteRequesterCard(activity, ctx.teams, outcome));
 }
 
 // Eve binds operations before onMessage can authorize the sender. Resolve the
 // scoped address lazily, and only inside the admitted activity's async context.
 type Incoming = {
   resolve: ChannelResolveSession;
+  /** Sends to another channel, for an answer to a goal, which runs in web chat. */
+  to: RouteHandlerArgs<TeamsChannelState>["to"];
   waitUntil: RouteHandlerArgs<TeamsChannelState>["waitUntil"];
   verifiedBody?: string;
   source?: TeamsSource;
@@ -393,15 +396,18 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen 
         return Response.json({});
       }
       if (await submitTeamsSkill(activity, ctx.teams, scope.waitUntil)) return;
-      await submitCard(activity, ctx, scope.resolve);
+      if (await submitTeamsDocAccess(activity, ctx.teams, scope.waitUntil)) return;
+      await submitCard(activity, ctx, scope);
     },
     async onMessage(ctx, activity) {
-      const { resolve, source, waitUntil } = incoming.getStore() ?? {};
+      const scope = incoming.getStore();
+      const { resolve, source, waitUntil } = scope ?? {};
       const stopping = isTeamsStop(activity);
-      if (!stopping && resolve && validService(activity.serviceUrl) && activity.scope === "personal") {
+      if (!stopping && scope && resolve && validService(activity.serviceUrl) && activity.scope === "personal") {
         if (activity.value) {
           if (await submitTeamsSkill(activity, ctx.teams, waitUntil)) return null;
-          await submitCard(activity, ctx, resolve);
+          if (await submitTeamsDocAccess(activity, ctx.teams, waitUntil)) return null;
+          await submitCard(activity, ctx, scope);
           return null;
         }
         if (!activity.attachments.some(isTeamsFile)) {
@@ -414,8 +420,8 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen 
         }
       }
       // A click on a card in a room. It is not a message, so `validMessage` ends it below.
-      if (resolve && activity.value && validService(activity.serviceUrl) && (activity.scope === "channel" || activity.scope === "groupChat")) {
-        await submitCard(activity, ctx, resolve);
+      if (scope && activity.value && validService(activity.serviceUrl) && (activity.scope === "channel" || activity.scope === "groupChat")) {
+        await submitCard(activity, ctx, scope);
       }
       if (activity.scope !== "personal" && activity.isBotMentioned && !activity.attachments.some(isTeamsRoomFile)) {
         const links = teamsShareLinks(activity.text);
@@ -647,11 +653,11 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen 
       const work: Promise<unknown>[] = [];
       const waitUntil = (task: Promise<unknown>) => { work.push(task); };
       await dispatch(new Request(request.url, { method: "POST", headers, body: JSON.stringify(message.activity) }),
-        { ...args, waitUntil }, { resolve: args.resolveSession, waitUntil, source: message.source });
+        { ...args, waitUntil }, { resolve: args.resolveSession, to: args.to, waitUntil, source: message.source });
       await Promise.all(work);
     }
     return { ...route, async handler(request: Request, args: Args) {
-      const scope: Incoming = { resolve: args.resolveSession, waitUntil: args.waitUntil };
+      const scope: Incoming = { resolve: args.resolveSession, to: args.to, waitUntil: args.waitUntil };
       const body = verify ? undefined : request.clone();
       try {
         const result = await dispatch(request, args, scope);

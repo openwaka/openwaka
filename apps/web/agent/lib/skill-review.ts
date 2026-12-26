@@ -1,7 +1,7 @@
 import {
   db, openChannelSecret, readImessageSettings, readWhatsappSettings, sealChannelSecret, tables, telegramThreadId, whatsappThreadId,
 } from "@waka/db";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, gt, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
@@ -10,21 +10,26 @@ import {
   decideSkillSubmission, skillSubmissionDetail, skillSubmissionSummary, type DecisionResult, type SkillDecision, type SubmissionSurface,
 } from "../../lib/api/skill-submissions";
 import { listSkillsForOrg } from "../../lib/api/skills-api";
-import { emailLocale, type Locale } from "../../lib/locale";
+import { emailLocale, LOCALES, type Locale } from "../../lib/locale";
 import { bestEffortNotice, sendNotice } from "../../lib/notification-emails";
 import { SKILL_REVIEW_COPY, skillSubmissionPath, submitterName } from "../../lib/skill-review-copy";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { readTeamsSettings } from "../../lib/teams-config";
 import { telegramBotToken } from "../../lib/telegram-bot";
+import { liveInternalSlackChat, slackOriginThread } from "./chat-audience";
 import { cardText } from "./connector-approval-copy";
 import { recordSkillDecision, type DecidedSkill } from "./scheduled-delivery";
 import { slackSettledSkillCard, slackSkillCard, teamsSettledSkillCard, teamsSkillCard } from "./skill-review-cards";
+import { escapeName, originalThreadLink } from "./slack-attribution";
+import { internalSlackRoom, slackChannelVisible, SLACK_VERIFICATION_MS } from "./slack-channel-meta";
 import { postMemberDm } from "./slack-dm";
+import { postSlackOnce } from "./slack-external-review";
 import { scheduledSlackMember } from "./slack-member";
-import { requestSlack } from "./slack-webhook";
+import { requestSlack, slackPermalink } from "./slack-webhook";
 import { installedTeamsHandle, verifiedTeamsConversation } from "./teams-directory";
 import { connectorFetch } from "./teams-messaging";
 import { readTeamsDestination } from "./teams-scheduled";
+import type { MemberAuth } from "./tool-support";
 
 /**
  * Tells every admin about a submitted skill and keeps their cards in step. Each admin gets a card in web chat, and in Slack or
@@ -56,10 +61,33 @@ export async function skillCards(submissionId: string): Promise<(Receipt & { use
   });
 }
 
-async function saveCard(submissionId: string, userId: string, receipt: Receipt) {
-  const row = { value: sealChannelSecret(JSON.stringify(receipt)), expiresAt: new Date(Date.now() + CARD_TTL_MS) };
-  await db.insert(cache).values({ keyPrefix: cardPrefix(submissionId), cacheKey: `${receipt.platform}:${userId}`, ...row })
+async function saveRow(submissionId: string, cacheKey: string, value: object) {
+  const row = { value: sealChannelSecret(JSON.stringify(value)), expiresAt: new Date(Date.now() + CARD_TTL_MS) };
+  await db.insert(cache).values({ keyPrefix: cardPrefix(submissionId), cacheKey, ...row })
     .onConflictDoUpdate({ target: [cache.keyPrefix, cache.cacheKey], set: row });
+}
+const saveCard = (submissionId: string, userId: string, receipt: Receipt) => saveRow(submissionId, `${receipt.platform}:${userId}`, receipt);
+
+/** The Slack channel thread a draft was submitted from. It is kept with the cards, and `skillCards` leaves it out. */
+const originSchema = z.object({ teamId: z.string(), connectionId: z.string(), channelId: z.string(), threadTs: z.string(), locale: z.enum(LOCALES) });
+const originRow = (submissionId: string) => and(eq(cache.keyPrefix, cardPrefix(submissionId)), eq(cache.cacheKey, "origin"), gt(cache.expiresAt, new Date()));
+
+/** Keeps the thread, so that the decision can be told there too. False when the draft was not submitted from an internal channel thread. */
+export async function saveSkillOrigin(auth: MemberAuth, submissionId: string, locale: Locale) {
+  const chat = await liveInternalSlackChat(auth);
+  const thread = chat && slackOriginThread(auth, chat);
+  if (!thread) return false;
+  await saveRow(submissionId, "origin", { teamId: chat.teamId, connectionId: chat.connection.id, ...thread, locale } satisfies z.infer<typeof originSchema>);
+  return true;
+}
+
+/** That thread, while its workspace is still connected to this team. */
+async function skillOrigin({ organizationId, id }: DecidedSkill) {
+  const [row] = await db.select({ value: cache.value }).from(cache).where(originRow(id));
+  if (!row) return null;
+  const origin = originSchema.parse(JSON.parse(openChannelSecret(row.value)));
+  const connection = await slackConnectionForTeam(origin.teamId, true);
+  return connection?.id === origin.connectionId && connection.organizationId === organizationId ? { ...origin, connection } : null;
 }
 
 function teamsTarget(receipt: Pick<Extract<Receipt, { platform: "teams" }>, "tenantId" | "botId" | "serviceUrl" | "conversationId">) {
@@ -190,13 +218,28 @@ export async function decideSkill(
   const result = await decideSkillSubmission(actor, id, decision, surface, workspaceBlobStore());
   const { submission } = result;
   if (submission && submission.status !== "pending") {
-    later(Promise.all([settleSkillCards(actor.organizationId, id), result.ok && tellSubmitter({ organizationId: actor.organizationId, id })])
+    const decided = { organizationId: actor.organizationId, id };
+    later(Promise.all([settleSkillCards(actor.organizationId, id), result.ok && tellSubmitter(decided).then(told => told && tellOriginThread(decided, told))])
       .catch(() => console.warn("[skills] Could not finish a skill decision")));
   }
   return result;
 }
 
-/** Tells the member once, privately, on the channel they asked on. Where that fails, in web chat and by email. */
+/** The link to the thread a draft was submitted from, for a member who can still open that channel. */
+async function originLink(decided: DecidedSkill, member: { id: string; user: { email: string } }, locale: Locale) {
+  const origin = await skillOrigin(decided);
+  if (!origin) return null;
+  const { connection: { botToken }, channelId, threadTs } = origin, signal = AbortSignal.timeout(SLACK_VERIFICATION_MS);
+  const person = await scheduledSlackMember(botToken, origin.teamId, decided.organizationId, member.user.email, undefined, signal);
+  if (person?.id !== member.id || !await slackChannelVisible(botToken, channelId, undefined, person.slackUserId, signal)) return null;
+  const permalink = await slackPermalink(botToken, channelId, threadTs);
+  return permalink && originalThreadLink(locale, permalink);
+}
+
+/**
+ * Tells the member once, privately, on the channel they asked on. Where that fails, in web chat and by email. Answers with what
+ * was decided, or nothing when the member has left the team.
+ */
 export async function tellSubmitter({ organizationId, id }: DecidedSkill, channelFailed = false) {
   const row = await db.query.skillSubmission.findFirst({
     where: { id, organizationId }, columns: { channel: true, createdByUserId: true, returnReason: true }, with: { decidedBy: { columns: { name: true, email: true } } },
@@ -213,18 +256,41 @@ export async function tellSubmitter({ organizationId, id }: DecidedSkill, channe
   // The reason is quoted: it is an admin's text, not Waka's.
   const off = row.returnReason === null && (await listSkillsForOrg({ organizationId, userId: member.userId, role: "member" }, workspaceBlobStore()))
     .some(skill => skill.name === submission.name && !skill.enabled);
-  const text = row.returnReason === null ? copy.toMember[off ? "publishedOff" : "published"](submission.name, admin)
+  const told = { name: submission.name, outcome: row.returnReason !== null ? "returned" : off ? "publishedOff" : "published" } as const;
+  const text = row.returnReason === null ? copy.toMember[told.outcome](submission.name, admin)
     : [copy.toMember.returned(submission.name, admin), row.returnReason.split("\n").map(line => "> " + line).join("\n"), copy.toMember.next].join("\n\n");
   const { deliverNotice } = await import("../channels/web");
   if (row.channel !== "web" && !channelFailed) {
-    const sent = await deliverPrivately(row.channel, { organizationId, memberId: member.id, userId: member.userId }, text)
+    const back = row.channel === "slack" && await originLink({ organizationId, id }, member, locale).catch(() => null);
+    const sent = await deliverPrivately(row.channel, { organizationId, memberId: member.id, userId: member.userId }, back ? `${text}\n\n${back}` : text)
       .then(message => message && recordSkillDecision(message, { organizationId, id })).then(() => true, () => false);
-    if (sent) return;
+    if (sent) return told;
     console.warn("[skills] Could not tell the member on their channel", row.channel);
   }
   await deliverNotice(member.id, "skill-decision:" + id, text).catch(() => console.warn("[skills] Could not tell the member in web chat"));
-  if (row.channel === "web" || !member.user.emailVerified) return;
+  if (row.channel === "web" || !member.user.emailVerified) return told;
   await bestEffortNotice(() => sendNotice(member.user, { kind: "skill_decided", organizationId, team: member.organization.name, admin, skill: submission.name, returnReason: row.returnReason, off }));
+  return told;
+}
+
+/** Leaves the outcome once in the channel thread the draft was submitted from. The reason goes only to the member. */
+async function tellOriginThread(decided: DecidedSkill, { name, outcome }: NonNullable<Awaited<ReturnType<typeof tellSubmitter>>>) {
+  try {
+    const origin = await skillOrigin(decided);
+    if (!origin || !await internalSlackRoom(origin.connection, origin.channelId, AbortSignal.timeout(SLACK_VERIFICATION_MS))) return;
+    const [claimed] = await db.delete(cache).where(originRow(decided.id)).returning({ key: cache.cacheKey });
+    if (claimed) await postSlackOnce(origin.connection.botToken, origin.channelId, SKILL_REVIEW_COPY[origin.locale].toThread[outcome](escapeName(name)), origin.threadTs);
+  } catch {
+    console.warn("[skills] Could not tell the thread a skill was submitted from");
+  }
+}
+
+/** Posts a message or card in the member's own Teams chat with Waka. */
+export async function postTeamsPrivately(member: { organizationId: string; memberId: string; userId: string }, activity: object) {
+  const room = await privateTeamsRoom(member.organizationId, { id: member.memberId, userId: member.userId });
+  const target = room && teamsTarget(room);
+  const posted = target && await target.request(activities(room.conversationId), JSON.parse(JSON.stringify(activity)));
+  if (!posted?.ok) throw new Error("teams_recipient_unavailable");
 }
 
 /** Sends a message to the member's own chat on this channel. For WhatsApp it returns the message, which Meta can still refuse in a later status. */
@@ -234,13 +300,7 @@ export async function deliverPrivately(
   const { memberId } = member;
   switch (channel) {
     case "slack": return void await postMemberDm(member, text);
-    case "teams": {
-      const room = await privateTeamsRoom(member.organizationId, { id: memberId, userId: member.userId });
-      const target = room && teamsTarget(room);
-      const posted = target && await target.request(activities(room.conversationId), { type: "message", textFormat: "markdown", text });
-      if (!posted?.ok) throw new Error("teams_recipient_unavailable");
-      return;
-    }
+    case "teams": return postTeamsPrivately(member, { type: "message", textFormat: "markdown", text });
     case "whatsapp": {
       const [settings, binding] = await Promise.all([readWhatsappSettings(), db.query.whatsappBinding.findFirst({ where: { memberId }, columns: { waUserId: true } })]);
       if (!settings || !binding?.waUserId) throw new Error("whatsapp_not_linked");

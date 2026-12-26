@@ -143,6 +143,8 @@ export type ReminderUpdate = {
   visibility?: unknown;
   contextMode?: unknown;
   aisaBudgetMicros?: unknown;
+  /** Actions a chat edit approves or ends. Only checked here: whoever may only pause a task cannot send them along. */
+  actions?: unknown;
 };
 
 /** Validate a partial edit before it is applied. Web uses the same checks. */

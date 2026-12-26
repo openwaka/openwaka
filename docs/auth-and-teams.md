@@ -35,7 +35,9 @@ Mail is sent from `Waka <noreply@{domain}>`. Every email has a plain-text part a
   - to the account's address after the account is deleted, and to every member (with a different line for the deleter) after a team is deleted;
   - to a member removed by someone else, and to a member whose role changes between admin and member;
   - to the inviter when an invitation is accepted, and to the team's admins (up to five earliest verified) when someone joins by invite link;
-  - to the owner of a personal or shared connected account, or the team's admins for a team account, when the account expires ([integrations.md](integrations.md)).
+  - to the owner of a personal or shared connected account, or the team's admins for a team account, when the account expires ([integrations.md](integrations.md));
+  - about a [request to open a Doc](architecture.md#requests-to-open-a-doc), to whoever decides and, once it is allowed, to the person who asked. Someone whom Waka reaches in Slack, Teams, Telegram or iMessage gets no email.
+  - to the team's admins when a custom MCP server [needs a new sign-in](integrations.md#oauth).
 - The per-IP password throttle in Better Auth turns off (there are no password routes to protect).
 - If a key is set but no domain is usable, admins see a notice on the Members page and email-code sign-in requires a working sender.
 
@@ -216,6 +218,8 @@ For access through Microsoft Teams, see [verified identity matching and automati
 - A team has at most 100 members, excluding [Slack-only members](channels.md#slack) and [Teams-only members](channels.md#internal-teams-message-adapter). Members who joined by signing in with Slack or with a verified Microsoft email have an ordinary account and count.
 
 ## Roles
+
+Where the console sends a member to an admin (connecting Slack or Teams, paying, a service that needs the team's own OAuth app), it names up to three admins, and [**Copy link**](../apps/web/components/ask-admin.tsx) copies the page's address with the team in it, to send to one of them.
 
 There are two roles, `admin` and `member` (the UI shows "Admin" and "Member"). Better Auth's `owner` and multi-role values are rejected. `admin` gets all organization permissions, including deleting the team; `creatorRole` is `admin`, so whoever creates a team is its admin. Roles are checked by [`requireOrgMember` / `requireOrgAdmin`](../apps/web/lib/api/org-context.ts) and [`isOrgAdminRole`](../apps/web/lib/api/org-role.ts); non-members get 404, members calling an admin route get 403 `forbidden_role`.
 

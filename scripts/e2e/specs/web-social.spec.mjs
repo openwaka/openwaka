@@ -1,6 +1,6 @@
 // AIsa Social in web chat: a post to another team's account is refused without a card, a scheduled post waits for the
 // requester's approval card (accounts, text, media, time and price) before it is sent with the team's profile and the
-// approved price cap, and a team admin gets a private sign-in link to connect an account.
+// approved price cap, and an account that a team admin connects from the chat carries the turn on by itself.
 import { once } from "node:events";
 import { createServer } from "node:http";
 
@@ -97,6 +97,8 @@ test("web: social posts stay inside the team's accounts and wait for the request
     { id: "acc_OTHERX1", platform: "twitter", profileId: "prf_other", displayName: "Rival", username: "rival", status: "active" },
   ];
   const socialCalls = [];
+  const SIGN_IN = "https://connect.example.test/s/cs_e2e";
+  let signIn = { id: "cs_e2e", state: "pending" };
 
   const fake = createServer(async (req, res) => {
     const chunks = [];
@@ -123,8 +125,9 @@ test("web: social posts stay inside the team's accounts and wait for the request
         return json(201, { id: "pst_E2E1", status: "scheduled", ...body, platforms: body.platforms.map((item) => ({ ...item, status: "scheduled" })) });
       }
       if (req.method === "GET" && url.pathname === "/apis/v1/social/connect/twitter") {
-        return json(200, { authUrl: "https://connect.example.test/s/cs_e2e", connectSessionId: "cs_e2e", expiresAt: "2026-12-17T12:30:00Z" });
+        return json(200, { authUrl: SIGN_IN, connectSessionId: "cs_e2e", expiresAt: new Date(Date.now() + 30 * 60_000).toISOString() });
       }
+      if (url.pathname === "/apis/v1/social/connect/sessions/cs_e2e") return json(200, signIn);
       return json(404, { error: { code: "not_found", message: "No route." } });
     }
     if (req.method !== "POST" || !url.pathname.endsWith("/language-model")) return void res.writeHead(404).end();
@@ -151,11 +154,12 @@ test("web: social posts stay inside the team's accounts and wait for the request
       return void res.end(reply("schedule-done", out.includes("pst_E2E1") ? "Scheduled for Dec 24, 9:00 New York time on X and LinkedIn." : `Unexpected: ${out}`));
     }
 
-    if (said.includes("#e2e social connect")) {
-      if (!hasToolResult(body.prompt, "social-connect")) return void res.end(toolCall("social-connect", "social_connect", { platform: "twitter" }));
+    // The resumed turn's last user message is the current time, so its tool result is what says where it is.
+    const resumed = hasToolResult(body.prompt, "social-connect");
+    if (resumed || said.includes("#e2e social connect")) {
+      if (!resumed) return void res.end(toolCall("social-connect", "social_connect", { platform: "twitter" }));
       const out = toolResultText(body.prompt, "social-connect");
-      const link = out.match(/https:\/\/connect\.example\.test\/s\/cs_e2e/)?.[0];
-      return void res.end(reply("connect-done", link ? `Open this private link to connect your X account: ${link}` : `Unexpected: ${out}`));
+      return void res.end(reply("connect-done", out.includes("acc_NEWX1") ? "X @acme_news is connected. Here is the first draft for it." : `Unexpected: ${out}`));
     }
 
     res.end(reply("echo", `echo: ${said}`));
@@ -221,13 +225,45 @@ test("web: social posts stay inside the team's accounts and wait for the request
     t.assert.equal(posts[0].headers["x-aisa-max-price-usd"], "0.025");
     t.assert.equal(posts[0].headers["idempotency-key"], undefined);
 
-    // 3. A team admin gets a private sign-in link in a direct chat, under the team's profile.
-    await input.fill("#e2e social connect: connect our X account");
+    // 3. A team admin connects an account under the team's profile. The page they approve it on never comes back to Waka.
+    // The link redirects there, and Playwright does not route redirect hops. So the first request follows Waka's own hops itself.
+    let approvePage = "";
+    await page.context().route("**/connect/*", async (route) => {
+      let hop = route.request().url();
+      if (hop.endsWith("/icon") || hop.includes("/done")) return route.continue();
+      while (hop.startsWith(web.url)) {
+        const res = await page.request.get(hop, { maxRedirects: 0, headers: { "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" } });
+        t.assert.ok(res.headers().location, `expected a redirect from ${new URL(hop).pathname.split("/").slice(0, 3).join("/")}, got ${res.status()}`);
+        hop = new URL(res.headers().location, hop).href;
+      }
+      approvePage = hop;
+      await route.fulfill({ contentType: "text/html", body: "<h1>Allow access to X?</h1>" });
+    });
+    await input.fill("#e2e social connect: connect our X account and draft a first post for it");
     await input.press("Enter");
-    const connectReply = replies.filter({ hasText: "Open this private link to connect your X account" });
-    await connectReply.waitFor({ timeout: 60_000 });
-    await showAtBottom(connectReply);
-    await t.screenshot(page, "social-connect-link", { caption: "A team admin asks to connect X in web chat and gets a private AIsa sign-in link." });
+    const card = page.locator('[data-slot="chat-sign-in-card"][data-state="open"]');
+    await card.waitFor({ timeout: 60_000 });
+    // The fake catalog has no X, so the card falls back to its first letter.
+    await card.getByText("X", { exact: true }).waitFor({ timeout: 30_000 });
+    const center = () => card.evaluate((element) => element.scrollIntoView({ block: "center" }));
+    await center();
+    await t.screenshot(page, "social-connect-card", { caption: "Asked in chat, X gets the same connect button as any other service, with what to check first." });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await center();
+    await t.screenshot(page, "social-connect-card-mobile", { caption: "The same card on a phone.", fullPage: false });
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const opened = page.context().waitForEvent("page");
+    await card.getByRole("link").click();
+    const platform = await opened;
+    await platform.getByRole("heading", { name: "Allow access to X?" }).waitFor({ timeout: 30_000 });
+    t.assert.equal(approvePage, SIGN_IN);
+    await platform.close();
+    accounts.push({ id: "acc_NEWX1", platform: "twitter", profileId: "prf_team", displayName: "Acme News", username: "acme_news", status: "active" });
+    signIn = { id: "cs_e2e", state: "completed", accountId: "acc_NEWX1", profileId: "prf_team" };
+    const connected = replies.filter({ hasText: "X @acme_news is connected." });
+    await connected.waitFor({ timeout: 60_000 });
+    await showAtBottom(connected);
+    await t.screenshot(page, "social-connected", { caption: "Approved on the platform and the tab closed: the chat goes on by itself." });
     const connect = socialCalls.filter((call) => call.path === "/apis/v1/social/connect/twitter");
     t.assert.equal(connect.length, 1);
     t.assert.equal(connect[0].query.get("profileId"), "prf_team");

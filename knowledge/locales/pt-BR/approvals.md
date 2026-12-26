@@ -24,7 +24,7 @@ Sempre pedem aprovação:
 - Mudar permissões de ferramentas, permitir perguntas externas no Slack, liberar contas da equipe em canais do Slack, responder sem menção em todos os canais, desconectar contas ou sair delas, compartilhá-las com todos ou mudar as [contas de anúncios](ad-campaigns.md) ou de [redes sociais](social-media.md) da equipe. Perguntas externas usam créditos da equipe e ferramentas liberadas, e as respostas ficam visíveis a todos sem revisão.
 - Métodos de APIs em Perguntar, toda gravação em canais externos do Slack e ferramentas MCP marcadas como destrutivas.
 - Um passo que altera algo em um [site](use-websites.md) e o primeiro passo em um site em que você entrou na sua conta.
-- Criar automações iniciadas por evento, que publiquem fora deste chat, com orçamento AIsa ou com etapas aprovadas antes, e [alguns outros casos](scheduled-tasks.md).
+- Criar automações que publiquem fora deste chat, com orçamento AIsa ou com etapas aprovadas antes, e [alguns outros casos](scheduled-tasks.md).
 - Mudar instrução, horário, visibilidade ou canal do Slack pelo chat, retomar, ativar ou aumentar orçamento AIsa. Pausar, renomear ou reduzir dispensa aprovação.
 - Cancelar uma automação em definitivo, executar agora ou enviar novamente um resultado salvo.
 - Criar automações por evento que não sejam [acompanhamento de páginas](watch-pages.md), testá-las ao vivo ou excluí-las, e qualquer script nelas.

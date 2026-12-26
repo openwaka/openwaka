@@ -30,7 +30,7 @@ It always asks about:
 - Tool permissions, Slack outside access, team accounts in Slack channels, replies without mentions in all channels, disconnecting or leaving accounts, sharing them with everyone and changing team [ad](ad-campaigns.md) or [social](social-media.md) accounts.
 - Custom API methods set to Ask, writes in external Slack channels and MCP tools marked destructive.
 - [Website](use-websites.md) changes, and the first step on a site you signed in to.
-- New automations that start on an event, post outside this chat, have an AIsa budget or run steps approved ahead, and [a few others](scheduled-tasks.md).
+- New automations that post outside this chat, have an AIsa budget or run steps approved ahead, and [a few others](scheduled-tasks.md).
 - In chat, editing instructions, schedules, visibility or Slack channels, resuming or enabling or raising an AIsa budget. Pausing, renaming and lowering budgets run directly.
 - Cancelling, running now or resending a saved result.
 - Creating event automations other than [page watches](watch-pages.md), live-testing or deleting them, and any script in one.

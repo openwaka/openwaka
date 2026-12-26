@@ -42,6 +42,14 @@ function slackBody(text: string) {
 }
 
 const loadInstruction = (name: string) => `First load the "${name}" skill with eve__skill and follow its instructions for this request.`;
+const usageInstruction = "Call usage_balance first. Summarize the workspace credit balance and recent usage in credits only. Never convert credits to money. If unmetered or unavailable, say so. Use the following text only to focus this summary.";
+
+/** What the person typed, from a message in which applySkillCommand replaced the command. */
+export function typedCommand(text: string) {
+  const name = text.startsWith(usageInstruction) ? "usage" : /^First load the "([^"]+)" skill /.exec(text)?.[1];
+  const instruction = name && (name === "usage" ? usageInstruction : loadInstruction(name));
+  return instruction && text.startsWith(instruction) ? `/${name} ${text.slice(instruction.length).trim()}`.trim() : text;
+}
 
 /** Match only the generated command instruction in the current delivery, including Slack's current content envelope. */
 export function hasSkillCommandInstruction(text: string, name: string) {
@@ -70,7 +78,7 @@ export async function applySkillCommand(
   if (!usage && !(await namesForOrg(orgId)).includes(name)) return message;
   const request = parts.body.slice(match[0].length);
   const instruction = usage
-    ? "Call usage_balance first. Summarize the workspace credit balance and recent usage in credits only. Never convert credits to money. If unmetered or unavailable, say so. Use the following text only to focus this summary."
+    ? usageInstruction
     : loadInstruction(name);
   const text = parts.prefix + instruction + (request ? "\n\n" + request : "") + parts.suffix;
   return typeof message === "string" ? text : [{ type: "text", text }, ...message.slice(1)];

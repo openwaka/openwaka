@@ -81,7 +81,7 @@ describe("org API tenancy", () => {
             totalMicros: "25000000",
             locked: [{ stage: "slack", amountMicros: "10000000" }, { stage: "chat_app", amountMicros: "2500000" }],
           },
-          subscription: null,
+          subscription: null, continuing: { own: [], others: 0 },
         });
       }
       setSessionResolverForTests(async () => userA);

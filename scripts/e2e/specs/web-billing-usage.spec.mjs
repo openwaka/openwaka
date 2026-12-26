@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { copyFile, mkdir } from "node:fs/promises";
 
 import { test } from "../harness.mjs";
+import { setCredits } from "../top-up.mjs";
 
 const directory = "/tmp/usage-parity-shots";
 /** Usage is in credits only. */
@@ -209,4 +210,42 @@ test("billing and profile: team and personal usage, date ranges and the mobile l
   await noCurrency(mobile);
   await capture(mobile, "mobile-zh-profile", "Your own usage in Chinese at 375 pixels.");
   for (const screen of [page, self, mobile]) t.assert.deepEqual(screen.errors, []);
+}, { billing: true, timeout: 240_000 });
+
+test("billing: a request that credits stopped leads back to its conversation, and colleagues see only a number", async t => {
+  const admin = await t.user("Alex Chen");
+  const team = await t.team(admin, "Studio");
+  const member = await t.member(admin, team, "Maya Silva");
+  const page = await t.page(admin, { viewport: { width: 1280, height: 900 } });
+  const stopped = target => target.getByRole("region", { name: "Stopped requests" });
+  // The first visit gives the team its starter credits.
+  await page.goto("/billing");
+  await page.getByRole("heading", { name: "Credits", exact: true }).waitFor();
+  t.assert.equal(await stopped(page).count(), 0);
+  await setCredits(t, team, "empty");
+  const ask = async (target, request) => {
+    await target.goto("/chat");
+    const replies = target.locator(".is-assistant");
+    await replies.filter({ hasText: "Your team has no credits right now" }).waitFor({ timeout: 90_000 });
+    await target.getByRole("textbox", { name: "Message Waka" }).fill(request);
+    await target.getByRole("button", { name: "Send", exact: true }).click();
+    await replies.filter({ hasText: "I will start on my own if credits arrive within 24 hours." }).waitFor({ timeout: 60_000 });
+  };
+  const own = "Compare our three suppliers", theirs = "Plan the surprise for Alex";
+  await ask(page, own);
+  const self = await t.page(member, { viewport: { width: 390, height: 844 } });
+  await ask(self, theirs);
+  for (const [target, mine, other, name] of [[page, own, theirs, "admin"], [self, theirs, own, "member-390"]]) {
+    await target.goto("/billing");
+    await stopped(target).getByText(mine, { exact: true }).waitFor({ timeout: 60_000 });
+    await stopped(target).getByText("1 more from other members").waitFor();
+    t.assert.equal(await stopped(target).getByRole("link").count(), 1);
+    t.assert.ok(!(await target.locator("body").innerText()).includes(other), "nobody reads what a colleague asked for");
+    t.assert.ok(await target.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    await t.screenshot(target, "stopped-requests-" + name, { caption: "Billing lists the reader's own stopped request with a button to its conversation. A colleague's is only counted." });
+  }
+  await stopped(page).getByRole("link", { name: "Open conversation: " + own }).click();
+  await page.waitForURL("**/chat");
+  await page.locator(".is-user").filter({ hasText: own }).waitFor({ timeout: 60_000 });
+  for (const target of [page, self]) t.assert.deepEqual(target.errors, []);
 }, { billing: true, timeout: 240_000 });

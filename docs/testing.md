@@ -380,12 +380,20 @@ Run `WAKA_E2E_BROWSER=firefox pnpm e2e web-doc-domains --report` for the [Share 
 [`stack.mjs`](../scripts/e2e/stack.mjs) builds it:
 
 - A `waka_e2e_<run>` database on the local Postgres, migrated with `pnpm db:migrate`. `WAKA_E2E_DATABASE_URL` overrides the root `.env`'s `DATABASE_URL` as the server to use (CI sets it); both must be loopback.
-- One `next dev` process for `apps/web` on a free port, with its output in `apps/web/.next-e2e`. It also hosts the Eve agent at `/eve/v1/*`.
+- One `next dev` process for `apps/web` on a free port, with its output in `apps/web/.next-e2e`. It also hosts the Eve agent at `/eve/v1/*`. The GitHub run starts from [one build](#one-build-for-the-whole-run) instead.
 - The fake services below, as servers in the runner process.
 - An environment derived from the root `.env` and then overridden: only `PATH`, `HOME` and similar shell variables are inherited; keys and URLs of external services (AI Gateway, OOMOL, Stripe, Dub, Resend, PostHog, S3, Slack, Teams, Telegram, Google) are blanked or pointed at a fake; WhatsApp is configured with dummy values; `WAKA_LOCAL_BLOB_DIR` points into the run directory in place of S3. The stack refuses to start if any URL-like value is not loopback.
 - `NODE_OPTIONS=--import=scripts/e2e/fetch-redirect.mjs` in the web process. It sends `fetch` calls for `api.dub.co`, `api.resend.com`, `codeload.github.com`, `api.telegram.org`, `slack.com/api`, `files.slack.com` and `ai-gateway.vercel.sh` to the fakes named by `WAKA_E2E_*_ORIGIN` variables, so product code keeps its real URLs. It refuses to run with `NODE_ENV=production` or a non-local target. It answers the [suggested next message](channels.md#web-chat) request itself with no suggestion, so specs that count model calls or credits do not see it. `WAKA_E2E_NEXT_STEP=1` lets it through to the fake gateway, as `web-next-step` does.
 
 Every spec runs in the base Docker sandbox (`WAKA_E2E_BASE_SANDBOX`). Installing the Office packages on a fresh machine takes longer than specs wait for a reply, so a spec that needs them sets the variable to an empty string and waits for the install. The two kinds of sandbox use separate templates. Slack uploads a cached PDF. The Slack history test uses `#e2e earlier image` to download an earlier channel attachment and verify that `read_file` sends the image bytes to the model. Both channels write and send a workspace file and exercise reminder approval and delivery. The [Office skill checks](#office-skill-checks) run in the prepared Office environment.
+
+#### One build for the whole run
+
+Compiling the pages again for every server took most of the time of a full run. With `WAKA_E2E_PREBUILT=1`, as in the GitHub run, every server starts with `next start` from one build, and Eve runs as its own process. [`prebuild.mjs`](../scripts/e2e/prebuild.mjs) makes the build in `apps/web/.next-e2e-built`; make it again after a change to the app. [`one-build.mjs`](../scripts/e2e/one-build.mjs) gives each server its copy.
+
+- It is a development build, so test sign-in and the fake services work as in `next dev`. Next's `experimental.allowDevelopmentBuild` makes that possible. If a Next update breaks it, leave out `WAKA_E2E_PREBUILT`; the comment in [`e2e.yml`](../.github/workflows/e2e.yml) lists what to remove there.
+- Next writes `NEXT_PUBLIC_*` values into the build, but each server has its own. The build holds a placeholder for each, listed in `PLACEHOLDERS`. A server that sets one without a placeholder does not start, and the error says what to add.
+- A test that needs `next dev` says so with `{ nextDev: true }` and gets a stack of its own. The two tests of the 404 page do: the build has no list of the languages, so an unknown address opens Next's own 404 page.
 
 Output goes to `.e2e/<run>/` (git-ignored): `logs/<process>.log`, `summary.json`, `blobs/`, and one numbered directory per test with screenshots, `shots.json` and videos. A failing test gets a screenshot of each page it opened.
 
@@ -456,7 +464,7 @@ test("web: a member sees the team name", async (t) => {
 
 After green push CI on `main`, [the release workflow](../.github/workflows/release.yml) publishes an annotated UTC date tag (`vYYYY.MM.DD-N`) and a GitHub Release with generated notes for the tested commit. Rerunning the workflow can finish an interrupted publication. Manual dispatch releases the selected `main` revision. The workflow then [applies the firewall rate limits](auth-and-teams.md#rate-limiting-and-bot-protection).
 
-[`.github/workflows/e2e.yml`](../.github/workflows/e2e.yml) runs `pnpm e2e` in ten parallel parts on `main` every day at 08:07 UTC, and on manual dispatch (`workflow_dispatch`), with no secrets and no root `.env`: a Postgres 16 service, `WAKA_E2E_DATABASE_URL` pointing at it, Playwright's headless shell and a cached Next dev build. Each part uploads its `.e2e/` as an artifact (7 days) when it fails or is cancelled.
+[`.github/workflows/e2e.yml`](../.github/workflows/e2e.yml) runs `pnpm e2e` in ten parallel parts on `main` every day at 08:07 UTC, and on manual dispatch (`workflow_dispatch`), with no secrets and no root `.env`: a Postgres 16 service, `WAKA_E2E_DATABASE_URL` pointing at it, Playwright's headless shell and [one build for the whole run](#one-build-for-the-whole-run). Each part uploads its `.e2e/` as an artifact (7 days) when it fails or is cancelled.
 
 [`.github/workflows/docker.yml`](../.github/workflows/docker.yml) runs on PRs that change the `Dockerfile`, `docker/`, the lockfile or [`sandbox.ts`](../apps/web/agent/sandbox.ts), and on manual dispatch. It builds the image, starts the [Docker Compose stack](../docker/README.md) with no secrets and runs [`docker/smoke.mjs --account`](../docker/smoke.mjs): the app and the agent answer, an account signs up, an uploaded file comes back from storage, and the sandbox template built from Eve's real image has its packages. No model is called.
 

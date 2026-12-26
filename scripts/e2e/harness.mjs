@@ -11,11 +11,12 @@ import { openBrowser } from "./browser.mjs";
 const registry = [];
 
 /**
- * Register an async fn(t) with opts.timeout in milliseconds (default 90 seconds).
+ * Register an async fn(t) with opts.timeout in milliseconds (default 90 seconds). opts.nextDev: needs `next dev`, also in a run
+ * that shares one build (docs/testing.md#one-build-for-the-whole-run).
  * Cases share one stack and create their own data with t.user() and t.team() so they can run in any order.
  */
 export function test(name, fn, opts = {}) {
-  registry.push({ name, fn, timeout: opts.timeout ?? 90_000, billing: Boolean(opts.billing), stripe: Boolean(opts.stripe), oneTimeTopUps: Boolean(opts.oneTimeTopUps), file: currentFile });
+  registry.push({ name, fn, timeout: opts.timeout ?? 90_000, billing: Boolean(opts.billing), stripe: Boolean(opts.stripe), oneTimeTopUps: Boolean(opts.oneTimeTopUps), nextDev: Boolean(opts.nextDev), file: currentFile });
 }
 
 let currentFile = null;

@@ -372,16 +372,22 @@ export async function startStack(opts) {
     stack.webUrl = `http://localhost:${webPort}`;
 
     log(`web ${stack.webUrl}`);
-    if (prebuilt) {
-      const evePort = await freePort();
-      env.EVE_BASE_URL = `http://127.0.0.1:${evePort}`;
+    /** Starts an Eve process for the server that will run with `serverEnv`, and tells it the address. */
+    const startOwnEve = async (name, serverEnv) => {
+      const port = await freePort();
       forgetModelCatalog();
-      const eve = startProcess("eve", "pnpm", [
-        "--filter", "@waka/web", "exec", "eve", "dev", "--no-ui", "--host", "127.0.0.1", "--port", String(evePort),
-      ], { ...env, EVE_DEV: "1", EVE_DEV_STATE_DIR: join(opts.outDir, "eve") }, logDir);
+      const eve = startProcess(name, "pnpm", [
+        "--filter", "@waka/web", "exec", "eve", "dev", "--no-ui", "--host", "127.0.0.1", "--port", String(port),
+      ], { ...serverEnv, EVE_DEV: "1", EVE_DEV_STATE_DIR: join(opts.outDir, name) }, logDir);
       cleanups.push(() => stopProcess(eve));
-      await waitForHttp(`${env.EVE_BASE_URL}/eve/v1/health`, 120_000);
-    }
+      serverEnv.EVE_BASE_URL = `http://127.0.0.1:${port}`;
+      await Promise.race([
+        waitForHttp(`${serverEnv.EVE_BASE_URL}/eve/v1/health`, 120_000),
+        new Promise((_, reject) => eve.once("exit", (code) => reject(new Error(`${name} exited (${code}). See ${eve.logPath}`)))),
+      ]);
+      return eve;
+    };
+    if (prebuilt) await startOwnEve("eve", env);
     const web = startNext("web", env, logDir, { prebuilt });
     cleanups.push(() => stopProcess(web));
     stack.processes = { web };
@@ -400,20 +406,7 @@ export async function startStack(opts) {
       };
       assertLocalOnly(childEnv);
       // Next dev shares Eve by project root, so a clean environment needs its own Eve process.
-      let eve;
-      if (cleanEnv) {
-        const evePort = await freePort();
-        forgetModelCatalog();
-        eve = startProcess(`${name}-eve`, "pnpm", [
-          "--filter", "@waka/web", "exec", "eve", "dev", "--no-ui", "--host", "127.0.0.1", "--port", String(evePort),
-        ], { ...childEnv, EVE_DEV: "1", EVE_DEV_STATE_DIR: join(opts.outDir, `${name}-eve`) }, logDir);
-        cleanups.push(() => stopProcess(eve));
-        childEnv.EVE_BASE_URL = `http://127.0.0.1:${evePort}`;
-        await Promise.race([
-          waitForHttp(`${childEnv.EVE_BASE_URL}/eve/v1/health`, 120_000),
-          new Promise((_, reject) => eve.once("exit", (code) => reject(new Error(`${name}-eve exited (${code})`)))),
-        ]);
-      }
+      const eve = cleanEnv ? await startOwnEve(`${name}-eve`, childEnv) : null;
       // Next makes redirects to its bind address relative. Keep the app's localhost redirects absolute on the share host.
       const bind = publicDocs ? ["--hostname", "127.0.0.1"] : [];
       const child = startNext(name, childEnv, logDir, { prebuilt, bind });

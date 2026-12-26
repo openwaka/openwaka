@@ -142,7 +142,7 @@ function ReminderFormBody({
   const editing = mode.kind === "edit" ? mode.item : null;
   const source = mode.kind !== "create" ? mode.item : null;
   // The unit stays the same while the form is open, also when the task list loads late.
-  const [pricing] = React.useState(state.aisaPricing ?? null);
+  const pricing = state.aisaPricing ?? null;
   // Edit keeps existing values. A copy adds a title suffix and replaces past one-off times with the next default. New tasks use the defaults.
   const [initial] = React.useState(() => {
     const schedule = source?.schedule ?? null;

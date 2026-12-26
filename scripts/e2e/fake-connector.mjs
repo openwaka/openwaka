@@ -163,7 +163,7 @@ export async function startFakeConnector({ memberData = false, slack = false } =
       if (override.status !== 200) return send(res, override.status, { success: false, errorCode: "catalog_unavailable" });
       return send(res, 200, { success: true, message: "OK", data: { ...LINEAR_SERVICE, service: override.service } });
     }
-    const out = handle(state, req.method ?? "GET", url.pathname, body, req.headers["accept-language"]);
+    const out = handle(state, req.method ?? "GET", url.pathname, body, req.headers["accept-language"], url.searchParams);
     if (!out) return send(res, 404, { success: false, errorCode: "not_found", errorMessage: "not found" });
     send(res, out.status ?? 200, out.payload);
   });
@@ -244,7 +244,7 @@ export async function startFakeConnector({ memberData = false, slack = false } =
   };
 }
 
-function handle(state, method, path, body, language) {
+function handle(state, method, path, body, language, query) {
   const ok = (data, extra = {}) => ({ payload: { success: true, message: "OK", data, ...extra } });
   if (method === "GET" && path === "/v1/providers") {
     const services = state.memberData ? state.services : [SERVICE, OAUTH_SERVICE, LINEAR_SERVICE, ATTIO_SERVICE, REDDIT_SERVICE, APP_FIELDS_SERVICE];
@@ -265,6 +265,9 @@ function handle(state, method, path, body, language) {
   if (method === "GET" && path === `/v1/providers/${OAUTH_SERVICE.service}`) return ok({ ...OAUTH_SERVICE, oauthClientConfig: {
     ...OAUTH_SERVICE.oauthClientConfig, authorizationOptions: githubScopeOptions[language === "zh-CN" ? "zh" : "en"],
   } });
+  if (method === "GET" && path === "/v1/actions") {
+    return ok(state.catalog.filter(action => action.service === query.get("service")).map(({ actionId, ...action }) => ({ id: actionId, ...action })));
+  }
   if (method === "POST" && path === "/v1/mcp") return { payload: { jsonrpc: "2.0", id: body?.id ?? 1, result: mcp(body, state) } };
 
   const trigger = { id: "linear.on_issue_event", type: "push", description: "New issues", configSchema: { type: "object" } };
@@ -383,9 +386,10 @@ function mcp(body, { memberData, catalog }) {
       return memberData ? q.split(/\s+/).some((word) => words.includes(word)) : q.includes("shop");
     });
     // Discovery returns action summaries. The caller reads the full schema with connector_get_action.
+    // Like the real one, it leaves out the operation type.
     return { structuredContent: { actions: memberData
-      ? actions.slice(0, args.limit ?? actions.length).map(({ actionId, service, description, operationType }) => ({ actionId, service, description, operationType }))
-      : actions } };
+      ? actions.slice(0, args.limit ?? actions.length).map(({ actionId, service, description }) => ({ actionId, service, description }))
+      : actions.map(({ operationType: _type, ...action }) => action) } };
   }
   if (name === "connector_get_action") {
     const action = catalog.find((a) => a.actionId === args.actionId);

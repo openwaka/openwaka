@@ -13,6 +13,7 @@ import { GET as callback } from "../app/api/slack/oauth/callback/route";
 import { setSessionResolverForTests } from "./auth/session-user";
 import { invalidateSlackConnections, removeRevokedSlackConnection, slackConnectionForTeam } from "./slack-connection";
 import { addBusinessDaysUtc, purgeDueSlackData, scheduleSlackDataPurge, SLACK_PURGE_BUSINESS_DAYS } from "./slack-purge";
+import { clearWaitingApprovals, listWaitingApprovals, saveWaitingApproval } from "./waiting-approvals";
 
 const base = "https://app.example.test";
 const orgs: string[] = [];
@@ -148,6 +149,9 @@ for (const [name, disconnect] of [
     assert.equal((await inviter())?.value, "UINVITER");
     const reviews = `openwaka:slack-review-turn:${orgId}`;
     await db.insert(tables.chatStateCache).values({ keyPrefix: reviews, cacheKey: "turn", value: JSON.stringify({ userId: admin }), expiresAt: new Date(Date.now() + 60_000) });
+    t.after(() => clearWaitingApprovals({ orgId }));
+    for (const channel of ["slack", "web"] as const) await saveWaitingApproval({ orgId, userId: admin, sessionId: randomUUID(), interactionId: "card",
+      channel, title: "Send?", at: new Date().toISOString(), direct: true, room: null, url: null });
 
     const from = new Date();
     await disconnect(connection, admin);
@@ -156,6 +160,7 @@ for (const [name, disconnect] of [
     assert.equal(await db.$count(tables.slackChannelPolicy, eq(tables.slackChannelPolicy.organizationId, orgId)), 0);
     assert.equal(await readSlackThreadCache(connection.id, "CTHREAD", ts), null);
     assert.equal(await inviter(), undefined);
+    assert.deepEqual((await listWaitingApprovals(orgId, admin)).map(card => card.channel), ["web"], "only Slack cards go");
     assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.keyPrefix, reviews)), 0);
     const pending = requireRow(await marker(orgId, team));
     assert.ok(SLACK_PURGE_BUSINESS_DAYS <= 14);

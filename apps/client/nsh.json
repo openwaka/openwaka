@@ -29,7 +29,7 @@
   "capabilities": {
     "network": { "hosts": ["*"] },
     "webview": { "hosts": ["*"], "media": ["microphone"] },
-    "openUrl": true, "windows": true, "statusBar": true, "clipboard": true, "application": true, "notifications": true
+    "openUrl": true, "picker": true, "windows": true, "statusBar": true, "clipboard": true, "application": true, "notifications": true
   },
   "theme": {
     "cssVars": {

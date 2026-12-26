@@ -13,7 +13,8 @@ type Picture = { src: string; width: number; height: number };
 /** The largest a picture gets in the conversation, in points. */
 const PICTURE = { width: 280, height: 320 };
 
-export const asFile = (url: string, name: string): Attachment => ({ kind: chatMediaType(name)?.kind === "image" ? "picture" : "file", name, url });
+export const isPicture = (name: string) => chatMediaType(name)?.kind === "image";
+export const asFile = (url: string, name: string): Attachment => ({ kind: isPicture(name) ? "picture" : "file", name, url });
 
 /**
  * The docs and files a reply links, each once, in the order they appear, and the reply without the paragraphs that only name
@@ -47,34 +48,41 @@ export function createPictures() {
   const pictures = new Map<string, Signal<Picture | null | undefined>>();
   let closed = false;
 
-  async function read(url: string): Promise<Picture | null> {
+  async function read(url: string) {
     // Only the Waka server may see the session.
     const response = await api(new URL(serverUrl(url)).pathname);
-    if (!response.ok) return null;
-    const src = URL.createObjectURL(await response.blob());
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return await response.blob();
+  }
+
+  async function show(bytes: Blob): Promise<Picture | null> {
+    const src = URL.createObjectURL(bytes);
     const size = closed ? null : await Image.getSize(src).catch(() => null);
     if (size && !closed) return { src, ...size };
     URL.revokeObjectURL(src);
     return null;
+  }
+
+  function add(url: string, bytes: Promise<Blob>) {
+    const added = signal<Picture | null | undefined>(undefined);
+    pictures.set(url, added);
+    void bytes.then(show).catch(() => null).then((next) => added.set(next));
+    return added;
   }
   cleanup(() => {
     closed = true;
     for (const picture of pictures.values()) if (picture()) URL.revokeObjectURL(picture()!.src);
   });
 
-  /** undefined while it loads, null when it cannot be shown. */
-  return (url: string) => {
-    let picture = pictures.get(url);
-    if (!picture) {
-      const added = signal<Picture | null | undefined>(undefined);
-      pictures.set(url, picture = added);
-      void read(url).catch(() => null).then((next) => added.set(next));
-    }
-    return picture();
+  return {
+    /** undefined while it loads, null when it cannot be shown. */
+    at: (url: string) => (pictures.get(url) ?? add(url, read(url)))(),
+    /** The person's own picture is on this device, so it need not come back from the server. */
+    keep: (url: string, bytes: Blob) => { if (!pictures.has(url)) add(url, Promise.resolve(bytes)); },
   };
 }
 
-const kindText = ({ kind, name }: Attachment) => kind === "doc" ? t("docs.title") : /\.(\w{1,8})$/.exec(name)?.[1]?.toUpperCase();
+export const kindText = ({ kind, name }: Attachment) => kind === "doc" ? t("docs.title") : /\.(\w{1,8})$/.exec(name)?.[1]?.toUpperCase();
 
 /** A doc or a file: its name, and what kind it is. */
 const FileRow = (props: { item: Attachment; onPress: () => void }) => (
@@ -99,12 +107,12 @@ export function FilesPanel(props: { open: boolean; files: Attachment[]; onOpen: 
 }
 
 /** What a message brings, each on its own line. */
-export function Attachments(props: { of: Attachment[]; picture: ReturnType<typeof createPictures>; onOpen: (url: string) => void }) {
+export function Attachments(props: { of: Attachment[]; pictures: ReturnType<typeof createPictures>; onOpen: (url: string) => void }) {
   return (
     <Each of={props.of} key={(item) => item.url}>
       {(item) => {
         const open = () => props.onOpen(item().url);
-        const picture = () => item().kind === "picture" ? props.picture(item().url) : null;
+        const picture = () => item().kind === "picture" ? props.pictures.at(item().url) : null;
         return (
           <If when={picture() !== null} else={<FileRow item={item()} onPress={open} />}>
             <If when={picture()} else={<View class="h-44 w-64 rounded-[20px] bg-muted" />}>

@@ -17,11 +17,14 @@ import eyesWorking from "../assets/eyes-working.svg";
 import fileText from "../assets/file-text.svg";
 import folder from "../assets/folder.svg";
 import globe from "../assets/globe.svg";
+import loader from "../assets/loader-circle.svg";
 import lock from "../assets/lock.svg";
 import mail from "../assets/mail.svg";
 import messageCircle from "../assets/message-circle.svg";
 import mic from "../assets/mic.svg";
+import paperclip from "../assets/paperclip.svg";
 import plus from "../assets/plus.svg";
+import retry from "../assets/rotate-cw.svg";
 import search from "../assets/search.svg";
 import send from "../assets/send.svg";
 import stop from "../assets/stop.svg";
@@ -29,7 +32,8 @@ import userPlus from "../assets/user-plus.svg";
 import x from "../assets/x.svg";
 
 const ICONS = {
-  arrowUp, check, chevronDown, chevronLeft, chevronRight, clock, fileText, folder, globe, lock, mail, messageCircle, mic, plus, search, send, stop, userPlus, x,
+  arrowUp, check, chevronDown, chevronLeft, chevronRight, clock, fileText, folder, globe, loader, lock, mail, messageCircle, mic, paperclip, plus, retry, search, send, stop,
+  userPlus, x,
 };
 const EYES = { needs: eyesNeeds, working: eyesWorking, done: eyesDone, paused: eyesPaused, problem: eyesProblem };
 

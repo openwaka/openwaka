@@ -4,6 +4,7 @@ import type {
   AccountDeletion, ConnectorAccount, ConnectorService, DocRequest, DocRequestReply, Job, JobDetail, JobList, JobTask, McpServerList, MemberContext, NewTask, SlackPeople, SlackPerson, SlackStatus, TeamsStatus, TemplateList,
   WaitingRequests,
 } from "../../packages/protocol/src/api";
+import type { ChatUpload } from "../../packages/protocol/src/chat-upload-limits";
 import { clickMessage, docAccessMarker, promptAnswers, WEB_CHAT_INTRO } from "../../packages/protocol/src/web-chat";
 
 const SERVER = "https://waka.test";
@@ -40,14 +41,15 @@ function waka(history: Entry[], replies: Record<string, string[]> = {}, { drop =
         pending: [], handled,
       } }),
       [`POST ${SERVER}/eve/v1/web`]: (request: Request) => {
-        const { id: job, messages } = JSON.parse(request.body!) as { id: string; messages: { id: string; parts: { text: string }[]; metadata?: { job?: { quiet?: boolean } } }[] };
+        const { id: job, messages } = JSON.parse(request.body!) as { id: string; messages: { id: string; parts: ({ text: string } | { url: string; filename: string })[]; metadata?: { job?: { quiet?: boolean } } }[] };
         const [message] = messages;
-        const text = message!.parts[0]!.text;
+        const text = message!.parts.map((part) => "text" in part ? part.text : "").join("");
+        const files = message!.parts.flatMap((part) => "url" in part ? [{ url: part.url, filename: part.filename }] : []);
         const deltas = replies[text] ?? replies["*"] ?? ["ok"];
         sent.push(text);
         metadata.push(message!.metadata);
         // The app's own instruction for a job is not one of the person's words.
-        if (!message!.metadata?.job?.quiet) place(job).push({ id: message!.id, role: "user", text });
+        if (!message!.metadata?.job?.quiet) place(job).push({ id: message!.id, role: "user", text, files });
         place(job).push(assistant(`reply:${message!.id}:s:t`, deltas.join("")));
         handled.push(message!.id);
         const [first = "", ...rest] = deltas;
@@ -80,9 +82,9 @@ const TEAM = {
  * writes dates the German way, because the app's sentences must not mix the two. The platforms' test hosts follow the
  * machine's language and clock otherwise.
  */
-async function openHome(network: object, storage: Record<string, string> = { "welcomed:org": "1" }) {
+async function openHome(network: object, storage: Record<string, string> = { "welcomed:org": "1" }, platform?: "macos") {
   const app = await open("./App.tsx", {
-    storage: { server: SERVER, token: "session.signature", ...storage }, locale: "de-DE", localeSettings: { languages: ["en"], hourCycle: "h23" },
+    platform, storage: { server: SERVER, token: "session.signature", ...storage }, locale: "de-DE", localeSettings: { languages: ["en"], hourCycle: "h23" },
     // The first route that matches answers, so a test's own come before the team's.
     network: { ...network, ...Object.fromEntries(Object.entries(TEAM).filter(([route]) => !(route in network))) } as Network,
   });
@@ -91,8 +93,8 @@ async function openHome(network: object, storage: Record<string, string> = { "we
 }
 
 /** Opens the member's own conversation. A wide window shows it beside the home page. */
-async function openChat(network: object) {
-  const app = await openHome(network);
+async function openChat(network: object, platform?: "macos") {
+  const app = await openHome(network, undefined, platform);
   if (!app.count("id:composer")) await app.press("id:ask");
   await app.waitFor("id:composer");
   return app;
@@ -121,6 +123,24 @@ async function send(app: App) {
   const before = top();
   await app.press("role:button[Send]");
   if (app.value("id:composer") && top() < before) await app.press("role:button[Send]");
+}
+
+const DOT = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+
+/** What the server says when it has a file. */
+function stored(url: string) {
+  const name = new URL(url).searchParams.get("name")!;
+  return { url: `/api/orgs/org/uploads/${"b".repeat(24)}/${name}`, filename: name, mediaType: "application/octet-stream", size: 3 } satisfies ChatUpload;
+}
+
+/** A phone asks in a menu of its system where a file is. A headless run does not have that menu, so it is a computer here. */
+const openToAttach = (network: object) => openChat(network, "macos").catch(() => openChat(network));
+
+/** Adds the files of `onPick` to the message. */
+async function attach(app: App) {
+  if (!app.count("id:attach")) return app.press("role:button[Add photos or files]");
+  await app.press("id:attach");
+  await app.chooseMenuItem("Files");
 }
 
 /**
@@ -153,12 +173,44 @@ test("does not send again when the connection drops", async () => {
   expect(server.sent).toEqual(["Report"]);
 });
 
-test("gives the words back when the server did not take them", async () => {
-  const app = await openChat({ ...hello().network, [`POST ${SERVER}/eve/v1/web`]: { status: 503 } });
+test("gives the words and the files back when the server did not take them", async () => {
+  const app = await openToAttach({ ...hello().network, [`POST ${ORG}/uploads*`]: ({ url }: Request) => ({ body: stored(url) }), [`POST ${SERVER}/eve/v1/web`]: { status: 503 } });
+  app.onPick(() => [{ name: "order.csv", data: Buffer.from("1,2") }]);
+  await attach(app);
+  await app.waitFor("text:CSV");
   await app.type("id:composer", "Report");
   await send(app);
   await app.waitFor("role:alert");
   expect(app.value("id:composer")).toBe("Report");
+  expect(app.count("id:upload")).toBe(1);
+});
+
+test("sends files once the server has all of them, with words or alone", async () => {
+  const server = hello();
+  let full = true;
+  const app = await openToAttach({
+    ...server.network,
+    [`POST ${ORG}/uploads*`]: ({ url }: Request) => full && url.includes("order.csv") ? { status: 507 } : { body: stored(url) },
+  });
+  const said = () => server.history.filter(({ role }) => role === "user").map(({ text, files }) => [text, ...files!.map(({ filename }) => filename)]);
+  app.onPick(() => [{ name: "shelf.png", data: DOT }, { name: "order.csv", data: Buffer.from("1,2") }]);
+  await attach(app);
+  await app.waitFor("text:PNG");
+  await app.waitFor("text:Your file space is full");
+  await app.type("id:composer", "Check these");
+  expect(app.enabled("role:button[Send]")).toBe(false);
+  full = false;
+  await app.press("role:button[Upload order.csv again]");
+  await app.waitFor("text:CSV");
+  await send(app);
+  await app.waitFor("text:ok");
+  expect(app.count("id:upload")).toBe(0);
+  await attach(app);
+  await app.waitFor("text:CSV");
+  await app.press("role:button[Remove shelf.png]");
+  await send(app);
+  await app.waitUntil(() => said().length === 2);
+  expect(said()).toEqual([["Check these", "shelf.png", "order.csv"], ["", "order.csv"]]);
 });
 
 test("says when Stop did not work, for as long as Waka goes on", async () => {

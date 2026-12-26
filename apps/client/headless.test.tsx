@@ -2,6 +2,7 @@ import { createHash } from "crypto";
 import { expect, open, test, type App } from "nsh/test";
 
 import type { ChatHistory, Job, JobList, MemberContext, SignInMethods } from "../../packages/protocol/src/api";
+import type { ChatUpload } from "../../packages/protocol/src/chat-upload-limits";
 import { alwaysOffer } from "../../packages/protocol/src/connector-always-approve";
 import { clickMessage, docAccessMarker, promptAnswers } from "../../packages/protocol/src/web-chat";
 
@@ -291,6 +292,32 @@ test("signs in on a computer with the digits from the browser when its link open
   await app.type("id:digits", "048213");
   await app.waitFor("id:ask");
   expect(entered).toEqual(["048214", "048213"]);
+});
+
+test("takes files that are pasted or dropped on a computer, and leaves pasted text in the message", async () => {
+  const sent: string[] = [];
+  const file = new URL("./nsh.json", import.meta.url).href;
+  const app = await open("./App.tsx", {
+    ...COMPUTER, storage: { token: TOKEN },
+    network: {
+      [CONTEXT]: context({ id: "org", name: "Green Foods" }), [`GET ${SERVER}/eve/v1/web`]: hello(),
+      [`POST ${SERVER}/api/orgs/org/uploads*`]: ({ url }) => {
+        const filename = new URL(url).searchParams.get("name")!;
+        sent.push(filename);
+        return { body: { url: `/api/orgs/org/uploads/${"b".repeat(24)}/${filename}`, filename, mediaType: "text/plain", size: 1 } satisfies ChatUpload };
+      },
+    },
+  });
+  await app.waitFor("text:Hi, I'm Waka.");
+  await app.paste("id:composer", { text: "Is this right?" });
+  // A file manager copies the name of a file along with it.
+  await app.paste("id:composer", { text: "nsh.json", uris: [file] });
+  await app.waitFor("text:JSON");
+  await app.dropFiles("id:chat", [file, new URL("./assets", import.meta.url).href]);
+  await app.waitFor("text:Can't be read. Try the paperclip.");
+  await app.waitUntil(() => app.count("text:JSON") === 2);
+  expect(app.value("id:composer")).toBe("Is this right?");
+  expect(sent).toEqual(["nsh.json", "nsh.json"]);
 });
 
 test("tells the person on a computer what waits for them, but only while they look elsewhere", async () => {

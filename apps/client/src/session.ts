@@ -49,9 +49,10 @@ export const language = () => {
 /** Where the app itself loads a path from. `nsh run` on Android allows plain HTTP to 127.0.0.1, and not to "localhost". */
 export const loadUrl = (path: string) => platform.os === "android" ? serverUrl(path).replace("http://localhost:", "http://127.0.0.1:") : serverUrl(path);
 
-/** Calls the Waka API as the signed-in member. Signs the app out when the session is over. */
-export async function api(path: string, init: { method?: string; body?: unknown; audio?: Uint8Array; signal?: AbortSignal } = {}) {
+/** Calls the Waka API as the signed-in member, with JSON or the bytes of a `Blob`. Signs the app out when the session is over. */
+export async function api(path: string, init: { method?: string; body?: unknown; signal?: AbortSignal } = {}) {
   const sent = token();
+  const bytes = init.body instanceof Blob ? init.body : null;
   const response = await fetch(loadUrl(path), {
     method: init.method ?? "GET",
     signal: init.signal,
@@ -60,9 +61,9 @@ export async function api(path: string, init: { method?: string; body?: unknown;
       Origin: server,
       "Accept-Language": language(),
       ...(sent ? { Authorization: `Bearer ${sent}` } : {}),
-      ...(init.audio ? { "Content-Type": "audio/wav" } : init.body === undefined ? {} : { "Content-Type": "application/json" }),
+      ...(init.body === undefined ? {} : { "Content-Type": bytes ? bytes.type || "application/octet-stream" : "application/json" }),
     },
-    body: init.audio ?? (init.body === undefined ? undefined : JSON.stringify(init.body)),
+    body: bytes ?? (init.body === undefined ? undefined : JSON.stringify(init.body)),
   });
   if (response.status === 401 && sent && sent === token()) {
     // The conversation answers 401 to a member without a team too.
@@ -160,7 +161,7 @@ export function whenBack(act: () => void, ms = 4_000) {
 
 /** The words of a recording, empty when there were none. */
 export async function sendRecording(wav: Uint8Array, signal: AbortSignal) {
-  const response = await api("/api/me/voice", { method: "POST", audio: wav, signal });
+  const response = await api("/api/me/voice", { method: "POST", body: new Blob([wav], { type: "audio/wav" }), signal });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return (await response.json() as Transcript).text;
 }

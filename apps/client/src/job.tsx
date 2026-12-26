@@ -6,7 +6,7 @@ import { createChat, type Kept } from "./chat";
 import type { Doc } from "./docs";
 import { FilesPanel, readReply, type Attachment } from "./files";
 import { isPrivate, placeText, scheduleText, taskText, type Jobs, type OpenJob } from "./jobs";
-import { Bar, createRoom, Dock, Stream, type Room } from "./room";
+import { Bar, Conversation, createRoom, Dock, Stream, type Room } from "./room";
 import { asSchedule, asWhen, WhenPanel, WherePanel } from "./schedule";
 import { Logos, ServiceTile } from "./services";
 import { myTeam } from "./session";
@@ -17,7 +17,7 @@ export function AskPage(props: { room: Room; greets: boolean; tools: string[]; o
   const { room } = props;
   effect(() => { if (props.greets) untracked(room.chat.greet); });
   return (
-    <View testID="chat" class="flex-1 bg-card pb-[env(keyboard-inset-height)]">
+    <Conversation room={room} testID="chat">
       <Stream room={room} />
       <Dock room={room} ideas={room.chat.loaded() && room.chat.items().length === 1 && !room.chat.sending() && !room.card() ? [t("chat.idea")] : []} />
       <Bar room={room} onBack={props.onBack} tile={<Mark mood={room.mood()} size={35} />} title="Waka" about={t("job.only_you")}>
@@ -26,7 +26,7 @@ export function AskPage(props: { room: Room; greets: boolean; tools: string[]; o
           <Icon name="plus" size={20} class="tint-foreground" />
         </Button>
       </Bar>
-    </View>
+    </Conversation>
   );
 }
 
@@ -82,7 +82,7 @@ export function JobPage(props: { job: OpenJob; jobs: Jobs; kept: Kept; inSlack: 
   };
 
   return (
-    <View testID="job" class="flex-1 bg-card pb-[env(keyboard-inset-height)]">
+    <Conversation room={room} testID="job">
       <Stream
         room={room}
         foot={
@@ -129,6 +129,6 @@ export function JobPage(props: { job: OpenJob; jobs: Jobs; kept: Kept; inSlack: 
       <If when={when()}>{(current) => <WhenPanel open={panel() === "when"} when={current()} busy={busy()} onClose={close} onSave={(next) => void save({ schedule: asSchedule(next) })} />}</If>
       <WherePanel open={panel() === "where"} note={task() ? scheduleText(task()!.schedule) : ""} mine={canMoveToMe()} rooms={props.canPost} busy={busy()} onClose={close} onPick={(channel) => void save({ platform: "slack", channelId: channel?.id })} />
       <FilesPanel open={panel() === "files"} files={files()} onOpen={(url) => { close(); void room.visit(url); }} onClose={close} />
-    </View>
+    </Conversation>
   );
 }

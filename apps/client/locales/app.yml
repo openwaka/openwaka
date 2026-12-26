@@ -1368,6 +1368,30 @@ chat.send:
   pt-BR: "Enviar"
   de: "Senden"
 
+chat.attach:
+  en: "Add photos or files"
+  zh: "添加图片或文件"
+  pt-BR: "Adicionar imagens ou arquivos"
+  de: "Bilder oder Dateien hinzufügen"
+
+chat.photos:
+  en: "Photos"
+  zh: "照片"
+  pt-BR: "Fotos"
+  de: "Fotos"
+
+chat.files:
+  en: "Files"
+  zh: "文件"
+  pt-BR: "Arquivos"
+  de: "Dateien"
+
+chat.drop:
+  en: "Drop files to add them"
+  zh: "松开就能添加"
+  pt-BR: "Solte os arquivos para adicionar"
+  de: "Dateien zum Hinzufügen loslassen"
+
 chat.stop:
   en: "Stop"
   zh: "停下"
@@ -1415,6 +1439,66 @@ chat.idea:
   zh: "你能做什么？"
   pt-BR: "O que você sabe fazer?"
   de: "Was kannst du alles?"
+
+upload.uploading:
+  en: "Uploading…"
+  zh: "正在上传…"
+  pt-BR: "Enviando…"
+  de: "Wird hochgeladen…"
+
+upload.failed:
+  en: "Didn't upload"
+  zh: "没传上去"
+  pt-BR: "Não foi enviado"
+  de: "Nicht hochgeladen"
+
+upload.too_large:
+  en: "Over 100 MB"
+  zh: "超过 100 MB"
+  pt-BR: "Mais de 100 MB"
+  de: "Über 100 MB"
+
+upload.quota:
+  en: "Your file space is full"
+  zh: "文件空间满了"
+  pt-BR: "Seu espaço de arquivos está cheio"
+  de: "Ihr Dateispeicher ist voll"
+
+upload.conflict:
+  en: "Rename it and add it again"
+  zh: "改个名字，再加一次"
+  pt-BR: "Renomeie e adicione de novo"
+  de: "Umbenennen und erneut hinzufügen"
+
+upload.unread:
+  en: "Can't be read. Try the paperclip."
+  zh: "读不出来，用回形针按钮试试"
+  pt-BR: "Não foi possível ler. Tente o clipe."
+  de: "Nicht lesbar. Nehmen Sie die Büroklammer."
+
+upload.retry:
+  en: "Upload %{name} again"
+  zh: "重新上传 %{name}"
+  pt-BR: "Enviar %{name} de novo"
+  de: "%{name} erneut hochladen"
+
+upload.remove:
+  en: "Remove %{name}"
+  zh: "移除 %{name}"
+  pt-BR: "Remover %{name}"
+  de: "%{name} entfernen"
+
+upload.skipped:
+  en: "A message takes %{most} files. Left out: %{count}."
+  zh: "一条消息最多带 %{most} 个文件，有 %{count} 个没加上。"
+  pt-BR: "Uma mensagem leva até %{most} arquivos. Ficaram de fora: %{count}."
+  de: "Eine Nachricht fasst %{most} Dateien. Weggelassen: %{count}."
+
+upload.go_on:
+  en: "OK"
+  zh: "知道了"
+  pt-BR: "OK"
+  de: "OK"
 
 decision.from:
   en: "From %{app}"

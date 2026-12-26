@@ -7,6 +7,12 @@ const textOf = (parts: readonly UserPart[] | undefined) => parts?.flatMap((part)
 /** What names a Slack message. Earlier thread messages come before it, and Eve escapes these tags in what people wrote. */
 export const slackMessageTs = (parts: readonly UserPart[] | undefined) => [...textOf(parts).matchAll(/\nmessage_ts: (\S+)\n<\/thread>/g)].at(-1)?.[1];
 
+/** Slack writes a mention of Waka as its bot ID, which only the envelope explains. Outside it, that reads as somebody else. */
+export function nameWaka(words: string, parts: readonly UserPart[] | undefined) {
+  const bot = [...textOf(parts).matchAll(/\n<bot>\nid: ([A-Z0-9_]+)\n/g)].at(-1)?.[1];
+  return bot ? words.replace(new RegExp(`<@${bot}(?:\\|[^>\\n]*)?>`, "g"), "@Waka") : words;
+}
+
 /** The words of one message. A Slack message also carries its thread history and a fresh timestamp around them. */
 export function messageText(parts: readonly UserPart[] | undefined) {
   const text = textOf(parts);

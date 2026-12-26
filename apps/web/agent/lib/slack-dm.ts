@@ -10,7 +10,7 @@ import { deliverFinalReply } from "./final-reply";
 import { agentActor } from "./product-events";
 import { slackAttribution, slackLabel, slackOriginLine, slackSenderDetails } from "./slack-attribution";
 import { checkSlackScheduledMember } from "./slack-auth";
-import { missingScope, requireScopes } from "./slack-channel-manage";
+import { missingScope, requireScopes, slackPerson } from "./slack-channel-manage";
 import { readSlackRoom, slackChannelVisible, SLACK_VERIFICATION_MS } from "./slack-channel-meta";
 import { postSlackChannelMessage } from "./slack-external-review";
 import { scheduledSlackMember, type SlackUser } from "./slack-member";
@@ -150,6 +150,18 @@ export function slackDmPrompt(dm: SlackDm) {
   const group = dm.recipients.length > 1;
   const recipients = dm.recipients.map(person => withHandle(person.name, person.handle)).join(", ");
   return [group ? labels.group : labels.question(dm.recipients[0].name), (group ? labels.people : labels.recipient) + recipients, preview].join("\n");
+}
+
+/** The message as Autonomous checks it: the people it was resolved to, not the names that were typed. */
+export function slackDmCall({ recipients, senderSlackUserId, body }: SlackDm) {
+  const others = recipients.filter(person => person.id !== senderSlackUserId);
+  const group = recipients.length > 1;
+  return {
+    action: "send_slack_dm", send: true,
+    description: group ? "Opens one Slack group chat with these people and the person, and sends this message there in the person's name." : "Sends a private Slack message in the person's name.",
+    reaches: !others.length ? "only the person who asked" : others.length === 1 ? "1 colleague" : others.length + " colleagues",
+    input: { to: [...others.map(slackPerson), ...(group || !others.length ? ["the person who asked"] : [])], text: body },
+  };
 }
 
 /** Keep a question asked from a channel thread, so that its answer can go back there. */

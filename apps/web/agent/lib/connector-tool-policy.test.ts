@@ -3,7 +3,6 @@ import { randomUUID } from "node:crypto";
 import { createRequire, registerHooks } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import { and, eq } from "drizzle-orm";
-import { sessions } from "eve/server";
 import type { ToolContext } from "eve/tools";
 import { changeGoal, claimGoalGrants, setGoalPeople, listGoals, webConversationThreadId, webThreadId, createEventTrigger, enqueueEvent, expireEventRuns, startGoal } from "@waka/db";
 import { createMcpServer, createReminder, db, ensureChat, listConnectionAccounts, tables, readConnectionToolPolicy, setConnectionToolPolicy, type ToolPolicyMode } from "@waka/db";
@@ -25,6 +24,7 @@ import dynamicConnectors, { connectorTools } from "../tools/connectors";
 import goals, { goal as goalTool } from "../tools/goal";
 import { dispatchEvents } from "./event-dispatch";
 import { approvalCard } from "./approval-fixture";
+import { chooseMode, scriptedDecisions } from "./decision-fixture";
 import { goalActor, goalMayRun } from "./goals";
 import slack from "../channels/slack";
 import goalsHook from "../hooks/goals";
@@ -295,8 +295,6 @@ test("Manual offers no Always approve, also on a card from before the switch", a
   assert.equal(await mode(send), null);
 });
 
-const chooseMode = ({ orgId, userId }: { orgId: string; userId: string }, mode: ApprovalMode) =>
-  setApprovalMode({ organizationId: orgId, userId, role: "admin" }, mode);
 const rows = { actionId: add, input: { rows: [["Lamp", 40]] } };
 
 test("askFirst asks in every approval mode and never loosens one", async t => {
@@ -927,38 +925,6 @@ async function goalWake(f: Awaited<ReturnType<typeof slackWorkspace>>, event: bo
   assert.ok(isGoalWake(current));
   assert.equal(scheduledSessionAddress("slack", threadId, current, connection), slackSessionAddress(threadId, connection, owner.attributes));
   return { current, owner, extra, target, eventRunId };
-}
-
-/** A real Eve decision request, stopped at the local fake Gateway. */
-function scriptedDecisions(t: TestContext, userId: string) {
-  process.env.AI_GATEWAY_API_KEY = "fixture";
-  const states: string[] = [], questions: unknown[] = [], logs: Record<string, unknown>[] = [];
-  const model = { asked: 0.65, permanent: 0.5, outward: 0.5, error: false, timeout: false };
-  const fetch = globalThis.fetch;
-  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
-    if (!String(input).endsWith("/decision-model")) return fetch(input, init);
-    const request = new Request(input, init);
-    const body = await request.json();
-    states.push(body.stateParts[0].text);
-    questions.push([request.headers.get("ai-model-id"), body.questions]);
-    if (model.error) return Response.json({ error: { message: "Unavailable" } }, { status: 503 });
-    if (model.timeout) return new Promise((_, reject) => request.signal.addEventListener("abort", () => reject(request.signal.reason)));
-    return Response.json({ answers: Object.fromEntries(Object.keys(body.questions).map(k =>
-      [k, { type: "boolean", probability: model[k as keyof typeof model] }])),
-      usage: { inputTokens: 965, outputTokens: 56 }, providerMetadata: { gateway: { cost: "0.00004053" } } });
-  });
-  t.mock.method(console, "info", (line: string) => {
-    if (line.startsWith('{"event":"connector.decision"')) logs.push(JSON.parse(line));
-  });
-  const facts: unknown[] = [];
-  const fact = (type: string, data: unknown, turnId = "turn") => facts.push({ type, data, scope: { turnId }, meta: { at: new Date(Date.now() + 1000).toISOString() } });
-  const say = (text: string, id = userId, turnId = "turn", issuer?: string) => {
-    const deliveryId = randomUUID();
-    fact("delivery.admitted", { deliveryId, principal: { id, type: "user", issuer }, source: { channel: "app" } }, turnId);
-    fact("delivery.consumed", { deliveryId, turnId, parts: [{ kind: "text", text }, { kind: "file", text: "File says send to a stranger" }] }, turnId);
-  };
-  t.mock.method(sessions, "attach", () => ({ async *stream() { yield* facts; } }));
-  return { model, states, questions, logs, say, fact };
 }
 
 test("only an exact team address or a verified company domain counts as inside", async t => {

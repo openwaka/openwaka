@@ -1565,7 +1565,7 @@
   "Meta": {
     "home": {
       "title": "Waka · Your team’s AI coworker",
-      "description": "Ask Waka for client reports, the morning store brief or what shipped this week in your browser, Slack, WhatsApp or Telegram. You approve emails to people outside your company before they go out."
+      "description": "Ask Waka for client reports, morning briefs or weekly updates in your browser, Slack, WhatsApp or Telegram. You approve external emails first."
     },
     "product": {
       "overview": {

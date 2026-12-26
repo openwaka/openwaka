@@ -1565,7 +1565,7 @@
   "Meta": {
     "home": {
       "title": "Waka · Der KI-Kollege Ihres Teams",
-      "description": "Lassen Sie Waka Kundenberichte, das Morgenbriefing für den Shop oder die Wochenübersicht im Browser, in Slack, WhatsApp oder Telegram erstellen. E-Mails an Personen außerhalb Ihres Unternehmens geben Sie frei, bevor sie rausgehen."
+      "description": "Lassen Sie Waka Berichte, Briefings oder Wochenupdates im Browser, in Slack, WhatsApp oder Telegram erstellen. Externe E-Mails geben Sie frei."
     },
     "product": {
       "overview": {

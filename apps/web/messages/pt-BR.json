@@ -1565,7 +1565,7 @@
   "Meta": {
     "home": {
       "title": "Waka · A colega de IA da sua equipe",
-      "description": "Peça à Waka relatórios de clientes, o resumo matinal da loja ou o que saiu nesta semana pelo navegador, Slack, WhatsApp ou Telegram. Você aprova e-mails para pessoas fora da empresa antes de serem enviados."
+      "description": "Peça à Waka, pelo navegador, Slack, WhatsApp ou Telegram, relatórios de clientes, o resumo da loja ou a semana. Você aprova e-mails externos antes."
     },
     "product": {
       "overview": {

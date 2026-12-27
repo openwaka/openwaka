@@ -53,7 +53,7 @@ async function openQuestion(auth: MemberAuth, relayId: string) {
 
 /**
  * The card's question, or why there is none. `sendTo` is where the person said the answer goes, and `check` tells whether
- * Autonomous sends it there without a card.
+ * it goes there without a card.
  */
 export async function prepareRelayAnswer(auth: MemberAuth, relayId: string, answer: string, sendTo?: RelayOption, check?: (call: OwnCall) => Promise<unknown>) {
   try {

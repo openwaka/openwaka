@@ -117,6 +117,8 @@ const blocked: Record<string, (f: Awaited<ReturnType<typeof fixture>>) => void> 
   "scheduled spending budget": f => { for (const c of [f.before, f.repeat]) Object.assign(c.input, { aisaBudgetUsd: 10 }); },
   "budget choice": f => { f.auth.attributes.budgetInteraction = "b"; },
   "always approve": f => { f.auth.attributes.alwaysApprove = "b"; },
+  "unified batch": f => { for (const c of [f.before, f.repeat]) { c.capability.name = "integration_execute"; Object.assign(c.input, { items: [] }); } },
+  "unified permissions": f => { for (const c of [f.before, f.repeat]) { c.capability.name = "integration_manage"; Object.assign(c.input, { action: "update_permissions" }); } },
   "batch": f => { f.prior.request.prompt = f.current.request.prompt = "Send 2 emails?\n• first\n• second"; },
   "second open card": f => { Object.assign(f.view.interactions, { other: { ...f.prior, interactionId: "other" } }); },
   "other parallel call": f => { Object.assign(f.view.calls, { other: { ...f.repeat, callId: "other" } }); },

@@ -10,7 +10,7 @@ import { FAKE_MCP_TOKEN } from "../fake-mcp.mjs";
 import { test, waitFor } from "../harness.mjs";
 import { CONTINUES, runSchedules, setCredits, stoppedRequests } from "../top-up.mjs";
 
-const modelId = "anthropic/claude-sonnet-5.5";
+const modelId = "anthropic/claude-sonnet-5.6";
 
 function messageText(message) {
   const content = Array.isArray(message?.content) ? message.content : [{ type: "text", text: String(message?.content ?? "") }];
@@ -70,7 +70,7 @@ test("web chat approves a scheduled task and shows its background result on the 
   const gateway = createServer(async (req, res) => {
     if (req.method === "GET" && req.url === "/v1/models/catalog") {
       res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
-        models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.5", contextWindowTokens: 200_000 }] }],
+        models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.6", contextWindowTokens: 200_000 }] }],
         providerAliases: {},
       }));
       return;
@@ -268,7 +268,6 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     method: "POST",
     body: { name: "Test orders", url: t.mcp.url, auth: { type: "bearer", token: FAKE_MCP_TOKEN } },
   });
-  const mcpConnection = `team-mcp-${mcpServer.id}`;
   const mcpCallCount = t.mcp.calls.length;
 
   let releaseFirstReply;
@@ -285,7 +284,7 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
   const gateway = createServer(async (req, res) => {
     if (req.method === "GET" && req.url === "/v1/models/catalog") {
       res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
-        models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.5", contextWindowTokens: 200_000 }] }],
+        models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.6", contextWindowTokens: 200_000 }] }],
         providerAliases: {},
       }));
       return;
@@ -350,8 +349,8 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
       return;
     }
     const cancel = prompt.includes("Cancel order stock-17") && (
-      !prompt.includes("cancel-search") ? ["cancel-search", "eve__search", { query: mcpConnection + "__" }]
-        : !prompt.includes("cancel-write") ? ["cancel-write", "eve__tool", { name: mcpConnection + "__cancel_order", input: { id: "stock-17" } }]
+      !prompt.includes("cancel-search") ? ["cancel-search", "integration_search", { source: "mcp" }]
+        : !prompt.includes("cancel-write") ? ["cancel-write", "integration_execute", { actionId: `mcp:${mcpServer.id}:cancel_order`, input: { id: "stock-17" } }]
         : null
     );
     if (cancel) {
@@ -515,11 +514,12 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     await page.getByText("Still working…").waitFor();
     await page.getByRole("button", { name: "Stop", exact: true }).waitFor();
     holdApproval.resolve();
-    const approval = replies.filter({ hasText: "Cancel order?" });
+    const approval = replies.filter({ hasText: "Test orders · cancel_order" });
     const approve = approval.getByRole("button", { name: "Approve", exact: true });
     const deny = approval.getByRole("button", { name: "Deny", exact: true });
     await approve.waitFor({ timeout: 30_000 });
     t.assert.ok(await approve.isEnabled() && await deny.isEnabled());
+    await approval.getByText("This may not be possible to undo.").waitFor();
     t.assert.equal(await page.getByText("Still working…").count(), 0);
     t.assert.equal(t.mcp.calls.slice(mcpCallCount).length, 0);
     await t.screenshot(page, "approval-recovered", { caption: "断流后，页面从历史中找到了待审批消息，可以直接点击选项。" });
@@ -545,7 +545,7 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     await page.locator(".is-user", { hasText: "Say hello" }).waitFor();
     // Replies keep their markdown after the reload.
     await replies.locator("strong", { hasText: "Waka" }).or(replies.locator(".font-semibold", { hasText: "Waka" })).first().waitFor();
-    const reloadedApproval = replies.filter({ hasText: "Cancel order?" });
+    const reloadedApproval = replies.filter({ hasText: "Test orders · cancel_order" });
     t.assert.equal(await reloadedApproval.locator("ol > li").count(), 0);
     await reloadedApproval.locator('[data-slot="chat-approval-status"][data-outcome="approved"]').getByText("Approved", { exact: true }).waitFor();
     await t.screenshot(page, "history", { caption: "After a reload the conversation is shown again." });
@@ -818,7 +818,7 @@ test("web chat ends one admin reply with a held low-credit warning, and a member
   const gateway = createServer(async (req, res) => {
     if (req.method === "GET" && req.url === "/v1/models/catalog") {
       res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
-        models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.5", contextWindowTokens: 200_000 }] }],
+        models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.6", contextWindowTokens: 200_000 }] }],
         providerAliases: {},
       }));
       return;
@@ -936,7 +936,7 @@ test("personal scheduled tasks share web chat context without leaking across con
   const gateway = createServer(async (req, res) => {
     if (req.method === "GET" && req.url === "/v1/models/catalog") {
       res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
-        models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.5", contextWindowTokens: 200_000 }] }],
+        models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.6", contextWindowTokens: 200_000 }] }],
         providerAliases: {},
       }));
       return;
@@ -1211,7 +1211,7 @@ test("web chat approves the usage limit and then a conversation AIsa budget", as
   const gateway = createServer(async (req, res) => {
     const json = (body) => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(body));
     if (req.url === "/v1/models/catalog") {
-      return json({ models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.5", contextWindowTokens: 200_000 }] }], providerAliases: {} });
+      return json({ models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.6", contextWindowTokens: 200_000 }] }], providerAliases: {} });
     }
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
@@ -1317,7 +1317,7 @@ test("web chat finishes a request that ran out of credits once a top-up is paid,
   const gateway = createServer(async (req, res) => {
     if (req.method === "GET" && req.url === "/v1/models/catalog") {
       return void res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
-        models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.5", contextWindowTokens: 200_000 }] }],
+        models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.6", contextWindowTokens: 200_000 }] }],
         providerAliases: {},
       }));
     }
@@ -1337,7 +1337,7 @@ test("web chat finishes a request that ran out of credits once a top-up is paid,
       // The model sends the email unless the conversation shows that it did.
       const sent = prompt.some((message) => message.role === "tool" && message.content.some((part) => part.toolCallId === "mail"));
       if (!sent) {
-        return void res.end(sse({ type: "tool-call", toolCallId: "mail", toolName: "connector_execute_action",
+        return void res.end(sse({ type: "tool-call", toolCallId: "mail", toolName: "integration_execute",
           input: JSON.stringify({ actionId: "gmail.send_email", scope: "personal", account: "Work", language: "en", input: mail }) }) + sse(finish(true)));
       }
       write(answer);

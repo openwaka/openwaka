@@ -2,7 +2,6 @@
 id: top-ups
 title: Aufladen und automatisches Aufladen
 summary: So kaufen Team-Admins Guthaben per Karte oder Pix, richten automatisches Aufladen oder eine Pix-Erinnerung mit Limit ein, erhalten Warnungen und finden Rechnungen. Was nach dem Aufladen weitergeht.
-source: 282864b62772
 ---
 
 ## Überblick

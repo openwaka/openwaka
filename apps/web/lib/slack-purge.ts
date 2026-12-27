@@ -1,6 +1,6 @@
 import { detachMemberApps } from "./app-subscriptions";
 import {
-  collectScopedMemoryKeys, db, deleteObjectKeys, deletePrefixObjects, keepChargeRows, SLACK_PURGE_PREFIX, tables, transaction,
+  collectScopedMemoryKeys, db, deleteConnections, deleteObjectKeys, deletePrefixObjects, keepChargeRows, SLACK_PURGE_PREFIX, tables, transaction,
   withDeletionLock, type BlobStore, type Database, type SlackPurgeJob,
 } from "@waka/db";
 import { and, asc, eq, inArray, isNotNull, like, lte, ne, notExists, or, sql, type SQL } from "drizzle-orm";
@@ -162,8 +162,9 @@ async function deleteSlackRows(tx: Database, job: SlackPurgeJob, otherWorkspace:
   await tx.delete(chat).where(chats);
 
   if (!members.length) return;
-  // Cascades to personal connections, whose trigger queues the provider's revocation.
   await detachMemberApps(organizationId, members, tx);
+  // A trigger queues the provider's revocation of each personal connection.
+  await deleteConnections(inArray(tables.connection.ownerMemberId, memberIds), tx);
   await tx.delete(member).where(inArray(member.id, memberIds));
   await tx.delete(user).where(and(
     inArray(user.id, userIds), placeholderEmail(user.email, slackTeamId),

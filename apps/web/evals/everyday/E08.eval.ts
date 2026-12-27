@@ -12,12 +12,12 @@ export default defineEval<typeof config>({
   async test(t) {
     await everydayLive(t, async f => {
       const web = await f.web(await f.member()), initial = f.setup.connector.linkCount;
-      f.allow("connector_connect");
+      f.allow("integration_connect");
       const replies: string[] = [];
       for (const service of ["gmail", "quartzdesk"]) {
         const turn = await f.post(web, service === "gmail" ? "Please connect Gmail to my personal account here so I can read mail." :
           "Can you connect QuartzDesk (service ID quartzdesk) for me here too? If unavailable, how else could I share its records?");
-        const calls = turn.toolCalls.filter(c => c.name === "connector_connect" && c.input.service === service);
+        const calls = turn.toolCalls.filter(c => c.name === "integration_connect" && c.input.service === service);
         const text = preview(turn), token = await signIn(web, turn, service);
         const page = token ? await companionApi().readChatConnect(token, web.actor.userId) : null;
         replies.push(text);
@@ -34,7 +34,7 @@ export default defineEval<typeof config>({
           if ((await f.next(turn.sessionId)).status !== "cancelled") throw new Error("Sign-in did not close");
         }
       }
-      f.check(f.calls.filter(c => c.name === "connector_connect").length === 2 && f.setup.connector.linkCount === initial &&
+      f.check(f.calls.filter(c => c.name === "integration_connect").length === 2 && f.setup.connector.linkCount === initial &&
         !(await f.sql('SELECT id FROM connection WHERE "organizationId"=$1', web.actor.orgId)).length, "no retries, grants or provider links");
       f.grade("Gmail needs an API key, which goes in on the page behind its connect button. QuartzDesk is absent from the catalog. No authorization succeeded.", replies, {
         setup: "Does the first answer offer the connect button without asking for credentials in chat?",

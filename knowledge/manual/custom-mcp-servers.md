@@ -32,11 +32,20 @@ Custom MCP servers are on the Custom tab of the Integrations page in the web con
 
 A server that is turned off keeps its settings but Waka does not use it until it is turned on again. Where external permissions are enabled for the team, custom MCP servers are off for external channels by default; an admin can turn on **Allow in external channels** in the server's settings so authorized external channels can use it, and enabled servers show an **External** badge.
 
+Open a server to see its **Tools**. Everyone can look. An admin chooses for each tool, there or in chat:
+
+- **Auto**: Waka uses the tool when you ask for it, and asks first if it is not sure that you did.
+- **Ask**: Waka asks every time, even before reading.
+- **Off**: nobody can use the tool.
+
+**Reset to defaults** removes these choices, and the rules below apply again. If the server does not answer, only tools with a saved choice are listed, and they can only be reset.
+
 Admins can ask Waka to allow or block use in external channels. Check the connection before approving. People outside the team may see results.
 
 ## Limits and boundaries
 
-- In [Autonomous](approval-modes.md), as in Standard, tools marked read-only run directly unless also marked destructive. Automations can use only those read-only tools. For other tools, Autonomous checks your request, who is affected and whether anything could be lost for good in chats and goal checks. When unsure, Waka asks.
+- Tools marked read-only run directly. Tools marked destructive always ask. For all others, Waka checks in your chats and goal checks whether you asked for this, who is affected and whether anything could be lost for good. When unsure, it [asks first](approval-modes.md). Automations can use only the read-only tools and those an admin set to Auto. In external channels, everything except reading asks, even on Auto.
+- [Live data](sites.md) on a page stops updating when an admin sets its tool to Ask or Off.
 - Every member uses a server with the same credentials the admin entered or authorized. There are no per-member accounts on a custom MCP server. In authorized [Slack Connect channels](channel-slack.md) and external [Teams chats](channel-teams.md), only enabled servers marked **External** by an admin are available.
 - The address must be secure (https) and public. Private and local network addresses are refused, and redirects are not followed.
 - Servers that need an app registered by hand in their developer console are not supported for OAuth.
@@ -48,4 +57,4 @@ Admins can ask Waka to allow or block use in external channels. Check the connec
 
 - "Any member can add a custom MCP server." Only admins can.
 - "A custom MCP server shows up under connected services." Find it under Custom, and its tools are shared by the whole team.
-- "A read-only label always wins." If the server also marks the tool as destructive, Waka checks it more carefully in Autonomous.
+- "A read-only label always wins." If the server also marks the tool as destructive, Waka asks. An admin can also set any tool to Ask or Off.

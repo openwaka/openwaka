@@ -2,7 +2,6 @@
 id: link-whatsapp
 title: Vincular o WhatsApp
 summary: Vincule sua conta do WhatsApp em "Apps de mensagens" para conversar com a Waka no privado, mandar fotos, documentos e áudios e receber arquivos.
-source: 89c67f4606c0
 ---
 
 ## O que faz

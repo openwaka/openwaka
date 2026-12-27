@@ -11,9 +11,8 @@ export const TRANSLATED_SECTIONS = {
   "pt-BR": ["O que faz", "Disponibilidade e pré-requisitos", "Como usar", "Limites", "Equívocos comuns"],
   de: ["Überblick", "Verfügbarkeit und Voraussetzungen", "Verwendung", "Grenzen", "Häufige Irrtümer"],
 };
-/** `checked` is the date someone found that an edit of the English article needs no change here; scripts/check-translations.mjs asks for it.
- * `source` is an unused fingerprint: leave it alone. Removing the lines now would conflict with every open branch that changed one. */
-const FIELDS = ["id", "title", "summary", "checked", "source"];
+/** `checked` is the date someone found that an edit of the English article needs no change here; scripts/check-translations.mjs asks for it. */
+const FIELDS = ["id", "title", "summary", "checked"];
 const SUMMARY_MAX = 200;
 
 export const translated = (topic) => topic.visibility === "public" && ["shipped", "beta"].includes(topic.status);

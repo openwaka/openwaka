@@ -2,7 +2,6 @@
 id: link-whatsapp
 title: 关联 WhatsApp
 summary: 在「聊天应用」页面关联你的 WhatsApp 账号，就能和 Waka 私聊、发送图片、文档和语音消息，并接收文件。
-source: 89c67f4606c0
 ---
 
 ## 功能说明

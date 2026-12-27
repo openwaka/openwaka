@@ -2,12 +2,11 @@
 id: data-and-privacy
 title: Dados e privacidade
 summary: O que colegas e admins podem ver na Waka, como equipes e espaços pessoais ficam separados, telemetria padrão em auto-hospedagem e como excluir sua conta ou equipe.
-source: c645fadf2097
 ---
 
 ## O que faz
 
-Em canais e DMs de grupo do [Slack](channel-slack.md), colegas compartilham histórico da conversa e resultados por padrão. Cartões são visíveis, mas só quem pediu aprova. Posts em outro lugar incluem seu nome se conhecido. Silenciar mantém histórico. Se você pedir, em uma conversa de canal, que a Waka pergunte algo a um colega por DM, ela guarda a pergunta, os dois nomes e o local da conversa por até 30 dias ou até a resposta. O colega aprova a resposta antes do envio.
+Em canais e DMs de grupo do [Slack](channel-slack.md), colegas compartilham histórico da conversa e resultados por padrão. Cartões são visíveis, mas só quem pediu aprova. Posts em outro lugar incluem seu nome se conhecido. Silenciar mantém histórico. Se você pedir, em uma conversa de canal, que a Waka pergunte algo a um colega por DM, ela guarda a pergunta, os dois nomes e o local da conversa por até 30 dias ou até a resposta. A resposta só é enviada quando o colega decide.
 
 Privados até para admins:
 
@@ -43,7 +42,8 @@ Com consentimento, a Waka pode associar cadastro, novas assinaturas e recargas m
 ## Limites
 
 - Após remoção, saída ou exclusão da conta, a equipe guarda seu e-mail em minúsculas para impedir reentrada automática pelo Slack até readmissão ou exclusão da equipe.
-- Se recebeu créditos iniciais, fica uma marca irreversível do e-mail verificado ou login só para evitar nova concessão, sem guardar o endereço ou ID para esse fim. O mesmo vale, depois de desconectar, para o workspace do Slack, a organização do Microsoft Teams e as contas de chat que liberaram créditos.
+- Para créditos iniciais, a Waka verifica por 24 horas uma marca do IP que não contém o endereço original.
+- Se recebeu créditos iniciais, fica uma marca irreversível do e-mail verificado, do domínio da empresa ou do login só para evitar nova concessão, sem guardar o endereço ou ID para esse fim. O mesmo vale, depois de desconectar, para o workspace do Slack, a organização do Microsoft Teams e as contas de chat que liberaram créditos.
 - Histórico público do Slack pode aparecer em chat interno ou relatório agendado. Canais privados e compartilhados ficam ali ou na sua DM. Histórico nunca dá aprovação.
 - A IA vê nomes de remetentes do Slack. E-mails de membros só em consultas ao diretório. Os de admins também em perguntas sobre ajuda, permissões ou contato.
 - Canais do Slack não usam memória pessoal. [Slack Connect](channel-slack.md) habilitado usa recursos da equipe e lê e altera sua memória. Chats internos também leem memória da equipe. Não guarde dados privados ali. Automações da equipe rodam sem arquivos ou contas pessoais.

@@ -349,12 +349,15 @@ describe("packages/db deletion primitives", () => {
       ]).returning();
       // Each person shares an account with the other.
       const [memberAccount, , adminAccount] = connections;
+      await db.insert(tables.serviceToolPolicy).values({
+        organizationId: orgId, source: "ads", targetId: "example", actionId: "report", mode: "ask", updatedByUserId: memberUser,
+      });
       await db.insert(tables.connectionMemberAccess).values([
         { connectionId: memberAccount!.id, organizationId: orgId, memberId: adminMemberId, grantedByUserId: memberUser },
         { connectionId: adminAccount!.id, organizationId: orgId, memberId: regularMemberId, grantedByUserId: adminUser },
       ]);
-      await db.insert(tables.connectionToolPolicy).values(connections.slice(0, 2).map(({ id }) => ({
-        connectionId: id, actionId: "linear.list_issues", mode: "ask" as const, updatedByUserId: memberUser,
+      await db.insert(tables.serviceToolPolicy).values(connections.slice(0, 2).map(({ id }) => ({
+        organizationId: orgId, source: "connector" as const, targetId: id, actionId: "linear.list_issues", mode: "ask" as const, updatedByUserId: memberUser,
       })));
       await db.insert(tables.proactiveRoutineState).values({
         organizationId: orgId, kind: "heartbeat", status: "paused", pauseReason: "manual", pausedAt: new Date(), pausedByUserId: memberUser,
@@ -442,8 +445,11 @@ describe("packages/db deletion primitives", () => {
       const teamConn = await db.query.connection.findFirst({ where: { connectedAccountId: "ca_team_shared" } });
       assert.ok(teamConn);
       assert.equal(teamConn.connectedByUserId, null);
-      const retained = await db.query.connectionToolPolicy.findMany({ where: { connectionId: { in: connections.map(row => row.id) } } });
-      assert.deepEqual(retained.map(row => [row.connectionId, row.updatedByUserId]), [[teamConn.id, null]]);
+      const policy = await db.query.serviceToolPolicy.findFirst({ where: { organizationId: orgId, source: "ads" } });
+      assert.equal(policy?.updatedByUserId, null);
+      assert.equal(policy?.mode, "ask");
+      const retained = await db.query.serviceToolPolicy.findMany({ where: { organizationId: orgId, source: "connector" } });
+      assert.deepEqual(retained.map(row => [row.targetId, row.updatedByUserId]), [[teamConn.id, null]]);
 
       // Shared team chat, message (anonymized), team reminder (anonymized), team files & org memory preserved
       const keptMsg = await db.query.message.findFirst({ where: { id: groupMsgId } });

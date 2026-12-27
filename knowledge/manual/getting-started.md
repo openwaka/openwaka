@@ -33,7 +33,7 @@ Starting from Slack? Choose Add to Slack on Waka's Slack page and approve it in 
 6. On Chat apps, choose **Connect** next to WhatsApp, Telegram or iMessage for yourself. Admins can choose **Add to Slack** to connect the team workspace.
 7. Optionally, connect a service. On the Integrations page, connect an account at an outside service so Waka can read and act in it.
 8. Ask for something. Write your request in plain words, for example "Summarize this page for me" with a link, or "Every Monday at 9, send me a list of open tasks". Before it does something that needs your OK, Waka asks you to approve.
-9. Find your result. Waka answers in the chat where you asked. Files it sends arrive as a private download link in web chat and as attachments in chat apps. Scheduled results return there by default. In [Slack](channel-slack.md), you can approve a teammate DM or move your team report to a channel. Send `!stop` to stop a reply or `!mute` to pause automatic replies in a channel thread.
+9. Find your result. Waka answers in the chat where you asked. Files it sends arrive as a private download link in web chat and as attachments in chat apps. Scheduled results return there by default. In [Slack](channel-slack.md), you can have Waka message a teammate or move your team report to a channel. Send `!stop` to stop a reply or `!mute` to pause automatic replies in a channel thread.
 
 ## Limits and boundaries
 
@@ -43,7 +43,7 @@ Starting from Slack? Choose Add to Slack on Waka's Slack page and approve it in 
 - A team join link always makes you a member; only an invitation can make you an admin. An invitation works only for the email address it was sent to.
 - On a single-team installation, if sign-in does not add you to the team, you see Ask for an invitation. Ask an admin or use a join link.
 - A team can have up to 100 members, not counting people who use Waka only through Slack or Microsoft Teams.
-- Where billing is on (it is on openwaka.com), your first created team is eligible for starter credits: by default US$2.50 at the start, US$10 once for Slack or Microsoft Teams (if enabled), US$2.50 more after linking a chat app, and US$10 more after a teammate joins or the team upgrades. See [Credits and billing](credits-and-billing.md). Later teams start with zero.
+- With billing on, eligible accounts can receive [starter credits](credits-and-billing.md) once. The team reward requires two members with verified emails or a paid plan.
 
 ## Common misconceptions
 

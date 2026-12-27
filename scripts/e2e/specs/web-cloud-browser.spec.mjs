@@ -13,7 +13,7 @@ import { startFakePosthog } from "../fake-posthog.mjs";
 import { startFakeSlack } from "../fake-slack.mjs";
 import { test, waitFor } from "../harness.mjs";
 
-const model = "anthropic/claude-sonnet-5.5";
+const model = "anthropic/claude-sonnet-5.6";
 const catalog = { models: [{ slug: model, providers: [{ provider: "anthropic", providerModelId: model.split("/")[1], contextWindowTokens: 200_000 }] }], providerAliases: {} };
 const FAKE_BROWSER = resolve(import.meta.dirname, "../fake-browser.mjs");
 const BROWSER_TOOLS = ["click", "fill", "hand_over", "open", "press", "screenshot", "scroll", "select", "snapshot", "wait"].map(name => "browser_" + name);
@@ -176,7 +176,7 @@ test("web chat: only the listed team has the browser once an admin turns it on, 
     t.assert.ok(!fake.requests.some(request => request.names.includes("use_browser")), "a team outside the flag has no browser tool");
     fake.requests.length = 0;
 
-    t.assert.deepEqual(await t.api(other, `/api/orgs/${otherTeam.id}/team`), { coverOutOfOffice: false, approvalMode: "standard", nextStepSuggestions: true, canManage: true }, "and no switch");
+    t.assert.deepEqual(await t.api(other, `/api/orgs/${otherTeam.id}/team`), { coverOutOfOffice: false, nextStepSuggestions: true, canManage: true }, "and no switch");
     const page = await t.page(admin);
     await page.goto(web.url + "/members");
     await page.getByRole("tab", { name: "Settings", exact: true }).click();

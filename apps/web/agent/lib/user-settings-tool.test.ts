@@ -71,6 +71,10 @@ test("invalid values change nothing, and a single-model deployment offers no mod
   ] as const) await assert.rejects(async () => tool.execute(input, ctx), reason, JSON.stringify(input));
   assert.deepEqual(await read(), before);
 
+  process.env.WAKA_BILLING = "1";
+  assert.equal((await tool.execute({ action: "get" }, ctx)).availableModels.length, 1);
+  await assert.rejects(async () => tool.execute({ action: "update", name: "Ada", defaultModel: "anthropic/claude-opus-5.6" }, ctx), /Upgrade to Team/);
+  assert.deepEqual(await read(), before);
   Object.assign(process.env, { WAKA_MODEL: "local-model", WAKA_MODEL_BASE_URL: "http://localhost:9999/v1" });
   const single = await tool.execute({ action: "get" }, ctx);
   assert.equal(single.modelChoiceAvailable, false);

@@ -2,7 +2,6 @@
 id: google-comments
 title: Waka in Kommentaren zu Google-Dateien fragen
 summary: Schreiben Sie @Waka in einen Kommentar in Google Docs, Tabellen oder Präsentationen und erhalten Sie die Antwort im selben Thread. Einschalten, Freigaben und extern geteilte Dateien.
-source: d4882d7e6f6d
 ---
 
 ## Überblick

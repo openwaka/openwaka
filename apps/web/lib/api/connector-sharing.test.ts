@@ -12,12 +12,12 @@ import { organizationOAuthConfigSlug } from "@waka/connector-client";
 
 import { activeConnectedSummary, formatConnectedSummaryForPrompt } from "../../agent/lib/connected-summary";
 import { approvalCard } from "../../agent/lib/approval-fixture";
-import { chooseMode, scriptedDecisions } from "../../agent/lib/decision-fixture";
+import { scriptedDecisions } from "../../agent/lib/decision-fixture";
 import { chatConnectionAccounts } from "../../agent/lib/connector-accounts";
 import { scheduledToolsContext } from "../../agent/lib/scheduled-tools-fixture";
 import { slackWorkspace } from "../../agent/lib/slack-room-fixture";
 import { memberAuth } from "../../agent/lib/whatsapp-auth";
-import { connectorTools } from "../../agent/tools/connectors";
+import { connectorTools } from "../../agent/integrations/connectors";
 import { inferApprovalLocale } from "../approval-copy";
 import { DICTIONARY } from "../i18n";
 import { LOCALES } from "../locale";
@@ -38,6 +38,8 @@ const actions = [
   { actionId: read, service, operationType: "read", description: "Find recent issues" },
 ];
 const message = { actionId: send, input: { to: "buyer@example.test", text: "Order received" } };
+/** Always shows a card when nobody set the tool. */
+const outside = { actionId: send, input: { to: "customer@outside.example", text: "Order received" } };
 const env: NodeJS.ProcessEnv = { NODE_ENV: "test", OOMOL_PERSONAL_API_KEY: "fixture", OOMOL_PROJECT_API_KEY: "fixture",
   OOMOL_PROJECT_ID: "fixture", OOMOL_CONNECTOR_BASE_URL: "https://connector.example.test" };
 
@@ -206,8 +208,8 @@ test("an account that stopped working says who can fix it and where", async (t) 
   const goal = chat(admin);
   Object.assign(goal.session.auth.current!.attributes, { webAudience: "team" });
   const ways: [unknown, string, string][] = [
-    [chat(mate), "personal", 'connector_connect now with service "github", scope "personal", account "My own" and missingPermission true.*approve every permission there'],
-    [chat(admin), "team", 'connector_connect now with service "github", scope "team", account "Company" and missingPermission true.*approve every permission there'],
+    [chat(mate), "personal", 'integration_connect now with action reconnect, source oomol, service "github", scope "personal", account "My own" and missingPermission true.*approve every permission there'],
+    [chat(admin), "team", 'integration_connect now with action reconnect, source oomol, service "github", scope "team", account "Company" and missingPermission true.*approve every permission there'],
     [chat(mate), "team", `ask Admin to reconnect it and approve that permission at ${page}`],
     [goal, "team", `Tell the person to reconnect it and approve that permission at ${page}`],
     [task, "personal", `Tell the person to reconnect it and approve that permission at ${page}`],
@@ -230,7 +232,7 @@ test("an account that stopped working says who can fix it and where", async (t) 
   // The team has its own app, and the account signed in with another one. Only a new account uses the team's.
   remote.configs = [{ ...app, id: "config", slug: "hosted", oauthConfig: { clientConfigSource: "system" } }, { ...own, id: "team-app" }];
   for (const [context, scope, way] of [
-    [chat(mate), "personal", 'connector_connect now with service "github", scope "personal" and another true.*with the new account'],
+    [chat(mate), "personal", 'integration_connect now with action connect, source oomol, service "github", scope "personal" and another true.*with the new account'],
     [chat(mate), "team", `ask Admin to add the account again as a new one at ${page}`],
     [task, "personal", `Tell the person to add the account again as a new one at ${page}`],
   ] as [unknown, string, string][]) {
@@ -363,7 +365,7 @@ test("a teammate's personal task checks the share again at each run", async (t) 
   await share(mate);
   const task = (await scheduledToolsContext(f, "web", "personal")).ctx;
   assert.equal((await run(task))?.userId, owner.memberId);
-  const pending = ask(tools.connector_execute_action, message, chat(mate));
+  const pending = ask(tools.connector_execute_action, outside, chat(mate));
   assert.equal(await pending.request(), "user-approval");
   await pending.respond();
   const before = calls.length;
@@ -372,7 +374,7 @@ test("a teammate's personal task checks the share again at each run", async (t) 
   assert.deepEqual(await visible(mate), []);
   await assert.rejects(run(task), /No account is available for this scheduled task/);
   await assert.rejects(run(chat(mate), { actionId: read, scope: "personal" }), SIGN_IN);
-  await assert.rejects(run(pending.approved, message), /approval is no longer available/);
+  await assert.rejects(run(pending.approved, outside), /approval is no longer available/);
   assert.equal(calls.length, before);
   await share(mate);
   await run(task);
@@ -462,7 +464,7 @@ test("the owner adds teammates to an account from chat, and the card names every
   await share(mate);
   const events = captureProductEvents(t);
   const review = manage({ teammates: ["peer", "Member", (await email(peer)).toUpperCase()] });
-  await assert.rejects(review.unapproved, /requires approval/);
+  await assert.rejects(review.unapproved, /fresh approval/);
   const text = await review.approve();
   assert.match(text, /^Share this account with teammates\?\n/);
   assert.ok(text.includes("Support inbox") && text.replaceAll("\\", "").includes(await email(peer)), text);
@@ -526,7 +528,7 @@ test("sharing from chat is refused for anyone but the owner, unclear teammates a
   assert.match(await manage({ teammates: ["Peer"] }, (await scheduledToolsContext(f, "web", "personal")).ctx).denial(), /interactive internal chat/);
 });
 
-test("Autonomous saves the account changes the Integrations page saves at once, and asks for the rest", async (t) => {
+test("account changes that the Integrations page saves at once run when asked for, and the rest shows a card", async (t) => {
   const { f, owner, mate, admin, peer, share, tools, connect, grants, row } = await setup(t);
   await withCatalog(t);
   process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = f.orgId;
@@ -539,10 +541,6 @@ test("Autonomous saves the account changes the Integrations page saves at once, 
       session: { id: randomUUID(), turn: { id: "turn", sequence: 0 }, auth: { current: memberAuth("waka-web", { ...who, orgId: f.orgId }) } }, abortSignal: AbortSignal.timeout(60_000),
     });
     const toPeer = { action: "share", teammates: ["Peer"] };
-    assert.equal(await manage(toPeer).request(), "user-approval");
-    assert.equal(states.length, 0, "no other mode asks the model");
-    await chooseMode({ orgId: f.orgId, userId: admin.userId }, "autonomous");
-
     const run = async (input: Record<string, unknown>, who = owner) => {
       const change = manage(input, who);
       await assert.rejects(change.unapproved, /fresh approval/, "nothing runs before it was reviewed");
@@ -585,7 +583,7 @@ test("a teammate leaves a shared account from chat, and nobody else loses it", a
   await share(mate, peer);
   await connect(null, "Team account");
   const manage = (who: Person, input: Record<string, unknown> = {}) => approvalCard(tools.connector_manage_account!, { action: "leave_shared", service, account: label, language: "en", ...input }, chat(who));
-  assert.match(await manage(owner).denial(), /connector_disconnect/);
+  assert.match(await manage(owner).denial(), /integration_connect with action disconnect/);
   assert.match(await manage(mate, { account: "Team account" }).denial(), /team account/);
   const stale = manage(mate);
   await stale.approve();
@@ -832,12 +830,12 @@ test("the member who connected a team account manages it from chat, and other me
   for (const [who, manages] of [[owner, true], [admin, true], [mate, false]] as const) {
     const listed = await tools.connector_list_tool_permissions!.execute(target, chat(who)) as { canManage: boolean };
     assert.equal(listed.canManage, manages);
-    const card = ask(tools.connector_execute_action, message, chat(who));
+    const card = ask(tools.connector_execute_action, outside, chat(who));
     assert.equal(await card.request(), "user-approval");
     assert.equal(offeredAlwaysApprove(card.prompt()) !== null, manages);
     if (!manages) assert.equal((await card.respond({ alwaysApprove: card.interactionId })).status, "rejected");
   }
-  const always = ask(tools.connector_execute_action, message, chat(owner));
+  const always = ask(tools.connector_execute_action, outside, chat(owner));
   await always.request();
   assert.equal((await always.respond({ alwaysApprove: always.interactionId })).status, "allowed");
   assert.equal((await run(chat(mate), message))?.userId, owner.memberId, "now automatic for the whole team");

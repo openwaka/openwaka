@@ -10,6 +10,8 @@ const withNextIntl = createNextIntlPlugin("./i18n/request.ts");
 const nextConfig: NextConfig = {
   // Isolated test servers have their own build directory and show the product without the Next.js dev badge.
   ...(process.env.WAKA_NEXT_DIST_DIR ? { distDir: process.env.WAKA_NEXT_DIST_DIR, devIndicators: false } : {}),
+  // The one build of a full browser test run (scripts/e2e/one-build.mjs). CI checks the types on its own.
+  ...(process.env.WAKA_E2E_PREBUILT ? { typescript: { ignoreBuildErrors: true } } : {}),
   // The workbench reads from Postgres. Leave Cache Components disabled.
   cacheComponents: false,
   async redirects() {
@@ -109,6 +111,7 @@ const nextConfig: NextConfig = {
   },
   // Automatically suggest only security patch upgrades.
   experimental: {
+    ...(process.env.WAKA_E2E_PREBUILT ? { allowDevelopmentBuild: true as const } : {}),
     agentUpgrade: "security",
     // There are several root layouts (public pages, workbench, Docs), so the 404 for unmatched addresses is app/global-not-found.tsx.
     globalNotFound: true,

@@ -360,7 +360,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
   const [caret, setCaret] = React.useState<number | null>(null);
   const prefix = !dismissed && caret !== null ? modelCommandPrefix(draft, caret) : null;
   const { settings } = useModelSettings(orgId, !!prefix);
-  const commands: ModelCommand[] = !settings?.multiModelEnabled ? []
+  const commands: ModelCommand[] = !settings?.multiModelEnabled || settings.paidModelsLocked ? []
     : settings.deepModel === MODEL_USE_DEFAULT ? ["fast"] : ["fast", "deep"];
   const modelMatches = prefix?.commands.filter(command => commands.includes(command)) ?? [];
   const completing = !dismissed && /^\/[a-z0-9-]*$/.test(draft);

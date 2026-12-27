@@ -1,8 +1,7 @@
-import { customApiOverrides, db } from "@waka/db";
-import { changeMethods, methodPatch } from "@/lib/api/custom-api-permissions";
+import { db } from "@waka/db";
+import { changeMethods, methodPatch, methodTools } from "@/lib/api/custom-api-permissions";
 import { json, requireOrgAdmin, requireOrgMember } from "@/lib/api/org-context";
 import { isOrgAdminRole } from "@/lib/api/org-role";
-import { defaultApiMode } from "@/lib/custom-api";
 
 type Params = { params: Promise<{ orgId: string; id: string }> };
 export async function GET(request: Request, { params }: Params) {
@@ -11,13 +10,7 @@ export async function GET(request: Request, { params }: Params) {
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
   const api = await db.query.customApi.findFirst({ where: { organizationId: orgId, id } });
   if (!api) return json({ error: "not_found" }, 404);
-  const overrides = await customApiOverrides(id);
-  const tools = api.allowedMethods.map(method => {
-    const defaultMode = defaultApiMode(method);
-    const overrideMode = overrides[method] ?? null;
-    return { actionId: method, name: method, description: api.baseUrl, available: true, defaultMode, overrideMode, effectiveMode: overrideMode ?? defaultMode };
-  });
-  return json({ canManage: isOrgAdminRole(ctx.actor.role), tools });
+  return json({ canManage: isOrgAdminRole(ctx.actor.role), tools: await methodTools(api) });
 }
 
 export async function PATCH(request: Request, { params }: Params) {

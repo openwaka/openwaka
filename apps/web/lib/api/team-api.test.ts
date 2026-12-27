@@ -160,13 +160,13 @@ describe("team settings through Better Auth", () => {
     const full = await call(() => auth.api.getFullOrganization({ query: { organizationId }, headers: bob.headers, asResponse: true }));
     assert.equal(full.body.personality, "warm");
     assert.equal(full.body.workspaceInstructions, "Our team\n\nUse bullets.");
-    await db.update(tables.organization).set({ metadata: '{"approvalMode":"manual"}' }).where(eq(tables.organization.id, organizationId));
-    assert.equal((await update(alice.headers, { metadata: { approvalMode: "autonomous" } })).body.code, "METADATA_READ_ONLY");
+    await db.update(tables.organization).set({ metadata: '{"nextStepSuggestions":false}' }).where(eq(tables.organization.id, organizationId));
+    assert.equal((await update(alice.headers, { metadata: { nextStepSuggestions: true } })).body.code, "METADATA_READ_ONLY");
     assert.equal((await update(bob.headers, { metadata: {} })).status, 403);
     const reset = await update(alice.headers, { personality: null, workspaceInstructions: null });
     assert.equal(reset.status, 200);
     const saved = await db.query.organization.findFirst({ where: { id: organizationId } }).then(requireRow);
-    assert.equal(saved.metadata, '{"approvalMode":"manual"}');
+    assert.equal(saved.metadata, '{"nextStepSuggestions":false}');
     assert.equal(saved.personality, null);
     assert.equal(saved.workspaceInstructions, null);
   });

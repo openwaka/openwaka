@@ -2,12 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { TestContext } from "node:test";
 import { sessions } from "eve/server";
 
-import { setApprovalMode } from "../../lib/api/team-settings";
-import type { ApprovalMode } from "../../lib/approval-mode";
 import { heardState, replay, type Heard } from "./heard";
-
-export const chooseMode = ({ orgId, userId }: { orgId: string; userId: string }, mode: ApprovalMode) =>
-  setApprovalMode({ organizationId: orgId, userId, role: "admin" }, mode);
 
 /** A real Eve decision request, stopped at the local fake Gateway. */
 export function scriptedDecisions(t: TestContext, userId: string) {

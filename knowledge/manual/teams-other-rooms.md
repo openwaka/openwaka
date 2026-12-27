@@ -32,7 +32,7 @@ A channel or group chat appears after Waka is added there or first used there.
 - “Which channels can you reach?” lists them. Group chats are named after their people, because Teams does not give apps their names.
 - “Summarize this week in Sales › deals.” Waka reads the posts and their replies. Ask for older messages to go further back.
 - “What did we decide in this thread yesterday?” works in the current channel or group chat.
-- “Post this summary in Marketing › General.” A card shows the place and the text, right where you ask. In an internal room, everyone there can read it, but only you can approve. If the text is very long, the card shows the start and says so. Nothing is posted until you approve. In [Autonomous](approval-modes.md), a message you ask for can go out without a card. The message carries your name.
+- “Post this summary in Marketing › General.” A message you ask for goes out directly and carries your name. If Waka is [not sure](approval-modes.md) that you want exactly this, a card shows the place and the text, right where you ask, and nothing is posted until you approve. In an internal room, everyone there can read the card, but only you can approve. If the text is very long, the card shows the start and says so.
 - “Tell Ana Lima the report is ready.” The card names the person and shows the message.
 - “Every Monday at 9, post the open deals in Sales › deals.” Each run posts a new message. Without a place, a scheduled [automation](scheduled-tasks.md) replies where you created it. The creator can move a team one later.
 - If several channels or people match, Waka asks which one you mean. If two group chats have the same people, ask for the post inside that chat.

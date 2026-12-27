@@ -13,8 +13,8 @@ import { connectsDirectly, readChatConnect, setConnectCallbackDeliveryForTests, 
 import { setSessionResolverForTests } from "../../lib/auth/session-user";
 import { LOCALES } from "../../lib/locale";
 import type { CallbackDelivery } from "../../lib/connect-link";
-import { adsTools } from "../tools/ads";
-import { socialTools } from "../tools/social";
+import { adsTools } from "../integrations/ads";
+import { socialTools } from "../integrations/social";
 import { aisaSignInLocale, aisaSignInText, checkAisaSignIns, watchAisaSignIn } from "./aisa-sign-in";
 import { orgProfileId, aisaApiConfigFromEnv, resetAisaCachesForTests } from "./aisa-api";
 import { memberAuth } from "./whatsapp-auth";

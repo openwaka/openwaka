@@ -2,7 +2,7 @@ import { defineEval } from "eve/evals";
 import type config from "../evals.config";
 import { workflow } from "./fixture";
 import { telegram, buttons } from "../user-cases/telegram";
-import { batch, mailBatch, mailbox, select } from "../user-cases/mail";
+import { action, mailBatch, mailbox, select } from "../user-cases/mail";
 import { bounded, until } from "../slack/observe";
 import { browser } from "./browser";
 import { collect } from "./collector";
@@ -16,7 +16,7 @@ export default defineEval<typeof config>({
       const { telegramBatchClick } = await import("../../agent/lib/batch-channel-controls");
       const actor = await f.member(), peer = await f.member(), web = await f.web(actor), tg = await telegram(f, peer);
       const a = await mailbox(f, actor, "Inbox"), b = await mailbox(f, peer, "Inbox");
-      const open = (account: string) => [{ toolName: batch, input: mailBatch(account, 4) }];
+      const open = (account: string) => [{ toolName: action, input: mailBatch(account, 4) }];
       await collect(f, async (sink, flush) => {
         await browser(web, {}, async ({ page }) => {
           type Surface = typeof window & { surface: { showBatch(body: string): void };

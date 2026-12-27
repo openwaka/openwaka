@@ -6,7 +6,7 @@ import { createServer } from "node:http";
 
 import { test } from "../harness.mjs";
 
-const modelId = "anthropic/claude-sonnet-5.5";
+const modelId = "anthropic/claude-sonnet-5.6";
 const AISA_KEY = "e2e-fake-aisa-key";
 
 const sse = (part) => `data: ${JSON.stringify(part)}\n\n`;
@@ -110,7 +110,7 @@ test("web: social posts stay inside the team's accounts and wait for the request
 
     if (req.method === "GET" && url.pathname === "/v1/models/catalog") {
       return json(200, {
-        models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.5", contextWindowTokens: 200_000 }] }],
+        models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.6", contextWindowTokens: 200_000 }] }],
         providerAliases: {},
       });
     }
@@ -139,8 +139,8 @@ test("web: social posts stay inside the team's accounts and wait for the request
 
     if (said.includes("#e2e social foreign")) {
       if (!hasToolResult(body.prompt, "social-foreign")) {
-        return void res.end(toolCall("social-foreign", "social_execute", {
-          operationId: "createPost", language: "en", body: { content: "Rival sale", publishNow: true, platforms: [{ accountId: "acc_OTHERX1" }] },
+        return void res.end(toolCall("social-foreign", "integration_execute", {
+          actionId: "social:createPost", language: "en", body: { content: "Rival sale", publishNow: true, platforms: [{ accountId: "acc_OTHERX1" }] },
         }));
       }
       const out = toolResultText(body.prompt, "social-foreign");
@@ -149,7 +149,7 @@ test("web: social posts stay inside the team's accounts and wait for the request
 
     if (said.includes("#e2e social schedule")) {
       if (!hasToolResult(body.prompt, "social-schedule")) {
-        return void res.end(toolCall("social-schedule", "social_execute", { operationId: "createPost", language: "en", body: SCHEDULE }));
+        return void res.end(toolCall("social-schedule", "integration_execute", { actionId: "social:createPost", language: "en", body: SCHEDULE }));
       }
       const out = toolResultText(body.prompt, "social-schedule");
       return void res.end(reply("schedule-done", out.includes("pst_E2E1") ? "Scheduled for Dec 24, 9:00 New York time on X and LinkedIn." : `Unexpected: ${out}`));
@@ -158,7 +158,7 @@ test("web: social posts stay inside the team's accounts and wait for the request
     // The resumed turn's last user message is the current time, so its tool result is what says where it is.
     const resumed = hasToolResult(body.prompt, "social-connect");
     if (resumed || said.includes("#e2e social connect")) {
-      if (!resumed) return void res.end(toolCall("social-connect", "social_connect", { platform: "twitter" }));
+      if (!resumed) return void res.end(toolCall("social-connect", "integration_connect", { action: "connect", source: "social", platform: "twitter" }));
       const out = toolResultText(body.prompt, "social-connect");
       return void res.end(reply("connect-done", out.includes("acc_NEWX1") ? "X @acme_news is connected. Here is the first draft for it." : `Unexpected: ${out}`));
     }

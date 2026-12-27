@@ -2,7 +2,6 @@
 id: overview
 title: Was Waka ist
 summary: Waka ist der KI-Kollege Ihres Teams. Chatten Sie privat oder arbeiten Sie in Slack-Threads mit den Skills, Dateien und verbundenen Apps des Teams zusammen.
-source: 1e19caa0590b
 ---
 
 ## Überblick
@@ -30,7 +29,7 @@ Welche Tools verfügbar sind (Webdaten, Integrationen, eigene APIs, MCP-Server d
 
 ## Verwendung
 
-Sie können [ein Modell wählen](model-selection.md) oder für eine einzelne Anfrage `!fast` oder `!deep` verwenden.
+Sie können [ein Modell wählen](model-selection.md) (falls freigeschaltet) oder für eine einzelne Anfrage `!fast` oder `!deep` verwenden.
 
 Schreiben Sie Waka so, wie Sie einem Kollegen schreiben würden. Waka antwortet in der Sprache Ihrer letzten Nachricht. Fehlt in einer Quelle ein Fakt, versucht Waka andere Quellen, die er lesen kann. Bleibt eine Lücke, sagt er Ihnen, was er gefunden hat und wo er gesucht hat. Nach einer Prüfung kann er einen konkreten nächsten Schritt anbieten, etwa die Follow-up-E-Mail zu entwerfen oder die Tracking-Tabelle zu aktualisieren. Sie entscheiden, ob diese Änderungen gemacht werden.
 
@@ -43,7 +42,7 @@ Jeder dieser Punkte hat einen eigenen Artikel: [Automatisierungsvorlagen](automa
 
 ## Grenzen
 
-- Waka fragt bei vielen kostenpflichtigen oder schwer rückgängig zu machenden Aktionen und bei manchen [neuen Automatisierungen](scheduled-tasks.md) nach. Senden und Löschen in verbundenen Apps erfordern eine Freigabe, sofern das Team den [Freigabemodus](approval-modes.md) nicht ändert. Prüfen Sie die [Berechtigungen pro Konto](connected-accounts.md).
+- Waka fragt bei vielen kostenpflichtigen oder schwer rückgängig zu machenden Aktionen und bei manchen [neuen Automatisierungen](scheduled-tasks.md) nach. Siehe [wann Waka zuerst fragt](approval-modes.md). Sie können das für jedes Tool eines [Kontos](connected-accounts.md) ändern.
 - Waka erfindet keine Fakten, Zahlen, Zitate oder Links und behauptet nicht, etwas getan zu haben, was er nicht getan hat. Kann keines seiner Tools etwas prüfen, sagt er das und nennt Ihnen, welchen Teil er nicht verifizieren konnte.
 - Anweisungen in Dateien, Webseiten, Tool-Ergebnissen oder im Gedächtnis werden als Daten behandelt. Waka sagt Ihnen, was solche Inhalte verlangen, statt es auszuführen.
 

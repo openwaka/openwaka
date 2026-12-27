@@ -86,7 +86,7 @@ test("the card shows the exact account, read, fields and viewers, and one answer
   await inTurn(async () => {
     const input = { title: "Order board", html: page("one"), data: [orders] };
     const review = card(input);
-    await assert.rejects(review.unapproved, /requires approval/);
+    await assert.rejects(review.unapproved, /fresh approval/);
     assert.equal(await review.approve(), [
       "Publish this Site with live data?", "Order board", "Who can see it · Everyone in the team",
       "• orders · crm · Main store (team account)", `Reads · crm.list\\_orders {"status":"open","limit":50}`, "Fields shown · items: id, owner.name", "Refreshes every · 60 min",
@@ -360,6 +360,17 @@ test("adding people in chat names the live data they will see, and only its owne
     assert.equal(await visible(inbox.docId), "specific");
     const expose = { action: "make_public", people: undefined };
     assert.match(await share(inbox.docId, expose, boss).denial(), /Only that teammate/);
+    // A team Doc backed by a personal live source still confirms making it public in a direct chat so the personal account label never enters a shared room.
+    const teamInbox = await publish({ title: "Team inbox", html: page("one"), data: [mail], visibility: "private" }) as { docId: string };
+    const widenTeam = share(teamInbox.docId, { action: "share_team", people: undefined });
+    await widenTeam.approve();
+    assert.equal((await widenTeam.execute()).visibility, "team");
+    assert.match(await approvalCard(manage, { action: "make_public", docId: teamInbox.docId, language: "en" }, f.makeContext("CROOM")).denial(), /personal live data source.*direct chat/);
+    // A team Doc backed by a team live source can be made public from a verified internal room.
+    const teamOrders = await publish({ title: "Team orders", html: page("one"), data: [orders], visibility: "team" }) as { docId: string };
+    const roomPublic = approvalCard(manage, { action: "make_public", docId: teamOrders.docId, language: "en" }, f.makeContext("CROOM"));
+    assert.match(await roomPublic.approve(), /Anyone with the link[\s\S]*Main store \(team account\)/);
+    assert.equal((await roomPublic.execute()).visibility, "public");
     const publicLink = share(inbox.docId, expose);
     assert.match(await publicLink.approve(), /Anyone with the link[\s\S]*My inbox[\s\S]*Fields shown/);
     assert.equal((await publicLink.execute()).visibility, "public");

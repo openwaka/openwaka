@@ -2,7 +2,6 @@
 id: slack-canvas
 title: 在 Slack 画布上协作
 summary: 让 Waka 把文档转成 Slack 画布、总结画布内容，或根据评论修改段落。了解谁能阅读和编辑画布。
-source: 535b73497182
 ---
 
 ## 功能说明

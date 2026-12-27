@@ -13,7 +13,7 @@ import slackSettings, { slackChannelSettingsPrompt, slackChannelSettingsTools, s
 import { DEFAULT_SLACK_CHANNEL_POLICY } from "../../lib/slack-channel-policy";
 import { invalidateSlackConnections } from "../../lib/slack-connection";
 import { approvalCard } from "./approval-fixture";
-import { chooseMode, scriptedDecisions } from "./decision-fixture";
+import { scriptedDecisions } from "./decision-fixture";
 import { slackWorkspace } from "./slack-room-fixture";
 import { memberAuth, whatsappAuth } from "./whatsapp-auth";
 
@@ -111,7 +111,7 @@ test("an admin lists joined channels and changes one after approval", async t =>
 
   const input = { channel: "#acme-partners", threadReplyMode: "auto", language: "en" };
   const review = f.card(input);
-  await assert.rejects(review.unapproved, /requires approval/);
+  await assert.rejects(review.unapproved, /fresh approval/);
   assert.match(await review.approve(), /^Change how Waka posts in #acme-partners\?\nReplies in threads: Review first → Post directly\nNew messages: Review first\n/);
   assert.equal(await db.query.slackChannelPolicy.findFirst({ where: { organizationId: f.orgId } }), undefined);
   const result = await review.execute();
@@ -196,6 +196,11 @@ test("approved channel model changes work in internal and external rooms even wi
     await assert.rejects(async () => other.execute({ ...input, defaultModel: null as never }), /changed in the meantime/);
     assert.match(await f.card({ channel, defaultModel: "bad" }).denial(), /available model/);
   }
+  process.env.WAKA_BILLING = "1";
+  const free = await f.list({}, { session: f.session });
+  assert.deepEqual(free.models, [{ id: "anthropic/claude-sonnet-5.6", name: "Claude Sonnet 5.6", tier: "balanced" }]);
+  assert.deepEqual(free.otherChannels, [{ id: "CGENERAL", name: "general", defaultModel: null, replyWithoutMention: false }]);
+  assert.match(await f.card({ channel: "CGENERAL", defaultModel: "google/gemini-4-neon" }).denial(), /Upgrade to Team/);
 });
 
 test("internal channel replies require approval with the cost in every language, even without external permissions", async t => {
@@ -263,7 +268,7 @@ test("an admin has Waka join a public channel through the page's service, after 
   const events = captureProductEvents(t);
   const input = { channel: "#random", join: true, language: "en" };
   const review = f.card(input);
-  await assert.rejects(review.unapproved, /requires approval/);
+  await assert.rejects(review.unapproved, /fresh approval/);
   assert.equal(await review.approve(), "Let Waka join this Slack channel?\nChannel: #random\nWaka can read messages there and replies when mentioned.");
   assert.deepEqual(f.slack.joins, []);
   assert.deepEqual(await review.execute(), { ok: true, joined: { id: "CNOTJOINED", name: "random", isExternal: false } });
@@ -554,7 +559,7 @@ test("changing the internal default in a channel identifies its own exception", 
   assert.match(await f.card(input, ctx).denial(), /keeps its own setting \(off\)/);
 });
 
-test("Autonomous saves what the Slack page saves at once, and asks for what the page confirms", async t => {
+test("what the Slack page saves at once is saved when asked for, and what the page confirms shows a card", async t => {
   const f = await setup(t);
   const { say, model, states } = scriptedDecisions(t, f.userId);
   say("Have Waka reply without a mention in #general");
@@ -562,10 +567,6 @@ test("Autonomous saves what the Slack page saves at once, and asks for what the 
     const turn = { session: { ...f.session, id: randomUUID(), turn: { id: "turn", sequence: 0 } }, abortSignal: AbortSignal.timeout(60_000) };
     const card = (input: Record<string, unknown>) => f.card(input, turn);
     const reply = { channel: "general", replyWithoutMention: true };
-    assert.equal(await card(reply).request(), "user-approval");
-    assert.equal(states.length, 0, "no other mode asks the model");
-    await chooseMode(f, "autonomous");
-
     const first = card(reply);
     await assert.rejects(first.unapproved, /fresh approval/, "nothing runs before it was reviewed");
     assert.equal(await first.request(), "approved");

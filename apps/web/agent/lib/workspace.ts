@@ -42,24 +42,52 @@ async function teamSkillsRefusal(auth: Auth) {
   return "Only an admin can change team skills. Finish the draft in drafts/<name>/ of the workspace and call workspace_settings submit_team_skill, which asks the user to confirm and sends it to the admins. An admin publishes it or returns it with a reason. If that is refused, tell the user to ask an admin, or offer to save the draft in their private files under /member.";
 }
 
+function slackSharedThread(principal: NonNullable<Auth["current"]>) {
+  if (principal.authenticator !== "waka-slack") return null;
+  const attrs = principal.attributes;
+  if (attrs.slackExternalSender === "true") return null;
+  const scheduled = Boolean(attrs.scheduledOccurrenceId);
+  const thread = scheduled ? attrs.threadId : attrs.slackThreadId;
+  const teamId = attrs.slackTeamId;
+  if (typeof teamId !== "string" || !teamId || typeof thread !== "string" || !/^[CG][A-Z0-9]+:\d+\.\d+$/.test(thread)) return null;
+  const parts = principal.issuer?.split(":");
+  const connectionId = parts?.length === 4 && parts[0] === "slack" && parts[1] && parts[2] && parts[3] &&
+    parts[2] === attrs.memberId && parts[3] === attrs.slackUserId ? parts[1] : null;
+  if (!scheduled && !connectionId) return null;
+  return { teamId, thread, connectionId };
+}
+
+function sameSharedSlackThread(current: Auth["current"], initiator: NonNullable<Auth["initiator"]>) {
+  if (!current) return false;
+  const now = slackSharedThread(current);
+  const first = slackSharedThread(initiator);
+  if (!now || !first || now.teamId !== first.teamId || now.thread !== first.thread) return false;
+  return !now.connectionId || !first.connectionId || now.connectionId === first.connectionId;
+}
+
 function workspaceIdentity(auth: Auth) {
   const current = auth.current;
   const identity = sessionIdentity(current ? { current } : undefined);
+  let sharedSlack = false;
   if (auth.initiator) {
     const owner = sessionIdentity({ current: auth.initiator });
-    // A shared web session keeps its first speaker as initiator. The audience of
-    // this turn still decides every mount, including the return to a private chat.
+    // A shared web goal or shared Slack channel thread keeps its first speaker as initiator.
+    // The audience of this turn still decides every mount, including the return to a private chat.
     const web = current?.authenticator === "waka-web" && auth.initiator.authenticator === "waka-web" &&
       current.attributes.webThreadId === auth.initiator.attributes.webThreadId && parseWebThreadId(current.attributes.webThreadId);
     const sameGoal = web && web.conversation && (current?.attributes.webAudience || web.memberId === identity.memberId);
-    if (identity.orgId !== owner.orgId || (!sameGoal && (identity.userId !== owner.userId || identity.memberId !== owner.memberId))) {
+    sharedSlack = sameSharedSlackThread(current, auth.initiator);
+    if (identity.orgId !== owner.orgId || (!sameGoal && !sharedSlack && (identity.userId !== owner.userId || identity.memberId !== owner.memberId))) {
       throw new Error("The session's workspace identity changed.");
     }
   }
-  return identity;
+  return { identity, sharedSlack };
 }
 
-function spaceForAudience(auth: Auth, identity: SessionIdentity, audience: Awaited<ReturnType<typeof requireTeamAudience>>): WorkspaceSpace {
+function spaceForAudience(
+  auth: Auth, identity: SessionIdentity, audience: Awaited<ReturnType<typeof requireTeamAudience>>, sharedSlack = false,
+): WorkspaceSpace {
+  if (sharedSlack && audience === "direct") throw new Error("The session's workspace identity changed.");
   if (audience !== "direct" || !identity.userId) return { kind: "org", organizationId: identity.orgId };
   // The server can supply this claim after resolving a distinct linked workspace.
   // A WhatsApp binding already resolves to the member's own workspace.
@@ -72,7 +100,8 @@ function spaceForAudience(auth: Auth, identity: SessionIdentity, audience: Await
 }
 
 export async function sandboxSpace(auth: Auth): Promise<WorkspaceSpace> {
-  return spaceForAudience(auth, workspaceIdentity(auth), await requireTeamAudience(auth));
+  const { identity, sharedSlack } = workspaceIdentity(auth);
+  return spaceForAudience(auth, identity, await requireTeamAudience(auth), sharedSlack);
 }
 
 const STATE = "/run/waka-workspace";
@@ -285,7 +314,7 @@ export async function workspaceDirectory(ctx: {
   const auth = ctx.session.auth;
   const goal = auth.current?.authenticator === "waka-web" && parseWebThreadId(auth.current.attributes.webThreadId)?.conversation;
   if (!process.env.VERCEL && !goal && auth.current?.authenticator !== "waka-slack" && auth.current?.authenticator !== "waka-teams") return "/workspace";
-  const identity = workspaceIdentity(auth);
+  const { identity, sharedSlack } = workspaceIdentity(auth);
   await requireMember(auth);
   const { audience, teamAllowed } = await chatAudience(auth);
   if (!teamAllowed) {
@@ -301,7 +330,7 @@ export async function workspaceDirectory(ctx: {
     }
     return scratchWorkspace(sandbox, ctx.abortSignal);
   }
-  const space = spaceForAudience(auth, identity, audience);
+  const space = spaceForAudience(auth, identity, audience, sharedSlack);
   if (!process.env.VERCEL) {
     if (goal) await keepPrivateFiles(await ctx.getSandbox(), space.kind === "org", String(auth.current!.attributes.webThreadId), ctx.abortSignal);
     if (space.kind === "user") return "/workspace";

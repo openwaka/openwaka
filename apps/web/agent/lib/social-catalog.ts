@@ -31,7 +31,7 @@ export type SocialOperation = {
   description: string;
   capability: string | null;
   scope: SocialScope;
-  /** Chooses who a connected account acts as, or where it posts by default, so only a team admin runs it, in a direct chat. */
+  /** Chooses who a connected account acts as, or where it posts by default, so only a team admin runs it. */
   adminOnly: "identity" | "default" | null;
   params: Param[];
   body: Record<string, unknown> | null;
@@ -216,7 +216,7 @@ function postDelivery(kind: PostKind, body: Record<string, unknown>): Delivery {
   let scheduled = checkTime(body.scheduledFor, zone, "scheduledFor");
   const targets = Array.isArray(body.platforms) ? body.platforms : [];
   if (kind === "create" && !targets.length) {
-    throw new Error("Pass platforms: one entry for each account the post goes to, with its accountId from social_list_accounts.");
+    throw new Error("Pass platforms: one entry for each account the post goes to, with its accountId from integration_search.");
   }
   if (targets.some((target) => typeof record(target)?.accountId !== "string")) throw new Error("Each entry in platforms needs the accountId of one of the team's accounts.");
   targets.forEach((target, index) => {
@@ -640,13 +640,13 @@ export function socialOperationDetail(op: SocialOperation) {
     name, required, ...(description && { description: clip(description, 300) }), ...(schema && { schema: trimSchema(schema, 1) }),
   });
   const notes = [
-    "Name accounts by accountId (acc_...) from social_list_accounts and posts by their pst_ id. Never pass profileId: Waka adds the team's profile.",
+    "Name accounts by accountId (acc_...) from integration_search and posts by their pst_ id. Never pass profileId: Waka adds the team's profile.",
     op.scope === "social:read"
       ? "Read: runs without approval."
       : "Change: the requesting member approves it on an approval card first. Scheduled runs cannot run it.",
   ];
   if (op.adminOnly) {
-    notes.push(`${op.adminOnly === "identity" ? "Chooses the Page, organization or location the account acts as" : "Sets where the account posts by default"} for the whole team: only a team admin can run it, in a direct chat with Waka.`);
+    notes.push(`${op.adminOnly === "identity" ? "Chooses the Page, organization or location the account acts as" : "Sets where the account posts by default"} for the whole team: only a team admin can run it.`);
   }
   if (postKind(op) === "create" || postKind(op) === "update") {
     notes.push(

@@ -21,7 +21,8 @@ test("every reference to a user or membership is merged or has a reason not to b
     "custom_api.createdByUserId", "doc.createdByUserId", "doc_member_access.grantedByUserId", "doc_member_access.memberId", "doc_version.createdByUserId", "doc_version_source.memberId", "event_handler.createdByUserId", "event_source.createdByUserId", "event_source.ownerMemberId",
     "mcp_server.createdByUserId", "member.userId", "message.createdByUserId", "reminder.createdByUserId", "reminder_occurrence.triggeredByUserId", "reminder_tool_consent.approvedByUserId", "reminder_tool_consent.organizationId", "skill_submission.createdByUserId"];
   // A Teams-only account that never signed in has none of these: they need a session, an admin or a linked phone.
-  const absent = ["account.userId", "session.userId", "invitation.inviterId", "proactive_routine_state.pausedByUserId", "connection_tool_policy.updatedByUserId", "custom_api_tool_policy.updatedByUserId", "slack_channel_policy.updated_by_user_id",
+  const absent = ["account.userId", "session.userId", "invitation.inviterId", "proactive_routine_state.pausedByUserId", "slack_channel_policy.updated_by_user_id",
+    "service_tool_policy.updatedByUserId",
     "slack_connection.createdById", "teams_connection.createdById", "imessage_binding.memberId", "telegram_binding.memberId", "whatsapp_binding.memberId", "skill_submission.decidedByUserId"];
   assert.deepEqual(rows.map(row => row.reference.replaceAll('"', "")).sort(), [...merged, ...absent].sort(),
     "Move the new reference in mergeMember, or list it here as absent with the reason");

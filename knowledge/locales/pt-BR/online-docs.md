@@ -2,7 +2,6 @@
 id: online-docs
 title: Docs online
 summary: Publique relatórios e painéis interativos, escolha quem pode ler, atualize o mesmo link com uma automação pessoal, baixe arquivos, restaure versões ou exclua um Doc.
-source: 25a89a9f4444
 ---
 
 ## O que faz
@@ -31,7 +30,7 @@ Se **Domínio personalizado** aparecer em **Compartilhar** em um Doc público, q
 
 - Em uma conversa privada, peça “Crie um painel privado com filtro por cliente. Atualize o mesmo link toda manhã de segunda a sexta.” A automação pessoal atualiza o Doc sem mudar o acesso.
 - Para compartilhar um novo Doc com pessoas específicas, informe seus nomes ou e-mails da equipe. Em caso de nomes iguais, use o e-mail.
-- “Deixe só a Ana e o Leo abrirem o Doc de onboarding.” Você também pode adicionar ou remover colegas, tornar o Doc privado ou desativar o link público. O cartão mostra quem pode abrir antes e depois. Em particular, peça para abrir o Doc à equipe toda ou a qualquer pessoa com o link. Confira os dados ao vivo. Com o link público, qualquer pessoa pode baixar versões futuras.
+- “Deixe só a Ana e o Leo abrirem o Doc de onboarding.” Você também pode adicionar ou remover colegas, tornar o Doc privado ou ativar e desativar o link público. O cartão mostra quem pode abrir antes e depois. Peça em conversa direta para restringir o acesso ou abrir um Doc restrito à equipe; o link público de um Doc da equipe pode ser ativado ou desativado em conversa direta ou em um canal interno. Confira os dados ao vivo. Com o link público, qualquer pessoa pode baixar versões futuras.
 - "Encontre o Doc de onboarding e adicione uma seção sobre segurança." A Waka localiza o Doc, carrega a versão atual num rascunho do espaço de trabalho, faz a edição e publica uma nova versão no mesmo link. Se o Doc estiver compartilhado publicamente, a Waka pede sua aprovação antes de publicar a atualização.
 - "Inclua os dados CSV como anexo para download." A Waka pode empacotar arquivos do espaço de trabalho na versão publicada para que os leitores façam o download direto no Doc.
 - "Me mande o Doc de onboarding em PDF." Indique o Doc pelo link ou pelo título. Você também pode pedir uma versão específica. Se vários títulos corresponderem, cole o link do Doc desejado.

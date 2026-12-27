@@ -3,6 +3,7 @@ import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 
 import { CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, webThreadId } from "./chat";
 import { poolSlots } from "./pool-slots";
+import { deleteConnections } from "./connector-tool-policy";
 import { purgeImessageChatState } from "./imessage-binding";
 import { db as database, transaction, withAdvisoryLocks, type Database } from "./client";
 import type { ObjectStore } from "./object-store";
@@ -592,14 +593,13 @@ async function deleteMemberOrgDatabaseRecords(
         eq(tables.reminder.createdByUserId, input.userId),
       ),
     );
-  await tx
-    .delete(tables.connection)
-    .where(
-      and(
-        eq(tables.connection.organizationId, input.organizationId),
-        eq(tables.connection.ownerMemberId, input.memberId),
-      ),
-    );
+  await deleteConnections(
+    and(
+      eq(tables.connection.organizationId, input.organizationId),
+      eq(tables.connection.ownerMemberId, input.memberId),
+    ),
+    tx,
+  );
   await deleteChatStateForMembers(tx, {
     memberIds: [input.memberId],
     waUserIds: input.waUserId ? [input.waUserId] : [],

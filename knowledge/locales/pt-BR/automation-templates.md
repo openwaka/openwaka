@@ -2,7 +2,6 @@
 id: automation-templates
 title: Modelos de automação
 summary: Escolha uma rotina pronta, conecte ou pule as ferramentas sugeridas e termine de configurar uma automação pessoal ou da equipe no chat.
-source: 899f7b1dea5a
 ---
 
 ## O que faz

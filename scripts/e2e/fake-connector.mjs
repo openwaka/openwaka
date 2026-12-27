@@ -117,7 +117,7 @@ export async function startFakeConnector({ memberData = false, slack = false } =
   const services = memberData ? dataServices(slack) : undefined;
   const attempts = /** @type {RecordedExecution[]} */ ([]);
   const revokes = /** @type {string[]} */ ([]);
-  const state = { subscriptions: new Map(), attempts, revokes, requests: new Map(), origin: "", configs: [], accounts: new Map(), executions: /** @type {RecordedExecution[]} */ ([]), seq: 0, memberData, slack, services, catalog: [...catalog], outputs: new Map() };
+  const state = { subscriptions: new Map(), attempts, revokes, requests: new Map(), origin: "", configs: [], accounts: new Map(), executions: /** @type {RecordedExecution[]} */ ([]), seq: 0, memberData, slack, services, added: [], catalog: [...catalog], outputs: new Map() };
   const overrides = new Map(), revocationHolds = new Map();
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://fake.local");
@@ -186,6 +186,15 @@ export async function startFakeConnector({ memberData = false, slack = false } =
     },
     get linkCount() { return state.requests.size; },
     addActions(actions) { state.catalog.push(...actions); },
+    /** Put more services in the catalog, by ID and name. Returns how to take them out again. */
+    addServices(services) {
+      const added = services.map(([service, displayName]) => ({
+        ...LINEAR_SERVICE, service, displayName, searchAliases: [], description: displayName + " in the app catalog",
+        oauthClientConfig: { ...LINEAR_SERVICE.oauthClientConfig, service },
+      }));
+      state.added.push(...added);
+      return () => { state.added = state.added.filter((item) => !added.includes(item)); };
+    },
     accountLookup() {
       state.catalog.push(ACTIONS.find(action => action.actionId === "attio.get_account"));
     },
@@ -247,9 +256,11 @@ export async function startFakeConnector({ memberData = false, slack = false } =
 function handle(state, method, path, body, language, query) {
   const ok = (data, extra = {}) => ({ payload: { success: true, message: "OK", data, ...extra } });
   if (method === "GET" && path === "/v1/providers") {
-    const services = state.memberData ? state.services : [SERVICE, OAUTH_SERVICE, LINEAR_SERVICE, ATTIO_SERVICE, REDDIT_SERVICE, APP_FIELDS_SERVICE];
+    const services = state.memberData ? state.services : [SERVICE, OAUTH_SERVICE, LINEAR_SERVICE, ATTIO_SERVICE, REDDIT_SERVICE, APP_FIELDS_SERVICE, ...state.added];
     return ok(services, { meta: { totalCount: services.length } });
   }
+  const added = method === "GET" && state.added.find((item) => path === `/v1/providers/${item.service}`);
+  if (added) return ok(added);
   if (method === "GET" && path === "/v1/providers/googledrive") return ok(DRIVE_SERVICE);
   if (state.memberData && method === "GET" && path.startsWith("/v1/providers/")) {
     const service = state.services.find((item) => path === `/v1/providers/${item.service}`);

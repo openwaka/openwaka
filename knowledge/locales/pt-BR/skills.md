@@ -2,7 +2,6 @@
 id: skills
 title: Habilidades
 summary: Habilidades são procedimentos escritos que ensinam a Waka a fazer um tipo de trabalho, de arquivos do Office e relatórios de pesquisa aos fluxos da sua equipe.
-source: 5a74768d9dd3
 ---
 
 ## O que faz
@@ -47,7 +46,7 @@ Você também pode ensinar a Waka com uma gravação de tela. No chat na web, em
 
 Admins podem copiar uma habilidade nativa com outro nome e editar a cópia. A da equipe tem prioridade se os nomes coincidirem.
 
-“Desative a habilidade weekly-brief da nossa equipe.” Um administrador pode aprovar no chat. Se houver uma habilidade integrada com esse nome, indique qual alterar.
+“Desative a habilidade weekly-brief da nossa equipe.” Um administrador pode pedir isso no chat. Se houver uma habilidade integrada com esse nome, indique qual alterar.
 
 ## Limites
 

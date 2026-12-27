@@ -376,7 +376,7 @@ test("web: a task's page shows its approved steps and revokes one", async (t) =>
   const opsId = t.uid("approvals-ops-");
   await t.query(`insert into connection (id, "organizationId", provider, "accountLabel", status, "connectedAccountId", "remoteProjectId", "providerConfigId", "remoteUserId", "updatedAt")
     values ($1, $2, 'gmail', 'ops@harbor.example', 'active', 'grant-ops', 'e2e', 'e2e', $2, now())`, [opsId, team.id]);
-  await t.query(`insert into connection_tool_policy ("connectionId", "actionId", mode) values ($1, 'gmail.send_email', 'auto')`, [opsId]);
+  await t.query(`insert into service_tool_policy ("organizationId", source, "targetId", "actionId", mode) select "organizationId", 'connector', id, 'gmail.send_email', 'auto' from connection where id = $1`, [opsId]);
   const approveOps = () => t.query(`insert into reminder_tool_consent (id, "organizationId", "reminderId", "connectionId", "connectedAccountId", "actionId", fixed, variable, "approvedByUserId", "approvedAt")
     values ($1, $2, $3, $4, 'grant-ops', 'gmail.send_email', '{"to":"ops@harbor.example"}', '{subject,body}', $5, '2026-12-22T09:00:00Z')`, [t.uid("consent-ops-"), team.id, taskId, opsId, creator.userId]);
   await approveOps();
@@ -397,18 +397,6 @@ test("web: a task's page shows its approved steps and revokes one", async (t) =>
   t.assert.match(await finance.innerText(), /no longer counts/, "the account was connected again after this approval");
   t.assert.match(await ops.innerText(), /set to Auto, so runs take this step with or without the approval/);
   await t.screenshot(page, "approved-steps", { caption: "The task page lists the approved steps: account, recipient, what stays the same, who approved it and when. One no longer counts, because the account was connected again. Another runs in any case, because its tool is set to Auto." });
-
-  const approvalMode = (metadata) => t.query("update organization set metadata = $1 where id = $2", [metadata, team.id]);
-  await approvalMode('{"approvalMode":"manual"}');
-  await page.reload();
-  await boss.getByText("Your team uses Manual approval mode, so runs skip this step or ask each time.", { exact: false }).waitFor();
-  t.assert.match(await finance.innerText(), /no longer counts/);
-  t.assert.match(await ops.innerText(), /set to Auto, so runs take this step/);
-  await t.screenshot(page, "approved-steps-manual", { caption: "On Manual, an approval given earlier is paused. A tool set to Auto still runs." });
-  await approvalMode("{}");
-  await page.reload();
-  await boss.waitFor();
-  t.assert.ok(!(await boss.innerText()).includes("Manual"), "the approval counts again in another mode");
 
   await boss.getByRole("button", { name: /^Revoke/ }).click();
   const dialog = page.getByRole("alertdialog");

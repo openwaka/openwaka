@@ -17,7 +17,7 @@ async function deliver(relay: string, answer: string, option: RelayOption, ctx: 
   return deliverRelayAnswer(ctx.session.auth, relay, answer, option, `${ctx.session.id}:${ctx.callId}`);
 }
 
-/** One press is the whole approval: the card holds the exact message. Autonomous sends what the user asked for without it. */
+/** One press is the whole approval: the card holds the exact message. What the user asked to pass on goes out without it. */
 async function answerQuestion(input: Input, ctx: WorkflowToolContext) {
   "use workflow";
   const { relay, answer } = input;

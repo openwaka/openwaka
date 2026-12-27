@@ -1,16 +1,22 @@
-import { claimDueAisaAsyncJobs, db, expireAisaAsyncJobs, grantManualCredits, holdSocialPost, readAvailableCredits, readCreditBalance, tables } from "@waka/db";
+import { claimDueAisaAsyncJobs, db, expireAisaAsyncJobs, grantManualCredits, holdSocialPost, readAvailableCredits, readCreditBalance, tables, toolPolicyStore } from "@waka/db";
 import { eq, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createServer, type IncomingHttpHeaders } from "node:http";
+import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, test, type TestContext } from "node:test";
 
-import { socialTools } from "../tools/social";
+import { socialTools } from "../integrations/social";
+import { integrationTools } from "../tools/integrations";
 import { pollAisaAsyncJobs } from "./aisa-async-poll";
 import { aloneInBackground } from "./aisa-background-fixture";
+import { scriptedDecisions } from "./decision-fixture";
 import { pollSocialPosts } from "./social-billing";
 import { memberAuth } from "./whatsapp-auth";
+
+const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
+const { ContextContainer, contextStorage } = requireEve("#context/container.js");
 
 const KEY = "fake-aisa-key";
 const X = 15_000;
@@ -168,7 +174,8 @@ async function team(t: TestContext, credits = 1_000_000) {
 
   /** Runs a call the way the chat does: a change shows its card, the member approves, then it runs. */
   async function run(input: Record<string, unknown>, { callId = randomUUID(), meanwhile }: { callId?: string; meanwhile?: () => void } = {}) {
-    const asked = await execute.approval.request({ session, toolInput: input, abortSignal: signal, callId });
+    // A free draft is first checked against what the member asked for, which reads the state of the turn.
+    const asked = await contextStorage.run(new ContextContainer(), () => execute.approval.request({ session, toolInput: input, abortSignal: signal, callId }));
     if (asked === "user-approval") await execute.approval.response({ session, request: { principal: auth, callId }, response: { principal: auth, decision: "approve" } });
     meanwhile?.();
     return execute.execute(input, { session, callId, abortSignal: signal, ...(asked === "user-approval" && { approval: { responder: { type: "user", id: auth.principalId } } }) });
@@ -185,7 +192,7 @@ async function team(t: TestContext, credits = 1_000_000) {
     const { balance, held } = await readAvailableCredits(orgId);
     return [Number(balance), Number(held)];
   };
-  return { orgId, profileId, x, linkedin, session, run, create, update, remove, analytics, credits: creditsNow };
+  return { orgId, userId, profileId, x, linkedin, session, run, create, update, remove, analytics, credits: creditsNow };
 }
 
 function warnings(t: TestContext) {
@@ -492,6 +499,36 @@ test("without enough credits nothing is sent, and two posts at once cannot spend
   // Drafts are free and stay possible.
   assert.ok(await a.create({ isDraft: true }));
 });
+
+test("a post that runs on Auto without a card is held and charged the same way, and refused without credits", (t) => contextStorage.run(new ContextContainer(), async () => {
+  const a = await team(t);
+  const gateway = process.env.AI_GATEWAY_API_KEY;
+  t.after(() => restore("AI_GATEWAY_API_KEY", gateway));
+  scriptedDecisions(t, a.userId).say("Publish Hello on X and LinkedIn now");
+  for (const { accountId } of [a.x, a.linkedin]) {
+    await toolPolicyStore({ organizationId: a.orgId, source: "social", targetId: accountId }).save(a.userId, [{ actionId: "createPost", mode: "auto" }]);
+  }
+  const tool = integrationTools(process.env)!.integration_execute as unknown as LooseTool;
+  const input = { actionId: "social:createPost", body: { content: "Hello", platforms: [a.x, a.linkedin], publishNow: true } };
+  const session = { ...a.session, turn: { id: "turn", sequence: 0 } };
+  const publish = async () => {
+    const callId = randomUUID();
+    assert.equal(await tool.approval.request({ session, toolInput: input, abortSignal: signal, callId }), "approved");
+    return tool.execute(input, { session, callId, abortSignal: signal });
+  };
+  const id = ((await publish()).result as Post).id;
+  const [balance, held] = await a.credits();
+  assert.deepEqual([quotes().length, held, await status(id)], [1, X + OTHER, "pending"]);
+  became(id, "published", published);
+  await poll(id);
+  assert.deepEqual([await status(id), await a.credits()], ["settled", [balance! - X - OTHER, 0]]);
+
+  // Less than the next post needs. Nobody saw a card, and still nothing is sent.
+  await db.update(tables.creditGrant).set({ remainingMicros: BigInt(X) }).where(eq(tables.creditGrant.organizationId, a.orgId));
+  seen = [];
+  await assert.rejects(publish(), /does not have enough credits/);
+  assert.equal(seen.filter((item) => item.method === "POST").length, quotes().length);
+}));
 
 test("a team never reads, holds or pays for another team's post", async (t) => {
   const warns = warnings(t);

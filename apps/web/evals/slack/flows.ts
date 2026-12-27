@@ -127,5 +127,5 @@ export function publish(title: string): Tool {
   return { toolName: "publish_doc", input: { title, markdown: "# " + title + "\n\nOriginal launch details." } };
 }
 export function execute(actionId: string, input: Fields, scope = "team"): Tool {
-  return { toolName: "connector_execute_action", input: { actionId, input, scope, language: "en" } };
+  return { toolName: "integration_execute", input: { actionId, input, scope, language: "en" } };
 }

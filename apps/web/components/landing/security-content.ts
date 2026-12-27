@@ -48,7 +48,8 @@ export const SECURITY: Record<Locale, InfoDocument> = {
           "Waka waits for approval before taking certain actions. If you decline, the action stops. These rules apply regardless of how a request is phrased.",
         ],
         bullets: [
-          "Waka asks before sending email or taking an action a service marks as destructive. It also asks before using a custom MCP tool unless the tool is marked read-only.",
+          "When you clearly ask for it, Waka messages a colleague or makes a change that can be undone without a separate approval. It asks first when an action reaches people outside your company, publishes or shares something, moves money or can’t be undone, and whenever it isn’t sure. Custom MCP tools marked as destructive always ask.",
+          "Whoever manages an account can set each of its tools to Auto, Ask or Off. In your own chats, Auto only checks that you asked for the action.",
           "Waka saves an automation that reports to the internal chat where you ask for it without a separate approval. It asks first when results go elsewhere, when runs may take actions or have their own data budget, and when a one-off is more than a week away. Permanently cancelling an automation also requires approval.",
           "By default, Waka asks before paid lookups exceed US$0.30 per request. If you’ve approved a budget, the remaining amount determines when Waka asks again.",
           "Only the requester can approve an action. That approval applies to that action alone.",
@@ -120,7 +121,8 @@ export const SECURITY: Record<Locale, InfoDocument> = {
         heading: "哪些操作需要审批？",
         paragraphs: ["遇到需要审批的操作，Waka 会等你确认。你拒绝后，操作就不会执行。聊天指令无法跳过这些规则。"],
         bullets: [
-          "发送邮件、执行服务标记为破坏性的操作，或调用未标明只读的自定义 MCP 工具，都需要审批。",
+          "你明确要求时，给同事发消息或做可以撤销的改动，不需要单独审批。会传到公司外、公开发布、共享、涉及付款或无法撤销的操作，以及 Waka 拿不准的时候，都会先请你批准。标为有破坏性的自定义 MCP 工具始终需要审批。",
+          "管理账号的人可以把每个工具设为自动、询问或关闭。在你自己的对话里，设为自动的工具只检查是不是你要求的。",
           "在内部对话里创建自动任务，结果也发回这里时，不需要单独审批。如果结果要发到别处、任务会执行操作或有单独的数据预算，或者单次任务在一周以后，Waka 会先请你批准。永久取消自动任务也需要审批。",
           "默认情况下，一次请求的付费数据查询合计超过 0.30 美元，就需要审批。已批准预算的，按剩余预算判断。",
           "只有发起请求的人能批准操作。每次批准仅对当前操作有效。",
@@ -195,7 +197,8 @@ export const SECURITY: Record<Locale, InfoDocument> = {
           "Algumas ações só começam com sua aprovação. Se você recusar, a Waka não executa a ação. Essas regras valem independentemente de como o pedido foi escrito.",
         ],
         bullets: [
-          "A Waka pede autorização para enviar e-mails, executar ações que o serviço classifica como destrutivas ou usar ferramentas de um servidor MCP personalizado sem a indicação de somente leitura.",
+          "Quando você pede com clareza, a Waka escreve a um colega ou faz uma mudança que pode ser desfeita sem aprovação separada. Ela pede autorização quando a ação chega a pessoas de fora da empresa, publica ou compartilha algo, movimenta dinheiro ou não pode ser desfeita, e sempre que tiver dúvida. Ferramentas MCP personalizadas marcadas como destrutivas sempre pedem autorização.",
+          "Quem gerencia uma conta pode deixar cada ferramenta em Auto, Perguntar ou Desativar. Nas suas próprias conversas, Auto só confere se você pediu a ação.",
           "Uma automação que envia o resultado para a conversa interna em que foi pedida é salva sem aprovação separada. A Waka pede autorização quando o resultado vai para outro lugar, quando a automação pode executar ações ou tem orçamento de dados próprio e quando uma tarefa única está a mais de uma semana. Cancelar uma automação em definitivo também exige aprovação.",
           "Por padrão, a Waka pede autorização para consultas pagas acima de US$ 0,30 por pedido. Se você já aprovou um orçamento, vale o saldo restante.",
           "Só quem fez o pedido pode autorizar a ação. A aprovação vale apenas para aquela ação.",
@@ -272,7 +275,8 @@ export const SECURITY: Record<Locale, InfoDocument> = {
           "Vor bestimmten Aktionen hält Waka an und fragt nach. Die Aktion beginnt erst nach Ihrer Antwort und läuft nie, wenn Sie ablehnen. Feste Regeln legen fest, wann gefragt wird. Waka lässt sich also nicht überreden, die Frage zu überspringen.",
         ],
         bullets: [
-          "Das Senden von E-Mails, Aktionen, die der verbundene Dienst als zerstörerisch kennzeichnet, sowie eigene MCP-Tools, die nicht als schreibgeschützt (nur lesend) markiert sind.",
+          "Aktionen, die Personen außerhalb des Unternehmens erreichen, etwas veröffentlichen oder teilen, Geld bewegen oder sich nicht rückgängig machen lassen, eigene MCP-Tools, die als destruktiv gekennzeichnet sind, sowie alles, wobei Waka unsicher ist. Eine Nachricht an Kollegen oder eine umkehrbare Änderung, um die Sie klar bitten, braucht keine eigene Freigabe.",
+          "Wer ein Konto verwaltet, kann jedes Tool auf Auto, Fragen oder Aus stellen. In Ihren eigenen Chats prüft Auto nur, ob Sie um die Aktion gebeten haben.",
           "Das Anlegen einer Automatisierung, wenn Ergebnisse nicht in den internen Chat der Anfrage gehen, Läufe Aktionen ausführen dürfen oder ein eigenes Datenbudget haben oder ein einmaliger Termin mehr als eine Woche entfernt ist. Außerdem das endgültige Abbrechen einer Automatisierung.",
           "Kostenpflichtige Abfragen über 0,30 US$ pro Anfrage (Standard) oder über dem freigegebenen Budget.",
           "Nur wer die Anfrage gestellt hat, kann freigeben, und die Freigabe einer Aktion gilt nicht für die nächsten.",

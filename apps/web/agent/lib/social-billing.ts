@@ -27,7 +27,7 @@ function postDueAt(post: StoredPost) {
 
 /** The final cost of a post, or null while it is not known. */
 function postCost(post: StoredPost): number | null {
-  // AIsa never releases the charge of a scheduled post that was cancelled or went back to a draft, so its own state decides.
+  // A scheduled post that was cancelled or went back to a draft costs nothing, whether or not AIsa has released its charge, so its own state decides.
   if (post.status === "draft") return 0;
   if (post.status === "cancelled" && post.targets.every((target) => target.status === "cancelled" || target.status === "failed")) return 0;
   const charges = post.targets.flatMap((target) => (target.charge && !(target.status === "cancelled" && target.charge.status === "pending") ? [target.charge] : []));

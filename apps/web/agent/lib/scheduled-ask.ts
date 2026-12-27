@@ -4,13 +4,12 @@ import { assertLockedReminderUpdateAllowed } from "@waka/db/reminder-management"
 import { eq } from "drizzle-orm";
 import { defineState, type SessionAuthContext } from "eve/context";
 
-import { readApprovalMode } from "../../lib/api/team-settings";
 import { approveConnectorTarget, pendingActionPin, type AskedStep } from "../../lib/connector-approval-target";
 import type { Locale } from "../../lib/locale";
 import { editTrackedReminder } from "../../lib/reminder-analytics";
 import { claimStep, creator, releaseStep, type StepChoice } from "./scheduled-budget";
 import { consentProblem, consentRule, matchesConsent, MAX_TASK_ACTIONS, type ConsentFields } from "./scheduled-consent";
-import { approverMayUse, consentingTask, countsAheadOfTime } from "./scheduled-consent-run";
+import { approverMayUse, consentingTask } from "./scheduled-consent-run";
 import { addTaskConsent, readTaskConsents } from "./scheduled-consent-store";
 import { canAskToContinue } from "./scheduled-wrap-up";
 import type { MemberAuth } from "./tool-support";
@@ -86,7 +85,7 @@ export async function askable(session: Session, call: Call, standing: boolean) {
     .from(tables.reminder).where(eq(tables.reminder.id, task.id));
   if (!row) return null;
   const fields = standing && task.kind !== "once" ? askedConsent(call.action, call.actionId, call.input) : null;
-  const always = fields && await countsAheadOfTime(task.organizationId) && (await readTaskConsents(task.id)).length < MAX_TASK_ACTIONS
+  const always = fields && (await readTaskConsents(task.id)).length < MAX_TASK_ACTIONS
     && await approverMayUse({ ...fields, connectionId: call.account.id, connectedAccountId: call.account.connectedAccountId!, actionId: call.actionId, approvedByUserId: task.createdByUserId },
       task, call.account, [call.actionId, call.rawId]) ? fields : null;
   const holder = holderOf(session, call.callId);
@@ -118,8 +117,8 @@ export function scheduledAnswer({ request, response }: {
 }
 
 /**
- * Saves "Always for this task" and approves the call in one transaction. False when the task or the team's rules changed
- * while the card waited. The answer then counts for this call only, and the card says so.
+ * Saves "Always for this task" and approves the call in one transaction. False when the task or its approved
+ * actions changed while the card waited. The answer then counts for this call only, and the card says so.
  */
 export async function approveForTask(auth: MemberAuth, callKey: string): Promise<boolean> {
   const current = auth.current!, orgId = String(current.attributes.orgId);
@@ -130,7 +129,7 @@ export async function approveForTask(auth: MemberAuth, callKey: string): Promise
   try {
     await editTrackedReminder(actor, "agent", String(current.attributes.scheduledPlatform), task.id, {}, new Date(), async (locked, tx) => {
       const pin = await pendingActionPin(tx, orgId, current.principalId, callKey);
-      if (!pin?.asked?.always || locked.status !== "active" || digest(locked) !== pin.asked.digest || await readApprovalMode(orgId, tx) === "manual") throw new Changed();
+      if (!pin?.asked?.always || locked.status !== "active" || digest(locked) !== pin.asked.digest) throw new Changed();
       await assertLockedReminderUpdateAllowed(tx, actor, locked, {});
       const { connectedAccountId } = JSON.parse(pin.grant) as { connectedAccountId: string };
       const consent = { ...pin.asked.always, connectionId: pin.connectionId, connectedAccountId, actionId: pin.actionId, approvedByUserId: userId };

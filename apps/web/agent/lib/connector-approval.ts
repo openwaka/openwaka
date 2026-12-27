@@ -1,5 +1,3 @@
-import type { ApprovalMode } from "../../lib/approval-mode";
-
 export function connectorToolName(action: Record<string, unknown> | undefined, actionId: string) {
   for (const label of [action?.displayName, action?.name]) {
     if (typeof label === "string" && label.trim() && label !== actionId) return label.trim();
@@ -8,17 +6,9 @@ export function connectorToolName(action: Record<string, unknown> | undefined, a
   return title.charAt(0).toUpperCase() + title.slice(1);
 }
 
+/** What a tool that nobody set does in a chat. "ask" always shows a card. "auto" can run once the person asked for it, as `connector-judge.ts` finds. */
 export function defaultConnectorToolPolicy(action: Record<string, unknown>, actionId: string, input: Record<string, unknown> = {}) {
-  return connectorNeedsApproval(action, actionId, input) ? "ask" : "auto";
-}
-
-/** What an action without its own setting does under the team's approval mode. `attended`: a person is there to answer.
- * For Autonomous this identifies fallback candidates. Execution must also verify the recipients. */
-export function teamConnectorToolPolicy(mode: ApprovalMode, attended: boolean, action: Record<string, unknown>, actionId: string, input: Record<string, unknown> = {}) {
-  const standard = defaultConnectorToolPolicy(action, actionId, input);
-  if (action.operationType !== "write" || mode === "standard") return standard;
-  if (mode === "autonomous") return standard === "ask" && attended && ordinaryMessage(action, actionId, input) ? "auto" : standard;
-  return mode === "strict" && standard === "auto" && savesMessageDraft(action, actionId) ? "auto" : "ask";
+  return connectorNeedsApproval(action, actionId, input) && needsHumanReview(action, actionId, input) ? "ask" : "auto";
 }
 
 export function words(value: unknown) {
@@ -201,14 +191,8 @@ export function outgoingConnectorAction(action: Record<string, unknown>, actionI
   return labels.some(label => /\b(?:calendar events?|events?|meetings?)\b/.test(label)) && eventHasInvitees(input);
 }
 
-const article = "(?:(?:an?|the|new) )*";
-const messageDraft = new RegExp(`^(?:(?:creates?|saves?|updates?|edits?) ${article}(?:(?:e ?mail|message|mail|reply) )?drafts?|(?:users )?drafts? (?:create|save|update))$`);
-
-function savesMessageDraft(action: Record<string, unknown>, actionId: string) {
-  return operationLabels(action, actionId).some(label => messageDraft.test(label));
-}
-
 // Without a decision, only recognized ordinary messages in an attended chat qualify.
+const article = "(?:(?:an?|the|new) )*";
 const chatKind = "(?:(?:direct|private|channel|chat|text|thread|email|gmail|outlook|slack|teams|whatsapp|telegram) )*";
 const chatTarget = "(?: (?:to|in|on|via) (?:an? |the )?(?:user|person|contact|channel|chat|conversation|thread|dm|email))?";
 const ordinarySend = new RegExp(`^(?:(?:sends?|forwards?|posts?|adds?|creates?) ${article}${chatKind}(?:e ?mails?|mails?|messages?|sms|mms|dms?|repl(?:y|ies))${chatTarget}`
@@ -231,7 +215,7 @@ const groupIsChannel = /^roam\b/;
 /** From this many recipients or list entries on, sending counts as bulk. */
 export const BULK_RECIPIENTS = 10;
 
-/** Boundaries shared by the ordinary-message fallback and Autonomous decisions. */
+/** Audiences and actions that no decision may free. */
 function protectedAudienceOrAction(action: Record<string, unknown>, actionId: string, input: Record<string, unknown>) {
   const service = words(action.service) || words(actionId.split(".")[0]);
   if (publicServices.test(service) || unseenAudience.test(service) || sendsDraft(action, actionId)) return true;
@@ -245,7 +229,6 @@ function protectedAudienceOrAction(action: Record<string, unknown>, actionId: st
   return reachesCrowd(input, service);
 }
 
-// The fallback already excludes these operations because they are not ordinary messages.
 const changesAccessOrPublishes = [
   ...publicPosts, ...sharedLinks,
   /^(?:shares?|grants?|invites?|tweets?|retweets?|reposts?)\b|\b(?:shared links?|collaborators?|permissions?)\b/,
@@ -254,6 +237,7 @@ const changesAccessOrPublishes = [
   /\b(?:send|sends|message|messages) (?:to )?(?:a |the )?(?:contact )?groups?\b/,
 ];
 
+/** Listed actions and audiences: a tool that nobody set always shows a card for them. */
 export function needsHumanReview(action: Record<string, unknown>, actionId: string, input: Record<string, unknown> = {}) {
   if (action.operationType !== "write" && action.operationType !== "destructive") return true;
   return protectedTransaction(action, actionId) || protectedAudienceOrAction(action, actionId, input) ||
@@ -274,14 +258,6 @@ export function deliveryKind(action: Record<string, unknown>, id: string, input:
 /** After the protection and recipient checks, only a send can run without an answer. */
 export function recognizedSend(action: Record<string, unknown>, actionId: string) {
   return action.operationType === "write" && operationLabels({ ...action, description: "" }, actionId).some(title => ordinarySend.test(title));
-}
-
-function ordinaryMessage(action: Record<string, unknown>, actionId: string, input: Record<string, unknown>) {
-  if (protectedAudienceOrAction(action, actionId, input)) return false;
-  const service = words(action.service) || words(actionId.split(".")[0]);
-  const titles = operationLabels({ ...action, description: "" }, actionId);
-  return (titles.some(title => eventChange.test(title)) && eventGuests(input).named) ||
-    titles.some(title => ordinarySend.test(title) || (workTools.test(service) && ordinaryComment.test(title)));
 }
 
 // How chat apps write "everyone here" or "this user group" inside a message.

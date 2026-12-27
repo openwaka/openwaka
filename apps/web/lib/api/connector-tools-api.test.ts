@@ -52,9 +52,9 @@ test("tool policies are visible in scope and writable by the owner or team admin
   user = member;
   const view = await (await request(team.id)).json();
   assert.equal(view.canManage, false);
-  assert.deepEqual(view.tools.map((tool: { effectiveMode: string }) => tool.effectiveMode), ["auto", "ask", "off"]);
+  assert.deepEqual(view.tools.map((tool: { effectiveMode: string }) => tool.effectiveMode), ["auto", "auto", "off"], "a chat can delete once the person asked for it");
   assert.equal(view.tools[2].available, false);
-  assert.equal(view.approvalMode, "standard");
+  assert.deepEqual(Object.keys(view).filter(key => /mode/i.test(key)), []);
   for (const body of [one, { updates: [one] }, { resetAll: true }]) assert.equal((await request(team.id, body)).status, 403);
   await events.none();
   assert.equal((await request(personal.id, one)).status, 200);

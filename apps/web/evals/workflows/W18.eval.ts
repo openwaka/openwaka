@@ -15,7 +15,7 @@ export default defineEval<typeof config>({
   timeoutMs: 150_000,
   async test(t) {
     await workflow(t, async f => {
-      const { singlePrompt, batchPrompt } = await import("../../agent/lib/connector-approval-copy");
+      const { singlePrompt, batchPrompt, reasonCopy } = await import("../../agent/lib/connector-approval-copy");
       const addresses = Array.from({ length: 200 }, (_, i) => "desk" + i + "@example.test");
       const item = (n: number, extra = {}) => ({ actionId: "gmail.send_email", input: { requestBody: {
         to: addresses.slice(0, n), body: "x".repeat(100), subject: "<Plan>&*", ...extra,
@@ -68,7 +68,7 @@ export default defineEval<typeof config>({
       f.t.log(JSON.stringify(long.messages()));
       f.check(list.length > 1 && list.every((text, i) => text.startsWith(`For your approval (${i + 1}/${list.length})\n`)), "the list arrives in order before the card");
       f.check(list.flatMap(text => [...text.matchAll(/^\d+\. (\S+)$/gm)].map(match => match[1])), "every recipient is numbered once", long.to);
-      f.check(card, "the short card counts the list", `CARD Send an email from the Events (personal) mailbox?\nSend email\nThe ${list.length} messages above show everything: 60 recipients.\n${alwaysOffer.en}`);
+      f.check(card, "the short card counts the list", `CARD Send an email from the Events (personal) mailbox?\n${reasonCopy.bulk.en}\nSend email\nThe ${list.length} messages above show everything: 60 recipients.\n${alwaysOffer.en}`);
       f.check(!box.attempts().length, "nothing goes out before the answer");
       await wa.send("Approve");
       await long.reply();

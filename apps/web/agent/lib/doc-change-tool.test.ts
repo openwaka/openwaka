@@ -12,7 +12,7 @@ import { LOCALES } from "../../lib/locale";
 import { manageDocTool } from "../tools/docs";
 import { approvalCard } from "./approval-fixture";
 import { reasonCopy } from "./connector-approval-copy";
-import { chooseMode, scriptedDecisions } from "./decision-fixture";
+import { scriptedDecisions } from "./decision-fixture";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
 import { markExternalSlackTurn } from "./slack-external-review";
 import { slackWorkspace } from "./slack-room-fixture";
@@ -51,7 +51,7 @@ test("manage_doc renames a Doc after a card with both titles", async t => {
   assert.equal(tool.availableInSubagents, false);
   await inTurn(async () => {
     const review = card({ action: "rename", title: " Launch  plan ", language: "en" });
-    await assert.rejects(review.unapproved, /requires approval/);
+    await assert.rejects(review.unapproved, /fresh approval/);
     assert.equal(await review.approve(), "Rename this Doc?\nLaunch notes → Launch plan");
     assert.equal((await read()).doc.title, "Launch notes");
     const renamed = await review.execute();
@@ -61,11 +61,10 @@ test("manage_doc renames a Doc after a card with both titles", async t => {
   });
 });
 
-test("Autonomous renames a Doc or shares it in the team when asked, and confirms a restore or a change for readers outside", async t => {
+test("a Doc is renamed or shared in the team when asked, and a card confirms a restore or a change for readers outside", async t => {
   const { f, actor, card, read, doc, peer } = await setup(t);
   const { say, model, states } = scriptedDecisions(t, f.userId);
   say("Rename the launch notes to Launch plan");
-  await chooseMode(f, "autonomous");
   await inTurn(async () => {
     const rename = card({ action: "rename", title: "Launch plan" });
     await assert.rejects(rename.unapproved, /fresh approval/, "nothing runs before it was reviewed");
@@ -79,12 +78,9 @@ test("Autonomous renames a Doc or shares it in the team when asked, and confirms
     assert.equal((await read()).doc.title, "Launch plan");
     await assert.rejects(again.unapproved, /fresh approval/, "a decision is used once");
 
-    const late = card({ action: "rename", title: "Launch week" });
-    assert.equal(await late.request(), "approved");
-    await chooseMode(f, "standard");
-    await assert.rejects(late.unapproved, /requires approval/);
-    await chooseMode(f, "autonomous");
-    assert.equal((await late.unapproved()).ok, true);
+    const week = card({ action: "rename", title: "Launch week" });
+    assert.equal(await week.request(), "approved");
+    assert.equal((await week.unapproved()).ok, true);
 
     model.asked = 0.64;
     const extra = card({ action: "make_private", language: "en" });
@@ -239,7 +235,7 @@ test("manage_doc limits who can open a Doc, with the people before and after on 
   const events = captureProductEvents(t);
   await inTurn(async () => {
     const limit = card({ action: "share_only_with", people: [ann.email.toUpperCase(), "kim boss"], language: "en" });
-    await assert.rejects(limit.unapproved, /requires approval/);
+    await assert.rejects(limit.unapproved, /fresh approval/);
     assert.equal(await limit.approve(), `Change who can open this Doc?\nLaunch notes\nNow · Everyone in the team\nAfter · ${NOW}, ${ann.label}`);
     assert.deepEqual(await access(), ["team", []], "nothing changes before the approved call runs");
     assert.deepEqual(await limit.execute(), {
@@ -338,7 +334,7 @@ test("the write itself refuses a list that changed after it was reviewed", async
   assert.deepEqual(await access(), ["specific", [ann.id, bo.id].sort()]);
 });
 
-test("in a shared room only a public link can be turned off, and nobody's name or private Doc appears", async t => {
+test("in a shared room team Docs can toggle public links, while named-reader changes and private Docs stay private", async t => {
   const f = await setup(t), { card, actor, doc } = f, { ann, access } = await team(t, f), group = f.f.makeContext("CROOM");
   const changes = [{ action: "make_private" }, ...["share_only_with", "add_people", "remove_people"].map(action => ({ action, people: [ann.email] }))];
   await inTurn(async () => {
@@ -350,17 +346,39 @@ test("in a shared room only a public link can be turned off, and nobody's name o
         assert.ok(denial.endsWith("/p/" + doc.id), denial);
       }
     }
+    // Restricted Docs remain invisible in shared rooms: share_team/make_public guide to direct chat without revealing existence.
     assert.equal(await card({ action: "turn_off_public_link" }, group).denial(), "The Doc or version could not be found in this team.");
-    await updateDoc(actor, doc.id, { visibility: "public" });
+    for (const action of ["make_public", "share_team"] as const) {
+      const restrictedDenial = await card({ action }, group).denial();
+      assert.match(restrictedDenial, /^No team Doc with this ID was found here\. If it is restricted to specific people, change who can open it in a direct chat with Waka or with Share on its page\. Nothing changed\. .*https:\/\/slack\.com\/app_redirect\?/);
+      assert.ok(restrictedDenial.endsWith("/p/" + doc.id), restrictedDenial);
+      const missingDenial = await approvalCard(manageDocTool(() => f.blobs), { action, docId: "missing-doc-id", language: "en" }, group).denial();
+      assert.equal(missingDenial.replace("missing-doc-id", doc.id), restrictedDenial, "restricted and nonexistent Docs return the exact same message");
+    }
+
+    await updateDoc(actor, doc.id, { visibility: "team" });
+    const pub = card({ action: "make_public", language: "en" }, group);
+    assert.match(await pub.approve(), /Now · Everyone in the team\nAfter · Anyone with the link/);
+    await pub.execute();
+    assert.deepEqual(await access(), ["public", []]);
+
     const off = card({ action: "turn_off_public_link", language: "en" }, group);
     assert.match(await off.approve(), /Now · Anyone with the link\nAfter · Everyone in the team/);
     await off.execute();
     assert.deepEqual(await access(), ["team", []]);
+
+    await updateDoc(actor, doc.id, { visibility: "public" });
+    const backToTeam = card({ action: "share_team", language: "en" }, group);
+    assert.match(await backToTeam.approve(), /Now · Anyone with the link\nAfter · Everyone in the team/);
+    await backToTeam.execute();
+    assert.deepEqual(await access(), ["team", []]);
+
     assert.match(await card({ action: "make_private" }, f.f.makeContext("DDM")).approve(), /After · /, "a Slack DM is a direct chat");
 
     for (const flag of ["external", "guest", "senderGuest", "unavailable"] as const) {
       f.f.room[flag] = true;
       assert.ok(await card({ action: "turn_off_public_link" }, f.f.makeContext("CROOM")).denial(), flag);
+      assert.ok(await card({ action: "make_public" }, f.f.makeContext("CROOM")).denial(), flag);
       f.f.room[flag] = false;
     }
     assert.match(await card({ action: "make_private" }, (await scheduledToolsContext(f.f, "web", "personal")).ctx).denial(), /interactive internal team chat/);
@@ -382,21 +400,23 @@ test("sharing cards use the requester's language", async t => {
   });
 });
 
-test("only a manager in private can approve wider access to the reviewed version", async t => {
+test("only a manager can approve wider access to the reviewed version", async t => {
   const f = await setup(t), { actor, doc, blobs, file, card, peer } = f;
   const { access, change } = await team(t, f);
   await inTurn(async () => {
     const input = { action: "make_public", language: "en" };
     assert.match(await card(input, peer).denial(), /creator/);
-    assert.match(await card(input, f.f.makeContext("CROOM")).denial(), /direct chat/);
     const stale = card(input);
     assert.match(await stale.approve(), /read and download.*future versions/);
     await publishDoc({ actor, blobs, docId: doc.id, expectedVersion: 2, ...file("Third") });
     await assert.rejects(stale.execute(), /fresh approval/);
     await change({ action: "make_private" });
+    assert.match(await card({ action: "share_team", language: "en" }, f.f.makeContext("CROOM")).denial(), /No team Doc with this ID was found here.*direct chat/);
     assert.match((await change({ action: "share_team" })).text, /signed-in team members/);
     assert.deepEqual(await access(), ["team", []]);
-    await change(input);
+    const roomPublic = card(input, f.f.makeContext("CROOM"));
+    assert.match(await roomPublic.approve(), /read and download.*future versions/);
+    await roomPublic.execute();
     assert.deepEqual(await access(), ["public", []]);
     assert.match(await card(input).denial(), /already/);
   });

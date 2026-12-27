@@ -1,4 +1,4 @@
-import { db, deleteUserDatabaseRecords, requireRow, starterClaimHashes, tables } from "@waka/db";
+import { db, deleteUserDatabaseRecords, requireRow, starterClaimHashes, starterSubjectHashes, tables } from "@waka/db";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -41,8 +41,9 @@ function cookieHeader(response: Response): string {
   return joined;
 }
 
-function newEmail(label: string): string {
-  const email = `waka.${label}.${randomUUID()}@example.com`;
+// Nobody can register a .test domain, so these accounts do not share one organization's starter offer.
+function newEmail(label: string, domain = "example.test"): string {
+  const email = `waka.${label}.${randomUUID()}@${domain}`;
   emails.push(email);
   return email;
 }
@@ -784,14 +785,14 @@ describe("one team per deployment", () => {
 });
 
 describe("hosted team creation", () => {
-  async function account() {
-    const email = newEmail("hosted");
+  async function account(email = newEmail("hosted")) {
     const password = "test-password-long-enough";
     const registered = await post("/sign-up/email", { name: "Creator", email, password });
     assert.equal(registered.status, 200, await registered.clone().text());
     const cookie = cookieHeader(registered);
     const { id } = await db.query.user.findFirst({ where: { email } }).then(requireRow);
-    const create = () => post("/organization/create", { name: "Hosted team", slug: randomUUID(), starterCreditsEligible: true }, { cookie });
+    const create = (headers: Record<string, string> = {}) =>
+      post("/organization/create", { name: "Hosted team", slug: randomUUID(), starterCreditsEligible: true }, { cookie, ...headers });
     return { id, cookie, password, create };
   }
 
@@ -855,6 +856,90 @@ describe("hosted team creation", () => {
     assert.equal(await canCreateTeam(id), true);
     await checkBilling(cookie, await created(await create()), "0");
     assert.equal(await contextAllowsCreation(), false);
+  });
+
+  it("allows alias accounts to create teams without consuming starter credits or an IP slot", async t => {
+    t.mock.property(process, "env", { ...process.env, WAKA_BILLING: "1" });
+    const email = randomUUID() + "@sub.simplelogin.com";
+    emails.push(email);
+    const alias = await account(email);
+    const headers = { "x-vercel-forwarded-for": "192.0.2.41" };
+    assert.equal(await previewStarterRewards(alias.id), null);
+    await checkBilling(alias.cookie, await created(await alias.create(headers)), "0");
+    const other = await account();
+    await checkBilling(other.cookie, await created(await other.create(headers)), "2500000");
+    const direct = await account();
+    await checkBilling(direct.cookie, await created(await direct.create({ "x-forwarded-for": "192.0.2.41" })), "2500000");
+  });
+
+  it("serializes new teams by trusted address across accounts and lets the loser claim after 24 hours", async t => {
+    t.mock.property(process, "env", { ...process.env, WAKA_BILLING: "1", WAKA_STARTER_CLAIM_SECRET: randomUUID() });
+    const accounts = [await account(), await account()];
+    await db.update(tables.user).set({ emailVerified: true }).where(inArray(tables.user.id, accounts.map(a => a.id)));
+    const ip = "2001:db8::a";
+    const headers = { "x-vercel-forwarded-for": ip };
+    const ids = await Promise.all(accounts.map(async (a, i) =>
+      created(await a.create(i ? headers : { "x-vercel-forwarded-for": " 2001:DB8::A , 192.0.2.1" }))));
+    const teams = await db.query.organization.findMany({ where: { id: { in: ids } } });
+    assert.deepEqual(teams.map(team => team.starterCreditsEligible).sort(), [false, true]);
+    const loser = accounts[ids.indexOf(teams.find(team => !team.starterCreditsEligible)!.id)]!;
+    assert.equal(await previewStarterRewards(loser.id, new Headers(headers)), null);
+    assert.ok(await previewStarterRewards(loser.id, new Headers({ "x-vercel-forwarded-for": "198.51.100.9" })));
+    assert.ok(await previewStarterRewards(loser.id));
+    const cache = tables.chatStateCache;
+    const key = starterSubjectHashes(["ip:" + ip]).primaryHashes[0]!;
+    const row = await db.query.chatStateCache.findFirst({ where: { keyPrefix: "starter-ip-24h", cacheKey: key } }).then(requireRow);
+    assert.equal(row.value, "1");
+    assert.ok(Math.abs(row.expiresAt!.getTime() - Date.now() - 86_400_000) < 60_000);
+    process.env.WAKA_STARTER_CLAIM_PREVIOUS_SECRET = process.env.WAKA_STARTER_CLAIM_SECRET;
+    process.env.WAKA_STARTER_CLAIM_SECRET = randomUUID();
+    await checkBilling(loser.cookie, await created(await loser.create(headers)), "0");
+    // Switch back to exercise renewal of the expired row under the original key.
+    process.env.WAKA_STARTER_CLAIM_SECRET = process.env.WAKA_STARTER_CLAIM_PREVIOUS_SECRET;
+    await db.update(cache).set({ expiresAt: new Date(0) }).where(eq(cache.cacheKey, key));
+    await checkBilling(loser.cookie, await created(await loser.create(headers)), "2500000");
+    const renewed = await db.query.chatStateCache.findFirst({ where: { keyPrefix: "starter-ip-24h", cacheKey: key } }).then(requireRow);
+    assert.ok(renewed.expiresAt!.getTime() > Date.now());
+  });
+
+  it("gives one starter offer per organization email domain, also after deletion and secret rotation", async t => {
+    t.mock.property(process, "env", { ...process.env, WAKA_BILLING: "1", WAKA_STARTER_CLAIM_SECRET: randomUUID() });
+    const domain = randomUUID() + ".com";
+    const accounts = [await account(newEmail("first", domain)), await account(newEmail("second", "mail." + domain))];
+    for (const a of accounts) assert.ok(await previewStarterRewards(a.id));
+    const headers = { "x-vercel-forwarded-for": "192.0.2.77" };
+    const ids = await Promise.all(accounts.map(async a => created(await a.create())));
+    const teams = await db.query.organization.findMany({ where: { id: { in: ids } } });
+    assert.deepEqual(teams.map(team => team.starterCreditsEligible).sort(), [false, true]);
+    const won = ids.indexOf(teams.find(team => team.starterCreditsEligible)!.id);
+    const [winner, loser] = [accounts[won]!, accounts[1 - won]!];
+    assert.equal(await previewStarterRewards(loser.id), null);
+
+    // The domain stays used after its first account is deleted and the secret changes.
+    const { email } = await db.query.user.findFirst({ where: { id: winner.id } }).then(requireRow);
+    await deleteUserDatabaseRecords({ userId: winner.id, email, keptMemberships: [], waUserIds: [] });
+    process.env.WAKA_STARTER_CLAIM_PREVIOUS_SECRET = process.env.WAKA_STARTER_CLAIM_SECRET;
+    process.env.WAKA_STARTER_CLAIM_SECRET = randomUUID();
+    await checkBilling(loser.cookie, await created(await loser.create(headers)), "0");
+    // The refusal takes neither the address nor the loser's own claim, and other domains are not affected.
+    const [refused] = await db.select().from(tables.user).where(eq(tables.user.id, loser.id));
+    assert.equal(refused!.starterCreditsGrantedAt, null);
+    const other = await account(newEmail("other", "x" + domain));
+    await checkBilling(other.cookie, await created(await other.create(headers)), "2500000");
+  });
+
+  it("counts a starter offer from before domains were recorded and never limits public mail providers", async t => {
+    t.mock.property(process, "env", { ...process.env, WAKA_BILLING: "1" });
+    const domain = randomUUID() + ".com";
+    const earlier = await account(newEmail("earlier", "mail." + domain));
+    await db.update(tables.user).set({ starterCreditsGrantedAt: new Date() }).where(eq(tables.user.id, earlier.id));
+    const later = await account(newEmail("later", domain));
+    assert.equal(await previewStarterRewards(later.id), null);
+    await checkBilling(later.cookie, await created(await later.create()), "0");
+    for (const label of ["one", "two"]) {
+      const person = await account(newEmail(label, "gmail.com"));
+      await checkBilling(person.cookie, await created(await person.create()), "2500000");
+    }
   });
 
   it("serializes simultaneous first-team requests so only one team claims starter credits", async () => {

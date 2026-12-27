@@ -27,7 +27,7 @@ const KEYS = [
 ] as const;
 // Failure records accept only these operational codes and the dimensions selected below.
 const FAILURE_REASONS: Partial<Record<EventName, readonly string[]>> = {
-  "billing.failed": ["stripe_invoice_failed", "stripe_dispute", "webhook_error", "auto_top_up_failed", "credit_charge_failed"],
+  "billing.failed": ["stripe_invoice_failed", "stripe_dispute", "webhook_error", "auto_top_up_failed", "credit_charge_failed", "starter_hourly_cap_reached"],
   "email.send_failed": ["network", "timeout"],
   "sandbox.failed": ["prepare_failed", "open_failed", "mount_failed", "live_view_failed", "sign_in_not_kept"],
   "storage.failed": ["read_failed", "write_failed"],

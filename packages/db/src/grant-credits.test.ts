@@ -6,8 +6,8 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { after, it } from "node:test";
 
-import { deductCredits, ensureStarterCredits, grantManualCredits, grantStripeCredits, isPaidOrganization, readCreditBalance, readCreditPeriod, readStarterOffer, readStarterRewards } from "./credit-grants";
-import { readStarterStages } from "./credits";
+import { deductCredits, ensureStarterCredits, grantManualCredits, grantStripeCredits, isPaidOrganization, readCreditBalance, readCreditPeriod, readStarterOffer, readStarterRewards, starterHourlyCapReached } from "./credit-grants";
+import { readStarterHourlyCapMicros, readStarterStages } from "./credits";
 import { starterSubjectHashes } from "./starter-claim";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
 
@@ -382,4 +382,44 @@ it("shares one workspace grant across Teams, Slack and a later Teams reconnect",
   assert.equal(await readCreditBalance(org), 12_500_000n);
   assert.equal(await db.$count(tables.creditGrant, and(eq(tables.creditGrant.organizationId, org),
     eq(tables.creditGrant.source, "starter_slack"))), 1);
+});
+
+it("pauses starter grants when the rolling 1-hour site-wide cap is reached and resumes after the window", async (t) => {
+  assert.equal(readStarterHourlyCapMicros({}), null);
+  assert.equal(readStarterHourlyCapMicros({ WAKA_STARTER_HOURLY_CAP_USD: "0" }), null);
+  assert.equal(readStarterHourlyCapMicros({ WAKA_STARTER_HOURLY_CAP_USD: "50" }), 50_000_000n);
+  assert.throws(() => readStarterHourlyCapMicros({ WAKA_STARTER_HOURLY_CAP_USD: "-5" }), /WAKA_STARTER_HOURLY_CAP_USD/);
+
+  // Measure any starter grants already present in this test run's last hour so the test is order-independent.
+  const [baseline] = await db.execute<{ total: string }>(sql`
+    SELECT COALESCE(SUM("amountMicros"), 0)::bigint AS total
+    FROM credit_grant
+    WHERE source IN ('starter', 'starter_slack', 'starter_chat_app', 'starter_team')
+      AND "createdAt" >= now() - interval '1 hour'
+  `, "objects");
+  const capUsd = ((BigInt(baseline.total) + 3_000_000n) / 1_000_000n).toString();
+  const capMicros = BigInt(capUsd) * 1_000_000n;
+  t.mock.property(process, "env", { ...process.env, WAKA_STARTER_HOURLY_CAP_USD: capUsd });
+
+  const [first, second] = [await makeTestOrg(), await makeTestOrg()];
+  organizations.push(first, second);
+  const amounts = { signup: 2_000_000n, slack: 0n, chat_app: 0n, team: 0n };
+  const capped: Array<{ stage: string; cap: bigint }> = [];
+
+  await ensureStarterCredits(first, amounts, undefined, (stage, cap) => capped.push({ stage, cap }));
+  assert.equal(await readCreditBalance(first), 2_000_000n);
+  assert.equal(capped.length, 0);
+
+  // Second grant ($2) would push recent issuance past the cap ($3 headroom) -> paused.
+  await ensureStarterCredits(second, amounts, undefined, (stage, cap) => capped.push({ stage, cap }));
+  assert.equal(await readCreditBalance(second), 0n);
+  assert.deepEqual(capped, [{ stage: "signup", cap: capMicros }]);
+  assert.equal(await starterHourlyCapReached(capMicros, db, amounts), true);
+
+  // Aging the first grant past 1 hour restores headroom.
+  await db.update(tables.creditGrant)
+    .set({ createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000) })
+    .where(eq(tables.creditGrant.organizationId, first));
+  await ensureStarterCredits(second, amounts);
+  assert.equal(await readCreditBalance(second), 2_000_000n);
 });

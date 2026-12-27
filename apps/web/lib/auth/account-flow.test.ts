@@ -1,5 +1,5 @@
 import { db, deleteUserDatabaseRecords, requireRow, starterClaimHashes, starterSubjectHashes, tables } from "@waka/db";
-import { and, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
@@ -1026,6 +1026,69 @@ describe("hosted team creation", () => {
     ]);
     assert.deepEqual(starterClaimHashes({ email: unverifiedEmail, emailVerified: false }).primaryHashes, []);
     assert.deepEqual(starterClaimHashes({ email: placeholderEmail, emailVerified: true }).primaryHashes, []);
+  });
+
+  it("blocks Gmail dot, plus and googlemail aliases from claiming starter credits twice", async (t) => {
+    t.mock.property(process, "env", { ...process.env, WAKA_BILLING: "1", WAKA_STARTER_CLAIM_SECRET: randomUUID() });
+    const base = `wakaalias${randomUUID().replaceAll("-", "").slice(0, 12)}`;
+    const primary = `${base.slice(0, 6)}.${base.slice(6)}@gmail.com`;
+    const plusAlias = `${base}+promo@gmail.com`;
+    const googlemailAlias = `${base.slice(0, 4)}.${base.slice(4)}@googlemail.com`;
+    const first = await account(primary);
+    await db.update(tables.user).set({ emailVerified: true }).where(eq(tables.user.id, first.id));
+    await checkBilling(first.cookie, await created(await first.create()), "2500000");
+
+    for (const aliasEmail of [plusAlias, googlemailAlias]) {
+      const alias = await account(aliasEmail);
+      await db.update(tables.user).set({ emailVerified: true }).where(eq(tables.user.id, alias.id));
+      assert.equal(await previewStarterRewards(alias.id), null, aliasEmail);
+      await checkBilling(alias.cookie, await created(await alias.create()), "0");
+    }
+  });
+
+  it("pauses starter eligibility when the rolling hourly cap is reached without burning the user claim or IP slot", async (t) => {
+    const [baseline] = await db.execute<{ total: string }>(sql`
+      SELECT COALESCE(SUM("amountMicros"), 0)::bigint AS total
+      FROM credit_grant
+      WHERE source IN ('starter', 'starter_slack', 'starter_chat_app', 'starter_team')
+        AND "createdAt" >= now() - interval '1 hour'
+    `, "objects");
+    const [eligibleBaseline] = await db.execute<{ count: string }>(sql`
+      SELECT COUNT(*)::bigint AS count
+      FROM organization
+      WHERE "starterCreditsEligible" = true AND "createdAt" >= now() - interval '1 hour'
+    `, "objects");
+    const signupMicros = BigInt(2_500_000);
+    const baselineCommitted = BigInt(eligibleBaseline.count) * signupMicros;
+    const baseMicros = BigInt(baseline.total) > baselineCommitted ? BigInt(baseline.total) : baselineCommitted;
+    const oneUsd = BigInt(1_000_000);
+    const capUsd = ((baseMicros + signupMicros) / oneUsd).toString();
+    const headroomUsd = ((baseMicros + signupMicros + BigInt(999_999)) / oneUsd).toString();
+    t.mock.property(process, "env", {
+      ...process.env,
+      WAKA_BILLING: "1",
+      WAKA_STARTER_USD: "2.5",
+      WAKA_STARTER_HOURLY_CAP_USD: BigInt(headroomUsd) * oneUsd - baseMicros >= BigInt(5_000_000) ? capUsd : headroomUsd,
+    });
+
+    const winner = await account();
+    const paused = await account();
+    await db.update(tables.user).set({ emailVerified: true }).where(inArray(tables.user.id, [winner.id, paused.id]));
+    const ipHeaders = { "x-vercel-forwarded-for": "198.51.100.77" };
+
+    // First team consumes the remaining hourly headroom.
+    await checkBilling(winner.cookie, await created(await winner.create()), "2500000");
+
+    // Second team is created cleanly but without starter eligibility, and preserves both user claim and IP slot.
+    assert.equal(await previewStarterRewards(paused.id, new Headers(ipHeaders)), null);
+    await checkBilling(paused.cookie, await created(await paused.create(ipHeaders)), "0");
+    const [pausedUser] = await db.select().from(tables.user).where(eq(tables.user.id, paused.id));
+    assert.equal(pausedUser!.starterCreditsGrantedAt, null);
+
+    // Lifting the cap lets the same user claim on a new team from the same IP (IP slot was not consumed).
+    process.env.WAKA_STARTER_HOURLY_CAP_USD = "0";
+    assert.ok(await previewStarterRewards(paused.id, new Headers(ipHeaders)));
+    await checkBilling(paused.cookie, await created(await paused.create(ipHeaders)), "2500000");
   });
 });
 

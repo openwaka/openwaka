@@ -15,9 +15,9 @@ ownerDoc: docs/billing.md
 
 The team shares prepaid credits across chat apps. Model replies, tool steps, WhatsApp voice transcription, suggested messages, paid AIsa calls (data, images, video and [social posts](social-media.md) at cost), automations, [agent previews](event-triggers.md), [proactive checks](proactive-updates.md) and checks of [new Slack posts](channel-slack.md) use credits. [Script](event-triggers.md) runs and previews are free. Longer chats and larger files cost more.
 
-Each account can claim starter credits once. Some alias, forwarding and disposable email domains are excluded. Only one new team per IP address can qualify in 24 hours. At a company or school email domain, only the first person to claim gets them. Colleagues can still join that team. Public mail such as Gmail or Outlook has no such limit. You can still create a team. A team excluded by these checks stays ineligible, but your account keeps its chance to claim later.
+Each account can claim starter credits once (Gmail dot and `+` aliases count as one account). Known alias, forwarding and disposable email domains are excluded. Only one new team per IP address can qualify in 24 hours. At a company or school email domain, only the first person to claim gets them. Colleagues can still join that team. Public mail such as Gmail or Outlook has no domain limit. Operators may also set a site-wide hourly cap that pauses new starter grants during bursts. You can still create a team. A team excluded by these checks stays ineligible, but your account keeps its chance to claim later.
 
-Starter credits never expire. Unlock up to US$25 by default, in any order:
+Starter credits never expire. Self-hosted deployments unlock up to US$25 by default, in any order (on hosted openwaka.com, check Pricing or team Billing for the current offer):
 
 - US$2.50 at sign-up.
 - US$10 for Slack or Microsoft Teams (where available), once for both.

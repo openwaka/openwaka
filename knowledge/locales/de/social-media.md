@@ -10,7 +10,7 @@ Waka kann über AIsa Social mit den Social-Media-Konten Ihres Teams arbeiten: X,
 
 Standardmäßig fragt Waka vor dem Veröffentlichen, Planen, Bearbeiten, Löschen oder Antworten.
 
-Wenn Ihr Team Tool-Rechte für Werbe- und Social-Media-Konten hat, fragen Sie Waka nach den Einstellungen eines Kontos. Team-Admins können sie nach Prüfung der Karte im Chat ändern oder zurücksetzen. Aus sperrt die Aktion. Fragen verlangt auch beim Lesen eine Freigabe. Bei Auto fragt Waka vor einer Änderung, wenn sich Ihr Auftrag nicht bestätigen lässt. Änderungen, die nur Admins vornehmen dürfen, erfordern immer eine Freigabe im Direktchat. Automatisierungen dürfen nur lesen.
+Wenn Ihr Team Tool-Rechte für Werbe- und Social-Media-Konten hat, fragen Sie Waka nach den Einstellungen eines Kontos. Team-Admins können sie nach Prüfung der Karte im Chat ändern oder zurücksetzen. Aus sperrt die Aktion. Fragen verlangt auch beim Lesen eine Freigabe. Bei Auto fragt Waka vor einer Änderung, wenn sich Ihr Auftrag nicht bestätigen lässt. Änderungen, die nur Admins vornehmen dürfen, erfordern immer eine Kartenfreigabe durch einen Admin. Automatisierungen dürfen nur lesen.
 
 ## Verfügbarkeit und Voraussetzungen
 
@@ -34,8 +34,8 @@ Ein Team-Admin verbindet jedes Konto einmal, in einem direkten Chat mit Waka (We
 - Geben Sie eine geplante Uhrzeit mit Zeitzone an, sonst fragt Waka nach. Die Freigabe zeigt beides; prüfen Sie, ob es so gemeint ist.
 - Das Veröffentlichen kostet pro Plattform einen kleinen Betrag, den AIsa Ihrer Installation berechnet, sobald der Beitrag erscheint. Ein X-Beitrag mit Link kostet mehr. Die Freigabe zeigt den Höchstbetrag, und Entwürfe sind kostenlos. Manche Statistikabfragen kosten jeweils einen Bruchteil eines Cents und laufen standardmäßig ohne Freigabe.
 - Automatisierungen können Beiträge und Statistiken lesen und Berichte senden, aber nichts posten oder ändern. Automatisierungen mit einem [Skript](event-triggers.md) können sie nicht lesen. Bitten Sie im Chat um Änderungen.
-- Nur Team-Admins verbinden oder trennen Konten. Der Anmeldelink geht nur an den Admin, der gefragt hat. Trennen geht nur in einem direkten Chat.
-- Wenn geändert werden soll, als welche Facebook-Seite, LinkedIn-Organisation oder welcher Standort im Google-Unternehmensprofil ein verbundenes Konto postet, oder seine Standard-Pinnwand auf Pinterest, sein Standard-Subreddit oder seine Standard-Playlist auf YouTube, betrifft das alle späteren Beiträge. Deshalb kann das nur ein Team-Admin in einem direkten Chat.
+- Nur Team-Admins verbinden oder trennen Konten, im Direktchat oder in einem internen Slack-Kanal. Der Anmeldelink geht nur an den Admin, der gefragt hat.
+- Wenn geändert werden soll, als welche Facebook-Seite, LinkedIn-Organisation oder welcher Standort im Google-Unternehmensprofil ein verbundenes Konto postet, oder seine Standard-Pinnwand auf Pinterest, sein Standard-Subreddit oder seine Standard-Playlist auf YouTube, betrifft das alle späteren Beiträge. Deshalb kann das nur ein Team-Admin tun.
 - In Slack-Connect-Kanälen arbeitet Waka nicht mit Social-Media-Konten, auch nicht für Mitglieder Ihres Teams. Nutzen Sie einen Direktchat oder einen internen Kanal. In Microsoft Teams sind Social-Media-Konten nicht verfügbar.
 - Bilder und Videos müssen öffentliche Links auf die Datei selbst sein. Waka kann keine Datei anhängen, die Sie im Chat senden.
 - Eine Freigabe muss in eine Chatnachricht passen. Waka kürzt sie nie: Ist eine Änderung zu lang für die Chat-App, gibt Waka Ihnen den Link zum Webchat, um sie dort zu erledigen.

@@ -594,29 +594,28 @@ test("the card shows every value of a change, and refuses one it cannot show in 
   assert.match(await review.denial(), /exceed this chat's limit.*web chat/);
 });
 
-test("only a team admin, in a direct chat, changes who can use an ad account", async (t) => {
+test("only a team admin changes who can use an ad account, also in a verified internal room", async (t) => {
   const input = { operationId: "assignAdAccountUser", connectionId: "adc_A1", language: "en", body: { adAccountId: "act_1", userId: "u_9", tasks: ["MANAGE", "ADVERTISE"] } };
   const admin = makeSession(adminUserId, adminMemberId);
   const member = makeSession(memberUserId, memberMemberId);
   const room = await adminRoom(t);
   const denied = async (session: Session, callId: string) => (await ask(tools.ads_execute, session, input, callId) as { reason: string }).reason;
   assert.match(await denied(member, "call-access-member"), /Only a team admin can change who has access/);
-  assert.match(await denied(room, "call-access-room"), /direct chat with Waka/);
+  assert.equal(await ask(tools.ads_execute, room, input, "call-access-room"), "user-approval");
   assert.equal(await ask(tools.ads_execute, admin, input, "call-access"), "user-approval");
   assert.match(tools.ads_execute.approval!.prompt({ input, callId: "call-access" }), /userId u\\_9; tasks MANAGE \/ ADVERTISE/);
 
   // The role is read again when the change runs.
   await db.update(tables.member).set({ role: "member" }).where(eq(tables.member.id, adminMemberId));
   await assert.rejects(() => run(tools.ads_execute, admin, input, "call-access", true), /Only a team admin can change who has access/);
+  await assert.rejects(() => run(tools.ads_execute, room, input, "call-access-room", true), /Only a team admin can change who has access/);
   await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, adminMemberId));
-  await assert.rejects(() => run(tools.ads_execute, room, input, "call-access-room", true), /direct chat with Waka/);
   assert.equal(sent("POST", /\/accounts\/users$/).length, 0);
-  assert.equal(await ask(tools.ads_execute, admin, input, "call-access-2"), "user-approval");
-  await run(tools.ads_execute, admin, input, "call-access-2", true);
+  await run(tools.ads_execute, room, input, "call-access-room", true);
   assert.equal(sent("POST", /\/accounts\/users$/).length, 1);
 });
 
-test("only a team admin, in a direct chat, creates an ad account or changes its settings, spend cap or billing", async (t) => {
+test("only a team admin creates an ad account or changes its settings, spend cap or billing, also in a verified internal room", async (t) => {
   const admin = makeSession(adminUserId, adminMemberId);
   const member = makeSession(memberUserId, memberMemberId);
   const room = await adminRoom(t);
@@ -630,29 +629,26 @@ test("only a team admin, in a direct chat, creates an ad account or changes its 
     const input = { operationId, connectionId: "adc_A1", language: "en", body };
     const denied = async (session: Session, callId: string) => (await ask(tools.ads_execute, session, input, callId) as { reason?: string }).reason ?? "";
     assert.match(await denied(member, `call-member-${operationId}`), /Only a team admin can create ad accounts or change their settings or billing/);
-    assert.match(await denied(room, `call-room-${operationId}`), /direct chat with Waka/);
     const unified = (session: Session) => approvalCard(integrationTools(testEnv)!.integration_execute, {
       actionId: "ads:" + operationId, targetId: "adc_A1", body,
     }, { session, abortSignal: signal });
     assert.match(await unified(member).denial(), /Only a team admin/);
-    assert.match(await unified(room).denial(), /direct chat/);
-    const reviewed = unified(admin);
+    const reviewed = unified(room);
     await reviewed.approve();
     const before = sentChanges().length;
-    assert.equal(await ask(tools.ads_execute, admin, input, `call-${operationId}`), "user-approval");
-    // The role and the chat are read again when the change runs.
+    assert.equal(await ask(tools.ads_execute, room, input, `call-room-${operationId}`), "user-approval");
+    // The role is read again when the change runs.
     await db.update(tables.member).set({ role: "member" }).where(eq(tables.member.id, adminMemberId));
     try {
-      await assert.rejects(() => run(tools.ads_execute, admin, input, `call-${operationId}`, true), /Only a team admin can create ad accounts/);
+      await assert.rejects(() => run(tools.ads_execute, room, input, `call-room-${operationId}`, true), /Only a team admin can create ad accounts/);
       await assert.rejects(reviewed.execute(), /Only a team admin can create ad accounts/);
     } finally {
       await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, adminMemberId));
     }
-    await assert.rejects(() => run(tools.ads_execute, room, input, `call-room-${operationId}`, true), /direct chat with Waka/);
     assert.equal(sentChanges().length, before);
-    assert.equal(await ask(tools.ads_execute, admin, input, `call-ok-${operationId}`), "user-approval");
-    await run(tools.ads_execute, admin, input, `call-ok-${operationId}`, true);
+    await run(tools.ads_execute, room, input, `call-room-${operationId}`, true);
     assert.equal(sentChanges().length, before + 1);
+    assert.equal(await ask(tools.ads_execute, admin, input, `call-ok-${operationId}`), "user-approval");
   }
   // Campaign work stays with every member.
   assert.equal(await ask(tools.ads_execute, member, { operationId: "createCampaign", connectionId: "adc_A1", body: { name: "Spring", budgetAmount: 10 } }, "call-member-campaign"), "user-approval");
@@ -907,14 +903,12 @@ test("scheduled runs and Slack guests cannot change ads, and only admins connect
 
   const disconnect = tools.ads_disconnect;
   assert.match((await ask(disconnect, member, { connectionId: "adc_A1" }, "call-disc-member") as { reason: string }).reason, /Only a team admin/);
-  assert.match((await ask(disconnect, room, { connectionId: "adc_A1" }, "call-disc-room") as { reason: string }).reason, /direct chat/);
-  await assert.rejects(() => run(disconnect, room, { connectionId: "adc_A1" }, "call-disc-room", true), /direct chat/);
-  assert.match((await ask(disconnect, admin, { connectionId: "adc_B1" }, "call-disc-foreign") as { reason: string }).reason, /not one of this team's/);
-  assert.equal(await ask(disconnect, admin, { connectionId: "adc_A1", language: "de" }, "call-disc"), "user-approval");
-  assert.equal(disconnect.approval!.prompt({ input: { connectionId: "adc_A1", language: "de" }, callId: "call-disc" }),
+  assert.equal(await ask(disconnect, room, { connectionId: "adc_A1", language: "de" }, "call-disc-room"), "user-approval");
+  assert.equal(disconnect.approval!.prompt({ input: { connectionId: "adc_A1", language: "de" }, callId: "call-disc-room" }),
     "Meta Ads-Verbindung „Acme Store“ des Teams trennen?\nWaka verliert den Zugriff darauf. Kampagnen laufen auf der Plattform weiter.");
-  await assert.rejects(() => run(disconnect, admin, { connectionId: "adc_A1" }, "call-disc"), /confirmation/);
-  const gone = await run(disconnect, admin, { connectionId: "adc_A1" }, "call-disc", true);
+  assert.match((await ask(disconnect, admin, { connectionId: "adc_B1" }, "call-disc-foreign") as { reason: string }).reason, /not one of this team's/);
+  await assert.rejects(() => run(disconnect, room, { connectionId: "adc_A1" }, "call-disc-room"), /confirmation/);
+  const gone = await run(disconnect, room, { connectionId: "adc_A1" }, "call-disc-room", true);
   assert.equal(gone.status, "disconnected");
   assert.equal(connections.get("adc_A1")?.status, "disconnected");
   assert.equal(connections.get("adc_B1")?.status, "active");

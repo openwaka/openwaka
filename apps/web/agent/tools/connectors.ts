@@ -198,7 +198,6 @@ async function needsActionApproval(auth: MemberAuth, account: ConnectionAccount 
 
 async function verifiedPolicyMember(auth: MemberAuth) {
   const attrs = auth.current?.attributes;
-  if (sharedTeamsChat(auth)) return null;
   if (attrs?.scheduledOccurrenceId || attrs?.scheduledSegmentId || isExternalSlackSender(auth)) return null;
   const { orgId, userId, memberId } = await requireMember(auth);
   const room = await connectorRoom(auth);
@@ -485,7 +484,6 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
   }
 
   async function resolveDisconnectTarget(auth: MemberAuth, input: z.infer<typeof disconnectInput>) {
-    if (sharedTeamsChat(auth)) return { ok: false as const, reason: await manageElsewhere(auth) };
     if (auth.current?.attributes.scheduledOccurrenceId) {
       return { ok: false as const, reason: "Disconnecting accounts is not allowed in scheduled tasks." };
     }
@@ -944,7 +942,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
 
   async function accountActor({ auth, schedule }: ToolContext["session"]) {
     const attrs = auth.current?.attributes;
-    if (schedule || sharedTeamsChat(auth) || attrs?.eventRunId || attrs?.scheduledOccurrenceId || attrs?.scheduledSegmentId || isExternalSlackSender(auth)) {
+    if (schedule || attrs?.eventRunId || attrs?.scheduledOccurrenceId || attrs?.scheduledSegmentId || isExternalSlackSender(auth)) {
       throw new Error("Managing accounts requires an interactive internal chat.");
     }
     const audience = await connectorAudience(auth);
@@ -1854,7 +1852,13 @@ export async function connectorsForTurn(ctx: DynamicContext, unified = false) {
     connector_get_action: tools.connector_get_action,
     connector_execute_action: tools.connector_execute_action,
     connector_execute_batch: tools.connector_execute_batch,
-    ...(teamsRoom && !scheduled && { connector_connect: tools.connector_connect }),
+    ...(teamsRoom && !scheduled && {
+      connector_connect: tools.connector_connect,
+      connector_disconnect: tools.connector_disconnect,
+      connector_manage_account: tools.connector_manage_account,
+      connector_list_tool_permissions: tools.connector_list_tool_permissions,
+      connector_update_tool_permissions: tools.connector_update_tool_permissions,
+    }),
   };
 }
 

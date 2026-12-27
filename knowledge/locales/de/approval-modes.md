@@ -25,7 +25,7 @@ Für jedes Tool eines verbundenen Kontos können Sie das ändern:
 - **Fragen**: Waka fragt jedes Mal, sogar vor dem Lesen.
 - **Aus**: Niemand kann das Tool nutzen.
 
-Wenn Ihr Team Tool-Rechte für Werbe- und Social-Media-Konten hat, fragen Sie Waka nach den Einstellungen eines Kontos. Team-Admins können sie nach Prüfung der Karte im Chat ändern oder zurücksetzen. Aus sperrt die Aktion. Fragen verlangt auch beim Lesen eine Freigabe. Bei Auto fragt Waka vor einer Änderung, wenn sich Ihr Auftrag nicht bestätigen lässt. Änderungen, die nur Admins vornehmen dürfen, erfordern immer eine Freigabe im Direktchat. Automatisierungen dürfen nur lesen.
+Wenn Ihr Team Tool-Rechte für Werbe- und Social-Media-Konten hat, fragen Sie Waka nach den Einstellungen eines Kontos. Team-Admins können sie nach Prüfung der Karte im Chat ändern oder zurücksetzen. Aus sperrt die Aktion. Fragen verlangt auch beim Lesen eine Freigabe. Bei Auto fragt Waka vor einer Änderung, wenn sich Ihr Auftrag nicht bestätigen lässt. Änderungen, die nur Admins vornehmen dürfen, erfordern immer eine Kartenfreigabe durch einen Admin. Automatisierungen dürfen nur lesen.
 
 ## Verfügbarkeit und Voraussetzungen
 

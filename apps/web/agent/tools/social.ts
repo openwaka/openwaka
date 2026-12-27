@@ -64,14 +64,9 @@ const connectInput = z.object({
 const disconnectInput = z.object({ accountId, language }).strict();
 
 const NOT_CONNECTED = "No social account is connected for this team yet. A team admin can connect one with social_connect.";
-const DISCONNECT_DIRECT_ONLY = "A team admin disconnects social accounts in a direct chat with Waka (web chat or a direct message), not in a shared channel.";
 const ADMIN_ONLY = {
   identity: "Only a team admin can choose the Page, organization or location a connected account acts as.",
   default: "Only a team admin can set the default board, subreddit or playlist of a connected account.",
-};
-const ADMIN_DIRECT_ONLY = {
-  identity: "A team admin chooses the Page, organization or location a connected account acts as in a direct chat with Waka (web chat or a direct message), not in a shared channel.",
-  default: "A team admin sets the default board, subreddit or playlist of a connected account in a direct chat with Waka (web chat or a direct message), not in a shared channel.",
 };
 const NOT_TEAM_ACCOUNT = "is not one of this team's social accounts. Use an accountId from social_list_accounts.";
 
@@ -159,10 +154,9 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
   }
 
   /** Checked when the card opens and again before the change runs. */
-  async function requireAdmin(op: SocialOperation, owner: Team, auth: MemberAuth) {
+  async function requireAdmin(op: SocialOperation, owner: Team) {
     if (!op.adminOnly) return;
     if (!await isTeamAdmin(owner)) throw new Error(ADMIN_ONLY[op.adminOnly]);
-    if ((await chatAudience(auth)).audience !== "direct") throw new Error(ADMIN_DIRECT_ONLY[op.adminOnly]);
   }
 
   async function approvalLocale(input: Locale | undefined, auth: MemberAuth) {
@@ -368,7 +362,7 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
         const blocked = !read && changeBlocked(current.auth);
         if (blocked) throw new Error(blocked);
         const owner = await team(current.auth, abortSignal);
-        await requireAdmin(op, owner, current.auth);
+        await requireAdmin(op, owner);
         const call = prepareSocialCall(op, input, owner.profileId);
         const checked = await check(owner, call, found, input.maxPriceUsd, abortSignal, askFirst);
         if (read && checked.mode !== "ask") return null;
@@ -408,7 +402,7 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
           if (blocked) throw new Error(blocked);
         }
         const owner = await team(ctx.session.auth, ctx.abortSignal);
-        await requireAdmin(op, owner, ctx.session.auth);
+        await requireAdmin(op, owner);
         const call = prepareSocialCall(op, input, owner.profileId);
         const checked = await check(owner, call, found, input.maxPriceUsd, ctx.abortSignal, askFirst);
         if (change || checked.mode === "ask") {
@@ -513,7 +507,6 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
           const owner = await team(current.auth, abortSignal);
           if (!owner.userId) throw new Error("Disconnecting a social account needs a team admin's own chat.");
           if (!await isTeamAdmin(owner)) throw new Error("Only a team admin can disconnect the team's social accounts.");
-          if ((await chatAudience(current.auth)).audience !== "direct") throw new Error(DISCONNECT_DIRECT_ONLY);
           const account = await teamAccount(owner, input.accountId, abortSignal);
           const locale = await approvalLocale(input.language, current.auth);
           return {
@@ -528,7 +521,6 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
           if (!ctx.approval) throw new Error("Disconnecting a social account needs the admin's confirmation.");
           const owner = await team(ctx.session.auth, ctx.abortSignal);
           if (!owner.userId || !await isTeamAdmin(owner)) throw new Error("Only a team admin can disconnect the team's social accounts.");
-          if ((await chatAudience(ctx.session.auth)).audience !== "direct") throw new Error(DISCONNECT_DIRECT_ONLY);
           const account = await teamAccount(owner, input.accountId, ctx.abortSignal);
           const requireSamePlan = await claimReview("social-disconnect-target", { organizationId: owner.orgId, userId: owner.userId }, ctx)
             .catch(() => { throw new Error("Disconnecting a social account needs the admin's confirmation."); });

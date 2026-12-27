@@ -665,7 +665,7 @@ test("a stored post's first comment and platform options are on the card and par
   posts.delete("pst_C1");
 });
 
-test("only a team admin, in a direct chat, picks what an account acts as and where it posts by default", async (t) => {
+test("only a team admin picks what an account acts as and where it posts by default, also in a verified internal room", async (t) => {
   const admin = makeSession(adminUserId, adminMemberId);
   const member = makeSession(memberUserId, memberMemberId);
   const room = await adminRoom(t);
@@ -679,27 +679,25 @@ test("only a team admin, in a direct chat, picks what an account acts as and whe
   ] as const) {
     const input = { operationId, language: "en", pathParams: { accountId: "acc_L1" }, body };
     assert.match(await reason(tools.social_execute, member, input, `call-member-${operationId}`), refused);
-    assert.match(await reason(tools.social_execute, room, input, `call-room-${operationId}`), /direct chat with Waka/);
     const unified = (session: Session) => approvalCard(integrationTools(testEnv)!.integration_execute, {
       actionId: "social:" + operationId, body, pathParams: input.pathParams,
     }, { session, abortSignal: signal });
     assert.match(await unified(member).denial(), refused);
-    assert.match(await unified(room).denial(), /direct chat/);
-    const reviewed = unified(admin);
+    const reviewed = unified(room);
     await reviewed.approve();
-    await openCard(admin, input, `call-admin-${operationId}`);
+    await openCard(room, input, `call-room-${operationId}`);
     // The role is read again when the approved change runs.
     await db.update(tables.member).set({ role: "member" }).where(eq(tables.member.id, adminMemberId));
     try {
       const before = seen.length;
-      await assert.rejects(() => run(tools.social_execute, admin, input, `call-admin-${operationId}`, true), refused);
+      await assert.rejects(() => run(tools.social_execute, room, input, `call-room-${operationId}`, true), refused);
       await assert.rejects(reviewed.execute(), refused);
       assert.deepEqual(seen.slice(before).filter((item) => item.method === "PUT"), []);
     } finally {
       await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, adminMemberId));
     }
+    await run(tools.social_execute, room, input, `call-room-${operationId}`, true);
     await openCard(admin, input, `call-admin-ok-${operationId}`);
-    await run(tools.social_execute, admin, input, `call-admin-ok-${operationId}`, true);
   }
   assert.equal(seen.filter((item) => item.method === "PUT" && /acc_L1\/(facebook-page|linkedin-organization|gmb-locations|pinterest-boards|reddit-subreddits|youtube-playlists)$/.test(item.path)).length, 6);
   // Any member may still create a board or a playlist, and list the choices.
@@ -878,15 +876,13 @@ test("scheduled runs and Slack guests cannot change social accounts, and only ad
 
   const disconnect = tools.social_disconnect;
   assert.match(await reason(disconnect, member, { accountId: "acc_L1" }, "call-disc-member"), /Only a team admin/);
-  assert.match(await reason(disconnect, room, { accountId: "acc_L1" }, "call-disc-room"), /direct chat/);
-  await assert.rejects(() => run(disconnect, room, { accountId: "acc_L1" }, "call-disc-room", true), /direct chat/);
-  assert.match(await reason(disconnect, admin, { accountId: "acc_B1" }, "call-disc-foreign"), /not one of this team's/);
-  assert.equal(await ask(disconnect, admin, { accountId: "acc_L1", language: "de" }, "call-disc"), "user-approval");
-  const de = disconnect.approval!.prompt({ input: { accountId: "acc_L1", language: "de" }, callId: "call-disc" });
+  assert.equal(await ask(disconnect, room, { accountId: "acc_L1", language: "de" }, "call-disc-room"), "user-approval");
+  const de = disconnect.approval!.prompt({ input: { accountId: "acc_L1", language: "de" }, callId: "call-disc-room" });
   assert.equal(de, "LinkedIn-Konto „Acme Inc“ des Teams trennen?\nWaka verliert den Zugriff darauf, und es kann nicht mehr für neue Beiträge verwendet werden. Veröffentlichte Beiträge bleiben auf LinkedIn.");
   assert.equal(inferApprovalLocale(de), "de");
-  await assert.rejects(() => run(disconnect, admin, { accountId: "acc_L1" }, "call-disc"), /confirmation/);
-  const gone = await run(disconnect, admin, { accountId: "acc_L1" }, "call-disc", true);
+  assert.match(await reason(disconnect, admin, { accountId: "acc_B1" }, "call-disc-foreign"), /not one of this team's/);
+  await assert.rejects(() => run(disconnect, room, { accountId: "acc_L1" }, "call-disc-room"), /confirmation/);
+  const gone = await run(disconnect, room, { accountId: "acc_L1" }, "call-disc-room", true);
   assert.equal(gone.status, "disconnected");
   assert.equal(accounts.get("acc_L1")?.status, "disconnected");
   assert.equal(accounts.get("acc_B1")?.status, "active");

@@ -32,7 +32,7 @@ You can change this for each tool of a connected account:
 - **Ask**: Waka asks every time, even before reading.
 - **Off**: nobody can use the tool.
 
-If your team has account permissions for ads and social media, ask Waka to show the settings for one account. A team admin can change or reset them in chat after reviewing the card. Off blocks the action. Ask requires approval even for a read. With Auto, a change still needs a card if Waka cannot verify that you requested it. Admin-only changes always need approval in a direct chat. Automations can only read.
+If your team has account permissions for ads and social media, ask Waka to show the settings for one account. A team admin can change or reset them in chat after reviewing the card. Off blocks the action. Ask requires approval even for a read. With Auto, a change still needs a card if Waka cannot verify that you requested it. Admin-only changes always need an admin's card approval. Automations can only read.
 
 ## Availability and prerequisites
 

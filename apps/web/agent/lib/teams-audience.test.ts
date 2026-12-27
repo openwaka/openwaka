@@ -106,7 +106,8 @@ for (const scope of scopes) test("a verified Teams " + scope + " conversation ge
   assert.equal(/needs gmail/.test(parts.skill!), !direct);
   assert.deepEqual(parts.members, direct ? [] : ["list_team_members", "teams_channel_settings"]);
   assert.ok(parts.connectors.includes("connector_connect"));
-  assert.equal(parts.connectors.includes("connector_disconnect"), direct);
+  assert.ok(parts.connectors.includes("connector_disconnect"));
+  assert.ok(parts.connectors.includes("connector_manage_account"));
   const space = await sandboxSpace(ctx.session.auth);
   assert.deepEqual(sandboxSpaceMounts(space), { team: orgId + "/team", member: direct ? orgId + "/member/" + userId : null, linkedMember: null });
   assert.equal(await workspaceDirectory(ctx), direct ? "/workspace" : "/team/workspace");

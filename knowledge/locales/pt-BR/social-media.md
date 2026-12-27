@@ -10,7 +10,7 @@ A Waka pode trabalhar com as contas de redes sociais da sua equipe pelo AIsa Soc
 
 Por padrão, a Waka pede aprovação antes de publicar, agendar, editar, excluir ou responder.
 
-Se a equipe tiver permissões para anúncios e redes sociais, peça à Waka para mostrar as configurações de uma conta. Um admin pode alterá-las ou restaurar os padrões no chat após conferir o cartão. Desativado bloqueia a ação. Perguntar exige aprovação até para ler. Em Auto, a Waka pede aprovação se não puder confirmar que você solicitou a mudança. Alterações exclusivas de admins sempre exigem aprovação em conversa privada. Automações só podem ler.
+Se a equipe tiver permissões para anúncios e redes sociais, peça à Waka para mostrar as configurações de uma conta. Um admin pode alterá-las ou restaurar os padrões no chat após conferir o cartão. Desativado bloqueia a ação. Perguntar exige aprovação até para ler. Em Auto, a Waka pede aprovação se não puder confirmar que você solicitou a mudança. Alterações exclusivas de admins sempre exigem aprovação de um admin no cartão. Automações só podem ler.
 
 ## Disponibilidade e pré-requisitos
 
@@ -34,8 +34,8 @@ Um admin da equipe conecta cada conta uma vez, em um chat direto com a Waka (cha
 - Informe o horário agendado com o fuso horário, senão a Waka pergunta. A aprovação mostra os dois; confira se são o que você queria.
 - Publicar custa um valor pequeno por plataforma, cobrado pela AIsa da sua instalação quando o post sai. Um post no X com link custa mais. A aprovação mostra o máximo que pode custar, e rascunhos são gratuitos. Algumas leituras de métricas custam uma fração de centavo cada e rodam sem aprovação por padrão.
 - Automações podem ler posts e métricas e enviar relatórios, mas não podem postar nem mudar nada. As que usam um [script](event-triggers.md) não leem esse conteúdo. Peça as mudanças no chat.
-- Só admins da equipe conectam ou desconectam contas. O link de login vai só para o admin que pediu. Desconectar só funciona em um chat direto.
-- Mudar a Página do Facebook, a organização do LinkedIn ou o local do Perfil da Empresa no Google com que uma conta conectada publica, ou o board do Pinterest, o subreddit ou a playlist do YouTube padrão dela, afeta todos os posts seguintes; por isso, só um admin da equipe pode fazer isso, em um chat direto.
+- Só admins da equipe conectam ou desconectam contas, em um chat direto ou em um canal interno do Slack. O link de login vai só para o admin que pediu.
+- Mudar a Página do Facebook, a organização do LinkedIn ou o local do Perfil da Empresa no Google com que uma conta conectada publica, ou o board do Pinterest, o subreddit ou a playlist do YouTube padrão dela, afeta todos os posts seguintes; por isso, só um admin da equipe pode fazer isso.
 - A Waka não trabalha com contas de redes sociais em canais do Slack Connect, nem para membros da sua equipe. Use um chat direto ou um canal interno. As contas de redes sociais não estão disponíveis no Microsoft Teams.
 - Imagens e vídeos precisam ser links públicos para o próprio arquivo. A Waka não consegue anexar um arquivo que você envia no chat.
 - Uma aprovação precisa caber em uma mensagem do chat. A Waka nunca a encurta: se uma mudança for longa demais para o app de chat, ela dá o link do chat na web para você fazer isso lá.

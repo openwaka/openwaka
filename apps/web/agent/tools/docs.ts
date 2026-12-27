@@ -1058,7 +1058,17 @@ async function planSharing({ action, docId, people }: z.infer<typeof manageInput
     throw new Error(movedToPrivate("Who can open a Doc is only changed in a direct chat with Waka or with Share on its page. Nothing changed.",
       await privateChatUrl(organizationId, session.auth.current?.authenticator), docUrl(docId, { visibility: "team", primaryOrigin: authBaseURL(), publicOrigin: docsPublicOrigin() })));
   }
-  const { doc, currentVersionId, canManage } = await readDoc({ ...actor, docId });
+  let read;
+  try {
+    read = await readDoc({ ...actor, docId });
+  } catch (error) {
+    if (actor.teamOnly && error instanceof DocError && error.code === "not_found" && (action === "share_team" || action === "make_public")) {
+      throw new Error(movedToPrivate("No team Doc with this ID was found here. If it is restricted to specific people, change who can open it in a direct chat with Waka or with Share on its page. Nothing changed.",
+        await privateChatUrl(organizationId, session.auth.current?.authenticator), docUrl(docId, { visibility: "team", primaryOrigin: authBaseURL(), publicOrigin: docsPublicOrigin() })));
+    }
+    throw error;
+  }
+  const { doc, currentVersionId, canManage } = read;
   if (!canManage) throw new DocError("forbidden");
   const { memberId, role } = await settingsActor(session.auth), specific = doc.visibility === "specific";
   if (turnOff && doc.visibility !== "public") throw new Error("This Doc has no public link. Nothing changed.");

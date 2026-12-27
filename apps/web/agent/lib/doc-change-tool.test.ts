@@ -346,10 +346,15 @@ test("in a shared room team Docs can toggle public links, while named-reader cha
         assert.ok(denial.endsWith("/p/" + doc.id), denial);
       }
     }
-    // Restricted Docs remain invisible in shared rooms even for team/public actions.
+    // Restricted Docs remain invisible in shared rooms: share_team/make_public guide to direct chat without revealing existence.
     assert.equal(await card({ action: "turn_off_public_link" }, group).denial(), "The Doc or version could not be found in this team.");
-    assert.equal(await card({ action: "make_public" }, group).denial(), "The Doc or version could not be found in this team.");
-    assert.equal(await card({ action: "share_team" }, group).denial(), "The Doc or version could not be found in this team.");
+    for (const action of ["make_public", "share_team"] as const) {
+      const restrictedDenial = await card({ action }, group).denial();
+      assert.match(restrictedDenial, /^No team Doc with this ID was found here\. If it is restricted to specific people, change who can open it in a direct chat with Waka or with Share on its page\. Nothing changed\. .*https:\/\/slack\.com\/app_redirect\?/);
+      assert.ok(restrictedDenial.endsWith("/p/" + doc.id), restrictedDenial);
+      const missingDenial = await approvalCard(manageDocTool(() => f.blobs), { action, docId: "missing-doc-id", language: "en" }, group).denial();
+      assert.equal(missingDenial.replace("missing-doc-id", doc.id), restrictedDenial, "restricted and nonexistent Docs return the exact same message");
+    }
 
     await updateDoc(actor, doc.id, { visibility: "team" });
     const pub = card({ action: "make_public", language: "en" }, group);
@@ -406,7 +411,7 @@ test("only a manager can approve wider access to the reviewed version", async t 
     await publishDoc({ actor, blobs, docId: doc.id, expectedVersion: 2, ...file("Third") });
     await assert.rejects(stale.execute(), /fresh approval/);
     await change({ action: "make_private" });
-    assert.equal(await card({ action: "share_team", language: "en" }, f.f.makeContext("CROOM")).denial(), "The Doc or version could not be found in this team.");
+    assert.match(await card({ action: "share_team", language: "en" }, f.f.makeContext("CROOM")).denial(), /No team Doc with this ID was found here.*direct chat/);
     assert.match((await change({ action: "share_team" })).text, /signed-in team members/);
     assert.deepEqual(await access(), ["team", []]);
     const roomPublic = card(input, f.f.makeContext("CROOM"));

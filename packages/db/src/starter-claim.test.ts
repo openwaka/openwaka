@@ -13,6 +13,7 @@ it("matches alias and disposable domains and their subdomains without blocking l
     undefined, null, "", "duck.com", "x@notduck.com", "x@duck.com.example", "x@example.com",
     "x@gmail.com", "x@outlook.com", "x@icloud.com", "x@proton.me", "x@yandex.ru",
     "x@mail.ru", "x@qq.com", "x@mail.build", "delivered+test@resend.dev",
+    "x@uw.edu.pl", "x@pw.edu.pl", "x@agh.edu.pl",
   ]) {
     assert.equal(isBlockedStarterEmailDomain(email, env), false, String(email));
   }

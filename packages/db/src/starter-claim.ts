@@ -20,11 +20,14 @@ const BLOCKED_ALIAS_DOMAINS = [
   "mailinator.com", "tempmail.com", "10minutemail.com", "yopmail.com",
 ];
 
+/** Public suffixes mistakenly listed in upstream disposable lists that must never block subdomains (e.g. Polish universities). */
+const EXCLUDED_PUBLIC_SUFFIXES: ReadonlySet<string> = new Set(["edu.pl"]);
+
 const BLOCKED_STARTER_DOMAIN_SET: ReadonlySet<string> = new Set([
   ...BLOCKED_ALIAS_DOMAINS,
   ...disposableDomains.map((domain) => domain.toLowerCase()),
   ...wildcardDisposableDomains.map((domain) => domain.toLowerCase()),
-]);
+].filter((domain) => !EXCLUDED_PUBLIC_SUFFIXES.has(domain)));
 
 function domainMatchesSet(host: string, blocked: ReadonlySet<string>): boolean {
   let candidate = host;

@@ -17,7 +17,7 @@ You can choose a model for everyday conversations and switch for one request or 
 
 ## Availability and prerequisites
 
-With billing on, Free teams use Claude Sonnet 5.6 until an admin subscribes or buys credits in **Billing**. Until then, saved choices and `!fast` and `!deep` have no effect, including in scheduled runs. A purchase unlocks all models and restores saved choices even after the purchased credits run out.
+With billing on, Free teams use Claude Sonnet 5.6 until an admin upgrades to Team in **Billing**. Until then, saved choices and `!fast` and `!deep` have no effect, including in scheduled runs. Upgrading to Team unlocks all models and restores saved choices, even after purchased credits run out.
 
 The commands work in web chat, WhatsApp, Telegram, iMessage, Slack and Microsoft Teams. If your installation uses a single model, the Model section is read-only and commands leave it unchanged.
 

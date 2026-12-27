@@ -882,6 +882,8 @@ describe("hosted team creation", () => {
     const teams = await db.query.organization.findMany({ where: { id: { in: ids } } });
     assert.deepEqual(teams.map(team => team.starterCreditsEligible).sort(), [false, true]);
     const loser = accounts[ids.indexOf(teams.find(team => !team.starterCreditsEligible)!.id)]!;
+    assert.equal(await previewStarterRewards(loser.id, new Headers(headers)), null);
+    assert.ok(await previewStarterRewards(loser.id, new Headers({ "x-vercel-forwarded-for": "198.51.100.9" })));
     assert.ok(await previewStarterRewards(loser.id));
     const cache = tables.chatStateCache;
     const key = starterSubjectHashes(["ip:" + ip]).primaryHashes[0]!;

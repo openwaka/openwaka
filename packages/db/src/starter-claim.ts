@@ -15,7 +15,7 @@ const BLOCKED_STARTER_DOMAINS = [
   "simplelogin.com", "simplelogin.co", "simplelogin.fr", "simplelogin.io", "aleeas.com", "dralias.com",
   "8alias.com", "8shield.net", "slmail.me", "slmails.com", "silomails.com", "passmail.net", "passmail.com",
   "passinbox.com", "passfwd.com", "anonaddy.me", "addy.io", "mozmail.com", "duck.com", "guerrillamail.com",
-  "mailinator.com", "tempmail.com", "10minutemail.com", "yopmail.com", "grouvi.online", "graphicdany.site",
+  "mailinator.com", "tempmail.com", "10minutemail.com", "yopmail.com",
 ];
 
 export function isBlockedStarterEmailDomain(email: string | null | undefined, env: NodeJS.ProcessEnv = process.env): boolean {

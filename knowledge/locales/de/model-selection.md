@@ -10,7 +10,7 @@ Sie können ein Modell für den Alltag wählen und für einzelne Anfragen oder g
 
 ## Verfügbarkeit und Voraussetzungen
 
-Bei aktiver Abrechnung nutzen kostenlose Teams Claude Sonnet 5.6, bis ein Admin unter **Abrechnung** Guthaben kauft oder ein Abo abschließt. Bis dahin bleiben gespeicherte Einstellungen sowie `!fast` und `!deep` auch bei geplanten Aufgaben wirkungslos. Danach gelten die Einstellungen wieder und alle Modelle bleiben auch bei aufgebrauchtem Guthaben wählbar.
+Bei aktiver Abrechnung nutzen kostenlose Teams Claude Sonnet 5.6, bis ein Admin unter **Abrechnung** auf Team upgradet. Bis dahin bleiben gespeicherte Einstellungen sowie `!fast` und `!deep` auch bei geplanten Aufgaben wirkungslos. Nach dem Upgrade auf Team gelten die Einstellungen wieder und alle Modelle bleiben auch bei aufgebrauchtem Guthaben wählbar.
 
 Die Befehle funktionieren im Webchat, in WhatsApp, Telegram, iMessage, Slack und Microsoft Teams. Bei nur einem Modell ist der Bereich Modell schreibgeschützt. Die Befehle ändern dann nichts.
 

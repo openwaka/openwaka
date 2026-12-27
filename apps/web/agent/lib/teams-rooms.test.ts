@@ -266,7 +266,7 @@ test("an admin reads Teams settings and changes a channel's model in chat after 
   assert.match(await card(pick({ channel: "deals", teamsTeam: "Sales", defaultModel: null })).denial(), /already uses/);
 
   process.env.WAKA_BILLING = "1";
-  assert.match(await card(pick({ channel: "deals", teamsTeam: "Sales", defaultModel: FAST })).denial(), /Top up credits or subscribe/);
+  assert.match(await card(pick({ channel: "deals", teamsTeam: "Sales", defaultModel: FAST })).denial(), /Upgrade to Team/);
   process.env.WAKA_BILLING = "0";
   const input = pick({ channel: "#Deals", teamsTeam: "sales", defaultModel: FAST });
   const events = captureProductEvents(t);

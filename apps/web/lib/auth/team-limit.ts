@@ -274,7 +274,10 @@ async function starterClaimed(database: Database, lookupHashes: string[]): Promi
 
 const STARTER_IP_PREFIX = "starter-ip-24h";
 
-function starterIp() {
+function starterIp(headers?: Headers | null) {
+  if (headers) {
+    return headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim().toLowerCase() || null;
+  }
   try {
     // Only Vercel's trusted header. A server-side call may have no endpoint context.
     return getCurrentAuthEndpointContext()?.headers?.get("x-vercel-forwarded-for")?.split(",")[0]?.trim().toLowerCase() || null;
@@ -284,8 +287,8 @@ function starterIp() {
 }
 
 /** Without a transaction this is a read-only preview. Only the creation transaction can reserve the address. */
-async function starterIpAvailable(tx?: Database) {
-  const ip = billingEnabled() && starterIp();
+async function starterIpAvailable(tx?: Database, headers?: Headers | null) {
+  const ip = billingEnabled() && starterIp(headers);
   if (!ip) return true;
   const { lookupHashes, primaryHashes } = starterSubjectHashes(["ip:" + ip]);
   const cache = tables.chatStateCache;
@@ -310,13 +313,13 @@ async function starterIpAvailable(tx?: Database) {
  * Whether a team this account creates now would get the starter offer. For display only:
  * `claimStarterCreditsForNewTeam` decides, under its locks, when the team is created.
  */
-export async function canClaimStarterCredits(userId: string): Promise<boolean> {
+export async function canClaimStarterCredits(userId: string, headers?: Headers | null): Promise<boolean> {
   const user = await db.query.user.findFirst({
     where: { id: userId }, columns: { id: true, email: true, emailVerified: true, starterCreditsGrantedAt: true },
   });
   if (!user || user.starterCreditsGrantedAt !== null || (billingEnabled() && isBlockedStarterEmailDomain(user.email))) return false;
   const { lookupHashes, unverified } = await starterIdentity(db, user);
-  return !unverified && !(await starterClaimed(db, lookupHashes)) && await starterIpAvailable();
+  return !unverified && !(await starterClaimed(db, lookupHashes)) && await starterIpAvailable(undefined, headers);
 }
 
 export async function claimStarterCreditsForNewTeam(userId: string): Promise<boolean> {

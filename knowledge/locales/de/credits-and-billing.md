@@ -23,7 +23,7 @@ Beim Trennen einer App oder Austritt eines Mitglieds bleibt Guthaben erhalten. J
 
 Auf openwaka.com ist die Abrechnung aktiv. Ohne sie wird die Nutzung nicht gemessen und die Abrechnung bleibt verborgen. Externe Dienste können Kosten berechnen. Abos, Aufladungen und Rechnungen erfordern Stripe. Sonst fügt der Betreiber Guthaben hinzu.
 
-Kostenlose Teams nutzen Claude Sonnet 5.6. Ein Abo oder eine Aufladung schaltet die [Modellwahl](model-selection.md) samt `!fast` und `!deep` frei.
+Kostenlose Teams nutzen Claude Sonnet 5.6. Ein Upgrade auf Team schaltet die [Modellwahl](model-selection.md) samt `!fast` und `!deep` frei.
 
 ## Verwendung
 

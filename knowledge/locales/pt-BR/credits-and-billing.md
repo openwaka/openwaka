@@ -23,7 +23,7 @@ Os créditos ficam mesmo se alguém sair ou desconectar um app. Cada workspace, 
 
 A cobrança está ativa em openwaka.com. Sem cobrança, o uso não é medido e a página Cobrança fica oculta. Serviços externos podem cobrar. Planos, recargas e faturas exigem Stripe. Sem ele, o operador adiciona créditos.
 
-Equipes no plano grátis usam Claude Sonnet 5.6. Uma assinatura ou recarga libera a [escolha de modelos](model-selection.md), inclusive `!fast` e `!deep`.
+Equipes no plano grátis usam Claude Sonnet 5.6. Fazer upgrade para o plano Team libera a [escolha de modelos](model-selection.md), inclusive `!fast` e `!deep`.
 
 ## Como usar
 

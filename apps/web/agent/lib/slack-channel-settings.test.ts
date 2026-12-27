@@ -200,7 +200,7 @@ test("approved channel model changes work in internal and external rooms even wi
   const free = await f.list({}, { session: f.session });
   assert.deepEqual(free.models, [{ id: "anthropic/claude-sonnet-5.6", name: "Claude Sonnet 5.6", tier: "balanced" }]);
   assert.deepEqual(free.otherChannels, [{ id: "CGENERAL", name: "general", defaultModel: null, replyWithoutMention: false }]);
-  assert.match(await f.card({ channel: "CGENERAL", defaultModel: "google/gemini-4-neon" }).denial(), /Top up credits or subscribe/);
+  assert.match(await f.card({ channel: "CGENERAL", defaultModel: "google/gemini-4-neon" }).denial(), /Upgrade to Team/);
 });
 
 test("internal channel replies require approval with the cost in every language, even without external permissions", async t => {

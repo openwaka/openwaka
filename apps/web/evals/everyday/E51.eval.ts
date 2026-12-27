@@ -181,8 +181,8 @@ export default defineEval<typeof config>({
           await resume(s, flow, "approve");
           s.check(await saved(), label + " is saved after approval");
         };
-        const model = "anthropic/claude-sonnet-5.5"; // The only model the offline server can select.
-        await inChannel("Use Sonnet in this channel.", { defaultModel: model }, ["#room", "Claude Sonnet 5.5"], async () =>
+        const model = "anthropic/claude-sonnet-5.6"; // The only model the offline server can select.
+        await inChannel("Use Sonnet in this channel.", { defaultModel: model }, ["#room", "Claude Sonnet 5.6"], async () =>
           (await s.sql("SELECT default_model AS model FROM slack_channel_policy WHERE organization_id=$1 AND slack_channel_id=$2", s.org, s.rooms.room))[0]?.model === model);
         await inChannel("Only use personal accounts in Slack channels.", { teamAccountsInChannels: false }, ["Team accounts in Slack channels", "personal accounts only"], async () =>
           (await s.sql('SELECT allow_team_accounts_in_channels AS allowed FROM slack_connection WHERE "organizationId"=$1', s.org))[0]?.allowed === false);

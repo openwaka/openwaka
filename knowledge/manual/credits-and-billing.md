@@ -30,7 +30,7 @@ Disconnecting an app or losing a member leaves earned credits intact. Each works
 
 Billing is on at openwaka.com. With billing off, usage is unmetered and Billing is hidden. Outside services may still charge. Plans, top-ups and invoices require Stripe. Without it, the operator adds credits.
 
-Free teams use Claude Sonnet 5.6. A subscription or credit purchase unlocks [model choice](model-selection.md), including `!fast` and `!deep`.
+Free teams use Claude Sonnet 5.6. Upgrading to Team unlocks [model choice](model-selection.md), including `!fast` and `!deep`.
 
 ## How to use it
 

@@ -1749,7 +1749,7 @@
   "modelChannel": "Modelo padrão",
   "modelInherit": "Herdar padrão",
   "modelCommands": "Modelo da resposta",
-  "modelFreePlan": "Equipes no plano grátis usam o Claude Sonnet 5.6. Recarregue os créditos ou assine um plano para liberar todos os modelos e usar !fast e !deep.",
+  "modelFreePlan": "Equipes no plano grátis usam o Claude Sonnet 5.6. Faça upgrade para o plano Team para liberar todos os modelos e usar !fast e !deep.",
   "modelSingleEndpoint": "Esta instalação usa um único modelo personalizado.",
   "modelSaved": "Configurações de modelo salvas",
   "modelBalanced": "Equilibrado",

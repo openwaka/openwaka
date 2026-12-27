@@ -1749,7 +1749,7 @@
   "modelChannel": "Standardmodell",
   "modelInherit": "Standard übernehmen",
   "modelCommands": "Antwortmodell",
-  "modelFreePlan": "Kostenlose Teams nutzen Claude Sonnet 5.6. Mit einer Aufladung oder einem Abo schalten Sie alle Modelle sowie !fast und !deep frei.",
+  "modelFreePlan": "Kostenlose Teams nutzen Claude Sonnet 5.6. Mit einem Upgrade auf Team schalten Sie alle Modelle sowie !fast und !deep frei.",
   "modelSingleEndpoint": "Diese Installation verwendet einen eigenen Endpunkt mit einem einzigen Modell.",
   "modelSaved": "Modelleinstellungen gespeichert",
   "modelBalanced": "Ausgewogen",

@@ -1052,8 +1052,9 @@ type ManagingActor = Awaited<ReturnType<typeof managingActor>>;
 /** Who could open the Doc before and after, by the rules of the Share dialog on its page. */
 async function planSharing({ action, docId, people }: z.infer<typeof manageInputSchema>, actor: ManagingActor, session: ToolContext["session"]) {
   const { organizationId } = actor, turnOff = action === "turn_off_public_link";
-  // The card and the result name the people a Doc is shared with.
-  if (actor.teamOnly && !turnOff) {
+  const teamBroad = turnOff || action === "make_public" || action === "share_team";
+  // Changing named readers or narrowing to private names people on the card and result, so keep it in a direct chat.
+  if (actor.teamOnly && !teamBroad) {
     throw new Error(movedToPrivate("Who can open a Doc is only changed in a direct chat with Waka or with Share on its page. Nothing changed.",
       await privateChatUrl(organizationId, session.auth.current?.authenticator), docUrl(docId, { visibility: "team", primaryOrigin: authBaseURL(), publicOrigin: docsPublicOrigin() })));
   }
@@ -1090,7 +1091,12 @@ async function planSharing({ action, docId, people }: z.infer<typeof manageInput
   }
   const wider = visibility === "public" || specific && (visibility === "team" || after.some(id => !before.includes(id)));
   const sources = wider ? await docDataSources(currentVersionId) : [];
-  if ((await docDataAccounts(sources)).some(({ personal }, index) => personal && sources[index]!.memberId !== memberId)) throw new DocError("data_owner_required");
+  const sourceAccounts = sources.length ? await docDataAccounts(sources) : [];
+  if (sourceAccounts.some(({ personal }, index) => personal && sources[index]!.memberId !== memberId)) throw new DocError("data_owner_required");
+  if (actor.teamOnly && sourceAccounts.some(({ personal }) => personal)) {
+    throw new Error(movedToPrivate("This Doc uses a personal live data source, so making it public is confirmed in a direct chat with Waka or with Share on its page. Nothing changed.",
+      await privateChatUrl(organizationId, session.auth.current?.authenticator), docUrl(docId, { visibility: "team", primaryOrigin: authBaseURL(), publicOrigin: docsPublicOrigin() })));
+  }
   const confirmData = sources.length ? await docDataConfirmation(currentVersionId, sources, visibility, after) : undefined;
   return {
     pin: JSON.stringify([action, doc.id, doc.title, currentVersionId, doc.visibility, before, visibility, after, confirmData]),
@@ -1171,7 +1177,7 @@ export function manageDocTool(blobs: () => BlobStore = workspaceBlobStore) {
   return defineTool({
     description: "Rename a published Doc, restore one of its earlier versions as the new current version, or change who can open it, only when explicitly asked. " +
       "make_private leaves the creator and workspace admins. share_only_with replaces the list of people, add_people and remove_people change it. turn_off_public_link leaves the whole team. " +
-      "In direct chat share_team grants team access and make_public grants anyone with the link access. " +
+      "share_team grants team access and make_public grants anyone with the link access (in a shared room, only for team or public Docs without personal live data sources). " +
       "Uses the docId from /p/{id} or list_docs. When it needs approval, the requester sees a card by itself, including any live data others will see. To change content or live data, use publish_doc.",
     inputSchema: manageInputSchema,
     availableInSubagents: false,

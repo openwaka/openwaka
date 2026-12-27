@@ -2,6 +2,7 @@ import { db, ensureStarterCredits } from "@waka/db";
 import { sql } from "drizzle-orm";
 import { captureProductEvent } from "../analytics/product-server";
 import { logEvent } from "../event-log";
+import { recordStarterGrantedUsd } from "../event-metrics";
 import { amountBand } from "./amount-band";
 
 const STARTER_CAP_ALERT_PREFIX = "starter-hourly-cap-alert";
@@ -34,8 +35,10 @@ export function ensureStarterGrants(orgId: string, userId: string | null, source
     orgId,
     undefined,
     (stage, micros) => {
+      const amountUsd = Number(micros) / 1_000_000;
+      recordStarterGrantedUsd(amountUsd, stage);
       captureProductEvent("waka_starter_stage_unlocked", { orgId, userId, source, key: orgId + ":" + stage }, {
-        stage, amount_band: amountBand(Number(micros) / 1_000_000),
+        stage, amount_band: amountBand(amountUsd),
       });
     },
     (_stage, capMicros) => {

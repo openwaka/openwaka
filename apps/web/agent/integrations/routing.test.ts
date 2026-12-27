@@ -32,6 +32,19 @@ test("new sign-ins prefer native services while existing app connections remain 
     { name: "ads_connect", input: { platform: "meta", adAccountIds: ["act_1"], force: true } });
   assert.deepEqual(connection({ action: "reconnect", source: "social", platform: "x", targetId: "acc_A" }),
     { name: "social_connect", input: { platform: "twitter", reconnectAccountId: "acc_A" } });
+  // App-account follow-ups from missingAccessAdvice (missingPermission / another) keep the app route even on overlapping platforms.
+  assert.deepEqual(
+    connection({ action: "connect", service: "youtube", source: "oomol", scope: "personal", missingPermission: true }),
+    { name: "connector_connect", input: { service: "youtube", scope: "personal", missingPermission: true } },
+  );
+  assert.deepEqual(
+    connection({ action: "connect", service: "youtube", source: "oomol", another: true }),
+    { name: "connector_connect", input: { service: "youtube", another: true } },
+  );
+  assert.deepEqual(
+    connection({ action: "connect", service: "google_ads", source: "oomol", scope: "personal", missingPermission: true }),
+    { name: "connector_connect", input: { service: "google_ads", scope: "personal", missingPermission: true } },
+  );
   assert.equal(underlyingName({ name: "integration_execute", input: { actionId: "ads:report" } }), "ads_execute");
   assert.equal(underlyingName({ name: "integration_connect", input: { action: "disconnect", source: "social", targetId: "acc_X" } }), "social_disconnect");
   assert.equal(underlyingName({ name: "integration_manage", input: { action: "update_permissions" } }), "connector_update_tool_permissions");

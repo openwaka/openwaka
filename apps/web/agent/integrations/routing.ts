@@ -96,7 +96,8 @@ export function connection(raw: unknown, available: ConnectionAvailability = { a
   if (draft) throw new Error("Use draft only with source custom_api.");
   const id = platform ?? service ?? "";
   const route = preferredPlatform(id, source);
-  let provider = action === "connect" ? route.source : source ?? route.source;
+  const sameApp = source === "oomol" && (args.missingPermission || args.another);
+  let provider = action === "connect" && !sameApp ? route.source : source ?? route.source;
   if (route.platform === "aisa") throw new Error("Use the built-in AIsa data tools.");
   if ((provider === "social" || provider === "ads") && !available[provider]) {
     if (!available.aisaConfigured) {

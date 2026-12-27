@@ -10,12 +10,11 @@ import {
 import { readSkillUpload, type SkillUpload, type UploadFile } from "../../lib/api/skill-upload";
 import { appBaseURL } from "../../lib/auth/origin";
 import type { Locale } from "../../lib/locale";
-import { consoleUrl, withOrg } from "../../lib/org-link";
+import { withOrg } from "../../lib/org-link";
 import { decisionProblem, personalDataLine, replacedSkill, RETURN_REASON_MAX, SKILL_REVIEW_COPY, skillSubmissionPath, submitterName } from "../../lib/skill-review-copy";
 import { isSkillSubmissionsEnabled } from "../../lib/feature-flags";
 import type { Actor, Change, Input, PlanContext } from "../tools/workspace_settings";
 import { memberLocale } from "./connector-sign-in";
-import { movedToPrivate } from "./private-chat";
 import { fitSettingsLines } from "./settings-approval-copy";
 import { cut } from "./skill-review-cards";
 import { sandboxFilePath } from "./whatsapp-files";
@@ -151,11 +150,6 @@ export async function submitSkill(actor: Actor, { path, language }: Input, ctx: 
   };
 }
 
-function requirePrivate(actor: Actor) {
-  if (actor.sharedRoom) throw new Error(movedToPrivate("Submitted skills are listed and decided in a direct chat with Waka or on the Skills page.",
-    actor.privateChatUrl, consoleUrl("/skills", actor.organizationId)));
-}
-
 const page = (submission: { id: string; name: string }, organizationId: string) => {
   const base = appBaseURL()?.replace(/\/+$/, "");
   return base && { page: base + withOrg(skillSubmissionPath(submission), organizationId) };
@@ -163,7 +157,6 @@ const page = (submission: { id: string; name: string }, organizationId: string) 
 
 /** An admin's waiting drafts and everyone's own recent ones, or one draft in full. */
 export async function listSkillSubmissions(actor: Actor, { submission }: Input) {
-  requirePrivate(actor);
   const { organizationId, userId } = actor;
   const isAdmin = isOrgAdminRole(actor.role);
   if (submission) {
@@ -193,7 +186,6 @@ export async function listSkillSubmissions(actor: Actor, { submission }: Input) 
 
 export async function reviewSkill(actor: Actor, { submission, decision, reason }: Input): Promise<Change> {
   requireAdmin(actor);
-  requirePrivate(actor);
   if (!submission || !decision) throw new Error("Pass the submission's ID and whether to publish or return it.");
   const text = reason?.trim() ?? "";
   if (decision === "return" && (!text || text.length > RETURN_REASON_MAX)) throw new Error(`Returning a skill needs a reason of at most ${RETURN_REASON_MAX} characters. Ask the admin for it.`);

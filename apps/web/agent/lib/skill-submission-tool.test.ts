@@ -102,14 +102,23 @@ test("a member submits a draft with one confirmation, and an admin reads and pub
   await assert.rejects(card({ action: "list_skill_submissions", submission: id }, member).unapproved(), /Only a team admin/);
   assert.match(await card({ action: "review_skill_submission", submission: id, decision: "publish" }, member).denial(), /Only a team admin/);
 
-  await assert.rejects(card({ action: "list_skill_submissions" }, f.makeContext("CROOM")).unapproved(), /direct chat.*app_redirect.*\/skills\?org=/);
+  const roomAdmin = f.makeContext("CROOM");
+  const roomWaiting = await card({ action: "list_skill_submissions" }, roomAdmin).unapproved();
+  assert.deepEqual((roomWaiting.waitingForAdmin as { submission: string }[]).map(row => row.submission), [id], "admins can list waiting drafts in a verified internal channel");
+  const roomDetail = await card({ action: "list_skill_submissions", submission: id }, roomAdmin).unapproved() as { files: { path: string; text: string }[] };
+  assert.equal(roomDetail.files.find(file => file.path === "scripts/report.py")?.text, "print('hi')\n");
+  f.room.external = true;
+  await assert.rejects(card({ action: "list_skill_submissions" }, f.makeContext("CROOM")).unapproved(), /verified internal chat/);
+  assert.match(await card({ action: "review_skill_submission", submission: id, decision: "publish" }, f.makeContext("CROOM")).denial(), /verified internal chat/);
+  f.room.external = false;
+
   const waiting = await card({ action: "list_skill_submissions" }, admin).unapproved();
   assert.deepEqual((waiting.waitingForAdmin as { submission: string }[]).map(row => row.submission), [id]);
   const detail = await card({ action: "list_skill_submissions", submission: id }, admin).unapproved() as { files: { path: string; text: string }[] };
   assert.equal(detail.files.find(file => file.path === "scripts/report.py")?.text, "print('hi')\n");
   assert.match(await card({ action: "review_skill_submission", submission: id, decision: "return" }, admin).denial(), /needs a reason/);
 
-  const publish = card({ action: "review_skill_submission", submission: id, decision: "publish", language: "en" }, admin);
+  const publish = card({ action: "review_skill_submission", submission: id, decision: "publish", language: "en" }, roomAdmin);
   const shown = await publish.approve();
   for (const part of ["weekly-report", "Ask li.lei@acme.co first.", "li…@acme.co"]) assert.ok(shown.includes(part), part + " in " + shown);
   assert.equal((await publish.execute()).status, "published");

@@ -53,7 +53,7 @@ export async function connectedContextInstruction(ctx: DynamicContext) {
   if (!unified) return defineInstructions({ role: "user", content: context });
   return defineInstructions({ role: "user", content: [
     context.replaceAll("connector_search_actions", "integration_search").replaceAll("connector_execute_action", "integration_execute"),
-    "Use integration_search and integration_describe for connected apps, social accounts and ads. Use integration_execute for single actions and batches (items), integration_connect for sign-in or disconnect, and integration_manage for account settings and permissions when available.",
+    "Use integration_search and integration_describe for connected apps, social accounts, ads, the team's MCP servers (source mcp) and its REST APIs (source custom_api). MCP tools are not in eve__search here, and a REST API has no method tool of its own. Use integration_execute for single actions and batches (items), integration_connect for sign-in or disconnect, and integration_manage for account settings and permissions when available.",
   ].filter(Boolean).join(" ") });
 }
 

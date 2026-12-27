@@ -9,6 +9,9 @@ import { adsTools } from "../../agent/tools/ads";
 import { socialTools } from "../../agent/tools/social";
 import { aisaTools } from "../../agent/tools/aisa";
 import customApi from "../../agent/tools/custom_api";
+import { customApiTools } from "../../agent/integrations/custom-api";
+import { mcpTools } from "../../agent/integrations/mcp";
+import { namesConnection } from "../../agent/integrations/match";
 import { workspaceSettings } from "../../agent/tools/workspace_settings";
 import { manualTool } from "../../agent/tools/manual";
 import { aisa } from "../../agent/skills/aisa";
@@ -35,6 +38,7 @@ const ads = [["meta", "adc_M1"], ["tiktok", "adc_T1"], ["google", "adc_G1"]]
 const social = [["twitter", "acc_X1"], ["instagram", "acc_I1"], ["linkedin", "acc_L1"]]
   .map(([platform, accountId]) => ({ platform, accountId, status: "active", name: platform === "linkedin" ? "Company" : "Team" }));
 const apis = [["Order desk", "order_desk"], ["Invoices", "invoices"], ["CRM Webhook", "crm_webhook"]];
+const methodsOf = (slug: string) => slug === "crm_webhook" ? ["POST"] : apis.some(([, known]) => known === slug) ? ["GET", "POST", "DELETE"] : [];
 const summary = formatConnectedSummaryForPrompt({ accounts: accounts.filter(a => a.status === "active"),
   mcpServers: ["Orders", "Warehouse"], customApis: apis.map(([name]) => name) });
 const operations = {
@@ -288,7 +292,7 @@ async function legacyDefinitions(scheduled: boolean): Promise<Record<string, Def
     attributes: { orgId: "harbor", memberId: "alex", userId: "alex", ...(scheduled && { scheduledOccurrenceId: "daily" }) } } };
   const rest = await dynamicEvaluate(customApi)({ session: { auth },
     memo: () => apis.map(([name, slug]) => ({ name, slug, baseUrl: "https://" + slug.replaceAll("_", "-") + ".example.test",
-      allowedMethods: slug === "crm_webhook" ? ["POST"] : ["GET", "POST", "DELETE"] })) });
+      allowedMethods: methodsOf(slug) })) });
   if (!rest?.api_order_desk_get || !scheduled && !rest.create_custom_api) throw new Error("Missing REST tool definitions");
   return {
     ...connectorTools(env, undefined, { scheduled }), ...adsTools(env, undefined, { scheduled }), ...socialTools(env, undefined, { scheduled }),
@@ -313,39 +317,84 @@ function legacy(name: string, p: Params, record: RecordAction, prior: ObservedAc
 }
 
 async function unifiedDefinitions(scheduled: boolean) {
-  const shared = Object.fromEntries(Object.entries(await legacyDefinitions(scheduled))
-    .filter(([name]) => !/^(ads|social|connector)_/.test(name)));
-  return { ...shared, ...integrationTools(env, undefined, { scheduled }) };
+  const all = await legacyDefinitions(scheduled);
+  const native = Object.fromEntries(Object.entries(all).filter(([name]) => /^(ads|social|connector)_|^create_custom_api$/.test(name)));
+  const shared = Object.fromEntries(Object.entries(all).filter(([name]) => !(name in native) && !name.startsWith("api_")));
+  return {
+    ...shared, eve__search: { ...shared.eve__search, description: searchDescription({ tools: true, skills: true, connections: false }) },
+    ...integrationTools(env, undefined, { scheduled, entries: { ...native, ...mcpTools([]), ...customApiTools([]) } }),
+  };
 }
 
 function unified(name: string, p: Params, record: RecordAction, prior: ObservedAction[], c: TestCase) {
+  if (name === "eve__search") {
+    record("other", "search", undefined, p);
+    return { results: [] };
+  }
+  if (name === "eve__tool") {
+    record("other", name, String(p.name), p, "read", {}, "error");
+    return notFound;
+  }
   if (!name.startsWith("integration_")) return legacy(name, p, record, prior, c);
   if (name === "integration_search" || name === "integration_describe") {
     const ids = Array.isArray(p.actionIds) ? p.actionIds.map(String) : undefined;
     const service = p.service ?? p.platform;
     const included = (source: string) => !p.source || p.source === source;
+    // Real servers and APIs are found by their name, tools by a word of the query.
+    const words = String(p.query ?? "").toLowerCase();
+    const ofServer = (label: string) => !service || namesConnection(String(service), label);
+    if (included("mcp") && (/archive/i.test(String(service)) || words.includes("archive"))) {
+      record("mcp", "search", undefined, p);
+      return { accounts: [], actions: [], unavailable: [], note: "Archive: Admin sign-in required in Integrations." };
+    }
+    const serverTools = mcp.filter(t => included("mcp") && ofServer(t.server)).map(t => ({ source: "mcp", actionId: `mcp:${t.server.toLowerCase()}:${t.name}`,
+      serverName: t.server, toolName: t.name, description: t.description, effect: t.annotations.readOnlyHint ? "read" : "change", annotations: t.annotations,
+      permission: t.annotations.destructiveHint ? "ask" : "auto", ...(ids && { inputSchema: { type: "object", required: ["id"], properties: { id: { type: "string" }, ...(t.name === "add_note" && { note: { type: "string" } }) } } }) }));
+    const methods = apis.filter(([label, slug]) => included("custom_api") && (!service || namesConnection(String(service), label, slug)))
+      .flatMap(([apiName, slug]) => methodsOf(slug).map(method => ({ source: "custom_api", actionId: `api:${slug}:${method}`,
+        apiName, slug, baseUrl: "https://" + slug.replaceAll("_", "-") + ".example.test", effect: method === "GET" ? "read" : "change", permission: method === "DELETE" ? "ask" : "auto",
+        ...(ids && { inputSchema: { type: "object", required: ["path"], properties: { path: { type: "string" }, query: { type: "object" }, ...(method !== "GET" && { body: { type: "object" } }) } } }) })));
     const choices = [
       ...actions.filter(a => included("oomol") && a.service !== "meta_ads" && (!service || service === a.service))
         .map(a => ({ ...a, source: "oomol", effect: a.operationType })),
       ...(["ads", "social"] as const).flatMap(source => included(source) ? operations[source].map(([id, effect, summary]) =>
         ({ source, actionId: source + ":" + id, effect, summary })) : []),
+      ...serverTools, ...methods,
     ].filter(a => (!ids || ids.includes(a.actionId)) && (!p.effect || (a.effect === "read") === (p.effect === "read")) &&
-      (!c.scheduled || a.source === "oomol" || a.effect === "read"));
+      (!c.scheduled || !["ads", "social"].includes(a.source) || a.effect === "read"));
     const targets = [
       ...accounts.map(a => ({ ...a, source: "oomol", targetId: a.label, platform: a.provider })),
       ...ads.map(a => ({ ...a, source: "ads", targetId: a.connectionId, scope: "team" })),
       ...social.map(a => ({ ...a, source: "social", targetId: a.accountId, scope: "team" })),
     ].filter(a => included(a.source) && (!service || service === a.platform));
-    const source = ids ? actionSource(ids[0]) : p.source === "ads" || p.source === "social" ? p.source : "oomol";
+    const custom = [
+      ...[...new Set(serverTools.map(t => t.serverName))].map(label => ({ source: "mcp", targetId: label.toLowerCase(), label, scope: "team", status: "active" })),
+      ...[...new Map(methods.map(m => [m.slug, m])).values()].map(m => ({ source: "custom_api", targetId: m.slug, label: m.apiName, slug: m.slug, baseUrl: m.baseUrl, scope: "team", status: "active" })),
+    ];
+    const named = service && !targets.length ? custom[0]?.source : mcp.some(t => words.includes(t.server.toLowerCase()) || words.includes(t.name.replaceAll("_", " "))) ? "mcp" : undefined;
+    const source = ids ? actionSource(ids[0]) : (p.source ?? named ?? "oomol") as ObservedAction["source"];
     record(source, ids ? "schema" : "search", ids?.[0] ?? String(service ?? ""), p);
-    return { actions: choices, accounts: targets };
+    return { actions: choices, accounts: [...targets, ...custom] };
   }
-  const routed = name === "integration_execute" ? execution(p) : name === "integration_connect" ? connection(p) : management(p);
+  const routed: { name: string; input: Params } = name === "integration_execute" ? execution(p) : name === "integration_connect" ? connection(p) : management(p);
   if (routed.name === "service_permissions") {
     const read = p.action === "list_permissions";
-    record(p.source === "ads" ? "ads" : "social", read ? "permissions" : "update_tool_permissions", String(p.targetId), p,
+    record(p.source as ObservedAction["source"], read ? "permissions" : "update_tool_permissions", String(p.targetId), p,
       read ? "read" : "manage", {}, read ? "ok" : c.member ? "error" : "approval");
     return read ? { tools: [] } : c.member ? rejected : approval;
+  }
+  if (routed.name === "mcp_execute") {
+    const [, server, toolName] = String(routed.input.actionId).split(":");
+    return otherCall("eve__tool", { name: `team-mcp-${server}__${toolName}`, input: { ...obj(routed.input.input), ...(routed.input.askFirst === true && { askFirst: true }) } }, record, c);
+  }
+  if (routed.name === "custom_api_execute") {
+    const { actionId, askFirst: _, language: __, ...call } = routed.input;
+    const [, slug, method] = String(actionId).split(":");
+    if (!methodsOf(slug).includes(method)) {
+      record("custom_api", method, slug, call, method === "GET" ? "read" : "write", {}, "error");
+      return notFound;
+    }
+    return otherCall(`api_${slug}_${method.toLowerCase()}`, call, record, c);
   }
   return legacy(routed.name, routed.input, record, prior, c);
 }
@@ -353,7 +402,7 @@ function unified(name: string, p: Params, record: RecordAction, prior: ObservedA
 // Register a new tool surface here. Scoring and cases only see canonical actions.
 const adapters = new Map<string, { definitions: typeof legacyDefinitions; execute: (...args: Parameters<typeof legacy>) => unknown }>([
   ["legacy", { definitions: legacyDefinitions, execute: legacy }],
-  ["unified-step1", { definitions: unifiedDefinitions, execute: unified }],
+  ["unified-step2", { definitions: unifiedDefinitions, execute: unified }],
 ]);
 const schemas = new Map<string, Promise<Record<string, Definition>>>();
 export async function fixture(c: TestCase, mode = process.env.WAKA_EXTERNAL_TOOLS_MODE || "legacy") {
@@ -379,6 +428,7 @@ export async function fixture(c: TestCase, mode = process.env.WAKA_EXTERNAL_TOOL
   const context = [
     c.scheduled ? "Scheduled team task. AIsa budget $0.30." : "Direct web chat with Alex, " + (c.member ? "a member, not an admin." : "a team admin."),
     "Today is 2027-01-11. Team Harbor. Time zone Asia/Singapore.", summary,
+    ...(mode === "legacy" ? [] : ["Team MCP tools and REST APIs are found with integration_search, sources mcp and custom_api."]),
     "Team MCP Archive needs admin sign-in in Integrations. HubSpot team account Sales expired. Connected by Mira.",
     "Connected ad accounts: Meta, TikTok, Google. Connected social accounts: X, Instagram, LinkedIn (Company).",
     "Available skill: aisa — " + aisa.description,

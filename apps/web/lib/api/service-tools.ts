@@ -5,10 +5,11 @@ import { listOrgConnections, loadAdsCatalog } from "../../agent/lib/ads-client";
 import { listTeamAccounts, loadSocialCatalog } from "../../agent/lib/social-client";
 import { aisaApiConfigFromEnv, findOrgProfileId } from "../../agent/lib/aisa-api";
 import type { ConnectorTool } from "./connector-tools";
+import { mcpServerTools } from "./mcp-servers";
 
-export type ServiceTarget = { organizationId: string; source: "ads" | "social"; targetId: string };
+export type ServiceTarget = { organizationId: string; source: "ads" | "social" | "mcp"; targetId: string };
 
-export async function serviceAccounts(organizationId: string, source: ServiceTarget["source"], signal: AbortSignal, env = process.env) {
+export async function serviceAccounts(organizationId: string, source: "ads" | "social", signal: AbortSignal, env = process.env) {
   const config = aisaApiConfigFromEnv(env);
   if (!config) return [];
   const profile = await findOrgProfileId(config, organizationId, signal);
@@ -21,9 +22,10 @@ export async function serviceAccounts(organizationId: string, source: ServiceTar
 }
 
 export async function serviceTools(target: ServiceTarget, signal: AbortSignal, env = process.env) {
+  const { source, organizationId, targetId } = target;
+  if (source === "mcp") return mcpServerTools(organizationId, targetId, signal);
   const config = aisaApiConfigFromEnv(env);
   if (!config) return null;
-  const { source, organizationId, targetId } = target;
   const account = (await serviceAccounts(organizationId, source, signal, env)).find(a => a.targetId === targetId);
   if (!account) return null;
   const catalog = await (source === "ads" ? loadAdsCatalog : loadSocialCatalog)(config, signal);

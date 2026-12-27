@@ -1523,6 +1523,8 @@
   "mcpTestFailed": "Verbindung fehlgeschlagen",
   "mcpTools": "Tools",
   "mcpNoTools": "Dieser Server bietet keine Tools an",
+  "mcpToolHelp": "Auto: erledigt, worum Sie gebeten haben, und fragt im Zweifel vorher. Tools ohne eigene Einstellung fragen weiterhin, bevor etwas Ihr Unternehmen verlässt oder sich nicht mehr rückgängig machen lässt. Fragen: braucht jedes Mal eine Freigabe. Aus: überall gesperrt. Automatisierungen können Tools nutzen, die der Server als reine Lesetools markiert. Andere Tools brauchen hier Auto.",
+  "mcpToolUnreachable": "Der Server hat nicht geantwortet, daher lässt sich dieses Tool nicht anzeigen",
   "mcpEnabled": "Aktiviert",
   "mcpDisabled": "Deaktiviert",
   "mcpEnable": "Aktiviert",

@@ -261,7 +261,7 @@ test("tool availability matrix covers internal Web, DM and channel chats, Slack 
     process.env.WAKA_FLAG_UNIFIED_INTEGRATIONS = orgId;
     try {
       const unified: string[] = await contextStorage.run(new ContextContainer(), () => available(ctx));
-      const replaced = actual.filter(name => !/^(ads|social|connector)_/.test(name));
+      const replaced = actual.filter(name => !/^(ads|social|connector|api)_|^create_custom_api$/.test(name));
       replaced.push("integration_search", "integration_describe", "integration_execute");
       if (actual.includes("connector_manage_account")) replaced.push("integration_connect", "integration_manage");
       assert.deepEqual(unified, replaced.sort());

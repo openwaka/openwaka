@@ -34,6 +34,8 @@ You can change this for each tool of a connected account:
 
 If your team has account permissions for ads and social media, ask Waka to show the settings for one account. A team admin can change or reset them in chat after reviewing the card. Off blocks the action. Ask requires approval even for a read. With Auto, a change still needs a card if Waka cannot verify that you requested it. Admin-only changes always need approval in a direct chat. Automations can only read.
 
+If your team has tool settings for [custom MCP servers](custom-mcp-servers.md), an admin sets them for each tool in the same way.
+
 ## Availability and prerequisites
 
 Everyone who can use an account can see its tool settings. Only the people who [manage the account](connected-accounts.md) can change them.
@@ -54,7 +56,7 @@ Everyone who can use an account can see its tool settings. Only the people who [
 - If Waka cannot check your request at that moment, ordinary changes and messages to colleagues still go through in your own chat. Everything else shows a card. Some self-hosted installations have no such check. There, connected app tools set to Auto run directly. Social and ad changes still ask.
 - Each check uses a few [credits](credits-and-billing.md), also when Waka then asks.
 - Several actions on one card, external channels and the first use of a personal account in a Slack thread always ask.
-- [Custom MCP tools](custom-mcp-servers.md) have no such settings. [Custom APIs](custom-integrations.md) have them for each method.
+- [Custom APIs](custom-integrations.md) have these settings for each method. [Custom MCP tools](custom-mcp-servers.md) without a setting follow what the server says about them.
 
 **What Waka does as itself.** When you ask for them, messages to colleagues in Slack and [Teams](teams-other-rooms.md), [Slack channel changes](slack-channel-management.md), [team settings and instructions](change-settings-in-chat.md), account names, Doc names, [social media drafts](social-media.md) and [page watches](watch-pages.md) need no card. These always ask:
 

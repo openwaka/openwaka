@@ -95,7 +95,7 @@ The Slack audience limits in [Channels](channels.md#chats) apply to the tools be
 | `aisa_quote` | Quotes exact calls, free. Running a call requires a successful quote for its exact inputs in this turn, including long inputs. A failed re-quote invalidates the prior price for each call in that batch. | Same. |
 | `aisa_run` | Runs up to 20 quoted calls. Without an approved budget, a turn may spend up to [`WAKA_AISA_TURN_USD_LIMIT`](deploy/env.md#model-and-agent) (default $0.30) automatically; no single-call limit applies. An approved conversation budget replaces this limit. A model usage approval never covers a lookup. | Same. |
 | `aisa_set_budget` | Requests approval for an explicit conversation budget up to US$100. Setting a new cap preserves prior spend. | Interactive chats with `AISA_API_KEY` set. |
-| [`integration_search`, `integration_describe`, `integration_execute`, `integration_connect`, `integration_manage`](integrations.md#unified-integrations) | Replace the following connector, Social and Ads tools for enabled teams. | Same account and room restrictions as each source. No connection or management actions in scheduled runs. |
+| [`integration_search`, `integration_describe`, `integration_execute`, `integration_connect`, `integration_manage`](integrations.md#unified-integrations) | Replace the following connector, Social and Ads tools, the custom REST API tools and the team MCP tools for enabled teams. | Same account and room restrictions as each source. No connection or management actions in scheduled runs. |
 | `connector_search_actions` | Finds connector actions by keyword and lists the personal and team accounts the member can use, with the owner of those a teammate shares. | When the OOMOL connector is configured. |
 | `connector_list_actions` | Lists a service's actions. | Same. |
 | `connector_get_action` | Reads an action's schema and operation type (`read`, `write`, `destructive`). | Same. |
@@ -110,7 +110,7 @@ The Slack audience limits in [Channels](channels.md#chats) apply to the tools be
 | `social_list_accounts`, `social_search_operations`, `social_get_operation` | List the team's social media accounts and find and read [AIsa Social](integrations.md#aisa-social) operations. | When `AISA_API_KEY` is set, in chats with team access and scheduled runs. Slack Connect channels, Slack rooms limited to personal accounts and Teams do not get them. |
 | `social_execute` | Runs one AIsa Social operation for the team's accounts. Reads run directly. Publishing, scheduling, drafts, edits, deletes and replies need the requester's [approval](security.md#actions-that-need-a-members-approval), except [free drafts they asked for](integrations.md#approvals-and-prices). Changing which Page, organization or location an account acts as, or its default board, subreddit or playlist, also needs a team admin in a direct chat. | Same. Scheduled runs can only read. |
 | `social_connect`, `social_disconnect` | Team admins connect a social media account, or disconnect one from a direct chat after approval. `social_connect` shows a private connect card and [waits for the sign-in](integrations.md#connecting-and-disconnecting). | Same, except scheduled runs. |
-| Team MCP tools | Tools of the team's enabled MCP servers. The model finds them with `eve__search` and calls them with `eve__tool`. | When the team has an enabled server. |
+| Team MCP tools | Tools of the team's enabled MCP servers. The model finds them with `eve__search` and calls them with `eve__tool`. | When the team has an enabled server. With [unified integrations](integrations.md#unified-integrations) the `integration_*` tools replace them. |
 | `eve__skill` | Loads a skill's instructions and files. An Eve built-in. | When skills exist. |
 
 Notes:
@@ -207,7 +207,7 @@ This is the availability reference for [agent tools](../apps/web/agent/tools). T
 | `report_problem` | — | — | Yes | Yes |
 | `aisa_search`, `aisa_get_schema`, `aisa_quote`, `aisa_run` | Yes | Yes | Within run budget | Within run budget |
 | `aisa_set_budget` | With approval | Member approval | — | — |
-| `integration_search`, `integration_describe`, `integration_execute` | Eligible accounts | External-enabled apps only | Permitted actions | Team accounts only |
+| `integration_search`, `integration_describe`, `integration_execute` | Eligible accounts, MCP servers and REST APIs | External-enabled apps, servers and APIs only | Permitted actions | Team accounts, servers and APIs only |
 | `integration_connect`, `integration_manage` | Interactive chats, subject to source rules | No | No | No |
 | `connector_search_actions`, `connector_list_actions`, `connector_get_action`, `connector_execute_action` | Eligible accounts | External-enabled team accounts | Permitted actions | Team accounts only |
 | `connector_execute_batch` | With approval | With approval | — | — |
@@ -246,7 +246,7 @@ Skills are procedures the model loads with `eve__skill` when a request matches. 
 
 - **Connectors** are OOMOL-backed accounts, personal or team. The `connector_*` tools search, inspect and execute actions with the member's accounts and the team's. In verified internal Slack rooms, the shared prompt and connected-apps summary exclude personal accounts. Tools resolve the speaker from `session.auth.current` on each call. [First-use consent](integrations.md#how-the-agent-uses-connectors) uses Eve session state keyed by user and connection. A changed grant needs new consent.
 - **[Custom REST APIs](integrations.md#custom-rest-apis)** expose a method tool for each allowed method after credentials are saved. The internal capability inventory and connected summary use names only. Calls use the shared result projection under `drafts/connectors` after redaction.
-- **Custom MCP servers** are configured by admins. [`connections/mcp.ts`](../apps/web/agent/connections/mcp.ts) builds one MCP connection per enabled server for each turn, with its stored headers or OAuth token. Requests go through a DNS-checked, size-limited transport and may not leave the configured origin or follow redirects. The server's [annotations](integrations.md#how-tools-reach-a-turn) decide which tools run directly, go through a check or always ask.
+- **Custom MCP servers** are configured by admins. [`connections/mcp.ts`](../apps/web/agent/connections/mcp.ts) builds one MCP connection per enabled server for each turn, with its stored headers or OAuth token. Requests go through a DNS-checked, size-limited transport and may not leave the configured origin or follow redirects. The server's [annotations](integrations.md#how-tools-reach-a-turn) decide which tools run directly, go through a check or always ask. With [unified integrations](integrations.md#unified-integrations), [`integrations/mcp.ts`](../apps/web/agent/integrations/mcp.ts) calls the servers over the same transport, and an admin can set each tool to Auto, Ask or Off.
 
 Setup and permissions are in [integrations.md](integrations.md).
 

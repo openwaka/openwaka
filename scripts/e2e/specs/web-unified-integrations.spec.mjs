@@ -1,5 +1,5 @@
 // The Integrations page of a team with unified integrations: AIsa first, one card per platform whichever provider holds
-// its accounts, tool permissions of social and ad accounts, and connecting and disconnecting them. A team without the
+// its accounts, tool permissions of social and ad accounts and MCP servers, and connecting and disconnecting accounts. A team without the
 // flag keeps the app catalog as it was.
 import { once } from "node:events";
 import { createServer } from "node:http";
@@ -128,6 +128,7 @@ test("web: one Integrations page for AIsa, platforms and custom integrations, on
     const connected = page.getByRole("tab", { name: /^Connected/ });
     t.assert.equal((await connected.innerText()).replace(/\s/g, ""), "Connected5");
     await connected.click();
+    await page.getByRole("tabpanel", { name: "All" }).waitFor({ state: "hidden" });
     await card(page, "Order desk").waitFor();
     t.assert.deepEqual(await cards(page).evaluateAll((links) => links.map((link) => link.getAttribute("href").replace(/api\/.*/, "api"))),
       ["/connector/aisa", "/connector/meta", "/connector/instagram", "/connector/api", "/connector/tiktok"]);
@@ -198,6 +199,37 @@ test("web: one Integrations page for AIsa, platforms and custom integrations, on
     await selected("Create a post", "Ask");
     t.assert.deepEqual(await policies(), []);
 
+    // A custom MCP server's tools have the same settings. One that stops answering keeps what was saved.
+    const { server } = await t.api(admin, `/api/orgs/${team.id}/mcp-servers`, {
+      method: "POST", body: { name: "Order server", url: t.mcp.url, auth: { type: "bearer", token: "e2e-mcp-token" } },
+    });
+    await page.goto(`${web.url}/connector/mcp/${server.id}`);
+    await selected("lookup_order", "Auto");
+    await selected("cancel_order", "Ask");
+    await click(row("lookup_order").getByRole("button", { name: "Off" }));
+    t.assert.deepEqual(await policies(), [`mcp ${server.id} lookup_order off`]);
+    await page.reload();
+    await selected("lookup_order", "Off");
+    await fits(page);
+    await t.screenshot(page, "on-mcp-tools", { caption: "Every tool of a custom MCP server can be set to Off, Auto or Ask." });
+    await page.evaluate(() => document.documentElement.classList.add("dark"));
+    await t.screenshot(page, "on-mcp-tools-dark", { caption: "The same tools in dark mode." });
+    await page.evaluate(() => document.documentElement.classList.remove("dark"));
+    await self.goto(`${web.url}/connector/mcp/${server.id}`);
+    await self.getByText("Only team admins can change these permissions.").waitFor();
+    t.assert.ok(await row("lookup_order", self).getByRole("button", { name: "Off", pressed: true }).isDisabled());
+    await t.query('UPDATE mcp_server SET url = $1 WHERE id = $2', ["http://127.0.0.1:1/mcp", server.id]);
+    await page.getByRole("button", { name: "Test again" }).click();
+    await page.getByText("The server did not answer, so this tool cannot be shown").waitFor();
+    t.assert.equal(await row("cancel_order").count(), 0);
+    await t.screenshot(page, "on-mcp-unreachable", { caption: "While the server does not answer, the page shows the error and the saved settings." });
+    // Nothing is left to list, so the table goes away.
+    await page.getByRole("button", { name: "Reset to defaults" }).click();
+    await row("lookup_order").waitFor({ state: "detached" });
+    await page.getByText("Saved", { exact: false }).first().waitFor();
+    t.assert.deepEqual(await policies(), []);
+    await t.query('UPDATE mcp_server SET url = $1 WHERE id = $2', [t.mcp.url, server.id]);
+
     // Connect a YouTube account. The sign-in page never comes back, so the page asks how it went.
     await page.context().route("https://connect.example.test/**", (route) => route.fulfill({ contentType: "text/html", body: "<h1>Allow access?</h1>" }));
     await page.goto(web.url + "/connector/youtube");
@@ -230,7 +262,7 @@ test("web: one Integrations page for AIsa, platforms and custom integrations, on
     await mobile.getByText("已开启 · 不用连接").waitFor({ timeout: 90_000 });
     await fits(mobile);
     await t.screenshot(mobile, "on-mobile", { caption: "After, on a phone in Chinese.", fullPage: false });
-    for (const [path, ready, shot] of [["/connector/tiktok", "社媒账号", "on-mobile-platform"], ["/connector/social/acc_TT1?tab=tools", "全部自动", "on-mobile-tools"], ["/connector/aisa", "自动花费上限", "on-mobile-aisa"]]) {
+    for (const [path, ready, shot] of [["/connector/tiktok", "社媒账号", "on-mobile-platform"], ["/connector/social/acc_TT1?tab=tools", "全部自动", "on-mobile-tools"], ["/connector/aisa", "自动花费上限", "on-mobile-aisa"], [`/connector/mcp/${server.id}`, "全部自动", "on-mobile-mcp-tools"]]) {
       await mobile.goto(web.url + path);
       await mobile.getByText(ready, { exact: true }).first().waitFor();
       await fits(mobile);

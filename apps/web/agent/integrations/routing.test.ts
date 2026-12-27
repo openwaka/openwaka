@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { createRequire } from "node:module";
+import { db, tables } from "@waka/db";
+import { dropTestOrgs, makeTestOrg } from "@waka/db/testing";
 import dynamic, { integrationTools } from "../tools/integrations";
 import dynamicAds from "../tools/ads";
 import dynamicSocial from "../tools/social";
@@ -12,6 +14,8 @@ import { connection, underlyingName } from "./routing";
 
 const eve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
 const { dynamicEvaluate } = eve("#dynamic/definition.js");
+
+after(() => db.$client.end());
 
 test("new sign-ins prefer native services while existing app connections remain addressable", () => {
   for (const [service, platform] of Object.entries({
@@ -40,6 +44,9 @@ test("new sign-ins prefer native services while existing app connections remain 
   const noAisa = { aisaConfigured: false, social: false, ads: false, oomol: true };
   for (const service of ["linkedin", "youtube", "googleads"]) {
     assert.deepEqual(connection({ action: "connect", service }, noAisa), { name: "connector_connect", input: { service } });
+  }
+  for (const source of ["ads", "social"]) {
+    assert.throws(() => connection({ action: "connect", source, platform: "meta" }, noAisa), { message: "Social and ad integrations are not configured on this deployment." });
   }
   // With AISA_API_KEY in a chat without social/ads tools (e.g. Teams), explain where to connect.
   const teamsChat = { aisaConfigured: true, social: false, ads: false, oomol: true };
@@ -88,17 +95,25 @@ test("unified integrations evaluation never calls ctx.memo twice with the same k
     return { memo, calls };
   };
 
+  // A ready MCP server and REST API add reads of their own to the same evaluation.
+  const org = await makeTestOrg();
+  t.after(() => dropTestOrgs([org]));
+  await db.insert(tables.mcpServer).values({ organizationId: org, name: "CRM", url: "https://crm.example/mcp" });
+  await db.insert(tables.customApi).values({ organizationId: org, name: "Orders", slug: "orders", baseUrl: "https://orders.example", allowedMethods: ["GET"], authType: "bearer", authMeta: {}, credentialsSealed: "sealed" });
+
   for (const [label, auth, expectedAudienceMemos] of [
-    ["slack interactive", memberAuth("waka-slack", { orgId: "org", userId: "u1", memberId: "m1" }, { slackTeamId: "T1", slackThreadId: "C1:1.0", slackUserId: "U1" }), 1],
-    ["slack scheduled", memberAuth("waka-slack", { orgId: "org", userId: "u1", memberId: "m1" }, { slackTeamId: "T1", threadId: "C1:1.0", scheduledOccurrenceId: "occ1" }), 1],
-    ["teams shared", memberAuth("waka-teams", { orgId: "org", userId: "u1", memberId: "m1" }, { teamsConversationType: "channel", teamsConnectionId: "tc1", teamsTenantId: "tt1" }), 1],
-    ["teams personal", memberAuth("waka-teams", { orgId: "org", userId: "u1", memberId: "m1" }, { teamsConversationType: "personal", teamsConnectionId: "tc1", teamsTenantId: "tt1" }), 0],
+    ["web", memberAuth("waka-web", { orgId: org, userId: "u1", memberId: "m1" }), 0],
+    ["slack interactive", memberAuth("waka-slack", { orgId: org, userId: "u1", memberId: "m1" }, { slackTeamId: "T1", slackThreadId: "C1:1.0", slackUserId: "U1" }), 1],
+    ["slack scheduled", memberAuth("waka-slack", { orgId: org, userId: "u1", memberId: "m1" }, { slackTeamId: "T1", threadId: "C1:1.0", scheduledOccurrenceId: "occ1" }), 1],
+    ["teams shared", memberAuth("waka-teams", { orgId: org, userId: "u1", memberId: "m1" }, { teamsConversationType: "channel", teamsConnectionId: "tc1", teamsTenantId: "tt1" }), 1],
+    ["teams personal", memberAuth("waka-teams", { orgId: org, userId: "u1", memberId: "m1" }, { teamsConversationType: "personal", teamsConnectionId: "tc1", teamsTenantId: "tt1" }), 1],
   ] as const) {
     const { memo, calls } = strictMemo();
     const ctx = { session: { auth: { current: auth } }, turn: { id: "turn-1" }, memo };
     await assert.doesNotReject(() => dynamicEvaluate(dynamic)(ctx), `${label} should not duplicate ctx.memo keys`);
     assert.equal(calls.filter(k => k.includes('"chat-audience"')).length, expectedAudienceMemos, `${label} chat-audience memo count`);
     assert.equal(calls.filter(k => k.includes('"unified-integrations"')).length, 1, `${label} unified-integrations memo count`);
+    if (label === "web") for (const key of ["integration-mcp-servers", "custom-apis"]) assert.equal(calls.filter(k => k.includes(`"${key}"`)).length, 1, key);
   }
 
   // Concurrent calls within one evaluation share a single ctx.memo invocation; a fresh evaluation invokes ctx.memo again.

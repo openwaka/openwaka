@@ -9,6 +9,8 @@ import { ChevronRight, Code, Plus, Server, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { CustomApiDialog } from "./custom-api-form";
+import { ToolPolicyTable } from "./tool-policy-table";
+import { useWorkbenchOrg } from "./workbench-state";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import type { CustomApiView } from "@/lib/custom-api";
 import { PageLoadError } from "@/components/page-header";
@@ -21,7 +23,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import type { McpAuthType, McpServerView, McpTestResult } from "@/lib/api/mcp-servers";
-import { sendJson, addMcpServerRequest, deleteMcpServerRequest, fetchMcpServers, startMcpOAuthRequest, testMcpServerRequest, updateMcpServerRequest } from "@/lib/api/real-client";
+import { sendJson, addMcpServerRequest, deleteMcpServerRequest, fetchMcpServers, mcpToolsUrl, startMcpOAuthRequest, testMcpServerRequest, updateMcpServerRequest } from "@/lib/api/real-client";
 import { errorCopyKey } from "@/lib/error-copy";
 import { receiveOauthPopupMessage } from "@/lib/connector-oauth-popup";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
@@ -183,6 +185,7 @@ export function McpServerDetailView({ id }: { id: string }) {
   const { t, locale } = useLocale();
   const { organizationId } = useDemo();
   const router = useRouter();
+  const { unifiedIntegrations } = useWorkbenchOrg();
   const { body, error, reload } = useMcpServers();
   const [editing, setEditing] = React.useState(false);
   const [toggling, setToggling] = React.useState(false);
@@ -360,7 +363,11 @@ export function McpServerDetailView({ id }: { id: string }) {
             {t("mcpRetest")}
           </Button>
         </div>
-        <ProbeResult probe={probe} showTools />
+        <ProbeResult probe={probe} showTools={!unifiedIntegrations} />
+        {unifiedIntegrations && organizationId && probe.state === "done" ? (
+          <ToolPolicyTable url={mcpToolsUrl(organizationId, server.id)} help={t("mcpToolHelp")} readOnly={t("apiToolReadOnly")}
+            unreachable={probe.result.ok ? undefined : t("mcpToolUnreachable")} />
+        ) : null}
       </section>
 
       <dl className={PANEL}>

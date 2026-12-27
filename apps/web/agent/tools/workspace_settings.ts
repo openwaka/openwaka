@@ -405,7 +405,7 @@ async function changeApi(actor: Actor, input: Input, ctx: PlanContext): Promise<
       },
       pin: [api.id, revision, name, actionId, from, mode], asks: true,
       async apply() {
-        const result = await changeMethods(actor, api.id, { actionId, mode }, agentDimensions(ctx.session.auth.current), { revision, from });
+        const result = await changeMethods(actor, api.id, { actionId, mode }, agentDimensions(ctx.session.auth.current), { revision, from: [from] });
         if (!result.ok) throw new Error("The API changed. Request fresh approval.");
         return { api: name, actionId, mode };
       },

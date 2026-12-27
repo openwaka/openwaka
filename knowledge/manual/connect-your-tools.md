@@ -25,8 +25,8 @@ Any member can connect a private account or one for the whole team, and can shar
 
 Choosing a service on the website opens an editable chat draft after sign-in. Access requires authorization.
 
-1. In Integrations, search for the service or pick a category, such as E-commerce or Finance. Sort by popularity or name. Services you already use appear under Connected.
-2. Open the service and choose Add account. Pick who can use it (only you, or the whole team) and give the account a name.
+1. In Integrations, search for the service or pick a category, such as Finance. Sort by popularity or name. Services you already use appear under Connected.
+2. Open the service and choose Add account. Pick who can use it (only you or the whole team) and name it.
 3. Connect it in one of the ways the service offers:
    - One-click authorization: approve access in the window that opens at the service. If your browser blocks it, use the link the page shows.
    - API key: paste a key from the service.
@@ -58,4 +58,4 @@ In [Teams](channel-teams.md), you can connect and use team accounts in verified 
 
 - "To connect from the chat, I send Waka my password or key." The chat only gives you a link: you sign in at the service itself, or enter the key or credentials on the page it opens, never in chat.
 - "Every service in the catalog is ready to use." A service works only after someone connects an account for it.
-- "Connected services and custom MCP servers are the same thing." Custom MCP servers are added separately by admins, under Add Custom.
+- "Connected services and custom MCP servers are the same thing." Admins add custom MCP servers separately, under Add Custom. Waka can use both.

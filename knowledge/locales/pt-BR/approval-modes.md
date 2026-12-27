@@ -27,6 +27,8 @@ Você pode mudar isso em cada ferramenta de uma conta conectada:
 
 Se a equipe tiver permissões para anúncios e redes sociais, peça à Waka para mostrar as configurações de uma conta. Um admin pode alterá-las ou restaurar os padrões no chat após conferir o cartão. Desativado bloqueia a ação. Perguntar exige aprovação até para ler. Em Auto, a Waka pede aprovação se não puder confirmar que você solicitou a mudança. Alterações exclusivas de admins sempre exigem aprovação em conversa privada. Automações só podem ler.
 
+Se a equipe tiver configurações de ferramentas para [servidores MCP personalizados](custom-mcp-servers.md), um admin define cada ferramenta da mesma forma.
+
 ## Disponibilidade e pré-requisitos
 
 Quem pode usar uma conta vê as configurações das ferramentas dela. Só quem [gerencia a conta](connected-accounts.md) pode mudá-las.
@@ -47,7 +49,7 @@ Quem pode usar uma conta vê as configurações das ferramentas dela. Só quem [
 - Se a Waka não conseguir conferir seu pedido naquele momento, alterações comuns e mensagens a colegas ainda são feitas no seu chat. Todo o resto mostra um cartão. Algumas instalações próprias não têm essa verificação. Nelas, as ferramentas de apps conectados em Auto são usadas diretamente. Mudanças em redes sociais e anúncios ainda pedem aprovação.
 - Cada verificação consome uma pequena quantidade de [créditos](credits-and-billing.md), mesmo quando a Waka pergunta depois.
 - Várias ações em um cartão, canais externos e o primeiro uso de uma conta pessoal em uma conversa do Slack sempre pedem aprovação.
-- [Ferramentas MCP personalizadas](custom-mcp-servers.md) não têm essas configurações. [APIs personalizadas](custom-integrations.md) têm uma para cada método.
+- [APIs personalizadas](custom-integrations.md) têm essas configurações para cada método. [Ferramentas MCP personalizadas](custom-mcp-servers.md) sem configuração seguem o que o servidor indica sobre elas.
 
 **O que a Waka faz em nome próprio.** Quando você pede, dispensam cartão: mensagens a colegas no Slack e no [Teams](teams-other-rooms.md), [alterações em canais do Slack](slack-channel-management.md), [configurações e instruções da equipe](change-settings-in-chat.md), nomes de contas e de Docs, [rascunhos para redes sociais](social-media.md) e [acompanhamento de páginas](watch-pages.md). Estas sempre perguntam:
 

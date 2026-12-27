@@ -20,6 +20,8 @@ type Props = {
   help: string;
   /** Who can change the choices, for someone who cannot. */
   readOnly: string;
+  /** Set while the account cannot be reached: why a tool that someone set cannot be shown in full. */
+  unreachable?: string;
 };
 
 function applyOverrides(tools: ConnectorTool[], overrides: Map<string, ToolPolicyMode | null>) {
@@ -30,7 +32,7 @@ function applyOverrides(tools: ConnectorTool[], overrides: Map<string, ToolPolic
 }
 
 /** The tools of one connected account, from any source, each Off, Auto or Ask. */
-export function ToolPolicyTable({ url, help, readOnly }: Props) {
+export function ToolPolicyTable({ url, help, readOnly, unreachable }: Props) {
   const { t } = useLocale();
   const [data, setData] = useState<Tools | null>(null);
   const [query, setQuery] = useState("");
@@ -51,6 +53,7 @@ export function ToolPolicyTable({ url, help, readOnly }: Props) {
   if (!data) return <Skeleton className="h-40 w-full" />;
 
   const { tools, canManage } = data;
+  if (unreachable && !tools.length) return null;
   const labels = { off: t("connectorToolOff"), auto: t("connectorToolAuto"), ask: t("connectorToolAsk") };
   const all = { off: t("connectorToolAllOff"), auto: t("connectorToolAllAuto"), ask: t("connectorToolAllAsk") };
   const filter = query.trim().toLowerCase();
@@ -104,7 +107,7 @@ export function ToolPolicyTable({ url, help, readOnly }: Props) {
                   {t("connectorToolResetOne")}
                 </button>}
               </div>
-              <p className="text-[13px] text-muted-foreground">{tool.available ? tool.description : t("connectorToolMissing")}</p>
+              <p className="text-[13px] text-muted-foreground">{tool.available ? tool.description : unreachable ?? t("connectorToolMissing")}</p>
             </div>
             <div role="group" aria-label={tool.name} className="inline-flex shrink-0 self-start rounded-lg bg-muted p-1 sm:self-center">
               {modes.map(mode => (

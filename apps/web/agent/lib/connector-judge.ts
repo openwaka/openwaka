@@ -1,4 +1,4 @@
-import { approvedGoal, billingEnabled, parseWebThreadId, type ConnectionAccount } from "@waka/db";
+import { approvedGoal, billingEnabled, parseWebThreadId, type ConnectionAccount, type ToolPolicyMode } from "@waka/db";
 import { experimental_decide as decide } from "ai";
 import { defineState } from "eve/context";
 import type { ToolContext } from "eve/tools";
@@ -156,6 +156,19 @@ export function ownChat(auth: MemberAuth) {
   const attrs = auth.current?.attributes;
   return Boolean(memberScope(auth)?.userId) && !attrs?.eventRunId && !attrs?.webParticipant &&
     (!(attrs?.scheduledOccurrenceId || attrs?.scheduledSegmentId) || isGoalWake(auth.current));
+}
+
+/**
+ * Whether a call to a team's own MCP server or REST API needs a card. Nobody at Waka knows these tools, so outside a read only the
+ * team's setting or the person's own words clear a call. `judged` calls run without a card when the check finds that they were asked for.
+ */
+export function customToolDecision(auth: MemberAuth, { chosen, defaultMode, read, external, askFirst = false }: {
+  chosen?: ToolPolicyMode | null; defaultMode: "ask" | "auto"; read: boolean; external: boolean; askFirst?: boolean;
+}) {
+  const mode = chosen ?? defaultMode, allowed = chosen === "auto";
+  const judged = mode === "auto" && !read && !external && !askFirst && ownChat(auth);
+  // Without a chat of their own there is no check: a tool set to Auto runs, and one that nobody set asks.
+  return { off: mode === "off", ask: askFirst || mode === "ask" || (!read && (external || judged || !allowed)), judged, allowed };
 }
 
 /**

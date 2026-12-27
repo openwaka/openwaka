@@ -466,10 +466,10 @@ test("connector calls see team and own accounts and only send server-selected se
     assert.ok("unavailable" in available);
     assert.deepEqual(available.unavailable, ["ads"]);
     assert.deepEqual(available.accounts, found.accounts);
-    await assert.rejects(async () => partial.integration_search.execute({ source: "ads", query: "search" }, ctx), /unavailable/);
+    await assert.rejects(async () => partial.integration_search.execute({ source: "ads", query: "search" }, ctx), /not configured/);
     const info = await unified.integration_describe.execute({ actionIds: [action.actionId], scope: "personal" }, ctx);
     assert.ok("actions" in info);
-    assert.equal(info.actions[0].permissions.length, 1);
+    assert.equal((info.actions[0].permissions as unknown[]).length, 1);
     const request = unified.integration_execute.approval!;
     assert.ok("request" in request);
     assert.equal(await request.request({ ...ctx, toolInput: { ...input, askFirst: true } } as never), "user-approval");

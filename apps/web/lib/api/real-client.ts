@@ -273,6 +273,11 @@ export function customApiToolsUrl(orgId: string, id: string) {
   return `/api/orgs/${orgId}/custom-apis/${encodeURIComponent(id)}/tools`;
 }
 
+/** Tool permissions of a custom MCP server. Exists only while the team has unified integrations. */
+export function mcpToolsUrl(orgId: string, id: string) {
+  return `/api/orgs/${orgId}/mcp-servers/${encodeURIComponent(id)}/tools`;
+}
+
 /** Everything connected or built in, across every source. Exists only while the team has unified integrations. */
 export function fetchIntegrations(orgId: string) {
   return getJson(`/api/orgs/${orgId}/integrations`);

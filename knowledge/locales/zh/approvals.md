@@ -13,7 +13,7 @@ summary: 有些操作要等你审批后 Waka 才会执行；你在聊天里批�
 - 管理员在聊天中修改团队的[沟通风格、工作区指令](personalization-and-brand-kit.md)或[其他设置](change-settings-in-chat.md)，或者邀请成员。
 - 已连接应用的发送、转发、删除，在 [SharePoint](sharepoint.md) 中覆盖内容，以及修改有参会人或通知的日程。
 - 给账号改名，或共享给指定同事。
-- [自定义 API](custom-integrations.md) 的改动，以及未标为只读的[自定义 MCP 工具](custom-mcp-servers.md)。
+- [自定义 API](custom-integrations.md) 的改动，以及会做改动的[自定义 MCP 工具](custom-mcp-servers.md)。
 - 修改或恢复[由事件触发的自动任务](event-triggers.md)。
 - 给[在线文档](online-docs.md)改名，或更改团队里谁能打开它。
 
@@ -21,7 +21,7 @@ summary: 有些操作要等你审批后 Waka 才会执行；你在聊天里批�
 
 - 已连接应用的发布、广播、共享、付款、收款、退款、购买，以及开具 NF-e 或 NFS-e 等税务票据，除非工具已设为自动。
 - 更改工具权限、开放 Slack 外部提问、允许在 Slack 频道使用团队账号、在所有频道回复没有 @ 的消息、断开或退出共享账号、把账号共享给所有人，或改动团队的[广告账户](ad-campaigns.md)或[社交媒体账号](social-media.md)。外部人员的提问会使用团队积分和已开放的工具，回复直接公开。
-- 设为询问的自定义 API 方法、外部 Slack 频道中的写入操作，以及标为有破坏性的 MCP 工具。
+- 设为询问的自定义 API 方法、外部 Slack 频道中的写入操作，以及设为询问的 MCP 工具，或没有单独设置但标为有破坏性的 MCP 工具。
 - 在[网站](use-websites.md)上更改内容的步骤，以及在你登录过的网站上的第一步。
 - 创建会发到其他聊天、带 AIsa 数据预算或包含提前批准步骤的自动任务，以及[少数其他情况](scheduled-tasks.md)。
 - 在聊天里修改自动任务的指令、周期、可见范围或 Slack 发送频道，恢复运行，或启用、调高 AIsa 数据预算。仅暂停、重命名或调低预算无需审批。

@@ -1523,6 +1523,8 @@
   "mcpTestFailed": "Falha na conexão",
   "mcpTools": "Ferramentas",
   "mcpNoTools": "Este servidor não oferece ferramentas",
+  "mcpToolHelp": "Auto: faz o que você pediu e, na dúvida, pergunta antes. Ferramentas sem ajuste próprio ainda perguntam antes de algo que saia da empresa ou não possa ser desfeito. Perguntar: exige aprovação sempre. Desativar: bloqueia o uso em todos os lugares. As automações podem usar ferramentas que o servidor marca como somente leitura. As outras precisam de Auto aqui.",
+  "mcpToolUnreachable": "O servidor não respondeu, por isso não é possível mostrar esta ferramenta",
   "mcpEnabled": "Ativado",
   "mcpDisabled": "Desativado",
   "mcpEnable": "Ativado",

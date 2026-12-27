@@ -13,7 +13,7 @@ Waka erledigt [worum Sie eindeutig bitten](approval-modes.md) ohne Karte, wenn e
 - Änderungen durch Admins im Chat an [Stil und Anweisungen](personalization-and-brand-kit.md), [Einstellungen](change-settings-in-chat.md) oder Einladungen.
 - Versand, Weiterleitung, Löschen, Überschreiben in [SharePoint](sharepoint.md) und Kalenderänderungen mit Gästen oder Meldungen in verbundenen Apps.
 - Konten umbenennen oder mit bestimmten Kollegen teilen.
-- Änderungen über [eigene APIs](custom-integrations.md) und [MCP-Tools](custom-mcp-servers.md) ohne Schreibschutz.
+- Änderungen über [eigene APIs](custom-integrations.md) und [MCP-Tools](custom-mcp-servers.md), die etwas ändern können.
 - [Automatisierungen bei einem Ereignis](event-triggers.md) ändern oder fortsetzen.
 - Ein [Doc](online-docs.md) umbenennen oder ändern, wer im Team es öffnen kann.
 
@@ -21,7 +21,7 @@ Immer eine Freigabe brauchen:
 
 - Posts, Rundsendungen, Teilen, Zahlungen, Erstattungen, Käufe und Steuerbelege (NF-e, NFS-e) in verbundenen Apps, sofern das Tool nicht auf Auto steht.
 - Tool-Rechte, externe Fragen in Slack, Teamkonten in Slack-Kanälen, Antworten ohne Erwähnung in allen Kanälen, das Trennen oder Verlassen von Konten, das Teilen mit allen und Änderungen an [Werbe-](ad-campaigns.md) oder [Social-Media-Konten](social-media.md) des Teams. Externe Fragen nutzen Team-Guthaben und freigegebene Tools. Antworten erscheinen ohne Prüfung für alle im Kanal.
-- API-Methoden auf Fragen, alle Schreibzugriffe in externen Slack-Kanälen und MCP-Tools mit der Kennzeichnung „destruktiv“.
+- API-Methoden auf Fragen, alle Schreibzugriffe in externen Slack-Kanälen und MCP-Tools auf Fragen oder, ohne Einstellung, mit der Kennzeichnung „destruktiv“.
 - Änderungen auf [Websites](use-websites.md) und der erste Schritt nach Anmeldung.
 - Neue Automatisierungen, die außerhalb dieses Chats posten, ein AIsa-Budget oder vorab freigegebene Schritte haben, und [einige weitere](scheduled-tasks.md).
 - Änderungen im Chat an Auftrag, Zeitplan, Sichtbarkeit oder Slack-Kanal, Fortsetzen, AIsa-Budget aktivieren oder erhöhen. Pausieren, Umbenennen und Senken gehen direkt.

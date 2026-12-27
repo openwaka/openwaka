@@ -27,6 +27,8 @@ Für jedes Tool eines verbundenen Kontos können Sie das ändern:
 
 Wenn Ihr Team Tool-Rechte für Werbe- und Social-Media-Konten hat, fragen Sie Waka nach den Einstellungen eines Kontos. Team-Admins können sie nach Prüfung der Karte im Chat ändern oder zurücksetzen. Aus sperrt die Aktion. Fragen verlangt auch beim Lesen eine Freigabe. Bei Auto fragt Waka vor einer Änderung, wenn sich Ihr Auftrag nicht bestätigen lässt. Änderungen, die nur Admins vornehmen dürfen, erfordern immer eine Freigabe im Direktchat. Automatisierungen dürfen nur lesen.
 
+Wenn Ihr Team Tool-Einstellungen für [eigene MCP-Server](custom-mcp-servers.md) hat, legt ein Admin sie für jedes Tool genauso fest.
+
 ## Verfügbarkeit und Voraussetzungen
 
 Wer ein Konto nutzen darf, sieht die Einstellungen seiner Tools. Ändern können sie nur die Personen, die [das Konto verwalten](connected-accounts.md).
@@ -47,7 +49,7 @@ Wer ein Konto nutzen darf, sieht die Einstellungen seiner Tools. Ändern können
 - Kann Waka Ihren Auftrag gerade nicht prüfen, laufen gewöhnliche Änderungen und Nachrichten an Kollegen in Ihrem eigenen Chat trotzdem. Alles andere zeigt eine Karte. Manche selbst betriebenen Installationen haben diese Prüfung nicht. Dort laufen Tools verbundener Apps auf Auto direkt. Änderungen an Anzeigen und Social-Media-Konten erfordern weiterhin eine Freigabe.
 - Jede Prüfung verbraucht eine kleine Menge [Credits](credits-and-billing.md), auch wenn Waka danach nachfragt.
 - Mehrere Aktionen auf einer Karte, externe Kanäle und die erste Nutzung eines persönlichen Kontos in einem Slack-Thread brauchen immer eine Freigabe.
-- [Eigene MCP-Tools](custom-mcp-servers.md) haben diese Einstellungen nicht. [Eigene APIs](custom-integrations.md) haben sie für jede Methode.
+- [Eigene APIs](custom-integrations.md) haben diese Einstellungen für jede Methode. Für [eigene MCP-Tools](custom-mcp-servers.md) ohne Einstellung gilt die Kennzeichnung des Servers.
 
 **Was Waka selbst sendet oder ändert.** Wenn Sie darum bitten, brauchen diese Dinge keine Karte: Nachrichten an Kollegen in Slack und [Teams](teams-other-rooms.md), [Änderungen an Slack-Kanälen](slack-channel-management.md), [Teameinstellungen und Teamanweisungen](change-settings-in-chat.md), Namen von Konten und Docs, [Social-Media-Entwürfe](social-media.md) und [Seitenbeobachtungen](watch-pages.md). Hier fragt Waka immer:
 

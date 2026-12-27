@@ -52,4 +52,4 @@ No [Teams](channel-teams.md), você pode conectar e usar contas da equipe em can
 
 - "Conectar pelo chat significa mandar minha senha ou chave para a Waka." O chat só dá um link: você entra no próprio serviço ou informa a chave ou as credenciais na página que ele abre, nunca no chat.
 - "Todo serviço do catálogo já está pronto para uso." Um serviço só funciona depois que alguém conecta uma conta nele.
-- "Serviços conectados e servidores MCP personalizados são a mesma coisa." Servidores MCP personalizados são adicionados à parte pelos admins, em "Adicionar integração".
+- "Serviços conectados e servidores MCP personalizados são a mesma coisa." Servidores MCP personalizados são adicionados à parte pelos admins, em "Adicionar integração". A Waka pode usar os dois.

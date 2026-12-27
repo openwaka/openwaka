@@ -13,7 +13,7 @@ A Waka faz [o que você pede claramente](approval-modes.md) sem cartão quando f
 - Admins mudarem [estilo, instruções](personalization-and-brand-kit.md), [configurações](change-settings-in-chat.md) ou convites pelo chat.
 - Enviar, encaminhar, excluir, substituir conteúdo no [SharePoint](sharepoint.md) ou alterar agendas com convidados ou avisos em apps conectados.
 - Renomear contas ou compartilhá-las com colegas específicos.
-- Alterações por [APIs personalizadas](custom-integrations.md) e [ferramentas MCP](custom-mcp-servers.md) sem indicação de somente leitura.
+- Alterações por [APIs personalizadas](custom-integrations.md) e [ferramentas MCP](custom-mcp-servers.md) que podem alterar algo.
 - Editar ou retomar [automações por evento](event-triggers.md).
 - Renomear um [Doc](online-docs.md) ou mudar quem na equipe pode abri-lo.
 
@@ -21,7 +21,7 @@ Sempre pedem aprovação:
 
 - Publicar, transmitir, compartilhar, cobrar, reembolsar, comprar e emitir documentos fiscais (NF-e, NFS-e) em apps conectados, a menos que a ferramenta esteja em Auto.
 - Mudar permissões de ferramentas, permitir perguntas externas no Slack, liberar contas da equipe em canais do Slack, responder sem menção em todos os canais, desconectar contas ou sair delas, compartilhá-las com todos ou mudar as [contas de anúncios](ad-campaigns.md) ou de [redes sociais](social-media.md) da equipe. Perguntas externas usam créditos da equipe e ferramentas liberadas, e as respostas ficam visíveis a todos sem revisão.
-- Métodos de APIs em Perguntar, toda gravação em canais externos do Slack e ferramentas MCP marcadas como destrutivas.
+- Métodos de APIs em Perguntar, toda gravação em canais externos do Slack e ferramentas MCP em Perguntar ou, sem configuração, marcadas como destrutivas.
 - Um passo que altera algo em um [site](use-websites.md) e o primeiro passo em um site em que você entrou na sua conta.
 - Criar automações que publiquem fora deste chat, com orçamento AIsa ou com etapas aprovadas antes, e [alguns outros casos](scheduled-tasks.md).
 - Mudar instrução, horário, visibilidade ou canal do Slack pelo chat, retomar, ativar ou aumentar orçamento AIsa. Pausar, renomear ou reduzir dispensa aprovação.

@@ -20,7 +20,7 @@ Waka does [what you clearly ask for](approval-modes.md) without a card when it s
 - Admin changes to style, instructions, invitations or [settings](change-settings-in-chat.md).
 - App sends, forwards, deletes, [SharePoint](sharepoint.md) overwrites and calendar changes with guests or notifications.
 - Renaming accounts or sharing them with named teammates.
-- [Custom API](custom-integrations.md) changes and [MCP tools](custom-mcp-servers.md) without a read-only label.
+- [Custom API](custom-integrations.md) changes and [MCP tools](custom-mcp-servers.md) that can change something.
 - Editing or resuming [event automations](event-triggers.md).
 - Renaming an [online Doc](online-docs.md) or changing who in the team can open it.
 
@@ -28,7 +28,7 @@ It always asks about:
 
 - App posts, broadcasts, sharing, payments, refunds, purchases and tax documents (NF-e, NFS-e), unless the tool is set to Auto.
 - Tool permissions, Slack outside access, team accounts in Slack channels, replies without mentions in all channels, disconnecting or leaving accounts, sharing them with everyone and changing team [ad](ad-campaigns.md) or [social](social-media.md) accounts.
-- Custom API methods set to Ask, writes in external Slack channels and MCP tools marked destructive.
+- Custom API methods set to Ask, writes in external Slack channels and MCP tools set to Ask or, if unset, marked destructive.
 - [Website](use-websites.md) changes, and the first step on a site you signed in to.
 - New automations that post outside this chat, have an AIsa budget or run steps approved ahead, and [a few others](scheduled-tasks.md).
 - In chat, editing instructions, schedules, visibility or Slack channels, resuming or enabling or raising an AIsa budget. Pausing, renaming and lowering budgets run directly.

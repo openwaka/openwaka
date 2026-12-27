@@ -482,7 +482,7 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
 }
 
 export async function adsForTurn(ctx: DynamicContext, unified = false) {
-  if (!aisaApiConfigFromEnv(process.env) || !memberScope(ctx.session.auth)) return null;
+  if (!aisaApiConfigFromEnv(process.env) || !memberScope(ctx.session.auth) || ctx.session.auth.current?.authenticator === "waka-teams") return null;
   if (!adsAudience(ctx.session.auth, await turnChatAudience(ctx))) return null;
   return adsTools(process.env, ctx.session, { unified, scheduled: unified ? scheduledTurn(ctx) : Boolean(ctx.session.auth.current?.attributes.scheduledOccurrenceId) });
 }

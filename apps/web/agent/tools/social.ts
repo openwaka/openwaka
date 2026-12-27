@@ -558,7 +558,7 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
 }
 
 export async function socialForTurn(ctx: DynamicContext, unified = false) {
-  if (!aisaApiConfigFromEnv(process.env) || !memberScope(ctx.session.auth)) return null;
+  if (!aisaApiConfigFromEnv(process.env) || !memberScope(ctx.session.auth) || ctx.session.auth.current?.authenticator === "waka-teams") return null;
   if (!socialAudience(ctx.session.auth, await turnChatAudience(ctx))) return null;
   return socialTools(process.env, ctx.session, { unified, scheduled: unified ? scheduledTurn(ctx) : Boolean(ctx.session.auth.current?.attributes.scheduledOccurrenceId) });
 }

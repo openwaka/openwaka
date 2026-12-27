@@ -5,7 +5,9 @@ import dynamic, { integrationTools } from "../tools/integrations";
 import dynamicAds from "../tools/ads";
 import dynamicSocial from "../tools/social";
 import dynamicConnectors from "../tools/connectors";
+import { turnChatAudience } from "../lib/chat-audience";
 import { memberAuth } from "../lib/whatsapp-auth";
+import { unifiedTurn } from "./flag";
 import { connection, underlyingName } from "./routing";
 
 const eve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
@@ -65,4 +67,51 @@ test("a turn registers just one surface and omits management for scheduled runs"
   const restricted = integrationTools(process.env, undefined, { entries: { connector_get_action: {} } })!;
   assert.ok(!restricted.integration_connect && !restricted.integration_manage);
   await assert.rejects(async () => restricted.integration_execute.execute({ actionId: "social:createPost" }, {} as never), /unavailable/);
+});
+
+test("unified integrations evaluation never calls ctx.memo twice with the same key on Slack or Teams", async t => {
+  const previous = process.env;
+  process.env = { ...previous, WAKA_FLAG_UNIFIED_INTEGRATIONS: "1", AISA_API_KEY: "fixture", OOMOL_PERSONAL_API_KEY: "fixture" };
+  t.after(() => { process.env = previous; });
+
+  // Matches Eve's openMemos invariant: duplicate key in one defineDynamic evaluation throws REACTION_FAILED.
+  const strictMemo = () => {
+    const seen = new Set<string>();
+    const calls: string[] = [];
+    const memo = async <T>(key: unknown, read: () => Promise<T>): Promise<T> => {
+      const id = JSON.stringify(key);
+      if (seen.has(id)) throw new Error(`called ctx.memo twice with the same key (${id}) in one evaluation`);
+      seen.add(id);
+      calls.push(id);
+      return read();
+    };
+    return { memo, calls };
+  };
+
+  for (const [label, auth, expectedAudienceMemos] of [
+    ["slack interactive", memberAuth("waka-slack", { orgId: "org", userId: "u1", memberId: "m1" }, { slackTeamId: "T1", slackThreadId: "C1:1.0", slackUserId: "U1" }), 1],
+    ["slack scheduled", memberAuth("waka-slack", { orgId: "org", userId: "u1", memberId: "m1" }, { slackTeamId: "T1", threadId: "C1:1.0", scheduledOccurrenceId: "occ1" }), 1],
+    ["teams shared", memberAuth("waka-teams", { orgId: "org", userId: "u1", memberId: "m1" }, { teamsConversationType: "channel", teamsConnectionId: "tc1", teamsTenantId: "tt1" }), 1],
+    ["teams personal", memberAuth("waka-teams", { orgId: "org", userId: "u1", memberId: "m1" }, { teamsConversationType: "personal", teamsConnectionId: "tc1", teamsTenantId: "tt1" }), 0],
+  ] as const) {
+    const { memo, calls } = strictMemo();
+    const ctx = { session: { auth: { current: auth } }, turn: { id: "turn-1" }, memo };
+    await assert.doesNotReject(() => dynamicEvaluate(dynamic)(ctx), `${label} should not duplicate ctx.memo keys`);
+    assert.equal(calls.filter(k => k.includes('"chat-audience"')).length, expectedAudienceMemos, `${label} chat-audience memo count`);
+    assert.equal(calls.filter(k => k.includes('"unified-integrations"')).length, 1, `${label} unified-integrations memo count`);
+  }
+
+  // Concurrent calls within one evaluation share a single ctx.memo invocation; a fresh evaluation invokes ctx.memo again.
+  const slackAuth = memberAuth("waka-slack", { orgId: "org", userId: "u1", memberId: "m1" }, { slackTeamId: "T1", slackThreadId: "C1:1.0", slackUserId: "U1" });
+  const eval1 = strictMemo();
+  const ctx1 = { session: { auth: { current: slackAuth } }, turn: { id: "turn-2" }, memo: eval1.memo };
+  await Promise.all([turnChatAudience(ctx1), turnChatAudience(ctx1), unifiedTurn(ctx1 as never), unifiedTurn(ctx1 as never)]);
+  assert.equal(eval1.calls.filter(k => k.includes('"chat-audience"')).length, 1);
+  assert.equal(eval1.calls.filter(k => k.includes('"unified-integrations"')).length, 1);
+
+  const eval2 = strictMemo();
+  const ctx2 = { session: { auth: { current: slackAuth } }, turn: { id: "turn-2" }, memo: eval2.memo };
+  await Promise.all([turnChatAudience(ctx2), unifiedTurn(ctx2 as never)]);
+  assert.equal(eval2.calls.filter(k => k.includes('"chat-audience"')).length, 1);
+  assert.equal(eval2.calls.filter(k => k.includes('"unified-integrations"')).length, 1);
 });

@@ -431,7 +431,7 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
           const read = postId ? ` Read the post (${postId}) to see each platform's outcome.` : "";
           const hint = httpStatus === 202
             ? `AIsa accepted it and finishes in the background.${read}`
-            : httpStatus === 207 ? `Some platforms failed.${read} Retry the failed ones only if the member asks.` : undefined;
+            : httpStatus === 207 ? `Some platforms failed.${read} AIsa never retries a paid post: if the member asks to try again, create a new post for only the failed platforms.` : undefined;
           return { ok: true, ...base, effect: call.effect, httpStatus, ...(hint && { hint }), result: body };
         } catch (error) {
           if (!(error instanceof AisaApiError)) throw error;

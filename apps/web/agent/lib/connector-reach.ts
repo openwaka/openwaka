@@ -1,14 +1,11 @@
 import type { OomolProjectClient } from "@waka/connector-client";
 import { db, readConnectionToolPolicy, type ConnectionAccount } from "@waka/db";
 import { isPlaceholderEmail } from "@waka/db/placeholder-email";
-import freeEmailDomains from "free-email-domains";
 
+import { publicMail } from "@/lib/public-mail";
 import { deliveryKind, words } from "./connector-approval";
 import { addresses, recipient } from "./connector-approval-copy";
 import { record } from "./tool-support";
-
-// The last four are missing from the list.
-const publicMail = new Set([...freeEmailDomains, "hey.com", "mailbox.org", "vip.163.com", "privaterelay.appleid.com"]);
 
 export async function teamEmails(organizationId: string, userId: string) {
   const members = await db.query.member.findMany({ where: { organizationId }, columns: { userId: true },

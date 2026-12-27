@@ -8,7 +8,7 @@ summary: Prüfen Sie Teamguthaben, Tarif und Verbrauch in der Abrechnung oder im
 
 Alle im Team teilen sich ein Prepaid-Guthaben. Modellantworten, Tools, WhatsApp-Transkriptionen, Nachrichtenvorschläge, kostenpflichtige AIsa-Aufrufe (Daten, Bilder und Videos zum Selbstkostenpreis), Automatisierungen, [Agentenvorschauen](event-triggers.md), [eigene Prüfungen](proactive-updates.md) und die Prüfung [neuer Slack-Beiträge](channel-slack.md) kosten Credits. [Skripte](event-triggers.md) und ihre Vorschau sind kostenlos. Lange Chats und große Dateien kosten mehr.
 
-Jedes Konto kann einmal Startguthaben erhalten. Einige Domains für Wegwerf-, Alias- und Weiterleitungsadressen sind ausgeschlossen. Pro IP-Adresse kann innerhalb von 24 Stunden nur ein neues Team das Angebot erhalten. Sie können trotzdem ein Team erstellen. Es bleibt ohne Startguthaben, aber Ihr Konto kann das Angebot später für ein anderes Team nutzen.
+Jedes Konto kann einmal Startguthaben erhalten. Einige Domains für Wegwerf-, Alias- und Weiterleitungsadressen sind ausgeschlossen. Pro IP-Adresse kann innerhalb von 24 Stunden nur ein neues Team das Angebot erhalten. Bei Firmen- oder Hochschul-Domains erhält es nur die erste Person, die es einlöst. Kollegen können diesem Team weiterhin beitreten. Für öffentliche Anbieter wie Gmail oder Outlook gilt das nicht. Sie können trotzdem ein Team erstellen. Es bleibt ohne Startguthaben, aber Ihr Konto kann das Angebot später für ein anderes Team nutzen.
 
 Das Startguthaben verfällt nie. Standardmäßig sind in beliebiger Reihenfolge bis zu 25 US-Dollar möglich:
 

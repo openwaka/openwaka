@@ -8,7 +8,7 @@ summary: Consulte o saldo da equipe, o plano e o uso de créditos em Cobrança o
 
 A equipe divide um saldo pré-pago em todos os apps. Respostas do modelo, ferramentas, transcrição de áudios do WhatsApp, sugestões, chamadas pagas da AIsa (dados, imagens e vídeos pelo custo real), automações, [prévias do agente](event-triggers.md), [verificações da Waka](proactive-updates.md) e análises de [posts no Slack](channel-slack.md) consomem créditos. Execuções e prévias de [scripts](event-triggers.md) são grátis. Conversas longas e arquivos grandes custam mais.
 
-Cada conta recebe créditos iniciais uma vez. Alguns domínios de e-mail temporário, alias ou redirecionamento ficam de fora. Só uma equipe nova por IP pode receber a oferta em 24 horas. Você ainda pode criar uma equipe. Se ela ficar de fora por esses motivos, não receberá a oferta depois, mas a conta mantém a chance de usá-la em outra equipe.
+Cada conta recebe créditos iniciais uma vez. Alguns domínios de e-mail temporário, alias ou redirecionamento ficam de fora. Só uma equipe nova por IP pode receber a oferta em 24 horas. Em domínios de empresa ou escola, só a primeira pessoa a resgatar recebe. Colegas ainda podem entrar nessa equipe. E-mails públicos, como Gmail ou Outlook, não têm esse limite. Você ainda pode criar uma equipe. Se ela ficar de fora por esses motivos, não receberá a oferta depois, mas a conta mantém a chance de usá-la em outra equipe.
 
 Os créditos iniciais não expiram. Por padrão, libere até US$ 25 em qualquer ordem:
 

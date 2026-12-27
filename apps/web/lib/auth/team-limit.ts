@@ -15,6 +15,7 @@ import { syncTeamSites } from "../api/sites";
 import { detachMemberApps } from "../app-subscriptions";
 import { captureProductEvent } from "../analytics/product-server";
 import { hasResendKey } from "../email";
+import { organizationMailDomain } from "../public-mail";
 import { clearWaitingApprovals } from "../waiting-approvals";
 import { setSlackAccountBlock } from "../../agent/lib/slack-member";
 
@@ -310,6 +311,29 @@ async function starterIpAvailable(tx?: Database, headers?: Headers | null) {
 }
 
 /**
+ * Whether nobody at this address's own domain has had the starter offer. Public mail providers are not limited.
+ * Without a transaction this is a read-only preview. `hash` is what the creation transaction records.
+ */
+async function starterDomain(user: { email: string }, tx?: Database): Promise<{ available: boolean; hash?: string }> {
+  const domain = billingEnabled() && !isPlaceholderEmail(user.email) && organizationMailDomain(user.email);
+  if (!domain) return { available: true };
+  const { lookupHashes, primaryHashes } = starterSubjectHashes(["domain:" + domain]);
+  if (tx) {
+    for (const hash of lookupHashes.sort()) {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`waka:starter-claim:${hash}`}, 0))`);
+    }
+  }
+  if (await starterClaimed(tx ?? db, lookupHashes)) return { available: false };
+  // Offers from before domains were recorded.
+  const { user: account } = tables;
+  const earlier = await (tx ?? db).$count(account, and(
+    isNotNull(account.starterCreditsGrantedAt),
+    sql`right(lower(${account.email}), ${domain.length + 1}::int) IN (${"@" + domain}, ${"." + domain})`,
+  ));
+  return { available: earlier === 0, hash: primaryHashes[0]! };
+}
+
+/**
  * Whether a team this account creates now would get the starter offer. For display only:
  * `claimStarterCreditsForNewTeam` decides, under its locks, when the team is created.
  */
@@ -319,7 +343,8 @@ export async function canClaimStarterCredits(userId: string, headers?: Headers |
   });
   if (!user || user.starterCreditsGrantedAt !== null || (billingEnabled() && isBlockedStarterEmailDomain(user.email))) return false;
   const { lookupHashes, unverified } = await starterIdentity(db, user);
-  return !unverified && !(await starterClaimed(db, lookupHashes)) && await starterIpAvailable(undefined, headers);
+  return !unverified && !(await starterClaimed(db, lookupHashes)) && (await starterDomain(user)).available
+    && await starterIpAvailable(undefined, headers);
 }
 
 export async function claimStarterCreditsForNewTeam(userId: string): Promise<boolean> {
@@ -350,17 +375,19 @@ export async function claimStarterCreditsForNewTeam(userId: string): Promise<boo
 
   const { primaryHashes, lookupHashes, unverified } = await starterIdentity(tx, user);
   if (unverified) return false;
-  // Lock identities before the address. Preserve linked identities on a repeat claim, but consume
-  // neither the identity nor the user's one-time offer when only the address is cooling down.
+  // Lock identities, then the email domain, then the address. Preserve linked identities on a repeat claim, but consume
+  // neither the identity nor the user's one-time offer when only the domain or the address stands in the way.
   for (const hash of lookupHashes.sort()) {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`waka:starter-claim:${hash}`}, 0))`);
   }
   const claimed = await starterClaimed(tx, lookupHashes);
-  if (!claimed && !await starterIpAvailable(tx)) return false;
-  if (primaryHashes.length > 0) {
+  const domain = claimed ? null : await starterDomain(user, tx);
+  if (domain && (!domain.available || !await starterIpAvailable(tx))) return false;
+  const claims = [...primaryHashes, ...(domain?.hash ? [domain.hash] : [])];
+  if (claims.length > 0) {
     await tx
       .insert(tables.starterCreditClaim)
-      .values(primaryHashes.map((identityHash) => ({ identityHash })))
+      .values(claims.map((identityHash) => ({ identityHash })))
       .onConflictDoNothing();
     if (claimed) return false;
   }

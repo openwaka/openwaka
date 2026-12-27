@@ -54,7 +54,7 @@ With consent, Waka can link sign-up, new subscriptions and manual top-ups to a G
 ## Limits and boundaries
 
 - After removal, exit or account deletion, teams keep your lowercase email to block Slack auto-join until readmission or team deletion.
-- Starter checks use irreversible markers only. IP checks last 24 hours. Email, login, workspace, Teams and chat account markers survive deletion to stop repeat claims.
+- Starter checks use irreversible markers only. IP checks last 24 hours. Email, company email domain, login, workspace, Teams and chat account markers survive deletion to stop repeat claims.
 - Public Slack history may enter internal chats or reports. Private and shared history stays there or in your DM. History cannot approve actions.
 - The AI sees Slack sender names. Member emails appear only in directory lookups; admin emails also for help, permission or admin-contact questions.
 - Enabled [Slack Connect channels](channel-slack.md) can use team resources and read or update team memory.

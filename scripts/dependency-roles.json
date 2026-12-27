@@ -62,10 +62,10 @@
       "yaml": "Parses metadata in skill files"
     },
     "APIs and integrations": {
-      "free-email-domains": "Excludes public mail providers from company email domain checks",
+      "free-email-domains": "Excludes public mail providers from company email domain checks and the starter offer limit",
       "@modelcontextprotocol/sdk": "Connects to team-configured MCP servers",
       "undici": "Sends HTTP requests for MCP connections",
-      "tldts": "Parses MCP server domains for icon lookup and OAuth issuer checks",
+      "tldts": "Parses MCP server domains for icon lookup and OAuth issuer checks, and email domains for the starter offer limit",
       "zod": "Validates API contracts and tool inputs",
       "@vercel/flags-core": "Evaluates server-side feature flags for teams and users",
       "@vercel/functions": "Keeps functions alive while background work finishes"

@@ -779,7 +779,7 @@ export const slackChannelPolicy = pgTable("slack_channel_policy", {
   check("slack_channel_policy_external_auto", sql`NOT ${table.allowExternalPrompt} OR ${table.threadReplyMode} = 'auto'`),
 ]);
 
-// Retains keyed HMAC-SHA256 digests of verified real identities (email / OAuth) that have claimed the
+// Retains keyed HMAC-SHA256 digests of verified real identities (email / OAuth) and company email domains that have claimed the
 // one-time starter credit grant, and of the workspaces and chat accounts that unlocked a stage of it, across user and
 // organization deletion, without storing plaintext identifiers.
 export const starterCreditClaim = pgTable("starter_credit_claim", {

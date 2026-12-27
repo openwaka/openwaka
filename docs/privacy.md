@@ -38,7 +38,7 @@ For each approval and goal question that was handled, the [Activity page](channe
 
 ## Starter offer
 
-The [starter offer](billing.md#balance-and-zero-balance) uses a keyed digest of the trusted client IP for a 24-hour eligibility check. The cache entry contains no raw IP. Expired entries no longer count.
+The [starter offer](billing.md#balance-and-zero-balance) uses a keyed digest of the trusted client IP for a 24-hour eligibility check. The cache entry contains no raw IP. Expired entries no longer count. For an address outside public mail providers, a keyed digest of its domain is kept with the claim, also after the account is deleted.
 
 ## Requests that wait for credits
 

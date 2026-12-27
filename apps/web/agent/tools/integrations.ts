@@ -79,7 +79,10 @@ export function integrationTools(env = process.env, session?: OutputSession, opt
   const output = externalOutput({ session, folder: "connectors" });
   return {
     integration_search: defineTool({ ...definitions.search, execute: search,
-      toModelOutput: externalOutput({ session, folder: "connectors", inlineLimit: SEARCH_INLINE_RESULT_CHARS }) }),
+      toModelOutput: externalOutput<Awaited<ReturnType<typeof search>>>({
+        session, folder: "connectors", inlineLimit: SEARCH_INLINE_RESULT_CHARS,
+        metadata: ({ remaining }) => (remaining ? { remaining } : {}),
+      }) }),
     integration_describe: defineTool({ ...definitions.describe, execute: describe, toModelOutput: output }),
     integration_execute: defineTool({
       ...definitions.execute, execute: d.execute(execution), approval: d.approval(execution),

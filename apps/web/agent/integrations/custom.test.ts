@@ -392,4 +392,33 @@ test("large MCP servers and REST APIs report remaining matches up to 50, and a h
   const secondMs = Date.now() - t1;
   assert.ok(secondMs < 1_500, `second passive search should skip failed server in the same turn, took ${secondMs}ms`);
   assert.ok(second.unavailable.includes(`mcp:${silentId}`));
+
+  const huge = await startFakeMcpServer({
+    requireHeaders: { authorization: "Bearer " + secret },
+    tools: Array.from({ length: 60 }, (_, i) => ({
+      name: `catalog_action_${String(i + 1).padStart(2, "0")}`,
+      description: `Detailed operation description for tool ${i + 1}: ` + "x".repeat(160),
+    })),
+  });
+  t.after(huge.close);
+  await f.addServer("Huge Catalog", huge);
+  const loaded = await f.load();
+  const hugeResult = await loaded.integration_search.execute({ source: "mcp", service: "Huge Catalog" } as never, f.web as never) as { actions: Row[]; remaining?: number };
+  assert.equal(hugeResult.actions.length, 50);
+  assert.equal(hugeResult.remaining, 10);
+  const written: Record<string, string> = {};
+  const fakeCtx = {
+    ...f.web,
+    callId: "call-huge",
+    abortSignal: AbortSignal.timeout(10_000),
+    getSandbox: async () => ({
+      writeTextFile: async ({ path, content }: { path: string; content: string }) => { written[path] = content; },
+    }),
+  };
+  const projected = await loaded.integration_search.toModelOutput!(hugeResult as never, fakeCtx as never) as { type: string; value: Record<string, unknown> };
+  assert.equal(projected.type, "json");
+  assert.equal(projected.value.count, 50);
+  assert.equal(projected.value.remaining, 10);
+  assert.equal(typeof projected.value.path, "string");
+  assert.equal(Object.keys(written).length, 1);
 });

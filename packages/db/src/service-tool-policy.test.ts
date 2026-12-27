@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import { eq } from "drizzle-orm";
 import { dropTestOrgs, dropTestUsers, makeTestOrg, makeTestUser } from "@waka/db/testing";
 import { db } from "./client";
+import { deleteMcpServer } from "./mcp-server";
 import { mcpServer } from "./schema";
 import { toolPolicyStore } from "./service-tool-policy";
 
@@ -14,7 +14,7 @@ test("overrides are scoped, atomic, resettable and follow their server, team and
   t.after(() => dropTestOrgs([organizationId]));
   const [server] = await db.insert(mcpServer).values({ organizationId, name: "CRM", url: "https://example.test" }).returning();
   const service = toolPolicyStore({ organizationId, source: "social", targetId: "one" });
-  const mcp = toolPolicyStore({ mcpServerId: server.id });
+  const mcp = toolPolicyStore({ organizationId, source: "mcp", targetId: server.id });
   for (const store of [service, mcp]) {
     await store.save(user, [{ actionId: "post", mode: "auto" }]);
     await store.save(user, [{ actionId: "post", mode: "ask" }, { actionId: "list", mode: "off" }]);
@@ -30,7 +30,7 @@ test("overrides are scoped, atomic, resettable and follow their server, team and
   assert.equal((await toolPolicyStore({ organizationId, source: "social", targetId: "two" }).list()).size, 0);
   await dropTestUsers([user]);
   assert.equal((await db.query.serviceToolPolicy.findFirst({ where: { organizationId } }))?.updatedByUserId, null);
-  await db.delete(mcpServer).where(eq(mcpServer.id, server.id));
+  assert.equal(await deleteMcpServer(organizationId, server.id), true);
   assert.equal((await mcp.list()).size, 0);
   assert.equal((await service.list()).size, 1);
   await dropTestOrgs([organizationId]);

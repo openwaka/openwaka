@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import workspaceActivity from "../hooks/workspace-activity";
-import { recordHumanActivity, routineTeam, setRoutinePaused, type RoutineKind } from "../../lib/proactive-updates";
+import { nextDiscoveryAt, recordHumanActivity, routineTeam, setRoutinePaused, type RoutineKind } from "../../lib/proactive-updates";
 import { proactiveTeam } from "./proactive-fixture";
 import { runDueRoutine, runRoutineTurn, withoutBroadcast } from "./proactive-runner";
 import { clearSlackThreadCache } from "./slack-thread-cache";
@@ -179,8 +179,15 @@ test("a due run is skipped without a model call unless people wrote, and backs o
   team.steps.push([{ tool: "post_to_channel", input: { channel: slack.rooms.room, text: "Shall I prepare the weekly report?" } }], quiet);
   assert.equal(await runDueRoutine(discovery), "delivered");
   const row = await db.query.proactiveRoutineState.findFirst({ where: { id: discovery.id } });
+  const info = await routineTeam(orgId);
   assert.equal(row!.proposalCount, 1);
-  assert.ok(row!.lastDeliveredAt && row!.nextEligibleAt!.getTime() - Date.now() > 4 * 86_400_000);
+  assert.ok(row!.lastDeliveredAt && row!.nextEligibleAt);
+  // 5 business days at 10:00 can be ~4d10h–4d23h when run on Sunday after 10:00 local time.
+  assert.equal(
+    row!.nextEligibleAt.getTime(),
+    nextDiscoveryAt(row!.lastDeliveredAt, 1, row!.lastDeliveredAt, info!.timeZone).getTime(),
+  );
+  assert.ok(row!.nextEligibleAt.getTime() - row!.lastDeliveredAt.getTime() > 4 * 86_400_000);
 
   team.steps.push(new Error("model"));
   await recordHumanActivity(orgId);

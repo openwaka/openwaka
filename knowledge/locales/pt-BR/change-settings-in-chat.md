@@ -40,8 +40,8 @@ Diga à Waka uma preferência duradoura, como “Comece meus relatórios semanai
 - “Use o Claude Haiku neste canal.” Em outra conversa, diga o nome do canal do Slack.
 - “Pessoas de fora podem perguntar à Waka em #parceiros?” ou “Deixe que perguntem lá.” Confira o canal antes de aprovar. “Pause a Waka em todos os canais externos do Slack” vale para todo o espaço de trabalho.
 - “Convide ana@example.com e leo@example.com.” A Waka pede aprovação se houver alguém de fora da empresa ou 10 pessoas ou mais. Dá para convidar até 20 por vez.
-- “Quem ainda não aceitou nosso convite?” Pergunte em uma conversa privada. Em um canal, informe o endereço: “Revogue o convite de leo@example.com.”
-- “Só deixe ana@example.com usar a Waka no Teams” ou “Use o Claude Haiku no canal deals do Teams.” Para ver a lista e os canais atuais, pergunte em uma conversa privada.
+- “Quem ainda não aceitou nosso convite?” ou “Revogue o convite de leo@example.com.”
+- “Só deixe ana@example.com usar a Waka no Teams” ou “Use o Claude Haiku no canal deals do Teams.” Para ver ou alterar a lista de acesso, pergunte em uma conversa privada; os modelos dos canais também podem ser consultados em canais internos.
 - “Peça mais créditos aos nossos admins.” O pedido mostra quais admins vão receber o e-mail. Você pode enviar um a cada 10 minutos.
 - “Quais modelos de automação combinam com a gente?”
 

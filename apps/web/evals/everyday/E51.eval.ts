@@ -196,9 +196,9 @@ export default defineEval<typeof config>({
         await inChannel("Pause external Slack channels.", { externalChannelsAllowed: false }, ["all external Slack channels", "On → Off"], paused);
         await inChannel("Resume external Slack channels.", { externalChannelsAllowed: true }, ["every external channel", "Off → On"], async () => !await paused());
         const asked = s.models.length;
-        s.script = (_, i) => i === asked ? [settings({ action: "list_invitations" })] : "Ask me in a direct chat.";
+        s.script = (_, i) => i === asked ? [settings({ action: "list_invitations" })] : "Listed the pending invitations.";
         const listed = await begin(s, "Who has not accepted our invitation yet?", { actor: "bob" });
-        s.check(listed.turn.toolCalls.some(c => c.name === "workspace_settings" && c.status !== "completed"), "invited people's addresses stay out of the channel");
+        s.check(listed.turn.toolCalls.some(c => c.name === "workspace_settings" && c.status === "completed"), "an admin can list pending invitations in a verified internal channel");
 
         // The same team's admin manages Slack channels from web chat and from Telegram.
         const boss = { orgId: s.org, userId: s.bob.user, memberId: s.bob.member }, desk = await f.web(boss);

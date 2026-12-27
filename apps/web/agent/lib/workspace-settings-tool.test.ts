@@ -378,8 +378,9 @@ test("invitations are listed in private only, and revoked or sent again by addre
     ["one@example.test", "member", "Member", false], ["two@example.test", "member", "Member", false],
   ]);
   assert.doesNotMatch(JSON.stringify(invitations), /http|boss-/, "no link or invitation ID");
-  for (const channel of ["CROOM", "GROOM"]) await assert.rejects(tool.execute({ action: "list_invitations" }, f.makeContext(channel)),
-    /only in a direct chat.*app_redirect.*\/members\?org=/);
+  for (const channel of ["CROOM", "GROOM"]) {
+    assert.equal((await tool.execute({ action: "list_invitations" }, f.makeContext(channel))).invitations.length, 4);
+  }
   await assert.rejects(tool.execute({ action: "list_invitations" }, peerCtx), /Only a team admin/);
   assert.equal((await tool.execute({ action: "list_invitations" }, f.makeContext("DADMIN"))).invitations.length, 4);
 

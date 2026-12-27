@@ -17,7 +17,7 @@ async function connection({ organizationId }: Actor) {
 }
 
 function requirePrivateChat(actor: Actor) {
-  if (actor.sharedRoom) throw new Error(movedToPrivate("Teams access and channel lists are available only in a private chat with Waka or in Chat apps on the web.",
+  if (actor.sharedRoom) throw new Error(movedToPrivate("Teams access lists are available only in a private chat with Waka or in Chat apps on the web.",
     actor.privateChatUrl, consoleUrl("/channels", actor.organizationId)));
 }
 
@@ -28,13 +28,15 @@ export async function teamsSettings(actor: Actor) {
   const { connectionId, allowAutoJoin, allowExternalConnections, fileReadEnabled } = await teamsStatus(actor.organizationId, true);
   if (!connectionId || !await teamsEnabled(actor.organizationId)) throw new Error("Microsoft Teams is not connected for this team.");
   const switches = { allowAutoJoin, allowExternalConnections, fileReadEnabled, changeSwitchesAt: (teamsAppOrigin() ?? "") + withOrg("/channels", actor.organizationId) };
-  if (actor.sharedRoom) return switches;
+  const channelList = (await channels(actor)).map(({ name, teamName, defaultModel }) => ({ name, team: teamName, defaultModel }));
+  const note = "A Teams team appears after Waka is added to it or first used in one of its channels. Private chats and group chats have no channel model.";
+  if (actor.sharedRoom) return { ...switches, channels: channelList, note };
   const access = await readTeamsAccess(connectionId);
   return {
     ...switches,
     access: { everyoneInTheTeam: !access.allowed.length, adminsAlwaysAllowed: true, ...access },
-    channels: (await channels(actor)).map(({ name, teamName, defaultModel }) => ({ name, team: teamName, defaultModel })),
-    note: "A Teams team appears after Waka is added to it or first used in one of its channels. Private chats and group chats have no channel model.",
+    channels: channelList,
+    note,
   };
 }
 

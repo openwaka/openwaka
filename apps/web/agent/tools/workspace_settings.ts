@@ -24,12 +24,10 @@ import { INVITE_BATCH_MAX, normalizeInviteBatch } from "../../lib/invite-emails"
 import { isLocale, LOCALE_LABELS, LOCALES, type Locale } from "../../lib/locale";
 import { isAllowedModelId, modelDisplayName, resolveStoredModelId } from "../../lib/model-catalog";
 import { teamAdminRecipients } from "../../lib/notification-emails";
-import { consoleUrl } from "../../lib/org-link";
 import { ROUTINE_KINDS, setRoutinePaused } from "../../lib/proactive-updates";
 import { DEFAULT_WAKA_NAME, normalizeTeamPatch, TEAM_LOGO_MAX_CHARS, TEAM_NAME_MAX, WAKA_NAME_MAX } from "../../lib/team-settings";
 import { turnChatAudience } from "../lib/chat-audience";
 import { memberLocale } from "../lib/connector-sign-in";
-import { movedToPrivate } from "../lib/private-chat";
 import { isColleague, teamEmails } from "../lib/connector-reach";
 import { claimReview, reviewedApproval } from "../lib/reviewed-change";
 import { SETTINGS_LABELS, settingsPrompt, settingsTitle } from "../lib/settings-approval-copy";
@@ -453,10 +451,6 @@ async function inviteMembers(actor: Actor, input: Input): Promise<Change> {
 
 async function listInvitations(actor: Actor) {
   requireAdmin(actor);
-  if (actor.sharedRoom) {
-    throw new Error(movedToPrivate("Invited people's email addresses are listed only in a direct chat with Waka or on the Members page.",
-      actor.privateChatUrl, consoleUrl("/members", actor.organizationId)));
-  }
   const rows = await (await teamApi()).pendingInvitations(actor);
   return { invitations: rows.map(({ email, role, expiresAt, user }) => ({
     email, role: isOrgAdminRole(role) ? "admin" : "member", invitedBy: user.name, expiresAt: expiresAt.toISOString(), expired: expiresAt.getTime() <= Date.now(),
@@ -554,7 +548,7 @@ const pinned = (input: Input, change: Change) => JSON.stringify([input.action, .
 export const workspaceSettings = defineTool({
   description: "Read or change the team's settings. Anyone: disconnect_chat_app (their own WhatsApp, Telegram or iMessage, in direct chat), get_settings (names, language, time zone, default model, member count, managed and team skills, MCP servers, custom APIs, out-of-office cover, system routines), list_templates (automation ideas), request_credits (emails the admins), submit_team_skill (a member sends a skill draft to the admins to publish for the whole team), list_skill_submissions (own drafts and their outcome; admins also see those waiting for them). " +
     "Admins: update_org, toggle_managed_skill (built-in), toggle_team_skill, toggle_system_routine (turn on, pause or resume Waka's own checks), test_mcp_server, manage_mcp_server and manage_custom_api (rename, enable, allowExternalChannels, API method permission), " +
-    "invite_members (as members only), list_invitations (pending ones, in direct chats), resend_invitations, revoke_invitations, turn_off_invite_link, " +
+    "invite_members (as members only), list_invitations (pending ones), resend_invitations, revoke_invitations, turn_off_invite_link, " +
     "get_teams_settings, set_teams_channel_model, set_teams_access, review_skill_submission (publish or return a member's draft). " +
     "Change something only when explicitly asked. When a change needs approval, the requester sees a card by itself. Disconnecting Slack or Teams, the Teams switches, adding servers or keys, creating or resetting the invite link, admin roles, removing members, billing and deletion happen in the web console.",
   inputSchema,

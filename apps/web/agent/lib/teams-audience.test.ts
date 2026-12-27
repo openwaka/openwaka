@@ -445,10 +445,9 @@ test("Teams rooms allow Slack settings but keep invitation lists and private tas
     const { tasks } = await list_scheduled_tasks.execute({ allTeam: true }, ctx) as { tasks: { title: string; instruction?: string }[] };
     assert.deepEqual(tasks.map(task => [task.title, task.instruction]), [["org digest", "Post to #secret-deal"]], scope);
 
-    const invited = workspace_settings.execute({ action: "list_invitations" }, ctx);
-    if (direct) assert.deepEqual((await invited).invitations.map((item: { email: string }) => item.email), ["ana@example.test"]);
-    else {
-      await assert.rejects(invited, /only in a direct chat.*https:\/\/teams\.microsoft\.com\/l\/chat.*\/members\?org=/, scope);
+    const invited = await workspace_settings.execute({ action: "list_invitations" }, ctx);
+    assert.deepEqual(invited.invitations.map((item: { email: string }) => item.email), ["ana@example.test"], scope);
+    if (!direct) {
       const access = approvalCard(workspace_settings, { action: "set_teams_access", emails: ["ana@example.test"], teamsAccess: "allow" }, ctx);
       assert.match(await access.denial(), /only in a private chat.*https:\/\/teams\.microsoft\.com\/l\/chat.*\/channels\?org=/, scope);
     }
@@ -585,14 +584,21 @@ test("connecting an account in Teams offers to watch it for events, except to Te
   assert.deepEqual([status, note], ["connected", undefined]);
 });
 
-test("internal Teams rooms show admins the three switches without the roster or a way to change them", async t => {
+test("internal Teams rooms show admins the three switches and channel models without the access roster or a way to change switches", async t => {
   const f = await teamsWorkspace(t);
   const ctx = f.context("channel");
   const { workspace_settings: tool } = await dynamicEvaluate(workspaceSettings)(ctx);
   const read = () => tool.execute({ action: "get_teams_settings" }, ctx);
   await assert.rejects(read(), /admin/);
   await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
-  assert.deepEqual(await read(), { allowAutoJoin: true, allowExternalConnections: false, fileReadEnabled: false, changeSwitchesAt: "https://example.test/channels?org=" + f.orgId });
+  const settings = await read();
+  assert.deepEqual(settings, {
+    allowAutoJoin: true, allowExternalConnections: false, fileReadEnabled: false,
+    changeSwitchesAt: "https://example.test/channels?org=" + f.orgId,
+    channels: [],
+    note: "A Teams team appears after Waka is added to it or first used in one of its channels. Private chats and group chats have no channel model.",
+  });
+  assert.equal("access" in settings, false, "access email roster stays in private chat");
   await assert.rejects(async () => tool.execute({ action: "set_teams_setting", teamsSetting: "allowAutoJoin", enabled: false }, ctx));
   await assert.rejects(async () => tool.execute({ action: "disconnect_chat_app", app: "teams" }, ctx));
   assert.ok(await db.query.teamsConnection.findFirst({ where: { organizationId: f.orgId, allowAutoJoin: true } }));

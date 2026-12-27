@@ -10,11 +10,12 @@ import {
 import { readSkillUpload, type SkillUpload, type UploadFile } from "../../lib/api/skill-upload";
 import { appBaseURL } from "../../lib/auth/origin";
 import type { Locale } from "../../lib/locale";
-import { withOrg } from "../../lib/org-link";
+import { consoleUrl, withOrg } from "../../lib/org-link";
 import { decisionProblem, personalDataLine, replacedSkill, RETURN_REASON_MAX, SKILL_REVIEW_COPY, skillSubmissionPath, submitterName } from "../../lib/skill-review-copy";
 import { isSkillSubmissionsEnabled } from "../../lib/feature-flags";
 import type { Actor, Change, Input, PlanContext } from "../tools/workspace_settings";
 import { memberLocale } from "./connector-sign-in";
+import { movedToPrivate } from "./private-chat";
 import { fitSettingsLines } from "./settings-approval-copy";
 import { cut } from "./skill-review-cards";
 import { sandboxFilePath } from "./whatsapp-files";
@@ -150,17 +151,24 @@ export async function submitSkill(actor: Actor, { path, language }: Input, ctx: 
   };
 }
 
+function requirePrivate(actor: Actor) {
+  if (actor.sharedRoom) throw new Error(movedToPrivate("Submitted skills are read in full and decided in a direct chat with Waka or on the Skills page.",
+    actor.privateChatUrl, consoleUrl("/skills", actor.organizationId)));
+}
+
 const page = (submission: { id: string; name: string }, organizationId: string) => {
   const base = appBaseURL()?.replace(/\/+$/, "");
   return base && { page: base + withOrg(skillSubmissionPath(submission), organizationId) };
 };
 
-/** An admin's waiting drafts and everyone's own recent ones, or one draft in full. */
+/** An admin's waiting drafts and everyone's own recent ones, or one draft in full.
+ *  Shared rooms omit draft descriptions and return reasons so unpublished text and private feedback stay out of the room. */
 export async function listSkillSubmissions(actor: Actor, { submission }: Input) {
-  const { organizationId, userId } = actor;
+  const { organizationId, userId, sharedRoom } = actor;
   const isAdmin = isOrgAdminRole(actor.role);
   if (submission) {
     requireAdmin(actor);
+    requirePrivate(actor);
     const draft = await skillSubmissionDetail(actor, submission, workspaceBlobStore());
     if (!draft) throw new Error("No submitted skill has that ID. Check list_skill_submissions.");
     let room = READ_CHARS;
@@ -179,13 +187,25 @@ export async function listSkillSubmissions(actor: Actor, { submission }: Input) 
     }),
   ]);
   return {
-    ...(waiting && { waitingForAdmin: waiting.map(item => ({ submission: item.id, skill: item.name, description: item.description, submittedBy: item.submittedBy, submittedAt: item.submittedAt, ...page(item, organizationId) })) }),
-    submittedByThisPerson: mine.map(({ id, name, createdAt, ...rest }) => ({ submission: id, skill: name, submittedAt: createdAt.toISOString(), ...rest })),
+    ...(waiting && {
+      waitingForAdmin: waiting.map(item => ({
+        submission: item.id, skill: item.name, ...(!sharedRoom && { description: item.description }),
+        submittedBy: item.submittedBy, submittedAt: item.submittedAt, ...page(item, organizationId),
+      })),
+    }),
+    submittedByThisPerson: mine.map(({ id, name, createdAt, returnReason, status }) => ({
+      submission: id, skill: name, status, ...(!sharedRoom && { returnReason }), submittedAt: createdAt.toISOString(),
+    })),
+    ...(sharedRoom && {
+      note: movedToPrivate("Shared rooms show only submission names, status and links. Read full drafts, return reasons or decide in a direct chat with Waka or on the Skills page.",
+        actor.privateChatUrl, consoleUrl("/skills", organizationId)),
+    }),
   };
 }
 
 export async function reviewSkill(actor: Actor, { submission, decision, reason }: Input): Promise<Change> {
   requireAdmin(actor);
+  requirePrivate(actor);
   if (!submission || !decision) throw new Error("Pass the submission's ID and whether to publish or return it.");
   const text = reason?.trim() ?? "";
   if (decision === "return" && (!text || text.length > RETURN_REASON_MAX)) throw new Error(`Returning a skill needs a reason of at most ${RETURN_REASON_MAX} characters. Ask the admin for it.`);

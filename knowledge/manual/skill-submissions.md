@@ -19,7 +19,7 @@ Only admins can add [team skills](skills.md). If you are not an admin, Waka can 
 
 Any member can submit a skill from a chat with Waka that only the team can read. Admins do not need to submit. Waka adds the skill for them once they agree. If Waka sends you to an admin instead of submitting, your installation does not offer this yet.
 
-Admins decide on the card Waka sends them, in any verified internal chat with Waka, or on the Skills page under **Waiting to publish**.
+Admins decide on the card Waka sends them, in a direct chat with Waka, or on the Skills page under **Waiting to publish**. In internal channels, Waka can list submitted skill names, status and Skills page links without showing draft contents or return reasons.
 
 ## How to use it
 

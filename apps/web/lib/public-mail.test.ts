@@ -10,7 +10,8 @@ it("finds the registered domain of an organization and skips public mail provide
     ["a@notgmail.com", "notgmail.com"], ["a@gmail.com.acme.io", "acme.io"],
   ] as const) assert.equal(organizationMailDomain(email), domain, email);
   for (const host of ["gmail.com", "Outlook.com", "icloud.com", "privaterelay.appleid.com", "qq.com", "vip.qq.com", "163.com",
-    "vip.163.com", "proton.me", "yahoo.co.jp", "docomo.ne.jp", "gmx.de", "mail.ru", "naver.com", "zoho.in", "team.test", "localhost", ""]) {
+    "vip.163.com", "proton.me", "yahoo.co.jp", "docomo.ne.jp", "gmx.de", "mail.ru", "naver.com", "zoho.in", "student.gmail.com", "ms45.hinet.net",
+    "vip.sina.com.cn", "team.test", "localhost", ""]) {
     assert.equal(organizationMailDomain("a@" + host), null, host);
   }
 });

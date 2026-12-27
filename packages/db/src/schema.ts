@@ -176,19 +176,6 @@ export const connectionMemberAccess = pgTable("connection_member_access", {
   index("connection_member_access_organizationId_memberId_idx").on(table.organizationId, table.memberId),
 ]);
 
-// Retired: the rows live in service_tool_policy with source "connector". Nothing reads or writes this table. It stays until
-// the deployment that used it is gone, and a later migration drops it.
-export const connectionToolPolicy = pgTable("connection_tool_policy", {
-  connectionId: text().notNull().references(() => connection.id, { onUpdate: "cascade", onDelete: "cascade" }),
-  actionId: text().notNull(),
-  mode: text({ enum: ["off", "auto", "ask"] }).notNull(),
-  updatedByUserId: text().references(() => user.id, { onUpdate: "cascade", onDelete: "set null" }),
-  updatedAt: timestamp({ precision: 3 }).default(sql`CURRENT_TIMESTAMP`).notNull().$onUpdate(() => new Date()),
-}, (table) => [
-  primaryKey({ columns: [table.connectionId, table.actionId] }),
-  check("connection_tool_policy_mode_check", sql`${table.mode} IN ('off', 'auto', 'ask')`),
-]);
-
 export const connectorRevocation = pgTable("connector_revocation", {
   id: text().primaryKey().$defaultFn(randomUUID),
   remoteProjectId: text().notNull(),
@@ -1175,19 +1162,6 @@ export const customApi = pgTable("custom_api", {
   check("custom_api_auth_check", sql`${t.authType} in ('bearer','api_key_header','basic','api_key_query','hmac')`),
   check("custom_api_methods_check", sql`jsonb_typeof(${t.allowedMethods}) = 'array' and jsonb_array_length(${t.allowedMethods}) between 1 and 5
     and ${t.allowedMethods} <@ '["GET","POST","PUT","PATCH","DELETE"]'::jsonb`),
-]);
-
-// Retired like connection_tool_policy: the rows live in service_tool_policy with source "custom_api".
-export const customApiToolPolicy = pgTable("custom_api_tool_policy", {
-  customApiId: text().notNull().references(() => customApi.id, { onDelete: "cascade" }),
-  method: text().notNull(),
-  mode: text({ enum: ["off", "auto", "ask"] }).notNull(),
-  updatedByUserId: text().references(() => user.id, { onDelete: "set null" }),
-  updatedAt: timestamp({ precision: 3 }).defaultNow().notNull(),
-}, t => [
-  primaryKey({ columns: [t.customApiId, t.method] }),
-  check("custom_api_policy_method_check", sql`${t.method} in ('GET','POST','PUT','PATCH','DELETE')`),
-  check("custom_api_policy_mode_check", sql`${t.mode} in ('off','auto','ask')`),
 ]);
 
 /**

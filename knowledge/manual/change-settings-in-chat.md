@@ -17,7 +17,7 @@ Ask Waka to look up or change many settings instead of opening the web console. 
 
 | Who | What you can ask for |
 | --- | --- |
-| Everyone, for yourself | See or change your name, language, time zone and [personal model](model-selection.md). In your one-to-one chat with Waka, see or remove the [websites you stay signed in to](use-websites.md) |
+| Everyone, for yourself | See or change your name, language, time zone and [personal model](model-selection.md) (when unlocked). In your one-to-one chat with Waka, see or remove the [websites you stay signed in to](use-websites.md) |
 | Everyone, for the team | See the team's settings, built-in skills, custom APIs and MCP servers. See automation templates. Ask the admins for more credits. [Submit a skill](skill-submissions.md) |
 | Admins, for the team | Change the team's name, picture, reply language, time zone, default model and Waka's name. Turn a team or built-in skill, [out-of-office cover](proactive-updates.md) or [using websites](use-websites.md) on or off. Turn on, pause or resume Waka's own checks |
 | Admins, for people | Invite members. List pending invitations, send them again or revoke them. Turn off the invite link |

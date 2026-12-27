@@ -7,7 +7,7 @@ import { eq } from "drizzle-orm";
 import { GET, PATCH } from "../../app/api/orgs/[orgId]/model-settings/route";
 import { captureProductEvents, ownProperties } from "../analytics/capture-fixture";
 import { setSessionResolverForTests } from "../auth/session-user";
-import { DEFAULT_FAST_MODEL_ID, DEFAULT_DEEP_MODEL_ID } from "../model-catalog";
+import { DEFAULT_FAST_MODEL_ID, DEFAULT_DEEP_MODEL_ID, DEFAULT_WORKSPACE_MODEL_ID } from "../model-catalog";
 
 after(() => db.$client.end());
 
@@ -25,7 +25,7 @@ test("model settings are tenant-scoped, allowlisted, and writable only by the co
   await makeTestMember(orgId, member);
   await makeTestMember(otherOrg, member);
   await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.userId, admin));
-  t.mock.property(process, "env", { ...process.env, WAKA_MODEL: "vendor/custom", WAKA_MODEL_BASE_URL: "",
+  t.mock.property(process, "env", { ...process.env, WAKA_BILLING: "0", WAKA_MODEL: "vendor/custom", WAKA_MODEL_BASE_URL: "",
     WAKA_MODEL_FAST: "vendor/quick", WAKA_MODEL_DEEP: "" });
   const request = (user: string | null, body?: unknown, id = orgId) => {
     setSessionResolverForTests(async () => user);
@@ -85,4 +85,29 @@ test("model settings are tenant-scoped, allowlisted, and writable only by the co
   assert.equal(upgraded.personalDefaultModel, DEFAULT_DEEP_MODEL_ID);
   assert.equal(upgraded.channelModels.C_LEGACY, DEFAULT_DEEP_MODEL_ID);
   assert.equal((await request(admin, { personalDefaultModel: "anthropic/claude-opus-5.5" })).status, 400);
+
+  process.env.WAKA_BILLING = "1";
+  const free = await (await request(admin)).json();
+  assert.equal(free.paidModelsLocked, true);
+  assert.deepEqual(free.catalog.map((m: { id: string }) => m.id), [DEFAULT_WORKSPACE_MODEL_ID]);
+  assert.deepEqual([free.workspaceDefaultModel, free.personalDefaultModel, free.channelModels], [null, null, {}]);
+  assert.deepEqual([free.deployment.workspace, free.effectiveFastModel, free.effectiveDeepModel], Array(3).fill(DEFAULT_WORKSPACE_MODEL_ID));
+  for (const field of ["personalDefaultModel", "workspaceDefaultModel", "fastModel", "deepModel"]) {
+    const response = await request(admin, { [field]: DEFAULT_DEEP_MODEL_ID });
+    assert.equal(response.status, 403);
+    assert.deepEqual(await response.json(), { error: "paid_plan_required" });
+  }
+  assert.equal((await request(admin, { personalDefaultModel: "vendor/other" })).status, 403);
+  assert.equal((await request(admin, { fastModel: "default", deepModel: null })).status, 200);
+  assert.equal((await request(member, { personalDefaultModel: DEFAULT_WORKSPACE_MODEL_ID })).status, 200);
+  process.env.WAKA_MODEL_BASE_URL = "https://example.test/v1";
+  assert.equal((await (await request(admin)).json()).paidModelsLocked, false);
+  process.env.WAKA_MODEL_BASE_URL = "";
+  await db.insert(tables.subscription).values({
+    id: orgId, referenceId: orgId, stripeSubscriptionId: "sub_" + orgId, status: "active", plan: "basic",
+  });
+  const restored = await (await request(admin)).json();
+  assert.equal(restored.paidModelsLocked, false);
+  assert.deepEqual([restored.workspaceDefaultModel, restored.personalDefaultModel, restored.channelModels.C_LEGACY], Array(3).fill(DEFAULT_DEEP_MODEL_ID));
+  assert.equal((await request(admin, { deepModel: DEFAULT_FAST_MODEL_ID })).status, 200);
 });

@@ -69,6 +69,7 @@ describe("org API tenancy", () => {
       assert.equal((await getBilling(request, params)).status, 404);
       assert.equal(await db.$count(tables.creditGrant, eq(tables.creditGrant.organizationId, orgA)), 0);
       setSessionResolverForTests(async () => memberUser);
+      await db.update(tables.user).set({ emailVerified: true }).where(inArray(tables.user.id, [userA, memberUser]));
       for (const response of await Promise.all([getBilling(request, params), getBilling(request, params)])) {
         assert.equal(response.status, 200);
         assert.deepEqual(await response.json(), {
@@ -141,6 +142,7 @@ describe("org API tenancy", () => {
       setSessionResolverForTests(async () => outsider);
       assert.equal((await post()).status, 404);
       setSessionResolverForTests(async () => memberUser);
+      await db.update(tables.user).set({ emailVerified: false }).where(eq(tables.user.id, userA));
       assert.equal((await post()).status, 409, "no verified admin to ask");
       await db
         .update(tables.user)

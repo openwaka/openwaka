@@ -990,7 +990,7 @@
         },
         {
           "q": "What does it cost?",
-          "a": "The first team you create gets free credits that never expire, unlocked in steps as the team connects Slack and invites a teammate. Everyone shares one balance. An admin can review prices in Billing and upgrade to Team for monthly credits. Active Team subscribers can also buy top-ups."
+          "a": "Eligible teams can earn free credits once per account. They never expire. Connecting Slack and having two members verify their emails each unlock a separate reward. Everyone shares one balance. An admin can review prices in Billing and upgrade to Team for monthly credits. Active Team subscribers can also buy top-ups."
         }
       ]
     },
@@ -1410,7 +1410,7 @@
           "signup": "{credits} credits to start",
           "slack": "{credits} more when you add Waka to Slack",
           "chat_app": "{credits} more when you link a chat app",
-          "team": "{credits} more when you invite a teammate or start Team"
+          "team": "{credits} more when two members verify their emails or you start Team"
         }
       },
       "team": {

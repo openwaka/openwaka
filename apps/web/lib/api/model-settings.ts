@@ -3,18 +3,18 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { captureProductEvent } from "../analytics/product-server";
-import { deploymentModels, isAllowedModelId, MODEL_USE_DEFAULT, resolveStoredModelId, selectableModels, type ModelSettings } from "../model-catalog";
+import { paidModelsLocked, requiresPaidModel } from "../model-access";
+import { DEFAULT_WORKSPACE_MODEL_ID, deploymentModels, isAllowedModelId, MODEL_USE_DEFAULT, resolveStoredModelId, selectableModels, type ModelSettings } from "../model-catalog";
 import { usesModelEndpoint } from "../model-endpoint";
 import type { OrgActor } from "./org-context";
 import { isOrgAdminRole } from "./org-role";
 
-const modelId = z.string().refine(id => isAllowedModelId(id, process.env));
-const override = z.union([modelId, z.literal(MODEL_USE_DEFAULT)]).nullable().optional();
+const modelId = z.string().nullable().optional();
 const patch = z.strictObject({
-  personalDefaultModel: modelId.nullable().optional(),
-  workspaceDefaultModel: modelId.nullable().optional(),
-  fastModel: override,
-  deepModel: override,
+  personalDefaultModel: modelId,
+  workspaceDefaultModel: modelId,
+  fastModel: modelId,
+  deepModel: modelId,
 });
 
 /** The model choices one member sees. Null when they left the team. */
@@ -32,8 +32,11 @@ export async function readModelSettings({ organizationId, userId, role }: OrgAct
   });
   if (!org?.members[0]) return null;
   const multiModelEnabled = !usesModelEndpoint(process.env);
-  const deployment = deploymentModels(process.env);
-  const allowed = (value: string | null) => resolveStoredModelId(value, process.env);
+  const locked = await paidModelsLocked(organizationId);
+  const deployment = locked ? {
+    workspace: DEFAULT_WORKSPACE_MODEL_ID, fast: DEFAULT_WORKSPACE_MODEL_ID, deep: DEFAULT_WORKSPACE_MODEL_ID,
+  } : deploymentModels(process.env);
+  const allowed = (value: string | null) => locked ? null : resolveStoredModelId(value, process.env);
   const command = (value: string | null) => value === MODEL_USE_DEFAULT ? value : allowed(value);
   const personalDefaultModel = allowed(org.members[0].defaultModel);
   const workspaceDefaultModel = allowed(org.defaultModel);
@@ -41,7 +44,7 @@ export async function readModelSettings({ organizationId, userId, role }: OrgAct
   const fastModel = command(org.fastModel);
   const deepModel = command(org.deepModel);
   return {
-    multiModelEnabled, catalog: selectableModels(process.env), deployment,
+    multiModelEnabled, paidModelsLocked: locked, catalog: selectableModels(process.env, locked), deployment,
     personalDefaultModel, workspaceDefaultModel, fastModel, deepModel,
     effectiveFastModel: !multiModelEnabled || fastModel === MODEL_USE_DEFAULT ? fallback : fastModel ?? deployment.fast,
     effectiveDeepModel: !multiModelEnabled || deepModel === MODEL_USE_DEFAULT ? fallback : deepModel ?? deployment.deep,
@@ -64,6 +67,14 @@ export async function saveModelSettings(actor: OrgActor, body: unknown) {
   if (usesModelEndpoint(process.env)) return { ok: false as const, status: 409, error: "single_model_endpoint" as const };
   const parsed = patch.safeParse(body);
   if (!parsed.success || !Object.keys(parsed.data).length) {
+    return { ok: false as const, status: 400, error: "invalid_request" as const };
+  }
+  if (Object.values(parsed.data).some(requiresPaidModel) && await paidModelsLocked(orgId)) {
+    return { ok: false as const, status: 403, error: "paid_plan_required" as const };
+  }
+  for (const [key, id] of Object.entries(parsed.data)) {
+    if (id == null || isAllowedModelId(id, process.env)) continue;
+    if (id === MODEL_USE_DEFAULT && (key === "fastModel" || key === "deepModel")) continue;
     return { ok: false as const, status: 400, error: "invalid_request" as const };
   }
   const { personalDefaultModel, workspaceDefaultModel, fastModel, deepModel } = parsed.data;

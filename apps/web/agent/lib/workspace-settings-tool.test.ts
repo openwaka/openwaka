@@ -253,6 +253,9 @@ test("a stored model that was retired counts as its successor", async t => {
   assert.match(prompt, /Claude Opus 5\.6 → Claude Sonnet 5\.6/);
   assert.match(prompt, /no model of their own\) · 1$/, "the member who chose the retired model keeps their own");
   assert.match(await card({ action: "update_org", defaultModel: "anthropic/claude-opus-5.5" }).denial(), /not available/);
+  process.env.WAKA_BILLING = "1";
+  assert.equal((await tool.execute({ action: "get_settings" }, ctx)).availableModels.length, 1);
+  assert.match(await card({ action: "update_org", defaultModel: "anthropic/claude-opus-5.6" }).denial(), /Top up credits or subscribe/);
 });
 
 test("a change is refused when the plan, the answer or the admin's rights are not what was approved", async t => {

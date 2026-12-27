@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import { visitorPage } from "../analytics-page.mjs";
 import { test, waitFor } from "../harness.mjs";
 
-const modelId = "anthropic/claude-sonnet-5.5";
+const modelId = "anthropic/claude-sonnet-5.6";
 const INTRO = "Hi, I'm Waka.";
 const SHORT = "Which of them is overdue?";
 const LONG = "Compare the overdue invoices with last month and put the largest three at the top of the list";
@@ -25,7 +25,7 @@ test("web chat suggests one next message that Tab or a tap puts in the box", asy
   const gateway = createServer(async (req, res) => {
     if (req.method === "GET" && req.url === "/v1/models/catalog") {
       res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
-        models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.5", contextWindowTokens: 200_000 }] }],
+        models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.6", contextWindowTokens: 200_000 }] }],
         providerAliases: {},
       }));
       return;

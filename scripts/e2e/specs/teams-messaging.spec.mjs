@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { test, waitFor } from "../harness.mjs";
 import { CONTINUES, continuesAfterTopUp } from "../top-up.mjs";
 
-const model = "anthropic/claude-sonnet-5.5";
+const model = "anthropic/claude-sonnet-5.6";
 const serviceUrl = "https://smba.trafficmanager.net/emea/";
 const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url");
 
@@ -183,7 +183,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       return res.writeHead(200, { "content-type": "image/png" }).end(Buffer.from(png, "base64"));
     }
     if (path === "/v1/models/catalog") return json({
-      models: [{ slug: model, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.5", contextWindowTokens: 200000 }] }],
+      models: [{ slug: model, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.6", contextWindowTokens: 200000 }] }],
       providerAliases: {},
     });
     if (path.endsWith("/language-model")) {

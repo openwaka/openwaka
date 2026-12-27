@@ -10,6 +10,8 @@ Você pode escolher um modelo para o dia a dia e trocar para um pedido específi
 
 ## Disponibilidade e pré-requisitos
 
+Com cobrança ativa, equipes no plano grátis usam o Claude Sonnet 5.6 até que um administrador assine um plano ou compre créditos em **Cobrança**. Até lá, preferências salvas e os comandos `!fast` e `!deep` não se aplicam, nem em tarefas agendadas. A compra restaura as preferências e libera todos os modelos, mesmo depois de gastar os créditos.
+
 Os comandos funcionam no chat web, WhatsApp, Telegram, iMessage, Slack e Microsoft Teams. Se a instalação usa um único modelo, a seção Modelo fica somente para leitura e os comandos mantêm esse modelo.
 
 ## Como usar

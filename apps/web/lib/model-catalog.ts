@@ -27,8 +27,9 @@ export function modelDisplayName(id: string) {
     ?? (id.split("/").at(-1) || id);
 }
 
-export function selectableModels(env: Env): readonly ModelOption[] {
+export function selectableModels(env: Env, paidModelsLocked = false): readonly ModelOption[] {
   if (usesModelEndpoint(env)) return [];
+  if (paidModelsLocked) return CURATED_MODELS.filter(model => model.id === DEFAULT_WORKSPACE_MODEL_ID);
   const id = env.WAKA_MODEL?.trim();
   return id && id !== MODEL_USE_DEFAULT && !CURATED_MODELS.some(model => model.id === id)
     ? [...CURATED_MODELS, { id, name: modelDisplayName(id) }] : CURATED_MODELS;
@@ -68,6 +69,7 @@ export type ModelPreferences = {
 
 export type ModelSettings = ModelPreferences & {
   multiModelEnabled: boolean;
+  paidModelsLocked: boolean;
   catalog: readonly ModelOption[];
   deployment: ReturnType<typeof deploymentModels>;
   effectiveFastModel: string;

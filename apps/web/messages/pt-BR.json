@@ -990,7 +990,7 @@
         },
         {
           "q": "Quanto custa?",
-          "a": "A primeira equipe que você criar recebe créditos grátis que nunca expiram, liberados em etapas quando a equipe conecta o Slack e convida alguém. O saldo é compartilhado. Em Cobrança, um administrador pode consultar preços e assinar o plano Team, que inclui créditos mensais e permite recargas."
+          "a": "Equipes elegíveis podem liberar créditos grátis que não expiram ao conectar o Slack e confirmar o e-mail de dois membros. Cada conta só recebe a oferta uma vez. O saldo é compartilhado. Em Cobrança, um administrador pode consultar preços e assinar o plano Team, que inclui créditos mensais e permite recargas."
         }
       ]
     },
@@ -1410,7 +1410,7 @@
           "signup": "{credits} créditos para começar",
           "slack": "mais {credits} ao adicionar o Waka ao Slack",
           "chat_app": "mais {credits} ao vincular um app de mensagem",
-          "team": "mais {credits} ao convidar alguém ou assinar o Team"
+          "team": "mais {credits} quando dois membros verificam o e-mail ou a equipe assina o Team"
         }
       },
       "team": {

@@ -81,7 +81,7 @@ In a private WhatsApp, iMessage, Telegram or Teams chat, a card first shortens t
 
 ## Reply model commands
 
-Web, WhatsApp, Telegram, iMessage, Teams and Slack accept `!fast` and `!deep` for one reply. The [parser](../apps/web/lib/model-command.ts) ignores case, inline and fenced code, quoted lines and tokens inside words. Using both commands cancels the override. Commands never write defaults. In external Teams conversations, Slack Connect, guest and unverified rooms only `!fast` can override the model. See [model selection](agent.md#model-selection) for precedence.
+When model choice is unlocked, web chat, WhatsApp, Telegram, iMessage, Teams and Slack accept `!fast` and `!deep` for one reply. The [parser](../apps/web/lib/model-command.ts) ignores case, inline and fenced code, quoted lines and tokens inside words. Using both commands cancels the override. Commands never write defaults. In external Teams conversations, Slack Connect, guest and unverified rooms only `!fast` can override the model. See [model selection](agent.md#model-selection) for precedence.
 
 ## Web chat
 

@@ -2,6 +2,7 @@ import { db } from "@waka/db";
 import type { z } from "zod";
 
 import { isSlackExternalPermissionsEnabled } from "../feature-flags";
+import { paidModelsLocked, requiresPaidModel } from "../model-access";
 import { usesModelEndpoint } from "../model-endpoint";
 import { DEFAULT_SLACK_CHANNEL_POLICY, normalizeSlackChannelPolicy, saveSlackChannelPolicies, type slackChannelPatchSchema } from "../slack-channel-policy";
 import { invalidateSlackConnections, slackConnectionForTeam } from "../slack-connection";
@@ -12,28 +13,32 @@ export async function slackSettingsWorkspace(organizationId: string) {
   const externalPermissionsEnabled = await isSlackExternalPermissionsEnabled({ team: { id: organizationId } });
   const row = await db.query.slackConnection.findFirst({ where: { organizationId }, columns: { slackTeamId: true } });
   const connection = await slackConnectionForTeam(row?.slackTeamId, true);
-  return { externalPermissionsEnabled, connection: connection?.organizationId === organizationId ? connection : null };
+  return { externalPermissionsEnabled, connection: connection?.organizationId === organizationId
+    ? { ...connection, paidModelsLocked: await paidModelsLocked(organizationId) } : null };
 }
 
 type Connection = NonNullable<Awaited<ReturnType<typeof slackSettingsWorkspace>>["connection"]>;
 
-export async function slackSettingsRooms({ organizationId, slackTeamId, botToken }: Connection, requireVisibility = false) {
+export async function slackSettingsRooms({ organizationId, slackTeamId, botToken, paidModelsLocked }: Connection, requireVisibility = false) {
   const joined = await joinedSlackChannels(botToken, undefined, requireVisibility).catch(() => null);
   if (!joined) return null;
   const rows = await db.query.slackChannelPolicy.findMany({ where: { organizationId, slackTeamId } });
-  const policies = new Map(rows.map(row => [row.slackChannelId, normalizeSlackChannelPolicy(row)]));
+  const policies = new Map(rows.map(row => [row.slackChannelId, normalizeSlackChannelPolicy(
+    paidModelsLocked ? { ...row, defaultModel: null } : row,
+  )]));
   return joined.map(channel => ({ ...channel, policy: policies.get(channel.id) ?? DEFAULT_SLACK_CHANNEL_POLICY }));
 }
 
 /** Chat has already loaded the joined channels to resolve names and show the current values. */
 export async function slackSettingsError(
   { allowExternalChannels, updates = [] }: z.output<typeof slackChannelPatchSchema>,
-  externalPermissionsEnabled: boolean, botToken: string, rooms?: Awaited<ReturnType<typeof joinedSlackChannels>>,
+  externalPermissionsEnabled: boolean, { botToken, paidModelsLocked }: Connection, rooms?: Awaited<ReturnType<typeof joinedSlackChannels>>,
 ) {
   const posting = (update: (typeof updates)[number]) => update.allowExternalPrompt !== undefined ||
     update.threadReplyMode !== undefined || update.newPostsMode !== undefined;
   if (!externalPermissionsEnabled && (allowExternalChannels !== undefined || updates.some(posting))) return "not_found";
   if (usesModelEndpoint(process.env) && updates.some(update => update.defaultModel !== undefined)) return "single_model_endpoint";
+  if (paidModelsLocked && updates.some(update => requiresPaidModel(update.defaultModel))) return "paid_plan_required";
   if (!updates.length) return;
   const joined = rooms ?? await joinedSlackChannels(botToken).catch(() => null);
   if (!joined) return "slack_channels_unavailable";
@@ -50,6 +55,9 @@ export async function saveSlackSettings(actor: OrgActor, connection: Connection,
   const result = await saveSlackChannelPolicies(actor.organizationId, actor.userId, {
     ...patch, connectionId: connection.id, slackTeamId: connection.slackTeamId,
   }, actor.source);
+  if (result && connection.paidModelsLocked) {
+    for (const policy of Object.values(result.policies)) policy.defaultModel = null;
+  }
   if (result) invalidateSlackConnections();
   return result;
 }

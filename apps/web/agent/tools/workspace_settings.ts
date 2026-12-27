@@ -22,6 +22,7 @@ import { cloudBrowserSwitch, setCloudBrowserEnabled, setCoverOutOfOffice } from 
 import { emailSenderFromEnv } from "../../lib/email";
 import { INVITE_BATCH_MAX, normalizeInviteBatch } from "../../lib/invite-emails";
 import { isLocale, LOCALE_LABELS, LOCALES, type Locale } from "../../lib/locale";
+import { PAID_MODEL_MESSAGE, requiresPaidModel } from "../../lib/model-access";
 import { isAllowedModelId, modelDisplayName, resolveStoredModelId } from "../../lib/model-catalog";
 import { teamAdminRecipients } from "../../lib/notification-emails";
 import { consoleUrl } from "../../lib/org-link";
@@ -149,6 +150,7 @@ async function readSettings(actor: Actor) {
     systemRoutines: routines?.items.map(({ kind, title, status, pauseReason, nextEligibleAt }) => ({ routine: kind, title, enabled: status === "active", pauseReason, nextCheck: nextEligibleAt })) ?? [],
     ...(model.multiModelEnabled ? {
       defaultModel: model.workspaceDefaultModel, deploymentDefaultModel: model.deployment.workspace,
+      ...(model.paidModelsLocked && { modelRestriction: PAID_MODEL_MESSAGE }),
       availableModels: model.catalog.map(({ id, name }) => ({ id, name })),
     } : { modelChoiceAvailable: false }),
     teamSkills: teamSkills.map(({ name, enabled }) => ({ name, enabled })),
@@ -226,8 +228,9 @@ async function updateOrg(actor: Actor, input: Input, ctx: PlanContext): Promise<
   const { defaultModel } = input;
   let model: { from: string; to: string; stored: string | null; affected: number } | null = null;
   if (defaultModel !== undefined) {
-    const { multiModelEnabled, workspaceDefaultModel, deployment } = await models(actor);
+    const { multiModelEnabled, paidModelsLocked, workspaceDefaultModel, deployment } = await models(actor);
     if (!multiModelEnabled) throw new Error("This deployment uses a single model.");
+    if (paidModelsLocked && requiresPaidModel(defaultModel)) throw new Error(PAID_MODEL_MESSAGE);
     if (defaultModel !== null && !isAllowedModelId(defaultModel, process.env)) throw new Error("That model is not available. Use an id from get_settings.");
     if (defaultModel !== workspaceDefaultModel) {
       const members = await db.query.member.findMany({ where: { organizationId: actor.organizationId }, columns: { defaultModel: true } });

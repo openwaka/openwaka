@@ -10,6 +10,7 @@ import { profilePatch, saveProfile } from "../../lib/api/user-settings";
 import { isTeamPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { listBrowserSignIns, removeBrowserSignIn } from "../../lib/browser-sign-in";
 import { LOCALES } from "../../lib/locale";
+import { PAID_MODEL_MESSAGE } from "../../lib/model-access";
 import { isAllowedModelId } from "../../lib/model-catalog";
 import { chatAudience, turnVerifiedInteractiveChat, verifiedInteractiveChat } from "../lib/chat-audience";
 import { parseToolInput, type MemberAuth } from "../lib/tool-support";
@@ -47,6 +48,7 @@ async function current(auth: MemberAuth) {
     name, locale, timeZone,
     ...(multiModelEnabled ? {
       defaultModel: personalDefaultModel, teamDefaultModel: workspaceDefaultModel ?? deployment.workspace,
+      ...(models.paidModelsLocked && { modelRestriction: PAID_MODEL_MESSAGE }),
       availableModels: models.catalog.map(model => ({ id: model.id, name: model.name })),
     } : { modelChoiceAvailable: false }),
     ...(websites && { signedInWebsites: websites.map(({ site }) => site) }),
@@ -101,6 +103,7 @@ export const userSettings = defineTool({
     }
     if (defaultModel !== undefined) {
       const saved = await saveModelSettings(actor, { personalDefaultModel: defaultModel });
+      if (!saved.ok && saved.error === "paid_plan_required") throw new Error(PAID_MODEL_MESSAGE);
       if (!saved.ok) throw new Error(`The model could not be changed (${saved.error}). Nothing changed.`);
     }
     if (changesProfile) await saveProfile(actor, patch.data);

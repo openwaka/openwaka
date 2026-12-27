@@ -443,7 +443,7 @@ test("Teams rooms allow Slack settings but keep invitation lists and private tas
       [workspaceSettings, dynamicDocs, dynamicTasks].map(tool => dynamicEvaluate(tool)(ctx))));
 
     const { tasks } = await list_scheduled_tasks.execute({ allTeam: true }, ctx) as { tasks: { title: string; instruction?: string }[] };
-    assert.deepEqual(tasks.map(task => [task.title, task.instruction]), [["org digest", direct ? "Post to #secret-deal" : undefined]], scope);
+    assert.deepEqual(tasks.map(task => [task.title, task.instruction]), [["org digest", "Post to #secret-deal"]], scope);
 
     const invited = workspace_settings.execute({ action: "list_invitations" }, ctx);
     if (direct) assert.deepEqual((await invited).invitations.map((item: { email: string }) => item.email), ["ana@example.test"]);

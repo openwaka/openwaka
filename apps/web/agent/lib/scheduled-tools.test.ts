@@ -258,6 +258,17 @@ test("tool availability matrix covers internal Web, DM and channel chats, Slack 
     const actual: string[] = await contextStorage.run(new ContextContainer(), () => available(ctx));
     assert.deepEqual(actual, [...base, ...expected].sort());
     actual.forEach(name => all.add(name));
+    process.env.WAKA_FLAG_UNIFIED_INTEGRATIONS = orgId;
+    try {
+      const unified: string[] = await contextStorage.run(new ContextContainer(), () => available(ctx));
+      const replaced = actual.filter(name => !/^(ads|social|connector)_/.test(name));
+      replaced.push("integration_search", "integration_describe", "integration_execute");
+      if (actual.includes("connector_manage_account")) replaced.push("integration_connect", "integration_manage");
+      assert.deepEqual(unified, replaced.sort());
+      unified.forEach(name => all.add(name));
+    } finally {
+      delete process.env.WAKA_FLAG_UNIFIED_INTEGRATIONS;
+    }
     const servers = await teamMcpConnections(ctx as never);
     assert.deepEqual(Object.keys(servers ?? {}), ["team-mcp-" + server.id]);
     process.env.VERCEL = "";

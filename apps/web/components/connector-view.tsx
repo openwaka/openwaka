@@ -17,6 +17,7 @@ import {
   Megaphone,
   MessageSquare,
   Palette,
+  Server,
   ChartLine,
   ShieldCheck,
   Sparkles,
@@ -32,11 +33,14 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { RevealMore } from "@/components/reveal-more";
-import { fetchConnectorCatalog } from "@/lib/api/real-client";
-import { useLocale, type TranslationKey } from "@/lib/i18n";
+import { fetchConnectorCatalog, fetchIntegrations } from "@/lib/api/real-client";
+import { DICTIONARY, useLocale, type TranslationKey } from "@/lib/i18n";
 import { useDemo } from "@/lib/state";
+import { isIntegrations, unifyCatalog, type Integrations } from "@/lib/unified-catalog";
 import { SectionCount, ServiceIcon, type CatalogCard, type ConnectionScope } from "@/components/connector-shared";
 import { AddCustom, CustomList, useMcpServers, useCustomApis } from "@/components/mcp-servers";
+import { Badge } from "@/components/ui/badge";
+import { useWorkbenchOrg } from "@/components/workbench-state";
 
 type CatalogCategory = { id: string; displayName: string; count: number };
 type CatalogSort = "popular" | "name";
@@ -49,7 +53,7 @@ type AccountCounts = CatalogCard["accounts"];
  * GET /api/orgs/:orgId/connectors: the whole visible catalog in one response, already in "popular" order.
  * Mirrors `CatalogList` in lib/api/catalog-connection.ts; search, filters and sorting happen here.
  */
-type CatalogListItem = {
+export type CatalogListItem = {
   service: string;
   displayName: string;
   iconUrl: string | null;
@@ -57,9 +61,13 @@ type CatalogListItem = {
   searchAliases: string[];
   categoryIds: string[];
   accounts: AccountCounts & Partial<Record<ConnectionScope | "shared", AccountCounts>>;
+  /** Ready without an account. It stays first in every order. */
+  builtIn?: true;
+  /** A custom API or MCP server the team added, with its own page. The note says why it does not work yet. */
+  custom?: { kind: "custom_api" | "mcp"; href: string; note?: TranslationKey };
 };
 
-type CatalogList = {
+export type CatalogList = {
   runtime: "ready" | "unconfigured";
   canManage: boolean;
   categories: CatalogCategory[];
@@ -75,15 +83,19 @@ function isCatalogList(value: unknown): value is CatalogList {
 /** Cards rendered at a time. One batch is taller than a large screen; the next is added before its end scrolls into view. */
 const BATCH = 48;
 
+/** What the page reads. `all` is set while the team has unified integrations. */
+type Loaded = { list: CatalogList; all: Integrations | null };
+
 /** The last catalog read per team, so coming back to the page renders at once while a fresh read runs. */
-const catalogCache = new Map<string, CatalogList>();
+const catalogCache = new Map<string, Loaded>();
 
 /** How much of the last list was shown, so Back from a service page finds the page as tall as it was and keeps its place. */
 let lastShown = { list: "", count: BATCH };
 
 export function ConnectorView() {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const { organizationId, canManageOrg } = useDemo();
+  const { unifiedIntegrations } = useWorkbenchOrg();
   const searchParams = useSearchParams();
   const [query, setQuery] = React.useState(() => searchParams.get("q") ?? "");
   const [pickedCategory, setCategory] = React.useState<string | null>(() => categoryParam(searchParams.get("category")));
@@ -94,12 +106,16 @@ export function ConnectorView() {
   const rest = useCustomApis();
   // The role is known before the custom list arrives, so the button never appears late and pushes the page down.
   const addCustom = canManageOrg && <AddCustom key={organizationId} reload={() => { mcp.reload(); rest.reload(); }} />;
-  const [loaded, setLoaded] = React.useState<{ orgId: string; list: CatalogList } | null>(null);
+  const [loaded, setLoaded] = React.useState<(Loaded & { orgId: string }) | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   /** Bumped by Retry to read the catalog again. */
   const [revision, setRevision] = React.useState(0);
 
-  const catalog = organizationId ? (loaded?.orgId === organizationId ? loaded.list : catalogCache.get(organizationId) ?? null) : null;
+  const found = organizationId ? (loaded?.orgId === organizationId ? loaded : catalogCache.get(organizationId) ?? null) : null;
+  const catalog = React.useMemo(
+    () => found && (found.all ? unifyCatalog(found.list, found.all, (key) => DICTIONARY[locale][key]) : found.list),
+    [found, locale],
+  );
   // A shared link or a team switch can name a category this catalog does not have. It shows everything then.
   const category = catalog && !catalog.categories.some((item) => item.id === pickedCategory) ? null : pickedCategory;
 
@@ -107,20 +123,22 @@ export function ConnectorView() {
   React.useEffect(() => {
     if (!organizationId) return;
     let cancelled = false;
-    void fetchConnectorCatalog(organizationId).then((res) => {
+    void Promise.all([fetchConnectorCatalog(organizationId), unifiedIntegrations ? fetchIntegrations(organizationId) : null]).then(([res, all]) => {
       if (cancelled) return;
-      if (res.status !== 200 || !isCatalogList(res.body)) {
-        setError(typeof res.body?.error === "string" ? res.body.error : "request_failed");
+      const failed = res.status !== 200 || !isCatalogList(res.body) ? res : all && !isIntegrations(all.body) ? all : null;
+      if (failed) {
+        setError(typeof failed.body?.error === "string" ? failed.body.error : "request_failed");
         return;
       }
-      catalogCache.set(organizationId, res.body);
-      setError(null);
-      setLoaded({ orgId: organizationId, list: res.body });
+      const next = { list: res.body as CatalogList, all: all && all.body as Integrations };
+      catalogCache.set(organizationId, next);
+      setError(next.all?.unavailable.length ? "connector_failed" : null);
+      setLoaded({ orgId: organizationId, ...next });
     });
     return () => {
       cancelled = true;
     };
-  }, [organizationId, revision]);
+  }, [organizationId, revision, unifiedIntegrations]);
 
   // The filters live in the address without a navigation, so going back or sharing the link restores them.
   React.useEffect(() => {
@@ -246,7 +264,7 @@ export function ConnectorView() {
                   <EmptyGrid>{t("connectorNoResults")}</EmptyGrid>
                 ) : (
                   <>
-                    <ServiceGrid services={results.slice(0, shown)} onOpen={(index) => openCatalogItem("connectors", index, trimmedQuery || category ? "search" : "browse", organizationId)} />
+                    <ServiceGrid services={results.slice(0, shown)} onOpen={(index) => openCatalogItem(catalogOf(results[index]), index, trimmedQuery || category ? "search" : "browse", organizationId)} />
                     {results.length > shown ? <RevealMore key={`${listKey}\n${shown}`} onReveal={revealMore} /> : null}
                   </>
                 )}
@@ -261,7 +279,7 @@ export function ConnectorView() {
           ) : !catalog ? null : visibleConnected.length === 0 ? (
             <EmptyGrid>{t(trimmedQuery ? "connectorNoResults" : "connectorConnectedEmpty")}</EmptyGrid>
           ) : (
-            <ServiceGrid services={visibleConnected} onOpen={(index) => openCatalogItem("connectors", index, trimmedQuery ? "search" : "connected", organizationId)} />
+            <ServiceGrid services={visibleConnected} onOpen={(index) => openCatalogItem(catalogOf(visibleConnected[index]), index, trimmedQuery ? "search" : "connected", organizationId)} />
           )}
         </TabsContent>
 
@@ -512,7 +530,9 @@ export function ServiceGrid({ services, onOpen }: { services: CatalogListItem[];
 
 /** Keep the service name on its own row; metadata and account state share the second. */
 function ServiceCard({ service, onOpen }: { service: CatalogListItem; onOpen: () => void }) {
+  const { t } = useLocale();
   const description = service.description?.trim();
+  const CustomIcon = service.custom && (service.custom.kind === "mcp" ? Server : Code);
   // Prefetch on intent: the default would fetch a page for every card a long scroll passes.
   const [intent, setIntent] = React.useState(false);
   const prefetch = () => setIntent(true);
@@ -523,15 +543,18 @@ function ServiceCard({ service, onOpen }: { service: CatalogListItem; onOpen: ()
       onMouseEnter={prefetch}
       onFocus={prefetch}
       onTouchStart={prefetch}
-      href={`/connector/${encodeURIComponent(service.service)}`}
-      className="flex min-h-[76px] min-w-0 items-center gap-3.5 rounded-xl border border-border bg-card px-4 py-3.5 text-left transition-colors duration-150 hover:bg-row-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:hover:bg-accent"
+      href={service.custom?.href ?? `/connector/${encodeURIComponent(service.service)}`}
+      className={cn("flex min-h-[76px] min-w-0 items-center gap-3.5 rounded-xl border border-border bg-card px-4 py-3.5 text-left transition-colors duration-150 hover:bg-row-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:hover:bg-accent", service.builtIn && "col-span-full border-primary/25 bg-primary/5 hover:bg-primary/8 dark:hover:bg-primary/10")}
     >
-      <ServiceIcon name={service.displayName} url={service.iconUrl} />
+      {CustomIcon ? <CustomIcon aria-hidden className="size-[38px] shrink-0 rounded-lg bg-muted p-2 text-muted-foreground" /> : <ServiceIcon name={service.displayName} url={service.iconUrl} />}
       <span className="flex min-w-0 flex-1 flex-col gap-1">
-        <span title={service.displayName} className="truncate text-[15px] font-medium text-foreground">{service.displayName}</span>
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <span title={service.displayName} className="truncate text-[15px] font-medium text-foreground">{service.displayName}</span>
+          {service.builtIn ? <Badge variant="info">{t("integrationBuiltIn")}</Badge> : null}
+        </span>
         <span className="flex min-w-0 items-center gap-2">
-          <span title={description} className="min-w-0 flex-1 truncate text-[13px] text-muted-foreground">{description}</span>
-          <AccountState accounts={service.accounts} />
+          <span title={description} className={cn("min-w-0 flex-1 text-[13px] text-muted-foreground", !service.builtIn && "truncate")}>{description}</span>
+          {service.custom?.note ? <span className="shrink-0 text-[13px] font-medium text-muted-foreground">{t(service.custom.note)}</span> : <AccountState accounts={service.accounts} />}
         </span>
       </span>
     </Link>
@@ -576,12 +599,16 @@ function searchText(item: CatalogListItem): string {
 }
 
 /** A service whose only account is being reconnected still counts as connected. */
-function isConnected({ accounts }: CatalogListItem): boolean {
-  return accounts.active + accounts.reconnecting + accounts.expired > 0;
+function isConnected({ accounts, builtIn }: CatalogListItem): boolean {
+  return builtIn || accounts.active + accounts.reconnecting + accounts.expired > 0;
 }
 
 function byName(left: CatalogListItem, right: CatalogListItem): number {
-  return left.displayName.localeCompare(right.displayName);
+  return Number(right.builtIn ?? false) - Number(left.builtIn ?? false) || left.displayName.localeCompare(right.displayName);
+}
+
+function catalogOf(item: CatalogListItem | undefined) {
+  return item?.custom ? item.custom.kind === "mcp" ? "custom_mcp" : "custom_api" : "connectors";
 }
 
 /** Filter the Connected tab locally by name, service ID and description. */

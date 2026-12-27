@@ -3,7 +3,7 @@ import { db, tables } from "@waka/db";
 
 import { canCreateTeam } from "../auth/team-limit";
 import { isDevHeaderAuthEnabled, resolveActiveOrganizationId, resolveRequestUserId } from "../auth/session-user";
-import { isActivityEnabled, isSlackGoalsEnabled, isWebGoalsEnabled } from "../feature-flags";
+import { isActivityEnabled, isSlackGoalsEnabled, isUnifiedIntegrationsEnabled, isWebGoalsEnabled } from "../feature-flags";
 import { setupRequired } from "./setup-required";
 import { MeContextResponseSchema, type MeContextBody, type MeError, type MeOrganization } from "../contracts/me";
 
@@ -39,6 +39,7 @@ export async function resolveMeContext(
       // Tabs opened before this field reject a response that has it, so only pages that ask get it.
       ...(chosen && new URL(request.url).searchParams.has("goals") && await hasGoals(chosen, userId) ? { goals: true } : {}),
       ...(chosen && new URL(request.url).searchParams.has("activity") && await isActivityEnabled(chosen.organizationId) ? { activity: true } : {}),
+      ...(chosen && new URL(request.url).searchParams.has("integrations") && await isUnifiedIntegrationsEnabled(chosen.organizationId) ? { unifiedIntegrations: true } : {}),
     }),
   };
 }

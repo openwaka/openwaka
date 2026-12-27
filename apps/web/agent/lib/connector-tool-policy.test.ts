@@ -1977,3 +1977,71 @@ test("a web goal asks the owner once per audience and gives colleagues only team
     assert.equal(await review(action, lookup, await speaker(f)).request(), "user-approval");
   });
 });
+
+test("account lookups match typographic quotes to ASCII labels while preferring exact matches", async t => {
+  const { f, ctx, tools, review, role, calls, connectionId } = await setup(t);
+  const { orgId } = f;
+  await role("admin");
+  await db.update(tables.connection).set({ accountLabel: "Alice's Store" }).where(eq(tables.connection.id, connectionId));
+  await db.insert(tables.connection).values({
+    id: randomUUID(), organizationId: orgId, provider: account.service, accountLabel: "Backup Store", status: "active",
+    connectedAccountId: "account-backup", remoteProjectId: "fixture", providerConfigId: "config",
+    remoteUserId: orgId, ownerMemberId: null,
+  });
+
+  const curly = "Alice\u2019s Store";
+
+  // 1. connector_execute_action matches smart apostrophe against stored ASCII label.
+  const executed = await tools.connector_execute_action.execute(
+    { actionId: read, account: curly, scope: "team" },
+    ctx,
+  ) as { ok: boolean; account: string };
+  assert.equal(executed.ok, true);
+  assert.equal(executed.account, "Alice's Store");
+  assert.equal(calls.length, 1);
+
+  // 2. connector_list_tool_permissions and connector_disconnect resolve the same smart apostrophe.
+  const perms = await tools.connector_list_tool_permissions!.execute(
+    { service: account.service, account: curly, scope: "team" },
+    ctx,
+  ) as { account: string };
+  assert.equal(perms.account, "Alice's Store");
+  assert.equal(
+    await review(tools.connector_disconnect!, { service: account.service, account: curly, scope: "team" }).request(),
+    "user-approval",
+  );
+
+  // 3. connector_manage_account (rename) resolves smart apostrophes and shows the stored ASCII label.
+  const renameCard = review(tools.connector_manage_account!, {
+    action: "rename",
+    service: account.service,
+    renames: [{ account: curly, scope: "team", newName: "Support Store" }],
+  });
+  assert.equal(await renameCard.request(), "user-approval");
+  assert.match(renameCard.prompt(), /Alice's Store/);
+  assert.equal((await renameCard.respond()).status, "allowed");
+  const renamed = await tools.connector_manage_account!.execute({
+    action: "rename",
+    service: account.service,
+    renames: [{ account: curly, scope: "team", newName: "Support Store" }],
+  }, renameCard.approved) as { ok: boolean; renamed: Array<{ from: string; to: string; scope: string }> };
+  assert.equal(renamed.ok, true);
+  assert.deepEqual(renamed.renamed, [{ from: "Alice's Store", to: "Support Store", scope: "team" }]);
+
+  // Restore label and add a second account whose label differs only by quote style: exact wins, ambiguous curly fails.
+  await db.update(tables.connection).set({ accountLabel: "Alice's Store" }).where(eq(tables.connection.id, connectionId));
+  await db.insert(tables.connection).values({
+    id: randomUUID(), organizationId: orgId, provider: account.service, accountLabel: "Alice\u2018s Store", status: "active",
+    connectedAccountId: "account-left-quote", remoteProjectId: "fixture", providerConfigId: "config",
+    remoteUserId: orgId, ownerMemberId: null,
+  });
+  const exact = await tools.connector_execute_action.execute(
+    { actionId: read, account: "Alice's Store", scope: "team" },
+    ctx,
+  ) as { ok: boolean; account: string };
+  assert.equal(exact.account, "Alice's Store");
+  await assert.rejects(
+    async () => { await tools.connector_execute_action.execute({ actionId: read, account: curly, scope: "team" }, ctx); },
+    /Select a connected account by name and scope/,
+  );
+});

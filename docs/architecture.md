@@ -250,7 +250,7 @@ Workbench pages are under [`app/(app)/(workbench)/`](<../apps/web/app/(app)/(wor
 | `/channels` | Chat apps: one row per app, where members connect WhatsApp, Telegram or iMessage and admins connect the team's apps; AI readiness notice. |
 | `/channels/slack`, `/channels/teams` | Admins manage a connected team app: its connection, who can use it and [its channels](channels.md#chat-apps-page). |
 | `/skills`, `/skills/{name}` | [Skills](skills.md) gallery, team package management and admin usage counts. |
-| `/connector`, `/connector/{service}`, `/connector/{service}/{accountId}`, `/connector/mcp/{id}`, `/connector/api/{id}`, `/connect-api/{token}` | Integrations, custom REST APIs and MCP servers, and private credential entry. |
+| `/connector`, `/connector/{service}`, `/connector/{service}/{accountId}`, `/connector/social/{id}`, `/connector/ads/{id}`, `/connector/mcp/{id}`, `/connector/api/{id}`, `/connect-api/{token}` | Integrations, custom REST APIs and MCP servers, and private credential entry. |
 | `/reminders`, `/reminders/{id}` | [Automations](scheduled-tasks.md), started by a schedule or an event, [automation templates](scheduled-tasks.md#automation-templates), run history and [System routines](scheduled-tasks.md#system-routines). |
 | `/pages` | Published Docs list. |
 | `/members` | Team members, roles, invitations, out-of-office cover and the cloud browser switch. |

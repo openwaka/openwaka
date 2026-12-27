@@ -19,8 +19,8 @@ test("a link in a chat reply names the team, except in web chat, which has it op
 });
 
 test("a page about one thing has a list to open in another team", () => {
-  assert.deepEqual(["/reminders/task-1", "/goals/goal-1", "/skills/weekly", "/connector/github/account-1", "/connector/mcp/server-1", "/connector/api/api-1"].map(listOfPage),
-    ["/reminders", "/goals", "/skills", "/connector/github", "/connector", "/connector"]);
+  assert.deepEqual(["/reminders/task-1", "/goals/goal-1", "/skills/weekly", "/connector/github/account-1", "/connector/mcp/server-1", "/connector/api/api-1", "/connector/social/account-1", "/connector/ads/account-1"].map(listOfPage),
+    ["/reminders", "/goals", "/skills", "/connector/github", "/connector", "/connector", "/connector", "/connector"]);
   for (const page of ["/chat", "/reminders", "/goals", "/goals/new", "/skills", "/connector", "/connector/github", "/channels/slack", "/billing"]) {
     assert.equal(listOfPage(page), null, page);
   }

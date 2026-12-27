@@ -1,3 +1,4 @@
+import { underlyingName } from "../integrations/routing";
 import { db, tables, whereSql } from "@waka/db";
 import { call, calls, interaction, interactions } from "eve/events";
 import { defineHook, type HookContext } from "eve/hooks";
@@ -75,7 +76,7 @@ export default defineHook({
       trackSteps(run => stepSettled(run, data.callId, refused ? "refused" : data.outcome, data.output));
       if (refused && typeof segmentId === "string") await recordApprovalRefused(segmentId);
       // Eve checks the request again after the answer, so the task's card stays with its call until the call ends.
-      if (hasScheduledCard(ctx.session.auth.current, { kind: "approval" }) && call(ctx.view, data.callId)?.name === "connector_execute_action") {
+      if (hasScheduledCard(ctx.session.auth.current, { kind: "approval" }) && underlyingName(call(ctx.view, data.callId)) === "connector_execute_action") {
         await releaseStep({ sessionId: ctx.session.id, callId: data.callId });
       }
     },

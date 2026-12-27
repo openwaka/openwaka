@@ -5,7 +5,7 @@ summary: What Waka does as soon as you ask, what waits for your approval, and wh
 category: team-and-security
 visibility: public
 status: shipped
-coversTools: [connector_execute_action, connector_update_tool_permissions]
+coversTools: [integration_execute, integration_manage, connector_execute_action, connector_update_tool_permissions]
 coversSkills: []
 coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
 ownerDoc: docs/integrations.md
@@ -32,6 +32,8 @@ You can change this for each tool of a connected account:
 - **Ask**: Waka asks every time, even before reading.
 - **Off**: nobody can use the tool.
 
+If your team has account permissions for ads and social media, ask Waka to show the settings for one account. A team admin can change or reset them in chat after reviewing the card. Off blocks the action. Ask requires approval even for a read. With Auto, a change still needs a card if Waka cannot verify that you requested it. Admin-only changes always need approval in a direct chat. Automations can only read.
+
 ## Availability and prerequisites
 
 Everyone who can use an account can see its tool settings. Only the people who [manage the account](connected-accounts.md) can change them.
@@ -49,14 +51,14 @@ Everyone who can use an account can see its tool settings. Only the people who [
 - When Waka can tell, the card says why it asks.
 - Waka recognizes team email addresses and addresses on your verified company domain. A shared email provider makes no one a colleague. It cannot see who receives a group email, so it asks. The same goes for saved drafts, replying to all, lists, and calendar changes that notify guests it cannot name.
 - [Automations](scheduled-tasks.md) read and make ordinary changes without asking, and use tools set to Auto. For anything else, a scheduled one needs a step you [approved in advance, or asks its creator](automation-approvals.md). All others skip it.
-- If Waka cannot check your request at that moment, ordinary changes and messages to colleagues still go through in your own chat. Everything else shows a card. Some self-hosted installations have no such check. There, tools set to Auto always run directly.
+- If Waka cannot check your request at that moment, ordinary changes and messages to colleagues still go through in your own chat. Everything else shows a card. Some self-hosted installations have no such check. There, connected app tools set to Auto run directly. Social and ad changes still ask.
 - Each check uses a few [credits](credits-and-billing.md), also when Waka then asks.
 - Several actions on one card, external channels and the first use of a personal account in a Slack thread always ask.
 - [Custom MCP tools](custom-mcp-servers.md) have no such settings. [Custom APIs](custom-integrations.md) have them for each method.
 
 **What Waka does as itself.** When you ask for them, messages to colleagues in Slack and [Teams](teams-other-rooms.md), [Slack channel changes](slack-channel-management.md), [team settings and instructions](change-settings-in-chat.md), account names, Doc names, [social media drafts](social-media.md) and [page watches](watch-pages.md) need no card. These always ask:
 
-- spending money, such as ads or paid data over your limit
+- paid data over your limit
 - letting people outside your company see or use something, such as a public Doc or an integration in an external channel
 - changing what a tool may do
 - adding or removing 10 or more people in a channel, sharing an account with the whole team, or restoring a Doc version

@@ -90,6 +90,7 @@ export async function prepareSocialCharge(input: {
   }
 
   // AIsa bills every submission: a new post, a draft, and a failed post that goes out again.
+  // Editing a scheduled post is not one: AIsa keeps the charge it reserved when the post was scheduled, and so does the hold.
   const submits = (post?.delivery === "publish" || post?.delivery === "schedule") &&
     (post.kind === "create" || (post.kind === "update" && (stored?.status === "draft" || stored?.status === "failed")));
   const row = stored && await heldPost(orgId, stored.id);

@@ -224,7 +224,7 @@ export function socialApprovalPrompt(input: SocialPromptInput, channel = "waka-w
     ? line(shown.length === 1 ? labels.account[locale] : labels.accounts[locale], [...new Set(shown.map(accountName))].join(", "))
     : null;
   const removed = input.removed.length ? line(labels.removed[locale], input.removed.map(accountName).join(", ")) : null;
-  const action = !post || post.kind === "delete" || post.kind === "retry" ? line(labels.action[locale], show(call.operation.summary)) : null;
+  const action = !post || post.kind === "delete" ? line(labels.action[locale], show(call.operation.summary)) : null;
   const kind = delivery(input);
   const facts = post ? null : socialCardFacts(call);
 

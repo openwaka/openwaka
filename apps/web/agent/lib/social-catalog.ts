@@ -56,6 +56,8 @@ const EXCLUDED_PATH = new RegExp([
   "^/apis/v1/social/accounts/\\{accountId\\}/(?:blogs|bluesky-settings|business-partners|discord-|hubspot-|slack-|webhook-subscription)",
   // Creates another account, on a profile the request names.
   "^/apis/v1/social/accounts/\\{accountId\\}/gmb-locations/assign$",
+  // Sends a failed post again without a charge, and AIsa refuses it for a paid post. An update publishes it again and is charged.
+  "^/apis/v1/social/posts/\\{postId\\}/retry$",
 ].join("|"));
 // Which Facebook Page, LinkedIn organization or Google location a connected account acts as, for the whole team.
 const IDENTITY_PATH = /^\/apis\/v1\/social\/accounts\/\{accountId\}\/(?:facebook-page|linkedin-organization|gmb-locations)$/;
@@ -64,7 +66,7 @@ const DEFAULT_PATH = /^\/apis\/v1\/social\/accounts\/\{accountId\}\/(?:pinterest
 const ANCHORS = ["accountId", "accountIds", "profileId", "postId"];
 /** AIsa ids. Accounts and posts are checked against the team's profile; uploaded media cannot be checked. */
 const AISA_ID = /^(acc|pst|prf|med)_[0-9A-Za-z]{1,100}$/;
-const POST_PATH = /^\/apis\/v1\/social\/posts(?:\/\{postId\}(?:\/retry)?)?$/;
+const POST_PATH = /^\/apis\/v1\/social\/posts(?:\/\{postId\})?$/;
 const X_REMOVAL = "social.twitter_engagement.unpublish_x_post@1";
 
 function text(value: unknown) {
@@ -161,7 +163,7 @@ export type SocialCallInput = {
 
 /** What a post call does once it runs: publish now, schedule, keep as a draft, or (for an update) whatever the post already is. */
 type Delivery = "publish" | "schedule" | "draft" | null;
-type PostKind = "create" | "update" | "delete" | "retry";
+type PostKind = "create" | "update" | "delete";
 
 export type PreparedSocialCall = {
   operation: SocialOperation;
@@ -210,7 +212,7 @@ function checkTime(value: unknown, zone: unknown, field: string) {
 }
 
 function postDelivery(kind: PostKind, body: Record<string, unknown>): Delivery {
-  if (kind === "delete" || kind === "retry") return kind === "retry" ? "publish" : null;
+  if (kind === "delete") return null;
   const zone = body.timezone;
   if (zone !== undefined && zone !== null && !looksLikeIana(zone)) throw new Error(`timezone must be an IANA name such as America/New_York, not "${String(zone)}".`);
   let scheduled = checkTime(body.scheduledFor, zone, "scheduledFor");
@@ -236,7 +238,6 @@ function postKind(op: SocialOperation): PostKind | null {
   if (op.method === "POST" && op.path === "/apis/v1/social/posts") return "create";
   if (op.method === "PUT" && op.path === "/apis/v1/social/posts/{postId}") return "update";
   if (op.method === "DELETE" && op.path === "/apis/v1/social/posts/{postId}") return "delete";
-  if (op.method === "POST" && op.path.endsWith("/retry")) return "retry";
   return null;
 }
 
@@ -416,7 +417,7 @@ export type StoredPost = {
   timezone: string | null;
   targets: {
     accountId: string | null; platform: string | null; customContent: string | null; customMedia: unknown[]; scheduledFor: string | null;
-    platformSpecificData: Record<string, unknown> | null; status: string | null; retryable: boolean; live: boolean;
+    platformSpecificData: Record<string, unknown> | null; status: string | null; live: boolean;
     /** Null for a platform AIsa never billed. */
     charge: SocialCharge | null;
   }[];
@@ -468,9 +469,7 @@ export function postPlan(call: PreparedSocialCall, stored: StoredPost | null): P
     : [];
   const requested = Array.isArray(body.platforms) ? body.platforms.map((value) => record(value) ?? {}) : null;
   if (requested && stored) requireStoredOptions(requested, stored);
-  const storedTargets = call.post.kind === "retry"
-    ? (stored?.targets ?? []).filter((target) => target.status === "failed" && target.retryable)
-    : call.post.kind === "delete" ? (stored?.targets ?? []).filter((target) => target.live) : stored?.targets ?? [];
+  const storedTargets = call.post.kind === "delete" ? (stored?.targets ?? []).filter((target) => target.live) : stored?.targets ?? [];
   const targets: PostTarget[] = requested
     ? requested.map((target) => {
       const custom = optionalText(target.customContent);
@@ -530,13 +529,11 @@ export function parseStoredPost(value: unknown): (StoredPost & { id: string; pro
     media: list(item.mediaItems), scheduledFor: string(item.scheduledFor), timezone: string(item.timezone),
     targets: (Array.isArray(item.platforms) ? item.platforms : []).map((entry) => {
       const target = record(entry) ?? {};
-      const error = record(target.error);
       const status = string(target.status);
       return {
         accountId: string(target.accountId), platform: string(target.platform), customContent: optionalText(target.customContent),
         customMedia: list(target.customMedia), scheduledFor: string(target.scheduledFor),
         platformSpecificData: record(present(target.platformSpecificData)), status,
-        retryable: error?.retryHint !== "never",
         live: (status === "published" || status === "partial") && !target.removedAt,
         charge: parseCharge(target.charge),
       };

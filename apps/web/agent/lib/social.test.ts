@@ -310,7 +310,7 @@ test("the social catalog keeps account, post and profile operations, classifies 
   assert.equal(socialTools({} as NodeJS.ProcessEnv), null);
   const catalog = buildSocialCatalog(openapi);
   assert.deepEqual(catalog.operations.map((op) => op.operationId).sort(),
-    ["createBoard", "createPlaylist", "createPost", "deletePost", "getFacebookPages", "getLinkedInPostAnalytics", "getPost", "listPosts", "replaceServices", "replyToComment", "retryPost", "selectFacebookPage", "selectLocation", "selectOrganization", "setDefaultBoard", "setDefaultPlaylist", "setDefaultSubreddit", "unpublishXPost", "updateFoodMenus", "updateLocationDetails", "updatePost", "updatePostMetadata"]);
+    ["createBoard", "createPlaylist", "createPost", "deletePost", "getFacebookPages", "getLinkedInPostAnalytics", "getPost", "listPosts", "replaceServices", "replyToComment", "selectFacebookPage", "selectLocation", "selectOrganization", "setDefaultBoard", "setDefaultPlaylist", "setDefaultSubreddit", "unpublishXPost", "updateFoodMenus", "updateLocationDetails", "updatePost", "updatePostMetadata"]);
   // Everything else, from posts to boards and playlists themselves, stays with every member's own approval.
   assert.deepEqual(catalog.operations.filter((op) => op.adminOnly).map((op) => op.operationId).sort(),
     ["selectFacebookPage", "selectLocation", "selectOrganization", "setDefaultBoard", "setDefaultPlaylist", "setDefaultSubreddit"]);
@@ -617,8 +617,7 @@ test("a stored post's first comment and platform options are on the card and par
   });
   const publish = { operationId: "updatePost", language: "en", pathParams: { postId: "pst_C1" }, body: { publishNow: true } };
   const update = { ...publish, body: { content: "Spring menu, now with asparagus" } };
-  const retry = { operationId: "retryPost", language: "en", pathParams: { postId: "pst_C1" } };
-  for (const input of [publish, update, retry]) for (const surface of ["legacy", "unified"]) {
+  for (const input of [publish, update]) for (const surface of ["legacy", "unified"]) {
     stored("Book at acme.example");
     const { operationId, ...fields } = input;
     const ctx = { session: member, abortSignal: signal };
@@ -658,10 +657,10 @@ test("a stored post's first comment and platform options are on the card and par
   const withMedia = (mediaId: string, url: string) => stored("Book at acme.example", { customMedia: [{ mediaId, url, type: "image" }] });
   for (const [callId, mediaId, refused] of [["call-stored-link", "med_a1", false], ["call-stored-file", "med_b2", true]] as const) {
     withMedia("med_a1", "https://files.example.test/a.png?sig=1");
-    assert.ok((await openCard(member, retry, callId)).includes("Media on LinkedIn: 1 file: https://files.example.test/a.png?sig=1 (mediaId med\\_a1, type image)"));
+    assert.ok((await openCard(member, publish, callId)).includes("Media on LinkedIn: 1 file: https://files.example.test/a.png?sig=1 (mediaId med\\_a1, type image)"));
     withMedia(mediaId, "https://files.example.test/a.png?sig=2");
-    if (refused) await assert.rejects(() => run(tools.social_execute, member, retry, callId, true), /no longer matches/);
-    else await run(tools.social_execute, member, retry, callId, true);
+    if (refused) await assert.rejects(() => run(tools.social_execute, member, publish, callId, true), /no longer matches/);
+    else await run(tools.social_execute, member, publish, callId, true);
   }
   posts.delete("pst_C1");
 });
@@ -788,8 +787,8 @@ test("unified Auto requires affirmative evidence and never falls through on a fa
     platforms: [{ platform: "linkedin", accountId: "acc_L1" }, { platform: "twitter" }],
   });
   t.after(() => { posts.delete(partialPostId); });
-  await policies.save(adminUserId, [{ actionId: "retryPost", mode: "auto" }]);
-  assert.equal(await ask(tool, session, { actionId: "social:retryPost", pathParams: { postId: partialPostId } }, "partial-target"), "user-approval");
+  await policies.save(adminUserId, [{ actionId: "updatePost", mode: "auto" }]);
+  assert.equal(await ask(tool, session, { actionId: "social:updatePost", pathParams: { postId: partialPostId }, body: { publishNow: true } }, "partial-target"), "user-approval");
   // An Off policy for an account removed upstream must not block profile-wide reads.
   const ghostPolicies = toolPolicyStore({ organizationId: orgId, source: "social", targetId: "acc_GONE1" });
   t.after(() => ghostPolicies.save(adminUserId, "resetAll"));

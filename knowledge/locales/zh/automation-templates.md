@@ -2,7 +2,6 @@
 id: automation-templates
 title: 自动化模板
 summary: 选择现成的日常工作模板，连接或跳过推荐工具，在聊天里完成个人或团队任务的设置。
-source: 899f7b1dea5a
 ---
 
 ## 功能说明

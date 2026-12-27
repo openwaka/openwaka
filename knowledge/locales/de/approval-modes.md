@@ -2,7 +2,6 @@
 id: approval-modes
 title: Wann Waka zuerst fragt
 summary: Was Waka sofort erledigt, was auf Ihre Freigabe wartet und was Auto, Fragen und Aus bei jedem Tool eines verbundenen Kontos ändern.
-source: 6ea0a5c7e89f
 ---
 
 ## Überblick

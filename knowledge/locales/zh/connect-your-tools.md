@@ -2,7 +2,6 @@
 id: connect-your-tools
 title: 连接你的工具
 summary: 在「集成」页面连接外部服务的账号，之后你在聊天里提出需求时，Waka 就能在这些服务里读取信息和执行操作。
-source: 6ac7db38d2e6
 ---
 
 ## 功能说明

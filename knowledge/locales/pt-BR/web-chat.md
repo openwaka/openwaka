@@ -2,7 +2,6 @@
 id: web-chat
 title: Chat na web
 summary: Converse com a Waka na página Chat: um chat principal privado por equipe, respostas em tempo real, aprovações com clique, downloads privados e cards para conectar WhatsApp/Telegram/Slack.
-source: afad7db2f74b
 ---
 
 ## O que faz

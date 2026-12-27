@@ -2,7 +2,6 @@
 id: scheduled-tasks
 title: Automações por horário e follow-ups
 summary: Automações são trabalhos que a Waka começa sozinha. Agende lembretes ou relatórios, escolha o destino e pause, retome ou cancele.
-source: b1071b49c5e7
 ---
 
 ## O que faz

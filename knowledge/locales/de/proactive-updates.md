@@ -2,7 +2,6 @@
 id: proactive-updates
 title: Proaktive Updates und Abwesenheitsvertretung
 summary: Wann Waka in Slack von sich aus schreibt, wie Admins die Systemroutinen einschalten oder pausieren und wie Waka Sachfragen für abwesende Teammitglieder beantwortet.
-source: 76ef8b406ad9
 ---
 
 ## Überblick

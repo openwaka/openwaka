@@ -2,7 +2,6 @@
 id: model-selection
 title: Como escolher o modelo de resposta
 summary: Escolha seu modelo, defina padrões para a equipe e os canais do Slack ou use !fast e !deep em uma única resposta ou automação de horário.
-source: 5f954bbc859a
 ---
 
 ## O que faz

@@ -2,7 +2,6 @@
 id: team-members-and-roles
 title: Membros da equipe e funções
 summary: Como consultar o e-mail ou ID do Slack de colegas, entrar numa equipe, convidar ou remover pessoas, gerenciar funções e trocar de equipe.
-source: 83a6abc83577
 ---
 
 ## O que faz

@@ -2,7 +2,6 @@
 id: model-selection
 title: 选择回复模型
 summary: 设置个人、工作区和 Slack 频道的默认模型，或用 !fast 和 !deep 为一次回复或按时间运行的任务切换模型。
-source: 5f954bbc859a
 ---
 
 ## 功能说明

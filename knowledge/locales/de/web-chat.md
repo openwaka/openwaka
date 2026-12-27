@@ -2,7 +2,6 @@
 id: web-chat
 title: Web-Chat
 summary: Chatten Sie mit Waka auf der Seite Chat: ein privater Hauptchat pro Team, gestreamte Antworten, anklickbare Freigaben, private Downloads und Verbindungskarten für WhatsApp, Telegram und Slack.
-source: afad7db2f74b
 ---
 
 ## Überblick

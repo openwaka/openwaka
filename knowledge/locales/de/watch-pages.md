@@ -2,7 +2,6 @@
 id: watch-pages
 title: Eine öffentliche Seite oder einen Feed beobachten
 summary: Waka prüft regelmäßig eine öffentliche Webseite, einen RSS- oder Atom-Feed und meldet sich nur, wenn sich ändert, wonach Sie gefragt haben.
-source: 10fb43404060
 ---
 
 ## Überblick

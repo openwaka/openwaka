@@ -2,7 +2,6 @@
 id: slack-channel-management
 title: Gerenciar canais e consultar a disponibilidade de colegas no Slack
 summary: Crie ou arquive canais, mude o tópico, convide ou remova pessoas, peça à Waka para entrar ou sair e veja se um colega está ativo no Slack.
-source: 80b3a5cf2dad
 ---
 
 ## O que faz

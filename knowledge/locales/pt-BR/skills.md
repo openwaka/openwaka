@@ -2,7 +2,6 @@
 id: skills
 title: Habilidades
 summary: Habilidades são procedimentos escritos que ensinam a Waka a fazer um tipo de trabalho, de arquivos do Office e relatórios de pesquisa aos fluxos da sua equipe.
-source: 5a74768d9dd3
 ---
 
 ## O que faz

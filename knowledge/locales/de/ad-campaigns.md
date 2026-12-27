@@ -2,7 +2,6 @@
 id: ad-campaigns
 title: Werbekampagnen
 summary: Team-Admins verbinden Werbekonten bei Meta, Google, TikTok und mehr im Chat; Mitglieder erhalten Berichte und erstellen Kampagnen, pausiert angelegt, mit Freigabe vor jeder Änderung.
-source: 35e3934ff017
 ---
 
 ## Überblick

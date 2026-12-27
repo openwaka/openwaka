@@ -2,7 +2,6 @@
 id: model-selection
 title: Das Antwortmodell wählen
 summary: Wählen Sie Ihr Modell, legen Sie Standards für das Team und Slack-Kanäle fest oder nutzen Sie !fast und !deep für eine einzelne Antwort oder eine geplante Automatisierung.
-source: 5f954bbc859a
 ---
 
 ## Überblick

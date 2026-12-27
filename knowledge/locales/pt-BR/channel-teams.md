@@ -2,7 +2,6 @@
 id: channel-teams
 title: Waka no Microsoft Teams
 summary: Veja como usar a Waka no Teams em conversas privadas ou internas e revisar uma resposta antes de compartilhá-la com participantes externos.
-source: 2e5b0c41dd75
 ---
 
 ## O que faz

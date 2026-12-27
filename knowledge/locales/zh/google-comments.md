@@ -2,7 +2,6 @@
 id: google-comments
 title: 在 Google 文件的评论里问 Waka
 summary: 在 Google 文档、表格或幻灯片的评论里写 @Waka，就能在同一条评论里得到回答。介绍怎么开启、怎么批准，以及文件分享给团队以外的人时会怎样。
-source: d4882d7e6f6d
 ---
 
 ## 功能说明

@@ -2,7 +2,6 @@
 id: team-members-and-roles
 title: 团队成员和角色
 summary: 如何查找同事的邮箱或 Slack ID、加入团队、邀请和移除成员、管理角色及切换团队。
-source: 83a6abc83577
 ---
 
 ## 功能说明

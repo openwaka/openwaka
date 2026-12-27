@@ -2,7 +2,6 @@
 id: email-notifications
 title: E-mails da Waka
 summary: Quais e-mails a Waka envia (códigos de acesso, convites, mudanças de equipe e conta, cobrança, automações, contas expiradas), quem recebe cada um e em qual idioma.
-source: ab51bdae093b
 ---
 
 ## O que faz

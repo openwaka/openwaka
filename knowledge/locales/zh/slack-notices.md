@@ -2,7 +2,6 @@
 id: slack-notices
 title: Slack 里的卡片、草稿和提示
 summary: Waka 的审批卡片、草稿和私密提示会出现在 Slack 的哪里，点了按钮后发生了什么，以及 Waka 为什么没有回答或没有发送。
-source: 0afb2627d324
 ---
 
 ## 功能说明

@@ -2,7 +2,6 @@
 id: event-triggers
 title: Automações que respondem a apps, webhooks, Slack e Teams
 summary: Peça à Waka para responder a novos e-mails no Gmail, linhas de planilhas, pedidos ou mensagens do Slack e do Teams. Confira a prévia e gerencie cada automação.
-source: c6260b12ac7d
 ---
 
 ## O que faz

@@ -2,7 +2,6 @@
 id: slack-goals
 title: 在网页聊天和 Microsoft Teams 中持续跟进目标
 summary: 发起目标、核对计划和积分上限、回答问题，并决定谁能看到进度。
-source: 1ec74734674e
 ---
 
 ## 功能说明

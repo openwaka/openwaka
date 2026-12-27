@@ -2,7 +2,6 @@
 id: social-media
 title: Publicações em redes sociais
 summary: Admins da equipe conectam X, Instagram, LinkedIn, TikTok e outras pelo chat; membros veem resultados e criam, agendam ou publicam posts, com aprovação antes de qualquer envio.
-source: db65269d36a0
 ---
 
 ## O que faz

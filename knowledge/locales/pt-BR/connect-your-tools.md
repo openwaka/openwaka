@@ -2,7 +2,6 @@
 id: connect-your-tools
 title: Conecte suas ferramentas
 summary: Conecte contas de serviços externos na página "Integrações" para a Waka ler e agir nelas quando você pedir no chat.
-source: 6ac7db38d2e6
 ---
 
 ## O que faz

@@ -2,7 +2,6 @@
 id: sites
 title: Websites mit Live-Daten
 summary: Bitten Sie um eine Website oder ein Dashboard mit Live-Daten aus einem verbundenen Konto, wählen Sie die Felder und erfahren Sie, wann Daten aktualisiert werden oder enden.
-source: 9300f497999b
 ---
 
 ## Überblick

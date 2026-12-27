@@ -2,7 +2,6 @@
 id: social-media
 title: Social-Media-Beiträge
 summary: Team-Admins verbinden X, Instagram, LinkedIn, TikTok und mehr im Chat; Mitglieder lesen Ergebnisse und entwerfen, planen oder veröffentlichen Beiträge, mit Freigabe vor jedem Versand.
-source: db65269d36a0
 ---
 
 ## Überblick

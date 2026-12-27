@@ -2,7 +2,6 @@
 id: personalization-and-brand-kit
 title: Estilo de comunicação, instruções do espaço de trabalho e kit de marca
 summary: Defina o tom da equipe, salve instruções de até 4.000 caracteres e reutilize cores, fontes, voz e logotipos da marca nos materiais da Waka.
-source: 5dc8cc744ce9
 ---
 
 ## O que faz

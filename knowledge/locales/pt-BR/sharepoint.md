@@ -2,7 +2,6 @@
 id: sharepoint
 title: Trabalhar com o SharePoint
 summary: Conecte uma conta corporativa da Microsoft para a Waka buscar e ler arquivos do SharePoint, preencher listas e tabelas do Excel e criar links. Veja o que pede aprovação e o que ela não faz.
-source: 39ea8eb77d49
 ---
 
 ## O que faz

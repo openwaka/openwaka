@@ -2,7 +2,6 @@
 id: approval-modes
 title: Quando a Waka pergunta antes
 summary: O que a Waka faz assim que você pede, o que espera sua aprovação e o que muda com Auto, Perguntar e Desativar em cada ferramenta de uma conta conectada.
-source: 6ea0a5c7e89f
 ---
 
 ## O que faz

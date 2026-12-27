@@ -2,7 +2,6 @@
 id: link-telegram
 title: 关联 Telegram
 summary: 在「聊天应用」页面关联你的 Telegram 账号，就能和 Waka 私聊、发送图片和文档、用按钮回应审批，并接收文件。
-source: 5d74a9874f7e
 ---
 
 ## 功能说明

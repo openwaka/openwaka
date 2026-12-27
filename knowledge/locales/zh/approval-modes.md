@@ -2,7 +2,6 @@
 id: approval-modes
 title: Waka 什么时候先问你
 summary: 哪些事你一说 Waka 就做，哪些要等你批准，以及把账号里的某个工具设为自动、询问或关闭后有什么变化。
-source: 6ea0a5c7e89f
 ---
 
 ## 功能说明

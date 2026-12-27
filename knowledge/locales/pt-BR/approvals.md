@@ -2,7 +2,6 @@
 id: approvals
 title: Aprovações
 summary: Algumas ações esperam sua aprovação antes de a Waka rodá-las; você aprova ou recusa no chat. Automações por horário também podem perguntar no seu chat particular.
-source: da29df7f0603
 ---
 
 ## O que faz

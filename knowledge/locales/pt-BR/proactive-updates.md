@@ -2,7 +2,6 @@
 id: proactive-updates
 title: Atualizações proativas e cobertura de ausências
 summary: Quando a Waka escreve no Slack sem ser chamada, como admins ativam ou pausam as Rotinas do sistema e como ela responde a perguntas factuais para colegas ausentes.
-source: 76ef8b406ad9
 ---
 
 ## O que faz

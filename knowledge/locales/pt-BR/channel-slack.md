@@ -2,7 +2,6 @@
 id: channel-slack
 title: A Waka no Slack
 summary: Adicione a Waka ao Slack, ative respostas sem @menção, encontre canais, consulte mensagens e arquivos, publique novidades e envie DMs a colegas.
-source: 50c4bf2407fa
 ---
 
 ## O que faz

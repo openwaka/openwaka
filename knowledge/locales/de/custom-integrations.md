@@ -2,7 +2,6 @@
 id: custom-integrations
 title: Eigene REST-APIs
 summary: Verbinden Sie einen Teamdienst über seine öffentliche HTTPS-Adresse, geben Sie Zugangsdaten vertraulich ein und legen Sie fest, welche Anfragen eine Freigabe brauchen.
-source: b71ff6d68767
 ---
 
 ## Überblick

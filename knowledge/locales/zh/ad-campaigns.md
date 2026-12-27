@@ -2,7 +2,6 @@
 id: ad-campaigns
 title: 广告投放
 summary: 团队管理员在聊天里连接 Meta、Google、TikTok 等平台的广告账户；成员可以查看报表、搭建广告系列，新建的一律先暂停，每项改动都要先审批。
-source: 35e3934ff017
 ---
 
 ## 功能说明

@@ -2,7 +2,6 @@
 id: slack-goals
 title: Metas contínuas no chat na web e no Microsoft Teams
 summary: Crie uma meta, confira o plano e o limite de créditos, responda às perguntas e escolha quem acompanha o progresso.
-source: 1ec74734674e
 ---
 
 ## O que faz

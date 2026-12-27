@@ -2,7 +2,6 @@
 id: scheduled-tasks
 title: 按时间运行的自动任务和跟进
 summary: 自动任务是 Waka 自己启动的工作。可以设置提醒或定期报告，选择结果发到哪里，也可以暂停、恢复或取消。
-source: b1071b49c5e7
 ---
 
 ## 功能说明

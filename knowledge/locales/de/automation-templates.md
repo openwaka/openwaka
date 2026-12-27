@@ -2,7 +2,6 @@
 id: automation-templates
 title: Automatisierungsvorlagen
 summary: Wählen Sie eine Vorlage, verbinden oder überspringen Sie die empfohlenen Tools und richten Sie im Chat eine persönliche Automatisierung oder eine Team-Automatisierung ein.
-source: 899f7b1dea5a
 ---
 
 ## Überblick

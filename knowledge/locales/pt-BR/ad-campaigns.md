@@ -2,7 +2,6 @@
 id: ad-campaigns
 title: Campanhas de anúncios
 summary: Admins da equipe conectam contas de anúncios da Meta, Google, TikTok e outras pelo chat; membros veem relatórios e montam campanhas, criadas pausadas, com aprovação antes de cada mudança.
-source: 35e3934ff017
 ---
 
 ## O que faz

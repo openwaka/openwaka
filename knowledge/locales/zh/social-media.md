@@ -2,7 +2,6 @@
 id: social-media
 title: 社交媒体发帖
 summary: 团队管理员在聊天里连接 X、Instagram、LinkedIn、TikTok 等账号；成员可以查看数据，起草、定时或发布帖子，任何内容发出前都要先审批。
-source: db65269d36a0
 ---
 
 ## 功能说明

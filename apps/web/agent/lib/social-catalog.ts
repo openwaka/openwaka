@@ -31,7 +31,7 @@ export type SocialOperation = {
   description: string;
   capability: string | null;
   scope: SocialScope;
-  /** Chooses who a connected account acts as, or where it posts by default, so only a team admin runs it, in a direct chat. */
+  /** Chooses who a connected account acts as, or where it posts by default, so only a team admin runs it. */
   adminOnly: "identity" | "default" | null;
   params: Param[];
   body: Record<string, unknown> | null;

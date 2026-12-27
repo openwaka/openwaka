@@ -897,6 +897,9 @@ for (const scope of ["groupChat", "channel"] as const) test("Internal Teams " + 
   await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, current.attributes.memberId as string));
   try {
     assert.equal(await review(tools.connector_disconnect!, { service: "shop", account: "Store", scope: "team" }, teams).request(), "user-approval");
+    const adminCard = review(action, outside, teams);
+    assert.equal(await adminCard.request(), "user-approval");
+    assert.ok(offeredAlwaysApprove(adminCard.prompt()), "a team account manager sees Always approve this tool in an internal Teams room");
   } finally {
     await db.update(tables.member).set({ role: "member" }).where(eq(tables.member.id, current.attributes.memberId as string));
   }

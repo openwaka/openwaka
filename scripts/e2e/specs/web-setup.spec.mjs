@@ -336,7 +336,8 @@ test("setup: a new team adds Slack, connects a tool, then the console opens and 
     // Finishing goes on to the page the admin was opening. A teammate who joins later is announced where the admin is.
     await page.getByRole("button", { name: "Finish setup" }).click();
     await page.waitForURL((url) => url.pathname === "/pages" && url.search === "?q=report", { timeout: 60_000 });
-    await t.member(admin, { id: team.id }, "Noor");
+    const noor = await t.member(admin, { id: team.id }, "Noor");
+    await t.query('UPDATE "user" SET "emailVerified" = true WHERE id IN ($1, $2)', [admin.userId, noor.userId]);
     await page.getByRole("link", { name: "Automations", exact: true }).click();
     const toast = page.getByRole("listitem").filter({ hasText: "For a new teammate or the Team plan" });
     await toast.getByText("+4,000 credits", { exact: true }).waitFor({ timeout: 30_000 });

@@ -2,7 +2,6 @@
 id: approvals
 title: Freigaben
 summary: Einige Aktionen warten auf Ihre Freigabe, bevor Waka sie ausführt. Sie geben im Chat frei oder lehnen ab. Geplante Automatisierungen können auch in Ihrem privaten Chat fragen.
-source: da29df7f0603
 ---
 
 ## Überblick
@@ -14,7 +13,7 @@ Waka erledigt [worum Sie eindeutig bitten](approval-modes.md) ohne Karte, wenn e
 - Änderungen durch Admins im Chat an [Stil und Anweisungen](personalization-and-brand-kit.md), [Einstellungen](change-settings-in-chat.md) oder Einladungen.
 - Versand, Weiterleitung, Löschen, Überschreiben in [SharePoint](sharepoint.md) und Kalenderänderungen mit Gästen oder Meldungen in verbundenen Apps.
 - Konten umbenennen oder mit bestimmten Kollegen teilen.
-- Änderungen über [eigene APIs](custom-integrations.md) und [MCP-Tools](custom-mcp-servers.md) ohne Schreibschutz.
+- Änderungen über [eigene APIs](custom-integrations.md) und [MCP-Tools](custom-mcp-servers.md), die etwas ändern können.
 - [Automatisierungen bei einem Ereignis](event-triggers.md) ändern oder fortsetzen.
 - [Geplante Automatisierungen](scheduled-tasks.md) ändern, verschieben, fortsetzen, sofort ausführen oder Ergebnisse erneut senden.
 - Ein [Doc](online-docs.md) umbenennen oder ändern, wer im Team es öffnen kann.
@@ -23,7 +22,7 @@ Immer eine Freigabe brauchen:
 
 - Posts, Rundsendungen, Teilen, Zahlungen, Erstattungen, Käufe und Steuerbelege (NF-e, NFS-e) in verbundenen Apps, sofern das Tool nicht auf Auto steht.
 - Tool-Rechte, externe Fragen in Slack, Teamkonten in Slack-Kanälen, Antworten ohne Erwähnung in allen Kanälen, das Trennen oder Verlassen von Konten, das Teilen mit allen und Änderungen an [Werbe-](ad-campaigns.md) oder [Social-Media-Konten](social-media.md) des Teams. Externe Fragen nutzen Team-Guthaben und freigegebene Tools. Antworten erscheinen ohne Prüfung für alle im Kanal.
-- API-Methoden auf Fragen, alle Schreibzugriffe in externen Slack-Kanälen und MCP-Tools mit der Kennzeichnung „destruktiv“.
+- API-Methoden auf Fragen, alle Schreibzugriffe in externen Slack-Kanälen und MCP-Tools auf Fragen oder, ohne Einstellung, mit der Kennzeichnung „destruktiv“.
 - Änderungen auf [Websites](use-websites.md) und der erste Schritt nach Anmeldung.
 - Geplante Automatisierungen endgültig abbrechen, Sichtbarkeit ändern, Schritte vorab freigeben oder Ausgaben erhöhen. Neue mit eigenem Budget brauchen immer eine Freigabe.
 - Ändern, Verschieben, Fortsetzen, Sofortstart oder erneutes Senden bei positivem AIsa-Budget sowie Sofortstart, erneutes Senden oder Beibehalten freigegebener Schritte. Externe Ziele erfordern immer eine Freigabe.
@@ -72,4 +71,4 @@ Im [Teams-Pilotprojekt](channel-teams.md) erscheinen Freigaben, auch für [ander
 
 ## Häufige Irrtümer
 
-- **Dieses Tool immer genehmigen** aktiviert Auto für Kontoverwalter bei Einzelaktionen im Web, Slack, Telegram, WhatsApp und privaten Teams-Chat. In internen Slack-Threads bestätigen nur Sie den Erstzugriff je Privatkonto, auch Lesen mit Auto, außer Sie haben es dort verbunden. Alle sehen das Ergebnis. [Rechte](connected-accounts.md) privat ändern.
+- **Dieses Tool immer genehmigen** aktiviert Auto für Kontoverwalter bei Einzelaktionen im Web, Slack, Telegram, WhatsApp und Teams. In internen Slack-Threads bestätigen nur Sie den Erstzugriff je Privatkonto, auch Lesen mit Auto, außer Sie haben es dort verbunden. Alle sehen das Ergebnis. [Rechte](connected-accounts.md) privat ändern.

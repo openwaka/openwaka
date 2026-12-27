@@ -1,3 +1,7 @@
+import type { DynamicContext } from "eve/tools";
+import { aisaApiConfigFromEnv } from "../lib/aisa-api";
+import { preferredPlatform } from "../../lib/integration-platforms";
+import { scheduledTurn, unifiedTurn } from "../integrations/flag";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { agentActor, agentDimensions, rejectedApproval } from "../lib/product-events";
 import { chatAudience, connectorRoom, interactiveSlackRoom, sharedTeamsChat, teamAudience, teamRefusal, verifiedInteractiveChat } from "../lib/chat-audience";
@@ -194,7 +198,6 @@ async function needsActionApproval(auth: MemberAuth, account: ConnectionAccount 
 
 async function verifiedPolicyMember(auth: MemberAuth) {
   const attrs = auth.current?.attributes;
-  if (sharedTeamsChat(auth)) return null;
   if (attrs?.scheduledOccurrenceId || attrs?.scheduledSegmentId || isExternalSlackSender(auth)) return null;
   const { orgId, userId, memberId } = await requireMember(auth);
   const room = await connectorRoom(auth);
@@ -219,6 +222,25 @@ const CHAT_CONNECT_CHANNELS = new Set(["waka-slack", "waka-teams", "waka-web", "
 
 /** Provider rejections and action failures immediately following a successful sign-in. */
 type ActionFailedResult = { ok: false; status: "action_failed"; service: string; account?: string; error: string; httpStatus?: number; detail?: string; guidance?: string };
+
+/** Canonical lookup key for connected account names so Slack/iOS smart quotes match ASCII labels. */
+function accountLookupKey(name: string): string {
+  return name.trim()
+    .replace(/[\u2018\u2019\u201A\u201B\u2032\u02BC]/g, "'")
+    .replace(/[\u201C\u201D\u201E\u201F\u2033]/g, '"')
+    .toLowerCase();
+}
+
+function sameAccountName(a: string, b: string): boolean {
+  return a === b || accountLookupKey(a) === accountLookupKey(b);
+}
+
+function matchAccountsByName<T>(items: T[], name: string, labelOf: (item: T) => string): T[] {
+  const exact = items.filter((item) => labelOf(item) === name);
+  if (exact.length) return exact;
+  const target = accountLookupKey(name);
+  return items.filter((item) => accountLookupKey(labelOf(item)) === target);
+}
 
 function accountViews(accounts: ConnectionAccount[], audience: ConnectorAudience = "direct", choosing = false) {
   const showNames = audience === "direct" || (choosing && accounts.filter(a => a.scope === "personal").length > 1);
@@ -270,7 +292,7 @@ async function eventSourceAccount(auth: MemberAuth, provider: string) {
   throw new Error("The event source account is unavailable.");
 }
 
-async function connectorAudience(auth: MemberAuth, scope?: "personal" | "team") {
+export async function connectorAudience(auth: MemberAuth, scope?: "personal" | "team") {
   const room = await connectorRoom(auth);
   const { audience, teamAllowed, personalAccountsOnly } = room;
   if (!teamAllowed) throw new Error(teamRefusal(room));
@@ -340,11 +362,26 @@ export function taskActionReview(session: OutputSession, env: NodeJS.ProcessEnv 
   return connectorKit(env, session)?.taskActions ?? null;
 }
 
+export async function visibleConnectorAccounts(auth: MemberAuth, provider?: string, scope?: "personal" | "team") {
+  const audience = await connectorAudience(auth, scope);
+  const { orgId, userId } = await requireMember(auth);
+  if (audience === "external-team") return chatConnectionAccounts(orgId, null, false, provider, true);
+  const visible = await chatConnectionAccounts(orgId, audience === "team" ? null : userId, audience === "personal", provider);
+  if (!isGoalWake(auth.current)) return auth.current?.attributes.webAudience ? visible.filter(account => !isBorrowed(account)) : visible;
+  // The conversation's personal-account consent never grants a goal access. A check can wait days for an answer, and the
+  // owner may share the goal meanwhile, so one that began alone looks again.
+  const { goalId, webAudience, goalReportsPrivately, webThreadId } = auth.current!.attributes;
+  const othersRead = auth.current!.authenticator === "waka-web"
+    ? !!webAudience || !goalReportsPrivately || !!await webGoalRoom(await requireMember(auth), String(webThreadId))
+    : audience !== "direct";
+  return visible.filter(account => goalMayUse(goalId, account, othersRead));
+}
+
 export function connectorTools(...args: Parameters<typeof connectorKit>) {
   return connectorKit(...args)?.tools ?? null;
 }
 
-function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSession, options?: { scheduled?: boolean }) {
+function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSession, options?: { scheduled?: boolean; unified?: boolean }) {
   const config = oomolTeamConfigFromEnv(env);
   if (!config) return null;
   const projectOutput = externalOutput({ session, folder: "connectors" });
@@ -380,6 +417,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
     if (typeof action?.service !== "string" || !service.safeParse(action.service).success) {
       throw new Error(`Connector action is unavailable. ${CALL_FAILED}`);
     }
+    if (options?.unified && action.service === "aisa") throw new Error("Use aisa_search for AIsa data.");
     return { action, provider: action.service };
   }
 
@@ -391,20 +429,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
     });
   }
 
-  async function accounts(auth: MemberAuth, provider?: string, scope?: "personal" | "team") {
-    const audience = await connectorAudience(auth, scope);
-    const { orgId, userId } = await requireMember(auth);
-    if (audience === "external-team") return chatConnectionAccounts(orgId, null, false, provider, true);
-    const visible = await chatConnectionAccounts(orgId, audience === "team" ? null : userId, audience === "personal", provider);
-    if (!isGoalWake(auth.current)) return auth.current?.attributes.webAudience ? visible.filter(account => !isBorrowed(account)) : visible;
-    // The conversation's personal-account consent never grants a goal access. A check can wait days for an answer, and the
-    // owner may share the goal meanwhile, so one that began alone looks again.
-    const { goalId, webAudience, goalReportsPrivately, webThreadId } = auth.current!.attributes;
-    const othersRead = auth.current!.authenticator === "waka-web"
-      ? !!webAudience || !goalReportsPrivately || !!await webGoalRoom(await requireMember(auth), String(webThreadId))
-      : audience !== "direct";
-    return visible.filter(account => goalMayUse(goalId, account, othersRead));
-  }
+  const accounts = visibleConnectorAccounts;
 
   /** The owner's own accounts that a check of a web goal cannot use before they approve them. The model must not call these unconnected. */
   async function unapprovedAccounts(auth: MemberAuth, usable: ConnectionAccount[], provider?: string) {
@@ -417,7 +442,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
   async function requireGoalApproval(auth: MemberAuth, usable: ConnectionAccount[], provider: string, { account, scope }: { account?: string; scope?: "personal" | "team" }) {
     if (scope === "team") return;
     const waiting = await unapprovedAccounts(auth, usable, provider);
-    if (waiting.some(({ label }) => !account || label.toLowerCase() === account.toLowerCase())) throw new Error(ACCOUNT_NEEDS_APPROVAL);
+    if (waiting.some(({ label }) => !account || sameAccountName(label, account))) throw new Error(ACCOUNT_NEEDS_APPROVAL);
   }
 
   async function requireExternalService(auth: MemberAuth, provider: string) {
@@ -459,7 +484,6 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
   }
 
   async function resolveDisconnectTarget(auth: MemberAuth, input: z.infer<typeof disconnectInput>) {
-    if (sharedTeamsChat(auth)) return { ok: false as const, reason: await manageElsewhere(auth) };
     if (auth.current?.attributes.scheduledOccurrenceId) {
       return { ok: false as const, reason: "Disconnecting accounts is not allowed in scheduled tasks." };
     }
@@ -491,9 +515,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
         reason: `Pass both account and scope explicitly before asking to disconnect. Available accounts: ${JSON.stringify(accountViews(visible))}`,
       };
     }
-    const exact = visible.filter((item) => item.label === input.account);
-    const named = input.account.toLowerCase();
-    const matches = exact.length ? exact : visible.filter((item) => item.label.toLowerCase() === named);
+    const matches = matchAccountsByName(visible, input.account, (item) => item.label);
     if (matches.length !== 1) {
       return {
         ok: false as const,
@@ -771,16 +793,14 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
     if (input.scope === "personal" && channelEvent(auth)) {
       if (operation !== "read") throw new Error("Only read actions are available on the event source account.");
       const account = await eventSourceAccount(auth, provider);
-      if (input.account && account.label !== input.account) throw new Error("Only the event source account is available.");
+      if (input.account && !sameAccountName(account.label, input.account)) throw new Error("Only the event source account is available.");
       return account;
     }
     const external = audience === "external-team";
     const visible = external
       ? (await requireExternalService(auth, provider)).filter(account => account.status === "active")
       : (await accounts(auth, provider, input.scope)).filter(account => !input.scope || account.scope === input.scope);
-    const exact = visible.filter(account => account.label === input.account);
-    const named = input.account?.toLowerCase();
-    let matches = !named ? visible : exact.length ? exact : visible.filter(account => account.label.toLowerCase() === named);
+    let matches = !input.account ? visible : matchAccountsByName(visible, input.account, account => account.label);
     if (!matches.length) await requireGoalApproval(auth, visible, provider, input);
     if (!visible.length) return null;
     if (audience === "mixed" && !input.scope && matches.some(a => a.scope === "team")) {
@@ -889,8 +909,9 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
     const actor = await verifiedPolicyMember(auth);
     if (!actor) throw new Error("Tool permissions require a verified internal chat.");
     if (actor.room.audience !== "direct" && input.scope === "personal") throw new Error(await manageElsewhere(auth));
-    const usable = (await accounts(auth, input.service, input.scope))
-      .filter(a => (!input.scope || a.scope === input.scope) && (!input.account || a.label === input.account));
+    const scoped = (await accounts(auth, input.service, input.scope))
+      .filter(a => !input.scope || a.scope === input.scope);
+    const usable = !input.account ? scoped : matchAccountsByName(scoped, input.account, a => a.label);
     const visible = usable.filter(a => actor.room.audience === "direct" || a.scope === "team");
     if (!visible.length && usable.some(a => a.isOwner)) throw new Error(await manageElsewhere(auth));
     if (visible.length !== 1) throw new Error("Select one connected account by exact name and scope.");
@@ -921,7 +942,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
 
   async function accountActor({ auth, schedule }: ToolContext["session"]) {
     const attrs = auth.current?.attributes;
-    if (schedule || sharedTeamsChat(auth) || attrs?.eventRunId || attrs?.scheduledOccurrenceId || attrs?.scheduledSegmentId || isExternalSlackSender(auth)) {
+    if (schedule || attrs?.eventRunId || attrs?.scheduledOccurrenceId || attrs?.scheduledSegmentId || isExternalSlackSender(auth)) {
       throw new Error("Managing accounts requires an interactive internal chat.");
     }
     const audience = await connectorAudience(auth);
@@ -940,14 +961,26 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
     const sources = input.renames.map(entry => entry.account);
     if (new Set(sources).size !== sources.length) throw new Error("List each current account only once.");
     const database = tx ?? db;
-    const rows = await database.query.connection.findMany({
-      where: { ...managedConnectionWhere(actor.organizationId, actor.userId), provider: service, accountLabel: { in: sources } },
+    const allRows = await database.query.connection.findMany({
+      where: { ...managedConnectionWhere(actor.organizationId, actor.userId), provider: service },
       with: { owner: { columns: { userId: true } } },
       orderBy: { id: "asc" },
     });
+    const matched = input.renames.map((entry) => {
+      if (actor.audience !== "direct" && entry.scope === "personal") throw new Error(actor.personalOnly);
+      if (actor.audience === "personal" && entry.scope === "team") throw new Error("Team accounts are disabled in Slack channels.");
+      const scoped = allRows.filter(r => r.ownerMemberId === (entry.scope === "team" ? null : actor.memberId));
+      const found = matchAccountsByName(scoped, entry.account, r => r.accountLabel ?? "");
+      if (found.length !== 1 || !found[0]?.accountLabel) throw new Error(`No accessible ${entry.scope} ${service} account named "${entry.account}" was found.`);
+      return { entry, row: found[0]! };
+    });
+    if (new Set(matched.map(({ row }) => row.id)).size !== matched.length) {
+      throw new Error("List each current account only once.");
+    }
     // Lock in a stable order, then check the live owner, role and grant before writing anything.
     if (tx) {
-      for (const row of rows) {
+      const toLock = [...matched.map(({ row }) => row)].sort((a, b) => a.id.localeCompare(b.id));
+      for (const row of toLock) {
         const locked = await lockManagedAccount(tx, actor, row.id);
         if (!locked || locked.provider !== service || locked.ownerMemberId !== row.ownerMemberId) {
           throw new Error("Account access changed. Request fresh approval.");
@@ -956,17 +989,14 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
       }
     }
     const targets = [];
-    for (const { account, scope, newName } of input.renames) {
-      if (actor.audience !== "direct" && scope === "personal") throw new Error(actor.personalOnly);
-      if (actor.audience === "personal" && scope === "team") throw new Error("Team accounts are disabled in Slack channels.");
-      const row = rows.find(r => r.accountLabel === account && r.ownerMemberId === (scope === "team" ? null : actor.memberId));
-      if (!row) throw new Error(`No accessible ${scope} ${service} account named "${account}" was found.`);
-      if (!canManageAccount(actor, row)) throw new Error(teamManagersOnly({ provider: service, label: account }, "rename"));
+    for (const { entry: { scope, newName }, row } of matched) {
+      const from = row.accountLabel!;
+      if (!canManageAccount(actor, row)) throw new Error(teamManagersOnly({ provider: service, label: from }, "rename"));
       const to = normalizeAccountLabel(newName);
-      if (!to) throw new Error(`Use 1–${ACCOUNT_LABEL_MAX} characters without control characters for the new name of "${account}".`);
-      if (account === to) throw new Error(`"${account}" is unchanged. Omit it or choose a different name.`);
-      const grant = connectorGrant({ ...row, subjectId: row.remoteUserId, label: account, scope });
-      targets.push({ id: row.id, from: account, to, scope, grant, status: row.status });
+      if (!to) throw new Error(`Use 1–${ACCOUNT_LABEL_MAX} characters without control characters for the new name of "${from}".`);
+      if (from === to) throw new Error(`"${from}" is unchanged. Omit it or choose a different name.`);
+      const grant = connectorGrant({ ...row, subjectId: row.remoteUserId, label: from, scope });
+      targets.push({ id: row.id, from, to, scope, grant, status: row.status });
     }
     const names = targets.map(target => target.to);
     if (new Set(names).size !== names.length) throw new Error("Choose a distinct new name for each account.");
@@ -982,7 +1012,9 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
   async function sharingTarget(actor: AccountActor, { service, account }: ManageAccountInput, change: string) {
     if (actor.audience !== "direct") throw new Error(actor.personalOnly);
     if (!account) throw new Error("Pass the exact account name.");
-    const target = (await chatConnectionAccounts(actor.organizationId, actor.userId, false, service)).find(a => a.label === account);
+    const matches = matchAccountsByName(await chatConnectionAccounts(actor.organizationId, actor.userId, false, service), account, a => a.label);
+    if (matches.length > 1) throw new Error(`Several ${service} accounts match "${account}". Pass the exact account name.`);
+    const target = matches[0];
     if (!target) throw new Error(`No accessible ${service} account named "${account}" was found.`);
     if (target.scope === "team") throw new Error(`"${account}" is a team account that every member can use. Only a personal account can be ${change}.`);
     return target;
@@ -1029,7 +1061,8 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
     if (actor.audience !== "direct") throw new Error(actor.personalOnly);
     if (input.teammates) throw new Error("For named teammates, use share instead of changing ownership.");
     const scope = input.action === "share_team" ? "team" : "personal";
-    const target = (await chatConnectionAccounts(actor.organizationId, actor.userId, false, input.service)).find(a => a.label === input.account);
+    const matches = input.account ? matchAccountsByName(await chatConnectionAccounts(actor.organizationId, actor.userId, false, input.service), input.account, a => a.label) : [];
+    const target = matches.length === 1 ? matches[0] : undefined;
     if (!target) throw new Error("No accessible account with this name.");
     if (target.scope === scope) throw new Error("This account already has that scope.");
     if (target.status === "reconnecting") throw new Error("Finish reconnecting this account first.");
@@ -1056,14 +1089,16 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
     if (!isOrgAdminRole(actor.role)) throw new Error("Only a team admin can change external access. Ask an admin.");
     if (actor.audience === "personal") throw new Error("Team accounts are disabled in Slack channels.");
     if (!account) throw new Error("Pass the exact account name.");
-    const row = await db.query.connection.findFirst({
-      where: { organizationId: actor.organizationId, provider: parseServiceId(service) ?? "", accountLabel: account, ownerMemberId: { isNull: true } },
+    const teamRows = await db.query.connection.findMany({
+      where: { organizationId: actor.organizationId, provider: parseServiceId(service) ?? "", ownerMemberId: { isNull: true } },
     });
-    if (!row) throw new Error(`No ${service} team account named "${account}" was found. Personal accounts are never used in external channels.`);
+    const matches = matchAccountsByName(teamRows, account, r => r.accountLabel ?? "");
+    const row = matches.length === 1 ? matches[0] : undefined;
+    if (!row || !row.accountLabel) throw new Error(`No ${service} team account named "${account}" was found. Personal accounts are never used in external channels.`);
     if (open === row.allowExternalChannels) throw new Error(`This account is already ${open ? "open" : "closed"} to external channels.`);
     if (open && !await externalChannelsOffered(actor.organizationId)) throw new Error("External channels are unavailable.");
-    return { target: { id: row.id, label: account },
-      pin: JSON.stringify([action, connectorGrant({ ...row, subjectId: row.remoteUserId, label: account, scope: "team" })]) };
+    return { target: { id: row.id, label: row.accountLabel },
+      pin: JSON.stringify([action, connectorGrant({ ...row, subjectId: row.remoteUserId, label: row.accountLabel, scope: "team" })]) };
   }
 
   async function resolveBatch(input: ConnectorBatch, ctx: Pick<ToolContext, "session" | "abortSignal">) {
@@ -1075,7 +1110,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
     const audience = await connectorAudience(ctx.session.auth, input.scope);
     const visible = (await accounts(ctx.session.auth, input.service, input.scope)).filter(a => a.scope === input.scope);
     const unnamed = input.scope === "personal" && (audience === "mixed" || audience === "personal") && !input.account;
-    const matches = visible.filter(a => unnamed || a.label === input.account);
+    const matches = unnamed ? visible : input.account ? matchAccountsByName(visible, input.account, a => a.label) : [];
     if (!matches.length) await requireGoalApproval(ctx.session.auth, visible, input.service, input);
     if (unnamed && matches.length > 1) throw new Error(`Choose an account: ${JSON.stringify(accountViews(matches, audience, true))}`);
     const account = matches[0];
@@ -1293,6 +1328,9 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
         let added = false;
         let signedIn = false;
         if (!account) {
+          if (options?.unified && aisaApiConfigFromEnv(env) && preferredPlatform(provider).source !== "oomol") {
+            throw new Error("Use integration_connect for a new social or advertising account.");
+          }
           // No account yet: connect one in this chat, personal unless the user asked for the team's or picks it on the page.
           const defaults = await connectDefaults(ctx.session.auth, audience, input.scope);
           account = await connectFromChat(ctx, { service: provider, ...defaults }, input.language);
@@ -1446,8 +1484,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
         let added = false;
         let account: ConnectionAccount;
         if (input.account) {
-          const named = input.account.toLowerCase();
-          const matches = visible.filter((item) => item.label === input.account || item.label.toLowerCase() === named);
+          const matches = matchAccountsByName(visible, input.account, (item) => item.label);
           if (matches.length !== 1) {
             throw new Error(visible.length
               ? `Select an account by name and scope. Available accounts: ${JSON.stringify(accountViews(visible, audience, true))}`
@@ -1595,7 +1632,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
             return { actor, pin, prompt: renamePrompt(name, targets, locale, channel), check: {
               action: "rename_accounts", locale, reaches: "only colleagues in the team",
               description: "Changes the name a connected account has in Waka. Nothing changes in the connected app.",
-              input: { accounts: input.renames!.map(({ account, newName }) => ({ account: `${name} · ${account}`, "new name": newName })) },
+              input: { accounts: targets.map(({ from, to }) => ({ account: `${name} · ${from}`, "new name": to })) },
             } };
           }
           const labels = SETTINGS_LABELS[locale];
@@ -1791,7 +1828,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
   return { tools, taskActions: { review: reviewTaskActions, kept: keptTaskActions } };
 }
 
-export default defineDynamic(async (ctx) => {
+export async function connectorsForTurn(ctx: DynamicContext, unified = false) {
   const scope = memberScope(ctx.session.auth);
   if (!scope) return null;
   const room = await connectorRoom(ctx.session.auth, ctx);
@@ -1805,8 +1842,8 @@ export default defineDynamic(async (ctx) => {
     });
     if (!hasExternal && !channelEvent(ctx.session.auth)) return null;
   }
-  const scheduled = Boolean(ctx.session.schedule || ctx.session.auth.current?.attributes.eventRunId || ctx.session.auth.current?.attributes.scheduledOccurrenceId || ctx.session.auth.current?.attributes.scheduledSegmentId);
-  const tools = connectorTools(process.env, ctx.session, { scheduled });
+  const scheduled = scheduledTurn(ctx);
+  const tools = connectorTools(process.env, ctx.session, { scheduled, unified });
   const teamsRoom = !external && sharedTeamsChat(ctx.session.auth);
   if (!tools || (!external && !teamsRoom && !ctx.session.auth.current?.attributes.webAudience)) return tools;
   return {
@@ -1815,6 +1852,14 @@ export default defineDynamic(async (ctx) => {
     connector_get_action: tools.connector_get_action,
     connector_execute_action: tools.connector_execute_action,
     connector_execute_batch: tools.connector_execute_batch,
-    ...(teamsRoom && !scheduled && { connector_connect: tools.connector_connect }),
+    ...(teamsRoom && !scheduled && {
+      connector_connect: tools.connector_connect,
+      connector_disconnect: tools.connector_disconnect,
+      connector_manage_account: tools.connector_manage_account,
+      connector_list_tool_permissions: tools.connector_list_tool_permissions,
+      connector_update_tool_permissions: tools.connector_update_tool_permissions,
+    }),
   };
-});
+}
+
+export default defineDynamic(async ctx => await unifiedTurn(ctx) ? null : connectorsForTurn(ctx));

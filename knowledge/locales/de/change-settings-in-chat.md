@@ -2,7 +2,6 @@
 id: change-settings-in-chat
 title: Einstellungen im Chat ändern
 summary: Bitten Sie Waka, Ihren Namen, Ihre Sprache oder Ihr Modell zu ändern. Admins können auch Team, Skills, eigene Integrationen und Einladungen ändern.
-source: 03645912c0a7
 ---
 
 ## Überblick
@@ -11,7 +10,7 @@ Viele Einstellungen kann Waka für Sie nachsehen oder ändern, ohne dass Sie die
 
 | Wer | Worum Sie bitten können |
 | --- | --- |
-| Alle, für sich selbst | Eigenen Namen, Sprache, Zeitzone und [persönliches Modell](model-selection.md) ansehen oder ändern. Im Einzelchat mit Waka auch die [Websites, bei denen Sie angemeldet bleiben](use-websites.md), ansehen oder entfernen |
+| Alle, für sich selbst | Eigenen Namen, Sprache, Zeitzone und [persönliches Modell](model-selection.md) (falls freigeschaltet) ansehen oder ändern. Im Einzelchat mit Waka auch die [Websites, bei denen Sie angemeldet bleiben](use-websites.md), ansehen oder entfernen |
 | Alle, für das Team | Teameinstellungen, integrierte Skills, eigene APIs und MCP-Server ansehen. Automatisierungsvorlagen ansehen. Die Admins um mehr Guthaben bitten. [Einen Skill einreichen](skill-submissions.md) |
 | Admins, für das Team | Name, Bild, Antwortsprache, Zeitzone und Standardmodell des Teams ändern, ebenso den Namen, den Waka verwendet. Team-Skills, integrierte Skills, die [Abwesenheitsvertretung](proactive-updates.md) oder die [Nutzung von Websites](use-websites.md) ein- oder ausschalten. Wakas eigene Prüfungen einschalten, pausieren oder fortsetzen. |
 | Admins, für Personen | Mitglieder einladen. Offene Einladungen auflisten, erneut senden oder zurückziehen. Den Einladungslink ausschalten |
@@ -41,8 +40,8 @@ Sagen Sie Waka zum Beispiel „Beginne meine Wochenberichte mit den Beschlüssen
 - „Nimm Claude Haiku in diesem Kanal.“ Nennen Sie sonst den Slack-Kanal.
 - „Können Externe in #partner Waka fragen?“ oder „Erlaube ihnen das dort.“ Prüfen Sie vor der Freigabe den Kanal. „Pausiere Waka in allen externen Slack-Kanälen“ gilt für den gesamten Workspace.
 - „Lade ana@example.com und leo@example.com ein.“ Bei Personen außerhalb des Unternehmens oder ab 10 Personen fragt Waka vorher nach. Sie können bis zu 20 Personen auf einmal einladen.
-- „Wer hat unsere Einladung noch nicht angenommen?“ Fragen Sie im privaten Chat. In einem Kanal nennen Sie die Adresse: „Zieh die Einladung für leo@example.com zurück.“
-- „Nur ana@example.com soll Waka in Teams nutzen“ oder „Nimm Claude Haiku im Teams-Kanal deals.“ Die aktuelle Liste und die Kanäle zeigt Waka nur im privaten Chat.
+- „Wer hat unsere Einladung noch nicht angenommen?“ oder „Zieh die Einladung für leo@example.com zurück.“
+- „Nur ana@example.com soll Waka in Teams nutzen“ oder „Nimm Claude Haiku im Teams-Kanal deals.“ Die Zugriffsliste und Kanäle anderer Teams-Teams zeigt Waka nur im privaten Chat; ein Teams-Kanal listet nur die Kanäle seines eigenen Teams.
 - „Bitte unsere Admins um mehr Guthaben.“ Die Anfrage nennt die Admins, die eine E-Mail erhalten. Alle 10 Minuten ist eine Anfrage möglich.
 - „Welche Automatisierungsvorlagen passen zu uns?“
 

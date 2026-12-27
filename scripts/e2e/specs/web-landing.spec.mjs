@@ -423,7 +423,8 @@ test("web: root 404 follows the saved language and toggles it", async (t) => {
   t.assert.equal(await page.evaluate(() => localStorage.getItem("waka_locale_preference")), "en");
   t.assert.equal(await page.evaluate(() => document.documentElement.lang), "en");
   t.assert.deepEqual(page.errors.filter((e) => !/404/.test(e)), []);
-}, { timeout: 120_000 });
+  // A build for tests has no list of the languages, so an unknown address opens Next's own 404 page.
+}, { timeout: 120_000, nextDev: true });
 
 test("web: sign-in and workbench pages still mount the toaster", async (t) => {
   const page = await t.page(null);

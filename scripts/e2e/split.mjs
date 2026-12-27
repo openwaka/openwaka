@@ -3,7 +3,7 @@ import { basename } from "node:path";
 
 const SECONDS = JSON.parse(readFileSync(new URL("spec-seconds.json", import.meta.url), "utf8"));
 // About the median. A spec that nobody has timed yet runs all the same.
-const UNTIMED = 80;
+const UNTIMED = 20;
 
 /** The spec files of one part. The slowest files go first, each to the part with the least to do, so the parts end together. */
 export function splitSpecs(files, { part, total }) {

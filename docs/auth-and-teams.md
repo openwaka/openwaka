@@ -205,7 +205,7 @@ This guides the console only. APIs, chat apps and scheduled runs do not check it
 
 Afterwards, a member of a team with steps left sees **Set up Waka** at the bottom of the sidebar, with the number of steps done. A click shows the credits still to unlock and the button that opens `/setup`; the drawer of a narrow screen has all of it on one card (any team, including teams created before the setup page). It shows while the deployment offers a chat app; it is hidden on `/setup`, in the drawer on settings and Skills pages, and once dismissed, which is remembered per team in that browser. It cannot be dismissed while the required steps are left. The shell reads the endpoint when the console opens and again on each page change while a step or a credit stage is left. [setup-card.tsx](../apps/web/components/setup-card.tsx), `setupCard` in [setup-progress.ts](../apps/web/lib/setup-progress.ts)
 
-Creating the first team reserves the account’s one-time starter credits for that team. Deleting the team or deleting and recreating the account does not renew the offer. [Starter credits](billing.md#balance-and-zero-balance)
+Creating the first eligible team reserves the account’s one-time starter credits for that team. Deleting the team or deleting and recreating the account does not renew the offer. [Starter credits](billing.md#balance-and-zero-balance)
 
 ## Teams
 

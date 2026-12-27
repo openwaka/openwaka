@@ -56,7 +56,6 @@ The website's Docs also appear in Simplified Chinese (`/zh/docs`), Brazilian Por
 | `id` | The English article's id. |
 | `title`, `summary` | Translated. |
 | `checked` | Optional: the date someone found that an edit of the English article needs no change here. |
-| `source` | No longer used. Do not add or change it; the lines will be removed once the branches that changed them are merged. |
 
 The body keeps the five H2 sections, translated as `功能说明` / `适用范围和前提条件` / `使用方法` / `限制和边界` / `常见误解`, `O que faz` / `Disponibilidade e pré-requisitos` / `Como usar` / `Limites` / `Equívocos comuns` and `Überblick` / `Verfügbarkeit und Voraussetzungen` / `Verwendung` / `Grenzen` / `Häufige Irrtümer`; on the site each keeps its English anchor (`#how-to-use-it`). Links to other articles stay `[text](<id>.md)`.
 

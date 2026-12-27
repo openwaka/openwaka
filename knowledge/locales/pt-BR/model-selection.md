@@ -2,7 +2,6 @@
 id: model-selection
 title: Como escolher o modelo de resposta
 summary: Escolha seu modelo, defina padrões para a equipe e os canais do Slack ou use !fast e !deep em uma única resposta ou automação de horário.
-source: 5f954bbc859a
 ---
 
 ## O que faz
@@ -10,6 +9,8 @@ source: 5f954bbc859a
 Você pode escolher um modelo para o dia a dia e trocar para um pedido específico ou uma automação de horário. Um admin define o modelo do espaço de trabalho e os modelos de `!fast` e `!deep`.
 
 ## Disponibilidade e pré-requisitos
+
+Com cobrança ativa, equipes no plano grátis usam o Claude Sonnet 5.6 até que um administrador faça upgrade para o plano Team em **Cobrança**. Até lá, preferências salvas e os comandos `!fast` e `!deep` não se aplicam, nem em tarefas agendadas. O upgrade para Team restaura as preferências e libera todos os modelos, mesmo depois de gastar os créditos.
 
 Os comandos funcionam no chat web, WhatsApp, Telegram, iMessage, Slack e Microsoft Teams. Se a instalação usa um único modelo, a seção Modelo fica somente para leitura e os comandos mantêm esse modelo.
 

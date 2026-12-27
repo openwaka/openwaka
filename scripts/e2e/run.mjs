@@ -70,7 +70,7 @@ function withTimeout(promise, ms, name) {
   ]);
 }
 
-const stackKey = (test) => [test.billing, test.stripe, test.oneTimeTopUps].join();
+const stackKey = (test) => [test.billing, test.stripe, test.oneTimeTopUps, test.nextDev && Boolean(process.env.WAKA_E2E_PREBUILT)].join();
 
 const color = (code, text) => (process.stdout.isTTY ? `\x1b[${code}m${text}\x1b[0m` : text);
 
@@ -108,7 +108,7 @@ async function main() {
     stack = await startStack({
       runId: count ? `${runId}_${count}` : runId,
       outDir: count ? join(outDir, `stack-${count}`) : outDir,
-      keep: opts.keep, billing: test.billing, stripe: test.stripe, oneTimeTopUps: test.oneTimeTopUps,
+      keep: opts.keep, billing: test.billing, stripe: test.stripe, oneTimeTopUps: test.oneTimeTopUps, nextDev: test.nextDev,
       log: (line) => console.log(color("2", `  · ${line}`)),
     });
     console.log(color("2", `  · stack up in ${((Date.now() - begin) / 1000).toFixed(1)}s`));

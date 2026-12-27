@@ -2,7 +2,6 @@
 id: data-and-privacy
 title: Daten und Datenschutz
 summary: Was Teammitglieder und Admins in Waka sehen können, wie Teams und persönliche Bereiche getrennt bleiben, Telemetrie-Standards bei Eigenbetrieb und wie Sie Ihr Konto oder ein Team löschen.
-source: c645fadf2097
 ---
 
 ## Überblick
@@ -42,7 +41,8 @@ Mit Einwilligung kann Waka Anmeldung, neue Abos und manuelle Aufladungen bis zu 
 
 ## Grenzen
 
-- Nach Entfernung, Austritt oder Kontolöschung bleibt Ihre kleingeschriebene E-Mail bis Wiederaufnahme oder Teamlöschung zur Sperre des automatischen Slack-Beitritts. Bei Startguthaben bleibt nur zur Vermeidung doppelter Ansprüche ein unumkehrbares Merkmal der bestätigten E-Mail oder Anmeldung, keine Adresse oder Anmelde-ID dafür. Dasselbe gilt nach dem Trennen für den Slack-Workspace, die Microsoft-Teams-Organisation und die Chat-Konten, die Guthaben freigeschaltet haben.
+- Für Startguthaben prüft Waka 24 Stunden lang ein Merkmal der IP-Adresse. Es enthält keine lesbare Adresse.
+- Nach Entfernung, Austritt oder Kontolöschung bleibt Ihre kleingeschriebene E-Mail bis Wiederaufnahme oder Teamlöschung zur Sperre des automatischen Slack-Beitritts. Bei Startguthaben bleibt nur zur Vermeidung doppelter Ansprüche ein unumkehrbares Merkmal der bestätigten E-Mail, der Firmen-Domain oder der Anmeldung, keine Adresse oder Anmelde-ID dafür. Dasselbe gilt nach dem Trennen für den Slack-Workspace, die Microsoft-Teams-Organisation und die Chat-Konten, die Guthaben freigeschaltet haben.
 - Öffentliche Slack-Verläufe können in internen Chats und geplanten Berichten erscheinen. Private und geteilte bleiben dort oder in Ihrer DM. Verlauf erteilt keine Zustimmung.
 - Die KI sieht Slack-Absendernamen. Mitglieder-E-Mails nur bei Verzeichnissuche, Admin-E-Mails auch bei Hilfe, Berechtigungen oder Kontaktfragen.
 - Slack-Kanäle verwenden kein persönliches Gedächtnis. Freigeschaltete [Slack-Connect-Kanäle](channel-slack.md) nutzen Teamressourcen und lesen und ändern Teamgedächtnis. Auch interne Chats lesen es. Privates weglassen. Team-Automatisierungen laufen ohne persönliche Dateien oder Konten.

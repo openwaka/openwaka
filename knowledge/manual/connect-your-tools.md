@@ -5,7 +5,7 @@ summary: Connect accounts at outside services on the Integrations page so Waka c
 category: integrations
 visibility: public
 status: shipped
-coversTools: [connector_search_actions, connector_list_actions, connector_get_action, connector_connect, connector_disconnect]
+coversTools: [integration_search, integration_describe, integration_connect, connector_search_actions, connector_list_actions, connector_get_action, connector_connect, connector_disconnect]
 coversSkills: []
 coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
 ownerDoc: docs/integrations.md
@@ -13,7 +13,7 @@ ownerDoc: docs/integrations.md
 
 ## What it does
 
-Once an account is connected, Waka can work inside outside services such as shops, ad networks and business apps. When you ask for something, it finds the right action in the service, checks what the action needs, and runs it with an account you can use.
+Once an account is connected, Waka can work inside outside services such as shops, ad networks and business apps. When you ask for something, it finds the right action, checks its inputs, and runs it with an account you can use. In chat, Waka can offer a team admin sign-in for social and ad accounts; existing app accounts still work.
 
 ## Availability and prerequisites
 
@@ -23,10 +23,10 @@ Any member can connect a private account or one for the whole team, and can shar
 
 ## How to use it
 
-You can also start from Integrations on the website. Choosing a service opens a draft request in web chat after sign-in. Edit or discard it. Waka can use your account only after you authorize access.
+Choosing a service on the website opens an editable chat draft after sign-in. Access requires authorization.
 
-1. In Integrations, search for the service or pick a category, such as E-commerce or Finance. Sort by popularity or name. Services you already use appear under Connected.
-2. Open the service and choose Add account. Pick who can use it (only you, or the whole team) and give the account a name.
+1. In Integrations, search for the service or pick a category, such as Finance. Sort by popularity or name. Services you already use appear under Connected.
+2. Open the service and choose Add account. Pick who can use it (only you or the whole team) and name it.
 3. Connect it in one of the ways the service offers:
    - One-click authorization: approve access in the window that opens at the service. If your browser blocks it, use the link the page shows.
    - API key: paste a key from the service.
@@ -58,4 +58,4 @@ In [Teams](channel-teams.md), you can connect and use team accounts in verified 
 
 - "To connect from the chat, I send Waka my password or key." The chat only gives you a link: you sign in at the service itself, or enter the key or credentials on the page it opens, never in chat.
 - "Every service in the catalog is ready to use." A service works only after someone connects an account for it.
-- "Connected services and custom MCP servers are the same thing." Custom MCP servers are added separately by admins, under Add Custom.
+- "Connected services and custom MCP servers are the same thing." Admins add custom MCP servers separately, under Add Custom. Waka can use both.

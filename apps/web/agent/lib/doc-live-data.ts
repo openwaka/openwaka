@@ -58,12 +58,14 @@ async function resolveTarget(name: string, source: DocDataInput[number]["source"
     return { ...none, connectionId: account.id, operation: source.actionId, input: source.input ?? {} };
   }
   if (source.type === "api") {
-    const api = pick(name, "team REST API", await readyCustomApis(orgId), row => same(row.name, source.api) || [row.slug, `api_${row.slug}_get`].includes(source.api), row => row.name);
+    const api = pick(name, "team REST API", await readyCustomApis(orgId), row => same(row.name, source.api) || [row.id, row.slug, `api_${row.slug}_get`, `api:${row.id}:GET`].includes(source.api), row => row.name);
     targetUrl(api.baseUrl, source.path);
     return { ...none, customApiId: api.id, operation: source.path, input: source.query ?? {} };
   }
   const server = pick(name, "team MCP server", await listReadyMcpServers(orgId), row => same(row.name, source.server) || [row.id, `team-mcp-${row.id}`].includes(source.server), row => `${row.name} (team-mcp-${row.id})`);
-  return { ...none, mcpServerId: server.id, operation: source.tool, input: source.input ?? {} };
+  // integration_search names a tool together with its server.
+  const prefix = `mcp:${server.id}:`;
+  return { ...none, mcpServerId: server.id, operation: source.tool.startsWith(prefix) ? source.tool.slice(prefix.length) : source.tool, input: source.input ?? {} };
 }
 
 /**

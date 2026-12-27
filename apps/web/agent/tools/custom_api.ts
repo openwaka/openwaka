@@ -1,5 +1,5 @@
 import { customApiOverrides, db, readyCustomApis, type CustomApi } from "@waka/db";
-import { defineDynamic, defineTool, type ToolContext } from "eve/tools";
+import { defineDynamic, defineTool, type DynamicContext, type ToolContext } from "eve/tools";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { createCustomApi, draftSchema } from "../../lib/api/custom-api-config";
 import { isOrgAdminRole } from "../../lib/api/org-role";
@@ -7,17 +7,18 @@ import { authBaseURL } from "../../lib/auth/origin";
 import { rememberConnectOrigin } from "../../lib/connect-origin";
 import { defaultApiMode } from "../../lib/custom-api";
 import type { Locale } from "../../lib/locale";
+import { unifiedTurn } from "../integrations/flag";
 import { sameMemberResponder } from "../lib/approval-ux";
 import { chatAudience, connectionRoom, teamAudience } from "../lib/chat-audience";
 import type { ReviewReason } from "../lib/connector-approval-copy";
-import { judgeCall, ownChat, withReason, type DecisionContext } from "../lib/connector-judge";
+import { customToolDecision, judgeCall, withReason, type DecisionContext } from "../lib/connector-judge";
 import { memberLocale } from "../lib/connector-sign-in";
 import { callSchema, sendApiRequest, targetUrl, type ApiCall } from "../lib/custom-api-request";
 import { externalOutput } from "../lib/external-output";
 import { memberScope, needsUserApproval, parseToolInput, requireMember, type MemberAuth } from "../lib/tool-support";
 
 const unavailable = "This API action is unavailable. Check the integration settings.";
-type Target = Pick<CustomApi, "id" | "organizationId" | "name" | "baseUrl" | "docsUrl" | "slug" | "allowedMethods"> & { version: number };
+export type ApiTarget = Pick<CustomApi, "id" | "organizationId" | "name" | "baseUrl" | "docsUrl" | "slug" | "allowedMethods"> & { version: number };
 
 async function setupAdmin(auth: MemberAuth) {
   const scope = memberScope(auth);
@@ -47,7 +48,7 @@ const setup = defineTool({
   },
 });
 
-async function resolveAction(auth: MemberAuth, target: Target, method: string) {
+async function resolveAction(auth: MemberAuth, target: ApiTarget, method: string, askFirst?: boolean) {
   const scope = await requireMember(auth);
   const room = await connectionRoom(auth);
   if (scope.orgId !== target.organizationId || !room.teamAllowed || room.personalAccountsOnly) throw new Error(unavailable);
@@ -55,16 +56,14 @@ async function resolveAction(auth: MemberAuth, target: Target, method: string) {
   const api = await db.query.customApi.findFirst({ where: { id: target.id, organizationId: scope.orgId, enabled: true } });
   if (!api?.credentialsSealed || api.updatedAt.getTime() !== target.version || !api.allowedMethods.includes(method) ||
       (external && !api.allowExternalChannels)) throw new Error(unavailable);
-  const chosen = (await customApiOverrides(api.id))[method], mode = chosen ?? defaultApiMode(method);
-  if (mode === "off") throw new Error(unavailable);
-  const allowed = chosen === "auto", judged = mode === "auto" && method !== "GET" && !external && ownChat(auth);
-  // Without a chat of their own there is no check: a method set to Auto runs, and one that nobody set asks.
-  const ask = mode === "ask" || (method !== "GET" && (external || judged || !allowed));
-  return { api, scope, ask, judged, allowed };
+  const chosen = (await customApiOverrides(api.id))[method];
+  const { off, ...decision } = customToolDecision(auth, { chosen, defaultMode: defaultApiMode(method), read: method === "GET", external, askFirst });
+  if (off) throw new Error(unavailable);
+  return { api, scope, ...decision };
 }
 
 /** Whether this request runs without a card. The path and the input are all that says what it does. */
-async function decide(ctx: DecisionContext, { id, name, baseUrl, version }: Target, method: string, { path, query, body }: ApiCall, allowed: boolean): Promise<"approved" | { reason?: ReviewReason }> {
+async function decide(ctx: DecisionContext, { id, name, baseUrl, version }: ApiTarget, method: string, { path, query, body }: ApiCall, allowed: boolean): Promise<"approved" | { reason?: ReviewReason }> {
   const verdict = await judgeCall(ctx, {
     service: "custom_api", action: `${method} ${path}`, kind: "write", input: { ...(query && { query }), ...(body && { body: JSON.parse(body) }) },
     description: `${method} request to ${name}, a REST API that the team connected at ${baseUrl}. Nothing describes this request but its path and input. `
@@ -74,42 +73,45 @@ async function decide(ctx: DecisionContext, { id, name, baseUrl, version }: Targ
   return typeof verdict === "object" ? verdict : {};
 }
 
-export function apiTool(target: Target, method: string, session: Pick<ToolContext["session"], "auth">, fetchImpl?: typeof fetch) {
+type ApiRequest = { target: ApiTarget; method: string; call: ApiCall; askFirst?: boolean; language?: Locale };
+type RequestOptions = { session?: Pick<ToolContext["session"], "auth">; fetchImpl?: typeof fetch };
+
+/** Approve and send one request. `read` finds the API, the method and the request in the tool's input. */
+export function apiRequests(read: (input: unknown) => ApiRequest, { session, fetchImpl }: RequestOptions) {
   const reasons = new Map<string, { reason?: ReviewReason; locale: Locale }>();
-  return defineTool({
-    description: `${method} requests to ${target.name} under ${target.baseUrl}.${target.docsUrl ? " Documentation: " + target.docsUrl : ""} Never supply credentials.`,
-    inputSchema: callSchema,
+  return {
     toModelOutput: externalOutput<Awaited<ReturnType<typeof sendApiRequest>>>({
       folder: "connectors", session, metadata: output => ({ status: output.status }),
     }),
     approval: {
-      async request({ session, toolInput, callId, abortSignal }) {
+      async request({ session, toolInput, callId, abortSignal }: DecisionContext & { toolInput?: unknown }) {
         try {
-          const input = parseToolInput(callSchema, toolInput);
-          targetUrl(target.baseUrl, input.path);
-          const { ask, judged, allowed, scope } = await resolveAction(session.auth, target, method);
-          if (!ask) return "not-applicable";
+          const { target, method, call, askFirst, language } = read(toolInput);
+          targetUrl(target.baseUrl, call.path);
+          const { ask, judged, allowed, scope } = await resolveAction(session.auth, target, method, askFirst);
+          if (!ask) return "not-applicable" as const;
           const approval = needsUserApproval(session.auth);
           if (!judged || approval !== "user-approval") return approval;
-          const check = await decide({ session, callId, abortSignal }, target, method, input, allowed);
+          const check = await decide({ session, callId, abortSignal }, target, method, call, allowed);
           if (check === "approved") return check;
-          if (check.reason && scope.userId) reasons.set(callId, { reason: check.reason, locale: await memberLocale(scope.userId) });
+          if (check.reason && scope.userId) reasons.set(callId, { reason: check.reason, locale: language ?? await memberLocale(scope.userId) });
           return approval;
         } catch {
-          return { type: "denied", reason: unavailable };
+          return { type: "denied" as const, reason: unavailable };
         }
       },
       response: sameMemberResponder,
-      prompt({ input, callId }) {
-        const url = targetUrl(target.baseUrl, input.path);
-        for (const [key, value] of Object.entries(input.query ?? {})) url.searchParams.set(key, value);
+      prompt({ input, callId }: { input: unknown; callId: string }) {
+        const { target, method, call } = read(input);
+        const url = targetUrl(target.baseUrl, call.path);
+        for (const [key, value] of Object.entries(call.query ?? {})) url.searchParams.set(key, value);
         const why = reasons.get(callId);
-        return withReason([target.name, method + " " + url.href, input.body].filter(Boolean).join("\n"), why?.reason, why?.locale ?? "en");
+        return withReason([target.name, method + " " + url.href, call.body].filter(Boolean).join("\n"), why?.reason, why?.locale ?? "en");
       },
     },
-    async execute(input, ctx) {
-      const call = parseToolInput(callSchema, input);
-      const { api, scope, ask, judged, allowed } = await resolveAction(ctx.session.auth, target, method);
+    async execute(input: unknown, ctx: ToolContext) {
+      const { target, method, call, askFirst } = read(input);
+      const { api, scope, ask, judged, allowed } = await resolveAction(ctx.session.auth, target, method, askFirst);
       const approval = needsUserApproval(ctx.session.auth);
       if (ask && typeof approval === "object") throw new Error(approval.reason);
       if (ask && !ctx.approval && !(judged && await decide(ctx, target, method, call, allowed) === "approved")) throw new Error("This API action needs approval in chat.");
@@ -126,10 +128,19 @@ export function apiTool(target: Target, method: string, session: Pick<ToolContex
         });
       }
     },
+  };
+}
+
+export function apiTool(target: ApiTarget, method: string, session: Pick<ToolContext["session"], "auth">, fetchImpl?: typeof fetch) {
+  return defineTool({
+    description: `${method} requests to ${target.name} under ${target.baseUrl}.${target.docsUrl ? " Documentation: " + target.docsUrl : ""} Never supply credentials.`,
+    inputSchema: callSchema,
+    ...apiRequests(input => ({ target, method, call: parseToolInput(callSchema, input) }), { session, fetchImpl }),
   });
 }
 
-export default defineDynamic(async ctx => {
+/** The APIs of this chat and, where people talk to Waka, the tool that sets one up. */
+export async function customApisForTurn(ctx: DynamicContext, unified = false) {
   const { auth } = ctx.session;
   const scope = memberScope(auth);
   if (!scope || (auth.initiator && memberScope({ current: auth.initiator })?.orgId !== scope.orgId)) return null;
@@ -137,14 +148,21 @@ export default defineDynamic(async ctx => {
   if (!room.teamAllowed) return null;
   const internal = teamAudience(room.audience);
   // Memoize only public metadata. Re-read membership, destination, credentials and policy immediately before dispatch.
-  const targets = await ctx.memo(["custom-apis", scope.orgId, scope.memberId, ctx.turn?.id ?? null], async () => {
-    await requireMember(auth);
+  const read = async (): Promise<ApiTarget[]> => {
+    // Unified tools are registered for the chat and check the speaker themselves.
+    if (!unified) await requireMember(auth);
     const rows = room.personalAccountsOnly ? [] : await readyCustomApis(scope.orgId, !internal);
     return rows.map(({ updatedAt, ...row }) => ({ ...row, version: updatedAt.getTime() }));
-  });
-  const actions = targets.flatMap(target => target.allowedMethods.map(method =>
-    [`api_${target.slug}_${method.toLowerCase()}`, apiTool(target, method, ctx.session)] as const));
+  };
+  const targets = ctx.memo ? await ctx.memo(["custom-apis", scope.orgId, scope.memberId, ctx.turn?.id ?? null], read) : await read();
   // Everyone gets the setup tool and only admins can run it. In a shared room, a tool list that depends on the speaker's role breaks the prompt cache.
   const interactive = internal && scope.userId && scope.memberId && !auth.current?.attributes.scheduledOccurrenceId;
-  return { ...(interactive && { create_custom_api: setup }), ...Object.fromEntries(actions) };
+  return { targets, internal, setup: interactive ? setup : null };
+}
+
+export default defineDynamic(async ctx => {
+  if (await unifiedTurn(ctx)) return null;
+  const apis = await customApisForTurn(ctx);
+  return apis && { ...(apis.setup && { create_custom_api: setup }), ...Object.fromEntries(apis.targets.flatMap(target => target.allowedMethods.map(method =>
+    [`api_${target.slug}_${method.toLowerCase()}`, apiTool(target, method, ctx.session)] as const))) };
 });

@@ -990,7 +990,7 @@
         },
         {
           "q": "Was kostet Waka?",
-          "a": "Das erste Team, das Sie erstellen, erhält kostenlose Credits, die nie verfallen. Sie werden schrittweise freigeschaltet, wenn das Team Slack verbindet und jemanden einlädt. Alle teilen sich ein Guthaben. Ein Admin kann die Preise in der Abrechnung prüfen und für monatliche Credits auf den Team-Tarif upgraden. Aktive Team-Abonnenten können zusätzlich Aufladepakete kaufen."
+          "a": "Berechtigte Teams erhalten dauerhaft gültige Gratis-Credits, etwa durch die Slack-Verbindung und zwei Mitglieder mit bestätigter E-Mail. Das Angebot gilt einmal pro Konto. Alle teilen sich ein Guthaben. Ein Admin kann die Preise in der Abrechnung prüfen und für monatliche Credits auf den Team-Tarif upgraden. Aktive Team-Abonnenten können zusätzlich Aufladepakete kaufen."
         }
       ]
     },
@@ -1410,7 +1410,7 @@
           "signup": "{credits} Credits zum Start",
           "slack": "{credits} weitere, wenn Sie Waka zu Slack hinzufügen",
           "chat_app": "{credits} weitere beim Verknüpfen einer Chat-App",
-          "team": "{credits} weitere, wenn Sie jemanden einladen oder Team starten"
+          "team": "{credits} weitere, wenn zwei Mitglieder ihre E-Mail bestätigen oder Sie Team buchen"
         }
       },
       "team": {

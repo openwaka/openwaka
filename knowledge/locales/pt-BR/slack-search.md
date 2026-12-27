@@ -2,7 +2,6 @@
 id: slack-search
 title: Pesquisar canais públicos do Slack
 summary: Encontre decisões, mensagens e arquivos em canais públicos do Slack e confira as fontes da resposta.
-source: 439c4f16af67
 ---
 
 ## O que faz

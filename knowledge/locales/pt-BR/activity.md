@@ -2,7 +2,6 @@
 id: activity
 title: Atividade: o que aguarda você e o que foi resolvido
 summary: Veja em uma página as aprovações, perguntas de metas e automações por horário que aguardam você e como as anteriores terminaram. Abra cada item onde ele é resolvido, dispense ou remova.
-source: 161b9f78bf19
 ---
 
 ## O que faz

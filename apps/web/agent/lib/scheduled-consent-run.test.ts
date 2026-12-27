@@ -454,6 +454,8 @@ test("a run does only what was approved, and ordinary chat still asks", async t 
 
   await s.policy(id, send, "ask");
   await s.covered(ctx, "approved past Ask");
+  assert.equal((await s.attempt(ctx, call, true)).sent, 1, "same underlying consent on the unified surface");
+  assert.equal((await s.attempt(ctx, { ...call, input: { ...call.input, to: "another@example.test" } }, true)).sent, 0);
   assert.equal(await approvalCard(s.connectors.connector_execute_action, call, s.chat).request(), "user-approval");
   await s.policy(id, send, null);
   const batch = { service: "gmail", items: [{ actionId: send, input: call.input }, { actionId: send, input: call.input }] };
@@ -682,7 +684,9 @@ test("the task list shows approved actions to who may see the task, ready to be 
   const shown = await list(room);
   assert.deepEqual(shown.map(row => row.id), [team.task.id], "a personal task never appears in a room");
   assert.equal(shown[0]!.actions?.length, 1);
-  assert.equal((await list(room, { allTeam: true })).some(row => row.actions), false, "hidden where the instruction is");
+  const allTeamShown = await list(room, { allTeam: true });
+  assert.deepEqual(allTeamShown.map(row => row.id), [team.task.id], "allTeam in a room stays limited to team tasks");
+  assert.equal(allTeamShown[0]!.actions?.length, 1, "verified internal rooms include approved actions for team tasks");
   await s.update({ id, actions: [] }).then(update => update.unapproved());
   assert.equal((await list()).find(row => row.id === id)!.actions, undefined);
   const listed = (await s.tools(room)).list_scheduled_tasks;

@@ -13,7 +13,7 @@ import { startFakePosthog } from "../fake-posthog.mjs";
 import { startFakeSlack } from "../fake-slack.mjs";
 import { test, waitFor } from "../harness.mjs";
 
-const model = "anthropic/claude-sonnet-5.5";
+const model = "anthropic/claude-sonnet-5.6";
 const catalog = { models: [{ slug: model, providers: [{ provider: "anthropic", providerModelId: model.split("/")[1], contextWindowTokens: 200_000 }] }], providerAliases: {} };
 const FAKE_BROWSER = resolve(import.meta.dirname, "../fake-browser.mjs");
 const BROWSER_TOOLS = ["click", "fill", "hand_over", "open", "press", "screenshot", "scroll", "select", "snapshot", "wait"].map(name => "browser_" + name);

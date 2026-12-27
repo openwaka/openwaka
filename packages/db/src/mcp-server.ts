@@ -204,11 +204,20 @@ export async function withMcpOAuthLock<T>(
 const mcpOAuthSlots = poolSlots(2, 10_000);
 
 export async function deleteMcpServer(organizationId: string, id: string): Promise<boolean> {
-  const result = await db
-    .delete(tables.mcpServer)
-    .where(and(eq(tables.mcpServer.organizationId, organizationId), eq(tables.mcpServer.id, id)))
-    .then(({ rowCount }) => ({ count: rowCount ?? 0 }));
-  return result.count === 1;
+  return db.transaction(async (tx) => {
+    const { rowCount } = await tx
+      .delete(tables.mcpServer)
+      .where(and(eq(tables.mcpServer.organizationId, organizationId), eq(tables.mcpServer.id, id)));
+    if ((rowCount ?? 0) !== 1) return false;
+    await tx
+      .delete(tables.serviceToolPolicy)
+      .where(and(
+        eq(tables.serviceToolPolicy.organizationId, organizationId),
+        eq(tables.serviceToolPolicy.source, "mcp"),
+        eq(tables.serviceToolPolicy.targetId, id),
+      ));
+    return true;
+  });
 }
 
 function isUniqueViolation(error: unknown): boolean {

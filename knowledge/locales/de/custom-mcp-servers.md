@@ -2,7 +2,6 @@
 id: custom-mcp-servers
 title: Eigene MCP-Server
 summary: Team-Admins können auf der Seite Integrationen Remote-MCP-Server hinzufügen, und ihre Tools stehen allen im Team zur Verfügung.
-source: 4ab907e0bea0
 ---
 
 ## Überblick
@@ -26,11 +25,20 @@ Eigene MCP-Server finden Sie auf dem Tab Eigene der Seite Integrationen in der W
 
 Ein ausgeschalteter Server behält seine Einstellungen, aber Waka nutzt ihn nicht, bis er wieder eingeschaltet wird. Sind für das Team externe Berechtigungen aktiviert, sind eigene MCP-Server in externen Kanälen standardmäßig aus; ein Admin kann in den Servereinstellungen **In externen Kanälen erlauben** einschalten, und freigegebene Server zeigen das Abzeichen **External**.
 
+Wenn Ihr Team Tool-Einstellungen für MCP-Server hat, öffnen Sie einen Server, um seine Tools zu sehen. Ansehen können sie alle. Ein Admin wählt dort oder im Chat für jedes Tool:
+
+- **Auto**: Waka nutzt das Tool, wenn Sie darum bitten, und fragt vorher, wenn das nicht sicher ist.
+- **Fragen**: Waka fragt jedes Mal, sogar vor dem Lesen.
+- **Aus**: Niemand kann das Tool nutzen.
+
+„Standard wiederherstellen“ entfernt diese Einstellungen, und die Regeln unten gelten wieder. Antwortet der Server nicht, erscheinen nur Tools mit gespeicherter Einstellung, und sie lassen sich nur zurücksetzen.
+
 Admins können im Chat die externe Nutzung erlauben oder sperren. Prüfe die Verbindung, da Externe Ergebnisse sehen könnten.
 
 ## Grenzen
 
-- Als schreibgeschützt markierte Tools laufen direkt. Bei als destruktiv markierten Tools fragt Waka immer. Bei allen anderen prüft Waka in Ihren Chats und bei Zielprüfungen, ob Sie darum gebeten haben, wer betroffen ist und ob etwas endgültig verloren geht. Im Zweifel [fragt Waka zuerst](approval-modes.md). Automatisierungen können nur die schreibgeschützten Tools nutzen.
+- Als schreibgeschützt markierte Tools laufen direkt. Bei als destruktiv markierten Tools fragt Waka immer. Bei allen anderen prüft Waka in Ihren Chats und bei Zielprüfungen, ob Sie darum gebeten haben, wer betroffen ist und ob etwas endgültig verloren geht. Im Zweifel [fragt Waka zuerst](approval-modes.md). Automatisierungen können nur die schreibgeschützten Tools nutzen und solche, die ein Admin auf Auto gesetzt hat. In externen Kanälen fragt Waka vor allem außer dem Lesen, auch bei Auto.
+- [Live-Daten](sites.md) auf einer Seite werden nicht mehr aktualisiert, wenn ein Admin das Tool auf Fragen oder Aus setzt.
 - Alle Mitglieder nutzen einen Server mit denselben Zugangsdaten, die der Admin eingegeben oder autorisiert hat. Auf einem eigenen MCP-Server gibt es keine Konten pro Mitglied. In autorisierten [Slack-Connect-Kanälen](channel-slack.md) und externen [Teams-Chats](channel-teams.md) stehen nur aktivierte Server zur Verfügung, die ein Admin als **External** markiert hat.
 - Die Adresse muss sicher (https) und öffentlich sein. Private Adressen und Adressen im lokalen Netzwerk werden abgelehnt, und Weiterleitungen werden nicht verfolgt.
 - Server, die eine von Hand in ihrer Entwicklerkonsole registrierte App brauchen, werden für OAuth nicht unterstützt.
@@ -42,4 +50,4 @@ Admins können im Chat die externe Nutzung erlauben oder sperren. Prüfe die Ver
 
 - „Jedes Mitglied kann einen eigenen MCP-Server hinzufügen.“ Nur Admins können das.
 - „Ein eigener MCP-Server erscheint unter den verbundenen Diensten.“ Er steht unter Eigene, und seine Tools werden vom ganzen Team gemeinsam genutzt.
-- „Die Kennzeichnung als schreibgeschützt hat immer Vorrang.“ Wenn der Server das Tool auch als destruktiv kennzeichnet, fragt Waka.
+- „Die Kennzeichnung als schreibgeschützt hat immer Vorrang.“ Wenn der Server das Tool auch als destruktiv kennzeichnet, fragt Waka. Ein Admin kann außerdem jedes Tool auf Fragen oder Aus setzen.

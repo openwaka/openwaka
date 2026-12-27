@@ -2,7 +2,6 @@
 id: automation-approvals
 title: Schritte einer Automatisierung freigeben
 summary: Eine geplante Automatisierung etwas senden, teilen oder ändern lassen. Geben Sie Schritte vorab frei oder auf der Karte, wenn ein Lauf fragt. Was beides abdeckt und was es beendet.
-source: 5108aba1c0c8
 ---
 
 ## Überblick

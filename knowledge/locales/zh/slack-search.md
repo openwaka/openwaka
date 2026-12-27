@@ -2,7 +2,6 @@
 id: slack-search
 title: 搜索 Slack 公开频道
 summary: 跨公开频道查找决策、消息和文件，并查看回答的来源。
-source: 439c4f16af67
 ---
 
 ## 功能说明

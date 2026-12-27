@@ -10,6 +10,8 @@ import { connectorInput, connectorInputProblem } from "../../agent/lib/connector
 import { sendApiRequest } from "../../agent/lib/custom-api-request";
 import { captureProductEvent } from "../analytics/product-server";
 import { defaultApiMode } from "../custom-api";
+import { isUnifiedIntegrationsEnabled } from "../feature-flags";
+import { isMcpRead } from "../mcp-tool-policy";
 import { lockMcpOAuth, mcpReady } from "../mcp-oauth-lock";
 import { notifyConnectorExpired } from "../notification-emails";
 
@@ -51,6 +53,10 @@ export async function docDataAccess(organizationId: string, source: Target, env:
     return ((await customApiOverrides(api.id)).GET ?? defaultApiMode("GET")) === "auto" ? { kind: "custom_api" as const, api } : null;
   }
   if (!mcpServerId) return null;
+  const policy = await db.query.serviceToolPolicy.findFirst({
+    where: { organizationId, source: "mcp", targetId: mcpServerId, actionId: operation }, columns: { mode: true },
+  });
+  if (policy && policy.mode !== "auto" && await isUnifiedIntegrationsEnabled(organizationId)) return null;
   const server = await db.query.mcpServer.findFirst({ where: { id: mcpServerId, organizationId, enabled: true } });
   return server && !isPaidDataUrl(server.url, env) ? { kind: "mcp" as const, server } : null;
 }
@@ -98,7 +104,7 @@ async function readMcp({ server }: Extract<DocDataAccess, { kind: "mcp" }>, sour
   const session = await McpSession.open({ url, headers }, options);
   try {
     const tool = (await session.listTools({ signal })).find(item => item.name === source.operation);
-    if (tool?.readOnly !== true || tool.destructive === true) throw new DocDataFailure("not_allowed");
+    if (!tool || !isMcpRead(tool.annotations)) throw new DocDataFailure("not_allowed");
     const result = await session.callTool(source.operation, source.input, { signal });
     if (result.isError) throw new DocDataFailure("rejected");
     if (result.structuredContent) return result.structuredContent;

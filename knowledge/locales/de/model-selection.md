@@ -2,7 +2,6 @@
 id: model-selection
 title: Das Antwortmodell wählen
 summary: Wählen Sie Ihr Modell, legen Sie Standards für das Team und Slack-Kanäle fest oder nutzen Sie !fast und !deep für eine einzelne Antwort oder eine geplante Automatisierung.
-source: 5f954bbc859a
 ---
 
 ## Überblick
@@ -10,6 +9,8 @@ source: 5f954bbc859a
 Sie können ein Modell für den Alltag wählen und für einzelne Anfragen oder geplante Automatisierungen wechseln. Ein Admin legt das Modell des Arbeitsbereichs und die Modelle für `!fast` und `!deep` fest.
 
 ## Verfügbarkeit und Voraussetzungen
+
+Bei aktiver Abrechnung nutzen kostenlose Teams Claude Sonnet 5.6, bis ein Admin unter **Abrechnung** auf Team upgradet. Bis dahin bleiben gespeicherte Einstellungen sowie `!fast` und `!deep` auch bei geplanten Aufgaben wirkungslos. Nach dem Upgrade auf Team gelten die Einstellungen wieder und alle Modelle bleiben auch bei aufgebrauchtem Guthaben wählbar.
 
 Die Befehle funktionieren im Webchat, in WhatsApp, Telegram, iMessage, Slack und Microsoft Teams. Bei nur einem Modell ist der Bereich Modell schreibgeschützt. Die Befehle ändern dann nichts.
 

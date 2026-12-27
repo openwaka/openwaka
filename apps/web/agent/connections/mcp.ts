@@ -1,4 +1,6 @@
 import { listReadyMcpServers, lockMcpOAuth } from "../../lib/mcp-oauth-lock";
+import { redactDeep } from "../../lib/mcp-session";
+import { unifiedTurn } from "../integrations/flag";
 import { connectionRoom, requireConnectionAudience } from "../lib/chat-audience";
 import { mcpAllowPrivateNetwork, mcpFetch, mcpSecretValues, redactMcpSecrets } from "@waka/connector-client/mcp";
 import { freshMcpAccessToken } from "@waka/connector-client/mcp-oauth";
@@ -37,15 +39,6 @@ function installMcpFetch() {
 
 let fetchInstalled = false;
 
-function redact(value: JsonValue, secrets: readonly string[]): JsonValue {
-  if (typeof value === "string") return redactMcpSecrets(value, secrets);
-  if (Array.isArray(value)) return value.map((item) => redact(item, secrets));
-  if (value && typeof value === "object") {
-    return Object.fromEntries(Object.entries(value).map(([key, item]) => [redactMcpSecrets(key, secrets), redact(item, secrets)]));
-  }
-  return value;
-}
-
 // Eve surfaces protocol and tool errors before toModelOutput. Redact at the transport
 // boundary so echoed credentials are removed from errors, tool metadata, and results.
 export async function redactResponse(response: Response, secrets: readonly string[]): Promise<Response> {
@@ -70,7 +63,7 @@ export async function redactResponse(response: Response, secrets: readonly strin
 
   const redactJson = (text: string) => {
     try {
-      return JSON.stringify(redact(JSON.parse(text), secrets));
+      return JSON.stringify(redactDeep(JSON.parse(text), secrets));
     } catch {
       return redactMcpSecrets(text, secrets);
     }
@@ -211,4 +204,5 @@ export async function teamMcpConnections(ctx: McpContext) {
   }));
 }
 
-export default defineDynamic(teamMcpConnections);
+// With unified integrations, integrations/mcp.ts finds and runs these tools instead.
+export default defineDynamic(async (ctx) => await unifiedTurn(ctx) ? null : teamMcpConnections(ctx));

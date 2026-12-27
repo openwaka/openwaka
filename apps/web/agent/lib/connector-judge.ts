@@ -1,4 +1,4 @@
-import { approvedGoal, billingEnabled, parseWebThreadId, type ConnectionAccount } from "@waka/db";
+import { approvedGoal, billingEnabled, parseWebThreadId, type ConnectionAccount, type ToolPolicyMode } from "@waka/db";
 import { experimental_decide as decide } from "ai";
 import { defineState } from "eve/context";
 import type { ToolContext } from "eve/tools";
@@ -138,8 +138,10 @@ export async function judgeCall(ctx: DecisionContext, call: DecisionCall, catalo
 }
 
 export type OwnCall = Pick<DecisionCall, "action" | "input"> & {
+  /** An explicit provider override still requires an affirmative verdict. */
+  requireExplicitRequest?: boolean;
   description: string;
-  /** Who gets it. The tool must have confirmed that nobody outside the company does. */
+  /** Who gets it. Only an explicit provider override can allow external effects here. */
   reaches: string;
   /** How many people it affects, when that can reach the limit for one action. */
   people?: number;
@@ -157,13 +159,26 @@ export function ownChat(auth: MemberAuth) {
 }
 
 /**
+ * Whether a call to a team's own MCP server or REST API needs a card. Nobody at Waka knows these tools, so outside a read only the
+ * team's setting or the person's own words clear a call. `judged` calls run without a card when the check finds that they were asked for.
+ */
+export function customToolDecision(auth: MemberAuth, { chosen, defaultMode, read, external, askFirst = false }: {
+  chosen?: ToolPolicyMode | null; defaultMode: "ask" | "auto"; read: boolean; external: boolean; askFirst?: boolean;
+}) {
+  const mode = chosen ?? defaultMode, allowed = chosen === "auto";
+  const judged = mode === "auto" && !read && !external && !askFirst && ownChat(auth);
+  // Without a chat of their own there is no check: a tool set to Auto runs, and one that nobody set asks.
+  return { off: mode === "off", ask: askFirst || mode === "ask" || (!read && (external || judged || !allowed)), judged, allowed };
+}
+
+/**
  * Whether a change by one of Waka's own tools runs without a card. Otherwise why it asks, when there is a reason to show.
  * Ask again right before running it: the answer is kept for the turn.
  */
-export async function checkOwnTool(ctx: DecisionContext, { reaches, people, send, inStep, ...call }: OwnCall): Promise<"approved" | { reason?: ReviewReason }> {
+export async function checkOwnTool(ctx: DecisionContext, { reaches, people, send, inStep, requireExplicitRequest, ...call }: OwnCall): Promise<"approved" | { reason?: ReviewReason }> {
   if (!ownChat(ctx.session.auth)) return {};
-  const verdict = await judgeCall(ctx, { service: "waka", kind: "write", ...call }, {}, call.action, { reaches, people, send }, { inStep });
-  if (verdict === "approved" || verdict === "fallback_auto") return "approved";
+  const verdict = await judgeCall(ctx, { service: "waka", kind: "write", ...call }, {}, call.action, { reaches, people, send }, { inStep, allowed: requireExplicitRequest });
+  if (verdict === "approved" || (!requireExplicitRequest && verdict === "fallback_auto")) return "approved";
   return typeof verdict === "object" ? verdict : {};
 }
 

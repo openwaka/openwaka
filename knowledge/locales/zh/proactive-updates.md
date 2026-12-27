@@ -2,7 +2,6 @@
 id: proactive-updates
 title: 主动更新和代答不在岗同事的问题
 summary: Waka 什么时候会在 Slack 主动发消息，管理员如何开启或暂停系统例行检查，以及 Waka 如何代答问不在岗同事的事实类问题。
-source: 76ef8b406ad9
 ---
 
 ## 功能说明

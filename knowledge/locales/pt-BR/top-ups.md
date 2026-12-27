@@ -2,7 +2,6 @@
 id: top-ups
 title: Recargas e recarga automática
 summary: Como admins compram créditos com cartão ou Pix, definem recarga automática ou lembrete por Pix com limite de gasto, recebem avisos e encontram faturas. O que continua depois da recarga.
-source: 282864b62772
 ---
 
 ## O que faz

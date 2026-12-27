@@ -34,7 +34,7 @@ Use web chat, linked WhatsApp, Telegram or iMessage, Slack, the [Teams pilot](ch
 - In Slack, try “Post our report in #sales every Monday at 9.”
 - Ask Waka for a sample in a direct chat in the app where it runs.
 - Check the next run, time zone and destination in the reply, card or form when you create, copy, resume, move or reschedule. If you approve a repeating one too late, Waka tells you the next slot. Run now shows the destination.
-- List: “What automations do I have?” or “Show every team automation.” Shared rooms hide scheduled instructions.
+- List: “What automations do I have?” or “Show every team automation.”
 - Edit, pause or resume in chat. Moving a Slack task keeps its history but starts fresh memory. You must belong to private or shared channels.
 - Cancel for good after approval, or pause to skip runs.
 - With [email](email-notifications.md) set up, web chat results and failures are emailed.

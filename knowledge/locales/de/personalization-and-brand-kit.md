@@ -2,7 +2,6 @@
 id: personalization-and-brand-kit
 title: Kommunikationsstil, Anweisungen für den Arbeitsbereich und Markenkit
 summary: Wählen Sie den Ton für Ihr Team, speichern Sie bis zu 4.000 Zeichen an Anweisungen und nutzen Sie Ihre Farben, Schriften, Sprache und Logos für Wakas Arbeit.
-source: 5dc8cc744ce9
 ---
 
 ## Überblick

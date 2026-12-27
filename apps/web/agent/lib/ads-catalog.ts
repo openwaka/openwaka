@@ -225,7 +225,15 @@ export function prepareAdsCall(op: AdsOperation, input: AdsCallInput): PreparedA
 const UNUSED_PATH = /^\/apis\/v1\/ads\/(?:creatives|images|videos|labels|accounts\/negative-keyword-lists)$/;
 
 /** Adds something new that costs nothing and changes no ad. */
-export const createsUnused = ({ operation, effect }: PreparedAdsCall) => effect === "write" && operation.method === "POST" && UNUSED_PATH.test(operation.path);
+export const createsUnused = ({ operation, effect }: PreparedAdsCall) => effect === "write" && addsUnusedAsset(operation);
+
+function addsUnusedAsset(operation: Pick<AdsOperation, "method" | "path">) {
+  return operation.method === "POST" && UNUSED_PATH.test(operation.path);
+}
+
+export function adsDefaultMode(operation: AdsOperation) {
+  return operation.scope === "ads:read" || (operation.scope === "ads:write" && addsUnusedAsset(operation)) ? "auto" : "ask";
+}
 
 function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
@@ -368,7 +376,7 @@ export function adsOperationDetail(op: AdsOperation) {
       : "Change: the requesting member approves it on an approval card first. Scheduled runs cannot run it.",
   ];
   if (op.adminOnly) {
-    notes.push(`${op.adminOnly === "access" ? "Changes who has access to the ad account or Page" : "Creates an ad account or changes its settings or billing"}: only a team admin can run it, in a direct chat with Waka.`);
+    notes.push(`${op.adminOnly === "access" ? "Changes who has access to the ad account or Page" : "Creates an ad account or changes its settings or billing"}: only a team admin can run it.`);
   }
   if (op.scope === "ads:spend" || op.spendWhenActivating) {
     notes.push("Can spend money. Set startDelivery: true only when the member explicitly asked to turn delivery on now.");

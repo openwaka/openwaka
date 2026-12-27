@@ -2,7 +2,6 @@
 id: scheduled-tasks
 title: Automatisierungen nach Zeitplan und Nachfassen
 summary: Automatisierungen startet Waka von selbst. Erinnerungen oder regelmäßige Berichte planen, das Ziel der Ergebnisse wählen und Automatisierungen pausieren, fortsetzen oder abbrechen.
-source: b1071b49c5e7
 ---
 
 ## Überblick
@@ -28,7 +27,7 @@ Verfügbar im angemeldeten Web-Chat, in verknüpften WhatsApp-, Telegram- und iM
 - Erstellen: „Fasse jeden Werktag um 9 Uhr die gestern offenen Tickets zusammen.“ Waka speichert sie und nennt Inhalt, Termin und Ziel. Manche brauchen vorher Ihre Freigabe (siehe Grenzen).
 - Beispiel: Bitten Sie Waka in der App, in der die Automatisierung läuft, um ein Beispielergebnis. Soll es privat bleiben, nutzen Sie einen Direktchat.
 - Prüfen Sie beim Erstellen, Fortsetzen, Verschieben oder Ändern des Zeitplans in der Antwort oder auf der Karte den nächsten Termin, die Zeitzone und das Ziel. Beim Erstellen, Bearbeiten oder Kopieren in der Web-App stehen diese Angaben über der Schaltfläche zum Speichern. Ist der Termin einer wiederkehrenden Automatisierung bei der Freigabe schon vorbei, nennt Waka den nächsten. Bei „Jetzt ausführen“ zeigt die Karte das Ziel. Ohne Karte nennt Waka Zeit, Zeitzone und Ziel in der Antwort.
-- Auflisten: „Welche Automatisierungen habe ich?“ Oder „Zeige alle Team-Automatisierungen“. Gemeinsame Chats zeigen die Anweisungen geplanter Automatisierungen nicht.
+- Auflisten: „Welche Automatisierungen habe ich?“ Oder „Zeige alle Team-Automatisierungen“.
 - Ändern, pausieren oder starten Sie die Automatisierung im Chat erneut. Bitten Sie Waka in Slack etwa „Sende meinen Wochenbericht künftig an #vertrieb“. Beim Verschieben bleiben Automatisierung und Verlauf erhalten. Das neue Ziel hat ein eigenes Aufgabengedächtnis. Waka muss dem Kanal angehören, bei privaten oder geteilten Kanälen auch Sie.
 - Abbrechen: endgültig, nach Freigabe. Um vorerst zu stoppen, pausieren Sie. Verpasste Termine werden übersprungen.
 - E-Mail: Wenn E-Mail auf der Installation eingerichtet ist, schickt Ihnen eine Automatisierung, die in den Web-Chat liefert, zusätzlich den Anfang jedes neuen Ergebnisses und einen Hinweis, wenn ein Lauf fehlschlägt. Siehe [E-Mails von Waka](email-notifications.md).

@@ -2,7 +2,6 @@
 id: automation-approvals
 title: Aprovar as etapas de uma automação
 summary: Deixe uma automação por horário enviar, compartilhar ou atualizar algo. Aprove uma etapa antes ou responda ao cartão quando ela perguntar. O que cada opção cobre e o que a encerra.
-source: 5108aba1c0c8
 ---
 
 ## O que faz

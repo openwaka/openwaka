@@ -94,6 +94,7 @@ Set all three server variables on the web and agent runtimes for the deployment 
 | `WAKA_AISA_TURN_USD_LIMIT` | Optional | AIsa data spend in US dollars that one chat turn or scheduled run may use without an approved budget ([aisa-limit.ts](../../apps/web/lib/aisa-limit.ts)). Default `0.30`. Above it, chat asks for approval and a scheduled run refuses the lookup. `0` does this for every paid lookup. An invalid value falls back to `0.30`. Redeploy after changing it. |
 | `WAKA_COMPACTION_TOKENS` | Optional | Input target for [history compaction](../agent.md#history-compaction). The build uses `WAKA_MODEL_CONTEXT_TOKENS` or assumes a 1,000,000-token window. Unset, empty or invalid values default to 200,000 tokens on larger windows and Eve's 90% on windows of 200,000 or less. A positive decimal integer up to the window size overrides the target. Set `0` for Eve's 90% on any window. Rebuild after changing it. |
 | `WAKA_TRANSCRIBE_MODEL` | Optional | AI Gateway model that transcribes WhatsApp voice notes. Default `openai/gpt-4o-mini-transcribe`. |
+| `WAKA_FLAG_UNIFIED_INTEGRATIONS` | Optional | Overrides the default-off [unified integrations](../integrations.md#unified-integrations) flag. Set a comma-separated list of team IDs, `1` for all teams or `0` for none. |
 | `WAKA_FLAG_SKILL_SUBMISSIONS` | Optional | Lets members who are not admins [submit a skill draft](../skills.md#a-members-draft) to the admins, which is off by default. Set `1`, or a comma-separated list of team IDs. |
 
 ## Channels
@@ -255,8 +256,9 @@ Billing is off unless `WAKA_BILLING=1`. See [Billing](../billing.md).
 | `WAKA_STARTER_USD` | Optional | Starter credit in US dollars that an eligible team gets at once ([credits.ts](../../packages/db/src/credits.ts)). Default `2.5`. A non-negative decimal with at most six fractional digits; the app start fails otherwise. `0` grants nothing for this stage. The four starter amounts also set the free plan figures on the pricing page at build time. See [billing.md](../billing.md#balance-and-zero-balance). |
 | `WAKA_STARTER_SLACK_USD` | Optional | Shared starter credit unlocked once when the team connects Slack or Microsoft Teams. Default `10`. Validated like `WAKA_STARTER_USD`. |
 | `WAKA_STARTER_CHAT_APP_USD` | Optional | Starter credit unlocked when a member links WhatsApp, Telegram or iMessage. Default `2.5`. Validated like `WAKA_STARTER_USD`. |
-| `WAKA_STARTER_TEAM_USD` | Optional | Starter credit unlocked when a second member joins or the team has a paid plan. Default `10`. Validated like `WAKA_STARTER_USD`. |
-| `WAKA_STARTER_CLAIM_SECRET` | Optional | HMAC-SHA256 secret for the `starter_credit_claim` digests of identities, workspaces and chat accounts. Resolution order: `WAKA_STARTER_CLAIM_SECRET`, then `BETTER_AUTH_SECRET`, then a key derived from the `DATABASE_URL` password (at least 12 characters). |
+| `WAKA_STARTER_TEAM_USD` | Optional | Starter credit unlocked when two members have verified non-placeholder email addresses or the team has a paid plan. Default `10`. Validated like `WAKA_STARTER_USD`. |
+| `WAKA_BLOCKED_STARTER_EMAIL_DOMAINS` | Optional | Comma-separated additions to the [starter offer exclusion list](../../packages/db/src/starter-claim.ts). Includes subdomains. Does not prevent team creation. |
+| `WAKA_STARTER_CLAIM_SECRET` | Optional | HMAC-SHA256 secret for the `starter_credit_claim` digests of identities, email domains, workspaces and chat accounts, and for the 24-hour starter IP check. Resolution order: `WAKA_STARTER_CLAIM_SECRET`, then `BETTER_AUTH_SECRET`, then a key derived from the `DATABASE_URL` password (at least 12 characters). |
 | `WAKA_STARTER_CLAIM_PREVIOUS_SECRET` | Optional | Comma-separated previous HMAC secrets checked on lookup during `WAKA_STARTER_CLAIM_SECRET` key rotation. |
 | `WAKA_SALES_URL` | Optional | Contact link shown on the billing page. |
 

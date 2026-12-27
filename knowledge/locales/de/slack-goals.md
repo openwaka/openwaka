@@ -2,7 +2,6 @@
 id: slack-goals
 title: Längerfristige Ziele im Webchat und in Microsoft Teams
 summary: Starten Sie ein Ziel, prüfen Sie Plan und Kreditlimit, beantworten Sie Fragen und wählen Sie, wer den Fortschritt sehen kann.
-source: 1ec74734674e
 ---
 
 ## Überblick

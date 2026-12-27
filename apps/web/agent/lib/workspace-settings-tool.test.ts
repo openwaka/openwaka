@@ -253,6 +253,9 @@ test("a stored model that was retired counts as its successor", async t => {
   assert.match(prompt, /Claude Opus 5\.6 → Claude Sonnet 5\.6/);
   assert.match(prompt, /no model of their own\) · 1$/, "the member who chose the retired model keeps their own");
   assert.match(await card({ action: "update_org", defaultModel: "anthropic/claude-opus-5.5" }).denial(), /not available/);
+  process.env.WAKA_BILLING = "1";
+  assert.equal((await tool.execute({ action: "get_settings" }, ctx)).availableModels.length, 1);
+  assert.match(await card({ action: "update_org", defaultModel: "anthropic/claude-opus-5.6" }).denial(), /Upgrade to Team/);
 });
 
 test("a change is refused when the plan, the answer or the admin's rights are not what was approved", async t => {
@@ -378,8 +381,9 @@ test("invitations are listed in private only, and revoked or sent again by addre
     ["one@example.test", "member", "Member", false], ["two@example.test", "member", "Member", false],
   ]);
   assert.doesNotMatch(JSON.stringify(invitations), /http|boss-/, "no link or invitation ID");
-  for (const channel of ["CROOM", "GROOM"]) await assert.rejects(tool.execute({ action: "list_invitations" }, f.makeContext(channel)),
-    /only in a direct chat.*app_redirect.*\/members\?org=/);
+  for (const channel of ["CROOM", "GROOM"]) {
+    assert.equal((await tool.execute({ action: "list_invitations" }, f.makeContext(channel))).invitations.length, 4);
+  }
   await assert.rejects(tool.execute({ action: "list_invitations" }, peerCtx), /Only a team admin/);
   assert.equal((await tool.execute({ action: "list_invitations" }, f.makeContext("DADMIN"))).invitations.length, 4);
 

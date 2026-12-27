@@ -646,7 +646,7 @@ export const runScheduledTask = defineTool({
   },
 });
 
-/** `allTeam` lists the team tasks every member sees on the Automations page. In a shared room it leaves out instructions, which can name private chats. */
+/** `allTeam` lists the team tasks every member sees on the Automations page, including their instructions and approved actions in verified internal chats. */
 export function listScheduledTasksTool(offerTeam: boolean) {
   const schema = z.object({
     ...(offerTeam && { savedResults: z.boolean().optional().describe("List only tasks with refused results and their run IDs for Send again."), allTeam: z.boolean().optional().describe("True for every team task, also from other chats.") }),
@@ -656,7 +656,8 @@ export function listScheduledTasksTool(offerTeam: boolean) {
     inputSchema: schema,
     async execute(input, ctx) {
       const { allTeam, savedResults } = parseToolInput(schema, input) as { allTeam?: boolean; savedResults?: boolean };
-      if ((allTeam || savedResults) && !await verifiedChat(ctx.session.auth)) throw new Error("Tasks from other chats are only listed in a verified internal chat.");
+      const verified = await verifiedChat(ctx.session.auth);
+      if ((allTeam || savedResults) && !verified) throw new Error("Tasks from other chats are only listed in a verified internal chat.");
       const actor = await reminderActor(ctx.session.auth);
       const where = {
         AND: [
@@ -679,16 +680,14 @@ export function listScheduledTasksTool(offerTeam: boolean) {
       }
       const rows = await db.query.reminder.findMany({ where, with: related, orderBy: { nextRunAt: "asc", createdAt: "desc" }, limit: 30 });
       const paces = await quietPaces(rows);
-      // What runs may do names people and accounts, so it stays where the instruction does, and out of external rooms.
-      const hidden = allTeam && actor.teamOnly;
-      const approved = hidden || !await verifiedChat(ctx.session.auth) ? new Map<string, unknown[]>() : await approvedActionsOf(rows.map(row => row.id));
+      // What runs may do names people and accounts, so keep it out of external or unverified rooms.
+      const approved = !verified ? new Map<string, unknown[]>() : await approvedActionsOf(rows.map(row => row.id));
       const tasks = rows.map(row => ({ ...view(row, undefined, paces.get(row.id)), ...(approved.get(row.id)?.length && { actions: approved.get(row.id) }) })), now = { now: localNow(new Date(), actor.timeZone), timeZone: actor.timeZone };
       if (!allTeam) return { tasks, ...now };
       const total = await db.$count(tables.reminder, whereSql("reminder", where));
       return {
-        tasks: actor.teamOnly ? tasks.map(task => ({ ...task, instruction: undefined })) : tasks, ...now, total,
+        tasks, ...now, total,
         ...(total > tasks.length && { more: "Only the first tasks are listed. The Automations page shows all of them." }),
-        ...(actor.teamOnly && { note: "Instructions are only shown in a direct chat." }),
       };
     },
   });

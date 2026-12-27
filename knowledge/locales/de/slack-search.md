@@ -2,7 +2,6 @@
 id: slack-search
 title: Öffentliche Slack-Kanäle durchsuchen
 summary: Finden Sie Entscheidungen, Nachrichten und Dateien in öffentlichen Slack-Kanälen und prüfen Sie die Quellen.
-source: 439c4f16af67
 ---
 
 ## Überblick

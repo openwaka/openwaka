@@ -2,7 +2,6 @@
 id: sharepoint
 title: Mit SharePoint arbeiten
 summary: Verbinden Sie ein Microsoft-Arbeitskonto, damit Waka SharePoint-Dateien findet und liest, Listen und Excel-Tabellen füllt und Links erstellt. Was eine Freigabe braucht und was nicht geht.
-source: 39ea8eb77d49
 ---
 
 ## Überblick

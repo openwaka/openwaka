@@ -2,7 +2,6 @@
 id: watch-pages
 title: 盯着公开网页或订阅源的变化
 summary: 让 Waka 定时查看公开网页、RSS 或 Atom 订阅源，只在你关心的内容有变化时告诉你。
-source: 10fb43404060
 ---
 
 ## 功能说明

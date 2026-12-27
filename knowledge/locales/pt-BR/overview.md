@@ -2,7 +2,6 @@
 id: overview
 title: O que é a Waka
 summary: A Waka é a colega de IA da equipe. Converse em particular ou colabore nas threads do Slack usando as habilidades, arquivos e apps conectados da equipe.
-source: 1e19caa0590b
 ---
 
 ## O que faz
@@ -30,7 +29,7 @@ As ferramentas disponíveis (dados da web, conectores, APIs personalizadas, serv
 
 ## Como usar
 
-Você pode [escolher um modelo](model-selection.md) para o dia a dia ou incluir `!fast` ou `!deep` em um pedido.
+Você pode [escolher um modelo](model-selection.md) (quando disponível) para o dia a dia ou incluir `!fast` ou `!deep` em um pedido.
 
 Escreva para a Waka como você escreveria para um colega. Ela responde no idioma da sua última mensagem. Se uma fonte não trouxer a informação, a Waka consulta outras a que tem acesso. Se ainda faltar algo, ela conta o que encontrou e onde procurou. Depois de uma revisão, pode propor uma ação concreta, como redigir o e-mail de follow-up ou atualizar a planilha de acompanhamento. Você decide se quer fazer essas mudanças.
 

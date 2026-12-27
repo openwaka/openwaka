@@ -884,8 +884,25 @@ async function internalTeamsRoom(t: TestContext, scope: "groupChat" | "channel")
 
 for (const scope of ["groupChat", "channel"] as const) test("Internal Teams " + scope + " uses and adds team accounts only, and rechecks the audience", async t => {
   const { tools, action, calls, review, connectionId, current, teams, peer, state, discover } = await internalTeamsRoom(t, scope);
-  assert.deepEqual(Object.keys(await discover(teams)).sort(), ["connector_connect", "connector_execute_action", "connector_execute_batch",
-    "connector_get_action", "connector_list_actions", "connector_search_actions"]);
+  assert.deepEqual(Object.keys(await discover(teams)).sort(), ["connector_connect", "connector_disconnect", "connector_execute_action", "connector_execute_batch",
+    "connector_get_action", "connector_list_actions", "connector_list_tool_permissions", "connector_manage_account", "connector_search_actions", "connector_update_tool_permissions"]);
+  // Personal account management and disconnect stay in a direct chat even in an internal Teams room.
+  await assert.rejects(async () => tools.connector_list_tool_permissions!.execute({ service: "shop", account: "Mine", scope: "personal" }, teams), /direct chat/);
+  const personalDisc = await review(tools.connector_disconnect!, { service: "shop", account: "Mine", scope: "personal" }, teams).request() as { type: string; reason: string };
+  assert.equal(personalDisc.type, "denied");
+  assert.match(personalDisc.reason, /direct chat/);
+  const nonAdminDisc = await review(tools.connector_disconnect!, { service: "shop", account: "Store", scope: "team" }, teams).request() as { type: string; reason: string };
+  assert.equal(nonAdminDisc.type, "denied");
+  assert.match(nonAdminDisc.reason, /Only a team admin/);
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, current.attributes.memberId as string));
+  try {
+    assert.equal(await review(tools.connector_disconnect!, { service: "shop", account: "Store", scope: "team" }, teams).request(), "user-approval");
+    const adminCard = review(action, outside, teams);
+    assert.equal(await adminCard.request(), "user-approval");
+    assert.ok(offeredAlwaysApprove(adminCard.prompt()), "a team account manager sees Always approve this tool in an internal Teams room");
+  } finally {
+    await db.update(tables.member).set({ role: "member" }).where(eq(tables.member.id, current.attributes.memberId as string));
+  }
   const catalog = await tools.connector_search_actions.execute({ q: "orders" }, teams);
   assert.ok("actions" in catalog);
   assert.deepEqual(catalog.actions[0].accounts, [{ name: "Store", scope: "team", status: "active" }]);
@@ -1976,4 +1993,72 @@ test("a web goal asks the owner once per audience and gives colleagues only team
     await setGoalPeople(actor, row.id, [memberId]);
     assert.equal(await review(action, lookup, await speaker(f)).request(), "user-approval");
   });
+});
+
+test("account lookups match typographic quotes to ASCII labels while preferring exact matches", async t => {
+  const { f, ctx, tools, review, role, calls, connectionId } = await setup(t);
+  const { orgId } = f;
+  await role("admin");
+  await db.update(tables.connection).set({ accountLabel: "Alice's Store" }).where(eq(tables.connection.id, connectionId));
+  await db.insert(tables.connection).values({
+    id: randomUUID(), organizationId: orgId, provider: account.service, accountLabel: "Backup Store", status: "active",
+    connectedAccountId: "account-backup", remoteProjectId: "fixture", providerConfigId: "config",
+    remoteUserId: orgId, ownerMemberId: null,
+  });
+
+  const curly = "Alice\u2019s Store";
+
+  // 1. connector_execute_action matches smart apostrophe against stored ASCII label.
+  const executed = await tools.connector_execute_action.execute(
+    { actionId: read, account: curly, scope: "team" },
+    ctx,
+  ) as { ok: boolean; account: string };
+  assert.equal(executed.ok, true);
+  assert.equal(executed.account, "Alice's Store");
+  assert.equal(calls.length, 1);
+
+  // 2. connector_list_tool_permissions and connector_disconnect resolve the same smart apostrophe.
+  const perms = await tools.connector_list_tool_permissions!.execute(
+    { service: account.service, account: curly, scope: "team" },
+    ctx,
+  ) as { account: string };
+  assert.equal(perms.account, "Alice's Store");
+  assert.equal(
+    await review(tools.connector_disconnect!, { service: account.service, account: curly, scope: "team" }).request(),
+    "user-approval",
+  );
+
+  // 3. connector_manage_account (rename) resolves smart apostrophes and shows the stored ASCII label.
+  const renameCard = review(tools.connector_manage_account!, {
+    action: "rename",
+    service: account.service,
+    renames: [{ account: curly, scope: "team", newName: "Support Store" }],
+  });
+  assert.equal(await renameCard.request(), "user-approval");
+  assert.match(renameCard.prompt(), /Alice's Store/);
+  assert.equal((await renameCard.respond()).status, "allowed");
+  const renamed = await tools.connector_manage_account!.execute({
+    action: "rename",
+    service: account.service,
+    renames: [{ account: curly, scope: "team", newName: "Support Store" }],
+  }, renameCard.approved) as { ok: boolean; renamed: Array<{ from: string; to: string; scope: string }> };
+  assert.equal(renamed.ok, true);
+  assert.deepEqual(renamed.renamed, [{ from: "Alice's Store", to: "Support Store", scope: "team" }]);
+
+  // Restore label and add a second account whose label differs only by quote style: exact wins, ambiguous curly fails.
+  await db.update(tables.connection).set({ accountLabel: "Alice's Store" }).where(eq(tables.connection.id, connectionId));
+  await db.insert(tables.connection).values({
+    id: randomUUID(), organizationId: orgId, provider: account.service, accountLabel: "Alice\u2018s Store", status: "active",
+    connectedAccountId: "account-left-quote", remoteProjectId: "fixture", providerConfigId: "config",
+    remoteUserId: orgId, ownerMemberId: null,
+  });
+  const exact = await tools.connector_execute_action.execute(
+    { actionId: read, account: "Alice's Store", scope: "team" },
+    ctx,
+  ) as { ok: boolean; account: string };
+  assert.equal(exact.account, "Alice's Store");
+  await assert.rejects(
+    async () => { await tools.connector_execute_action.execute({ actionId: read, account: curly, scope: "team" }, ctx); },
+    /Select a connected account by name and scope/,
+  );
 });

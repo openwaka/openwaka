@@ -7,7 +7,7 @@ import { test, waitFor } from "../harness.mjs";
 import { CONTINUES, continuesAfterTopUp } from "../top-up.mjs";
 import { visitorPage } from "../analytics-page.mjs";
 
-const model = "anthropic/claude-sonnet-5.5";
+const model = "anthropic/claude-sonnet-5.6";
 const token = "123456:e2e-telegram-token";
 const sender = 778899001;
 const unlinked = 778899002;
@@ -58,7 +58,7 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     if (req.url === "/v1/models/catalog") {
       res.setHeader("content-type", "application/json");
       res.end(JSON.stringify({
-        models: [{ slug: model, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.5", contextWindowTokens: 200_000 }] }],
+        models: [{ slug: model, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.6", contextWindowTokens: 200_000 }] }],
         providerAliases: {},
       }));
     } else if (req.url?.endsWith("/language-model")) {

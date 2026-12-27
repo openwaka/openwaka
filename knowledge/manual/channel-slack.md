@@ -31,7 +31,7 @@ Waka greets channels and lists team tools in verified internal ones with team ac
 
 Mention @Waka on new posts. Admins can ask in verified internal chats for replies without mentions here, or everywhere after approving. In **Chat apps → Slack → Manage**, the **Access** switch includes future internal channels. **Edit** saves exceptions. Guest and external rooms need @Waka. Every post uses credits, even unanswered. Chatter costs only a quick check. Waka answers questions and feedback in threads, not messages to others. For longer work it first says what it checks.
 
-Admins set the [channel model](model-selection.md). Try `!fast` or `!deep` once.
+If unlocked, admins set [models](model-selection.md). Try `!fast` or `!deep`.
 
 1. **Add to Slack** on Waka’s Slack page signs you in and connects your team [without an account](who-can-use-waka.md). Admins can use web chat or Chat apps. Approve in the same browser within 30 minutes.
 2. Admins add public channels (shared ones singly) at setup or in **Chat apps → Slack → Manage → Add to channels**. Or [ask Waka to join](slack-channel-management.md). Private channels need `/invite @Waka`.

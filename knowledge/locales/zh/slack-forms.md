@@ -2,7 +2,6 @@
 id: slack-forms
 title: 在 Slack 里收集回答
 summary: 让 Waka 用弹窗表单向你或团队收集信息。话题里的所有人都能看到谁提交了哪些回答。
-source: 4f03e4a77592
 ---
 
 ## 功能说明

@@ -2,7 +2,6 @@
 id: watch-pages
 title: Acompanhar mudanças em uma página pública ou feed
 summary: A Waka verifica uma página pública, um feed RSS ou Atom e só avisa quando muda o que você pediu.
-source: 10fb43404060
 ---
 
 ## O que faz

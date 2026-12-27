@@ -2,7 +2,6 @@
 id: partner-program
 title: Partnerprogramm
 summary: Wie Berater, Agenturen und Creator neue Teams an Waka auf openwaka.com vermitteln und 20 % Provision verdienen, und welche Personen und Zahlungen dafür infrage kommen.
-source: 6893d89515fb
 ---
 
 ## Überblick

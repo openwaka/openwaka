@@ -31,7 +31,7 @@ const NOT_CONVERTED = new Set([
   "components/chat-view.tsx",
   "components/checkout-view.tsx",
   "components/connector-access.tsx",
-  "components/connector-account-tools.tsx",
+  "components/tool-policy-table.tsx",
   "components/connector-accounts.tsx",
   "components/connector-oauth-settings.tsx",
   "components/connector-shared.tsx",

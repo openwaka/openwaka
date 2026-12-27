@@ -2,7 +2,6 @@
 id: sharepoint
 title: 使用 SharePoint
 summary: 连接微软工作账号后，Waka 可以查找和读取 SharePoint 文件、填写列表和 Excel 表格、创建共享链接。了解哪些操作要审批，以及 Waka 做不到什么。
-source: 39ea8eb77d49
 ---
 
 ## 功能说明

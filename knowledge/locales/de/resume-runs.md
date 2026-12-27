@@ -2,7 +2,6 @@
 id: resume-runs
 title: Eine angehaltene Automatisierung fortsetzen
 summary: Setzen Sie eine Automatisierung nach Zeitplan fort, die mittendrin angehalten hat, auf der Seite des Durchlaufs oder mit einer Antwort in Ihrer Chat-App. Wer das kann und wie lange.
-source: 5b1c2bb148c0
 ---
 
 ## Überblick

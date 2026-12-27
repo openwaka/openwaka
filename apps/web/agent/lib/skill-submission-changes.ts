@@ -152,7 +152,7 @@ export async function submitSkill(actor: Actor, { path, language }: Input, ctx: 
 }
 
 function requirePrivate(actor: Actor) {
-  if (actor.sharedRoom) throw new Error(movedToPrivate("Submitted skills are listed and decided in a direct chat with Waka or on the Skills page.",
+  if (actor.sharedRoom) throw new Error(movedToPrivate("Submitted skills are read in full and decided in a direct chat with Waka or on the Skills page.",
     actor.privateChatUrl, consoleUrl("/skills", actor.organizationId)));
 }
 
@@ -161,13 +161,14 @@ const page = (submission: { id: string; name: string }, organizationId: string) 
   return base && { page: base + withOrg(skillSubmissionPath(submission), organizationId) };
 };
 
-/** An admin's waiting drafts and everyone's own recent ones, or one draft in full. */
+/** An admin's waiting drafts and everyone's own recent ones, or one draft in full.
+ *  Shared rooms omit draft descriptions and return reasons so unpublished text and private feedback stay out of the room. */
 export async function listSkillSubmissions(actor: Actor, { submission }: Input) {
-  requirePrivate(actor);
-  const { organizationId, userId } = actor;
+  const { organizationId, userId, sharedRoom } = actor;
   const isAdmin = isOrgAdminRole(actor.role);
   if (submission) {
     requireAdmin(actor);
+    requirePrivate(actor);
     const draft = await skillSubmissionDetail(actor, submission, workspaceBlobStore());
     if (!draft) throw new Error("No submitted skill has that ID. Check list_skill_submissions.");
     let room = READ_CHARS;
@@ -186,8 +187,19 @@ export async function listSkillSubmissions(actor: Actor, { submission }: Input) 
     }),
   ]);
   return {
-    ...(waiting && { waitingForAdmin: waiting.map(item => ({ submission: item.id, skill: item.name, description: item.description, submittedBy: item.submittedBy, submittedAt: item.submittedAt, ...page(item, organizationId) })) }),
-    submittedByThisPerson: mine.map(({ id, name, createdAt, ...rest }) => ({ submission: id, skill: name, submittedAt: createdAt.toISOString(), ...rest })),
+    ...(waiting && {
+      waitingForAdmin: waiting.map(item => ({
+        submission: item.id, skill: item.name, ...(!sharedRoom && { description: item.description }),
+        submittedBy: item.submittedBy, submittedAt: item.submittedAt, ...page(item, organizationId),
+      })),
+    }),
+    submittedByThisPerson: mine.map(({ id, name, createdAt, returnReason, status }) => ({
+      submission: id, skill: name, status, ...(!sharedRoom && { returnReason }), submittedAt: createdAt.toISOString(),
+    })),
+    ...(sharedRoom && {
+      note: movedToPrivate("Shared rooms show only submission names, status and links. Read full drafts, return reasons or decide in a direct chat with Waka or on the Skills page.",
+        actor.privateChatUrl, consoleUrl("/skills", organizationId)),
+    }),
   };
 }
 

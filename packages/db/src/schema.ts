@@ -779,7 +779,7 @@ export const slackChannelPolicy = pgTable("slack_channel_policy", {
   check("slack_channel_policy_external_auto", sql`NOT ${table.allowExternalPrompt} OR ${table.threadReplyMode} = 'auto'`),
 ]);
 
-// Retains keyed HMAC-SHA256 digests of verified real identities (email / OAuth) that have claimed the
+// Retains keyed HMAC-SHA256 digests of verified real identities (email / OAuth) and company email domains that have claimed the
 // one-time starter credit grant, and of the workspaces and chat accounts that unlocked a stage of it, across user and
 // organization deletion, without storing plaintext identifiers.
 export const starterCreditClaim = pgTable("starter_credit_claim", {
@@ -1303,4 +1303,20 @@ export const docVersionSource = pgTable("doc_version_source", {
   check("doc_version_source_account_check", sql`num_nonnulls(${t.connectionId}, ${t.customApiId}, ${t.mcpServerId}) = 1`),
   check("doc_version_source_refresh_check", sql`${t.refreshMinutes} >= 5`),
   check("doc_version_source_data_check", sql`octet_length(${t.data}) <= 262144`),
+]);
+
+// Per-tool overrides for external services (upstream accounts and custom MCP servers).
+// IDs are opaque and unique within a team's service; use provider operation IDs without source prefixes.
+export const serviceToolPolicy = pgTable("service_tool_policy", {
+  organizationId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
+  source: text({ enum: ["social", "ads", "aisa_data", "mcp"] }).notNull(),
+  targetId: text().notNull(),
+  actionId: text().notNull(),
+  mode: text({ enum: ["off", "auto", "ask"] }).notNull(),
+  updatedByUserId: text().references(() => user.id, { onDelete: "set null" }),
+  updatedAt: timestamp({ precision: 3 }).defaultNow().notNull(),
+}, t => [
+  primaryKey({ columns: [t.organizationId, t.source, t.targetId, t.actionId] }),
+  check("service_tool_policy_source_check", sql`${t.source} in ('social','ads','aisa_data','mcp')`),
+  check("service_tool_policy_mode_check", sql`${t.mode} in ('off','auto','ask')`),
 ]);

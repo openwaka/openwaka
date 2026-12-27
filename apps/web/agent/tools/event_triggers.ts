@@ -36,7 +36,7 @@ import { TeamsReachError } from "../lib/teams-reach";
 import { deniedApproval } from "../lib/review-limit";
 import { memberScope, record as recordObject, requireMember, type MemberAuth } from "../lib/tool-support";
 import { costMicros, recordTurnCharge } from "../lib/turn-credits";
-import { sameMemberConnectorResponder } from "./connectors";
+import { sameMemberConnectorResponder } from "../integrations/connectors";
 
 const copy = {
   en: { ...EVENT_APPROVAL_COPY.en, visible: "Visible to", settings: "Settings", defaults: "Default settings", personal: "Private", team: "Entire team", link: "Set up webhook (once within 30 minutes)", all: "All readable Slack channels",

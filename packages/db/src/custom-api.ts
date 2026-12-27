@@ -2,9 +2,10 @@ import { createHash, randomBytes } from "node:crypto";
 import { and, eq, gt, isNull, notInArray, or, sql } from "drizzle-orm";
 
 import { db, type Database } from "./client";
-import { customApi as api, customApiToolPolicy as policy, member } from "./schema";
+import { customApi as api, member, serviceToolPolicy as policy } from "./schema";
 import { stopServiceDocData } from "./doc-data-store";
-import type { ToolPolicyUpdate } from "./connector-tool-policy";
+import type { ToolPolicyMode, ToolPolicyUpdate } from "./connector-tool-policy";
+import { deleteToolPolicies, toolPolicyStore } from "./service-tool-policy";
 
 export type CustomApi = typeof api.$inferSelect;
 
@@ -43,28 +44,36 @@ export async function consumeCustomApiSetup(draft: CustomApi, userId: string, cr
 
 // Removed methods lose their overrides so that re-enabling one starts at its default.
 export async function updateCustomApi(tx: Database, current: CustomApi, patch: Partial<CustomApi>) {
-  if (patch.allowedMethods) await tx.delete(policy).where(and(eq(policy.customApiId, current.id), notInArray(policy.method, patch.allowedMethods)));
+  if (patch.allowedMethods) await tx.delete(policy).where(and(eq(policy.organizationId, current.organizationId), eq(policy.source, "custom_api"),
+    eq(policy.targetId, current.id), notInArray(policy.actionId, patch.allowedMethods)));
   const [row] = await tx.update(api).set(patch).where(eq(api.id, current.id)).returning();
   const replaced = new URL(row!.baseUrl).origin !== new URL(current.baseUrl).origin || row!.credentialsSealed !== current.credentialsSealed;
   if (replaced || !row!.enabled || !row!.allowedMethods.includes("GET")) await stopServiceDocData(tx, { customApiId: current.id }, replaced);
   return row!;
 }
 
-export async function customApiOverrides(customApiId: string, client: Database = db) {
-  const rows = await client.query.customApiToolPolicy.findMany({ where: { customApiId } });
+export async function customApiOverrides(customApiId: string, client: Database = db): Promise<Record<string, ToolPolicyMode>> {
+  // The API names its team, which leads the primary key.
+  const rows = await client.select({ method: policy.actionId, mode: policy.mode }).from(api).innerJoin(policy, and(
+    eq(policy.organizationId, api.organizationId), eq(policy.source, "custom_api"), eq(policy.targetId, api.id),
+  )).where(eq(api.id, customApiId));
   return Object.fromEntries(rows.map(row => [row.method, row.mode]));
 }
 
-export async function saveCustomApiOverrides(tx: Database, customApiId: string, updatedByUserId: string, updates: ToolPolicyUpdate[]) {
-  if (!updates.length) await tx.delete(policy).where(eq(policy.customApiId, customApiId));
-  for (const { actionId: method, mode } of updates) {
-    if (mode === null) await tx.delete(policy).where(and(eq(policy.customApiId, customApiId), eq(policy.method, method)));
-    else await tx.insert(policy).values({ customApiId, method, mode, updatedByUserId }).onConflictDoUpdate({
-      target: [policy.customApiId, policy.method], set: { mode, updatedByUserId, updatedAt: new Date() },
-    });
-  }
-  if (updates.some(({ actionId, mode }) => actionId === "GET" && mode !== null && mode !== "auto")) await stopServiceDocData(tx, { customApiId });
-  return customApiOverrides(customApiId, tx);
+/** The caller holds the API's row (lockCustomApi), so its settings cannot outlive it. No updates means a reset. */
+export async function saveCustomApiOverrides(tx: Database, current: Pick<CustomApi, "id" | "organizationId">, updatedByUserId: string, updates: ToolPolicyUpdate[]) {
+  await toolPolicyStore({ organizationId: current.organizationId, source: "custom_api", targetId: current.id }, tx)
+    .save(updatedByUserId, updates.length ? updates : "resetAll");
+  if (updates.some(({ actionId, mode }) => actionId === "GET" && mode !== null && mode !== "auto")) await stopServiceDocData(tx, { customApiId: current.id });
+  return customApiOverrides(current.id, tx);
+}
+
+export async function deleteCustomApi(organizationId: string, id: string) {
+  return db.transaction(async tx => {
+    const [row] = await tx.delete(api).where(and(eq(api.id, id), eq(api.organizationId, organizationId))).returning();
+    if (row) await deleteToolPolicies({ organizationId, source: "custom_api", targetIds: [id] }, tx);
+    return row;
+  });
 }
 
 /** Only public configuration may enter Eve's turn cache or the capability inventory. */

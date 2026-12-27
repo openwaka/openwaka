@@ -8,7 +8,7 @@ summary: Verbinden Sie Konten bei externen Diensten auf der Seite Integrationen,
 
 Sobald ein Konto verbunden ist, kann Waka in externen Diensten arbeiten, etwa in Shops, Werbenetzwerken und Business-Apps. Bitten Sie um etwas, findet er die passende Aktion im Dienst, prüft, was die Aktion braucht, und führt sie mit einem Konto aus, das Sie nutzen können.
 
-Wenn Sie im Chat ein Social-Media- oder Werbekonto verbinden möchten, kann Waka eine eigene Teamverbindung anbieten. Ein Team-Admin meldet sich an. Bestehende App-Verbindungen bleiben nutzbar. Für Reddit-Beiträge und TikTok Shop nutzen Sie die normale App-Verbindung.
+Bei den meisten Social-Media- und Werbeplattformen meldet sich ein Team-Admin für das ganze Team an. Früher verbundene App-Konten bleiben nutzbar. Für Reddit-Beiträge und TikTok Shop nutzen Sie die normale App-Verbindung.
 
 ## Verfügbarkeit und Voraussetzungen
 

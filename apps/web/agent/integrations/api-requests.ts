@@ -1,5 +1,5 @@
 import { customApiOverrides, db, readyCustomApis, type CustomApi } from "@waka/db";
-import { defineDynamic, defineTool, type DynamicContext, type ToolContext } from "eve/tools";
+import { defineTool, type DynamicContext, type ToolContext } from "eve/tools";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { createCustomApi, draftSchema } from "../../lib/api/custom-api-config";
 import { isOrgAdminRole } from "../../lib/api/org-role";
@@ -7,13 +7,12 @@ import { authBaseURL } from "../../lib/auth/origin";
 import { rememberConnectOrigin } from "../../lib/connect-origin";
 import { defaultApiMode } from "../../lib/custom-api";
 import type { Locale } from "../../lib/locale";
-import { unifiedTurn } from "../integrations/flag";
 import { sameMemberResponder } from "../lib/approval-ux";
 import { chatAudience, connectionRoom, teamAudience } from "../lib/chat-audience";
 import type { ReviewReason } from "../lib/connector-approval-copy";
 import { customToolDecision, judgeCall, withReason, type DecisionContext } from "../lib/connector-judge";
 import { memberLocale } from "../lib/connector-sign-in";
-import { callSchema, sendApiRequest, targetUrl, type ApiCall } from "../lib/custom-api-request";
+import { sendApiRequest, targetUrl, type ApiCall } from "../lib/custom-api-request";
 import { externalOutput } from "../lib/external-output";
 import { memberScope, needsUserApproval, parseToolInput, requireMember, type MemberAuth } from "../lib/tool-support";
 
@@ -131,16 +130,8 @@ export function apiRequests(read: (input: unknown) => ApiRequest, { session, fet
   };
 }
 
-export function apiTool(target: ApiTarget, method: string, session: Pick<ToolContext["session"], "auth">, fetchImpl?: typeof fetch) {
-  return defineTool({
-    description: `${method} requests to ${target.name} under ${target.baseUrl}.${target.docsUrl ? " Documentation: " + target.docsUrl : ""} Never supply credentials.`,
-    inputSchema: callSchema,
-    ...apiRequests(input => ({ target, method, call: parseToolInput(callSchema, input) }), { session, fetchImpl }),
-  });
-}
-
 /** The APIs of this chat and, where people talk to Waka, the tool that sets one up. */
-export async function customApisForTurn(ctx: DynamicContext, unified = false) {
+export async function customApisForTurn(ctx: DynamicContext) {
   const { auth } = ctx.session;
   const scope = memberScope(auth);
   if (!scope || (auth.initiator && memberScope({ current: auth.initiator })?.orgId !== scope.orgId)) return null;
@@ -149,8 +140,7 @@ export async function customApisForTurn(ctx: DynamicContext, unified = false) {
   const internal = teamAudience(room.audience);
   // Memoize only public metadata. Re-read membership, destination, credentials and policy immediately before dispatch.
   const read = async (): Promise<ApiTarget[]> => {
-    // Unified tools are registered for the chat and check the speaker themselves.
-    if (!unified) await requireMember(auth);
+    // The tools are registered for the chat and check the speaker themselves.
     const rows = room.personalAccountsOnly ? [] : await readyCustomApis(scope.orgId, !internal);
     return rows.map(({ updatedAt, ...row }) => ({ ...row, version: updatedAt.getTime() }));
   };
@@ -159,10 +149,3 @@ export async function customApisForTurn(ctx: DynamicContext, unified = false) {
   const interactive = internal && scope.userId && scope.memberId && !auth.current?.attributes.scheduledOccurrenceId;
   return { targets, internal, setup: interactive ? setup : null };
 }
-
-export default defineDynamic(async ctx => {
-  if (await unifiedTurn(ctx)) return null;
-  const apis = await customApisForTurn(ctx);
-  return apis && { ...(apis.setup && { create_custom_api: setup }), ...Object.fromEntries(apis.targets.flatMap(target => target.allowedMethods.map(method =>
-    [`api_${target.slug}_${method.toLowerCase()}`, apiTool(target, method, ctx.session)] as const))) };
-});

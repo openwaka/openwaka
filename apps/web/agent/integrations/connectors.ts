@@ -1,7 +1,7 @@
 import type { DynamicContext } from "eve/tools";
 import { aisaApiConfigFromEnv } from "../lib/aisa-api";
 import { preferredPlatform } from "../../lib/integration-platforms";
-import { scheduledTurn, unifiedTurn } from "../integrations/flag";
+import { scheduledTurn } from "./turn";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { agentActor, agentDimensions, rejectedApproval } from "../lib/product-events";
 import { chatAudience, connectorRoom, interactiveSlackRoom, sharedTeamsChat, teamAudience, teamRefusal, verifiedInteractiveChat } from "../lib/chat-audience";
@@ -21,7 +21,7 @@ import {
   type ConnectionAccount, type ToolPolicyMode,
 } from "@waka/db";
 import { defineState } from "eve/context";
-import { defineDynamic, defineTool, type ToolContext } from "eve/tools";
+import { defineTool, type ToolContext } from "eve/tools";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
@@ -381,7 +381,7 @@ export function connectorTools(...args: Parameters<typeof connectorKit>) {
   return connectorKit(...args)?.tools ?? null;
 }
 
-function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSession, options?: { scheduled?: boolean; unified?: boolean }) {
+function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSession, options?: { scheduled?: boolean }) {
   const config = oomolTeamConfigFromEnv(env);
   if (!config) return null;
   const projectOutput = externalOutput({ session, folder: "connectors" });
@@ -417,7 +417,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
     if (typeof action?.service !== "string" || !service.safeParse(action.service).success) {
       throw new Error(`Connector action is unavailable. ${CALL_FAILED}`);
     }
-    if (options?.unified && action.service === "aisa") throw new Error("Use aisa_search for AIsa data.");
+    if (action.service === "aisa") throw new Error("Use aisa_search for AIsa data.");
     return { action, provider: action.service };
   }
 
@@ -527,7 +527,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
       return { ok: false as const, reason: teamManagersOnly(target, "disconnect") };
     }
     if (isBorrowed(target)) {
-      return { ok: false as const, reason: `${ownerOnly(target, "disconnect")} This person can remove it from their own list with connector_manage_account (leave_shared).` };
+      return { ok: false as const, reason: `${ownerOnly(target, "disconnect")} This person can remove it from their own list with integration_manage (share_account with sharing leave_shared).` };
     }
     return {
       ok: true as const,
@@ -635,7 +635,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
     const how = isBorrowed(account) ? `${ownerOnly(account, "reconnect", hideLabel)} Tell the person to ask them to ${step}.`
       : !await managesAccount(auth, account) ? await reconnectElsewhere(auth, account, step)
       : chatConnectBlocked(ctx, account.provider) ? `Tell the person to ${step} at ${page} and then try again.`
-      : `Call connector_connect now with service "${account.provider}", scope "${account.scope}"${hideLabel || otherApp ? "" : `, account "${account.label}"`} and ${otherApp ? "another" : "missingPermission"} true. It sends the person a link. ` +
+      : `Call integration_connect now with action ${hideLabel || otherApp ? "connect" : "reconnect"}, source oomol, service "${account.provider}", scope "${account.scope}"${hideLabel || otherApp ? "" : `, account "${account.label}"`} and ${otherApp ? "another" : "missingPermission"} true. It sends the person a link. ` +
         `Tell them to ${usesKey ? `enter a key there that has this permission, created at ${service}` : "approve every permission there"}. Then run the action again${otherApp ? " with the new account" : ""}.`;
     if (usesKey) return how;
     if (otherApp) return `${how} Do not suggest a reconnect: it keeps the app the account signed in with, and only a new account uses the team's own OAuth app. The old one can be disconnected afterwards.`;
@@ -1053,7 +1053,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
 
   async function leavePlan(actor: AccountActor, input: ManageAccountInput) {
     const target = await sharingTarget(actor, input, "left");
-    if (!isBorrowed(target)) throw new Error(`"${target.label}" belongs to this person. Use connector_disconnect to disconnect it.`);
+    if (!isBorrowed(target)) throw new Error(`"${target.label}" belongs to this person. Use integration_connect with action disconnect to disconnect it.`);
     return { target, pin: JSON.stringify(["leave_shared", connectorGrant(target)]) };
   }
 
@@ -1328,7 +1328,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
         let added = false;
         let signedIn = false;
         if (!account) {
-          if (options?.unified && aisaApiConfigFromEnv(env) && preferredPlatform(provider).source !== "oomol") {
+          if (aisaApiConfigFromEnv(env) && preferredPlatform(provider).source !== "oomol") {
             throw new Error("Use integration_connect for a new social or advertising account.");
           }
           // No account yet: connect one in this chat, personal unless the user asked for the team's or picks it on the page.
@@ -1376,7 +1376,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
     connector_execute_batch: defineTool({
       description: "Call once for 2–20 outgoing actions or file changes in one repository using the same connected service, account and scope. " +
         "Pass one item per file or message with its final actionId and full provider input, including content. " +
-        "The member selects items on one approval card. Report each success, decline or failure. Never repeat completed or declined items. Use connector_execute_action for one item.",
+        "The member selects items on one approval card. Report each success, decline or failure. Never repeat completed or declined items. Use a single actionId for one item.",
       inputSchema: connectorBatch,
       toModelOutput: externalOutput<{ ok: boolean; results: { index: number; ok: boolean; error?: string; status?: string }[] }>({
         session, folder: "connectors",
@@ -1387,7 +1387,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
           const decision = needsUserApproval(ctx.session.auth);
           if (typeof decision === "object") return decision;
           // The answer to a batch card goes to the member's own chat session, not to this run.
-          if (commentRun(ctx.session.auth)) return { type: "denied", reason: "Not available for a request in a comment. Call connector_execute_action for each item." };
+          if (commentRun(ctx.session.auth)) return { type: "denied", reason: "Not available for a request in a comment. Call integration_execute with one actionId for each item." };
           try {
             const input = parseToolInput(connectorBatch, ctx.toolInput);
             const { account, orgId, userId, actions, consent, audience } = await resolveBatch(input, ctx);
@@ -1828,7 +1828,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
   return { tools, taskActions: { review: reviewTaskActions, kept: keptTaskActions } };
 }
 
-export async function connectorsForTurn(ctx: DynamicContext, unified = false) {
+export async function connectorsForTurn(ctx: DynamicContext) {
   const scope = memberScope(ctx.session.auth);
   if (!scope) return null;
   const room = await connectorRoom(ctx.session.auth, ctx);
@@ -1843,7 +1843,7 @@ export async function connectorsForTurn(ctx: DynamicContext, unified = false) {
     if (!hasExternal && !channelEvent(ctx.session.auth)) return null;
   }
   const scheduled = scheduledTurn(ctx);
-  const tools = connectorTools(process.env, ctx.session, { scheduled, unified });
+  const tools = connectorTools(process.env, ctx.session, { scheduled });
   const teamsRoom = !external && sharedTeamsChat(ctx.session.auth);
   if (!tools || (!external && !teamsRoom && !ctx.session.auth.current?.attributes.webAudience)) return tools;
   return {
@@ -1861,5 +1861,3 @@ export async function connectorsForTurn(ctx: DynamicContext, unified = false) {
     }),
   };
 }
-
-export default defineDynamic(async ctx => await unifiedTurn(ctx) ? null : connectorsForTurn(ctx));

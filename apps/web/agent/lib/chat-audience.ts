@@ -496,12 +496,6 @@ export async function connectionRoom(auth: MemberAuth, turn?: TurnAudienceContex
   return room.connectionsAllowed ? { ...room, teamAllowed: true } : room;
 }
 
-export async function requireConnectionAudience(auth: MemberAuth) {
-  const room = await connectionRoom(auth);
-  if (!room.teamAllowed) throw new Error(teamRefusal(room));
-  return room.audience;
-}
-
 export function sharedTeamsChat(auth: MemberAuth) {
   return auth.current?.authenticator === "waka-teams" && auth.current.attributes.teamsConversationType !== "personal";
 }

@@ -58,7 +58,7 @@ import { endsConsents, MAX_TASK_ACTIONS } from "../lib/scheduled-consent";
 import { consentSection } from "../lib/scheduled-consent-copy";
 import { approvedActionsOf } from "../lib/scheduled-consent-run";
 import { clearTaskConsents, keepTaskConsents, readTaskConsents, replaceTaskConsents, type TaskConsent } from "../lib/scheduled-consent-store";
-import { taskAction, taskActionReview, type ReviewedTaskAction } from "./connectors";
+import { taskAction, taskActionReview, type ReviewedTaskAction } from "../integrations/connectors";
 import { connectorGrant } from "../../lib/connector-approval-target";
 import { SETTINGS_LABELS, settingsPrompt } from "../lib/settings-approval-copy";
 import { settingsActor, verifiedChat } from "../lib/verified-chat";

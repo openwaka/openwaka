@@ -25,7 +25,7 @@ Eigene MCP-Server finden Sie auf dem Tab Eigene der Seite Integrationen in der W
 
 Ein ausgeschalteter Server behält seine Einstellungen, aber Waka nutzt ihn nicht, bis er wieder eingeschaltet wird. Sind für das Team externe Berechtigungen aktiviert, sind eigene MCP-Server in externen Kanälen standardmäßig aus; ein Admin kann in den Servereinstellungen **In externen Kanälen erlauben** einschalten, und freigegebene Server zeigen das Abzeichen **External**.
 
-Wenn Ihr Team Tool-Einstellungen für MCP-Server hat, öffnen Sie einen Server, um seine Tools zu sehen. Ansehen können sie alle. Ein Admin wählt dort oder im Chat für jedes Tool:
+Öffnen Sie einen Server, um seine Tools zu sehen. Ansehen können sie alle. Ein Admin wählt dort oder im Chat für jedes Tool:
 
 - **Auto**: Waka nutzt das Tool, wenn Sie darum bitten, und fragt vorher, wenn das nicht sicher ist.
 - **Fragen**: Waka fragt jedes Mal, sogar vor dem Lesen.

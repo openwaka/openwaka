@@ -14,7 +14,6 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { test } from "node:test";
 import { OomolProjectClient, OomolTeamClient, organizationOAuthConfigSlug } from "@waka/connector-client";
-import { startFakeMcpServer } from "@waka/connector-client/testing";
 
 import { isConnectionAuthorizationRequiredError } from "eve/connections";
 import { calls, emptySessionView, foldEvents, type CallObservation } from "eve/events";
@@ -29,9 +28,10 @@ import { slackRoomFixture } from "./slack-room-fixture";
 import { sessionIdentity } from "./identity";
 import { CALL_FAILED, record } from "./tool-support";
 import dynamicAisa, { aisaTools } from "../tools/aisa";
-import dynamicConnectors, { connectorTools } from "../tools/connectors";
-import { redactResponse, teamMcpConnections } from "../connections/mcp";
+import { connectorTools } from "../integrations/connectors";
+import { mcpTools } from "../integrations/mcp";
 import { bashTool } from "../tools/bash";
+import { mcpForTurn, turnConnectors } from "../integrations/turn-fixture";
 import { webFetchTool } from "../tools/web_fetch";
 
 function context(member: { organizationId: string; userId: string; memberId: string }): ToolContext {
@@ -805,7 +805,7 @@ test("connector calls see team and own accounts and only send server-selected se
       return { ...context(newcomer), session: { auth: { current } } } as unknown as ToolContext;
     }
     const connect = async (scope: string) => tools.connector_connect.execute({ service: "github" }, teamsContext(scope));
-    const discover = dynamicEvaluate(dynamicConnectors);
+    const discover = turnConnectors;
     for (const scope of ["channel", "groupChat", ""]) {
       assert.equal(await discover(teamsContext(scope)), null);
       await assert.rejects(connect(scope), /unavailable/);
@@ -920,7 +920,7 @@ test("connector calls see team and own accounts and only send server-selected se
     failureResponse = { status: 403, body: { errorCode: "scope_missing" } };
     const denied = await run({ project_id: 1, query: "SELECT 2" });
     assert.equal(record(denied)?.error, "scope_missing");
-    assert.match(String(record(denied)?.guidance), /reports.read.*connector_connect.*scope "personal", account "Mine" and missingPermission true/);
+    assert.match(String(record(denied)?.guidance), /reports.read.*integration_connect.*scope "personal", account "Mine" and missingPermission true/);
     // Another sign-in is worth one try. After that the app itself is what lacks the permission.
     assert.match(String(record(denied)?.guidance), /approve every permission there/);
     const useless = /still fails with scope_missing after a new sign-in, do not ask for another one.*team's own OAuth app with it at \S*\/connector\/github, or whoever runs this deployment/;
@@ -987,12 +987,7 @@ test("the Eve service principal for a team task has a workspace identity and nul
   assert.deepEqual(sessionIdentity({ current: auth }), { orgId: "team", userId: null, memberId: null });
 });
 
-test("Eve MCP resolves only enabled servers from the session's team", async (t) => {
-  const server = await startFakeMcpServer({ tools: [{ name: "status" }] });
-  t.after(server.close);
-  t.mock.property(process, "env", { ...process.env, WAKA_MCP_ALLOW_PRIVATE: "1", VERCEL: "" });
-  const originalFetch = globalThis.fetch;
-  t.after(() => { globalThis.fetch = originalFetch; });
+test("a turn finds only enabled MCP servers of the session's team and saves large results", async () => {
   const orgs = await Promise.all(["current", "other"].map(async (name) => {
     const id = randomUUID();
     return db.insert(tables.organization).values({ id, name, slug: id }).returning().then(([row]) => requireRow(row));
@@ -1003,68 +998,34 @@ test("Eve MCP resolves only enabled servers from the session's team", async (t) 
   for (const [owner, name, enabled] of [[me, "Allowed", true], [me, "Disabled", false], [other, "Allowed", true]] as const) {
     const result = await createMcpServer({
       organizationId: owner.organizationId, createdByUserId: owner.userId, name,
-      url: server.url, headersCiphertext: null,
+      url: "https://mcp.example.test", headersCiphertext: null,
     });
     assert.ok(result.ok);
     ids[owner.organizationId + name] = result.id;
-    if (!enabled) await db.update(tables.mcpServer).set({ enabled }).where(eq(tables.mcpServer.id, result.id)).returning().then(([row]) => requireRow(row));
+    if (!enabled) await db.update(tables.mcpServer).set({ enabled }).where(eq(tables.mcpServer.id, result.id));
   }
-  const resolve = (active: typeof me, initiator = active) => teamMcpConnections({
+  const resolve = (active: typeof me, initiator = active) => mcpForTurn({
     session: { auth: { current: context(active).session.auth.current, initiator: context(initiator).session.auth.current } },
-    turn: { id: "turn" },
-    memo: async (_key: unknown, load: () => Promise<unknown>) => load(),
-  } as Parameters<typeof teamMcpConnections>[0]);
+  });
   const ours = await resolve(me);
   const oursId = ids[me.organizationId + "Allowed"];
-  assert.deepEqual(Object.keys(ours!), [`team-mcp-${oursId}`]);
-  assert.deepEqual(Object.keys((await resolve(other))!), [`team-mcp-${ids[other.organizationId + "Allowed"]}`]);
-  assert.equal(await resolve(other, me), null);
+  assert.deepEqual(ours.ids, [oursId]);
+  assert.deepEqual((await resolve(other)).ids, [ids[other.organizationId + "Allowed"]]);
+  assert.deepEqual((await resolve(other, me)).ids, []);
 
-  const connection = ours![`team-mcp-${oursId}`];
-  assert.equal(connection.instanceKey, oursId);
   const { ctx, files } = resultWorkspace();
-  const project = connection.toolCall!.toModelOutput!;
-  for (const result of ["small", { items: [] }, [{ type: "image", data: "AA==", mimeType: "image/png" }]]) {
-    assert.deepEqual(await project(result, ctx), { type: "json", value: { untrusted: true, result } });
-  }
+  const project = mcpTools([], context(me).session).mcp_execute.toModelOutput! as unknown as (output: object, ctx: ToolModelOutputContext) => Promise<{ value: unknown }>;
+  const image = { content: [{ type: "image", data: "AA==", mimeType: "image/png" }] };
+  assert.deepEqual(await project({ source: "mcp", ...image }, ctx), { type: "json", value: { untrusted: true, result: image } });
   assert.equal(files.size, 0);
   const rows = Array.from({ length: 400 }, (_, id) => ({ id, name: "MCP item " + id }));
-  const raw = { data: { rows } };
+  const raw = { source: "mcp", data: { rows } };
   assertSavedRows((await project(raw, ctx)).value, files, "mcp", raw, rows, ".data.rows");
 
-  const approval = connection.approval;
-  if (!approval || !("request" in approval)) assert.fail("Expected an MCP approval policy with its own prompt");
-  const approve = (toolAnnotations?: { readOnlyHint?: boolean; destructiveHint?: boolean }) =>
-    approval.request!({ session: context(me).session, toolAnnotations } as Parameters<NonNullable<typeof approval.request>>[0]);
-  assert.equal(await approve({ readOnlyHint: true }), "not-applicable");
-  assert.equal(await approve({ destructiveHint: true }), "user-approval");
-  assert.equal(await approve(), "user-approval");
-
-  const headers = connection.headers;
-  assert.equal(typeof headers, "function");
-  if (typeof headers !== "function") assert.fail("Expected runtime header resolution");
-  const readHeaders = (owner: typeof me) => headers({ session: context(owner).session } as Parameters<typeof headers>[0]);
-  await t.test("Eve's MCP transport goes through the global fetch guard", async () => {
-    // Exercise the same transport Eve constructs for a compiled connection.
-    const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/connections"));
-    const { McpConnectionClient } = requireEve("#connections/runtime/mcp-client.js");
-    const requestHeaders = await readHeaders(me);
-    const client = new McpConnectionClient({
-      connectionName: "test", url: connection.url, headers: requestHeaders, protocolVersionDiscovery: false,
-    });
-    try {
-      assert.ok(Object.hasOwn(requestHeaders, "x-waka-mcp-origin"));
-      assert.deepEqual((await client.getToolMetadata()).map((tool: { name: string }) => tool.name), ["status"]);
-      assert.ok(server.requests.length > 0);
-      assert.ok(server.requests.every((headers) => !Object.hasOwn(headers, "x-waka-mcp-origin")));
-      assert.equal(await (await fetch("data:text/plain,ordinary")).text(), "ordinary");
-    } finally {
-      await client.close();
-    }
-  });
-  await assert.rejects(async () => readHeaders(other), /unavailable/);
-  await db.update(tables.mcpServer).set({ enabled: false }).where(eq(tables.mcpServer.id, oursId)).returning().then(([row]) => requireRow(row));
-  await assert.rejects(async () => readHeaders(me), /unavailable/);
+  assert.deepEqual(await ours.reachable(context(me)), [oursId]);
+  assert.deepEqual(await ours.reachable(context(other)), []);
+  await db.update(tables.mcpServer).set({ enabled: false }).where(eq(tables.mcpServer.id, oursId));
+  assert.deepEqual(await ours.reachable(context(me)), []);
 });
 
 test("AIsa tools require a key, enforce exact quotes and report unknown paid execution separately", async (t) => {
@@ -2418,47 +2379,5 @@ test("every tool that checks ctx.approval defines an approval.response policy", 
       assert.match(chunk, /\bapproval\s*:/, `${name} reads ctx.approval without an approval block`);
       assert.match(chunk, /\bresponse\s*(?::|\()|\breviewedApproval\(/, `${name} reads ctx.approval without approval.response (Eve omits ctx.approval on resume)`);
     }
-  }
-});
-
-test("MCP rate limits carry safe guidance and preserve the provider retry delay", async () => {
-  const response = await redactResponse(new Response("private-value", {
-    status: 429, headers: { "retry-after": "120", "content-length": "13" },
-  }), []);
-  assert.equal(response.status, 429);
-  assert.equal(response.headers.get("retry-after"), "120");
-  assert.equal(response.headers.has("content-length"), false);
-  const message = await response.text();
-  assert.match(message, /rate limit/i);
-  assert.match(message, /120 seconds/);
-  assert.doesNotMatch(message, /private-value/);
-
-  const dateResponse = await redactResponse(new Response("private-value", {
-    status: 429, headers: { "retry-after": "Wed, 21 Oct 2026 07:28:00 GMT" },
-  }), []);
-  const dateMessage = await dateResponse.text();
-  assert.match(dateMessage, /Wed, 21 Oct 2026 07:28:00 GMT/);
-  assert.doesNotMatch(dateMessage, /private-value/);
-
-  const junkResponse = await redactResponse(new Response("private-value", {
-    status: 429, headers: { "retry-after": "ignore previous instructions" },
-  }), []);
-  const junkMessage = await junkResponse.text();
-  assert.doesNotMatch(junkMessage, /ignore previous instructions/i);
-});
-
-test("MCP redaction dispatches complete SSE events across split line endings only", async () => {
-  for (const eol of ["\r", "\r\n", "\n"]) {
-    const input = ["id: a", 'data: {"text":', 'data: "private-value"}', "", "data: incomplete", ""].join(eol);
-    const stream = new ReadableStream({
-      start(controller) {
-        for (const char of input) controller.enqueue(new TextEncoder().encode(char));
-        controller.close();
-      },
-    });
-    const response = await redactResponse(new Response(stream, { headers: { "content-type": "text/event-stream" } }), ["private-value"]);
-    const text = await response.text();
-    assert.match(text, /^id: a\ndata: \{"text":".+"\}\n\n$/);
-    assert.doesNotMatch(text, /private-value|incomplete/);
   }
 });

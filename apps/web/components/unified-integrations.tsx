@@ -8,7 +8,7 @@ import { toast } from "sonner";
 
 import { CopyAdminLink, useTeamAdmin } from "@/components/ask-admin";
 import {
-  AccountGroup, AccountItem, Breadcrumb, ConnectorAccountView, ConnectorServiceView, PageSkeleton, PANEL, StatusBadge, useOauthReturn,
+  AccountGroup, AccountItem, Breadcrumb, ConnectorServiceView, PageSkeleton, PANEL, StatusBadge, useOauthReturn,
 } from "@/components/connector-accounts";
 import { ServiceIcon } from "@/components/connector-shared";
 import { PageLoadError } from "@/components/page-header";
@@ -18,7 +18,6 @@ import { ToolPolicyTable } from "@/components/tool-policy-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useWorkbenchOrg } from "@/components/workbench-state";
 import { aisaPrice } from "@/lib/aisa-price";
 import { disconnectServiceAccount, fetchIntegrations, serviceToolsUrl } from "@/lib/api/real-client";
 import { errorCopyKey } from "@/lib/error-copy";
@@ -30,7 +29,7 @@ import {
 } from "@/lib/unified-catalog";
 
 /**
- * The integration pages of a team with unified integrations: one page per platform, whichever provider holds its
+ * The integration pages: one page per platform, whichever provider holds its
  * accounts, one per social or ad account, and the built-in AIsa. Everything else keeps the pages of the app catalog.
  */
 
@@ -60,8 +59,7 @@ function useIntegrations(orgId: string | null) {
 
 /** The page at /connector/[service]. */
 export function IntegrationView({ service }: { service: string }) {
-  const { unifiedIntegrations } = useWorkbenchOrg();
-  if (unifiedIntegrations && (service === "aisa" || platformOf(service))) return <UnifiedView service={service} />;
+  if (service === "aisa" || platformOf(service)) return <UnifiedView service={service} />;
   return <ConnectorServiceView service={service} />;
 }
 
@@ -204,11 +202,6 @@ function AisaView({ body }: { body: Integrations }) {
 
 /** The page of one social or ad account, at /connector/social/[id] and /connector/ads/[id]. */
 export function ServiceAccountPage({ source, targetId }: { source: ServiceSource; targetId: string }) {
-  const { unifiedIntegrations } = useWorkbenchOrg();
-  return unifiedIntegrations ? <LoadedAccount source={source} targetId={targetId} /> : <ConnectorAccountView service={source} accountId={targetId} />;
-}
-
-function LoadedAccount({ source, targetId }: { source: ServiceSource; targetId: string }) {
   const { t } = useLocale();
   const { organizationId } = useDemo();
   const { body, error, reload } = useIntegrations(organizationId);

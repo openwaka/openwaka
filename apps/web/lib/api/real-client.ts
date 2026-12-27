@@ -46,7 +46,7 @@ async function getJson(url: string) {
 export type { MeOrganization } from "../contracts/me";
 
 export async function fetchMeContext(): Promise<{ status: number; body: Partial<MeContextBody> & { error?: unknown } }> {
-  const { status, body } = await getJson("/api/me/context?goals=1&activity=1&integrations=1");
+  const { status, body } = await getJson("/api/me/context?goals=1&activity=1");
   if (status !== 200) return { status, body };
   const parsed = MeContextResponseSchema.safeParse(body);
   return { status, body: parsed.success ? parsed.data : {} };
@@ -273,12 +273,12 @@ export function customApiToolsUrl(orgId: string, id: string) {
   return `/api/orgs/${orgId}/custom-apis/${encodeURIComponent(id)}/tools`;
 }
 
-/** Tool permissions of a custom MCP server. Exists only while the team has unified integrations. */
+/** Tool permissions of a custom MCP server. */
 export function mcpToolsUrl(orgId: string, id: string) {
   return `/api/orgs/${orgId}/mcp-servers/${encodeURIComponent(id)}/tools`;
 }
 
-/** Everything connected or built in, across every source. Exists only while the team has unified integrations. */
+/** Everything connected or built in, across every source. */
 export function fetchIntegrations(orgId: string) {
   return getJson(`/api/orgs/${orgId}/integrations`);
 }

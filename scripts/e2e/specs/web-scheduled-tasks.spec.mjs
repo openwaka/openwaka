@@ -376,7 +376,7 @@ test("web: a task's page shows its approved steps and revokes one", async (t) =>
   const opsId = t.uid("approvals-ops-");
   await t.query(`insert into connection (id, "organizationId", provider, "accountLabel", status, "connectedAccountId", "remoteProjectId", "providerConfigId", "remoteUserId", "updatedAt")
     values ($1, $2, 'gmail', 'ops@harbor.example', 'active', 'grant-ops', 'e2e', 'e2e', $2, now())`, [opsId, team.id]);
-  await t.query(`insert into connection_tool_policy ("connectionId", "actionId", mode) values ($1, 'gmail.send_email', 'auto')`, [opsId]);
+  await t.query(`insert into service_tool_policy ("organizationId", source, "targetId", "actionId", mode) select "organizationId", 'connector', id, 'gmail.send_email', 'auto' from connection where id = $1`, [opsId]);
   const approveOps = () => t.query(`insert into reminder_tool_consent (id, "organizationId", "reminderId", "connectionId", "connectedAccountId", "actionId", fixed, variable, "approvedByUserId", "approvedAt")
     values ($1, $2, $3, $4, 'grant-ops', 'gmail.send_email', '{"to":"ops@harbor.example"}', '{subject,body}', $5, '2026-12-22T09:00:00Z')`, [t.uid("consent-ops-"), team.id, taskId, opsId, creator.userId]);
   await approveOps();

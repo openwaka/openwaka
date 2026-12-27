@@ -23,11 +23,11 @@ function answer(prompt) {
     return part && JSON.stringify(part.output ?? part);
   };
   const connect = (id, service) => result(id) ? reply(`Done ${id}: ${/"account":"([^"]+)"/.exec(result(id))?.[1] ?? "no account"}`)
-    : call(id, "connector_connect", { service, language: "en", scope: "personal" });
+    : call(id, "integration_connect", { action: "connect", source: "oomol", service, language: "en", scope: "personal" });
   if (said.includes("Connect my shop")) return connect("connect-shop", "e2e_shop");
   if (said.includes("Connect my GitHub")) return connect("connect-github", "e2e_github");
   if (said.includes("Add another GitHub")) return result("connect-again") ? reply("That did not work.")
-    : call("connect-again", "connector_connect", { service: "e2e_github", language: "en", scope: "personal", another: true });
+    : call("connect-again", "integration_connect", { action: "connect", source: "oomol", service: "e2e_github", language: "en", scope: "personal", another: true });
   if (said.includes("What time is it")) return reply("It is noon.");
   const connected = /^Note from Waka, not written by the person: (.+?) is connected now\./.exec(said)?.[1];
   if (!connected) return reply("Hi, I'm Waka.");

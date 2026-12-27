@@ -162,11 +162,11 @@ When someone set a tool to **Ask** explicitly, only a person who manages the acc
 
 ### Steps a run asks about
 
-A run that reaches a single connector action (`connector_execute_action`) without approval can ask the task's creator about that one call and wait. [`scheduled-ask.ts`](../apps/web/agent/lib/scheduled-ask.ts) decides whether it may ask, and [`scheduled-budget.ts`](../apps/web/agent/lib/scheduled-budget.ts) posts, answers and expires the card, as it does for the card about [continuing a run](#delivery). Nothing is saved with the task in advance, so existing tasks and those from the console form ask too.
+A run that reaches a single connector action (`integration_execute` with one app action) without approval can ask the task's creator about that one call and wait. [`scheduled-ask.ts`](../apps/web/agent/lib/scheduled-ask.ts) decides whether it may ask, and [`scheduled-budget.ts`](../apps/web/agent/lib/scheduled-budget.ts) posts, answers and expires the card, as it does for the card about [continuing a run](#delivery). Nothing is saved with the task in advance, so existing tasks and those from the console form ask too.
 
 **Which runs.** Ordinary runs in the creator's own private chat: web chat, a Slack DM, a private Teams chat, Telegram or WhatsApp. A team task qualifies when it reports there. All others refuse the step as before, and their trigger message is unchanged: shared and external rooms, iMessage, [event handlers](#event-handlers), [goals](#goals), [Google comments](google-comments.md), subagents, batches and every other tool.
 
-**What asks.** Whatever [`needsActionApproval`](../apps/web/agent/tools/connectors.ts) wants approved, including `askFirst`. A tool set to **Off** is refused without a card, and so is an action whose lookup gives no known operation type, because execution always refuses it.
+**What asks.** Whatever [`needsActionApproval`](../apps/web/agent/integrations/connectors.ts) wants approved, including `askFirst`. A tool set to **Off** is refused without a card, and so is an action whose lookup gives no known operation type, because execution always refuses it.
 
 **The card.** It names the task, the app and its action, the account, the target and the content, in the language the run passes or else the creator's.
 

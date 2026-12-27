@@ -1,7 +1,7 @@
-import { serviceMode } from "../integrations/policy";
-import { scheduledTurn, unifiedTurn } from "../integrations/flag";
+import { serviceMode } from "./policy";
+import { scheduledTurn } from "./turn";
 import { db, toolPolicyStore } from "@waka/db";
-import { defineDynamic, defineTool, type DynamicContext } from "eve/tools";
+import { defineTool, type DynamicContext } from "eve/tools";
 import { z } from "zod";
 
 import { isOrgAdminRole } from "../../lib/api/org-role";
@@ -40,7 +40,7 @@ import {
 
 const language = z.enum(["zh", "en", "pt-BR", "de"]).optional()
   .describe("The language the person is writing in, for the approval card or private message.");
-const accountId = z.string().regex(ACCOUNT_ID).describe("An account (acc_...) from social_list_accounts.");
+const accountId = z.string().regex(ACCOUNT_ID).describe("An account (acc_...) from integration_search.");
 const executeInput = z.object({
   operationId: z.string().trim().min(1).max(120),
   pathParams: z.record(z.string(), z.union([z.string().max(500), z.number()])).optional(),
@@ -48,10 +48,8 @@ const executeInput = z.object({
   body: z.record(z.string(), z.unknown()).optional(),
   maxPriceUsd: z.number().positive().max(100).optional()
     .describe("Only after AIsa refused a change as above the approved price and the member agreed to the price it asked for."),
-  language,
-}).strict();
-const unifiedExecuteInput = executeInput.extend({
   askFirst: z.boolean().optional(),
+  language,
 }).strict();
 // Reddit sign-in is turned off upstream and Snapchat is in a closed beta. Bluesky and Telegram take credentials
 // instead of a hosted sign-in, and the other services AIsa Social connects are not social accounts.
@@ -63,12 +61,12 @@ const connectInput = z.object({
 }).strict();
 const disconnectInput = z.object({ accountId, language }).strict();
 
-const NOT_CONNECTED = "No social account is connected for this team yet. A team admin can connect one with social_connect.";
+const NOT_CONNECTED = "No social account is connected for this team yet. A team admin can connect one with integration_connect.";
 const ADMIN_ONLY = {
   identity: "Only a team admin can choose the Page, organization or location a connected account acts as.",
   default: "Only a team admin can set the default board, subreddit or playlist of a connected account.",
 };
-const NOT_TEAM_ACCOUNT = "is not one of this team's social accounts. Use an accountId from social_list_accounts.";
+const NOT_TEAM_ACCOUNT = "is not one of this team's social accounts. Use an accountId from integration_search.";
 
 type Team = { orgId: string; userId: string | null; memberId: string | null; profileId: string };
 type ExecuteResult =
@@ -107,7 +105,7 @@ function readFailure(error: unknown): never {
   throw error;
 }
 
-export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: OutputSession, options?: { scheduled?: boolean; unified?: boolean }) {
+export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: OutputSession, options?: { scheduled?: boolean }) {
   const config = aisaApiConfigFromEnv(env);
   if (!config) return null;
   const output = externalOutput({ session, folder: "social" });
@@ -189,13 +187,13 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
 
   function operation(found: SocialCatalog, id: string) {
     const op = found.byId.get(id);
-    if (!op) throw new Error(`Unknown AIsa Social operation "${id}". Find one with social_search_operations.`);
+    if (!op) throw new Error(`Unknown AIsa Social operation "${id}". Find one with integration_search.`);
     return op;
   }
 
   /** Changes come only from a member's own interactive chat; scheduled runs and Slack guests stop here. */
   function changeBlocked(auth: MemberAuth) {
-    if (options?.unified && options.scheduled) return "Scheduled tasks cannot make changes.";
+    if (options?.scheduled) return "Scheduled tasks cannot make changes.";
     const decision = needsUserApproval(auth);
     if (typeof decision === "object") return decision.reason;
     if (isExternalSlackSender(auth)) return "Social media changes can be requested only by a team member.";
@@ -203,7 +201,6 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
     return null;
   }
 
-  const execSchema = options?.unified ? unifiedExecuteInput : executeInput;
   /**
    * Every account and post the call names is read back from the team's profile, and the call must stay on that
    * profile. Returns what the card shows and what the approval pins.
@@ -229,7 +226,7 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
     }
     if (call.nativePostId && !accounts.length) throw new Error("A platform's own post id also needs the accountId of the team account it belongs to.");
     if (!call.profile && !accounts.length && !posts.length) {
-      throw new Error("Name one of the team's accounts (accountId from social_list_accounts) or posts (pst_...).");
+      throw new Error("Name one of the team's accounts (accountId from integration_search) or posts (pst_...).");
     }
     for (const value of Array.isArray(call.body?.platforms) ? call.body.platforms : []) {
       const target = record(value);
@@ -283,10 +280,10 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
     ];
     const incomplete = rawTargets.some(id => !id);
     const targets = rawTargets.filter((id): id is string => !!id);
-    const rawMode = options?.unified ? await serviceMode(owner.orgId, "social", call.operation.operationId, targets, {
+    const rawMode = await serviceMode(owner.orgId, "social", call.operation.operationId, targets, {
       incomplete,
       activeIds: async () => (all.length ? all : await teamAccounts(owner, signal)).map(account => account.id),
-    }) : null;
+    });
     const mode = askFirst ? "ask" : rawMode;
     return { accounts: [...shown.values()], removed, plan, stored, posts, price, maxPriceMicros, mode,
       fingerprint: mode ? JSON.stringify([mode, fingerprint]) : fingerprint };
@@ -324,11 +321,11 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
         await member(ctx.session.auth);
         const found = await catalog(ctx.abortSignal);
         const operations = searchSocialOperations(found, input.q, { platform: input.platform, effect: input.effect, limit: input.limit ?? 10 });
-        return { operations, hint: "Read an operation's inputs with social_get_operation before running it with social_execute." };
+        return { operations, hint: "Read an operation's inputs with integration_describe before running it with integration_execute." };
       },
     }),
     social_get_operation: defineTool({
-      description: "Read one AIsa Social operation's inputs, effect, price and rules before running it with social_execute.",
+      description: "Read one AIsa Social operation's inputs, effect, price and rules before running it with integration_execute.",
       inputSchema: z.object({ operationId: z.string().trim().min(1).max(120) }).strict(),
       toModelOutput: output,
       async execute(input, ctx) {
@@ -337,13 +334,13 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
       },
     }),
     social_execute: defineTool({
-      description: "Run one AIsa Social operation for this team's social accounts. Find it with social_search_operations and read its inputs with social_get_operation first. " +
-        "Name accounts by accountId from social_list_accounts and posts by their pst_ id; never pass profileId. " +
+      description: "Run one AIsa Social operation for this team's social accounts. Find it with integration_search and read its inputs with integration_describe first. " +
+        "Name accounts by accountId from integration_search and posts by their pst_ id; never pass profileId. " +
         "Reads run directly. Publishing, scheduling, drafts, edits, deletes, replies and every other change show the requesting member an approval card by themselves when needed, and scheduled tasks cannot make them. " +
         "Publish now only when the member asked to; otherwise schedule (scheduledFor with timezone) or keep a draft. " +
         "If a result says outcome_unknown, never run it again; check with a read first. If an approval was withdrawn or denied, do not ask again unless the member does. " +
         "Pass language (the language the person is writing in).",
-      inputSchema: execSchema,
+      inputSchema: executeInput,
       toModelOutput: externalOutput<ExecuteResult>({
         session, folder: "social",
         metadata: (result) => result.ok
@@ -353,12 +350,11 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
       }),
       // The card pins the exact request and the accounts and posts it names; only the requester's own answer marks it approved.
       approval: { ...reviewedApproval("social-execute-target", async (toolInput, { session: current, abortSignal }) => {
-        const parsed = parseToolInput(execSchema, toolInput);
-        const { askFirst, ...input } = parsed as z.infer<typeof unifiedExecuteInput>;
+        const parsed = parseToolInput(executeInput, toolInput);
+        const { askFirst, ...input } = parsed;
         const found = await catalog(abortSignal);
         const op = operation(found, input.operationId);
         const read = op.scope === "social:read";
-        if (read && !options?.unified) return null;
         const blocked = !read && changeBlocked(current.auth);
         if (blocked) throw new Error(blocked);
         const owner = await team(current.auth, abortSignal);
@@ -392,8 +388,8 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
         };
       }), response: reviewResponse("social-execute-target") },
       async execute(raw, ctx): Promise<ExecuteResult> {
-        const parsed = parseToolInput(execSchema, raw);
-        const { askFirst, ...input } = parsed as z.infer<typeof unifiedExecuteInput>;
+        const parsed = parseToolInput(executeInput, raw);
+        const { askFirst, ...input } = parsed;
         const found = await catalog(ctx.abortSignal);
         const op = operation(found, input.operationId);
         const change = op.scope !== "social:read";
@@ -541,7 +537,7 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
           await toolPolicyStore({ organizationId: owner.orgId, source: "social", targetId: account.id }).save(owner.userId, "resetAll");
           return {
             ok: true, status: "disconnected", account: accountView(account),
-            note: "Posts already published stay on the platform. A team admin can connect the account again with social_connect.",
+            note: "Posts already published stay on the platform. A team admin can connect the account again with integration_connect.",
           };
         },
       }),
@@ -549,10 +545,8 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
   };
 }
 
-export async function socialForTurn(ctx: DynamicContext, unified = false) {
+export async function socialForTurn(ctx: DynamicContext) {
   if (!aisaApiConfigFromEnv(process.env) || !memberScope(ctx.session.auth) || ctx.session.auth.current?.authenticator === "waka-teams") return null;
   if (!socialAudience(ctx.session.auth, await turnChatAudience(ctx))) return null;
-  return socialTools(process.env, ctx.session, { unified, scheduled: unified ? scheduledTurn(ctx) : Boolean(ctx.session.auth.current?.attributes.scheduledOccurrenceId) });
+  return socialTools(process.env, ctx.session, { scheduled: scheduledTurn(ctx) });
 }
-
-export default defineDynamic(async ctx => await unifiedTurn(ctx) ? null : socialForTurn(ctx));

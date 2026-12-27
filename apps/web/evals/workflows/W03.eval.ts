@@ -4,7 +4,7 @@ import { workflow } from "./fixture";
 import { whatsapp } from "../user-cases/whatsapp";
 import { linq } from "../user-cases/linq";
 import { id } from "../user-cases/fixture";
-import { batch, mailBatch, mailbox } from "../user-cases/mail";
+import { action, mailBatch, mailbox } from "../user-cases/mail";
 import { question } from "../slack/flows";
 import { until } from "../slack/observe";
 import { collect } from "./collector";
@@ -25,7 +25,7 @@ export default defineEval<typeof config>({
         for (const [label, wire] of [["WhatsApp", wa], ["iMessage", im]] as const) {
           const box = await mailbox(f, wire.actor, "Orders"), start = f.models.length;
           const hints = () => f.sql("SELECT 1 FROM chat_state_cache WHERE cache_key LIKE 'batch:%:' || $1", wire.actor.memberId);
-          f.script = (_, n) => n === start ? [{ toolName: batch, input: mailBatch(box.account) }] :
+          f.script = (_, n) => n === start ? [{ toolName: action, input: mailBatch(box.account) }] :
             n === start + 1 ? [question()] : n === start + 2 ? "Answered." : "Ordinary.";
           const reply = async (input: string, match: string) => {
             const count = wire.replies().length, graph = f.setup.userCases.whatsapp, seen = graph.prompts().length;

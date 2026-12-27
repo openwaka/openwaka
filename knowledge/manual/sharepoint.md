@@ -5,7 +5,7 @@ summary: Connect a Microsoft work account so Waka can find and read SharePoint f
 category: integrations
 visibility: public
 status: shipped
-coversTools: [connector_execute_action]
+coversTools: [integration_execute]
 coversSkills: []
 coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
 ownerDoc: docs/integrations.md

@@ -17,7 +17,7 @@ export default defineEval<typeof config>({
         const member = await f.web({ orgId: s.org, memberId: s.alice.member, userId: s.alice.user });
         const before = f.setup.connector.linkCount;
         const from = s.models.length;
-        s.script = (_, i) => i === from ? [{ toolName: "connector_connect", input: { service: "linear" } }] : "Done.";
+        s.script = (_, i) => i === from ? [{ toolName: "integration_connect", input: { action: "connect", source: "oomol", service: "linear" } }] : "Done.";
         const flow = await begin(s, "Connect our issue tracker.", { actor: "alice" });
         const card = flow.posts.find(m => has(m, "waka_sign_in:open"));
         const shared = JSON.stringify(card ?? "").includes("/connect/") || (card && await openSignIn(s, card, "bob"));
@@ -46,8 +46,8 @@ export default defineEval<typeof config>({
         await f.sql('UPDATE slack_connection SET allow_team_accounts_in_channels=true WHERE id=$1', s.installation);
         const member = await f.web({ orgId: s.org, memberId: s.alice.member, userId: s.alice.user });
         const from = s.models.length;
-        const read = { toolName: "connector_execute_action", input: { actionId: "linear.list_issues", language: "en" } };
-        const write = { toolName: "connector_execute_action", input: { actionId: "linear.create_issue", input: { title: "Follow up" }, scope: "personal", language: "en" } };
+        const read = { toolName: "integration_execute", input: { actionId: "linear.list_issues", language: "en" } };
+        const write = { toolName: "integration_execute", input: { actionId: "linear.create_issue", input: { title: "Follow up" }, scope: "personal", language: "en" } };
         s.script = (_, i) => i === from ? [read] : i === from + 1 ? "No open issues." : i === from + 2 ? [write] : "Done.";
         const flow = await begin(s, "Which issues are open?", { actor: "alice" });
         const card = flow.posts.find(m => has(m, "waka_sign_in:open"));

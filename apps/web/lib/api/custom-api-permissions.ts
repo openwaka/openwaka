@@ -33,7 +33,7 @@ export async function changeMethods(actor: OrgActor, id: string, input: z.infer<
       if (row.updatedAt.getTime() !== reviewed.revision || updates.some((u, i) => (current[u.actionId] ?? null) !== reviewed.from[i])) return "changed";
     }
     if (updates.some(u => !row.allowedMethods.includes(u.actionId))) return false;
-    return saveCustomApiOverrides(tx, id, actor.userId, updates);
+    return saveCustomApiOverrides(tx, row, actor.userId, updates);
   });
   if (overrides === "changed") return { error: "changed", status: 409 };
   if (overrides === null) return { error: "not_found", status: 404 };

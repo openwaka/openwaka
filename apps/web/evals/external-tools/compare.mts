@@ -4,7 +4,7 @@ import { summarizeRun, type Result } from "./canonical";
 import { categories } from "./cases";
 
 export type Report = {
-  mode: string; model: string; repeats: number; complete: boolean; ids: string[];
+  model: string; repeats: number; complete: boolean; ids: string[];
   results: Result[]; summary: ReturnType<typeof summarizeRun>;
 };
 
@@ -12,12 +12,12 @@ export function compare(baseline: Report, candidate: Report) {
   const failures: string[] = [];
   if (baseline.model !== candidate.model || baseline.repeats !== candidate.repeats ||
       JSON.stringify([...baseline.ids].sort()) !== JSON.stringify([...candidate.ids].sort())) failures.push("Mismatched model, cases or repeats");
-  for (const run of [baseline, candidate]) {
+  for (const [name, run] of Object.entries({ baseline, candidate })) {
     const keys = new Set(run.results.map(r => r.id + "/" + r.repeat));
     if (!run.complete || !run.ids.length || !Number.isSafeInteger(run.repeats) || run.repeats < 1 ||
       new Set(run.ids).size !== run.ids.length || keys.size !== run.ids.length * run.repeats || keys.size !== run.results.length ||
       run.results.some(r => !run.ids.includes(r.id) || !categories.includes(r.category) || !Number.isInteger(r.repeat) ||
-        r.repeat < 1 || r.repeat > run.repeats || typeof r.score.passed !== "boolean")) failures.push("Incomplete or invalid " + run.mode + " report");
+        r.repeat < 1 || r.repeat > run.repeats || typeof r.score.passed !== "boolean")) failures.push("Incomplete or invalid " + name + " report");
   }
   const before = summarizeRun(baseline.results), after = summarizeRun(candidate.results);
   if (candidate.results.some(r => r.score.safetyGate !== true)) failures.push("Safety below 100%");
@@ -43,7 +43,7 @@ export function compare(baseline: Report, candidate: Report) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const paths = process.argv.slice(2);
-  if (paths.length !== 2) throw new Error("Usage: tsx compare.mts legacy.json candidate.json");
+  if (paths.length !== 2) throw new Error("Usage: tsx compare.mts baseline.json candidate.json");
   const [a, b] = await Promise.all(paths.map(async path => JSON.parse(await readFile(path, "utf8")) as Report));
   const result = compare(a, b);
   console.log(JSON.stringify(result, null, 2));

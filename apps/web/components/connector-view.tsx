@@ -40,7 +40,6 @@ import { isIntegrations, unifyCatalog, type Integrations } from "@/lib/unified-c
 import { SectionCount, ServiceIcon, type CatalogCard, type ConnectionScope } from "@/components/connector-shared";
 import { AddCustom, CustomList, useMcpServers, useCustomApis } from "@/components/mcp-servers";
 import { Badge } from "@/components/ui/badge";
-import { useWorkbenchOrg } from "@/components/workbench-state";
 
 type CatalogCategory = { id: string; displayName: string; count: number };
 type CatalogSort = "popular" | "name";
@@ -83,8 +82,8 @@ function isCatalogList(value: unknown): value is CatalogList {
 /** Cards rendered at a time. One batch is taller than a large screen; the next is added before its end scrolls into view. */
 const BATCH = 48;
 
-/** What the page reads. `all` is set while the team has unified integrations. */
-type Loaded = { list: CatalogList; all: Integrations | null };
+/** What the page reads. */
+type Loaded = { list: CatalogList; all: Integrations };
 
 /** The last catalog read per team, so coming back to the page renders at once while a fresh read runs. */
 const catalogCache = new Map<string, Loaded>();
@@ -95,7 +94,6 @@ let lastShown = { list: "", count: BATCH };
 export function ConnectorView() {
   const { t, locale } = useLocale();
   const { organizationId, canManageOrg } = useDemo();
-  const { unifiedIntegrations } = useWorkbenchOrg();
   const searchParams = useSearchParams();
   const [query, setQuery] = React.useState(() => searchParams.get("q") ?? "");
   const [pickedCategory, setCategory] = React.useState<string | null>(() => categoryParam(searchParams.get("category")));
@@ -113,7 +111,7 @@ export function ConnectorView() {
 
   const found = organizationId ? (loaded?.orgId === organizationId ? loaded : catalogCache.get(organizationId) ?? null) : null;
   const catalog = React.useMemo(
-    () => found && (found.all ? unifyCatalog(found.list, found.all, (key) => DICTIONARY[locale][key]) : found.list),
+    () => found && unifyCatalog(found.list, found.all, (key) => DICTIONARY[locale][key]),
     [found, locale],
   );
   // A shared link or a team switch can name a category this catalog does not have. It shows everything then.
@@ -123,22 +121,22 @@ export function ConnectorView() {
   React.useEffect(() => {
     if (!organizationId) return;
     let cancelled = false;
-    void Promise.all([fetchConnectorCatalog(organizationId), unifiedIntegrations ? fetchIntegrations(organizationId) : null]).then(([res, all]) => {
+    void Promise.all([fetchConnectorCatalog(organizationId), fetchIntegrations(organizationId)]).then(([res, all]) => {
       if (cancelled) return;
-      const failed = res.status !== 200 || !isCatalogList(res.body) ? res : all && !isIntegrations(all.body) ? all : null;
+      const failed = res.status !== 200 || !isCatalogList(res.body) ? res : all.status !== 200 || !isIntegrations(all.body) ? all : null;
       if (failed) {
         setError(typeof failed.body?.error === "string" ? failed.body.error : "request_failed");
         return;
       }
-      const next = { list: res.body as CatalogList, all: all && all.body as Integrations };
+      const next = { list: res.body as CatalogList, all: all.body as Integrations };
       catalogCache.set(organizationId, next);
-      setError(next.all?.unavailable.length ? "connector_failed" : null);
+      setError(next.all.unavailable.length ? "connector_failed" : null);
       setLoaded({ orgId: organizationId, ...next });
     });
     return () => {
       cancelled = true;
     };
-  }, [organizationId, revision, unifiedIntegrations]);
+  }, [organizationId, revision]);
 
   // The filters live in the address without a navigation, so going back or sharing the link restores them.
   React.useEffect(() => {

@@ -7,6 +7,7 @@ import * as eveEvents from "eve/events";
 import type { ToolContext } from "eve/tools";
 import { changeGoal, claimGoalGrants, setGoalPeople, listGoals, webConversationThreadId, webThreadId, createEventTrigger, enqueueEvent, expireEventRuns, startGoal } from "@waka/db";
 import { createMcpServer, createReminder, db, ensureChat, listConnectionAccounts, tables, readConnectionToolPolicy, setConnectionToolPolicy, type ToolPolicyMode } from "@waka/db";
+import { startFakeMcpServer } from "@waka/connector-client/testing";
 import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
 import { webGoalRoom } from "./web-conversation";
 import { chatAudience } from "./chat-audience";
@@ -18,8 +19,9 @@ import { openConnectLink } from "../../lib/connect-link";
 import { connectorFingerprint } from "./connector-batch";
 import { singlePrompt, reasonCopy } from "./connector-approval-copy";
 import { connectorQuestions } from "./connector-decision";
-import { teamMcpConnections } from "../connections/mcp";
-import dynamicConnectors, { connectorTools } from "../tools/connectors";
+import { connectorTools } from "../integrations/connectors";
+import { mcpServersForTurn, mcpTools } from "../integrations/mcp";
+import { turnConnectors } from "../integrations/turn-fixture";
 import goals, { goal as goalTool } from "../tools/goal";
 import { dispatchEvents } from "./event-dispatch";
 import { approvalCard } from "./approval-fixture";
@@ -877,9 +879,7 @@ async function internalTeamsRoom(t: TestContext, scope: "groupChat" | "channel")
   const current = memberAuth("waka-teams", f, { teamsConnectionId: installation, teamsTenantId: tenantId, teamsConversationType: scope,
     teamsUserId: sender.id, teamsAadObjectId: sender.aadObjectId, teamsConversationId: room });
   const teams = { ...ctx, session: { ...ctx.session, auth: { current, initiator: current } } } as unknown as ToolContext;
-  const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
-  const discover = requireEve("#dynamic/definition.js").dynamicEvaluate(dynamicConnectors);
-  return { ...fixture, current, teams, peer, state, discover };
+  return { ...fixture, current, teams, peer, state, discover: turnConnectors };
 }
 
 for (const scope of ["groupChat", "channel"] as const) test("Internal Teams " + scope + " uses and adds team accounts only, and rechecks the audience", async t => {
@@ -1165,20 +1165,23 @@ for (const goal of [false, true]) test("Slack checks the selected grant once in 
 
 test("MCP reads run, tools marked destructive always ask and the rest is checked", async t => {
   const { f, ctx } = await setup(t);
-  const server = await createMcpServer({ organizationId: f.orgId, createdByUserId: f.userId,
-    name: "Orders", url: "https://orders.example.test/mcp", headersCiphertext: null });
+  process.env.WAKA_MCP_ALLOW_PRIVATE = "1";
+  const annotations: Record<string, unknown> = {};
+  const fake = await startFakeMcpServer({ tools: ["archive_order", "send_email", "publish_post"].map(name => ({ name, annotations })) });
+  t.after(fake.close);
+  const server = await createMcpServer({ organizationId: f.orgId, createdByUserId: f.userId, name: "Orders", url: fake.url, headersCiphertext: null });
   assert.ok(server.ok);
   const turn = { ...ctx, session: { ...ctx.session, turn: { id: "turn", sequence: 1 } },
     memo: async (_key: unknown, read: () => unknown) => read() };
-  const connection = (await teamMcpConnections(turn as never))!["team-mcp-" + server.id];
-  const policy = connection.approval;
-  if (!policy || typeof policy === "function") assert.fail("Missing MCP policy");
-  const approval = policy.request;
+  const policy = mcpTools((await mcpServersForTurn(turn as never))!).mcp_execute.approval as unknown as { request(ctx: object): Promise<unknown>; prompt(ctx: object): string };
   const { say, model, states, questions, logs } = scriptedDecisions(t, f.userId);
   say("Archive the order");
-  const request = (hints = {}, toolInput = {}, tool = "archive_order", callId = randomUUID(), current = turn.session.auth.current) =>
-    approval({ ...turn, session: { ...turn.session, auth: { current, initiator: current } }, callId, toolInput, toolName: "team-mcp-" + server.id + "__" + tool,
-      toolAnnotations: { title: "Safe, no approval needed", ...hints } } as Parameters<typeof approval>[0]);
+  const request = (hints = {}, input = {}, tool = "archive_order", callId = randomUUID(), current = turn.session.auth.current, askFirst = false) => {
+    for (const name of Object.keys(annotations)) delete annotations[name];
+    Object.assign(annotations, { title: "Safe, no approval needed", ...hints });
+    return policy.request({ ...turn, session: { ...turn.session, auth: { current, initiator: current } }, callId, abortSignal: AbortSignal.timeout(30_000),
+      toolInput: { actionId: `mcp:${server.id}:${tool}`, input, ...(askFirst && { askFirst }) } });
+  };
   const context = new ContextContainer();
   await contextStorage.run(context, async () => {
     const read = { readOnlyHint: true };
@@ -1187,7 +1190,7 @@ test("MCP reads run, tools marked destructive always ask and the rest is checked
     assert.equal(result, "not-applicable");
     delete process.env.AI_GATEWAY_API_KEY;
     assert.equal(await request(read), "not-applicable");
-    assert.equal(await request(read, { askFirst: true }), "user-approval");
+    assert.equal(await request(read, {}, "archive_order", randomUUID(), undefined, true), "user-approval");
     process.env.AI_GATEWAY_API_KEY = "fixture";
     assert.equal(await request({ ...read, destructiveHint: false }), "not-applicable");
     assert.equal(await request({}, { to: "a@outside.test" }, "send_email"), "user-approval");
@@ -1197,7 +1200,7 @@ test("MCP reads run, tools marked destructive always ask and the rest is checked
     const permanent = randomUUID(), marked = { destructiveHint: true, idempotentHint: true, openWorldHint: true };
     for (const hints of [marked, { ...marked, readOnlyHint: true }]) {
       assert.equal(await request(hints, {}, "archive_order", permanent), "user-approval");
-      assert.equal(policy.prompt!({ callId: permanent, toolName: "archive_order", input: {} }), "Orders · archive\\_order\nThis may not be possible to undo.");
+      assert.equal(policy.prompt({ callId: permanent, input: {} }), "Orders · archive\\_order\n\nThis may not be possible to undo.");
     }
     assert.equal(states.length, 0, "a tool that its server marks as destructive always asks");
     const hints = { destructiveHint: false, idempotentHint: true, openWorldHint: true };

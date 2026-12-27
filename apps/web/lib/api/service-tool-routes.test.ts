@@ -26,7 +26,7 @@ test("members see what each MCP tool may do, admins change it, and an unreachabl
     { name: "list_orders", description: "Orders " + secret, annotations: { readOnlyHint: true } }, { name: "add order/note" }, { name: "drop", annotations: { destructiveHint: true, readOnlyHint: true } },
   ] });
   const saved = process.env;
-  process.env = { ...saved, WAKA_MCP_ALLOW_PRIVATE: "1", WAKA_FLAG_UNIFIED_INTEGRATIONS: orgId };
+  process.env = { ...saved, WAKA_MCP_ALLOW_PRIVATE: "1" };
   t.after(async () => {
     process.env = saved;
     setSessionResolverForTests();
@@ -51,8 +51,6 @@ test("members see what each MCP tool may do, admins change it, and an unreachabl
   const change = { actionId: "add order/note", mode: "ask" };
   for (const body of [change, { updates: [change] }, { resetAll: true }]) assert.equal((await request(body)).status, 403);
   user = admin;
-  assert.equal((await request(change, other)).status, 404, "the flag is off for that team");
-  process.env.WAKA_FLAG_UNIFIED_INTEGRATIONS = "1";
   assert.equal((await request(change, other)).status, 404, "another team's server");
   const events = captureProductEvents(t);
   for (const body of [{ ...change, mode: "never" }, { actionId: "unknown", mode: "auto" }, { updates: [change, change] }, { resetAll: true, ...change }, {}]) assert.equal((await request(body)).status, 400);

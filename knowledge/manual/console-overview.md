@@ -22,7 +22,7 @@ Main pages:
 - [Goals](slack-goals.md): ongoing work toward a result.
 - Chat apps: connect your own WhatsApp, Telegram or iMessage, and open the team's Slack or Teams chat.
 - [Automations](scheduled-tasks.md): your and team automations in a list, and scheduled ones in a calendar. Filter by schedule or event. New automation offers [templates](automation-templates.md) or your own. Edit, duplicate, pause, resume or cancel scheduled ones; pause, resume or delete event ones.
-- Integrations: connect outside services, choose who can use each account, and see custom APIs and MCP servers. Ad accounts for AIsa Ads and social media accounts for AIsa Social are connected in chat instead; see [Ad campaigns](ad-campaigns.md) and [Social media posts](social-media.md).
+- Integrations: connect outside services, choose who can use each account, and see custom APIs and MCP servers. Admins connect ad and social media accounts there or in chat; see [Ad campaigns](ad-campaigns.md) and [Social media posts](social-media.md).
 - Docs: the online Docs, [sites](sites.md) and [sites with sign-in](sites-with-sign-in.md) your team has published. Search, open, download or share them.
 - Skills: browse and download built-in and team skills. Admins see recent usage.
 

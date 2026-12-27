@@ -4,6 +4,7 @@ import { transaction, db, hasDatabaseError, requireRow } from "./client";
 import { and, eq, sql } from "drizzle-orm";
 import { openChannelSecret, sealChannelSecret } from "./channel-secret";
 import { stopServiceDocData } from "./doc-data-store";
+import { deleteToolPolicies } from "./service-tool-policy";
 
 /**
  * Custom remote team MCP servers, stored in mcp_server. The agent reads enabled servers each turn (listEnabledMcpServers),
@@ -209,13 +210,7 @@ export async function deleteMcpServer(organizationId: string, id: string): Promi
       .delete(tables.mcpServer)
       .where(and(eq(tables.mcpServer.organizationId, organizationId), eq(tables.mcpServer.id, id)));
     if ((rowCount ?? 0) !== 1) return false;
-    await tx
-      .delete(tables.serviceToolPolicy)
-      .where(and(
-        eq(tables.serviceToolPolicy.organizationId, organizationId),
-        eq(tables.serviceToolPolicy.source, "mcp"),
-        eq(tables.serviceToolPolicy.targetId, id),
-      ));
+    await deleteToolPolicies({ organizationId, source: "mcp", targetIds: [id] }, tx);
     return true;
   });
 }

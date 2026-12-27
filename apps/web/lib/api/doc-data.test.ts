@@ -105,8 +105,7 @@ test("a tool permission of off or ask stops reading, for connectors and APIs", a
   const custom = source({ customApiId: api!.id, operation: "/list" });
   assert.ok(await allowed(custom));
   for (const [mode, expected] of [["ask", false], ["off", false], ["auto", true]] as const) {
-    await db.delete(tables.customApiToolPolicy).where(eq(tables.customApiToolPolicy.customApiId, api!.id));
-    await db.insert(tables.customApiToolPolicy).values({ customApiId: api!.id, method: "GET", mode });
+    await toolPolicyStore({ organizationId, source: "custom_api", targetId: api!.id }).save(me.userId, [{ actionId: "GET", mode }]);
     assert.equal(await allowed(custom), expected, mode);
   }
   for (const change of [{ enabled: false }, { allowedMethods: ["POST"] }, { credentialsSealed: null }]) {
@@ -239,17 +238,10 @@ test("an MCP tool needs the read-only hint and no Ask or Off, checked on every r
   assert.equal(server.calls.length, calls);
   Object.assign(annotations, { readOnlyHint: true, destructiveHint: undefined });
   const policy = toolPolicyStore({ organizationId, source: "mcp", targetId: row!.id });
-  const flag = process.env.WAKA_FLAG_UNIFIED_INTEGRATIONS;
-  t.after(() => { if (flag === undefined) delete process.env.WAKA_FLAG_UNIFIED_INTEGRATIONS; else process.env.WAKA_FLAG_UNIFIED_INTEGRATIONS = flag; });
-  process.env.WAKA_FLAG_UNIFIED_INTEGRATIONS = organizationId;
   for (const [mode, shown] of [["ask", false], ["off", false], ["auto", true], [null, true]] as const) {
     await policy.save(me.userId, [{ actionId: "list", mode }]);
     assert.equal(await allowed(target), shown, `the tool is set to ${mode ?? "nothing"}`);
   }
-  // Without unified integrations nobody can see or change the setting, so it does not apply.
-  await policy.save(me.userId, [{ actionId: "list", mode: "off" }]);
-  process.env.WAKA_FLAG_UNIFIED_INTEGRATIONS = "0";
-  assert.equal(await allowed(target), true);
   await db.update(tables.mcpServer).set({ enabled: false }).where(eq(tables.mcpServer.id, row!.id));
   assert.equal(await allowed(target), false);
 });

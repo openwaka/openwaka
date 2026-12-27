@@ -1,46 +1,37 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db, type Database } from "./client";
-import {
-  bulkSetConnectionToolPolicies, listConnectionToolPolicies, resetConnectionToolPolicies,
-  type ToolPolicyMode, type ToolPolicyUpdate,
-} from "./connector-tool-policy";
-import { customApiOverrides, saveCustomApiOverrides } from "./custom-api";
+import type { ToolPolicyMode, ToolPolicyUpdate } from "./connector-tool-policy";
 import { serviceToolPolicy as service } from "./schema";
 
-type Target = Pick<typeof service.$inferSelect, "organizationId" | "source" | "targetId">
-  | { connectionId: string } | { customApiId: string };
+type Target = Pick<typeof service.$inferSelect, "organizationId" | "source" | "targetId">;
 
-/** Callers first authorize the target. Pass their transaction to keep checks and edits together. */
-export function toolPolicyStore(target: Target, client: Database = db) {
+/**
+ * Callers first authorize the target. Pass their transaction to keep checks and edits together. Save the settings of a connected
+ * account or a REST API through connector-tool-policy.ts or custom-api.ts, which also hold its row and stop its live Docs.
+ */
+export function toolPolicyStore({ organizationId, source, targetId }: Target, client: Database = db) {
   async function list(): Promise<Map<string, ToolPolicyMode>> {
-    if ("connectionId" in target) return listConnectionToolPolicies(target.connectionId, client);
-    if ("customApiId" in target) return new Map(Object.entries(await customApiOverrides(target.customApiId, client)));
-    const { organizationId, source, targetId } = target;
-    const rows = await client.query.serviceToolPolicy.findMany({ where: { organizationId, source, targetId } });
+    const rows = await client.query.serviceToolPolicy.findMany({ where: { organizationId, source, targetId }, orderBy: { actionId: "asc" } });
     return new Map(rows.map(row => [row.actionId, row.mode]));
   }
 
   async function save(updatedByUserId: string, changes: ToolPolicyUpdate[] | "resetAll") {
-    const updates = changes === "resetAll" ? [] : changes;
-    if (!updates.length && changes !== "resetAll") return;
-    if ("connectionId" in target) {
-      if (!updates.length) return resetConnectionToolPolicies(target.connectionId, client);
-      return bulkSetConnectionToolPolicies({ connectionId: target.connectionId, updatedByUserId, updates }, client);
-    }
+    if (changes === "resetAll") return deleteToolPolicies({ organizationId, source, targetIds: [targetId] }, client);
+    const clear = changes.filter(row => row.mode === null).map(row => row.actionId);
+    const rows = changes.flatMap(({ actionId, mode }) => mode ? [{ organizationId, source, targetId, actionId, mode, updatedByUserId }] : []);
     await client.transaction(async tx => {
-      if ("customApiId" in target) {
-        await saveCustomApiOverrides(tx, target.customApiId, updatedByUserId, updates);
-        return;
-      }
-      const clear = updates.filter(row => row.mode === null).map(row => row.actionId);
-      const rows = updates.flatMap(({ actionId, mode }) => mode ? [{ actionId, mode, updatedByUserId }] : []);
-      const set = { mode: sql`excluded.mode`, updatedByUserId, updatedAt: new Date() };
-      const { organizationId, source, targetId } = target;
-      if (!updates.length || clear.length) await tx.delete(service).where(and(eq(service.organizationId, organizationId),
-        eq(service.source, source), eq(service.targetId, targetId), clear.length ? inArray(service.actionId, clear) : undefined));
-      if (rows.length) await tx.insert(service).values(rows.map(row => ({ ...row, organizationId, source, targetId })))
-        .onConflictDoUpdate({ target: [service.organizationId, service.source, service.targetId, service.actionId], set });
+      if (clear.length) await tx.delete(service).where(and(eq(service.organizationId, organizationId),
+        eq(service.source, source), eq(service.targetId, targetId), inArray(service.actionId, clear)));
+      if (rows.length) await tx.insert(service).values(rows).onConflictDoUpdate({
+        target: [service.organizationId, service.source, service.targetId, service.actionId],
+        set: { mode: sql`excluded.mode`, updatedByUserId, updatedAt: new Date() },
+      });
     });
   }
   return { list, save };
+}
+
+/** Call in the transaction that deletes the targets. */
+export async function deleteToolPolicies({ organizationId, source, targetIds }: Omit<Target, "targetId"> & { targetIds: string[] }, tx: Database) {
+  if (targetIds.length) await tx.delete(service).where(and(eq(service.organizationId, organizationId), eq(service.source, source), inArray(service.targetId, targetIds)));
 }

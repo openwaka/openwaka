@@ -5,13 +5,13 @@ import { mcpServersForTurn, mcpTools } from "../integrations/mcp";
 import { externalOutput, SEARCH_INLINE_RESULT_CHARS, type OutputSession } from "../lib/external-output";
 import { discovery } from "../integrations/discovery";
 import { dispatcher } from "../integrations/dispatch";
-import { scheduledTurn, unifiedTurn } from "../integrations/flag";
+import { scheduledTurn } from "../integrations/turn";
 import { servicePermissions } from "../integrations/manage";
 import { connection, connectInput, describeInput, execution, executeInput, management, manageInput, searchInput } from "../integrations/routing";
-import { adsForTurn, adsTools } from "./ads";
-import { connectorsForTurn, connectorTools } from "./connectors";
-import { customApisForTurn } from "./custom_api";
-import { socialForTurn, socialTools } from "./social";
+import { adsForTurn, adsTools } from "../integrations/ads";
+import { connectorsForTurn, connectorTools } from "../integrations/connectors";
+import { customApisForTurn } from "../integrations/api-requests";
+import { socialForTurn, socialTools } from "../integrations/social";
 
 // Only handlers capture a session. Descriptions and schemas never include an account or the current speaker.
 const definitions = {
@@ -62,8 +62,8 @@ const definitions = {
 export function integrationTools(env = process.env, session?: OutputSession, options: { scheduled?: boolean; entries?: Record<string, unknown> } = {}) {
   const scheduled = !!options.scheduled;
   const entries = options.entries ?? {
-    ...connectorTools(env, session, { scheduled, unified: true }), ...adsTools(env, session, { scheduled, unified: true }),
-    ...socialTools(env, session, { scheduled, unified: true }),
+    ...connectorTools(env, session, { scheduled }), ...adsTools(env, session, { scheduled }),
+    ...socialTools(env, session, { scheduled }),
   };
   if (!Object.keys(entries).length) return null;
   const caller = session?.auth.current;
@@ -104,9 +104,8 @@ export function integrationTools(env = process.env, session?: OutputSession, opt
 }
 
 export default defineDynamic(async ctx => {
-  if (!await unifiedTurn(ctx)) return null;
   const [oomol, ads, social, servers, apis] = await Promise.all([
-    connectorsForTurn(ctx, true), adsForTurn(ctx, true), socialForTurn(ctx, true), mcpServersForTurn(ctx), customApisForTurn(ctx, true),
+    connectorsForTurn(ctx), adsForTurn(ctx), socialForTurn(ctx), mcpServersForTurn(ctx), customApisForTurn(ctx),
   ]);
   const scheduled = scheduledTurn(ctx);
   // A team's chats keep the same tools before its first server or API. An external room gets them once something is open to it.

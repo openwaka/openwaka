@@ -5,7 +5,6 @@ import { AisaApiError, aisaApiConfigFromEnv, findOrgProfileId, orgProfileId, typ
 import { aisaSignInResult, disconnectAisaAccount, parseAisaSession, requestAisaSignIn, SIGN_IN_FAILURE } from "../../agent/lib/aisa-sign-in";
 import { captureProductEvent } from "../analytics/product-server";
 import { captureConversion, conversionId } from "../analytics/server";
-import { isUnifiedIntegrationsEnabled } from "../feature-flags";
 import { platformOf, type ServiceSource } from "../integration-platforms";
 import { json, requireOrgAdmin } from "./org-context";
 import { serviceAccounts } from "./service-tools";
@@ -29,7 +28,7 @@ const connector = (source: ServiceSource) => `aisa_${source}`;
 async function access(request: Request, { orgId, source }: Params): Promise<Access | Response> {
   const ctx = await requireOrgAdmin(request, orgId);
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
-  if ((source !== "social" && source !== "ads") || !await isUnifiedIntegrationsEnabled(orgId)) return json({ error: "not_found" }, 404);
+  if (source !== "social" && source !== "ads") return json({ error: "not_found" }, 404);
   const config = aisaApiConfigFromEnv();
   if (!config) return json({ error: "unavailable" }, 503);
   return { config, orgId, source, userId: ctx.actor.userId };

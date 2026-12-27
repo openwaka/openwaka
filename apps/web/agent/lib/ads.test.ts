@@ -9,7 +9,8 @@ import type { AddressInfo } from "node:net";
 import { createRequire } from "node:module";
 import { after, before, test, type TestContext } from "node:test";
 
-import dynamicAds, { adsTools } from "../tools/ads";
+import { turnAds } from "../integrations/turn-fixture";
+import { adsTools } from "../integrations/ads";
 import { adsRequest } from "./ads-client";
 import { aisaApiConfigFromEnv, orgProfileId, pickProfile, resetAisaCachesForTests } from "./aisa-api";
 import { buildAdsCatalog, prepareAdsCall } from "./ads-catalog";
@@ -747,7 +748,7 @@ test("unified ads operations pin exact inputs, honor live permissions and refuse
 });
 
 test("unified API and chat share team policies, enforce admin access and reject stale reviews", async t => {
-  const env = { ...testEnv, WAKA_FLAG_UNIFIED_INTEGRATIONS: "0", WAKA_DEV_HEADER_AUTH: "1" };
+  const env = { ...testEnv, WAKA_DEV_HEADER_AUTH: "1" };
   t.mock.property(process, "env", env);
   const { GET, PATCH } = await import("../../app/api/orgs/[orgId]/integrations/[source]/[targetId]/tools/route");
   const { GET: listing } = await import("../../app/api/orgs/[orgId]/integrations/route");
@@ -756,9 +757,6 @@ test("unified API and chat share team policies, enforce admin access and reject 
     headers: { "x-waka-user-id": id }, ...(patch ? { method: "PATCH", body: JSON.stringify(patch) } : {}),
   });
   const patch = (data: unknown) => PATCH(request(adminUserId, data), { params });
-  assert.equal((await GET(request(memberUserId), { params })).status, 404);
-  assert.equal((await listing(request(memberUserId), { params })).status, 404);
-  env.WAKA_FLAG_UNIFIED_INTEGRATIONS = orgId;
   const all = await (await listing(request(memberUserId), { params })).text();
   assert.match(all, /adc_A1/);
   assert.doesNotMatch(all, /adc_B1|ciphertext|credentialsSealed|prf_/);
@@ -775,7 +773,6 @@ test("unified API and chat share team policies, enforce admin access and reject 
   const read = { actionId: "ads:listCampaigns", targetId: "adc_A1" };
   assert.equal(await ask(unified.integration_execute, member, read, "read-ask"), "user-approval");
   await assert.rejects(run(unified.integration_execute, member, read, "read-ask"), /approval/);
-  assert.equal(await ask(tools.ads_execute, member, { operationId: actionId, connectionId: "adc_A1" }, "legacy"), "not-applicable");
   const tool = unified.integration_manage;
   const input = { action: "update_permissions", source: "ads", targetId: "adc_A1", changes: [{ actionId, mode: "off" }] };
   assert.match(JSON.stringify(await ask(tool, member, input, "member")), /admin/);
@@ -796,13 +793,12 @@ test("unified API and chat share team policies, enforce admin access and reject 
 });
 
 test("the Integrations page connects and disconnects ad accounts for team admins only", async t => {
-  const env = { ...testEnv, WAKA_FLAG_UNIFIED_INTEGRATIONS: "0", WAKA_DEV_HEADER_AUTH: "1" };
+  const env = { ...testEnv, WAKA_DEV_HEADER_AUTH: "1" };
   t.mock.property(process, "env", env);
   const { POST: start } = await import("../../app/api/orgs/[orgId]/integrations/[source]/connect/route");
   const { GET: outcome } = await import("../../app/api/orgs/[orgId]/integrations/[source]/connect/[sessionId]/route");
   const { DELETE: remove } = await import("../../app/api/orgs/[orgId]/integrations/[source]/[targetId]/route");
   const { GET: listing } = await import("../../app/api/orgs/[orgId]/integrations/route");
-  const { GET: context } = await import("../../app/api/me/context/route");
   const request = (userId: string, body?: unknown) => new Request("https://example.test/api", {
     headers: { "x-waka-user-id": userId }, ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
   });
@@ -816,15 +812,6 @@ test("the Integrations page connects and disconnects ad accounts for team admins
   };
   const disconnect = async (userId: string, targetId: string) =>
     (await remove(request(userId), { params: Promise.resolve({ orgId, source: "ads", targetId }) })).status;
-  const flag = async () => (await (await context(new Request("https://example.test/api/me/context?integrations=1", { headers: { "x-waka-user-id": memberUserId } }))).json()).unifiedIntegrations;
-
-  // With the flag off, nothing of this exists.
-  assert.equal(await flag(), undefined);
-  assert.equal((await connect(adminUserId, { platform: "meta" })).status, 404);
-  assert.equal((await check(adminUserId)).status, 404);
-  assert.equal(await disconnect(adminUserId, "adc_A1"), 404);
-  env.WAKA_FLAG_UNIFIED_INTEGRATIONS = orgId;
-  assert.equal(await flag(), true);
 
   // Members see the accounts and cannot change which ones there are.
   connections.set("adc_A3", { id: "adc_A3", platform: "tiktok", profileId: teamProfile, displayName: "Acme TikTok", status: "active" });
@@ -886,10 +873,10 @@ test("scheduled runs and Slack guests cannot change ads, and only admins connect
   assert.equal(seen.length, before, "nothing reached AIsa Ads");
 
   t.mock.property(process, "env", testEnv);
-  const scheduledSet = await dynamicEvaluate(dynamicAds)({ session: scheduled });
+  const scheduledSet = await turnAds({ session: scheduled });
   assert.deepEqual(Object.keys(scheduledSet).sort(), ["ads_execute", "ads_get_operation", "ads_list_connections", "ads_search_operations"]);
   const admin = makeSession(adminUserId, adminMemberId);
-  assert.ok("ads_connect" in await dynamicEvaluate(dynamicAds)({ session: admin }));
+  assert.ok("ads_connect" in await turnAds({ session: admin }));
 
   const member = makeSession(memberUserId, memberMemberId);
   assert.equal((await run(tools.ads_connect, member, { platform: "meta" }, "call-connect-member")).status, "admin_required");

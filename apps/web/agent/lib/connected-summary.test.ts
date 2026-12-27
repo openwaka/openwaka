@@ -149,7 +149,7 @@ test("connected summaries group multiple accounts per service, cap greetings at 
   assert.match(prompt28, /App 24 \("Acct 24", team\), \+4 more\./);
   assert.doesNotMatch(prompt28, /App 25/);
   assert.match(prompt28, /never assume an unlisted service is unconnected/);
-  assert.match(prompt28, /call manual or connector_search_actions to check the full list/);
+  assert.match(prompt28, /call manual or integration_search to check the full list/);
 });
 
 test("activeConnectedSummary filters to active accounts, respects env gate, scope and enabled MCP servers", async (t) => {
@@ -287,9 +287,11 @@ test("connectedContextInstruction injects user-role summary across direct channe
 
   const { orgId, userId, memberId, makeContext, room } = await slackWorkspace(t);
 
-  // Empty org returns null (0 prompt overhead).
+  // Without accounts it only says which tools reach a service.
   const emptyWeb = directDynamicContext({ authenticator: "waka-web", orgId, memberId, userId });
-  assert.equal(await connectedContextInstruction(emptyWeb.ctx), null);
+  const withoutAccounts = JSON.stringify(await connectedContextInstruction(emptyWeb.ctx));
+  assert.match(withoutAccounts, /Use integration_search and integration_describe/);
+  assert.doesNotMatch(withoutAccounts, /Active integrations already connected/);
 
   await db.insert(tables.connection).values([
     {

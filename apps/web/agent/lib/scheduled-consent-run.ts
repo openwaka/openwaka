@@ -92,5 +92,5 @@ export async function approvedActionsNote(reminderId: string) {
 }
 
 export function approvedActionsText(actions: object[]) {
-  return actions.length ? ` These actions are already approved for this task. Run them with connector_execute_action when the instruction calls for them, with exactly the fixed inputs and no other inputs than the variable ones you fill in: ${JSON.stringify(actions)}.` : "";
+  return actions.length ? ` These actions are already approved for this task. Run them with integration_execute when the instruction calls for them, with exactly the fixed inputs and no other inputs than the variable ones you fill in: ${JSON.stringify(actions)}.` : "";
 }

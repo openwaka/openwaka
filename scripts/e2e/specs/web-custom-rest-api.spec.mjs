@@ -120,9 +120,9 @@ async function createFromChat(t, admin, team, page, other) {
     res.setHeader("content-type", "text/event-stream");
     const send = part => res.write("data: " + JSON.stringify(part) + "\n\n");
     if (call) {
-      const [row] = await t.query('SELECT slug FROM custom_api WHERE "organizationId"=$1 AND name=$2', [team.id, config.name]);
-      send({ type: "tool-call", toolCallId: id, toolName: update ? "api_" + row.slug + "_put" : "create_custom_api",
-        input: JSON.stringify(update ? { path: "/items/42", body: '{"quantity":5}' } : config) });
+      const [row] = await t.query('SELECT id FROM custom_api WHERE "organizationId"=$1 AND name=$2', [team.id, config.name]);
+      send({ type: "tool-call", toolCallId: id, toolName: update ? "integration_execute" : "integration_connect",
+        input: JSON.stringify(update ? { actionId: `api:${row.id}:PUT`, input: { path: "/items/42", body: { quantity: 5 } } } : { action: "connect", source: "custom_api", draft: config }) });
     } else {
       const link = conversation.match(/https?:\/\/[^"\\\s]+\/connect-api\/[\w-]+/)?.[0];
       send({ type: "text-start", id: "answer" });

@@ -4,7 +4,7 @@ import type { z } from "zod";
 import { preferredPlatform } from "../../lib/integration-platforms";
 import { defaultConnectorToolPolicy } from "../lib/connector-approval";
 import { requireMember } from "../lib/tool-support";
-import { connectorAudience, visibleConnectorAccounts } from "../tools/connectors";
+import { connectorAudience, visibleConnectorAccounts } from "./connectors";
 import type { Dispatch } from "./dispatch";
 import { actionSource, notConfigured, type describeInput, type searchInput } from "./routing";
 
@@ -147,8 +147,7 @@ export function discovery(d: Dispatch, scheduled: boolean, aisaConfigured = true
       const permissions = accounts.map(({ targetId, overrides }) => ({
         targetId, mode: overrides.get(operationId) ?? fallback, overrideMode: overrides.get(operationId) ?? null,
       }));
-      const notes = operation.notes.filter(n => !/^(Read|Change):/.test(n)).map(n => n.replaceAll("social_list_accounts", "integration_search")
-        .replaceAll("connectionId on ads_execute", "targetId on integration_execute"));
+      const notes = operation.notes.filter(n => !/^(Read|Change):/.test(n));
       if (source === "social") notes.push("Set isDraft for a draft. Free draft saves default to Auto. Publishing, scheduling and deleting default to Ask.");
       return { ...operation, notes, actionId, defaultMode: fallback, permissions };
     }));

@@ -268,7 +268,6 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     method: "POST",
     body: { name: "Test orders", url: t.mcp.url, auth: { type: "bearer", token: FAKE_MCP_TOKEN } },
   });
-  const mcpConnection = `team-mcp-${mcpServer.id}`;
   const mcpCallCount = t.mcp.calls.length;
 
   let releaseFirstReply;
@@ -350,8 +349,8 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
       return;
     }
     const cancel = prompt.includes("Cancel order stock-17") && (
-      !prompt.includes("cancel-search") ? ["cancel-search", "eve__search", { query: mcpConnection + "__" }]
-        : !prompt.includes("cancel-write") ? ["cancel-write", "eve__tool", { name: mcpConnection + "__cancel_order", input: { id: "stock-17" } }]
+      !prompt.includes("cancel-search") ? ["cancel-search", "integration_search", { source: "mcp" }]
+        : !prompt.includes("cancel-write") ? ["cancel-write", "integration_execute", { actionId: `mcp:${mcpServer.id}:cancel_order`, input: { id: "stock-17" } }]
         : null
     );
     if (cancel) {
@@ -1338,7 +1337,7 @@ test("web chat finishes a request that ran out of credits once a top-up is paid,
       // The model sends the email unless the conversation shows that it did.
       const sent = prompt.some((message) => message.role === "tool" && message.content.some((part) => part.toolCallId === "mail"));
       if (!sent) {
-        return void res.end(sse({ type: "tool-call", toolCallId: "mail", toolName: "connector_execute_action",
+        return void res.end(sse({ type: "tool-call", toolCallId: "mail", toolName: "integration_execute",
           input: JSON.stringify({ actionId: "gmail.send_email", scope: "personal", account: "Work", language: "en", input: mail }) }) + sse(finish(true)));
       }
       write(answer);

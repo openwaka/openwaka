@@ -32,7 +32,7 @@ Custom MCP servers are on the Custom tab of the Integrations page in the web con
 
 A server that is turned off keeps its settings but Waka does not use it until it is turned on again. Where external permissions are enabled for the team, custom MCP servers are off for external channels by default; an admin can turn on **Allow in external channels** in the server's settings so authorized external channels can use it, and enabled servers show an **External** badge.
 
-If your team has tool settings for MCP servers, open a server to see its **Tools**. Everyone can look. An admin chooses for each tool, there or in chat:
+Open a server to see its **Tools**. Everyone can look. An admin chooses for each tool, there or in chat:
 
 - **Auto**: Waka uses the tool when you ask for it, and asks first if it is not sure that you did.
 - **Ask**: Waka asks every time, even before reading.

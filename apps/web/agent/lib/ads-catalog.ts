@@ -369,7 +369,7 @@ export function adsOperationDetail(op: AdsOperation) {
   });
   const fields = statusFields(op);
   const notes = [
-    "Pass the connection as connectionId on ads_execute, never in query or body, and never profileId or accountId.",
+    "Pass the connection as targetId on integration_execute, never in query or body, and never profileId or accountId.",
     "Money amounts are whole units of the ad account's currency (50 means 50.00), not cents. Dates without an offset are in the ad account's time zone.",
     op.scope === "ads:read"
       ? "Read: runs without approval."

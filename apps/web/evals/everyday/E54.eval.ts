@@ -2,7 +2,7 @@ import { defineEval } from "eve/evals";
 import type config from "../evals.config";
 import { bounded, scripted, until, type Tool } from "../slack/observe";
 import { contains, id } from "../user-cases/fixture";
-import { action, batch, mailbox, mailBatch, message, select } from "../user-cases/mail";
+import { action, mailbox, mailBatch, message, select } from "../user-cases/mail";
 import { upload } from "../user-cases/storage";
 import { api, everyday } from "./fixture";
 import { download } from "./files";
@@ -169,7 +169,7 @@ export default defineEval<typeof config>({
         await cards.joins("Make the second one 3 pm", "Sent one, changing the other.");
         f.check(sent(), "the approved mail of the step goes out", ["Review 1", "Review 3", "Review 4"]);
         // A list can come second. A refused choice frees its card, the right one sends.
-        const single = await cards.check([send(6), { toolName: batch, input: mailBatch("Orders", 2) }], "Sent both.");
+        const single = await cards.check([send(6), { toolName: action, input: mailBatch("Orders", 2) }], "Sent both.");
         await cards.web.send("Approve", single.click);
         const list = await cards.next(single.interactionId);
         const pick = { ...list.click, ...select(cards.session.id, list, "2") };
@@ -181,7 +181,7 @@ export default defineEval<typeof config>({
         f.check((await cards.web.send("Send selected", pick)).status, "a refused choice can be made again", 200);
         await cards.settled("list after a single mail");
         f.check(sent().slice(3).sort(), "a list behind an approved mail sends the chosen item", ["Review 2", "Review 6"]);
-        const refused = await cards.check({ toolName: batch, input: mailBatch("Orders", 2) }, "Unused.");
+        const refused = await cards.check({ toolName: action, input: mailBatch("Orders", 2) }, "Unused.");
         const early = cards.web.send("Send selected", refused.click);
         f.script = () => "Pick the mails first.";
         const why = await cards.web.send("Why did nothing happen?");

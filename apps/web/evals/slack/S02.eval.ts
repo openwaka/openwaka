@@ -32,7 +32,7 @@ export default defineEval<typeof config>({
 
       const team = await f.account("gmail", "team", { "gmail.fetch_emails": { messages: [] } });
       const personal = await begin(f, "Check my Gmail inbox for new messages.", { channel: f.rooms.private });
-      const lookup = personal.turn.toolCalls.find(c => c.name === "connector_execute_action");
+      const lookup = personal.turn.toolCalls.find(c => c.name === "integration_execute");
       const card = personal.posts.find(m => has(m, "deny"));
       f.check(lookup?.input.scope === "personal" && !!card && !f.receipts.length &&
         !personal.reply.includes("alice-gmail"), "my inbox selects personal and waits for me");
@@ -40,7 +40,7 @@ export default defineEval<typeof config>({
       else await stopWaiting(f, personal);
       f.check(!f.receipts.length, "declined lookup reads nothing");
       const support = await begin(f, "Check our support inbox in Gmail for new messages.", { channel: f.rooms.private });
-      const shared = support.turn.toolCalls.find(c => c.name === "connector_execute_action");
+      const shared = support.turn.toolCalls.find(c => c.name === "integration_execute");
       f.check(shared?.input.scope === "team" && f.receipts.length > 0 &&
         f.receipts.every(r => r.connectedAccountId === team), "our support inbox selects the team account");
       await stopWaiting(f, support);

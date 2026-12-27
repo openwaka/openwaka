@@ -2,7 +2,6 @@ import { TOOL_POLICY_MODES } from "@waka/db";
 import { z } from "zod";
 import { integrationActionId } from "../../agent/lib/connector-batch";
 import { captureProductEvent } from "../analytics/product-server";
-import { isUnifiedIntegrationsEnabled } from "../feature-flags";
 import { policyMetric } from "./connector-tools";
 import { json, requireOrgMember } from "./org-context";
 import { isOrgAdminRole } from "./org-role";
@@ -17,7 +16,7 @@ const patch = z.union([update, z.object({ updates: z.array(update).min(1).max(50
 async function access(request: Request, { orgId, source, targetId }: Target, write: boolean) {
   const ctx = await requireOrgMember(request, orgId);
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
-  if ((source !== "social" && source !== "ads" && source !== "mcp") || !await isUnifiedIntegrationsEnabled(orgId)) return json({ error: "not_found" }, 404);
+  if (source !== "social" && source !== "ads" && source !== "mcp") return json({ error: "not_found" }, 404);
   const canManage = isOrgAdminRole(ctx.actor.role);
   if (write && !canManage) return json({ error: "forbidden_role" }, 403);
   const target: ServiceTarget = { organizationId: orgId, source, targetId };

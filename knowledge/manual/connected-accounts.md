@@ -5,7 +5,7 @@ summary: Use a connected account yourself, share it with specific teammates or o
 category: integrations
 visibility: public
 status: shipped
-coversTools: [connector_execute_action, connector_execute_batch, connector_list_tool_permissions, connector_update_tool_permissions, connector_manage_account]
+coversTools: [integration_execute, integration_manage]
 coversSkills: []
 coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
 ownerDoc: docs/integrations.md

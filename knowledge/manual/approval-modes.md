@@ -5,7 +5,7 @@ summary: What Waka does as soon as you ask, what waits for your approval, and wh
 category: team-and-security
 visibility: public
 status: shipped
-coversTools: [integration_execute, integration_manage, connector_execute_action, connector_update_tool_permissions]
+coversTools: [integration_execute, integration_manage]
 coversSkills: []
 coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
 ownerDoc: docs/integrations.md
@@ -32,9 +32,9 @@ You can change this for each tool of a connected account:
 - **Ask**: Waka asks every time, even before reading.
 - **Off**: nobody can use the tool.
 
-If your team has account permissions for ads and social media, ask Waka to show the settings for one account. A team admin can change or reset them in chat after reviewing the card. Off blocks the action. Ask requires approval even for a read. With Auto, a change still needs a card if Waka cannot verify that you requested it. Admin-only changes always need an admin's card approval. Automations can only read.
+To see the tool settings of one account, open it in Integrations and choose **Tools**, or ask Waka. A team admin can change or reset them there, or in chat after reviewing the card. Off blocks the action. Ask requires approval even for a read. With Auto, a change still needs a card if Waka cannot verify that you requested it. Admin-only changes always need an admin's card approval. Automations can only read.
 
-If your team has tool settings for [custom MCP servers](custom-mcp-servers.md), an admin sets them for each tool in the same way.
+For [custom MCP servers](custom-mcp-servers.md), an admin sets them for each tool in the same way.
 
 ## Availability and prerequisites
 

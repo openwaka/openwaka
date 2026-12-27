@@ -17,7 +17,7 @@ import { chatConnectionAccounts } from "../../agent/lib/connector-accounts";
 import { scheduledToolsContext } from "../../agent/lib/scheduled-tools-fixture";
 import { slackWorkspace } from "../../agent/lib/slack-room-fixture";
 import { memberAuth } from "../../agent/lib/whatsapp-auth";
-import { connectorTools } from "../../agent/tools/connectors";
+import { connectorTools } from "../../agent/integrations/connectors";
 import { inferApprovalLocale } from "../approval-copy";
 import { DICTIONARY } from "../i18n";
 import { LOCALES } from "../locale";
@@ -208,8 +208,8 @@ test("an account that stopped working says who can fix it and where", async (t) 
   const goal = chat(admin);
   Object.assign(goal.session.auth.current!.attributes, { webAudience: "team" });
   const ways: [unknown, string, string][] = [
-    [chat(mate), "personal", 'connector_connect now with service "github", scope "personal", account "My own" and missingPermission true.*approve every permission there'],
-    [chat(admin), "team", 'connector_connect now with service "github", scope "team", account "Company" and missingPermission true.*approve every permission there'],
+    [chat(mate), "personal", 'integration_connect now with action reconnect, source oomol, service "github", scope "personal", account "My own" and missingPermission true.*approve every permission there'],
+    [chat(admin), "team", 'integration_connect now with action reconnect, source oomol, service "github", scope "team", account "Company" and missingPermission true.*approve every permission there'],
     [chat(mate), "team", `ask Admin to reconnect it and approve that permission at ${page}`],
     [goal, "team", `Tell the person to reconnect it and approve that permission at ${page}`],
     [task, "personal", `Tell the person to reconnect it and approve that permission at ${page}`],
@@ -232,7 +232,7 @@ test("an account that stopped working says who can fix it and where", async (t) 
   // The team has its own app, and the account signed in with another one. Only a new account uses the team's.
   remote.configs = [{ ...app, id: "config", slug: "hosted", oauthConfig: { clientConfigSource: "system" } }, { ...own, id: "team-app" }];
   for (const [context, scope, way] of [
-    [chat(mate), "personal", 'connector_connect now with service "github", scope "personal" and another true.*with the new account'],
+    [chat(mate), "personal", 'integration_connect now with action connect, source oomol, service "github", scope "personal" and another true.*with the new account'],
     [chat(mate), "team", `ask Admin to add the account again as a new one at ${page}`],
     [task, "personal", `Tell the person to add the account again as a new one at ${page}`],
   ] as [unknown, string, string][]) {
@@ -583,7 +583,7 @@ test("a teammate leaves a shared account from chat, and nobody else loses it", a
   await share(mate, peer);
   await connect(null, "Team account");
   const manage = (who: Person, input: Record<string, unknown> = {}) => approvalCard(tools.connector_manage_account!, { action: "leave_shared", service, account: label, language: "en", ...input }, chat(who));
-  assert.match(await manage(owner).denial(), /connector_disconnect/);
+  assert.match(await manage(owner).denial(), /integration_connect with action disconnect/);
   assert.match(await manage(mate, { account: "Team account" }).denial(), /team account/);
   const stale = manage(mate);
   await stale.approve();

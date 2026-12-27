@@ -5,7 +5,7 @@ summary: Connect a team service by its public HTTPS address, enter credentials p
 category: integrations
 visibility: public
 status: shipped
-coversTools: [create_custom_api]
+coversTools: [integration_connect, integration_execute]
 coversSkills: []
 coversChannels: [web, whatsapp, telegram, imessage, slack]
 ownerDoc: docs/integrations.md

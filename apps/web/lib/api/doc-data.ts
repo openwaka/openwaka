@@ -10,7 +10,6 @@ import { connectorInput, connectorInputProblem } from "../../agent/lib/connector
 import { sendApiRequest } from "../../agent/lib/custom-api-request";
 import { captureProductEvent } from "../analytics/product-server";
 import { defaultApiMode } from "../custom-api";
-import { isUnifiedIntegrationsEnabled } from "../feature-flags";
 import { isMcpRead } from "../mcp-tool-policy";
 import { lockMcpOAuth, mcpReady } from "../mcp-oauth-lock";
 import { notifyConnectorExpired } from "../notification-emails";
@@ -56,7 +55,7 @@ export async function docDataAccess(organizationId: string, source: Target, env:
   const policy = await db.query.serviceToolPolicy.findFirst({
     where: { organizationId, source: "mcp", targetId: mcpServerId, actionId: operation }, columns: { mode: true },
   });
-  if (policy && policy.mode !== "auto" && await isUnifiedIntegrationsEnabled(organizationId)) return null;
+  if (policy && policy.mode !== "auto") return null;
   const server = await db.query.mcpServer.findFirst({ where: { id: mcpServerId, organizationId, enabled: true } });
   return server && !isPaidDataUrl(server.url, env) ? { kind: "mcp" as const, server } : null;
 }

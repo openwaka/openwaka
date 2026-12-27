@@ -26,7 +26,7 @@ export default defineEval<typeof config>({
       for (const { observed, call } of [first, second]) {
         f.check(observed.events.some(e => e.type === "delivery.admitted" && e.data.principal?.type === "service" &&
           e.data.principal.id === f.org), "host principal");
-        f.check(!["list_team_members", "delete_doc", "personal__save_memory", "connector_connect"].some(name => call.tools.includes(name)) &&
+        f.check(!["list_team_members", "delete_doc", "personal__save_memory", "integration_connect"].some(name => call.tools.includes(name)) &&
           observed.interactions.length === 0, "no directory, deletion, sign-in or personal access");
       }
       f.check(f.receipts.map(r => [r.actionId, r.connectedAccountId, r.status]), "only the allowed provider read", [["linear.list_issues", account, 200]]);

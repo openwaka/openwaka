@@ -10,7 +10,6 @@ import { toast } from "sonner";
 
 import { CustomApiDialog } from "./custom-api-form";
 import { ToolPolicyTable } from "./tool-policy-table";
-import { useWorkbenchOrg } from "./workbench-state";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import type { CustomApiView } from "@/lib/custom-api";
 import { PageLoadError } from "@/components/page-header";
@@ -185,7 +184,6 @@ export function McpServerDetailView({ id }: { id: string }) {
   const { t, locale } = useLocale();
   const { organizationId } = useDemo();
   const router = useRouter();
-  const { unifiedIntegrations } = useWorkbenchOrg();
   const { body, error, reload } = useMcpServers();
   const [editing, setEditing] = React.useState(false);
   const [toggling, setToggling] = React.useState(false);
@@ -363,8 +361,8 @@ export function McpServerDetailView({ id }: { id: string }) {
             {t("mcpRetest")}
           </Button>
         </div>
-        <ProbeResult probe={probe} showTools={!unifiedIntegrations} />
-        {unifiedIntegrations && organizationId && probe.state === "done" ? (
+        <ProbeResult probe={probe} />
+        {organizationId && probe.state === "done" ? (
           <ToolPolicyTable url={mcpToolsUrl(organizationId, server.id)} help={t("mcpToolHelp")} readOnly={t("apiToolReadOnly")}
             unreachable={probe.result.ok ? undefined : t("mcpToolUnreachable")} />
         ) : null}
@@ -683,7 +681,7 @@ function useProbe(target: { id: string } | null, key: string): (ProbeState | { s
   } };
 }
 
-function ProbeResult({ probe, showTools = false }: { probe: ProbeState | { state: "idle" }; showTools?: boolean }) {
+function ProbeResult({ probe }: { probe: ProbeState | { state: "idle" } }) {
   const { t } = useLocale();
   if (probe.state === "idle") return null;
   if (probe.state === "testing") {
@@ -713,26 +711,10 @@ function ProbeResult({ probe, showTools = false }: { probe: ProbeState | { state
     );
   }
   return (
-    <div className="space-y-3">
-      <p role="status" className="text-sm font-medium text-success">
-        {t("mcpTestOk", { count: result.tools.length })}
-        {result.server?.name ? <span className="font-normal text-muted-foreground"> · {result.server.name}{result.server.version ? ` ${result.server.version}` : ""}</span> : null}
-      </p>
-      {showTools ? (
-        result.tools.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t("mcpNoTools")}</p>
-        ) : (
-          <ul className={PANEL}>
-            {result.tools.map((tool) => (
-              <li key={tool.name} className="space-y-0.5 px-5 py-3">
-                <p className="font-mono text-[13px] font-medium text-foreground">{tool.name}</p>
-                {tool.description ? <p className="line-clamp-2 text-[13px] text-muted-foreground">{tool.description}</p> : null}
-              </li>
-            ))}
-          </ul>
-        )
-      ) : null}
-    </div>
+    <p role="status" className="text-sm font-medium text-success">
+      {t("mcpTestOk", { count: result.tools.length })}
+      {result.server?.name ? <span className="font-normal text-muted-foreground"> · {result.server.name}{result.server.version ? ` ${result.server.version}` : ""}</span> : null}
+    </p>
   );
 }
 

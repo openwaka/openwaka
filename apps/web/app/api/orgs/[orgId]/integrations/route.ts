@@ -5,7 +5,6 @@ import { creditPricing } from "@/lib/aisa-price";
 import { json, requireOrgMember } from "@/lib/api/org-context";
 import { isOrgAdminRole } from "@/lib/api/org-role";
 import { serviceAccounts } from "@/lib/api/service-tools";
-import { isUnifiedIntegrationsEnabled } from "@/lib/feature-flags";
 import { mcpReady } from "@/lib/mcp-oauth-lock";
 
 /** The page waits for this list, so a slow AIsa counts as unavailable instead of holding it. */
@@ -15,7 +14,6 @@ export async function GET(request: Request, { params }: { params: Promise<{ orgI
   const { orgId } = await params;
   const ctx = await requireOrgMember(request, orgId);
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
-  if (!await isUnifiedIntegrationsEnabled(orgId)) return json({ error: "not_found" }, 404);
   const where = { organizationId: orgId };
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(SERVICE_TIMEOUT_MS)]);
   const [apps, servers, apis, social, ads] = await Promise.all([

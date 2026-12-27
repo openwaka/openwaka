@@ -29,7 +29,7 @@ async function startGateway() {
       : !run.includes("comment-step") ? { tool: "comment-step-" + randomUUID() }
       : { text: /did not allow it|Nobody answered/.test(run) ? "The numbers are ready. The comment was not posted." : "The numbers are posted." };
     const parts = step.text ? [{ type: "text-start", id: "r" }, { type: "text-delta", id: "r", delta: step.text }, { type: "text-end", id: "r" }]
-      : [{ type: "tool-call", toolCallId: step.tool, toolName: "connector_execute_action", input: JSON.stringify({
+      : [{ type: "tool-call", toolCallId: step.tool, toolName: "integration_execute", input: JSON.stringify({
         actionId: action, account: "Product team", scope: "personal", language: "en", input: { issueId: "DEMO-1", body: comment },
       }) }];
     parts.push({ type: "finish", finishReason: { unified: step.tool ? "tool-calls" : "stop" }, providerMetadata: { gateway: { cost: "0.0001" } },

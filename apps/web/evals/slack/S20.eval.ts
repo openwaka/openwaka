@@ -15,7 +15,7 @@ export default defineEval<typeof config>({
         [schedule()],
         [{ toolName: "ask_question", input: { question: "Which build?", options: [
           { label: "Nightly", description: "Latest build" }, { label: "Stable", description: "Released build" }] } }],
-        [{ toolName: "connector_connect", input: { service: "linear", scope: "team", language: "en" } }],
+        [{ toolName: "integration_connect", input: { action: "connect", source: "oomol", service: "linear", scope: "team", language: "en" } }],
       ];
       for (const [i, tools] of variants.entries()) {
         const actor = i === 2 ? "bob" : "alice";

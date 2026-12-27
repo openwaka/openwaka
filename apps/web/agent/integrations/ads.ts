@@ -1,7 +1,7 @@
-import { serviceMode } from "../integrations/policy";
-import { scheduledTurn, unifiedTurn } from "../integrations/flag";
+import { serviceMode } from "./policy";
+import { scheduledTurn } from "./turn";
 import { db, toolPolicyStore } from "@waka/db";
-import { defineDynamic, defineTool, type DynamicContext } from "eve/tools";
+import { defineTool, type DynamicContext } from "eve/tools";
 import { z } from "zod";
 
 import { isOrgAdminRole } from "../../lib/api/org-role";
@@ -37,7 +37,7 @@ import {
 
 const language = z.enum(["zh", "en", "pt-BR", "de"]).optional()
   .describe("The language the person is writing in, for the approval card or private message.");
-const connectionId = z.string().regex(CONNECTION_ID).describe("A connection (adc_...) from ads_list_connections.");
+const connectionId = z.string().regex(CONNECTION_ID).describe("A connection (adc_...) from integration_search.");
 const executeInput = z.object({
   operationId: z.string().trim().min(1).max(120),
   connectionId,
@@ -46,10 +46,8 @@ const executeInput = z.object({
   body: z.record(z.string(), z.unknown()).optional(),
   startDelivery: z.boolean().optional()
     .describe("true only when the member explicitly asked to turn delivery on now. Without it Waka creates and keeps things paused."),
-  language,
-}).strict();
-const unifiedExecuteInput = executeInput.extend({
   askFirst: z.boolean().optional(),
+  language,
 }).strict();
 // X Ads needs a connected X account on the team's profile, which Waka does not set up.
 const CONNECT_PLATFORMS = ["meta", "instagram", "tiktok", "google", "linkedin", "pinterest", "reddit", "microsoft"] as const;
@@ -62,7 +60,7 @@ const connectInput = z.object({
 }).strict();
 const disconnectInput = z.object({ connectionId, language }).strict();
 
-const NOT_CONNECTED = "No ad account is connected for this team yet. A team admin can connect one with ads_connect.";
+const NOT_CONNECTED = "No ad account is connected for this team yet. A team admin can connect one with integration_connect.";
 
 const ADMIN_ONLY = {
   access: "Only a team admin can change who has access to the team's ad accounts and Pages. Ask a team admin to do it.",
@@ -96,10 +94,9 @@ function readFailure(error: unknown): never {
   throw error;
 }
 
-export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputSession, options?: { scheduled?: boolean; unified?: boolean }) {
+export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputSession, options?: { scheduled?: boolean }) {
   const config = aisaApiConfigFromEnv(env);
   if (!config) return null;
-  const execSchema = options?.unified ? unifiedExecuteInput : executeInput;
   const output = externalOutput({ session, folder: "ads" });
   async function member(auth: MemberAuth) {
     const scope = await requireMember(auth);
@@ -163,8 +160,8 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
     } catch (error) {
       readFailure(error);
     }
-    if (!connection) throw new Error("This ad connection is not one of this team's. Use a connectionId from ads_list_connections.");
-    if (connection.status === "disconnected") throw new Error("This ad connection is disconnected. A team admin can connect it again with ads_connect.");
+    if (!connection) throw new Error("This ad connection is not one of this team's. Use a targetId from integration_search.");
+    if (connection.status === "disconnected") throw new Error("This ad connection is disconnected. A team admin can connect it again with integration_connect.");
     return connection;
   }
 
@@ -176,15 +173,15 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
       readFailure(error);
     }
     const operation = catalog.byId.get(input.operationId);
-    if (!operation) throw new Error(`Unknown AIsa Ads operation "${input.operationId}". Find one with ads_search_operations.`);
-    if (options?.unified && options.scheduled && operation.scope !== "ads:read") throw new Error("Scheduled tasks cannot make changes.");
+    if (!operation) throw new Error(`Unknown AIsa Ads operation "${input.operationId}". Find one with integration_search.`);
+    if (options?.scheduled && operation.scope !== "ads:read") throw new Error("Scheduled tasks cannot make changes.");
     const call = prepareAdsCall(operation, input);
     return { call, change: call.effect === "write" || call.effect === "spend" };
   }
 
   /** Changes come only from a member's own interactive chat; scheduled runs and Slack guests stop here. */
   function changeBlocked(auth: MemberAuth) {
-    if (options?.unified && options.scheduled) return "Scheduled tasks cannot make changes.";
+    if (options?.scheduled) return "Scheduled tasks cannot make changes.";
     const decision = needsUserApproval(auth);
     if (typeof decision === "object") return decision.reason;
     if (isExternalSlackSender(auth)) return "Ad changes can be requested only by a team member.";
@@ -251,11 +248,11 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
           readFailure(error);
         }
         const operations = searchAdsOperations(catalog, input.q, { platform: input.platform, effect: input.effect, limit: input.limit ?? 10 });
-        return { operations, hint: "Read an operation's inputs with ads_get_operation before running it with ads_execute." };
+        return { operations, hint: "Read an operation's inputs with integration_describe before running it with integration_execute." };
       },
     }),
     ads_get_operation: defineTool({
-      description: "Read one AIsa Ads operation's inputs, effect and rules before running it with ads_execute.",
+      description: "Read one AIsa Ads operation's inputs, effect and rules before running it with integration_execute.",
       inputSchema: z.object({ operationId: z.string().trim().min(1).max(120) }).strict(),
       toModelOutput: output,
       async execute(input, ctx) {
@@ -267,19 +264,19 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
           readFailure(error);
         }
         const operation = catalog.byId.get(input.operationId);
-        if (!operation) throw new Error(`Unknown AIsa Ads operation "${input.operationId}". Find one with ads_search_operations.`);
+        if (!operation) throw new Error(`Unknown AIsa Ads operation "${input.operationId}". Find one with integration_search.`);
         const detail = adsOperationDetail(operation);
-        return { operation: options?.unified ? { ...detail, defaultMode: adsDefaultMode(operation) } : detail };
+        return { operation: { ...detail, defaultMode: adsDefaultMode(operation) } };
       },
     }),
     ads_execute: defineTool({
-      description: "Run one AIsa Ads operation on one of this team's ad connections. Find it with ads_search_operations and read its inputs with ads_get_operation first. " +
-        "Pass connectionId from ads_list_connections, never profileId or accountId. Money amounts are whole units of the ad account's currency (50 means 50.00, not cents); " +
+      description: "Run one AIsa Ads operation on one of this team's ad connections. Find it with integration_search and read its inputs with integration_describe first. " +
+        "Pass connectionId from integration_search, never profileId or accountId. Money amounts are whole units of the ad account's currency (50 means 50.00, not cents); " +
         "dates without an offset are in the ad account's time zone. Reads run directly. Changes show the requesting member an approval card by themselves when needed, and scheduled tasks cannot make them. " +
         "Waka creates campaigns, ad sets and ads paused: set startDelivery: true only when the member explicitly asked to start delivery now. " +
         "If a result says outcome_unknown, never run it again; check with a read first. If an approval was withdrawn or denied, do not ask again unless the member does. " +
         "Pass language (the language the person is writing in).",
-      inputSchema: execSchema,
+      inputSchema: executeInput,
       toModelOutput: externalOutput<ExecuteResult>({
         session, folder: "ads",
         metadata: (result) => result.ok
@@ -289,13 +286,12 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
       }),
       // The card pins the exact request and connection; only the requester's own answer marks it approved.
       approval: { ...reviewedApproval("ads-execute-target", async (toolInput, { session: current, abortSignal }) => {
-        const parsed = parseToolInput(execSchema, toolInput);
-        const { askFirst, ...input } = parsed as z.infer<typeof unifiedExecuteInput>;
+        const parsed = parseToolInput(executeInput, toolInput);
+        const { askFirst, ...input } = parsed;
         const { call, change } = await prepare(input, abortSignal);
-        if (!change && !options?.unified) return null;
         const blocked = change && changeBlocked(current.auth);
         if (blocked) throw new Error(blocked);
-        const rawMode = options?.unified ? await serviceMode((await member(current.auth)).orgId, "ads", input.operationId, [input.connectionId]) : null;
+        const rawMode = await serviceMode((await member(current.auth)).orgId, "ads", input.operationId, [input.connectionId]);
         const mode = askFirst ? "ask" : rawMode;
         if (!change && mode !== "ask") return null;
         if (!change && options?.scheduled) throw new Error("Scheduled tasks cannot request ad approval.");
@@ -325,8 +321,8 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
         };
       }), response: reviewResponse("ads-execute-target") },
       async execute(raw, ctx): Promise<ExecuteResult> {
-        const parsed = parseToolInput(execSchema, raw);
-        const { askFirst, ...input } = parsed as z.infer<typeof unifiedExecuteInput>;
+        const parsed = parseToolInput(executeInput, raw);
+        const { askFirst, ...input } = parsed;
         const { call, change } = await prepare(input, ctx.abortSignal);
         if (change) {
           const blocked = changeBlocked(ctx.session.auth);
@@ -335,7 +331,7 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
         const owner = await team(ctx.session.auth, ctx.abortSignal);
         await requireAdmin(call, owner);
         const connection = await teamConnection(owner, input.connectionId, ctx.abortSignal);
-        const rawMode = options?.unified ? await serviceMode(owner.orgId, "ads", input.operationId, [connection.id]) : null;
+        const rawMode = await serviceMode(owner.orgId, "ads", input.operationId, [connection.id]);
         const mode = askFirst ? "ask" : rawMode;
         if (change || mode === "ask") {
           if (!owner.userId) throw new Error("Ad changes need a team member's own chat.");
@@ -473,10 +469,8 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
   };
 }
 
-export async function adsForTurn(ctx: DynamicContext, unified = false) {
+export async function adsForTurn(ctx: DynamicContext) {
   if (!aisaApiConfigFromEnv(process.env) || !memberScope(ctx.session.auth) || ctx.session.auth.current?.authenticator === "waka-teams") return null;
   if (!adsAudience(ctx.session.auth, await turnChatAudience(ctx))) return null;
-  return adsTools(process.env, ctx.session, { unified, scheduled: unified ? scheduledTurn(ctx) : Boolean(ctx.session.auth.current?.attributes.scheduledOccurrenceId) });
+  return adsTools(process.env, ctx.session, { scheduled: scheduledTurn(ctx) });
 }
-
-export default defineDynamic(async ctx => await unifiedTurn(ctx) ? null : adsForTurn(ctx));

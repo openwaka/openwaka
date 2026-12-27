@@ -1,6 +1,5 @@
-// The Integrations page of a team with unified integrations: AIsa first, one card per platform whichever provider holds
-// its accounts, tool permissions of social and ad accounts and MCP servers, and connecting and disconnecting accounts. A team without the
-// flag keeps the app catalog as it was.
+// The Integrations page: AIsa first, one card per platform whichever provider holds its accounts, tool permissions of
+// social and ad accounts and MCP servers, and connecting and disconnecting accounts.
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
@@ -25,21 +24,17 @@ const openapi = {
   } } },
 };
 
-test("web: one Integrations page for AIsa, platforms and custom integrations, only for teams with the flag", async (t) => {
+test("web: one Integrations page for AIsa, platforms and custom integrations", async (t) => {
   const admin = await t.user("Alex Chen");
   const team = await t.team(admin, "Northwind");
   const member = await t.member(admin, team, "Maya Silva");
-  const other = await t.user("Sam Lee");
-  const otherTeam = await t.team(other, "Contoso");
   const appAccount = randomUUID();
-  for (const [id, org, user] of [[appAccount, team.id, admin.userId], [randomUUID(), otherTeam.id, other.userId]]) {
-    await t.query(
-      `INSERT INTO connection (id, "organizationId", provider, "accountLabel", status, "connectedByUserId",
-        "connectedAccountId", "remoteProjectId", "providerConfigId", "remoteUserId", "updatedAt")
-       VALUES ($1, $2, 'tiktok_business', 'Launch reports', 'active', $3, 'ca_tiktok_' || $1, 'proj-e2e', 'pc_tiktok_business', $2, now())`,
-      [id, org, user],
-    );
-  }
+  await t.query(
+    `INSERT INTO connection (id, "organizationId", provider, "accountLabel", status, "connectedByUserId",
+      "connectedAccountId", "remoteProjectId", "providerConfigId", "remoteUserId", "updatedAt")
+     VALUES ($1, $2, 'tiktok_business', 'Launch reports', 'active', $3, 'ca_tiktok_' || $1, 'proj-e2e', 'pc_tiktok_business', $2, now())`,
+    [appAccount, team.id, admin.userId],
+  );
   await t.api(admin, `/api/orgs/${team.id}/custom-apis`, {
     method: "POST", body: { name: "Order desk", baseUrl: "https://example.com/orders", allowedMethods: ["GET"], authType: "bearer", credentials: { secret: "fixture" } },
   });
@@ -79,30 +74,14 @@ test("web: one Integrations page for AIsa, platforms and custom integrations, on
   try {
     const { PORT, BETTER_AUTH_URL, WAKA_NEXT_DIST_DIR, ...env } = t.stack.env;
     web = await t.stack.startWeb("web-unified", {
-      ...env, AISA_API_KEY: AISA_KEY, AISA_API_URL: fakeOrigin, AISA_MCP_URL: fakeOrigin, WAKA_FLAG_UNIFIED_INTEGRATIONS: team.id, RESEND_API_KEY: "",
+      ...env, AISA_API_KEY: AISA_KEY, AISA_API_URL: fakeOrigin, AISA_MCP_URL: fakeOrigin, RESEND_API_KEY: "",
     }, { cleanEnv: true });
     const desktop = { viewport: { width: 1280, height: 900 } }, phone = { viewport: { width: 390, height: 844 } };
     const fits = async (page) => t.assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "no sideways scrolling");
     const cards = (page) => page.getByRole("tabpanel").getByRole("link");
     const card = (page, name) => cards(page).filter({ has: page.getByText(name, { exact: true }) });
 
-    // Without the flag, the catalog shows every service, and its address stays the service's own page.
-    const before = await t.page(other, desktop);
-    await before.goto(web.url + "/connector");
-    await card(before, "TikTok Business").waitFor({ timeout: 90_000 });
-    await card(before, "TikTok Business MCP").waitFor();
-    t.assert.equal(await before.getByText("Built-in").count(), 0);
-    t.assert.equal(await card(before, "Pinterest").count(), 0);
-    t.assert.equal(await before.getByRole("tab", { name: /^Connected/ }).innerText().then((text) => text.replace(/\s/g, "")), "Connected1");
-    await t.screenshot(before, "off-desktop", { caption: "Before: a team without the flag sees one card per service of the app catalog.", fullPage: false });
-    await before.goto(web.url + "/connector/tiktok_business");
-    await before.getByRole("heading", { name: "TikTok Business", level: 1 }).waitFor();
-    const beforePhone = await t.page(other, phone);
-    await beforePhone.goto(web.url + "/connector");
-    await card(beforePhone, "TikTok Business").waitFor();
-    await t.screenshot(beforePhone, "off-mobile", { caption: "Before, on a phone.", fullPage: false });
-
-    // With the flag: AIsa first, one card per platform, and no second card for AIsa or for a platform's other services.
+    // AIsa first, one card per platform, and no second card for AIsa or for a platform's other services.
     const page = await t.page(admin, desktop);
     await page.goto(web.url + "/connector");
     await card(page, "TikTok").waitFor({ timeout: 90_000 });
@@ -112,9 +91,9 @@ test("web: one Integrations page for AIsa, platforms and custom integrations, on
     for (const name of ["TikTok Business", "TikTok Business MCP", "Meta Marketing", "Twitter"]) t.assert.equal(await card(page, name).count(), 0, name);
     t.assert.equal(await page.getByText("Rival channel").count(), 0);
     await fits(page);
-    await t.screenshot(page, "on-desktop", { caption: "After: AIsa is built in and comes first, and every platform has one card.", fullPage: false });
+    await t.screenshot(page, "desktop", { caption: "AIsa is built in and comes first, and every platform has one card.", fullPage: false });
     await page.evaluate(() => document.documentElement.classList.add("dark"));
-    await t.screenshot(page, "on-desktop-dark", { caption: "The same page in dark mode.", fullPage: false });
+    await t.screenshot(page, "desktop-dark", { caption: "The same page in dark mode.", fullPage: false });
     await page.evaluate(() => document.documentElement.classList.remove("dark"));
     const search = page.getByPlaceholder("Search integrations");
     for (const [term, name] of [["aisa", "AIsa"], ["pinterest", "Pinterest"], ["tiktok business", "TikTok"], ["order desk", "Order desk"]]) {
@@ -133,7 +112,7 @@ test("web: one Integrations page for AIsa, platforms and custom integrations, on
     t.assert.deepEqual(await cards(page).evaluateAll((links) => links.map((link) => link.getAttribute("href").replace(/api\/.*/, "api"))),
       ["/connector/aisa", "/connector/meta", "/connector/instagram", "/connector/api", "/connector/tiktok"]);
     await card(page, "TikTok").getByText("2 Team").waitFor();
-    await t.screenshot(page, "on-connected", { caption: "Connected lists AIsa, the platforms with accounts and the custom API.", fullPage: false });
+    await t.screenshot(page, "connected", { caption: "Connected lists AIsa, the platforms with accounts and the custom API.", fullPage: false });
 
     // A platform page has the accounts of every provider, and the older app account keeps its own page.
     await card(page, "TikTok").click();
@@ -141,11 +120,11 @@ test("web: one Integrations page for AIsa, platforms and custom integrations, on
     await page.getByRole("link", { name: "Launch reports" }).waitFor();
     t.assert.equal(await page.getByRole("button", { name: "Add account" }).count(), 1);
     await fits(page);
-    await t.screenshot(page, "on-platform", { caption: "TikTok: the social account and the older app account are on one page." });
+    await t.screenshot(page, "platform", { caption: "TikTok: the social account and the older app account are on one page." });
     await page.getByRole("button", { name: "Add account" }).click();
     await page.getByRole("radio", { name: /Social account/ }).waitFor();
     t.assert.ok(await page.getByRole("radio", { name: /Social account/ }).isChecked());
-    await t.screenshot(page, "on-connect", { caption: "Connecting asks only for the kind of account, never for the provider.", fullPage: false });
+    await t.screenshot(page, "connect", { caption: "Connecting asks only for the kind of account, never for the provider.", fullPage: false });
     await page.keyboard.press("Escape");
     await page.getByRole("link", { name: "Launch reports" }).click();
     await page.waitForURL(`**/connector/tiktok_business/${appAccount}`);
@@ -178,7 +157,7 @@ test("web: one Integrations page for AIsa, platforms and custom integrations, on
     await selected("Create a post", "Off");
     await page.getByText("Customized").waitFor();
     await fits(page);
-    await t.screenshot(page, "on-tools", { caption: "A social account has the same tool permissions as any other account." });
+    await t.screenshot(page, "tools", { caption: "A social account has the same tool permissions as any other account." });
 
     const self = await t.page(member, desktop);
     await self.goto(web.url + "/connector/social/acc_IG1?tab=tools");
@@ -186,7 +165,7 @@ test("web: one Integrations page for AIsa, platforms and custom integrations, on
     t.assert.ok(await row("Create a post", self).getByRole("button", { name: "Off", pressed: true }).isDisabled());
     t.assert.equal(await self.getByRole("button", { name: "All auto" }).count(), 0);
     t.assert.equal(await self.getByRole("tab", { name: "Settings" }).count(), 0);
-    await t.screenshot(self, "on-member-tools", { caption: "A member sees the permissions without changing them." });
+    await t.screenshot(self, "member-tools", { caption: "A member sees the permissions without changing them." });
     await self.goto(web.url + "/connector/instagram");
     await self.getByText("Ask a team admin (Alex Chen) to connect an account.").waitFor();
     t.assert.equal(await self.getByRole("button", { name: "Add account" }).count(), 0);
@@ -211,9 +190,9 @@ test("web: one Integrations page for AIsa, platforms and custom integrations, on
     await page.reload();
     await selected("lookup_order", "Off");
     await fits(page);
-    await t.screenshot(page, "on-mcp-tools", { caption: "Every tool of a custom MCP server can be set to Off, Auto or Ask." });
+    await t.screenshot(page, "mcp-tools", { caption: "Every tool of a custom MCP server can be set to Off, Auto or Ask." });
     await page.evaluate(() => document.documentElement.classList.add("dark"));
-    await t.screenshot(page, "on-mcp-tools-dark", { caption: "The same tools in dark mode." });
+    await t.screenshot(page, "mcp-tools-dark", { caption: "The same tools in dark mode." });
     await page.evaluate(() => document.documentElement.classList.remove("dark"));
     await self.goto(`${web.url}/connector/mcp/${server.id}`);
     await self.getByText("Only team admins can change these permissions.").waitFor();
@@ -222,7 +201,7 @@ test("web: one Integrations page for AIsa, platforms and custom integrations, on
     await page.getByRole("button", { name: "Test again" }).click();
     await page.getByText("The server did not answer, so this tool cannot be shown").waitFor();
     t.assert.equal(await row("cancel_order").count(), 0);
-    await t.screenshot(page, "on-mcp-unreachable", { caption: "While the server does not answer, the page shows the error and the saved settings." });
+    await t.screenshot(page, "mcp-unreachable", { caption: "While the server does not answer, the page shows the error and the saved settings." });
     // Nothing is left to list, so the table goes away.
     await page.getByRole("button", { name: "Reset to defaults" }).click();
     await row("lookup_order").waitFor({ state: "detached" });
@@ -253,7 +232,7 @@ test("web: one Integrations page for AIsa, platforms and custom integrations, on
     await page.goto(web.url + "/connector/aisa");
     await page.getByRole("heading", { name: "AIsa", level: 1 }).waitFor();
     await page.getByText("US$0.30").waitFor();
-    await t.screenshot(page, "on-aisa", { caption: "AIsa says what it can do and how much it may spend by itself." });
+    await t.screenshot(page, "aisa", { caption: "AIsa says what it can do and how much it may spend by itself." });
 
     // The same pages in Chinese on a phone.
     await t.query('UPDATE "user" SET locale=$1 WHERE id=$2', ["zh", admin.userId]);
@@ -261,14 +240,14 @@ test("web: one Integrations page for AIsa, platforms and custom integrations, on
     await mobile.goto(web.url + "/connector");
     await mobile.getByText("已开启 · 不用连接").waitFor({ timeout: 90_000 });
     await fits(mobile);
-    await t.screenshot(mobile, "on-mobile", { caption: "After, on a phone in Chinese.", fullPage: false });
-    for (const [path, ready, shot] of [["/connector/tiktok", "社媒账号", "on-mobile-platform"], ["/connector/social/acc_TT1?tab=tools", "全部自动", "on-mobile-tools"], ["/connector/aisa", "自动花费上限", "on-mobile-aisa"], [`/connector/mcp/${server.id}`, "全部自动", "on-mobile-mcp-tools"]]) {
+    await t.screenshot(mobile, "mobile", { caption: "On a phone in Chinese.", fullPage: false });
+    for (const [path, ready, shot] of [["/connector/tiktok", "社媒账号", "mobile-platform"], ["/connector/social/acc_TT1?tab=tools", "全部自动", "mobile-tools"], ["/connector/aisa", "自动花费上限", "mobile-aisa"], [`/connector/mcp/${server.id}`, "全部自动", "mobile-mcp-tools"]]) {
       await mobile.goto(web.url + path);
       await mobile.getByText(ready, { exact: true }).first().waitFor();
       await fits(mobile);
       await t.screenshot(mobile, shot, { caption: "Fits a 390-pixel screen." });
     }
-    for (const screen of [before, beforePhone, page, self, mobile]) t.assert.deepEqual(screen.errors, []);
+    for (const screen of [page, self, mobile]) t.assert.deepEqual(screen.errors, []);
   } finally {
     takeOut();
     await web?.stop();

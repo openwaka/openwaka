@@ -1199,7 +1199,7 @@ test("Teams scheduled deliveries recheck the claimed destination before dispatch
   }
   const { chatAudience } = await import("./chat-audience");
   const { default: dynamicDocs } = await import("../tools/docs");
-  const { default: dynamicConnectors } = await import("../tools/connectors");
+  const { turnConnectors } = await import("../integrations/turn-fixture");
   const { connectedContextInstruction } = await import("../instructions/connected-context");
   const { dynamicEvaluate } = createRequire(createRequire(import.meta.url).resolve("eve/tools"))("#dynamic/definition.js");
   const dynamicContext = (current: typeof teamAuth) => ({ session: { auth: { current } },
@@ -1213,17 +1213,17 @@ test("Teams scheduled deliveries recheck the claimed destination before dispatch
   process.env.OOMOL_PERSONAL_API_KEY = "fixture";
   await db.insert(tables.connection).values({ organizationId: orgId, provider: "notion", accountLabel: "Team wiki", connectedByUserId: userId,
     connectedAccountId: randomUUID(), providerConfigId: "pc", remoteUserId: userId, remoteProjectId: "project", status: "active" });
-  assert.ok((await dynamicEvaluate(dynamicConnectors)(dynamicContext(teamAuth))).connector_execute_action);
+  assert.ok((await turnConnectors(dynamicContext(teamAuth))).connector_execute_action);
   for (const auth of [dm.command.auth, teamAuth]) {
     assert.match(String((await connectedContextInstruction(dynamicContext(auth)))?.content), /Team wiki/);
   }
   // Team REST APIs follow team accounts. The cloud browser stays closed in shared rooms.
-  const { default: customApis } = await import("../tools/custom_api");
+  const { customApisForTurn } = await import("../integrations/api-requests");
   const { default: dynamicBrowser } = await import("../tools/use_browser");
   const { browserMember } = await import("./cloud-browser");
   await db.insert(tables.customApi).values({ organizationId: orgId, createdByUserId: userId, name: "Stock", slug: "stock", baseUrl: "https://example.test",
     authType: "bearer", authMeta: {}, credentialsSealed: "sealed", allowedMethods: ["GET"] });
-  assert.deepEqual(Object.keys(await dynamicEvaluate(customApis)(dynamicContext(teamAuth))), ["api_stock_get"]);
+  assert.deepEqual((await customApisForTurn(dynamicContext(teamAuth)))?.targets.map(api => api.slug), ["stock"]);
   process.env.WAKA_FLAG_CLOUD_BROWSER = orgId;
   await db.update(tables.organization).set({ cloudBrowserEnabled: true }).where(eq(tables.organization.id, orgId));
   assert.ok(await dynamicEvaluate(dynamicBrowser)(dynamicContext(dm.command.auth)));

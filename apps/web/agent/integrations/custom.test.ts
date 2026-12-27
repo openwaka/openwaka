@@ -13,8 +13,6 @@ import { scheduledToolsContext } from "../lib/scheduled-tools-fixture";
 import { slackWorkspace } from "../lib/slack-room-fixture";
 import { memberAuth } from "../lib/whatsapp-auth";
 import dynamicIntegrations, { integrationTools } from "../tools/integrations";
-import dynamicMcp from "../connections/mcp";
-import dynamicApi from "../tools/custom_api";
 import { customApiTools } from "./custom-api";
 import { connection, execution, management, underlyingName } from "./routing";
 
@@ -33,7 +31,6 @@ async function team(t: TestContext) {
   process.env = { ...saved, WAKA_MCP_ALLOW_PRIVATE: "1", AISA_API_KEY: "", OOMOL_PERSONAL_API_KEY: "" };
   t.after(() => { process.env = saved; });
   const f = await slackWorkspace(t);
-  process.env.WAKA_FLAG_UNIFIED_INTEGRATIONS = f.orgId;
   await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
   const crm = await startFakeMcpServer({
     requireHeaders: { authorization: "Bearer " + secret },
@@ -59,7 +56,7 @@ async function team(t: TestContext) {
   const web = f.makeContext("CROOM");
   web.session.auth.current = web.session.auth.initiator = memberAuth("waka-web", f, { webThreadId: webThreadId(f.memberId) });
   const policy = async (source: "mcp" | "custom_api", name: string, mode: ToolPolicyMode | null) =>
-    toolPolicyStore(source === "mcp" ? { organizationId: f.orgId, source, targetId: crmId } : { customApiId: api.id }).save(f.userId, [{ actionId: name, mode }]);
+    toolPolicyStore({ organizationId: f.orgId, source, targetId: source === "mcp" ? crmId : api.id }).save(f.userId, [{ actionId: name, mode }]);
   const inEve = <T>(run: () => T): T => contextStorage.run(new ContextContainer(), run);
   const load = async (ctx: Context = web) => await inEve(() => dynamicEvaluate(dynamicIntegrations)(ctx)) as NonNullable<ReturnType<typeof integrationTools>>;
   const search = async (input: Row, ctx: Context = web) => await (await load(ctx)).integration_search.execute(input as never, ctx as never) as { accounts: Row[]; actions: Row[]; remaining?: number; unavailable: string[] };
@@ -79,18 +76,6 @@ async function team(t: TestContext) {
   }
   return { ...f, web, crm, crmId, api, addServer, policy, load, search, call, inEve };
 }
-
-test("with unified integrations a turn has the five tools and no MCP connection or method tool, without them it is unchanged", async t => {
-  const f = await team(t);
-  // The choice is kept for the turn.
-  const names = async (definition: unknown) => Object.keys(await dynamicEvaluate(definition)({ ...f.web, turn: { id: randomUUID() }, memo: <T>(_: unknown, read: () => T) => read() }) ?? {});
-  assert.deepEqual(await names(dynamicIntegrations), ["integration_search", "integration_describe", "integration_execute", "integration_connect", "integration_manage"]);
-  assert.deepEqual([await names(dynamicMcp), await names(dynamicApi)], [[], []]);
-  process.env.WAKA_FLAG_UNIFIED_INTEGRATIONS = "other";
-  assert.deepEqual(await names(dynamicIntegrations), []);
-  assert.deepEqual(await names(dynamicMcp), ["team-mcp-" + f.crmId]);
-  assert.deepEqual(await names(dynamicApi), ["create_custom_api", "api_order_desk_get", "api_order_desk_post", "api_order_desk_delete"]);
-});
 
 test("a turn with a ready server and API never repeats a ctx.memo key", async t => {
   const f = await team(t);
@@ -343,6 +328,20 @@ test("action IDs of MCP tools and REST methods route to their own handler", () =
   assert.equal(underlyingName({ name: "integration_execute", input: { actionId: "mcp:srv:tool" } }), "mcp_execute");
   assert.equal(underlyingName({ name: "integration_execute", input: { actionId: "api:one:GET", input: { path: "/" } } }), "custom_api_execute");
   assert.equal(underlyingName({ name: "integration_manage", input: { action: "list_permissions", source: "mcp" } }), "integration_manage");
+});
+
+test("an MCP server's rate limit stops the lookup without technical codes", async t => {
+  const { createServer } = await import("node:http");
+  const f = await team(t);
+  let requests = 0;
+  const busy = createServer((_req, res) => { requests++; res.writeHead(429, { "retry-after": "60" }).end(); });
+  await new Promise<void>(resolve => busy.listen(0, "127.0.0.1", resolve));
+  t.after(() => busy.close());
+  const id = await f.addServer("Busy MCP", { url: `http://127.0.0.1:${(busy.address() as import("node:net").AddressInfo).port}/mcp` });
+  const answer = await f.call({ actionId: `mcp:${id}:find_contact`, input: {} });
+  assert.match(String(answer), /^denied: Service rate limit reached\. Stop this lookup/);
+  assert.doesNotMatch(String(answer), /429|127\.0\.0\.1/);
+  assert.equal(requests, 1, "it is not tried again");
 });
 
 test("large MCP servers and REST APIs report remaining matches up to 50, and a hanging server skips repeat passive searches in the same turn", async t => {

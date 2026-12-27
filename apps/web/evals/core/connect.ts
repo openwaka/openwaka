@@ -33,7 +33,7 @@ export async function linear(f: Live, web: Web, turn: EveEvalTurn) {
   if (verified) f.grants.set(grant.id, grant);
   f.check(verified, "callback grant and committed identity match");
   const resumed = grant ? await f.next(turn.sessionId) : undefined;
-  f.check(resumed?.status === "completed" && resumed.toolCalls.some(c => c.name === "connector_connect" &&
+  f.check(resumed?.status === "completed" && resumed.toolCalls.some(c => c.name === "integration_connect" &&
     record(c.output).status === "connected"), "connected result resumed on original session");
   return { rows, row, grant, resumed };
 }

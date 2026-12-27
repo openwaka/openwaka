@@ -10,7 +10,8 @@ import { createRequire } from "node:module";
 import { after, before, test, type TestContext } from "node:test";
 
 import { inferApprovalLocale } from "../../lib/approval-copy";
-import dynamicSocial, { socialTools } from "../tools/social";
+import { turnSocial } from "../integrations/turn-fixture";
+import { socialTools } from "../integrations/social";
 import { aisaApiConfigFromEnv, orgProfileId, resetAisaCachesForTests } from "./aisa-api";
 import { buildSocialCatalog, postPlan, prepareSocialCall, publicationMicros } from "./social-catalog";
 import { scriptedDecisions } from "./decision-fixture";
@@ -856,10 +857,10 @@ test("scheduled runs and Slack guests cannot change social accounts, and only ad
   assert.equal(seen.length, before, "nothing reached AIsa Social");
 
   t.mock.property(process, "env", testEnv);
-  const scheduledSet = await dynamicEvaluate(dynamicSocial)({ session: scheduled });
+  const scheduledSet = await turnSocial({ session: scheduled });
   assert.deepEqual(Object.keys(scheduledSet).sort(), ["social_execute", "social_get_operation", "social_list_accounts", "social_search_operations"]);
   const admin = makeSession(adminUserId, adminMemberId);
-  assert.ok("social_connect" in await dynamicEvaluate(dynamicSocial)({ session: admin }));
+  assert.ok("social_connect" in await turnSocial({ session: admin }));
 
   const member = makeSession(memberUserId, memberMemberId);
   assert.equal((await run(tools.social_connect, member, { platform: "twitter" }, "call-connect-member")).status, "admin_required");

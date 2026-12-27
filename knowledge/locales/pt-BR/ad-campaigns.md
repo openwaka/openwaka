@@ -1,7 +1,7 @@
 ---
 id: ad-campaigns
 title: Campanhas de anúncios
-summary: Admins da equipe conectam contas de anúncios da Meta, Google, TikTok e outras pelo chat; membros veem relatórios e montam campanhas, criadas pausadas.
+summary: Admins da equipe conectam contas de anúncios da Meta, Google, TikTok e outras em Integrações ou no chat; membros veem relatórios e montam campanhas, criadas pausadas.
 ---
 
 ## O que faz
@@ -10,29 +10,29 @@ A Waka pode trabalhar com as contas de anúncios da sua equipe pelo AIsa Ads: Me
 
 Por padrão, a Waka pede aprovação antes de mudanças que podem gerar gastos. Novas campanhas, conjuntos de anúncios e anúncios são criados pausados, então nada é veiculado nem cobrado até alguém ativá-los.
 
-Se a equipe tiver permissões para anúncios e redes sociais, peça à Waka para mostrar as configurações de uma conta. Um admin pode alterá-las ou restaurar os padrões no chat após conferir o cartão. Desativado bloqueia a ação. Perguntar exige aprovação até para ler. Em Auto, a Waka pede aprovação se não puder confirmar que você solicitou a mudança. Alterações exclusivas de admins sempre exigem aprovação de um admin no cartão. Automações só podem ler.
+Para ver as configurações das ferramentas de uma conta, abra-a em Integrações e escolha **Ferramentas**, ou peça à Waka. Um admin pode alterá-las ou restaurar os padrões ali, ou no chat após conferir o cartão. Desativado bloqueia a ação. Perguntar exige aprovação até para ler. Em Auto, a Waka pede aprovação se não puder confirmar que você solicitou a mudança. Alterações exclusivas de admins sempre exigem aprovação de um admin no cartão. Automações só podem ler.
 
 ## Disponibilidade e pré-requisitos
 
-O AIsa Ads só funciona se a sua instalação tiver uma chave da AIsa configurada. Ele não é configurado na página Integrações.
+O AIsa Ads só funciona se a sua instalação tiver uma chave da AIsa configurada.
 
-Um admin da equipe conecta cada conta de anúncios uma vez, em um chat direto com a Waka (chat na web, uma DM no Slack, Telegram, WhatsApp ou iMessage) ou em um canal interno do Slack. Depois disso, todos os membros da equipe podem usá-la em chats com acesso à equipe, incluindo canais do Slack onde contas da equipe são permitidas. As contas de anúncios pertencem à equipe, e uma equipe nunca vê nem usa as contas de anúncios de outra.
+Um admin da equipe conecta cada conta de anúncios uma vez, na página Integrações, em um chat direto com a Waka (chat na web, uma DM no Slack, Telegram, WhatsApp ou iMessage) ou em um canal interno do Slack. Depois disso, todos os membros da equipe podem usá-la em chats com acesso à equipe, incluindo canais do Slack onde contas da equipe são permitidas. As contas de anúncios pertencem à equipe, e uma equipe nunca vê nem usa as contas de anúncios de outra.
 
 ## Como usar
 
-- Conectar: como admin da equipe, peça "conecte nossa conta de anúncios da Meta". A Waka mostra um botão para conectar que só funciona para você, também em um canal do Slack. Primeiro confira em qual conta seu navegador está conectado na plataforma de anúncios, porque é ela que será conectada. Autorize o acesso e pode fechar a página: normalmente em até um minuto, a Waka confirma a conexão e continua seu pedido.
+- Conectar: como admin da equipe, abra a plataforma em Integrações e escolha Adicionar conta, ou peça "conecte nossa conta de anúncios da Meta". No chat, a Waka mostra um botão para conectar que só funciona para você, também em um canal do Slack. Primeiro confira em qual conta seu navegador está conectado na plataforma de anúncios, porque é ela que será conectada. Autorize o acesso e pode fechar a página: normalmente em até um minuto, a Waka confirma a conexão e continua seu pedido.
 - Ver o que está conectado: "quais contas de anúncios temos conectadas?"
 - Relatórios: "como foram nossas campanhas no Google na semana passada?" Relatórios e consultas rodam na hora por padrão.
 - Criar ou alterar: descreva o que você quer em palavras simples, com orçamento, datas e objetivo. Por padrão, a Waka prepara a mudança e mostra uma aprovação com a plataforma, a conta de anúncios, a ação, o orçamento e a moeda, o período, o status, se a veiculação começa e todas as outras configurações que ela altera. Aprove para executar, ou recuse.
 - Começar a veicular: diga isso explicitamente, por exemplo "crie e já comece a veicular". Caso contrário, a Waka cria pausado, e você pode pedir depois para ativar, o que por padrão pede aprovação de novo.
-- Desconectar: como admin da equipe, peça "desconecte nossa conta de anúncios do TikTok". A Waka pede sua confirmação antes.
+- Desconectar: como admin da equipe, desconecte nas configurações da conta em Integrações, ou peça "desconecte nossa conta de anúncios do TikTok". A Waka pede sua confirmação antes.
 
 ## Limites
 
 - Só quem pediu a mudança pode aprová-la. Mudanças que podem gastar dinheiro, como uma nova campanha, um orçamento maior ou ativar a veiculação, por padrão pedem aprovação, por menores que sejam. Só um novo criativo, imagem, vídeo, rótulo ou lista de palavras-chave negativas que você pede é adicionado [sem cartão](approval-modes.md), porque nenhum anúncio o usa ainda.
 - Os orçamentos são em unidades inteiras da moeda da conta de anúncios: 50 significa 50,00 nessa moeda, não centavos. Datas sem fuso horário são lidas no fuso horário da conta de anúncios.
 - Automações podem ler dados de anúncios e enviar relatórios, mas não podem fazer mudanças. As que usam um [script](event-triggers.md) não leem esses dados. Peça as mudanças no chat.
-- Só admins da equipe conectam ou desconectam contas de anúncios, em um chat direto ou em um canal interno do Slack. O link de login vai só para o admin que pediu. Só admins da equipe podem mudar quem pode usar ou gerenciar uma conta de anúncios ou Página, como convidar uma pessoa ou vincular uma conta de administrador do Google, ou criar uma conta de anúncios ou mudar suas configurações, limite de gastos, faturamento ou metas de conversão padrão. Os membros ainda podem mudar campanhas, conjuntos de anúncios, anúncios, criativos e públicos, com a própria aprovação quando necessário.
+- Só admins da equipe conectam ou desconectam contas de anúncios: na página Integrações, em um chat direto ou em um canal interno do Slack. No chat, o link de login vai só para o admin que pediu. Só admins da equipe podem mudar quem pode usar ou gerenciar uma conta de anúncios ou Página, como convidar uma pessoa ou vincular uma conta de administrador do Google, ou criar uma conta de anúncios ou mudar suas configurações, limite de gastos, faturamento ou metas de conversão padrão. Os membros ainda podem mudar campanhas, conjuntos de anúncios, anúncios, criativos e públicos, com a própria aprovação quando necessário.
 - A Waka não trabalha com anúncios em canais do Slack Connect, nem para membros da sua equipe. Use um chat direto ou um canal interno. Os anúncios não estão disponíveis no Microsoft Teams.
 - Uma aprovação precisa caber em uma mensagem do chat. A Waka nunca omite detalhes: se uma mudança tiver detalhes demais para o app de chat, ela dá o link do chat na web para você fazer isso lá.
 - Desconectar remove só o acesso da Waka. As campanhas continuam rodando na plataforma de anúncios; pause-as antes se elas precisarem parar.

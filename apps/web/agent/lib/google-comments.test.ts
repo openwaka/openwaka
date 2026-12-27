@@ -19,7 +19,7 @@ import { setSessionResolverForTests } from "../../lib/auth/session-user";
 import { COMMENT_PREFIX, MAX_REPLY, plainReply, shortReply } from "../../lib/google-comment-reply";
 import { LOCALES } from "../../lib/locale";
 import scheduledHook from "../hooks/scheduled";
-import { connectorTools } from "../tools/connectors";
+import { connectorTools } from "../integrations/connectors";
 import { publishDocTool } from "../tools/docs";
 import { approvalCard } from "./approval-fixture";
 import { commentPrompt, commentRequests, mentionPattern, pollGoogleComments } from "./google-comments";
@@ -275,7 +275,7 @@ test("a change that needs approval waits for the person's click in web chat", as
   assert.match(shown[0]!, /^Comment in “Q4 plan”\n\n[\s\S]*need your approval[\s\S]*1\. Approve/);
   const batch = approvalCard(tools.connector_execute_batch, { service: "googledrive", account: label, scope: "personal", language: "en",
     items: [1, 2].map(n => ({ actionId: "googledrive.files.update", input: { fileId: "file-" + n } })) }, context(turn.auth));
-  assert.match(JSON.stringify(await batch.request()), /connector_execute_action for each item/);
+  assert.match(JSON.stringify(await batch.request()), /integration_execute with one actionId for each item/);
   assert.equal((await run(turn.auth))?.status, "completed", "waiting does not use up the run's time");
   assert.equal(drive.calls.slice(before).filter(call => call.action === "files.update").length, 0);
   await poll();

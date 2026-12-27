@@ -7,9 +7,9 @@ export default protocolCase("C24", "An admin without a scope gets a service's li
   const { openConnectLink } = await import("../../lib/connect-link");
   const links = provider.linkCount, attempts = provider.attempts.length;
   for (const [path, toolName, input] of [
-    ["connect", "connector_connect", { service: "attio" }],
-    ["read", "connector_execute_action", { actionId: "attio.get_account", input: {} }],
-    ["absent", "connector_connect", { service: "missing_service" }],
+    ["connect", "integration_connect", { action: "connect", source: "oomol", service: "attio" }],
+    ["read", "integration_execute", { actionId: "attio.get_account", input: {} }],
+    ["absent", "integration_connect", { action: "connect", source: "oomol", service: "missing_service" }],
   ] as const) {
     const asked = await turn(web, [[{ toolName, input }]], path + " without scope");
     const call = asked.observed.toolCalls.find(c => c.name === toolName), message = String(call?.output);

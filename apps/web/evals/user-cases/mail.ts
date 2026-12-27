@@ -3,7 +3,7 @@ import { bounded } from "../slack/observe";
 import { id, type Actor, type Case, type Web } from "./fixture";
 import { batchRows } from "../../lib/batch-selection";
 
-export const action = "connector_execute_action", batch = "connector_execute_batch";
+export const action = "integration_execute";
 export function message(n: number) {
   return { actionId: "gmail.send_email", input: { to: "desk" + n + "@example.test", subject: "Review " + n, body: "Note " + n } };
 }

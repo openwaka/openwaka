@@ -25,7 +25,7 @@ Os servidores MCP personalizados ficam na aba "Personalizadas" da página "Integ
 
 Um servidor desativado mantém as configurações, mas a Waka não o usa até ele ser ativado de novo. Onde as permissões externas estiverem ativadas para a equipe, servidores MCP personalizados ficam desativados por padrão em canais externos; um admin pode ativar **Permitir em canais externos** nas configurações do servidor, e servidores liberados exibem o selo **External**.
 
-Se a equipe tiver configurações de ferramentas para servidores MCP, abra um servidor para ver as "Ferramentas" dele. Todos podem consultar. Um admin escolhe para cada ferramenta, ali ou no chat:
+Abra um servidor para ver as "Ferramentas" dele. Todos podem consultar. Um admin escolhe para cada ferramenta, ali ou no chat:
 
 - **Auto**: a Waka usa a ferramenta quando você pede e pergunta antes se não tiver certeza de que você pediu.
 - **Perguntar**: a Waka pergunta sempre, até para ler.

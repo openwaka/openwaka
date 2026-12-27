@@ -8,7 +8,7 @@ import { integrationActionId } from "../lib/connector-batch";
 import { callSchema } from "../lib/custom-api-request";
 import type { OutputSession } from "../lib/external-output";
 import { parseToolInput, requireMember, type MemberAuth } from "../lib/tool-support";
-import { apiRequests, type ApiTarget } from "../tools/custom_api";
+import { apiRequests, type ApiTarget } from "./api-requests";
 import { namesConnection, rank } from "./match";
 
 const unavailable = "This API action is unavailable. Search again, or check the integration settings.";

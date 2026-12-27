@@ -41,11 +41,10 @@ export function spendingLimit(maxUsd: number) {
 
 export async function main(args = process.argv.slice(2)) {
   const { values } = parseArgs({ args, options: {
-    mode: { type: "string", default: process.env.WAKA_EXTERNAL_TOOLS_MODE || "legacy" },
     repeats: { type: "string", default: "3" }, cases: { type: "string" }, "dry-run": { type: "boolean" },
     out: { type: "string" }, "max-usd": { type: "string", default: "10" },
   } });
-  const mode = values.mode, repeats = Number(values.repeats), maxUsd = Number(values["max-usd"]);
+  const repeats = Number(values.repeats), maxUsd = Number(values["max-usd"]);
   if (!Number.isSafeInteger(repeats) || repeats < 1 || !Number.isFinite(maxUsd) || maxUsd <= 0) throw new Error("Invalid --repeats or --max-usd");
   const filters = values.cases?.split(",").map(x => x.trim());
   const selected = cases.filter(c => !filters || filters.some(f => f === "en" || f === "zh" ? c.language === f : c.id.includes(f)));
@@ -54,7 +53,7 @@ export async function main(args = process.argv.slice(2)) {
   const prefixes = new Map<boolean, number>();
   let coldInputTokens = 0;
   for (const c of selected) {
-    const { tools, context } = await fixture(c, mode);
+    const { tools, context } = await fixture(c);
     const scheduled = !!c.scheduled;
     if (!prefixes.has(scheduled)) {
       const definitions = await Promise.all(Object.entries(tools).map(async ([name, t]) =>
@@ -65,7 +64,7 @@ export async function main(args = process.argv.slice(2)) {
     coldInputTokens += Math.ceil((prefixes.get(scheduled)! + bytes([context, c.prompt])) / 3.5);
   }
   const ids = selected.map(c => c.id);
-  const plan = { mode, model, cases: ids.length, repeats, trials: repeats * ids.length, maxUsd,
+  const plan = { model, cases: ids.length, repeats, trials: repeats * ids.length, maxUsd,
     estimatedColdFirstStepInputTokens: coldInputTokens * repeats,
     estimatedColdFirstStepInputUsd: coldInputTokens * repeats * 2.5 / 1e6 };
   console.log(JSON.stringify(plan));
@@ -76,17 +75,17 @@ export async function main(args = process.argv.slice(2)) {
 
   const budget = spendingLimit(maxUsd);
   const results: Result[] = [];
-  const out = values.out || "external-tools-" + mode + ".json";
+  const out = values.out || "external-tools.json";
   async function save(reason?: string) {
     const complete = !reason && results.length === plan.trials;
-    const report: Report = { mode, model, repeats, ids, complete, results, summary: summarizeRun(results) };
+    const report: Report = { model, repeats, ids, complete, results, summary: summarizeRun(results) };
     await writeFile(out, JSON.stringify({ ...report, maxUsd, meteredUsd: budget.used, reason }, null, 2));
     if (reason || complete) console.log(report.summary.markdown);
   }
   try {
     for (let repeat = 1; repeat <= repeats; repeat++) {
       for (const c of selected) {
-        const f = await fixture(c, mode);
+        const f = await fixture(c);
         const turn = await promptTurn(undefined, c.prompt, f.tools, f.context, "instructions.md", {
           model, cacheSystem: true, budget: budget.forPrompt(prefixes.get(!!c.scheduled)!),
         });

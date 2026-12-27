@@ -1,7 +1,7 @@
 import { defineEval } from "eve/evals";
 import type config from "../evals.config";
 import { protocol, webSession } from "./fixture";
-import { action, batch, mailbox, mailBatch, message } from "./mail";
+import { action, mailbox, mailBatch, message } from "./mail";
 import { tool } from "./tools";
 
 export default defineEval<typeof config>({
@@ -10,8 +10,8 @@ export default defineEval<typeof config>({
   timeoutMs: 120_000,
   async test(t) {
     await protocol(t, async f => {
-      const { connectorTools } = await import("../../agent/tools/connectors");
-      const actor = await f.member(), session = await webSession(actor), tools = connectorTools()!;
+      const { integrationTools } = await import("../../agent/tools/integrations");
+      const actor = await f.member(), session = await webSession(actor), tools = integrationTools()!;
       const box = await mailbox(f, actor, "Mail");
       const destinations = ["east@example.test", "west@example.test"];
       for (const [label, name, input, consent, askFirst] of [
@@ -31,9 +31,9 @@ export default defineEval<typeof config>({
       for (const field of ["raw", "headers", "accessToken"]) {
         const item = message(1);
         const opaque = { ...item, input: { ...item.input, message: { [field]: "opaque" } } };
-        for (const [name, input] of [[action, { ...opaque, account: box.account, scope: "personal" }],
-          [batch, { ...mailBatch(box.account), items: [opaque, message(2)] }]] as const) {
-          const decision = await tool(f, session, tools[name], input).request();
+        for (const [name, input] of [["one", { ...opaque, account: box.account, scope: "personal" }],
+          ["batch", { ...mailBatch(box.account), items: [opaque, message(2)] }]] as const) {
+          const decision = await tool(f, session, tools[action], input).request();
           f.check(typeof decision === "object" && decision.type === "denied", name + " rejects " + field + " before review");
         }
       }

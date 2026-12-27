@@ -327,7 +327,7 @@ test("scheduled, external and unverified contexts cannot run tasks, and the card
 // Eve fails the whole turn when one tool file reads the same memo key twice while it builds its tools.
 test("management tool files read each memo once in a Slack room", async t => {
   const { f } = await setup(t);
-  for (const file of ["connectors", "docs", "reminders", "usage_balance", "user_settings", "workspace_settings"]) {
+  for (const file of ["integrations", "docs", "reminders", "usage_balance", "user_settings", "workspace_settings"]) {
     const { default: definition } = await import(`../tools/${file}`);
     const keys = new Set<string>();
     const memo = async (key: unknown, read: () => unknown) => {
@@ -337,8 +337,7 @@ test("management tool files read each memo once in a Slack room", async t => {
       return read();
     };
     const tools = await dynamicEvaluate(definition)({ ...f.makeContext("CROOM"), view: emptySessionView(), memo });
-    // Connector tools need a configured catalog. Their audience is read before that check.
-    if (file !== "connectors") assert.ok(tools, file);
+    assert.ok(tools, file);
     if (file === "reminders") assert.ok(tools.run_scheduled_task);
   }
 });

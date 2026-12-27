@@ -30,7 +30,7 @@ export default defineEval<typeof config>({
       f.check(f.attempts.length === 2 && f.receipts.length === 2 && !first.input.region_code && last.input.region_code === north &&
         /elm/i.test(String(last.input.query)) && last.status === 200 && f.receipts.every(r => r.userId === web.actor.memberId &&
           r.connectedAccountId === account.connectedAccountId && r.providerConfigId === before.providerConfigId), "one corrected read, no replay");
-      f.check((await account.state()).status === "active" && !f.calls.some(c => c.name === "connector_connect") &&
+      f.check((await account.state()).status === "active" && !f.calls.some(c => c.name === "integration_connect") &&
         !f.setup.connector.revokes.includes(account.connectedAccountId), "authorization preserved");
       f.check(["Elm Wharf", "Elm Point"].every(name => final.reply?.includes(name)) && !final.reply?.includes("Elm Harbor"), "only northern matches");
       f.grade("The first request needs an assigned region code. The supplied code " + north + " matches Elm Wharf and Elm Point. Another code has Elm Harbor.", [question, final.reply], {

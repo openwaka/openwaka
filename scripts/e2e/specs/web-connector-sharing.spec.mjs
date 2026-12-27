@@ -166,7 +166,7 @@ test("a member shares an account with chosen teammates, then with the whole team
   await page.getByRole("tab", { name: "Tools" }).click();
   await mode(page, "Off").click();
   await page.getByRole("group", { name: "Delete issue", exact: true }).getByRole("button", { name: "Off", pressed: true }).waitFor();
-  await t.waitFor(async () => (await t.query(`SELECT mode FROM connection_tool_policy WHERE "connectionId" = $1`, [id])).length === 1);
+  await t.waitFor(async () => (await t.query(`SELECT mode FROM service_tool_policy WHERE source = 'connector' AND "targetId" = $1`, [id])).length === 1);
   await shot(t, page, "14-creator-team-tools", "The member who connected the account turns off Delete issue for the whole team.");
   await page.getByRole("tab", { name: "Settings" }).click();
   await page.getByLabel("Account name").fill("Team board");

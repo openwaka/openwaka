@@ -176,7 +176,8 @@ export const connectionMemberAccess = pgTable("connection_member_access", {
   index("connection_member_access_organizationId_memberId_idx").on(table.organizationId, table.memberId),
 ]);
 
-// Missing rows inherit the input-dependent default. The last editor can leave without removing team settings.
+// Retired: the rows live in service_tool_policy with source "connector". Nothing reads or writes this table. It stays until
+// the deployment that used it is gone, and a later migration drops it.
 export const connectionToolPolicy = pgTable("connection_tool_policy", {
   connectionId: text().notNull().references(() => connection.id, { onUpdate: "cascade", onDelete: "cascade" }),
   actionId: text().notNull(),
@@ -1176,6 +1177,7 @@ export const customApi = pgTable("custom_api", {
     and ${t.allowedMethods} <@ '["GET","POST","PUT","PATCH","DELETE"]'::jsonb`),
 ]);
 
+// Retired like connection_tool_policy: the rows live in service_tool_policy with source "custom_api".
 export const customApiToolPolicy = pgTable("custom_api_tool_policy", {
   customApiId: text().notNull().references(() => customApi.id, { onDelete: "cascade" }),
   method: text().notNull(),
@@ -1305,11 +1307,14 @@ export const docVersionSource = pgTable("doc_version_source", {
   check("doc_version_source_data_check", sql`octet_length(${t.data}) <= 262144`),
 ]);
 
-// Per-tool overrides for external services (upstream accounts and custom MCP servers).
-// IDs are opaque and unique within a team's service; use provider operation IDs without source prefixes.
+// Per-tool overrides for every external service. A missing row inherits the default, which can depend on the input. The last
+// editor can leave without removing the team's settings.
+// IDs are opaque and unique within a team's service; use provider operation IDs without source prefixes. For source "connector"
+// targetId is connection.id, for "custom_api" custom_api.id (actionId is the method) and for "mcp" mcp_server.id. No foreign key
+// covers targetId, so whatever deletes one of those rows deletes its overrides in the same transaction (deleteToolPolicies).
 export const serviceToolPolicy = pgTable("service_tool_policy", {
   organizationId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
-  source: text({ enum: ["social", "ads", "aisa_data", "mcp"] }).notNull(),
+  source: text({ enum: ["connector", "custom_api", "social", "ads", "aisa_data", "mcp"] }).notNull(),
   targetId: text().notNull(),
   actionId: text().notNull(),
   mode: text({ enum: ["off", "auto", "ask"] }).notNull(),
@@ -1317,6 +1322,6 @@ export const serviceToolPolicy = pgTable("service_tool_policy", {
   updatedAt: timestamp({ precision: 3 }).defaultNow().notNull(),
 }, t => [
   primaryKey({ columns: [t.organizationId, t.source, t.targetId, t.actionId] }),
-  check("service_tool_policy_source_check", sql`${t.source} in ('social','ads','aisa_data','mcp')`),
+  check("service_tool_policy_source_check", sql`${t.source} in ('connector','custom_api','social','ads','aisa_data','mcp')`),
   check("service_tool_policy_mode_check", sql`${t.mode} in ('off','auto','ask')`),
 ]);

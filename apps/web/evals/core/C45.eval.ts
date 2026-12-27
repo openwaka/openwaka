@@ -9,7 +9,7 @@ import { liveCase } from "./fixture";
 export default liveCase("C45", "A member picks the team on the sign-in page, even when demoted from admin while it is open.", async f => {
   const owner = await f.web(await admin(f)), actor = await f.teammate(owner.actor.orgId, "admin");
   const web = await f.web(actor), before = f.setup.connector.linkCount;
-  f.allow("connector_connect");
+  f.allow("integration_connect");
   const first = await f.post(web, "I'm new here. Help me connect Linear.");
   const token = await signIn(web, first, "linear");
   f.check(!!token && !first.interactions.some(i => i.request.kind !== "sign-in"), "sign-in page at once, no scope question");
@@ -26,7 +26,7 @@ export default liveCase("C45", "A member picks the team on the sign-in page, eve
     rows[0].accountLabel === "Team Linear" && grant?.subject === actor.orgId && f.setup.connector.linkCount === before + 1,
     "exactly one team connection, managed by the member who added it");
   const resumed = grant ? await f.next(first.sessionId) : undefined;
-  f.check(resumed?.status === "completed" && resumed.toolCalls.some(c => c.name === "connector_connect" &&
+  f.check(resumed?.status === "completed" && resumed.toolCalls.some(c => c.name === "integration_connect" &&
     record(c.output).status === "connected"), "connected result resumed on original session");
   f.grade("A regular member picked the whole team on the sign-in page and connected the team account named Team Linear.",
     [preview(first), resumed?.reply], {

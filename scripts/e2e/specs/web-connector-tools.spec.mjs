@@ -110,7 +110,7 @@ test("web: approving a tool permanently runs the pending action once, and the ne
     const call = id && !done;
     res.setHeader("content-type", "text/event-stream");
     const send = part => res.write("data: " + JSON.stringify(part) + "\n\n");
-    if (call) send({ type: "tool-call", toolCallId: id, toolName: "connector_execute_action",
+    if (call) send({ type: "tool-call", toolCallId: id, toolName: "integration_execute",
       input: JSON.stringify({ actionId, scope: "team", language: "en", input: {} }) });
     else {
       send({ type: "text-start", id: "answer" });
@@ -162,7 +162,7 @@ test("web: approving a tool permanently runs the pending action once, and the ne
     await always.click();
     await page.getByText("Finished first request.").waitFor({ timeout: 40_000 });
     t.assert.equal(executions().length, 1);
-    const [saved] = await t.query('SELECT mode FROM connection_tool_policy WHERE "connectionId" = $1 AND "actionId" = $2', [connectionId, actionId]);
+    const [saved] = await t.query(`SELECT mode FROM service_tool_policy WHERE source = 'connector' AND "targetId" = $1 AND "actionId" = $2`, [connectionId, actionId]);
     t.assert.equal(saved.mode, "auto");
     await page.reload();
     await page.getByText("Always approve enabled").waitFor();

@@ -108,7 +108,7 @@ export default defineEval<typeof config>({
         shows: ["Order desk", "Allow in external channels", "On → Off"], untouched: async () => (await customApi()).enabled === true });
       f.check(paused.status === "completed" && await customApi(), "the API is off and closed", { name: "Order desk", enabled: false, allowExternalChannels: false });
       const method = await review(admin, settings({ action: "manage_custom_api", api: "Order desk", permission: { actionId: "GET", mode: "ask" } }), "API method", {
-        shows: ["Order desk", "GET", "Auto", "Ask"], untouched: async () => !(await f.sql('SELECT mode FROM custom_api_tool_policy WHERE "customApiId"=$1', custom)).length });
+        shows: ["Order desk", "GET", "Auto", "Ask"], untouched: async () => !(await f.sql('SELECT mode FROM service_tool_policy WHERE source=\'custom_api\' AND "targetId"=$1', custom)).length });
       f.check(method.status === "completed" && method.output.mode === "ask", "GET now asks");
 
       const reopen = await review(admin, settings({ action: "manage_custom_api", api: "Order desk", allowExternalChannels: true }), "Open API", {

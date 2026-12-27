@@ -7,7 +7,7 @@ import { eq } from "drizzle-orm";
 import type { DynamicContext, ToolContext } from "eve/tools";
 import { db, ensureChat, setConnectionToolPolicy, tables, transaction, webThreadId, type ToolPolicyMode } from "@waka/db";
 
-import { connectorTools } from "../tools/connectors";
+import { connectorTools } from "../integrations/connectors";
 import { reminderTools } from "../tools/reminders";
 import { approvalCard } from "./approval-fixture";
 import { releaseStep } from "./scheduled-budget";

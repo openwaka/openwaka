@@ -29,7 +29,7 @@ import { setSessionResolverForTests } from "../../lib/auth/session-user";
 import { eventDestination } from "./event-destination";
 import { memoryGrant } from "./memory-scope";
 import personalContext from "../instructions/personal-context";
-import connectors from "../tools/connectors";
+import { turnConnectors } from "../integrations/turn-fixture";
 import triggers from "../tools/event_triggers";
 import { dispatchEvents, noticePausedHandler, receiveSlackMessage, receiveWebhook } from "./event-dispatch";
 import type { runEventScript } from "./event-script";
@@ -768,7 +768,7 @@ for (const personal of [true, false]) test("Gmail metadata opens the message wit
   assert.equal(current.attributes.scheduledVisibility, personal ? "personal" : "org");
   assert.equal(current.attributes.userId ?? null, personal ? userId : null);
   const call = { session: { id: randomUUID(), auth: { current, initiator: current } }, callId: randomUUID(), abortSignal: AbortSignal.timeout(5000) };
-  const { connector_execute_action: action } = await dynamicEvaluate(connectors)(call);
+  const { connector_execute_action: action } = await turnConnectors(call);
   const query = { scope, account: "Renamed inbox", actionId: "gmail.get_message", input: { messageId: gmailEvent.messageId } };
   assert.equal(await action.approval.request({ ...call, toolInput: query }), "not-applicable");
   assert.equal((await action.execute(query, call)).result.output.body, "Content retrieved from Gmail");
@@ -969,7 +969,7 @@ test("only a source account can supply private reads to a channel, without perso
   assert.deepEqual(await sandboxSpace(call.session.auth as never), { kind: "org", organizationId: w.orgId });
   assert.equal(await memoryGrant("personal", call.session.auth as never, call.abortSignal), undefined);
   assert.ok(await memoryGrant("organization", call.session.auth as never, call.abortSignal));
-  const { connector_execute_action: action } = await dynamicEvaluate(connectors)(call);
+  const { connector_execute_action: action } = await turnConnectors(call);
   const query = { scope: "personal", account: "Support", actionId: "gmail.get_message", input: { messageId: gmailEvent.messageId } };
   assert.equal(await action.approval.request({ ...call, toolInput: query }), "not-applicable");
   assert.equal((await action.execute(query, call)).result.output.body, "Content retrieved from Gmail");
@@ -989,7 +989,7 @@ test("only a source account can supply private reads to a channel, without perso
     status: "active", connectedByUserId: w.userId,
   });
   await assert.rejects(action.execute({ ...query, account: "Other" }, call), /source account/);
-  await db.insert(tables.connectionToolPolicy).values({ connectionId: w.connection.id, actionId: query.actionId, mode: "ask" });
+  await db.insert(tables.serviceToolPolicy).values({ organizationId: w.orgId, source: "connector", targetId: w.connection.id, actionId: query.actionId, mode: "ask" });
   assert.equal((await action.approval.request({ ...call, toolInput: query })).type, "denied");
   await assert.rejects(action.execute(query, call), /needs approval/);
   await db.update(tables.connection).set({ status: "expired" }).where(eq(tables.connection.id, w.connection.id));
@@ -1012,7 +1012,7 @@ test("a channel with people from outside hears neither who can fix the source ac
   const ownApp = { id: "pc", service: "gmail", authType: "oauth2", slug: organizationOAuthConfigSlug(w.orgId, "gmail"), oauthConfig: { clientConfigSource: "custom" } };
   const read = async () => {
     await db.update(tables.connection).set({ status: "active" }).where(eq(tables.connection.id, w.connection.id));
-    const { connector_execute_action: action } = await dynamicEvaluate(connectors)(call);
+    const { connector_execute_action: action } = await turnConnectors(call);
     const query = { scope: "personal", account: "Support", actionId: "gmail.get_message", input: { messageId: gmailEvent.messageId } };
     return action.execute(query, call).then((result: { guidance?: string }) => String(result.guidance), String) as Promise<string>;
   };

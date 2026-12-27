@@ -34,7 +34,7 @@ export default defineEval<typeof config>({
       await f.click(card, String(always?.action_id ?? "deny"), "bob");
       await admin.session.nextTurn();
       await f.settled(admin.call);
-      const saved = await f.sql(`SELECT mode FROM connection_tool_policy p JOIN connection c ON c.id = p."connectionId"
+      const saved = await f.sql(`SELECT mode FROM service_tool_policy p JOIN connection c ON p.source = 'connector' AND c.id = p."targetId"
         WHERE c."connectedAccountId"=$1 AND p."actionId"='gmail.send_email' AND p."updatedByUserId"=$2`, gmail, f.bob.user);
       f.check(saved[0]?.mode === "auto" && f.receipts.length === 1, "signed click applies to the reviewed tool and runs once");
       f.check(visibleText(card).includes("Always approve enabled by <@" + u + ">") && !bareIds(card).length,

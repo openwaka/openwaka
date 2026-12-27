@@ -8,7 +8,7 @@ import { dropTestOrgs, dropTestUsers, makeTestOrg, makeTestUser } from "@waka/db
 import { splitDetails } from "../../lib/approval-details";
 import { claimDetails } from "../../lib/connector-approval-target";
 import telegram from "../channels/telegram";
-import { connectorTools } from "../tools/connectors";
+import { connectorTools } from "../integrations/connectors";
 import { approvalCard } from "./approval-fixture";
 import { memberAuth } from "./whatsapp-auth";
 

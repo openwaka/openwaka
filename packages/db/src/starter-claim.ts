@@ -11,6 +11,20 @@ type StarterClaimIdentityInput = {
   accounts?: readonly StarterClaimAccount[];
 };
 
+const BLOCKED_STARTER_DOMAINS = [
+  "simplelogin.com", "simplelogin.co", "simplelogin.fr", "simplelogin.io", "aleeas.com", "dralias.com",
+  "8alias.com", "8shield.net", "slmail.me", "slmails.com", "silomails.com", "passmail.net", "passmail.com",
+  "passinbox.com", "passfwd.com", "anonaddy.me", "addy.io", "mozmail.com", "duck.com", "guerrillamail.com",
+  "mailinator.com", "tempmail.com", "10minutemail.com", "yopmail.com",
+];
+
+export function isBlockedStarterEmailDomain(email: string | null | undefined, env: NodeJS.ProcessEnv = process.env): boolean {
+  if (!email?.includes("@")) return false;
+  const domain = email.slice(email.lastIndexOf("@") + 1).trim().toLowerCase();
+  const extra = env.WAKA_BLOCKED_STARTER_EMAIL_DOMAINS?.toLowerCase().split(",").map(item => item.trim()).filter(Boolean) ?? [];
+  return [...BLOCKED_STARTER_DOMAINS, ...extra].some(blocked => domain === blocked || domain.endsWith("." + blocked));
+}
+
 const DEV_FALLBACK_SECRET = "openwaka-dev-starter-claim-secret";
 
 /**

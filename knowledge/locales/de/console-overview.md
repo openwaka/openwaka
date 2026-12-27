@@ -40,7 +40,7 @@ Oben in der Seitenleiste Team wechseln, ggf. erstellen oder verwalten. Ihr Bild 
 - Integrationen: eigene Konten hinzufügen, verwalten und mit Einzelnen oder dem Team teilen. Nur Admins verwalten eigene APIs, MCP-Server und sämtliche Teamkonten.
 - Docs: Ersteller und Admins ändern Namen und Sichtbarkeit oder löschen.
 - Nur Admins erstellen, importieren, bearbeiten, schalten oder löschen Teamskills, veröffentlichen [eingereichte Skills](skill-submissions.md) und schalten integrierte Skills.
-- Team: [Persönliches Modell](model-selection.md) frei wählen. Nur Admins ändern gemeinsame Einstellungen, übertragen Adminrechte oder löschen das Team.
+- Team: [Persönliches Modell](model-selection.md) (falls freigeschaltet) frei wählen. Nur Admins ändern gemeinsame Einstellungen, übertragen Adminrechte oder löschen das Team.
 - Mitgliederliste für alle. Nur Admins laden ein, verwalten Einladungen und Link, ändern Rollen, entfernen Personen und schalten im Tab Einstellungen die [Abwesenheitsvertretung](proactive-updates.md) oder die [Nutzung von Websites](use-websites.md) ein.
 - Abrechnung: Alle sehen Guthaben und Tarif und können Admins um Guthaben bitten. Nur Admins wechseln Tarif, kaufen Guthaben, richten automatisches Aufladen ein und sehen Rechnungen. Nutzung zeigt Eigenverbrauch, Admins auch das ganze Team.
 - Profil → Persönlicher Kontext: Bearbeiten Sie Ihre Notizen für Anfragen in diesem Team. In internen Kanälen passt Waka den Stil an, ohne private Details preiszugeben. Teammitglieder und Admins können Ihre Notizen nicht sehen. Bei aktiver Abrechnung sehen Sie Ihre Nutzung. Viele [Einstellungen ändern Sie im Chat](change-settings-in-chat.md).

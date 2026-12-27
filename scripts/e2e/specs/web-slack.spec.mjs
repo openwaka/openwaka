@@ -13,7 +13,7 @@ const outsiderId = "UOUTSIDER";
 // A workspace guest: their thread messages are cached for context but never start a turn.
 const visitorId = "UVISITOR";
 const token = "xoxb-test-slack";
-const modelId = "anthropic/claude-sonnet-5.5";
+const modelId = "anthropic/claude-sonnet-5.6";
 const channel = "CLOCAL";
 const dm = "DLOCAL";
 // Slack timestamps an hour old: recent enough that the threads Waka posts in stay followed (7 days).
@@ -105,7 +105,7 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
     const json = (value) => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(value));
     if (req.url === "/v1/models/catalog") {
       return json({
-        models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.5", contextWindowTokens: 200_000 }] }],
+        models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.6", contextWindowTokens: 200_000 }] }],
         providerAliases: {},
       });
     }
@@ -531,6 +531,9 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
     t.assert.ok(!(await slackRow.innerText()).includes(autoMember.email));
     await t.screenshot(members, "slack-auto-member", { caption: "Slack 用户首次私聊后出现在团队成员列表，显示 Slack 标记和固定的成员角色。" });
 
+    // A past purchase unlocks reply commands in both shared and internal channels.
+    await t.query(`INSERT INTO credit_grant (id, "organizationId", source, "amountMicros", "remainingMicros", "stripeInvoiceId")
+      VALUES ($1, $1, 'top_up', 1000000, 0, $1)`, [team.id]);
     // A new Doc from a shared room must be team-only until the requester approves the DM.
     const sharedTs = `${slackBase + 32}.000100`;
     await receive({ type: "app_mention", channel: shared, user: memberId, text: `<@${botId}> !fast #e2e new Slack Doc`, ts: sharedTs });
@@ -660,7 +663,7 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
     const body = Buffer.concat(chunks).toString();
     const json = (value) => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(value));
     if (req.url === "/v1/models/catalog") {
-      return json({ models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.5", contextWindowTokens: 200_000 }] }], providerAliases: {} });
+      return json({ models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.6", contextWindowTokens: 200_000 }] }], providerAliases: {} });
     }
     if (req.url?.endsWith("/language-model")) {
       const input = JSON.parse(body);
@@ -1012,7 +1015,7 @@ test("Slack channel history, internal teammate lookup, a weekly task without a c
     const input = body.startsWith("{") ? JSON.parse(body) : Object.fromEntries(new URLSearchParams(body));
     const json = value => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(value));
     if (req.url === "/v1/models/catalog") return json({ models: [{ slug: modelId, providers: [{ provider: "anthropic",
-      providerModelId: "claude-sonnet-5.5", contextWindowTokens: 200000 }] }], providerAliases: {} });
+      providerModelId: "claude-sonnet-5.6", contextWindowTokens: 200000 }] }], providerAliases: {} });
     if (req.url.endsWith("/language-model")) {
       prompts.push(input.prompt);
       const last = input.prompt.at(-1);

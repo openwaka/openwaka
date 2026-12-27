@@ -6,6 +6,8 @@ import { db, tables } from "@waka/db";
 import { eq, inArray } from "drizzle-orm";
 import type { TeamsHandle, TeamsMessageActivity } from "eve/channels/teams";
 
+import { GET, PATCH } from "../../app/api/orgs/[orgId]/channels/teams/settings/route";
+import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
 import { disconnectTeams } from "../../lib/api/teams-connection";
 import { readTeamsAccess, saveTeamsAccess, teamsAccess } from "../../lib/teams-access";
@@ -134,6 +136,25 @@ test("each refused colleague in a room gets an answer, and only an internal room
   assert.doesNotMatch(notices[0]!, /Dana|channels\/teams/);
 });
 
+test("Teams settings on Free expose only Sonnet and reject paid choices before looking up channels", async t => {
+  const w = await workspace(t);
+  process.env.WAKA_BILLING = "1";
+  setSessionResolverForTests(async () => w.admin.userId);
+  setActiveOrgResolverForTests(async () => w.orgId);
+  t.after(() => { setSessionResolverForTests(); setActiveOrgResolverForTests(); });
+  const params = { params: Promise.resolve({ orgId: w.orgId }) };
+  const origin = "https://example.test";
+  const settings = await GET(new Request(origin), params);
+  assert.equal(settings.status, 200);
+  assert.deepEqual((await settings.json()).catalog.map((m: { id: string }) => m.id), ["anthropic/claude-sonnet-5.6"]);
+  const denied = await PATCH(new Request(origin, {
+    method: "PATCH", headers: { origin },
+    body: JSON.stringify({ connectionId: w.connectionId, channelId: deals, defaultModel: DEEP }),
+  }), params);
+  assert.equal(denied.status, 403);
+  assert.deepEqual(await denied.json(), { error: "paid_plan_required" });
+});
+
 test("a channel model applies in that Teams channel only, and follows Waka and the connection", async t => {
   const w = await workspace(t);
   const channelRaw = (team: string) => ({ channelData: { team: { id: team } } });
@@ -184,6 +205,12 @@ test("a channel model applies in that Teams channel only, and follows Waka and t
     { ...shared, id: deals, name: "deals", defaultModel: FAST },
     { ...shared, id: sales, name: "General", defaultModel: null },
   ]);
+  process.env.WAKA_BILLING = "1";
+  assert.equal(await save(deals, DEEP), "paid_plan_required");
+  assert.equal(await model("channel", deals), "anthropic/claude-sonnet-5.6");
+  assert.equal((await list())[0]?.defaultModel, null);
+  process.env.WAKA_BILLING = "0";
+  assert.equal(await model("channel", deals), FAST);
   teams = 500;
   await assert.rejects(list(), /teams_channels_unavailable/);
 
@@ -238,6 +265,9 @@ test("an admin reads Teams settings and changes a channel's model in chat after 
   assert.match(await card(pick({ channel: "deals" })).denial(), /name and a model/);
   assert.match(await card(pick({ channel: "deals", teamsTeam: "Sales", defaultModel: null })).denial(), /already uses/);
 
+  process.env.WAKA_BILLING = "1";
+  assert.match(await card(pick({ channel: "deals", teamsTeam: "Sales", defaultModel: FAST })).denial(), /Upgrade to Team/);
+  process.env.WAKA_BILLING = "0";
   const input = pick({ channel: "#Deals", teamsTeam: "sales", defaultModel: FAST });
   const events = captureProductEvents(t);
   const review = card(input);

@@ -47,6 +47,6 @@ Waka versendet Einladungen per E-Mail, falls eingerichtet. Sonst kopiert ein Adm
 ## Häufige Irrtümer
 
 - „Admins können meine privaten Dateien lesen oder meine privaten Konten nutzen.“ Nein. Admin-Rechte gelten für Team-Einstellungen und gemeinsame Ressourcen, nicht für Ihre privaten Dateien, nicht mit ihnen geteilte Konten oder Ihr persönliches Gedächtnis.
-- „Nur Admins können die Seite Team nutzen.“ Alle Mitglieder sehen die Einstellungen und können ihr [persönliches Modell](model-selection.md) wählen.
+- „Nur Admins können die Seite Team nutzen.“ Alle Mitglieder sehen die Einstellungen und können ihr [persönliches Modell](model-selection.md) (falls freigeschaltet) wählen.
 - „Wenn ich ein Team verlasse, wird das Team gelöscht.“ Nein. Das Team und seine gemeinsamen Dateien bleiben für alle anderen bestehen. Nur ein Admin kann ein Team löschen, und zwar auf der Seite Team.
 - „Wenn ich Slack trenne, werden Nur-Slack-Mitglieder sofort entfernt.“ Nein. Sie werden innerhalb von 14 Arbeitstagen entfernt, sofern Slack nicht erneut verbunden wird.

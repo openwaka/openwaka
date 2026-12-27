@@ -36,7 +36,7 @@ In Slack starten? Auf Wakas Slack-Seite Zu Slack hinzufügen wählen und in Slac
 - Ein Einladungslink macht Sie immer zum Mitglied; nur eine Einladung kann Sie zum Admin machen. Eine Einladung funktioniert nur für die E-Mail-Adresse, an die sie gesendet wurde.
 - Werden Sie auf einer Installation mit nur einem Team bei der Anmeldung nicht hinzugefügt, erscheint „Einladung anfordern“. Fragen Sie einen Admin oder nutzen Sie den Einladungslink des Teams.
 - Ein Team kann bis zu 100 Mitglieder haben, ohne Personen, die Waka nur über Slack oder Microsoft Teams nutzen.
-- Wo die Abrechnung aktiv ist (auf openwaka.com ist sie es), hat Ihr zuerst erstelltes Team Anspruch auf ein Start-Guthaben: standardmäßig 2,50 US-Dollar zum Start, einmalig weitere 10 US-Dollar für Slack oder Microsoft Teams (falls verfügbar), weitere 2,50 US-Dollar nach dem Verknüpfen einer Chat-App und weitere 10 US-Dollar, sobald jemand dem Team beitritt oder das Team einen Tarif bucht. Siehe [Guthaben und Abrechnung](credits-and-billing.md). Spätere Teams starten mit null.
+- Bei aktiver Abrechnung können berechtigte Konten einmal [Startguthaben](credits-and-billing.md) erhalten. Die Teamprämie erfordert zwei Mitglieder mit bestätigter E-Mail oder ein kostenpflichtiges Abo.
 
 ## Häufige Irrtümer
 

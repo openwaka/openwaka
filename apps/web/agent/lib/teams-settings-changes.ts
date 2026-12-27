@@ -1,6 +1,7 @@
 import { db } from "@waka/db";
 
 import { teamsStatus } from "../../lib/api/teams-connection";
+import { PAID_MODEL_MESSAGE, paidModelsLocked, requiresPaidModel } from "../../lib/model-access";
 import { isAllowedModelId, modelDisplayName } from "../../lib/model-catalog";
 import { usesModelEndpoint } from "../../lib/model-endpoint";
 import { consoleUrl, withOrg } from "../../lib/org-link";
@@ -46,6 +47,7 @@ export async function changeTeamsModel(actor: Actor, { channel: wanted, teamsTea
   if (usesModelEndpoint(process.env)) throw new Error("This deployment uses a single model.");
   if (!wanted?.trim() || defaultModel === undefined) throw new Error("Pass the Teams channel's name and a model.");
   if (defaultModel !== null && !isAllowedModelId(defaultModel, process.env)) throw new Error("That model is not available. Use an id from get_settings.");
+  if (requiresPaidModel(defaultModel) && await paidModelsLocked(actor.organizationId)) throw new Error(PAID_MODEL_MESSAGE);
   const connectionId = await connection(actor);
   const matches = (await channels(actor)).filter(item => plain(item.name) === plain(wanted) && (!teamsTeam || plain(item.teamName) === plain(teamsTeam)));
   if (matches.length > 1) throw new Error(`Several Teams teams have this channel: ${matches.map(item => item.teamName).join(", ")}. Ask which one, then pass teamsTeam.`);
@@ -61,6 +63,7 @@ export async function changeTeamsModel(actor: Actor, { channel: wanted, teamsTea
     pin: [connectionId, channel, defaultModel],
     async apply() {
       const saved = await saveTeamsChannelModel(actor, { connectionId, channelId: channel.id, teamId: channel.teamId, defaultModel });
+      if (saved === "paid_plan_required") throw new Error(PAID_MODEL_MESSAGE);
       if (saved === "forbidden" || saved === "stale") throw new Error("Access or the Teams connection changed. Nothing was saved.");
       return { channel: channel.name, team: channel.teamName, defaultModel, appliesFrom: "the next message in the channel" };
     },

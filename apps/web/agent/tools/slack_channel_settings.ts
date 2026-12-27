@@ -6,6 +6,7 @@ import { isOrgAdminRole } from "../../lib/api/org-role";
 import { joinPublicSlackChannels, publicSlackChannels } from "../../lib/api/slack-channel-join";
 import { saveSlackSettings, slackSettingsError, slackSettingsRooms, slackSettingsWorkspace } from "../../lib/api/slack-channel-settings";
 import { SLACK_CHANNEL_COPY } from "../../lib/approval-copy";
+import { PAID_MODEL_MESSAGE } from "../../lib/model-access";
 import { modelDisplayName, selectableModels } from "../../lib/model-catalog";
 import type { Locale } from "../../lib/locale";
 import { normalizeSlackChannelPolicy, slackChannelPatchSchema } from "../../lib/slack-channel-policy";
@@ -49,6 +50,7 @@ const NO_LIST = "Slack did not return the channel list. Try again shortly.";
 const DISCONNECTED = "Slack was disconnected. Nothing changed.";
 const errors = {
   not_found: "External settings are not available for this team.",
+  paid_plan_required: PAID_MODEL_MESSAGE,
   single_model_endpoint: "This deployment uses a single model.",
   slack_channels_unavailable: NO_LIST,
   internal_channel_required: "Replies without an @mention are only available in internal Slack channels. Nothing changed.",
@@ -232,7 +234,7 @@ function target(all: Room[], workspace: Workspace, channel: string) {
 async function workspaceSwitch({ actor, connection, externalPermissionsEnabled }: Workspace, key: "teamAccountsInChannels" | "externalChannelsAllowed", enabled: boolean) {
   const accounts = key === "teamAccountsInChannels";
   if (!accounts) {
-    const error = await slackSettingsError({ allowExternalChannels: enabled }, externalPermissionsEnabled, connection.botToken);
+    const error = await slackSettingsError({ allowExternalChannels: enabled }, externalPermissionsEnabled, connection);
     if (error) throw new Error(errors[error]);
   }
   const before = accounts ? connection.allowTeamAccountsInChannels : connection.allowExternalChannels;
@@ -284,7 +286,7 @@ async function plan(input: Input, workspace: Workspace) {
     updates: room && [{ channelId: room.id, defaultModel, replyWithoutMention, threadReplyMode, newPostsMode, allowExternalPrompt: externalPeopleCanAsk }],
   });
   if (!parsed.success) throw new Error("Select an available model.");
-  const error = await slackSettingsError(parsed.data, externalPermissionsEnabled, connection.botToken, all);
+  const error = await slackSettingsError(parsed.data, externalPermissionsEnabled, connection, all);
   if (error) throw new Error(errors[error]);
   if (threadReplyMode === "preview" && externalPeopleCanAsk === undefined && room?.policy.allowExternalPrompt) {
     throw new Error("Outside people can ask Waka here, so thread replies post directly. Review requires turning off externalPeopleCanAsk. Nothing changed.");
@@ -362,7 +364,8 @@ export function slackChannelSettingsTools(canJoin = true) {
           ...(current && { currentChannelId: current }),
           ...(actor.sharedRoom && { omittedPrivateChannels: joined.filter(room => !visible(room) && room !== selected).length }),
           replyWithoutMentionInAllChannels: connection.replyWithoutMention,
-          models: selectableModels(process.env),
+          models: selectableModels(process.env, connection.paidModelsLocked),
+          ...(connection.paidModelsLocked && { modelRestriction: PAID_MODEL_MESSAGE }),
           ...(externalEnabled && { externalChannelsAllowed: connection.allowExternalChannels }),
           externalChannels: all.filter(room => room.isExternal).map(({ id, name, isPrivate, policy }) => ({
             id, name, isPrivate, defaultModel: policy.defaultModel,

@@ -60,12 +60,12 @@ test("due WhatsApp reminders can stay silent or queue results after both kinds o
   let delayedReplyAttempts = 0;
   const prompts = [];
   const modelRequests = [];
-  const modelId = "anthropic/claude-sonnet-5.5";
+  const modelId = "anthropic/claude-sonnet-5.6";
   const secret = "test-whatsapp-secret";
   const fake = createServer(async (req, res) => {
     if (req.method === "GET" && req.url === "/v1/models/catalog") {
       res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
-        models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.5", contextWindowTokens: 200_000 }] }],
+        models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.6", contextWindowTokens: 200_000 }] }],
         providerAliases: {},
       }));
       return;

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { after, it } from "node:test";
 
-import { deductCredits, ensureStarterCredits, grantManualCredits, grantStripeCredits, readCreditBalance, readCreditPeriod, readStarterOffer, readStarterRewards } from "./credit-grants";
+import { deductCredits, ensureStarterCredits, grantManualCredits, grantStripeCredits, isPaidOrganization, readCreditBalance, readCreditPeriod, readStarterOffer, readStarterRewards } from "./credit-grants";
 import { readStarterStages } from "./credits";
 import { starterSubjectHashes } from "./starter-claim";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
@@ -37,6 +37,31 @@ it("issues starter credits once through concurrent billing checks and skips inel
   assert.equal((await readCreditPeriod(org)).amountMicros, 2_500_000n);
 });
 
+it("counts Stripe subscriptions and historical purchases, excluding free credits and inactive plans", async () => {
+  const org = await makeTestOrg();
+  organizations.push(org);
+  await ensureStarterCredits(org);
+  await grantManualCredits(org, 100n);
+  await db.insert(tables.subscription).values({ id: org, referenceId: org, plan: "basic", status: "active" });
+  assert.equal(await isPaidOrganization(org), false);
+  for (const status of ["canceled", "active", "past_due"]) {
+    await db.update(tables.subscription).set({ stripeSubscriptionId: "sub_" + org, status }).where(eq(tables.subscription.id, org));
+    assert.equal(await isPaidOrganization(org), status !== "canceled");
+  }
+  await ensureStarterCredits(org);
+  assert.equal((await readStarterOffer(org))?.stages.find(stage => stage.stage === "team")?.unlocked, true);
+  for (const source of ["top_up", "auto_top_up", "subscription"]) {
+    const organizationId = await makeTestOrg();
+    organizations.push(organizationId);
+    assert.equal(await isPaidOrganization(organizationId), false);
+    await db.insert(tables.creditGrant).values({
+      organizationId, source, amountMicros: 100n, remainingMicros: 0n, stripeInvoiceId: "in_" + organizationId,
+      expiresAt: source === "subscription" ? new Date(0) : null,
+    });
+    assert.equal(await isPaidOrganization(organizationId), true);
+  }
+});
+
 it("unlocks the Slack, chat app and team stages once each, in any order, up to the configured total", async () => {
   const org = await makeTestOrg();
   const owner = await makeTestUser();
@@ -53,8 +78,17 @@ it("unlocks the Slack, chat app and team stages once each, in any order, up to t
     { stage: "team", amountMicros: 10_000_000n, unlocked: false },
   ]);
 
-  // A second member unlocks the team stage before any chat app is connected.
+  await db.update(tables.user).set({ emailVerified: true }).where(eq(tables.user.id, owner));
   await makeTestMember(org, teammate);
+  for (const domain of ["SLACK.invalid", "teams.invalid", "whatsapp.invalid"]) {
+    const id = await makeTestUser();
+    users.push(id);
+    await db.update(tables.user).set({ email: id + "@" + domain, emailVerified: true }).where(eq(tables.user.id, id));
+    await makeTestMember(org, id);
+  }
+  await ensureStarterCredits(org);
+  assert.equal(await readCreditBalance(org), 2_500_000n);
+  await db.update(tables.user).set({ emailVerified: true }).where(eq(tables.user.id, teammate));
   await Promise.all([ensureStarterCredits(org), ensureStarterCredits(org)]);
   assert.equal(await readCreditBalance(org), 12_500_000n);
 
@@ -207,6 +241,7 @@ it("gives no further stages to a team whose earlier starter grant already covers
   const teammate = await makeTestUser();
   organizations.push(org);
   users.push(owner, teammate);
+  await db.update(tables.user).set({ emailVerified: true }).where(inArray(tables.user.id, [owner, teammate]));
   await db.insert(tables.creditGrant).values({ organizationId: org, source: "starter", amountMicros: 25_000_000n, remainingMicros: 25_000_000n });
   await makeTestMember(org, owner);
   await makeTestMember(org, teammate);

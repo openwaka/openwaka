@@ -36,6 +36,10 @@ While the conversation is shared, [uploads and sent files](../apps/web/lib/api/c
 
 For each approval and goal question that was handled, the [Activity page](channels.md#activity-page) keeps how it ended, the first line that was asked and where it was: the app, the channel name if the app gave it, and a link to the card. It also keeps which items the member opened, dismissed or removed, and when. Only that member can read it, no admin can. The text of a result is not kept there. This is kept for every team, also while the page is hidden by its flag. Rows are deleted after 12 months, and earlier with the membership, the account, the team or the goal. Those from Slack also go with [the purge](channels.md#slack) after a team disconnects Slack.
 
+## Starter offer
+
+The [starter offer](billing.md#balance-and-zero-balance) uses a keyed digest of the trusted client IP for a 24-hour eligibility check. The cache entry contains no raw IP. Expired entries no longer count.
+
 ## Requests that wait for credits
 
 When the team's credits run out, Waka keeps an interrupted chat request for up to 24 hours so that it can [continue after a top-up](billing.md#requests-that-continue-after-a-top-up). The record holds up to 2,000 characters of each message, the person's identity in that conversation and a link to it, encrypted in Postgres. Only internal IDs, times and the chat app's name are readable. It is removed when the work ends, when the person calls it off, and with the account or the team. Only the person sees its title. Everyone else in the team sees how many requests wait.

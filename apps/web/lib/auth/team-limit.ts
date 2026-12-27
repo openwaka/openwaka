@@ -1,7 +1,10 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { getCurrentAuthEndpointContext, getCurrentDBAdapterAsyncLocalStorage } from "@better-auth/core/context";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
-import { db, requireRow, starterClaimHashes, tables, transaction, whereSql, type Database } from "@waka/db";
+import {
+  billingEnabled, db, isBlockedStarterEmailDomain, requireRow, starterClaimHashes, starterSubjectHashes, tables,
+  transaction, whereSql, type Database,
+} from "@waka/db";
 import { isPlaceholderEmail, isTeamPlaceholderEmail, SLACK_EMAIL_DOMAIN, TEAMS_EMAIL_DOMAIN } from "@waka/db/placeholder-email";
 import type { BetterAuthOptions, DBAdapter } from "better-auth";
 import { APIError } from "better-auth/api";
@@ -269,17 +272,54 @@ async function starterClaimed(database: Database, lookupHashes: string[]): Promi
   return (await database.$count(tables.starterCreditClaim, inArray(tables.starterCreditClaim.identityHash, lookupHashes))) > 0;
 }
 
+const STARTER_IP_PREFIX = "starter-ip-24h";
+
+function starterIp(headers?: Headers | null) {
+  if (headers) {
+    return headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim().toLowerCase() || null;
+  }
+  try {
+    // Only Vercel's trusted header. A server-side call may have no endpoint context.
+    return getCurrentAuthEndpointContext()?.headers?.get("x-vercel-forwarded-for")?.split(",")[0]?.trim().toLowerCase() || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Without a transaction this is a read-only preview. Only the creation transaction can reserve the address. */
+async function starterIpAvailable(tx?: Database, headers?: Headers | null) {
+  const ip = billingEnabled() && starterIp(headers);
+  if (!ip) return true;
+  const { lookupHashes, primaryHashes } = starterSubjectHashes(["ip:" + ip]);
+  const cache = tables.chatStateCache;
+  if (tx) {
+    for (const hash of lookupHashes.sort()) {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${"waka:starter-ip:" + hash}, 0))`);
+    }
+  }
+  const used = await (tx ?? db).$count(cache, and(
+    eq(cache.keyPrefix, STARTER_IP_PREFIX), inArray(cache.cacheKey, lookupHashes), sql`${cache.expiresAt} > now()`,
+  ));
+  if (used) return false;
+  if (tx) {
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    await tx.insert(cache).values({ keyPrefix: STARTER_IP_PREFIX, cacheKey: primaryHashes[0]!, value: "1", expiresAt })
+      .onConflictDoUpdate({ target: [cache.keyPrefix, cache.cacheKey], set: { expiresAt } });
+  }
+  return true;
+}
+
 /**
  * Whether a team this account creates now would get the starter offer. For display only:
  * `claimStarterCreditsForNewTeam` decides, under its locks, when the team is created.
  */
-export async function canClaimStarterCredits(userId: string): Promise<boolean> {
+export async function canClaimStarterCredits(userId: string, headers?: Headers | null): Promise<boolean> {
   const user = await db.query.user.findFirst({
     where: { id: userId }, columns: { id: true, email: true, emailVerified: true, starterCreditsGrantedAt: true },
   });
-  if (!user || user.starterCreditsGrantedAt !== null) return false;
+  if (!user || user.starterCreditsGrantedAt !== null || (billingEnabled() && isBlockedStarterEmailDomain(user.email))) return false;
   const { lookupHashes, unverified } = await starterIdentity(db, user);
-  return !unverified && !(await starterClaimed(db, lookupHashes));
+  return !unverified && !(await starterClaimed(db, lookupHashes)) && await starterIpAvailable(undefined, headers);
 }
 
 export async function claimStarterCreditsForNewTeam(userId: string): Promise<boolean> {
@@ -306,16 +346,18 @@ export async function claimStarterCreditsForNewTeam(userId: string): Promise<boo
       ? { code: "USER_TEAM_LIMIT_REACHED", message: "You have reached your team creation limit" }
       : { code: "TEAM_LIMIT_REACHED", message: "This deployment hosts one team" });
   }
-  if (user.starterCreditsGrantedAt !== null) return false;
+  if (user.starterCreditsGrantedAt !== null || (billingEnabled() && isBlockedStarterEmailDomain(user.email))) return false;
 
   const { primaryHashes, lookupHashes, unverified } = await starterIdentity(tx, user);
   if (unverified) return false;
+  // Lock identities before the address. Preserve linked identities on a repeat claim, but consume
+  // neither the identity nor the user's one-time offer when only the address is cooling down.
+  for (const hash of lookupHashes.sort()) {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`waka:starter-claim:${hash}`}, 0))`);
+  }
+  const claimed = await starterClaimed(tx, lookupHashes);
+  if (!claimed && !await starterIpAvailable(tx)) return false;
   if (primaryHashes.length > 0) {
-    // Serialize concurrent claims across any shared verified email or OAuth subject in deterministic sorted lock order.
-    for (const hash of [...lookupHashes].sort()) {
-      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`waka:starter-claim:${hash}`}, 0))`);
-    }
-    const claimed = await starterClaimed(tx, lookupHashes);
     await tx
       .insert(tables.starterCreditClaim)
       .values(primaryHashes.map((identityHash) => ({ identityHash })))

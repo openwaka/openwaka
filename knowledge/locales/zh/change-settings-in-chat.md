@@ -41,7 +41,7 @@ summary: 让 Waka 修改你的姓名、语言或模型。管理员还可以修�
 - “团队外的人能在 #partners 里向 Waka 提问吗？”或“允许他们在那儿提问。”请核对频道后确认修改。“暂停所有 Slack 外部频道里的 Waka”会影响整个工作区。
 - “邀请 ana@example.com 和 leo@example.com。”有公司外的人，或一次邀请 10 人及以上时，Waka 会先请你批准。一次最多邀请 20 人。
 - “还有谁没接受我们的邀请？”或“撤销发给 leo@example.com 的邀请。”
-- “只允许 ana@example.com 在 Teams 里使用 Waka。”或“Teams 的 deals 频道用 Claude Haiku。”查看或修改访问名单请在私聊里问；各频道模型也可以在内部频道里查看。
+- “只允许 ana@example.com 在 Teams 里使用 Waka。”或“Teams 的 deals 频道用 Claude Haiku。”查看或修改访问名单、查看其他 Teams 团队的频道请在私聊里问；在 Teams 频道里只列出同一团队的频道及其模型。
 - “请管理员补充积分。”审批会写明哪些管理员会收到邮件。每 10 分钟可以发一次。
 - “哪些自动化模板适合我们？”
 

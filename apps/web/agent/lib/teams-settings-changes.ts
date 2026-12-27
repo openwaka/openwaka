@@ -10,6 +10,7 @@ import { teamsAppOrigin, teamsEnabled } from "../../lib/teams-config";
 import type { Actor, Change, Input } from "../tools/workspace_settings";
 import { movedToPrivate } from "./private-chat";
 import { saveTeamsChannelModel, teamsChannelRooms } from "./teams-rooms";
+import type { MemberAuth } from "./tool-support";
 
 async function connection({ organizationId }: Actor) {
   const link = await db.query.teamsConnection.findFirst({ where: { organizationId }, columns: { id: true } });
@@ -25,18 +26,38 @@ function requirePrivateChat(actor: Actor) {
 const channels = (actor: Actor) => teamsChannelRooms(actor.organizationId, AbortSignal.timeout(15_000))
   .catch(() => { throw new Error("Microsoft Teams did not return its channels. Try again later. Nothing changed."); });
 
-export async function teamsSettings(actor: Actor) {
+export async function teamsSettings(actor: Actor, auth?: MemberAuth) {
   const { connectionId, allowAutoJoin, allowExternalConnections, fileReadEnabled } = await teamsStatus(actor.organizationId, true);
   if (!connectionId || !await teamsEnabled(actor.organizationId)) throw new Error("Microsoft Teams is not connected for this team.");
   const switches = { allowAutoJoin, allowExternalConnections, fileReadEnabled, changeSwitchesAt: (teamsAppOrigin() ?? "") + withOrg("/channels", actor.organizationId) };
-  const channelList = (await channels(actor)).map(({ name, teamName, defaultModel }) => ({ name, team: teamName, defaultModel }));
+  const allChannels = await channels(actor);
   const note = "A Teams team appears after Waka is added to it or first used in one of its channels. Private chats and group chats have no channel model.";
-  if (actor.sharedRoom) return { ...switches, channels: channelList, note };
+  if (actor.sharedRoom) {
+    const attrs = auth?.current?.authenticator === "waka-teams" && auth.current.attributes.teamsConnectionId === connectionId
+      ? auth.current.attributes : undefined;
+    const currentChannelId = attrs?.teamsConversationType === "channel" && typeof attrs.teamsConversationId === "string"
+      ? attrs.teamsConversationId.split(";")[0] : undefined;
+    const currentTeamId = currentChannelId ? allChannels.find(item => item.id === currentChannelId)?.teamId : undefined;
+    const shown = currentTeamId ? allChannels.filter(item => item.teamId === currentTeamId) : [];
+    const otherTeamChannelsCount = allChannels.length - shown.length;
+    return {
+      ...switches,
+      channels: shown.map(({ name, teamName, defaultModel }) => ({ name, team: teamName, defaultModel })),
+      ...(otherTeamChannelsCount > 0 && {
+        otherTeamChannelsCount,
+        otherChannelsNote: movedToPrivate(
+          `${otherTeamChannelsCount} channel${otherTeamChannelsCount === 1 ? "" : "s"} in other Microsoft Teams teams are not listed in shared rooms. View all channels in a private chat with Waka or in Chat apps on the web.`,
+          actor.privateChatUrl, consoleUrl("/channels", actor.organizationId),
+        ),
+      }),
+      note,
+    };
+  }
   const access = await readTeamsAccess(connectionId);
   return {
     ...switches,
     access: { everyoneInTheTeam: !access.allowed.length, adminsAlwaysAllowed: true, ...access },
-    channels: channelList,
+    channels: allChannels.map(({ name, teamName, defaultModel }) => ({ name, team: teamName, defaultModel })),
     note,
   };
 }

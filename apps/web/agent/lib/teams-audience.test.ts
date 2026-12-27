@@ -584,22 +584,66 @@ test("connecting an account in Teams offers to watch it for events, except to Te
   assert.deepEqual([status, note], ["connected", undefined]);
 });
 
-test("internal Teams rooms show admins the three switches and channel models without the access roster or a way to change switches", async t => {
+test("internal Teams rooms show admins only the current Teams team's channels and count the rest without leaking other teams", async t => {
   const f = await teamsWorkspace(t);
-  const ctx = f.context("channel");
-  const { workspace_settings: tool } = await dynamicEvaluate(workspaceSettings)(ctx);
-  const read = () => tool.execute({ action: "get_teams_settings" }, ctx);
-  await assert.rejects(read(), /admin/);
-  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
-  const settings = await read();
-  assert.deepEqual(settings, {
-    allowAutoJoin: true, allowExternalConnections: false, fileReadEnabled: false,
-    changeSwitchesAt: "https://example.test/channels?org=" + f.orgId,
-    channels: [],
-    note: "A Teams team appears after Waka is added to it or first used in one of its channels. Private chats and group chats have no channel model.",
+  const link = await db.query.teamsConnection.findFirst({ where: { organizationId: f.orgId }, columns: { id: true } });
+  const salesTeam = "19:team-sales@thread.tacv2", falconTeam = "19:team-falcon@thread.tacv2";
+  await db.insert(tables.teamsRoom).values([
+    { connectionId: link!.id, conversationId: "channel", teamId: salesTeam },
+    { connectionId: link!.id, conversationId: "19:sales-deals@thread.tacv2", teamId: salesTeam, defaultModel: "anthropic/claude-haiku-5.5" },
+    { connectionId: link!.id, conversationId: "19:falcon-layoffs@thread.tacv2", teamId: falconTeam },
+  ]);
+  const prevFetch = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    const decoded = decodeURIComponent(url.pathname);
+    if (decoded.endsWith(`/v3/teams/${salesTeam}`)) return Response.json({ name: "Sales" });
+    if (decoded.endsWith(`/v3/teams/${salesTeam}/conversations`)) {
+      return Response.json({ conversations: [{ id: "channel", name: "General" }, { id: "19:sales-deals@thread.tacv2", name: "deals" }] });
+    }
+    if (decoded.endsWith(`/v3/teams/${falconTeam}`)) return Response.json({ name: "Acquisition Falcon" });
+    if (decoded.endsWith(`/v3/teams/${falconTeam}/conversations`)) {
+      return Response.json({ conversations: [{ id: "19:falcon-layoffs@thread.tacv2", name: "layoff list" }] });
+    }
+    return prevFetch(input, init);
   });
-  assert.equal("access" in settings, false, "access email roster stays in private chat");
-  await assert.rejects(async () => tool.execute({ action: "set_teams_setting", teamsSetting: "allowAutoJoin", enabled: false }, ctx));
-  await assert.rejects(async () => tool.execute({ action: "disconnect_chat_app", app: "teams" }, ctx));
+
+  const channelCtx = f.context("channel");
+  const { workspace_settings: tool } = await dynamicEvaluate(workspaceSettings)(channelCtx);
+  const read = (ctx: unknown) => tool.execute({ action: "get_teams_settings" }, ctx);
+  await assert.rejects(read(channelCtx), /admin/);
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
+
+  // In a Teams channel: only channels of this Teams team are listed; other teams' channels are counted only.
+  const inChannel = await read(channelCtx);
+  assert.deepEqual(inChannel.channels, [
+    { name: "deals", team: "Sales", defaultModel: "anthropic/claude-haiku-5.5" },
+    { name: "General", team: "Sales", defaultModel: null },
+  ]);
+  assert.equal(inChannel.otherTeamChannelsCount, 1);
+  assert.match(inChannel.otherChannelsNote, /1 channel in other Microsoft Teams teams.*https:\/\/teams\.microsoft\.com\/l\/chat.*\/channels\?org=/);
+  assert.equal("access" in inChannel, false, "access email roster stays in private chat");
+  assert.doesNotMatch(JSON.stringify(inChannel), /Acquisition Falcon|layoff list/i);
+
+  // In a Teams group chat and an internal Slack channel: no Teams channel names leak; only the count and link appear.
+  for (const [label, ctx] of [["Teams groupChat", f.context("groupChat")], ["Slack room", f.makeContext("CROOM")]] as const) {
+    const shared = await read(ctx);
+    assert.deepEqual(shared.channels, [], label);
+    assert.equal(shared.otherTeamChannelsCount, 3, label);
+    assert.match(shared.otherChannelsNote, /3 channels in other Microsoft Teams teams.*\/channels\?org=/, label);
+    assert.equal("access" in shared, false, label);
+    assert.doesNotMatch(JSON.stringify(shared), /Sales|Acquisition Falcon|layoff list/i, label);
+  }
+
+  // In a private chat: all channels and the access roster appear.
+  const direct = await read(f.context("personal"));
+  assert.deepEqual(direct.channels.map((item: { team: string; name: string }) => `${item.team}/${item.name}`), [
+    "Acquisition Falcon/layoff list", "Sales/deals", "Sales/General",
+  ]);
+  assert.equal("otherTeamChannelsCount" in direct, false);
+  assert.ok("access" in direct);
+
+  await assert.rejects(async () => tool.execute({ action: "set_teams_setting", teamsSetting: "allowAutoJoin", enabled: false }, channelCtx));
+  await assert.rejects(async () => tool.execute({ action: "disconnect_chat_app", app: "teams" }, channelCtx));
   assert.ok(await db.query.teamsConnection.findFirst({ where: { organizationId: f.orgId, allowAutoJoin: true } }));
 });

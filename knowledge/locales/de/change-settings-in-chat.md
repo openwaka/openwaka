@@ -41,7 +41,7 @@ Sagen Sie Waka zum Beispiel „Beginne meine Wochenberichte mit den Beschlüssen
 - „Können Externe in #partner Waka fragen?“ oder „Erlaube ihnen das dort.“ Prüfen Sie vor der Freigabe den Kanal. „Pausiere Waka in allen externen Slack-Kanälen“ gilt für den gesamten Workspace.
 - „Lade ana@example.com und leo@example.com ein.“ Bei Personen außerhalb des Unternehmens oder ab 10 Personen fragt Waka vorher nach. Sie können bis zu 20 Personen auf einmal einladen.
 - „Wer hat unsere Einladung noch nicht angenommen?“ oder „Zieh die Einladung für leo@example.com zurück.“
-- „Nur ana@example.com soll Waka in Teams nutzen“ oder „Nimm Claude Haiku im Teams-Kanal deals.“ Die Zugriffsliste zeigt und ändert Waka nur im privaten Chat; Kanalmodelle lassen sich auch in internen Kanälen prüfen.
+- „Nur ana@example.com soll Waka in Teams nutzen“ oder „Nimm Claude Haiku im Teams-Kanal deals.“ Die Zugriffsliste und Kanäle anderer Teams-Teams zeigt Waka nur im privaten Chat; ein Teams-Kanal listet nur die Kanäle seines eigenen Teams.
 - „Bitte unsere Admins um mehr Guthaben.“ Die Anfrage nennt die Admins, die eine E-Mail erhalten. Alle 10 Minuten ist eine Anfrage möglich.
 - „Welche Automatisierungsvorlagen passen zu uns?“
 

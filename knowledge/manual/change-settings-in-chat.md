@@ -48,7 +48,7 @@ Tell Waka a lasting preference, such as “Start my weekly reports with decision
 - “Can people outside our team ask Waka in #partners?” or “Let them ask there.” Check the channel and approve the change. “Pause Waka in all external Slack channels” affects the whole workspace.
 - “Invite ana@example.com and leo@example.com.” Waka asks first if anyone is outside your company or you invite 10 or more. The limit is 20 at a time.
 - “Who hasn’t accepted our invitation?” or “Revoke the invitation for leo@example.com.”
-- “Only let ana@example.com use Waka in Teams” or “Use Claude Haiku in the Teams channel deals.” Ask from a private chat to see or change the access list; channel models can also be checked in internal channels.
+- “Only let ana@example.com use Waka in Teams” or “Use Claude Haiku in the Teams channel deals.” Ask privately for access lists or other Teams teams; a Teams channel lists only its own team.
 - “Ask our admins for more credits.” The request names the admins who will get the email. You can send one every 10 minutes.
 - “Which automation templates suit us?”
 

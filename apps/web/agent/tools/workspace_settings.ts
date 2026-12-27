@@ -586,7 +586,7 @@ export const workspaceSettings = defineTool({
     if (input.action === "list_skill_submissions") return (await skillChanges()).listSkillSubmissions(actor, input);
     if (input.action === "get_teams_settings") {
       requireAdmin(actor);
-      return (await teamsChanges()).teamsSettings(actor);
+      return (await teamsChanges()).teamsSettings(actor, ctx.session.auth);
     }
     if (input.action === "list_templates") {
       const templates = await localizedMemberTemplates(actor, input.language ?? await memberLocale(actor.userId));

@@ -31,7 +31,7 @@ export type SocialOperation = {
   description: string;
   capability: string | null;
   scope: SocialScope;
-  /** Chooses who a connected account acts as, or where it posts by default, so only a team admin runs it, in a direct chat. */
+  /** Chooses who a connected account acts as, or where it posts by default, so only a team admin runs it. */
   adminOnly: "identity" | "default" | null;
   params: Param[];
   body: Record<string, unknown> | null;
@@ -628,7 +628,7 @@ export function socialOperationDetail(op: SocialOperation) {
       : "Change: the requesting member approves it on an approval card first. Scheduled runs cannot run it.",
   ];
   if (op.adminOnly) {
-    notes.push(`${op.adminOnly === "identity" ? "Chooses the Page, organization or location the account acts as" : "Sets where the account posts by default"} for the whole team: only a team admin can run it, in a direct chat with Waka.`);
+    notes.push(`${op.adminOnly === "identity" ? "Chooses the Page, organization or location the account acts as" : "Sets where the account posts by default"} for the whole team: only a team admin can run it.`);
   }
   if (postKind(op) === "create" || postKind(op) === "update") {
     notes.push(

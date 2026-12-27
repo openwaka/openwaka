@@ -12,7 +12,7 @@ Só admins podem adicionar [habilidades da equipe](skills.md). Se você não é 
 
 Qualquer membro pode enviar uma habilidade em um chat com a Waka que só a equipe consegue ler. Admins não precisam enviar. A Waka adiciona a habilidade para eles depois que concordam. Se a Waka disser para você procurar um admin em vez de enviar, sua instalação ainda não oferece o recurso.
 
-Os admins decidem no cartão que a Waka envia, em um chat direto com a Waka ou na página Habilidades, em **Aguardando publicação**.
+Os admins decidem no cartão que a Waka envia, em um chat direto com a Waka ou na página Habilidades, em **Aguardando publicação**. Em canais internos, a Waka pode listar nomes, status e links das habilidades enviadas sem mostrar o conteúdo do rascunho nem motivos de devolução.
 
 ## Como usar
 

@@ -17,7 +17,7 @@ Ask Waka to look up or change many settings instead of opening the web console. 
 
 | Who | What you can ask for |
 | --- | --- |
-| Everyone, for yourself | See or change your name, language, time zone and [personal model](model-selection.md). In your one-to-one chat with Waka, see or remove the [websites you stay signed in to](use-websites.md) |
+| Everyone, for yourself | See or change your name, language, time zone and [personal model](model-selection.md) (when unlocked). In your one-to-one chat with Waka, see or remove the [websites you stay signed in to](use-websites.md) |
 | Everyone, for the team | See the team's settings, built-in skills, custom APIs and MCP servers. See automation templates. Ask the admins for more credits. [Submit a skill](skill-submissions.md) |
 | Admins, for the team | Change the team's name, picture, reply language, time zone, default model and Waka's name. Turn a team or built-in skill, [out-of-office cover](proactive-updates.md) or [using websites](use-websites.md) on or off. Turn on, pause or resume Waka's own checks |
 | Admins, for people | Invite members. List pending invitations, send them again or revoke them. Turn off the invite link |
@@ -47,8 +47,8 @@ Tell Waka a lasting preference, such as “Start my weekly reports with decision
 - “Use Claude Haiku in this channel.” Elsewhere, name the Slack channel.
 - “Can people outside our team ask Waka in #partners?” or “Let them ask there.” Check the channel and approve the change. “Pause Waka in all external Slack channels” affects the whole workspace.
 - “Invite ana@example.com and leo@example.com.” Waka asks first if anyone is outside your company or you invite 10 or more. The limit is 20 at a time.
-- “Who hasn’t accepted our invitation?” Ask in a private chat. In a channel, give the address: “Revoke the invitation for leo@example.com.”
-- “Only let ana@example.com use Waka in Teams” or “Use Claude Haiku in the Teams channel deals.” Ask from a private chat to see the current list and channels.
+- “Who hasn’t accepted our invitation?” or “Revoke the invitation for leo@example.com.”
+- “Only let ana@example.com use Waka in Teams” or “Use Claude Haiku in the Teams channel deals.” Ask privately for access lists or other Teams teams; a Teams channel lists only its own team.
 - “Ask our admins for more credits.” The request names the admins who will get the email. You can send one every 10 minutes.
 - “Which automation templates suit us?”
 

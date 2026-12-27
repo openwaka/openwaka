@@ -168,7 +168,7 @@ test("One switch turns on Slack replies without an @mention in all internal chan
   }
 }, { timeout: 240_000 });
 
-const modelId = "anthropic/claude-sonnet-5.5";
+const modelId = "anthropic/claude-sonnet-5.6";
 const INSTRUCTION = "Compare the stock file with this week's orders.";
 const RESULT = "I checked the orders, but the stock file is missing.";
 const CONTINUED = "Thanks, I'm picking up where the run stopped.";
@@ -201,7 +201,7 @@ test("The creator of a task continues a stopped run by replying under its messag
     const body = Buffer.concat(chunks).toString();
     const json = value => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(value));
     if (req.url === "/v1/models/catalog") return json({
-      models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.5", contextWindowTokens: 200_000 }] }], providerAliases: {},
+      models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.6", contextWindowTokens: 200_000 }] }], providerAliases: {},
     });
     if (req.url?.endsWith("/language-model")) {
       const { prompt } = JSON.parse(body);

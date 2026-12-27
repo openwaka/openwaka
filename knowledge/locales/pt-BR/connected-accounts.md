@@ -45,7 +45,7 @@ Em particular, peça para retirar uma pessoa, compartilhar sua conta com toda a 
 - A Waka nunca troca sozinha para outro tipo de conta. Se não houver conta disponível do tipo que você pediu, ela pergunta antes de usar uma diferente.
 - Em **Integrações**, abra a conta e escolha **Ferramentas**. Pesquise e ajuste uma ou todas de uma vez. **Restaurar padrões** remove as personalizações. Nas ferramentas sem ajuste próprio, a Waka decide [quando perguntar](approval-modes.md): em um convite da agenda, sim; em um evento privado, não.
 - **Desativar** bloqueia. **Perguntar** sempre exige aprovação, exceto em [etapas aprovadas antes](automation-approvals.md). **Auto** executa o que você pede, também em automações. Lotes, contas pessoais ainda não aprovadas na conversa do Slack e ações que você quer [aprovar antes](approvals.md) exigem aprovação.
-- Em chat interno verificado (privado no Teams), peça “Desative reembolsos na loja da equipe”. Só quem gerencia a conta pode aprovar mudanças.
+- Em chat interno verificado, peça “Desative reembolsos na loja da equipe”. Só quem gerencia a conta pode aprovar mudanças.
 - Remover um membro da equipe remove as contas privadas e compartilhadas dele e o acesso dele às contas de outras pessoas. Excluir a equipe remove todas as contas dela.
 
 ## Equívocos comuns

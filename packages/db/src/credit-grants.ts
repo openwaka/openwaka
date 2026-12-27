@@ -7,6 +7,7 @@ type CreditGrant = typeof tables.creditGrant.$inferSelect;
 
 import { readStarterStages, STARTER_SOURCES, STARTER_STAGES, type StarterSource, type StarterStage } from "./credits";
 import { starterSubjectHashes } from "./starter-claim";
+import { PLACEHOLDER_EMAIL_DOMAINS } from "./placeholder-email";
 
 const activeAt = (time: SQL) => sql`"remainingMicros" > 0 AND ("expiresAt" IS NULL OR "expiresAt" > ${time})`;
 const ACTIVE = activeAt(sql`now()`);
@@ -19,12 +20,26 @@ const SPEND_ORDER = sql`
   "createdAt", id
 `;
 
-/** What unlocks the sign-up stage (always) and the team stage (a second member or an active or past-due Stripe subscription), on the team row `o`. */
+const paidSubscription = (orgId: SQL) => sql`EXISTS (SELECT 1 FROM subscription s WHERE s."referenceId" = ${orgId}
+  AND s."stripeSubscriptionId" IS NOT NULL AND s.status IN ('active', 'past_due'))`;
+
+/** A purchase unlocks model choice even after those credits expire or are spent. */
+export async function isPaidOrganization(organizationId: string, db: Database = database): Promise<boolean> {
+  const [row] = await db.execute<{ paid: boolean }>(sql`
+    SELECT ${paidSubscription(sql`${organizationId}`)} OR EXISTS (
+      SELECT 1 FROM credit_grant WHERE "organizationId" = ${organizationId}
+        AND source IN ('subscription', 'top_up', 'auto_top_up')
+    ) AS paid
+  `, "objects");
+  return row!.paid;
+}
+
+const realEmail = sql.join(PLACEHOLDER_EMAIL_DOMAINS.map(domain => sql`u.email NOT ILIKE ${"%@" + domain}`), sql` AND `);
 const STARTER_CONDITIONS = {
   signup: sql`true`,
-  team: sql`(SELECT count(*) FROM member m WHERE m."organizationId" = o.id) > 1
-    OR EXISTS (SELECT 1 FROM subscription s WHERE s."referenceId" = o.id
-      AND s."stripeSubscriptionId" IS NOT NULL AND s.status IN ('active', 'past_due'))`,
+  team: sql`(SELECT count(*) FROM member m JOIN "user" u ON u.id = m."userId"
+    WHERE m."organizationId" = o.id AND u."emailVerified" AND ${realEmail}) > 1
+    OR ${paidSubscription(sql`o.id`)}`,
 };
 /**
  * What unlocks the other stages: the team's connected Slack workspace or Microsoft Teams organization, and its members'

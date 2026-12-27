@@ -589,7 +589,9 @@ test("the task list shows approved actions to who may see the task, ready to be 
   const shown = await list(room);
   assert.deepEqual(shown.map(row => row.id), [team.task.id], "a personal task never appears in a room");
   assert.equal(shown[0]!.actions?.length, 1);
-  assert.equal((await list(room, { allTeam: true })).some(row => row.actions), false, "hidden where the instruction is");
+  const allTeamShown = await list(room, { allTeam: true });
+  assert.deepEqual(allTeamShown.map(row => row.id), [team.task.id], "allTeam in a room stays limited to team tasks");
+  assert.equal(allTeamShown[0]!.actions?.length, 1, "verified internal rooms include approved actions for team tasks");
   await s.update({ id, actions: [] }).then(update => update.unapproved());
   assert.equal((await list()).find(row => row.id === id)!.actions, undefined);
   const listed = (await s.tools(room)).list_scheduled_tasks;

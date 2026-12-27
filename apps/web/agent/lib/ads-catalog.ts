@@ -376,7 +376,7 @@ export function adsOperationDetail(op: AdsOperation) {
       : "Change: the requesting member approves it on an approval card first. Scheduled runs cannot run it.",
   ];
   if (op.adminOnly) {
-    notes.push(`${op.adminOnly === "access" ? "Changes who has access to the ad account or Page" : "Creates an ad account or changes its settings or billing"}: only a team admin can run it, in a direct chat with Waka.`);
+    notes.push(`${op.adminOnly === "access" ? "Changes who has access to the ad account or Page" : "Creates an ad account or changes its settings or billing"}: only a team admin can run it.`);
   }
   if (op.scope === "ads:spend" || op.spendWhenActivating) {
     notes.push("Can spend money. Set startDelivery: true only when the member explicitly asked to turn delivery on now.");

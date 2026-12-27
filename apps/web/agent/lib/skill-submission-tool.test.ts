@@ -102,7 +102,22 @@ test("a member submits a draft with one confirmation, and an admin reads and pub
   await assert.rejects(card({ action: "list_skill_submissions", submission: id }, member).unapproved(), /Only a team admin/);
   assert.match(await card({ action: "review_skill_submission", submission: id, decision: "publish" }, member).denial(), /Only a team admin/);
 
-  await assert.rejects(card({ action: "list_skill_submissions" }, f.makeContext("CROOM")).unapproved(), /direct chat.*app_redirect.*\/skills\?org=/);
+  const roomAdmin = f.makeContext("CROOM");
+  const roomWaiting = await card({ action: "list_skill_submissions" }, roomAdmin).unapproved() as {
+    waitingForAdmin: { submission: string; skill: string; description?: string; page?: string }[];
+    note?: string;
+  };
+  assert.deepEqual(roomWaiting.waitingForAdmin.map(row => row.submission), [id], "admins can list waiting draft names and links in a verified internal channel");
+  assert.equal("description" in roomWaiting.waitingForAdmin[0]!, false, "shared rooms omit draft descriptions");
+  assert.ok(roomWaiting.waitingForAdmin[0]!.page?.includes("/skills/weekly-report"));
+  assert.match(roomWaiting.note ?? "", /direct chat.*app_redirect.*\/skills\?org=/);
+  await assert.rejects(card({ action: "list_skill_submissions", submission: id }, roomAdmin).unapproved(), /direct chat.*app_redirect.*\/skills\?org=/);
+  assert.match(await card({ action: "review_skill_submission", submission: id, decision: "publish" }, roomAdmin).denial(), /direct chat.*app_redirect.*\/skills\?org=/);
+  f.room.external = true;
+  await assert.rejects(card({ action: "list_skill_submissions" }, f.makeContext("CROOM")).unapproved(), /verified internal chat/);
+  assert.match(await card({ action: "review_skill_submission", submission: id, decision: "publish" }, f.makeContext("CROOM")).denial(), /verified internal chat/);
+  f.room.external = false;
+
   const waiting = await card({ action: "list_skill_submissions" }, admin).unapproved();
   assert.deepEqual((waiting.waitingForAdmin as { submission: string }[]).map(row => row.submission), [id]);
   const detail = await card({ action: "list_skill_submissions", submission: id }, admin).unapproved() as { files: { path: string; text: string }[] };
@@ -136,6 +151,12 @@ test("a skill is submitted or returned as asked, and an admin still reads one be
     assert.equal(await back.request(), "approved");
     assert.match(boss.states[0]!, /"change":"Return this skill to the person who submitted it\?"/);
     assert.equal((await back.unapproved()).status, "returned");
+    const directOwn = await card({ action: "list_skill_submissions" }, member).unapproved() as { submittedByThisPerson: { status: string; returnReason?: string }[] };
+    assert.equal(directOwn.submittedByThisPerson[0]!.returnReason, "The sources are missing.");
+    await db.update(tables.skillSubmission).set({ createdByUserId: f.userId }).where(eq(tables.skillSubmission.id, submission));
+    const roomOwn = await card({ action: "list_skill_submissions" }, f.makeContext("CROOM")).unapproved() as { submittedByThisPerson: { status: string; returnReason?: string }[] };
+    assert.equal(roomOwn.submittedByThisPerson[0]!.status, "returned");
+    assert.equal("returnReason" in roomOwn.submittedByThisPerson[0]!, false, "shared rooms omit return reasons");
   });
 });
 

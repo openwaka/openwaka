@@ -2,7 +2,7 @@ export const MICROS_PER_USD = BigInt(1_000_000);
 export const MICROS_PER_CENT = BigInt(10_000);
 export const AUTO_TOP_UP_LIMITS = { maxThresholdUsd: BigInt(1_000), maxPeriodMoney: BigInt(10_000) } as const;
 
-export function billingEnabled(env = process.env): boolean {
+export function billingEnabled(env: Readonly<Record<string, string | undefined>> = process.env): boolean {
   return env.WAKA_BILLING === "1";
 }
 

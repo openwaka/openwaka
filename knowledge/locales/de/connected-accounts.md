@@ -45,7 +45,7 @@ Im Einzelchat kannst du eine Person entfernen, dein Konto für alle freigeben od
 - Waka wechselt nie von selbst zu einer anderen Kontoart. Ist kein Konto der gewünschten Art verfügbar, fragt er, bevor er ein anderes nutzt.
 - Öffnen Sie unter **Integrationen** das Konto und dann **Tools**. Suchen Sie ein Tool und ändern Sie eine oder alle Einstellungen. **Standard wiederherstellen** entfernt Anpassungen. Bei Tools ohne eigene Einstellung entscheidet Waka, [wann es fragt](approval-modes.md): bei einer Termineinladung ja, bei einem privaten Termin nicht.
 - **Aus** sperrt das Tool, **Fragen** verlangt immer Zustimmung, außer bei [vorab freigegebenen Schritten](automation-approvals.md). **Auto** führt aus, worum Sie bitten, auch in Automatisierungen. Mehrfachversand, noch nicht bestätigte persönliche Konten im Slack-Thread und Aktionen, die Sie [erst freigeben](approvals.md) möchten, brauchen Freigabe.
-- Bitten Sie Waka im internen Chat (Teams nur privat), Erstattungen im Teamshop zu sperren. Nur Kontoverwalter können Änderungen bestätigen.
+- Bitten Sie Waka im internen Chat, Erstattungen im Teamshop zu sperren. Nur Kontoverwalter können Änderungen bestätigen.
 - Wird ein Mitglied aus dem Team entfernt, werden seine privaten und geteilten Konten und sein Zugriff auf Konten anderer entfernt. Wird das Team gelöscht, werden alle seine Konten entfernt.
 
 ## Häufige Irrtümer

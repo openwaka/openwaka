@@ -27,7 +27,7 @@ Disponível no chat na web com login, nos chats vinculados do WhatsApp, do Teleg
 - Criar: "Todo dia útil às 9, resuma as pendências abertas de ontem." A Waka salva e informa o que foi criado, o horário e o destino. Algumas automações pedem sua aprovação antes (veja os limites abaixo).
 - Amostra: peça uma amostra à Waka no app em que a automação é executada. Para mantê-la privada, use um chat direto.
 - Confira a próxima execução, o fuso e o destino no cartão ao criar, retomar, mover ou reagendar uma automação. Ao criar, editar ou duplicar no app, confira esses dados acima do botão de salvar. Se a hora passar antes da aprovação de uma automação recorrente, a Waka informa o próximo horário. O cartão de execução imediata mostra o destino. Sem cartão, a Waka informa o horário, o fuso e o destino na resposta.
-- Listar: "Quais automações eu tenho?" Ou “Mostre todas as automações da equipe”. Conversas compartilhadas não mostram as instruções das automações por horário.
+- Listar: "Quais automações eu tenho?" Ou “Mostre todas as automações da equipe”.
 - Edite, pause ou retome uma automação no chat. No Slack, peça “Mude meu relatório semanal para #vendas”. Ao aprovar o canal, você mantém a automação e o histórico de execuções. O novo destino usa uma memória separada. A Waka precisa estar no canal. Em canais privados ou compartilhados, você também precisa participar.
 - Cancelar: é definitivo e precisa de aprovação. Para parar por enquanto, pause; os horários perdidos são pulados.
 - E-mail: quando o e-mail está configurado na instalação, uma automação que entrega no chat web também envia por e-mail o início de cada novo resultado e um aviso quando uma execução falha. Veja [E-mails da Waka](email-notifications.md).

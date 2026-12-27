@@ -4,6 +4,7 @@ import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
 
 import { isOrgAdminRole } from "../../lib/api/org-role";
+import { paidModelsLocked } from "../../lib/model-access";
 import { modelDisplayName, resolveStoredModelId } from "../../lib/model-catalog";
 import { chatAudience, teamAudience, turnChatAudience } from "../lib/chat-audience";
 import { teamsFollowEnabled } from "../lib/teams-history";
@@ -70,7 +71,7 @@ const roomSettings = defineTool({
     const channel = destination.scope === "channel" ? await db.query.teamsRoom.findFirst({
       where: { connectionId: destination.installation, conversationId: destination.room }, columns: { defaultModel: true },
     }) : undefined;
-    const defaultModel = resolveStoredModelId(channel?.defaultModel, process.env);
+    const defaultModel = channel?.defaultModel && !await paidModelsLocked(orgId) ? resolveStoredModelId(channel.defaultModel, process.env) : null;
     const member = await db.query.member.findFirst({ where: { organizationId: orgId, id: room.memberId }, columns: { role: true } });
     const editable = destination.scope === "channel" && isOrgAdminRole(member?.role);
     return { unmentionedFollowUps, ...(defaultModel && { defaultModel: modelDisplayName(defaultModel) }), threadReplies: "direct", scheduledPosts: "original_thread", teamConnections: !!oomolTeamConfigFromEnv(process.env), editable };

@@ -24,8 +24,8 @@ export async function claimStarterRewards(orgId: string, userId: string, reachab
 }
 
 /** What a team this account creates now would start with and could unlock, or null when it would get no starter offer. */
-export async function previewStarterRewards(userId: string): Promise<StarterReward[] | null> {
-  if (!billingEnabled() || !(await canClaimStarterCredits(userId))) return null;
+export async function previewStarterRewards(userId: string, headers?: Headers | null): Promise<StarterReward[] | null> {
+  if (!billingEnabled() || !(await canClaimStarterCredits(userId, headers))) return null;
   const amounts = readStarterStages();
   const creditUsd = readCreditUsd();
   return STARTER_STAGES

@@ -10,7 +10,7 @@ Você pode pedir à Waka para consultar ou mudar muitas configurações sem abri
 
 | Quem | O que pode pedir |
 | --- | --- |
-| Todos, para si | Ver ou mudar nome, idioma, fuso horário e [modelo pessoal](model-selection.md). Na sua conversa individual com a Waka, ver ou remover os [sites em que você continua conectado](use-websites.md) |
+| Todos, para si | Ver ou mudar nome, idioma, fuso horário e [modelo pessoal](model-selection.md) (quando disponível). Na sua conversa individual com a Waka, ver ou remover os [sites em que você continua conectado](use-websites.md) |
 | Todos, para a equipe | Ver as configurações da equipe, as habilidades nativas, as APIs e os servidores MCP personalizados. Ver modelos de automação. Pedir mais créditos aos admins. [Enviar uma habilidade](skill-submissions.md) |
 | Admins, para a equipe | Mudar nome, imagem, idioma das respostas, fuso horário e modelo padrão da equipe, além do nome que a Waka usa. Ativar ou desativar uma habilidade da equipe ou nativa, a [cobertura de ausências](proactive-updates.md) ou o [uso de sites](use-websites.md). Ativar, pausar ou retomar as verificações da própria Waka. |
 | Admins, para pessoas | Convidar membros. Listar, reenviar ou revogar convites pendentes. Desativar o link de convite |
@@ -40,8 +40,8 @@ Diga à Waka uma preferência duradoura, como “Comece meus relatórios semanai
 - “Use o Claude Haiku neste canal.” Em outra conversa, diga o nome do canal do Slack.
 - “Pessoas de fora podem perguntar à Waka em #parceiros?” ou “Deixe que perguntem lá.” Confira o canal antes de aprovar. “Pause a Waka em todos os canais externos do Slack” vale para todo o espaço de trabalho.
 - “Convide ana@example.com e leo@example.com.” A Waka pede aprovação se houver alguém de fora da empresa ou 10 pessoas ou mais. Dá para convidar até 20 por vez.
-- “Quem ainda não aceitou nosso convite?” Pergunte em uma conversa privada. Em um canal, informe o endereço: “Revogue o convite de leo@example.com.”
-- “Só deixe ana@example.com usar a Waka no Teams” ou “Use o Claude Haiku no canal deals do Teams.” Para ver a lista e os canais atuais, pergunte em uma conversa privada.
+- “Quem ainda não aceitou nosso convite?” ou “Revogue o convite de leo@example.com.”
+- “Só deixe ana@example.com usar a Waka no Teams” ou “Use o Claude Haiku no canal deals do Teams.” Para ver ou alterar a lista de acesso ou canais de outras equipes do Teams, pergunte em uma conversa privada; um canal do Teams lista apenas os canais da própria equipe.
 - “Peça mais créditos aos nossos admins.” O pedido mostra quais admins vão receber o e-mail. Você pode enviar um a cada 10 minutos.
 - “Quais modelos de automação combinam com a gente?”
 

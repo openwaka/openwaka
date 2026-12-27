@@ -884,8 +884,25 @@ async function internalTeamsRoom(t: TestContext, scope: "groupChat" | "channel")
 
 for (const scope of ["groupChat", "channel"] as const) test("Internal Teams " + scope + " uses and adds team accounts only, and rechecks the audience", async t => {
   const { tools, action, calls, review, connectionId, current, teams, peer, state, discover } = await internalTeamsRoom(t, scope);
-  assert.deepEqual(Object.keys(await discover(teams)).sort(), ["connector_connect", "connector_execute_action", "connector_execute_batch",
-    "connector_get_action", "connector_list_actions", "connector_search_actions"]);
+  assert.deepEqual(Object.keys(await discover(teams)).sort(), ["connector_connect", "connector_disconnect", "connector_execute_action", "connector_execute_batch",
+    "connector_get_action", "connector_list_actions", "connector_list_tool_permissions", "connector_manage_account", "connector_search_actions", "connector_update_tool_permissions"]);
+  // Personal account management and disconnect stay in a direct chat even in an internal Teams room.
+  await assert.rejects(async () => tools.connector_list_tool_permissions!.execute({ service: "shop", account: "Mine", scope: "personal" }, teams), /direct chat/);
+  const personalDisc = await review(tools.connector_disconnect!, { service: "shop", account: "Mine", scope: "personal" }, teams).request() as { type: string; reason: string };
+  assert.equal(personalDisc.type, "denied");
+  assert.match(personalDisc.reason, /direct chat/);
+  const nonAdminDisc = await review(tools.connector_disconnect!, { service: "shop", account: "Store", scope: "team" }, teams).request() as { type: string; reason: string };
+  assert.equal(nonAdminDisc.type, "denied");
+  assert.match(nonAdminDisc.reason, /Only a team admin/);
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, current.attributes.memberId as string));
+  try {
+    assert.equal(await review(tools.connector_disconnect!, { service: "shop", account: "Store", scope: "team" }, teams).request(), "user-approval");
+    const adminCard = review(action, outside, teams);
+    assert.equal(await adminCard.request(), "user-approval");
+    assert.ok(offeredAlwaysApprove(adminCard.prompt()), "a team account manager sees Always approve this tool in an internal Teams room");
+  } finally {
+    await db.update(tables.member).set({ role: "member" }).where(eq(tables.member.id, current.attributes.memberId as string));
+  }
   const catalog = await tools.connector_search_actions.execute({ q: "orders" }, teams);
   assert.ok("actions" in catalog);
   assert.deepEqual(catalog.actions[0].accounts, [{ name: "Store", scope: "team", status: "active" }]);

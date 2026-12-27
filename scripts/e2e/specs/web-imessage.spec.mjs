@@ -6,7 +6,7 @@ import { createServer } from "node:http";
 import { test, waitFor } from "../harness.mjs";
 import { CONTINUES, continuesAfterTopUp } from "../top-up.mjs";
 
-const model = "anthropic/claude-sonnet-5.5";
+const model = "anthropic/claude-sonnet-5.6";
 const line = "+14155550100";
 const sender = "+14155550123";
 const linqSecret = `whsec_${Buffer.from("e2e-linq-webhook-secret").toString("base64")}`;
@@ -59,7 +59,7 @@ test("iMessage through Linq links a member, answers, reads a file, approves and 
     const json = (value) => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(value));
     if (path === "/v1/models/catalog") {
       json({
-        models: [{ slug: model, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.5", contextWindowTokens: 200_000 }] }],
+        models: [{ slug: model, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.6", contextWindowTokens: 200_000 }] }],
         providerAliases: {},
       });
     } else if (path.endsWith("/language-model")) {
@@ -313,7 +313,7 @@ test("iMessage through Photon shows only a code on a shared line, links the memb
     const json = (status, value) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(value));
     if (path === "/v1/models/catalog") {
       json(200, {
-        models: [{ slug: model, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.5", contextWindowTokens: 200_000 }] }],
+        models: [{ slug: model, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.6", contextWindowTokens: 200_000 }] }],
         providerAliases: {},
       });
     } else if (path.endsWith("/language-model")) {

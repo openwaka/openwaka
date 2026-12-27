@@ -10,7 +10,8 @@ export const dynamic = "force-dynamic";
 
 /** Team creation. With a Slack app the form shows the setup steps ahead, else it lists the chat apps this deployment sets up. */
 export default async function CreateOrganizationPage() {
-  const userId = await resolveRequestUserId(new Request("http://onboarding.local", { headers: await headers() }));
-  const rewards = userId ? await previewStarterRewards(userId) : null;
+  const requestHeaders = await headers();
+  const userId = await resolveRequestUserId(new Request("http://onboarding.local", { headers: requestHeaders }));
+  const rewards = userId ? await previewStarterRewards(userId, requestHeaders) : null;
   return <CreateTeamForm slack={slackConfigured()} apps={configuredChatApps()} rewards={rewards} noCredits={Boolean(userId) && billingEnabled() && !rewards} />;
 }

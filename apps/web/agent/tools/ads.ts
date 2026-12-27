@@ -63,15 +63,10 @@ const connectInput = z.object({
 const disconnectInput = z.object({ connectionId, language }).strict();
 
 const NOT_CONNECTED = "No ad account is connected for this team yet. A team admin can connect one with ads_connect.";
-const DISCONNECT_DIRECT_ONLY = "A team admin disconnects ad accounts in a direct chat with Waka (web chat or a direct message), not in a shared channel.";
 
 const ADMIN_ONLY = {
   access: "Only a team admin can change who has access to the team's ad accounts and Pages. Ask a team admin to do it.",
   account: "Only a team admin can create ad accounts or change their settings or billing. Ask a team admin to do it.",
-};
-const ADMIN_DIRECT_ONLY = {
-  access: "A team admin changes who has access to ad accounts and Pages in a direct chat with Waka (web chat or a direct message), not in a shared channel.",
-  account: "A team admin creates ad accounts and changes their settings or billing in a direct chat with Waka (web chat or a direct message), not in a shared channel.",
 };
 
 type Team = { orgId: string; userId: string | null; memberId: string | null; profileId: string };
@@ -148,12 +143,11 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
     return Boolean(member && isOrgAdminRole(member.role));
   }
 
-  /** Checked when the card opens and again when the change runs, as the role or the chat can change in between. */
-  async function requireAdmin(call: PreparedAdsCall, owner: Team, auth: MemberAuth) {
+  /** Checked when the card opens and again when the change runs, as the role can change in between. */
+  async function requireAdmin(call: PreparedAdsCall, owner: Team) {
     const { adminOnly } = call.operation;
     if (!adminOnly) return;
     if (!await isTeamAdmin(owner)) throw new Error(ADMIN_ONLY[adminOnly]);
-    if ((await chatAudience(auth)).audience !== "direct") throw new Error(ADMIN_DIRECT_ONLY[adminOnly]);
   }
 
   async function approvalLocale(input: Locale | undefined, auth: MemberAuth) {
@@ -307,7 +301,7 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
         if (!change && options?.scheduled) throw new Error("Scheduled tasks cannot request ad approval.");
         const owner = await team(current.auth, abortSignal);
         if (!owner.userId) throw new Error("Ad changes need a team member's own chat.");
-        await requireAdmin(call, owner, current.auth);
+        await requireAdmin(call, owner);
         const connection = await teamConnection(owner, input.connectionId, abortSignal);
         const facts = adsCardFacts(call);
         const [locale, account] = await Promise.all([
@@ -339,7 +333,7 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
           if (blocked) throw new Error(blocked);
         }
         const owner = await team(ctx.session.auth, ctx.abortSignal);
-        await requireAdmin(call, owner, ctx.session.auth);
+        await requireAdmin(call, owner);
         const connection = await teamConnection(owner, input.connectionId, ctx.abortSignal);
         const rawMode = options?.unified ? await serviceMode(owner.orgId, "ads", input.operationId, [connection.id]) : null;
         const mode = askFirst ? "ask" : rawMode;
@@ -437,7 +431,6 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
           const owner = await team(current.auth, abortSignal);
           if (!owner.userId) throw new Error("Disconnecting an ad account needs a team admin's own chat.");
           if (!await isTeamAdmin(owner)) throw new Error("Only a team admin can disconnect the team's ad accounts.");
-          if ((await chatAudience(current.auth)).audience !== "direct") throw new Error(DISCONNECT_DIRECT_ONLY);
           const connection = await teamConnection(owner, input.connectionId, abortSignal);
           const locale = await approvalLocale(input.language, current.auth);
           return {
@@ -452,7 +445,6 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
           if (!ctx.approval) throw new Error("Disconnecting an ad account needs the admin's confirmation.");
           const owner = await team(ctx.session.auth, ctx.abortSignal);
           if (!owner.userId || !await isTeamAdmin(owner)) throw new Error("Only a team admin can disconnect the team's ad accounts.");
-          if ((await chatAudience(ctx.session.auth)).audience !== "direct") throw new Error(DISCONNECT_DIRECT_ONLY);
           const connection = await teamConnection(owner, input.connectionId, ctx.abortSignal);
           const requireSamePlan = await claimReview("ads-disconnect-target", { organizationId: owner.orgId, userId: owner.userId }, ctx)
             .catch(() => { throw new Error("Disconnecting an ad account needs the admin's confirmation."); });

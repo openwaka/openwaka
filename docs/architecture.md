@@ -110,8 +110,9 @@ Chat SDK keeps subscriptions, locks and thread history for the channels in `chat
 | `connection_member_access` | The teammates a member shares one of their connector accounts with. |
 | `browser_sign_in` | A website the [cloud browser](agent.md#stay-signed-in) stays signed in to for one member: its encrypted state and the hosts it may reach. One row per team, person and site. |
 | `activity_item` | How a member's approvals and goal questions ended, with the first line that was asked, and which items they opened, dismissed or removed on the [Activity page](channels.md#activity-page). Deleted after 12 months or with the membership. |
-| `CustomApi`, `CustomApiToolPolicy` | Team [REST configuration](integrations.md#custom-rest-apis), sealed credentials, setup link state and overrides per method. |
+| `CustomApi` | Team [REST configuration](integrations.md#custom-rest-apis), sealed credentials and setup link state. |
 | `McpServer` | A custom team MCP server: URL and encrypted headers or OAuth grant. |
+| `service_tool_policy` | Per-tool permission overrides (`off`, `auto`, `ask`) for connected accounts, custom REST APIs, MCP servers, social and ad accounts. Deleted with their team, account, API or server. |
 | `ConnectorRevocation` | A record, written by a database trigger, of remote connector authorizations to revoke after a connection row is deleted or replaced. Holds identifiers only, no credentials. |
 | `TeamsConnection` | One Microsoft tenant per team and one team per tenant. The installation ID changes on reconnect. The installer reference clears on user deletion, and team deletion cascades. Bot ID and service URL remain empty until verified activity is available. `allowExternalConnections` (off by default) opens connections marked for external channels in [external rooms](channels.md#external-teams-text-preview). |
 | `TeamsAccessEntry` | A person [allowed or blocked](channels.md#internal-teams-message-adapter) in Teams for one installation, by lower-case email. Deleted with the installation. |

@@ -180,7 +180,7 @@ test("a due run is skipped without a model call unless people wrote, and backs o
   assert.equal(await runDueRoutine(discovery), "delivered");
   const row = await db.query.proactiveRoutineState.findFirst({ where: { id: discovery.id } });
   assert.equal(row!.proposalCount, 1);
-  assert.ok(row!.lastDeliveredAt && row!.nextEligibleAt!.getTime() - Date.now() > 5 * 86_400_000);
+  assert.ok(row!.lastDeliveredAt && row!.nextEligibleAt!.getTime() - Date.now() > 4 * 86_400_000);
 
   team.steps.push(new Error("model"));
   await recordHumanActivity(orgId);

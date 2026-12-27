@@ -9,7 +9,7 @@ import { z } from "zod";
 
 import { captureEvents } from "../../lib/event-log-fixture";
 import selectSandbox, { environment, prepareWorkspaceSandbox, VERCEL_SESSION_SNAPSHOTS } from "../sandbox";
-import { ensureWorkspaceMounts, mountWorkspace, sandboxSpace, SCRATCH_WORKSPACE, withWorkspace, workspaceDirectory, workspacePath, workspacePolicy } from "./workspace";
+import { ensureWorkspaceMounts, mountWorkspace, sanitizeMountStderr, sandboxSpace, SCRATCH_WORKSPACE, withWorkspace, workspaceDirectory, workspacePath, workspacePolicy } from "./workspace";
 
 const member = {
   authenticator: "waka-web", principalType: "user", principalId: "alice",
@@ -445,4 +445,51 @@ test("uses 900s STS duration and remounts cleanly when a long-running task passe
   await ensureWorkspaceMounts(sandbox, mounts, config, mint);
   assert.equal(minted, 2);
   assert.equal(storedRefresh, nowSec + 600);
+});
+
+test("mount script clears stray local files after unmount, passes nonempty to s3fs, and logs sanitized stderr on failure", async (t) => {
+  const warnings: string[] = [];
+  t.mock.method(console, "warn", (...args: unknown[]) => warnings.push(String(args[0])));
+  const tempKey = ["ASIA", "1234567890", "ABCDEF"].join("");
+  let mountCommand = "";
+  const sandbox = {
+    async run(options: SandboxRunOptions) {
+      if (options.env?.AWS_SESSION_TOKEN) {
+        mountCommand = options.command;
+        return {
+          exitCode: 1,
+          stdout: "",
+          stderr: `s3fs: MOUNTPOINT directory /member is not empty bucket=test-bucket access=${tempKey} secret=my-secret-val tok=my-session-tok path=org1/member/alice\nwaka_mount_step=mount:/member exit=1\n`,
+        };
+      }
+      return { exitCode: 1, stdout: "", stderr: "" };
+    },
+  };
+  const mounts = { team: "org1/team", member: "org1/member/alice", linkedMember: null, teamSkillsWritable: false };
+  await assert.rejects(
+    ensureWorkspaceMounts(sandbox, mounts, config, async () => ({
+      accessKeyId: tempKey,
+      secretAccessKey: "my-secret-val",
+      sessionToken: "my-session-tok",
+      expiration: new Date(Date.now() + 900_000),
+    })),
+    /Could not mount the workspace/,
+  );
+
+  // Script resilience: cleans unmounted mountpoint dirs only after mountinfo check, handles stacked mounts, and passes nonempty.
+  assert.match(mountCommand, /while findmnt -rn --nocanonicalize --mountpoint "\$root"/);
+  assert.match(mountCommand, /\/proc\/self\/mountinfo[\s\S]+find "\$root" -mindepth 1 -maxdepth 1 -exec rm -rf -- \{\} \+/);
+  assert.match(mountCommand, /allow_other,nonempty,/);
+
+  // Server warning keeps exitCode and failing step while scrubbing every credential, bucket and workspace prefix.
+  assert.equal(warnings.length, 1);
+  const record = JSON.parse(warnings[0]!) as { event: string; op: string; exitCode: number; stderr: string };
+  assert.equal(record.event, "waka.sandbox.mount_failed");
+  assert.equal(record.op, "mount");
+  assert.equal(record.exitCode, 1);
+  assert.match(record.stderr, /waka_mount_step=mount:\/member exit=1/);
+  for (const secret of [tempKey, "my-secret-val", "my-session-tok", "test-bucket", "org1/member/alice"]) {
+    assert.ok(!record.stderr.includes(secret), `stderr leaked ${secret}`);
+  }
+  assert.equal(sanitizeMountStderr("AWS_SECRET_ACCESS_KEY=xyz123 AKIAIOSFODNN7EXAMPLE"), "AWS_SECRET_ACCESS_KEY=[redacted] [redacted]");
 });

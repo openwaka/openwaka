@@ -117,6 +117,7 @@ const CHECK = [
 
 const LOCK = [
   "set -eu",
+  'trap \'rc=$?; if [ "$rc" -ne 0 ]; then printf "waka_mount_step=%s exit=%s\\n" "${WAKA_STEP:-lock}" "$rc" >&2; fi\' EXIT',
   "umask 022",
   `install -d -m 755 ${STATE}`,
   `exec 9>${STATE}/lock`,
@@ -124,6 +125,7 @@ const LOCK = [
 ].join("\n");
 const UNMOUNT = [
   `rm -f ${STATE}/refresh`,
+  "WAKA_STEP=unmount",
   'serves_mount() {',
   '  test "$1/exe" -ef /usr/bin/s3fs && grep -Fzxq -- "$2" "$1/cmdline" 2>/dev/null',
   '}',
@@ -140,36 +142,61 @@ const UNMOUNT = [
   '}',
   'for root in /team /member /linked-member; do',
   '  for proc in /proc/[0-9]*; do stop_s3fs "$proc" "$root"; done',
-  '  if findmnt -rn --nocanonicalize --mountpoint "$root" >/dev/null; then',
+  '  while findmnt -rn --nocanonicalize --mountpoint "$root" >/dev/null; do',
   '    umount "$root" 2>/dev/null || umount -l "$root"',
-  '  fi',
+  '  done',
   'done',
   // Fail closed if mount discovery failed or another mount remains underneath.
   `awk '$5 == "/team" || $5 == "/member" || $5 == "/linked-member" { exit 1 }' /proc/self/mountinfo`,
+  // Clear stray local files left under unmounted roots (e.g. by a stopped process), so they neither leak nor block s3fs.
+  'for root in /team /member /linked-member; do',
+  '  if test -d "$root" && test ! -L "$root"; then',
+  '    find "$root" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +',
+  '  fi',
+  'done',
 ].join("\n");
 const PREFIXES = `printf "%s" "$WAKA_TEAM:$WAKA_MEMBER:$WAKA_LINKED:$WAKA_SKILLS" > ${STATE}/prefixes`;
 const MOUNT = [
   LOCK,
+  "WAKA_STEP=fuse",
   "test -c /dev/fuse",
   `if (\n${CHECK}\n) 2>/dev/null; then exit 0; fi`,
   UNMOUNT,
   'mount_prefix() {',
+  '  WAKA_STEP="mount:$2"',
+  '  if test -L "$2" || (test -e "$2" && test ! -d "$2"); then rm -f "$2"; fi',
   '  install -d -m 755 "$2"',
   '  test -n "$1" || return 0',
-  // FUSE daemons must not hold the mount lock.
-  '  s3fs "$WAKA_BUCKET:/$1" "$2" -o "url=https://s3.$WAKA_REGION.amazonaws.com,endpoint=$WAKA_REGION,compat_dir,allow_other,uid=$SUDO_UID,gid=$SUDO_GID,umask=0077,mp_umask=0077,stat_cache_expire=1${3:-}" 9>&-',
+  // FUSE daemons must not hold the mount lock; nonempty guards against a stray write racing between cleanup and mount.
+  '  s3fs "$WAKA_BUCKET:/$1" "$2" -o "url=https://s3.$WAKA_REGION.amazonaws.com,endpoint=$WAKA_REGION,compat_dir,allow_other,nonempty,uid=$SUDO_UID,gid=$SUDO_GID,umask=0077,mp_umask=0077,stat_cache_expire=1${3:-}" 9>&-',
   '}',
   'mount_prefix "$WAKA_TEAM" /team',
   'mount_prefix "$WAKA_MEMBER" /member',
   'mount_prefix "$WAKA_LINKED" /linked-member ,ro',
+  "WAKA_STEP=state",
   PREFIXES,
   `cat /proc/sys/kernel/random/boot_id > ${STATE}/boot`,
   `printf "%s" "$WAKA_REFRESH" > ${STATE}/refresh`,
+  "WAKA_STEP=check",
   CHECK,
 ].join("\n");
 
 export function shellQuote(value: string): string {
   return "'" + value.replaceAll("'", "'\\''") + "'";
+}
+
+/** Scrub credentials, bucket and workspace paths from mount stderr before writing a server diagnostic warning. */
+export function sanitizeMountStderr(stderr: string, redact: (string | null | undefined)[] = []): string {
+  let clean = stderr;
+  for (const value of redact) {
+    if (value) clean = clean.split(value).join("[redacted]");
+  }
+  clean = clean
+    .replace(/\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g, "[redacted]")
+    .replace(/(AWS_(?:ACCESS_KEY_ID|SECRET_ACCESS_KEY|SESSION_TOKEN)\s*=\s*)[^\s'"]+/g, "$1[redacted]")
+    .replace(/\s+/g, " ")
+    .trim();
+  return clean.slice(0, 300);
 }
 
 async function unmountWorkspace(sandbox: SandboxRun, signal?: AbortSignal) {
@@ -178,7 +205,12 @@ async function unmountWorkspace(sandbox: SandboxRun, signal?: AbortSignal) {
     env: { BASH_ENV: "", ENV: "", WAKA_TEAM: "", WAKA_MEMBER: "", WAKA_LINKED: "", WAKA_SKILLS: "" },
     signal,
   });
-  if (result.exitCode !== 0) throw new Error("Could not unmount the workspace.");
+  if (result.exitCode !== 0) {
+    console.warn(JSON.stringify({
+      event: "waka.sandbox.mount_failed", op: "unmount", exitCode: result.exitCode, stderr: sanitizeMountStderr(result.stderr),
+    }));
+    throw new Error("Could not unmount the workspace.");
+  }
 }
 
 export async function ensureWorkspaceMounts(
@@ -211,7 +243,18 @@ export async function ensureWorkspaceMounts(
     },
     signal,
   });
-  if (result.exitCode !== 0) throw new Error("Could not mount the workspace.");
+  if (result.exitCode !== 0) {
+    console.warn(JSON.stringify({
+      event: "waka.sandbox.mount_failed",
+      op: "mount",
+      exitCode: result.exitCode,
+      stderr: sanitizeMountStderr(result.stderr, [
+        credentials.accessKeyId, credentials.secretAccessKey, credentials.sessionToken,
+        config.bucket, mounts.team, mounts.member, mounts.linkedMember,
+      ]),
+    }));
+    throw new Error("Could not mount the workspace.");
+  }
 }
 
 /** Linked spaces and automated turns must never expose the member's personal context through the shell. */

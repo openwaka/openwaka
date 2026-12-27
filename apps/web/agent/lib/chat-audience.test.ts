@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { createReminder, db, grantManualCredits, readCreditBalance, LocalDirBlobStore, sandboxSpaceMounts, tables } from "@waka/db";
+import { dropTestUsers, makeTestMember } from "@waka/db/testing";
 import type { SandboxRunOptions } from "eve/sandbox";
 import { z } from "zod";
 import { defineTool } from "eve/tools";
@@ -1062,4 +1063,73 @@ test("enabled Slack Connect external channels require explicit External opt-in f
     async () => rawTools.connector_execute_action.execute({ actionId: "shopify.list_orders", scope: "personal", input: {} }, memberCtxDisabled as unknown as ToolContext),
     /Team accounts are disabled in Slack channels/,
   );
+});
+
+test("a second teammate in a shared Slack channel thread gets the org workspace and their own skill permissions", async t => {
+  const bobUserId = randomUUID();
+  const bobEmail = bobUserId + "@example.test";
+  t.after(() => dropTestUsers([bobUserId]));
+  const { makeContext, orgId, userId: aliceUserId, memberId: aliceMemberId } = await slackWorkspace(t, { UOTHER: bobEmail });
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, aliceMemberId));
+  await db.insert(tables.user).values({ id: bobUserId, name: "Bob", email: bobEmail, emailVerified: true });
+  await makeTestMember(orgId, bobUserId);
+  const bobMemberId = `m-${orgId}-${bobUserId}`;
+  const connection = await db.query.slackConnection.findFirst({ where: { organizationId: orgId } });
+  assert.ok(connection);
+
+  const base = makeContext("CPUBLIC");
+  const team = base.channel.metadata.teamId;
+  const alice = {
+    ...memberAuth("waka-slack", { orgId, userId: aliceUserId, memberId: aliceMemberId }, {
+      slackTeamId: team, slackThreadId: "CPUBLIC:123.456", slackUserId: "USENDER",
+    }),
+    issuer: `slack:${connection.id}:${aliceMemberId}:USENDER`,
+  };
+  const bob = {
+    ...memberAuth("waka-slack", { orgId, userId: bobUserId, memberId: bobMemberId }, {
+      slackTeamId: team, slackThreadId: "CPUBLIC:123.456", slackUserId: "UOTHER",
+    }),
+    issuer: `slack:${connection.id}:${bobMemberId}:UOTHER`,
+  };
+  const auth = { current: bob, initiator: alice };
+
+  // Org workspace only — never Alice's or Bob's /member space.
+  const space = await sandboxSpace(auth);
+  assert.deepEqual(space, { kind: "org", organizationId: orgId });
+  assert.deepEqual(sandboxSpaceMounts(space), { team: `${orgId}/team`, member: null, linkedMember: null });
+
+  const sandbox = { async run() { return { exitCode: 0, stdout: "", stderr: "" }; } };
+  const ctx = {
+    ...base,
+    session: { ...base.session, auth },
+    getSandbox: async () => sandbox,
+  } as unknown as ToolContext;
+  assert.equal(await workspaceDirectory(ctx), "/team/workspace");
+
+  // Team skills write guard still checks the current speaker (Bob: member), not the admin initiator (Alice).
+  const written: string[] = [];
+  const writeTool = withWorkspace(defineTool({
+    description: "Write test path.",
+    inputSchema: z.object({ path: z.string() }),
+    execute({ path }) { written.push(path); },
+  }), (input) => input, (input) => [input.path]);
+  const runWrite = async (path: string) => {
+    const res = await writeTool.execute({ path }, ctx);
+    for await (const value of res as AsyncIterable<unknown>) assert.equal(value, undefined);
+  };
+  await assert.rejects(runWrite("/team/skills/demo/SKILL.md"), /Only an admin can change team skills/);
+  await runWrite("/team/workspace/notes.txt");
+  assert.deepEqual(written, ["/team/workspace/notes.txt"]);
+
+  // Turning off team accounts in Slack channels mid-thread revokes the team workspace immediately.
+  await db.update(tables.slackConnection).set({ allowTeamAccountsInChannels: false }).where(eq(tables.slackConnection.id, connection.id));
+  await assert.rejects(sandboxSpace(auth), /unavailable/);
+  assert.equal(await workspaceDirectory(ctx), SCRATCH_WORKSPACE);
+
+  // A 1:1 Slack DM still rejects a different speaker even with matching team/thread.
+  const dmAuth = {
+    current: { ...bob, attributes: { ...bob.attributes, slackThreadId: "DDM1:123.456" } },
+    initiator: { ...alice, attributes: { ...alice.attributes, slackThreadId: "DDM1:123.456" } },
+  };
+  await assert.rejects(workspaceDirectory({ ...ctx, session: { ...base.session, auth: dmAuth } }), /identity changed/);
 });

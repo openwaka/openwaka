@@ -25,6 +25,7 @@ import { namesConnection, rank } from "./match";
 type McpTarget = { id: string; organizationId: string; name: string; url: string; usesOAuth: boolean };
 
 const LIST_TIMEOUT_MS = 10_000;
+const PASSIVE_LIST_TIMEOUT_MS = 2_500;
 const CALL_TIMEOUT_MS = 60_000;
 const unavailable = "This MCP tool is unavailable. Search again, or ask a team admin to check the server in Integrations.";
 
@@ -134,12 +135,16 @@ export function mcpTools(targets: McpTarget[], session?: OutputSession) {
     return { tool, read, ...decision };
   }
 
+  const failed = new Set<string>();
+
   return {
     mcp_search: defineTool({
       description: "Find tools of the team's MCP servers", inputSchema: searchInput,
       async execute({ query, service, effect, limit, only }, ctx: ToolContext) {
         const servers = service ? targets.filter(({ id, name }) => namesConnection(service, name, id)) : targets;
-        const list = !!query || only || !!service;
+        const explicit = only || !!service;
+        const list = !!query || explicit;
+        const timeout = explicit ? LIST_TIMEOUT_MS : PASSIVE_LIST_TIMEOUT_MS;
         const results = await Promise.all(servers.map(async target => {
           const account = { source: "mcp", targetId: target.id, label: target.name, scope: "team" };
           try {
@@ -147,24 +152,35 @@ export function mcpTools(targets: McpTarget[], session?: OutputSession) {
               const { server } = await liveServer(ctx.session.auth, target);
               return { account: { ...account, status: "active", allowExternalChannels: server.allowExternalChannels }, tools: [] };
             }
-            return await withTools(ctx.session.auth, target, ctx.abortSignal, LIST_TIMEOUT_MS, async ({ server, tools, secrets }) => ({
+            if (!explicit && failed.has(target.id)) {
+              return { account: { ...account, status: "unreachable" }, tools: [] };
+            }
+            const listed = await withTools(ctx.session.auth, target, ctx.abortSignal, timeout, async ({ server, tools, secrets }) => ({
               account: { ...account, status: "active", allowExternalChannels: server.allowExternalChannels },
               tools: tools.filter(tool => permission(tool) !== "off" && (!effect || isMcpRead(tool.annotations) === (effect === "read"))
                 && integrationActionId.safeParse(`mcp:${target.id}:${tool.name}`).success)
                 .map(tool => redactDeep({ actionId: `mcp:${target.id}:${tool.name}`, source: "mcp", serverName: target.name, ...describedAs(tool),
                   effect: isMcpRead(tool.annotations) ? "read" : "change", permission: permission(tool) }, secrets)),
             }));
+            failed.delete(target.id);
+            return listed;
           } catch {
             ctx.abortSignal.throwIfAborted();
+            failed.add(target.id);
             return { account: { ...account, status: "unreachable" }, tools: [] };
           }
         }));
         const tools = results.flatMap(result => result.tools);
-        const ranked = query ? rank(query, tools, tool => ({ name: `${tool.toolName} ${tool.title ?? ""}`, text: `${tool.serverName} ${tool.description}` }), only || service ? 0 : 0.5) : tools;
+        const ranked = query ? rank(query, tools, tool => ({ name: `${tool.toolName} ${tool.title ?? ""}`, text: `${tool.serverName} ${tool.description}` }), explicit ? 0 : 0.5) : tools;
         // The query is in English and the server's texts may not be. On a server that was asked for, show what there is.
-        const actions = (ranked.length || !(only || service) ? ranked : tools).slice(0, limit)
+        const matched = ranked.length || !explicit ? ranked : tools;
+        const actions = matched.slice(0, limit)
           .map(tool => ({ ...tool, description: tool.description.length > 300 ? tool.description.slice(0, 299) + "…" : tool.description }));
-        return { accounts: results.map(result => result.account), actions, unavailable: results.flatMap(({ account }) => account.status === "active" ? [] : `mcp:${account.targetId}`) };
+        return {
+          accounts: results.map(result => result.account), actions,
+          remaining: Math.max(0, matched.length - actions.length),
+          unavailable: results.flatMap(({ account }) => account.status === "active" ? [] : `mcp:${account.targetId}`),
+        };
       },
     }),
     mcp_describe: defineTool({

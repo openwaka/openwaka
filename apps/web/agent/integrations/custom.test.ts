@@ -62,7 +62,7 @@ async function team(t: TestContext) {
     toolPolicyStore(source === "mcp" ? { organizationId: f.orgId, source, targetId: crmId } : { customApiId: api.id }).save(f.userId, [{ actionId: name, mode }]);
   const inEve = <T>(run: () => T): T => contextStorage.run(new ContextContainer(), run);
   const load = async (ctx: Context = web) => await inEve(() => dynamicEvaluate(dynamicIntegrations)(ctx)) as NonNullable<ReturnType<typeof integrationTools>>;
-  const search = async (input: Row, ctx: Context = web) => await (await load(ctx)).integration_search.execute(input as never, ctx as never) as { accounts: Row[]; actions: Row[]; unavailable: string[] };
+  const search = async (input: Row, ctx: Context = web) => await (await load(ctx)).integration_search.execute(input as never, ctx as never) as { accounts: Row[]; actions: Row[]; remaining?: number; unavailable: string[] };
   /** What one call does without an answer to its card: "sent", the card, or why it is refused. */
   async function call(input: Row, ctx: Context = web, tools?: Awaited<ReturnType<typeof load>>) {
     const execute = (tools ?? await load(ctx)).integration_execute, approval = execute.approval as { request(ctx: object): Promise<unknown>; prompt(ctx: object): string };
@@ -343,4 +343,53 @@ test("action IDs of MCP tools and REST methods route to their own handler", () =
   assert.equal(underlyingName({ name: "integration_execute", input: { actionId: "mcp:srv:tool" } }), "mcp_execute");
   assert.equal(underlyingName({ name: "integration_execute", input: { actionId: "api:one:GET", input: { path: "/" } } }), "custom_api_execute");
   assert.equal(underlyingName({ name: "integration_manage", input: { action: "list_permissions", source: "mcp" } }), "integration_manage");
+});
+
+test("large MCP servers and REST APIs report remaining matches up to 50, and a hanging server skips repeat passive searches in the same turn", async t => {
+  const f = await team(t);
+  const big = await startFakeMcpServer({
+    requireHeaders: { authorization: "Bearer " + secret },
+    tools: Array.from({ length: 35 }, (_, i) => ({ name: `op_${String(i + 1).padStart(2, "0")}`, description: `操作 ${i + 1}` })),
+  });
+  t.after(big.close);
+  await f.addServer("Large Catalog", big);
+
+  const full = await f.search({ source: "mcp", service: "Large Catalog" });
+  assert.equal(full.actions.length, 35);
+  assert.equal(full.remaining, undefined);
+
+  const capped = await f.search({ source: "mcp", service: "Large Catalog", limit: 20 });
+  assert.equal(capped.actions.length, 20);
+  assert.equal(capped.remaining, 15);
+
+  const nonEnglishFallback = await f.search({ source: "mcp", service: "Large Catalog", query: "invoice", limit: 5 });
+  assert.equal(nonEnglishFallback.actions.length, 5);
+  assert.equal(nonEnglishFallback.remaining, 30);
+
+  const restCapped = await f.search({ source: "custom_api", limit: 2 });
+  assert.equal(restCapped.actions.length, 2);
+  assert.equal(restCapped.remaining, 1);
+
+  const { createServer } = await import("node:http");
+  const sockets = new Set<import("node:net").Socket>();
+  const silent = createServer((_req, _res) => { /* intentionally never responds */ });
+  silent.on("connection", s => { sockets.add(s); s.on("close", () => sockets.delete(s)); });
+  await new Promise<void>(resolve => silent.listen(0, "127.0.0.1", resolve));
+  t.after(() => { for (const s of sockets) s.destroy(); silent.close(); });
+  const port = (silent.address() as import("node:net").AddressInfo).port;
+  const silentId = await f.addServer("Silent MCP", { url: `http://127.0.0.1:${port}/mcp` });
+
+  const { integration_search } = await f.load();
+  const t0 = Date.now();
+  const first = await integration_search.execute({ query: "contact" } as never, f.web as never) as { accounts: Row[]; actions: Row[]; unavailable: string[] };
+  const firstMs = Date.now() - t0;
+  assert.ok(firstMs < 6_000, `passive search should time out quickly, took ${firstMs}ms`);
+  assert.ok(first.unavailable.includes(`mcp:${silentId}`));
+  assert.ok(first.actions.some(a => a.actionId === `mcp:${f.crmId}:find_contact`));
+
+  const t1 = Date.now();
+  const second = await integration_search.execute({ query: "note" } as never, f.web as never) as { unavailable: string[] };
+  const secondMs = Date.now() - t1;
+  assert.ok(secondMs < 1_500, `second passive search should skip failed server in the same turn, took ${secondMs}ms`);
+  assert.ok(second.unavailable.includes(`mcp:${silentId}`));
 });

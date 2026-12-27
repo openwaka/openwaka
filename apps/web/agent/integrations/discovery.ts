@@ -40,7 +40,9 @@ async function teamAccounts(d: Dispatch, ctx: ToolContext, source: Service, plat
 
 export function discovery(d: Dispatch, scheduled: boolean, aisaConfigured = true) {
   async function search(input: z.infer<typeof searchInput>, ctx: ToolContext) {
-    const { query, source, effect, limit = 10 } = input;
+    const { query, source, effect } = input;
+    const limit = input.limit ?? (source === "mcp" || source === "custom_api" ? (query ? 20 : 50) : 10);
+    const catalogLimit = Math.min(limit, 20);
     const named = input.service ?? input.platform;
     const service = named?.toLowerCase().replace(/[ -]+/g, "_");
     const preferred = service && preferredPlatform(service, source === "mcp" || source === "custom_api" ? undefined : source);
@@ -54,7 +56,9 @@ export function discovery(d: Dispatch, scheduled: boolean, aisaConfigured = true
           if (source) throw new Error("This integration is unavailable in this chat.");
           return;
         }
-        return await d.run(provider + "_search", { query, service: named, effect, limit, only: !!source }, ctx) as { accounts: Row[]; actions: Row[]; unavailable: string[] };
+        return await d.run(provider + "_search", { query, service: named, effect, limit, only: !!source }, ctx) as {
+          accounts: Row[]; actions: Row[]; remaining?: number; unavailable: string[];
+        };
       }
       // Only a team's own server or API can have such a name.
       if (service && !/^[a-z0-9_]+$/.test(service)) return;
@@ -69,14 +73,15 @@ export function discovery(d: Dispatch, scheduled: boolean, aisaConfigured = true
         if (overlap && !accounts.length) return;
         const services = overlap ? [...new Set(accounts.map(a => a.service))] : [service];
         const catalogs = await Promise.all(services.map(service => query
-          ? d.run("connector_search_actions", { q: query, service, limit }, ctx)
+          ? d.run("connector_search_actions", { q: query, service, limit: catalogLimit }, ctx)
           : service ? d.run("connector_list_actions", { service }, ctx) : { actions: [] }));
-        const actions = catalogs.flatMap(result => rows(result.actions)).filter(a => {
+        const matched = catalogs.flatMap(result => rows(result.actions)).filter(a => {
           const slug = String(a.service);
           return slug !== "aisa" && (!aisaConfigured || preferredPlatform(slug).source === "oomol" || accounts.some(t => t.service === slug)) &&
             (!effect || (a.operationType === "read") === (effect === "read"));
-        }).slice(0, limit).map(a => ({ ...a, source: provider, actionId: a.actionId ?? a.id }));
-        return { accounts, actions, unavailable: [] };
+        });
+        const actions = matched.slice(0, catalogLimit).map(a => ({ ...a, source: provider, actionId: a.actionId ?? a.id }));
+        return { accounts, actions, remaining: Math.max(0, matched.length - actions.length), unavailable: [] };
       }
       if (!d.has(provider + "_search_operations")) return;
       const route = service && preferredPlatform(service, provider);
@@ -84,17 +89,19 @@ export function discovery(d: Dispatch, scheduled: boolean, aisaConfigured = true
       const platform = route ? route.platform : undefined;
       const accounts = await teamAccounts(d, ctx, provider, platform);
       const result = query ? await d.run(provider + "_search_operations", {
-        q: query, platform, limit, effect: readOnly ? "read" : provider === "social" ? effect : undefined,
+        q: query, platform, limit: catalogLimit, effect: readOnly ? "read" : provider === "social" ? effect : undefined,
       }, ctx) : { operations: [] };
       const actions = rows(result.operations).filter(a => !effect || (a.effect === "read") === (effect === "read"))
         .map(a => ({ ...a, source: provider, actionId: provider + ":" + a.operationId }));
-      return { accounts, actions, unavailable: [] };
+      return { accounts, actions, remaining: 0, unavailable: [] };
     }));
     const results = settled.flatMap(r => r.status === "fulfilled" && r.value ? [r.value] : []);
     const failure = settled.find(r => r.status === "rejected");
     if (failure && (!results.length || ctx.abortSignal.aborted)) throw failure.reason;
+    const remaining = results.reduce((sum, r) => sum + (r.remaining ?? 0), 0);
     return {
       accounts: results.flatMap<Row>(r => r.accounts), actions: results.flatMap<Row>(r => r.actions),
+      ...(remaining > 0 && { remaining }),
       unavailable: [...providers.filter((_, i) => settled[i].status === "rejected"), ...results.flatMap(r => r.unavailable)],
     };
   }

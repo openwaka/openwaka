@@ -50,13 +50,14 @@ export function customApiTools(targets: ApiTarget[], session?: OutputSession, fe
         const apis = service ? targets.filter(({ id, name, slug }) => namesConnection(service, name, id, slug)) : targets;
         // An API says nothing about its endpoints, so its name, address and documentation are all there is to match.
         const matched = query && !only && !service ? rank(query, apis, ({ name, slug, baseUrl, docsUrl }) => ({ name: `${name} ${slug}`, text: `${baseUrl} ${docsUrl ?? ""}` })) : apis;
-        const actions = query || only || service ? (await Promise.all(matched.map(async target => {
+        const matchedActions = query || only || service ? (await Promise.all(matched.map(async target => {
           const overrides = await customApiOverrides(target.id);
           return target.allowedMethods.map(method => describe(target, method, overrides[method]));
-        }))).flat().filter(action => action.permission !== "off" && (!effect || action.effect === effect)).slice(0, limit) : [];
+        }))).flat().filter(action => action.permission !== "off" && (!effect || action.effect === effect)) : [];
+        const actions = matchedActions.slice(0, limit);
         return {
           accounts: apis.map(({ id, name, slug, baseUrl }) => ({ source: "custom_api", targetId: id, label: name, slug, baseUrl, scope: "team", status: "active" })),
-          actions, unavailable: [],
+          actions, remaining: Math.max(0, matchedActions.length - actions.length), unavailable: [],
         };
       },
     }),

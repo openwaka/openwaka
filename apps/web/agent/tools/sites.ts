@@ -6,8 +6,8 @@ import { z } from "zod";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { listSiteDomains, manageSiteDomain } from "../../lib/api/doc-domains";
 import { docHostname } from "../../lib/api/doc-hostname";
-import { createSitePreview, discardSitePreview, managedSite, promoteSitePreview, publishSite, readSitePreview, siteData } from "../../lib/api/sites";
-import { SiteError, sitesEnabled } from "../../lib/api/site-hosting";
+import { assertTeamSiteLimit, createSitePreview, discardSitePreview, managedSite, promoteSitePreview, publishSite, readSitePreview, siteData } from "../../lib/api/sites";
+import { SiteError, sitesEnabledForOrg } from "../../lib/api/site-hosting";
 import { packSite, unpackSite } from "../../lib/api/site-source";
 import { inferApprovalLocale, SITE_APPROVAL_COPY } from "@waka/protocol/approval-copy";
 import { authBaseURL } from "../../lib/auth/origin";
@@ -55,7 +55,7 @@ const previewAction = z.discriminatedUnion("action", [
 type Context = Pick<ToolContext, "session" | "abortSignal" | "getSandbox">;
 async function actorFor({ session }: Context) {
   const actor = await verifiedInteractiveChat(session, session.turn?.id, () => chatAudience(session.auth));
-  if (!actor || session.auth.current?.attributes.webAudience || session.auth.current?.attributes.eventRunId || !sitesEnabled(actor.organizationId))
+  if (!actor || session.auth.current?.attributes.webAudience || session.auth.current?.attributes.eventRunId || !await sitesEnabledForOrg(actor.organizationId))
     throw new SiteError("A verified interactive internal chat with Sites enabled is required.");
   return { organizationId: actor.organizationId, userId: actor.userId, teamOnly: actor.sharedRoom };
 }
@@ -107,6 +107,8 @@ async function publication(raw: unknown, ctx: Context) {
     const found = await managedSite(actor, docId);
     if (found.currentVersion !== expectedVersion) throw new DocError("version_conflict");
     title = found.doc.title;
+  } else {
+    await assertTeamSiteLimit(actor.organizationId);
   }
   const files = await readSource(input.path, ctx);
   const { auth } = ctx.session;

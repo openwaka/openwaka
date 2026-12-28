@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { siteHosting, siteSettings, sitesEnabled } from "./site-hosting";
+import { siteHosting, siteSettings, sitesEnabled, sitesEnabledForOrg, sitesMaxPerOrg } from "./site-hosting";
 
 const settings = { key: "fake", token: "fake", team: "team", org: "org" };
 const doc = "test-id", name = "waka-site-test-id";
@@ -14,6 +14,35 @@ test("Site hosting is opt-in per team and requires all credentials", () => {
   assert.equal(sitesEnabled("c", env), false);
   assert.equal(sitesEnabled("a", { ...env, WAKA_SITES_NEON_API_KEY: "" }), false);
   assert.equal(sitesEnabled("c", { ...env, WAKA_SITES_ORGS: "*" }), true);
+});
+
+test("sitesEnabledForOrg supports paid rollout mode and sitesMaxPerOrg parses optional per-team cap", async () => {
+  const base = { WAKA_SITES_VERCEL_TOKEN: "fake", WAKA_SITES_VERCEL_TEAM_ID: "team", WAKA_SITES_NEON_API_KEY: "fake", WAKA_SITES_NEON_ORG_ID: "org" };
+  let checkedPaid = 0;
+  const checkPaid = async (orgId: string) => { checkedPaid += 1; return orgId === "paid-org"; };
+
+  // With billing on and WAKA_SITES_ORGS=paid, only paid teams (and any explicit allowlist entries) are enabled.
+  const paidEnv = { ...base, WAKA_BILLING: "1", WAKA_SITES_ORGS: "paid,allow-org" };
+  assert.equal(await sitesEnabledForOrg("allow-org", paidEnv, checkPaid), true);
+  assert.equal(checkedPaid, 0, "explicit allowlist skips DB paid check");
+  assert.equal(await sitesEnabledForOrg("paid-org", paidEnv, checkPaid), true);
+  assert.equal(await sitesEnabledForOrg("free-org", paidEnv, checkPaid), false);
+  assert.equal(checkedPaid, 2);
+
+  // With billing off, WAKA_SITES_ORGS=paid enables all teams without querying billing.
+  assert.equal(await sitesEnabledForOrg("free-org", { ...base, WAKA_SITES_ORGS: "paid" }, checkPaid), true);
+  assert.equal(checkedPaid, 2);
+
+  // Missing provider settings always disable Sites.
+  assert.equal(await sitesEnabledForOrg("paid-org", { ...paidEnv, WAKA_SITES_VERCEL_TOKEN: "" }, checkPaid), false);
+
+  // Per-team cap parsing.
+  assert.equal(sitesMaxPerOrg({}), null);
+  assert.equal(sitesMaxPerOrg({ WAKA_SITES_MAX_PER_ORG: "" }), null);
+  assert.equal(sitesMaxPerOrg({ WAKA_SITES_MAX_PER_ORG: "0" }), null);
+  assert.equal(sitesMaxPerOrg({ WAKA_SITES_MAX_PER_ORG: "-2" }), null);
+  assert.equal(sitesMaxPerOrg({ WAKA_SITES_MAX_PER_ORG: "abc" }), null);
+  assert.equal(sitesMaxPerOrg({ WAKA_SITES_MAX_PER_ORG: " 5 " }), 5);
 });
 
 test("a stale lookup can never write to or remove a differently named project", async () => {

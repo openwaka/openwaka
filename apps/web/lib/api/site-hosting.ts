@@ -1,4 +1,4 @@
-import { siteName, sitePreviewName, sitePreviewUrl, siteUrl, type DocAsset } from "@waka/db";
+import { billingEnabled, isPaidOrganization, siteName, sitePreviewName, sitePreviewUrl, siteUrl, type DocAsset } from "@waka/db";
 import { setTimeout as wait } from "node:timers/promises";
 import { z } from "zod";
 
@@ -12,10 +12,36 @@ export function siteSettings(env: Env = process.env) {
   return token && team && key && org ? { token, team, key, org } : null;
 }
 
-/** Whether a team can create and update Sites. */
+function siteOrgTokens(env: Env = process.env) {
+  return (env.WAKA_SITES_ORGS ?? "").split(",").map(id => id.trim()).filter(Boolean);
+}
+
+/** Synchronous fast-path check for static allowlists (`*` or explicit team IDs). */
 export function sitesEnabled(organizationId: string, env: Env = process.env) {
-  const teams = env.WAKA_SITES_ORGS?.split(",").map(id => id.trim());
-  return !!siteSettings(env) && !!(teams?.includes("*") || teams?.includes(organizationId));
+  if (!siteSettings(env)) return false;
+  const teams = siteOrgTokens(env);
+  return teams.includes("*") || teams.includes(organizationId);
+}
+
+/** Whether a team can create and update Sites, including `WAKA_SITES_ORGS=paid` for teams on a paid plan. */
+export async function sitesEnabledForOrg(
+  organizationId: string,
+  env: Env = process.env,
+  checkPaid: (orgId: string) => Promise<boolean> = isPaidOrganization,
+) {
+  if (!siteSettings(env)) return false;
+  const teams = siteOrgTokens(env);
+  if (teams.includes("*") || teams.includes(organizationId)) return true;
+  if (teams.includes("paid")) return !billingEnabled(env) || await checkPaid(organizationId);
+  return false;
+}
+
+/** Optional per-team limit on active Sites with sign-in (`WAKA_SITES_MAX_PER_ORG`). Unset or non-positive means unlimited. */
+export function sitesMaxPerOrg(env: Env = process.env): number | null {
+  const raw = env.WAKA_SITES_MAX_PER_ORG?.trim();
+  if (!raw || !/^\d+$/.test(raw)) return null;
+  const limit = Number(raw);
+  return Number.isSafeInteger(limit) && limit > 0 ? limit : null;
 }
 
 const project = z.object({ id: z.string().regex(/^[\w-]+$/), name: z.string() });

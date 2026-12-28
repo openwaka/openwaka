@@ -25,6 +25,8 @@ Auf openwaka.com ist die Abrechnung aktiv. Ohne sie wird die Nutzung nicht gemes
 
 Kostenlose Teams nutzen Claude Sonnet 5.6. Ein Upgrade auf Team schaltet die [Modellwahl](model-selection.md) samt `!fast` und `!deep` frei.
 
+Das Hosting für [Websites mit Anmeldung](sites-with-sign-in.md) (Website und Datenbank) trägt der Betreiber ohne zusätzliche Credits – nur die Chat-Schritte zum Erstellen, Ändern oder Abfragen verbrauchen Credits. Je nach Instanz stehen diese Websites allen Teams oder Team-Tarifen offen und können pro Team begrenzt sein.
+
 ## Verwendung
 
 - Das Kontomenü zeigt das Guthaben. Unter **Einstellungen → Abrechnung** sehen Sie Guthabenarten, Ablauf, Tarif, Verlängerung und eine Schätzung anhand der letzten 7 Tage. Admins verwalten Abos, Käufe, automatische Aufladungen und Rechnungen.

@@ -14,7 +14,7 @@ Para mostrar números de uma conta conectada sem que ninguém registre nada, pe�
 
 ## Disponibilidade e pré-requisitos
 
-- Os sites com login precisam ser ativados para a sua equipe. Se a Waka disser que não pode criar um, fale com quem cuida da sua instalação.
+- Sites com login ficam disponíveis automaticamente para equipes elegíveis (todas as equipes ou planos Team pagos, conforme a instalação). Se a Waka disser que não pode criar um, confira seu plano em [Cobrança](credits-and-billing.md) ou fale com quem cuida da instalação. A hospedagem e o banco de dados não descontam créditos extras além das conversas que criam ou atualizam o site; o operador pode definir um limite de sites por equipe.
 - Peça em uma conversa direta com a Waka ou em uma sala que só a sua equipe pode ler. Salas com convidados ou outras empresas e automações não podem criar nem mudar esses sites.
 - Quem criou o site e os admins da equipe podem mudar, restaurar, compartilhar ou excluir o site, e cuidar dos clientes e dos dados pelo chat.
 

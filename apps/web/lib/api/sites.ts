@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { createEventTrigger, openChannelSecret, sha256Hex, type EventDelivery, db, DocError, SiteSqlError, publishDoc, readDoc, reserveSiteDoc, siteDatabase, sitePreviewUrl, siteUrl, tables, transaction, withDeletionLock,
+import { createEventTrigger, openChannelSecret, sha256Hex, type EventDelivery, db, DocError, SiteSqlError, publishDoc, readDoc, reserveSiteDoc, siteDatabase, sitePreviewUrl, siteUrl, tables, transaction, withSiteLock,
   type BlobStore, type Database, type DocActor, type DocAsset, type SitePerson } from "@waka/db";
 import { isPlaceholderEmail } from "@waka/db/placeholder-email";
 import { and, eq } from "drizzle-orm";
@@ -7,7 +7,7 @@ import { z } from "zod";
 import { inboundUrl } from "../event-links";
 import { captureProductEvent } from "../analytics/product-server";
 import { workspaceBlobStore } from "./blob-runtime";
-import { SiteError, siteHosting, siteSettings, sitesEnabled } from "./site-hosting";
+import { SiteError, siteHosting, siteSettings, sitesEnabledForOrg, sitesMaxPerOrg } from "./site-hosting";
 import { packSite, siteFiles, unpackSite } from "./site-source";
 
 type Doc = typeof tables.doc.$inferSelect;
@@ -51,6 +51,15 @@ async function sites(tx: Database, organizationId?: string) {
   // A first publication can go live and then fail to save its version. Its Doc has none, but people may already sign in.
   return tx.query.doc.findMany({ where: { ...(organizationId && { organizationId }), OR: [{ versions: { sourceFormat: "app" } }, { NOT: { versions: true } }] },
     with: { versions: { limit: 1, columns: { id: true } } }, orderBy: { id: "asc" } });
+}
+
+export async function assertTeamSiteLimit(organizationId: string, tx: Database = db) {
+  const limit = sitesMaxPerOrg();
+  if (limit === null) return;
+  const count = (await sites(tx, organizationId)).length;
+  if (count >= limit) {
+    throw new SiteError(`This team has reached its limit of ${limit} Sites with sign-in. Delete an unused Site before creating another.`);
+  }
 }
 
 export async function syncTeamSites(organizationId: string, tx: Database, excludeUser?: string) {
@@ -160,14 +169,14 @@ export async function createSitePreview(input: {
   files: DocAsset[]; blobs?: BlobStore;
 }) {
   const { actor, docId, expectedVersion, changes } = input;
-  if (!sitesEnabled(actor.organizationId)) throw new SiteError("Sites with sign-in are not enabled for this team.");
+  if (!await sitesEnabledForOrg(actor.organizationId)) throw new SiteError("Sites with sign-in are not enabled for this team.");
   if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1) throw new DocError("invalid_doc");
   const blobs = input.blobs ?? workspaceBlobStore();
   const host = hosting();
   const files = siteFiles(input.files);
   const source = await packSite(files);
   const sourceSha256 = sha256Hex(source);
-  const result = await withDeletionLock(`waka:delete-org:${actor.organizationId}`, async () => {
+  const result = await withSiteLock(actor.organizationId, docId, async () => {
     const found = await managedSite(actor, docId);
     if (found.currentVersion !== expectedVersion) throw new DocError("version_conflict");
     const doc = found.doc;
@@ -216,7 +225,7 @@ export async function promoteSitePreview(input: {
   actor: DocActor; docId: string; expectedVersion?: number; expectedSourceSha256?: string; blobs?: BlobStore;
 }) {
   const { actor, docId, expectedVersion, expectedSourceSha256 } = input;
-  if (!sitesEnabled(actor.organizationId)) throw new SiteError("Sites with sign-in are not enabled for this team.");
+  if (!await sitesEnabledForOrg(actor.organizationId)) throw new SiteError("Sites with sign-in are not enabled for this team.");
   const blobs = input.blobs ?? workspaceBlobStore();
   const found = await managedSite(actor, docId);
   if (expectedVersion !== undefined && found.currentVersion !== expectedVersion) throw new DocError("version_conflict");
@@ -234,7 +243,7 @@ export async function promoteSitePreview(input: {
 export async function discardSitePreview(input: { actor: DocActor; docId: string; blobs?: BlobStore }) {
   const { actor, docId } = input;
   const blobs = input.blobs ?? workspaceBlobStore();
-  const result = await withDeletionLock(`waka:delete-org:${actor.organizationId}`, async () => {
+  const result = await withSiteLock(actor.organizationId, docId, async () => {
     await managedSite(actor, docId);
     const meta = await readSitePreview(blobs, actor.organizationId, docId);
     await hosting().removePreview(docId, meta?.deploymentId);
@@ -250,12 +259,13 @@ export async function publishSite(input: {
   files: DocAsset[]; people?: SitePerson[]; blobs?: BlobStore; restore?: boolean; delivery?: EventDelivery;
 }) {
   const { actor, expectedVersion, people = [] } = input;
-  if (!sitesEnabled(actor.organizationId)) throw new SiteError("Sites with sign-in are not enabled for this team.");
+  if (!await sitesEnabledForOrg(actor.organizationId)) throw new SiteError("Sites with sign-in are not enabled for this team.");
   const host = hosting();
   const blobs = input.blobs ?? workspaceBlobStore();
   const files = siteFiles(input.files);
   const source = await packSite(files);
-  const result = await withDeletionLock(`waka:delete-org:${actor.organizationId}`, async () => {
+  const lockId = input.docId ?? (sitesMaxPerOrg() !== null ? `quota:${actor.organizationId}` : null);
+  const result = await withSiteLock(actor.organizationId, lockId, async () => {
     let doc: Doc;
     if (input.docId) {
       if (input.title !== undefined || expectedVersion === undefined) throw new DocError("invalid_doc");
@@ -270,6 +280,7 @@ export async function publishSite(input: {
       }
     } else {
       if (!input.title || expectedVersion !== undefined) throw new DocError("invalid_doc");
+      await assertTeamSiteLimit(actor.organizationId);
       doc = await reserveSiteDoc(actor, input.title);
     }
     const url = siteUrl(doc.id);

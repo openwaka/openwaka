@@ -293,3 +293,31 @@ test("Site previews isolate database and manager-only access, and promote or dis
   assert.deepEqual((await siteDatabase(uri).data("SELECT body FROM notes WHERE id=1", false)).rows, [{ body: "preview-seed" }]);
   assert.equal((await member("client@example.com", false)).account, "A");
 });
+
+test("WAKA_SITES_ORGS=paid and WAKA_SITES_MAX_PER_ORG gate team access and Site count", async t => {
+  const org = await makeTestOrg(), owner = randomUUID();
+  t.after(async () => { await dropTestOrgs([org]); await dropTestUsers([owner]); });
+  await db.insert(tables.user).values({ id: owner, email: owner + "@example.com", emailVerified: true, name: "Owner" });
+  await db.insert(tables.member).values({ id: owner, organizationId: org, userId: owner, role: "admin" });
+  const { actor, blobs, page, publish } = await testSite(t, org, owner);
+
+  // With billing on and WAKA_SITES_ORGS=paid, a free org is blocked until it has paid credits/subscription.
+  process.env.WAKA_BILLING = "1";
+  process.env.WAKA_SITES_ORGS = "paid";
+  await assert.rejects(publish([page]), /not enabled/);
+
+  await db.insert(tables.creditGrant).values({
+    id: randomUUID(), organizationId: org, source: "top_up", amountMicros: BigInt(10_000_000), remainingMicros: BigInt(10_000_000),
+    stripeInvoiceId: "in_" + randomUUID(),
+  });
+
+  // Cap at 1 Site per team: first succeeds, updating it succeeds, creating a second fails, deleting frees the slot.
+  process.env.WAKA_SITES_MAX_PER_ORG = "1";
+  const first = await publish([page]);
+  assert.equal((await publishSite({ actor, docId: first.doc.id, expectedVersion: 1, files: [page], blobs })).version.number, 2);
+  await assert.rejects(publish([page]), /limit of 1 Sites with sign-in/);
+  await docDeleteResponse(actor, first.doc.id, blobs);
+  const replacement = await publish([page]);
+  assert.equal(replacement.version.number, 1);
+  delete process.env.WAKA_SITES_MAX_PER_ORG;
+});

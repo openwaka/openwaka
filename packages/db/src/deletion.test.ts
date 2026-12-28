@@ -27,6 +27,7 @@ import {
   SLACK_INVITATION_PREFIX,
   USAGE_ALERT_PREFIX,
   withDeletionLock,
+  withSiteLock,
 } from "./deletion";
 import * as tables from "./schema";
 import { starterClaimHashes } from "./starter-claim";
@@ -564,6 +565,51 @@ describe("packages/db deletion primitives", () => {
     await new Promise((r) => setTimeout(r, 50));
     const third = await withDeletionLock(key, async () => "third");
     assert.deepEqual(third, { acquired: true, value: "third" });
+  });
+
+  it("allows different Sites in the same team to lock concurrently while remaining mutually exclusive with org deletion and same-Site updates", async () => {
+    const orgId = randomUUID();
+    const docA = randomUUID();
+    const docB = randomUUID();
+    let releaseA!: () => void;
+    const enteredA = new Promise<void>((resolve) => {
+      void withSiteLock(orgId, docA, async () => {
+        resolve();
+        await new Promise<void>((done) => { releaseA = done; });
+        return "site-a";
+      });
+    });
+    await enteredA;
+
+    // Different Site in the same team acquires concurrently.
+    const siteB = await withSiteLock(orgId, docB, async () => "site-b");
+    assert.deepEqual(siteB, { acquired: true, value: "site-b" });
+
+    // Same Site is blocked.
+    const sameSite = await withSiteLock(orgId, docA, async () => "site-a-2");
+    assert.equal(sameSite.acquired, false);
+
+    // Org deletion is blocked while a Site holds the shared org lock.
+    const orgDelete = await withDeletionLock(`waka:delete-org:${orgId}`, async () => "deleted");
+    assert.equal(orgDelete.acquired, false);
+
+    releaseA();
+    await new Promise((r) => setTimeout(r, 50));
+
+    // While org deletion holds the exclusive lock, Site locks are blocked.
+    let releaseDel!: () => void;
+    const enteredDel = new Promise<void>((resolve) => {
+      void withDeletionLock(`waka:delete-org:${orgId}`, async () => {
+        resolve();
+        await new Promise<void>((done) => { releaseDel = done; });
+        return "deleted";
+      });
+    });
+    await enteredDel;
+    const blockedSite = await withSiteLock(orgId, docA, async () => "blocked");
+    assert.equal(blockedSite.acquired, false);
+    releaseDel();
+    await new Promise((r) => setTimeout(r, 50));
   });
 
   it("backfills starter_credit_claim digests on deletion for historical granted users and cleans credit-turn-hold locks on org deletion", async () => {

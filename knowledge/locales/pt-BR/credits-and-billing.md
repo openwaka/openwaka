@@ -25,6 +25,8 @@ A cobrança está ativa em openwaka.com. Sem cobrança, o uso não é medido e a
 
 Equipes no plano grátis usam Claude Sonnet 5.6. Fazer upgrade para o plano Team libera a [escolha de modelos](model-selection.md), inclusive `!fast` e `!deep`.
 
+A hospedagem de [sites com login](sites-with-sign-in.md) (o site e o banco de dados) é coberta pelo operador e não desconta créditos — apenas as conversas que criam, atualizam ou consultam o site consomem créditos. Conforme a instalação, o recurso pode estar liberado para todas as equipes ou para planos Team, com eventual limite de sites por equipe.
+
 ## Como usar
 
 - O menu da conta mostra o saldo. Em **Configurações → Cobrança**, veja tipos de crédito, validade, plano, renovação e estimativa baseada nos últimos 7 dias. Admins gerenciam planos, compras, recargas automáticas e faturas.

@@ -77,8 +77,10 @@ export function discovery(d: Dispatch, scheduled: boolean, aisaConfigured = true
           : service ? d.run("connector_list_actions", { service }, ctx) : { actions: [] }));
         const matched = catalogs.flatMap(result => rows(result.actions)).filter(a => {
           const slug = String(a.service);
+          // OOMOL MCP search/list omits operationType; keep untyped actions so effect="read" does not empty results.
+          const type = typeof a.operationType === "string" && a.operationType ? a.operationType : null;
           return slug !== "aisa" && (!aisaConfigured || preferredPlatform(slug).source === "oomol" || accounts.some(t => t.service === slug)) &&
-            (!effect || (a.operationType === "read") === (effect === "read"));
+            (!effect || !type || (type === "read") === (effect === "read"));
         });
         const actions = matched.slice(0, catalogLimit).map(a => ({ ...a, source: provider, actionId: a.actionId ?? a.id }));
         return { accounts, actions, remaining: Math.max(0, matched.length - actions.length), unavailable: [] };

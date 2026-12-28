@@ -24,7 +24,7 @@ Main pages:
 - [Automations](scheduled-tasks.md): your and team automations in a list, scheduled ones in a calendar. Filter by schedule or event. New automation offers [templates](automation-templates.md) or your own. Edit, duplicate, pause, resume or cancel scheduled ones; pause, resume or delete event ones.
 - Integrations: connect services, choose who can use each account, and see custom APIs and MCP servers. Admins connect ad and social media accounts there or in chat; see [Ad campaigns](ad-campaigns.md) and [Social media posts](social-media.md).
 - Docs: search, open, download or share published Docs, [sites](sites.md) and [sites with sign-in](sites-with-sign-in.md).
-- [Files](files-and-code.md): browse and download saved attachments and finished files. **Team files** is for all members; **Only you** is private. Drafts and internal files stay out. Ask Waka for files saved elsewhere.
+- [Files](files-and-code.md): download attachments and finished files. **Team files** is for all members; **Only you** is private. Ask Waka for drafts and other files.
 - Skills: browse and download skills. Admins see recent usage. My preferences: your memories and profile notes.
 
 Settings pages:
@@ -34,7 +34,7 @@ Settings pages:
 - Billing: the team's credits, plan and [stopped requests](top-ups.md), if billing is on.
 - Profile: name, picture, email, language, time zone, teams, Microsoft account linking (if shown), [saved website sign-ins](use-websites.md), leaving a team, account deletion and sign-out.
 
-New teams start on Setup. Add Waka to Slack, [Microsoft Teams](channel-teams.md) or another chat app, connect a tool and invite teammates. Where the first two steps are required, admins see locks on Chat, Automations, Docs, Files and Skills and no personal chat apps until setup. Click Set up Waka in the sidebar for progress and credits. Hide it with × if setup is optional. See [Getting started](getting-started.md).
+New teams start on Setup. Add Waka to Slack, [Microsoft Teams](channel-teams.md) or another chat app, connect a tool and invite teammates. Where the first two steps are required, admins see locks on Chat, Automations, Docs, Files and Skills and no personal chat apps until setup. Set up Waka in the sidebar shows progress and credits. Hide it with × if setup is optional. See [Getting started](getting-started.md).
 
 In New automation, choose When something happens for a [webhook](event-triggers.md). Ask in chat to watch apps, Slack or a [page](watch-pages.md). Filter by [System routines](proactive-updates.md) for Waka’s own checks.
 

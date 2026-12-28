@@ -63,7 +63,7 @@ With consent, Waka can link sign-up, new subscriptions and manual top-ups to a G
 - Internal chats read team memory. Keep private details out.
 - Disconnecting or moving WhatsApp or iMessage deletes its chat history. Disconnecting Slack deletes access now and [its data](channel-slack.md) within 14 business days.
 - [Teams](channel-teams.md) records org, installer and date. Waka checks channel members in its team. Direct file reads need org-wide consent. DM files aren’t auto-saved. Uploads go to your inbox, accepted files to OneDrive. Downloads need sign-in; external drafts need private review. Disconnecting or deleting clears links, access lists, excerpts and follow-ups. Uninstall in Teams.
-- Sole admins with other console members must promote another admin or delete the team.
+- Sole admins with other console members must first promote an admin or delete the team.
 - Deleting a team (or an account that deletes a solo team) is blocked by a pending or active Stripe subscription (even one set to end) or an unpaid Pix upgrade invoice. Cancel on Billing first. If Stripe is down, retry. Deletion cancels open checkouts and top-up invoices.
 - Waka can’t erase messages sent to chat apps, or external telemetry.
 - Use Integrations or private links. Never send passwords in chat. Waka keeps [API](custom-integrations.md) credentials encrypted, outside memory. [Website sign-ins](use-websites.md) are kept only if you choose.

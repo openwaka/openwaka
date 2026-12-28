@@ -1,6 +1,8 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { JUDGE_MODEL } from "../apps/web/evals/shared/judge.ts";
+import { checkEvalModels, evalModel } from "./eval-model.mjs";
 import { root } from "./root-env.mjs";
 import { ensurePostgres, localDatabaseUrl } from "./local-db.mjs";
 
@@ -23,7 +25,7 @@ export function baselineRunner({ suite, baseline, flag, example, isolated = [], 
   const { scenarios } = baseline;
   const byId = new Map(scenarios.map(s => [s.id, s]));
   if (byId.size !== scenarios.length) throw new Error("Duplicate manifest ID");
-  const modelName = "anthropic/claude-sonnet-5.5";
+  const modelName = evalModel();
 
   function plan(args) {
     const live = args[0] === "--live";
@@ -192,6 +194,7 @@ export function baselineRunner({ suite, baseline, flag, example, isolated = [], 
       else if (oidc && JSON.parse(Buffer.from(oidc.split(".")[1], "base64url")).environment === "development")
         env.VERCEL_OIDC_TOKEN = oidc;
       else throw new Error("Live requires development Gateway credentials");
+      await checkEvalModels(modelName, JUDGE_MODEL);
       env.WAKA_MODEL = modelName;
       if (spawnSync("docker", ["image", "inspect", "waka-everyday-office:8859ed401f25"], { env, stdio: "ignore" }).status !== 0)
         throw new Error("Prepare the live Office image with pnpm --filter @waka/web exec tsx evals/everyday/prepare-office.ts");

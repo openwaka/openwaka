@@ -1,5 +1,6 @@
 import coreManifest from "../../apps/web/evals/core/baseline.json" with { type: "json" };
 import workflowsManifest from "../../apps/web/evals/workflows/baseline.json" with { type: "json" };
+import { JUDGE_MODEL } from "../../apps/web/evals/shared/judge.ts";
 import { createServer, request } from "node:http";
 import https from "node:https";
 import pg from "pg";
@@ -241,7 +242,7 @@ export async function startUserCaseEvals() {
       if (mode === "live" && url.hostname === "ai-gateway.vercel.sh" && url.pathname.endsWith("/language-model"))
       {
         const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
-        if (extended && headers.get("ai-language-model-id") !== process.env.WAKA_MODEL)
+        if (extended && ![process.env.WAKA_MODEL, JUDGE_MODEL].includes(headers.get("ai-language-model-id")))
           throw new Error("Unexpected workflow inference model");
         counters.liveModels++;
       }

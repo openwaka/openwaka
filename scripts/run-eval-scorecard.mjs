@@ -6,6 +6,8 @@ import { join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import webPackage from "../apps/web/package.json" with { type: "json" };
 import { caseIds, caseRow, compareRuns, formatRange, formatScorecard, missingRow, scorecard, suites } from "./eval-scorecard.mjs";
+import { JUDGE_MODEL } from "../apps/web/evals/shared/judge.ts";
+import { checkEvalModels, evalModel } from "./eval-model.mjs";
 import { root } from "./root-env.mjs";
 
 const eveRuns = join(root, "apps/web/.eve/evals");
@@ -58,7 +60,10 @@ function runSuite({ suite, ids }, live, log) {
   mkdirSync(eveRuns, { recursive: true });
   const before = new Set(readdirSync(eveRuns));
   // The runner exits 1 when a case fails. That is a result here, so only missing results count as a broken run.
-  const child = spawnSync(process.execPath, [join(root, "scripts", runners[suite]), ...live ? ["--live"] : [], ...ids], { cwd: root, stdio: ["ignore", log, log] });
+  const child = spawnSync(process.execPath, [join(root, "scripts", runners[suite]), ...live ? ["--live"] : [], ...ids], {
+    // The runners resolve the same setting. Passing it on keeps one model for the whole scorecard.
+    cwd: root, env: live ? { ...process.env, WAKA_MODEL: evalModel() } : process.env, stdio: ["ignore", log, log],
+  });
   if (child.error) throw child.error;
   if (child.signal) throw new Error(`The ${suite} runner was stopped by ${child.signal}`);
   return readdirSync(eveRuns).filter(name => !before.has(name)).map(name => join(eveRuns, name));
@@ -73,7 +78,7 @@ function run(selection, live) {
   let broken = false;
   try {
     for (const item of selection) {
-      console.error(`${item.suite}: running ${item.expected.length} ${live ? "live" : "offline"} cases`);
+      console.error(`${item.suite}: running ${item.expected.length} ${live ? "live" : "offline"} cases${live ? " with " + evalModel() : ""}`);
       const fresh = runSuite(item, live, log).filter(folder => readdirSync(folder).includes("summary.json"));
       const found = readRows(fresh);
       const names = new Set(found.map(row => row.suite + "/" + row.case));
@@ -107,7 +112,7 @@ function fromFolders(folders, commit) {
   return card;
 }
 
-function main() {
+async function main() {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: {
     live: { type: "boolean" }, offline: { type: "boolean" }, from: { type: "boolean" }, range: { type: "boolean" },
     runs: { type: "string" }, commit: { type: "string" },
@@ -121,6 +126,7 @@ function main() {
   if (values.from) cards = [fromFolders(positionals, values.commit)];
   else {
     const selection = plan(positionals, Boolean(values.live));
+    if (values.live) await checkEvalModels(evalModel(), JUDGE_MODEL);
     cards = [];
     for (let index = 1; index <= runs; index++) {
       if (runs > 1) console.log(`${index > 1 ? "\n" : ""}Run ${index} of ${runs}`);
@@ -136,6 +142,6 @@ function main() {
 }
 
 if (import.meta.main) {
-  try { main(); }
+  try { await main(); }
   catch (error) { console.error(error.message); process.exitCode = 2; }
 }

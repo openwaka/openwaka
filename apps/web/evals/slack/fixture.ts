@@ -9,7 +9,7 @@ import { sealChannelSecret } from "../../../../packages/db/src/channel-secret";
 import type config from "../evals.config";
 import { bareIds, nodes, visibleText, type Fields } from "./assertions";
 import { action, dispatch, envelope, signed } from "./events";
-import { barrier, bounded, observeResponse, scripted, until, usage, type Active, type Model, type Script, type Trace } from "./observe";
+import { barrier, bounded, observeResponse, scripted, until, usage, usedModel, type Active, type Model, type Script, type Trace } from "./observe";
 import { SlackApi, type Actor, type Message } from "./slack-api";
 
 type Context = EveEvalContext<EveEvalConfigContext<typeof config>>;
@@ -274,7 +274,7 @@ export async function fixture(t: Context, mode: "live" | "protocol" | "billing",
   } finally {
     for (const gate of f.gates) gate.release();
     await bounded(Promise.all(f.observers), "model observers", t.abortSignal, 10_000);
-    t.log(JSON.stringify({ team: f.team, mode, model: process.env.WAKA_MODEL, ms: Date.now() - start, requests: usage(f.models),
+    t.log(JSON.stringify({ team: f.team, mode, model: mode === "live" ? usedModel(f.models) : process.env.WAKA_MODEL, ms: Date.now() - start, requests: usage(f.models),
       deliveries: f.accepted.map(m => ({ channel: m.channel, root: m.thread_ts, ts: m.ts, ephemeral: f.ephemeral.includes(m) })),
       wire: Object.fromEntries([...new Set(f.calls.map(c => c.op))].map(op => [op, f.count(op)])),
       receipts: f.receipts.map(c => [c.actionId, c.status]), errors: f.errors, traces: [...new Set(f.models.flatMap(call => f.traces(call)))] }));

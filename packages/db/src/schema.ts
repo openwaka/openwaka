@@ -369,6 +369,8 @@ export const member = pgTable("member", {
   userId: text().notNull(),
   role: text().default("member").notNull(),
   defaultModel: text(),
+  /** Self-reported department for this membership, one of the web app's DEPARTMENTS or null when not set. Grants no access; deleted with the membership. */
+  department: text(),
   createdAt: timestamp({ precision: 3 }).default(sql`CURRENT_TIMESTAMP`).notNull(),
 }, (table) => [
   foreignKey({

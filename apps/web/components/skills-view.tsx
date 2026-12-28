@@ -6,12 +6,11 @@ import { openCatalogItem, useCatalogSearch } from "@/lib/analytics/catalog-inter
 
 import * as React from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { ArrowUpRight, FileText, MessageSquareText, Upload } from "lucide-react";
 import { cn } from "cn";
 
 import { MyPreferences } from "@/components/my-preferences";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useTabParam } from "@/hooks/use-tab-param";
 import { PageLoadError } from "@/components/page-header";
 import { SkillChannelLinks } from "@/components/skill-channel-links";
 import { SkillVisualPreview } from "@/components/skill-visual-preview";
@@ -35,30 +34,15 @@ import { skillHref, useSkillsList } from "@/lib/use-skills";
 
 type CategoryFilter = "all" | PlaybookCategory;
 
-/** The Skills home: an editorial Playbook Gallery with 1-click chat launch and admin creation/import actions. */
+/** `/skills`: the gallery, or the member's own preferences with `?tab=preferences`. */
 export function SkillsView() {
-  const { t } = useLocale();
   const { orgId } = useWorkbenchOrg();
-  const [tab, changeTab] = useTabParam("team");
-  const personal = tab === "preferences";
-  return (
-    <Tabs value={personal ? "preferences" : "team"} onValueChange={value => {
-      changeTab(value);
-      if (value === "preferences") trackProductEvent("waka_preferences_opened", { origin: "skills", org_id: orgId });
-    }} className="mx-auto w-full max-w-[980px] gap-6 px-4 pt-6 pb-12 md:px-10 md:pt-10">
-      <TabsList>
-        <TabsTrigger value="team">{t("skillsRoot")}</TabsTrigger>
-        <TabsTrigger value="preferences">{t("prefTab")}</TabsTrigger>
-      </TabsList>
-      <TabsContent value="team"><TeamSkills /></TabsContent>
-      <TabsContent value="preferences">
-        {personal && orgId && <MyPreferences key={orgId} orgId={orgId} />}
-      </TabsContent>
-    </Tabs>
-  );
+  if (useSearchParams().get("tab") !== "preferences") return <SkillsHome />;
+  return orgId ? <MyPreferences key={orgId} orgId={orgId} /> : null;
 }
 
-function TeamSkills() {
+/** The Skills home: an editorial Playbook Gallery with 1-click chat launch and admin creation/import actions. */
+function SkillsHome() {
   const { t, locale } = useLocale();
   const { state, reload } = useSkillsList();
   const { isAdmin, openUpload } = useSkillsWorkspace();
@@ -97,7 +81,7 @@ function TeamSkills() {
   useCatalogSearch("skills", orgId, "", activeCategory === "all" ? null : activeCategory, state.status === "ready" ? visibleCards.length : null);
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="mx-auto flex w-full max-w-[980px] flex-col gap-8 px-4 pt-6 pb-12 md:px-10 md:pt-12">
       <header className="flex flex-col gap-4 border-b border-border pb-6 sm:flex-row sm:items-end sm:justify-between">
         <div className="flex flex-col gap-2">
           <h1 className="text-2.5xl leading-tight font-semibold tracking-[-0.02em] text-foreground">

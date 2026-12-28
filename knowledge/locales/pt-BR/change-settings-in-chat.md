@@ -27,6 +27,10 @@ As configurações pessoais exigem uma conta da Waka com a qual você possa entr
 
 ## Como usar
 
+Na conversa individual, diga “Defina meu departamento nesta equipe como Financeiro” ou “Limpe meu departamento”. Salva na hora, sem mudar acesso ou compartilhamento. Você não pode mudar o departamento de outra pessoa.
+
+Anexe uma imagem e diga “Use esta imagem no meu perfil da Waka”, ou peça “Remova minha imagem de perfil”. Só a sua imagem muda, na hora. Colegas a veem no app web após entrar; a imagem dos apps de mensagens não muda. Os [limites do Perfil](console-overview.md) também valem no chat.
+
 Diga à Waka uma preferência duradoura, como “Comece meus relatórios semanais pelas decisões”. Ela pode salvar a preferência sem pedir nova confirmação. Em Perfil → Contexto pessoal, edite as notas em Markdown, descarte alterações ou apague o texto e salve. Colegas e administradores não podem ver suas notas. A Waka as usa para responder aos seus pedidos nesta equipe. Em canais internos e grupos, adapta o estilo a quem está falando. Suas notas ficam então no que a Waka lembra dessa conversa. Ela é instruída a nunca revelá-las, mas não inclua nada sensível. Suas automações pessoais por horário também as seguem. Automações da equipe e por evento nunca as usam.
 
 - “Mude meu idioma para alemão e meu fuso para Berlim.” As mudanças nas suas próprias configurações valem na hora.
@@ -47,7 +51,7 @@ Diga à Waka uma preferência duradoura, como “Comece meus relatórios semanai
 
 Se uma configuração mudar depois que a Waka mostrar o pedido, a aprovação deixa de valer. Peça de novo para ver os valores atuais.
 
-Em particular, desconecte seu app ou altere o compartilhamento de contas. Administradores podem permitir acesso externo, definir permissões de métodos de API e instalar uma habilidade de equipe de um ZIP. Confira quem terá acesso antes de aprovar.
+Em particular, desconecte seu app ou altere o compartilhamento de contas. Admins podem permitir acesso externo e definir permissões de métodos de API. Em chats internos verificados, um admin também pode instalar uma habilidade externa de um ZIP, pasta ou repositório público. A Waka sempre mostra um cartão de prévia, com scripts e substituições marcados. Confira antes de aprovar; cancelar mantém as habilidades da equipe como estão. Membros podem enviar um rascunho aos admins.
 
 ## Limites
 

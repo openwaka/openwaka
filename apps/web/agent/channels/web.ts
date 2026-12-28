@@ -599,7 +599,7 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
   if (web?.conversation && !room?.participant) await state.set(`present:${thread.id}`, true, 120_000);
   const intro = !uploads.length && message.text.trim() === WEB_CHAT_INTRO;
   if (intro && (thread.id !== webThreadId(member.memberId) || !await claimIntroduction(thread.id))) return;
-  const raw = message.raw as { metadata?: { alwaysApprove?: unknown; budgetInteraction?: unknown; budgetMicros?: unknown; batchInteraction?: unknown; batchSelection?: unknown; batchPreview?: unknown; goalCap?: unknown; run?: unknown; open?: unknown } };
+  const raw = message.raw as { metadata?: { alwaysApprove?: unknown; budgetInteraction?: unknown; budgetMicros?: unknown; batchInteraction?: unknown; batchSelection?: unknown; batchPreview?: unknown; goalCap?: unknown; run?: unknown; open?: unknown; modelTier?: unknown } };
   const meta = raw.metadata;
   const alwaysId = typeof meta?.alwaysApprove === "string" ? meta.alwaysApprove.split(".") : [];
   const always = alwaysId.length === 2 ? { alwaysSession: alwaysId[0]!, alwaysApprove: alwaysId[1]! } : null;
@@ -610,6 +610,8 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
   const batch = reference.length === 2 && typeof meta?.batchInteraction === "string" && typeof meta.batchSelection === "string" && typeof meta.batchPreview === "string"
     ? { batchSession: reference[0]!, batchInteraction: reference[1]!, batchSelection: meta.batchSelection, batchPreviewHash: createHash("sha256").update(meta.batchPreview).digest("hex") } : null;
   const cap = click && typeof meta?.goalCap === "string" ? { goalCap: meta.goalCap } : null;
+  // Only a message a person wrote picks a model. The plan and the team's settings are checked when the turn picks its model.
+  const smart = !click && !intro && meta?.modelTier === "smart";
   let content: MessageContent = message.text;
   if (uploads.length) {
     const attached = await webUploadContent(message.text.trim() ? message.text : "", uploads, member, room?.chatId);
@@ -621,6 +623,7 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
   const options = {
     thread,
     auth: memberAuth("waka-web", member, { ...held, webThreadId: thread.id, webMessageId: message.id, ...(intro && { webIntroduction: "true" }),
+      ...(smart && { webModelCommand: "deep" }),
       ...(room && { webAudience: room.audience }),
       ...(room?.participant ? { webParticipant: "true", ...(open && { webAnswers: open.request.interactionId }) } : { ...batch, ...budget, ...always, ...cap }) }),
   };

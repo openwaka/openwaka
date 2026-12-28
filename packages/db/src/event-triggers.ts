@@ -3,6 +3,7 @@ import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, notExists, or, s
 import { db, transaction, type Database } from "./client";
 import { openChannelSecret, sealChannelSecret } from "./channel-secret";
 import { pauseGoal } from "./goals";
+import { memberPhotoUrl } from "./member-photo";
 import { GOOGLE_COMMENT_PREFIXES, GOOGLE_COMMENTS } from "./google-comments";
 import { scheduledTriggerParts, type ScheduledRunJob } from "./reminder-run";
 import { ensureChat, parseWebThreadId, webThreadId, type ChatType } from "./chat";
@@ -104,7 +105,7 @@ export async function eventTriggers(actor: Actor, tx: Database = db) {
       isNull(handler.reminderId), inArray(handler.sourceId, [...byId.keys()]), or(eq(handler.visibility, "org"), eq(handler.createdByUserId, actor.userId))))
     .orderBy(handler.title);
   const items = handlers.map(({ item: { createdByUserId, ...item }, platform, channelId, installation, status, output, createdBy }) => ({
-    isCreator: createdByUserId === actor.userId, createdBy,
+    isCreator: createdByUserId === actor.userId, createdBy: createdBy && { ...createdBy, image: memberPhotoUrl(createdBy.id, createdBy.image) },
     deliveryPlatform: item.deliveryChannel === "chat" ? platform : null,
     deliverySlackChannel: platform === "slack" && installation && createdByUserId === actor.userId ? channelId : null,
     ...item, status: byId.get(item.sourceId)?.missingSubscription ? "paused" as const : item.status, source: byId.get(item.sourceId)!, canManage: createdByUserId === actor.userId || member.role === "admin",

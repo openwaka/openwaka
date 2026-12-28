@@ -27,6 +27,10 @@ Persönliche Einstellungen setzen ein Waka-Konto voraus, mit dem Sie sich anmeld
 
 ## Verwendung
 
+Sagen Sie im Einzelchat „Setze meine Abteilung in diesem Team auf Finanzen“ oder „Leere meine Abteilung“. Das gilt sofort, ohne Zugriff oder Freigaben zu ändern. Die Abteilung anderer können Sie nicht ändern.
+
+Hängen Sie ein Bild an und sagen Sie „Nimm dieses Bild für mein Waka-Profil“ oder bitten Sie „Entferne mein Profilbild“. Nur Ihr eigenes Bild ändert sich, sofort. Teammitglieder sehen es in der angemeldeten Web-App; Ihr Bild in Chat-Apps bleibt gleich. Die [Grenzen im Profil](console-overview.md) gelten auch im Chat.
+
 Sagen Sie Waka zum Beispiel „Beginne meine Wochenberichte mit den Beschlüssen.“ Waka kann diesen Wunsch ohne Rückfrage speichern. Unter Profil → Persönlicher Kontext können Sie die Notizen in Markdown bearbeiten, Änderungen verwerfen oder den Text löschen und speichern. Teammitglieder und Admins können Ihre Notizen nicht sehen. Waka nutzt sie für Ihre Anfragen in diesem Team. In internen Kanälen und Gruppenchats passt Waka den Stil an die fragende Person an. Ihre Notizen bleiben dann in Wakas Erinnerung an dieses Gespräch. Waka ist angewiesen, sie nie preiszugeben, aber notieren Sie nichts Vertrauliches. Auch Ihre persönlichen Automatisierungen nach Zeitplan richten sich danach. Team-Automatisierungen und solche bei einem Ereignis verwenden sie nie.
 
 - „Stelle meine Sprache auf Deutsch und meine Zeitzone auf Berlin.“ Änderungen an Ihren eigenen Einstellungen gelten sofort.
@@ -47,7 +51,7 @@ Sagen Sie Waka zum Beispiel „Beginne meine Wochenberichte mit den Beschlüssen
 
 Ändert sich eine Einstellung, nachdem Waka Ihnen die Anfrage gezeigt hat, gilt die Freigabe nicht mehr. Bitten Sie erneut darum, um die aktuellen Werte zu sehen.
 
-Im Einzelchat können Sie Ihre App trennen oder Kontofreigaben ändern. Admins können externen Zugriff erlauben, API-Methodenrechte ändern und einen Team-Skill aus einer ZIP-Datei installieren. Prüfen Sie vor der Freigabe, wer Zugriff erhält.
+Im Einzelchat können Sie Ihre App trennen oder Kontofreigaben ändern. Admins können externen Zugriff erlauben und API-Methodenrechte ändern. In verifizierten internen Chats kann ein Admin auch einen externen Skill aus einer ZIP-Datei, einem Ordner oder einem öffentlichen Repository installieren. Waka zeigt immer zuerst eine Vorschaukarte mit gekennzeichneten Skripten und Ersetzungen. Prüfen Sie sie vor der Freigabe; Abbrechen lässt die Team-Skills unverändert. Mitglieder können stattdessen einen Entwurf bei den Admins einreichen.
 
 ## Grenzen
 

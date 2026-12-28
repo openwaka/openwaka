@@ -1,7 +1,7 @@
 import type { FileUIPart, UIMessage } from "ai";
 
 export type SendMode = "steer" | "queue";
-export type QueuedMessage = { id: string; text: string; files: FileUIPart[]; createdAt: number; run?: string };
+export type QueuedMessage = { id: string; text: string; files: FileUIPart[]; createdAt: number; run?: string; modelTier?: "smart" };
 export const SEND_MODE_KEY = "waka:web-send-mode";
 
 export function preferredMode(): SendMode {
@@ -22,8 +22,10 @@ export function nextQueued(queue: QueuedMessage[], state: {
   return state.busy || state.pending || state.activePromptId || state.paused ? undefined : queue[0];
 }
 
-export function queuedUser({ id, text, files, run }: QueuedMessage): UIMessage {
-  return { id, role: "user", parts: text ? [...files, { type: "text", text }] : [...files], ...(run && { metadata: { run } }) };
+/** `extra` is what only an immediate send carries, such as the request that its words answer. */
+export function queuedUser({ id, text, files, run, modelTier }: QueuedMessage, extra?: Record<string, unknown>): UIMessage {
+  const metadata = { ...(run && { run }), ...(modelTier && { modelTier }), ...extra };
+  return { id, role: "user", parts: text ? [...files, { type: "text", text }] : [...files], ...(Object.keys(metadata).length && { metadata }) };
 }
 
 export function withSteers(messages: UIMessage[], steers: UIMessage[]) {

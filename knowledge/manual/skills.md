@@ -51,7 +51,7 @@ Waka picks a skill for your request. To choose one, start with its slash command
 
 Admins can create, change, remove or install skills for everyone in chat (“Turn this into a team skill”) or import a ZIP, folder or public GitHub repository on Skills.
 
-You can also teach Waka with a screen recording. In web chat, a Slack DM or a channel thread that mentions Waka, attach a video of you doing the work and write “Learn how I do this and save it as a skill.” Waka writes a draft of the skill for you to check. It stays in your private files. Ask Waka to [submit it](skill-submissions.md) for the whole team. If you only say that you do it every week, Waka may offer an automation instead. Hide passwords and private data before you record: Waka sees everything on the screen.
+Teach Waka with a screen recording in web chat, a Slack DM or a channel thread mentioning Waka. Attach the video and say “Learn this and save it as a skill.” Review the draft in your private files, then ask Waka to [submit it](skill-submissions.md) for the team. Saying only that you do it weekly may suggest an automation instead. Hide passwords and private data before recording.
 
 To customize a built-in skill, an admin copies it to a team skill with a new name and edits the copy. A team skill with the same name as a built-in one replaces it for that team.
 
@@ -60,7 +60,8 @@ To customize a built-in skill, an admin copies it to a team skill with a new nam
 ## Limits and boundaries
 
 - Members who are not admins cannot change team skills. They can [submit one](skill-submissions.md) for an admin to publish.
-- An imported skill joins the team at once, with no review. Admins should check its files before importing.
+- Outside skills need an admin's preview and confirmation. Chat cards mark scripts, replacements, connections, personal data and removed invisible characters. Changed drafts or team skills need fresh approval. Cancel leaves team skills unchanged.
+- The web preview lists every file. Open text as source, including instruction headers. Binary files and text beyond 2 MB show a notice. This is your review, not a safety certification.
 - Imports are limited to one skill per upload, a 4 MB ZIP, 100 files, 1 MB per file and 5 MB per skill.
 - Changes apply from Waka's next reply.
 - A screen recording can be up to 100 MB. Waka may miss what you say, so write important spoken details in your message.

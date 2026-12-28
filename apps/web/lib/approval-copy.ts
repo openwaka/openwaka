@@ -29,6 +29,7 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     resendInvite: "Send these invitations again?", revokeInvite: "Revoke these invitations?", closeAccount: "Close this team account to external channels?",
     disconnectApp: "Disconnect this chat app?", accountAccess: "Change who can use this account?",
     commentRequests: "Change answers in file comments?",
+    installSkill: "Install this outside skill for the whole team?",
     submitSkill: "Submit this skill to the team admins?", publishSkill: "Publish this skill for the whole team?", returnSkill: "Return this skill to the person who submitted it?",
   },
   zh: {
@@ -42,6 +43,7 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     resendInvite: "重新发送这些邀请？", revokeInvite: "撤销这些邀请？", closeAccount: "不再允许外部频道使用这个团队账号？",
     disconnectApp: "断开这个聊天应用？", accountAccess: "更改谁能使用这个账号？",
     commentRequests: "更改文件评论里的回答设置？",
+    installSkill: "为整个团队安装这个外部技能？",
     submitSkill: "提交技能给管理员？", publishSkill: "为整个团队发布这个技能？", returnSkill: "把这个技能退回给提交的人？",
   },
   "pt-BR": {
@@ -55,6 +57,7 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     resendInvite: "Reenviar estes convites?", revokeInvite: "Revogar estes convites?", closeAccount: "Fechar esta conta da equipe para canais externos?",
     disconnectApp: "Desconectar este app de mensagens?", accountAccess: "Alterar quem pode usar esta conta?",
     commentRequests: "Alterar as respostas nos comentários dos arquivos?",
+    installSkill: "Instalar esta habilidade externa para toda a equipe?",
     submitSkill: "Enviar esta habilidade aos administradores da equipe?", publishSkill: "Publicar esta habilidade para toda a equipe?", returnSkill: "Devolver esta habilidade a quem a enviou?",
   },
   de: {
@@ -68,6 +71,7 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     resendInvite: "Diese Einladungen erneut senden?", revokeInvite: "Diese Einladungen zurückziehen?", closeAccount: "Dieses Teamkonto für externe Kanäle schließen?",
     disconnectApp: "Diese Chat-App trennen?", accountAccess: "Ändern, wer dieses Konto nutzen kann?",
     commentRequests: "Antworten in Dateikommentaren ändern?",
+    installSkill: "Diesen externen Skill für das ganze Team installieren?",
     submitSkill: "Diesen Skill bei den Team-Admins einreichen?", publishSkill: "Diesen Skill für das ganze Team veröffentlichen?", returnSkill: "Diesen Skill an die einreichende Person zurückgeben?",
   },
 } satisfies Record<Locale, Record<string, string>>;

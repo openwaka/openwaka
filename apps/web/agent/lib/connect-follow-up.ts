@@ -13,7 +13,7 @@ import { webMemberById } from "./web-member";
 type Session = Pick<ReturnType<RouteHandlerArgs<unknown>["attachSession"]>, "send" | "reply" | "stream">;
 
 /** What the asking turn's sender carried for that one message: a clicked card, a followed thread, a picked model, who could read it. */
-const ONE_MESSAGE = new Set(["webMessageId", "webAudience", "webIntroduction", "webAnswers", "slackModelCommand", "slackFollow", "teamsFollow", "continuesRun", CONTINUED_RUN]);
+const ONE_MESSAGE = new Set(["webMessageId", "webAudience", "webIntroduction", "webAnswers", "webModelCommand", "slackModelCommand", "slackFollow", "teamsFollow", "continuesRun", CONTINUED_RUN]);
 const oneMessage = (key: string) => ONE_MESSAGE.has(key) || /^(?:always|batch|budget)[A-Z]/.test(key);
 
 const NOTE = "Note from Waka, not written by the person:";

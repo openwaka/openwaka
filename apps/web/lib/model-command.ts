@@ -3,15 +3,19 @@ export type ModelCommand = "fast" | "deep";
 // Keep source offsets for the textarea mirror and history bubbles. Consume quotes and code before tokens.
 const tokens = /^[^\S\n]*>.*$|```[\s\S]*?(?:```|(?![\s\S]))|``[^`]*``|`[^`]*`|(?<![\p{L}\p{M}\p{N}_])!(fast|deep)(?![\p{L}\p{M}\p{N}_])/gimu;
 
+function typedCommands(text: string) {
+  return [...text.matchAll(tokens)].flatMap(match => match[1]
+    ? [{ command: match[1].toLowerCase() as ModelCommand, start: match.index, end: match.index + match[0].length }] : []);
+}
+
 export function modelCommandMatches(text: string) {
-  const matches: { command: ModelCommand; start: number; end: number }[] = [];
-  for (const match of text.matchAll(tokens)) {
-    if (!match[1]) continue;
-    const command = match[1].toLowerCase() as ModelCommand;
-    if (matches.length && command !== matches[0].command) return [];
-    matches.push({ command, start: match.index, end: match.index + match[0].length });
-  }
-  return matches;
+  const matches = typedCommands(text);
+  return matches.some(({ command }) => command !== matches[0]!.command) ? [] : matches;
+}
+
+/** Whether the text names a command at all. Two different ones cancel each other, which is still a choice. */
+export function hasModelCommand(text: string) {
+  return typedCommands(text).length > 0;
 }
 
 export function parseModelCommand(text: string): ModelCommand | null {

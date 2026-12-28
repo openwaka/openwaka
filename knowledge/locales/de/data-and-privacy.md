@@ -10,12 +10,14 @@ In [Slack](channel-slack.md)-Kanälen und Gruppen-DMs teilt das Team standardmä
 
 Privat, auch gegenüber Admins:
 
+- Ihre optionale Abteilung pro Team, lesbar im Profil oder im Einzelchat. Nicht festgelegt leert das Feld. Austritt, Entfernung sowie Konto- oder Teamlöschung löschen die Angabe ebenfalls. Die Nutzungsanalyse zählt Speichern und Leeren, nie die gewählte Abteilung.
 - Einzelchats, persönliche Slack-Auslöser, Automatisierungen, Dateien und Gedächtnis. Nur Einzelchats nutzen persönliche Erinnerungen. Verlassen Sie das Team, können Admins Ihre offenen Webziele lesen und [übernehmen](slack-goals.md).
 - Nicht [geteilte Konten](connected-accounts.md) und Ihre Seite [Aktivität](activity.md).
 - Anfragen, die [auf Guthaben warten](top-ups.md), für höchstens 24 Stunden. Andere sehen nur die Anzahl.
 
 Im Team sichtbar:
 
+- Ihr gewähltes Profilbild in allen Ihren Teams in der angemeldeten Web-App. Waka speichert nur eine kleine quadratische Kopie ohne Dateimetadaten wie Standort. Bilder von Anmeldediensten werden nicht übernommen. Öffentliche Docs und Einladungen behalten Ihre Initiale. Entfernen Sie das Bild im Profil oder löschen Sie Ihr Konto, um die Kopie zu löschen. Ihr Bild in Chat-Apps bleibt unverändert.
 - Team-Webhooks, Team-Automatisierungen, Dateien, Skills, verbundene Konten, Werbe- und Social-Media-Konten, Gedächtnis, [Anweisungen und Markenkit](personalization-and-brand-kit.md). Persönliche Wünsche gehören in den Privatchat.
 - Docs sind standardmäßig teamintern. Waka merkt sich 30 Tage lang, wann ein Doc zuletzt geöffnet wurde, aber nie, von wem, und 14 Tage lang, wer Zugriff angefragt hat und wie entschieden wurde. Eingeschränkte Docs sehen nur die erstellende Person, Admins und ausgewählte Mitglieder. Öffentliche Links, auch nach Slack-Freigabe, erlauben allen das Lesen.
 - [Websites](sites.md) zeigen freigegebene Felder eines Kontos. Auf [Websites mit Anmeldung](sites-with-sign-in.md) sehen Teammitglieder mit Zugriff alle Daten, Kunden nur ihre eigenen.

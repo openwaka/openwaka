@@ -9,7 +9,7 @@ import { WakaDocLineIcon } from "@/components/waka-doc-icon";
 import { useActivity } from "@/hooks/use-activity";
 import { goalsWaiting, useGoals } from "@/hooks/use-goals";
 import { unreadWaiting } from "@/lib/activity-feed";
-import { ArrowLeft, Building2, CalendarDays, GraduationCap, Inbox, Lock, MessageCircle, Plug, Smartphone, Target, User, Users, Wallet } from "lucide-react";
+import { ArrowLeft, Building2, CalendarDays, Folder, GraduationCap, Inbox, Lock, MessageCircle, Plug, Smartphone, Target, User, Users, Wallet } from "lucide-react";
 import { OrgSwitcher } from "@/components/org-switcher";
 import { SETUP_HREF, SetupCard, SetupEntry, useSetupStatus } from "@/components/setup-card";
 import { RAIL_INSET, RailLink } from "@/components/sidebar-rail";
@@ -111,6 +111,9 @@ const NAV_CONFIG: NavItemConfig[] = [
   },
   {
     key: "docs", titleKey: "navDocs", daily: true, href: "/pages", match: (pathname: string) => pathname === "/pages" || pathname.startsWith("/p/"), icon: WakaDocLineIcon,
+  },
+  {
+    key: "files", titleKey: "navFiles", daily: true, href: "/files", match: (pathname: string) => pathname === "/files", icon: Folder,
   },
   {
     key: "channels",

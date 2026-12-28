@@ -8,6 +8,7 @@ import { after, test, type TestContext } from "node:test";
 
 import { placeholderEmail, resolveSlackMember } from "../../agent/lib/slack-member";
 import { slackWorkspace } from "../../agent/lib/slack-room-fixture";
+import { pruneExpiredSlackThreadCache } from "../../agent/lib/slack-thread-cache";
 import { GET, POST } from "../../app/api/orgs/[orgId]/channels/slack/people/route";
 import { captureProductEvents, ownProperties } from "../analytics/capture-fixture";
 import { setSessionResolverForTests } from "../auth/session-user";
@@ -175,6 +176,12 @@ test("everyone is written to once, in their own language", async t => {
   await age(w, "UKIM", { expiresAt: sql`now()` });
   assert.deepEqual(await call(w, ["UKIM", "ULENA"]), { status: 200, sent: ["UKIM"], failed: [] });
   assert.match(posts.at(-1)!.text, /Daniel asked me to write to you\./);
+  // Nothing about someone who is never asked again stays behind.
+  await age(w, "ULENA", { expiresAt: sql`now()` });
+  await pruneExpiredSlackThreadCache();
+  const kept = await db.select({ key: tables.chatStateCache.cacheKey }).from(tables.chatStateCache)
+    .where(and(eq(tables.chatStateCache.keyPrefix, SLACK_INVITATION_PREFIX), like(tables.chatStateCache.cacheKey, w.orgId + ":%")));
+  assert.deepEqual(kept.map(({ key }) => key.split(":").at(-1)).sort(), ["UKIM", "UNOOR", "URUI"]);
 });
 
 test("whoever has not come a day after the invitation gets one reminder, however often an admin asks", async t => {

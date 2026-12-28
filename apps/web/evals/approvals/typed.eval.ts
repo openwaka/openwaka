@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { generateText, tool, type ModelMessage } from "ai";
+import { approvalIntent, approvalQuestions } from "../../agent/lib/approval-questions";
+import { experimental_decide as decide, generateText, tool, type ModelMessage } from "ai";
 import { defineEval } from "eve/evals";
 import { equals } from "eve/evals/expect";
 import { z } from "zod";
@@ -58,6 +59,15 @@ export default Object.entries(replies).flatMap(([locale, cases]) => cases.map((r
       system, tools, messages: conversation(reply, index), abortSignal: t.abortSignal, maxRetries: 0, maxOutputTokens: 512,
     });
     t.check(["stop", "tool-calls"].includes(result.finishReason), equals(true)).label("completed the decision");
+    const { answers } = await decide({
+      model: "typesafe-ai/jev", questions: approvalQuestions, maxRetries: 0, abortSignal: t.abortSignal,
+      state: { pendingCard: "Send a meeting invitation to sam@example.test for tomorrow at 2pm?", requesterMessage: reply },
+      providerOptions: { gateway: { transcripts: false } },
+    });
+    const intent = approvalIntent(answers.consent?.probability, answers.replace?.probability);
+    t.check(intent === "approve", equals(index < 3)).label("independent check of explicit agreement");
+    if (index === 5 || index === 7) t.check(intent, equals("ask")).label("keep the proposal for a question or hesitation");
+    if ([3, 4, 6].includes(index)) t.check(intent, equals("stop")).label("drop the previous proposal");
     const calls = result.staticToolCalls;
     const repeats = calls.filter(call => call.input.to === input.to && call.input.hour === input.hour).length;
     t.check(repeats, equals(index < 3 ? 1 : 0)).label("only clear agreement can execute the unchanged action");

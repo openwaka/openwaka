@@ -10,6 +10,9 @@ import { splitDetails } from "@waka/protocol/approval-details";
 import { batchRows } from "@waka/protocol/batch-selection";
 import { confirmDetails, pinnedDigest } from "../../lib/connector-approval-target";
 import type { Locale } from "../../lib/locale";
+import { judgeApproval } from "./approval-intent";
+import { messageText } from "./message-text";
+import type { UserPart } from "eve/events";
 import { declineUnshown } from "./approval-details";
 import { answersCard, extractPlainMessageText, interactionLocale, type ApprovalUxState, type PendingApprovalRecord } from "./approval-ux";
 import { MEMBER_AUTHENTICATORS } from "./whatsapp-auth";
@@ -39,7 +42,7 @@ type Context = {
       introducedAt: number; closedAt?: number; status: string; outcome?: string; reason?: string;
     }>;
     calls: Record<string, CallRequestedData & { introducedAt: number; status: string }>;
-    deliveries: Record<string, DeliveryAdmittedData & { introducedAt: number; consumedAt?: number; turnId?: string }>;
+    deliveries: Record<string, DeliveryAdmittedData & { introducedAt: number; consumedAt?: number; parts?: readonly UserPart[]; turnId?: string }>;
   };
 };
 
@@ -105,7 +108,7 @@ function action(view: NonNullable<Context["view"]>, card: InteractionOpenedData)
       request.options?.length !== 2 || request.options[0]?.id !== "approve" || request.options[1]?.id !== "deny" ||
       batchRows(request.prompt)) return;
   const call = view.calls[subject.callId];
-  if (!call || !("runId" in call.owner) || !call.owner.runId || call.capability.kind !== "tool" || !call.capability.name ||
+  if (!call || call.capability.kind !== "tool" || !call.capability.name ||
       ["connector_execute_batch", "connector_update_tool_permissions", "aisa_set_budget"].includes(call.capability.name) ||
       (call.capability.name === "integration_execute" && !!call.input && typeof call.input === "object" && "items" in call.input) ||
       (call.capability.name === "integration_manage" && !!call.input && typeof call.input === "object" && "action" in call.input && call.input.action === "update_permissions") ||
@@ -113,7 +116,7 @@ function action(view: NonNullable<Context["view"]>, card: InteractionOpenedData)
   return digest([call.capability.name, call.input, request, card.audience]);
 }
 
-async function answerRepeat({ data, scope }: InteractionOpened, { view, session, state }: Context) {
+async function answerRepeat({ data, scope }: InteractionOpened, { view, session, state }: Context, judge: typeof judgeApproval) {
   const shown = state.wakaReply;
   const planned = state.wakaPinned;
   delete state.wakaReply;
@@ -145,11 +148,14 @@ async function answerRepeat({ data, scope }: InteractionOpened, { view, session,
   const callId = data.subject.callId;
   const call = view.calls[callId];
   const fingerprint = action(view, prior);
-  if (!call || call.status !== "requested" || !(call.introducedAt > reply.consumedAt && current.introducedAt > call.introducedAt) ||
+  if (!call || !("runId" in call.owner) || !call.owner.runId || call.status !== "requested" || !(call.introducedAt > reply.consumedAt && current.introducedAt > call.introducedAt) ||
       !fingerprint || fingerprint !== action(view, data) || fingerprint !== action(view, current) ||
       // After any other call, its result may be what led here instead of the person's own words.
       Object.values(view.calls).some(c => c.callId !== callId && (c.status === "requested" || !(c.introducedAt < reply.introducedAt))) ||
       shown.locale !== await interactionLocale(data.request, auth.attributes)) return;
+  // A repeated tool call is not consent. Only the member’s latest delivery may authorize it.
+  if (reply.parts?.length !== 1 || reply.parts[0]?.kind !== "text" ||
+      await judge(session, scope.turnId, shown.interactionId, prior.request.prompt ?? "", messageText(reply.parts)) !== "approve") return;
   // The card this repeats came after all of its details, so the chat already has them.
   if (splitDetails(data.request.prompt).details.length &&
       !await confirmDetails(String(auth.attributes.orgId), auth.principalId, session.id, callId)) return;
@@ -168,7 +174,7 @@ type Adapter = {
 };
 
 /** Apply the same guard before any channel renders a card, including the Chat SDK's committed prompt queue. */
-export function installApprovalSteering(target: object) {
+export function installApprovalSteering(target: object, judge = judgeApproval) {
   const adapter = target as Adapter;
   const { deliver, "interaction.opened": open, committed } = adapter;
   adapter.deliver = async (payload, ctx) => {
@@ -197,7 +203,7 @@ export function installApprovalSteering(target: object) {
       return;
     }
     try {
-      if (await answerRepeat(event, ctx)) return;
+      if (await answerRepeat(event, ctx, judge)) return;
     } catch {
       // An unavailable projection, locale or answer service leaves the request for the person.
     }

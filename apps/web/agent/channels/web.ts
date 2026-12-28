@@ -249,6 +249,8 @@ async function track(auth: { current?: SessionAuthContext | null }, state: JobRe
   await trackJob(attrs?.webThreadId, state, { only, run: isIsolatedScheduledAuth(auth.current) ? String(attrs?.scheduledOccurrenceId) : null });
 }
 
+type PostedAnswers = { postedAnswers?: { turnId: string; parts: string[] } };
+
 async function showPrompt(channelState: object, session: NonNullable<Parameters<typeof approvalShown>[1]> & { turn: { id: string } },
   prompt: { interactionId: string; request: InteractionRequest }, locale: Locale, comment?: { heading: string; note: string }) {
   const attrs = session.auth.current?.attributes;
@@ -356,6 +358,19 @@ const bridge = chatSdkChannel({
         if (goal && ux.wakaPromptOrder) ux.wakaPromptOrder = [prompt.interactionId, ...ux.wakaPromptOrder.filter(id => id !== prompt.interactionId)];
         const trackedLocale = ux.wakaPendingApprovals?.[prompt.interactionId]?.locale;
         const fallback = trackedLocale ?? await interactionLocale(prompt.request, attrs);
+        // A follow-up can have a final answer and another approval in the same turn.
+        // Store the answer before the card so a refresh preserves their order.
+        if (!goal && !comment && prompt.request.kind === "approval") {
+          const saved = ctx.channel.state as PostedAnswers;
+          const turnId = ctx.session.turn.id;
+          const parts = saved.postedAnswers?.turnId === turnId ? saved.postedAnswers.parts : [];
+          const fresh = reply(ctx.view, turnId).filter(p => p.kind === "text" && !p.interrupted &&
+            typeof p.value === "string" && !parts.includes(p.partId));
+          const text = fresh.map(p => p.value).join("\n\n");
+          if (text.trim() && await appendReply(attrs.webThreadId, replyId(attrs.webMessageId, ctx.session.id, "answer:" + prompt.interactionId), text)) {
+            saved.postedAnswers = { turnId, parts: parts.concat(fresh.map(p => p.partId)) };
+          }
+        }
         await showPrompt(ctx.channel.state, ctx.session, prompt, fallback, about ?? undefined);
         // The card is durable. Eve keeps the interaction open independently of the scheduler receipt.
         if (goal) await finishScheduledRun(String(attrs.scheduledSegmentId), null);
@@ -490,7 +505,9 @@ const bridge = chatSdkChannel({
         const file = downloadFile.safeParse(call.output);
         return file.success ? [{ callId: call.callId, filename: file.data.filename, url: file.data.url, link: downloadLink(file.data) }] : [];
       });
+      const posted = (ctx.channel.state as PostedAnswers).postedAnswers;
       const words = reply(ctx.view, data.turnId)
+        .filter(p => posted?.turnId !== data.turnId || !posted.parts.includes(p.partId))
         .flatMap((part) => part.kind === "text" && !part.interrupted && typeof part.value === "string" ? [part.value] : []);
       const text = words.concat(files.map(file => file.link)).join("\n\n");
       if (typeof auth.attributes.scheduledSegmentId === "string") {
@@ -1267,9 +1284,13 @@ export async function* replyText(
         return;
       }
       // A renewed run can pause again. Its scheduled card in history carries the only valid answer route.
+      if (event.data.request.kind === "approval") withdrawn = false;
       if (!scheduled && (event.data.request.kind !== "sign-in" || event.data.request.link)) open.set(event.data.interactionId, event.data.request);
     } else if (event.type === "interaction.settled") {
-      if (event.data.outcome === "withdrawn") withdrawn = true;
+      if (event.data.outcome === "withdrawn") {
+        withdrawn = true;
+        open.clear();
+      }
       open.delete(event.data.interactionId);
     } else if (event.type === "turn.settled") {
       const goal = room && event.data.outcome === "cancelled" ? await webGoalRoom(member, room.threadId) : null;

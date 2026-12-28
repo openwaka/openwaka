@@ -7,6 +7,10 @@ export function photoAdapter(adapter: DBAdapter): DBAdapter {
     get(target, key) {
       const method = Reflect.get(target, key);
       if (typeof method !== "function") return method;
+      // Better Auth passes the callback a bare adapter, and the callback's own result may not be a row.
+      if (key === "transaction") {
+        return (run: (tx: DBAdapter) => unknown) => Reflect.apply(method, target, [(tx: DBAdapter) => run(photoAdapter(tx))]);
+      }
       return async (...args: unknown[]) => {
         const input = args[0] as { model?: string; data?: Record<string, unknown>; update?: Record<string, unknown> } | undefined;
         if (input?.model === "user") {

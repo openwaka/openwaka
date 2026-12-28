@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
+import { getCurrentAdapter, runWithTransaction } from "@better-auth/core/context";
 import type { BetterAuthOptions } from "better-auth";
 import sharp from "sharp";
 import { db, deleteUserDatabaseRecords, memberPhotoUrl, tables } from "@waka/db";
@@ -50,6 +51,9 @@ test("member pictures validate bytes, strip metadata, authorize reads, replace a
   const enormous = await sharp({ create: { width: 6400, height: 6400, channels: 3, background: "white" } }).png().toBuffer();
   assert.equal((await PUT(request(enormous))).status, 400);
   assert.equal((await PUT(request(png, "https://other.test"))).status, 403);
+  // A proxy can leave an internal address in the request, while the browser sends the public origin.
+  const proxied = new Request("http://internal:8080/api/me/photo", { method: "PUT", headers: { origin: "http://localhost:3000" }, body: "plain text" });
+  assert.equal((await PUT(proxied)).status, 400);
   await events.none();
   viewer = null;
   assert.equal((await PUT(request(png))).status, 401);
@@ -133,6 +137,14 @@ test("member pictures validate bytes, strip metadata, authorize reads, replace a
   while ((await events.next()).event !== "waka_signed_in") { /* consume callback events */ }
   // OAuth sign-in/profile refresh and account linking use this same internal adapter method.
   await ctx.internalAdapter.updateUser(user.id, { image: "https://provider.test/picture.jpg" });
+  assert.equal((await db.query.user.findFirst({ where: { id: user.id } }))!.image, stored);
+  // Better Auth hands transaction callbacks another adapter. It must hide and protect pictures too.
+  const inside = await runWithTransaction(ctx.adapter, async () => {
+    const adapter = await getCurrentAdapter(ctx.adapter), where = [{ field: "id", value: user.id }];
+    await adapter.update({ model: "user", where, update: { name: "Photo Member", image: "https://provider.test/inside.jpg" } });
+    return adapter.findOne<{ image: string | null }>({ model: "user", where });
+  });
+  assert.equal(inside!.image, image);
   assert.equal((await db.query.user.findFirst({ where: { id: user.id } }))!.image, stored);
   const changed = await PUT(request(await sharp(png).negate().png().toBuffer()));
   const replacement = (await changed.json()).image;

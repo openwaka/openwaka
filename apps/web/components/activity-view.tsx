@@ -14,13 +14,12 @@ import { MetaDot, runStatusKey } from "@/components/reminder-parts";
 import { RevealMore } from "@/components/reveal-more";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useWarmLink, useWorkbenchOrg } from "@/components/workbench-state";
 import { useActivity, useActivityHistory, useActivityRequests, type HistoryStatus } from "@/hooks/use-activity";
 import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
 import { useTabParam } from "@/hooks/use-tab-param";
-import { ACTIVITY_SOURCES, type ActivityFeed, type ActivityItem, type ActivityOutcome, type ActivityRequests, type ActivitySource, type ReceivedDocRequest, type SentDocRequest } from "@/lib/activity";
-import { applyChange, byDay, byWait, filterSources, handledItems, placeItem, tryChange, type ActivityState } from "@/lib/activity-feed";
+import { ACTIVITY_SOURCES, type ActivityFeed, type ActivityFilter, type ActivityItem, type ActivityOutcome, type ActivityRequests, type ReceivedDocRequest, type SentDocRequest } from "@/lib/activity";
+import { applyChange, byWait, filterSources, handledItems, mergeHandledByDay, mergeWaiting, placeItem, tryChange, visibleHandledRequests, type ActivityEntry, type ActivityState } from "@/lib/activity-feed";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 import { changeActivity, sendDocRequestAnswer } from "@/lib/api/real-client";
 import { plainReasonKey } from "@/lib/channel-view";
@@ -36,6 +35,16 @@ type Translate = ReturnType<typeof useLocale>["t"];
 type RowChange = "dismiss" | "remove";
 type RowProps = { item: ActivityItem; now: number; timeZone: string; onOpen: (item: ActivityItem) => void; onChange: (item: ActivityItem, change: RowChange) => void };
 
+export type ActivityRequestsState = {
+  data?: ActivityRequests;
+  loading?: boolean;
+  error?: Error;
+  retry?: () => void;
+  busyKey?: { key: string; decision: "allow" | "decline" } | null;
+  notices?: Record<string, DocRequestAnswer>;
+  onDecide?: (item: ReceivedDocRequest, decision: "allow" | "decline") => void;
+};
+
 const ANALYTICS_ITEM = { approval: "approval", question: "goal", run: "run" } as const;
 
 const OUTCOMES: Record<ActivityOutcome, { icon: LucideIcon; key: TranslationKey }> = {
@@ -48,14 +57,16 @@ const OUTCOMES: Record<ActivityOutcome, { icon: LucideIcon; key: TranslationKey 
   done: { icon: CheckCheck, key: "remindersRunStatusCompleted" },
 };
 
-function sourceName(source: ActivitySource, t: Translate) {
+function filterName(source: ActivityFilter, t: Translate) {
+  if (source === "requests") return t("activitySourceRequests");
   if (source === "goal") return t("navGoals");
   if (source === "task") return t("navReminders");
   if (source === "web") return "DMs";
   return source === "teams" ? "Teams" : CHANNEL_NAMES[source];
 }
 
-function SourceIcon({ source, className }: { source: ActivitySource; className?: string }) {
+function SourceIcon({ source, className }: { source: ActivityFilter; className?: string }) {
+  if (source === "requests") return <FileText aria-hidden strokeWidth={1.7} className={className} />;
   if (source !== "web" && source !== "goal" && source !== "task") return <ChannelLogo id={source} className={className} />;
   const Icon = source === "web" ? MessageCircle : source === "goal" ? Target : CalendarDays;
   return <Icon aria-hidden strokeWidth={1.7} className={className} />;
@@ -63,7 +74,7 @@ function SourceIcon({ source, className }: { source: ActivitySource; className?:
 
 /** "Slack #sales", or the name of the app alone. */
 function placeOf({ source, room }: ActivityItem, t: Translate) {
-  const name = sourceName(source, t);
+  const name = filterName(source, t);
   return room ? `${name} ${source === "slack" ? "#" : ""}${room}` : name;
 }
 
@@ -208,168 +219,6 @@ function HandledRow({ item, now, timeZone, onOpen, onChange }: RowProps) {
   );
 }
 
-function Filters({ feed, source, onSource }: { feed: ActivityFeed; source: ActivitySource | null; onSource: (source: ActivitySource | null) => void }) {
-  const { t } = useLocale();
-  return (
-    // One line that scrolls sideways on a phone. The first label stands under the page title.
-    <div role="group" aria-label={t("activityFilter")} className="-mx-4 mt-2 flex gap-0.5 overflow-x-auto px-1.5 py-1 [scrollbar-width:none] sm:mx-0 sm:mt-3 sm:-ml-2 sm:flex-wrap sm:gap-1 sm:overflow-visible sm:px-0">
-      {[null, ...filterSources(feed, source)].map((each) => {
-        const name = each ? sourceName(each, t) : t("all"), selected = each === source;
-        const count = each ? feed.waiting.filter((item) => item.source === each).length : feed.waiting.length;
-        const label = count ? t("activityFilterCount", { source: name, count }) : name;
-        return (
-          <button key={each ?? "all"} type="button" aria-pressed={selected} aria-label={label} title={label} onClick={() => onSource(each)}
-            className={cn("inline-flex h-11 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm whitespace-nowrap transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid sm:h-8",
-              selected ? "bg-sidebar-accent font-semibold text-foreground" : "font-medium text-muted-foreground hover:bg-accent")}>
-            {name}
-            {count ? <span className="text-2sm font-normal text-muted-foreground tabular-nums">{count}</span> : null}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-function RequestsNotice({ count, onOpenRequests }: { count: number; onOpenRequests: () => void }) {
-  const { t } = useLocale();
-  if (!count) return null;
-  return (
-    <div className="mt-4 flex flex-col gap-3 rounded-xl border border-border bg-card p-4 sm:flex-row sm:items-center">
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium text-foreground">{t("activityRequestsWaiting", { count })}</p>
-      </div>
-      <Button variant="outline" className="self-start max-sm:h-11 sm:self-center" onClick={onOpenRequests}>{t("activityViewRequests")}</Button>
-    </div>
-  );
-}
-
-function NothingWaits({ source, others, openRequests = 0, onShowAll, onOpenRequests }: {
-  source: ActivitySource | null;
-  others: number;
-  openRequests?: number;
-  onShowAll: () => void;
-  onOpenRequests?: () => void;
-}) {
-  const { t, locale } = useLocale();
-  const name = source ? sourceName(source, t) : "";
-  const showRequestsHint = !others && openRequests > 0 && Boolean(onOpenRequests);
-  return (
-    <div className="flex gap-2 rounded-xl border border-dashed border-input bg-card p-4 text-muted-foreground sm:items-center sm:gap-3">
-      <CircleCheck aria-hidden strokeWidth={1.7} className="mt-px size-5 shrink-0 self-start" />
-      <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-center">
-        <div className="min-w-0 flex-1">
-          <p className="text-md/[22px] font-medium text-foreground">
-            {source ? t("activityNoneWaitingIn", { source: locale === "zh" && /[a-z]$/i.test(name) ? `${name} ` : name }) : t("activityNoneWaiting")}
-          </p>
-          <p className="mt-0.5 text-2sm">
-            {others
-              ? t("activityOthersWaiting", { count: others })
-              : showRequestsHint
-                ? t("activityRequestsWaiting", { count: openRequests })
-                : t("activityNoneWaitingDesc")}
-          </p>
-        </div>
-        {others ? <Button variant="outline" className="self-start max-sm:h-11 sm:self-center" onClick={onShowAll}>{t("activityShowAll")}</Button>
-          : showRequestsHint ? <Button variant="outline" className="self-start max-sm:h-11 sm:self-center" onClick={onOpenRequests}>{t("activityViewRequests")}</Button>
-          : null}
-      </div>
-    </div>
-  );
-}
-
-/** For a member who never had an item: what will come here. */
-function FirstVisit({ openRequests = 0, onOpenRequests }: { openRequests?: number; onOpenRequests?: () => void }) {
-  const { t } = useLocale();
-  const id = React.useId();
-  const kinds = [
-    ["web", t("activityEmptyApprovals"), t("activityEmptyApprovalsDesc")],
-    ["goal", t("activityEmptyGoals"), t("activityEmptyGoalsDesc")],
-    ["task", t("navReminders"), t("activityEmptyRunsDesc")],
-  ] as const;
-  return (
-    <section aria-labelledby={id} className="mt-4 max-w-[640px] text-muted-foreground sm:mt-8">
-      {openRequests > 0 && onOpenRequests ? <div className="mb-6"><RequestsNotice count={openRequests} onOpenRequests={onOpenRequests} /></div> : null}
-      <h2 id={id} className="text-lg/6 font-semibold text-foreground">{t("activityEmpty")}</h2>
-      <p className="mt-1 mb-4 text-sm/[22px]">{t("activityEmptyDesc")}</p>
-      <ul className="divide-y divide-divider-subtle rounded-xl border border-dashed border-input bg-card">
-        {kinds.map(([source, title, text]) => (
-          <li key={source} className="flex items-start gap-3 p-4 sm:p-5">
-            <span className="grid size-10 shrink-0 place-items-center rounded-md border border-border text-count-foreground"><SourceIcon source={source} className="size-[18px]" /></span>
-            <div className="min-w-0 flex-1">
-              <p className="text-sm/5 font-semibold text-foreground">{title}</p>
-              <p className="mt-0.5 text-2sm">{text}</p>
-            </div>
-          </li>
-        ))}
-      </ul>
-      <p className="mt-4 text-2sm">{t("activityEmptyNote")}</p>
-    </section>
-  );
-}
-
-/** Below the history: loads the next page near the end of the screen, or by its button. */
-function HistoryEnd({ status, error, pages, onMore, onRetry }: { status: HistoryStatus; error?: Error; pages: number; onMore: () => void; onRetry: () => void }) {
-  const { t } = useLocale();
-  return (
-    <div role="status" className="mt-4 flex min-h-11 flex-wrap items-center justify-center gap-2 text-center text-2sm text-muted-foreground">
-      {status === "loading" ? <><LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />{t("activityLoading")}</> : null}
-      {status === "end" ? t("activityEnd") : null}
-      {status === "more" ? <><RevealMore key={pages} onReveal={onMore} /><Button variant="ghost" className="max-sm:h-11" onClick={onMore}>{t("activityLoadMore")}</Button></> : null}
-      {status === "error" ? (
-        <>
-          {t("syncError", { error: t(errorCopyKey(error ? loadErrorText(error) : "")) })}
-          <Button variant="outline" size="sm" className="max-sm:h-11" onClick={onRetry}><RotateCw />{t("retry")}</Button>
-        </>
-      ) : null}
-    </div>
-  );
-}
-
-export function ActivityContent({ feed, source, onSource, onOpenRequests, history, ...row }: Omit<RowProps, "item"> & {
-  feed: ActivityFeed;
-  source: ActivitySource | null;
-  onSource: (source: ActivitySource | null) => void;
-  onOpenRequests?: () => void;
-  history: { pages: ActivityState["pages"]; status: HistoryStatus; error?: Error; loadMore: () => void; retry: () => void };
-}) {
-  const { t, locale } = useLocale();
-  const id = React.useId();
-  const openRequests = feed.openRequests ?? 0;
-  if (!feed.waiting.length && !feed.sources.length && !source && !history.pages?.some((page) => page.items.length)) {
-    return <FirstVisit openRequests={openRequests} onOpenRequests={onOpenRequests} />;
-  }
-  const waiting = byWait(feed.waiting).filter((item) => !source || item.source === source);
-  const handled = handledItems(history.pages, feed.waiting);
-  return (
-    <>
-      <Filters feed={feed} source={source} onSource={onSource} />
-      <section aria-labelledby={`${id}-waiting`} className="mt-6">
-        <h2 id={`${id}-waiting`} className="mb-2 text-lg/6 font-semibold text-foreground">{t("activityWaiting")}</h2>
-        {waiting.length ? (
-          <ul className="flex flex-col gap-0.5 rounded-xl border border-border bg-card p-1">
-            {waiting.map((item) => <WaitingRow key={item.id} item={item} {...row} />)}
-          </ul>
-        ) : <NothingWaits source={source} others={feed.waiting.length} openRequests={openRequests} onShowAll={() => onSource(null)} onOpenRequests={onOpenRequests} />}
-      </section>
-      {handled.length ? (
-        <section aria-labelledby={`${id}-handled`} className="mt-8">
-          <h2 id={`${id}-handled`} className="mb-2 text-lg/6 font-semibold text-foreground">{t("activityHandled")}</h2>
-          {byDay(handled, row.timeZone).map(({ day, at, items }) => (
-            <React.Fragment key={day}>
-              {at ? <h3 className="mt-3 mb-1 text-2sm font-medium text-muted-foreground">{dayTitle(at, row.now, row.timeZone, locale)}</h3> : null}
-              {/* The clear border lines the rows up with those in the panel above. */}
-              <ul className="border-x border-transparent px-1">{items.map((item) => <HandledRow key={item.id} item={item} {...row} />)}</ul>
-            </React.Fragment>
-          ))}
-        </section>
-      ) : null}
-      {handled.length || history.status !== "end" ? <HistoryEnd status={history.status} error={history.error} pages={history.pages?.length ?? 0} onMore={history.loadMore} onRetry={history.retry} /> : null}
-    </>
-  );
-}
-
-export type RequestsBox = "received" | "sent";
-
 function requestKey(item: Pick<ReceivedDocRequest, "docId" | "memberId">) {
   return `${item.docId}:${item.memberId}`;
 }
@@ -429,27 +278,26 @@ const RECEIVED_OUTCOMES: Record<Exclude<ReceivedDocRequest["state"], "open">, { 
   ended: { icon: Clock, key: "activityRequestStatusEnded" },
 };
 
-function ReceivedHandledRow({ item, now }: { item: ReceivedDocRequest; now: number }) {
+function ReceivedHandledRow({ item, now, timeZone }: { item: ReceivedDocRequest; now: number; timeZone: string }) {
   const { locale, t } = useLocale();
   const copy = DOC_ACCESS_COPY[locale];
   const outcome = RECEIVED_OUTCOMES[item.state === "open" ? "ended" : item.state];
   const requester = item.name ?? copy.someone;
+  const at = now - Date.parse(item.at) < 60_000 ? t("activityNow") : clock(item.at, timeZone);
   return (
-    <li data-slot="activity-request-received" data-state={item.state} className="group/row relative flex flex-col gap-1 rounded-md px-3 py-2 text-muted-foreground transition-colors hover:bg-muted sm:flex-row sm:items-center sm:gap-3">
-      <div className="flex min-w-0 flex-1 items-center gap-3">
-        <FileText aria-hidden strokeWidth={1.7} className="size-5 shrink-0" />
-        <Link href={docReaderPath(item.docId)} className="min-w-0 flex-1 truncate text-sm/[22px] text-foreground hover:underline after:absolute after:inset-0 after:rounded-md">
-          {item.title}
-        </Link>
-        <span className="truncate text-2sm sm:max-w-44">{requester}</span>
-      </div>
-      <div className="flex items-center justify-between gap-3 pl-8 sm:shrink-0 sm:pl-0">
-        <span className="flex items-center gap-1.5 text-2sm whitespace-nowrap sm:font-medium">
-          <outcome.icon aria-hidden className="size-3.5 shrink-0 sm:size-4" />
-          {t(outcome.key)}
-        </span>
-        <span className="text-right text-2sm whitespace-nowrap tabular-nums">{requestTime(item.at, now, locale, t)}</span>
-        <ChevronRight aria-hidden className="hidden size-4 shrink-0 sm:block" />
+    <li data-slot="activity-request-received" data-state={item.state} className="group/row relative grid grid-cols-[1.5rem_auto_minmax(0,1fr)_auto] gap-x-1 rounded-md px-3 py-2 text-muted-foreground transition-colors hover:bg-muted sm:grid-cols-[1.25rem_minmax(0,auto)_minmax(0,1fr)_auto_0.5rem_auto_auto_1rem] sm:items-center sm:gap-x-3">
+      <FileText aria-hidden strokeWidth={1.7} className="mt-px size-5 sm:m-0" />
+      <Link href={docReaderPath(item.docId)} className="col-span-2 min-w-0 text-sm/[22px] break-words text-foreground outline-hidden after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring focus-visible:after:outline-solid sm:col-span-1 sm:truncate">
+        {item.title}
+      </Link>
+      <span className="min-w-12 pl-1 text-right text-2sm/[22px] whitespace-nowrap tabular-nums sm:col-start-7 sm:row-start-1 sm:p-0">{at}</span>
+      <span className={cn("col-start-2 mt-0.5 flex items-center gap-1 text-2sm whitespace-nowrap sm:col-start-6 sm:row-start-1 sm:mt-0 sm:gap-1.5 sm:font-medium", locale === "zh" ? "sm:w-17" : "sm:w-30")}>
+        <outcome.icon aria-hidden className="size-3.5 shrink-0 sm:size-4" />
+        {t(outcome.key)}
+      </span>
+      <span className="col-start-3 mt-0.5 truncate text-2sm sm:row-start-1 sm:mt-0"><span className="sm:hidden"><MetaDot /> </span>{requester}</span>
+      <div className="col-start-4 mt-0.5 flex items-center justify-end gap-2 sm:contents">
+        <ChevronRight aria-hidden className="size-4 shrink-0 transition-[translate,color] group-hover/row:text-foreground motion-reduce:transition-none sm:col-start-8 sm:row-start-1 sm:group-hover/row:translate-x-0.5 sm:motion-reduce:group-hover/row:translate-x-0" />
       </div>
     </li>
   );
@@ -463,7 +311,7 @@ function SentRequestRow({ item, now }: { item: SentDocRequest; now: number }) {
     <li data-slot="activity-request-sent" data-state={item.state} className="group/row relative flex flex-col gap-1 rounded-md px-3 py-2 text-muted-foreground transition-colors hover:bg-muted sm:flex-row sm:items-center sm:gap-3">
       <div className="flex min-w-0 flex-1 items-center gap-3">
         <FileText aria-hidden strokeWidth={1.7} className="size-5 shrink-0" />
-        <Link href={docReaderPath(item.docId)} className={cn("min-w-0 flex-1 truncate text-sm/[22px] hover:underline after:absolute after:inset-0 after:rounded-md", allowed ? "font-medium text-foreground" : "text-foreground")}>
+        <Link href={docReaderPath(item.docId)} className={cn("min-w-0 flex-1 truncate text-sm/[22px] outline-hidden after:absolute after:inset-0 after:rounded-md hover:underline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring focus-visible:after:outline-solid", allowed ? "font-medium text-foreground" : "text-foreground")}>
           {allowed ? item.title : t("activityRequestDocTitle")}
         </Link>
       </div>
@@ -473,113 +321,117 @@ function SentRequestRow({ item, now }: { item: SentDocRequest; now: number }) {
           {t(allowed ? "activityRequestStatusAllowed" : "activityRequestStatusSent")}
         </span>
         <span className="text-right text-2sm whitespace-nowrap tabular-nums">{requestTime(item.at, now, locale, t)}</span>
-        <ChevronRight aria-hidden className="hidden size-4 shrink-0 sm:block" />
+        <ChevronRight aria-hidden className="hidden size-4 shrink-0 transition-[translate,color] group-hover/row:text-foreground motion-reduce:transition-none sm:block sm:group-hover/row:translate-x-0.5 sm:motion-reduce:group-hover/row:translate-x-0" />
       </div>
     </li>
   );
 }
 
-export function ActivityRequestsContent({ requests, box, onBox, now, busyKey, notices, onDecide }: {
-  requests: ActivityRequests;
-  box: RequestsBox;
-  onBox: (box: RequestsBox) => void;
-  now: number;
-  busyKey: { key: string; decision: "allow" | "decline" } | null;
-  notices: Record<string, DocRequestAnswer>;
-  onDecide: (item: ReceivedDocRequest, decision: "allow" | "decline") => void;
+function RequestsLoadError({ error, onRetry }: { error: Error; onRetry?: () => void }) {
+  const { t } = useLocale();
+  return (
+    <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-4 py-3 text-2sm text-muted-foreground">
+      <span>{t("activityRequestsLoadFailed", { error: t(errorCopyKey(loadErrorText(error))) })}</span>
+      {onRetry ? <Button variant="outline" size="sm" className="max-sm:h-10" onClick={onRetry}><RotateCw />{t("retry")}</Button> : null}
+    </div>
+  );
+}
+
+function Filters({ feed, source, openRequests, showRequestsFilter, onSource }: {
+  feed: ActivityFeed;
+  source: ActivityFilter | null;
+  openRequests: number;
+  showRequestsFilter: boolean;
+  onSource: (source: ActivityFilter | null) => void;
 }) {
   const { t } = useLocale();
-  const id = React.useId();
-  const receivedOpen = requests.received
-    .filter((item) => item.state === "open")
-    .toSorted((a, b) => a.at.localeCompare(b.at) || a.docId.localeCompare(b.docId));
-  const receivedHandled = requests.received.filter((item) => item.state !== "open");
-  const sentPending = requests.sent.filter((item) => item.state === "sent");
-  const sentHandled = requests.sent.filter((item) => item.state === "allowed");
-
+  const baseSources = filterSources(feed, source && source !== "requests" ? source : null);
+  const filters: (ActivityFilter | null)[] = [null, ...baseSources, ...(showRequestsFilter || source === "requests" ? ["requests" as const] : [])];
+  const totalWaiting = feed.waiting.length + openRequests;
   return (
-    <>
-      <div role="group" aria-label={t("activityRequestsFilter")} className="-mx-4 mt-2 flex gap-0.5 overflow-x-auto px-1.5 py-1 [scrollbar-width:none] sm:mx-0 sm:mt-3 sm:-ml-2 sm:flex-wrap sm:gap-1 sm:overflow-visible sm:px-0">
-        {(["received", "sent"] as const).map((each) => {
-          const selected = each === box;
-          const count = each === "received" ? receivedOpen.length : 0;
-          const name = t(each === "received" ? "activityRequestsReceived" : "activityRequestsSent");
-          const label = count ? t("activityRequestsReceivedCount", { count }) : name;
-          return (
-            <button key={each} type="button" aria-pressed={selected} aria-label={label} title={label} onClick={() => onBox(each)}
-              className={cn("inline-flex h-11 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm whitespace-nowrap transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid sm:h-8",
-                selected ? "bg-sidebar-accent font-semibold text-foreground" : "font-medium text-muted-foreground hover:bg-accent")}>
-              {name}
-              {count ? <span className="text-2sm font-normal text-muted-foreground tabular-nums">{count}</span> : null}
-            </button>
-          );
-        })}
-      </div>
+    // One line that scrolls sideways on a phone. The first label stands under the page title.
+    <div role="group" aria-label={t("activityFilter")} className="-mx-4 mt-2 flex gap-0.5 overflow-x-auto px-1.5 py-1 [scrollbar-width:none] sm:mx-0 sm:mt-3 sm:-ml-2 sm:flex-wrap sm:gap-1 sm:overflow-visible sm:px-0">
+      {filters.map((each) => {
+        const name = each ? filterName(each, t) : t("all"), selected = each === source;
+        const count = each === null ? totalWaiting : each === "requests" ? openRequests : feed.waiting.filter((item) => item.source === each).length;
+        const label = count ? t("activityFilterCount", { source: name, count }) : name;
+        return (
+          <button key={each ?? "all"} type="button" aria-pressed={selected} aria-label={label} title={label} onClick={() => onSource(each)}
+            className={cn("inline-flex h-11 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm whitespace-nowrap transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid sm:h-8",
+              selected ? "bg-sidebar-accent font-semibold text-foreground" : "font-medium text-muted-foreground hover:bg-accent")}>
+            {name}
+            {count ? <span className="text-2sm font-normal text-muted-foreground tabular-nums">{count}</span> : null}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
-      {box === "received" ? (
-        requests.received.length ? (
-          <>
-            {receivedOpen.length ? (
-              <section aria-labelledby={`${id}-req-waiting`} className="mt-6">
-                <h2 id={`${id}-req-waiting`} className="mb-2 text-lg/6 font-semibold text-foreground">{t("activityWaiting")}</h2>
-                <ul className="flex flex-col gap-0.5 rounded-xl border border-border bg-card p-1">
-                  {receivedOpen.map((item) => {
-                    const key = requestKey(item);
-                    return <ReceivedOpenRow key={key} item={item} now={now} busy={busyKey?.key === key ? busyKey.decision : null} disabled={busyKey !== null} notice={notices[key]} onDecide={onDecide} />;
-                  })}
-                </ul>
-              </section>
-            ) : null}
-            {receivedHandled.length ? (
-              <section aria-labelledby={`${id}-req-handled`} className={receivedOpen.length ? "mt-8" : "mt-6"}>
-                <h2 id={`${id}-req-handled`} className="mb-2 text-lg/6 font-semibold text-foreground">{t("activityHandled")}</h2>
-                <ul className="flex flex-col gap-0.5 rounded-xl border border-border bg-card p-1">
-                  {receivedHandled.map((item) => <ReceivedHandledRow key={requestKey(item)} item={item} now={now} />)}
-                </ul>
-              </section>
-            ) : null}
-          </>
-        ) : (
-          <div className="mt-6 flex gap-2 rounded-xl border border-dashed border-input bg-card p-4 text-muted-foreground sm:items-center sm:gap-3">
-            <CircleCheck aria-hidden strokeWidth={1.7} className="mt-px size-5 shrink-0 self-start" />
+function NothingWaits({ source, others, onShowAll }: { source: ActivityFilter | null; others: number; onShowAll: () => void }) {
+  const { t, locale } = useLocale();
+  const name = source ? filterName(source, t) : "";
+  return (
+    <div className="flex gap-2 rounded-xl border border-dashed border-input bg-card p-4 text-muted-foreground sm:items-center sm:gap-3">
+      <CircleCheck aria-hidden strokeWidth={1.7} className="mt-px size-5 shrink-0 self-start" />
+      <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="min-w-0 flex-1">
+          <p className="text-md/[22px] font-medium text-foreground">
+            {source ? t("activityNoneWaitingIn", { source: locale === "zh" && /[a-z]$/i.test(name) ? `${name} ` : name }) : t("activityNoneWaiting")}
+          </p>
+          <p className="mt-0.5 text-2sm">{others ? t("activityOthersWaiting", { count: others }) : t("activityNoneWaitingDesc")}</p>
+        </div>
+        {others ? <Button variant="outline" className="self-start max-sm:h-11 sm:self-center" onClick={onShowAll}>{t("activityShowAll")}</Button> : null}
+      </div>
+    </div>
+  );
+}
+
+/** For a member who never had an item: what will come here. */
+function FirstVisit() {
+  const { t } = useLocale();
+  const id = React.useId();
+  const kinds = [
+    ["web", t("activityEmptyApprovals"), t("activityEmptyApprovalsDesc")],
+    ["goal", t("activityEmptyGoals"), t("activityEmptyGoalsDesc")],
+    ["task", t("navReminders"), t("activityEmptyRunsDesc")],
+    ["requests", t("activitySourceRequests"), t("activityEmptyRequestsDesc")],
+  ] as const;
+  return (
+    <section aria-labelledby={id} className="mt-4 max-w-[640px] text-muted-foreground sm:mt-8">
+      <h2 id={id} className="text-lg/6 font-semibold text-foreground">{t("activityEmpty")}</h2>
+      <p className="mt-1 mb-4 text-sm/[22px]">{t("activityEmptyDesc")}</p>
+      <ul className="divide-y divide-divider-subtle rounded-xl border border-dashed border-input bg-card">
+        {kinds.map(([source, title, text]) => (
+          <li key={source} className="flex items-start gap-3 p-4 sm:p-5">
+            <span className="grid size-10 shrink-0 place-items-center rounded-md border border-border text-count-foreground"><SourceIcon source={source} className="size-[18px]" /></span>
             <div className="min-w-0 flex-1">
-              <p className="text-md/[22px] font-medium text-foreground">{t("activityRequestsNoneReceived")}</p>
-              <p className="mt-0.5 text-2sm">{t("activityRequestsNoneReceivedDesc")}</p>
+              <p className="text-sm/5 font-semibold text-foreground">{title}</p>
+              <p className="mt-0.5 text-2sm">{text}</p>
             </div>
-          </div>
-        )
-      ) : (
-        requests.sent.length ? (
-          <>
-            {sentPending.length ? (
-              <section aria-labelledby={`${id}-sent-pending`} className="mt-6">
-                <h2 id={`${id}-sent-pending`} className="mb-2 text-lg/6 font-semibold text-foreground">{t("activityRequestsPending")}</h2>
-                <ul className="flex flex-col gap-0.5 rounded-xl border border-border bg-card p-1">
-                  {sentPending.map((item) => <SentRequestRow key={item.docId} item={item} now={now} />)}
-                </ul>
-              </section>
-            ) : null}
-            {sentHandled.length ? (
-              <section aria-labelledby={`${id}-sent-handled`} className={sentPending.length ? "mt-8" : "mt-6"}>
-                <h2 id={`${id}-sent-handled`} className="mb-2 text-lg/6 font-semibold text-foreground">{t("activityHandled")}</h2>
-                <ul className="flex flex-col gap-0.5 rounded-xl border border-border bg-card p-1">
-                  {sentHandled.map((item) => <SentRequestRow key={item.docId} item={item} now={now} />)}
-                </ul>
-              </section>
-            ) : null}
-          </>
-        ) : (
-          <div className="mt-6 flex gap-2 rounded-xl border border-dashed border-input bg-card p-4 text-muted-foreground sm:items-center sm:gap-3">
-            <CircleCheck aria-hidden strokeWidth={1.7} className="mt-px size-5 shrink-0 self-start" />
-            <div className="min-w-0 flex-1">
-              <p className="text-md/[22px] font-medium text-foreground">{t("activityRequestsNoneSent")}</p>
-              <p className="mt-0.5 text-2sm">{t("activityRequestsNoneSentDesc")}</p>
-            </div>
-          </div>
-        )
-      )}
-      <p className="mt-6 text-2sm text-muted-foreground">{t("activityRequestsRetention")}</p>
-    </>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-4 text-2sm">{t("activityEmptyNote")}</p>
+    </section>
+  );
+}
+
+/** Below the history: loads the next page near the end of the screen, or by its button. */
+function HistoryEnd({ status, error, pages, onMore, onRetry }: { status: HistoryStatus; error?: Error; pages: number; onMore: () => void; onRetry: () => void }) {
+  const { t } = useLocale();
+  return (
+    <div role="status" className="mt-4 flex min-h-11 flex-wrap items-center justify-center gap-2 text-center text-2sm text-muted-foreground">
+      {status === "loading" ? <><LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />{t("activityLoading")}</> : null}
+      {status === "end" ? t("activityEnd") : null}
+      {status === "more" ? <><RevealMore key={pages} onReveal={onMore} /><Button variant="ghost" className="max-sm:h-11" onClick={onMore}>{t("activityLoadMore")}</Button></> : null}
+      {status === "error" ? (
+        <>
+          {t("syncError", { error: t(errorCopyKey(error ? loadErrorText(error) : "")) })}
+          <Button variant="outline" size="sm" className="max-sm:h-11" onClick={onRetry}><RotateCw />{t("retry")}</Button>
+        </>
+      ) : null}
+    </div>
   );
 }
 
@@ -596,26 +448,129 @@ function LoadingRows() {
   );
 }
 
-/** What waits for the member, what was handled, and team requests (received & sent). */
+const EMPTY_REQUESTS: ActivityRequestsState = {};
+
+export function ActivityContent({ feed, source, onSource, history, requests = EMPTY_REQUESTS, ...row }: Omit<RowProps, "item"> & {
+  feed: ActivityFeed;
+  source: ActivityFilter | null;
+  onSource: (source: ActivityFilter | null) => void;
+  history: { pages: ActivityState["pages"]; status: HistoryStatus; error?: Error; loadMore: () => void; retry: () => void };
+  requests?: ActivityRequestsState;
+}) {
+  const { t, locale } = useLocale();
+  const id = React.useId();
+  const received = requests.data?.received ?? [];
+  const sent = requests.data?.sent ?? [];
+  const openReceived = received.filter((item) => item.state === "open");
+  const handledReceived = received.filter((item) => item.state !== "open");
+  const openRequestsCount = requests.data ? openReceived.length : (feed.openRequests ?? 0);
+  const hasAnyRequests = Boolean(received.length || sent.length || (feed.openRequests ?? 0) > 0);
+  const feedHasContent = Boolean(feed.waiting.length || feed.sources.length || history.pages?.some((page) => page.items.length));
+
+  if (!feedHasContent && !source && !hasAnyRequests) {
+    if (requests.loading) return <LoadingRows />;
+    return (
+      <>
+        <FirstVisit />
+        {requests.error ? <div className="max-w-[640px]"><RequestsLoadError error={requests.error} onRetry={requests.retry} /></div> : null}
+      </>
+    );
+  }
+
+  const waitingEntries: ActivityEntry[] = source === "requests"
+    ? mergeWaiting([], openReceived)
+    : source === null
+      ? mergeWaiting(feed.waiting, openReceived)
+      : byWait(feed.waiting).filter((item) => item.source === source).map((item): ActivityEntry => ({ kind: "item", item }));
+
+  const totalWaiting = feed.waiting.length + openRequestsCount;
+  const waitingOthers = source === null ? 0 : totalWaiting - waitingEntries.length;
+  const showRequestsWaitingLoading = Boolean(requests.loading) && !waitingEntries.length && (source === "requests" || (source === null && openRequestsCount > 0));
+  const showSent = (source === null || source === "requests") && sent.length > 0;
+  const handledFeed = source === "requests" ? [] : handledItems(history.pages, feed.waiting);
+  const handledReqs = source === "requests"
+    ? handledReceived
+    : source === null
+      ? visibleHandledRequests(handledReceived, handledFeed, history.status)
+      : [];
+  const handledDays = mergeHandledByDay(handledFeed, handledReqs, row.timeZone);
+  const showRetention = (source === null || source === "requests") && (Boolean(received.length || sent.length) || source === "requests");
+  const busyKey = requests.busyKey ?? null;
+  const notices = requests.notices ?? {};
+  const onDecide = requests.onDecide ?? (() => {});
+
+  return (
+    <>
+      <Filters feed={feed} source={source} openRequests={openRequestsCount} showRequestsFilter={hasAnyRequests} onSource={onSource} />
+      <section aria-labelledby={`${id}-waiting`} className="mt-6">
+        <h2 id={`${id}-waiting`} className="mb-2 text-lg/6 font-semibold text-foreground">{t("activityWaiting")}</h2>
+        {waitingEntries.length ? (
+          <ul className="flex flex-col gap-0.5 rounded-xl border border-border bg-card p-1">
+            {waitingEntries.map((entry) => entry.kind === "item"
+              ? <WaitingRow key={entry.item.id} item={entry.item} {...row} />
+              : (() => {
+                const key = requestKey(entry.request);
+                return <ReceivedOpenRow key={`req:${key}`} item={entry.request} now={row.now} busy={busyKey?.key === key ? busyKey.decision : null} disabled={busyKey !== null} notice={notices[key]} onDecide={onDecide} />;
+              })())}
+          </ul>
+        ) : showRequestsWaitingLoading ? (
+          <div role="status" className="flex items-center gap-2 rounded-xl border border-border bg-card p-4 text-2sm text-muted-foreground">
+            <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />
+            {t("activityRequestsLoading")}
+          </div>
+        ) : source === "requests" && requests.error ? (
+          <RequestsLoadError error={requests.error} onRetry={requests.retry} />
+        ) : <NothingWaits source={source} others={waitingOthers} onShowAll={() => onSource(null)} />}
+        {source === null && requests.error ? <RequestsLoadError error={requests.error} onRetry={requests.retry} /> : null}
+      </section>
+      {showSent ? (
+        <section aria-labelledby={`${id}-sent`} className="mt-8">
+          <h2 id={`${id}-sent`} className="mb-2 text-lg/6 font-semibold text-foreground">{t("activitySentHeading")}</h2>
+          <ul className="flex flex-col gap-0.5 rounded-xl border border-border bg-card p-1">
+            {sent.map((item) => <SentRequestRow key={item.docId} item={item} now={row.now} />)}
+          </ul>
+        </section>
+      ) : null}
+      {handledDays.length ? (
+        <section aria-labelledby={`${id}-handled`} className="mt-8">
+          <h2 id={`${id}-handled`} className="mb-2 text-lg/6 font-semibold text-foreground">{t("activityHandled")}</h2>
+          {handledDays.map(({ day, at, entries }) => (
+            <React.Fragment key={day}>
+              {at ? <h3 className="mt-3 mb-1 text-2sm font-medium text-muted-foreground">{dayTitle(at, row.now, row.timeZone, locale)}</h3> : null}
+              {/* The clear border lines the rows up with those in the panel above. */}
+              <ul className="border-x border-transparent px-1">
+                {entries.map((entry) => entry.kind === "item"
+                  ? <HandledRow key={entry.item.id} item={entry.item} {...row} />
+                  : <ReceivedHandledRow key={`req:${requestKey(entry.request)}`} item={entry.request} now={row.now} timeZone={row.timeZone} />)}
+              </ul>
+            </React.Fragment>
+          ))}
+        </section>
+      ) : null}
+      {showRetention ? <p className="mt-6 text-2sm text-muted-foreground">{t("activityRequestsRetention")}</p> : null}
+      {source !== "requests" && (handledFeed.length || history.status !== "end")
+        ? <HistoryEnd status={history.status} error={history.error} pages={history.pages?.length ?? 0} onMore={history.loadMore} onRetry={history.retry} />
+        : null}
+    </>
+  );
+}
+
+/** What waits for the member, what they sent, and what was handled, on one unified page. */
 export function ActivityView() {
   const { t, locale } = useLocale();
   const { orgId } = useWorkbenchOrg();
-  const [requestedTab, setRequestedTab] = useTabParam("feed");
-  const tab = requestedTab === "requests" ? "requests" : "feed";
-  const [box, setBox] = React.useState<RequestsBox>("received");
   const [requested, setRequested] = useTabParam("all", "source");
-  const source = ACTIVITY_SOURCES.find((each) => each === requested) ?? null;
+  const source: ActivityFilter | null = requested === "requests"
+    ? "requests"
+    : (ACTIVITY_SOURCES.find((each) => each === requested) ?? null);
   const { data, error, reload, update: updateFeed } = useActivity();
-  const history = useActivityHistory(source);
-  const requests = useActivityRequests(tab === "requests");
+  const history = useActivityHistory(source === "requests" ? null : source, source !== "requests");
+  const requests = useActivityRequests(true);
   const [busyKey, setBusyKey] = React.useState<{ key: string; decision: "allow" | "decline" } | null>(null);
   const [notices, setNotices] = React.useState<Record<string, DocRequestAnswer>>({});
   const timeZone = useMemberTimeZone();
   const now = useNow();
   const loaded = data !== undefined;
-  const openRequests = requests.data
-    ? requests.data.received.filter((item) => item.state === "open").length
-    : (data?.openRequests ?? 0);
 
   const visit = React.useEffectEvent(() => {
     const count = (kind: ActivityItem["kind"]) => data!.waiting.filter((item) => item.kind === kind).length;
@@ -692,28 +647,28 @@ export function ActivityView() {
   }
 
   return (
-    <div className="min-w-0" aria-busy={tab === "requests" ? (!requests.data && !requests.error) : (!data && !error)}>
+    <div className="min-w-0" aria-busy={!data && !error}>
       <PageHeader title={t("navActivity")} />
-      <div className="mt-4">
-        <Tabs value={tab} onValueChange={(next) => setRequestedTab(next)}>
-          <TabsList aria-label={t("navActivity")}>
-            <TabsTrigger value="feed">{t("activityTabFeed")}</TabsTrigger>
-            <TabsTrigger value="requests">
-              {t("activityTabRequests")}
-              {openRequests > 0 ? <span className="ml-1 text-2sm font-normal text-muted-foreground tabular-nums">{openRequests}</span> : null}
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
-      </div>
-      {tab === "requests" ? (
-        requests.data ? (
-          <ActivityRequestsContent requests={requests.data} box={box} onBox={setBox} now={now} busyKey={busyKey} notices={notices} onDecide={(item, decision) => void decide(item, decision)} />
-        ) : requests.error ? (
-          <div className="mt-8"><PageLoadError message={t("syncError", { error: t(errorCopyKey(loadErrorText(requests.error))) })} onRetry={() => void requests.reload()} /></div>
-        ) : <LoadingRows />
-      ) : data ? (
-        <ActivityContent feed={data} source={source} onSource={(next) => setRequested(next ?? "all")} onOpenRequests={() => setRequestedTab("requests")} history={history}
-          now={now} timeZone={timeZone} onOpen={open} onChange={(item, kind) => void change(item, kind)} />
+      {data ? (
+        <ActivityContent
+          feed={data}
+          source={source}
+          onSource={(next) => setRequested(next ?? "all")}
+          history={history}
+          requests={{
+            data: requests.data,
+            loading: !requests.data && !requests.error,
+            error: requests.error,
+            retry: () => void requests.reload(),
+            busyKey,
+            notices,
+            onDecide: (item, decision) => void decide(item, decision),
+          }}
+          now={now}
+          timeZone={timeZone}
+          onOpen={open}
+          onChange={(item, kind) => void change(item, kind)}
+        />
       ) : error ? (
         <div className="mt-8"><PageLoadError message={t("syncError", { error: t(errorCopyKey(loadErrorText(error))) })} onRetry={() => void reload()} /></div>
       ) : <LoadingRows />}

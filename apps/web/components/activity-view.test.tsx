@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import type { ActivityFeed, ActivityItem, ActivityRequests, ActivitySource } from "@/lib/activity";
-import { docAccessText, type DocRequestAnswer } from "@/lib/doc-access-copy";
+import type { ActivityFeed, ActivityFilter, ActivityItem, ActivityRequests } from "@/lib/activity";
+import { docAccessText } from "@/lib/doc-access-copy";
 import { LocaleProvider, type Locale } from "@/lib/i18n";
 import { LOCALES } from "@/lib/locale";
-import { ActivityContent, ActivityRequestsContent, type RequestsBox } from "./activity-view";
+import { ActivityContent, type ActivityRequestsState } from "./activity-view";
 
 const NOW = Date.parse("2026-12-24T12:00:00.000Z");
 const item = (id: string, over: Partial<ActivityItem> = {}): ActivityItem => ({
@@ -15,31 +15,18 @@ const item = (id: string, over: Partial<ActivityItem> = {}): ActivityItem => ({
 });
 const run = (over: Partial<NonNullable<ActivityItem["run"]>> = {}) => ({ status: "delivered" as const, taskOutcome: "completed" as const, reason: null, sentTo: null, ...over });
 
-function render({ waiting = [], handled = [], source = null, status = "end", locale = "en", onOpenRequests, ...feed }: {
-  waiting?: ActivityItem[]; handled?: ActivityItem[]; source?: ActivitySource | null; status?: "loading" | "error" | "more" | "end"; locale?: Locale; onOpenRequests?: () => void;
+function render({ waiting = [], handled = [], source = null, status = "end", locale = "en", requests, ...feed }: {
+  waiting?: ActivityItem[]; handled?: ActivityItem[]; source?: ActivityFilter | null; status?: "loading" | "error" | "more" | "end"; locale?: Locale; requests?: ActivityRequestsState;
 } & Partial<Omit<ActivityFeed, "waiting">>) {
   const none = () => {};
   const html = renderToStaticMarkup(
     <LocaleProvider initialLocale={locale}>
-      <ActivityContent feed={{ waiting, connected: ["slack"], sources: ["slack"], ...feed }} source={source} onSource={none} onOpenRequests={onOpenRequests} now={NOW} timeZone="UTC" onOpen={none} onChange={none}
+      <ActivityContent feed={{ waiting, connected: ["slack"], sources: ["slack"], ...feed }} source={source} onSource={none} requests={requests} now={NOW} timeZone="UTC" onOpen={none} onChange={none}
         history={{ pages: status === "loading" || status === "error" ? undefined : [{ items: handled, next: null }], status, loadMore: none, retry: none }} />
     </LocaleProvider>,
   );
   const rows = html.split("<li").slice(1).map((row) => row.split("</li>")[0]);
   return { html, text: (part: string) => part.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), row: (title: string) => rows.find((row) => row.includes(title)) ?? "" };
-}
-
-function renderRequests({ requests, box = "received", locale = "en", notices = {}, busyKey = null }: {
-  requests: ActivityRequests; box?: RequestsBox; locale?: Locale; notices?: Record<string, DocRequestAnswer>;
-  busyKey?: { key: string; decision: "allow" | "decline" } | null;
-}) {
-  const none = () => {};
-  const html = renderToStaticMarkup(
-    <LocaleProvider initialLocale={locale}>
-      <ActivityRequestsContent requests={requests} box={box} onBox={none} now={NOW} busyKey={busyKey} notices={notices} onDecide={none} />
-    </LocaleProvider>,
-  );
-  return { html, text: html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() };
 }
 
 test("waiting and handled items are two groups, the handled ones by day", () => {
@@ -131,69 +118,90 @@ test("the end of the history loads more, retries or says that it is the end", ()
   assert.match(render({ status: "error" }).html, /<button[^>]*>.*Retry<\/button>/);
 });
 
-test("empty feed states point to open requests when any are waiting", () => {
-  const none = () => {};
-  const firstVisit = render({ sources: [], openRequests: 2, onOpenRequests: none });
-  assert.match(firstVisit.html, /2 waiting in Requests/);
-  assert.match(firstVisit.html, /View requests/);
-
-  const idle = render({ handled: [item("Old", { outcome: "approved" })], openRequests: 1, onOpenRequests: none });
-  assert.match(idle.html, /1 waiting in Requests/);
-  assert.match(idle.html, /View requests/);
-
-  const quiet = render({ sources: [], openRequests: 0, onOpenRequests: none });
-  assert.doesNotMatch(quiet.html, /View requests/);
-});
-
-test("requests tab renders received actions, handled outcomes, and neutral vs allowed sent rows", () => {
+test("unified page merges open doc requests into Waiting, shows Sent, and keeps requests out of other filters", () => {
   const requests: ActivityRequests = {
     received: [
-      { docId: "doc-open", memberId: "m-1", title: "Q3 Plan", name: "Mia", email: "mia@example.test", state: "open", at: "2026-12-24T11:30:00.000Z" },
-      { docId: "doc-done", memberId: "m-2", title: "Budget", name: "Ben", email: "ben@example.test", state: "declined", at: "2026-12-24T10:00:00.000Z" },
+      { docId: "doc-old", memberId: "m-1", title: "Older Plan", name: "Mia", email: "mia@example.test", state: "open", at: "2026-12-24T09:00:00.000Z" },
+      { docId: "doc-new", memberId: "m-2", title: "Newer Plan", name: "Ben", email: "ben@example.test", state: "open", at: "2026-12-24T11:50:00.000Z" },
+      { docId: "doc-done", memberId: "m-3", title: "Budget", name: "Kim", email: "kim@example.test", state: "declined", at: "2026-12-24T10:00:00.000Z" },
     ],
     sent: [
       { docId: "doc-secret", title: null, state: "sent", at: "2026-12-24T11:45:00.000Z" },
-      { docId: "doc-shared", title: "Team Notes", state: "allowed", at: "2026-12-24T09:00:00.000Z" },
+      { docId: "doc-shared", title: "Team Notes", state: "allowed", at: "2026-12-24T08:00:00.000Z" },
     ],
   };
 
-  const received = renderRequests({ requests, box: "received", notices: { "doc-open:m-1": "live" } });
-  assert.match(received.html, /href="\/p\/doc-open"/);
-  assert.match(received.html, /Q3 Plan/);
-  assert.match(received.html, /Allow viewing/);
-  assert.match(received.html, /Don&#x27;t allow/);
-  assert.match(received.html, /role="alert"/);
-  assert.match(received.html, /Not shared/);
-  assert.match(received.html, /14 days/);
+  const all = render({
+    waiting: [item("Mid approval", { at: "2026-12-24T10:30:00.000Z" })],
+    handled: [item("Morning", { outcome: "approved", at: "2026-12-24T11:00:00.000Z" })],
+    requests: { data: requests, busyKey: { key: "doc-old:m-1", decision: "allow" }, notices: { "doc-old:m-1": "live" } },
+  });
+  // Filter counts include open received requests.
+  assert.match(all.html, /aria-label="All, 3 waiting for you"/);
+  assert.match(all.html, /aria-label="Requests, 2 waiting for you"/);
+  // Longest-wait order across approvals and open doc requests.
+  assert.ok(all.html.indexOf("Older Plan") < all.html.indexOf("Mid approval"));
+  assert.ok(all.html.indexOf("Mid approval") < all.html.indexOf("Newer Plan"));
+  // All decision buttons disable while one request is in flight, with only one spinner.
+  const decisionButtons = [...all.html.matchAll(/<button\b[^>]*>(?:Allow viewing|Don&#x27;t allow|<svg[^>]*>.*?<\/svg>(?:Allow viewing|Don&#x27;t allow))<\/button>/g)].map((m) => m[0]);
+  assert.equal(decisionButtons.length, 4);
+  assert.ok(decisionButtons.every((tag) => tag.includes("disabled")));
+  assert.equal([...all.html.matchAll(/animate-spin/g)].length, 1);
+  assert.match(all.html, /role="alert"/);
+  // Sent section renders neutral vs allowed rows.
+  assert.match(all.html, /Sent by you/);
+  assert.match(all.html, /href="\/p\/doc-secret"/);
+  assert.match(all.html, />Document access request</);
+  assert.match(all.html, /href="\/p\/doc-shared"/);
+  assert.match(all.html, /Team Notes/);
+  // Handled merges both approvals and doc requests by day.
+  assert.match(all.html, /Budget/);
+  assert.match(all.html, /Not shared/);
+  assert.match(all.html, /14 days/);
 
-  const sent = renderRequests({ requests, box: "sent" });
-  assert.match(sent.html, /href="\/p\/doc-secret"/);
-  assert.match(sent.html, />Document access request</);
-  assert.match(sent.html, /Sent<\/span>/);
-  assert.match(sent.html, /href="\/p\/doc-shared"/);
-  assert.match(sent.html, /Team Notes/);
-  assert.match(sent.html, /Allowed<\/span>/);
+  // Selecting Slack hides all doc requests and counts them in "waiting in other types".
+  const slackOnly = render({ waiting: [], requests: { data: requests }, source: "slack" });
+  assert.doesNotMatch(slackOnly.html, /Older Plan|Sent by you|Budget|Document access request/);
+  assert.match(slackOnly.html, /2 waiting in other types/);
 
-  const emptyZh = renderRequests({ requests: { received: [], sent: [] }, box: "received", locale: "zh" });
-  assert.match(emptyZh.html, /没有收到的协作请求/);
-  assert.match(emptyZh.html, /14 天/);
+  // Selecting Requests shows only doc requests and hides Slack items.
+  const reqOnly = render({
+    waiting: [item("Slack card")],
+    handled: [item("Old Slack", { outcome: "approved" })],
+    requests: { data: requests },
+    source: "requests",
+  });
+  assert.doesNotMatch(reqOnly.html, /Slack card|Old Slack/);
+  assert.match(reqOnly.html, /Older Plan/);
+  assert.match(reqOnly.html, /Sent by you/);
+  assert.match(reqOnly.html, /Budget/);
 });
 
-test("open received requests sort longest-wait first, disable all rows while deciding, and omit chat-only phrasing on Activity", () => {
-  const requests: ActivityRequests = {
-    received: [
-      { docId: "doc-new", memberId: "m-1", title: "Newer Plan", name: "Mia", email: "mia@example.test", state: "open", at: "2026-12-24T11:50:00.000Z" },
-      { docId: "doc-old", memberId: "m-2", title: "Older Plan", name: "Ben", email: "ben@example.test", state: "open", at: "2026-12-24T09:00:00.000Z" },
-    ],
-    sent: [],
-  };
-  const rendered = renderRequests({ requests, box: "received", busyKey: { key: "doc-old:m-2", decision: "allow" } });
-  assert.ok(rendered.html.indexOf("Older Plan") < rendered.html.indexOf("Newer Plan"), "longest wait is listed first");
-  const buttons = [...rendered.html.matchAll(/<button\b[^>]*>/g)].map((m) => m[0]).filter((tag) => !tag.includes("aria-pressed"));
-  assert.equal(buttons.length, 4);
-  assert.ok(buttons.every((tag) => tag.includes("disabled")), "all decision buttons disable while one request is in flight");
-  assert.equal([...rendered.html.matchAll(/animate-spin/g)].length, 1, "only the active button shows a spinner");
+test("users with only doc requests do not see FirstVisit, and independent loading/error never blocks feed", () => {
+  // Only a sent request -> never FirstVisit.
+  const sentOnly = render({
+    sources: [],
+    requests: { data: { received: [], sent: [{ docId: "doc-1", title: null, state: "sent", at: "2026-12-24T11:00:00.000Z" }] } },
+  });
+  assert.doesNotMatch(sentOnly.html, /No activity yet/);
+  assert.match(sentOnly.html, /Sent by you/);
+  assert.match(sentOnly.html, /Document access request/);
 
+  // Loading requests while openRequests > 0 does not flash "Nothing is waiting for you".
+  const loadingReq = render({ openRequests: 1, requests: { loading: true } });
+  assert.doesNotMatch(loadingReq.html, /Nothing is waiting for you/);
+  assert.match(loadingReq.html, /Loading requests/);
+
+  // Requests error still shows waiting approvals and provides a retry banner.
+  const reqError = render({
+    waiting: [item("Slack card")],
+    requests: { error: new Error("HTTP 503"), retry: () => {} },
+  });
+  assert.match(reqError.html, /Slack card/);
+  assert.match(reqError.html, /Could not load requests/);
+  assert.match(reqError.html, /Retry/);
+
+  // Activity copy omits chat-only phrasing across all 4 locales.
   const chatOnly: Record<Locale, string> = { en: "ask me here", zh: "在这里告诉我", "pt-BR": "aqui", de: "mich hier darum" };
   for (const locale of LOCALES) {
     for (const state of ["allowed", "ended", "live"] as const) {

@@ -31,18 +31,19 @@ const historyKey = (orgId: string | null, source: ActivitySource | null) => (_in
 export type HistoryStatus = "loading" | "error" | "more" | "end";
 
 /** The handled items of one source, or of all. A refresh reads the first page again, and the later ones only if it changed. */
-export function useActivityHistory(source: ActivitySource | null) {
+export function useActivityHistory(source: ActivitySource | null, enabled = true) {
   const { orgId } = useWorkbenchOrg();
   const { mutate } = useSWRConfig();
+  const activeOrg = enabled ? orgId : null;
   const { data, error, size, setSize, isValidating } = useSWRInfinite<ActivityPage, Error>(
-    historyKey(orgId, source),
+    historyKey(activeOrg, source),
     ([, org, only, before]: HistoryKey) => orgResources.activityHistory(org, only, before).load() as Promise<unknown> as Promise<ActivityPage>,
     LIVE,
   );
   const more = Boolean(data?.at(-1)?.next), missing = !data || (more && data.length < size);
-  const status: HistoryStatus = missing ? error && !isValidating ? "error" : "loading" : more ? "more" : "end";
+  const status: HistoryStatus = !enabled ? "end" : missing ? error && !isValidating ? "error" : "loading" : more ? "more" : "end";
   // A change to the list drops the answer that was on its way, and the error of one that failed. Either is asked for again.
-  const dropped = Boolean(orgId) && missing && !error && !isValidating;
+  const dropped = Boolean(activeOrg) && missing && !error && !isValidating;
   React.useEffect(() => {
     if (dropped) void setSize(size);
   }, [dropped, setSize, size]);

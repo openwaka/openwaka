@@ -82,12 +82,12 @@ async function walkthrough(t, origin) {
     await miaPage.getByText(SENT_BANNER, { exact: true }).waitFor({ timeout: 30_000 });
   }
 
-  // 2. Mia checks Activity > Requests > Sent: all 4 rows look identically neutral with zero titles leaked, and no sidebar badge.
-  await miaPage.goto(`${origin}/activity?tab=requests`);
+  // 2. Mia checks /activity directly: sees her 4 neutral Sent rows immediately (no extra tab, never FirstVisit), zero titles leaked, and no sidebar badge.
+  await miaPage.goto(`${origin}/activity`);
   await counted(miaPage, 0);
-  await miaPage.getByRole("button", { name: "Sent", exact: true }).click();
   const sentRows = miaPage.locator('[data-slot="activity-request-sent"]');
-  await waitFor(async () => (await sentRows.count()) === 4, { timeout: 30_000, message: "all four sent requests" });
+  await waitFor(async () => (await sentRows.count()) === 4, { timeout: 60_000, message: "all four sent requests" });
+  t.assert.equal(await miaPage.getByText("No activity yet").count(), 0);
   for (const secret of ["Q3 Forecast", "Hiring Plan", "Other Team Secret"]) {
     t.assert.equal(await miaPage.getByText(secret).count(), 0, `no leaked title: ${secret}`);
   }
@@ -95,20 +95,17 @@ async function walkthrough(t, origin) {
     await sentRows.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-state"))),
     ["sent", "sent", "sent", "sent"],
   );
-  await shot(miaPage, "mia-sent-before", "Mia's Sent requests show four identical neutral entries without revealing which documents exist.");
+  await shot(miaPage, "mia-sent-before", "Mia opens Activity directly and sees four identical neutral Sent entries without revealing which documents exist.");
 
-  // 3. Ada sees sidebar count 2 and a cross-hint on empty Approvals & tasks, then switches to Requests > Received.
+  // 3. Ada opens /activity directly: sidebar count 2, Requests filter pill with 2, and both open requests directly in Waiting for you.
   const adaPage = await t.page(ada, { locale: "en", viewport: DESKTOP });
   await adaPage.goto(`${origin}/activity`);
   await counted(adaPage, 2);
-  await adaPage.getByText("2 waiting in Requests").waitFor({ timeout: 60_000 });
-  await shot(adaPage, "ada-empty-hint", "Ada's empty feed points her directly to the 2 open requests.");
-  await adaPage.getByRole("button", { name: "View requests" }).click();
-  await adaPage.waitForURL((url) => url.pathname === "/activity" && url.searchParams.get("tab") === "requests");
   const openReceived = adaPage.locator('[data-slot="activity-request-received"][data-state="open"]');
-  await waitFor(async () => (await openReceived.count()) === 2, { timeout: 30_000, message: "two open received requests" });
+  await waitFor(async () => (await openReceived.count()) === 2, { timeout: 60_000, message: "two open received requests" });
   t.assert.equal(await adaPage.getByText("Other Team Secret").count(), 0);
-  await shot(adaPage, "ada-received-open", "Ada sees Mia's two open requests with Allow viewing and Don't allow buttons.");
+  await adaPage.getByRole("button", { name: "Requests, 2 waiting for you" }).waitFor();
+  await shot(adaPage, "ada-received-open", "Ada opens Activity directly and sees Mia's two open requests right in Waiting for you.");
 
   // 4. Ada allows Q3 Forecast right in Activity -> badge decrements immediately to 1, row moves to Handled.
   const forecastRow = openReceived.filter({ hasText: "Q3 Forecast" });
@@ -121,11 +118,10 @@ async function walkthrough(t, origin) {
   await hiringRow.getByRole("button", { name: "Don't allow" }).click();
   await adaPage.locator('[data-slot="activity-request-received"][data-state="declined"]').filter({ hasText: "Hiring Plan" }).waitFor({ timeout: 30_000 });
   await counted(adaPage, 0);
-  await shot(adaPage, "ada-received-handled", "After answering both requests, both appear under Handled and the sidebar count clears.");
+  await shot(adaPage, "ada-received-handled", "After answering both requests, both appear under Handled by day and the sidebar count clears.");
 
-  // 6. Mia reloads Sent -> Q3 Forecast shows its real title + Allowed and opens; the other 3 remain neutral Sent.
-  await miaPage.goto(`${origin}/activity?tab=requests`);
-  await miaPage.getByRole("button", { name: "Sent", exact: true }).click();
+  // 6. Mia reloads /activity -> Q3 Forecast shows its real title + Allowed and opens; the other 3 remain neutral Sent.
+  await miaPage.goto(`${origin}/activity`);
   const allowedSent = miaPage.locator('[data-slot="activity-request-sent"][data-state="allowed"]');
   await allowedSent.filter({ hasText: "Q3 Forecast" }).waitFor({ timeout: 30_000 });
   t.assert.equal(await miaPage.locator('[data-slot="activity-request-sent"][data-state="sent"]').count(), 3);
@@ -137,8 +133,7 @@ async function walkthrough(t, origin) {
 
   // 7. Revoking access hides the title again and reverts Sent back to neutral `sent`.
   await t.query("DELETE FROM doc_member_access WHERE \"docId\" = $1", [forecast]);
-  await miaPage.goto(`${origin}/activity?tab=requests`);
-  await miaPage.getByRole("button", { name: "Sent", exact: true }).click();
+  await miaPage.goto(`${origin}/activity`);
   await waitFor(async () => (await miaPage.locator('[data-slot="activity-request-sent"][data-state="sent"]').count()) === 4, { timeout: 30_000, message: "revoked Doc reverts to neutral sent" });
   t.assert.equal(await miaPage.getByText("Q3 Forecast").count(), 0);
   await miaPage.goto(`${origin}/p/${forecast}`);
@@ -146,22 +141,21 @@ async function walkthrough(t, origin) {
 
   // 8. Third-party teammate and outsider in another team see nothing and cannot query Paper Kite's requests.
   const benPage = await t.page(ben, { locale: "en", viewport: DESKTOP });
-  await benPage.goto(`${origin}/activity?tab=requests`);
-  await benPage.getByText("No received requests").waitFor({ timeout: 60_000 });
+  await benPage.goto(`${origin}/activity`);
+  await benPage.getByRole("heading", { name: "No activity yet" }).waitFor({ timeout: 60_000 });
   await counted(benPage, 0);
-  await benPage.getByRole("button", { name: "Sent", exact: true }).click();
-  await benPage.getByText("No sent requests").waitFor({ timeout: 30_000 });
+  t.assert.equal(await benPage.locator('[data-slot="activity-request-received"], [data-slot="activity-request-sent"]').count(), 0);
 
   const outsiderRes = await fetch(`${origin}/api/orgs/${team.id}/activity/requests`, { headers: { cookie: omar.cookie } });
   t.assert.equal(outsiderRes.status, 404, "another team cannot read Paper Kite's requests");
 
-  // 9. Phone 390px + Chinese locale layout check.
+  // 9. Phone 390px + Chinese locale + Requests filter check.
   await t.query(`UPDATE "user" SET locale = 'zh' WHERE id = $1`, [ada.userId]);
   const adaPhone = await t.page(ada, { locale: "zh", viewport: PHONE });
-  await adaPhone.goto(`${origin}/activity?tab=requests`);
-  await adaPhone.getByRole("tab", { name: "协作请求" }).waitFor({ timeout: 60_000 });
+  await adaPhone.goto(`${origin}/activity?source=requests`);
+  await adaPhone.getByRole("button", { name: "协作请求", pressed: true }).waitFor({ timeout: 60_000 });
   await adaPhone.getByText("Q3 Forecast").waitFor({ timeout: 30_000 });
-  await shot(adaPhone, "ada-zh-390", "Chinese layout on a 390px phone screen.");
+  await shot(adaPhone, "ada-zh-390", "Chinese layout on a 390px phone screen with Requests filter.");
 
   for (const page of [miaPage, adaPage, benPage, adaPhone]) {
     t.assert.deepEqual(page.errors.filter((err) => !err.includes("/api/me/context")), []);

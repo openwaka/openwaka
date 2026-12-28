@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { ActivityFeed, ActivityItem } from "./activity";
-import { applyChange, byDay, byWait, filterSources, handledItems, placeItem, tryChange, unreadWaiting, type ActivityState } from "./activity-feed";
+import type { ActivityFeed, ActivityItem, ReceivedDocRequest } from "./activity";
+import { applyChange, byDay, byWait, filterSources, handledItems, mergeHandledByDay, mergeWaiting, placeItem, tryChange, unreadWaiting, visibleHandledRequests, type ActivityState } from "./activity-feed";
 
 const item = (id: string, over: Partial<ActivityItem> = {}): ActivityItem => ({
   id, kind: "approval", source: "slack", title: id, at: "2026-12-24T09:00:00.000Z", unread: true, url: "https://x.slack.com/1", href: null,
@@ -103,4 +103,56 @@ test("a refresh that read the old lists while the change was sent does not bring
 test("opening an item only takes its dot away", () => {
   const state = applyChange({ feed: feed([item("w")]), pages: [{ items: [handled("a", "12", { unread: true })], next: null }] }, item("w"), "seen", "");
   assert.deepEqual([state.feed!.waiting[0].unread, state.feed!.waiting[0].outcome, state.pages![0].items[0].unread], [false, null, true]);
+});
+
+const docReq = (docId: string, at: string, state: ReceivedDocRequest["state"] = "allowed"): ReceivedDocRequest => ({
+  docId, memberId: "m-1", title: docId, name: "Mia", email: "mia@example.test", state, at,
+});
+
+test("waiting items and open doc requests merge longest-wait first", () => {
+  const merged = mergeWaiting(
+    [item("late-approval", { at: "2026-12-24T11:00:00.000Z" }), item("no-time", { at: null })],
+    [docReq("early-doc", "2026-12-24T08:00:00.000Z", "open"), docReq("mid-doc", "2026-12-24T10:00:00.000Z", "open")],
+  );
+  assert.deepEqual(
+    merged.map((entry) => entry.kind === "item" ? entry.item.id : entry.request.docId),
+    ["early-doc", "mid-doc", "late-approval", "no-time"],
+  );
+});
+
+test("handled doc requests respect paginated history bounds until history reaches its end", () => {
+  const historyPage1 = [handled("h1", "15"), handled("h2", "12")];
+  const reqs = [
+    docReq("recent-doc", "2026-12-24T14:00:00.000Z", "allowed"),
+    docReq("boundary-doc", "2026-12-24T12:00:00.000Z", "declined"),
+    docReq("older-doc", "2026-12-23T10:00:00.000Z", "ended"),
+  ];
+  // While more history pages exist, older doc requests wait until history reaches their date.
+  assert.deepEqual(
+    visibleHandledRequests(reqs, historyPage1, "more").map((r) => r.docId),
+    ["recent-doc", "boundary-doc"],
+  );
+  assert.deepEqual(visibleHandledRequests(reqs, [], "loading"), [], "waits while first history page is loading");
+
+  // Once the next page loads past the older doc request, it joins the list in chronological order.
+  const historyPage2 = [...historyPage1, item("h3", { outcome: "approved", at: "2026-12-22T09:00:00.000Z" })];
+  assert.deepEqual(
+    visibleHandledRequests(reqs, historyPage2, "more").map((r) => r.docId),
+    ["recent-doc", "boundary-doc", "older-doc"],
+  );
+
+  // When history has no more pages (even if older than the last history item), every handled request is shown.
+  assert.deepEqual(
+    visibleHandledRequests(reqs, historyPage1, "end").map((r) => r.docId),
+    ["recent-doc", "boundary-doc", "older-doc"],
+  );
+
+  const grouped = mergeHandledByDay(historyPage1, visibleHandledRequests(reqs, historyPage1, "end"), "UTC");
+  assert.deepEqual(
+    grouped.map(({ day, entries }) => [day, entries.map((e) => e.kind === "item" ? e.item.id : e.request.docId)]),
+    [
+      ["2026-12-24", ["h1", "recent-doc", "h2", "boundary-doc"]],
+      ["2026-12-23", ["older-doc"]],
+    ],
+  );
 });

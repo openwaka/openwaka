@@ -1,18 +1,36 @@
-import type { ActivityChange, ActivityFeed, ActivityItem, ActivityPage, ActivitySource } from "./activity";
+import type { ActivityChange, ActivityFeed, ActivityItem, ActivityPage, ActivitySource, ReceivedDocRequest } from "./activity";
 import { ACTIVITY_SOURCES } from "./activity";
 import { dayKey } from "./goal-days";
 
 /** What the page holds: the waiting items, and the pages of history loaded so far. */
 export type ActivityState = { feed?: ActivityFeed; pages?: ActivityPage[] };
 
+export type ActivityEntry =
+  | { kind: "item"; item: ActivityItem }
+  | { kind: "request"; request: ReceivedDocRequest };
+
 /** The number in the menu: unread waiting activity items plus open incoming requests. */
 export const unreadWaiting = (feed: ActivityFeed | undefined) => (feed?.waiting.filter((item) => item.unread).length ?? 0) + (feed?.openRequests ?? 0);
 
-const time = (item: ActivityItem) => item.at ? Date.parse(item.at) : null;
+const time = (item: Pick<ActivityItem, "at">) => item.at ? Date.parse(item.at) : null;
+const entryTime = (entry: ActivityEntry) => entry.kind === "item" ? time(entry.item) : Date.parse(entry.request.at);
 
 /** Longest wait first. An item without a time goes last. */
 export function byWait(items: readonly ActivityItem[]) {
   return items.toSorted((a, b) => (time(a) ?? Infinity) === (time(b) ?? Infinity) ? 0 : (time(a) ?? Infinity) - (time(b) ?? Infinity));
+}
+
+/** Waiting activity items and open received Doc requests merged in one list, longest wait first. */
+export function mergeWaiting(waiting: readonly ActivityItem[], receivedOpen: readonly ReceivedDocRequest[]): ActivityEntry[] {
+  const entries: ActivityEntry[] = [
+    ...waiting.map((item): ActivityEntry => ({ kind: "item", item })),
+    ...receivedOpen.map((request): ActivityEntry => ({ kind: "request", request })),
+  ];
+  return entries.toSorted((a, b) => {
+    const ta = entryTime(a) ?? Infinity;
+    const tb = entryTime(b) ?? Infinity;
+    return ta === tb ? 0 : ta - tb;
+  });
 }
 
 /**
@@ -24,6 +42,28 @@ export function handledItems(pages: readonly ActivityPage[] | undefined, waiting
   return (pages ?? []).flatMap((page) => page.items).filter((item) => !seen.has(item.id) && seen.add(item.id));
 }
 
+/**
+ * Limits handled Doc requests (loaded all at once for 14 days) to the time range already loaded by paginated history,
+ * so older requests never appear above unloaded history pages. Once history reaches its end (or errors), every handled
+ * request is included.
+ */
+export function visibleHandledRequests(
+  receivedHandled: readonly ReceivedDocRequest[],
+  handledFeed: readonly ActivityItem[],
+  historyStatus: "loading" | "error" | "more" | "end",
+): ReceivedDocRequest[] {
+  if (!receivedHandled.length) return [];
+  if (historyStatus === "end" || historyStatus === "error") return [...receivedHandled];
+  if (!handledFeed.length) return [];
+  let oldest: number | null = null;
+  for (const item of handledFeed) {
+    const ts = time(item);
+    if (ts !== null && (oldest === null || ts < oldest)) oldest = ts;
+  }
+  if (oldest === null) return [...receivedHandled];
+  return receivedHandled.filter((req) => Date.parse(req.at) >= oldest);
+}
+
 /** The items under the day they were handled in this time zone. One without a time stays with the item above it. */
 export function byDay(items: readonly ActivityItem[], timeZone: string) {
   const days: { day: string; at: string | null; items: ActivityItem[] }[] = [];
@@ -31,6 +71,30 @@ export function byDay(items: readonly ActivityItem[], timeZone: string) {
     const last = days.at(-1), day = item.at ? dayKey(item.at, timeZone) : last?.day ?? "";
     if (last?.day === day) last.items.push(item);
     else days.push({ day, at: item.at, items: [item] });
+  }
+  return days;
+}
+
+/** Handled activity items and handled received Doc requests grouped by local day, newest first. */
+export function mergeHandledByDay(
+  handledFeed: readonly ActivityItem[],
+  handledRequests: readonly ReceivedDocRequest[],
+  timeZone: string,
+) {
+  const entries: ActivityEntry[] = [
+    ...handledFeed.map((item): ActivityEntry => ({ kind: "item", item })),
+    ...handledRequests.map((request): ActivityEntry => ({ kind: "request", request })),
+  ].toSorted((a, b) => {
+    const ta = entryTime(a) ?? -Infinity;
+    const tb = entryTime(b) ?? -Infinity;
+    return ta === tb ? 0 : tb - ta;
+  });
+  const days: { day: string; at: string | null; entries: ActivityEntry[] }[] = [];
+  for (const entry of entries) {
+    const at = entry.kind === "item" ? entry.item.at : entry.request.at;
+    const last = days.at(-1), day = at ? dayKey(at, timeZone) : last?.day ?? "";
+    if (last?.day === day) last.entries.push(entry);
+    else days.push({ day, at, entries: [entry] });
   }
   return days;
 }

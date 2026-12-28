@@ -6,6 +6,8 @@ export const ACTIVITY_NAV_COOKIE = "waka_activity";
 /** Every source, in the order of the page's filters. */
 export const ACTIVITY_SOURCES = ["slack", "teams", "whatsapp", "telegram", "imessage", "web", "goal", "task"] as const;
 export type ActivitySource = (typeof ACTIVITY_SOURCES)[number];
+/** Client-side filter options on the Activity page (`requests` is never passed to `/activity/history`). */
+export type ActivityFilter = ActivitySource | "requests";
 
 export type ActivityOutcome = "approved" | "denied" | "answered" | "expired" | "withdrawn" | "dismissed" | "done";
 

@@ -166,14 +166,24 @@ test("Auto, Ask and Off decide an MCP call, with the check of what the person as
   model.readOnly = 0.95;
   assert.equal(typeof await run("delete_contact"), "string", "a destructive tool set to Auto never uses readOnly to bypass asked");
   await f.policy("mcp", "add_note", "auto");
-  assert.equal((await run("add_note", { mode: "inspect" }) as Row).answer, "approved", "an unannotated MCP tool set to Auto passes when readOnly >= 0.8");
-  await f.policy("mcp", "add_note", null);
+  model.outward = 0.51;
+  assert.equal(typeof await run("add_note", { mode: "inspect" }), "string", "Auto readOnly still requires outward <= 0.5 when asked is low");
+  model.outward = 0.5;
+  model.permanent = 0.51;
+  assert.equal(typeof await run("add_note", { mode: "inspect" }), "string", "Auto readOnly still requires permanent <= 0.5 when asked is low");
+  model.permanent = 0.5;
+  assert.equal((await run("add_note", { mode: "inspect" }) as Row).answer, "approved", "an unannotated MCP tool set to Auto passes when readOnly >= 0.8 and outward/permanent <= 0.5");
+  model.asked = 0.65;
+  model.outward = 0.9;
   model.readOnly = 0;
+  assert.equal((await run("add_note", { mode: "send" }) as Row).answer, "approved", "explicit Auto still runs requested calls regardless of outward");
+  model.outward = 0.5;
+  await f.policy("mcp", "add_note", null);
 
   await f.policy("mcp", "find_contact", "off");
   assert.match(String(await run("find_contact")), /^denied: .*turned this MCP tool off/);
   assert.match(String(await run("missing")), /^denied: This MCP tool is unavailable/);
-  assert.deepEqual(f.crm.calls.map(({ name }) => name), ["find_contact", "add_note", "delete_contact", "add_note"]);
+  assert.deepEqual(f.crm.calls.map(({ name }) => name), ["find_contact", "add_note", "delete_contact", "add_note", "add_note"]);
 
   const { ctx: task } = await scheduledToolsContext(f, "web");
   assert.match(String(await run("add_note", {}, {}, task)), /^denied: /);

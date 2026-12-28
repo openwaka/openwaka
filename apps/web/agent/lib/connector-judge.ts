@@ -91,8 +91,9 @@ async function review(ctx: DecisionContext, call: DecisionCall, catalog: Record<
     if (!hasDecisionModel()) return verdict;
     const checkReadOnly = Boolean(call.hints && call.hints.destructiveHint !== true);
     const questions: Partial<typeof connectorQuestions & { readOnly: typeof mcpReadOnlyQuestion }> = ordinary ? { outward: connectorQuestions.outward }
-      : allowed ? (checkReadOnly ? { asked: connectorQuestions.asked, readOnly: mcpReadOnlyQuestion } : { asked: connectorQuestions.asked })
-      : (checkReadOnly ? { ...connectorQuestions, readOnly: mcpReadOnlyQuestion } : connectorQuestions);
+      : checkReadOnly ? { ...connectorQuestions, readOnly: mcpReadOnlyQuestion }
+      : allowed ? { asked: connectorQuestions.asked }
+      : connectorQuestions;
     // Eve's own decide leaves out the cost, which the team pays. It would also keep a private conversation out of the gateway's transcripts.
     const { answers, usage, providerMetadata } = await decide({
       model: MODEL, questions, state, maxRetries: 0, abortSignal: signal, telemetry: { isEnabled: false },
@@ -108,9 +109,16 @@ async function review(ctx: DecisionContext, call: DecisionCall, catalog: Record<
     outward = answers.outward?.probability ?? null;
     readOnly = answers.readOnly?.probability ?? null;
     if (ordinary) return outward === null ? verdict : verdict = outward >= OUTWARD_SURE ? { reason: "outward" } : "approved";
+    const safeReadOnly = checkReadOnly && readOnly !== null && readOnly >= READ_ONLY_MIN
+      && outward !== null && outward <= OUTWARD_MAX && permanent !== null && permanent <= PERMANENT_MAX;
+    if (allowed) {
+      if (asked !== null && asked >= ASKED_MIN) return verdict = "approved";
+      if (safeReadOnly) return verdict = "approved";
+      return asked === null ? verdict : verdict = { reason: "unrequested" };
+    }
     if (outward !== null && outward > OUTWARD_MAX) return verdict = { reason: "outward" };
     if (permanent !== null && permanent > PERMANENT_MAX) return verdict = { reason: "permanent" };
-    if (checkReadOnly && readOnly !== null && readOnly >= READ_ONLY_MIN) return verdict = "approved";
+    if (safeReadOnly) return verdict = "approved";
     return asked === null ? verdict : verdict = asked >= ASKED_MIN ? "approved" : { reason: "unrequested" };
   } catch (error) {
     failed = error instanceof Error ? error.name : "unknown";

@@ -160,7 +160,6 @@ export function EmailCodeSignIn({
     }
     // Keep the verifying state after success until the caller navigates away.
     await onSignedIn();
-    setPending(null);
   }
 
   function onSubmit(event: React.FormEvent<HTMLFormElement>) {

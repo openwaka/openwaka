@@ -365,15 +365,15 @@ describe("email code sign-in", () => {
       const conversions = [await product.next(), await product.next()];
       const signup = conversions.find(e => e.event === "waka_signed_up")!;
       assert.equal(signup.properties.method, provider);
-      // Approval activation excludes the email and ad attribution, regardless of sign-in method.
+      // Private return URLs keep the existing attribution boundary; only Slack omits the profile email.
       const approvalSignup = destination.startsWith("/welcome/");
       const publicSignup = !destination.startsWith("/join") && !approvalSignup;
       const fromSlack = provider === "slack";
       assert.equal(signup.properties.gclid, publicSignup && !fromSlack ? `test-${provider}` : undefined);
-      assert.deepEqual(signup.properties.$set, fromSlack || approvalSignup ? undefined : { email });
+      assert.deepEqual(signup.properties.$set, fromSlack ? undefined : { email });
       assert.deepEqual(welcomed.splice(0), fromSlack ? [] : [email]);
-      if (fromSlack || approvalSignup) assert.ok(!JSON.stringify(conversions).includes(email));
-      assert.equal(cookies.some(line => line.startsWith("waka_meta_reg=1;")), !fromSlack && !approvalSignup);
+      if (fromSlack) assert.ok(!JSON.stringify(conversions).includes(email));
+      assert.equal(cookies.some(line => line.startsWith("waka_meta_reg=1;")), !fromSlack);
       assert.equal(signup.distinct_id, user.id);
       assert.equal(signup.properties.event_id, signup.uuid);
       assert.equal(new Date(signup.timestamp!).getTime(), user.createdAt.getTime());

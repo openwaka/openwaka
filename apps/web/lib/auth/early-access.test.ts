@@ -10,6 +10,8 @@ import { firstTeamCreator } from "../analytics/dub";
 import { earlyAccessWelcome, maskedApprovalEmail } from "../early-access-welcome";
 import { mintSignInCode } from "./sign-in-code";
 import { captureProductEvents } from "../analytics/capture-fixture";
+import { setSignInCodeEmailLimiterForTests, signInCodeEmailKey } from "./sign-in-code-limit";
+import { CLICK_COOKIES, consentedClick } from "../analytics/ad-click";
 
 process.env.BETTER_AUTH_SECRET = "early-access-local-test-secret-at-least-32";
 process.env.BETTER_AUTH_URL = "http://localhost:3000";
@@ -45,23 +47,42 @@ async function create(userId: string) {
   return result.id;
 }
 
-test("approval code registration never sends the address or token to analytics", async t => {
-  t.mock.property(process, "env", { ...process.env, WAKA_EARLY_ACCESS_SINCE: "2020-01-01T00:00:00Z" });
+test("approval code requests share the recipient's limits and retain signup attribution without approval content", async t => {
+  t.mock.property(process, "env", { ...process.env, WAKA_EARLY_ACCESS_SINCE: "2020-01-01T00:00:00Z", WAKA_GOOGLE_ADS_ATTRIBUTION: "1", NEXT_PUBLIC_META_PIXEL_ID: "123456789" });
   const email = `${randomUUID()}@example.test`, token = randomBytes(32).toString("base64url");
   await db.insert(tables.earlyAccessApplication).values({ email, company: "Example", role: "operations", companySize: "2-10",
     companyKind: "agency", chatApps: [], tools: [], firstTask: "Private task", locale: "en", sourcePage: "direct", status: "approved",
     reviewedAt: new Date(), tokenHash: createHash("sha256").update(token).digest("hex") });
   t.after(async () => { await db.delete(tables.earlyAccessApplication).where(eq(tables.earlyAccessApplication.email, email)); });
+  const keys: string[] = [];
+  setSignInCodeEmailLimiterForTests(async key => { keys.push(key); return { limited: keys.length > 2 }; });
+  t.after(() => setSignInCodeEmailLimiterForTests(null));
+  const request = (path: string, body: object, approval = true) => (getAuth()).then(auth => auth.handler(new Request(`http://localhost:3000/api/auth${path}`, {
+    method: "POST", headers: { "content-type": "application/json", origin: "http://localhost:3000", ...(approval ? { "x-waka-approval-token": token } : {}) }, body: JSON.stringify(body),
+  })));
+  for (const [address, approval, status] of [[maskedApprovalEmail(email), true, 200], ["different@example.test", true, 200], [email, false, 429]] as const) {
+    assert.equal((await request("/email-otp/send-verification-otp", { email: address, type: "sign-in" }, approval)).status, status);
+  }
+  assert.deepEqual(keys, Array(3).fill(signInCodeEmailKey(email, process.env.BETTER_AUTH_SECRET!)));
+  const code = await mintSignInCode(email);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    assert.equal((await request("/sign-in/email-otp", { email: `wrong-${attempt}@example.test`, otp: code === "111111" ? "222222" : "111111" })).status, 400);
+  }
+  assert.equal((await request("/sign-in/email-otp", { email: maskedApprovalEmail(email), otp: code })).status, 403);
   const product = captureProductEvents(t);
   const result = await (await getAuth()).handler(new Request("http://localhost:3000/api/auth/sign-in/email-otp", {
-    method: "POST", headers: { "content-type": "application/json", origin: "http://localhost:3000", "x-waka-approval-token": token },
+    method: "POST", headers: { "content-type": "application/json", origin: "http://localhost:3000", "x-waka-approval-token": token,
+      cookie: `${CLICK_COOKIES.google}=${consentedClick({ key: "gclid", id: "approval-click" }, Date.now() - 1000)}` },
     body: JSON.stringify({ email: maskedApprovalEmail(email), otp: await mintSignInCode(email) }),
   }));
   assert.equal(result.status, 200);
   users.push((await result.json()).user.id);
   const events = [await product.next(), await product.next()];
-  assert.ok(events.some(event => event.event === "waka_signed_up"));
-  for (const value of [email, token, "Private task", "Example"]) assert.ok(!JSON.stringify(events).includes(value));
+  const signup = events.find(event => event.event === "waka_signed_up")!;
+  assert.deepEqual(signup.properties.$set, { email });
+  assert.equal(signup.properties.gclid, "approval-click");
+  assert.ok(result.headers.getSetCookie().some(cookie => cookie.startsWith("waka_meta_reg=")));
+  for (const value of [token, "Private task", "Example"]) assert.ok(!JSON.stringify([events, result.headers.getSetCookie()]).includes(value));
   await product.none();
 });
 

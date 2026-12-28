@@ -32,7 +32,7 @@ export default async function WelcomePage({ params }: { params: Promise<{ token:
   const locale = isLocale(application?.locale) ? application.locale : await resolveRequestLocale();
   return <LocaleProvider initialLocale={locale} fixed><ApprovalWelcome token={token} state={state} locale={locale} providers={socialProviders()}
     application={state === "valid" && application ? {
-      key: application.tokenHash!, company: Array.from(application.company).slice(0, TEAM_NAME_MAX).join(""),
+      key: application.id, company: Array.from(application.company).slice(0, TEAM_NAME_MAX).join(""),
       email: matching ? application.email : maskedApprovalEmail(application.email),
       account: user ? matching ? "matching" : "wrong" : "signed_out",
       hasTeam: matching && !!await db.query.member.findFirst({ where: { userId: user!.id } }),

@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import { db, tables } from "@waka/db";
 import { eq } from "drizzle-orm";
 import { getPlatformEarlyAccess, listPlatformEarlyAccess, reviewPlatformEarlyAccess } from "./platform-early-access";
 import { GetPlatformEarlyAccessResponseSchema, ListPlatformEarlyAccessResponseSchema, ReviewPlatformEarlyAccessResponseSchema } from "../contracts/platform";
 import { earlyAccessWelcome } from "../early-access-welcome";
-import { pruneEarlyAccessApplications } from "../auth/early-access";
+import { hasEarlyAccess, pruneEarlyAccessApplications } from "../auth/early-access";
 import { submitEarlyAccessApplication } from "./early-access";
 
 after(() => db.$client.end());
@@ -196,4 +196,39 @@ test("application lists paginate tied timestamps and search literal email or com
   assert.deepEqual([...first.applications, ...second.applications].map(row => row.id), rows.map(row => row.id).sort());
   const found = ListPlatformEarlyAccessResponseSchema.parse(await (await listPlatformEarlyAccess(request(undefined, token, `?q=${rows[0].email.slice(0, 20)}`))).json());
   assert.deepEqual(found.applications.map(row => row.id), [rows[0].id]);
+});
+
+test("a new application replaces an unused one whose time is up, before the cleanup has run", async t => {
+  t.mock.property(process, "env", { ...process.env, NODE_ENV: "test", VERCEL_ENV: "", WAKA_EARLY_ACCESS_SINCE: "2030-01-01T00:00:00Z", WAKA_PLATFORM_API_TOKEN: token });
+  const ago = (days: number, ms = 0) => new Date(Date.now() - days * 86_400_000 + ms);
+  const table = tables.earlyAccessApplication;
+  for (const { status, dates, replaced } of [
+    { status: "approved", dates: { reviewedAt: ago(365) }, replaced: true },
+    { status: "approved", dates: { reviewedAt: ago(365, 60_000) }, replaced: false },
+    { status: "approved", dates: { reviewedAt: ago(400), claimedAt: ago(390) }, replaced: false },
+    { status: "declined", dates: { reviewedAt: ago(90) }, replaced: true },
+    { status: "declined", dates: { reviewedAt: ago(90, 60_000) }, replaced: false },
+  ] as const) {
+    const row = await application();
+    const link = randomBytes(32).toString("base64url");
+    const [old] = await db.update(table).set({ status, createdAt: ago(410), approvalEmailSentAt: ago(400), ...dates,
+      tokenHash: createHash("sha256").update(link).digest("hex") }).where(eq(table.id, row.id)).returning();
+    if (status === "approved") assert.equal((await earlyAccessWelcome(link))?.expired, replaced);
+    const response = await submitEarlyAccessApplication(new Request("http://localhost/api/early-access/apply", { method: "POST", body: JSON.stringify({
+      email: row.email, company: "Applied again", role: row.role, companySize: row.companySize, companyKind: row.companyKind,
+      chatApps: row.chatApps, tools: row.tools, firstTask: row.firstTask, locale: row.locale, sourcePage: row.sourcePage,
+    }) }));
+    assert.deepEqual(await response.json(), { accepted: true });
+    await pruneEarlyAccessApplications();
+    const saved = await db.query.earlyAccessApplication.findFirst({ where: { email: row.email } });
+    if (!replaced) {
+      assert.deepEqual(saved, old, `${status} is kept`);
+      continue;
+    }
+    assert.deepEqual([saved?.company, saved?.status, saved?.reviewedAt, saved?.tokenHash, saved?.approvalEmailSentAt], ["Applied again", "pending", null, null, null]);
+    const listed = ListPlatformEarlyAccessResponseSchema.parse(await (await listPlatformEarlyAccess(request(undefined, token, `?status=pending&q=${encodeURIComponent(row.email)}`))).json());
+    assert.deepEqual(listed.applications.map(item => item.email), [row.email]);
+    assert.equal(await earlyAccessWelcome(link), null);
+    assert.equal(await hasEarlyAccess({ email: row.email, emailVerified: true, createdAt: new Date("2030-02-01T00:00:00Z") }), false);
+  }
 });

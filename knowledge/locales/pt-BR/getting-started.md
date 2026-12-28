@@ -16,7 +16,7 @@ A Waka é uma colega de IA que você encontra no console web e, depois de config
 
 ## Como usar
 
-Onde o [acesso antecipado](early-access.md) é exigido, solicite e aguarde aprovação antes de criar uma equipe, inclusive pelo Slack. Convites e entrada automática elegível não mudam. Caso contrário, Adicionar ao Slack entra com seu e-mail confirmado, cria a equipe e conecta o Slack. Se você administra uma única equipe sem Slack, usa essa.
+Para começar pelo Slack, escolha Adicionar ao Slack na página da Waka e aprove no Slack. Mesmo sem conta, a Waka faz login pelo e-mail do Slack, cria a equipe com o nome do workspace e conecta. Se você administra uma única equipe sem Slack, usa essa. Envie uma DM. Se a instalação exigir [acesso antecipado](early-access.md), isso só funciona após a aprovação. Convites e a entrada automática em uma equipe não exigem.
 
 1. Entre com e-mail e senha (na primeira vez, Criar conta, mínimo 12 caracteres) ou código de 6 dígitos por e-mail se disponível. Pode haver Google, Slack, Microsoft Teams ou AIsa. Slack e Teams também incluem na equipe os membros plenos do workspace ou da organização conectada.
 2. Abra primeiro o convite ou link da equipe e entre por ali. Senão, dê nome à equipe como admin e, sem Slack, escolha WhatsApp, Telegram, iMessage ou chat web. Ao entrar por link da Waka, por exemplo do Telegram ainda sem vínculo, a Waka cria a equipe Default e abre o link. Onde há várias equipes, como em openwaka.com, use Criar equipe no menu lateral da equipe. Instalações próprias permitem uma por padrão. A primeira conta cria, as demais entram por convite, link ou login elegível do Slack ou do Teams.

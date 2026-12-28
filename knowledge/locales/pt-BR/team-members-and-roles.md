@@ -36,7 +36,7 @@ Com o e-mail configurado, a Waka envia cada convite. Caso contrário, o admin co
 ## Limites
 
 - Uma equipe pode ter até 100 membros. Membros só do Slack ou do Teams não contam para esse limite. Quem usa apenas o Teams aparece com o rótulo Teams e não pode se tornar administrador.
-- Instalações próprias permitem uma equipe por padrão. O [acesso antecipado](early-access.md) pode limitar a criação, nunca convites ou entrada automática elegível.
+- Uma instalação que a sua organização roda tem uma só equipe, a menos que quem opera a instalação ative várias equipes. Nela, "Criar equipe" não aparece, e as pessoas entram na equipe por convite, link de convite ou login com o Slack ou o Teams. Uma instalação pode exigir [acesso antecipado](early-access.md) para criar equipes. Convites e a entrada automática não são afetados.
 - Um link de convite sempre adiciona as pessoas como membros. Só um convite por e-mail pode tornar alguém admin diretamente.
 - O último admin não pode sair, ser removido nem virar membro. Passe o papel de admin antes. Excluir sua conta da Waka em "Perfil" segue a mesma regra de admin único quando há outros membros no console; veja [Dados e privacidade](data-and-privacy.md).
 - Você não pode mudar a própria função nem se remover na página "Membros"; use "Transferir administração" ou "Sair da equipe".
@@ -46,7 +46,7 @@ Com o e-mail configurado, a Waka envia cada convite. Caso contrário, o admin co
 
 ## Equívocos comuns
 
-- Admins não acessam seus arquivos privados, contas não compartilhadas ou memória pessoal. Administram configurações e recursos da equipe.
+- "Admins podem ler meus arquivos privados ou usar minhas contas privadas." Não. Os direitos de admin valem para as configurações da equipe e os recursos compartilhados, não para os seus arquivos privados, contas que você não compartilhou com eles ou memória pessoal.
 - “Só admins podem usar a página Equipe.” Todos podem ver as configurações e escolher seu [modelo pessoal](model-selection.md) (quando disponível).
 - "Sair de uma equipe apaga a equipe." Não. A equipe e os arquivos compartilhados continuam para todo mundo; só um admin pode excluir uma equipe, na página "Equipe".
 - "Desconectar o Slack remove na hora os membros só do Slack." Não. Eles são removidos em até 14 dias úteis, a menos que o Slack seja reconectado.

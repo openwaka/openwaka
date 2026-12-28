@@ -8,7 +8,7 @@ summary: Consulte o saldo da equipe, o plano e o uso de créditos em Cobrança o
 
 A equipe divide um saldo pré-pago em todos os apps. Respostas do modelo, ferramentas, transcrição de áudios do WhatsApp, sugestões, chamadas pagas da AIsa (dados, imagens, vídeos e [posts em redes sociais](social-media.md) pelo custo real), automações, [prévias do agente](event-triggers.md), [verificações da Waka](proactive-updates.md) e análises de [posts no Slack](channel-slack.md) consomem créditos. Execuções e prévias de [scripts](event-triggers.md) são grátis. Conversas longas e arquivos grandes custam mais.
 
-Créditos iniciais: uma vez por conta, incluindo aliases Gmail de ponto e `+`. E-mails temporários ou de redirecionamento conhecidos não valem. Até duas equipes por IP em 24 horas. Em domínios corporativos ou escolares, só a primeira pessoa recebe; colegas podem entrar. Provedores públicos não têm limite de domínio. Um teto global por hora pode pausar concessões. Ainda é possível criar equipes, mas as excluídas não recebem depois; a conta pode tentar em outra equipe.
+Cada conta recebe créditos iniciais uma vez (aliases de ponto e `+` no Gmail contam como a mesma conta). Domínios conhecidos de e-mail temporário, alias ou redirecionamento ficam de fora. Até duas equipes novas por IP podem receber a oferta em 24 horas. Em domínios de empresa ou escola, só a primeira pessoa a resgatar recebe. Colegas ainda podem entrar nessa equipe. E-mails públicos, como Gmail ou Outlook, não têm esse limite de domínio. O operador também pode definir um teto global por hora que pausa novas concessões em picos. Você ainda pode criar uma equipe. Se ela ficar de fora por esses motivos, não receberá a oferta depois, mas a conta mantém a chance de usá-la em outra equipe.
 
 Os créditos iniciais não expiram. Instalações próprias liberam até US$ 25 por padrão em qualquer ordem (no openwaka.com hospedado, confira Preços ou Cobrança da equipe para a oferta atual):
 
@@ -21,7 +21,7 @@ Os créditos ficam mesmo se alguém sair ou desconectar um app. Cada workspace, 
 
 ## Disponibilidade e pré-requisitos
 
-Onde oferecido, o [acesso antecipado](early-access.md) dá US$ 200 após aprovação, ativação da conta e criação da primeira equipe elegível. Substitui todas as etapas iniciais da equipe e futuras ofertas do criador, não de colegas. Contas antigas mantêm acesso sem a oferta.
+Onde oferecido, o [acesso antecipado](early-access.md) dá US$ 200 em créditos após a aprovação, a ativação da conta e a criação da primeira equipe elegível. Eles substituem todas as etapas iniciais dessa equipe e futuras ofertas iniciais de quem a criou, mas não as dos colegas. Contas mais antigas mantêm o acesso, sem essa oferta.
 
 A cobrança está ativa em openwaka.com. Sem cobrança, o uso não é medido e a página Cobrança fica oculta. Serviços externos podem cobrar. Planos, recargas e faturas exigem Stripe. Sem ele, o operador adiciona créditos.
 

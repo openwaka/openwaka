@@ -28,7 +28,7 @@ Disconnecting an app or losing a member leaves earned credits intact. Each works
 
 ## Availability and prerequisites
 
-Where offered, [early access](early-access.md) grants US$200 after approval, account activation and the first eligible team creation. It replaces every starter stage for that team and later starter offers for its creator, not colleagues. Older accounts keep access without this offer.
+Where offered, US$200 from [early access](early-access.md) replaces starter credits.
 
 Billing is on at openwaka.com. With billing off, usage is unmetered and Billing is hidden. Outside services may still charge. Plans, top-ups and invoices require Stripe. Without it, the operator adds credits.
 
@@ -58,4 +58,4 @@ Hosting for [sites with sign-in](sites-with-sign-in.md) (the site and its databa
 
 ## Common misconceptions
 
-Only admins can buy credits. Members can request them, and Waka can notify admins. Everyone spends from the same balance.
+Only admins can buy credits. Members can request them, and Waka can notify admins.

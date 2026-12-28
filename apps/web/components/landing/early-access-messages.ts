@@ -24,7 +24,7 @@ export function earlyAccessMessages(messages: typeof en, locale: Locale, env: No
   m.Landing.cta.body = c.closingBody;
   m.Product.shared.steps.items[0] = { h: c.apply, b: c.startAnswer };
   m.Product.shared.cta.body = c.closingBody;
-  m.Product.overview.faq[5].a = c.rewardAnswer;
+  m.Product.overview.faq[5].a = c.pricingBody;
   m.Product.overview.faq.push(reward);
   m.Pricing.hero.body = c.pricingBody;
   const free = m.Pricing.plans.free;

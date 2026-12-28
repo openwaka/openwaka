@@ -87,8 +87,7 @@ export async function testSite(t: TestContext, organizationId: string, userId: s
       const isPreview = env.every(v => v.target?.includes("preview"));
       if (isPreview) {
         assert.ok(env.some(v => v.key === "WAKA_SITE_PREVIEW" && v.value === "1"));
-        assert.ok(env.some(v => v.key === "WAKA_EVENT_URL" && v.value === ""));
-        assert.ok(env.some(v => v.key === "WAKA_EVENT_SECRET" && v.value === ""));
+        assert.ok(!env.some(v => v.key === "WAKA_EVENT_URL" || v.key === "WAKA_EVENT_SECRET"));
       } else {
         assert.ok(env.some(v => v.key === "WAKA_EVENT_URL" && v.value.endsWith("/site_" + name.slice("waka-site-".length))));
         assert.ok(env.some(v => v.key === "WAKA_EVENT_SECRET" && v.value.length > 32));

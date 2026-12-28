@@ -269,11 +269,20 @@ test("Site previews isolate database and manager-only access, and promote or dis
   assert.equal((await (await docDetailResponse(docId, owner, undefined, blobs)).json()).sitePreview, null);
   assert.equal((await readDoc({ ...actor, docId })).currentVersion, 1);
 
-  // Create a fresh preview and promote it to live: live upgrades to v2, client data survives, preview cleaned up.
-  await createSitePreview({ actor, docId, expectedVersion: 1, changes: "Ship notes view", files: [updatedPage, migration, migration3], blobs });
-  await assert.rejects(docSitePreviewPromoteResponse({ organizationId: org, userId: teammate }, docId, { expectedVersion: 1 }, blobs), /forbidden/);
-  await assert.rejects(docSitePreviewPromoteResponse(actor, docId, { expectedVersion: 9 }, blobs), /version_conflict/);
-  const promoted = await (await docSitePreviewPromoteResponse(actor, docId, { expectedVersion: 1 }, blobs)).json();
+  // Create a fresh preview, verify failed rebuild clears stale metadata & orphaned branch, and pin sourceSha256 on promote.
+  const firstPreview = await createSitePreview({ actor, docId, expectedVersion: 1, changes: "Draft 1", files: [updatedPage, migration, migration3], blobs });
+  calls.previewFail = true;
+  await assert.rejects(createSitePreview({ actor, docId, expectedVersion: 1, changes: "Broken draft", files: [updatedPage, migration, migration3], blobs }), /compile failure/);
+  calls.previewFail = false;
+  assert.equal(calls.previewBranch, false, "failed preview creation cleans up the preview branch");
+  assert.equal((await (await docDetailResponse(docId, owner, undefined, blobs)).json()).sitePreview, null, "failed rebuild clears stale preview card");
+
+  const finalPreview = await createSitePreview({ actor, docId, expectedVersion: 1, changes: "Ship notes view", files: [updatedPage, migration, migration3], blobs });
+  assert.equal(finalPreview.sourceSha256, firstPreview.sourceSha256);
+  await assert.rejects(docSitePreviewPromoteResponse({ organizationId: org, userId: teammate }, docId, { expectedVersion: 1, sourceSha256: finalPreview.sourceSha256 }, blobs), /forbidden/);
+  await assert.rejects(docSitePreviewPromoteResponse(actor, docId, { expectedVersion: 9, sourceSha256: finalPreview.sourceSha256 }, blobs), /version_conflict/);
+  await assert.rejects(docSitePreviewPromoteResponse(actor, docId, { expectedVersion: 1, sourceSha256: "0".repeat(64) }, blobs), /version_conflict/);
+  const promoted = await (await docSitePreviewPromoteResponse(actor, docId, { expectedVersion: 1, sourceSha256: finalPreview.sourceSha256 }, blobs)).json();
   assert.deepEqual(promoted, { id: docId, version: 2, siteUrl: "https://waka-site-" + docId + ".vercel.app" });
   assert.equal(calls.builds, 2);
   assert.equal(calls.previewBranch, false);

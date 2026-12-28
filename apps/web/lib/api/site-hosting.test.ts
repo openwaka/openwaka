@@ -143,8 +143,8 @@ test("a deployment after a rollback is promoted, and never reported while an old
   }
 });
 
-test("preview hosting forks a Neon preview branch, deploys preview env and cleans up alias and branch", async () => {
-  let hasPreview = true;
+test("preview hosting forks a Neon preview branch, retries on 423 lock, deploys preview env and cleans up alias and branch", async () => {
+  let hasPreview = true, createAttempts = 0;
   const deleted: string[] = [];
   const aliased: string[] = [];
   const host = siteHosting(settings, async (url, init) => {
@@ -158,6 +158,7 @@ test("preview hosting forks a Neon preview branch, deploys preview env and clean
     }
     if (parsed.hostname === "console.neon.tech") {
       if (path.endsWith("/branches") && init?.method === "POST") {
+        if (createAttempts++ === 0) return new Response(null, { status: 423 });
         hasPreview = true;
         return reply({ branch: { id: "prev-new", name: "preview", default: false } });
       }
@@ -188,6 +189,7 @@ test("preview hosting forks a Neon preview branch, deploys preview env and clean
   });
 
   const created = await host.neon.createPreview(doc);
+  assert.equal(createAttempts, 2, "retries Neon 423 lock");
   assert.equal(created.auth, "https://preview-auth.example");
   assert.ok(deleted.includes("console.neon.tech/api/v2/projects/pid/branches/prev-old"), "replaces stale preview branch");
   const deployed = await host.deployPreview(doc, [], { WAKA_SITE_PREVIEW: "1", DATABASE_URL: created.uri });

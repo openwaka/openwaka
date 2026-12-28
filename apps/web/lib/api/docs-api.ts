@@ -78,14 +78,16 @@ export async function docDetailResponse(docId: string, userId: string | null, ve
   const f = await readDoc({ docId, userId, version });
   let attachments: DocAttachmentMeta[] = [];
   let attachmentsStatus: "available" | "unavailable" = "available";
-  const store = typeof blobs === "function" ? blobs() : blobs;
+  let store: BlobStore | null | undefined;
   try {
+    store = typeof blobs === "function" ? blobs() : blobs;
     if (!store) {
       attachmentsStatus = "unavailable";
     } else {
       attachments = await listDocVersionAttachments(store, { organizationId: f.doc.organizationId, docId: f.doc.id, versionId: f.version.id });
     }
   } catch {
+    store = null;
     attachmentsStatus = "unavailable";
   }
   const preview = f.canManage && f.sourceFormat === "app" ? await readSitePreview(store, f.doc.organizationId, f.doc.id) : null;
@@ -94,7 +96,7 @@ export async function docDetailResponse(docId: string, userId: string | null, ve
   const live = await liveDocVersions([f.version.id, f.currentVersionId]);
   return docJson({ id: f.doc.id, title: f.doc.title, kind: docKind(live.has(f.currentVersionId), f.sourceFormat),
     siteUrl: f.member && f.sourceFormat === "app" ? siteUrl(f.doc.id) : null,
-    sitePreview: preview ? { previewUrl: preview.previewUrl, baseVersion: preview.baseVersion, changes: preview.changes, createdAt: preview.createdAt } : null,
+    sitePreview: preview ? { previewUrl: preview.previewUrl, baseVersion: preview.baseVersion, changes: preview.changes, sourceSha256: preview.sourceSha256, createdAt: preview.createdAt } : null,
     live: live.has(f.version.id), visibility: f.doc.visibility, organizationId: f.member ? f.doc.organizationId : undefined, organizationName: organization?.name,
     viewerRelation: !f.member ? "visitor" : !f.doc.createdByUserId ? "service_created" : f.doc.createdByUserId === userId ? "creator" : "other_member",
     member: f.member, canManage: f.canManage, currentVersion: f.currentVersion, attachments, attachmentsStatus,
@@ -161,9 +163,12 @@ export async function restoreDocVersion(actor: DocActor, docId: string, { versio
   return restored;
 }
 export async function docSitePreviewPromoteResponse(actor: DocActor, docId: string, body: unknown, blobs: BlobStore) {
-  const b = body as { expectedVersion?: unknown } | null;
-  if (!b || !Number.isSafeInteger(b.expectedVersion) || (b.expectedVersion as number) < 1) throw new DocError("invalid_doc");
-  const promoted = await promoteSitePreview({ actor, docId, expectedVersion: b.expectedVersion as number, blobs });
+  const b = body as { expectedVersion?: unknown; sourceSha256?: unknown } | null;
+  if (!b || !Number.isSafeInteger(b.expectedVersion) || (b.expectedVersion as number) < 1
+    || typeof b.sourceSha256 !== "string" || !DOC_SNAPSHOT_SHA256.test(b.sourceSha256)) throw new DocError("invalid_doc");
+  const promoted = await promoteSitePreview({
+    actor, docId, expectedVersion: b.expectedVersion as number, expectedSourceSha256: b.sourceSha256, blobs,
+  });
   return docJson({ id: promoted.doc.id, version: promoted.version.number, siteUrl: siteUrl(promoted.doc.id) });
 }
 export async function docSitePreviewDiscardResponse(actor: DocActor, docId: string, blobs: BlobStore) {

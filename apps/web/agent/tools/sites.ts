@@ -200,12 +200,12 @@ async function previewPlan(raw: unknown, ctx: Context) {
     const copy = SITE_APPROVAL_COPY[inferApprovalLocale([found.doc.title, existing.changes].join("\n"), await memberLocale(actor.userId))];
     const prompt = reviewPrompt([copy.promote, cardText(found.doc.title, channel), copy.changes + " · " + cardText(existing.changes, channel)].join("\n"), channel);
     const pin = JSON.stringify([input, found.doc.title, existing.sourceSha256, existing.baseVersion, existing.changes, existing.deploymentId]);
-    return { actor, input, files: undefined, pin, prompt };
+    return { actor, input, files: undefined, sourceSha256: existing.sourceSha256, pin, prompt };
   }
   const copy = SITE_APPROVAL_COPY[inferApprovalLocale([found.doc.title, existing.changes].join("\n"), await memberLocale(actor.userId))];
   const prompt = reviewPrompt([copy.discard, cardText(found.doc.title, channel), copy.changes + " · " + cardText(existing.changes, channel)].join("\n"), channel);
   const pin = JSON.stringify([input, found.doc.title, existing.sourceSha256]);
-  return { actor, input, files: undefined, pin, prompt };
+  return { actor, input, files: undefined, sourceSha256: existing.sourceSha256, pin, prompt };
 }
 
 export const sitePreviewTool = defineTool({
@@ -226,7 +226,9 @@ export const sitePreviewTool = defineTool({
         readerUrl: docUrl(plan.input.docId, { primaryOrigin: authBaseURL(), visibility: "team" }) };
     }
     if (plan.input.action === "promote") {
-      const promoted = await promoteSitePreview({ actor: plan.actor, docId: plan.input.docId, expectedVersion: plan.input.expectedVersion }).catch(safe);
+      const promoted = await promoteSitePreview({
+        actor: plan.actor, docId: plan.input.docId, expectedVersion: plan.input.expectedVersion, expectedSourceSha256: plan.sourceSha256,
+      }).catch(safe);
       return { docId: promoted.doc.id, siteUrl: siteUrl(promoted.doc.id), version: promoted.version.number,
         readerUrl: docUrl(promoted.doc.id, { primaryOrigin: authBaseURL(), visibility: promoted.doc.visibility }) };
     }

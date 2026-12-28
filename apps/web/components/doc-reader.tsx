@@ -58,7 +58,7 @@ import { docReaderPath } from "@/lib/doc-path";
 import { visibleEmail } from "@/lib/utils";
 
 type Attachment = { name: string; size: number };
-type SitePreviewInfo = { previewUrl: string; baseVersion: number; changes: string; createdAt: string };
+type SitePreviewInfo = { previewUrl: string; baseVersion: number; changes: string; sourceSha256: string; createdAt: string };
 type Detail = { viewerRelation: "creator" | "other_member" | "service_created" | "visitor"; id: string; title: string; kind: DocKind; siteUrl?: string | null; sitePreview?: SitePreviewInfo | null; live: boolean; visibility: DocVisibility; createdByUserId?: string | null; sharedMembers?: { memberId: string }[]; organizationId?: string; organizationName?: string; member: boolean; canManage: boolean; currentVersion: number; attachments?: Attachment[]; attachmentsStatus?: "available" | "unavailable"; version: { number: number; createdAt: string; snapshot?: string; sourceFormat: DocSourceFormat } };
 type History = { number: number; createdAt: string; publisherName: string | null };
 type Action = "rename" | "restore" | "delete";
@@ -702,14 +702,14 @@ function SignInSite({ docId, organizationId, currentVersion, title, url, preview
   const outdated = Boolean(preview && preview.baseVersion !== currentVersion);
 
   async function promote() {
-    if (!organizationId || busy) return;
+    if (!organizationId || !preview || busy) return;
     setBusy("promote");
     setError("");
     try {
       const response = await fetch(`/api/orgs/${encodeURIComponent(organizationId)}/docs/${encodeURIComponent(docId)}/preview`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ expectedVersion: currentVersion }),
+        body: JSON.stringify({ expectedVersion: currentVersion, sourceSha256: preview.sourceSha256 }),
       });
       if (!response.ok) {
         const body = await response.json().catch(() => null) as { error?: string; message?: string } | null;

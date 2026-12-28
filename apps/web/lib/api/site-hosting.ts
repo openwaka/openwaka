@@ -43,6 +43,7 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     if (response.status === 404 && (missingOK || method === "DELETE")) return null;
+    if (response.status === 423 && neon) return { _locked: true } as unknown;
     // The deployment went live between the check and the request.
     if (response.status === 409 && path.includes("/promote/")) return null;
     if (response.status === 409 && (path.endsWith("/domains") || path.endsWith("/aliases")) && !neon)
@@ -85,22 +86,34 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
     if (!branch) throw new SiteError("Site database is starting. Retry publication.");
     return { path, branch: branch.id };
   }
+  async function neonApi(path: string, method = "GET", body?: unknown, missingOK = false) {
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const result = await api("neon", path, method, body, missingOK);
+      if (result && typeof result === "object" && "_locked" in result) {
+        if (attempt === 5) throw new SiteError("Site database is busy. Retry the operation.");
+        await wait(2000);
+        continue;
+      }
+      return result;
+    }
+    throw new SiteError("Site database is busy. Retry the operation.");
+  }
   async function configureAuth(path: string, branch: string, domain: string) {
     const auth = `${path}/branches/${branch}/auth`;
-    const config = await api("neon", auth, "GET", undefined, true)
-      ?? await api("neon", auth, "POST", { auth_provider: "better_auth" });
+    const config = await neonApi(auth, "GET", undefined, true)
+      ?? await neonApi(auth, "POST", { auth_provider: "better_auth" });
     const { base_url } = z.object({ auth_provider: z.literal("better_auth"), base_url: z.url() }).parse(config);
-    const { domains } = z.object({ domains: z.array(z.object({ domain: z.string() })) }).parse(await api("neon", auth + "/domains"));
-    if (!domains.some(d => d.domain === domain)) await api("neon", auth + "/domains", "POST", { domain, auth_provider: "better_auth" });
-    await api("neon", auth + "/email_and_password", "PATCH", { enabled: false, email_verification_method: "otp", require_email_verification: true });
-    await api("neon", auth + "/plugins/magic-link", "PATCH", { enabled: false });
-    await api("neon", auth + "/plugins/phone-number", "PATCH", { enabled: false });
-    const { providers } = z.object({ providers: z.array(z.object({ id: z.string() })) }).parse(await api("neon", auth + "/oauth_providers"));
-    for (const provider of providers) await api("neon", auth + "/oauth_providers/" + encodeURIComponent(provider.id), "DELETE");
+    const { domains } = z.object({ domains: z.array(z.object({ domain: z.string() })) }).parse(await neonApi(auth + "/domains"));
+    if (!domains.some(d => d.domain === domain)) await neonApi(auth + "/domains", "POST", { domain, auth_provider: "better_auth" });
+    await neonApi(auth + "/email_and_password", "PATCH", { enabled: false, email_verification_method: "otp", require_email_verification: true });
+    await neonApi(auth + "/plugins/magic-link", "PATCH", { enabled: false });
+    await neonApi(auth + "/plugins/phone-number", "PATCH", { enabled: false });
+    const { providers } = z.object({ providers: z.array(z.object({ id: z.string() })) }).parse(await neonApi(auth + "/oauth_providers"));
+    for (const provider of providers) await neonApi(auth + "/oauth_providers/" + encodeURIComponent(provider.id), "DELETE");
     return base_url;
   }
   async function connectionFor(path: string, branch: string) {
-    return z.object({ uri: z.string().min(1) }).parse(await api("neon",
+    return z.object({ uri: z.string().min(1) }).parse(await neonApi(
       `${path}/connection_uri?branch_id=${branch}&database_name=neondb&role_name=neondb_owner&pooled=false`)).uri;
   }
   const neon = {
@@ -108,10 +121,10 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
     async create(docId: string) {
       const name = siteName(docId);
       if (!await find(docId)) {
-        const { count } = z.object({ count: z.number() }).parse(await api("neon", "/projects/count?org_id=" + org));
+        const { count } = z.object({ count: z.number() }).parse(await neonApi("/projects/count?org_id=" + org));
         if (count >= 80) console.warn("Site database capacity", { count });
         if (count >= 90) throw new SiteError("Site database capacity reached.");
-        const created = await api("neon", "/projects", "POST", { project: { name, org_id: settings.org, region_id: "aws-us-east-1" } });
+        const created = await neonApi("/projects", "POST", { project: { name, org_id: settings.org, region_id: "aws-us-east-1" } });
         exact(docId, z.object({ project }).parse(created).project);
       }
       const { path, branch } = await branchPath(docId);
@@ -126,9 +139,9 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
       const production = branches.find(b => b.default);
       if (!production) throw new SiteError("Site database is starting. Retry preview.");
       for (const stale of branches.filter(b => !b.default && b.name === "preview")) {
-        await api("neon", `${path}/branches/${stale.id}`, "DELETE");
+        await neonApi(`${path}/branches/${stale.id}`, "DELETE");
       }
-      const created = z.object({ branch: branchSchema }).parse(await api("neon", `${path}/branches`, "POST", {
+      const created = z.object({ branch: branchSchema }).parse(await neonApi(`${path}/branches`, "POST", {
         branch: { name: "preview", parent_id: production.id },
         endpoints: [{ type: "read_write" }],
       })).branch;
@@ -146,12 +159,12 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
       if (!await find(docId)) return;
       const { path, branches } = await listBranches(docId);
       for (const preview of branches.filter(b => !b.default && b.name === "preview")) {
-        await api("neon", `${path}/branches/${preview.id}`, "DELETE");
+        await neonApi(`${path}/branches/${preview.id}`, "DELETE");
       }
     },
     async remove(docId: string) {
       const resource = await find(docId);
-      if (resource) await api("neon", "/projects/" + resource.id, "DELETE");
+      if (resource) await neonApi("/projects/" + resource.id, "DELETE");
     },
   };
 

@@ -124,8 +124,8 @@ const sitePreviewMetaSchema = z.object({
 });
 type SitePreviewMeta = z.infer<typeof sitePreviewMetaSchema>;
 
-const previewMetaKey = (organizationId: string, docId: string) => `docs/${organizationId}/${docId}/preview/meta.json`;
-const previewSourceKey = (organizationId: string, docId: string) => `docs/${organizationId}/${docId}/preview/source.tgz`;
+const previewMetaKey = (organizationId: string, docId: string) => `${organizationId}/docs/${docId}/preview.json`;
+const previewSourceKey = (organizationId: string, docId: string) => `${organizationId}/docs/${docId}/preview.tgz`;
 
 export async function readSitePreview(blobs: BlobStore | null | undefined, organizationId: string, docId: string): Promise<SitePreviewMeta | null> {
   if (!blobs) return null;
@@ -151,7 +151,7 @@ export async function clearSitePreviewBlobs(blobs: BlobStore | null | undefined,
 async function cleanupPreviewBestEffort(blobs: BlobStore, organizationId: string, docId: string) {
   const existing = await readSitePreview(blobs, organizationId, docId);
   await clearSitePreviewBlobs(blobs, organizationId, docId);
-  if (existing) await hosting().removePreview(docId, existing.deploymentId).catch(() => {});
+  await hosting().removePreview(docId, existing?.deploymentId).catch(() => {});
 }
 
 export async function createSitePreview(input: {
@@ -170,23 +170,30 @@ export async function createSitePreview(input: {
     const found = await managedSite(actor, docId);
     if (found.currentVersion !== expectedVersion) throw new DocError("version_conflict");
     const doc = found.doc;
-    const managers = await managerReaders(doc, db);
-    const { auth, uri } = await host.neon.createPreview(doc.id);
-    const database = siteDatabase(uri);
-    await database.migrate(files);
+    const stale = await readSitePreview(blobs, actor.organizationId, doc.id);
+    // Clear any prior preview metadata before deleting its branch so a failed rebuild never leaves a stale card.
+    await clearSitePreviewBlobs(blobs, actor.organizationId, doc.id);
+    if (stale) await host.removePreview(doc.id, stale.deploymentId).catch(() => {});
     let deployment: { deploymentId: string; url: string } | undefined;
-    await database.sync(managers, [], [], async () => {
+    try {
+      const { auth, uri } = await host.neon.createPreview(doc.id);
+      const database = siteDatabase(uri);
+      await database.migrate(files);
+      // Commit the manager-only sign-in list before the build so team membership changes never block on build time.
+      await database.sync(await managerReaders(doc, db), [], [], undefined, { clearClients: true });
       deployment = await host.deployPreview(doc.id, files, {
         WAKA_SITE_TITLE: doc.title,
         WAKA_SITE_PREVIEW: "1",
-        WAKA_EVENT_URL: "",
-        WAKA_EVENT_SECRET: "",
         DATABASE_URL: database.connection,
         NEON_AUTH_BASE_URL: auth,
         NEON_AUTH_COOKIE_SECRET: createHmac("sha256", uri).update("preview-cookie:" + doc.id).digest("hex"),
       });
-    }, { clearClients: true });
-    if (!deployment) throw new SiteError("Could not confirm Site preview deployment.");
+      // Re-sync managers after the build so any admin demoted or removed during the build loses preview access.
+      await database.sync(await managerReaders(doc, db), [], [], undefined, { clearClients: true });
+    } catch (error) {
+      await host.removePreview(doc.id, deployment?.deploymentId).catch(() => {});
+      throw error;
+    }
     const meta: SitePreviewMeta = {
       baseVersion: expectedVersion,
       changes,
@@ -205,9 +212,9 @@ export async function createSitePreview(input: {
 }
 
 export async function promoteSitePreview(input: {
-  actor: DocActor; docId: string; expectedVersion?: number; blobs?: BlobStore;
+  actor: DocActor; docId: string; expectedVersion?: number; expectedSourceSha256?: string; blobs?: BlobStore;
 }) {
-  const { actor, docId, expectedVersion } = input;
+  const { actor, docId, expectedVersion, expectedSourceSha256 } = input;
   if (!sitesEnabled(actor.organizationId)) throw new SiteError("Sites with sign-in are not enabled for this team.");
   const blobs = input.blobs ?? workspaceBlobStore();
   const found = await managedSite(actor, docId);
@@ -215,6 +222,7 @@ export async function promoteSitePreview(input: {
   const meta = await readSitePreview(blobs, actor.organizationId, docId);
   if (!meta) throw new DocError("not_found");
   if (meta.baseVersion !== found.currentVersion) throw new DocError("version_conflict");
+  if (expectedSourceSha256 !== undefined && meta.sourceSha256 !== expectedSourceSha256) throw new DocError("version_conflict");
   const source = await blobs.get(previewSourceKey(actor.organizationId, docId));
   if (!source || sha256Hex(source) !== meta.sourceSha256) throw new DocError("missing_file");
   const files = await unpackSite(source);

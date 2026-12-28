@@ -1,4 +1,5 @@
 import { eventRunLive, settleChatEventRun, silentEvent } from "../lib/event-dispatch";
+import { startLinkedTurn } from "../lib/first-question";
 import { postLinkReply } from "../lib/channel-welcome";
 import { agentActor } from "../lib/product-events";
 import { createPostgresState } from "@chat-adapter/state-pg";
@@ -51,6 +52,11 @@ function createBridge(settings: WhatsappSettings) {
   });
   const brazil = createBrazilFallback(state, settings);
   const whatsapp = createWhatsAppAdapter({ ...settings, fetch: wrapWhatsappFetch(fetchFinalReply, brazil) });
+  // The adapter normally looks up the typing receipt in a full copy of every inbound message.
+  Object.assign(whatsapp, {
+    persistThreadHistory: false,
+    resolveTypingTargetMessageId: (threadId: string) => state.get<string>(`last-message:${threadId}`),
+  });
   const postMessage = whatsapp.postMessage.bind(whatsapp);
   whatsapp.postMessage = (threadId, message) => {
     if (typeof message !== "object" || !("markdown" in message)) return postMessage(threadId, message);
@@ -136,19 +142,33 @@ function createBridge(settings: WhatsappSettings) {
   });
 
   async function handle(thread: Thread, message: Message) {
+    if (!thread.isDM || (!message.text.trim() && !message.attachments.length)) return;
     const intake = await whatsappIntake({
+      hasFiles: message.attachments.length > 0,
       waUserId: message.author.userId,
       text: message.text,
       displayNumber: settings.displayNumber,
     });
-    const member = intake.kind === "turn" ? intake.member
+    const member = intake.kind === "turn" || intake.kind === "linked_turn" ? intake.member
       : intake.kind === "reply" && (intake.reason === "linked" || intake.reason === "link_invalid")
         ? await whatsappLinkedMemberOf(message.author.userId) : null;
+    if (member) await state.set(`last-message:${thread.id}`, message.id, 24 * 60 * 60 * 1000)
+      .catch(() => console.warn("Could not save the WhatsApp read receipt target"));
+    if (intake.kind === "linked_turn") {
+      await thread.startTyping().catch(() => undefined);
+      await startLinkedTurn("whatsapp", intake, async () => bridge.send(
+        await applySkillCommand(intake.text, intake.member.organizationId, "whatsapp"),
+        {
+          thread, idempotencyKey: message.id, context: [intake.context],
+          auth: whatsappAuth({ ...intake.member, orgId: intake.member.organizationId }, { waUserId: message.author.userId, threadId: thread.id }),
+        },
+      ), text => thread.post(text));
+    }
     if (member && whatsappSenderAiChatAvailable(message.author.userId, { organizationId: member.organizationId })) {
       await deliverPendingScheduledResults(member, message.author.userId, thread.id,
         (text) => deliverFinalReply("whatsapp", () => deliverWhatsapp(thread.id, { markdown: text }), undefined, undefined, "scheduled"), state);
     }
-    if ((!message.text.trim() && message.attachments.length === 0) || intake.kind === "ignore") return;
+    if (intake.kind === "ignore" || intake.kind === "linked_turn") return;
     if (intake.kind === "reply") {
       await postLinkReply("whatsapp", intake.welcome, () => thread.post(intake.text));
       return;

@@ -6,9 +6,9 @@ summary: Veja em uma página as aprovações, perguntas de metas e automações 
 
 ## O que faz
 
-**Atividade**, no menu do console, lista o que precisa de você e o que já foi resolvido. O número ao lado conta os itens pendentes que você ainda não abriu.
+**Atividade**, no menu do console, lista o que precisa de você e o que já foi resolvido. O número ao lado conta os itens pendentes não lidos em **Aprovações e tarefas** mais as solicitações de acesso a documentos aguardando sua decisão em **Solicitações**.
 
-**Aguardando você** reúne:
+Em **Aprovações e tarefas**, **Aguardando você** reúne:
 
 - Cartões de aprovação que a Waka enviou a você no chat na web, Slack, Teams, WhatsApp, Telegram ou iMessage.
 - Perguntas que a Waka faz enquanto trabalha em uma meta que você iniciou.
@@ -16,20 +16,26 @@ summary: Veja em uma página as aprovações, perguntas de metas e automações 
 
 **Resolvidos** guarda esses itens por dia e mostra como cada um terminou: aprovado, recusado, respondido, expirado, retirado ou dispensado. Também lista as outras execuções das suas automações por horário e o canal que recebeu o resultado. Um ponto marca um novo resultado.
 
+Em **Solicitações**, você vê as solicitações de acesso a documentos dos últimos 14 dias:
+
+- **Recebidas** lista colegas pedindo acesso a um documento restrito que você criou (ou cujo autor saiu da equipe, se você for admin). Você pode permitir ou recusar diretamente ali e ver as solicitações já tratadas.
+- **Enviadas** lista as solicitações de acesso que você fez. O título do documento aparece assim que você tiver acesso; caso contrário, o item continua como enviado, sem confirmar se o documento existe ou se foi recusado.
+
 ## Disponibilidade e pré-requisitos
 
 Todos os membros têm a página. Se você não a vê, ela não foi ativada na sua instalação. Você vê apenas os seus itens. Administradores não veem os seus.
 
 ## Como usar
 
-1. Abra **Atividade**. Para ver só um tipo, escolha um app, **Metas** ou **Automações** no topo.
-2. Escolha um item. Uma aprovação abre a mensagem no Slack ou no Teams, o seu pedido no grupo ou canal do Teams, ou o chat em que está. Uma meta abre a página dela. Uma automação abre aquela execução.
+1. Abra **Atividade**. Escolha **Aprovações e tarefas** para ver aprovações, metas e automações (ou filtre por app, **Metas** ou **Automações**), ou mude para **Solicitações** para ver as solicitações **Recebidas** e **Enviadas**.
+2. Escolha um item. Uma aprovação abre a mensagem no Slack ou no Teams, o seu pedido no grupo ou canal do Teams, ou o chat em que está. Uma meta abre a página dela. Uma automação abre aquela execução. Em **Solicitações**, escolha **Permitir visualização** ou **Não permitir** diretamente em um pedido recebido, ou abra o link do documento.
 3. Resolva por lá. O item passa sozinho para **Resolvidos**.
 4. Para deixar de lado um item pendente, escolha **Dispensar**. Para tirar da página um item resolvido, escolha **Remover**, em uma tela larga. **Desfazer**, na mensagem que aparece, reverte as duas ações.
 
 ## Limites
 
-- Não é possível aprovar nesta página. Use os botões do cartão ou responda no próprio chat. Veja [Aprovações](approvals.md).
+- Cartões de aprovação não podem ser aprovados nesta página; use os botões do cartão ou responda no próprio chat. Veja [Aprovações](approvals.md). Solicitações recebidas de acesso a documentos podem ser respondidas diretamente em **Solicitações**.
+- As solicitações ficam disponíveis por 14 dias e depois expiram e saem da lista. A aba **Enviadas** nunca confirma se um documento existe ou se foi recusado.
 - Só você vê a sua página. Nem admins podem abri-la.
 - Uma aprovação aguarda até ser respondida, retirada ou perder a validade. Um cartão do Teams, uma [etapa de uma automação por horário](automation-approvals.md) e a prévia para um canal externo do Slack expiram após 24 horas.
 - Uma execução aguarda por 7 dias ou até a automação ser executada de novo. Depois passa para **Resolvidos**. Uma execução que concluiu só parte do trabalho vai direto para lá.

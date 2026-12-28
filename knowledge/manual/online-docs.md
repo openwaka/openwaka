@@ -23,7 +23,7 @@ Signed-in or linked members can publish Docs and export PDFs in web chat, Slack,
 
 New Docs default to **Team members**, even in a private chat. The creator or a team admin can change access in **Share**, or limit it in a direct chat with Waka.
 
-- **Specific people** lets the creator, team admins and selected teammates open the Doc. Leave the list empty for just the creator and admins. Removed readers lose access at once. A teammate who can’t open it can press **Request access** there. The creator decides, or admins if the creator left. Only someone who gets access is told.
+- **Specific people** lets the creator, team admins and selected teammates open the Doc. Leave the list empty for just the creator and admins. Removed readers lose access at once. A blocked teammate can press **Request access**; the creator (or admins if they left) decides in chat or **Activity › Requests**.
 - **Team members** lets any signed-in team member open it.
 - **Public link** lets anyone with the link read and download the latest version without signing in, including future updates. Confirm before changing public access. Downloaded copies cannot be recalled.
 

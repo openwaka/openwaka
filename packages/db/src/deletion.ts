@@ -301,6 +301,8 @@ export const RUN_NOTICE_PREFIX = "openwaka:run-notice";
 export const DOC_OPENED_PREFIX = "openwaka:doc-opened";
 /** `chat_state_cache` prefix of a member's requests to open a Doc, followed by their member ID and keyed by Doc ID. */
 export const DOC_REQUEST_PREFIX = "openwaka:doc-request:";
+/** `chat_state_cache` prefix of a user's sent Doc access requests, followed by their user ID and keyed by Doc ID. */
+export const DOC_REQUEST_SENT_PREFIX = "openwaka:doc-request-sent:";
 export type SlackPurgeJob = {
   organizationId: string;
   slackTeamId: string;
@@ -692,6 +694,7 @@ export async function deleteUserDatabaseRecords(input: {
     await tx.delete(tables.chatStateCache).where(and(
       inArray(tables.chatStateCache.keyPrefix, ["openwaka:google-click", "openwaka:meta-click"]), eq(tables.chatStateCache.cacheKey, input.userId),
     ));
+    await tx.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, DOC_REQUEST_SENT_PREFIX + input.userId));
     if (input.waUserIds.length > 0) {
       await tx.delete(tables.whatsappLogin).where(inArray(tables.whatsappLogin.waUserId, [...input.waUserIds]));
     }

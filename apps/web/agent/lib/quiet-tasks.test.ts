@@ -1,4 +1,4 @@
-import { createReminder, db, DOC_REQUEST_PREFIX, ensureChat, tables, telegramThreadId, webThreadId } from "@waka/db";
+import { createReminder, db, DOC_REQUEST_PREFIX, DOC_REQUEST_SENT_PREFIX, ensureChat, tables, telegramThreadId, webThreadId } from "@waka/db";
 import type { Schedule } from "@waka/db/reminder-schedule";
 import { asc, eq } from "drizzle-orm";
 import assert from "node:assert/strict";
@@ -460,13 +460,20 @@ test("an opened Doc is noted at most once an hour, without the reader", async ()
 
 test("a request to open a Doc goes when it expires", async t => {
   const keyPrefix = DOC_REQUEST_PREFIX + randomUUID();
-  t.after(() => db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, keyPrefix)));
-  await db.insert(tables.chatStateCache).values([-1, 1].map(minutes => ({
-    keyPrefix, cacheKey: minutes < 0 ? "expired" : "open", value: "open", expiresAt: new Date(Date.now() + minutes * MINUTE),
-  })));
+  const sentPrefix = DOC_REQUEST_SENT_PREFIX + randomUUID();
+  t.after(async () => {
+    await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, keyPrefix));
+    await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, sentPrefix));
+  });
+  await db.insert(tables.chatStateCache).values([-1, 1].flatMap(minutes => [
+    { keyPrefix, cacheKey: minutes < 0 ? "expired" : "open", value: "open", expiresAt: new Date(Date.now() + minutes * MINUTE) },
+    { keyPrefix: sentPrefix, cacheKey: minutes < 0 ? "expired" : "sent", value: JSON.stringify({ requestedAt: new Date().toISOString() }), expiresAt: new Date(Date.now() + minutes * MINUTE) },
+  ]));
   await pruneQuietTasks();
   const left = await db.query.chatStateCache.findMany({ where: { keyPrefix } });
+  const leftSent = await db.query.chatStateCache.findMany({ where: { keyPrefix: sentPrefix } });
   assert.deepEqual(left.map(({ cacheKey }) => cacheKey), ["open"]);
+  assert.deepEqual(leftSent.map(({ cacheKey }) => cacheKey), ["sent"]);
 });
 
 test("a question goes with its task", async t => {

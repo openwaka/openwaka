@@ -13,9 +13,9 @@ ownerDoc: docs/channels.md
 
 ## What it does
 
-**Activity** in the console menu lists what needs you and what is done. The number beside it counts waiting items you have not opened yet.
+**Activity** in the console menu lists what needs you and what is done. The number beside it counts unread waiting items under **Approvals & tasks** plus open document access requests waiting for your decision under **Requests**.
 
-**Waiting for you** has:
+Under **Approvals & tasks**, **Waiting for you** has:
 
 - Cards Waka sent you for approval in web chat, Slack, Teams, WhatsApp, Telegram or iMessage.
 - Questions Waka asks while it works on a goal you started.
@@ -23,20 +23,26 @@ ownerDoc: docs/channels.md
 
 **Handled** keeps them by day, with how each one ended: approved, denied, answered, expired, withdrawn or dismissed. It also lists the other runs of your own scheduled automations and the channel a result went to. A dot marks a new result.
 
+Under **Requests**, you see document access requests from the last 14 days:
+
+- **Received** lists teammates asking to view a restricted document you created (or one whose creator left the team, if you are an admin). You can allow or decline directly there, and see requests you already handled.
+- **Sent** lists document access requests you made. A request shows the document title once you have access; otherwise it stays listed as sent without confirming whether the document exists or was declined.
+
 ## Availability and prerequisites
 
 Every member has the page. If you do not see it, your installation has not turned it on. You see only your own items. Admins do not see yours.
 
 ## How to use it
 
-1. Open **Activity**. To see one kind only, choose an app, **Goals** or **Automations** at the top.
-2. Choose an item. An approval opens its Slack or Teams message, your request in the Teams room, or the chat it is in. A goal opens its page. An automation opens that run.
+1. Open **Activity**. Choose **Approvals & tasks** for approvals, goals and automations (or filter by an app, **Goals** or **Automations**), or switch to **Requests** to view **Received** and **Sent** document access requests.
+2. Choose an item. An approval opens its Slack or Teams message, your request in the Teams room, or the chat it is in. A goal opens its page. An automation opens that run. In **Requests**, choose **Allow viewing** or **Don't allow** directly on a received request, or open the document link.
 3. Handle it there. The item moves to **Handled** by itself.
 4. To put a waiting item aside, choose **Dismiss**. To take a handled one off the page, choose **Remove**, on a wide screen. **Undo** in the message that appears takes either back.
 
 ## Limits and boundaries
 
-- You cannot approve on this page. Use the buttons on the card or answer in that chat. See [Approvals](approvals.md).
+- Approval cards cannot be approved on this page; use the buttons on the card or answer in that chat. See [Approvals](approvals.md). Received document access requests can be answered directly under **Requests**.
+- Requests stay for 14 days, then expire and leave the list. Declined or unavailable documents are never confirmed on the **Sent** tab.
 - Only you see your page. Admins cannot open it.
 - An approval waits until it is answered, withdrawn or no longer valid. A Teams card, a [step of a scheduled automation](automation-approvals.md) and a preview for an external Slack channel expire after 24 hours.
 - A run waits for 7 days, or until the automation runs again. Then it is under **Handled**. A run that finished only part of the work goes there at once.

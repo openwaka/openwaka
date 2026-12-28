@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import type { ActivityFeed, ActivityItem, ActivitySource } from "@/lib/activity";
+import type { ActivityFeed, ActivityItem, ActivityRequests, ActivitySource } from "@/lib/activity";
+import type { DocRequestAnswer } from "@/lib/doc-access-copy";
 import { LocaleProvider, type Locale } from "@/lib/i18n";
-import { ActivityContent } from "./activity-view";
+import { ActivityContent, ActivityRequestsContent, type RequestsBox } from "./activity-view";
 
 const NOW = Date.parse("2026-12-24T12:00:00.000Z");
 const item = (id: string, over: Partial<ActivityItem> = {}): ActivityItem => ({
@@ -13,18 +14,30 @@ const item = (id: string, over: Partial<ActivityItem> = {}): ActivityItem => ({
 });
 const run = (over: Partial<NonNullable<ActivityItem["run"]>> = {}) => ({ status: "delivered" as const, taskOutcome: "completed" as const, reason: null, sentTo: null, ...over });
 
-function render({ waiting = [], handled = [], source = null, status = "end", locale = "en", ...feed }: {
-  waiting?: ActivityItem[]; handled?: ActivityItem[]; source?: ActivitySource | null; status?: "loading" | "error" | "more" | "end"; locale?: Locale;
+function render({ waiting = [], handled = [], source = null, status = "end", locale = "en", onOpenRequests, ...feed }: {
+  waiting?: ActivityItem[]; handled?: ActivityItem[]; source?: ActivitySource | null; status?: "loading" | "error" | "more" | "end"; locale?: Locale; onOpenRequests?: () => void;
 } & Partial<Omit<ActivityFeed, "waiting">>) {
   const none = () => {};
   const html = renderToStaticMarkup(
     <LocaleProvider initialLocale={locale}>
-      <ActivityContent feed={{ waiting, connected: ["slack"], sources: ["slack"], ...feed }} source={source} onSource={none} now={NOW} timeZone="UTC" onOpen={none} onChange={none}
+      <ActivityContent feed={{ waiting, connected: ["slack"], sources: ["slack"], ...feed }} source={source} onSource={none} onOpenRequests={onOpenRequests} now={NOW} timeZone="UTC" onOpen={none} onChange={none}
         history={{ pages: status === "loading" || status === "error" ? undefined : [{ items: handled, next: null }], status, loadMore: none, retry: none }} />
     </LocaleProvider>,
   );
   const rows = html.split("<li").slice(1).map((row) => row.split("</li>")[0]);
   return { html, text: (part: string) => part.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), row: (title: string) => rows.find((row) => row.includes(title)) ?? "" };
+}
+
+function renderRequests({ requests, box = "received", locale = "en", notices = {} }: {
+  requests: ActivityRequests; box?: RequestsBox; locale?: Locale; notices?: Record<string, DocRequestAnswer>;
+}) {
+  const none = () => {};
+  const html = renderToStaticMarkup(
+    <LocaleProvider initialLocale={locale}>
+      <ActivityRequestsContent requests={requests} box={box} onBox={none} now={NOW} busyKey={null} notices={notices} onDecide={none} />
+    </LocaleProvider>,
+  );
+  return { html, text: html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() };
 }
 
 test("waiting and handled items are two groups, the handled ones by day", () => {
@@ -114,4 +127,52 @@ test("the end of the history loads more, retries or says that it is the end", ()
   assert.match(render({ handled, status: "more" }).html, /<button[^>]*>Load older activity<\/button>/);
   assert.match(render({ status: "loading" }).html, /Loading older activity/);
   assert.match(render({ status: "error" }).html, /<button[^>]*>.*Retry<\/button>/);
+});
+
+test("empty feed states point to open requests when any are waiting", () => {
+  const none = () => {};
+  const firstVisit = render({ sources: [], openRequests: 2, onOpenRequests: none });
+  assert.match(firstVisit.html, /2 waiting in Requests/);
+  assert.match(firstVisit.html, /View requests/);
+
+  const idle = render({ handled: [item("Old", { outcome: "approved" })], openRequests: 1, onOpenRequests: none });
+  assert.match(idle.html, /1 waiting in Requests/);
+  assert.match(idle.html, /View requests/);
+
+  const quiet = render({ sources: [], openRequests: 0, onOpenRequests: none });
+  assert.doesNotMatch(quiet.html, /View requests/);
+});
+
+test("requests tab renders received actions, handled outcomes, and neutral vs allowed sent rows", () => {
+  const requests: ActivityRequests = {
+    received: [
+      { docId: "doc-open", memberId: "m-1", title: "Q3 Plan", name: "Mia", email: "mia@example.test", state: "open", at: "2026-12-24T11:30:00.000Z" },
+      { docId: "doc-done", memberId: "m-2", title: "Budget", name: "Ben", email: "ben@example.test", state: "declined", at: "2026-12-24T10:00:00.000Z" },
+    ],
+    sent: [
+      { docId: "doc-secret", title: null, state: "sent", at: "2026-12-24T11:45:00.000Z" },
+      { docId: "doc-shared", title: "Team Notes", state: "allowed", at: "2026-12-24T09:00:00.000Z" },
+    ],
+  };
+
+  const received = renderRequests({ requests, box: "received", notices: { "doc-open:m-1": "live" } });
+  assert.match(received.html, /href="\/p\/doc-open"/);
+  assert.match(received.html, /Q3 Plan/);
+  assert.match(received.html, /Allow viewing/);
+  assert.match(received.html, /Don&#x27;t allow/);
+  assert.match(received.html, /role="alert"/);
+  assert.match(received.html, /Not shared/);
+  assert.match(received.html, /14 days/);
+
+  const sent = renderRequests({ requests, box: "sent" });
+  assert.match(sent.html, /href="\/p\/doc-secret"/);
+  assert.match(sent.html, />Document access request</);
+  assert.match(sent.html, /Sent<\/span>/);
+  assert.match(sent.html, /href="\/p\/doc-shared"/);
+  assert.match(sent.html, /Team Notes/);
+  assert.match(sent.html, /Allowed<\/span>/);
+
+  const emptyZh = renderRequests({ requests: { received: [], sent: [] }, box: "received", locale: "zh" });
+  assert.match(emptyZh.html, /没有收到的协作请求/);
+  assert.match(emptyZh.html, /14 天/);
 });

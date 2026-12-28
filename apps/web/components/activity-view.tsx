@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowUpRight, Ban, CalendarDays, Check, CheckCheck, ChevronRight, CircleCheck, Clock, LoaderCircle, MessageCircle, Reply, RotateCw, Target, Undo2, X, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, Ban, CalendarDays, Check, CheckCheck, ChevronRight, CircleCheck, Clock, FileText, LoaderCircle, MessageCircle, Reply, RotateCw, Target, Undo2, X, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "cn";
 
@@ -14,15 +14,18 @@ import { MetaDot, runStatusKey } from "@/components/reminder-parts";
 import { RevealMore } from "@/components/reveal-more";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useWarmLink, useWorkbenchOrg } from "@/components/workbench-state";
-import { useActivity, useActivityHistory, type HistoryStatus } from "@/hooks/use-activity";
+import { useActivity, useActivityHistory, useActivityRequests, type HistoryStatus } from "@/hooks/use-activity";
 import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
 import { useTabParam } from "@/hooks/use-tab-param";
-import { ACTIVITY_SOURCES, type ActivityFeed, type ActivityItem, type ActivityOutcome, type ActivitySource } from "@/lib/activity";
+import { ACTIVITY_SOURCES, type ActivityFeed, type ActivityItem, type ActivityOutcome, type ActivityRequests, type ActivitySource, type ReceivedDocRequest, type SentDocRequest } from "@/lib/activity";
 import { applyChange, byDay, byWait, filterSources, handledItems, placeItem, tryChange, type ActivityState } from "@/lib/activity-feed";
 import { trackProductEvent } from "@/lib/analytics/product-client";
-import { changeActivity } from "@/lib/api/real-client";
+import { changeActivity, sendDocRequestAnswer } from "@/lib/api/real-client";
 import { plainReasonKey } from "@/lib/channel-view";
+import { DOC_ACCESS_COPY, docAccessText, settlesDocRequest, type DocRequestAnswer } from "@/lib/doc-access-copy";
+import { docReaderPath } from "@/lib/doc-path";
 import { errorCopyKey } from "@/lib/error-copy";
 import { clock, daysBetween, waited } from "@/lib/goal-days";
 import { useLocale, type Locale, type TranslationKey } from "@/lib/i18n";
@@ -227,9 +230,29 @@ function Filters({ feed, source, onSource }: { feed: ActivityFeed; source: Activ
   );
 }
 
-function NothingWaits({ source, others, onShowAll }: { source: ActivitySource | null; others: number; onShowAll: () => void }) {
+function RequestsNotice({ count, onOpenRequests }: { count: number; onOpenRequests: () => void }) {
+  const { t } = useLocale();
+  if (!count) return null;
+  return (
+    <div className="mt-4 flex flex-col gap-3 rounded-xl border border-border bg-card p-4 sm:flex-row sm:items-center">
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-medium text-foreground">{t("activityRequestsWaiting", { count })}</p>
+      </div>
+      <Button variant="outline" className="self-start max-sm:h-11 sm:self-center" onClick={onOpenRequests}>{t("activityViewRequests")}</Button>
+    </div>
+  );
+}
+
+function NothingWaits({ source, others, openRequests = 0, onShowAll, onOpenRequests }: {
+  source: ActivitySource | null;
+  others: number;
+  openRequests?: number;
+  onShowAll: () => void;
+  onOpenRequests?: () => void;
+}) {
   const { t, locale } = useLocale();
   const name = source ? sourceName(source, t) : "";
+  const showRequestsHint = !others && openRequests > 0 && Boolean(onOpenRequests);
   return (
     <div className="flex gap-2 rounded-xl border border-dashed border-input bg-card p-4 text-muted-foreground sm:items-center sm:gap-3">
       <CircleCheck aria-hidden strokeWidth={1.7} className="mt-px size-5 shrink-0 self-start" />
@@ -238,16 +261,24 @@ function NothingWaits({ source, others, onShowAll }: { source: ActivitySource | 
           <p className="text-md/[22px] font-medium text-foreground">
             {source ? t("activityNoneWaitingIn", { source: locale === "zh" && /[a-z]$/i.test(name) ? `${name} ` : name }) : t("activityNoneWaiting")}
           </p>
-          <p className="mt-0.5 text-2sm">{others ? t("activityOthersWaiting", { count: others }) : t("activityNoneWaitingDesc")}</p>
+          <p className="mt-0.5 text-2sm">
+            {others
+              ? t("activityOthersWaiting", { count: others })
+              : showRequestsHint
+                ? t("activityRequestsWaiting", { count: openRequests })
+                : t("activityNoneWaitingDesc")}
+          </p>
         </div>
-        {others ? <Button variant="outline" className="self-start max-sm:h-11 sm:self-center" onClick={onShowAll}>{t("activityShowAll")}</Button> : null}
+        {others ? <Button variant="outline" className="self-start max-sm:h-11 sm:self-center" onClick={onShowAll}>{t("activityShowAll")}</Button>
+          : showRequestsHint ? <Button variant="outline" className="self-start max-sm:h-11 sm:self-center" onClick={onOpenRequests}>{t("activityViewRequests")}</Button>
+          : null}
       </div>
     </div>
   );
 }
 
 /** For a member who never had an item: what will come here. */
-function FirstVisit() {
+function FirstVisit({ openRequests = 0, onOpenRequests }: { openRequests?: number; onOpenRequests?: () => void }) {
   const { t } = useLocale();
   const id = React.useId();
   const kinds = [
@@ -257,6 +288,7 @@ function FirstVisit() {
   ] as const;
   return (
     <section aria-labelledby={id} className="mt-4 max-w-[640px] text-muted-foreground sm:mt-8">
+      {openRequests > 0 && onOpenRequests ? <div className="mb-6"><RequestsNotice count={openRequests} onOpenRequests={onOpenRequests} /></div> : null}
       <h2 id={id} className="text-lg/6 font-semibold text-foreground">{t("activityEmpty")}</h2>
       <p className="mt-1 mb-4 text-sm/[22px]">{t("activityEmptyDesc")}</p>
       <ul className="divide-y divide-divider-subtle rounded-xl border border-dashed border-input bg-card">
@@ -293,15 +325,19 @@ function HistoryEnd({ status, error, pages, onMore, onRetry }: { status: History
   );
 }
 
-export function ActivityContent({ feed, source, onSource, history, ...row }: Omit<RowProps, "item"> & {
+export function ActivityContent({ feed, source, onSource, onOpenRequests, history, ...row }: Omit<RowProps, "item"> & {
   feed: ActivityFeed;
   source: ActivitySource | null;
   onSource: (source: ActivitySource | null) => void;
+  onOpenRequests?: () => void;
   history: { pages: ActivityState["pages"]; status: HistoryStatus; error?: Error; loadMore: () => void; retry: () => void };
 }) {
   const { t, locale } = useLocale();
   const id = React.useId();
-  if (!feed.waiting.length && !feed.sources.length && !source && !history.pages?.some((page) => page.items.length)) return <FirstVisit />;
+  const openRequests = feed.openRequests ?? 0;
+  if (!feed.waiting.length && !feed.sources.length && !source && !history.pages?.some((page) => page.items.length)) {
+    return <FirstVisit openRequests={openRequests} onOpenRequests={onOpenRequests} />;
+  }
   const waiting = byWait(feed.waiting).filter((item) => !source || item.source === source);
   const handled = handledItems(history.pages, feed.waiting);
   return (
@@ -313,7 +349,7 @@ export function ActivityContent({ feed, source, onSource, history, ...row }: Omi
           <ul className="flex flex-col gap-0.5 rounded-xl border border-border bg-card p-1">
             {waiting.map((item) => <WaitingRow key={item.id} item={item} {...row} />)}
           </ul>
-        ) : <NothingWaits source={source} others={feed.waiting.length} onShowAll={() => onSource(null)} />}
+        ) : <NothingWaits source={source} others={feed.waiting.length} openRequests={openRequests} onShowAll={() => onSource(null)} onOpenRequests={onOpenRequests} />}
       </section>
       {handled.length ? (
         <section aria-labelledby={`${id}-handled`} className="mt-8">
@@ -332,6 +368,218 @@ export function ActivityContent({ feed, source, onSource, history, ...row }: Omi
   );
 }
 
+export type RequestsBox = "received" | "sent";
+
+function requestKey(item: Pick<ReceivedDocRequest, "docId" | "memberId">) {
+  return `${item.docId}:${item.memberId}`;
+}
+
+function requestTime(at: string, now: number, locale: Locale, t: Translate) {
+  return now - Date.parse(at) < 60_000 ? t("activityNow") : waited(at, now, locale);
+}
+
+function ReceivedOpenRow({ item, now, busy, notice, onDecide }: {
+  item: ReceivedDocRequest;
+  now: number;
+  busy: "allow" | "decline" | null;
+  notice?: DocRequestAnswer;
+  onDecide: (item: ReceivedDocRequest, decision: "allow" | "decline") => void;
+}) {
+  const { locale, t } = useLocale();
+  const copy = DOC_ACCESS_COPY[locale];
+  const requester = item.name ?? copy.someone;
+  const email = item.email && item.email !== item.name ? item.email : null;
+  return (
+    <li data-slot="activity-request-received" data-state="open" className="flex flex-col gap-3 rounded-md p-3 text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex min-w-0 flex-1 items-start gap-3">
+        <FileText aria-hidden strokeWidth={1.7} className="mt-0.5 size-5 shrink-0" />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-baseline justify-between gap-2 sm:justify-start">
+            <Link href={docReaderPath(item.docId)} className="min-w-0 text-md/[22px] font-semibold break-words text-foreground hover:underline sm:truncate">
+              {item.title}
+            </Link>
+            <span className="shrink-0 text-2sm whitespace-nowrap tabular-nums sm:hidden">{requestTime(item.at, now, locale, t)}</span>
+          </div>
+          <p className="mt-0.5 truncate text-2sm">
+            <span className="font-medium text-foreground">{requester}</span>
+            {email ? <> <MetaDot /> {email}</> : null}
+          </p>
+          {notice ? <p role="alert" className="mt-1.5 text-2sm leading-5 break-words text-foreground">{docAccessText(notice, item, locale)}</p> : null}
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 pl-8 sm:shrink-0 sm:pl-0">
+        <span className="hidden text-2sm whitespace-nowrap tabular-nums sm:inline">{requestTime(item.at, now, locale, t)}</span>
+        <Button size="sm" disabled={busy !== null} focusableWhenDisabled className="max-sm:h-10" onClick={() => onDecide(item, "allow")}>
+          {busy === "allow" ? <LoaderCircle aria-hidden className="size-3.5 animate-spin motion-reduce:animate-none" /> : null}
+          {copy.allow}
+        </Button>
+        <Button size="sm" variant="outline" disabled={busy !== null} focusableWhenDisabled className="max-sm:h-10" onClick={() => onDecide(item, "decline")}>
+          {busy === "decline" ? <LoaderCircle aria-hidden className="size-3.5 animate-spin motion-reduce:animate-none" /> : null}
+          {copy.decline}
+        </Button>
+      </div>
+    </li>
+  );
+}
+
+const RECEIVED_OUTCOMES: Record<Exclude<ReceivedDocRequest["state"], "open">, { icon: LucideIcon; key: TranslationKey }> = {
+  allowed: { icon: Check, key: "activityRequestStatusAllowed" },
+  declined: { icon: X, key: "activityRequestStatusDeclined" },
+  ended: { icon: Clock, key: "activityRequestStatusEnded" },
+};
+
+function ReceivedHandledRow({ item, now }: { item: ReceivedDocRequest; now: number }) {
+  const { locale, t } = useLocale();
+  const copy = DOC_ACCESS_COPY[locale];
+  const outcome = RECEIVED_OUTCOMES[item.state === "open" ? "ended" : item.state];
+  const requester = item.name ?? copy.someone;
+  return (
+    <li data-slot="activity-request-received" data-state={item.state} className="group/row relative flex flex-col gap-1 rounded-md px-3 py-2 text-muted-foreground transition-colors hover:bg-muted sm:flex-row sm:items-center sm:gap-3">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <FileText aria-hidden strokeWidth={1.7} className="size-5 shrink-0" />
+        <Link href={docReaderPath(item.docId)} className="min-w-0 flex-1 truncate text-sm/[22px] text-foreground hover:underline after:absolute after:inset-0 after:rounded-md">
+          {item.title}
+        </Link>
+        <span className="truncate text-2sm sm:max-w-44">{requester}</span>
+      </div>
+      <div className="flex items-center justify-between gap-3 pl-8 sm:shrink-0 sm:pl-0">
+        <span className="flex items-center gap-1.5 text-2sm whitespace-nowrap sm:font-medium">
+          <outcome.icon aria-hidden className="size-3.5 shrink-0 sm:size-4" />
+          {t(outcome.key)}
+        </span>
+        <span className="text-right text-2sm whitespace-nowrap tabular-nums">{requestTime(item.at, now, locale, t)}</span>
+        <ChevronRight aria-hidden className="hidden size-4 shrink-0 sm:block" />
+      </div>
+    </li>
+  );
+}
+
+function SentRequestRow({ item, now }: { item: SentDocRequest; now: number }) {
+  const { locale, t } = useLocale();
+  const allowed = item.state === "allowed" && Boolean(item.title);
+  const Icon = allowed ? Check : Clock;
+  return (
+    <li data-slot="activity-request-sent" data-state={item.state} className="group/row relative flex flex-col gap-1 rounded-md px-3 py-2 text-muted-foreground transition-colors hover:bg-muted sm:flex-row sm:items-center sm:gap-3">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <FileText aria-hidden strokeWidth={1.7} className="size-5 shrink-0" />
+        <Link href={docReaderPath(item.docId)} className={cn("min-w-0 flex-1 truncate text-sm/[22px] hover:underline after:absolute after:inset-0 after:rounded-md", allowed ? "font-medium text-foreground" : "text-foreground")}>
+          {allowed ? item.title : t("activityRequestDocTitle")}
+        </Link>
+      </div>
+      <div className="flex items-center justify-between gap-3 pl-8 sm:shrink-0 sm:pl-0">
+        <span className="flex items-center gap-1.5 text-2sm whitespace-nowrap sm:font-medium">
+          <Icon aria-hidden className="size-3.5 shrink-0 sm:size-4" />
+          {t(allowed ? "activityRequestStatusAllowed" : "activityRequestStatusSent")}
+        </span>
+        <span className="text-right text-2sm whitespace-nowrap tabular-nums">{requestTime(item.at, now, locale, t)}</span>
+        <ChevronRight aria-hidden className="hidden size-4 shrink-0 sm:block" />
+      </div>
+    </li>
+  );
+}
+
+export function ActivityRequestsContent({ requests, box, onBox, now, busyKey, notices, onDecide }: {
+  requests: ActivityRequests;
+  box: RequestsBox;
+  onBox: (box: RequestsBox) => void;
+  now: number;
+  busyKey: { key: string; decision: "allow" | "decline" } | null;
+  notices: Record<string, DocRequestAnswer>;
+  onDecide: (item: ReceivedDocRequest, decision: "allow" | "decline") => void;
+}) {
+  const { t } = useLocale();
+  const id = React.useId();
+  const receivedOpen = requests.received.filter((item) => item.state === "open");
+  const receivedHandled = requests.received.filter((item) => item.state !== "open");
+  const sentPending = requests.sent.filter((item) => item.state === "sent");
+  const sentHandled = requests.sent.filter((item) => item.state === "allowed");
+
+  return (
+    <>
+      <div role="group" aria-label={t("activityRequestsFilter")} className="-mx-4 mt-2 flex gap-0.5 overflow-x-auto px-1.5 py-1 [scrollbar-width:none] sm:mx-0 sm:mt-3 sm:-ml-2 sm:flex-wrap sm:gap-1 sm:overflow-visible sm:px-0">
+        {(["received", "sent"] as const).map((each) => {
+          const selected = each === box;
+          const count = each === "received" ? receivedOpen.length : 0;
+          const name = t(each === "received" ? "activityRequestsReceived" : "activityRequestsSent");
+          const label = count ? t("activityRequestsReceivedCount", { count }) : name;
+          return (
+            <button key={each} type="button" aria-pressed={selected} aria-label={label} title={label} onClick={() => onBox(each)}
+              className={cn("inline-flex h-11 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm whitespace-nowrap transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid sm:h-8",
+                selected ? "bg-sidebar-accent font-semibold text-foreground" : "font-medium text-muted-foreground hover:bg-accent")}>
+              {name}
+              {count ? <span className="text-2sm font-normal text-muted-foreground tabular-nums">{count}</span> : null}
+            </button>
+          );
+        })}
+      </div>
+
+      {box === "received" ? (
+        requests.received.length ? (
+          <>
+            {receivedOpen.length ? (
+              <section aria-labelledby={`${id}-req-waiting`} className="mt-6">
+                <h2 id={`${id}-req-waiting`} className="mb-2 text-lg/6 font-semibold text-foreground">{t("activityWaiting")}</h2>
+                <ul className="flex flex-col gap-0.5 rounded-xl border border-border bg-card p-1">
+                  {receivedOpen.map((item) => {
+                    const key = requestKey(item);
+                    return <ReceivedOpenRow key={key} item={item} now={now} busy={busyKey?.key === key ? busyKey.decision : null} notice={notices[key]} onDecide={onDecide} />;
+                  })}
+                </ul>
+              </section>
+            ) : null}
+            {receivedHandled.length ? (
+              <section aria-labelledby={`${id}-req-handled`} className={receivedOpen.length ? "mt-8" : "mt-6"}>
+                <h2 id={`${id}-req-handled`} className="mb-2 text-lg/6 font-semibold text-foreground">{t("activityHandled")}</h2>
+                <ul className="flex flex-col gap-0.5 rounded-xl border border-border bg-card p-1">
+                  {receivedHandled.map((item) => <ReceivedHandledRow key={requestKey(item)} item={item} now={now} />)}
+                </ul>
+              </section>
+            ) : null}
+          </>
+        ) : (
+          <div className="mt-6 flex gap-2 rounded-xl border border-dashed border-input bg-card p-4 text-muted-foreground sm:items-center sm:gap-3">
+            <CircleCheck aria-hidden strokeWidth={1.7} className="mt-px size-5 shrink-0 self-start" />
+            <div className="min-w-0 flex-1">
+              <p className="text-md/[22px] font-medium text-foreground">{t("activityRequestsNoneReceived")}</p>
+              <p className="mt-0.5 text-2sm">{t("activityRequestsNoneReceivedDesc")}</p>
+            </div>
+          </div>
+        )
+      ) : (
+        requests.sent.length ? (
+          <>
+            {sentPending.length ? (
+              <section aria-labelledby={`${id}-sent-pending`} className="mt-6">
+                <h2 id={`${id}-sent-pending`} className="mb-2 text-lg/6 font-semibold text-foreground">{t("activityRequestsPending")}</h2>
+                <ul className="flex flex-col gap-0.5 rounded-xl border border-border bg-card p-1">
+                  {sentPending.map((item) => <SentRequestRow key={item.docId} item={item} now={now} />)}
+                </ul>
+              </section>
+            ) : null}
+            {sentHandled.length ? (
+              <section aria-labelledby={`${id}-sent-handled`} className={sentPending.length ? "mt-8" : "mt-6"}>
+                <h2 id={`${id}-sent-handled`} className="mb-2 text-lg/6 font-semibold text-foreground">{t("activityHandled")}</h2>
+                <ul className="flex flex-col gap-0.5 rounded-xl border border-border bg-card p-1">
+                  {sentHandled.map((item) => <SentRequestRow key={item.docId} item={item} now={now} />)}
+                </ul>
+              </section>
+            ) : null}
+          </>
+        ) : (
+          <div className="mt-6 flex gap-2 rounded-xl border border-dashed border-input bg-card p-4 text-muted-foreground sm:items-center sm:gap-3">
+            <CircleCheck aria-hidden strokeWidth={1.7} className="mt-px size-5 shrink-0 self-start" />
+            <div className="min-w-0 flex-1">
+              <p className="text-md/[22px] font-medium text-foreground">{t("activityRequestsNoneSent")}</p>
+              <p className="mt-0.5 text-2sm">{t("activityRequestsNoneSentDesc")}</p>
+            </div>
+          </div>
+        )
+      )}
+      <p className="mt-6 text-2sm text-muted-foreground">{t("activityRequestsRetention")}</p>
+    </>
+  );
+}
+
 function LoadingRows() {
   return (
     <div className="mt-8 rounded-xl border border-border bg-card p-1">
@@ -345,17 +593,26 @@ function LoadingRows() {
   );
 }
 
-/** What waits for the member, and what was handled. The page links to where each item is handled and approves nothing itself. */
+/** What waits for the member, what was handled, and team requests (received & sent). */
 export function ActivityView() {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const { orgId } = useWorkbenchOrg();
+  const [requestedTab, setRequestedTab] = useTabParam("feed");
+  const tab = requestedTab === "requests" ? "requests" : "feed";
+  const [box, setBox] = React.useState<RequestsBox>("received");
   const [requested, setRequested] = useTabParam("all", "source");
   const source = ACTIVITY_SOURCES.find((each) => each === requested) ?? null;
   const { data, error, reload, update: updateFeed } = useActivity();
   const history = useActivityHistory(source);
+  const requests = useActivityRequests(tab === "requests");
+  const [busyKey, setBusyKey] = React.useState<{ key: string; decision: "allow" | "decline" } | null>(null);
+  const [notices, setNotices] = React.useState<Record<string, DocRequestAnswer>>({});
   const timeZone = useMemberTimeZone();
   const now = useNow();
   const loaded = data !== undefined;
+  const openRequests = requests.data
+    ? requests.data.received.filter((item) => item.state === "open").length
+    : (data?.openRequests ?? 0);
 
   const visit = React.useEffectEvent(() => {
     const count = (kind: ActivityItem["kind"]) => data!.waiting.filter((item) => item.kind === kind).length;
@@ -401,11 +658,58 @@ export function ActivityView() {
     });
   }
 
+  async function decide(item: ReceivedDocRequest, decision: "allow" | "decline") {
+    const key = requestKey(item);
+    if (busyKey) return;
+    setBusyKey({ key, decision });
+    setNotices((prev) => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+    const res = await sendDocRequestAnswer({ docId: item.docId, memberId: item.memberId }, decision);
+    const answer: DocRequestAnswer = res.status === 200 && typeof res.body.state === "string"
+      ? res.body.state as DocRequestAnswer
+      : "failed";
+    if (settlesDocRequest(answer)) {
+      const settledAt = new Date().toISOString();
+      const nextState = answer as Exclude<ReceivedDocRequest["state"], "open">;
+      await requests.update((current) => current && {
+        ...current,
+        received: current.received.map((each) => requestKey(each) === key ? { ...each, state: nextState, at: settledAt } : each),
+      });
+      await updateFeed((feed) => feed && { ...feed, openRequests: Math.max(0, (feed.openRequests ?? 1) - 1) });
+      toast(docAccessText(answer, item, locale));
+      void requests.reload();
+      void reload();
+    } else {
+      setNotices((prev) => ({ ...prev, [key]: answer }));
+    }
+    setBusyKey(null);
+  }
+
   return (
-    <div className="min-w-0" aria-busy={!data && !error}>
+    <div className="min-w-0" aria-busy={tab === "requests" ? (!requests.data && !requests.error) : (!data && !error)}>
       <PageHeader title={t("navActivity")} />
-      {data ? (
-        <ActivityContent feed={data} source={source} onSource={(next) => setRequested(next ?? "all")} history={history}
+      <div className="mt-4">
+        <Tabs value={tab} onValueChange={(next) => setRequestedTab(next)}>
+          <TabsList aria-label={t("navActivity")}>
+            <TabsTrigger value="feed">{t("activityTabFeed")}</TabsTrigger>
+            <TabsTrigger value="requests">
+              {t("activityTabRequests")}
+              {openRequests > 0 ? <span className="ml-1 text-2sm font-normal text-muted-foreground tabular-nums">{openRequests}</span> : null}
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+      </div>
+      {tab === "requests" ? (
+        requests.data ? (
+          <ActivityRequestsContent requests={requests.data} box={box} onBox={setBox} now={now} busyKey={busyKey} notices={notices} onDecide={(item, decision) => void decide(item, decision)} />
+        ) : requests.error ? (
+          <div className="mt-8"><PageLoadError message={t("syncError", { error: t(errorCopyKey(loadErrorText(requests.error))) })} onRetry={() => void requests.reload()} /></div>
+        ) : <LoadingRows />
+      ) : data ? (
+        <ActivityContent feed={data} source={source} onSource={(next) => setRequested(next ?? "all")} onOpenRequests={() => setRequestedTab("requests")} history={history}
           now={now} timeZone={timeZone} onOpen={open} onChange={(item, kind) => void change(item, kind)} />
       ) : error ? (
         <div className="mt-8"><PageLoadError message={t("syncError", { error: t(errorCopyKey(loadErrorText(error))) })} onRetry={() => void reload()} /></div>

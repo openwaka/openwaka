@@ -5,7 +5,7 @@ import { useSWRConfig } from "swr";
 import useSWRInfinite, { unstable_serialize } from "swr/infinite";
 
 import { useWorkbenchOrg } from "@/components/workbench-state";
-import { ACTIVITY_SOURCES, type ActivityFeed, type ActivityPage, type ActivitySource } from "@/lib/activity";
+import { ACTIVITY_SOURCES, type ActivityFeed, type ActivityPage, type ActivityRequests, type ActivitySource } from "@/lib/activity";
 import type { ActivityState } from "@/lib/activity-feed";
 import { orgResources, useOrgResource, type OrgResource } from "@/lib/org-data";
 
@@ -15,6 +15,12 @@ const LIVE = { revalidateOnFocus: true, refreshInterval: 60_000 };
 export function useActivity() {
   const { orgId } = useWorkbenchOrg();
   return useOrgResource(orgId ? orgResources.activity(orgId) as OrgResource<unknown> as OrgResource<ActivityFeed> : null, LIVE);
+}
+
+/** Incoming and outgoing team requests for the Requests tab on the Activity page. */
+export function useActivityRequests(enabled = true) {
+  const { orgId } = useWorkbenchOrg();
+  return useOrgResource(enabled && orgId ? orgResources.activityRequests(orgId) as OrgResource<unknown> as OrgResource<ActivityRequests> : null, LIVE);
 }
 
 const HISTORY = "activity-history";

@@ -25,6 +25,8 @@ test("the longest wait is first and an item without a time is last", () => {
 
 test("the menu counts only what waits and was not opened", () => {
   assert.equal(unreadWaiting(feed([item("a"), item("b", { unread: false }), item("c")])), 2);
+  assert.equal(unreadWaiting(feed([item("a"), item("b", { unread: false })], { openRequests: 3 })), 4);
+  assert.equal(unreadWaiting(feed([], { openRequests: 2 })), 2);
   assert.equal(unreadWaiting(undefined), 0);
 });
 

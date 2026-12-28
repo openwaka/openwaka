@@ -2,15 +2,18 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { db, DOC_REQUEST_PREFIX, docDataConfirmation, listDocAccessMembers, publishDoc, tables, updateDoc } from "@waka/db";
+import { db, DOC_REQUEST_PREFIX, DOC_REQUEST_SENT_PREFIX, docDataConfirmation, listDocAccessMembers, publishDoc, tables, updateDoc } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser, MemoryBlobStore } from "@waka/db/testing";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 
 import { captureProductEvents, ownProperties } from "../analytics/capture-fixture";
-import { canOpenDoc, claimDocRequest, decideDocRequest, readDocRequest } from "./doc-access-requests";
+import { canOpenDoc, claimDocRequest, countOpenReceivedDocRequests, decideDocRequest, listActivityRequests, listReceivedDocRequests, listSentDocRequests, readDocRequest, recordSentDocRequest } from "./doc-access-requests";
 
 const orgs: string[] = [], users: string[] = [];
 after(async () => {
+  if (users.length) {
+    await db.delete(tables.chatStateCache).where(inArray(tables.chatStateCache.keyPrefix, users.map(id => DOC_REQUEST_SENT_PREFIX + id)));
+  }
   await dropTestOrgs(orgs);
   await dropTestUsers(users);
   await db.$client.end();
@@ -211,4 +214,128 @@ test("live data is not shared from a card, and Allow finishes once the person wa
     const done = await decideDocRequest(w.omar, request, "allow", "slack");
     assert.deepEqual([done.state, done.tell], ["allowed", true]);
   }
+});
+
+test("Activity requests list received and sent items, update live on allow and revoke, and keep isolation", async () => {
+  const w = await team();
+  const request = { docId: w.docId, memberId: w.mia.memberId };
+  const askedAt = new Date("2026-12-27T10:00:00.000Z");
+  assert.equal(await recordSentDocRequest(w.mia.userId, w.docId, askedAt), true);
+  assert.equal(await claimDocRequest(request), true);
+
+  // Creator sees Received (open) and count 1; requester sees neutral Sent (no title); admin & third party see nothing while creator is active.
+  assert.equal(await countOpenReceivedDocRequests(w.ada), 1);
+  assert.equal(await countOpenReceivedDocRequests(w.omar), 0, "another admin does not see requests while creator is in the team");
+  assert.equal(await countOpenReceivedDocRequests(w.mia), 0);
+  assert.equal(await countOpenReceivedDocRequests(w.ben), 0);
+
+  const adaBefore = await listActivityRequests(w.ada);
+  assert.equal(adaBefore.received.length, 1);
+  assert.equal(adaBefore.received[0]!.docId, w.docId);
+  assert.equal(adaBefore.received[0]!.memberId, w.mia.memberId);
+  assert.equal(adaBefore.received[0]!.title, "Q3 plan");
+  assert.equal(adaBefore.received[0]!.state, "open");
+  assert.deepEqual(adaBefore.sent, []);
+
+  const miaBefore = await listActivityRequests(w.mia);
+  assert.deepEqual(miaBefore.received, []);
+  assert.deepEqual(miaBefore.sent, [{ docId: w.docId, title: null, state: "sent", at: askedAt.toISOString() }]);
+
+  const benBefore = await listActivityRequests(w.ben);
+  assert.deepEqual(benBefore, { received: [], sent: [] });
+
+  // Creator allows -> count drops to 0, creator sees allowed in Received, requester sees allowed + real title in Sent.
+  assert.equal((await decideDocRequest(w.ada, request, "allow", "web")).state, "allowed");
+  assert.equal(await countOpenReceivedDocRequests(w.ada), 0);
+  assert.equal((await listReceivedDocRequests(w.ada))[0]!.state, "allowed");
+  assert.deepEqual(await listSentDocRequests(w.mia), [{ docId: w.docId, title: "Q3 plan", state: "allowed", at: askedAt.toISOString() }]);
+
+  // Creator revokes access -> Sent reverts to neutral `sent` with null title (never `ended`), Received shows `ended`.
+  await updateDoc(w.ada, w.docId, { sharedMemberIds: [] });
+  assert.equal(await canOpenDoc(w.docId, w.mia.userId), false);
+  assert.deepEqual(await listSentDocRequests(w.mia), [{ docId: w.docId, title: null, state: "sent", at: askedAt.toISOString() }]);
+  assert.equal((await listReceivedDocRequests(w.ada))[0]!.state, "ended");
+});
+
+test("Sent list has no existence or timing oracle across real, declined, missing, and other-team Docs", async () => {
+  const w = await team();
+  const otherOrg = await makeTestOrg();
+  orgs.push(otherOrg);
+  const stranger = await w.join("admin", otherOrg);
+  const html = Buffer.from("<!doctype html><html><head><title>T</title></head><body>Secret</body></html>");
+  const { doc: foreignDoc } = await publishDoc({
+    actor: stranger, blobs, title: "Other team secret", source: html, bytes: html, assets: [], sourceFormat: "html", visibility: "specific",
+  });
+  const missingDocId = "missing-" + randomUUID().slice(0, 8);
+  const [t1, t2, t3] = [
+    new Date("2026-12-27T08:00:00.000Z"),
+    new Date("2026-12-27T09:00:00.000Z"),
+    new Date("2026-12-27T10:00:00.000Z"),
+  ];
+  await recordSentDocRequest(w.mia.userId, w.docId, t1);
+  await claimDocRequest({ docId: w.docId, memberId: w.mia.memberId });
+  await recordSentDocRequest(w.mia.userId, missingDocId, t2);
+  await recordSentDocRequest(w.mia.userId, foreignDoc.id, t3);
+
+  const beforeDecline = await listSentDocRequests(w.mia);
+  assert.deepEqual(beforeDecline, [
+    { docId: foreignDoc.id, title: null, state: "sent", at: t3.toISOString() },
+    { docId: missingDocId, title: null, state: "sent", at: t2.toISOString() },
+    { docId: w.docId, title: null, state: "sent", at: t1.toISOString() },
+  ]);
+
+  // Declining the real same-org Doc must not change state, title, keys, or timestamp in Sent.
+  assert.equal((await decideDocRequest(w.ada, { docId: w.docId, memberId: w.mia.memberId }, "decline", "web")).state, "declined");
+  const afterDecline = await listSentDocRequests(w.mia);
+  assert.deepEqual(afterDecline, beforeDecline);
+  for (const entry of afterDecline) {
+    assert.deepEqual(Object.keys(entry).sort(), ["at", "docId", "state", "title"]);
+  }
+
+  // If Mia is also in otherOrg and gets access there, otherOrg's Sent shows `allowed`, while w.organizationId hides it.
+  await makeTestMember(otherOrg, w.mia.userId);
+  const [miaOtherMember] = await db.select().from(tables.member).where(and(eq(tables.member.organizationId, otherOrg), eq(tables.member.userId, w.mia.userId)));
+  await updateDoc(stranger, foreignDoc.id, { sharedMemberIds: [miaOtherMember!.id] });
+  const inOtherOrg = await listSentDocRequests({ organizationId: otherOrg, userId: w.mia.userId });
+  assert.deepEqual(inOtherOrg.find(item => item.docId === foreignDoc.id), { docId: foreignDoc.id, title: "Other team secret", state: "allowed", at: t3.toISOString() });
+  const inMainOrg = await listSentDocRequests(w.mia);
+  assert.equal(inMainOrg.find(item => item.docId === foreignDoc.id), undefined, "another team's readable Doc is hidden here");
+});
+
+test("admins see orphaned or automation Doc requests, and expired rows drop out of both lists", async () => {
+  const w = await team();
+  const { docId: autoDocId } = await w.publish("Auto report");
+  await db.update(tables.doc).set({ createdByUserId: null }).where(eq(tables.doc.id, autoDocId));
+  await claimDocRequest({ docId: autoDocId, memberId: w.mia.memberId });
+  await recordSentDocRequest(w.mia.userId, autoDocId, new Date("2026-12-27T11:00:00.000Z"));
+
+  assert.equal(await countOpenReceivedDocRequests(w.omar), 1, "admin sees automation Doc with null creator");
+  assert.equal(await countOpenReceivedDocRequests(w.ben), 0, "regular member does not");
+
+  // Creator leaves -> admin sees creator's Doc request too.
+  await claimDocRequest({ docId: w.docId, memberId: w.mia.memberId });
+  await db.delete(tables.member).where(eq(tables.member.id, w.ada.memberId));
+  assert.equal(await countOpenReceivedDocRequests(w.omar), 2);
+  assert.equal((await listReceivedDocRequests(w.omar)).length, 2);
+
+  // Expire both Received and Sent rows -> excluded from lists and counts.
+  await age(w.mia.memberId, autoDocId, -1_000);
+  await age(w.mia.memberId, w.docId, -1_000);
+  await db.update(cache).set({ expiresAt: new Date(Date.now() - 1_000) })
+    .where(and(eq(cache.keyPrefix, DOC_REQUEST_SENT_PREFIX + w.mia.userId), eq(cache.cacheKey, autoDocId)));
+  assert.equal(await countOpenReceivedDocRequests(w.omar), 0);
+  assert.deepEqual(await listReceivedDocRequests(w.omar), []);
+  assert.deepEqual(await listSentDocRequests(w.mia), []);
+});
+
+test("recordSentDocRequest preserves the first timestamp until expiry and caps at ten per day", async () => {
+  const w = await team();
+  const first = new Date("2026-12-27T07:00:00.000Z");
+  const later = new Date("2026-12-27T08:00:00.000Z");
+  assert.equal(await recordSentDocRequest(w.mia.userId, w.docId, first), true);
+  assert.equal(await recordSentDocRequest(w.mia.userId, w.docId, later), false, "duplicate before expiry keeps original time");
+  assert.deepEqual(await listSentDocRequests(w.mia), [{ docId: w.docId, title: null, state: "sent", at: first.toISOString() }]);
+
+  const extra = await Promise.all(Array.from({ length: 11 }, () => recordSentDocRequest(w.mia.userId, randomUUID())));
+  assert.equal(extra.filter(Boolean).length, 9, "ten total per day including the first");
 });

@@ -5,8 +5,8 @@ import { dayKey } from "./goal-days";
 /** What the page holds: the waiting items, and the pages of history loaded so far. */
 export type ActivityState = { feed?: ActivityFeed; pages?: ActivityPage[] };
 
-/** The number in the menu. */
-export const unreadWaiting = (feed: ActivityFeed | undefined) => feed?.waiting.filter((item) => item.unread).length ?? 0;
+/** The number in the menu: unread waiting activity items plus open incoming requests. */
+export const unreadWaiting = (feed: ActivityFeed | undefined) => (feed?.waiting.filter((item) => item.unread).length ?? 0) + (feed?.openRequests ?? 0);
 
 const time = (item: ActivityItem) => item.at ? Date.parse(item.at) : null;
 

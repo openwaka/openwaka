@@ -11,7 +11,7 @@ See [Self-host on Vercel](self-host-on-vercel.md) for the setup steps that use t
 
 ## Development and production instances
 
-- Every external service (Neon database, S3 bucket, Resend, Meta/WhatsApp app, Telegram bot, Linq line or Photon project, Slack app, Stripe, Dub, PostHog, OOMOL, OAuth apps) has a separate development instance. Local `.env` files use development instances only.
+- Every external service (Neon database, S3 bucket, Resend, Meta/WhatsApp app, Telegram bot, Linq line or Photon project, Slack app, APNs key, Stripe, Dub, PostHog, OOMOL, OAuth apps) has a separate development instance. Local `.env` files use development instances only.
 - Never copy a production value into a local `.env`. Automated tests and `pnpm e2e` refuse non-local databases and run against local fakes (see [Local development and tests](#local-development-and-tests)).
 - Telegram keeps one webhook per bot, so each environment needs its own bot.
 - Preview deployments use a separate Neon branch. The build ([vercel-build.mjs](../../scripts/vercel-build.mjs)) checks the environment and migrates only when `VERCEL_ENV` is `production` or `preview`, and for `preview` it requires `WAKA_PRODUCTION_DB_ENDPOINT` (the production Neon endpoint ID) and exits before migrating when it is missing or when `DATABASE_URL` or `DATABASE_URL_UNPOOLED` contains that endpoint ID. Give Preview its own provider credentials as well.
@@ -192,6 +192,16 @@ The public install address is `{BETTER_AUTH_URL}/api/slack/install`. Set the var
 | `WAKA_FLAG_WEB_GOALS` | Optional | [Web goal starts](../scheduled-tasks.md#goals), also from Microsoft Teams. On by default. Set `0` to turn them off, or a comma-separated list of team IDs to limit them to those teams. Existing goals keep running. |
 | `WAKA_FLAG_SLACK_GOALS` | Optional | Turns on [goals](../scheduled-tasks.md#goals) in Slack, which are off by default. Set `1`, or a comma-separated list of team IDs. |
 | `WAKA_FLAG_NATIVE_CLIENT` | Optional | Opens the [native client](../channels.md#native-client) to `1` or a comma-separated list of team IDs, and lets Waka [read a member's private chats in other chat apps](../channels.md#continuing-from-another-chat-app) from web chat. Off by default. |
+
+### Phone notifications
+
+With all three, Waka [notifies members on their iPhones](../channels.md#phone-notifications). They belong to a key for the Apple Push Notifications service (APNs), which the Apple Developer account that signs the client creates under **Certificates, Identifiers & Profiles → Keys**.
+
+| Variable | Required | What it does |
+| --- | --- | --- |
+| `APNS_KEY_ID` | Optional | The ID of the key. |
+| `APNS_TEAM_ID` | Optional | The ID of the Apple Developer team. |
+| `APNS_PRIVATE_KEY` | Optional | The content of the key's `.p8` file, with its line breaks or with `\n` for each. Apple offers the file once. |
 
 ### Reminder cadence
 

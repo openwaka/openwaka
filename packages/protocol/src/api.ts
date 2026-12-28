@@ -20,6 +20,8 @@ export type MemberContext = {
   orgId: string | null;
   organizations: { id: string; name: string; role: string }[];
   user?: { name: string; image: string | null };
+  /** The server can notify the app on an iPhone. */
+  push?: true;
 };
 
 /**
@@ -114,6 +116,9 @@ export type WaitingRequests = {
 
 /** `POST /api/me/voice`: the words of a recording, empty when there were none. */
 export type Transcript = { text: string };
+
+/** `POST /api/me/push-device`: where Apple reaches the app on this phone. */
+export type PushDevice = { platform: "ios"; token: string };
 
 /** `GET /api/orgs/{orgId}/reminders`: the scheduled tasks the member can see. */
 export type TaskList = { items: Task[] };

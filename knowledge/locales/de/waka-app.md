@@ -25,6 +25,7 @@ In der App und im Web-Chat kann Waka auch einen privaten Chat fortsetzen, den Si
 5. Tippen Sie auf das Mikrofon und sprechen Sie bis zu zwei Minuten. Der Text landet im Nachrichtenfeld, damit Sie ihn vor dem Senden prüfen können. Mit der Büroklammer fügen Sie Fotos und Dateien hinzu.
 6. Um einen Chat aus einer anderen App fortzusetzen, sagen Sie hier oder im Web-Chat „Mach mit dem Angebot aus Telegram weiter“. Waka liest diesen Chat und antwortet dort, wo Sie gefragt haben.
 7. Am Computer sagt Ihnen eine Mitteilung, was Waka herausgefunden hat oder wissen möchte, zum Beispiel „Die graue Decke ist in 3 Tagen ausverkauft. Soll ich Mia bitten, sie nachzubestellen?“ Wer Ihren Bildschirm sieht, kann das mitlesen. Sind Sie abgemeldet, kommen keine mehr, bis Sie sich wieder anmelden. Unter **Dieser Computer** in Ihrem Konto schalten Sie sie ein oder aus und legen fest, ob sich Waka beim Start des Computers öffnet.
+8. Auf dem iPhone fragt die App einmal, ob Waka Ihnen Mitteilungen senden darf, sobald Sie Ihren ersten Auftrag haben. Danach kommt eine Mitteilung, wenn Sie etwas weder in der App noch im Web-Chat gelesen haben und wenn ein Ergebnis eine andere Chat-App nicht erreicht hat. Tippen Sie darauf, um den Auftrag zu öffnen. Ihre Antwort ändern Sie in den iPhone-Einstellungen unter **Mitteilungen**.
 
 ## Grenzen
 
@@ -32,7 +33,7 @@ In der App und im Web-Chat kann Waka auch einen privaten Chat fortsetzen, den Si
 - Anfragen aus Gruppen und Kanälen erscheinen nicht in der App. Das gilt auch für die Frage einer Automatisierung, die in einer anderen Chat-App ihr Zeitlimit erreicht hat. Antworten Sie dort, wo sie angekommen sind. Liegt Ihre letzte WhatsApp-Nachricht an Waka mehr als 23 Stunden zurück, antworten Sie ebenfalls dort.
 - Eine Nachricht kann bis zu 10 Dateien mit jeweils höchstens 100 MB enthalten. Am Computer darf eine hineingezogene oder eingefügte Datei bis zu 64 MB groß sein.
 - Waka speichert Ihre Aufnahme nicht. Das Umwandeln in Text verbraucht eine kleine Menge [Credits](credits-and-billing.md).
-- Auf dem Smartphone sendet die App keine Mitteilungen. Waka meldet sich weiterhin in Ihren Chat-Apps.
+- Android-Smartphones erhalten keine Mitteilungen. Ein iPhone erhält sie nur, wenn Ihr Waka dafür eingerichtet ist. Sonst fragt die App nicht danach. Ihr Text läuft über Apple und kann auf dem Sperrbildschirm stehen. Waka meldet sich weiterhin in Ihren Chat-Apps.
 - Abrechnung, Rollen, Team-Einstellungen, Tool-Berechtigungen, eigene APIs und das Veröffentlichen von Skills bleiben in der Web-Konsole. Nur der Web-Chat schlägt Ihre nächste Nachricht vor.
 
 ## Häufige Irrtümer

@@ -21,6 +21,7 @@ import type { ChatHistory, NewJob, WaitingRequests } from "@waka/protocol/api";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { jobTitle, markJobOpened, readJob, startJob, threadExists, trackJob, trackReply, type JobRecord } from "../../lib/jobs";
+import { pushMessage } from "../../lib/push";
 import { continueRun } from "../lib/continued-run";
 import { COLLEAGUE_FIRST, isGoalWake, MESSAGE_FIRST } from "../lib/goal-auth";
 import { askInTeams, GOAL_DRAFT } from "../lib/goals";
@@ -1133,14 +1134,16 @@ export async function appendReply(threadId: string, id: string, text: string, sc
     const { hint, label, path } = scheduled.link;
     formatted.children.push(paragraph([...(hint ? [textNode(hint + " ")] : []), linkNode(path, [textNode(label)])]));
   }
-  await history.append(threadId, new Message({
+  const message = new Message({
     id, threadId,
     // Chat SDK drops raw payloads from durable history and reserializes mailto links in Markdown.
     // Keep a batch prompt verbatim so its visible list still matches Eve's request after a reload.
     text: !scheduled?.heading && isVerbatim(text) ? text : toPlainText(formatted), formatted, raw: null,
     author: { userId: "Waka", userName: "Waka", fullName: "Waka", isBot: true, isMe: true },
     metadata: { dateSent, edited: false }, attachments: [],
-  }));
+  });
+  await history.append(threadId, message);
+  pushMessage(threadId, dateSent, replyMarkdown(message));
   return true;
 }
 
@@ -1438,10 +1441,12 @@ async function history(request: Request, args: RouteHandlerArgs<ChannelState>) {
     }
   }
   // An app reads on while the member looks elsewhere, and says so.
-  if (jobId && job && !query.has("unread")) {
-    // A reply that arrives now is not in this answer, so it stays unread. An expired history has nothing left to read.
-    const read = readUpTo || (job.repliedAt ?? "");
-    if (read > (job.openedAt ?? "")) await markJobOpened(member.memberId, jobId, read);
+  if (!query.has("unread")) {
+    if (jobId && job) {
+      // A reply that arrives now is not in this answer, so it stays unread. An expired history has nothing left to read.
+      const read = readUpTo || (job.repliedAt ?? "");
+      if (read > (job.openedAt ?? "")) await markJobOpened(member.memberId, jobId, read);
+    } else if (threadId === webThreadId(member.memberId)) await state.set(`present:${threadId}`, readUpTo, 120_000);
   }
   const result = (watching.size ? { messages, running, pending, handled } : { messages, running }) satisfies ChatHistory;
   if (!parseWebThreadId(threadId)?.conversation) return Response.json(result);

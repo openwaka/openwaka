@@ -657,6 +657,20 @@ export const session = pgTable("session", {
   index("session_userId_idx").on(table.userId),
 ]);
 
+// The phones that Waka can notify (docs/channels.md#native-client). Apple or Google gives the app on a phone one token. The
+// row goes with the sign-in on that phone, so nobody gets the news of whoever used it before.
+export const pushDevice = pgTable("push_device", {
+  token: text().primaryKey(),
+  platform: text().notNull(),
+  sessionId: text().notNull().references(() => session.id, { onDelete: "cascade" }),
+  // When the app last gave its token, which it does at every start. An older word that the app is gone no longer counts.
+  createdAt: timestamp({ precision: 3 }).defaultNow().notNull(),
+}, (table) => [
+  // A sign-in belongs to one phone.
+  uniqueIndex("push_device_sessionId_key").on(table.sessionId),
+  check("push_device_platform_check", sql`${table.platform} IN ('ios', 'android')`),
+]);
+
 // A removal outlives the member and user rows until explicit readmission or organization deletion.
 export const slackAutoJoinBlock = pgTable("slack_auto_join_block", {
   organizationId: text("organization_id").notNull().references(() => organization.id, { onDelete: "cascade" }),

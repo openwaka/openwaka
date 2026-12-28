@@ -27,6 +27,8 @@ export const MeContextResponseSchema = z.object({
   activity: z.literal(true).optional(),
   /** Present only when the Waka app asks with `?user`. Web pages read the user from their session. */
   user: z.object({ name: z.string(), image: z.string().nullable() }).strict().optional(),
+  /** Present, only when the Waka app asks with `?user`, while this deployment can notify it on an iPhone (lib/push.ts). */
+  push: z.literal(true).optional(),
 }).strict();
 export type MeContextBody = z.infer<typeof MeContextResponseSchema>;
 

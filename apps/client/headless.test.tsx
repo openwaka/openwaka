@@ -498,13 +498,16 @@ test("takes files that are pasted or dropped on a computer, and leaves pasted te
 /** A computer whose person looks elsewhere now and then, with what the system was asked to tell them. */
 async function watched(platform: "macos" | "windows", permission: "default" | "granted") {
   const stock: Job = { id: "stock", title: "Stock check", service: null, state: "working", at: "2026-12-20T08:00:00Z", from: null, task: null, reply: null, news: null, problem: null };
-  const server = { mine: null as Job[] | null, reply: "Hi, I'm Waka.", ended: false };
+  const server = { mine: null as Job[] | null, reply: "Hi, I'm Waka.", ended: false, unread: false };
   const told = { shown: [] as unknown[], closed: [] as string[], badges: [] as number[] };
   const app = await open("./App.tsx", {
     ...COMPUTER, platform, storage: { token: TOKEN }, clock: {},
     network: {
       [CONTEXT]: () => server.ended ? { status: 401 } : context({ id: "org", name: "Green Foods" }),
-      [`GET ${SERVER}/eve/v1/web*`]: () => ({ body: { messages: [{ id: server.reply, role: "assistant", parts: [{ type: "text", text: server.reply }] }] } satisfies ChatHistory }),
+      [`GET ${SERVER}/eve/v1/web*`]: ({ url }) => {
+        server.unread = new URL(url).searchParams.has("unread");
+        return { body: { messages: [{ id: server.reply, role: "assistant", parts: [{ type: "text", text: server.reply }] }] } satisfies ChatHistory };
+      },
       [`GET ${SERVER}/api/orgs/org/jobs`]: () => server.ended ? { status: 401 } : server.mine ? { body: { mine: server.mine, team: [] } satisfies JobList } : { status: 503 },
     },
     modules: { nsh: {
@@ -532,9 +535,12 @@ test("tells the person on a computer what waits for them, but only while they lo
   server.mine = [{ ...stock, state: "asks", at: "2026-12-20T08:01:00Z" }];
   await read();
   await app.waitFor("id:job-stock >> text:Needs your answer");
+  expect(server.unread).toBe(false);
   await app.setLifecycle("background");
   await read();
   expect(shown).toEqual([]);
+  // The server tells their phone what nobody has read here.
+  expect(server.unread).toBe(true);
 
   const news = { title: "The grey throw runs out in 3 days", body: "Ask Mia to reorder it?" };
   server.mine = [{ ...stock, state: "ready", at: "2026-12-20T08:02:00Z", news }];
@@ -670,6 +676,32 @@ test("says that there is no internet before anything is read, and goes on when i
   down = false;
   await app.setNetworkState({ kind: "wifi" });
   await app.waitFor("text:Compare 2 competitors", { timeout: 2000 });
+});
+
+test("signs out without a network, and has the server end the session as soon as there is one", async () => {
+  let down = false;
+  const ended: string[] = [];
+  const app = await open("./App.tsx", {
+    storage: { token: TOKEN },
+    network: {
+      [CONTEXT]: context({ id: "org", name: "Green Foods" }), [`GET ${SERVER}/eve/v1/web`]: hello(),
+      [`POST ${SERVER}/api/auth/sign-out`]: ({ headers }) => {
+        if (down) return { error: "offline" };
+        ended.push(headers.authorization!);
+        return { body: { success: true } };
+      },
+    },
+  });
+  await app.press("role:button[Your account]");
+  down = true;
+  await app.setNetworkState({ kind: "none" });
+  await app.press("text:Sign out");
+  await app.waitUntil(() => !app.storage().token);
+  expect(ended).toEqual([]);
+  down = false;
+  await app.setNetworkState({ kind: "wifi" });
+  await app.waitUntil(() => !app.storage().left);
+  expect(ended).toEqual([`Bearer ${TOKEN}`]);
 });
 
 test("offers to restart once a new version is there", async () => {

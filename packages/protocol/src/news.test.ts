@@ -48,4 +48,8 @@ test("tables, code and marks for the page are not read out", () => {
   assert.deepEqual(says("## Done\n\n| Day | Sales |\n| - | - |\n| Mon | 3 |\n\n---\n\n```sh\n# not this\n```\n\n[sales.xlsx](/api/files/sales.xlsx)\n\n<!--waka-note-->"),
     { title: "Done", body: "sales.xlsx" });
   assert.equal(says("| Day | Sales |\n| - | - |\n| Mon | 3 |"), null);
+  const failed = "“Stock” hit an error and couldn’t finish. Try again.";
+  assert.deepEqual(says(`${failed}\n\n[View this run](/reminders/stock/runs/first)`), { title: "“Stock” hit an error and couldn’t finish", body: "Try again." });
+  assert.deepEqual(says(`${failed}\n\nYou can continue it from the run page. [View this run](/reminders/stock/runs/first)`),
+    { title: "“Stock” hit an error and couldn’t finish", body: "Try again.\nYou can continue it from the run page." });
 });

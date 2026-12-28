@@ -25,7 +25,7 @@ defaults:
 
 env:
   # nsh has frozen no compatible release yet, so every job pins the same one.
-  NSH_RELEASE: v0.11.0
+  NSH_RELEASE: v0.11.1
 
 jobs:
   headless:
@@ -41,6 +41,7 @@ jobs:
       - uses: native-shell/setup-nsh@v1
         with:
           version: ${{ env.NSH_RELEASE }}
+      # Checks nsh-extra too, which it builds with the Rust that GitHub's machines have.
       - run: nsh check
       - run: nsh test
 
@@ -59,7 +60,7 @@ jobs:
 
   apple:
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: native-shell/setup-nsh@v1
@@ -67,6 +68,16 @@ jobs:
           version: ${{ env.NSH_RELEASE }}
           components: ios
       - run: nsh test App.test.tsx --target macos
+      # The iPhone app has nsh-extra in it, so nsh builds the app that runs the tests. It keeps the build for the next run.
+      - if: ${{ !cancelled() }}
+        run: rustup target add aarch64-apple-ios-sim && echo "RUST=$(rustc --version | cut -d ' ' -f 2)" >> "$GITHUB_ENV"
+      - if: ${{ !cancelled() }}
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.nsh/builds
+            ~/.nsh/nshms
+          key: nsh-extra-${{ env.NSH_RELEASE }}-${{ env.RUST }}-${{ hashFiles('apps/client/nsh.json', 'apps/client/nsh.lock') }}
       # GitHub's simulator can stand still for over a minute, longer than nsh lets a step take. So a failed test runs once more by itself.
       - name: nsh test --target ios
         if: ${{ !cancelled() }}

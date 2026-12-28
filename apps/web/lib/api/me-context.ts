@@ -4,6 +4,7 @@ import { db, tables } from "@waka/db";
 import { canCreateTeam } from "../auth/team-limit";
 import { isDevHeaderAuthEnabled, resolveActiveOrganizationId, resolveRequestUserId } from "../auth/session-user";
 import { isActivityEnabled, isSlackGoalsEnabled, isWebGoalsEnabled } from "../feature-flags";
+import { appleKey } from "../push";
 import { setupRequired } from "./setup-required";
 import { MeContextResponseSchema, type MeContextBody, type MeError, type MeOrganization } from "../contracts/me";
 import type { MemberContext } from "@waka/protocol/api";
@@ -41,7 +42,7 @@ export async function resolveMeContext(
       ...(chosen && new URL(request.url).searchParams.has("goals") && await hasGoals(chosen, userId) ? { goals: true } : {}),
       ...(chosen && new URL(request.url).searchParams.has("activity") && await isActivityEnabled(chosen.organizationId) ? { activity: true } : {}),
       ...(new URL(request.url).searchParams.has("user")
-        ? { user: await db.query.user.findFirst({ where: { id: userId }, columns: { name: true, image: true } }) } : {}),
+        ? { user: await db.query.user.findFirst({ where: { id: userId }, columns: { name: true, image: true } }), ...(appleKey() && { push: true }) } : {}),
     }) satisfies MemberContext,
   };
 }

@@ -1,0 +1,214 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "ed90c490-0ac0-4009-a434-4075665c1833",
+  "prevIds": [
+    "a0ce447a-dc4a-4548-b72b-fdbc93a713ed"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "push_device"
+      ],
+      "writes": [
+        "s|tbl|public.push_device",
+        "n|tbl|public.push_device",
+        "e|tbl|public.push_device",
+        "n|rel|public.push_device",
+        "n|type|public.push_device",
+        "n|rel|public.push_device_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "push_device",
+        "push_device_sessionId_key"
+      ],
+      "writes": [
+        "s|idx|public.push_device_sessionId_key",
+        "n|idx|public.push_device_sessionId_key",
+        "e|idx|public.push_device_sessionId_key",
+        "n|rel|public.push_device_sessionId_key"
+      ],
+      "reads": [
+        "n|tbl|public.push_device",
+        "n|sch|public",
+        "n|col|public.push_device.sessionId"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "push_device"
+      ],
+      "writes": [
+        "s|fk|public.push_device.push_device_sessionId_session_id_fkey",
+        "n|fk|public.push_device.push_device_sessionId_session_id_fkey",
+        "e|fk|public.push_device.push_device_sessionId_session_id_fkey",
+        "n|con|public.push_device.push_device_sessionId_session_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.push_device",
+        "n|sch|public",
+        "n|tbl|public.session",
+        "n|sch|public",
+        "n|col|public.push_device.sessionId",
+        "n|col|public.session.id",
+        "e|uniqueness|public.session.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "push_device",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "push_device",
+        "name": "token",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "push_device",
+        "name": "platform",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "push_device",
+        "name": "sessionId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "push_device",
+        "name": "createdAt",
+        "type": "timestamp(3)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "push_device",
+        "name": "push_device_sessionId_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "sessionId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "push_device",
+        "name": "push_device_sessionId_session_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "sessionId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "session",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "push_device",
+        "name": "push_device_pkey",
+        "columns": [
+          "token"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "push_device",
+        "name": "push_device_platform_check",
+        "value": "\"platform\" IN ('ios', 'android')",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

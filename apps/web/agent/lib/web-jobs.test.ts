@@ -1,20 +1,22 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import { createRequire, registerHooks } from "node:module";
-import { after, before, test } from "node:test";
-import { createReminder, db, ensureChat, isJobId, jobPrefix, tables, webThreadId } from "@waka/db";
+import { after, before, test, type TestContext } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
+import { createReminder, db, ensureChat, isJobId, jobPrefix, scheduledTriggerParts, startScheduledTurn, tables, webThreadId } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
 import { WEB_CHAT_INTRO } from "@waka/protocol/web-chat";
 import type { ChatHistory, NewJob } from "@waka/protocol/api";
 import { and, eq, sql } from "drizzle-orm";
 import type { SessionAuthContext } from "eve/context";
+import { jwtVerify } from "jose";
 
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
 import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
 import { deleteJob, listJobs } from "../../lib/api/jobs-api";
-import { conversationState, readJob } from "../../lib/jobs";
+import { conversationState, linkJobTask, readJob } from "../../lib/jobs";
 import { resendResult } from "./resend-result";
-import { failScheduledRun } from "./scheduled-result";
+import { failScheduledRun, finishScheduledRun } from "./scheduled-result";
 import { dispatchDueReminders, scheduledSessionAddress } from "./scheduled-run";
 import { turnChargeAnchor } from "./turn-credits";
 
@@ -462,4 +464,157 @@ test("nothing is left of a deleted job, whatever Waka was doing", async () => {
   await talk(ana, job, "A fresh start", "Hello.", { job: { title: "Fresh" } });
   assert.deepEqual(ended, [threadId]);
   assert.deepEqual(texts(await read(ana, job)), ["A fresh start", "Hello."]);
+});
+
+type Notice = { token: string; server: string; headers: Headers; title: string; body: string; thread: string; sound: string };
+
+/** Stands in for Apple. `answer` refuses a notice, and any other is accepted. */
+function apple(t: TestContext, answer: (notice: Notice) => Response | undefined = () => undefined) {
+  const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  t.mock.property(process, "env", { ...process.env, RESEND_API_KEY: "", APNS_KEY_ID: "KEY1234567", APNS_TEAM_ID: "TEAM123456",
+    APNS_PRIVATE_KEY: privateKey.export({ type: "pkcs8", format: "pem" }).toString().replaceAll("\n", "\\n") });
+  const others = globalThis.fetch, sent: Notice[] = [];
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    if (!url.hostname.endsWith("push.apple.com")) return others(input, init);
+    const { alert, sound, "thread-id": thread } = (JSON.parse(String(init!.body)) as { aps: { alert: { title: string; body: string }; sound: string; "thread-id": string } }).aps;
+    const notice = { token: url.pathname.replace("/3/device/", ""), server: url.hostname, headers: new Headers(init!.headers), ...alert, thread, sound };
+    sent.push(notice);
+    return answer(notice) ?? new Response(null, { status: 200 });
+  });
+  return { sent, publicKey };
+}
+
+/** The app on a phone, which this person signed in to and opened last at `at`. */
+async function phone({ userId }: Person, { team = orgId, at = new Date() }: { team?: string | null; at?: Date } = {}) {
+  const id = randomUUID(), token = randomBytes(32).toString("hex");
+  await db.insert(tables.session).values({ id, token: randomUUID(), userId, activeOrganizationId: team, expiresAt: new Date(Date.now() - 60_000) });
+  await db.insert(tables.pushDevice).values({ token, platform: "ios", sessionId: id, createdAt: at });
+  return token;
+}
+const known = async (token: string) => await db.$count(tables.pushDevice, eq(tables.pushDevice.token, token)) === 1;
+
+test("a member's phones hear what nobody has read, and nobody else's do", async (t) => {
+  const { sent, publicKey } = apple(t);
+  const events = captureProductEvents(t);
+  const [ana, ben, cleo] = [await join(), await join(), await join()];
+  const [first, second] = [await phone(ana), await phone(ana)];
+  await phone(ben);
+  await phone(cleo, { team: await makeTestOrg() });
+  await phone(cleo, { at: new Date(Date.now() - 91 * 24 * 60 * 60_000) });
+  const gone = await phone(cleo);
+  await db.delete(tables.session).where(eq(tables.session.id, (await db.query.pushDevice.findFirst({ where: { token: gone } }))!.sessionId));
+  assert.equal(await known(gone), false, "a phone goes with its sign-in");
+
+  const [job, seen, glanced, asks, deleted, daily, hers] = Array.from({ length: 7 }, newId) as [string, string, string, string, string, string, string];
+  const say = (who: Person, id: string, title: string, reply: string) => talk(who, id, title, reply, { job: { title } });
+  await say(ana, job, "Watch the stock", "Scarves will be gone by Sunday.\n\nYou have 12 left and sell 3 a day.");
+  await say(ana, seen, "Book a room", "Room 4 is yours.");
+  await read(ana, seen);
+  await say(ana, glanced, "Find a hotel", "Two hotels are near.");
+  await read(ana, glanced, true);
+  await say(ana, deleted, "Forget this", "Forgotten.");
+  await deleteJob(ana, deleted);
+  const asked = await post(ana, asks, "Order more", { job: { title: "Order more" } });
+  await asked.turn!.ask("Send an email?\nTo: mia@example.test\nSubject: 40 scarves");
+  await say(ana, daily, "Watch the stock every day", "I will.");
+  await read(ana, daily);
+  await (await run((await taskFor(ana, { channelId: webThreadId(ana.memberId, daily), contextMode: "task" })).id)).settle(null);
+  await say(cleo, hers, "Anything", "Nothing.");
+  await talk(ben, "chat", "What is new?", "Nothing much.");
+  await read(ben);
+  await talk(ana, "chat", "And here?", "Mia wrote back.");
+  await read(ana, undefined, true);
+  await (await import("../channels/web")).appendReply(webThreadId(ana.memberId, "goal-" + newId()), randomUUID(), "The app has no page for a goal.");
+  assert.equal(sent.length, 0, "whoever looks at the conversation has a moment to read it there");
+
+  for (let waited = 0; sent.length < 10 && waited < 10_000; waited += 100) await sleep(100);
+  await sleep(500);
+  const heard = (token: string) => sent.filter((notice) => notice.token === token).map(({ thread, title, body }) => ({ thread, title, body }))
+    .sort((a, b) => a.title.localeCompare(b.title));
+  const news = [
+    { thread: daily, title: "“Stock” hit an error and couldn’t finish", body: "Try again or check the automation." },
+    { thread: "chat", title: "Mia wrote back", body: "" },
+    { thread: job, title: "Scarves will be gone by Sunday", body: "You have 12 left and sell 3 a day." },
+    { thread: asks, title: "Send an email?", body: "To: mia@example.test\nSubject: 40 scarves" },
+    { thread: glanced, title: "Two hotels are near", body: "" },
+  ];
+  assert.deepEqual([heard(first), heard(second), sent.length], [news, news, 10]);
+  for (const { headers, server, thread, sound } of sent) {
+    assert.deepEqual([server, sound, headers.get("apns-topic"), headers.get("apns-push-type"), headers.get("apns-collapse-id")],
+      ["api.push.apple.com", "default", "com.openwaka.client", "alert", thread]);
+  }
+  const { payload, protectedHeader } = await jwtVerify(sent[0]!.headers.get("authorization")!.replace(/^bearer /, ""), publicKey);
+  assert.deepEqual([payload.iss, protectedHeader.alg, protectedHeader.kid, Math.abs(payload.iat! - Date.now() / 1000) < 60], ["TEAM123456", "ES256", "KEY1234567", true]);
+  assert.equal(new Set(sent.map(({ headers }) => headers.get("authorization"))).size, 1, "Apple refuses a signature that changes all the time");
+
+  const counted: unknown[] = [];
+  for (let left = sent.length; left;) {
+    const event = await events.next();
+    if (event.event !== "waka_phone_notified") continue;
+    counted.push([event.distinct_id, ownProperties(event)]);
+    left--;
+  }
+  assert.deepEqual(counted, Array(10).fill([ana.userId, { source: "system", product: "waka", org_id: orgId, about: "message", outcome: "accepted" }]));
+});
+
+test("the person who made a task hears why it brought nothing to another app", async (t) => {
+  const { sent } = apple(t);
+  const [ana, ben] = [await join(), await join()], job = newId();
+  const token = await phone(ana);
+  await phone(ben);
+  await talk(ana, job, "Tell me about the stock on WhatsApp", "I will.", { job: { title: "Stock on WhatsApp" } });
+  await read(ana, job);
+  const task = async (title: string) => {
+    const chat = await ensureChat({ organizationId: orgId, platform: "whatsapp", channelId: "whatsapp:test:" + randomUUID(), threadRootId: ana.memberId, chatType: "p2p" });
+    const at = new Date(Math.floor(Date.now() / 60_000) * 60_000 - 60_000);
+    const made = await createReminder({ organizationId: orgId, createdByUserId: ana.userId, chatId: chat.id, title, instruction: "Check stock.", visibility: "personal",
+      contextMode: "task", timeZone: "UTC", schedule: { kind: "once", at: at.toISOString().slice(0, 16) }, now: new Date(at.getTime() - 60_000) });
+    return { ...made, chat, at };
+  };
+  const start = async ({ id, title, instruction, chat, at }: Awaited<ReturnType<typeof task>>) => {
+    const [occurrence] = await db.insert(tables.reminderOccurrence).values({ reminderId: id, scheduledAt: at }).returning({ id: tables.reminderOccurrence.id });
+    const parts = scheduledTriggerParts({ reminderId: id, title, instruction, scheduledAt: at, timeZone: "UTC" });
+    return (await startScheduledTurn({ occurrenceId: occurrence!.id, organizationId: orgId, chatId: chat.id, createdByUserId: ana.userId, parts }))!.segmentId;
+  };
+  const [own, unpaid, worked] = [await task("Stock"), await task("Weekly numbers"), await task("Daily numbers")];
+  await linkJobTask(webThreadId(ana.memberId, job), own.id);
+  // This server has no WhatsApp number, so the first run cannot start. The chat hears of the second one's end, too.
+  await dispatchDueReminders(async () => { throw new Error("No run can start."); }, undefined, { reminderIds: [own.id] });
+  await failScheduledRun(await start(unpaid), "credits_exhausted", async () => {});
+  await finishScheduledRun(await start(worked), null);
+  for (let waited = 0; sent.length < 2 && waited < 5_000; waited += 50) await sleep(50);
+  await sleep(200);
+  assert.deepEqual(sent.map(({ token, thread, title, body }) => ({ token, thread, title, body })).sort((a, b) => a.title.localeCompare(b.title)), [
+    { token, thread: job, title: "Stock on WhatsApp", body: "The result didn't get to WhatsApp." },
+    { token, thread: unpaid.id, title: "Weekly numbers", body: "Your team has used up its Waka credits." },
+  ]);
+});
+
+test("Waka forgets a phone only when Apple says that the app is gone from it", async (t) => {
+  const refuse = (status: number, reason: string, more = {}) => () => Response.json({ reason, ...more }, { status });
+  const opened = new Date(Date.now() - 60_000);
+  const cases: [string, (notice: Notice) => Response | undefined, boolean][] = [
+    ["taken off after it was last opened", refuse(410, "Unregistered", { timestamp: opened.getTime() + 1_000 }), false],
+    ["put back since", refuse(410, "Unregistered", { timestamp: opened.getTime() - 1_000 }), true],
+    ["put there by a developer", ({ server }) => server.includes("sandbox") ? undefined : refuse(400, "BadDeviceToken")(), true],
+    ["known to neither server", refuse(400, "BadDeviceToken"), false],
+    ["a key that Apple does not take", refuse(403, "InvalidProviderToken"), true],
+    ["no answer", () => { throw new Error("socket hang up"); }, true],
+    ["an answer that is no JSON", () => new Response("Busy", { status: 503 }), true],
+  ];
+  const answers = new Map<string, (notice: Notice) => Response | undefined>();
+  const { sent } = apple(t, (notice) => answers.get(notice.token)?.(notice));
+  const phones = await Promise.all(cases.map(async ([name, answer, stays]) => {
+    const who = await join(), token = await phone(who, { at: opened });
+    answers.set(token, answer);
+    await talk(who, "chat", "Hello", "Hi there.");
+    return { name, token, stays };
+  }));
+  for (let waited = 0; new Set(sent.map(({ token }) => token)).size < cases.length && waited < 10_000; waited += 100) await sleep(100);
+  await sleep(500);
+  for (const { name, token, stays } of phones) assert.equal(await known(token), stays, name);
+  const servers = (name: string) => sent.filter(({ token }) => token === phones.find((phone) => phone.name === name)!.token).map(({ server }) => server);
+  const [store, developer] = ["api.push.apple.com", "api.sandbox.push.apple.com"];
+  assert.deepEqual([servers("put there by a developer"), servers("known to neither server"), servers("no answer")], [[store, developer], [store, developer], [store]]);
 });

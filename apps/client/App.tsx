@@ -3,6 +3,7 @@ import { createNavStack, NavPage, NavStack } from "nsh/base";
 import { titleBar, Window } from "nsh/desktop";
 import { t } from "nsh/i18n";
 
+import type { JobList } from "../../packages/protocol/src/api";
 import { newsOf } from "../../packages/protocol/src/news";
 import { AccountPanel } from "./src/account";
 import { ChatAppsPage, createChatApps } from "./src/chat-apps";
@@ -15,6 +16,7 @@ import { AskPage, JobPage } from "./src/job";
 import { createJobs, newsText, type OpenJob } from "./src/jobs";
 import { tell } from "./src/notify";
 import { createPeople, InvitePage, TeamPage } from "./src/people";
+import { hearFromServer } from "./src/push";
 import { createRequests } from "./src/requests";
 import { createRoom, SIDEBAR } from "./src/room";
 import { isAdmin, me, moves, online, restoreSession, saveDefaults, signedOut, token } from "./src/session";
@@ -107,21 +109,27 @@ function Shell() {
     const [title, body] = platform.os === "windows" ? [t("job.ready"), ""] : ["Waka", t("job.ready")];
     return [{ id: "chat", title, body, ...newsOf(last.text, title), mark: last.id }];
   });
-  /** What the member's press on a notification leads to, once the app knows it. */
-  const called = signal<string | null>(null);
-  if (platform.desktop) cleanup(Notifications.on("press", ({ id }) => { showWindow(); called.set(id); }));
+  /** The conversation whose notification the member pressed, and the jobs that the app knew then. */
+  const called = signal<{ id: string; seen: JobList | null } | null>(null);
+  function call(id: string) {
+    called.set({ id, seen: jobs.list() });
+    if (id === "chat") void room.chat.refresh();
+    else if (!jobs.find(id)) void jobs.load();
+  }
   effect(() => {
-    const id = called();
-    const job = id && jobs.find(id);
-    if (!id || id !== "chat" && !jobs.list()) return;
+    const press = called();
+    const job = press && jobs.find(press.id);
+    // A phone may not have heard of a new job yet. The next list says.
+    if (!press || press.id !== "chat" && !job && jobs.list() === press.seen) return;
     untracked(() => {
       called.set(null);
       sheet.set(null);
-      if (id === "chat") nav.setRoutes([HOME, ASK]);
+      if (press.id === "chat") nav.setRoutes([HOME, ASK]);
       // Its page may hold what the member was writing.
-      else if (job && sideOf(beside()) !== id) nav.setRoutes([HOME, { name: "job", job }]);
+      else if (job && sideOf(beside()) !== press.id) nav.setRoutes([HOME, { name: "job", job }]);
     });
   });
+  if (platform.desktop) cleanup(Notifications.on("press", ({ id }) => { showWindow(); call(id); }));
 
   /** Colleagues come after a first report, as long as none of them has heard from Waka. */
   const next = () => canInvite() && !people.at("invited").length && !people.at("joined").length ? nav.setRoutes([HOME, { name: "invite", begins: true }]) : home();
@@ -173,6 +181,13 @@ function Shell() {
   const stranded = () => !online() && jobs.failed() && !jobs.list();
   /** The first report and the invitations after it come first. */
   const settled = () => greets() && !stranded() && !["updates", "update", "invite"].includes(beside().name);
+  hearFromServer({
+    // On the home page, once Waka does something for them.
+    ready: () => settled() && nav.routes().length === 1 && !sheet() && Boolean(jobs.list()?.mine.length),
+    // A phone shows nothing beside its home page.
+    open: () => wide() || nav.routes().length > 1 ? sideOf(beside()) : null,
+    onPress: call,
+  });
 
   return (
     <View class="flex-1">

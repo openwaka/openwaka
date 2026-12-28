@@ -89,7 +89,8 @@ Chat SDK keeps subscriptions, locks and thread history for the channels in `chat
 | Model | Purpose |
 | --- | --- |
 | `User` | A person. Also stores their time zone and interface locale. |
-| `Session` | A Better Auth browser session. Holds the active team (`activeOrganizationId`). |
+| `Session` | A Better Auth session of a browser or a [native client](channels.md#native-client). Holds the active team (`activeOrganizationId`). |
+| `push_device` | The phone that a native client's session is on, for its [notifications](channels.md#phone-notifications). Deleted with the session. |
 | `Account` | A Better Auth sign-in credential for a user (for example Google). |
 | `Verification` | Better Auth one-time tokens, including email sign-in codes. |
 | `Organization` | A team. Name, slug, logo, the agent's display name, its time zone, whether Waka [covers for absent teammates](channels.md#out-of-office-cover) and may [use websites](agent.md#cloud-browser), when a person last wrote, the shared invite-link token, the Stripe customer and auto top-up settings. |

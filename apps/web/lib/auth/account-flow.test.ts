@@ -1,4 +1,5 @@
 import { db, deleteUserDatabaseRecords, requireRow, starterClaimHashes, starterSubjectHashes, tables } from "@waka/db";
+import type { MemberContext } from "@waka/protocol/api";
 import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
@@ -11,6 +12,7 @@ import { DELETE as deleteTeam } from "@/app/api/orgs/[orgId]/route";
 import { previewStarterRewards } from "../api/starter-rewards";
 import { canCreateTeam } from "./team-limit";
 import { GET as meContext } from "@/app/api/me/context/route";
+import { POST as pushDevice } from "@/app/api/me/push-device/route";
 
 import { captureProductEvents } from "../analytics/capture-fixture";
 import { paymentAttribution } from "../analytics/attribution";
@@ -289,6 +291,55 @@ describe("email code sign-in", () => {
     await db.insert(tables.member).values([first, second].map(({ id }) => ({ id: randomUUID(), userId: user.id, organizationId: id, role: "member" })));
     assert.deepEqual(await ask(""), closed);
     assert.equal(await ask(second.id), 200, "one of their teams is enough");
+  });
+
+  it("keeps a phone with the one sign-in that is on it, until that ends", async (t) => {
+    const [first, team] = [await createInvitingTeam(), await createInvitingTeam()];
+    const signIn = async (name: string, teams: string[]) => {
+      const { email, issue, redeem } = await nativeSignIn(name);
+      const user = await db.query.user.findFirst({ where: { email } }).then(requireRow);
+      for (const organizationId of teams) await db.insert(tables.member).values({ id: randomUUID(), userId: user.id, organizationId, role: "member" });
+      return { userId: user.id, app: (await redeem((await issue()).code)).headers.get("set-auth-token")! };
+    };
+    const [ana, ben, nobody] = [await signIn("push-ana", [first.id, team.id]), await signIn("push-ben", [team.id]), await signIn("push-nobody", [])];
+    const register = async (app: string | null, body: unknown) => (await pushDevice(new Request(`${BASE}/api/me/push-device`, {
+      method: "POST", headers: { "content-type": "application/json", ...(app && { authorization: `Bearer ${app}` }) }, body: JSON.stringify(body),
+    }))).status;
+    const [phone, renewed] = [randomBytes(32).toString("hex"), randomBytes(80).toString("hex")];
+    const kept = async () => (await db.select({ token: tables.pushDevice.token, userId: tables.session.userId, team: tables.session.activeOrganizationId })
+      .from(tables.pushDevice).innerJoin(tables.session, eq(tables.session.id, tables.pushDevice.sessionId))
+      .where(inArray(tables.session.userId, [ana.userId, ben.userId, nobody.userId]))).sort((a, b) => a.token.length - b.token.length);
+    const ios = (token: unknown) => ({ platform: "ios", token });
+
+    // iOS asks a person only once, so the app has it ask only where something can come.
+    const comes = async () => ((await (await meContext(new Request(`${BASE}/api/me/context?user`, { headers: { authorization: `Bearer ${ana.app}` } }))).json()) as MemberContext).push;
+    assert.equal(await comes(), undefined);
+    t.mock.property(process, "env", { ...process.env, APNS_KEY_ID: "KEY1234567", APNS_TEAM_ID: "TEAM123456", APNS_PRIVATE_KEY: "key" });
+    assert.equal(await comes(), true);
+    for (const body of [ios("abc"), ios(phone.toUpperCase()), ios(`${phone}/../${phone}`), ios(phone + "\n"), ios(null), { platform: "android", token: phone }, { ...ios(phone), userId: ben.userId }, null]) {
+      assert.equal(await register(ana.app, body), 400, JSON.stringify(body));
+    }
+    assert.deepEqual([await register(null, ios(phone)), await register(ana.app.split(".")[0]!, ios(phone)), await register(nobody.app, ios(phone))], [401, 401, 403]);
+    assert.deepEqual(await kept(), []);
+
+    assert.equal(await register(ana.app, ios(phone)), 204);
+    assert.deepEqual(await kept(), [{ token: phone, userId: ana.userId, team: first.id }], "the app shows her first team, so the phone gets its news");
+    assert.equal((await post("/organization/set-active", { organizationId: team.id }, { authorization: `Bearer ${ana.app}` })).status, 200);
+    assert.deepEqual([await register(ana.app, ios(phone)), await kept()], [204, [{ token: phone, userId: ana.userId, team: team.id }]]);
+    assert.deepEqual([await register(ana.app, ios(renewed)), await kept()], [204, [{ token: renewed, userId: ana.userId, team: team.id }]], "a new token takes the old one's place");
+
+    assert.deepEqual([await register(ben.app, ios(renewed)), await kept()], [204, [{ token: renewed, userId: ben.userId, team: team.id }]], "the phone is his once he signs in on it");
+    assert.equal(await register(ana.app, ios(phone)), 204);
+    assert.deepEqual((await kept()).map(({ userId }) => userId), [ana.userId, ben.userId]);
+    assert.equal((await post("/sign-out", {}, { authorization: `Bearer ${ben.app}` })).status, 200);
+    assert.deepEqual((await kept()).map(({ userId }) => userId), [ana.userId]);
+
+    process.env.WAKA_FLAG_NATIVE_CLIENT = "";
+    try {
+      assert.equal(await register(ana.app, ios(phone)), 404, "the app is not open to this team");
+    } finally {
+      process.env.WAKA_FLAG_NATIVE_CLIENT = "1";
+    }
   });
 
   it("asks self-registered users to name a team, and gives each a separate Default team on a deep link", async () => {

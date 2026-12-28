@@ -3,6 +3,7 @@ import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
 
 import type { WaitingRequests } from "../../../packages/protocol/src/api";
+import { CHAT_APPS } from "../../../packages/protocol/src/run-problem";
 import { splitScript } from "../../../packages/protocol/src/script-approval";
 import { parseApprovalCardContent, type ChatPromptOption } from "../../../packages/protocol/src/web-chat";
 import type { OpenPrompt } from "./chat";
@@ -13,7 +14,6 @@ const REFRESH_MS = 30_000;
 /** How long an answer may take to reach the chat app's conversation. */
 const ANSWER_MS = 20_000;
 const NOTE_MS = 6_000;
-const APPS: Record<Item["platform"], string> = { telegram: "Telegram", whatsapp: "WhatsApp", imessage: "iMessage", slack: "Slack", teams: "Teams" };
 
 type Item = WaitingRequests["items"][number];
 /** A request from a private chat in another app, in the shape of the conversation's own. `from` names that app, and `run` the run of a job that asks. */
@@ -24,7 +24,7 @@ function asRequest({ key, platform, run, text, options }: Item): AwayRequest {
   const body = (script?.text ?? text).split(/\r?\n/).map((line) => line.trim()).filter(Boolean).join("\n");
   const card = parseApprovalCardContent(body);
   return {
-    id: key, from: APPS[platform], run, about: null, apart: true, batch: null,
+    id: key, from: CHAT_APPS[platform], run, about: null, apart: true, batch: null,
     prompt: {
       kind: "approval", body,
       options: options.map(({ id, label }, index) => ({ index: index + 1, label, tone: index ? "default" : "primary", answer: { interactionId: key, optionId: id } })),

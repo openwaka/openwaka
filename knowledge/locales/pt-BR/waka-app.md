@@ -25,6 +25,7 @@ No app e no chat na web, a Waka também pode retomar uma conversa privada que vo
 5. Toque no microfone e fale por até dois minutos. O texto aparece na caixa de mensagem para você conferir antes de enviar. O clipe adiciona fotos e arquivos.
 6. Para retomar uma conversa de outro app, diga "continue o orçamento do Telegram" aqui ou no chat na web. A Waka lê essa conversa e responde onde você pediu.
 7. No computador, uma notificação diz o que a Waka descobriu ou quer saber, por exemplo: “A manta cinza acaba em 3 dias. Peço à Mia para repor?” Quem vê a sua tela também consegue ler. Se você sair da conta, elas param até você entrar de novo. Em **Este computador**, na sua conta, você as ativa ou desativa e escolhe se a Waka abre quando o computador liga.
+8. No iPhone, o app pergunta uma vez se a Waka pode enviar notificações, quando você tem a primeira tarefa. Depois, chega uma notificação do que você ainda não leu no app nem no chat na web, e quando um resultado não chegou a outro app de mensagens. Toque nela para abrir a tarefa. Para mudar de ideia, abra **Notificações** nos ajustes do iPhone.
 
 ## Limites
 
@@ -32,7 +33,7 @@ No app e no chat na web, a Waka também pode retomar uma conversa privada que vo
 - Pedidos de grupos e canais não aparecem no app. A pergunta de uma automação que chegou ao limite de tempo em outro app de chat também não. Responda onde eles chegaram. Se a sua última mensagem para a Waka no WhatsApp tem mais de 23 horas, responda por lá também.
 - Uma mensagem pode levar até 10 arquivos de até 100 MB cada. No computador, um arquivo arrastado ou colado pode ter até 64 MB.
 - A Waka não guarda a sua gravação. Transformá-la em texto gasta uma pequena quantidade de [créditos](credits-and-billing.md).
-- No celular, o app não envia notificações. A Waka continua escrevendo para você nos seus apps de mensagens.
+- Celulares Android não recebem notificações. O iPhone só recebe se a sua Waka estiver configurada para isso; caso contrário, o app não pergunta. O texto delas passa pela Apple e pode aparecer na tela bloqueada. A Waka continua escrevendo para você nos seus apps de mensagens.
 - Cobrança, funções dos membros, configurações da equipe, permissões das ferramentas, APIs personalizadas e publicação de habilidades continuam no console web. Só o chat na web sugere a sua próxima mensagem.
 
 ## Equívocos comuns

@@ -33,6 +33,7 @@ const BLANKED = [
   // Photon's adapter reads these itself when an option is left out.
   "PHOTON_API_URL", "PHOTON_AGENT_USER_ID",
   "WAKA_E2E_TELEGRAM_ORIGIN",
+  "APNS_KEY_ID", "APNS_TEAM_ID", "APNS_PRIVATE_KEY",
   "WAKA_E2E_SLACK_ORIGIN",
   "SLACK_CLIENT_ID",
   "SLACK_CLIENT_SECRET",

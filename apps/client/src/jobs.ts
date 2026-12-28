@@ -4,7 +4,9 @@ import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
 
 import type { Job, JobDetail, JobList, JobResult, JobTask, NewJob, Resent, TaskSchedule } from "../../../packages/protocol/src/api";
+import type { Locale } from "../../../packages/protocol/src/locale";
 import type { News } from "../../../packages/protocol/src/news";
+import { CHAT_APPS, runProblemText } from "../../../packages/protocol/src/run-problem";
 import { notifies } from "./notify";
 import { api, get, language, randomId, teamPath, whileOpen } from "./session";
 
@@ -152,13 +154,10 @@ export function scheduleText(schedule: TaskSchedule | null) {
   return minutes % 60 === 0 ? t("schedule.hours", { count: minutes / 60 }) : t("schedule.minutes", { count: minutes });
 }
 
-const APPS = { slack: "Slack", teams: "Teams", whatsapp: "WhatsApp", telegram: "Telegram", imessage: "iMessage" };
-const appOf = (name: string) => APPS[name as keyof typeof APPS] as string | undefined;
-
 /** Where a task's results go. Empty for the job's own conversation. */
 export function placeText(task: JobTask) {
   if (task.channel === "web") return "";
-  return task.room ? `#${task.room}` : APPS[task.channel];
+  return task.room ? `#${task.room}` : CHAT_APPS[task.channel];
 }
 
 export const taskText = (task: JobTask) => [scheduleText(task.schedule), placeText(task)].filter(Boolean).join(t("common.comma"));
@@ -176,25 +175,11 @@ export function stateText(job: Job): { text: string; calls: boolean } {
   return { text: job.task ? taskText(job.task) : job.reply ?? t("job.done"), calls: false };
 }
 
-/** Why a run brought no result, by the server's code (docs/scheduled-tasks.md). */
-function problemText(code: string, channel: JobTask["channel"]) {
-  // The code of a problem with an app starts with the app's name.
-  const named = appOf(code.split("_")[0]!);
-  const app = named ?? appOf(channel) ?? "";
-  switch (code) {
-    case "missed": return t("run.missed");
-    case "channel_not_connected": case "whatsapp_not_linked": case "telegram_not_linked": case "imessage_not_linked": return t("run.link", { app });
-    case "slack_task_audience_unavailable": case "teams_recipient_unavailable": return t("run.room", { app });
-    case "whatsapp_window_closed": return t("run.window");
-    case "credits_exhausted": return t("run.credits");
-    case "approval_required": return t("run.approval");
-    default: return named ? t("run.unsent", { app }) : t("run.failed");
-  }
-}
+const problemText = (code: string, channel: JobTask["channel"]) => runProblemText(code, channel, t("common.language") as Locale);
 
 /** Why the job's last run brought no result, or where it asks the member. */
 export const runText = ({ problem }: JobResult, channel: JobTask["channel"]) =>
-  problem ? problemText(problem.code, channel) : channel === "web" ? t("run.asks_chat") : t("decision.elsewhere", { app: APPS[channel] });
+  problem ? problemText(problem.code, channel) : channel === "web" ? t("run.asks_chat") : t("decision.elsewhere", { app: CHAT_APPS[channel] });
 
 /** What a notification says about a job that waits for the member. */
 export const newsText = (job: Job): News =>

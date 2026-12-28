@@ -67,7 +67,7 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
 
   async function load(watch?: string) {
     // What comes in while the person looks elsewhere stays unread.
-    const unread = job && lifecycle() !== "active";
+    const unread = lifecycle() !== "active";
     const query = new URLSearchParams({ ...(job && { conversation: job.id }), ...(unread && { unread: "1" }), ...(watch && { watch }) }).toString();
     const response = await api(query ? `${CHAT}?${query}` : CHAT);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);

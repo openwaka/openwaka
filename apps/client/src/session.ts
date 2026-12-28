@@ -10,6 +10,8 @@ const DEFAULT_SERVER = "http://localhost:3000";
 const CONTEXT = "/api/me/context?user";
 /** Where the open sign-in is kept, because the system may close the app while the person is in the browser. */
 const SIGN_IN = "sign-in";
+/** The session the person has left, until the server has ended it. It would go on sending its news to this phone. */
+const LEFT = "left";
 
 let server = DEFAULT_SERVER;
 /** The sign-in that is open in the browser. */
@@ -37,6 +39,14 @@ export async function restoreSession() {
   token.set(await Storage.getItem("token"));
   // The link that started the app comes now, too.
   UrlScheme.on("open", ({ url }) => void followLink(url));
+  effect(() => { if (online()) untracked(() => void endLeft()); });
+}
+
+/** Has the server end the session that the person has left. Tried again when the network is back and at the next start. */
+async function endLeft() {
+  const as = await Storage.getItem(LEFT);
+  const response = as && await api("/api/auth/sign-out", { method: "POST", body: {}, as }).catch(() => null);
+  if (response && response.status < 500) await Storage.removeItem(LEFT);
 }
 
 /**
@@ -51,9 +61,9 @@ export const language = () => {
 /** Where the app itself loads a path from. `nsh run` on Android allows plain HTTP to 127.0.0.1, and not to "localhost". */
 export const loadUrl = (path: string) => platform.os === "android" ? serverUrl(path).replace("http://localhost:", "http://127.0.0.1:") : serverUrl(path);
 
-/** Calls the Waka API as the signed-in member, with JSON or the bytes of a `Blob`. Signs the app out when the session is over. */
-export async function api(path: string, init: { method?: string; body?: unknown; signal?: AbortSignal } = {}) {
-  const sent = token();
+/** Calls the Waka API as the signed-in member, or with the session `as`, with JSON or the bytes of a `Blob`. Signs the app out when its session is over. */
+export async function api(path: string, init: { method?: string; body?: unknown; signal?: AbortSignal; as?: string } = {}) {
+  const sent = init.as ?? token();
   const bytes = init.body instanceof Blob ? init.body : null;
   const response = await fetch(loadUrl(path), {
     method: init.method ?? "GET",
@@ -133,18 +143,21 @@ export async function switchTeam(organizationId: string) {
 
 /** The device has a network, as far as it can tell. */
 export const online = computed(() => network().online);
+/** Grows when the server tells this phone of something new while the app is open. */
+export const arrivals = signal(0);
 
 /** How often the app reads while nobody can see it. */
 const HIDDEN_MS = 60_000;
 
 /**
- * Reads from the server now, whenever the person comes back to the app or the network to the device, and every `ms` while the
- * app is open. `stays` says whether it goes on, less often, while the app is out of sight.
+ * Reads from the server now, whenever the person comes back to the app, the network to the device or something new to the
+ * phone, and every `ms` while the app is open. `stays` says whether it goes on, less often, while the app is out of sight.
  */
 export function whileOpen(ms: number, read: () => void, stays = () => false) {
   effect(() => {
     wakeCount();
     online();
+    arrivals();
     const hidden = lifecycle() === "background";
     if (hidden && !stays()) return;
     untracked(read);
@@ -234,6 +247,7 @@ export function openLink(link: string) {
 }
 
 export async function signOut() {
-  await api("/api/auth/sign-out", { method: "POST", body: {} }).catch(() => null);
+  await Storage.setItem(LEFT, token()!);
   await forgetSession();
+  await endLeft();
 }

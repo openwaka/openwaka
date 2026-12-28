@@ -21,10 +21,14 @@ function sentences(line: string): string[] {
   return next ? [line.slice(0, next.index), line.slice(next.index).trimStart()] : [line];
 }
 
-/** The paragraphs and list items of a message as plain text, without its tables and code. The first sentence is a line of its own. */
+/**
+ * The paragraphs and list items of a message as plain text, without its tables, its code and the link to a run's page at its
+ * end. The first sentence is a line of its own.
+ */
 function linesOf(markdown: string): string[] {
   const [first, ...rest] = markdown
     .replace(/<!--[^]*?-->/g, "")
+    .replace(/\[[^\]]*\]\(\/reminders\/[^)\s]*\)\s*$/, "")
     .replace(/^ {0,3}(`{3,}|~{3,})[^]*?(?:^ {0,3}\1.*$|$(?![^]))/gm, "")
     .split(/\n\s*\n|(?:\\| {2,})\n|\n(?=\s*(?:[-*+]|\d{1,9}[.)])\s)/)
     .filter((block) => !/^\s*(?:\||(?:[-*_] *){3,}$)/.test(block))

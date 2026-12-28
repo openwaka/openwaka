@@ -147,6 +147,33 @@ test("a decline has its own 90-day clock and can be approved after the original 
   assert.equal((await getPlatformEarlyAccess(request(), row.id)).status, 200);
 });
 
+test("an application whose 90 days are over cannot be reviewed before the cleanup has deleted it", async t => {
+  t.mock.property(process, "env", { ...process.env, WAKA_EARLY_ACCESS_SINCE: "2030-01-01T00:00:00Z", WAKA_PLATFORM_API_TOKEN: token,
+    BETTER_AUTH_URL: "http://localhost:3000", RESEND_API_KEY: "local-test-only", RESEND_EMAIL_DOMAIN: "example.test" });
+  let sent = 0;
+  t.mock.method(globalThis, "fetch", async () => { sent++; return Response.json({}); });
+  const ago = (days: number, ms = 0) => new Date(Date.now() - days * 86_400_000 + ms);
+  const table = tables.earlyAccessApplication;
+  for (const { status, action, dates } of [
+    { status: "pending", action: "approve", dates: { createdAt: ago(90) } },
+    { status: "pending", action: "decline", dates: { createdAt: ago(90) } },
+    { status: "declined", action: "approve", dates: { createdAt: ago(110), reviewedAt: ago(90) } },
+  ] as const) {
+    const row = await application();
+    const [due] = await db.update(table).set({ status, ...dates }).where(eq(table.id, row.id)).returning();
+    const response = await reviewPlatformEarlyAccess(request({ action, expectedStatus: status }), row.id);
+    assert.equal(response.status, 409, `${action} on ${status}`);
+    assert.equal((await response.json()).application.status, status);
+    assert.deepEqual(await db.query.earlyAccessApplication.findFirst({ where: { id: row.id } }), due);
+    assert.equal(sent, 0);
+    // A minute before the end it still works.
+    await db.update(table).set(status === "pending" ? { createdAt: ago(90, 60_000) } : { reviewedAt: ago(90, 60_000) }).where(eq(table.id, row.id));
+    assert.equal((await reviewPlatformEarlyAccess(request({ action, expectedStatus: status }), row.id)).status, 200);
+    assert.equal(sent, action === "approve" ? 1 : 0);
+    sent = 0;
+  }
+});
+
 test("application lists paginate tied timestamps and search literal email or company substrings", async t => {
   t.mock.property(process, "env", { ...process.env, WAKA_EARLY_ACCESS_SINCE: "2030-01-01T00:00:00Z", WAKA_PLATFORM_API_TOKEN: token });
   const company = `Paging_${randomUUID()}`;

@@ -251,7 +251,8 @@ function ReceivedOpenRow({ item, now, busy, disabled, notice, onDecide }: {
             <span className="shrink-0 text-2sm whitespace-nowrap tabular-nums sm:hidden">{requestTime(item.at, now, locale, t)}</span>
           </div>
           <p className="mt-0.5 truncate text-2sm">
-            <span className="font-medium text-foreground">{requester}</span>
+            <span className="font-medium text-foreground">{t("activityRequestNeedsAccess")}</span>
+            {" "}<MetaDot /> {requester}
             {email ? <> <MetaDot /> {email}</> : null}
           </p>
           {notice ? <p role="alert" className="mt-1.5 text-2sm leading-5 break-words text-foreground">{docAccessText(notice, item, locale, "activity")}</p> : null}
@@ -287,7 +288,7 @@ function ReceivedHandledRow({ item, now, timeZone }: { item: ReceivedDocRequest;
   return (
     <li data-slot="activity-request-received" data-state={item.state} className="group/row relative grid grid-cols-[1.5rem_auto_minmax(0,1fr)_auto] gap-x-1 rounded-md px-3 py-2 text-muted-foreground transition-colors hover:bg-muted sm:grid-cols-[1.25rem_minmax(0,auto)_minmax(0,1fr)_auto_0.5rem_auto_auto_1rem] sm:items-center sm:gap-x-3">
       <FileText aria-hidden strokeWidth={1.7} className="mt-px size-5 sm:m-0" />
-      <Link href={docReaderPath(item.docId)} className="col-span-2 min-w-0 text-sm/[22px] break-words text-foreground outline-hidden after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring focus-visible:after:outline-solid sm:col-span-1 sm:truncate">
+      <Link href={docReaderPath(item.docId)} className="col-span-2 min-w-0 text-sm/[22px] break-words outline-hidden after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring focus-visible:after:outline-solid sm:col-span-1 sm:truncate">
         {item.title}
       </Link>
       <span className="min-w-12 pl-1 text-right text-2sm/[22px] whitespace-nowrap tabular-nums sm:col-start-7 sm:row-start-1 sm:p-0">{at}</span>
@@ -486,6 +487,7 @@ export function ActivityContent({ feed, source, onSource, history, requests = EM
   const totalWaiting = feed.waiting.length + openRequestsCount;
   const waitingOthers = source === null ? 0 : totalWaiting - waitingEntries.length;
   const showRequestsWaitingLoading = Boolean(requests.loading) && !waitingEntries.length && (source === "requests" || (source === null && openRequestsCount > 0));
+  const showRequestsWaitingError = Boolean(requests.error) && !waitingEntries.length && (source === "requests" || (source === null && openRequestsCount > 0));
   const showSent = (source === null || source === "requests") && sent.length > 0;
   const handledFeed = source === "requests" ? [] : handledItems(history.pages, feed.waiting);
   const handledReqs = source === "requests"
@@ -518,10 +520,10 @@ export function ActivityContent({ feed, source, onSource, history, requests = EM
             <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />
             {t("activityRequestsLoading")}
           </div>
-        ) : source === "requests" && requests.error ? (
-          <RequestsLoadError error={requests.error} onRetry={requests.retry} />
+        ) : showRequestsWaitingError ? (
+          <RequestsLoadError error={requests.error!} onRetry={requests.retry} />
         ) : <NothingWaits source={source} others={waitingOthers} onShowAll={() => onSource(null)} />}
-        {source === null && requests.error ? <RequestsLoadError error={requests.error} onRetry={requests.retry} /> : null}
+        {source === null && requests.error && !showRequestsWaitingError ? <RequestsLoadError error={requests.error} onRetry={requests.retry} /> : null}
       </section>
       {showSent ? (
         <section aria-labelledby={`${id}-sent`} className="mt-8">
@@ -658,7 +660,7 @@ export function ActivityView() {
           requests={{
             data: requests.data,
             loading: !requests.data && !requests.error,
-            error: requests.error,
+            error: requests.data ? undefined : requests.error,
             retry: () => void requests.reload(),
             busyKey,
             notices,

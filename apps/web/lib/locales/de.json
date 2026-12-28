@@ -345,6 +345,7 @@
   "activitySentHeading": "Von Ihnen gesendet",
   "activityRequestsLoading": "Anfragen werden geladen…",
   "activityRequestsLoadFailed": "Anfragen konnten nicht geladen werden: {error}",
+  "activityRequestNeedsAccess": "Zugriff angefragt",
   "activityRequestDocTitle": "Zugriffsanfrage für Dokument",
   "activityRequestStatusSent": "Gesendet",
   "activityRequestStatusAllowed": "Erlaubt",

@@ -147,6 +147,7 @@ test("unified page merges open doc requests into Waiting, shows Sent, and keeps 
   assert.equal(decisionButtons.length, 4);
   assert.ok(decisionButtons.every((tag) => tag.includes("disabled")));
   assert.equal([...all.html.matchAll(/animate-spin/g)].length, 1);
+  assert.match(all.html, /Requesting access/);
   assert.match(all.html, /role="alert"/);
   // Sent section renders neutral vs allowed rows.
   assert.match(all.html, /Sent by you/);
@@ -200,6 +201,21 @@ test("users with only doc requests do not see FirstVisit, and independent loadin
   assert.match(reqError.html, /Slack card/);
   assert.match(reqError.html, /Could not load requests/);
   assert.match(reqError.html, /Retry/);
+
+  // Requests initial error while openRequests > 0 must NOT claim "Nothing is waiting for you", and renders one retry banner.
+  const reqOnlyError = render({
+    waiting: [],
+    openRequests: 2,
+    requests: { error: new Error("HTTP 503"), retry: () => {} },
+  });
+  assert.doesNotMatch(reqOnlyError.html, /Nothing is waiting for you/);
+  assert.equal([...reqOnlyError.html.matchAll(/Could not load requests/g)].length, 1);
+
+  // Handled received doc request uses muted title (same as other handled rows, not black text-foreground).
+  const handledDoc = render({
+    requests: { data: { received: [{ docId: "doc-done", memberId: "m-1", title: "Old Plan", name: "Mia", email: null, state: "allowed", at: "2026-12-24T10:00:00.000Z" }], sent: [] } },
+  });
+  assert.doesNotMatch(handledDoc.row("Old Plan").match(/<a[^>]*>/)?.[0] ?? "", /text-foreground/);
 
   // Activity copy omits chat-only phrasing across all 4 locales.
   const chatOnly: Record<Locale, string> = { en: "ask me here", zh: "在这里告诉我", "pt-BR": "aqui", de: "mich hier darum" };

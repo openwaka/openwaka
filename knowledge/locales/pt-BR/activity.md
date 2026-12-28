@@ -17,7 +17,7 @@ summary: Veja em uma página as aprovações, perguntas de metas e automações 
 
 **Enviadas por você** aparece quando você solicitou acesso a um documento nos últimos 14 dias. O título do documento aparece assim que você tiver acesso; caso contrário, o item continua como enviado, sem confirmar se o documento existe ou se foi recusado.
 
-**Resolvidos** guarda os itens concluídos por dia e mostra como cada um terminou: aprovado, recusado, respondido, expirado, retirado, dispensado, ou permitido, não compartilhado ou encerrada para solicitações de documentos. Também lista as outras execuções das suas automações por horário e o canal que recebeu o resultado. Um ponto marca um novo resultado.
+**Resolvidos** guarda os itens concluídos por dia e mostra como cada um terminou: aprovado, recusado, respondido, expirado, retirado, dispensado, ou permitida, recusada ou encerrada para solicitações de documentos. Também lista as outras execuções das suas automações por horário e o canal que recebeu o resultado. Um ponto marca um novo resultado.
 
 ## Disponibilidade e pré-requisitos
 

@@ -152,7 +152,7 @@ There is no open skill marketplace. A team's skills come from two places ([Skill
 
 A member who is not an admin can only [submit a draft](skills.md#a-members-draft). It stays out of the agent's reach until an admin publishes it, and the published files are exactly the frozen ones the admin was shown. The admin reads every file as source, frontmatter and scripts included. Waka removes [characters the admin could not see](skills.md#a-members-draft) and direction controls before the draft is frozen, and lists any email address or phone number it finds in the draft.
 
-Before an import is confirmed, the preview lists the files and flags scripts, executable files and files that start with `#!`. That list is for the admin to read; nothing else reviews a skill, and it joins the team as soon as the admin confirms.
+Before an import is confirmed, the web preview lists all files, marks scripts and opens text files as source, including frontmatter and comments. Binary files and text beyond the response budget have explicit notices. Chat installation uses `workspace_settings.install_team_skill`, which always asks an admin to approve the package summary and rejects changed files or a changed team skill. Declining changes no team files. See [import review](skills.md#in-chat) for the checks and limits. There is no separate platform review. An admin's file tools can still write team skills directly; the import card is not a storage-level lock.
 
 ## Where credentials live
 
@@ -171,6 +171,8 @@ Before an import is confirmed, the preview lists the files and flags scripts, ex
 The instructions also tell the model never to save credentials or secrets to memory.
 
 ## Where data lives
+
+An opt-in [member picture](auth-and-teams.md#member-pictures) is stored with the account as a small, re-encoded WebP without uploaded metadata. Only the owner and signed-in people sharing a team can load it. Public pages keep initials, provider image URLs are ignored, and sessions and people APIs contain only an authenticated versioned address. Removing the picture or deleting the account erases the stored bytes.
 
 A deployment runs in its owner's accounts: the app, agent sessions and sandboxes in their Vercel project, the database in their Neon Postgres, and files, skills, Docs and memory in their S3 bucket. Some data leaves those accounts to do its job: prompts go to the model provider through Vercel AI Gateway, connector calls go through OOMOL, AIsa calls (including AIsa Ads requests, which AIsa sends on to the ad platforms) go to AIsa, and chat messages go through Meta, Telegram, Linq or Photon (iMessage; Linq also RCS and SMS) or Slack. Analytics and tracing (PostHog, OpenTelemetry) are off until you configure them ([Observability](observability.md)).
 

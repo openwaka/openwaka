@@ -20,6 +20,7 @@ import { hasResendKey } from "../email";
 import { organizationMailDomain } from "../public-mail";
 import { clearWaitingApprovals } from "../waiting-approvals";
 import { setSlackAccountBlock } from "../../agent/lib/slack-member";
+import { photoAdapter } from "./photo-adapter";
 
 const authTransaction = new AsyncLocalStorage<{ tx: Database; adapter: DBAdapter }>();
 const invalidInvitationStore = new AsyncLocalStorage<{ id: string | null }>();
@@ -105,7 +106,7 @@ async function runInAuthTransaction<T>(
   const als = await getCurrentDBAdapterAsyncLocalStorage();
   const pendingHooks: PendingTransactionHook[] = [];
   const result = await transaction(async (tx) => {
-    const adapter = drizzleAdapter(tx, { provider: "pg", schema: tables })(options);
+    const adapter = photoAdapter(drizzleAdapter(tx, { provider: "pg", schema: tables })(options));
     if (mutation) {
       const { body } = getCurrentAuthEndpointContext();
       // Acceptance must use the stored invitation, never an organization supplied by the recipient.

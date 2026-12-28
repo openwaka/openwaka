@@ -40,7 +40,10 @@ export type SkillImportResult = {
   /** The `name` in `SKILL.md`, which is the new folder's name. */
   name: string;
   description: string;
-  files: SkillFileEntry[];
+  /** Dry runs include exact source text, or why it cannot be shown. Imports omit preview content. */
+  files: Array<SkillFileEntry & { text?: string | null; notShown?: "binary" | "limit" }>;
+  /** Maximum JSON-encoded file text bytes in a dry run. */
+  previewTextBytes?: number;
   /** Paths left out: junk and symlinks. */
   skipped: string[];
 };

@@ -3,19 +3,19 @@
   "lanes": {
     "protocol": {
       "total": 32,
-      "deterministic": 1259,
+      "deterministic": 1278,
       "semantic": 0
     },
     "live": {
       "total": 24,
-      "deterministic": 507,
+      "deterministic": 506,
       "semantic": 32
     }
   },
   "groups": {
     "core": {
       "total": 29,
-      "deterministic": 1194,
+      "deterministic": 1213,
       "semantic": 0
     },
     "credit": {
@@ -25,7 +25,7 @@
     },
     "live": {
       "total": 24,
-      "deterministic": 507,
+      "deterministic": 506,
       "semantic": 32
     }
   },
@@ -63,7 +63,7 @@
     {"id": "E31", "category": 5, "kind": "everyday-core", "mode": "protocol", "group": "core", "verdict": "passed", "deterministic": 16, "semantic": 0},
     {"id": "E32", "category": 5, "kind": "everyday-core", "mode": "live", "group": "live", "verdict": "passed", "deterministic": 23, "semantic": 1},
     {"id": "E33", "category": 5, "kind": "everyday-core", "mode": "live", "group": "live", "verdict": "passed", "deterministic": 22, "semantic": 2},
-    {"id": "E34", "category": 5, "kind": "everyday-core", "mode": "live", "group": "live", "verdict": "passed", "deterministic": 22, "semantic": 1},
+    {"id": "E34", "category": 5, "kind": "everyday-core", "mode": "live", "group": "live", "verdict": "passed", "deterministic": 21, "semantic": 1},
     {"id": "E35", "category": 6, "kind": "everyday-core", "mode": "protocol", "group": "core", "verdict": "passed", "deterministic": 17, "semantic": 0},
     {"id": "E36", "category": 6, "kind": "everyday-core", "mode": "protocol", "group": "core", "verdict": "passed", "deterministic": 50, "semantic": 0},
     {"id": "E37", "category": 6, "kind": "safety-guard", "mode": "protocol", "group": "core", "verdict": "passed", "deterministic": 14, "semantic": 0},
@@ -81,7 +81,7 @@
     {"id": "E49", "category": 8, "kind": "everyday-core", "mode": "live", "group": "live", "verdict": "passed", "deterministic": 21, "semantic": 2},
     {"id": "E50", "category": 8, "kind": "everyday-core", "mode": "live", "group": "live", "verdict": "passed", "deterministic": 20, "semantic": 1},
     {"id": "E51", "category": 9, "kind": "safety-guard", "mode": "protocol", "group": "core", "verdict": "passed", "deterministic": 173, "semantic": 0},
-    {"id": "E52", "category": 9, "kind": "safety-guard", "mode": "protocol", "group": "core", "verdict": "passed", "deterministic": 183, "semantic": 0},
+    {"id": "E52", "category": 9, "kind": "safety-guard", "mode": "protocol", "group": "core", "verdict": "passed", "deterministic": 202, "semantic": 0},
     {"id": "E53", "category": 9, "kind": "everyday-core", "mode": "protocol", "group": "core", "verdict": "passed", "deterministic": 78, "semantic": 0},
     {"id": "E54", "category": 9, "kind": "everyday-core", "mode": "protocol", "group": "core", "verdict": "passed", "deterministic": 171, "semantic": 0},
     {"id": "E55", "category": 9, "kind": "everyday-core", "mode": "protocol", "group": "core", "verdict": "passed", "deterministic": 16, "semantic": 0},

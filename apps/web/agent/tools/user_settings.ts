@@ -1,4 +1,4 @@
-import { db } from "@waka/db";
+import { db, memberPhotoUrl } from "@waka/db";
 import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
 
@@ -6,6 +6,8 @@ import { captureProductEvent } from "../../lib/analytics/product-server";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { readModelSettings, saveModelSettings } from "../../lib/api/model-settings";
 import { rememberPreference } from "../../lib/api/personal-context";
+import { normalizeMemberPhoto, saveMemberPhoto } from "../../lib/api/member-photo";
+import { AVATAR_INPUT_MAX_BYTES } from "../../lib/avatar-upload";
 import { profilePatch, saveProfile } from "../../lib/api/user-settings";
 import { isTeamPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { listBrowserSignIns, removeBrowserSignIn } from "../../lib/browser-sign-in";
@@ -15,11 +17,14 @@ import { isAllowedModelId } from "../../lib/model-catalog";
 import { chatAudience, turnVerifiedInteractiveChat, verifiedInteractiveChat } from "../lib/chat-audience";
 import { parseToolInput, type MemberAuth } from "../lib/tool-support";
 import { settingsActor, verifiedChat } from "../lib/verified-chat";
+import { resolveChatFile, workspaceUpload } from "../lib/whatsapp-files";
+import { workspaceDirectory } from "../lib/workspace";
 
 const inputSchema = z.object({
   action: z.enum(["get", "update", "remember_context", "remove_signed_in_website"]),
   preference: z.string().trim().min(1).max(1000).optional().describe("Only for remember_context. One new lasting preference from the current sender."),
   name: z.string().trim().min(1).max(100).optional().describe("Display name."),
+  picture: z.string().min(1).nullable().optional().describe("update only: workspace path of the requester's PNG, JPEG, WebP or GIF picture (up to 10 MB). Center-cropped to a small square, visible to teammates in Waka. Null removes it. Does not change their chat app picture."),
   locale: z.enum(LOCALES).optional().describe("Language of the web console, emails and approval cards."),
   timeZone: z.string().optional().describe("IANA name, e.g. America/Sao_Paulo."),
   defaultModel: z.string().nullable().optional().describe("A model id from get. Null follows the team's default."),
@@ -27,7 +32,7 @@ const inputSchema = z.object({
 }).strict();
 
 export async function account(userId: string) {
-  const user = await db.query.user.findFirst({ where: { id: userId }, columns: { name: true, email: true, locale: true, timeZone: true } });
+  const user = await db.query.user.findFirst({ where: { id: userId }, columns: { name: true, email: true, locale: true, timeZone: true, image: true } });
   // Slack-only and Teams-only members have no console account. Their profile comes from the chat app.
   return user && !isTeamPlaceholderEmail(user.email) ? user : null;
 }
@@ -45,7 +50,7 @@ async function current(auth: MemberAuth) {
   const { name, locale, timeZone } = user;
   const { multiModelEnabled, personalDefaultModel, workspaceDefaultModel, deployment } = models;
   return { actor, settings: {
-    name, locale, timeZone,
+    name, locale, timeZone, hasPicture: memberPhotoUrl(actor.userId, user.image) !== null,
     ...(multiModelEnabled ? {
       defaultModel: personalDefaultModel, teamDefaultModel: workspaceDefaultModel ?? deployment.workspace,
       ...(models.paidModelsLocked && { modelRestriction: PAID_MODEL_MESSAGE }),
@@ -56,12 +61,13 @@ async function current(auth: MemberAuth) {
 }
 
 export const userSettings = defineTool({
-  description: "Read or change the requester's own settings: display name, language, time zone and personal default model. Change only what they explicitly ask for; it applies right away, only to them. Unlike the other settings tools, it takes no `language` field: locale is the interface language. For a model, use an id from get. Use remember_context to silently append a lasting preference to the sender's private profile. "
+  description: "Read or change the requester's own settings: display name, profile picture, language, time zone and personal default model. Change only what they explicitly ask for; it applies right away to their account. Unlike the other settings tools, it takes no `language` field: locale is the interface language. For a model, use an id from get. Use remember_context to silently append a lasting preference to the sender's private profile. "
     + "Use remove_signed_in_website when they no longer want to stay signed in to a website in Waka's browser.",
   inputSchema,
   availableInSubagents: false,
   async execute(value, ctx) {
-    const { action, preference, defaultModel, website, ...profile } = parseToolInput(inputSchema, value);
+    const { action, preference, defaultModel, website, picture, ...profile } = parseToolInput(inputSchema, value);
+    if (picture !== undefined && action !== "update") throw new Error("Use update to change your picture.");
     if (action === "remove_signed_in_website") {
       if (!website || preference !== undefined || defaultModel !== undefined || Object.keys(profile).length) throw new Error("Pass only one website to remove.");
       const actor = await settingsActor(ctx.session.auth);
@@ -94,12 +100,20 @@ export const userSettings = defineTool({
       if (changesProfile || defaultModel !== undefined) throw new Error("Use update to change settings.");
       return settings;
     }
-    if (!changesProfile && defaultModel === undefined) throw new Error("Pass at least one setting to change.");
+    if (!changesProfile && defaultModel === undefined && picture === undefined) throw new Error("Pass at least one setting to change.");
     const patch = profilePatch.safeParse(profile);
     if (!patch.success) throw new Error("The time zone must be an IANA name such as Europe/Berlin. Nothing changed.");
     // Check every field before the first write.
     if (typeof defaultModel === "string" && !isAllowedModelId(defaultModel, process.env)) {
       throw new Error("That model is not available. Use an id from get. Nothing changed.");
+    }
+    let image: string | null | undefined;
+    if (picture === null) image = null;
+    else if (picture !== undefined) {
+      const sandbox = await ctx.getSandbox();
+      const file = await resolveChatFile(sandbox, picture, await workspaceDirectory(ctx), ctx.abortSignal, !!ctx.session.auth.current?.attributes.webAudience);
+      const { data } = await workspaceUpload(sandbox, file, ctx.abortSignal, AVATAR_INPUT_MAX_BYTES);
+      image = await normalizeMemberPhoto(data);
     }
     if (defaultModel !== undefined) {
       const saved = await saveModelSettings(actor, { personalDefaultModel: defaultModel });
@@ -107,6 +121,7 @@ export const userSettings = defineTool({
       if (!saved.ok) throw new Error(`The model could not be changed (${saved.error}). Nothing changed.`);
     }
     if (changesProfile) await saveProfile(actor, patch.data);
+    if (image !== undefined) await saveMemberPhoto(actor.userId, image, { orgId: actor.organizationId, source: "agent" });
     return { ok: true, settings: (await current(ctx.session.auth)).settings };
   },
 });

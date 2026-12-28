@@ -248,6 +248,7 @@ export {
   RUN_NOTICE_PREFIX,
   DOC_OPENED_PREFIX,
   DOC_REQUEST_PREFIX,
+  DOC_REQUEST_SENT_PREFIX,
   withDeletionLock,
   withDeletionLocks,
   type EveMemorySlot,
@@ -259,3 +260,4 @@ export * from "./event-triggers";
 export * from "./goals";
 export * from "./google-comments";
 export * from "./service-tool-policy";
+export * from "./member-photo";

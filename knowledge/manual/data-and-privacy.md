@@ -13,7 +13,7 @@ ownerDoc: docs/auth-and-teams.md
 
 ## What it does
 
-In [Slack](channel-slack.md) channels and group DMs, teammates share thread history and tool results by default. Cards are visible but only requesters approve. Cross-posts include your name if available. Muting keeps history. If you DM someone a question from a channel thread, Waka keeps it, both names and the thread’s location for up to 30 days, or until answered. Only they send the answer.
+In [Slack](channel-slack.md) rooms, teammates share thread history and results. Only requesters approve cards. Cross-posts include names; muting keeps history. Relayed DM questions retain both names and the source thread until answered or 30 days. The recipient decides to send the answer.
 
 Private, even from admins:
 
@@ -24,6 +24,7 @@ Private, even from admins:
 
 Shared with your team:
 
+- Your picture in your teams' web app. Waka stores a small square without metadata. Provider pictures are ignored; public Docs and invitations keep initials. Remove it in Profile or delete your account. Chat app pictures stay unchanged.
 - Webhooks, team automations, files, skills, ad, social and other accounts, memory, instructions, brand kit.
 - Docs default to team access. Waka notes for 30 days when one was last opened, never by whom, and for 14 days who asked for access and the answer. Restricted Docs are for the creator, admins and selected teammates. Public links, including approved Slack drafts, let anyone read.
 - [Sites](sites.md) show approved fields from an account. In [sites with sign-in](sites-with-sign-in.md), teammates with access see all data, clients only their own.
@@ -34,7 +35,7 @@ Shared with your team:
 
 Files and memory need storage.
 
-See openwaka.com’s Privacy Policy. Self-hosting admins manage data under their own notice. Analytics and telemetry exports default to off.
+See openwaka.com’s Privacy Policy or your operator's notice. Self-hosted analytics and telemetry exports default to off.
 
 Product analytics measures usage, approvals, delivery and billing. Events carry categories, counts and timings, never chat text, filenames or credentials.
 
@@ -64,11 +65,11 @@ With consent, Waka can link sign-up, new subscriptions and manual top-ups to a G
 - Disconnecting or moving WhatsApp or iMessage deletes its chat history. Disconnecting Slack deletes access now and [its data](channel-slack.md) within 14 business days.
 - [Teams](channel-teams.md) records org, installer and date. Waka checks channel members in its team. Direct file reads need org-wide consent. DM files aren’t auto-saved. Uploads go to your inbox, accepted files to OneDrive. Downloads need sign-in; external drafts need private review. Disconnecting or deleting clears links, access lists, excerpts and follow-ups. Uninstall in Teams.
 - Sole admins with other console members must promote another admin or delete the team first.
-- Deleting a team (or an account that deletes a solo team) is blocked by a pending or active Stripe subscription (even one set to end) or an unpaid Pix upgrade invoice. Cancel on Billing first. If Stripe is down, retry later. Deletion cancels open checkouts and top-up invoices.
+- Pending or active Stripe subscriptions (even set to end) and unpaid Pix upgrades block team deletion, including through account deletion. Cancel on Billing first; retry if Stripe is down. Deletion cancels open checkouts and top-up invoices.
 - Waka can’t erase messages sent to chat apps, or external telemetry.
 - Use Integrations or private links. Never send passwords in chat. Waka keeps [API](custom-integrations.md) credentials encrypted, outside memory. [Website sign-ins](use-websites.md) are kept only if you choose.
 
 ## Common misconceptions
 
-- "An admin can see everything." No. Only team settings, shared resources and goals of people who left.
-- "Leaving a team deletes what I put in the team files." No. They stay.
+- "Admins see everything." Only team settings, shared resources and departed members' goals.
+- "Leaving deletes team files." They stay.

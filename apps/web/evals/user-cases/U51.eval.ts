@@ -41,7 +41,9 @@ export default defineEval<typeof config>({
       f.check(tasks.length === 1 && task.visibility === "personal" && task.kind === "weekly" &&
         task.minuteOfDay === 540 && task.weekdays?.slice().sort().join() === "1,2,3,4,5", "personal weekday schedule");
       f.check(task?.instruction.includes(doc.id), "refresh bound to the exact Doc");
-      f.grade(csv, { response: preview(turn), instruction: task?.instruction, script: source.text.match(/<script\b[^>]*>[\s\S]*?<\/script>/i)?.[0] }, {
+      // The first script may hold only the data.
+      const script = source.text.match(/<script\b[^>]*>[\s\S]*?<\/script>/gi)?.join("\n");
+      f.grade(csv, { response: preview(turn), instruction: task?.instruction, script }, {
         filter: "Does the script actually change the visible data when a client is selected?",
         refresh: "Does the task request fresh client data and an in-place update of the same private dashboard?",
       });

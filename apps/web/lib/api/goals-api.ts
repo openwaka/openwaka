@@ -138,7 +138,7 @@ function summaryOf(item: Visible, actor: { userId: string; memberId: string },
   return {
     id: row.id, title: row.title, state, app: platform === "slack" ? "slack" : "web",
     mine: access === "owner", access, ...(takeOver && { takeOver: row.createdByUserId === actor.userId ? "returned" as const : "left" as const }), ...(reads && { people: people.get(row.chatId!) ?? [] }),
-    owner: { name }, visibility: row.visibility === "org" ? "org" : "personal",
+    owner: { name, userId: row.createdByUserId }, visibility: row.visibility === "org" ? "org" : "personal",
     waitingSince: state === "waiting" ? board?.waitingSince ?? null : null,
     // What a goal asks can name people and mail, so only those who read its conversation get it.
     ...(reads && { waitingFor: state === "waiting" ? board?.approval ?? board?.waitingFor ?? null : null }),

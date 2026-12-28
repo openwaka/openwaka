@@ -28,6 +28,7 @@ Immer eine Freigabe brauchen:
 - Ändern, Verschieben, Fortsetzen, Sofortstart oder erneutes Senden bei positivem AIsa-Budget sowie Sofortstart, erneutes Senden oder Beibehalten freigegebener Schritte. Externe Ziele erfordern immer eine Freigabe.
 - Automatisierungen bei einem Ereignis außer [Seitenbeobachtungen](watch-pages.md) erstellen, live testen oder löschen sowie jedes Skript darin.
 - 10 oder mehr Personen oder jemanden außerhalb des Unternehmens einladen und einen [eingereichten Skill](skill-submissions.md) veröffentlichen.
+- Einen [externen Skill](skills.md) aus einer ZIP-Datei, einem Ordner oder einem öffentlichen Repository installieren. Auch bei automatischer Freigabe muss ein Admin die Vorschau prüfen und bestätigen.
 - Ein öffentliches Doc aktualisieren oder ein Doc öffentlich machen (Link sofort aktuell), eine Version wiederherstellen oder ein Doc löschen.
 - [Live-Daten](sites.md) hinzufügen oder ändern. Felder und Personen mit Zugriff prüfen.
 - Eine [Website mit Anmeldung](sites-with-sign-in.md) veröffentlichen oder ändern, Daten ändern, Kunden hinzufügen oder entfernen.
@@ -73,4 +74,4 @@ Im [Teams-Pilotprojekt](channel-teams.md) erscheinen Freigaben, auch für [ander
 
 ## Häufige Irrtümer
 
-- **Dieses Tool immer genehmigen** aktiviert Auto für Kontoverwalter bei Einzelaktionen im Web, Slack, Telegram, WhatsApp und Teams. In internen Slack-Threads bestätigen nur Sie den Erstzugriff je Privatkonto, auch Lesen mit Auto, außer Sie haben es dort verbunden. Alle sehen das Ergebnis. [Rechte](connected-accounts.md) privat ändern.
+- **Dieses Tool immer genehmigen** aktiviert Auto für Kontoverwalter bei Einzelaktionen im Web, Slack, Telegram, WhatsApp, iMessage und Teams. In internen Slack-Threads bestätigen nur Sie den Erstzugriff je Privatkonto, auch Lesen mit Auto, außer Sie haben es dort verbunden. Alle sehen das Ergebnis. [Rechte](connected-accounts.md) privat ändern.

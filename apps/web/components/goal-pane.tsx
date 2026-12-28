@@ -421,7 +421,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
             <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground" onClick={page.startOver}>{t("goalsStartOver")}</Button>
           ) : null : owner ? (
             <p className="flex items-center gap-2 text-sm text-muted-foreground @min-[900px]/pane:mr-3">
-              <PersonAvatar id={owner} label={owner} className="size-6 text-xs" />
+              <PersonAvatar id={owner} personId={goal.owner.userId ?? ""} label={owner} className="size-6 text-xs" />
               <span className="max-w-56 truncate @max-[900px]/pane:sr-only">{t("goalsOwner", { name: owner })}</span>
             </p>
           ) : ended ? null : (

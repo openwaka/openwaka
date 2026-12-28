@@ -23,6 +23,7 @@ import { openDuringSetup } from "@/lib/setup-progress";
 import { PageLoadError } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { WorkbenchLoading } from "@/components/workbench-loading";
+import { MemberPhotoProvider } from "@/components/member-photos";
 
 type WorkbenchOrgValue = {
   orgId: string | null;
@@ -115,7 +116,7 @@ export function WorkbenchOrgProvider({ goalsHint = false, activityHint = false, 
   const scope = ready ? `${me.userId}:${me.orgId}` : "none";
   return (
     <WorkbenchOrgContext.Provider value={value}>
-      <OrgDataScope scope={scope}>{children}</OrgDataScope>
+      <OrgDataScope scope={scope}><MemberPhotoProvider orgId={ready ? me.orgId : null}>{children}</MemberPhotoProvider></OrgDataScope>
     </WorkbenchOrgContext.Provider>
   );
 }

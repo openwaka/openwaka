@@ -9,6 +9,7 @@ import type { DynamicContext } from "eve/instructions";
 
 import localTime from "../instructions/local-time";
 import reminders from "../instructions/reminders";
+import workingDirectory from "../instructions/working-directory";
 import { slackWorkspace } from "./slack-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
 
@@ -106,4 +107,20 @@ test("Slack channel and DM reminder instructions state exact delivery rules, cha
   assert.match(dmResult.content, /joined Slack channel.*slackChannel to schedule_task/);
   assert.match(dmResult.content, /update_scheduled_task with slackChannel.*Never move personal tasks, move across platforms or move a task to a DM/);
   assert.doesNotMatch(dmResult.content, /shared Slack channel/);
+});
+
+test("a direct chat without mounted storage is told where relative paths start", async t => {
+  const vercel = process.env.VERCEL;
+  delete process.env.VERCEL;
+  t.after(() => { if (vercel === undefined) delete process.env.VERCEL; else process.env.VERCEL = vercel; });
+  const f = await slackWorkspace(t);
+  const read = async (channel?: string) => channel
+    ? (await dynamicEvaluate(workingDirectory)(f.makeContext(channel)) as Result)?.content
+    : (await session()(workingDirectory, "turn-1", t0))?.content;
+  assert.match(await read() ?? "", /start from \/workspace,/);
+  assert.match(await read("DDM") ?? "", /start from \/workspace,/);
+  assert.equal(await read("CINTERNAL"), undefined, "a room works in /team/workspace");
+  process.env.VERCEL = "1";
+  assert.equal(await read(), undefined);
+  assert.equal(await read("DDM"), undefined);
 });

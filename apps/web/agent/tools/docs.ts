@@ -291,7 +291,7 @@ function mapDocError(error: unknown): Error | null {
     );
   }
   if (error instanceof DocError) {
-    if (error.code === "site_publish_required") return new Error("Use publish_site for Sites with sign-in. Live data sources do not apply.");
+    if (error.code === "site_publish_required") return new Error("Use publish_site for Sites with sign-in.");
     if (error.code === "unsupported_resources") {
       return new Error("Use HTTPS URLs or local static PNG/JPEG/WebP files at assets/<ASCII-filename> for images in Markdown.");
     }
@@ -1167,15 +1167,21 @@ export function manageDocTool(blobs: () => BlobStore = workspaceBlobStore) {
       if (version > currentVersion) throw new Error(`The latest version is ${currentVersion}.`);
     }
     const pin = [action, doc.id, doc.title, doc.visibility, currentVersion, title ?? version];
-    if (version === undefined) return { actor, doc, currentVersion, pin: JSON.stringify(pin) };
+    if (version === undefined) return { actor, doc, currentVersion, site: false, live: undefined, pin: JSON.stringify(pin) };
     const selected = await readDoc({ ...actor, docId, version });
-    if (selected.sourceFormat === "app") return { actor, doc, currentVersion, site: true, pin: JSON.stringify(pin) };
+    const site = selected.sourceFormat === "app";
     const restored = selected.version.id;
     const sources = await docDataSources(restored);
-    if (docDataFingerprint(sources) === docDataFingerprint(await docDataSources(currentVersionId))) return { actor, doc, currentVersion, pin: JSON.stringify(pin) };
+    if (docDataFingerprint(sources) === docDataFingerprint(await docDataSources(currentVersionId))) {
+      return { actor, doc, currentVersion, site, live: undefined, pin: JSON.stringify(pin) };
+    }
     const memberIds = (await listDocAccessMembers(actor, docId)).map(row => row.memberId).sort();
     const confirmData = await docDataConfirmation(restored, sources, doc.visibility, memberIds);
-    return { actor, doc, currentVersion, pin: JSON.stringify([...pin, confirmData]), live: { sources, memberIds, confirmData } };
+    return {
+      actor, doc, currentVersion, site,
+      pin: JSON.stringify([...pin, confirmData]),
+      live: { sources, memberIds, confirmData },
+    };
   }
   function failure(error: unknown) {
     if (!(error instanceof DocError)) return null;
@@ -1205,7 +1211,7 @@ export function manageDocTool(blobs: () => BlobStore = workspaceBlobStore) {
       const { doc, currentVersion, live } = planned, labels = SETTINGS_LABELS[locale];
       const lines = input.action === "rename" ? [{ from: doc.title, to: input.title }] : [
         { to: doc.title }, { label: labels.version, to: String(input.version) }, { label: labels.current, to: String(currentVersion) },
-        ...("site" in planned && planned.site ? [{
+        ...(planned.site ? [{
           en: "Only the Site code will be restored. Stored data stays as it is.",
           zh: "只恢复站点代码，已存储的数据保持不变。",
           "pt-BR": "Só o código do Site será restaurado. Os dados armazenados permanecerão como estão.",

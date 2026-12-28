@@ -2,8 +2,8 @@ import { OomolConnectorError, OomolProjectClient, OomolTeamClient, oomolProjectC
 import { McpClientError, McpSession, mcpAllowPrivateNetwork } from "@waka/connector-client/mcp";
 import { freshMcpAccessToken, McpOAuthError } from "@waka/connector-client/mcp-oauth";
 import {
-  connectionAccountStatus, customApiOverrides, db, DocDataFailure, claimDocData, docDataSources, docDataView, eraseDocData, markConnectionExpired, openMcpHeaders, readConnectionToolPolicy, selectDocRows, settleDocData,
-  type DocDataError, type DocDataRecord, type DocDataSource, type DocDataView,
+  connectionAccountStatus, customApiOverrides, db, DocDataFailure, claimDocData, docDataSources, docDataView, eraseDocData, markConnectionExpired, openMcpHeaders, readConnectionToolPolicy, selectDocRows, settleDocData, siteDataView,
+  type DocDataError, type DocDataRecord, type DocDataSource, type DocDataView, type SiteDataView,
 } from "@waka/db";
 
 import { connectorInput, connectorInputProblem } from "../../agent/lib/connector-preflight";
@@ -160,12 +160,8 @@ function retryAt({ fetchedAt, refreshMinutes }: DocDataRecord, now: number) {
 
 type LoadOptions = { refresh: boolean; now?: () => number; read?: (access: DocDataAccess, source: DocDataSource) => Promise<{ data: string }> };
 
-/**
- * The rows of the current version. Viewers never cause more reads than the schedule: one request claims a due refresh and
- * the others get the last rows. Reading that is no longer allowed erases the rows before anything is returned.
- */
-export async function loadDocData(organizationId: string, records: readonly DocDataRecord[], { refresh, now = Date.now, read = readDocDataSource }: LoadOptions) {
-  const loaded = await Promise.all(records.map(async (record): Promise<DocDataRecord> => {
+async function refreshRecords(organizationId: string, records: readonly DocDataRecord[], { refresh, now = Date.now, read = readDocDataSource }: LoadOptions) {
+  return Promise.all(records.map(async (record): Promise<DocDataRecord> => {
     const access = await docDataAccess(organizationId, record);
     const stopped = { ...record, data: null, fetchedAt: null, lastError: "not_allowed" as const };
     if (!access) {
@@ -194,8 +190,42 @@ export async function loadDocData(organizationId: string, records: readonly DocD
       return await settleDocData(record, claim, result) ? { ...record, ...result } : stopped;
     }
   }));
+}
+
+/**
+ * The rows of the current version. Viewers never cause more reads than the schedule: one request claims a due refresh and
+ * the others get the last rows. Reading that is no longer allowed erases the rows before anything is returned.
+ */
+export async function loadDocData(organizationId: string, records: readonly DocDataRecord[], options: LoadOptions) {
+  const now = options.now ?? Date.now;
+  const loaded = await refreshRecords(organizationId, records, options);
   const at = new Date(now());
   const sources: Record<string, DocDataView> = Object.fromEntries(loaded.map(record => [record.name, docDataView(record, at)]));
+  const due = loaded.filter(record => record.lastError !== "not_allowed").map(record => record.nextAttemptAt.getTime());
+  return { sources, nextRefreshAt: due.length ? new Date(Math.min(...due)).toISOString() : null };
+}
+
+/**
+ * Live data for a Site with sign-in. Applies server-side client account filtering and reports disconnected or deleted
+ * sources as `{ rows: [], updatedAt: null, stale: true, stopped: true }` without throwing.
+ */
+export async function loadSiteData(
+  organizationId: string,
+  records: readonly DocDataRecord[],
+  viewer: { role: "team" | "client"; account?: string | null },
+  requestedNames?: readonly string[],
+  options: LoadOptions = { refresh: true },
+) {
+  const now = options.now ?? Date.now;
+  const selected = requestedNames?.length ? records.filter(r => requestedNames.includes(r.name)) : records;
+  const loaded = await refreshRecords(organizationId, selected, options);
+  const at = new Date(now());
+  const sources: Record<string, SiteDataView> = Object.fromEntries(loaded.map(record => [record.name, siteDataView(record, viewer, at)]));
+  if (requestedNames?.length) {
+    for (const name of requestedNames) {
+      if (!(name in sources)) sources[name] = { rows: [], updatedAt: null, stale: true, stopped: true };
+    }
+  }
   const due = loaded.filter(record => record.lastError !== "not_allowed").map(record => record.nextAttemptAt.getTime());
   return { sources, nextRefreshAt: due.length ? new Date(Math.min(...due)).toISOString() : null };
 }

@@ -1,10 +1,30 @@
-import { DOC_SOURCE_MAX_BYTES, type DocAsset } from "@waka/db";
+import { DOC_SOURCE_MAX_BYTES, type DocAsset, type DocDataSource } from "@waka/db";
 import { isUtf8 } from "node:buffer";
 import { buffer } from "node:stream/consumers";
 import { gzipSync, gunzipSync } from "node:zlib";
 import { extract, pack } from "tar-stream";
 import starter from "../generated/site-starter.json";
 import { SiteError } from "./site-hosting";
+
+const LIVE_DATA_CALL = /\bliveData\s*(?:<[^>()]*>)?\s*\(\s*(["'`])([^"'`\\$]{1,100})\1/g;
+
+/** Literal liveData("name") calls across Site source files (excluding the protected starter itself). */
+function siteLiveDataNames(files: readonly DocAsset[]) {
+  const names = new Set<string>();
+  for (const { path, bytes } of files) {
+    if (!/\.(?:tsx?|mjs|cjs)$/.test(path) || Object.hasOwn(starter, path)) continue;
+    const code = Buffer.from(bytes).toString("utf8");
+    for (const match of code.matchAll(LIVE_DATA_CALL)) names.add(match[2]!);
+  }
+  return [...names];
+}
+
+export function requireSiteLiveDataNames(files: readonly DocAsset[], sources: readonly Pick<DocDataSource, "name">[]) {
+  const unknown = siteLiveDataNames(files).filter(name => !sources.some(source => source.name === name));
+  if (unknown.length) {
+    throw new SiteError(`The Site calls liveData() for ${unknown.map(name => JSON.stringify(name)).join(", ")}, which is not configured on this Site. Use publish_site with data to add or change live data sources, or remove the liveData() call.`);
+  }
+}
 
 const MAX_BYTES = 12 * 1024 * 1024;
 const editable = /^(?:app|lib|components)\/(?:[\w()[\]-]+\/)*[\w-]+\.(?:tsx?|css|json)$/;

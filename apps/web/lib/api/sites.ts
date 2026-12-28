@@ -1,14 +1,16 @@
 import { createHmac } from "node:crypto";
-import { createEventTrigger, openChannelSecret, sha256Hex, type EventDelivery, db, DocError, SiteSqlError, publishDoc, readDoc, reserveSiteDoc, siteDatabase, sitePreviewUrl, siteUrl, tables, transaction, withSiteLock,
-  type BlobStore, type Database, type DocActor, type DocAsset, type SitePerson } from "@waka/db";
+import { createEventTrigger, docDataSources, openChannelSecret, sha256Hex, type EventDelivery, db, DocError, SiteSqlError, publishDoc, readDoc, reserveSiteDoc, siteDatabase, sitePreviewUrl, siteUrl, tables, transaction, withSiteLock,
+  type BlobStore, type Database, type DocActor, type DocAsset, type DocDataSource, type SitePerson } from "@waka/db";
 import { isPlaceholderEmail } from "@waka/db/placeholder-email";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
+import { appBaseURL } from "../auth/origin";
 import { inboundUrl } from "../event-links";
 import { captureProductEvent } from "../analytics/product-server";
 import { workspaceBlobStore } from "./blob-runtime";
+import { siteDataSecret } from "./site-data-api";
 import { SiteError, siteHosting, siteSettings, sitesEnabledForOrg, sitesMaxPerOrg } from "./site-hosting";
-import { packSite, siteFiles, unpackSite } from "./site-source";
+import { packSite, requireSiteLiveDataNames, siteFiles, unpackSite } from "./site-source";
 
 type Doc = typeof tables.doc.$inferSelect;
 
@@ -187,6 +189,7 @@ export async function createSitePreview(input: {
   const result = await withSiteLock(actor.organizationId, docId, async () => {
     const found = await managedSite(actor, docId);
     if (found.currentVersion !== expectedVersion) throw new DocError("version_conflict");
+    requireSiteLiveDataNames(files, await docDataSources(found.currentVersionId));
     const doc = found.doc;
     const stale = await readSitePreview(blobs, actor.organizationId, doc.id);
     // Clear any prior preview metadata before deleting its branch so a failed rebuild never leaves a stale card.
@@ -265,6 +268,7 @@ export async function discardSitePreview(input: { actor: DocActor; docId: string
 export async function publishSite(input: {
   actor: DocActor; docId?: string; expectedVersion?: number; title?: string;
   files: DocAsset[]; people?: SitePerson[]; blobs?: BlobStore; restore?: boolean; delivery?: EventDelivery;
+  data?: DocDataSource[]; confirmData?: string; restoredVersionId?: string;
 }) {
   const { actor, expectedVersion, people = [] } = input;
   if (!await sitesEnabledForOrg(actor.organizationId)) throw new SiteError("Sites with sign-in are not enabled for this team.");
@@ -276,6 +280,7 @@ export async function publishSite(input: {
   const lockId = needsQuota ? `quota:${actor.organizationId}` : (input.docId ?? null);
   const result = await withSiteLock(actor.organizationId, lockId, async () => {
     let doc: Doc;
+    let currentVersionId: string | null = null;
     if (input.docId) {
       if (input.title !== undefined || expectedVersion === undefined) throw new DocError("invalid_doc");
       if (expectedVersion === 0) {
@@ -287,11 +292,15 @@ export async function publishSite(input: {
         const found = await managedSite(actor, input.docId);
         if (found.currentVersion !== expectedVersion) throw new DocError("version_conflict");
         doc = found.doc;
+        currentVersionId = found.currentVersionId;
       }
     } else {
       if (!input.title || expectedVersion !== undefined) throw new DocError("invalid_doc");
       await assertTeamSiteLimit(actor.organizationId);
       doc = await reserveSiteDoc(actor, input.title);
+    }
+    if (!input.restore) {
+      requireSiteLiveDataNames(files, input.data ?? (currentVersionId ? await docDataSources(currentVersionId) : []));
     }
     const url = siteUrl(doc.id);
     const title = doc.title.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -300,6 +309,7 @@ export async function publishSite(input: {
       const published = await publishDoc({
         actor, blobs, docId: doc.id, expectedVersion: expectedVersion ?? 0,
         source, sourceFormat: "app", bytes, assets: [], forceVersion: true,
+        data: input.data, confirmData: input.confirmData, restoredVersionId: input.restoredVersionId,
         async deploySite(locked, tx) {
           if (locked.title !== doc.title) throw new DocError("version_conflict");
           const auth = await host.neon.create(locked.id);
@@ -307,10 +317,15 @@ export async function publishSite(input: {
           const database = siteDatabase(uri);
           if (!input.restore) await database.migrate(files);
           const webhook = await siteWebhook(tx, locked, actor, input.delivery ?? { deliveryChannel: "web" }, !expectedVersion);
+          const dataSecret = siteDataSecret(locked.id);
           await database.sync(await teamReaders(locked, tx), people, [], () => host.deploy(locked.id, files, {
             ...webhook, WAKA_SITE_TITLE: locked.title,
             DATABASE_URL: database.connection, NEON_AUTH_BASE_URL: auth,
             NEON_AUTH_COOKIE_SECRET: createHmac("sha256", uri).update("cookie:" + doc.id).digest("hex"),
+            ...(dataSecret && {
+              WAKA_DATA_URL: `${appBaseURL()}/api/sites/${locked.id}/data`,
+              WAKA_DATA_SECRET: dataSecret,
+            }),
           }));
         },
       });

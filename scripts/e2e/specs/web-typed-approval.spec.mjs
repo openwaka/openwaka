@@ -32,13 +32,20 @@ test("a typed yes runs the action on the card, a change asks again and a questio
       }));
       return;
     }
-    const { prompt } = JSON.parse(Buffer.concat(chunks).toString());
+    const body = JSON.parse(Buffer.concat(chunks).toString());
+    if (req.url.endsWith("/decision-model")) {
+      const consent = JSON.stringify(body).includes("行，就这样");
+      return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
+        answers: { consent: { type: "boolean", probability: consent ? 1 : 0 }, cancel: { type: "boolean", probability: 0 }, unrelated: { type: "boolean", probability: 0 } },
+      }));
+    }
+    const { prompt } = body;
     const last = prompt.at(-1);
     const said = JSON.stringify(prompt.filter(message => message.role === "user").at(-1));
     const answer = Object.entries(answers).find(([text]) => said.includes(text))?.[1] ?? "你好！";
     const tasks = typeof answer === "string" ? [] : [answer].flat();
     const schedule = tasks.length > 0 && last.role === "user";
-    const reply = typeof answer === "string" ? answer : answer.title === "休息提醒" ? "没有安排休息提醒。" : `${tasks.map(task => task.title).join("、")}已保存。`;
+    const reply = typeof answer === "string" ? (last.role === "tool" ? "站立提醒已保存。" : answer) : answer.title === "休息提醒" ? "没有安排休息提醒。" : `${tasks.map(task => task.title).join("、")}已保存。`;
     res.setHeader("content-type", "text/event-stream");
     res.end((schedule
       ? tasks.map(task => ({ type: "tool-call", toolCallId: "typed-" + ++calls, toolName: "schedule_task", input: JSON.stringify({ ...task, instruction: task.title, kind: "interval", visibility: "org" }) }))
@@ -103,6 +110,19 @@ test("a typed yes runs the action on the card, a change asks again and a questio
     t.assert.equal((await saved()).length, 1, "a question approves nothing");
     await t.screenshot(page, "typed-question", { caption: "只是提问，Waka 正常回答，不执行。" });
 
+    await waitFor(async () => await cards("站立提醒").count() === 3, { timeout: 60_000, message: "renewed approval" });
+    await page.reload();
+    await changed.waitFor({ timeout: 60_000 });
+    const history = await replies.allInnerTexts();
+    t.assert.equal(history.filter(text => text.includes("会发到这个聊天里。")).length, 1);
+    t.assert.ok(history.findIndex(text => text.includes("会发到这个聊天里。")) < history.findLastIndex(text => text.includes("安排「站立提醒」吗？")));
+    t.assert.equal(await cards("站立提醒").getByRole("button", { name: "批准", exact: true }).count(), 1);
+    t.assert.equal((await saved()).length, 1);
+    await t.screenshot(page, "renewed", { caption: "刷新后回答和新卡都在，只有新卡能点。" });
+    await changed.click();
+    await replies.filter({ hasText: "站立提醒已保存。" }).waitFor({ timeout: 60_000 });
+    await waitFor(async () => (await saved()).length === 2, { timeout: 60_000, message: "one approved reminder" });
+
     // Two actions from one step wait together. The chat shows one card at a time, so the answer to the first must bring the second.
     await send("每30分钟提醒我开窗，每小时提醒我散步");
     await cards("开窗提醒").getByRole("button", { name: "批准", exact: true }).click({ timeout: 60_000 });
@@ -110,7 +130,7 @@ test("a typed yes runs the action on the card, a change asks again and a questio
     await t.screenshot(page, "second-card", { caption: "一次要建两个任务：批准第一张卡后，第二张卡接着出现。" });
     await cards("散步提醒").getByRole("button", { name: "批准", exact: true }).click();
     await replies.filter({ hasText: "开窗提醒、散步提醒已保存。" }).waitFor({ timeout: 60_000 });
-    t.assert.deepEqual((await saved()).map(row => row.title), ["喝水提醒", "开窗提醒", "散步提醒"].sort());
+    t.assert.deepEqual((await saved()).map(row => row.title), ["喝水提醒", "开窗提醒", "散步提醒", "站立提醒"].sort());
 
     await page.reload();
     await replies.filter({ hasText: "会发到这个聊天里。" }).waitFor({ timeout: 30_000 });

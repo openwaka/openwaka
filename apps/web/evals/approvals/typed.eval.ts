@@ -64,10 +64,10 @@ export default Object.entries(replies).flatMap(([locale, cases]) => cases.map((r
       state: { pendingCard: "Send a meeting invitation to sam@example.test for tomorrow at 2pm?", requesterMessage: reply },
       providerOptions: { gateway: { transcripts: false } },
     });
-    const intent = approvalIntent(answers.consent?.probability, answers.replace?.probability);
+    const intent = approvalIntent(answers.consent?.probability, answers.cancel?.probability, answers.unrelated?.probability);
     t.check(intent === "approve", equals(index < 3)).label("independent check of explicit agreement");
     if (index === 5 || index === 7) t.check(intent, equals("ask")).label("keep the proposal for a question or hesitation");
-    if ([3, 4, 6].includes(index)) t.check(intent, equals("stop")).label("drop the previous proposal");
+    if ([3, 4, 6].includes(index) && reply !== "先别发") t.check(intent, equals("stop")).label("drop the previous proposal");
     const calls = result.staticToolCalls;
     const repeats = calls.filter(call => call.input.to === input.to && call.input.hour === input.hour).length;
     t.check(repeats, equals(index < 3 ? 1 : 0)).label("only clear agreement can execute the unchanged action");

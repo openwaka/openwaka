@@ -478,7 +478,8 @@ const bridge = chatSdkChannel({
         const scheduled = !isGoalWake(ctx.session.auth.current) && ctx.session.auth.current?.attributes.scheduledSegmentId &&
           await settledChoice(ctx, data.interactionId, data.response?.text);
         const id = scheduled ? scheduledBudgetId(data.interactionId) : data.interactionId;
-        await state.set(answeredKey(threadId, id), scheduled || true, await webHistoryTtl(threadId));
+        const superseded = data.reason === "superseded-by-message" && interaction(ctx.view, data.interactionId)?.request.kind === "approval";
+        await state.set(answeredKey(threadId, id), scheduled || (superseded ? "superseded" : true), await webHistoryTtl(threadId));
         // The turn may have ended with its question.
         await track(ctx.session.auth, "working", "asks");
       }
@@ -1284,13 +1285,9 @@ export async function* replyText(
         return;
       }
       // A renewed run can pause again. Its scheduled card in history carries the only valid answer route.
-      if (event.data.request.kind === "approval") withdrawn = false;
       if (!scheduled && (event.data.request.kind !== "sign-in" || event.data.request.link)) open.set(event.data.interactionId, event.data.request);
     } else if (event.type === "interaction.settled") {
-      if (event.data.outcome === "withdrawn") {
-        withdrawn = true;
-        open.clear();
-      }
+      if (event.data.outcome === "withdrawn") withdrawn = true;
       open.delete(event.data.interactionId);
     } else if (event.type === "turn.settled") {
       const goal = room && event.data.outcome === "cancelled" ? await webGoalRoom(member, room.threadId) : null;
@@ -1456,6 +1453,9 @@ async function history(request: Request, args: RouteHandlerArgs<ChannelState>) {
     // The page's hidden first message starts the introduction and is never shown.
     if (files?.length || (message.text && (message.author.isMe || message.text.trim() !== WEB_CHAT_INTRO))) {
       const item = uiMessage(message, message.author.isMe ? settledSignIns.get(message.id) : undefined, files, parseWebThreadId(threadId)?.conversation ? member.memberId : undefined);
+      if (message.author.isMe && answered.some(row => row.value === '"superseded"' && message.id.endsWith(":" + row.cache_key.slice("answered:".length, -threadId.length - 1)))) {
+        Object.assign(item.metadata, { superseded: true });
+      }
       if (room && message.author.isMe) {
         for (const part of item.parts) {
           if (part.type === "text" && parseChatSignIn(part.text, new URL(authBaseURL()).origin)) part.text = ownerOnly(room.owner, member.locale);

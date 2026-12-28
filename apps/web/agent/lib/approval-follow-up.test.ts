@@ -5,7 +5,7 @@ import { MockLanguageModelV4 } from "ai/test";
 import { defineTool } from "eve/tools";
 import { z } from "zod";
 
-import { approvalFollowUp, followUpPolicy } from "./approval-follow-up";
+import { followUpHarness, followUpPolicy } from "./approval-follow-up";
 import { approvalIntent } from "./approval-questions";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels"));
@@ -14,12 +14,12 @@ const { createCoreSession } = requireEve("#embed/core-entry.js");
 test("missing or uncertain judgments leave approval to the requester", () => {
   assert.equal(approvalIntent(undefined, 0), "ask");
   assert.equal(approvalIntent(1, NaN), "ask");
-  assert.equal(approvalIntent(0.9, 0.5), "ask");
-  assert.equal(approvalIntent(0, 0.9), "stop");
-  assert.equal(approvalIntent(0.9, 0), "approve");
+  assert.equal(approvalIntent(0.2, 0.5, 0.2), "ask");
+  assert.equal(approvalIntent(0, 0.9, 0), "stop");
+  assert.equal(approvalIntent(0.9, 0, 0), "approve");
 });
 
-for (const scenario of ["question", "twice", "read", "write", "another member", "repeat"]) {
+for (const scenario of ["question", "twice", "read", "write", "another member", "repeat", "cancel", "agree", "discover", "discover twice"]) {
   test("pending approval after " + scenario, async t => {
     for (const key of ["AI_GATEWAY_API_KEY", "VERCEL_OIDC_TOKEN", "VERCEL"]) {
       const value = process.env[key];
@@ -27,10 +27,11 @@ for (const scenario of ["question", "twice", "read", "write", "another member", 
       t.after(() => { if (value !== undefined) process.env[key] = value; });
     }
     let steps = 0, executions = 0;
+    const discovery = scenario === "discover" ? 1 : scenario === "discover twice" ? 2 : 0;
     const model = new MockLanguageModelV4({ doStream: async () => {
       const step = ++steps;
-      const tool = step === 1 || (step === 2 && scenario === "repeat") ? "send"
-        : step === 2 && ["read", "write"].includes(scenario) ? "lookup" : undefined;
+      const tool = step <= discovery ? "lookup" : step === discovery + 1 || (step === 2 && ["agree", "repeat"].includes(scenario)) ? "send"
+        : (discovery && step <= discovery + 3) || step === 2 && ["read", "write"].includes(scenario) ? "lookup" : undefined;
       return { stream: new ReadableStream({ start(controller) {
         controller.enqueue({ type: "stream-start", warnings: [] });
         if (tool) controller.enqueue({ type: "tool-call", toolCallId: "call" + step, toolName: tool, input: '{"to":"test"}' });
@@ -46,10 +47,10 @@ for (const scenario of ["question", "twice", "read", "write", "another member", 
     } });
     const inputSchema = z.object({ to: z.string() });
     const session = createCoreSession({ agent: {
-      model, defaultTools: false, harness: approvalFollowUp, approval: followUpPolicy,
+      model, defaultTools: false, harness: followUpHarness(async () => scenario === "cancel" ? "stop" : scenario === "agree" ? "approve" : "ask"), approval: followUpPolicy,
       tools: {
         lookup: defineTool({ description: "Check", inputSchema, execute: () => ({ operationType: scenario }) }),
-        send: defineTool({ description: "Send", inputSchema, approval: () => steps === 1 ? "user-approval" : "approved",
+        send: defineTool({ description: "Send", inputSchema, approval: () => steps === discovery + 1 ? "user-approval" : "approved",
           execute(input) { assert.equal(input.to, "test"); executions++; return "ok"; } }),
       },
     } });
@@ -58,16 +59,21 @@ for (const scenario of ["question", "twice", "read", "write", "another member", 
       attributes: { orgId: "team", memberId: id, userId: id } } });
     const owner = member("me");
     const first = await session.send("send", owner);
-    await session.send("why?", scenario === "another member" ? member("other") : owner);
+    await session.send(scenario === "cancel" ? "Cancel" : scenario === "agree" ? "Send" : "why?", scenario === "another member" ? member("other") : owner);
     if (scenario === "twice") await session.send("what?", owner);
     const pending = await session.pending();
+    if (scenario === "agree") {
+      assert.equal(executions, 1);
+      assert.equal(pending.length, 0);
+      return;
+    }
     if (scenario === "another member") {
       assert.equal(steps, 1);
       assert.deepEqual(pending.map((item: { interactionId: string }) => item.interactionId), first.openInteractionIds);
     }
     assert.equal(executions, 0);
     if (scenario === "another member") return;
-    if (scenario === "write") return assert.equal(pending.length, 0);
+    if (scenario === "write" || scenario === "cancel") return assert.equal(pending.length, 0);
     assert.equal(pending.length, 1);
     const id = pending[0].interactionId;
     assert.notEqual(id, first.openInteractionIds[0]);

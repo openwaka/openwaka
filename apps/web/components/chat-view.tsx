@@ -506,7 +506,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
   );
   const colleague = place?.colleague;
   const visibleItems = React.useMemo(
-    () => withAsides(visible.map((message) => ({ id: message.id, role: message.role, text: textOf(message), colleague: !!colleague?.(message) }))),
+    () => withAsides(visible.map((message) => ({ id: message.id, role: message.role, text: textOf(message), superseded: (message.metadata as { superseded?: boolean } | undefined)?.superseded, colleague: !!colleague?.(message) }))),
     [visible, colleague],
   );
   const hasUserTurn = visible.some((message) => message.role === "user");
@@ -1313,6 +1313,7 @@ function AssistantText({
           readOnly={resolvedPrompt.readOnly} selectedLabel={resolvedPrompt.selectedLabel} onSelect={onSelectOption} />
       ) : approvalCard && resolvedPrompt ? (
         <ChatApprovalCard
+          superseded={resolvedPrompt.superseded}
           heading={approvalCard.heading}
           details={approvalCard.details}
           options={resolvedPrompt.prompt.options}

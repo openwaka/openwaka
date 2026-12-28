@@ -60,6 +60,8 @@ The requester decides; any admin can review submitted skills. Use a button, labe
 
 ## How to use it
 
+If you ask “Who will get this?” while a single action is waiting, Waka answers first. When the action still needs your decision, use the new card or numbered list below the answer. The old buttons stop working. Asking a question sends nothing.
+
 “Go ahead, send it” can approve once in the same chat. “Yes, but make it 3pm” gets a new card. Questions, doubts, refusals and topic changes never approve. Use buttons for browser steps, time limits, automatic approval and new budgets.
 
 Say “let me approve first” for direct app actions.

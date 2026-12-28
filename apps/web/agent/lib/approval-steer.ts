@@ -10,7 +10,7 @@ import { splitDetails } from "@waka/protocol/approval-details";
 import { batchRows } from "@waka/protocol/batch-selection";
 import { confirmDetails, pinnedDigest } from "../../lib/connector-approval-target";
 import type { Locale } from "../../lib/locale";
-import { judgeApproval } from "./approval-intent";
+import { takeConsent } from "./approval-intent";
 import { messageText } from "./message-text";
 import type { UserPart } from "eve/events";
 import { declineUnshown } from "./approval-details";
@@ -116,7 +116,7 @@ function action(view: NonNullable<Context["view"]>, card: InteractionOpenedData)
   return digest([call.capability.name, call.input, request, card.audience]);
 }
 
-async function answerRepeat({ data, scope }: InteractionOpened, { view, session, state }: Context, judge: typeof judgeApproval) {
+async function answerRepeat({ data, scope }: InteractionOpened, { view, session, state }: Context, judge: typeof takeConsent) {
   const shown = state.wakaReply;
   const planned = state.wakaPinned;
   delete state.wakaReply;
@@ -174,7 +174,7 @@ type Adapter = {
 };
 
 /** Apply the same guard before any channel renders a card, including the Chat SDK's committed prompt queue. */
-export function installApprovalSteering(target: object, judge = judgeApproval) {
+export function installApprovalSteering(target: object, judge = takeConsent) {
   const adapter = target as Adapter;
   const { deliver, "interaction.opened": open, committed } = adapter;
   adapter.deliver = async (payload, ctx) => {

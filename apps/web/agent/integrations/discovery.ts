@@ -40,14 +40,13 @@ async function teamAccounts(d: Dispatch, ctx: ToolContext, source: Service, plat
 
 export function discovery(d: Dispatch, scheduled: boolean, aisaConfigured = true) {
   async function search(input: z.infer<typeof searchInput>, ctx: ToolContext) {
-    const { query, source, effect } = input;
+    const { query, source } = input;
     const limit = input.limit ?? (source === "mcp" || source === "custom_api" ? (query ? 20 : 50) : 10);
     const catalogLimit = Math.min(limit, 20);
     const named = input.service ?? input.platform;
     const service = named?.toLowerCase().replace(/[ -]+/g, "_");
     const preferred = service && preferredPlatform(service, source === "mcp" || source === "custom_api" ? undefined : source);
     if ((source === "social" || source === "ads") && !aisaConfigured) throw new Error(notConfigured);
-    const readOnly = scheduled || effect === "read";
     const providers = ["social", "ads", "oomol", "mcp", "custom_api"] as const;
     const settled = await Promise.allSettled(providers.map(async provider => {
       if (source && provider !== source) return;
@@ -56,7 +55,7 @@ export function discovery(d: Dispatch, scheduled: boolean, aisaConfigured = true
           if (source) throw new Error("This integration is unavailable in this chat.");
           return;
         }
-        return await d.run(provider + "_search", { query, service: named, effect, limit, only: !!source }, ctx) as {
+        return await d.run(provider + "_search", { query, service: named, limit, only: !!source }, ctx) as {
           accounts: Row[]; actions: Row[]; remaining?: number; unavailable: string[];
         };
       }
@@ -77,10 +76,7 @@ export function discovery(d: Dispatch, scheduled: boolean, aisaConfigured = true
           : service ? d.run("connector_list_actions", { service }, ctx) : { actions: [] }));
         const matched = catalogs.flatMap(result => rows(result.actions)).filter(a => {
           const slug = String(a.service);
-          // OOMOL MCP search/list omits operationType; keep untyped actions so effect="read" does not empty results.
-          const type = typeof a.operationType === "string" && a.operationType ? a.operationType : null;
-          return slug !== "aisa" && (!aisaConfigured || preferredPlatform(slug).source === "oomol" || accounts.some(t => t.service === slug)) &&
-            (!effect || !type || (type === "read") === (effect === "read"));
+          return slug !== "aisa" && (!aisaConfigured || preferredPlatform(slug).source === "oomol" || accounts.some(t => t.service === slug));
         });
         const actions = matched.slice(0, catalogLimit).map(a => ({ ...a, source: provider, actionId: a.actionId ?? a.id }));
         return { accounts, actions, remaining: Math.max(0, matched.length - actions.length), unavailable: [] };
@@ -91,10 +87,9 @@ export function discovery(d: Dispatch, scheduled: boolean, aisaConfigured = true
       const platform = route ? route.platform : undefined;
       const accounts = await teamAccounts(d, ctx, provider, platform);
       const result = query ? await d.run(provider + "_search_operations", {
-        q: query, platform, limit: catalogLimit, effect: readOnly ? "read" : provider === "social" ? effect : undefined,
+        q: query, platform, limit: catalogLimit, effect: scheduled ? "read" : undefined,
       }, ctx) : { operations: [] };
-      const actions = rows(result.operations).filter(a => !effect || (a.effect === "read") === (effect === "read"))
-        .map(a => ({ ...a, source: provider, actionId: provider + ":" + a.operationId }));
+      const actions = rows(result.operations).map(a => ({ ...a, source: provider, actionId: provider + ":" + a.operationId }));
       return { accounts, actions, remaining: 0, unavailable: [] };
     }));
     const results = settled.flatMap(r => r.status === "fulfilled" && r.value ? [r.value] : []);

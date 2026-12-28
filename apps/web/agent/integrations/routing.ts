@@ -12,7 +12,7 @@ const platform = { source: source.optional(), service: text.optional(), platform
 const fields = z.record(z.string(), z.unknown()).optional();
 
 export const searchInput = z.object({
-  ...platform, query: text.optional(), effect: z.enum(["read", "change"]).optional(),
+  ...platform, query: text.optional(),
   limit: z.number().int().min(1).max(50).optional(),
 }).strict();
 export const describeInput = z.object({ actionIds: z.array(integrationActionId).min(1).max(20), ...target }).strict();

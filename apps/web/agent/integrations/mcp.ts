@@ -82,7 +82,7 @@ const describedAs = ({ name, title, description }: McpToolInfo) => ({ toolName: 
 const permission = ({ chosen, annotations }: Listed["tools"][number]) => chosen ?? defaultMcpToolMode(annotations);
 
 const searchInput = z.object({
-  query: z.string().optional(), service: z.string().optional(), effect: z.enum(["read", "change"]).optional(), limit: z.number(),
+  query: z.string().optional(), service: z.string().optional(), limit: z.number(),
   /** The search asked for MCP servers only, so all their tools are of interest. */
   only: z.boolean(),
 });
@@ -140,7 +140,7 @@ export function mcpTools(targets: McpTarget[], session?: OutputSession) {
   return {
     mcp_search: defineTool({
       description: "Find tools of the team's MCP servers", inputSchema: searchInput,
-      async execute({ query, service, effect, limit, only }, ctx: ToolContext) {
+      async execute({ query, service, limit, only }, ctx: ToolContext) {
         const servers = service ? targets.filter(({ id, name }) => namesConnection(service, name, id)) : targets;
         const explicit = only || !!service;
         const list = !!query || explicit;
@@ -157,7 +157,7 @@ export function mcpTools(targets: McpTarget[], session?: OutputSession) {
             }
             const listed = await withTools(ctx.session.auth, target, ctx.abortSignal, timeout, async ({ server, tools, secrets }) => ({
               account: { ...account, status: "active", allowExternalChannels: server.allowExternalChannels },
-              tools: tools.filter(tool => permission(tool) !== "off" && (!effect || isMcpRead(tool.annotations) === (effect === "read"))
+              tools: tools.filter(tool => permission(tool) !== "off"
                 && integrationActionId.safeParse(`mcp:${target.id}:${tool.name}`).success)
                 .map(tool => redactDeep({ actionId: `mcp:${target.id}:${tool.name}`, source: "mcp", serverName: target.name, ...describedAs(tool),
                   effect: isMcpRead(tool.annotations) ? "read" : "change", permission: permission(tool) }, secrets)),

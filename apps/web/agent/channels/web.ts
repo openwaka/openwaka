@@ -11,13 +11,13 @@ import { visibleReminderWhere } from "@waka/db/reminder-management";
 import { Message, link as linkNode, paragraph, parseMarkdown, root, stringifyMarkdown, text as textNode, toPlainText, walkAst, type Thread } from "chat";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
-import { DELETE, GET, POST, SessionStrandedError, type MessageContent, type RouteHandlerArgs } from "eve/channels";
+import { DELETE, GET, PATCH, POST, SessionStrandedError, type MessageContent, type RouteHandlerArgs } from "eve/channels";
 import { chatSdkChannel } from "eve/channels/chat-sdk";
 import type { SessionAuthContext } from "eve/context";
 import { calls, deliveries, interaction, openInteractions, reply, type InteractionRequest } from "eve/events";
 import { sessions } from "eve/server";
 import { SessionNotActiveError, type Delivery } from "eve/sessions";
-import type { ChatHistory, NewJob, WaitingRequests } from "@waka/protocol/api";
+import type { ChatHistory, NewJob, NextStepUse, WaitingRequests } from "@waka/protocol/api";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { jobTitle, markJobOpened, readJob, startJob, threadExists, trackJob, trackReply, type JobRecord } from "../../lib/jobs";
@@ -34,6 +34,7 @@ import { sessionIdentity } from "../lib/identity";
 import { copyToConversation } from "../../lib/api/chat-file";
 import { isNextStepEnabled } from "../../lib/api/team-settings";
 import { authBaseURL } from "../../lib/auth/origin";
+import { isNativeClientEnabled } from "../../lib/feature-flags";
 import { chatFileLink } from "@waka/protocol/chat-media";
 import { offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
 import { offeredBudget } from "../../lib/aisa-choices";
@@ -1571,6 +1572,12 @@ async function chat(request: Request, args: RouteHandlerArgs<ChannelState>) {
 /** The response that streamed a reply closes a moment before the reply is saved. */
 const SAVE_WAIT_MS = 5_000;
 
+/** The main chat or job that a request about a suggestion names. Null when it is not the member's own, or a goal. */
+async function suggestionPlace(member: WebMember, id: string | null) {
+  const place = await conversationOf(member, id);
+  return !place || place.room || parseWebThreadId(place.threadId)?.conversation || (place.jobId && !place.job) ? null : place;
+}
+
 /**
  * One message the member could send next in their main or job chat, after the reply to their last one. The page names that message
  * and sends no text. Anything that speaks against a suggestion, including a failure, answers with none.
@@ -1579,10 +1586,8 @@ async function nextStep(request: Request) {
   const member = await webMemberOf(request);
   if (!member) return new Response(null, { status: 401 });
   const query = new URL(request.url).searchParams;
-  const place = await conversationOf(member, query.get("conversation"));
-  if (!place || place.room || parseWebThreadId(place.threadId)?.conversation || (place.jobId && !place.job)) {
-    return Response.json({ error: "not_found" }, { status: 404 });
-  }
+  const place = await suggestionPlace(member, query.get("conversation"));
+  if (!place) return Response.json({ error: "not_found" }, { status: 404 });
   const { threadId, jobId } = place;
   const messageId = query.get("message"), client = query.get("client") === "app" ? "app" : "web";
   let suggestion: string | null = null;
@@ -1612,6 +1617,24 @@ async function nextStep(request: Request) {
     }
   }
   return Response.json({ suggestion }, { headers: { "cache-control": "no-store" } });
+}
+
+const nextStepUse = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.enum(["shown", "dismissed"]) }),
+  z.strictObject({ action: z.literal("accepted"), method: z.enum(["keyboard", "touch"]) }),
+  z.strictObject({ action: z.literal("sent"), edited: z.boolean() }),
+]) satisfies z.ZodType<NextStepUse>;
+
+/** Counts what became of a suggestion in the app, which has no analytics of its own. The web page counts its own. */
+async function countNextStep(request: Request) {
+  const member = await webMemberOf(request);
+  if (!member) return new Response(null, { status: 401 });
+  const place = await suggestionPlace(member, new URL(request.url).searchParams.get("conversation"));
+  if (!place || !await isNativeClientEnabled(member.orgId)) return new Response(null, { status: 404 });
+  const use = nextStepUse.safeParse(await request.json().catch(() => null));
+  if (!use.success) return new Response(null, { status: 400 });
+  captureProductEvent("waka_next_step", { orgId: member.orgId, userId: member.userId }, { ...use.data, client: "app", place: place.jobId ? "job" : "chat" });
+  return new Response(null, { status: 204 });
 }
 
 /**
@@ -1674,7 +1697,8 @@ function ownsGoalConversation(auth: MemberAuth["current"] | undefined, threadId:
 export const channel = {
   ...bridge.channel,
   routes: [POST("/eve/v1/web", chat), GET("/eve/v1/web", history), DELETE("/eve/v1/web", cancel),
-    GET("/eve/v1/web/requests", requests), POST("/eve/v1/web/requests", answerRequest), POST("/eve/v1/web/next-step", nextStep)],
+    GET("/eve/v1/web/requests", requests), POST("/eve/v1/web/requests", answerRequest), POST("/eve/v1/web/next-step", nextStep),
+    PATCH("/eve/v1/web/next-step", countNextStep)],
   receive(input, ctx) {
     const occurrenceId = input.auth?.attributes.scheduledOccurrenceId;
     const threadId = input.auth?.attributes.webThreadId;

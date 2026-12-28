@@ -146,6 +146,13 @@ export type Transcript = { text: string };
 /** `POST /api/me/push-device`: where Apple reaches the app on this phone. */
 export type PushDevice = { platform: "ios"; token: string };
 
+/** `PATCH /eve/v1/web/next-step`: what became of a suggested next message in the app. */
+export type NextStepUse =
+  | { action: "shown" | "dismissed" }
+  | { action: "accepted"; method: "keyboard" | "touch" }
+  /** `edited`: the member changed it first. */
+  | { action: "sent"; edited: boolean };
+
 /**
  * `POST /api/orgs/{orgId}/reminders`: the new task. With `platform: "slack"` it writes to the member's own Slack DM, and to a
  * channel with a `channelId`. A `firstResult` in Markdown goes to that DM at once, and `firstResultSent` says whether it did.

@@ -1,4 +1,4 @@
-import { batch, cleanup, computed, lifecycle, signal } from "nsh";
+import { batch, cleanup, computed, lifecycle, signal, type Signal } from "nsh";
 import { Haptics } from "nsh/mobile";
 
 import type { ChatHistory, JobResult, NewJob } from "../../../packages/protocol/src/api";
@@ -10,6 +10,7 @@ import {
 } from "../../../packages/protocol/src/web-chat";
 import { asFile, type Attachment } from "./files";
 import type { OpenJob } from "./jobs";
+import { countNextStep, type NextStep } from "./next-step";
 import { notifies } from "./notify";
 import { api, whileOpen } from "./session";
 import type { Upload } from "./uploads";
@@ -28,8 +29,8 @@ const PENDING_REFRESH_MS = 5_000;
 export type Chat = ReturnType<typeof createChat>;
 export type OpenPrompt = NonNullable<ReturnType<Chat["open"]>>;
 
-/** What was last read of each conversation, to show while the server answers. */
-export type Kept = Map<string, ChatMessage[]>;
+/** What outlives the page of each conversation: what was last read of it, to show while the server answers, the IDs of what was written here, and what Waka suggested to write next. */
+export type Kept = Map<string, { messages: ChatMessage[] | null; written: Set<string>; step: Signal<NextStep | null> }>;
 
 /**
  * The member's own conversation with Waka, which is the web chat page's too, or the one about a job. `onChange` is called when the server took
@@ -37,8 +38,12 @@ export type Kept = Map<string, ChatMessage[]>;
  */
 export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void) {
   const place = job?.id ?? "chat";
-  const messages = signal<ChatMessage[]>(kept.get(place) ?? []);
-  const loaded = signal(kept.has(place));
+  const record = kept.get(place) ?? { messages: null, written: new Set<string>(), step: signal<NextStep | null>(null) };
+  kept.set(place, record);
+  const messages = signal<ChatMessage[]>(record.messages ?? []);
+  const loaded = signal(record.messages !== null);
+  /** What was said before has been read, or the person has written something. What comes now is new. */
+  const caughtUp = signal(false);
   /** What the job's task did somewhere else, which is part of its story. */
   const results = signal<JobResult[]>([]);
   /** The conversation is on screen, so Waka may introduce itself. */
@@ -55,9 +60,9 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
   const stopped = signal(false);
   const stopFailed = signal(false);
   /** What never reached the server, for the person to send again. */
-  const returned = signal<{ text: string; files: Upload[] } | null>(null);
-  /** What this app sent and has not seen in history yet. `known` means the server confirmed it. */
-  let unsettled: { id: string; text: string; files: Upload[]; own: boolean; known: boolean }[] = [];
+  const returned = signal<{ text: string; files: Upload[]; suggested: string | null } | null>(null);
+  /** What this app sent and has not seen in history yet. `known` means the server confirmed it, and `suggested` is the suggestion that its words began as. */
+  let unsettled: { id: string; text: string; files: Upload[]; own: boolean; known: boolean; suggested: string | null }[] = [];
   let closed = false;
 
   const items = computed<ChatMessage[]>(() => {
@@ -86,6 +91,7 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
       if (closed || sending()) return;
       batch(() => {
         keep(next);
+        caughtUp.set(true);
         loaded.set(true);
         failed.set(false);
         // Waka works on something sent from another device, or from here before the app was closed.
@@ -99,7 +105,7 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
   }
 
   function keep(next: ChatMessage[]) {
-    kept.set(place, next);
+    record.messages = next;
     messages.set(next);
     onChange();
   }
@@ -126,11 +132,18 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
     sending.set(id);
   });
 
+  /** The server has this message. */
+  function confirm(message: (typeof unsettled)[number]) {
+    if (!message.known && message.suggested) countNextStep(place, { action: "sent", edited: message.text !== message.suggested });
+    message.known = true;
+  }
+
   /** Ends the wait on what history holds. What the server does not have goes back to the person, and is never sent again by itself. */
   function finish(next: ChatMessage[], delivered: boolean) {
     const last = unsettled.at(-1);
     const lost = unsettled.filter((sent) => !(delivered && sent === last) && !next.some((message) => message.id === sent.id));
     const own = lost.filter((sent) => sent.own);
+    for (const sent of unsettled) if (!lost.includes(sent)) confirm(sent);
     unsettled = [];
     whole = false;
     batch(() => {
@@ -138,7 +151,7 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
       sending.set(null);
       streamed.set("");
       failed.set(lost.some((sent) => sent.text !== WEB_CHAT_INTRO));
-      if (own.length) returned.set({ text: own.map((sent) => sent.text).filter(Boolean).join("\n"), files: own.flatMap((sent) => sent.files) });
+      if (own.length) returned.set({ text: own.map((sent) => sent.text).filter(Boolean).join("\n"), files: own.flatMap((sent) => sent.files), suggested: own.find((sent) => !sent.known)?.suggested ?? null });
     });
   }
 
@@ -160,7 +173,7 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
         const pending = !delivered && (works || Boolean(open?.includes(id))) && Date.now() - since() < MAX_REPLY_WAIT_MS;
         // A connection can drop just before the server takes the message in.
         if (!pending && (delivered || late || result.next.some((message) => message.id === id))) return finish(result.next, delivered);
-        if (sent && pending) sent.known = true;
+        if (sent && pending) confirm(sent);
       } else if (sent && !sent.known && late) {
         // Nobody answers, and the server never said it has the message.
         const lost = new Set(unsettled.filter((message) => !message.known).map((message) => message.id));
@@ -174,13 +187,15 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
   const greeting = () => !job && sending() !== null && untouched();
 
   /** A message sent while Waka works joins that turn, and the turn's one reply then answers the newest message. */
-  async function send(text: string, metadata?: Metadata, files: Upload[] = []) {
+  async function send(text: string, metadata?: Metadata, files: Upload[] = [], suggested: string | null = null) {
     if (greeting()) return;
     const id = crypto.randomUUID();
+    record.written.add(id);
     const stored = files.flatMap((file) => file.stored ?? []);
     const hidden = text === WEB_CHAT_INTRO || Boolean(metadata?.job?.quiet);
-    unsettled.push({ id, text, files, own: !hidden && (!metadata || Boolean(metadata.job)), known: false });
+    unsettled.push({ id, text, files, own: !hidden && (!metadata || Boolean(metadata.job)), known: false, suggested });
     batch(() => {
+      caughtUp.set(true);
       wait(id, Date.now());
       if (!hidden) messages.update((current) => [...current, { id, role: "user", text, at: new Date().toISOString(), files: stored.map(({ url, filename }) => asFile(url, filename)) }]);
     });
@@ -197,7 +212,7 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
       refused = !response.ok;
       if (response.ok && response.body) {
         const sent = unsettled.find((message) => message.id === id);
-        if (sent) sent.known = true;
+        if (sent) confirm(sent);
         onChange();
         let raw = "";
         let rest = "";
@@ -302,5 +317,5 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
   whileOpen(IDLE_REFRESH_MS, () => { if (!sending() && (!job?.start || messages().length)) void refresh(); }, () => !job && notifies());
   cleanup(() => { closed = true; });
 
-  return { items, shown, results, loaded, failed, sending, greeting, streamed, since, stopped, stopFailed, returned, waiting, picked, open, untouched, greet, begin, refresh, send, stop, answer, promptOf };
+  return { place, step: record.step, caughtUp, wrote: (id: string) => record.written.has(id), items, shown, results, loaded, failed, sending, greeting, streamed, since, stopped, stopFailed, returned, waiting, picked, open, untouched, greet, begin, refresh, send, stop, answer, promptOf };
 }

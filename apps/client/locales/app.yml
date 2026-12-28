@@ -1554,6 +1554,24 @@ chat.placeholder:
   pt-BR: "Fale com a Waka"
   de: "Nachricht an Waka"
 
+chat.suggested:
+  en: "Suggested next message: \"%{text}\"."
+  zh: "建议的下一条消息：“%{text}”。"
+  pt-BR: "Sugestão de próxima mensagem: “%{text}”."
+  de: "Vorschlag für Ihre nächste Nachricht: „%{text}“."
+
+chat.suggested_keys:
+  en: "Suggested next message: \"%{text}\". Press Tab to use it or Escape to dismiss it."
+  zh: "建议的下一条消息：“%{text}”。按 Tab 填入，按 Esc 关闭。"
+  pt-BR: "Sugestão de próxima mensagem: “%{text}”. Pressione Tab para usar ou Esc para dispensar."
+  de: "Vorschlag für Ihre nächste Nachricht: „%{text}“. Mit Tab übernehmen, mit Escape ausblenden."
+
+chat.use_suggestion:
+  en: "Use suggestion"
+  zh: "填入建议"
+  pt-BR: "Usar sugestão"
+  de: "Vorschlag übernehmen"
+
 chat.send:
   en: "Send"
   zh: "发送"

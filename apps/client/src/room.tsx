@@ -14,6 +14,7 @@ import { readReport } from "../../../packages/protocol/src/morning-updates";
 import { docAccessMessage, parseApprovalCardContent, parseChatSignIn, scheduledReply, settledApproval, withoutPromptAnswers, type ChatPromptOption, type ChatSignInSettled } from "../../../packages/protocol/src/web-chat";
 import type { Chat, ChatMessage, OpenPrompt } from "./chat";
 import { Attachments, createPictures, isPicture, readReply } from "./files";
+import { createNextStep } from "./next-step";
 import type { AwayRequest, Requests } from "./requests";
 import { openLink, serverUrl } from "./session";
 import { android, barItem, Card, Cta, divided, Icon, IconButton, Idea, RIPPLE, RoundBack, Row, tickBox, topSpace, wide, type Mood } from "./ui";
@@ -25,6 +26,8 @@ import { AccessRequest, linkedDoc, type Doc } from "./docs";
 /** What a conversation looks like right now, apart from its messages. `requests` brings along what waits in other chat apps. */
 export function createRoom(chat: Chat, requests: Requests | null = null) {
   const draft = signal("");
+  /** The suggestion that the draft began as. */
+  let suggested: string | null = null;
   const uploads = createUploads();
   const pictures = createPictures();
   const now = signal(Date.now());
@@ -46,8 +49,10 @@ export function createRoom(chat: Chat, requests: Requests | null = null) {
     if (!back) return;
     draft.update((text) => text.trim() ? [back.text, text].filter(Boolean).join("\n") : back.text);
     uploads.put(back.files);
+    suggested = back.suggested ?? suggested;
     chat.returned.set(null);
   });
+  effect(() => { if (!draft().trim()) suggested = null; });
 
   /** What was said goes where the cursor would be next, after a space only where the script has them. */
   const voice = createVoice((words) => {
@@ -124,6 +129,12 @@ export function createRoom(chat: Chat, requests: Requests | null = null) {
     setTimeout(() => input?.focus(), 60);
   }
 
+  /** Puts a suggestion into the composer. */
+  function take(text: string) {
+    suggested = text;
+    write(text);
+  }
+
   /** The composer holds something, and all of it can go. */
   const ready = () => !chat.greeting() && !uploads.blocked() && Boolean(draft().trim() || uploads.items().length);
 
@@ -132,6 +143,7 @@ export function createRoom(chat: Chat, requests: Requests | null = null) {
     if (words === undefined ? !ready() : chat.greeting()) return;
     const text = (words ?? draft()).trim();
     const files = words === undefined ? uploads.items() : [];
+    const from = words === undefined ? suggested : null;
     Haptics.impact("light");
     if (words === undefined) {
       draft.set("");
@@ -139,7 +151,7 @@ export function createRoom(chat: Chat, requests: Requests | null = null) {
     }
     input?.commitComposition();
     for (const { name, file, stored } of files) if (file && stored && isPicture(name)) pictures.keep(stored.url, file);
-    void chat.send(text, undefined, files);
+    void chat.send(text, undefined, files, from);
     // Whoever has scrolled up to read wants to see what they just said.
     setTimeout(() => list?.scrollToEnd({ animated: true }), 60);
   }
@@ -167,7 +179,7 @@ export function createRoom(chat: Chat, requests: Requests | null = null) {
   }
 
   return {
-    chat, requests, draft, uploads, pictures, voice, card, mood, news, follow, pick, visit, write, ready, send, attach, paste, answer, stop,
+    chat, requests, draft, uploads, pictures, voice, card, mood, news, follow, pick, visit, write, take, ready, send, attach, paste, answer, stop,
     bind: (ref: InputRef) => { input = ref; },
     bindList: (ref: ListRef) => { list = ref; },
     /** How the window shows a doc. */
@@ -381,6 +393,8 @@ export function Conversation(props: { room: Room; testID: string; children: JSX.
   return (
     <View
       testID={props.testID}
+      // On a computer the composer keeps the keyboard when the person clicks somewhere on the page.
+      focusable={platform.desktop ? false : undefined}
       class="flex-1 bg-card pb-[env(keyboard-inset-height)]"
       onFileDragEnter={({ uris, links }) => over.set(uris.length > 0 || !links.length)}
       onFileDragLeave={() => over.set(false)}
@@ -545,27 +559,46 @@ function Composer(props: { room: Room }) {
     const open = chat.sending() ? null : chat.open();
     return open?.prompt.kind === "approval" && !open.apart;
   };
+  const step = createNextStep(props.room);
   return (
     <View class="rounded-[29px] border border-border bg-card shadow-lg shadow-black/5">
       <Tray uploads={uploads} />
       <View class="min-h-14 flex-row items-end p-[5px]">
         <If when={!voice.phase()} else={<VoiceBar voice={voice} />}>
           <AttachButton uploads={uploads} onPick={(kind) => void props.room.attach(kind)} />
-          <Input
-            ref={props.room.bind}
-            testID="composer"
-            accessibilityLabel={t("chat.placeholder")}
-            placeholder={t(revising() ? "decision.revise_placeholder" : "chat.placeholder")}
-            multiline
-            submitBehavior={platform.desktop ? "submit" : "newline"}
-            onSubmit={() => send()}
-            value={draft()}
-            onChange={({ value }) => draft.set(value)}
-            pasteBehavior="report"
-            pasteMaxSize={CHAT_UPLOAD_MAX_BYTES}
-            onPaste={props.room.paste}
-            class="max-h-36 min-h-[46px] flex-1 py-3 text-base text-foreground caret-link placeholder:text-muted-foreground"
-          />
+          <View class="flex-1">
+            <Input
+              ref={props.room.bind}
+              testID="composer"
+              accessibilityLabel={t("chat.placeholder")}
+              accessibilityHint={step.text() ? t("chat.suggested", { text: step.text()! }) : undefined}
+              placeholder={step.text() ? "" : t(revising() ? "decision.revise_placeholder" : "chat.placeholder")}
+              multiline
+              autoFocus={platform.desktop}
+              submitBehavior={platform.desktop ? "submit" : "newline"}
+              onSubmit={() => send()}
+              onFocus={() => step.typing.set(true)}
+              onBlur={() => step.typing.set(false)}
+              value={draft()}
+              onChange={({ value }) => draft.set(value)}
+              onCompositionChange={({ composing }) => step.composing.set(composing)}
+              pasteBehavior="report"
+              pasteMaxSize={CHAT_UPLOAD_MAX_BYTES}
+              onPaste={props.room.paste}
+              class={`min-h-[46px] py-3 text-base text-foreground caret-link placeholder:text-muted-foreground ${step.text() ? "absolute inset-0" : "max-h-36"}`}
+            />
+            {/* It gives the field its height, so all of it can be read, and lets a press through to the field. */}
+            <If when={step.text()}>
+              {(text) => (
+                <View testID="next-step" class="pointer-events-none min-h-[46px] flex-row items-end">
+                  <Text accessibilityElementsHidden class="shrink py-3 text-base text-muted-foreground">{text()}</Text>
+                  <If when={platform.desktop} else={<IconButton icon="arrowUpLeft" label={t("chat.use_suggestion")} onPress={() => step.accept("touch")} tint="tint-muted-foreground" size={18} class="pointer-events-auto -ml-2 h-[46px]" />}>
+                    <Text accessibilityElementsHidden class={`mb-[15px] ml-2 rounded border border-border px-1 text-xs text-muted-foreground ${step.typing() ? "" : "opacity-0"}`}>Tab</Text>
+                  </If>
+                </View>
+              )}
+            </If>
+          </View>
           <IconButton icon="mic" label={t("voice.start")} onPress={voice.start} tint="tint-muted-foreground" class="h-[46px]" />
           <If
             when={chat.sending() && !chat.greeting() && !draft().trim() && !uploads.items().length}

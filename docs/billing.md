@@ -25,7 +25,7 @@ Settings are validated at server start ([`validateBillingSettings`](../apps/web/
 
 [Overnight skill refinement](skills.md#overnight-refinement) uses the same credit checks and charges as model turns. Its content-free charges are unattributed to individual members. It sends no messages or balance notifications.
 
-The [suggested next message](channels.md#web-chat) in web chat is charged to the team like other model usage: at most one short fast-model call per finished reply, as part of the turn that gave the reply. The call is charged even when it finds nothing to suggest, but not when it fails or times out. A team without available credits gets no suggestions, and an admin can [turn them off](auth-and-teams.md#members-page).
+The [suggested next message](channels.md#web-chat) in web chat and the native client is charged to the team like other model usage: at most one short fast-model call per finished reply, as part of the turn that gave the reply. The call is charged even when it finds nothing to suggest, but not when it fails or times out. A team without available credits gets no suggestions, and an admin can [turn them off](auth-and-teams.md#members-page).
 
 Each [check before an action](integrations.md#when-a-tool-asks) that the decision model answers is charged to the team at its Gateway cost, as part of the turn that wanted to act. A check costs the same when it ends in an approval card. Checks that code decides, that fail or that time out are free. One action is charged once, also when it runs after the check.
 

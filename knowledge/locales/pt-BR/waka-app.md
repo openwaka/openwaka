@@ -23,9 +23,10 @@ No app e no chat na web, a Waka também pode retomar uma conversa privada que vo
 3. Escolha **Nova tarefa** e diga o que precisa. Abra uma tarefa para ler os resultados, mudar o horário, pausar ou excluir. Resultados enviados para o Slack, o Teams ou uma conversa privada em outro app são lidos lá. Se o último resultado não chegou, a página diz o motivo, e um resultado salvo pode ser enviado novamente por ela.
 4. Responda aos pedidos da Waka nos cartões. O seu próprio chat também mostra as aprovações que esperam nas suas conversas privadas com a Waka no Telegram, no WhatsApp, no iMessage, no Slack e no Teams. Uma etapa sobre a qual [uma automação pergunta](automation-approvals.md) lá também aparece na página da tarefa. Depois da sua resposta, a Waka continua naquele app.
 5. Toque no microfone e fale por até dois minutos. O texto aparece na caixa de mensagem para você conferir antes de enviar. O clipe adiciona fotos e arquivos.
-6. Para retomar uma conversa de outro app, diga "continue o orçamento do Telegram" aqui ou no chat na web. A Waka lê essa conversa e responde onde você pediu.
-7. No computador, uma notificação diz o que a Waka descobriu ou quer saber, por exemplo: “A manta cinza acaba em 3 dias. Peço à Mia para repor?” Quem vê a sua tela também consegue ler. Se você sair da conta, elas param até você entrar de novo. Em **Este computador**, na sua conta, você as ativa ou desativa e escolhe se a Waka abre quando o computador liga.
-8. No iPhone, o app pergunta uma vez se a Waka pode enviar notificações, quando você tem a primeira tarefa. Depois, chega uma notificação do que você ainda não leu no app nem no chat na web, e quando um resultado não chegou a outro app de mensagens. Toque nela para abrir a tarefa. Para mudar de ideia, abra **Notificações** nos ajustes do iPhone.
+6. Depois de uma resposta, a caixa de mensagem vazia pode sugerir, em cinza, a sua próxima mensagem. Pressione Tab no computador, ou toque na seta no celular ou tablet, para colocá-la na caixa. Você pode mudá-la antes de enviar. Esc, ou qualquer texto ou arquivo seu, remove a sugestão. Cada sugestão gasta uma pequena quantidade de [créditos](credits-and-billing.md). Admins podem desativar as sugestões no console web, na aba "Configurações" de "Membros".
+7. Para retomar uma conversa de outro app, diga "continue o orçamento do Telegram" aqui ou no chat na web. A Waka lê essa conversa e responde onde você pediu.
+8. No computador, uma notificação diz o que a Waka descobriu ou quer saber, por exemplo: “A manta cinza acaba em 3 dias. Peço à Mia para repor?” Quem vê a sua tela também consegue ler. Se você sair da conta, elas param até você entrar de novo. Em **Este computador**, na sua conta, você as ativa ou desativa e escolhe se a Waka abre quando o computador liga.
+9. No iPhone, o app pergunta uma vez se a Waka pode enviar notificações, quando você tem a primeira tarefa. Depois, chega uma notificação do que você ainda não leu no app nem no chat na web, e quando um resultado não chegou a outro app de mensagens. Toque nela para abrir a tarefa. Para mudar de ideia, abra **Notificações** nos ajustes do iPhone.
 
 ## Limites
 
@@ -35,7 +36,7 @@ No app e no chat na web, a Waka também pode retomar uma conversa privada que vo
 - Uma mensagem pode levar até 10 arquivos de até 100 MB cada. No computador, um arquivo arrastado ou colado pode ter até 64 MB.
 - A Waka não guarda a sua gravação. Transformá-la em texto gasta uma pequena quantidade de [créditos](credits-and-billing.md).
 - Celulares Android não recebem notificações. O iPhone só recebe se a sua Waka estiver configurada para isso; caso contrário, o app não pergunta. O texto delas passa pela Apple e pode aparecer na tela bloqueada. A Waka continua escrevendo para você nos seus apps de mensagens.
-- Cobrança, funções dos membros, configurações da equipe, permissões das ferramentas, APIs personalizadas e publicação de habilidades continuam no console web. Só o chat na web sugere a sua próxima mensagem.
+- Cobrança, funções dos membros, configurações da equipe, permissões das ferramentas, APIs personalizadas e publicação de habilidades continuam no console web.
 
 ## Equívocos comuns
 

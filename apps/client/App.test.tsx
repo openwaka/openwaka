@@ -329,6 +329,33 @@ test("sends another message while Waka still works", async () => {
   expect(server.sent).toEqual(["Report", "Shorter"]);
 });
 
+test("suggests the next message in full, and puts it into the composer with Tab or an arrow", async () => {
+  const server = waka([assistant("hello", "Hi, I'm Waka.")], { Invoices: ["A, B and C are open."] });
+  const suggestion = "Which of them are overdue, and who should I write to first about the money?";
+  const used: unknown[] = [];
+  const app = await openChat({
+    ...server.network,
+    [`POST ${SERVER}/eve/v1/web/next-step*`]: { body: { suggestion } },
+    [`PATCH ${SERVER}/eve/v1/web/next-step*`]: (request: Request) => { used.push(bodyOf(request)); return { status: 204 }; },
+  });
+  await app.type("id:composer", "Invoices");
+  await send(app);
+  await app.waitFor(`text:${suggestion}`);
+  expect(app.layout(`text:${suggestion}`)).toMatchObject({ clipped: false });
+  // A press on the words goes to the field under them.
+  await app.type("id:composer", "");
+  expect([app.value("id:composer"), app.count("id:next-step")]).toEqual(["", 1]);
+  if (app.count("role:button[Use suggestion]")) await app.press("role:button[Use suggestion]");
+  else await app.keyboard.press("tab");
+  await app.waitFor("id:next-step", { state: "gone" });
+  expect(app.value("id:composer")).toBe(suggestion);
+  await app.type("id:composer", " Thanks");
+  await send(app);
+  await app.waitUntil(() => used.length > 2);
+  expect(server.sent).toEqual(["Invoices", `${suggestion} Thanks`]);
+  expect(used[2]).toEqual({ action: "sent", edited: true });
+});
+
 test("answers the request on the card by its ID and shows the decision there", async () => {
   const approve = clickMessage("stock", "Approve");
   const steps = Array.from({ length: 14 }, (_, index) => `Step ${index + 1}`);

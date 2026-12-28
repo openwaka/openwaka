@@ -53,10 +53,18 @@ async function sites(tx: Database, organizationId?: string) {
     with: { versions: { limit: 1, columns: { id: true } } }, orderBy: { id: "asc" } });
 }
 
+async function publishedSitesCount(organizationId: string, tx: Database = db) {
+  const rows = await tx.query.doc.findMany({
+    where: { organizationId, versions: { sourceFormat: "app" } },
+    columns: { id: true },
+  });
+  return rows.length;
+}
+
 export async function assertTeamSiteLimit(organizationId: string, tx: Database = db) {
   const limit = sitesMaxPerOrg();
   if (limit === null) return;
-  const count = (await sites(tx, organizationId)).length;
+  const count = await publishedSitesCount(organizationId, tx);
   if (count >= limit) {
     throw new SiteError(`This team has reached its limit of ${limit} Sites with sign-in. Delete an unused Site before creating another.`);
   }
@@ -264,12 +272,14 @@ export async function publishSite(input: {
   const blobs = input.blobs ?? workspaceBlobStore();
   const files = siteFiles(input.files);
   const source = await packSite(files);
-  const lockId = input.docId ?? (sitesMaxPerOrg() !== null ? `quota:${actor.organizationId}` : null);
+  const needsQuota = sitesMaxPerOrg() !== null && (!input.docId || expectedVersion === 0);
+  const lockId = needsQuota ? `quota:${actor.organizationId}` : (input.docId ?? null);
   const result = await withSiteLock(actor.organizationId, lockId, async () => {
     let doc: Doc;
     if (input.docId) {
       if (input.title !== undefined || expectedVersion === undefined) throw new DocError("invalid_doc");
       if (expectedVersion === 0) {
+        await assertTeamSiteLimit(actor.organizationId);
         const pending = await db.query.doc.findFirst({ where: { id: input.docId, organizationId: actor.organizationId, createdByUserId: actor.userId } });
         if (!pending) throw new DocError("not_found");
         doc = pending;

@@ -299,7 +299,7 @@ test("WAKA_SITES_ORGS=paid and WAKA_SITES_MAX_PER_ORG gate team access and Site 
   t.after(async () => { await dropTestOrgs([org]); await dropTestUsers([owner]); });
   await db.insert(tables.user).values({ id: owner, email: owner + "@example.com", emailVerified: true, name: "Owner" });
   await db.insert(tables.member).values({ id: owner, organizationId: org, userId: owner, role: "admin" });
-  const { actor, blobs, page, publish } = await testSite(t, org, owner);
+  const { actor, blobs, calls, page, publish } = await testSite(t, org, owner);
 
   // With billing on and WAKA_SITES_ORGS=paid, a free org is blocked until it has paid credits/subscription.
   process.env.WAKA_BILLING = "1";
@@ -311,11 +311,20 @@ test("WAKA_SITES_ORGS=paid and WAKA_SITES_MAX_PER_ORG gate team access and Site 
     stripeInvoiceId: "in_" + randomUUID(),
   });
 
-  // Cap at 1 Site per team: first succeeds, updating it succeeds, creating a second fails, deleting frees the slot.
+  // Cap at 1 Site per team: a failed first build does not burn the slot, a new publish succeeds, and retrying the failed Doc is refused.
   process.env.WAKA_SITES_MAX_PER_ORG = "1";
+  calls.fail = true;
+  let failedDocId = "";
+  await assert.rejects(publish([page]), (err: Error) => {
+    failedDocId = /Retry with docId ([\w-]+)/.exec(err.message)?.[1] ?? "";
+    return Boolean(failedDocId);
+  });
+  calls.fail = false;
+
   const first = await publish([page]);
   assert.equal((await publishSite({ actor, docId: first.doc.id, expectedVersion: 1, files: [page], blobs })).version.number, 2);
   await assert.rejects(publish([page]), /limit of 1 Sites with sign-in/);
+  await assert.rejects(publishSite({ actor, docId: failedDocId, expectedVersion: 0, files: [page], blobs }), /limit of 1 Sites with sign-in/);
   await docDeleteResponse(actor, first.doc.id, blobs);
   const replacement = await publish([page]);
   assert.equal(replacement.version.number, 1);

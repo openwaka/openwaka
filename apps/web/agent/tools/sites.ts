@@ -99,6 +99,7 @@ async function publication(raw: unknown, ctx: Context) {
   if (expectedVersion && !input.changes) throw new SiteError("Say in changes what people will see change.");
   let title = input.title;
   if (docId && expectedVersion === 0) {
+    await assertTeamSiteLimit(actor.organizationId);
     const pending = await db.query.doc.findFirst({ where: { id: docId, organizationId: actor.organizationId, createdByUserId: actor.userId },
       with: { versions: { limit: 1 } } });
     if (!pending || pending.versions.length) throw new DocError("version_conflict");

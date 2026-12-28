@@ -27,7 +27,9 @@ export type EveMemorySlot = "organization" | "personal" | "channel" | "task";
 // Each deletion pins up to two pool connections (account deletion nests org locks) for its whole run, including
 // external cleanup. Two at a time per process leaves the rest of the shared pool to everyone else.
 const deletionSlots = poolSlots(2, 5_000);
-const siteLockSlots = poolSlots(6, 5_000);
+// Each Site publication holds two pool connections during build (advisory lock tx + publishDoc tx).
+// Two slots (4 connections) alongside deletionSlots (up to 4) keeps headroom under pg's default pool max of 10.
+const siteLockSlots = poolSlots(2, 5_000);
 /** Longer than any request runs. A run cut off before that frees its locks when its connection closes. */
 const DELETION_LOCK_TIMEOUT_MS = 15 * 60_000;
 

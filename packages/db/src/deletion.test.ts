@@ -610,6 +610,23 @@ describe("packages/db deletion primitives", () => {
     assert.equal(blockedSite.acquired, false);
     releaseDel();
     await new Promise((r) => setTimeout(r, 50));
+
+    // Saturating both Site lock slots with nested transactions still leaves pool connections for ordinary queries.
+    const releases: (() => void)[] = [];
+    const entered = [randomUUID(), randomUUID()].map(id => new Promise<void>(resolve => {
+      void withSiteLock(orgId, id, () => transaction(async () => {
+        resolve();
+        await new Promise<void>(done => { releases.push(done); });
+      }));
+    }));
+    await Promise.all(entered);
+    try {
+      const { rows } = await db.execute<{ ok: number }>(sql`SELECT 1 AS ok`);
+      assert.equal(rows[0]?.ok, 1);
+    } finally {
+      for (const release of releases) release();
+      await new Promise((r) => setTimeout(r, 50));
+    }
   });
 
   it("backfills starter_credit_claim digests on deletion for historical granted users and cleans credit-turn-hold locks on org deletion", async () => {

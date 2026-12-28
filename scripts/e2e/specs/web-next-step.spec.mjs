@@ -61,7 +61,7 @@ test("web chat suggests one next message that Tab or a tap puts in the box", asy
   let web;
   try {
     web = await t.stack.startWeb("web-next-step", {
-      ...stackEnv, ...t.posthog.env, WAKA_E2E_NEXT_STEP: "1", WAKA_AGENT_TRACES_ENDPOINT: "",
+      ...stackEnv, ...t.posthog.env, WAKA_E2E_NEXT_STEP: "1", WAKA_E2E_BASE_SANDBOX: "1", WAKA_AGENT_TRACES_ENDPOINT: "",
       WAKA_E2E_GATEWAY_ORIGIN: `http://127.0.0.1:${gateway.address().port}`,
       WAKA_MODEL: modelId, AI_GATEWAY_API_KEY: "test-gateway-key", AISA_API_KEY: "", RESEND_API_KEY: "", WAKA_BILLING: "1",
     }, { cleanEnv: true });
@@ -314,7 +314,7 @@ test("web chat suggests one next message that Tab or a tap puts in the box", asy
     const settings = await visitorPage(t, owner, { locale: "zh" });
     await settings.goto(web.url + "/members");
     await settings.getByRole("tab", { name: "设置", exact: true }).click();
-    const allowed = settings.getByRole("switch", { name: "在网页聊天中推荐下一条消息" });
+    const allowed = settings.getByRole("switch", { name: "推荐下一步和快捷按钮" });
     await allowed.waitFor({ timeout: 60_000 });
     t.assert.equal(await allowed.getAttribute("aria-checked"), "true");
     await t.screenshot(settings, "setting-zh", { caption: "The team setting is on by default and says that suggestions use credits." });

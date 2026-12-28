@@ -426,7 +426,9 @@ function ShellFrame({ pathname, settings, children, billing, communityUrl }: { p
   // The skills list is a search and a tree beside the page, whose own category links are the "Skills" navigation.
   const SecondColumn = settings ? "nav" : "aside";
   const userMenu = <UserMenu settingsActive={settings} creditUsd={billing?.creditUsd} />;
-  const help = communityUrl ? <a className="flex items-center gap-2 rounded-lg px-2 py-2 text-sm hover:bg-sidebar-accent" href={communityUrl} target="_blank" rel="noreferrer"><MessageCircle className="size-4" aria-hidden />{communityLabels[locale]}</a> : null;
+  const help = communityUrl ? isMobile
+    ? <SidebarMenuButton className="h-11 gap-2 px-3 text-muted-foreground" render={<a href={communityUrl} target="_blank" rel="noreferrer" />}><MessageCircle /><span>{communityLabels[locale]}</span></SidebarMenuButton>
+    : <RailLink href={communityUrl} target="_blank" rel="noreferrer" icon={MessageCircle} name={communityLabels[locale]} isActive={false} /> : null;
   return (
     <>
       {/* While setup holds an admin they go back to it after each step, and it shows what the step brought. */}

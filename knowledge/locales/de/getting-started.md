@@ -1,5 +1,6 @@
 ---
 id: getting-started
+checked: 2026-12-28
 title: Erste Schritte
 summary: Von der Registrierung zum ersten Ergebnis: anmelden, ein Team erstellen oder beitreten, in der Konsole oder einer verknüpften Chat-App chatten, bei Bedarf einen Dienst verbinden und Waka etwas fragen.
 ---

@@ -74,6 +74,8 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     t.assert.ok(grant.claimedAt);
     await page.getByText("Your team received 80,000 credits. Everyone on the team can use them.", { exact: true }).waitFor();
     await page.getByText("Prepare our weekly report", { exact: true }).waitFor();
+    await page.getByText("Hi, I’m Waka, your AI coworker.", { exact: true }).waitFor();
+    t.assert.equal(new URL(page.url()).pathname, "/chat", "approval teams skip required setup");
     t.assert.equal((await t.query(`select o.name from organization o join early_access_application a on a."organizationId"=o.id where a.id=$1`, [application.id]))[0].name, "Example Company");
     await t.screenshot(page, "Approved team chat with first task");
     await page.goto(link);
@@ -81,3 +83,35 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     t.assert.equal(await page.getByText("Prepare our weekly report", { exact: true }).count(), 1);
   }, { earlyAccess: true, billing: true, timeout: 180_000 });
 }
+
+test("an expired approval becomes an unavailable link after reapplication and sign-in shows review", async t => {
+  const email = `${t.uid("reapply-")}@example.test`;
+  const answers = { email, company: "Example", role: "operations", companySize: "11-50", companyKind: "agency",
+    chatApps: ["Slack"], tools: ["Notion"], firstTask: "Prepare a report", locale: "en", sourcePage: "direct" };
+  const apply = () => fetch(`${t.base}/api/early-access/apply`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(answers),
+  });
+  t.assert.equal((await apply()).status, 200);
+  const [application] = await t.query("select id from early_access_application where email=$1", [email]);
+  const approved = await fetch(`${t.base}/api/platform/early-access/${application.id}`, {
+    method: "POST", headers: { authorization: `Bearer ${t.stack.env.WAKA_PLATFORM_API_TOKEN}`, "content-type": "application/json" },
+    body: JSON.stringify({ action: "approve", expectedStatus: "pending" }),
+  });
+  t.assert.equal(approved.status, 200);
+  const mail = t.mail.messages.find(message => message.text?.includes("/welcome/") && message.to.includes(email));
+  const link = mail.text.match(/http[^\s]+\/welcome\/[A-Za-z0-9_-]+/)[0];
+  await t.query('update early_access_application set "reviewedAt"=now()-interval \'366 days\' where id=$1', [application.id]);
+  const page = await t.page();
+  await page.goto(link);
+  await page.getByRole("heading", { name: "Your approval has expired." }).waitFor();
+  t.assert.equal((await apply()).status, 200);
+  await page.reload();
+  await page.getByRole("heading", { name: "This link doesn’t work." }).waitFor();
+  await page.goto("/login");
+  await page.getByLabel("Work email").fill(email);
+  const after = t.mailCursor();
+  await page.getByRole("button", { name: "Continue with email" }).click();
+  await page.getByLabel("Code from your email", { exact: true }).fill(await t.latestSignInCode(email, { after }));
+  await page.getByText("Your application is in review. If approved, you’ll receive an email.", { exact: true }).waitFor();
+  await t.screenshot(page, "New application in review after expired approval");
+}, { earlyAccess: true, billing: true, timeout: 180_000 });

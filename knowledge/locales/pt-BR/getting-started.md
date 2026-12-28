@@ -1,5 +1,6 @@
 ---
 id: getting-started
+checked: 2026-12-28
 title: Primeiros passos
 summary: Do cadastro ao primeiro resultado: entre, crie uma equipe ou entre numa, converse no console ou num app de mensagem vinculado, conecte um serviço se quiser e faça um pedido à Waka.
 ---

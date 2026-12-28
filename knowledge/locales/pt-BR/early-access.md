@@ -15,16 +15,17 @@ Use um e-mail que possa verificar. Só quem solicitou pode usar a aprovação; e
 ## Como usar
 
 1. Escolha solicitar acesso antecipado e preencha as duas etapas: empresa, função, apps, ferramentas e primeira tarefa. E-mails pessoais são aceitos.
-2. Após a aprovação, abra o link do e-mail para comemorar. Abrir não altera nada; seu endereço fica parcialmente oculto até você entrar com ele. Clique ou pressione uma tecla para pular; toque no bilhete para repetir. Movimento reduzido e visitas seguintes pulam a animação.
+2. Não há prazo garantido para a análise. Se sua solicitação for aprovada, você receberá um e-mail no idioma em que a enviou. Abra o link para comemorar. Abrir não altera nada; seu endereço fica parcialmente oculto até você entrar com ele. Clique ou pressione uma tecla para pular; toque no bilhete para repetir. Movimento reduzido e visitas seguintes pulam a animação.
 3. Escolha Continuar para receber um código no e-mail da solicitação e digite-o no mesmo cartão. Google, Slack e Teams também exigem esse endereço verificado. Outra conta não pode usar a aprovação.
 4. Antes do vencimento, a ativação cria sua primeira equipe elegível com o nome da empresa e depois adiciona US$ 200 em créditos compartilhados. Se já participa de uma equipe, você escolhe se quer criar outra dentro dos limites. Equipes existentes não mudam. Se a criação falhar, a aprovação fica disponível para tentar novamente.
 5. O chat abre com uma saudação gratuita da Waka, uma única vez, no idioma da solicitação, com sua primeira tarefa e um próximo passo. Os créditos só são confirmados após serem adicionados. A configuração continua no menu. Quando disponível, Ajuda e sugestões no menu e na saudação abre a comunidade oficial no Slack.
 
-Se a entrada disser que sua equipe ainda não está na Waka, solicite acesso ou peça um convite. Solicitações enviadas podem aparecer em análise. Enviar novamente só atualiza solicitações sem decisão, nunca recusadas, aprovadas ou utilizadas. Passados 90 dias de uma recusa, o mesmo e-mail pode fazer uma nova solicitação. Mudar o idioma mantém as respostas inacabadas na mesma aba do navegador.
+Se a entrada disser que sua equipe ainda não está na Waka, solicite acesso ou peça um convite. Solicitações enviadas podem aparecer em análise. Enviar novamente atualiza solicitações sem decisão. Passados 90 dias de uma recusa ou 365 dias de uma aprovação não usada, o mesmo e-mail pode fazer uma nova solicitação: o link antigo deixa de funcionar e o login mostra a nova solicitação em análise. Aprovações usadas nunca são reiniciadas. Mudar o idioma mantém as respostas inacabadas na mesma aba do navegador.
 
 ## Limites
 
 - Aprovação não usada, link, permissão de criar equipe e oferta expiram juntos 365 dias após a aprovação. Reenviar troca o link sem prorrogar a data. Depois disso, você pode fazer uma nova solicitação, que precisa da própria aprovação.
+- Créditos já adicionados à equipe não expiram.
 - Quem já usou a aprovação pode criar outras equipes dentro dos limites normais, mesmo após 365 dias. Elas não recebem outros US$ 200 nem oferta inicial. A primeira equipe também não libera etapas iniciais depois. Colegas mantêm sua própria elegibilidade.
 - Créditos anteriores não excluem automaticamente uma solicitação; a análise decide. O chat da Waka e admins de equipe não aprovam solicitações.
 - Abrir o cadastro depois preserva aprovações não usadas e ainda válidas. Nenhuma data abre o cadastro sozinha.

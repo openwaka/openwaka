@@ -121,4 +121,7 @@ jobs:
           api-level: 35
           arch: x86_64
           working-directory: apps/client
-          script: nsh test App.test.tsx --target android
+          # The lock screen can come up after the action's own unlock, and the app draws nothing behind it.
+          script: |
+            adb shell 'locksettings set-disabled true; until [ "$(getprop dev.bootcomplete)" = 1 ]; do sleep 1; done; wm dismiss-keyguard'
+            nsh test App.test.tsx --target android

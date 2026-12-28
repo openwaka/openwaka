@@ -32,7 +32,7 @@ Wenn Sie nur Zahlen aus einem verbundenen Konto zeigen möchten, ohne dass jeman
 
 **Live-Daten aus einem verbundenen Konto anzeigen.** Sagen Sie Waka, welches verbundene Konto und welche Felder angezeigt werden sollen, zum Beispiel „Zeige jedem Kunden seine Ausgaben der letzten 7 Tage neben dem Freigabeformular“. Waka prüft den Abruf einmal und listet Konto, Felder und Kundenzuordnung auf der Freigabekarte auf. Kunden sehen nur Zeilen ihres eigenen Kontos; Teammitglieder sehen alle. Schlägt eine Aktualisierung fehl, zeigt die Seite den letzten Stand; wird das Konto getrennt, meldet sie ohne Fehler, dass keine Updates mehr kommen.
 
-**Ändern.** „Ergänze bei jeder Lieferung ein Fälligkeitsdatum.“ Waka ändert die Website, nennt auf der Karte die Änderungen und veröffentlicht sie erst nach Ihrer Freigabe. Die gespeicherten Daten bleiben erhalten.
+**Ändern (mit Vorschau).** „Ergänze bei jeder Lieferung ein Fälligkeitsdatum.“ Waka erstellt zuerst eine Vorschau unter einer eigenen Vorschau-Adresse mit separater Datenbank. Nur Ersteller und Team-Admins können die Vorschau öffnen; Kunden und andere Teammitglieder sehen weiterhin die Live-Version, und echte Daten bleiben unberührt. Auf der Seite Docs oder im Chat können Sie die Vorschau anschließend live schalten oder verwerfen. Sie können Waka auch bitten, direkt live zu veröffentlichen. Gespeicherte Daten bleiben erhalten.
 
 **Daten im Chat nutzen.** „Welche Kunden haben ihre Lieferung noch nicht freigegeben?“ Waka sieht für Sie nach. Bevor es Daten ändert, bittet es um Ihre Freigabe.
 
@@ -47,7 +47,7 @@ Wenn Sie nur Zahlen aus einem verbundenen Konto zeigen möchten, ohne dass jeman
 - Alle müssen sich anmelden. Für diese Websites gibt es keinen öffentlichen Link.
 - Sie haben keine [eigene Domain](online-docs.md) und lassen sich nicht als PDF oder HTML herunterladen.
 - Live-Daten aus verbundenen Konten sind auf der Website schreibgeschützt; Besucher können das verbundene Konto dort nicht ändern.
-- Es gibt keine Testkopie. Eine freigegebene Änderung gilt sofort für alle. Schlägt die Veröffentlichung fehl, bleibt die vorherige Version online.
+- Pro Website gibt es jeweils nur eine Vorschau. Eine neue Vorschau ersetzt die vorherige, und eine Live-Veröffentlichung oder Wiederherstellung entfernt offene Vorschauen. Schlägt die Veröffentlichung fehl, bleibt die vorherige Version online.
 - Frühere Versionen lassen sich nicht öffnen. Unter der Adresse läuft immer die neueste.
 - Ein Teammitglied ohne bestätigte E-Mail-Adresse in Waka kann sich nicht anmelden.
 

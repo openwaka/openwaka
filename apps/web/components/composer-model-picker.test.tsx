@@ -26,9 +26,11 @@ test("the composer offers the member's usual model and the team's deep one", () 
   assert.deepEqual(composerTiers(settings), { balanced: "anthropic/claude-sonnet-5.6", smart: "anthropic/claude-opus-5.6" });
   assert.deepEqual(composerTiers({ ...settings, workspaceDefaultModel: "google/gemini-4-neon", deepModel: "openai/gpt-6.3-astra", effectiveDeepModel: "openai/gpt-6.3-astra" }),
     { balanced: "google/gemini-4-neon", smart: "openai/gpt-6.3-astra" });
-  assert.match(render(settings), /aria-label="Reply model: Balanced"/);
-  assert.match(render(settings, "smart"), /data-tier="smart"[^>]*>Smart/);
-  assert.match(render(settings, "smart", "zh"), />深度</);
+  assert.match(render(settings), /<div role="group" aria-label="Reply model" data-tier="balanced"/);
+  const pressed = (html: string) => [...html.matchAll(/<button[^>]*aria-pressed="(\w+)"[^>]*>([^<]+)</g)].map(([, on, name]) => [name, on]);
+  assert.deepEqual(pressed(render(settings)), [["Balanced", "true"], ["Smart", "false"]]);
+  assert.deepEqual(pressed(render(settings, "smart")), [["Balanced", "false"], ["Smart", "true"]]);
+  assert.deepEqual(pressed(render(settings, "smart", "zh")), [["均衡", "false"], ["深度", "true"]]);
 });
 
 test("no picker without a real choice", () => {
@@ -41,11 +43,11 @@ test("no picker without a real choice", () => {
     "team default is the deep model": { ...settings, workspaceDefaultModel: deployment.deep },
   } satisfies Record<string, ModelSettings | null>)) {
     assert.equal(composerTiers(none), null, name);
-    assert.doesNotMatch(render(none, "smart"), /<button/, name);
+    assert.doesNotMatch(render(none, "smart"), /<button|role="group"/, name);
   }
 });
 
-/** The picker with its real styles on an empty page, which keeps every value it reports in `window.log`. */
+/** The picker with its real styles on an empty page, which keeps every choice it reports in `window.log`. */
 async function pickerPage(browser: Browser) {
   const directory = fileURLToPath(new URL(".", import.meta.url));
   const { outputFiles } = await build({
@@ -55,7 +57,7 @@ async function pickerPage(browser: Browser) {
         import { createRoot } from "react-dom/client";
         import { LocaleProvider, useLocale } from "@/lib/i18n";
         import { ComposerModelPicker } from "./composer-model-picker";
-        window.log = { change: [], commit: [] };
+        window.log = [];
         function Language() {
           window.speak = useLocale().setLocale;
           return null;
@@ -66,7 +68,7 @@ async function pickerPage(browser: Browser) {
           window.steer = setSteers;
           return <LocaleProvider initialLocale="en"><Language /><div style={{ padding: "400px 40px 40px 400px" }}>
             <ComposerModelPicker settings={${JSON.stringify(settings)}} value={value} steersCurrentReply={steers}
-              onChange={next => { window.log.change.push(next); setValue(next); }} onCommit={next => window.log.commit.push(next)} />
+              onChange={next => { window.log.push(next); setValue(next); }} />
           </div></LocaleProvider>;
         }
         createRoot(document.getElementById("root")).render(<Page />);`,
@@ -76,7 +78,8 @@ async function pickerPage(browser: Browser) {
   });
   const styles = fileURLToPath(new URL("../app/globals.css", import.meta.url));
   const compiler = await compile(await readFile(styles, "utf8"), { base: fileURLToPath(new URL("../app", import.meta.url)), onDependency() {} });
-  const css = compiler.build((await readFile(new URL("composer-model-picker.tsx", import.meta.url), "utf8")).split(/[\s"]+/));
+  const sources = await Promise.all(["composer-model-picker.tsx", "ui/tooltip.tsx"].map(file => readFile(new URL(file, import.meta.url), "utf8")));
+  const css = compiler.build(sources.join("\n").split(/[\s"]+/));
   const page = await browser.newPage({ viewport: { width: 800, height: 600 }, reducedMotion: "reduce" });
   page.setDefaultTimeout(10_000);
   await page.setContent(`<!doctype html><style>${css}</style><div id="root"></div>`);
@@ -84,7 +87,7 @@ async function pickerPage(browser: Browser) {
   return page;
 }
 
-test("the slider moves by dragging, by a click on the track or a label, and with the keyboard", async t => {
+test("one click switches the model, and a tooltip names it", async t => {
   let browser: Browser;
   try {
     browser = await openBrowser();
@@ -94,93 +97,60 @@ test("the slider moves by dragging, by a click on the track or a label, and with
   }
   t.after(() => browser.close());
   const page = await pickerPage(browser);
-  const popup = page.getByRole("dialog", { name: "Reply model" }), slider = popup.getByRole("slider", { name: "Reply model" });
-  const trigger = page.getByRole("button", { name: /^Reply model: / });
-  const focused = () => trigger.evaluate(element => element === document.activeElement);
-  const log = () => page.evaluate(() => {
-    const { log } = window as unknown as { log: { change: string[]; commit: string[] } };
-    return { change: log.change.splice(0), commit: log.commit.splice(0) };
-  });
-  const once = (tier: ComposerTier) => ({ change: [tier], commit: [tier] });
+  const group = page.getByRole("group", { name: "Reply model" }), tooltip = page.locator("[role=tooltip][data-open]");
+  const segment = (name: string) => group.getByRole("button", { name, exact: true });
+  const log = () => page.evaluate(() => (window as unknown as { log: string[] }).log.splice(0));
   const shows = async (tier: ComposerTier) => {
-    const [name, model, price] = tier === "smart" ? ["Smart", "Claude Opus 5.6", 3] as const : ["Balanced", "Claude Sonnet 5.6", 2] as const;
-    await popup.getByText(model, { exact: true }).waitFor();
-    assert.equal(await slider.getAttribute("aria-valuetext"), `${name}, ${model}`);
-    assert.equal(await popup.getByRole("button", { pressed: true }).innerText(), name);
-    assert.equal(await popup.locator("[data-price]").getAttribute("data-price"), String(price));
-    assert.equal(await trigger.getAttribute("data-tier"), tier);
+    await page.locator(`[data-tier=${tier}]`).waitFor();
+    assert.equal(await group.getByRole("button", { pressed: true }).innerText(), tier === "smart" ? "Smart" : "Balanced");
+  };
+  const says = async (...lines: string[]) => {
+    await tooltip.filter({ hasText: lines[0] }).waitFor();
+    assert.deepEqual(await tooltip.locator("> span").allInnerTexts(), lines);
   };
 
-  await trigger.click();
   await shows("balanced");
-  assert.equal(await popup.innerText().then(text => text.replace(/\s+/g, " ")), "Claude Sonnet 5.6 $$$ Balanced Smart", "nothing but the model, its price and the stops");
-  const [panel, pill] = [(await popup.boundingBox())!, (await trigger.boundingBox())!];
-  assert.deepEqual([panel.width, Math.round(panel.x + panel.width)], [224, Math.round(pill.x + pill.width)], "the popover ends where the pill ends");
-  const control = popup.locator("[data-slot=model-slider]");
-  const { x, y, width, height } = (await control.boundingBox())!;
-  const middle = y + height / 2;
-  const thumb = async () => (await popup.locator("[data-slot=model-slider-thumb]").boundingBox())!;
-  assert.deepEqual([Math.round((await thumb()).x - x), height], [0, 24], "the thumb rests flush with the left end");
-
-  // One drag is one choice, however far the pointer goes.
-  await page.mouse.move(x + 8, middle);
-  await page.mouse.down();
-  await page.mouse.move(x + 60, middle, { steps: 4 });
-  assert.deepEqual(await log(), { change: [], commit: [] }, "not over the middle yet");
-  await page.mouse.move(x + width + 30, middle, { steps: 8 });
+  const { height, width } = (await group.boundingBox())!;
+  assert.equal(height, 36, "as high as Send");
+  await segment("Smart").click();
   await shows("smart");
-  assert.deepEqual(await log(), { change: ["smart"], commit: [] }, "nothing is final during the drag");
-  await page.mouse.up();
-  assert.deepEqual(await log(), { change: [], commit: ["smart"] });
-  assert.equal(Math.round(x + width - (await thumb()).x - (await thumb()).width), 0, "the thumb rests flush with the right end");
-
-  // The very ends of the track count too.
-  await page.mouse.click(x + 2, middle);
+  await segment("Smart").click();
+  assert.deepEqual(await log(), ["smart"], "a click on the current choice changes nothing");
+  assert.equal((await group.boundingBox())!.width, width, "nothing moves under the pointer");
+  await says("Claude Opus 5.6 · $$$");
+  await segment("Balanced").click();
+  await segment("Balanced").click();
   await shows("balanced");
-  assert.deepEqual(await log(), once("balanced"));
-  await page.mouse.click(x + width - 2, middle);
-  assert.deepEqual(await log(), once("smart"));
-  await popup.getByRole("button", { name: "Balanced" }).click();
-  await popup.getByRole("button", { name: "Balanced" }).click();
-  await shows("balanced");
-  assert.deepEqual(await log(), once("balanced"), "a click on the current label changes nothing");
+  assert.deepEqual(await log(), ["balanced"]);
+  await says("Claude Sonnet 5.6 · $$");
+  await page.mouse.move(5, 5);
+  await tooltip.waitFor({ state: "detached" });
 
-  await slider.focus();
-  for (const [key, tier] of [["ArrowRight", "smart"], ["ArrowLeft", "balanced"], ["End", "smart"], ["Home", "balanced"]] as const) {
-    await page.keyboard.press(key);
-    await shows(tier);
-    assert.deepEqual(await log(), once(tier), key);
-  }
-  await page.keyboard.press("ArrowLeft");
-  assert.deepEqual(await log(), { change: [], commit: [] }, "nothing beyond the first stop");
-
-  // Only Steer adds a line, in every language.
-  const steer = (on: boolean) => page.evaluate(value => (window as unknown as { steer(on: boolean): void }).steer(value), on);
-  const joins = popup.getByText("Joins the current reply on its model. Switch to Queue to use Smart.");
-  assert.equal(await joins.count(), 0);
-  await steer(true);
-  await joins.waitFor();
-  const gap = async () => Math.round((await trigger.boundingBox())!.y - (await popup.boundingBox())!.y - (await popup.boundingBox())!.height);
-  assert.equal(await gap(), 8, "the taller popover still stands above the pill");
-  for (const locale of [...LOCALES.filter(locale => locale !== "en"), "en"] as const) {
-    await page.evaluate(next => (window as unknown as { speak(locale: Locale): void }).speak(next), locale);
-    const words = DICTIONARY[locale], translated = page.getByRole("dialog", { name: words.modelCommands });
-    await translated.getByText(words.modelSteersReply, { exact: true }).waitFor();
-    assert.deepEqual(await translated.getByRole("button").allInnerTexts(), [words.modelBalanced, words.modelSmart], locale);
-    assert.equal(await translated.evaluate(element => element.scrollWidth <= element.clientWidth), true, `${locale} fits`);
-  }
-  await steer(false);
-  await joins.waitFor({ state: "detached" });
-  assert.equal(await gap(), 8);
-
-  await page.keyboard.press("Escape");
-  await popup.waitFor({ state: "hidden" });
-  assert.equal(await focused(), true, "Escape gives the focus back");
+  // The keyboard reaches both choices and shows the same tooltips.
+  await page.keyboard.press("Tab");
+  await says("Claude Opus 5.6 · $$$");
+  await page.keyboard.press("Space");
+  await shows("smart");
+  await page.keyboard.press("Shift+Tab");
+  await says("Claude Sonnet 5.6 · $$");
   await page.keyboard.press("Enter");
-  await popup.locator("input[type=range]:focus").waitFor({ state: "attached" });
-  await page.keyboard.press("ArrowRight");
-  await shows("smart");
-  await page.mouse.click(700, 20);
-  await popup.waitFor({ state: "hidden" });
-  assert.equal(await trigger.getAttribute("data-tier"), "smart", "a click outside closes it and keeps the choice");
+  await shows("balanced");
+  assert.deepEqual(await log(), ["smart", "balanced"]);
+  await page.keyboard.press("Shift+Tab");
+  await tooltip.waitFor({ state: "detached" });
+
+  // Only Steer adds a line, only to Smart, in every language.
+  await page.evaluate(() => (window as unknown as { steer(on: boolean): void }).steer(true));
+  for (const locale of LOCALES) {
+    await page.evaluate(next => (window as unknown as { speak(locale: Locale): void }).speak(next), locale);
+    const words = DICTIONARY[locale], translated = page.getByRole("group", { name: words.modelCommands });
+    assert.deepEqual(await translated.getByRole("button").allInnerTexts(), [words.modelBalanced, words.modelSmart], locale);
+    await translated.getByRole("button", { name: words.modelBalanced }).hover();
+    await says("Claude Sonnet 5.6 · $$");
+    await translated.getByRole("button", { name: words.modelSmart }).hover();
+    await says("Claude Opus 5.6 · $$$", words.modelSteersReply);
+    assert.equal(await tooltip.evaluate(element => element.scrollWidth <= element.clientWidth), true, `${locale} fits`);
+    await page.mouse.move(5, 5);
+    await tooltip.waitFor({ state: "detached" });
+  }
 });

@@ -629,6 +629,7 @@ test("connector calls see team and own accounts and only send server-selected se
     assert.equal(await ask("six"), "user-approval");
     const card = policy.prompt({ input, callId: "six", toolName: "connector_execute_batch" });
     assert.match(card, /Send 6 emails from the Mine mailbox/);
+    if (surface === "unified") assert.equal(await ask("review-first", { ...input, askFirst: true } as typeof input), "user-approval");
     for (const [index, item] of items.entries()) {
       assert.ok(card.includes(item.input.to));
       assert.ok(card.includes("Quote " + index));

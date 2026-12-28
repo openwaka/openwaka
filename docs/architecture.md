@@ -151,6 +151,7 @@ One row per key prefix, in alphabetical order, so that branches adding entries r
 | `openwaka:ai` | The last AI provider setup error, shown on the Chat apps page. |
 | `openwaka:doc-opened` | When a Doc was last opened, never by whom. |
 | `openwaka:doc-request:{memberId}` | [Who asked to open a Doc](#requests-to-open-a-doc) and the answer, for 14 days. |
+| `openwaka:doc-request-sent:{userId}` | Doc IDs a signed-in user asked to open and the initial request timestamp, for 14 days, for **Sent by you** on the [Activity page](channels.md#activity-page). |
 | `openwaka:quiet-task` | [Questions about unread tasks](scheduled-tasks.md#tasks-nobody-reacts-to). |
 | `openwaka:run-notice` | The [failures a task's creator was told about](scheduled-tasks.md#a-slack-destination-that-fails). |
 | `openwaka:slack-purge` | Pending [Slack purges](channels.md#slack). |
@@ -217,10 +218,10 @@ A Site that accepts and stores entries has `doc_version.source_format = 'app'`. 
 
 A signed-in person who cannot open `/p/{docId}` can press **Request access** there. The page then says the same sentence for every Doc ID. [Security](security.md#published-doc-isolation) explains what it must not reveal.
 
-1. `POST /eve/v1/doc-access/request` checks the session and the input, answers 202 and does the rest [after the response](../apps/web/agent/channels/doc-access.ts). Nothing happens for a missing Doc, for someone who can already open it or for someone outside its team. The route is in the agent because a request writes to other people's chats.
+1. `POST /eve/v1/doc-access/request` checks the session and the input, records the requester's sent entry under `openwaka:doc-request-sent:{userId}` (preserving the first timestamp for 14 days, up to 10/day) before any Doc lookup, answers 202 and does the rest [after the response](../apps/web/agent/channels/doc-access.ts). Nothing happens for a missing Doc, for someone who can already open it or for someone outside its team. The route is in the agent because a request writes to other people's chats.
 2. [The creator decides](../apps/web/agent/lib/doc-access.ts). When they left the team, or an automation made the Doc, up to five of the earliest admins do. Each gets one card with the Doc's title, the person's name and email address, **Allow viewing** and **Don't allow**. It goes to web chat, and to the first app that takes it: Slack, then Teams, then Telegram or iMessage as a text with a link to web chat. Without one of those, it goes to WhatsApp and by email.
-3. A member asks for the same Doc once in 14 days and for at most 10 Docs in 24 hours. Another press shows the same sentence and sends nothing. Someone who was let in and lost the access since can ask again, from two minutes after the answer on. If nobody could be reached, the request is forgotten, so the next press tries again. The [daily cleanup](../apps/web/agent/schedules/prune-doc-artifacts.ts) deletes expired requests.
-4. The first answer counts. [The decision](../apps/web/lib/api/doc-access-requests.ts) reads the rights again, uses the operation behind Share and adds only this member, so the Doc's other readers and its link stay as they were. The person who asked gets the link in the same places. After **Don't allow** they are not told.
+3. A member asks for the same Doc once in 14 days and for at most 10 Docs in 24 hours. Another press shows the same sentence and sends nothing. Someone who was let in and lost the access since can ask again, from two minutes after the answer on. If nobody could be reached, the request is forgotten, so the next press tries again. The [daily cleanup](../apps/web/agent/schedules/prune-doc-artifacts.ts) deletes expired received and sent requests, and account deletion removes the user's sent entries.
+4. The first answer counts. [The decision](../apps/web/lib/api/doc-access-requests.ts) reads the rights again, uses the operation behind Share and adds only this member, so the Doc's other readers and its link stay as they were. The person who asked gets the link in the same places. After **Don't allow** they are not told. Both sides can also inspect active requests from the last 14 days on the **Activity** page (`/activity`, or filtered via `?source=requests`), where creators and admins (for orphaned or automation Docs) can answer incoming requests inline via `POST /eve/v1/doc-access/decision`, and requesters see a neutral `sent` entry (no title, original timestamp) under **Sent by you** unless live access currently succeeds in that team.
 
 Whoever decides is chosen once, when the request is made. If the creator leaves the team without answering, the admins are not asked about it for the rest of the 14 days. An admin can add the person under Share at any time.
 
@@ -246,7 +247,7 @@ Workbench pages are under [`app/(app)/(workbench)/`](<../apps/web/app/(app)/(wor
 | Route | Page |
 | --- | --- |
 | `/chat` | Web chat with Waka. |
-| `/activity` | What waits for the member and what was handled: [approvals, goal questions and task runs](channels.md#activity-page). |
+| `/activity` | What waits for the member, what was handled, and team document access requests: [approvals, goal questions, task runs and Requests](channels.md#activity-page). |
 | `/goals/new` | A [new goal](scheduled-tasks.md#goal-pages): a private conversation that agrees on the plan. |
 | `/goals`, `/goals/{id}` | The member’s own [goals](scheduled-tasks.md#goals), web goals shared with them or the team, and goals in Slack channels they can open. Admins switch to the team’s goals. |
 | `/channels` | Chat apps: one row per app, where members connect WhatsApp, Telegram or iMessage and admins connect the team's apps; AI readiness notice. |

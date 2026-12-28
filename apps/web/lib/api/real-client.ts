@@ -110,6 +110,10 @@ export function fetchActivityHistory(orgId: string, source: ActivitySource | nul
   return getJson(`/api/orgs/${orgId}/activity/history${query.size ? `?${query}` : ""}`);
 }
 
+export function fetchActivityRequests(orgId: string) {
+  return getJson(`/api/orgs/${orgId}/activity/requests`);
+}
+
 export function changeActivity(orgId: string, id: string, change: ActivityChange) {
   return sendJson(`/api/orgs/${orgId}/activity`, "PATCH", { id, change });
 }

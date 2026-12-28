@@ -35,13 +35,37 @@ function fromPage(at: Element | null, clicked: EventTarget | null) {
   return !at || at === document.body || (at === clicked && !at.closest("[role=dialog], [role=alertdialog], [role=menu], [role=listbox]"));
 }
 
+/** Local attribution only: clearing a draft ends it; submission waits for admission and consumes it once. */
+export class NextStepSend {
+  private accepted: string | null = null;
+  private pending = new Map<string, { original: string; text: string }>();
+
+  accept(text: string) { this.accepted = text; }
+  change(text: string) { if (!text.trim()) this.accepted = null; }
+  submit(id: string, text: string) {
+    if (this.accepted !== null) this.pending.set(id, { original: this.accepted, text });
+    this.accepted = null;
+  }
+  restore(id: string) {
+    this.accepted = this.pending.get(id)?.original ?? null;
+    this.pending.delete(id);
+  }
+  confirm(id: string): boolean | undefined {
+    const pending = this.pending.get(id);
+    this.pending.delete(id);
+    return pending && pending.text !== pending.original;
+  }
+}
+
 /**
  * One suggested next message after the reply to `answered`, asked for once. It goes for good when anything enters the
  * box or on Escape, and hides while `quiet` is false. `streaming` tells that the reply comes to this page. No answer, a late one or a failure shows nothing.
  */
-export function useNextStep({ orgId, answered, streaming, quiet, empty, onAccept }: {
+export function useNextStep({ orgId, conversation, answered, streaming, quiet, empty, onAccept }: {
+  conversation?: string;
   orgId: string | null | undefined; answered: string | null; streaming: boolean; quiet: boolean; empty: boolean; onAccept: (text: string) => void;
 }) {
+  const place = conversation ? "job" : "chat";
   const [answer, setAnswer] = React.useState<{ message: string; text: string } | null>(null);
   const [retired, setRetired] = React.useState<string | null>(null);
   if (answered && !empty && retired !== answered) setRetired(answered);
@@ -55,26 +79,26 @@ export function useNextStep({ orgId, answered, streaming, quiet, empty, onAccept
       asked.current = wanted;
       streamed.current = false;
       try {
-        const response = await fetch(`/eve/v1/web/next-step?${new URLSearchParams({ message: wanted })}`, { method: "POST", signal: AbortSignal.timeout(ANSWER_WAIT_MS) });
+        const response = await fetch(`/eve/v1/web/next-step?${new URLSearchParams({ message: wanted, client: "web", ...(conversation && { conversation }) })}`, { method: "POST", signal: AbortSignal.timeout(ANSWER_WAIT_MS) });
         const { suggestion } = await response.json() as { suggestion?: string | null };
         if (suggestion && asked.current === wanted) setAnswer({ message: wanted, text: suggestion });
       } catch { /* The box stays as it is. */ }
     }, streamed.current ? 0 : OTHER_PAGE_WAIT_MS);
     return () => window.clearTimeout(timer);
-  }, [wanted]);
+  }, [wanted, conversation]);
 
   const text = answer && answer.message === wanted ? answer.text : null;
   const shown = React.useRef<string | null>(null);
   React.useEffect(() => {
     if (!text || shown.current === wanted) return;
     shown.current = wanted;
-    trackProductEvent("waka_next_step", { org_id: orgId, action: "shown" });
-  }, [text, wanted, orgId]);
+    trackProductEvent("waka_next_step", { org_id: orgId, action: "shown", client: "web", place });
+  }, [text, wanted, orgId, place]);
 
   function accept(method: "keyboard" | "touch") {
     if (!text) return;
     setRetired(answered);
-    trackProductEvent("waka_next_step", { org_id: orgId, action: "accepted", method });
+    trackProductEvent("waka_next_step", { org_id: orgId, action: "accepted", method, client: "web", place });
     onAccept(text);
   }
   /** True when the suggestion took the key. */
@@ -85,7 +109,7 @@ export function useNextStep({ orgId, answered, streaming, quiet, empty, onAccept
     if (action === "accept") accept("keyboard");
     else {
       setRetired(answered);
-      trackProductEvent("waka_next_step", { org_id: orgId, action: "dismissed" });
+      trackProductEvent("waka_next_step", { org_id: orgId, action: "dismissed", client: "web", place });
     }
     return true;
   }

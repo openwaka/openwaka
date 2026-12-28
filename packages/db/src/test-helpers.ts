@@ -52,7 +52,7 @@ export async function seedWebConversation(organizationId: string, memberId: stri
   const chat = await ensureChat({ organizationId, platform: "web", channelId: threadId, threadRootId: memberId, chatType: "p2p" });
   await db.insert(tables.message).values({ id, turnId: id, organizationId, chatId: chat.id, role: "user", parts: [] });
   await db.insert(tables.chatStateCache).values([
-    ...["active:" + threadId, `uploads:m1:${threadId}`, `answered:i1:${threadId}`, `sign-in-settled:m1:${threadId}`, `receipt:${threadId}:m1`]
+    ...["active:" + threadId, `next-step:${threadId}`, `uploads:m1:${threadId}`, `answered:i1:${threadId}`, `sign-in-settled:m1:${threadId}`, `receipt:${threadId}:m1`]
       .map((cacheKey) => ({ keyPrefix, cacheKey, value: JSON.stringify(text) })),
     ...(isJobId(about) ? [{ keyPrefix: jobPrefix(memberId), cacheKey: about, value: JSON.stringify({ title: text }) }] : []),
   ]);

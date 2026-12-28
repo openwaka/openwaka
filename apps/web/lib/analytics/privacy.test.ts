@@ -112,6 +112,7 @@ test("Meta preserves click time and case only on consented server events, never 
 
 test("analytics keeps chat and setup categories without prompts, fragments or unrecognized subpaths", () => {
   assert.equal(analyticsPath("/chat?prompt=confidential#secret"), "/chat");
+  assert.equal(analyticsPath("/chat?job=private-conversation"), "/chat");
   assert.equal(analyticsPath("/setup/?from=private"), "/setup");
   assert.equal(analyticsPath("/chat/private"), "/other");
   assert.equal(analyticsPath("/login?next=%2Fchat%3Fprompt%3Dsecret"), "/login");
@@ -156,8 +157,18 @@ test("product analytics strips unregistered data and uses event-local team group
   assert.ok(!JSON.stringify(aggregate).includes("team-b"));
   captureProductEvent("unregistered" as never, actor);
   captureProductEvent("waka_turn_finished", {});
+  for (const [client, place, orgId] of [["web", "chat", "team-a"], ["app", "job", "team-b"]]) {
+    const fields = { client, place, action: "sent", edited: false, text: "private-message", suggestion: "private-suggestion", conversation: "private-conversation" };
+    captureProductEvent("waka_next_step", { ...actor, orgId }, fields);
+    const sent = await sink.next();
+    assert.deepEqual(ownProperties(sent), { product: "waka", source: "agent", org_id: orgId, client, place, action: "sent", edited: false });
+    assert.deepEqual(sent.properties.$groups, { team: orgId });
+    assert.ok(!JSON.stringify(sent).includes("private-"));
+  }
+  assert.deepEqual(productProperties("waka_next_step", { action: "sent", client: "unknown", place: "goal", edited: "yes" }), { action: "sent" });
   process.env.POSTHOG_KEY = "";
   captureProductEvent("waka_turn_finished", actor, props);
+  captureProductEvent("waka_next_step", actor, { action: "sent", client: "web", place: "job", edited: true });
   await sink.none();
 });
 

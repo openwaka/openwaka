@@ -22,7 +22,7 @@ function siteLiveDataNames(files: readonly DocAsset[]) {
 export function requireSiteLiveDataNames(files: readonly DocAsset[], sources: readonly Pick<DocDataSource, "name">[]) {
   const unknown = siteLiveDataNames(files).filter(name => !sources.some(source => source.name === name));
   if (unknown.length) {
-    throw new SiteError(`The Site calls liveData() for ${unknown.map(name => JSON.stringify(name)).join(", ")}, which is not configured on this Site. Use publish_site with data to add or change live data sources.`);
+    throw new SiteError(`The Site calls liveData() for ${unknown.map(name => JSON.stringify(name)).join(", ")}, which is not configured on this Site. Use publish_site with data to add or change live data sources, or remove the liveData() call.`);
   }
 }
 

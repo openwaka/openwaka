@@ -21,7 +21,7 @@ To show figures from a connected account without letting people enter anything, 
 
 ## Availability and prerequisites
 
-- Sites with sign-in have to be turned on for your team. If Waka says it cannot build one, ask the person who runs your installation.
+- Sites with sign-in are available automatically for eligible teams (all teams or paid Team plans, depending on the deployment). If Waka says it cannot build one, check your plan in [Billing](credits-and-billing.md) or ask the person who runs your installation. Hosting and the site database are included without extra credit charges beyond the chat turns that build or update the site; operators may set a per-team site limit.
 - Ask in a direct chat with Waka or in a room only your team can read. Rooms with guests or other companies and automations cannot create or change these sites.
 - The person who created the site and team admins can change, restore, share or delete it, and manage its clients and data in chat.
 

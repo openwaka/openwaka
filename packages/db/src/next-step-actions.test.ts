@@ -1,0 +1,141 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, test } from "node:test";
+
+import { db } from "./client";
+import {
+  attachNextStepMessageRef,
+  claimNextStepAction,
+  deleteNextStepActionsForMember,
+  deleteNextStepActionsForOrg,
+  deleteNextStepActionsForSlackOrg,
+  deleteNextStepActionsForWebJobs,
+  findNextStepActionSetByToken,
+  generateNextStepToken,
+  hasOfferedNextStepSchedule,
+  pruneExpiredNextStepActions,
+  readActiveNextStepActionSet,
+  readNextStepActionSet,
+  releaseNextStepAction,
+  retireActiveNextStepActions,
+  saveNextStepActionSet,
+  updateNextStepScheduleState,
+} from "./next-step-actions";
+
+after(() => db.$client.end());
+
+function sampleRecord(overrides: Partial<Parameters<typeof saveNextStepActionSet>[0]> = {}): Parameters<typeof saveNextStepActionSet>[0] {
+  const orgId = overrides.orgId ?? `org-${randomUUID()}`;
+  const memberId = overrides.memberId ?? `mem-${randomUUID()}`;
+  const userId = overrides.userId ?? `usr-${randomUUID()}`;
+  return {
+    token: generateNextStepToken(),
+    orgId,
+    memberId,
+    userId,
+    requesterName: "Ada",
+    locale: "zh",
+    channel: "slack",
+    conversationKey: "T1:C1:1700.1",
+    replyId: "reply-1",
+    sessionId: "sess-1",
+    auth: { authenticator: "waka-slack", principalId: userId, principalType: "user", attributes: { orgId, memberId, userId } },
+    actions: [
+      {
+        kind: "schedule",
+        label: "每个工作日 11:00 发到这里",
+        message: "按每个工作日 11:00 设成定时任务",
+        schedule: { kind: "weekly", weekdays: [1, 2, 3, 4, 5], minuteOfDay: 660, timeZone: "Asia/Shanghai", explicitTime: true, showTimeZone: false },
+        requiresSpendConfirm: false,
+      },
+      { kind: "prompt", label: "再查三家同行", message: "再查三家同行的动态" },
+    ],
+    ...overrides,
+  };
+}
+
+test("atomic claim allows only one concurrent click, release restores, and schedule state updates", async (t) => {
+  const rec = sampleRecord();
+  t.after(() => deleteNextStepActionsForOrg(rec.orgId));
+
+  await saveNextStepActionSet(rec);
+  assert.equal(await hasOfferedNextStepSchedule(rec.orgId, rec.memberId, rec.channel, rec.conversationKey), true);
+
+  // Concurrent double-click: only one wins.
+  const [first, second] = await Promise.all([
+    claimNextStepAction(rec.orgId, rec.memberId, rec.token, 0),
+    claimNextStepAction(rec.orgId, rec.memberId, rec.token, 0),
+  ]);
+  const winners = [first, second].filter(Boolean);
+  assert.equal(winners.length, 1);
+  const winner = winners[0]!;
+  assert.equal(winner.record.scheduleState?.status, "setting");
+
+  // Release on transient dispatch error restores open state so user can retry.
+  assert.equal(await releaseNextStepAction(rec.orgId, rec.memberId, rec.token, "wrong-claim"), false);
+  assert.equal(await releaseNextStepAction(rec.orgId, rec.memberId, rec.token, winner.claimId), true);
+
+  const retry = await claimNextStepAction(rec.orgId, rec.memberId, rec.token, 0);
+  assert.ok(retry);
+  await updateNextStepScheduleState(rec.orgId, rec.memberId, rec.token, { status: "waiting_confirmation" });
+  const waiting = await findNextStepActionSetByToken(rec.orgId, rec.token);
+  assert.equal(waiting?.scheduleState?.status, "waiting_confirmation");
+
+  await updateNextStepScheduleState(
+    rec.orgId, rec.memberId, rec.token,
+    { status: "scheduled", taskId: "task-123", summaryLabel: "每个工作日 11:00（北京时间）发到这里", nextRunLabel: "明天 11:00" },
+    { createdTaskId: "task-123" },
+  );
+  // onlyIfNotScheduled must never overwrite a saved schedule.
+  await updateNextStepScheduleState(rec.orgId, rec.memberId, rec.token, { status: "failed", reason: "not_saved" }, { onlyIfNotScheduled: true });
+  const saved = await readNextStepActionSet(rec.orgId, rec.memberId, rec.token);
+  assert.equal(saved?.scheduleState?.status, "scheduled");
+  assert.equal(saved?.createdTaskId, "task-123");
+});
+
+test("retireActiveNextStepActions retires open set, returns messageRef, and preserves offeredSchedule", async (t) => {
+  const rec = sampleRecord();
+  t.after(() => deleteNextStepActionsForOrg(rec.orgId));
+
+  await saveNextStepActionSet(rec);
+  await attachNextStepMessageRef(rec.orgId, rec.memberId, rec.channel, rec.conversationKey, rec.token, {
+    channel: "slack", teamId: "T1", channelId: "C1", ts: "1700.2", threadTs: "1700.1",
+  });
+
+  const retired = await retireActiveNextStepActions(rec.orgId, rec.memberId, rec.channel, rec.conversationKey);
+  assert.equal(retired?.token, rec.token);
+  assert.equal(retired?.messageRef?.channel === "slack" ? retired.messageRef.ts : null, "1700.2");
+  assert.equal(await claimNextStepAction(rec.orgId, rec.memberId, rec.token, 1), null);
+  assert.equal(await hasOfferedNextStepSchedule(rec.orgId, rec.memberId, rec.channel, rec.conversationKey), true);
+});
+
+test("expiry prune and scoped deletions clean up next-step rows", async (t) => {
+  const orgId = `org-${randomUUID()}`;
+  const memberId = `mem-${randomUUID()}`;
+  t.after(() => deleteNextStepActionsForOrg(orgId));
+
+  const oldNow = new Date(Date.now() - 8 * 24 * 60 * 60_000);
+  const expiredRec = sampleRecord({ orgId, memberId, channel: "teams", conversationKey: "T:room1" });
+  await saveNextStepActionSet(expiredRec, oldNow);
+  assert.equal(await readNextStepActionSet(orgId, memberId, expiredRec.token), null);
+  const pruned = await pruneExpiredNextStepActions(new Date());
+  assert.ok(pruned >= 1);
+
+  const mainWeb = sampleRecord({ orgId, memberId, channel: "web", conversationKey: `web:${memberId}:chat` });
+  const jobWeb = sampleRecord({ orgId, memberId, channel: "web", conversationKey: `web:${memberId}:job12345678901234567890` });
+  const slackRec = sampleRecord({ orgId, memberId, channel: "slack", conversationKey: "T1:C1:1.1" });
+  await saveNextStepActionSet(mainWeb);
+  await saveNextStepActionSet(jobWeb);
+  await saveNextStepActionSet(slackRec);
+
+  await deleteNextStepActionsForWebJobs(memberId, "job12345678901234567890");
+  assert.equal(await readActiveNextStepActionSet(orgId, memberId, "web", jobWeb.conversationKey), null);
+  assert.ok(await readActiveNextStepActionSet(orgId, memberId, "web", mainWeb.conversationKey));
+
+  await deleteNextStepActionsForSlackOrg(orgId);
+  assert.equal(await readNextStepActionSet(orgId, memberId, slackRec.token), null);
+  assert.ok(await readNextStepActionSet(orgId, memberId, mainWeb.token));
+
+  await deleteNextStepActionsForMember(memberId);
+  assert.equal(await readNextStepActionSet(orgId, memberId, mainWeb.token), null);
+});

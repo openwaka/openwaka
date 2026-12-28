@@ -88,6 +88,13 @@ import { CONTINUED_RUN, giveBackContinuedRun, sendReply } from "../lib/continued
 import { requestContinued } from "../lib/stopped-requests";
 import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, recordScheduledOutcome, scheduledDeliveryParts, unfinishedRunLine, withholdScheduledRun } from "../lib/scheduled-result";
 import { answerQuietQuestion, QUIET_ACTIONS } from "../lib/quiet-question";
+import {
+  handleSlackNextStepAction,
+  offerSlackNextStepActions,
+  retireSlackNextStepActions,
+  SLACK_NEXT_STEP_ACTION_PREFIX,
+} from "../lib/slack-next-step";
+import { NEXT_STEP_ACTION_AUTH_ATTRS } from "../lib/next-step-dispatch";
 import { answerScheduledBudget, hasOpenCard, hasScheduledCard, messageScheduledBudget, scheduledOutcome, showScheduledBudget, stepReview } from "../lib/scheduled-budget";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { goalWakeIssuerPrefix, isGoalWake } from "../lib/goal-auth";
@@ -287,6 +294,9 @@ async function authenticate(ctx: SlackInboundMessageContext, message: SlackMessa
       if (!ctx.edit) await tell(await colleagueWaiting(session!.id, state.blocked, channelId, await slackTeamLocale(orgId)));
       return null;
     }
+  }
+  if (!ctx.edit && auth.attributes.memberId && slackTeamId) {
+    void retireSlackNextStepActions(orgId, String(auth.attributes.memberId), slackTeamId, channelId, threadTs ?? "");
   }
   return withHistory({ auth });
 }
@@ -782,7 +792,7 @@ const slack = slackChannel({
   uploadPolicy: { maxBytes: SLACK_FILE_LIMIT },
   turnPolicy: "steer",
   // Eve's default plus the run a reply continues, so that a second message during the turn keeps it.
-  preserveAuthAttributes: ["action_token", CONTINUED_RUN],
+  preserveAuthAttributes: ["action_token", CONTINUED_RUN, ...NEXT_STEP_ACTION_AUTH_ATTRS],
   // Names only: a member's email address stays on the server, where resolveSlackSender matches it to an account.
   messageContext: { users: {
     name: true,
@@ -1347,6 +1357,30 @@ const slack = slackChannel({
               ? await lowCreditNotice(data, lowCreditScope(auth), { sessionId: ctx.session.id }) : null;
             if (lowCredits) {
               await postCompletedSlackReply(ctx.channel, linkifySlackMarkdown(lowCredits)).catch(() => console.warn("Could not send the low-credit notice"));
+            } else if (typeof segmentId !== "string" && !auth?.attributes.eventRunId && !state.wakaExternal && !quietFollow(auth?.attributes)) {
+              const { internal, review } = await checkReplyAudience(ctx).catch(() => ({ internal: false, review: true }));
+              if (internal && !review) {
+                const { teamId: slackTeam, channelId: slackChannel, threadTs: slackThread } = ctx.channel.slack;
+                if (slackTeam) await offerSlackNextStepActions({
+                  sessionId: ctx.session.id,
+                  turnId: data.turnId,
+                  auth: ctx.session.auth,
+                  view: ctx.view,
+                  teamId: slackTeam,
+                  channelId: slackChannel,
+                  threadTs: slackThread ?? "",
+                  internal: true,
+                  postMessage: async (msg) => {
+                    const posted = await ctx.channel.slack.request("chat.postMessage", {
+                      channel: slackChannel,
+                      ...(slackThread && { thread_ts: slackThread }),
+                      text: msg.text,
+                      blocks: msg.blocks,
+                    });
+                    return posted.ok && typeof posted.ts === "string" ? { ts: posted.ts } : null;
+                  },
+                }).catch(() => console.warn("Could not offer Slack next-step buttons"));
+              }
             }
             return settled;
           }
@@ -1828,6 +1862,21 @@ const routes = slack.routes.map((route) => {
                 const member = await resolveSlackMember(userId, teamId, false, true);
                 if (member) await answerScheduledBudget(id, choice, { channel: "waka-slack", ...member });
               })().catch(() => console.warn("Slack continuation answer failed")));
+            }
+            return new Response("ok");
+          }
+          if (action?.action_id?.startsWith(SLACK_NEXT_STEP_ACTION_PREFIX)) {
+            if (action.value && userId && teamId && payload.channel?.id) {
+              args.waitUntil(handleSlackNextStepAction({
+                actionValue: action.value,
+                userId,
+                teamId,
+                channelId: payload.channel.id,
+                messageTs: payload.message?.ts ?? payload.container?.message_ts,
+                responseUrl: payload.response_url,
+                connection,
+                args,
+              }).catch(() => console.warn("Slack next-step action failed")));
             }
             return new Response("ok");
           }

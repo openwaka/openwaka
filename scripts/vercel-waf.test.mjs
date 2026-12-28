@@ -61,12 +61,16 @@ function budget(path) {
 }
 
 describe("WAF rules", () => {
-  it("gives each account endpoint exactly one per-IP budget, the same as before the move", () => {
+  it("gives each limited endpoint exactly one per-IP budget", () => {
     assert.equal(budget("/api/auth/email-otp/send-verification-otp"), "5/600s ip");
     assert.equal(budget("/api/auth/email-otp/request-email-change"), "5/600s ip");
     assert.equal(budget("/api/auth/sign-in/email-otp"), "10/60s ip");
     assert.equal(budget("/api/auth/organization/invite-member"), "20/600s ip");
     assert.equal(budget("/api/orgs/org_123/invitations/batch"), "20/600s ip");
+    assert.equal(budget("/api/orgs/org_123/billing/promotion"), "30/600s ip");
+    assert.equal(budget("/api/auth/subscription/upgrade"), "30/600s ip");
+    assert.equal(budget("/api/auth/subscription/cancel"), "100/10s ip");
+    assert.equal(budget("/api/orgs/org_123/billing"), null);
     assert.equal(budget("/api/orgs/org_123/members"), null);
     assert.equal(budget("/api/auth/sign-in/social"), "3/10s ip");
     assert.equal(budget("/api/auth/sign-in/oauth2"), "3/10s ip");

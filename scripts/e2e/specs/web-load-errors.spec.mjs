@@ -55,7 +55,7 @@ test("workbench: a failed first load shows Retry instead of skeletons", async (t
 test("workbench: a failed account read says why in words and offers Retry", async (t) => {
   const ada = await t.user("Ada");
   await t.team(ada, "Ada Team");
-  const context = /\/api\/me\/context$/;
+  const context = /\/api\/me\/context(\?|$)/;
   const serverError = (route) => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "internal_error" }) });
   const page = await t.page(ada);
   await page.route(context, serverError);

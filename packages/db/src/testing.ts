@@ -16,7 +16,7 @@ import {
 
 export { clearObjectCache } from "./fs/object-cache";
 export { zipFixture } from "./zip-fixture";
-export { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestSession, makeTestUser } from "./test-helpers";
+export { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestSession, makeTestUser, behindTransactionPooler } from "./test-helpers";
 
 export class MemoryBlobStore implements BlobStore {
   readonly #objects = new Map<string, Uint8Array>();
@@ -146,3 +146,6 @@ export class MemoryObjectStore implements ObjectStore {
 function metaOf(key: string, stored: Stored): ObjectMeta {
   return { key, size: stored.bytes.byteLength, etag: stored.etag, mtime: stored.mtime, contentType: stored.contentType, metadata: { ...stored.metadata } };
 }
+
+// Site fixtures need a separate public schema and cluster-local login roles.
+export { Client as TestClient } from "pg";

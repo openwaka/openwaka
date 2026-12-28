@@ -10,7 +10,7 @@ Teams that want an AI coworker. An admin sets up the team, connects integrations
 
 ## Product Purpose
 
-OpenWaka is a team AI coworker. People ask it for work in web chat or in a chat app. It pulls data from connected tools, writes reports, runs scheduled tasks, and asks before anything hard to undo. The console is where a team sets that up and inspects the results: chat, chat-app links, scheduled tasks, integrations, published Docs, skills, members and billing.
+OpenWaka is a team AI coworker. People ask it for work in web chat or in a chat app. It pulls data from connected tools, writes reports, runs automations, and asks before anything hard to undo. The console is where a team sets that up and inspects the results: chat, chat-app links, automations, integrations, published Docs, skills, members and billing.
 
 ## Positioning
 
@@ -21,25 +21,27 @@ OpenWaka is a coworker, not a tool.
 
 ## Navigation Modules
 
-The console opens on Chat (`/chat`). The sidebar has the main modules; Settings swaps the sidebar for the settings list, with "Back to Waka" on top.
+The console opens on Chat (`/chat`). A narrow sidebar has the main modules and stays the same on every page. Settings and Skills add a second column beside it. On a phone the sidebar is a drawer, where the settings list takes its place with "Back to Waka" on top.
 
 Main modules:
 
-1. **Chat** (`/chat`): web chat with Waka for the current team.
-2. **Chat apps** (`/channels`): WhatsApp, Telegram and iMessage as this deployment has configured them, with each member's own link; the team's own Slack app, which an admin connects and disconnects here. Unconfigured apps show an admin setup hint.
-3. **Scheduled tasks** (`/reminders`, `/reminders/[reminderId]`): one-off and recurring tasks, as a list or a calendar. Create, edit, pause, resume, cancel (final), run now, and see run history.
-4. **Integrations** (`/connector`, `/connector/[service]`): catalog of connectors with team or personal accounts, plus custom MCP servers (`/connector/mcp/[id]`).
-5. **Docs** (`/docs`): the team's published documents, with search, filters and sharing. `/docs/[docId]` is the reader, which has no sidebar.
-6. **Skills** (`/skills`, `/skills/[name]`): the team's skills. Everyone reads the files; admins upload, edit text files and download.
+1. **Chat** (`/chat`): web chat for the current team, with `!fast` and `!deep` for one reply.
+2. **Activity** (`/activity`): what waits for the member, with a count of the unopened items in the menu: approval cards, goal questions and their own scheduled runs that failed, were missed or are blocked. Below it are 12 months of handled items and results, by day. Each item links to where it is handled. A waiting item can be dismissed, a handled one removed, and both undone. Filters by app, goals and automations. Shown while the `activity` flag is on.
+3. **Goals** (`/goals`, `/goals/[goalId]`): the member’s own goals, with what Waka waits for, the plan, history, result and credits. Pause, resume, stop (final) or change the credit cap. An admin switches to the team’s goals, where private ones are only counted per person. When someone leaves the team, an admin can read and take over their unfinished web goals. Shown when the team can start goals or the member can see one. A goal starts here, in web chat, Slack or Microsoft Teams. Slack goals are answered in their thread, all others on their page.
+4. **Chat apps** (`/channels`): WhatsApp, Telegram and iMessage as this deployment has configured them, with each member's own link; the team's own Slack and Microsoft Teams, which an admin connects here and manages on a page per app (connection, access, channels and their models). Every app has the same row, and everything beyond its status sits behind Manage. Unconfigured apps show an admin setup hint.
+5. **Automations** (`/reminders`, `/reminders/[reminderId]`): work Waka starts on its own, on a schedule or when something happens, in one list. Scheduled ones also have a calendar, run now and run history. Create, edit, pause, resume, cancel or delete (final).
+6. **Integrations** (`/connector`, `/connector/[service]`): catalog of connectors with accounts that are private, shared with specific teammates or open to the team, plus custom REST APIs (`/connector/api/[id]`) and custom MCP servers (`/connector/mcp/[id]`).
+7. **Docs** (`/docs`): the team's published documents, with search, filters and sharing. `/docs/[docId]` is the reader, which has no sidebar.
+8. **Skills** (`/skills`, `/skills/[name]`): the team's skills. Everyone reads the files; admins upload, edit text files and download.
 
 Settings:
 
-- **Team** (`/team`): name, avatar, the agent's display name, delete team (admin).
-- **Members** (`/members`): members and pending invitations. Admins invite by email or share an invitation link, change roles and remove members; anyone can leave. Roles are admin and member.
-- **Billing** (`/billing`): credits, plan, top-ups. Exists only when billing is enabled on the deployment; otherwise the page is a 404 and the link is hidden.
-- **Profile** (`/account`): name, email, language, time zone, teams, sign out.
+- **Team** (`/team`): all members can set their personal model and start brand kit setup in chat. Admins manage the name, avatar, agent display name, communication style, workspace instructions, workspace and command models, and team deletion.
+- **Members** (`/members`): members and pending invitations. Admins invite by email or share an invitation link, change roles, remove members and choose whether Waka covers for out-of-office teammates; anyone can leave. Roles are admin and member.
+- **Billing** (`/billing`): credits, personal or team usage, plan, top-ups. Exists only when billing is enabled on the deployment; otherwise the page is a 404 and the link is hidden.
+- **Profile** (`/account`): name, email, language, time zone, private personal context for your requests in direct and internal team chats, teams, sign out, and your own usage when billing is on.
 
-Standalone pages (no sidebar): sign-in, create team, pick team, accept invitation or join link, and the 404 page.
+Standalone pages (no sidebar): sign-in, create team, pick team, accept invitation or join link, the live view of Waka's cloud browser for the person it works for, checkout (`/checkout`, when billing is enabled: a team admin starts a Team subscription, with an offer from an email link or a typed code), and the 404 page.
 
 ## Localization
 

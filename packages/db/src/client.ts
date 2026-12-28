@@ -118,6 +118,26 @@ export async function transaction<T>(
   }
 }
 
+/**
+ * Run `work` while holding advisory locks, or answer `{ acquired: false }` when another holder has one. The locks belong to
+ * a transaction, so Postgres releases them however it ends. Session locks do not survive a transaction pooler such as
+ * Neon's pooled URL: the unlock can reach another server connection and leave the lock held. `work` runs outside this
+ * transaction, and `timeout` must cover all of it: after that the locks are gone.
+ */
+export async function withAdvisoryLocks<T>(
+  keys: readonly string[],
+  work: () => Promise<T>,
+  options: { timeout: number; maxWait?: number },
+): Promise<{ acquired: true; value: T } | { acquired: false }> {
+  return transaction(async tx => {
+    for (const key of keys) {
+      const { rows } = await tx.execute<{ locked: boolean }>(sql`SELECT pg_try_advisory_xact_lock(hashtextextended(${key}, 0)) AS locked`);
+      if (!rows[0]?.locked) return { acquired: false };
+    }
+    return { acquired: true, value: await work() };
+  }, options);
+}
+
 export function requireRow<T>(row: T | undefined): T {
   if (row === undefined) throw new Error("Database record not found");
   return row;

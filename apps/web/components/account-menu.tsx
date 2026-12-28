@@ -5,7 +5,7 @@ import { Menu } from "@base-ui/react/menu";
 import { cn } from "cn";
 
 const itemClass =
-  "flex w-full cursor-pointer items-center gap-2 px-2.5 py-2 text-left text-sm outline-none select-none data-[highlighted]:bg-muted data-[disabled]:opacity-50";
+  "flex min-h-9 w-full cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm outline-none select-none data-[highlighted]:bg-muted data-[disabled]:opacity-50";
 
 type MenuSide = "top" | "bottom" | "left" | "right";
 type MenuAlign = "start" | "center" | "end";
@@ -69,6 +69,16 @@ export function AccountMenuLink({ className, ...props }: ComponentProps<typeof M
   return <Menu.LinkItem className={cn(itemClass, className)} closeOnClick {...props} />;
 }
 
+/** Items under a heading that is not an item itself. A screen reader names the group when it enters it. */
+export function AccountMenuGroup({ label, children }: { label: ReactNode; children: ReactNode }) {
+  return (
+    <Menu.Group>
+      <Menu.GroupLabel className="flex items-center gap-2 px-2 py-1.5 text-sm">{label}</Menu.GroupLabel>
+      {children}
+    </Menu.Group>
+  );
+}
+
 export function AccountMenuSeparator() {
-  return <Menu.Separator className="my-1 h-px bg-border" />;
+  return <Menu.Separator className="my-1 h-px bg-divider-subtle" />;
 }

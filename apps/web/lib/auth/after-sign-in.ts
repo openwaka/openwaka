@@ -26,6 +26,8 @@ export async function continueAfterSignIn(input: { next: string | null }): Promi
     const destination = resolvePostAuthDestination({
       next: input.next,
       organizations,
+      // Not me.body.orgId: without an open team it names the first one the person joined.
+      activeOrganizationId: organizations.length > 1 ? (await authClient.getSession()).data?.session.activeOrganizationId : null,
       // A deployment that already hosts its one team sends users without a team to /onboarding/org, which asks for an invitation.
       allowCreateTeam: me.body.canCreateTeam === true,
     });

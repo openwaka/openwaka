@@ -53,3 +53,30 @@ jobs:
           else
             gh release create "$TAG" --target "$HEAD_SHA" --title "$TAG" --generate-notes --verify-tag
           fi
+
+  # Rate limits live in the Vercel firewall, outside the deployment. See docs/auth-and-teams.md#rate-limiting-and-bot-protection.
+  waf:
+    needs: release
+    # Forks and self-hosted copies leave the project ID unset. The environment below is not readable here, so it is a repository variable.
+    if: vars.VERCEL_PROJECT_ID != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    # The token can change the whole Vercel project. Only main may use this environment.
+    environment: vercel-firewall
+    concurrency:
+      group: waf-main
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - run: node scripts/vercel-waf.mjs --apply
+        env:
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+          VERCEL_TEAM_SLUG: ${{ vars.VERCEL_TEAM_SLUG }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}

@@ -1,9 +1,11 @@
 "use client";
 
 import { createContext, useContext } from "react";
+import type { ScheduledTaskOutcome } from "@waka/db";
 import type { RunStatus } from "@waka/db/turn-outcome";
 import type { ChannelView } from "@/lib/channel-view";
 import type { CatalogChannelId, DeliveryChannel } from "@/lib/channels-data";
+import type { CreditPricing } from "@/lib/aisa-price";
 
 export type { DeliveryChannel } from "@/lib/channels-data";
 export type ReminderStatus = "active" | "paused" | "cancelled" | "completed";
@@ -41,12 +43,16 @@ export interface SimulationRecord {
   runAt: string;
   /** One of RUN_STATUSES in @waka/db/turn-outcome, which says what each value means. Typed, so every view that maps it is compiler-checked. */
   status: RunStatus;
+  taskOutcome?: ScheduledTaskOutcome;
   summary: string;
   reason?: string | null;
   /** Message bodies confirmed sent during the turn. */
   messages: string[];
   /** Names of files confirmed sent during the turn. */
   files: string[];
+  /** The viewer created the task and can continue this stopped run in Web chat. */
+  continuable?: boolean;
+  canResend?: boolean;
   channelUsed: string;
   reminderId?: string;
   reminderTitle?: string;
@@ -90,7 +96,10 @@ export interface ReminderItem {
   /** Total run count. simulationHistory includes only recent runs. */
   runCount: number;
   status: ReminderStatus;
+  /** When the task really runs next. */
   nextRunAt: string | null;
+  /** From when the task runs once a week. Set while Waka's question whether it is still needed is open. */
+  weeklyFrom: string | null;
   createdAt: string;
   simulationHistory: SimulationRecord[];
 }
@@ -119,6 +128,8 @@ export interface DemoState {
   aisaEnabled: boolean;
   /** Automatic AIsa spend per run for a task without its own budget; null until loaded. */
   aisaTurnLimitMicros: number | null;
+  /** How AIsa prices convert to credits; null without billing, undefined until loaded. */
+  aisaPricing?: CreditPricing;
   /** Minimum interval-task spacing enforced by this deployment (10 min normally; 30 min on Vercel Hobby). */
   minIntervalMinutes: number;
   /** The list left out older finished tasks (GET reminders' hasMore). */
@@ -148,6 +159,8 @@ export interface DemoContextType {
   addReminder: (draft: ReminderDraft) => Promise<ReminderWriteResult>;
   updateReminder: (id: string, draft: ReminderDraft) => Promise<ReminderWriteResult>;
   toggleReminderStatus: (id: string) => Promise<ActionResult>;
+  /** Answers Waka's question whether an active task is still needed: its usual schedule stays or comes back. */
+  keepReminder: (id: string) => Promise<ActionResult>;
   cancelReminder: (id: string) => Promise<ActionResult>;
   runReminderNow: (id: string) => Promise<{ ok: true; occurrenceId: string; status: RunStatus; reused: boolean } | { ok: false; error: string }>;
   updateWebBot: (instruction: string) => void;

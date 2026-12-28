@@ -1,0 +1,1 @@
+ALTER TABLE "event_handler" DROP CONSTRAINT "event_handler_delivery_channel", ADD CONSTRAINT "event_handler_delivery_channel" CHECK ("deliveryChannel" IN ('web','slack_dm','chat'));

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { consentedClick, GOOGLE_CLICK_SECONDS, landingClick, readClick } from "./google-click";
+import { consentedClick, CLICK_SECONDS, landingClick, readClick } from "./ad-click";
 import { analyticsPath, sanitizeAnalyticsProperties } from "./privacy";
+import { productProperties } from "./product-events";
 
 test("analytics removes OAuth parameters, invite tokens, document names, and titles", () => {
   const cleaned = sanitizeAnalyticsProperties({
@@ -26,14 +27,18 @@ test("unknown URLs are categorized without exporting arbitrary path segments", (
   assert.equal(analyticsPath("/zh/experts?ref=example"), "/zh/experts");
   assert.equal(analyticsPath("/overview?org=private"), "/overview");
   assert.equal(analyticsPath("/channels?slack=connected"), "/channels");
+  assert.equal(analyticsPath("/login?next=%2Fchannels%3Finstall%3Dslack&slack=email_required"), "/login");
+  assert.equal(sanitizeAnalyticsProperties({ $current_url: "https://openwaka.com/login?slack=workspace_taken" }).$current_url, "https://openwaka.com/login");
+  assert.equal(analyticsPath("/api/slack/oauth/callback?code=secret&state=secret"), "/other");
   assert.equal(analyticsPath("/bots?connect=whatsapp"), "/channels");
   assert.equal(analyticsPath("/channels/private-token"), "/channels/[id]");
   assert.equal(analyticsPath("/zh"), "/zh");
   assert.equal(analyticsPath("/pt-br/"), "/pt-br");
-  for (const path of ["/slack", "/zh/slack", "/pt-br/slack", "/de/slack"]) {
+  for (const path of ["/slack", "/zh/slack", "/pt-br/slack", "/de/slack", "/teams", "/zh/teams", "/pt-br/teams", "/de/teams"]) {
     assert.equal(analyticsPath(path + "?state=private"), path);
   }
   assert.equal(analyticsPath("/channels?install=slack"), "/channels");
+  assert.equal(analyticsPath("/teams/upload/private-ticket?state=private"), "/other");
   // Old chat-app addresses only redirect.
   assert.equal(analyticsPath("/integrations"), "/integrations");
   assert.equal(analyticsPath("/zh/integrations?search=private"), "/zh/integrations");
@@ -67,9 +72,11 @@ test("Google click IDs are allowed only in consented server conversions", () => 
     const click = landingClick(new URLSearchParams(`utm_medium=cpc&${key}=Ab_1-2`));
     assert.ok(click);
     const value = consentedClick(click, now);
-    assert.deepEqual(readClick(value, new Date(now)), { [key]: "Ab_1-2", click_time: new Date(now).toISOString() });
-    assert.equal(readClick(value, new Date(now - 1)), undefined);
-    assert.equal(readClick(value, new Date(now + GOOGLE_CLICK_SECONDS * 1000)), undefined);
+    assert.deepEqual(readClick("google", value, new Date(now)), { [key]: "Ab_1-2", click_time: new Date(now).toISOString() });
+    assert.equal(readClick("meta", value, new Date(now)), undefined);
+    assert.equal(readClick("google", value, new Date(now - 1)), undefined);
+    assert.equal(readClick("google", value, new Date(now + CLICK_SECONDS * 1000)), undefined);
+    assert.deepEqual(landingClick(new URLSearchParams(`fbclid=meta&${key}=Ab_1-2`)), click);
     assert.deepEqual(sanitizeAnalyticsProperties({
       [key]: "private", [`$session_entry_${key}`]: "private", $set_once: { [`$initial_${key}`]: "private" }, utm_source: "google",
     }), { $set_once: {}, utm_source: "google" });
@@ -79,8 +86,28 @@ test("Google click IDs are allowed only in consented server conversions", () => 
     assert.equal(landingClick(new URLSearchParams(query)), undefined);
   }
   for (const value of ["", "bad", `${now}.user_id.x`, `${now}.gclid.<tag>`, `${now}.gbraid.a.b`]) {
-    assert.equal(readClick(value, new Date(now)), undefined);
+    assert.equal(readClick("google", value, new Date(now)), undefined);
   }
+});
+
+test("Meta preserves click time and case only on consented server events, never in browser properties", () => {
+  const now = Date.now();
+  const click = landingClick(new URLSearchParams("utm_source=facebook&fbclid=Ab_1-2"));
+  assert.ok(click);
+  const value = consentedClick(click, now);
+  assert.deepEqual(readClick("meta", value, new Date(now + 5000)), {
+    fbc: `fb.1.${now}.Ab_1-2`, click_time: new Date(now).toISOString(),
+  });
+  assert.equal(readClick("google", value, new Date(now)), undefined);
+  assert.equal(readClick("meta", value, new Date(now - 1)), undefined);
+  assert.equal(readClick("meta", value, new Date(now + 90 * 86_400_000)), undefined);
+  for (const query of ["fbclid=x&fbclid=y", "fbclid=", "fbclid=a.b", "fbclid=" + "x".repeat(401), "fbclid=x&via=y", "gclid=&fbclid=x", "utm_source=meta"]) {
+    assert.equal(landingClick(new URLSearchParams(query)), undefined);
+  }
+  assert.deepEqual(sanitizeAnalyticsProperties({
+    fbclid: "private", $session_entry_fbclid: "private", $set: { $fbc: "private", $fbp: "private" },
+    $set_once: { $initial_fbclid: "private" }, utm_source: "facebook", utm_campaign: "launch",
+  }), { $set: {}, $set_once: {}, utm_source: "facebook", utm_campaign: "launch" });
 });
 
 test("analytics keeps chat and setup categories without prompts, fragments or unrecognized subpaths", () => {
@@ -160,4 +187,34 @@ test("product events have unique schemas, production callers and documented name
     assert.ok(docs.includes("| `" + name + "` |"), name);
     assert.ok(used.has(name), "no event producer for " + name);
   }
+});
+
+test("Teams turns and schedules keep the channel but never export tenant identifiers", () => {
+  for (const event of ["waka_turn_finished", "waka_scheduled_task_created"] as const) {
+    assert.deepEqual(productProperties(event, { channel: "teams", tenantId: "private" }), { channel: "teams" });
+    assert.deepEqual(productProperties(event, { channel: "teams/private" }), {});
+  }
+});
+
+test("Slack OAuth and onboarding accept only closed categories and bounded durations", () => {
+  const untrusted = {
+    entry_point: "https://example.test/?state=private", duration_ms: -1, detail: "private",
+    result: "private", reason: "private", action: "private", surface: "private", email: "private", token: "private",
+  };
+  for (const name of [
+    "waka_connection_started", "waka_connection_failed", "waka_admin_approval_interacted", "waka_slack_notice_interacted",
+    "waka_slack_oauth_abandoned_return", "waka_slack_onboarding_channels", "waka_channel_opened",
+  ] as const) assert.deepEqual(productProperties(name, untrusted), {});
+  for (const entry_point of ["console", "channels", "setup", "direct_install", "chat"]) {
+    assert.deepEqual(productProperties("waka_connection_started", { entry_point }), { entry_point });
+  }
+  for (const reason of ["denied", "expired", "invalid_state", "forbidden", "configuration", "identity", "conflict", "provider"]) {
+    const fields = { reason, duration_ms: 0, phase: "exchange" };
+    assert.deepEqual(productProperties("waka_connection_failed", { ...untrusted, ...fields }), fields);
+  }
+  assert.deepEqual(productProperties("waka_slack_oauth_abandoned_return", { duration_ms: 604_800_001 }), {});
+  assert.deepEqual(productProperties("waka_slack_onboarding_channels", { surface: "setup", action: "missing_scope", query: "private" }),
+    { surface: "setup", action: "missing_scope" });
+  assert.deepEqual(productProperties("waka_channel_opened", { channel: "slack", surface: "channels", href: "private" }),
+    { channel: "slack", surface: "channels" });
 });

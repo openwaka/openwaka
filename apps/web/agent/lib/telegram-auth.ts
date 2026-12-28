@@ -1,5 +1,6 @@
-import { db, telegramMemberOf } from "@waka/db";
+import { telegramMemberOf } from "@waka/db";
 
+import { scheduledRecipient } from "./scheduled-recipient";
 import { memberAuth } from "./whatsapp-auth";
 
 export function telegramAuth(
@@ -35,16 +36,7 @@ export async function verifyTelegramScheduledRun(
 ) {
   const attrs = auth.attributes;
   if (typeof attrs.orgId !== "string" || attrs.telegramUserId !== telegramUserId) return false;
-  const segment = await db.query.message
-    .findFirst({
-      where: { id: segmentId, organizationId: attrs.orgId, role: "assistant", status },
-      columns: {},
-      with: {
-        turn: { columns: { createdByUserId: true } },
-        chat: { columns: { platform: true, channelId: true, threadRootId: true } },
-      },
-    })
-    .then((row) => row ?? null);
+  const segment = await scheduledRecipient(attrs.orgId, segmentId, status);
   const member = await telegramMemberOf(telegramUserId);
   return member !== null && member.orgId === attrs.orgId && segment?.chat.platform === "telegram" && segment.chat.channelId === attrs.threadId &&
     segment.chat.threadRootId === member.memberId && segment.turn.createdByUserId === member.userId &&

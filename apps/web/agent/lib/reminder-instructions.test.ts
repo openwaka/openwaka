@@ -61,7 +61,7 @@ test("the system reminder block is byte-identical a minute later; the local time
   assert.equal(first.role ?? "system", "system");
   assert.equal(later.content, first.content);
   assert.equal(nextTurn.content, first.content);
-  assert.match(first.content, /^The user's time zone is Asia\/Shanghai\. /);
+  assert.doesNotMatch(first.content, /Shanghai/, "it would change with the speaker in a shared room");
   assert.doesNotMatch(first.content, /\d{2}:\d{2}/);
 
   const clock = await run(localTime, "turn-1", t0);
@@ -70,6 +70,13 @@ test("the system reminder block is byte-identical a minute later; the local time
     { role: "user", content: "The user's current local time is 2026-12-10T09:02 in Asia/Shanghai." });
   assert.equal((await run(localTime, "turn-1", t1))?.content, clock.content);
   assert.equal((await run(localTime, "turn-2", t1))?.content, "The user's current local time is 2026-12-10T09:03 in Asia/Shanghai.");
+});
+
+test("web chat gives its budget example in credits when billing is on, and in US$ without it", async t => {
+  t.mock.property(process, "env", { ...process.env, WAKA_BILLING: "1" });
+  assert.match((await session()(reminders, "turn-1", t0))!.content, /'this run cost about 170 credits, so I suggest a 200-credit per-run budget'/);
+  process.env.WAKA_BILLING = "";
+  assert.match((await session()(reminders, "turn-1", t0))!.content, /'this run cost about \$0\.42, so I suggest a \$0\.50 per-run budget'/);
 });
 
 test("a scheduled run gets neither the reminder block nor the local time", async () => {

@@ -1,0 +1,289 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "4d366450-5925-4e7a-84e4-3162493f3742",
+  "prevIds": [
+    "d94db108-2efa-4d13-bc58-cfe5e14c8b08",
+    "453d93b9-e4db-4798-b0b1-bd7d8c2fcbab"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "browser_sign_in"
+      ],
+      "writes": [
+        "s|tbl|public.browser_sign_in",
+        "n|tbl|public.browser_sign_in",
+        "e|tbl|public.browser_sign_in",
+        "n|rel|public.browser_sign_in",
+        "n|type|public.browser_sign_in",
+        "n|rel|public.browser_sign_in_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "browser_sign_in",
+        "browser_sign_in_organizationId_userId_site_key"
+      ],
+      "writes": [
+        "s|idx|public.browser_sign_in_organizationId_userId_site_key",
+        "n|idx|public.browser_sign_in_organizationId_userId_site_key",
+        "e|idx|public.browser_sign_in_organizationId_userId_site_key",
+        "n|rel|public.browser_sign_in_organizationId_userId_site_key"
+      ],
+      "reads": [
+        "n|tbl|public.browser_sign_in",
+        "n|sch|public",
+        "n|col|public.browser_sign_in.organizationId",
+        "n|col|public.browser_sign_in.userId",
+        "n|col|public.browser_sign_in.site"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "browser_sign_in"
+      ],
+      "writes": [
+        "s|fk|public.browser_sign_in.browser_sign_in_member_fkey",
+        "n|fk|public.browser_sign_in.browser_sign_in_member_fkey",
+        "e|fk|public.browser_sign_in.browser_sign_in_member_fkey",
+        "n|con|public.browser_sign_in.browser_sign_in_member_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.browser_sign_in",
+        "n|sch|public",
+        "n|tbl|public.member",
+        "n|sch|public",
+        "n|col|public.browser_sign_in.organizationId",
+        "n|col|public.browser_sign_in.userId",
+        "n|col|public.member.organizationId",
+        "n|col|public.member.userId",
+        "e|uniqueness|public.member.organizationId.userId"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "browser_sign_in",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "browser_sign_in",
+        "name": "id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "browser_sign_in",
+        "name": "organizationId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "browser_sign_in",
+        "name": "userId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "browser_sign_in",
+        "name": "site",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "browser_sign_in",
+        "name": "stateSealed",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "browser_sign_in",
+        "name": "allowedHosts",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 1,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "browser_sign_in",
+        "name": "createdAt",
+        "type": "timestamp(3)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "browser_sign_in",
+        "name": "lastUsedAt",
+        "type": "timestamp(3)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "browser_sign_in",
+        "name": "browser_sign_in_organizationId_userId_site_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "organizationId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "userId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "site",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "browser_sign_in",
+        "name": "browser_sign_in_member_fkey",
+        "nameExplicit": true,
+        "columns": [
+          "organizationId",
+          "userId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "member",
+        "columnsTo": [
+          "organizationId",
+          "userId"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "browser_sign_in",
+        "name": "browser_sign_in_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

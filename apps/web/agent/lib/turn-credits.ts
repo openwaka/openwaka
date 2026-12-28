@@ -1,11 +1,13 @@
 import { waitUntil } from "@vercel/functions";
-import { CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, billingEnabled, transaction, db, deductCredits, ensureChat, markedUpMicros, readCreditBalance, readCreditMarkup, readCreditPeriod, requireRow, tables } from "@waka/db";
+import { CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, billingEnabled, transaction, db, deductCredits, type CreditDeduction, type Database, ensureChat, markedUpMicros, readAvailableCredits, readCreditMarkup, readCreditUsd, requireRow, tables, webThreadId } from "@waka/db";
+import type { CreditUsageAlert } from "@waka/db/credits";
 import { and, eq, sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
+import { formatCredits } from "../../lib/credits";
 import { logEvent } from "../../lib/event-log";
 import { notifyCreditBalance } from "../../lib/api/billing-balance";
+import { claimBalanceAlert } from "../../lib/billing/low-credit-notice";
 import { configuredAutoTopUp } from "../../lib/billing/top-ups";
-import { creditUsagePercent } from "../../lib/credits";
 import { reminderChatOf } from "./identity";
 import { memberScope, type MemberAuth } from "./tool-support";
 
@@ -28,8 +30,9 @@ function creditTurnLeaseToken(sessionId: string, turnId: string): string {
   return createHash("sha256").update(JSON.stringify([sessionId, turnId])).digest("hex");
 }
 
+/** `balance` is what the team can still spend: its credits minus the holds of jobs that have not settled. */
 export type LowBalanceLeaseResult =
-  | { status: "acquired" | "not_needed" | "busy" | "exhausted"; balance: bigint };
+  | { status: "acquired" | "not_needed" | "busy" | "exhausted"; balance: bigint; heldByJobs: boolean };
 
 /**
  * When a team has a positive but low balance (<= $0.50) and no card auto-top-up configured,
@@ -44,14 +47,17 @@ export async function acquireOrRenewLowBalanceLease(input: {
   const token = creditTurnLeaseToken(input.sessionId, input.turnId);
   const ttlMs = Math.max(1, Math.trunc(lowBalanceLeaseTtlMsForTests ?? DEFAULT_LOW_BALANCE_LEASE_TTL_MS));
   return transaction(async (tx) => {
-    const balance = await readCreditBalance(input.orgId, tx);
-    if (balance <= BigInt(0)) return { status: "exhausted" as const, balance };
+    const credits = await readAvailableCredits(input.orgId, tx);
+    const balance = credits.available;
+    // Credits that exist but are all held by unsettled jobs block the turn without counting as an empty balance.
+    const heldByJobs = balance <= BigInt(0) && credits.balance > BigInt(0);
+    if (balance <= BigInt(0)) return { status: "exhausted" as const, balance, heldByJobs };
     if (balance > LOW_BALANCE_LEASE_THRESHOLD_MICROS) {
-      return { status: "not_needed" as const, balance };
+      return { status: "not_needed" as const, balance, heldByJobs };
     }
     const autoTopUp = await configuredAutoTopUp(input.orgId, tx);
     if (autoTopUp?.mode === "card") {
-      return { status: "not_needed" as const, balance };
+      return { status: "not_needed" as const, balance, heldByJobs };
     }
     const rows = await tx.execute<{ token: string }>(sql`
       INSERT INTO chat_state_locks (key_prefix, thread_id, token, expires_at, updated_at)
@@ -71,8 +77,8 @@ export async function acquireOrRenewLowBalanceLease(input: {
       RETURNING token
     `, "objects");
     return rows.length > 0
-      ? { status: "acquired" as const, balance }
-      : { status: "busy" as const, balance };
+      ? { status: "acquired" as const, balance, heldByJobs }
+      : { status: "busy" as const, balance, heldByJobs };
   });
 }
 
@@ -138,15 +144,34 @@ export async function reserveAisaCredits(input: { orgId: string; holdId: string;
       WHERE key_prefix = ${keyPrefix} AND cache_key <> ${input.holdId} AND expires_at > now()
     `, "objects");
     const held = BigInt(row?.held ?? "0");
-    const balance = await readCreditBalance(input.orgId, tx);
-    if (input.micros > balance - held) return { ok: false as const, balance, held };
+    // Unsettled jobs hold credits too; `jobHeld` tells the caller when they, not other batches, are in the way.
+    const credits = await readAvailableCredits(input.orgId, tx);
+    const balance = credits.available;
+    if (input.micros > balance - held) return { ok: false as const, balance, held, jobHeld: credits.held };
     await tx.execute(sql`
       INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at, updated_at)
       VALUES (${keyPrefix}, ${input.holdId}, ${input.micros.toString()}, now() + (${AISA_CREDIT_HOLD_TTL_MS} * interval '1 millisecond'), now())
       ON CONFLICT (key_prefix, cache_key) DO UPDATE SET value = EXCLUDED.value, expires_at = EXCLUDED.expires_at, updated_at = now()
     `);
-    return { ok: true as const, balance, held };
+    return { ok: true as const, balance, held, jobHeld: credits.held };
   });
+}
+
+/** Why paid work cannot start, with the numbers, so the model can say what is left and what is on hold. */
+export function creditsShortMessage(needed: bigint, available: bigint, heldByJobs: bigint) {
+  const credits = (micros: bigint, rounding?: "ceil") => formatCredits(micros, "en", readCreditUsd(), { grouping: false, rounding });
+  // Rounded up, so it never reads as the same number the team can use.
+  const short = `The team does not have enough credits for this AIsa quote: it needs ${credits(needed, "ceil")} and the team can use ${credits(available)} now.`;
+  return heldByJobs > BigInt(0)
+    ? `${short} Another ${credits(heldByJobs)} are on hold for jobs still running, such as a video, or for scheduled posts. Retry once they finish or add credits.`
+    : short;
+}
+
+/** Why `reserveAisaCredits` refused, as the reason to record and the message for the model. */
+export function creditHoldRefusal(needed: bigint, hold: { balance: bigint; held: bigint; jobHeld: bigint }) {
+  return hold.held > BigInt(0)
+    ? { reason: "low_balance_busy" as const, message: "The team's remaining credits are reserved by other AIsa calls still running. Retry once they finish or add credits." }
+    : { reason: hold.jobHeld > BigInt(0) ? "held_by_pending_jobs" as const : "quote_exceeds_balance" as const, message: creditsShortMessage(needed, hold.balance, hold.jobHeld) };
 }
 
 export async function releaseAisaCredits(input: { orgId: string; holdId: string }) {
@@ -187,14 +212,99 @@ export function splitChargeMicros(value: unknown, multiplier = 1): number[] {
   return chunks;
 }
 
-export function spendNotification(before: bigint, after: bigint, threshold: bigint | null, period: bigint) {
+export function spendNotification({ before, after }: Pick<CreditDeduction, "before" | "after">, threshold: bigint | null, alert?: CreditUsageAlert) {
   const crossedThreshold = threshold !== null && before > threshold && after <= threshold;
-  const previousUsage = creditUsagePercent(before, period);
-  const usage = creditUsagePercent(after, period);
-  const level = ([100, 90, 70] as const).find(level => previousUsage < level && usage >= level);
-  if (crossedThreshold || level) {
-    return { alertOnly: !crossedThreshold, alert: level ? { level, remainingMicros: after.toString() } : undefined };
-  }
+  if (crossedThreshold || alert) return { alertOnly: !crossedThreshold, alert };
+}
+
+type ChargeNotification = ReturnType<typeof spendNotification>;
+
+/**
+ * Write one charge row under its content-free anchor and deduct its marked-up cost, all in the caller's
+ * transaction. Returns nothing when the row already exists, so a repeated charge is never deducted twice.
+ * Throws on failure: the caller's transaction must roll back with it.
+ */
+export async function writeChargeRow(tx: Database, input: {
+  organizationId: string;
+  anchorId: string;
+  chatId: string;
+  userId?: string | null;
+  id: string;
+  costMicrosUsd: number;
+  markup: string;
+  /** The model a model charge paid for, with its tokens. Absent for paid data. */
+  model?: { id: string; inputTokens: number; cachedInputTokens: number; outputTokens: number };
+  /** The cost of a check that ran before any turn. Usage counts the spend, but no run. */
+  noTurn?: boolean;
+}): Promise<{ deduction: CreditDeduction; notification?: ChargeNotification } | undefined> {
+  const { organizationId, anchorId, id, costMicrosUsd, model } = input;
+  const anchor = await ensureChargeAnchor(tx, input);
+  const inserted = await tx.insert(tables.message).values({
+    id, turnId: anchorId, organizationId, chatId: anchor.chatId, role: "assistant", status: "done",
+    parts: [], costMicrosUsd, finishedAt: new Date(), ...(input.noTurn && { error: "no_turn" }),
+    ...(model && {
+      model: model.id, inputTokens: model.inputTokens, cachedInputTokens: model.cachedInputTokens, outputTokens: model.outputTokens,
+    }),
+  }).onConflictDoNothing().then(({ rowCount }) => ({ count: rowCount ?? 0 }));
+  if (inserted.count !== 1) return;
+  const deduction = await deductCredits(tx, organizationId, markedUpMicros(costMicrosUsd, input.markup), costMicrosUsd);
+  if (!billingEnabled() || deduction.before === deduction.after) return { deduction };
+  const [settings, alert] = await Promise.all([
+    configuredAutoTopUp(organizationId, tx),
+    deduction.after > BigInt(0) ? claimBalanceAlert(tx, organizationId, deduction) : { level: 100 as const, remainingMicros: deduction.after.toString() },
+  ]);
+  return { deduction, notification: spendNotification(deduction, settings?.thresholdMicros ?? null, alert) };
+}
+
+/** Create the content-free anchor that charge rows join, unless it exists, and return the chat it lives in. */
+export async function ensureChargeAnchor(tx: Database, input: { organizationId: string; anchorId: string; chatId: string; userId?: string | null }) {
+  const { organizationId, anchorId } = input;
+  // The message foreign key and shape check require an anchor for assistant charge rows.
+  await tx
+    .insert(tables.message)
+    .values({
+      id: anchorId,
+      turnId: anchorId,
+      organizationId,
+      chatId: input.chatId,
+      role: "user",
+      parts: [],
+      // The acting account may have been deleted mid-turn; the charge must still land.
+      createdByUserId: input.userId ? sql`(SELECT id FROM "user" WHERE id = ${input.userId})` : null,
+    })
+    .onConflictDoNothing();
+  return tx.query.message.findFirst({ where: { id: anchorId, organizationId }, columns: { chatId: true } }).then(requireRow);
+}
+
+export function sendSpendNotification(organizationId: string, notification: ChargeNotification, notify = notifyCreditBalance) {
+  if (!notification) return;
+  const sent = notify({ organizationId, ...notification }).catch(() => {
+    console.error("[billing] Balance notification failed", organizationId);
+  });
+  if (process.env.VERCEL) waitUntil(sent);
+}
+
+/** The id of a turn's charge anchor and the chat its charges belong to. */
+export async function turnChargeAnchor(auth: MemberAuth, sessionId: string, turnId: string) {
+  const scope = memberScope(auth);
+  if (!scope) return null;
+  // Keep a separate content-free anchor so account deletion can retain the charge.
+  // For a scheduled run, link it to the occurrence's trigger without changing the deduplication key.
+  const trigger = auth.current?.attributes.scheduledTurnId;
+  const anchorId = typeof trigger === "string" ? CHARGE_ROW_ID_PREFIX + trigger : turnChargeKey(scope.orgId, sessionId, turnId);
+  const existing = await db.query.message.findFirst({ where: { id: anchorId }, columns: { chatId: true } }).then((row) => row ?? null);
+  const chatId = existing?.chatId ?? await chargeChatId(auth, scope);
+  return { scope, anchorId, chatId };
+}
+
+/** Marks the charges of a turn that Waka chose not to answer, so credit alerts do not count it as a request it handled. */
+export async function markSilentTurn(auth: MemberAuth, sessionId: string, turnId: string) {
+  const turn = await turnChargeAnchor(auth, sessionId, turnId);
+  if (turn) await db.update(tables.message).set({ error: "no_reply" }).where(and(eq(tables.message.turnId, turn.anchorId), eq(tables.message.role, "assistant")));
+}
+
+function turnChargeKey(orgId: string, sessionId: string, turnId: string, ...parts: string[]) {
+  return CHARGE_ROW_ID_PREFIX + createHash("sha256").update(JSON.stringify([orgId, sessionId, turnId, ...parts])).digest("hex");
 }
 
 export async function recordTurnCharge(input: {
@@ -204,61 +314,31 @@ export async function recordTurnCharge(input: {
   chargeId: string;
   costMicrosUsd: number;
   markup?: string;
+  /** The model a model charge paid for, with its tokens. Absent for paid data. */
+  model?: { id: string; inputTokens: number; cachedInputTokens: number; outputTokens: number };
+  noTurn?: boolean;
 }, notify = notifyCreditBalance) {
-  const { auth, sessionId, turnId, chargeId, costMicrosUsd } = input;
+  const { auth, sessionId, turnId, chargeId, costMicrosUsd, model, noTurn } = input;
   let orgId: string | undefined;
   try {
     const scope = memberScope(auth);
     if (!scope || costMicrosUsd === 0) return;
     orgId = scope.orgId;
 
-    const key = (...parts: string[]) => CHARGE_ROW_ID_PREFIX + createHash("sha256").update(JSON.stringify([scope.orgId, sessionId, turnId, ...parts])).digest("hex");
-    const anchorId = key();
-    const id = key(chargeId);
+    const turn = await turnChargeAnchor(auth, sessionId, turnId);
+    const { anchorId, chatId } = requireRow(turn ?? undefined);
+    const id = turnChargeKey(scope.orgId, sessionId, turnId, chargeId);
     const markup = input.markup ?? readCreditMarkup();
-    const existing = await db.query.message.findFirst({ where: { id: anchorId }, columns: { chatId: true } }).then((row) => row ?? null);
-    const chatId = existing?.chatId ?? await chargeChatId(auth, scope);
     if (!chatId) {
       logEvent("billing.failed", { org_id: scope.orgId, reason: "credit_charge_failed" }, "ERROR");
       console.warn("Skipping Eve charge without a chat", { sessionId, turnId, chargeId });
       return;
     }
 
-    const result = await transaction(async (tx) => {
-      const organizationId = scope.orgId;
-      // The message foreign key and shape check require an anchor for assistant charge rows.
-      await tx
-        .insert(tables.message)
-        .values({
-          id: anchorId,
-          turnId: anchorId,
-          organizationId,
-          chatId,
-          role: "user",
-          parts: [],
-          // The acting account may have been deleted mid-turn; the charge must still land.
-          createdByUserId: scope.userId ? sql`(SELECT id FROM "user" WHERE id = ${scope.userId})` : null,
-        })
-        .onConflictDoNothing();
-      const anchor = await tx.query.message.findFirst({ where: { id: anchorId, organizationId }, columns: { chatId: true } }).then(requireRow);
-      const inserted = await tx.insert(tables.message).values({
-          id, turnId: anchorId, organizationId, chatId: anchor.chatId, role: "assistant", status: "done",
-          parts: [], costMicrosUsd, finishedAt: new Date(),
-        }).onConflictDoNothing().then(({ rowCount }) => ({ count: rowCount ?? 0 }));
-      if (inserted.count !== 1) return;
-      const deduction = await deductCredits(tx, organizationId, markedUpMicros(costMicrosUsd, markup), costMicrosUsd);
-      if (!billingEnabled() || deduction.before === deduction.after) return { deduction };
-      const [settings, period] = await Promise.all([
-        configuredAutoTopUp(organizationId, tx), readCreditPeriod(organizationId, tx),
-      ]);
-      return { deduction, notification: spendNotification(deduction.before, deduction.after, settings?.thresholdMicros ?? null, period.amountMicros) };
-    });
-    if (result?.notification) {
-      const sent = notify({ organizationId: scope.orgId, ...result.notification }).catch(() => {
-        console.error("[billing] Balance notification failed", scope.orgId);
-      });
-      if (process.env.VERCEL) waitUntil(sent);
-    }
+    const result = await transaction(tx => writeChargeRow(tx, {
+      organizationId: scope.orgId, anchorId, chatId, userId: scope.userId, id, costMicrosUsd, markup, model, noTurn,
+    }));
+    sendSpendNotification(scope.orgId, result?.notification, notify);
     return result?.deduction;
   } catch (error) {
     logEvent("billing.failed", { org_id: orgId, reason: "credit_charge_failed" }, "ERROR");
@@ -306,7 +386,10 @@ async function chargeChatId(auth: MemberAuth, scope: NonNullable<ReturnType<type
       .then((row) => row ?? null);
     if (segment) return segment.chatId;
   } else if (scope.memberId && scope.userId && await db.query.user.findFirst({ where: { id: scope.userId }, columns: { id: true } })) {
-    const destination = reminderChatOf(auth.current);
+    // A colleague's interactive charge belongs to their own web chat, outside the goal cap.
+    const destination = auth.current?.authenticator === "waka-web" && attrs?.webAudience
+      ? { platform: "web" as const, channelId: attrs.webParticipant ? webThreadId(scope.memberId) : String(attrs.webThreadId), chatType: "p2p" as const }
+      : reminderChatOf(auth.current);
     if (destination) return (await ensureChat({ ...destination, organizationId: scope.orgId, threadRootId: scope.memberId })).id;
   }
   // Never skip a charge because its conversation is gone: bill the organization on an unattributed chat.

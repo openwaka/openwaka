@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { Socket } from "node:net";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { DEFAULT_WORKSPACE_MODEL_ID } from "../../apps/web/lib/default-model.ts";
 import { startFakeSlack } from "./fake-slack.mjs";
 import { startMemberEvals } from "./member-evals.mjs";
 
@@ -140,7 +141,9 @@ export async function startLocalEvals(mode, { services = {} } = {}) {
       SLACK_API_URL: origin + "/api/", CHANNEL_SECRET_KEY: randomUUID(), WAKA_AGENT_TELEMETRY: "1",
       WAKA_FLAG_SLACK_EXTERNAL_UX: "1", WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS: "1", WAKA_E2E_BASE_SANDBOX: "1",
       WAKA_MODEL_BASE_URL: "", WAKA_MODEL_API_KEY: "", WAKA_MODEL_CONTEXT_TOKENS: process.env.WAKA_MODEL_CONTEXT_TOKENS || "200000",
-      WAKA_MODEL: live && process.env.WAKA_MODEL || "anthropic/claude-sonnet-5.5",
+      WAKA_MODEL: live && process.env.WAKA_MODEL || DEFAULT_WORKSPACE_MODEL_ID,
+      // The fake catalog lists only WAKA_MODEL, and Eve fails a turn on a model without a known window.
+      WAKA_MODEL_FAST_CONTEXT_TOKENS: "200000", WAKA_MODEL_DEEP_CONTEXT_TOKENS: "200000",
       WAKA_E2E_GATEWAY_ORIGIN: live ? "" : origin, AI_GATEWAY_API_KEY: live ? process.env.AI_GATEWAY_API_KEY : randomUUID(),
       AISA_API_KEY: "", FLAGS: "", RESEND_API_KEY: "", DUB_API_KEY: "", STRIPE_SECRET_KEY: "", OTEL_EXPORTER_OTLP_ENDPOINT: "",
       WAKA_DEV_HEADER_AUTH: "0", BETTER_AUTH_URL: origin, BETTER_AUTH_SECRET: randomUUID(),
@@ -168,12 +171,18 @@ export async function startLocalEvals(mode, { services = {} } = {}) {
         const prompt = JSON.stringify(data.prompt);
         const matches = [...cases.values()].filter(item => item.ownsPrompt(prompt));
         if (matches.length === 1) {
-          return matches[0].model(data, request.signal, live ? () => nativeFetch(request) : undefined);
+          return matches[0].model({ ...data, modelId: request.headers.get("ai-language-model-id") }, request.signal, live ? () => nativeFetch(request) : undefined);
         }
         if (!live || prompt.includes("<slack_message>") || (process.env.WAKA_CORE_EVALS === "1" && cases.size)) {
           errors.push("Uncorrelated model request");
           throw new Error(errors.at(-1));
         }
+      }
+      if (!live && url.hostname === "ai-gateway.vercel.sh" && url.pathname.endsWith("/decision-model")) {
+        // The channel filter lets every scripted post through, so cases check the turn itself.
+        // An ordinary change is asked about outside effects alone and has none. Any other checked action shows its card, which cases answer.
+        const ids = Object.keys((await new Request(input, init).json()).questions), probability = ids.join() === "outward" ? 0 : 1;
+        return Response.json({ answers: Object.fromEntries(ids.map(id => [id, { type: "boolean", probability }])) });
       }
       return redirected(input, init);
     };
@@ -181,7 +190,7 @@ export async function startLocalEvals(mode, { services = {} } = {}) {
       if (typeof value === "string" && value.startsWith('{"event":"waka.agent.')) telemetry.push(JSON.parse(value));
       else info.call(console, value, ...rest);
     };
-    return { ...members, close, slack: { mode, cases, tasks, origin, telemetry, errors } };
+    return { ...members, close, slack: { mode, cases, tasks, origin, telemetry, errors, dispatching: Promise.resolve() } };
   } catch (error) {
     await close();
     throw error;

@@ -5,7 +5,7 @@ import { db, tables } from "@waka/db";
 import { eq } from "drizzle-orm";
 
 import type { Locale } from "../../lib/locale";
-import { webIntroduction } from "./web-introduction";
+import { webIntroduction, welcomeWithoutCredits } from "./web-introduction";
 
 after(() => db.$client.end());
 
@@ -189,5 +189,21 @@ test("webIntroduction localizes role and avoids English coworker leakage in non-
       { ...env, TELEGRAM_BOT_TOKEN: "123:abc" },
     );
     assert.ok(withTelegram.includes(`(see ${copy.chatApps})`), `${locale} prompt should use ${copy.chatApps}`);
+  }
+});
+
+test("a team without credits gets a fixed welcome, with a Billing link for admins only", async (t) => {
+  const orgId = randomUUID();
+  await db.insert(tables.organization).values({ id: orgId, name: "No credits", slug: orgId, wakaName: "Nova" });
+  t.after(() => db.delete(tables.organization).where(eq(tables.organization.id, orgId)));
+  const member = { orgId, name: "Ada [x](https://example.test)", role: "admin", locale: "en" as Locale };
+  const admin = await welcomeWithoutCredits(member);
+  assert.match(admin, /^Hi Ada xhttps:\/\/example\.test, I'm Nova, /);
+  assert.match(admin, /\[Get credits in Billing\]\(\/billing\)/);
+  for (const locale of ["en", "zh", "pt-BR", "de"] as const) {
+    assert.match(await welcomeWithoutCredits({ ...member, locale }), /\]\(\/billing\)/);
+    const text = await welcomeWithoutCredits({ ...member, role: "member", locale });
+    assert.match(text, /Nova/);
+    assert.doesNotMatch(text, /billing/);
   }
 });

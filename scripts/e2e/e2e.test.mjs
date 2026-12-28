@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -11,13 +11,17 @@ import { buildReport, parseStory, testSlug } from "./report.mjs";
 import { adInsights, RAISED_ADSET, SHOP_HISTORY_DAYS, shopOrders } from "./connector-data.mjs";
 import { startFakeConnector } from "./fake-connector.mjs";
 import { startFakeSlack } from "./fake-slack.mjs";
+import { startMemberEvals } from "./member-evals.mjs";
 import { localDatabaseUrl } from "../local-db.mjs";
+import { BUILD_DIR, BUILD_ENV, PLACEHOLDERS, assertPlaceholders, withOwnValues } from "./one-build.mjs";
+import { splitSpecs } from "./split.mjs";
 import { assertLocalOnly, buildStackEnv } from "./stack.mjs";
 
 const base = {
   dev: {
     DATABASE_URL: "postgresql://waka:waka@localhost:5432/waka",
     GOOGLE_CLIENT_ID: "google_dev",
+    WAKA_DEMO_BOOKING_URL: "https://calendar.app.google/demo",
     FLAGS: "fixture",
     WAKA_FLAG_SLACK_EXTERNAL_UX: "1",
     SLACK_CLIENT_ID: "slack_dev",
@@ -34,9 +38,32 @@ const base = {
   shell: { PATH: "/bin", DATABASE_URL: "postgresql://u:p@prod.example.com/db", HTTPS_PROXY: "http://proxy.example.com:8080" },
 };
 
+test("the parts of a run cover every spec once, with or without a time, and share the slow ones", () => {
+  const specs = readdirSync(new URL("specs/", import.meta.url)).filter((name) => name.endsWith(".spec.mjs"));
+  const files = [...specs, "web-not-timed-yet.spec.mjs"];
+  for (const total of [1, 10, files.length + 1]) {
+    const parts = Array.from({ length: total }, (_, index) => splitSpecs(files, { part: index + 1, total }));
+    assert.deepEqual(parts.flat().sort(), files.toSorted());
+  }
+  const slowest = Object.entries(JSON.parse(readFileSync(new URL("spec-seconds.json", import.meta.url), "utf8")))
+    .sort(([, a], [, b]) => b - a).map(([name]) => `${name}.spec.mjs`).filter((file) => specs.includes(file)).slice(0, 10);
+  for (let part = 1; part <= 10; part++) {
+    assert.equal(splitSpecs(specs, { part, total: 10 }).filter((file) => slowest.includes(file)).length, 1);
+  }
+});
+
+test("a server that starts from the one build gets its own values, and none that the build cannot hold", () => {
+  const env = { WAKA_NEXT_DIST_DIR: ".next-e2e-x", EVE_BASE_URL: "http://127.0.0.1:4200", NEXT_PUBLIC_POSTHOG_KEY: "phc_own", WAKA_DOCS_PUBLIC_ORIGIN: "http://127.0.0.1:4300" };
+  const text = [BUILD_DIR, BUILD_ENV.EVE_BASE_URL + "/eve", ...Object.values(PLACEHOLDERS), "127\\\\.0\\\\.0\\\\.1:65125"].join("|");
+  assert.equal(withOwnValues(text, env), ".next-e2e-x|http://127.0.0.1:4200/eve|phc_own|||127\\\\.0\\\\.0\\\\.1:4300");
+  assert.doesNotThrow(() => assertPlaceholders({ ...env, NEXT_PUBLIC_UNSET: "" }));
+  assert.throws(() => assertPlaceholders({ ...env, NEXT_PUBLIC_NEW: "1" }), /NEXT_PUBLIC_NEW.*PLACEHOLDERS/);
+});
+
 test("stack env blanks external services", () => {
   const env = buildStackEnv({ ...base });
   assert.equal(env.GOOGLE_CLIENT_ID, "");
+  assert.equal(env.WAKA_DEMO_BOOKING_URL, "");
   assert.equal(env.FLAGS, "");
   assert.equal(env.WAKA_FLAG_SLACK_EXTERNAL_UX, "");
   assert.equal(env.SLACK_CLIENT_ID, "");
@@ -403,4 +430,26 @@ test("publish-report passes the preview project and scope to the deploy command"
   });
   assert.equal(published.url, "https://reports-preview.vercel.app");
   assert.equal(published.commented, false);
+});
+
+test("an eval run survives Postgres closing one of its idle connections", async (t) => {
+  const saved = { ...process.env };
+  t.after(() => {
+    for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key];
+    Object.assign(process.env, saved);
+  });
+  t.mock.method(console, "warn", () => {});
+  const members = await startMemberEvals();
+  t.after(members.close);
+  const admin = await members.pool.connect();
+  try {
+    const { rows: [idle] } = await members.pool.query("SELECT pg_backend_pid() AS pid");
+    // Without a listener on the pool, this error ends the process even when every case passed.
+    const closed = once(members.pool, "error");
+    await admin.query("SELECT pg_terminate_backend($1)", [idle.pid]);
+    await closed;
+    assert.equal(members.pool.listenerCount("error"), 1);
+  } finally {
+    admin.release();
+  }
 });

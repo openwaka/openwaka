@@ -69,6 +69,11 @@ export function blockErrors(payload: Fields, nested = false) {
     const { type, text, fields, elements, rows } = block;
     if (type === "markdown") {
       if (typeof text !== "string" || !text.trim()) errors.push("markdown text");
+    } else if (type === "data_visualization") {
+      const chart = record(block.chart);
+      if (typeof block.title !== "string" || !block.title.trim() || block.title.length > 50 ||
+          !["bar", "line", "area", "pie"].includes(String(chart.type)) ||
+          !Array.isArray(chart.type === "pie" ? chart.segments : chart.series)) errors.push("chart");
     } else if (type === "container") {
       if (nested || !Array.isArray(block.child_blocks)) errors.push("container children");
       else errors.push(...blockErrors({ blocks: block.child_blocks, text: "nested" }, true));

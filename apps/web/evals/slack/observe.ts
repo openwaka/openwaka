@@ -38,7 +38,7 @@ export function barrier() {
 export type Active = { sessionId: string; turnId: string; userId: string };
 export type Trace = Active & { event: string; outcome: string; tool?: string; costUsd?: number; inputTokens?: number; outputTokens?: number };
 export type Tool = { toolName: string; input: Fields };
-export type Model = { input: string; latest: string; tools: string[]; output: Fields[]; active: Active; ms: number; live: boolean };
+export type Model = { modelId?: string | null; input: string; latest: string; tools: string[]; output: Fields[]; active: Active; ms: number; live: boolean };
 export type Script = (call: Model, index: number) => string | Tool[];
 export function scripted(result: string | Tool[]) {
   const parts: Fields[] = result === "" ? [] : typeof result === "string" ? [
@@ -56,6 +56,11 @@ export async function observeResponse(response: Response, call: Model, start: nu
     call.output.push(record(JSON.parse(line.slice(5))));
   }
   call.ms = Date.now() - start;
+}
+
+/** The model that the live calls asked for, not the configured one. Several are joined, so that a mix is never taken for one model. */
+export function usedModel(calls: Model[]) {
+  return [...new Set(calls.filter(call => call.live).map(call => call.modelId))].sort().join(" + ") || null;
 }
 
 export function usage(calls: Model[]) {

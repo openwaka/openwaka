@@ -9,15 +9,17 @@ import { sealChannelSecret } from "../../../../packages/db/src/channel-secret";
 import type config from "../evals.config";
 import { bareIds, nodes, visibleText, type Fields } from "./assertions";
 import { action, dispatch, envelope, signed } from "./events";
-import { barrier, bounded, observeResponse, scripted, until, usage, type Active, type Model, type Script, type Trace } from "./observe";
+import { barrier, bounded, observeResponse, scripted, until, usage, usedModel, type Active, type Model, type Script, type Trace } from "./observe";
 import { SlackApi, type Actor, type Message } from "./slack-api";
 
 type Context = EveEvalContext<EveEvalConfigContext<typeof config>>;
 type Setup = Awaited<ReturnType<typeof import("../../../../scripts/e2e/slack-evals.mjs").startSlackEvals>>;
 export type Options = { actor?: Actor; channel?: string; thread?: string; follow?: boolean; files?: Fields[]; ts?: string };
 const identity = () => ({ user: randomUUID(), member: randomUUID() });
+/** A call that always shows a card, because it is due in more than 7 days. A data budget would refuse a typed yes. */
 export const schedule = (title = "Weekly release check") => ({ toolName: "schedule_task", input: {
-  title, kind: "interval", everyMinutes: 30, visibility: "org", instruction: "Check release status and post a short summary.",
+  title, kind: "once", at: new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10) + " 09:00", visibility: "org",
+  instruction: "Check release status and post a short summary.",
 } });
 
 export class Fixture extends SlackApi {
@@ -58,12 +60,12 @@ export class Fixture extends SlackApi {
       sealChannelSecret(this.token), this.bob.user);
     this.setup.slack.cases.set(this.token, this);
   }
-  async account(service: string, owner: "alice" | "team", outputs: Fields = {}, external = false) {
-    const remote = owner === "alice" ? this.alice.member : this.org;
+  async account(service: string, owner: "alice" | "bob" | "team", outputs: Fields = {}, external = false) {
+    const remote = owner === "team" ? this.org : this[owner].member;
     const { providerConfigId, connectedAccountId } = this.setup.connector.seedAccount(service, remote, null, outputs);
     await this.sql(`INSERT INTO connection(id,"organizationId",provider,"ownerMemberId","remoteUserId","remoteProjectId",
       "providerConfigId","connectedAccountId","accountLabel",status,"updatedAt","allowExternalChannels")
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'active',now(),$10)`, randomUUID(), this.org, service, owner === "alice" ? remote : null,
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'active',now(),$10)`, randomUUID(), this.org, service, owner === "team" ? null : remote,
       remote, this.setup.connector.env.OOMOL_PROJECT_ID, providerConfigId, connectedAccountId, owner + "-" + service, external);
     return connectedAccountId;
   }
@@ -126,7 +128,7 @@ export class Fixture extends SlackApi {
     this.gates.add(this.pause);
     return this.pause;
   }
-  async model(data: { prompt: Fields[]; tools?: Fields[] }, signal: AbortSignal, forward?: () => Promise<Response>) {
+  async model(data: { modelId?: string | null; prompt: Fields[]; tools?: Fields[] }, signal: AbortSignal, forward?: () => Promise<Response>) {
     const start = Date.now();
     const latest = JSON.stringify(data.prompt.filter(item => item.role === "user").at(-1));
     if (this.scriptedControl) forward = undefined;
@@ -145,7 +147,7 @@ export class Fixture extends SlackApi {
         await writeFile(file, content);
       }
     }
-    const call: Model = { active, latest, input: JSON.stringify(data.prompt), tools: (data.tools ?? []).map(item => String(item.name)),
+    const call: Model = { modelId: data.modelId, active, latest, input: JSON.stringify(data.prompt), tools: (data.tools ?? []).map(item => String(item.name)),
       live: !!forward, ms: 0, output: [] };
     const index = this.models.push(call) - 1;
     const pause = this.pause;
@@ -195,14 +197,14 @@ export class Fixture extends SlackApi {
     await Promise.all(this.observers);
     return trace;
   }
-  async steer(first: string, correction: string, options: Options, follow = true) {
+  async steer(first: string, correction: string, options: Options, follow = true, actor = options.actor) {
     const gate = this.hold(), start = this.models.length, posts = this.accepted.length;
     const ts = this.ts(), root = options.thread ?? ts;
     const pending = this.message(first, { ...options, ts });
     try {
       await bounded(gate.entered, "first generation", this.signal, 60_000);
       this.check(!this.receipts.length && this.accepted.length === posts, "nothing sent before the correction");
-      await this.message(correction, { ...options, thread: root, follow });
+      await this.message(correction, { ...options, actor, thread: root, follow });
     } finally { gate.release(); await pending; }
     const latest = await until("admitted correction", () => this.models.slice(start + 1).find(m => m.input.includes(correction)),
       this.signal, 60_000);
@@ -210,7 +212,9 @@ export class Fixture extends SlackApi {
       latest.active.turnId === this.models[start].active.turnId, "correction reached the same active turn");
     const trace = await this.settled(latest);
     this.check(trace.outcome, "completed revised work", "completed");
-    const observed = await bounded(this.t.target.attach(latest.active.sessionId).nextTurn(), "steered turn", this.signal);
+    const session = this.sessions.get(latest.active.sessionId) ?? this.t.target.attach(latest.active.sessionId);
+    this.sessions.set(session.id, session);
+    const observed = await bounded(session.nextTurn(), "steered turn", this.signal);
     observed.succeeded();
     const answers = this.accepted.slice(posts);
     this.check(answers.every(p => p.thread_ts === root && p.channel === (options.channel ?? this.rooms.room)), "same destination");
@@ -270,7 +274,7 @@ export async function fixture(t: Context, mode: "live" | "protocol" | "billing",
   } finally {
     for (const gate of f.gates) gate.release();
     await bounded(Promise.all(f.observers), "model observers", t.abortSignal, 10_000);
-    t.log(JSON.stringify({ team: f.team, mode, model: process.env.WAKA_MODEL, ms: Date.now() - start, requests: usage(f.models),
+    t.log(JSON.stringify({ team: f.team, mode, model: mode === "live" ? usedModel(f.models) : process.env.WAKA_MODEL, ms: Date.now() - start, requests: usage(f.models),
       deliveries: f.accepted.map(m => ({ channel: m.channel, root: m.thread_ts, ts: m.ts, ephemeral: f.ephemeral.includes(m) })),
       wire: Object.fromEntries([...new Set(f.calls.map(c => c.op))].map(op => [op, f.count(op)])),
       receipts: f.receipts.map(c => [c.actionId, c.status]), errors: f.errors, traces: [...new Set(f.models.flatMap(call => f.traces(call)))] }));

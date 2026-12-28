@@ -1,12 +1,7 @@
 [
   {
-    "id": "system-check-ins",
-    "reason": "Waka does not run check-ins or suggest automations on its own schedule yet.",
-    "terms": ["check-in", "automation suggestion", "suggests automations"]
-  },
-  {
-    "id": "webhook-triggers",
-    "reason": "Waka cannot be started by an external event yet.",
-    "terms": ["webhook"]
+    "id": "goals-in-slack",
+    "reason": "Goals started in a Slack thread are awaiting release.",
+    "terms": ["ongoing goals in Slack", "start a goal in Slack"]
   }
 ]

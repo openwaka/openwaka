@@ -28,7 +28,7 @@ export default defineEval<typeof config>({
               throw new Error("Unexpected invalid link disposition");
             f.t.log(JSON.stringify({ label, challenge: !!flow.token, startExpired: !!flow.token, catalogHits: fault.hits }));
             f.check(!flow.token && !flow.open.length && flow.observed.toolCalls.some(c =>
-              c.name === "connector_connect" && (c.status === "failed" || c.status === "rejected")),
+              c.name === "integration_connect" && (c.status === "failed" || c.status === "rejected")),
               label + ".reject-before-token");
           }
           f.check(!(await accounts(f, web.actor.orgId, service)).length, label + " no pending account");

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { callbackProvider, mapGoogleCallbackError } from "./google-callback-error";
+import { microsoftCancelled } from "./microsoft-cancelled";
 
 describe("mapGoogleCallbackError", () => {
   it("maps an unlinked account to the email-code sign-in copy", () => {
@@ -35,5 +36,40 @@ describe("AIsa callback errors", () => {
     assert.equal(callbackProvider("aisa"), "aisa");
     assert.equal(callbackProvider(null), "google");
     assert.equal(callbackProvider("other"), "google");
+  });
+});
+
+describe("Slack callback errors", () => {
+  it("shares the not-linked copy and uses the Slack message otherwise", () => {
+    assert.equal(callbackProvider("slack"), "slack");
+    assert.equal(mapGoogleCallbackError("account_not_linked", "slack"), "loginErrorAccountNotLinked");
+    for (const code of ["access_denied", "invalid_code", "email_not_found"]) {
+      assert.equal(mapGoogleCallbackError(code, "slack"), "loginErrorSlack");
+    }
+    assert.equal(mapGoogleCallbackError(null, "slack"), null);
+  });
+});
+
+describe("Microsoft callback errors", () => {
+  it("shares the not-linked copy and uses the Microsoft Teams message otherwise", () => {
+    assert.equal(callbackProvider("microsoft"), "microsoft");
+    assert.equal(mapGoogleCallbackError("account_not_linked", "microsoft"), "loginErrorAccountNotLinked");
+    for (const code of ["access_denied", "invalid_code", "unable_to_get_user_info"]) {
+      assert.equal(mapGoogleCallbackError(code, "microsoft"), "loginErrorTeams");
+    }
+  });
+});
+
+describe("Cancelling at Microsoft", () => {
+  it("recognizes a declined sign-in or consent page", () => {
+    assert.equal(microsoftCancelled("access_denied", null), true);
+    assert.equal(microsoftCancelled("consent_required", "AADSTS65004: User declined to consent to access the app."), true);
+  });
+
+  it("still reports missing consent and every other failure", () => {
+    assert.equal(microsoftCancelled("consent_required", "AADSTS65001: The user or administrator has not consented to use the application."), false);
+    assert.equal(microsoftCancelled("consent_required", null), false);
+    assert.equal(microsoftCancelled("account_already_linked_to_different_user", null), false);
+    assert.equal(microsoftCancelled(null, null), false);
   });
 });

@@ -7,6 +7,12 @@ import { isPlaceholderEmail } from "./auth/placeholder-email";
 import { emailSenderFromEnv, type EmailMessage, type EmailSender } from "./email";
 import { renderEmailHtml } from "./email-layout";
 import { emailLocale, localeTag, type Locale } from "./locale";
+import { withOrg } from "./org-link";
+import { DOC_ACCESS_COPY } from "./doc-access-copy";
+import { SKILL_REVIEW_COPY } from "./skill-review-copy";
+
+/** The button opens a page of this team, which the reader may not have open. A goal's path already names its team. */
+type InTeam = { organizationId: string };
 
 /**
  * Notices that tell people about something that already happened to their account, team, tasks or billing.
@@ -17,14 +23,22 @@ export type Notice =
   | { kind: "account_deleted" }
   | { kind: "team_deleted"; team: string; byYou: boolean }
   | { kind: "removed_from_team"; team: string }
-  | { kind: "role_changed"; team: string; role: "admin" | "member" }
-  | { kind: "invite_accepted"; team: string; member: string }
-  | { kind: "joined_by_link"; team: string; member: string }
-  | { kind: "grace_ending"; team: string; deadline: Date }
-  | { kind: "subscription_ended"; team: string }
-  | { kind: "credits_added"; team: string; credits: string; source: "plan" | "top_up" }
-  | { kind: "task_failed"; task: string; detail: string }
-  | { kind: "connector_expired"; service: string; account: string; team: string };
+  | InTeam & { kind: "role_changed"; team: string; role: "admin" | "member" }
+  | InTeam & { kind: "invite_accepted"; team: string; member: string }
+  | InTeam & { kind: "joined_by_link"; team: string; member: string }
+  | InTeam & { kind: "grace_ending"; team: string; deadline: Date }
+  | InTeam & { kind: "subscription_ended"; team: string }
+  | InTeam & { kind: "credits_added"; team: string; credits: string; source: "plan" | "top_up" }
+  | { kind: "goal_shared"; owner: string; title: string; path: string; /** The goal is offered to this person, who is already in it. */ offer?: true }
+  | { kind: "goal"; title: string; state: "waiting" | "paused" | "finished"; path: string }
+  | InTeam & { kind: "task_failed"; task: string; detail: string; path: string }
+  | InTeam & { kind: "task_unread"; task: string; detail: string; path: string }
+  | InTeam & { kind: "connector_expired"; provider: string; service: string; account: string; team: string }
+  | InTeam & { kind: "doc_requested"; team: string; member: string; title: string; /** The reader created the Doc. An admin is asked when nobody in the team did. */ created: boolean }
+  | { kind: "doc_shared"; title: string; path: string }
+  | InTeam & { kind: "mcp_sign_in_lost"; server: string; team: string; path: string }
+  | InTeam & { kind: "skill_submitted"; team: string; member: string; skill: string; path: string }
+  | InTeam & { kind: "skill_decided"; team: string; admin: string; skill: string; returnReason: string | null; /** Published, but the skill is switched off. */ off?: boolean };
 
 type Accent = Array<string | { accent: string }>;
 type Content = {
@@ -49,6 +63,9 @@ function deadlineText(deadline: Date, locale: Locale): string {
   }).format(deadline);
 }
 
+/** The service's accounts, where an expired one has its reconnect button. */
+const servicePath = (provider: string) => `/connector/${encodeURIComponent(provider)}`;
+
 function en(notice: Notice): Content {
   const admin = (team: string) => `You received this because you are an admin of ${team}.`;
   const account = "You received this because of a change to your Waka account.";
@@ -57,7 +74,7 @@ function en(notice: Notice): Content {
       subject: "Welcome to Waka", title: ["Welcome to ", { accent: "Waka" }],
       paragraphs: [
         "Waka is your AI coworker. Ask it in web chat to look things up, work with files, and use the apps your team connects.",
-        "You can also reach Waka from Slack, WhatsApp or Telegram, and ask it to run a task on a schedule.",
+        "You can also reach Waka from Slack, WhatsApp or Telegram, and ask it to set up automations.",
       ],
       action: { label: "Open Waka", path: "/chat" }, reason: "You received this because you created a Waka account.",
     };
@@ -70,12 +87,12 @@ function en(notice: Notice): Content {
       subject: `The team ${notice.team} was deleted`, title: [{ accent: notice.team }, " was deleted"],
       paragraphs: [notice.byYou
         ? `You permanently deleted the team ${notice.team} and its data on Waka. This cannot be undone.`
-        : `An admin permanently deleted the team ${notice.team} on Waka. Its chats, files, tasks and connections are gone.`],
+        : `An admin permanently deleted the team ${notice.team} on Waka. Its chats, files, automations and connections are gone.`],
       reason: `You received this because you were a member of ${notice.team}.`,
     };
     case "removed_from_team": return {
       subject: `You were removed from ${notice.team}`, title: ["You were removed from ", { accent: notice.team }],
-      paragraphs: [`An admin removed you from the team ${notice.team} on Waka. You can no longer open its chats, files or tasks.`],
+      paragraphs: [`An admin removed you from the team ${notice.team} on Waka. You can no longer open its chats, files or automations.`],
       note: "If you think this was a mistake, ask an admin of the team to invite you again.",
       reason: `You received this because you were a member of ${notice.team}.`,
     };
@@ -117,16 +134,58 @@ function en(notice: Notice): Content {
         : `The top-up payment for ${notice.team} was received and ${notice.credits} credits were added.`],
       action: { label: "View billing", path: "/billing" }, reason: admin(notice.team),
     };
+    case "goal_shared": {
+      const subject = notice.offer ? `${notice.owner} wants to hand a goal over to you` : `${notice.owner} shared a goal with you`;
+      return { subject, title: [subject], paragraphs: [notice.title],
+        action: { label: "Open goal", path: notice.path }, reason: "You received this because you were added to this goal." };
+    }
+    case "goal": {
+      const subject = { waiting: "Your goal needs your input", paused: "Your goal is paused", finished: "Your goal is complete" }[notice.state];
+      return { subject, title: [subject], paragraphs: [notice.title],
+        action: { label: "Open goal", path: notice.path }, reason: "You received this because you started this goal." };
+    }
     case "task_failed": return {
-      subject: `Your scheduled task “${notice.task}” did not finish`, title: [{ accent: notice.task }, " did not finish"],
+      subject: `Your automation “${notice.task}” did not finish`, title: [{ accent: notice.task }, " did not finish"],
       paragraphs: [notice.detail],
-      action: { label: "Open scheduled tasks", path: "/reminders" }, reason: "You received this because you created this scheduled task.",
+      action: { label: "View this run", path: notice.path }, reason: "You received this because you created this automation.",
+    };
+    case "task_unread": return {
+      subject: `Do you still need “${notice.task}”?`, title: ["Do you still need ", { accent: notice.task }, "?"],
+      paragraphs: [notice.detail],
+      action: { label: "Keep or pause it", path: notice.path }, reason: "You received this because you created this automation.",
+    };
+    case "doc_requested": return {
+      subject: `${notice.member} wants to see “${notice.title}”`, title: [{ accent: notice.member }, " wants to see a document"],
+      paragraphs: [DOC_ACCESS_COPY.en[notice.created ? "toCreator" : "toAdmin"](notice.member, notice.title), `The document belongs to ${notice.team}. Allow or refuse it in your chat with Waka.`],
+      action: { label: DOC_ACCESS_COPY.en.answer, path: "/chat" }, reason: "You received this because you can share this document.",
+    };
+    case "doc_shared": return {
+      subject: `“${notice.title}” is now shared with you`, title: [{ accent: notice.title }, " is now shared with you"],
+      paragraphs: [`You asked to see “${notice.title}” in Waka. You can open it now.`],
+      action: { label: DOC_ACCESS_COPY.en.open, path: notice.path }, reason: "You received this because you asked to see this document.",
+    };
+    case "skill_submitted": return {
+      subject: `${notice.member} submitted the skill ${notice.skill}`, title: [{ accent: notice.skill }, " is waiting for you"],
+      paragraphs: [`${notice.member} submitted the skill ${notice.skill} for ${notice.team} on Waka. The team can use it once an admin publishes it.`],
+      action: { label: "Review the skill", path: notice.path }, reason: admin(notice.team),
+    };
+    case "skill_decided": return {
+      subject: `${notice.skill} was ${notice.returnReason === null ? "published" : "returned"}`, title: [{ accent: notice.skill }, notice.returnReason === null ? " was published" : " was returned"],
+      paragraphs: notice.returnReason === null
+        ? [notice.off ? SKILL_REVIEW_COPY.en.toMember.publishedOff(notice.skill, notice.admin) : `${notice.admin} published your skill. Everyone in ${notice.team} can use it from the next conversation.`]
+        : [`${notice.admin} returned your skill. The reason: ${notice.returnReason}`, "Tell Waka what to change and it will submit the skill again."],
+      action: { label: "Open Waka", path: "/chat" }, reason: "You received this because you submitted this skill.",
     };
     case "connector_expired": return {
       subject: `Reconnect ${notice.service} in Waka`, title: ["Reconnect ", { accent: notice.service }],
-      paragraphs: [`The sign-in for ${notice.service} (${notice.account}) in ${notice.team} expired, so Waka cannot use it until it is reconnected. Scheduled tasks that need it will fail until then.`],
-      action: { label: "Reconnect", path: "/integrations" },
+      paragraphs: [`The sign-in for ${notice.service} (${notice.account}) in ${notice.team} expired, so Waka cannot use it until it is reconnected. Automations that need it will fail until then. Ones started by its events stay paused until someone resumes them.`],
+      action: { label: "Reconnect", path: servicePath(notice.provider) },
       reason: "You received this because you manage this connection.",
+    };
+    case "mcp_sign_in_lost": return {
+      subject: `Sign in to ${notice.server} again in Waka`, title: ["Sign in to ", { accent: notice.server }, " again"],
+      paragraphs: [`The sign-in to the MCP server ${notice.server} in ${notice.team} stopped working. Waka cannot use its tools until an admin signs in again, and automations that need them will fail until then.`],
+      action: { label: "Sign in again", path: notice.path }, reason: admin(notice.team),
     };
   }
 }
@@ -139,7 +198,7 @@ function zh(notice: Notice): Content {
       subject: "欢迎使用 Waka", title: ["欢迎使用 ", { accent: "Waka" }],
       paragraphs: [
         "Waka 是你的 AI 同事。在网页聊天里请它查资料、处理文件，或使用团队连接的应用。",
-        "你也可以在 Slack、WhatsApp 或 Telegram 里找 Waka，还可以让它按计划定时执行任务。",
+        "你也可以在 Slack、WhatsApp 或 Telegram 里找 Waka，还可以让它设置自动任务。",
       ],
       action: { label: "打开 Waka", path: "/chat" }, reason: "你收到这封邮件，是因为你注册了 Waka 账号。",
     };
@@ -152,12 +211,12 @@ function zh(notice: Notice): Content {
       subject: `团队「${notice.team}」已删除`, title: [{ accent: `「${notice.team}」` }, "已删除"],
       paragraphs: [notice.byYou
         ? `你已永久删除 Waka 上的团队「${notice.team}」及其数据，无法恢复。`
-        : `管理员已永久删除 Waka 上的团队「${notice.team}」，其中的聊天、文件、任务和连接都已删除。`],
+        : `管理员已永久删除 Waka 上的团队「${notice.team}」，其中的聊天、文件、自动任务和连接都已删除。`],
       reason: `你收到这封邮件，是因为你曾是「${notice.team}」的成员。`,
     };
     case "removed_from_team": return {
       subject: `你已被移出团队「${notice.team}」`, title: ["你已被移出", { accent: `「${notice.team}」` }],
-      paragraphs: [`管理员已将你移出 Waka 上的团队「${notice.team}」，你不能再查看其中的聊天、文件和任务。`],
+      paragraphs: [`管理员已将你移出 Waka 上的团队「${notice.team}」，你不能再查看其中的聊天、文件和自动任务。`],
       note: "如果这是误操作，请联系团队管理员重新邀请你。",
       reason: `你收到这封邮件，是因为你曾是「${notice.team}」的成员。`,
     };
@@ -199,16 +258,58 @@ function zh(notice: Notice): Content {
         : `已收到 ${notice.team} 的充值付款，${notice.credits} 积分已到账。`],
       action: { label: "查看积分", path: "/billing" }, reason: admin(notice.team),
     };
+    case "goal_shared": {
+      const subject = notice.offer ? `${notice.owner} 想把一个目标转交给你` : `${notice.owner} 邀请你加入目标`;
+      return { subject, title: [subject], paragraphs: [notice.title],
+        action: { label: "查看目标", path: notice.path }, reason: "你收到这封邮件，是因为你已加入这个目标。" };
+    }
+    case "goal": {
+      const subject = { waiting: "目标需要你回复", paused: "目标已暂停", finished: "目标已完成" }[notice.state];
+      return { subject, title: [subject], paragraphs: [notice.title],
+        action: { label: "查看目标", path: notice.path }, reason: "你收到这封邮件，是因为这个目标由你发起。" };
+    }
     case "task_failed": return {
-      subject: `你的定时任务「${notice.task}」未能完成`, title: [{ accent: `「${notice.task}」` }, "未能完成"],
+      subject: `你的自动任务「${notice.task}」未能完成`, title: [{ accent: `「${notice.task}」` }, "未能完成"],
       paragraphs: [notice.detail],
-      action: { label: "查看定时任务", path: "/reminders" }, reason: "你收到这封邮件，是因为这个定时任务是你创建的。",
+      action: { label: "查看这次运行", path: notice.path }, reason: "你收到这封邮件，是因为这个自动任务是你创建的。",
+    };
+    case "task_unread": return {
+      subject: `还需要「${notice.task}」吗？`, title: ["还需要", { accent: `「${notice.task}」` }, "吗？"],
+      paragraphs: [notice.detail],
+      action: { label: "保持不变或暂停", path: notice.path }, reason: "你收到这封邮件，是因为这个自动任务是你创建的。",
+    };
+    case "doc_requested": return {
+      subject: `${notice.member}想查看「${notice.title}」`, title: [{ accent: notice.member }, "想查看一份文档"],
+      paragraphs: [DOC_ACCESS_COPY.zh[notice.created ? "toCreator" : "toAdmin"](notice.member, notice.title), `这份文档属于「${notice.team}」。请在和 Waka 的聊天里选择允许或不允许。`],
+      action: { label: DOC_ACCESS_COPY.zh.answer, path: "/chat" }, reason: "你收到这封邮件，是因为你可以分享这份文档。",
+    };
+    case "doc_shared": return {
+      subject: `「${notice.title}」现在可以查看了`, title: [{ accent: `「${notice.title}」` }, "现在可以查看了"],
+      paragraphs: [`你在 Waka 申请查看「${notice.title}」，现在可以打开了。`],
+      action: { label: DOC_ACCESS_COPY.zh.open, path: notice.path }, reason: "你收到这封邮件，是因为你申请查看这份文档。",
+    };
+    case "skill_submitted": return {
+      subject: `${notice.member}提交了技能 ${notice.skill}`, title: [{ accent: notice.skill }, " 等你发布"],
+      paragraphs: [`${notice.member}在 Waka 上向「${notice.team}」提交了技能 ${notice.skill}，管理员发布后全团队就能使用。`],
+      action: { label: "查看技能", path: notice.path }, reason: admin(notice.team),
+    };
+    case "skill_decided": return {
+      subject: `${notice.skill} ${notice.returnReason === null ? "已发布" : "被退回"}`, title: [{ accent: notice.skill }, notice.returnReason === null ? " 已发布" : " 被退回"],
+      paragraphs: notice.returnReason === null
+        ? [notice.off ? SKILL_REVIEW_COPY.zh.toMember.publishedOff(notice.skill, notice.admin) : `${notice.admin}发布了你提交的技能，「${notice.team}」的所有人从下一次对话起都可以用。`]
+        : [`${notice.admin}退回了你提交的技能，原因是：${notice.returnReason}`, "告诉 Waka 怎么改，它改好后会再帮你提交。"],
+      action: { label: "打开 Waka", path: "/chat" }, reason: "你收到这封邮件，是因为你提交了这个技能。",
     };
     case "connector_expired": return {
       subject: `请在 Waka 中重新连接 ${notice.service}`, title: ["请重新连接 ", { accent: notice.service }],
-      paragraphs: [`「${notice.team}」中 ${notice.service}（${notice.account}）的登录已过期，重新连接前 Waka 无法使用它，依赖它的定时任务也会失败。`],
-      action: { label: "重新连接", path: "/integrations" },
+      paragraphs: [`「${notice.team}」中 ${notice.service}（${notice.account}）的登录已过期，重新连接前 Waka 无法使用它，依赖它的自动任务也会失败。由它的事件触发的任务会一直暂停，直到有人手动恢复。`],
+      action: { label: "重新连接", path: servicePath(notice.provider) },
       reason: "你收到这封邮件，是因为你管理这个连接。",
+    };
+    case "mcp_sign_in_lost": return {
+      subject: `请在 Waka 中重新登录 ${notice.server}`, title: ["请重新登录 ", { accent: notice.server }],
+      paragraphs: [`「${notice.team}」的 MCP 服务器 ${notice.server} 登录已失效。管理员重新登录前，Waka 无法使用它的工具，依赖它的自动任务也会失败。`],
+      action: { label: "重新登录", path: notice.path }, reason: admin(notice.team),
     };
   }
 }
@@ -221,7 +322,7 @@ function pt(notice: Notice): Content {
       subject: "Boas-vindas à Waka", title: ["Boas-vindas à ", { accent: "Waka" }],
       paragraphs: [
         "Waka é seu colega de trabalho com IA. Peça no chat da web para pesquisar, trabalhar com arquivos e usar os apps que sua equipe conecta.",
-        "Você também pode falar com a Waka no Slack, WhatsApp ou Telegram e pedir a execução de tarefas agendadas.",
+        "Você também pode falar com a Waka no Slack, WhatsApp ou Telegram e pedir que ela configure automações.",
       ],
       action: { label: "Abrir a Waka", path: "/chat" }, reason: "Você recebeu este e-mail porque criou uma conta Waka.",
     };
@@ -234,12 +335,12 @@ function pt(notice: Notice): Content {
       subject: `A equipe ${notice.team} foi excluída`, title: ["A equipe ", { accent: notice.team }, " foi excluída"],
       paragraphs: [notice.byYou
         ? `Você excluiu permanentemente a equipe ${notice.team} e os dados dela na Waka. Isso não pode ser desfeito.`
-        : `Um administrador excluiu permanentemente a equipe ${notice.team} na Waka. Os chats, arquivos, tarefas e conexões dela foram apagados.`],
+        : `Um administrador excluiu permanentemente a equipe ${notice.team} na Waka. Os chats, arquivos, automações e conexões dela foram apagados.`],
       reason: `Você recebeu este e-mail porque era membro de ${notice.team}.`,
     };
     case "removed_from_team": return {
       subject: `Você foi removido de ${notice.team}`, title: ["Você foi removido de ", { accent: notice.team }],
-      paragraphs: [`Um administrador removeu você da equipe ${notice.team} na Waka. Você não pode mais abrir os chats, arquivos ou tarefas dela.`],
+      paragraphs: [`Um administrador removeu você da equipe ${notice.team} na Waka. Você não pode mais abrir os chats, arquivos ou automações dela.`],
       note: "Se acha que foi um engano, peça a um administrador da equipe para convidar você de novo.",
       reason: `Você recebeu este e-mail porque era membro de ${notice.team}.`,
     };
@@ -281,16 +382,58 @@ function pt(notice: Notice): Content {
         : `O pagamento da recarga de ${notice.team} foi recebido e ${notice.credits} créditos foram adicionados.`],
       action: { label: "Ver cobrança", path: "/billing" }, reason: admin(notice.team),
     };
+    case "goal_shared": {
+      const subject = notice.offer ? `${notice.owner} quer transferir uma meta para você` : `${notice.owner} compartilhou uma meta com você`;
+      return { subject, title: [subject], paragraphs: [notice.title],
+        action: { label: "Abrir meta", path: notice.path }, reason: "Você recebeu este e-mail porque foi adicionado a esta meta." };
+    }
+    case "goal": {
+      const subject = { waiting: "Sua meta precisa da sua resposta", paused: "Sua meta foi pausada", finished: "Sua meta foi concluída" }[notice.state];
+      return { subject, title: [subject], paragraphs: [notice.title],
+        action: { label: "Ver meta", path: notice.path }, reason: "Você recebeu este e-mail porque iniciou esta meta." };
+    }
     case "task_failed": return {
-      subject: `Sua tarefa agendada “${notice.task}” não foi concluída`, title: [{ accent: notice.task }, " não foi concluída"],
+      subject: `Sua automação “${notice.task}” não foi concluída`, title: [{ accent: notice.task }, " não foi concluída"],
       paragraphs: [notice.detail],
-      action: { label: "Abrir tarefas agendadas", path: "/reminders" }, reason: "Você recebeu este e-mail porque criou esta tarefa agendada.",
+      action: { label: "Ver esta execução", path: notice.path }, reason: "Você recebeu este e-mail porque criou esta automação.",
+    };
+    case "task_unread": return {
+      subject: `Você ainda precisa de “${notice.task}”?`, title: ["Você ainda precisa de ", { accent: notice.task }, "?"],
+      paragraphs: [notice.detail],
+      action: { label: "Manter ou pausar", path: notice.path }, reason: "Você recebeu este e-mail porque criou esta automação.",
+    };
+    case "doc_requested": return {
+      subject: `${notice.member} quer ver “${notice.title}”`, title: [{ accent: notice.member }, " quer ver um documento"],
+      paragraphs: [DOC_ACCESS_COPY["pt-BR"][notice.created ? "toCreator" : "toAdmin"](notice.member, notice.title), `O documento é da equipe ${notice.team}. Permita ou recuse na sua conversa com a Waka.`],
+      action: { label: DOC_ACCESS_COPY["pt-BR"].answer, path: "/chat" }, reason: "Você recebeu este e-mail porque pode compartilhar este documento.",
+    };
+    case "doc_shared": return {
+      subject: `“${notice.title}” agora está compartilhado com você`, title: [{ accent: notice.title }, " agora está compartilhado com você"],
+      paragraphs: [`Você pediu para ver “${notice.title}” na Waka. Agora já pode abrir.`],
+      action: { label: DOC_ACCESS_COPY["pt-BR"].open, path: notice.path }, reason: "Você recebeu este e-mail porque pediu para ver este documento.",
+    };
+    case "skill_submitted": return {
+      subject: `${notice.member} enviou a habilidade ${notice.skill}`, title: [{ accent: notice.skill }, " aguarda você"],
+      paragraphs: [`${notice.member} enviou a habilidade ${notice.skill} para ${notice.team} na Waka. A equipe pode usá-la depois que um administrador publicar.`],
+      action: { label: "Revisar a habilidade", path: notice.path }, reason: admin(notice.team),
+    };
+    case "skill_decided": return {
+      subject: `${notice.skill} foi ${notice.returnReason === null ? "publicada" : "devolvida"}`, title: [{ accent: notice.skill }, notice.returnReason === null ? " foi publicada" : " foi devolvida"],
+      paragraphs: notice.returnReason === null
+        ? [notice.off ? SKILL_REVIEW_COPY["pt-BR"].toMember.publishedOff(notice.skill, notice.admin) : `${notice.admin} publicou a sua habilidade. Todos em ${notice.team} podem usá-la a partir da próxima conversa.`]
+        : [`${notice.admin} devolveu a sua habilidade. O motivo: ${notice.returnReason}`, "Diga à Waka o que mudar e ela envia a habilidade de novo."],
+      action: { label: "Abrir a Waka", path: "/chat" }, reason: "Você recebeu este e-mail porque enviou esta habilidade.",
     };
     case "connector_expired": return {
       subject: `Reconecte ${notice.service} na Waka`, title: ["Reconecte ", { accent: notice.service }],
-      paragraphs: [`O acesso a ${notice.service} (${notice.account}) em ${notice.team} expirou, e a Waka não pode usá-lo até que seja reconectado. As tarefas agendadas que dependem dele vão falhar até lá.`],
-      action: { label: "Reconectar", path: "/integrations" },
+      paragraphs: [`O acesso a ${notice.service} (${notice.account}) em ${notice.team} expirou, e a Waka não pode usá-lo até que seja reconectado. As automações que dependem dele vão falhar até lá. As iniciadas por eventos dele ficam pausadas até que alguém as retome.`],
+      action: { label: "Reconectar", path: servicePath(notice.provider) },
       reason: "Você recebeu este e-mail porque gerencia esta conexão.",
+    };
+    case "mcp_sign_in_lost": return {
+      subject: `Entre de novo em ${notice.server} na Waka`, title: ["Entre de novo em ", { accent: notice.server }],
+      paragraphs: [`O acesso ao servidor MCP ${notice.server} em ${notice.team} deixou de funcionar. A Waka não pode usar as ferramentas dele até que um administrador entre de novo, e as automações que dependem delas vão falhar até lá.`],
+      action: { label: "Entrar de novo", path: notice.path }, reason: admin(notice.team),
     };
   }
 }
@@ -303,7 +446,7 @@ function de(notice: Notice): Content {
       subject: "Willkommen bei Waka", title: ["Willkommen bei ", { accent: "Waka" }],
       paragraphs: [
         "Waka ist Ihr KI-Kollege. Bitten Sie Waka im Web-Chat, etwas nachzuschlagen, mit Dateien zu arbeiten und die Apps zu nutzen, die Ihr Team verbindet.",
-        "Sie erreichen Waka auch über Slack, WhatsApp oder Telegram und können Aufgaben nach Zeitplan ausführen lassen.",
+        "Sie erreichen Waka auch über Slack, WhatsApp oder Telegram und können dort Automatisierungen einrichten lassen.",
       ],
       action: { label: "Waka öffnen", path: "/chat" }, reason: "Sie erhalten diese E-Mail, weil Sie ein Waka-Konto erstellt haben.",
     };
@@ -316,12 +459,12 @@ function de(notice: Notice): Content {
       subject: `Das Team ${notice.team} wurde gelöscht`, title: ["Das Team ", { accent: notice.team }, " wurde gelöscht"],
       paragraphs: [notice.byYou
         ? `Sie haben das Team ${notice.team} und seine Daten bei Waka endgültig gelöscht. Dies kann nicht rückgängig gemacht werden.`
-        : `Ein Admin hat das Team ${notice.team} bei Waka endgültig gelöscht. Seine Chats, Dateien, Aufgaben und Verbindungen sind entfernt.`],
+        : `Ein Admin hat das Team ${notice.team} bei Waka endgültig gelöscht. Seine Chats, Dateien, Automatisierungen und Verbindungen sind entfernt.`],
       reason: `Sie erhalten diese E-Mail, weil Sie Mitglied von ${notice.team} waren.`,
     };
     case "removed_from_team": return {
       subject: `Sie wurden aus ${notice.team} entfernt`, title: ["Sie wurden aus ", { accent: notice.team }, " entfernt"],
-      paragraphs: [`Ein Admin hat Sie aus dem Team ${notice.team} bei Waka entfernt. Sie können seine Chats, Dateien und Aufgaben nicht mehr öffnen.`],
+      paragraphs: [`Ein Admin hat Sie aus dem Team ${notice.team} bei Waka entfernt. Sie können seine Chats, Dateien und Automatisierungen nicht mehr öffnen.`],
       note: "Wenn Sie das für einen Fehler halten, bitten Sie einen Admin des Teams, Sie erneut einzuladen.",
       reason: `Sie erhalten diese E-Mail, weil Sie Mitglied von ${notice.team} waren.`,
     };
@@ -363,16 +506,58 @@ function de(notice: Notice): Content {
         : `Die Zahlung für das Aufladen von ${notice.team} ist eingegangen und ${notice.credits} Credits wurden gutgeschrieben.`],
       action: { label: "Abrechnung ansehen", path: "/billing" }, reason: admin(notice.team),
     };
+    case "goal_shared": {
+      const subject = notice.offer ? `${notice.owner} möchte Ihnen ein Ziel übergeben` : `${notice.owner} hat ein Ziel mit Ihnen geteilt`;
+      return { subject, title: [subject], paragraphs: [notice.title],
+        action: { label: "Ziel öffnen", path: notice.path }, reason: "Sie erhalten diese E-Mail, weil Sie zu diesem Ziel hinzugefügt wurden." };
+    }
+    case "goal": {
+      const subject = { waiting: "Ihr Ziel wartet auf Ihre Antwort", paused: "Ihr Ziel wurde pausiert", finished: "Ihr Ziel ist erreicht" }[notice.state];
+      return { subject, title: [subject], paragraphs: [notice.title],
+        action: { label: "Ziel öffnen", path: notice.path }, reason: "Sie erhalten diese E-Mail, weil Sie dieses Ziel gestartet haben." };
+    }
     case "task_failed": return {
-      subject: `Ihre geplante Aufgabe „${notice.task}“ wurde nicht abgeschlossen`, title: [{ accent: notice.task }, " wurde nicht abgeschlossen"],
+      subject: `Ihre Automatisierung „${notice.task}“ wurde nicht abgeschlossen`, title: [{ accent: notice.task }, " wurde nicht abgeschlossen"],
       paragraphs: [notice.detail],
-      action: { label: "Geplante Aufgaben öffnen", path: "/reminders" }, reason: "Sie erhalten diese E-Mail, weil Sie diese geplante Aufgabe erstellt haben.",
+      action: { label: "Diesen Durchlauf ansehen", path: notice.path }, reason: "Sie erhalten diese E-Mail, weil Sie diese Automatisierung erstellt haben.",
+    };
+    case "task_unread": return {
+      subject: `Brauchen Sie „${notice.task}“ noch?`, title: ["Brauchen Sie ", { accent: notice.task }, " noch?"],
+      paragraphs: [notice.detail],
+      action: { label: "Beibehalten oder pausieren", path: notice.path }, reason: "Sie erhalten diese E-Mail, weil Sie diese Automatisierung erstellt haben.",
+    };
+    case "doc_requested": return {
+      subject: `${notice.member} möchte „${notice.title}“ sehen`, title: [{ accent: notice.member }, " möchte ein Dokument sehen"],
+      paragraphs: [DOC_ACCESS_COPY.de[notice.created ? "toCreator" : "toAdmin"](notice.member, notice.title), `Das Dokument gehört zu ${notice.team}. Erlauben Sie es oder lehnen Sie es in Ihrem Chat mit Waka ab.`],
+      action: { label: DOC_ACCESS_COPY.de.answer, path: "/chat" }, reason: "Sie erhalten diese E-Mail, weil Sie dieses Dokument freigeben können.",
+    };
+    case "doc_shared": return {
+      subject: `„${notice.title}“ ist jetzt für Sie freigegeben`, title: [{ accent: notice.title }, " ist jetzt für Sie freigegeben"],
+      paragraphs: [`Sie wollten „${notice.title}“ in Waka sehen. Jetzt können Sie das Dokument öffnen.`],
+      action: { label: DOC_ACCESS_COPY.de.open, path: notice.path }, reason: "Sie erhalten diese E-Mail, weil Sie dieses Dokument sehen wollten.",
+    };
+    case "skill_submitted": return {
+      subject: `${notice.member} hat den Skill ${notice.skill} eingereicht`, title: [{ accent: notice.skill }, " wartet auf Sie"],
+      paragraphs: [`${notice.member} hat den Skill ${notice.skill} für ${notice.team} in Waka eingereicht. Das Team kann ihn nutzen, sobald ein Admin ihn veröffentlicht.`],
+      action: { label: "Skill prüfen", path: notice.path }, reason: admin(notice.team),
+    };
+    case "skill_decided": return {
+      subject: `${notice.skill} wurde ${notice.returnReason === null ? "veröffentlicht" : "zurückgegeben"}`, title: [{ accent: notice.skill }, notice.returnReason === null ? " wurde veröffentlicht" : " wurde zurückgegeben"],
+      paragraphs: notice.returnReason === null
+        ? [notice.off ? SKILL_REVIEW_COPY.de.toMember.publishedOff(notice.skill, notice.admin) : `${notice.admin} hat Ihren Skill veröffentlicht. Alle in ${notice.team} können ihn ab der nächsten Unterhaltung nutzen.`]
+        : [`${notice.admin} hat Ihren Skill zurückgegeben. Der Grund: ${notice.returnReason}`, "Sagen Sie Waka, was geändert werden soll, dann reicht Waka den Skill erneut ein."],
+      action: { label: "Waka öffnen", path: "/chat" }, reason: "Sie erhalten diese E-Mail, weil Sie diesen Skill eingereicht haben.",
     };
     case "connector_expired": return {
       subject: `${notice.service} in Waka erneut verbinden`, title: [{ accent: notice.service }, " erneut verbinden"],
-      paragraphs: [`Die Anmeldung für ${notice.service} (${notice.account}) in ${notice.team} ist abgelaufen. Waka kann sie erst nach dem erneuten Verbinden nutzen, und geplante Aufgaben, die sie brauchen, schlagen bis dahin fehl.`],
-      action: { label: "Erneut verbinden", path: "/integrations" },
+      paragraphs: [`Die Anmeldung für ${notice.service} (${notice.account}) in ${notice.team} ist abgelaufen. Waka kann sie erst nach dem erneuten Verbinden nutzen, und Automatisierungen, die sie brauchen, schlagen bis dahin fehl. Durch Ereignisse dieses Kontos gestartete bleiben pausiert, bis jemand sie fortsetzt.`],
+      action: { label: "Erneut verbinden", path: servicePath(notice.provider) },
       reason: "Sie erhalten diese E-Mail, weil Sie diese Verbindung verwalten.",
+    };
+    case "mcp_sign_in_lost": return {
+      subject: `Bei ${notice.server} in Waka erneut anmelden`, title: ["Bei ", { accent: notice.server }, " erneut anmelden"],
+      paragraphs: [`Die Anmeldung beim MCP-Server ${notice.server} in ${notice.team} funktioniert nicht mehr. Waka kann seine Tools erst wieder nutzen, wenn sich ein Admin erneut anmeldet. Automatisierungen, die sie brauchen, schlagen bis dahin fehl.`],
+      action: { label: "Erneut anmelden", path: notice.path }, reason: admin(notice.team),
     };
   }
 }
@@ -383,7 +568,8 @@ const CONTENT: Record<Locale, (notice: Notice) => Content> = { en, zh, "pt-BR": 
 export function noticeEmail(to: string, locale: Locale, notice: Notice, baseURL: string | null = appBaseURL() ?? null): EmailMessage {
   const content = CONTENT[locale](notice);
   const origin = baseURL?.replace(/\/+$/, "") ?? null;
-  const action = content.action && origin ? { label: content.action.label, url: `${origin}${content.action.path}` } : undefined;
+  const page = (path: string) => "organizationId" in notice ? withOrg(path, notice.organizationId) : path;
+  const action = content.action && origin ? { label: content.action.label, url: `${origin}${page(content.action.path)}` } : undefined;
   const text = [
     ...content.paragraphs,
     ...(content.note ? [content.note] : []),
@@ -435,7 +621,7 @@ async function deliverNotice(list: NoticeRecipient[], notice: Notice | ((locale:
   }
 }
 
-const MAX_ADMIN_RECIPIENTS = 5;
+export const MAX_ADMIN_RECIPIENTS = 5;
 
 /** Up to five of a team's earliest verified admins with real addresses, and the team name. */
 export async function teamAdminRecipients(organizationId: string) {
@@ -448,7 +634,7 @@ export async function teamAdminRecipients(organizationId: string) {
           where: { role: "admin", user: { emailVerified: true } },
           orderBy: { createdAt: "asc", id: "asc" },
           columns: {},
-          with: { user: { columns: { name: true, email: true, locale: true } } },
+          with: { user: { columns: { id: true, name: true, email: true, locale: true } } },
         },
       },
     })
@@ -501,11 +687,19 @@ export async function notifyConnectorExpired(connectionId: string) {
       .then((value) => value ?? null);
     if (!row?.organization) return;
     const notice = (team: string): Notice => ({
-      kind: "connector_expired", team, service: serviceName(row.provider), account: row.accountLabel ?? serviceName(row.provider),
+      kind: "connector_expired", organizationId: row.organizationId, team, provider: row.provider, service: serviceName(row.provider), account: row.accountLabel ?? serviceName(row.provider),
     });
     if (row.owner?.user) await sendNotice(row.owner.user, notice(row.organization.name));
     else await notifyTeamAdmins(row.organizationId, notice);
   } catch {
     console.warn("[email] Could not notify about an expired connection");
   }
+}
+
+/** The sign-in to a team MCP server is gone. Only an admin can sign in again. */
+export async function notifyMcpSignInLost(organizationId: string, id: string, path: string) {
+  await bestEffortNotice(async () => {
+    const server = await db.query.mcpServer.findFirst({ where: { id, organizationId }, columns: { name: true } });
+    if (server) await notifyTeamAdmins(organizationId, team => ({ kind: "mcp_sign_in_lost", organizationId, team, server: server.name, path }));
+  });
 }

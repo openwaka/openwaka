@@ -59,6 +59,7 @@ export async function startFakeStripe({ webUrl, extraPack = undefined }) {
   const webhookUrls = new Map();
   const customers = new Map();
   const checkouts = new Map();
+  const promotionCodes = [];
   const portalUpgrades = new Map();
   const portalCancels = new Map();
   const subscriptions = new Map();
@@ -165,6 +166,16 @@ export async function startFakeStripe({ webUrl, extraPack = undefined }) {
           return send(list([...customers.values()].filter((customer) => org && customer.metadata.organizationId === org)));
         }
         if (group === "customers" && customers.has(resource)) return send(customers.get(resource));
+        if (group === "promotion_codes" && resource) {
+          assert.ok(expand.includes("promotion.coupon.applies_to"));
+          const promo = promotionCodes.find(item => item.id === resource);
+          return promo ? send(promo) : send({ error: { type: "invalid_request_error", code: "resource_missing", message: "Unknown promotion" } }, 404);
+        }
+        if (group === "promotion_codes" && !resource) {
+          assert.equal(searchParams.get("active"), "true");
+          assert.ok(expand.includes("data.promotion.coupon.applies_to"));
+          return send(list(promotionCodes.filter((promo) => promo.active && promo.code === searchParams.get("code")?.toUpperCase())));
+        }
         if (group === "subscriptions") {
           if (resource && subscriptions.has(resource)) {
             return send(serializeSubscription(subscriptions.get(resource), expand.includes("items.data.price.currency_options")));
@@ -252,7 +263,11 @@ export async function startFakeStripe({ webUrl, extraPack = undefined }) {
             }
           }
           assert.equal(form.get("adaptive_pricing[enabled]"), "false");
-          assert.equal(form.get("allow_promotion_codes"), "true");
+          const promotion = form.get("discounts[0][promotion_code]");
+          if (promotion) assert.equal(form.has("allow_promotion_codes"), false);
+          assert.equal(form.has("metadata[promotionCode]"), false);
+          assert.equal(form.has("subscription_data[metadata][promotionCode]"), false);
+          assert.ok(![...form.keys()].some(key => key.includes("promotionQuote")));
           const currency = form.get("currency");
           const price = prices.find((price) => price.id === form.get("line_items[0][price]"));
           assert.ok(priceAmount(price, currency) > 0);
@@ -273,6 +288,8 @@ export async function startFakeStripe({ webUrl, extraPack = undefined }) {
           const checkout = {
             id: checkoutId, status: "open", object: "checkout.session", mode: "subscription", currency,
             url: origin + "/checkout/" + checkoutId, customer: form.get("customer"), subscription: null,
+            allow_promotion_codes: form.get("allow_promotion_codes") === "true",
+            discounts: promotion ? [{ coupon: null, promotion_code: promotion }] : [],
             payment_status: "unpaid", success_url: form.get("success_url"), cancel_url: form.get("cancel_url"),
             client_reference_id: form.get("client_reference_id"),
             metadata: metadata("metadata"),
@@ -472,7 +489,7 @@ export async function startFakeStripe({ webUrl, extraPack = undefined }) {
       return subscription;
     },
     charges, disputes, invoiceQueries, chargeRequests, disputeQueries,
-    origin, schedules, topUpPayments, invoices, blockedVoids,
+    origin, schedules, topUpPayments, invoices, blockedVoids, promotionCodes,
     failNextPayment(customerId, code) {
       nextPayment.set(customerId, code);
     },
@@ -492,10 +509,14 @@ export async function startFakeStripe({ webUrl, extraPack = undefined }) {
       STRIPE_SECRET_KEY: SECRET_KEY, STRIPE_WEBHOOK_SECRET: WEBHOOK_SECRET, STRIPE_API_URL: origin,
       STRIPE_PIX_PORTAL_CONFIGURATION_ID: "bpc_pix_fixture",
     },
-    completeCheckout(checkoutUrl, { method = "card", webhookUrl, periodStart } = {}) {
+    completeCheckout(checkoutUrl, { method = "card", webhookUrl, periodStart, promotionCode } = {}) {
       const session = checkouts.get(new URL(checkoutUrl).pathname.split("/").at(-1));
       assert.ok(session && session.checkout.status === "open");
       const { checkout, price, subscriptionData } = session;
+      if (promotionCode) {
+        assert.ok(checkout.allow_promotion_codes);
+        checkout.discounts = [{ coupon: null, promotion_code: promotionCode }];
+      }
       assert.ok(method !== "pix" || checkout.currency === "brl");
       if (webhookUrl) webhookUrls.set(checkout.customer, webhookUrl);
       const now = periodStart ?? unix();

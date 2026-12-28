@@ -59,6 +59,20 @@ export function SceneStack({
   );
 }
 
+/**
+ * Brings the selected chip into its row when the demo moves on to a scene whose chip is past the row's edge. It scrolls
+ * the row sideways and never the page. The row is not laid out on a desktop, where the sidebar lists the scenes.
+ */
+function keepChipInView(chip: HTMLButtonElement | null) {
+  const row = chip?.parentElement;
+  if (!chip || !row || row.clientWidth === 0) return;
+  const edge = 16;
+  const box = chip.getBoundingClientRect();
+  const frame = row.getBoundingClientRect();
+  const move = box.left - edge < frame.left ? box.left - edge - frame.left : box.right + edge > frame.right ? box.right + edge - frame.right : 0;
+  if (move !== 0) row.scrollBy({ left: move, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+}
+
 /** On a phone the sidebar is hidden; its scenes become a row of chips above the conversation. */
 export function SceneChips({
   scenes,
@@ -79,6 +93,7 @@ export function SceneChips({
       {scenes.map((s, index) => (
         <button
           key={s.chat}
+          ref={index === scene ? keepChipInView : undefined}
           type="button"
           aria-pressed={index === scene}
           onClick={() => pick(index)}
@@ -91,13 +106,18 @@ export function SceneChips({
   );
 }
 
-/** A spreadsheet or PDF icon, as the chat apps draw a document. */
+const FILE_COLOR: Record<DemoFile["type"], string> = { sheet: "#1F8F63", doc: "#2B6CD4", pdf: "#E5484D" };
+/** What each kind of file shows on its page: a spreadsheet's grid, a document's lines of text. */
+const FILE_MARK: Partial<Record<DemoFile["type"], string>> = { sheet: "M6 15h16v12H6zM6 19h16M6 23h16M12 15v12", doc: "M6 16h16M6 20h16M6 24h10" };
+
+/** A spreadsheet, document or PDF icon, as the chat apps draw a file. */
 export function FileIcon({ type, className = "h-[34px] w-7" }: { type: DemoFile["type"]; className?: string }) {
+  const mark = FILE_MARK[type];
   return (
     <svg aria-hidden viewBox="0 0 28 34" className={`shrink-0 ${className}`}>
-      <path d="M0 0h19l9 9v25H0z" fill={type === "sheet" ? "#1F8F63" : "#E5484D"} />
+      <path d="M0 0h19l9 9v25H0z" fill={FILE_COLOR[type]} />
       <path d="M19 0v9h9z" fill="#FFFFFF" fillOpacity="0.45" />
-      {type === "sheet" ? <path d="M6 15h16v12H6zM6 19h16M6 23h16M12 15v12" fill="none" stroke="#FFFFFF" strokeWidth="1.5" /> : null}
+      {mark ? <path d={mark} fill="none" stroke="#FFFFFF" strokeWidth="1.5" /> : null}
     </svg>
   );
 }

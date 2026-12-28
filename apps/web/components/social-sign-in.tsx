@@ -7,10 +7,11 @@ import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 
 import { authButtonClass } from "@/components/auth-shell";
+import { ChannelLogo } from "@/components/brand-icons";
 import { GoogleMark } from "@/components/google-mark";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth/client";
-import { callbackProvider, mapGoogleCallbackError } from "@/lib/auth/google-callback-error";
+import { callbackProvider, mapGoogleCallbackError, SOCIAL_SIGN_IN_ERRORS, type SocialLoginProvider } from "@/lib/auth/google-callback-error";
 import type { SocialProviders } from "@/lib/auth/social-providers";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 
@@ -31,11 +32,11 @@ function isRateLimited(error: unknown): boolean {
 
 /** Whether any external sign-in provider is enabled. Focus the email field automatically when none are enabled. */
 export function anySocialProvider(providers: SocialProviders): boolean {
-  return providers.aisa || providers.google;
+  return providers.aisa || providers.google || providers.slack || providers.microsoft;
 }
 
 /**
- * Map the provider's ?error= callback to a message (AIsa also sets via=aisa).
+ * Map the provider's ?error= callback to a message (AIsa, Slack and Microsoft also set via=).
  * Compare during render so changing ?error= on this page updates the message without an effect that sets state.
  */
 export function useSocialCallbackError(): [TranslationKey | null, (key: TranslationKey | null) => void] {
@@ -61,7 +62,7 @@ export function useSocialCallbackError(): [TranslationKey | null, (key: Translat
 }
 
 /**
- * Show AIsa and Google buttons, errors and an Or divider above the email code form.
+ * Show AIsa, Google, Slack and Microsoft Teams buttons, errors and an Or divider above the email code form.
  * Both outcomes return to the local callbackURL. Call onRedirect before leaving for the provider so invite pages
  * can remember to join on return.
  * When no provider is enabled, show only errors.
@@ -80,6 +81,13 @@ export function SocialSignIn({
   onRedirect?: () => void;
 }) {
   const { t } = useLocale();
+  const [pending, setPending] = useState(false);
+  // Going back from the provider can restore this page as it was left.
+  useEffect(() => {
+    const restore = (event: PageTransitionEvent) => { if (event.persisted) setPending(false); };
+    window.addEventListener("pageshow", restore);
+    return () => window.removeEventListener("pageshow", restore);
+  }, []);
   const error = errorKey ? (
     <p role="alert" className="text-sm text-destructive">
       {t(errorKey)}
@@ -87,44 +95,50 @@ export function SocialSignIn({
   ) : null;
   if (!anySocialProvider(providers)) return error;
 
-  async function onGoogle() {
+  async function start(provider: SocialLoginProvider) {
+    // The provider page can take seconds to open. A second tap would replace the pending sign-in state and hit the rate limit.
+    if (pending) return;
+    setPending(true);
     onError(null);
     onRedirect?.();
-    signInStarted("google");
-    const result = await authClient.signIn.social({ provider: "google", callbackURL, errorCallbackURL: callbackURL });
-    if (result.error) {
-      signInFailed("google", "submit", result.error);
-      onError(isRateLimited(result.error) ? "authErrorRateLimited" : (mapGoogleCallbackError(readCode(result.error)) ?? "loginErrorGoogle"));
-    }
-  }
-
-  async function onAisa() {
-    onError(null);
-    onRedirect?.();
-    const errorCallbackURL = appendVia(callbackURL, "aisa");
-    signInStarted("aisa");
-    const result = await authClient.signIn.social({ provider: "aisa", callbackURL, errorCallbackURL });
-    if (result.error) {
-      signInFailed("aisa", "submit", result.error);
-      onError(
-        isRateLimited(result.error) ? "authErrorRateLimited" : (mapGoogleCallbackError(readCode(result.error), "aisa") ?? "loginErrorAisa"),
-      );
-    }
+    signInStarted(provider);
+    const errorCallbackURL = provider === "google" ? callbackURL : appendVia(callbackURL, provider);
+    const result = await authClient.signIn.social({ provider, callbackURL, errorCallbackURL }).catch((error: unknown) => ({ error }));
+    if (!result.error) return;
+    setPending(false);
+    signInFailed(provider, "submit", result.error);
+    onError(
+      isRateLimited(result.error)
+        ? "authErrorRateLimited"
+        : (mapGoogleCallbackError(readCode(result.error), provider) ?? SOCIAL_SIGN_IN_ERRORS[provider]),
+    );
   }
 
   return (
     <>
       <div className="flex flex-col gap-2.5">
         {providers.aisa ? (
-          <Button type="button" variant="outline" className={authButtonClass} onClick={() => void onAisa()}>
+          <Button type="button" variant="outline" className={authButtonClass} disabled={pending} onClick={() => void start("aisa")}>
             <Image src="/brands/aisa-mark.svg" alt="" aria-hidden width={20} height={20} className="size-5" />
             {t("loginAisa")}
           </Button>
         ) : null}
         {providers.google ? (
-          <Button type="button" variant="outline" className={authButtonClass} onClick={() => void onGoogle()}>
+          <Button type="button" variant="outline" className={authButtonClass} disabled={pending} onClick={() => void start("google")}>
             <GoogleMark className="size-5" />
             {t("loginGoogle")}
+          </Button>
+        ) : null}
+        {providers.slack ? (
+          <Button type="button" variant="outline" className={authButtonClass} disabled={pending} onClick={() => void start("slack")}>
+            <ChannelLogo id="slack" className="size-5" />
+            {t("loginSlack")}
+          </Button>
+        ) : null}
+        {providers.microsoft ? (
+          <Button type="button" variant="outline" className={authButtonClass} disabled={pending} onClick={() => void start("microsoft")}>
+            <ChannelLogo id="teams" className="size-5" />
+            {t("loginTeams")}
           </Button>
         ) : null}
       </div>

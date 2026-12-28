@@ -10,15 +10,15 @@ export default defineEval<typeof config>({
   timeoutMs: 120_000,
   async test(t) {
     await protocol(t, async f => {
-      const { connectorTools } = await import("../../agent/tools/connectors");
+      const { integrationTools } = await import("../../agent/tools/integrations");
       const a = await f.member(), b = await f.teammate(a.orgId);
       const foreign = await mailbox(f, a, "Original"), own = await mailbox(f, b, "Primary");
       const shared = await mailbox(f, b, "Shared", true);
       await mailbox(f, b, "Twin");
       await mailbox(f, b, "TWIN", true);
-      const session = await webSession(b), tools = connectorTools()!;
+      const session = await webSession(b), tools = integrationTools()!;
       const search = await tool<{ actions: { accounts: { name: string; scope: string }[] }[] }>(f, session,
-        tools.connector_search_actions, { service: "gmail", q: "email" }).execute();
+        tools.integration_search, { service: "gmail", query: "email" }).execute();
       f.check(search.actions.length > 0 && search.actions.every(a =>
         a.accounts.map(c => c.name + "/" + c.scope).sort().join() === "Primary/personal,Shared/team,TWIN/team,Twin/personal"),
         "discovery returns own and shared tuples only");
@@ -35,7 +35,7 @@ export default defineEval<typeof config>({
       const parked = await web.park([{ toolName: action, input }], "Review outgoing mail");
       f.check(parked.request.prompt.includes(own.account), "parked preview names original account");
       const next = await own.replace();
-      const fresh = tool(f, await webSession(b, parked.session.id), connectorTools()![action], input, parked.turn.toolCalls[0].callId);
+      const fresh = tool(f, await webSession(b, parked.session.id), integrationTools()![action], input, parked.turn.toolCalls[0].callId);
       await fresh.request();
       await confirm(web, parked.session, "old");
       const writes = () => f.setup.connector.attempts.filter(c => [next, own.connectedAccountId].includes(c.connectedAccountId));

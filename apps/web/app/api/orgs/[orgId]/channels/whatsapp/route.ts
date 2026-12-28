@@ -1,5 +1,4 @@
 import { readOwnWhatsappBinding, startOwnWhatsappLink, unlinkOwnWhatsapp } from "@/lib/api/whatsapp-binding";
-import { captureConversion } from "@/lib/analytics/server";
 import { json, requireOrgMember } from "@/lib/api/org-context";
 import { readWhatsappSettings } from "@waka/db";
 
@@ -38,6 +37,5 @@ export async function DELETE(request: Request, { params }: Params) {
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
   const result = await unlinkOwnWhatsapp(ctx.actor);
   if (!result) return json({ error: "not_found" }, 404);
-  if (result.wasLinked) captureConversion("waka_channel_disconnected", ctx.actor.userId, undefined, { org_id: ctx.actor.organizationId, channel: "whatsapp" });
   return json({ removed: result.removed });
 }

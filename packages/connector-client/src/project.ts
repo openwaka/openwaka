@@ -96,6 +96,23 @@ export function providerConfigSlug(service: string, authType: ProviderAuthType):
   return `waka-${service}-${authType}`;
 }
 
+const subscriptions = "/v1/saas/trigger-subscriptions";
+const triggerTypes = "/v1/saas/trigger-types";
+
+function triggerDefinition(value: unknown) {
+  const row = asRecord(value);
+  const id = asString(row?.id);
+  const configSchema = asRecord(row?.configSchema);
+  if (!id || !configSchema || (row?.type !== "poll" && row?.type !== "push")) {
+    throw new OomolConnectorError(502, "invalid_response", "Invalid trigger definition.");
+  }
+  return {
+    id, type: row.type, configSchema, eventSchema: asRecord(row.eventSchema) ?? null, description: asString(row.description) ?? id,
+    defaultIntervalSeconds: typeof row.defaultIntervalSeconds === "number" ? row.defaultIntervalSeconds : null,
+    minIntervalSeconds: typeof row.minIntervalSeconds === "number" ? row.minIntervalSeconds : null,
+  };
+}
+
 export class OomolProjectClient {
   readonly projectId: string;
   private readonly baseUrl: string;
@@ -112,6 +129,52 @@ export class OomolProjectClient {
     this.teamApiKey = config.teamApiKey;
     this.organizationName = config.organizationName?.trim() || undefined;
     this.fetchImpl = config.fetchImpl ?? fetch;
+  }
+
+  async listTriggerTypes(service?: string, options?: ProjectCallOptions) {
+    const path = service ? triggerTypes + "?service=" + encodeURIComponent(service) : triggerTypes;
+    const { data } = await this.send(path, { method: "GET", key: this.projectApiKey }, options);
+    if (!Array.isArray(data)) throw new OomolConnectorError(502, "invalid_response", "Trigger catalog unavailable.");
+    return data.map(triggerDefinition);
+  }
+
+  async getTriggerType(id: string, options?: ProjectCallOptions) {
+    const { data } = await this.send(triggerTypes + "/" + encodeURIComponent(id), { method: "GET", key: this.projectApiKey }, options);
+    const result = triggerDefinition(data);
+    if (result.id !== id) throw new OomolConnectorError(502, "identity_mismatch", "Trigger does not match.");
+    return result;
+  }
+
+  async createTriggerSubscription(body: {
+    userId: string; connectedAccountId: string; triggerId: string; config: Record<string, unknown>;
+  }, idempotencyKey: string, options?: ProjectCallOptions) {
+    const { data } = await this.send(subscriptions, { method: "POST", key: this.projectApiKey, body, idempotencyKey }, options);
+    const id = asString(asRecord(data)?.id);
+    if (!id) throw new OomolConnectorError(502, "invalid_response", "Missing subscription ID.");
+    return { id };
+  }
+
+  async getTriggerSubscription(id: string, options?: ProjectCallOptions) {
+    const { data } = await this.send(subscriptions + "/" + encodeURIComponent(id), { method: "GET", key: this.projectApiKey }, options);
+    const row = asRecord(data);
+    if (!row || row.id !== id) throw new OomolConnectorError(502, "identity_mismatch", "Subscription does not match.");
+    const safe = (value: unknown) => typeof value === "string" ? scrubSecrets(value, this.knownSecrets()).slice(0, 500) : null;
+    return {
+      status: safe(row.status), pauseReason: safe(row.pauseReason), lastError: safe(asRecord(row.lastError)?.message ?? row.lastError),
+      initialized: typeof row.initialized === "boolean" ? row.initialized : null,
+    };
+  }
+
+  async setTriggerSubscriptionStatus(id: string, status: "paused" | "active", options?: ProjectCallOptions) {
+    await this.send(subscriptions + "/" + encodeURIComponent(id), { method: "PATCH", key: this.projectApiKey, body: { status } }, options);
+  }
+
+  async deleteTriggerSubscription(id: string, options?: ProjectCallOptions) {
+    try {
+      await this.send(subscriptions + "/" + encodeURIComponent(id), { method: "DELETE", key: this.projectApiKey }, options);
+    } catch (error) {
+      if (!(error instanceof OomolConnectorError && error.upstreamStatus === 404)) throw error;
+    }
   }
 
   /** Reuse only Waka's shared config slug. Other configs can belong to individual organizations. */
@@ -376,13 +439,14 @@ export class OomolProjectClient {
 
   private async send(
     path: string,
-    init: { method: string; body?: unknown; key: string; organizationName?: string; action?: boolean },
+    init: { method: string; body?: unknown; key: string; organizationName?: string; action?: boolean; idempotencyKey?: string },
     options?: ProjectCallOptions,
     extraSecrets: readonly string[] = [],
   ): Promise<Record<string, unknown>> {
     const secrets = this.knownSecrets(extraSecrets);
     const headers = new Headers();
     headers.set("authorization", `Bearer ${init.key}`);
+    if (init.idempotencyKey) headers.set("Idempotency-Key", init.idempotencyKey);
     if (init.organizationName) headers.set("x-oo-organization-name", init.organizationName);
     headers.set("accept", "application/json");
     if (init.body !== undefined) headers.set("content-type", "application/json");

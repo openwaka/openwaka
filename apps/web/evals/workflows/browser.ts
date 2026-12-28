@@ -30,7 +30,7 @@ export async function browser(web: Web, options: Options, run: (ui: {
     const [name, value] = web.cookie.split(";")[0].split("=");
     await context.addCookies([{ name, value, url: origin }]);
     const page = await context.newPage();
-    page.on("pageerror", e => faults.push(e.name));
+    page.on("pageerror", e => faults.push("page " + e.name + " " + e.message));
     await context.route("**/*", async r => {
       const req = r.request(), url = new URL(req.url()), path = url.pathname;
       if (url.origin === host && url.hostname === "127.0.0.1") {
@@ -73,7 +73,7 @@ export async function browser(web: Web, options: Options, run: (ui: {
         const body = Buffer.from(await response.arrayBuffer());
         await r.fulfill({ status: response.status, contentType: response.headers.get("content-type") ?? "application/json", body });
       } catch (error) {
-        if (!req.failure() && !page.isClosed()) faults.push(error instanceof Error ? error.name : "transport");
+        if (!req.failure() && !page.isClosed()) faults.push(req.method() + " " + path + " " + (error instanceof Error ? error.name + " " + error.message : "transport"));
         await r.abort().catch(() => {});
       }
     });

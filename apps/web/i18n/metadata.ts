@@ -12,7 +12,10 @@ export type PublicPath =
   | "/pricing"
   | "/experts"
   | "/slack"
+  | "/teams"
   | `/solutions/${string}`
+  | "/templates"
+  | `/templates/${string}`
   | "/playbooks"
   | "/integrations"
   | "/privacy"

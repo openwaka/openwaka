@@ -9,7 +9,8 @@ const LOCALES = ["en", "zh", "pt-BR", "de"];
 // Same list as PLAYBOOK_CATEGORIES in lib/skill-categories.ts (lib/skill-solutions.test.ts checks they match).
 export const CATEGORIES = ["leads", "seo", "ads-social", "commerce"];
 const SETUPS = ["aisa", "ready"];
-const AUDIENCES = ["agencies", "ecommerce", "small-business"];
+// Same list as SOLUTION_PAGES in lib/landing-path.ts (lib/skill-solutions.test.ts checks they match).
+export const AUDIENCES = ["agencies", "ecommerce", "tech"];
 const RESERVED_SOLUTION_SLUGS = new Set(AUDIENCES);
 const FRONTMATTER_FIELDS = ["category", "setup", "featured", "order", "audiences"];
 const REQUIRED_LOCALE_FIELDS = ["title", "tagline", "blurb", "deliverable"];
@@ -444,6 +445,7 @@ async function verifyAssetExists(publicDir, src, file) {
 async function collectSkillFiles(root, relative, bundle) {
   for (const entry of await readdir(join(root, relative), { withFileTypes: true })) {
     if (entry.name.startsWith(".") || entry.name === "__pycache__") continue;
+    if (root.endsWith("/site-starter") && ["node_modules", "next-env.d.ts", "tsconfig.tsbuildinfo"].includes(entry.name)) continue;
     const path = relative ? relative + "/" + entry.name : entry.name;
     // Keep editorial solution.md out of the runtime skill package shipped to the agent sandbox and zips.
     if (path === "solution.md") continue;
@@ -515,6 +517,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   Promise.all([compileManagedSkills(repoRoot), compileSkillSolutions(repoRoot)])
     .then(async ([managed, solutions]) => {
       await mkdir(dirname(managedDest), { recursive: true });
+      const starter = { files: Object.create(null), executable: [] };
+      await collectSkillFiles(join(repoRoot, "site-starter"), "", starter);
+      await writeFile(join(dirname(managedDest), "site-starter.json"), JSON.stringify(starter.files));
       await writeFile(managedDest, JSON.stringify(managed));
       await writeFile(solutionsDest, JSON.stringify(solutions));
     })

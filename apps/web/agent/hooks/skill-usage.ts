@@ -1,15 +1,16 @@
-import { isBuiltinSkillName } from "@waka/db";
+import { isBuiltinSkillName, recordSkillRead } from "@waka/db";
 import { call, calls, deliveries } from "eve/events";
 import { defineHook } from "eve/hooks";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
+import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { managedSkillNames } from "../../lib/api/managed-skills";
-import { hasSkillCommandInstruction } from "../lib/skill-command";
+import { availableSkills, hasSkillCommandInstruction } from "../lib/skill-command";
 import { memberScope } from "../lib/tool-support";
 
 export default defineHook({
   events: {
-    "call.settled"({ data }, ctx) {
+    async "call.settled"({ data }, ctx) {
       if (data.outcome !== "completed") return;
       const skill = call(ctx.view, data.callId);
       if (skill?.kind !== "skill" || !skill.turnId) return;
@@ -27,6 +28,15 @@ export default defineHook({
         key: JSON.stringify([ctx.session.id, skill.turnId, skill.callId]),
         at: skill.endedAt ? new Date(skill.endedAt) : undefined,
       }, { source_kind: source, invocation_mode: invocation });
+      if (source === "builtin") return;
+      try {
+        const blobs = workspaceBlobStore();
+        if (source === "team" || (await availableSkills(actor.orgId, blobs)).team.includes(skill.name)) {
+          await recordSkillRead(blobs.objects(), actor.orgId, skill.name, new Date());
+        }
+      } catch {
+        // A missing counter must never interrupt a successful skill load.
+      }
     },
   },
 });

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { defineEval } from "eve/evals";
 import type config from "../evals.config";
 import { contains, id, protocol, webSession } from "./fixture";
-import { batch, mailbox, mailBatch, select } from "./mail";
+import { action, mailbox, mailBatch, select } from "./mail";
 import { question } from "../slack/flows";
 import { offeredBudget } from "../../lib/aisa-choices";
 import { bounded } from "../slack/observe";
@@ -20,7 +20,7 @@ export default defineEval<typeof config>({
       const first = await web.park([question()], "Question");
       await web.send("Stable");
       await bounded(first.session.nextTurn(), "question answered", f.signal);
-      const { session, pending, request } = await web.park([{ toolName: batch, input }], "Select rows");
+      const { session, pending, request } = await web.park([{ toolName: action, input }], "Select rows");
       const meta = select(session.id, request, "1,3");
       // Eve pauses on the question before executing the next tool. Replay both
       // observed open events into the real FIFO adapter at this interleaving.

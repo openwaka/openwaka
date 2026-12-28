@@ -1,3 +1,4 @@
+import { underlyingName } from "../integrations/routing";
 import { call, calls, deliveries, delivery, interaction, reply, turn } from "eve/events";
 import { defineHook } from "eve/hooks";
 
@@ -6,10 +7,23 @@ import { captureProductEvent } from "../../lib/analytics/product-server";
 import { approvedBatchCount } from "../../lib/connector-approval-target";
 import { batchRows } from "../../lib/batch-selection";
 import { agentActor, agentDimensions } from "../lib/product-events";
+import { hasConsentSection } from "../lib/scheduled-consent-copy";
+import { refusedApproval } from "../lib/tool-support";
+import { hasScheduledCard } from "../lib/scheduled-budget";
+import { scheduledDecision } from "../lib/turn-limits";
+import { turnTiming } from "../lib/turn-timing";
+import { stepDecision } from "../lib/step-answers";
 
 // Interaction timing is optional when a decision reaches a different worker.
 const openedAt = new Map<string, number>();
 const enabled = () => !!analyticsConfig(process.env.POSTHOG_KEY, process.env.POSTHOG_HOST);
+
+const approvalKind = (request: { kind: string; prompt: string }, tool: string | undefined) =>
+  batchRows(request.prompt)?.rows.length ? "batch" : request.kind === "budget" || tool === "aisa_run" || tool === "aisa_set_budget" ? "budget" : tool === "goal" ? "goal"
+    : (tool === "schedule_task" || tool === "update_scheduled_task") && hasConsentSection(request.prompt) ? "task_actions" : "action";
+
+/** A step that an ordinary scheduled run asks its creator about. No other approval opens in such a run. */
+const isStep = (caller: Parameters<typeof hasScheduledCard>[0], request: { kind?: string }) => request.kind === "approval" && hasScheduledCard(caller, request);
 
 export default defineHook({
   events: {
@@ -34,6 +48,7 @@ export default defineHook({
       const hasAttachment = deliveries(ctx.view, { turnId: data.turnId }).some(d => d.parts?.some(p => p.kind === "file"));
       captureProductEvent("waka_turn_finished", agentActor(caller, ctx.session.id + ":" + data.turnId, at), {
         ...agentDimensions(caller), outcome: data.outcome, reply_kind: kind, duration_ms: duration,
+        ...turnTiming(ctx.view, data.turnId),
         cancel_reason: stopReason, has_attachment: hasAttachment,
         tool_count: observed.filter(c => c.kind === "tool").length,
         has_problem: attrs?.scheduledOccurrenceId ? observed.some(c => c.name === "report_problem" && c.state === "completed") : undefined,
@@ -50,9 +65,8 @@ export default defineHook({
       openedAt.set(openedKey, ctx.now.getTime());
       const rows = batchRows(data.request.prompt)?.rows.length;
       const tool = "callId" in data.subject ? call(ctx.view, data.subject.callId)?.name : undefined;
-      const approval_kind = rows ? "batch" : data.request.kind === "budget" || tool === "aisa_run" || tool === "aisa_set_budget" ? "budget" : "action";
       captureProductEvent("waka_approval_requested", agentActor(caller, ctx.session.id + ":" + data.interactionId, ctx.now), {
-        ...agentDimensions(caller), approval_kind, batch_size: rows,
+        ...agentDimensions(caller), approval_kind: isStep(caller, data.request) ? "task_step" : approvalKind(data.request, tool), batch_size: rows,
       });
     },
     async "interaction.settled"({ data }, ctx) {
@@ -65,7 +79,9 @@ export default defineHook({
       }
       if (request?.kind !== "approval" && request?.kind !== "budget") return;
       const key = ctx.session.id + ":" + data.interactionId;
-      const opened = openedAt.get(key);
+      // The persisted open time survives a decision that reaches another instance.
+      const persisted = settled?.startedAt === undefined ? undefined : Date.parse(settled.startedAt);
+      const opened = persisted !== undefined && !Number.isNaN(persisted) ? persisted : openedAt.get(key);
       openedAt.delete(key);
       const rows = batchRows(request.prompt)?.rows.length;
       // On an answer-only step Eve retains the original turn principal, without the responder's selection.
@@ -74,8 +90,11 @@ export default defineHook({
       const count = rows && data.outcome === "accepted" && callId && actor.orgId && actor.userId
         ? await approvedBatchCount(actor.orgId, actor.userId, ctx.session.id, callId, rows).catch(() => undefined)
         : undefined;
+      const step = isStep(caller, request), text = data.response?.text;
+      const choice = request.kind === "budget" && caller?.attributes.scheduledOccurrenceId && text;
+      const decision = choice ? scheduledDecision(choice) : step && text ? stepDecision(text) : data.outcome;
       captureProductEvent("waka_approval_resolved", actor, {
-        ...agentDimensions(caller), decision: data.outcome, wait_ms: opened === undefined ? undefined : ctx.now.getTime() - opened,
+        ...agentDimensions(caller), approval_kind: step ? "task_step" : approvalKind(request, settled?.call?.name), decision, for_every_run: step && decision === "accepted" ? text === "always" : undefined, wait_ms: opened === undefined ? undefined : ctx.now.getTime() - opened,
         selected_count: rows && data.outcome === "declined" ? 0 : count,
         replaced: data.outcome === "withdrawn" ? data.reason === "superseded-by-message" : undefined,
       });
@@ -88,7 +107,11 @@ export default defineHook({
     "call.settled"({ data }, ctx) {
       if (data.outcome !== "rejected" || !data.cause || !("policy" in data.cause)) return;
       const caller = ctx.session.auth.current;
-      captureProductEvent("waka_policy_blocked", agentActor(caller, ctx.session.id + ":" + data.callId, ctx.now), { ...agentDimensions(caller), rule_class: "tool_policy" });
+      captureProductEvent("waka_policy_blocked", agentActor(caller, ctx.session.id + ":" + data.callId, ctx.now), {
+        ...agentDimensions(caller),
+        ...(refusedApproval(data.outcome, data.output, data.error)
+          ? { rule_class: "needs_approval", connector_action: underlyingName(call(ctx.view, data.callId)) === "connector_execute_action" } : { rule_class: "tool_policy" }),
+      });
     },
     "delivery.settled"({ data }, ctx) {
       const caller = ctx.session.auth.current;

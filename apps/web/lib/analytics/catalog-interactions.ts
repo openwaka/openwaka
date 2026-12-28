@@ -4,14 +4,14 @@ import { useEffect, useRef } from "react";
 import { searchCategories } from "./catalog/connections";
 import { trackProductEvent } from "./product-client";
 
-type Catalog = "connectors" | "custom_mcp" | "skills";
+type Catalog = "connectors" | "custom_mcp" | "custom_api" | "skills";
 export function openCatalogItem(catalog: Catalog, index: number, entry: "search" | "browse" | "connected", orgId?: string | null) {
   trackProductEvent("waka_catalog_item_opened", {
     org_id: orgId, catalog, entry_point: entry, rank_band: index === 0 ? "first" : index < 5 ? "two_to_five" : "later",
   });
 }
 
-export function useCatalogSearch(catalog: Catalog, orgId: string | null | undefined, query: string, category: string | null, count: number | null) {
+export function useCatalogSearch(catalog: "connectors" | "custom" | "skills", orgId: string | null | undefined, query: string, category: string | null, count: number | null) {
   const last = useRef<string | null>(null);
   useEffect(() => {
     const filter = query && category ? "query_category" : query ? "query" : category ? "category" : null;

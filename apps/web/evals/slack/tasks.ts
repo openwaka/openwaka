@@ -23,11 +23,17 @@ export async function seedTask(f: Fixture, channel: string, root: string, title:
 export async function dispatchTask(f: Fixture, task: { id: string; key: string; chatId: string; title: string; mode: string; visibility: string }, age = 1) {
   if (!f.t.target.capabilities.devRoutes) throw new Error("A local Eve schedule dispatcher is required");
   const due = new Date((Math.floor(Date.now() / 60_000) - age) * 60_000);
-  await f.sql('UPDATE reminder SET "nextRunAt"=$1::timestamp,"localStart"=CASE WHEN kind=\'once\' THEN $1::timestamp END,status=\'active\' WHERE id=$2', due.toISOString(), task.id);
   const deferred = Promise.withResolvers<string>();
   const index = f.models.length, start = f.accepted.length;
   f.scheduled = { marker: task.title, sessionId: deferred.promise, turnId: task.mode === "task" ? "turn_0" : "turn_1" };
-  const { sessionIds } = await bounded(f.t.target.dispatchSchedule("reminders"), "dispatch reminders schedule", f.signal);
+  // A dispatch claims every due task in the shared database, so parallel cases take turns.
+  const { slack } = f.setup;
+  const run = slack.dispatching.then(async () => {
+    await f.sql('UPDATE reminder SET "nextRunAt"=$1::timestamp,"localStart"=CASE WHEN kind=\'once\' THEN $1::timestamp END,status=\'active\' WHERE id=$2', due.toISOString(), task.id);
+    return bounded(f.t.target.dispatchSchedule("reminders"), "dispatch reminders schedule", f.signal);
+  });
+  slack.dispatching = run.then(() => {}, () => {});
+  const { sessionIds } = await run;
   deferred.resolve(sessionIds[0] ?? "missing");
   if (sessionIds.length > 1) throw new Error("Unexpected simultaneous due tasks");
   const [row] = await f.sql<{ id: string; status: string; segment: string; error: string }>(

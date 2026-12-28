@@ -55,7 +55,7 @@ Everything in `docker/.env` reaches the app, so any variable in [Environment var
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `AI_GATEWAY_API_KEY` | (unset) | Vercel AI Gateway key for model calls. |
-| `WAKA_MODEL` | `anthropic/claude-sonnet-5.5` | AI Gateway model ID, or the model ID of `WAKA_MODEL_BASE_URL`. |
+| `WAKA_MODEL` | `anthropic/claude-sonnet-5.6` | AI Gateway model ID, or the model ID of `WAKA_MODEL_BASE_URL`. |
 | `WAKA_MODEL_BASE_URL` | (unset) | A custom OpenAI-compatible endpoint instead of the AI Gateway. Also set `WAKA_MODEL`, `WAKA_MODEL_CONTEXT_TOKENS` and, if needed, `WAKA_MODEL_API_KEY`. [Limits](../docs/deploy/env.md). |
 | `WAKA_BIND` | `127.0.0.1` | Host address the app listens on. `0.0.0.0` exposes it to the network over plain HTTP. |
 | `WAKA_PORT` | `3000` | Host port. |
@@ -106,5 +106,5 @@ To upgrade, update the checkout and run `docker compose up -d --build`. Migratio
 - **Password sign-in only.** Email sign-in codes are checked by Vercel BotID, which answers 500 outside Vercel, and setting `RESEND_API_KEY` replaces password sign-in with them. The entrypoint refuses to start `web` with that variable set, so the stack sends no email. Invitations are shared as links.
 - **One rate-limit bucket for all clients.** Better Auth limits password sign-in and sign-up to 10 requests a minute each. Outside Vercel no trusted header carries the client address, so all clients share those budgets.
 - **No Docs PDF export.** The image has no Chrome or Chromium ([doc-pdf.ts](../apps/web/lib/api/doc-pdf.ts)).
-- **Scheduled tasks run only while the stack is up.** The agent process checks for due tasks every minute.
+- **Scheduled automations run only while the stack is up.** The agent process checks for due ones every minute.
 - **No published image.** Compose builds the image from the checkout.

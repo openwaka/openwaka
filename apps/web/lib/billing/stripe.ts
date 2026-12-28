@@ -176,11 +176,104 @@ export function pixInvoiceSettings(): Stripe.InvoiceCreateParams.PaymentSettings
   return { payment_method_types: ["pix"], payment_method_options: { pix: { amount_includes_iof: "always" } } };
 }
 
+const adminSource = "openwaka_admin_subscription";
+const couponDetails = ["promotion.coupon.applies_to", "promotion.coupon.currency_options"];
+export type PromotionInput = { offer: string } | { code: string };
+
+async function findPromotion(stripe: Stripe, customer: string | null, input: PromotionInput) {
+  const matches = (promo: Stripe.PromotionCode) => !promo.customer_account && (!promo.customer || stripeId(promo.customer) === customer);
+  if ("offer" in input) {
+    if (!/^promo_[a-zA-Z0-9_]{1,120}$/.test(input.offer)) return;
+    try {
+      const promo = await stripe.promotionCodes.retrieve(input.offer, { expand: couponDetails }, stripeRequest);
+      if (promo.metadata?.source === adminSource && matches(promo)) return promo;
+    } catch (error) {
+      if (!(error instanceof Stripe.errors.StripeInvalidRequestError && error.code === "resource_missing")) throw error;
+    }
+    return;
+  }
+  const code = input.code.trim().toUpperCase();
+  if (!/^[A-Z0-9-]{1,500}$/.test(code)) return;
+  for await (const promo of stripe.promotionCodes.list({
+    code, active: true, limit: 100, expand: couponDetails.map(field => `data.${field}`),
+  }, stripeRequest)) {
+    if (matches(promo)) return promo;
+  }
+}
+
+async function checkPromotion(stripe: Stripe, customer: string | null, input: PromotionInput) {
+  const promo = await findPromotion(stripe, customer, input);
+  if (!promo) return "invalid";
+  const coupon = promo.promotion.coupon;
+  if (!coupon || typeof coupon === "string") return "unavailable";
+  const now = Date.now() / 1000;
+  if ((promo.expires_at && promo.expires_at <= now) || (coupon.redeem_by && coupon.redeem_by <= now)) return "expired";
+  if (!promo.active || !coupon.valid || (promo.max_redemptions && promo.times_redeemed >= promo.max_redemptions)
+    || (coupon.max_redemptions && coupon.times_redeemed >= coupon.max_redemptions)) return "invalid";
+  if (customer && promo.metadata?.source === adminSource && promo.metadata.once_per_customer === "true") {
+    for await (const session of stripe.checkout.sessions.list({ customer, status: "complete", limit: 100 }, stripeRequest)) {
+      if (session.discounts?.some((discount) => stripeId(discount.promotion_code) === promo.id)) return "used";
+      if (!session.discounts?.length && session.total_details?.amount_discount) {
+        const full = await stripe.checkout.sessions.retrieve(session.id, { expand: ["total_details.breakdown"] }, stripeRequest);
+        const applied = full.total_details?.breakdown?.discounts;
+        if (!applied?.length) return "unavailable";
+        if (applied.some(({ discount }) => stripeId(discount.promotion_code) === promo.id)) return "used";
+      }
+    }
+  }
+  return { promo, coupon };
+}
+
+/** Quote the whole monthly catalog in one read. A preview never opens, expires or reserves a Checkout. */
+export async function quotePromotion(stripe: Stripe, customer: string | null, input: PromotionInput, currency: BillingCurrency) {
+  const checked = await checkPromotion(stripe, customer, input);
+  if (typeof checked === "string") return checked;
+  const { promo, coupon } = checked;
+  const amount = coupon.currency === currency ? coupon.amount_off : coupon.currency_options?.[currency]?.amount_off;
+  if (coupon.percent_off == null && !amount) return "currency";
+  const minimum = promo.restrictions.minimum_amount_currency === currency ? promo.restrictions.minimum_amount
+    : promo.restrictions.currency_options?.[currency]?.minimum_amount;
+  if (promo.restrictions.minimum_amount && minimum == null) return "currency";
+  const prices = await catalog("recurring");
+  const plans = plansFromPrices(prices, currency).flatMap(({ name, priceId, priceCents }) => {
+    const product = stripeId(prices.find(price => price.id === priceId)?.product);
+    if (coupon.applies_to && (!product || !coupon.applies_to.products.includes(product))) return [];
+    if (minimum && priceCents < minimum) return [];
+    const discount = coupon.percent_off != null ? Math.round(priceCents * coupon.percent_off / 100) : amount!;
+    return discount > 0 ? [{ name, priceCents, firstCents: Math.max(0, priceCents - discount) }] : [];
+  });
+  if (!plans.length) return "ineligible";
+  return { id: promo.id, code: promo.code, currency, plans, once: coupon.duration === "once", shareable: promo.metadata?.source === adminSource };
+}
+
+export type PromotionQuote = Exclude<Awaited<ReturnType<typeof quotePromotion>>, string>;
+
+/** Called under the team billing lock, after older Checkout links have been expired. */
+export async function checkoutPromotion(stripe: Stripe, customer: string, code: string,
+  expected?: { plan: string; currency: BillingCurrency; id: string; firstCents: number; priceCents: number }) {
+  if (!code) {
+    // Stripe's input has no per-customer validation hook. Only offer it before the first completion.
+    for await (const session of stripe.checkout.sessions.list({ customer, status: "complete", limit: 1 }, stripeRequest)) {
+      if (session) return {};
+    }
+    return { allow_promotion_codes: true };
+  }
+  if (expected) {
+    const quote = await quotePromotion(stripe, customer, { code }, expected.currency);
+    if (typeof quote === "string") return quote;
+    const plan = quote.plans.find(item => item.name === expected.plan);
+    if (quote.id !== expected.id || plan?.priceCents !== expected.priceCents || plan.firstCents !== expected.firstCents) return "invalid";
+    return { discounts: [{ promotion_code: quote.id }] };
+  }
+  const checked = await checkPromotion(stripe, customer, { code });
+  return typeof checked === "string" ? checked : { discounts: [{ promotion_code: checked.promo.id }] };
+}
+
 export async function stripeCheckoutParams(
   currency: BillingCurrency, plans?: Awaited<ReturnType<typeof getStripePlans>>,
 ): Promise<Partial<Stripe.Checkout.SessionCreateParams>> {
   // Waka sets the payment methods and Pix options itself, so Managed Payments stays off even where it is on by default.
-  const checkout = { allow_promotion_codes: true, managed_payments: { enabled: false }, adaptive_pricing: { enabled: false }, currency };
+  const checkout = { managed_payments: { enabled: false }, adaptive_pricing: { enabled: false }, currency };
   if (currency === "usd") return { ...checkout, allowed_payment_method_types: ["card"] };
   const amount = (plans ?? await getStripePlans(currency)).at(-1)?.priceCents;
   if (!amount) throw new Error("No BRL subscription plans configured");

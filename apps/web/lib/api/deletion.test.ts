@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, it } from "node:test";
 import type { TestContext } from "node:test";
-import { db, eveMemoryObjectKey, tables, webThreadId, withDeletionLock } from "@waka/db";
+import { OomolProjectClient } from "@waka/connector-client";
+import { createEventTrigger, db, eveMemoryObjectKey, tables, webConversationThreadId, webThreadId, withDeletionLock } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestOrg, MemoryBlobStore } from "@waka/db/testing";
 import { hashPassword } from "better-auth/crypto";
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 
 import { captureProductEvents } from "../analytics/capture-fixture";
 import { conversationNamespace } from "../../agent/lib/memory-slot";
@@ -16,6 +17,7 @@ import { DELETE as deleteMe } from "../../app/api/me/route";
 import { DELETE as deleteOrg } from "../../app/api/orgs/[orgId]/route";
 import { getStripeConnection, resetStripeForTests } from "../billing/stripe";
 import { teamBillingLockKey } from "../billing/top-ups";
+import { testSite } from "./site-fixture";
 import { setDeletionDepsForTests, type DeletionSession } from "./deletion";
 
 const createdOrgs: string[] = [];
@@ -101,6 +103,36 @@ function captureNotices(t: TestContext): string[] {
   return sent;
 }
 
+async function watchSubscription(t: TestContext, organizationId: string, createdByUserId: string) {
+  const id = randomUUID();
+  await db.insert(tables.eventSource).values({ organizationId, createdByUserId, name: "Support", kind: "app",
+    appSubscriptionId: id, appTriggerId: "linear.on_issue_event", appTriggerConfig: {} });
+  const watch = await createEventTrigger({ organizationId, userId: createdByUserId }, {
+    kind: "app", name: "Plans", appTriggerId: "web.page_changed", appTriggerConfig: { url: "https://example.test/", everyMinutes: 60 },
+    baseline: { value: "{}", updatedAt: new Date() },
+  }, { title: "Watch plans", instruction: "Report price changes." });
+  const env = { OOMOL_CONNECTOR_BASE_URL: "https://connector.test", OOMOL_PROJECT_API_KEY: "project-key",
+    OOMOL_PROJECT_ID: "project", OOMOL_PERSONAL_API_KEY: "team-key" };
+  for (const [key, value] of Object.entries(env)) {
+    const original = process.env[key];
+    process.env[key] = value;
+    t.after(() => { if (original === undefined) delete process.env[key]; else process.env[key] = original; });
+  }
+  let removed = false;
+  t.mock.method(OomolProjectClient.prototype, "deleteTriggerSubscription", async (subscription: string) => {
+    assert.equal(subscription, id);
+    assert.ok(await db.query.eventSource.findFirst({ where: { appSubscriptionId: id, createdByUserId } }));
+    removed = true;
+    throw new Error("Project unavailable");
+  });
+  return async () => {
+    assert.equal(await db.query.eventSource.findFirst({ where: { id: watch.sourceId } }), undefined);
+    assert.equal(await db.query.chatStateCache.findFirst({ where: { cacheKey: watch.sourceId } }), undefined);
+    assert.ok(removed);
+    assert.ok(await db.query.chatStateCache.findFirst({ where: { keyPrefix: "app-subscription-delete", cacheKey: id } }));
+  };
+}
+
 describe("self-service account and team deletion", () => {
   it("matches Eve's defaultNamespace for memory key computation across all 4 slots", async () => {
     const { createMemoryScope } = await import("eve/memory").then(async () => {
@@ -163,6 +195,9 @@ describe("self-service account and team deletion", () => {
     const code = extractSixDigitCode(sentEmails[0]!.text);
 
     const notices = captureNotices(t);
+    const site = await testSite(t, orgId, userId);
+    await site.publish();
+    const verifyRemoval = await watchSubscription(t, orgId, userId);
     const delRes = await deleteMe(req("http://localhost/api/me", "solo", "DELETE", {
       code,
       acknowledgeOrgsToDelete: [orgId],
@@ -171,6 +206,8 @@ describe("self-service account and team deletion", () => {
     const delBody = await delRes.json();
     assert.equal(delBody.ok, true);
     assert.deepEqual(delBody.deletedOrgIds, [orgId]);
+    await verifyRemoval();
+    assert.deepEqual(site.calls.removed, ["api.vercel.com", "console.neon.tech"]);
     assert.deepEqual(notices, [`Your Waka account was deleted -> ${email}`]);
 
     assert.equal(await db.$count(tables.user, eq(tables.user.id, userId)), 0);
@@ -182,13 +219,18 @@ describe("self-service account and team deletion", () => {
     assert.equal(await objects.head(personalKeyPath), null);
   });
 
-  it("2. multi-org regular member deletion purges private data & drains personal OOMOL revocation while keeping team assets", async () => {
+  it("2. multi-org regular member deletion purges private data & drains personal OOMOL revocation while keeping team assets", async t => {
     const orgId = await seedOrg("Multi Member Team");
     const adminId = await seedUser(`admin-${randomUUID().slice(0, 8)}@example.test`, "Admin");
     const memberEmail = `reg-${randomUUID().slice(0, 8)}@example.test`;
     const memberUserId = await seedUser(memberEmail, "Regular");
     const adminMemberId = await seedMember(orgId, adminId, "admin");
     const regMemberId = await seedMember(orgId, memberUserId, "member");
+    const personalKey = orgId + ":user:" + memberUserId + ":/profile/context.md";
+    await db.insert(tables.chatStateCache).values({ keyPrefix: "skill-refine-file:", cacheKey: personalKey, value: "processed" });
+    const stopped = [memberUserId, adminId].map((userId) => ({ keyPrefix: "openwaka:stopped-request", cacheKey: "session/" + userId, value: JSON.stringify({ orgId, userId }) }));
+    await db.insert(tables.chatStateCache).values(stopped);
+    t.after(() => db.delete(tables.chatStateCache).where(inArray(tables.chatStateCache.cacheKey, stopped.map(({ cacheKey }) => cacheKey))));
 
     const waUserId = `5511999${randomUUID().slice(0, 6)}`;
     await db.insert(tables.whatsappBinding).values({ memberId: regMemberId, waUserId, boundAt: new Date() });
@@ -260,12 +302,36 @@ describe("self-service account and team deletion", () => {
 
     const store = new MemoryBlobStore();
     const objects = store.objects();
+    const sharedFile = `${orgId}/chat-files/${p2pWeb!.id}/hash/report.txt`;
+    await objects.put(sharedFile, Buffer.from("report"), { contentType: "text/plain" });
+    await db.insert(tables.chatParticipant).values({ organizationId: orgId, chatId: p2pWeb!.id, memberId: adminMemberId, addedByUserId: memberUserId });
+    const contextPath = `${orgId}/member/${memberUserId}/profile/context.md`;
+    await objects.put(contextPath, Buffer.from("Private notes"), { contentType: "text/markdown" });
     await objects.put(`${orgId}/member/${memberUserId}/mine.pdf`, Buffer.from("pdf"), { contentType: "application/pdf" });
     await objects.put(`${orgId}/uploads/${memberUserId}/${randomUUID()}/0`, Buffer.from("part"), { contentType: "application/octet-stream" });
     await objects.put(`${orgId}/team/workspace/shared.md`, Buffer.from("shared"), { contentType: "text/markdown" });
     const personalMem = eveMemoryObjectKey("personal", [orgId, regMemberId]);
     const orgMem = eveMemoryObjectKey("organization", [orgId]);
     await objects.put(personalMem, Buffer.from("my pref"), { contentType: "text/markdown" });
+    // A team this account has left still holds its web goal, and a colleague's.
+    const formerOrgId = await seedOrg("Former Team");
+    const leftGoal = async (createdByUserId: string) => {
+      const formerMemberId = randomUUID();
+      const channelId = webConversationThreadId(formerMemberId, `goal-${randomUUID()}`);
+      const [chat] = await db.insert(tables.chat).values({ organizationId: formerOrgId, platform: "web", channelId, chatType: "p2p", threadRootId: formerMemberId }).returning();
+      await db.insert(tables.reminder).values({
+        organizationId: formerOrgId, createdByUserId, title: "Old goal", instruction: "Watch", kind: "once", localStart: new Date("2027-02-01T10:00:00Z"),
+        timeZone: "UTC", visibility: "org", chatId: chat!.id, contextMode: "conversation", capMicros: BigInt(1_000_000), status: "paused",
+      });
+      const listKey = `msg-history:${channelId}`;
+      await db.insert(tables.chatStateLists).values({ keyPrefix: "web", listKey, value: "{}" });
+      const file = `${formerOrgId}/chat-files/${chat!.id}/hash/report.txt`;
+      await objects.put(file, Buffer.from("report"), { contentType: "text/plain" });
+      return async () => [await db.$count(tables.chat, eq(tables.chat.id, chat!.id)),
+        await db.$count(tables.chatStateLists, eq(tables.chatStateLists.listKey, listKey)), Boolean(await objects.head(file))];
+    };
+    const formerGoal = await leftGoal(memberUserId);
+    const colleagueGoal = await leftGoal(adminId);
     await objects.put(orgMem, Buffer.from("team pref"), { contentType: "text/markdown" });
 
     const disconnected: string[] = [];
@@ -291,17 +357,27 @@ describe("self-service account and team deletion", () => {
     await sendCode(req("http://localhost/api/me/deletion-code", "reg", "POST", { scope: "account" }));
     const code = extractSixDigitCode(sentEmails[0]!.text);
 
+    const verifyRemoval = await watchSubscription(t, orgId, memberUserId);
     const delRes = await deleteMe(req("http://localhost/api/me", "reg", "DELETE", {
       code,
       acknowledgeOrgsToDelete: [],
     }));
     assert.equal(delRes.status, 200);
 
+    await verifyRemoval();
     // Personal data gone
+    assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.cacheKey, personalKey)), 0);
+    assert.deepEqual(await Promise.all(stopped.map(({ cacheKey }) => db.$count(tables.chatStateCache, eq(tables.chatStateCache.cacheKey, cacheKey)))), [0, 1],
+      "only this person's stopped requests");
     assert.equal(await db.$count(tables.user, eq(tables.user.id, memberUserId)), 0);
     assert.equal(await db.$count(tables.chat, eq(tables.chat.id, p2pWeb!.id)), 0);
     assert.equal(await db.$count(tables.reminder, eq(tables.reminder.id, personalRem!.id)), 0);
     assert.equal(await db.$count(tables.whatsappLogin, eq(tables.whatsappLogin.waUserId, waUserId)), 0);
+    assert.equal(await objects.head(sharedFile), null);
+    assert.equal(await db.$count(tables.chatParticipant, eq(tables.chatParticipant.chatId, p2pWeb!.id)), 0);
+    assert.deepEqual(await formerGoal(), [0, 0, false]);
+    assert.deepEqual(await colleagueGoal(), [1, 1, true]);
+    assert.equal(await objects.head(contextPath), null);
     assert.equal(await objects.head(`${orgId}/member/${memberUserId}/mine.pdf`), null);
     const remainingUploads: string[] = [];
     for await (const item of objects.list(`${orgId}/uploads/${memberUserId}/`)) remainingUploads.push(item.key);
@@ -423,6 +499,9 @@ describe("self-service account and team deletion", () => {
     const outsiderId = await seedUser(`acme-out-${randomUUID().slice(0, 8)}@example.test`, "Outsider");
     const adminMember = await seedMember(orgId, adminId, "admin");
     await seedMember(orgId, memberIdUser, "member");
+    const notices = captureNotices(t);
+    const site = await testSite(t, orgId, adminId);
+    await site.publish();
 
     const [slackConn] = await db.insert(tables.slackConnection).values({
       organizationId: orgId,
@@ -435,7 +514,10 @@ describe("self-service account and team deletion", () => {
     }).returning();
     await db.execute(sql`
       INSERT INTO chat_state_cache (key_prefix, cache_key, value)
-      VALUES ('openwaka:slack-thread', ${`${slackConn!.id}:C123:1700000000.000100`}, '{}'),
+      VALUES ('skill-refine:', ${orgId}, '2026-10-10'),
+             ('skill-refine-file:', ${orgId + ":team:/skills/brief/SKILL.md"}, 'processed'),
+             ('openwaka:slack-thread', ${`${slackConn!.id}:C123:1700000000.000100`}, '{}'),
+             ('openwaka:stopped-request', ${`${orgId}:session`}, ${JSON.stringify({ orgId, userId: adminId })}),
              ('web', ${`active:${webThreadId(adminMember)}`}, '{}')
     `);
     await db.insert(tables.connection).values({
@@ -508,12 +590,12 @@ describe("self-service account and team deletion", () => {
 
     const people = await db.query.user.findMany({ where: { id: { in: [adminId, memberIdUser] } }, columns: { id: true, email: true } });
     const address = (id: string) => people.find((person) => person.id === id)!.email;
-    const notices = captureNotices(t);
     const okRes = await deleteOrg(
       req(`http://localhost/api/orgs/${orgId}`, "admin", "DELETE", { confirmName: "Acme Corp", code }),
       { params: Promise.resolve({ orgId }) },
     );
     assert.equal(okRes.status, 200);
+    assert.deepEqual(site.calls.removed, ["api.vercel.com", "console.neon.tech"]);
     const started = await events.next();
     assert.equal(started.event, "waka_deletion_flow_started");
     assert.equal(started.properties.target_kind, "team");
@@ -530,7 +612,10 @@ describe("self-service account and team deletion", () => {
     assert.equal(await objects.head(chanMem), null);
     const cacheLeft = await db.execute<{ c: bigint }>(sql`
       SELECT count(*)::bigint AS c FROM chat_state_cache
-      WHERE (key_prefix = 'openwaka:slack-thread' AND cache_key LIKE ${`${slackConn!.id}:%`})
+      WHERE (key_prefix = 'skill-refine:' AND cache_key = ${orgId})
+         OR (key_prefix = 'skill-refine-file:' AND cache_key = ${orgId + ":team:/skills/brief/SKILL.md"})
+         OR (key_prefix = 'openwaka:slack-thread' AND cache_key LIKE ${`${slackConn!.id}:%`})
+         OR (key_prefix = 'openwaka:stopped-request' AND cache_key = ${`${orgId}:session`})
          OR (key_prefix = 'web' AND cache_key = ${`active:${webThreadId(adminMember)}`})
     `, "objects");
     assert.equal(cacheLeft[0]?.c, BigInt(0));
@@ -856,7 +941,7 @@ describe("self-service account and team deletion", () => {
     assert.equal(await db.$count(tables.user, eq(tables.user.id, userId)), 0);
   });
 
-  it("12. self-service account deletion invalidates reusable invite links of kept teams the user leaves", async () => {
+  it("12. self-service account deletion invalidates reusable invite links of kept teams the user leaves", async t => {
     const inviteToken = `tok_${randomUUID().replaceAll("-", "")}`;
     const keptOrgId = await seedOrg("Kept Team With Link", { inviteToken });
     const adminId = await seedUser(`admin-keep-${randomUUID().slice(0, 8)}@example.test`, "Team Admin");
@@ -864,6 +949,10 @@ describe("self-service account and team deletion", () => {
     await seedMember(keptOrgId, adminId, "admin");
     await seedMember(keptOrgId, memberId, "member");
 
+    const site = await testSite(t, keptOrgId, adminId);
+    await site.publish();
+    const email = (await db.query.user.findFirst({ where: { id: memberId } }))!.email;
+    assert.equal((await site.member(email)).role, "team");
     const sessions = new Map<string, DeletionSession>([["member", { userId: memberId, sessionCreatedAt: new Date() }]]);
     setDeletionDepsForTests({
       blobStore: new MemoryBlobStore(),
@@ -878,6 +967,7 @@ describe("self-service account and team deletion", () => {
     }));
     assert.equal(delRes.status, 200);
 
+    assert.equal(await site.member(email), undefined);
     const keptOrg = await db.query.organization.findFirst({ where: { id: keptOrgId }, columns: { id: true, inviteToken: true } });
     assert.ok(keptOrg);
     assert.equal(keptOrg.inviteToken, null);

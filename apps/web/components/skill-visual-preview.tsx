@@ -58,10 +58,10 @@ export function SkillVisualPreview({ name, source, locale, cover, compact = fals
         className="pointer-events-none absolute inset-0 opacity-[0.45]"
         style={{ backgroundImage: "radial-gradient(#c8cdd6 1px, transparent 1px)", backgroundSize: "14px 14px" }}
       />
-      <div className="relative flex h-full w-full items-center justify-center p-3.5">
+      <div className="relative flex h-full w-full items-center justify-center px-3 pt-3 pb-6">
         {source === "managed" ? renderPreview(name, locale) : <TeamSkillPreview name={name} locale={locale} />}
       </div>
-      <span className="pointer-events-none absolute right-1.5 bottom-1 bg-[#f4f5f7]/90 px-1.5 py-0.5 text-[8.5px] font-medium tracking-wide text-muted-foreground/80">
+      <span className="pointer-events-none absolute right-1.5 bottom-1 bg-[#f4f5f7]/90 px-1.5 py-0.5 text-xs font-medium tracking-wide text-muted-foreground/80">
         {previewLabel}
       </span>
     </div>
@@ -99,7 +99,7 @@ function InfluencerPreview({ locale }: { locale: Locale }) {
   ];
   return (
     <div className="flex h-full w-full max-w-[360px] flex-col overflow-hidden border border-border/90 bg-card shadow-[0_2px_10px_rgba(17,17,17,0.05)]">
-      <div className="flex items-center justify-between gap-2 border-b border-border bg-[#f9fafb] px-2.5 py-1.5 text-[10px]">
+      <div className="flex items-center justify-between gap-2 border-b border-border bg-[#f9fafb] px-2 py-1.5 text-xs">
         <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-foreground">
           <FileSpreadsheet className="size-3 shrink-0 text-[#127a3a]" />
           <span className="truncate font-mono">influencers_shortlist.xlsx</span>
@@ -109,12 +109,12 @@ function InfluencerPreview({ locale }: { locale: Locale }) {
           {verified}
         </span>
       </div>
-      <div className="grid grid-cols-[1.55fr_0.75fr_0.65fr_0.7fr] gap-1.5 border-b border-border bg-muted/50 px-2.5 py-1 text-[9px] font-medium tracking-wide text-muted-foreground uppercase">
+      <div className="grid grid-cols-[1.55fr_0.75fr_0.65fr_0.7fr] gap-1.5 border-b border-border bg-muted/50 px-2 py-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
         {headers.map((h) => <span key={h} className="truncate">{h}</span>)}
       </div>
       <div className="flex flex-1 flex-col divide-y divide-border/70">
         {rows.map((row) => (
-          <div key={row.handle} className="grid flex-1 grid-cols-[1.55fr_0.75fr_0.65fr_0.7fr] items-center gap-1.5 px-2.5 text-[10px]">
+          <div key={row.handle} className="grid flex-1 grid-cols-[1.55fr_0.75fr_0.65fr_0.7fr] items-center gap-1.5 px-2 text-xs">
             <span className="flex min-w-0 items-center gap-1.5 font-medium text-foreground">
               <span className={cn("size-3 shrink-0 rounded-full opacity-90", row.color)} />
               <span className="truncate">{row.handle}</span>
@@ -122,12 +122,12 @@ function InfluencerPreview({ locale }: { locale: Locale }) {
             <span className="font-mono text-foreground/90 tabular-nums">{row.views}</span>
             <span className="font-mono text-[#127a3a] tabular-nums">{row.er}</span>
             {row.hasEmail ? (
-              <span className="inline-flex items-center gap-0.5 text-[9px] font-medium text-[#127a3a]">
+              <span className="inline-flex items-center gap-0.5 text-xs font-medium text-[#127a3a]">
                 <Check className="size-2.5 shrink-0" />
                 OK
               </span>
             ) : (
-              <span className="font-mono text-[9px] text-muted-foreground">—</span>
+              <span className="font-mono text-xs text-muted-foreground">—</span>
             )}
           </div>
         ))}
@@ -146,7 +146,7 @@ function AdLibraryPreview({ locale }: { locale: Locale }) {
     <div className="flex h-full w-full max-w-[360px] flex-col gap-2">
       <div className="grid flex-1 grid-cols-2 gap-2">
         <div className="flex flex-col overflow-hidden border border-border/90 bg-card shadow-[0_2px_8px_rgba(17,17,17,0.04)]">
-          <div className="flex items-center justify-between border-b border-border/70 px-2 py-1 text-[9px] font-medium text-foreground">
+          <div className="flex items-center justify-between border-b border-border/70 px-2 py-1 text-xs font-medium text-foreground">
             <span className="inline-flex items-center gap-1">
               <span className="size-1.5 rounded-full bg-[#1029d6]" />
               {active1}
@@ -156,13 +156,13 @@ function AdLibraryPreview({ locale }: { locale: Locale }) {
             <div className="flex size-7 items-center justify-center rounded-full bg-[#1029d6] text-white">
               <Play className="ml-0.5 size-3 fill-current" />
             </div>
-            <span className="absolute right-1.5 bottom-1 bg-card/90 px-1 py-0.5 font-mono text-[8px] text-foreground">0:30</span>
+            <span className="absolute right-1.5 bottom-1 bg-card/90 px-1 py-0.5 font-mono text-xs text-foreground">0:30</span>
           </div>
-          <p className="truncate px-2 py-1 text-[9px] font-medium text-foreground/90">{hook1}</p>
+          <p className="truncate px-2 py-1 text-xs font-medium text-foreground/90">{hook1}</p>
         </div>
 
         <div className="flex flex-col overflow-hidden border border-border/90 bg-card shadow-[0_2px_8px_rgba(17,17,17,0.04)]">
-          <div className="flex items-center justify-between border-b border-border/70 px-2 py-1 text-[9px] font-medium text-foreground">
+          <div className="flex items-center justify-between border-b border-border/70 px-2 py-1 text-xs font-medium text-foreground">
             <span className="inline-flex items-center gap-1">
               <span className="size-1.5 rounded-full bg-[#111111]" />
               {active2}
@@ -172,12 +172,12 @@ function AdLibraryPreview({ locale }: { locale: Locale }) {
             <div className="flex size-7 items-center justify-center rounded-full bg-[#111111] text-white">
               <Play className="ml-0.5 size-3 fill-current" />
             </div>
-            <span className="absolute right-1.5 bottom-1 bg-card/90 px-1 py-0.5 font-mono text-[8px] text-foreground">VIDEO</span>
+            <span className="absolute right-1.5 bottom-1 bg-card/90 px-1 py-0.5 font-mono text-xs text-foreground">VIDEO</span>
           </div>
-          <p className="truncate px-2 py-1 text-[9px] font-medium text-foreground/90">{hook2}</p>
+          <p className="truncate px-2 py-1 text-xs font-medium text-foreground/90">{hook2}</p>
         </div>
       </div>
-      <div className="flex items-center justify-between border border-border/90 bg-card px-2.5 py-1 text-[9px] text-muted-foreground">
+      <div className="flex items-center justify-between border border-border/90 bg-card px-2 py-1 text-xs text-muted-foreground">
         <span className="truncate font-medium text-foreground">{footer}</span>
         <span className="shrink-0 font-mono text-[#1029d6]">Waka Doc</span>
       </div>
@@ -204,23 +204,23 @@ function B2bLeadsPreview({ locale }: { locale: Locale }) {
         <MapPin className="absolute top-6 left-7 size-4 fill-[#1029d6] text-white drop-shadow-sm" />
         <MapPin className="absolute top-14 left-16 size-4 fill-[#1029d6] text-white drop-shadow-sm" />
         <MapPin className="absolute bottom-8 left-10 size-4 fill-[#127a3a] text-white drop-shadow-sm" />
-        <span className="absolute right-1.5 bottom-1.5 left-1.5 truncate bg-card/95 px-1.5 py-0.5 text-center text-[9px] font-medium text-foreground">
+        <span className="absolute right-1.5 bottom-1.5 left-1.5 truncate bg-card/95 px-1.5 py-0.5 text-center text-xs font-medium text-foreground">
           {city}
         </span>
       </div>
       {/* Verified lead list */}
       <div className="flex flex-col divide-y divide-border/70">
-        <div className="flex items-center justify-between gap-1 bg-[#f9fafb] px-2.5 py-1.5 text-[9px] font-medium text-muted-foreground">
+        <div className="flex items-center justify-between gap-1 bg-[#f9fafb] px-2 py-1.5 text-xs font-medium text-muted-foreground">
           <span className="truncate font-mono text-foreground">leads_verified.xlsx</span>
           <span className="shrink-0 whitespace-nowrap text-[#127a3a]">✓ Maps + Web</span>
         </div>
         {leads.map((lead) => (
-          <div key={lead.name} className="flex flex-1 items-center justify-between gap-2 px-2.5 text-[10px]">
+          <div key={lead.name} className="flex flex-1 items-center justify-between gap-2 px-2 text-xs">
             <div className="min-w-0">
               <p className="truncate font-medium text-foreground">{lead.name}</p>
-              <p className="truncate font-mono text-[9px] text-muted-foreground">{lead.site}</p>
+              <p className="truncate font-mono text-xs text-muted-foreground">{lead.site}</p>
             </div>
-            <span className="shrink-0 font-mono text-[9px] font-medium text-foreground/80">★ {lead.rating}</span>
+            <span className="shrink-0 font-mono text-xs font-medium text-foreground/80">★ {lead.rating}</span>
           </div>
         ))}
       </div>
@@ -248,8 +248,8 @@ function AmazonReportPreview({ locale }: { locale: Locale }) {
       <div className="grid grid-cols-3 divide-x divide-border border-b border-border bg-[#fafafa] py-1.5 text-center">
         {kpis.map((item) => (
           <div key={item.k} className="px-1">
-            <p className="text-[8px] text-muted-foreground">{item.k}</p>
-            <p className="font-mono text-[12px] font-semibold text-foreground tabular-nums">{item.v}</p>
+            <p className="text-xs text-muted-foreground">{item.k}</p>
+            <p className="font-mono text-xs font-semibold text-foreground tabular-nums">{item.v}</p>
           </div>
         ))}
       </div>
@@ -257,7 +257,7 @@ function AmazonReportPreview({ locale }: { locale: Locale }) {
         {bars.map((bar) => (
           <div key={bar.label} className="flex flex-1 flex-col items-center gap-1">
             <div className={cn("w-full max-w-[34px]", bar.h, bar.active ? "bg-[#1029d6]" : "bg-[#c9cdf5]")} />
-            <span className="font-mono text-[9px] text-muted-foreground">{bar.label}</span>
+            <span className="font-mono text-xs text-muted-foreground">{bar.label}</span>
           </div>
         ))}
       </div>
@@ -274,16 +274,16 @@ function TeamSkillPreview({ name, locale }: { name: string; locale: Locale }) {
       ? ["01 Regras da equipe", "02 Executar ferramentas", "03 Entrega padronizada"]
       : ["01 Load team rules", "02 Run connected tools", "03 Deliver in team format"];
   return (
-    <div className="flex h-full w-full max-w-[330px] flex-col justify-between border border-border/90 bg-card p-3 shadow-[0_2px_8px_rgba(17,17,17,0.04)]">
+    <div className="flex h-full w-full max-w-[330px] flex-col justify-between border border-border/90 bg-card p-2 shadow-[0_2px_8px_rgba(17,17,17,0.04)]">
       <div className="flex items-center justify-between border-b border-border/70 pb-1.5">
-        <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold text-[#1029d6]">
+        <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-[#1029d6]">
           <Sparkles className="size-3" />/{name}
         </span>
-        <span className="text-[9px] text-muted-foreground">SKILL.md</span>
+        <span className="text-xs text-muted-foreground">SKILL.md</span>
       </div>
-      <div className="flex flex-col gap-1.5">
+      <div className="flex flex-col gap-1">
         {steps.map((step) => (
-          <div key={step} className="flex items-center gap-2 bg-sidebar/80 px-2 py-1 text-[10px] text-foreground/85">
+          <div key={step} className="flex items-center gap-2 bg-sidebar/80 px-2 py-0.5 text-xs text-foreground/85">
             <span className="size-1.5 rounded-full bg-[#1029d6]" />
             <span>{step}</span>
           </div>

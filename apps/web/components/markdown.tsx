@@ -3,25 +3,27 @@ import { cn } from "cn";
 import { micromark } from "micromark";
 import { gfm, gfmHtml } from "micromark-extension-gfm";
 
+import { endBareUrls } from "@/lib/bare-urls";
+
 /**
  * Render a skill's SKILL.md body as HTML. micromark escapes raw HTML and drops unsafe links such as javascript: by
  * default, so the content may come from other authors or the model.
  */
 export function Markdown({ source, className, variant = "default" }: { source: string; className?: string; variant?: "default" | "document" }) {
-  const html = React.useMemo(() => micromark(source, { extensions: [gfm()], htmlExtensions: [gfmHtml()] }), [source]);
+  const html = React.useMemo(() => micromark(endBareUrls(source), { extensions: [gfm()], htmlExtensions: [gfmHtml()] }), [source]);
   return (
     <div
       className={cn(
         "min-w-0 text-foreground break-words",
         variant === "document"
           ? [
-              // The reading column of the skills pages: 15px / 1.75 body, 28px and 19px headings.
-              "text-[15px] leading-[1.75]",
-              "[&_h1]:mt-9 [&_h1]:mb-3 [&_h1]:text-[28px] [&_h1]:leading-[1.25] [&_h1]:font-semibold [&_h1]:tracking-[-0.02em]",
-              "[&_h2]:mt-8 [&_h2]:mb-2.5 [&_h2]:text-[20px] [&_h2]:leading-[1.3] [&_h2]:font-semibold [&_h2]:tracking-[-0.01em]",
-              "[&_h3]:mt-6 [&_h3]:mb-2 [&_h3]:text-base [&_h3]:font-semibold",
+              // The reading column of the skills pages: 15px / 1.75 body, 26px and 18px headings.
+              "text-md leading-[1.75]",
+              "[&_h1]:mt-8 [&_h1]:mb-3 [&_h1]:text-2.5xl [&_h1]:leading-[1.25] [&_h1]:font-semibold [&_h1]:tracking-[-0.02em]",
+              "[&_h2]:mt-8 [&_h2]:mb-3 [&_h2]:text-lg [&_h2]:leading-[1.3] [&_h2]:font-semibold [&_h2]:tracking-[-0.01em]",
+              "[&_h3]:mt-6 [&_h3]:mb-2 [&_h3]:text-md [&_h3]:font-semibold",
               "[&_p]:mt-0 [&_p]:mb-2 [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-6 [&_li]:mb-1.5 [&_strong]:font-semibold",
-              "[&_code]:bg-muted [&_code]:px-1.5 [&_code]:py-px [&_code]:font-mono [&_code]:text-[13px]",
+              "[&_code]:bg-muted [&_code]:px-1.5 [&_code]:py-px [&_code]:font-mono [&_code]:text-2sm",
             ]
           : [
               "text-sm leading-6",

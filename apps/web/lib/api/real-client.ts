@@ -3,8 +3,13 @@
  * Auth is the Better Auth session cookie (same-origin); no user id is sent by the client.
  */
 import type { CustomOAuthClient } from "@waka/connector-client";
+import type { ActivityChange, ActivitySource } from "../activity";
 import { MeContextResponseSchema, type MeContextBody } from "../contracts/me";
+import type { ServiceSource } from "../integration-platforms";
 import type { SlackChannelsPatchPayload } from "../slack-channels-view-model";
+import type { DocAccessRequest } from "../web-chat";
+import type { UsageRange } from "../billing-model";
+import type { PromotionInput, PromotionQuote } from "../billing/stripe";
 import type { InvitationPreview } from "./invitation-preview";
 
 type JsonBody = Record<string, unknown> & { items?: unknown[]; empty?: boolean; error?: unknown };
@@ -15,7 +20,7 @@ type JsonBody = Record<string, unknown> & { items?: unknown[]; empty?: boolean; 
  * - No response (offline, DNS, connection reset): status 0 and `{ error: "NETWORK_ERROR" }` (errorCopyKey's network copy).
  * - A body that is not a JSON object (a proxy's HTML error page): `{}`.
  */
-async function sendJson(url: string, method: string, payload?: unknown): Promise<{ status: number; body: JsonBody }> {
+export async function sendJson(url: string, method: string, payload?: unknown): Promise<{ status: number; body: JsonBody }> {
   return send(url, {
     method,
     headers: payload === undefined ? undefined : { "content-type": "application/json" },
@@ -41,7 +46,7 @@ async function getJson(url: string) {
 export type { MeOrganization } from "../contracts/me";
 
 export async function fetchMeContext(): Promise<{ status: number; body: Partial<MeContextBody> & { error?: unknown } }> {
-  const { status, body } = await getJson("/api/me/context");
+  const { status, body } = await getJson("/api/me/context?goals=1&activity=1");
   if (status !== 200) return { status, body };
   const parsed = MeContextResponseSchema.safeParse(body);
   return { status, body: parsed.success ? parsed.data : {} };
@@ -60,6 +65,11 @@ export async function fetchOrgBilling(orgId: string, invoiceAfter?: string) {
   return getJson(`/api/orgs/${orgId}/billing${invoiceAfter ? `?invoiceAfter=${encodeURIComponent(invoiceAfter)}` : ""}`);
 }
 
+/** `self`: only the caller's own usage, also for an admin. */
+export function fetchOrgBillingUsage(orgId: string, range: UsageRange, self = false) {
+  return getJson(`/api/orgs/${orgId}/billing/usage?range=${range}${self ? "&scope=self" : ""}`);
+}
+
 /** The team's balance alone (the account menu): `{ balanceMicros }`, read from the database without Stripe. */
 export async function fetchOrgBillingBalance(orgId: string) {
   return getJson(`/api/orgs/${orgId}/billing?view=balance`);
@@ -73,8 +83,69 @@ export async function fetchOrgReminders(orgId: string) {
   return getJson(`/api/orgs/${orgId}/reminders`);
 }
 
+export function fetchEventHandlers(orgId: string) {
+  return getJson(`/api/orgs/${orgId}/event-triggers`);
+}
+
+/** Where an event automation can send its results. Slow for a team with many Slack channels. */
+export function fetchEventDestinations(orgId: string) {
+  return getJson(`/api/orgs/${orgId}/event-triggers?view=destinations`);
+}
+
+export function fetchOrgGoals(orgId: string, scope?: "channels" | "team") {
+  return getJson(`/api/orgs/${orgId}/goals${scope ? "?scope=" + scope : ""}`);
+}
+
+export function fetchOrgGoal(orgId: string, goalId: string) {
+  return getJson(`/api/orgs/${orgId}/goals/${encodeURIComponent(goalId)}`);
+}
+
+export function fetchOrgActivity(orgId: string) {
+  return getJson(`/api/orgs/${orgId}/activity`);
+}
+
+/** Handled items from before `before`, newest first. */
+export function fetchActivityHistory(orgId: string, source: ActivitySource | null, before: string | null) {
+  const query = new URLSearchParams({ ...(source ? { source } : {}), ...(before ? { before } : {}) });
+  return getJson(`/api/orgs/${orgId}/activity/history${query.size ? `?${query}` : ""}`);
+}
+
+export function changeActivity(orgId: string, id: string, change: ActivityChange) {
+  return sendJson(`/api/orgs/${orgId}/activity`, "PATCH", { id, change });
+}
+
+export type OrgGoalChange = { action: "pause" | "resume" | "stop" } | { action: "cap"; capCredits: number } | { action: "visibility"; visibility: "personal" | "org" }
+  /** Everyone who may open the conversation, besides the owner. */
+  | { action: "people"; memberIds: string[] }
+  /** Offer the goal to one of them. Null ends the offer. */
+  | { action: "offer"; memberId: string | null }
+  /** The offered person takes over, with a new cap if no credits are left. */
+  | { action: "accept"; capCredits?: number };
+
+/** Pause, resume, stop, change the credit cap, decide who sees the goal or hand it over. */
+export function changeOrgGoal(orgId: string, goalId: string, change: OrgGoalChange) {
+  return sendJson(`/api/orgs/${orgId}/goals/${encodeURIComponent(goalId)}`, "PATCH", change);
+}
+
 export function reminderDetailUrl(orgId: string, reminderId: string, runId?: string | null) {
   return `/api/orgs/${orgId}/reminders/${reminderId}${runId ? `?run=${encodeURIComponent(runId)}` : ""}`;
+}
+
+/** Where a shared chat's results go. Asks the chat app for the room's name, so only the form requests it. */
+export function reminderRoomUrl(orgId: string, reminderId: string) {
+  return `${reminderDetailUrl(orgId, reminderId)}?room=1`;
+}
+
+export async function fetchTaskApprovals(orgId: string, reminderId: string) {
+  return getJson(`${reminderDetailUrl(orgId, reminderId)}/approvals`);
+}
+
+export async function revokeTaskApproval(orgId: string, reminderId: string, approvalId: string) {
+  return sendJson(`${reminderDetailUrl(orgId, reminderId)}/approvals/${encodeURIComponent(approvalId)}`, "DELETE");
+}
+
+export async function fetchReminderRoom(orgId: string, reminderId: string) {
+  return getJson(reminderRoomUrl(orgId, reminderId));
 }
 
 export async function fetchOrgReminder(orgId: string, reminderId: string, runId?: string | null) {
@@ -108,10 +179,46 @@ export function startTelegramLink(orgId: string) { return sendJson(`/api/orgs/${
 export function readImessageLink(orgId: string) { return getJson(`/api/orgs/${orgId}/channels/imessage`); }
 export function startImessageLink(orgId: string) { return sendJson(`/api/orgs/${orgId}/channels/imessage`, "POST"); }
 
+export function readTeamsConnection(orgId: string) {
+  return getJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/teams`);
+}
+
+export function updateTeamsAccess(orgId: string, connectionId: string, access: { allowAutoJoin: boolean } | { allowExternalConnections: boolean }) {
+  return sendJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/teams`, "PATCH", { connectionId, ...access });
+}
+
+export type TeamsSettingsChange =
+  | { emails: string[]; access: "allow" | "block" | null }
+  | { channelId: string; defaultModel: string | null };
+
+export function readTeamsSettings(orgId: string) {
+  return getJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/teams/settings`);
+}
+
+export function updateTeamsSettings(orgId: string, connectionId: string, change: TeamsSettingsChange) {
+  return sendJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/teams/settings`, "PATCH", { connectionId, ...change });
+}
+
+export function disableTeamsFileReading(orgId: string, connectionId: string) {
+  return sendJson("/api/teams/files/consent", "DELETE", { orgId, connectionId });
+}
+
+export function disconnectTeamsConnection(orgId: string, connectionId: string) {
+  return sendJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/teams`, "DELETE", { connectionId });
+}
+
 export function readSlackConnection(orgId: string) { return getJson(`/api/orgs/${orgId}/channels/slack`); }
 
 export function updateSlackTeamAccounts(orgId: string, allowTeamAccountsInChannels: boolean) {
   return sendJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/slack`, "PATCH", { allowTeamAccountsInChannels });
+}
+
+export function readPublicSlackChannels(orgId: string) {
+  return getJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/slack/join`);
+}
+
+export function joinSlackChannels(orgId: string, channelIds: string[]) {
+  return sendJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/slack/join`, "POST", { channelIds });
 }
 
 export function readSlackChannels(orgId: string) {
@@ -156,12 +263,67 @@ export async function renameConnectorAccount(orgId: string, service: string, id:
   return sendJson(`/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/accounts/${encodeURIComponent(id)}`, "PATCH", { label });
 }
 
-export async function saveConnectorAccountScope(orgId: string, service: string, id: string, scope: "personal" | "team", expectedScope: "personal" | "team") {
+/** Tool permissions of an app account. */
+export function connectorToolsUrl(orgId: string, service: string, id: string) {
+  return `/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/accounts/${encodeURIComponent(id)}/tools`;
+}
+
+/** Tool permissions of a custom API. */
+export function customApiToolsUrl(orgId: string, id: string) {
+  return `/api/orgs/${orgId}/custom-apis/${encodeURIComponent(id)}/tools`;
+}
+
+/** Tool permissions of a custom MCP server. */
+export function mcpToolsUrl(orgId: string, id: string) {
+  return `/api/orgs/${orgId}/mcp-servers/${encodeURIComponent(id)}/tools`;
+}
+
+/** Everything connected or built in, across every source. */
+export function fetchIntegrations(orgId: string) {
+  return getJson(`/api/orgs/${orgId}/integrations`);
+}
+
+function serviceUrl(orgId: string, source: ServiceSource, path: string) {
+  return `/api/orgs/${orgId}/integrations/${source}/${path}`;
+}
+
+/** Tool permissions of a social or ad account. */
+export function serviceToolsUrl(orgId: string, source: ServiceSource, targetId: string) {
+  return serviceUrl(orgId, source, `${encodeURIComponent(targetId)}/tools`);
+}
+
+export function startServiceSignIn(orgId: string, source: ServiceSource, payload: { platform: string; reconnectId?: string }) {
+  return sendJson(serviceUrl(orgId, source, "connect"), "POST", payload);
+}
+
+export function fetchServiceSignIn(orgId: string, source: ServiceSource, sessionId: string, reconnect: boolean) {
+  return getJson(serviceUrl(orgId, source, `connect/${encodeURIComponent(sessionId)}${reconnect ? "?reconnect=1" : ""}`));
+}
+
+export function disconnectServiceAccount(orgId: string, source: ServiceSource, targetId: string) {
+  return sendJson(serviceUrl(orgId, source, encodeURIComponent(targetId)), "DELETE");
+}
+
+export async function saveConnectorAccountScope(orgId: string, service: string, id: string, scope: "personal" | "team", expectedScope: "personal" | "shared" | "team") {
   return sendJson(`/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/accounts/${encodeURIComponent(id)}`, "PATCH", { scope, expectedScope });
+}
+
+/** Replaces the whole list. An empty one makes the account private again. */
+export async function shareConnectorAccount(orgId: string, service: string, id: string, sharedMemberIds: string[]) {
+  return sendJson(`/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/accounts/${encodeURIComponent(id)}`, "PATCH", { sharedMemberIds });
+}
+
+/** Give up an account a teammate shares with the current member. */
+export async function leaveConnectorAccount(orgId: string, service: string, id: string) {
+  return sendJson(`/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/accounts/${encodeURIComponent(id)}`, "PATCH", { leaveShared: true });
 }
 
 export async function saveConnectorAccountExternalAccess(orgId: string, service: string, id: string, allowExternalChannels: boolean) {
   return sendJson(`/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/accounts/${encodeURIComponent(id)}`, "PATCH", { allowExternalChannels });
+}
+
+export async function saveConnectorCommentRequests(orgId: string, service: string, id: string, commentRequests: boolean) {
+  return sendJson(`/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/accounts/${encodeURIComponent(id)}`, "PATCH", { commentRequests });
 }
 
 export async function disconnectConnectorAccount(orgId: string, service: string, id: string) {
@@ -182,6 +344,14 @@ export async function updateMcpServerRequest(orgId: string, id: string, payload:
   return sendJson(`/api/orgs/${orgId}/mcp-servers/${encodeURIComponent(id)}`, "PATCH", payload);
 }
 
+export async function fetchBrowserSignIns(orgId: string) {
+  return getJson(`/api/orgs/${orgId}/browser-sign-ins`);
+}
+
+export async function removeBrowserSignIn(orgId: string, id: string) {
+  return sendJson(`/api/orgs/${orgId}/browser-sign-ins/${encodeURIComponent(id)}`, "DELETE");
+}
+
 export async function deleteMcpServerRequest(orgId: string, id: string) {
   return sendJson(`/api/orgs/${orgId}/mcp-servers/${encodeURIComponent(id)}`, "DELETE");
 }
@@ -196,12 +366,45 @@ export async function testMcpServerRequest(orgId: string, payload: { manual?: bo
   return sendJson(`/api/orgs/${orgId}/mcp-servers/test`, "POST", payload);
 }
 
+export function personalContextRequest(orgId: string, edit?: { instructions: string; revision: string | null }) {
+  return sendJson(`/api/orgs/${orgId}/personal-context`, edit ? "PUT" : "GET", edit);
+}
+
 export async function fetchOrgSkills(orgId: string) {
   return getJson(`/api/orgs/${orgId}/skills`);
 }
 
+/** The names web chat completes and highlights after a slash. */
+export async function fetchOrgSkillCommands(orgId: string) {
+  return getJson(`/api/orgs/${orgId}/skill-commands`);
+}
+
 export async function fetchOrgSkill(orgId: string, name: string) {
   return getJson(`/api/orgs/${orgId}/skills/${encodeURIComponent(name)}`);
+}
+
+export function fetchSkillSubmissions(orgId: string) {
+  return getJson(`/api/orgs/${orgId}/skill-submissions`);
+}
+
+export function fetchSkillSubmission(orgId: string, id: string) {
+  return getJson(`/api/orgs/${orgId}/skill-submissions/${encodeURIComponent(id)}`);
+}
+
+const DOC_REQUEST_API = "/eve/v1/doc-access/decision";
+
+export const docRequestUrl = ({ docId, memberId }: DocAccessRequest) => `${DOC_REQUEST_API}?${new URLSearchParams({ doc: docId, member: memberId })}`;
+
+export function fetchDocRequest(request: DocAccessRequest) {
+  return getJson(docRequestUrl(request));
+}
+
+export function sendDocRequestAnswer(request: DocAccessRequest, decision: "allow" | "decline") {
+  return sendJson(DOC_REQUEST_API, "POST", { ...request, decision });
+}
+
+export function skillSubmissionExportUrl(orgId: string, id: string) {
+  return `/api/orgs/${orgId}/skill-submissions/${encodeURIComponent(id)}/export`;
 }
 
 export function managedSkillUrl(orgId: string, name: string) {
@@ -248,7 +451,12 @@ export async function fetchSkillFile(url: string, signal?: AbortSignal) {
     return { status: res.status, text: null, etag: null, error: typeof body?.error === "string" ? body.error : `HTTP ${res.status}` };
   }
   const isText = (res.headers.get("content-type") ?? "").startsWith("text/plain");
-  return { status: res.status, text: isText ? await res.text() : null, etag: res.headers.get("etag") };
+  try {
+    return { status: res.status, text: isText ? await res.text() : null, etag: res.headers.get("etag") };
+  } catch {
+    // The connection can also drop after the headers, while the text is still arriving.
+    return { status: 0, text: null, etag: null, error: "NETWORK_ERROR" };
+  }
 }
 
 /**
@@ -339,6 +547,11 @@ export async function saveConnectorOAuthApplication(orgId: string, service: stri
 
 export async function removeConnectorOAuthApplication(orgId: string, service: string) {
   return sendJson(`/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/oauth-application`, "DELETE");
+}
+
+export async function previewOrgPromotion(orgId: string, input: PromotionInput) {
+  const { status, body } = await sendJson(`/api/orgs/${orgId}/billing/promotion`, "POST", input);
+  return status === 200 && Array.isArray(body.plans) ? body as PromotionQuote : String(body.error ?? "unavailable");
 }
 
 /** Billing writes (admins): a one-time top-up and the automatic top-up or reminder settings. */

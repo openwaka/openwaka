@@ -19,7 +19,11 @@ export function isOAuthScope(value: unknown): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= 256 && !/[\s\x00-\x1f\x7f]/.test(value);
 }
 
-/** Only explicit OOMOL options declare selectable scopes; raw oauthScopes are not a capability signal. */
+/**
+ * Only explicit OOMOL options declare selectable scopes; raw oauthScopes are not a capability signal. Some providers, such as
+ * SharePoint, declare only extras beyond their ordinary scopes, so no option is in oauthScopes. A selection replaces the
+ * provider's defaults, so the ordinary scopes are then offered too, already selected.
+ */
 export function readOAuthScopeOptions(config: Record<string, unknown> | null | undefined): OAuthScopeOption[] {
   const options = new Map<string, OAuthScopeOption>();
   if (Array.isArray(config?.authorizationOptions)) for (const value of config.authorizationOptions) {
@@ -34,7 +38,12 @@ export function readOAuthScopeOptions(config: Record<string, unknown> | null | u
       requires: Array.isArray(value.requires) ? [...new Set<string>(value.requires.filter(isOAuthScope))] : [],
     });
   }
-  return [...options.values()];
+  const ordinary: string[] = Array.isArray(config?.oauthScopes) ? config.oauthScopes.filter(isOAuthScope) : [];
+  if (options.size === 0 || ordinary.some((id) => options.has(id))) return [...options.values()];
+  return [
+    ...[...new Set(ordinary)].map((id): OAuthScopeOption => ({ id, label: id, description: null, required: false, defaultSelected: true, risk: "standard", requires: [] })),
+    ...options.values(),
+  ];
 }
 
 function withOAuthScopeDependencies(options: OAuthScopeOption[], scopes: string[]): string[] {

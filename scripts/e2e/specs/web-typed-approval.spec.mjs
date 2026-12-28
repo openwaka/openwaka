@@ -1,0 +1,123 @@
+import { createServer } from "node:http";
+import { once } from "node:events";
+
+import { test, waitFor } from "../harness.mjs";
+
+const modelId = "anthropic/claude-sonnet-5.5";
+const sse = (part) => `data: ${JSON.stringify(part)}\n\n`;
+
+/** What a model that understood the person would do with each message. A team task asked for in a private chat brings the approval card. A data budget would too, but a typed yes never approves one. */
+const answers = {
+  "每30分钟提醒我休息": { title: "休息提醒", everyMinutes: 30 },
+  "每30分钟提醒我喝水": { title: "喝水提醒", everyMinutes: 30 },
+  "行，就这样": { title: "喝水提醒", everyMinutes: 30 },
+  "每30分钟提醒我站起来": { title: "站立提醒", everyMinutes: 30 },
+  "可以，不过改成每小时一次": { title: "站立提醒", everyMinutes: 60 },
+  "这个提醒会发到哪里？": "会发到这个聊天里。",
+  "每30分钟提醒我开窗，每小时提醒我散步": [{ title: "开窗提醒", everyMinutes: 30 }, { title: "散步提醒", everyMinutes: 60 }],
+};
+
+test("a typed yes runs the action on the card, a change asks again and a question runs nothing", async (t) => {
+  const member = await t.user("Typed approval member");
+  const team = await t.team(member, "Typed approvals");
+  let calls = 0;
+  const gateway = createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    if (req.url === "/v1/models/catalog") {
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify({
+        models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.5", contextWindowTokens: 200_000 }] }],
+        providerAliases: {},
+      }));
+      return;
+    }
+    const { prompt } = JSON.parse(Buffer.concat(chunks).toString());
+    const last = prompt.at(-1);
+    const said = JSON.stringify(prompt.filter(message => message.role === "user").at(-1));
+    const answer = Object.entries(answers).find(([text]) => said.includes(text))?.[1] ?? "你好！";
+    const tasks = typeof answer === "string" ? [] : [answer].flat();
+    const schedule = tasks.length > 0 && last.role === "user";
+    const reply = typeof answer === "string" ? answer : answer.title === "休息提醒" ? "没有安排休息提醒。" : `${tasks.map(task => task.title).join("、")}已保存。`;
+    res.setHeader("content-type", "text/event-stream");
+    res.end((schedule
+      ? tasks.map(task => ({ type: "tool-call", toolCallId: "typed-" + ++calls, toolName: "schedule_task", input: JSON.stringify({ ...task, instruction: task.title, kind: "interval", visibility: "org" }) }))
+      : [{ type: "text-start", id: "r" }, { type: "text-delta", id: "r", delta: reply }, { type: "text-end", id: "r" }]
+    ).concat({
+      type: "finish", finishReason: { unified: schedule ? "tool-calls" : "stop" },
+      usage: { inputTokens: { total: 10, noCache: 10 }, outputTokens: { total: 5, text: 5 } },
+    }).map(sse).join(""));
+  }).listen(0, "127.0.0.1");
+  await once(gateway, "listening");
+  const { PORT, BETTER_AUTH_URL, WAKA_NEXT_DIST_DIR, ...stackEnv } = t.stack.env;
+  const web = await t.stack.startWeb("web-chat", {
+    ...stackEnv,
+    WAKA_E2E_GATEWAY_ORIGIN: `http://127.0.0.1:${gateway.address().port}`,
+    WAKA_MODEL: modelId,
+    AI_GATEWAY_API_KEY: "test-gateway-key",
+    AISA_API_KEY: "",
+    WAKA_E2E_BASE_SANDBOX: "1",
+  }, { cleanEnv: true });
+  try {
+    const page = await t.page(member);
+    await page.goto(web.url + "/chat");
+    const input = page.getByRole("textbox", { name: "Message Waka" });
+    const replies = page.locator(".is-assistant");
+    const cards = (title) => replies.filter({ hasText: `安排「${title}」吗？` });
+    const saved = () => t.query('SELECT title FROM reminder WHERE "organizationId" = $1 ORDER BY title', [team.id]);
+    const send = async (text) => {
+      await page.getByRole("button", { name: "Send", exact: true }).waitFor({ timeout: 60_000 });
+      await input.fill(text);
+      await input.press("Enter");
+    };
+
+    await send("每30分钟提醒我休息");
+    const deny = cards("休息提醒").getByRole("button", { name: "拒绝", exact: true });
+    await deny.waitFor({ timeout: 60_000 });
+    t.assert.match(await cards("休息提醒").innerText(), /发送位置：Waka 网页私聊/);
+    await deny.click();
+    await replies.filter({ hasText: "没有安排休息提醒。" }).waitFor({ timeout: 60_000 });
+    t.assert.deepEqual(await saved(), []);
+    t.assert.deepEqual(await t.query('SELECT o.id FROM reminder_occurrence o JOIN reminder r ON r.id = o."reminderId" WHERE r."organizationId" = $1', [team.id]), []);
+
+    await send("每30分钟提醒我喝水");
+    await cards("喝水提醒").getByRole("button", { name: "批准", exact: true }).waitFor({ timeout: 60_000 });
+    await t.screenshot(page, "card", { caption: "Waka 要新建定时任务，先出一张确认卡。" });
+    await send("行，就这样");
+    await replies.filter({ hasText: "喝水提醒已保存。" }).waitFor({ timeout: 60_000 });
+    t.assert.equal((await saved()).length, 1);
+    t.assert.equal(await cards("喝水提醒").count(), 1, "the yes is enough: no second card");
+    await t.screenshot(page, "typed-yes", { caption: "直接打字说「行，就这样」，任务就建好了，没有第二张卡。" });
+
+    await send("每30分钟提醒我站起来");
+    await cards("站立提醒").getByRole("button", { name: "批准", exact: true }).waitFor({ timeout: 60_000 });
+    await send("可以，不过改成每小时一次");
+    await waitFor(async () => await cards("站立提醒").count() === 2, { timeout: 60_000, message: "a new card for the changed task" });
+    const changed = cards("站立提醒").last().getByRole("button", { name: "批准", exact: true });
+    await changed.waitFor({ timeout: 60_000 });
+    t.assert.equal((await saved()).length, 1, "a changed action waits for its own approval");
+    await t.screenshot(page, "typed-change", { caption: "说「可以，不过改成每小时一次」，内容变了，Waka 改好后重新出一张卡。" });
+
+    await send("这个提醒会发到哪里？");
+    await replies.filter({ hasText: "会发到这个聊天里。" }).waitFor({ timeout: 60_000 });
+    t.assert.equal((await saved()).length, 1, "a question approves nothing");
+    await t.screenshot(page, "typed-question", { caption: "只是提问，Waka 正常回答，不执行。" });
+
+    // Two actions from one step wait together. The chat shows one card at a time, so the answer to the first must bring the second.
+    await send("每30分钟提醒我开窗，每小时提醒我散步");
+    await cards("开窗提醒").getByRole("button", { name: "批准", exact: true }).click({ timeout: 60_000 });
+    await cards("散步提醒").getByRole("button", { name: "批准", exact: true }).waitFor({ timeout: 60_000 });
+    await t.screenshot(page, "second-card", { caption: "一次要建两个任务：批准第一张卡后，第二张卡接着出现。" });
+    await cards("散步提醒").getByRole("button", { name: "批准", exact: true }).click();
+    await replies.filter({ hasText: "开窗提醒、散步提醒已保存。" }).waitFor({ timeout: 60_000 });
+    t.assert.deepEqual((await saved()).map(row => row.title), ["喝水提醒", "开窗提醒", "散步提醒"].sort());
+
+    await page.reload();
+    await replies.filter({ hasText: "会发到这个聊天里。" }).waitFor({ timeout: 30_000 });
+    await t.screenshot(page, "after-reload", { caption: "刷新后的对话。" });
+    t.assert.deepEqual(page.errors, []);
+  } finally {
+    await web.stop();
+    await new Promise((resolve) => gateway.close(resolve));
+  }
+}, { timeout: 240_000 });

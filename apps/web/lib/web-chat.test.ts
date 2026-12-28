@@ -1,23 +1,43 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import { APPROVAL_COPY } from "./approval-copy";
+import { LOCALES } from "./locale";
 import {
-  SCHEDULED_HEADING,
+  AUTOMATION_HEADING,
+  answeredElsewhere,
+  continuesElsewhere,
+  answersPrompt,
   canRestoreDraft,
   stopWebSend,
   chatSignInMarkdown,
+  clickMessage,
   chatSignInSettledMarkdown,
   isSameOriginUrl,
+  loadContinuedRun,
   matchTypedPromptOption,
+  browserMarker,
   narrationEnd,
   narrationStart,
   parseApprovalCardContent,
   parseChatSignIn,
   parseChatPromptOptions,
+  promptAnswers,
+  promptInteraction,
   resolveChatMessagePrompt,
   scheduledReply,
   splitLeadingSkillCommand,
+  usageLimitText,
+  withAsides,
   withoutNarration,
+  withoutPromptAnswers,
+  COMMENT_HEADING,
+  commentCardForPage,
+  docAccessMarker,
+  docAccessMessage,
+  isPostedCard,
+  skillReviewMarker,
+  workingBrowser,
 } from "@/lib/web-chat";
 
 it("restores a rejected message only into an empty composer", () => {
@@ -34,6 +54,9 @@ it("retries only a conflict while the same Stop target is current", async () => 
     return new Response(null, { status: urls.length === 1 ? 409 : 202 });
   }));
   assert.deepEqual(urls, Array(2).fill("/eve/v1/web?messageId=first"));
+  const id = "goal-" + "a".repeat(32);
+  assert.ok(await stopWebSend("second", () => true, async url => { urls.push(String(url)); return new Response(null, { status: 202 }); }, id));
+  assert.equal(urls.at(-1), `/eve/v1/web?messageId=second&conversation=${id}`, "stopping in a goal stops only that goal");
   let attempts = 0;
   assert.equal(await stopWebSend("old", () => attempts === 0, async () => {
     attempts++;
@@ -55,7 +78,7 @@ async function stored(heading: string, reply: string) {
 
 describe("scheduledReply", () => {
   it("finds the heading in every language and keeps the reply under it", async () => {
-    for (const heading of Object.values(SCHEDULED_HEADING)) {
+    for (const heading of Object.values(AUTOMATION_HEADING)) {
       const text = await stored(heading("Stock *check* [v2]"), "One item is **backordered**.\n\n* SKU 17");
       assert.deepEqual(scheduledReply(text), {
         heading: heading("Stock *check* [v2]"),
@@ -64,7 +87,17 @@ describe("scheduledReply", () => {
     }
   });
 
+  it("still finds the headings saved before scheduled tasks and event handlers had one name", async () => {
+    for (const heading of [
+      "Scheduled task “Stock *check*”", "定时任务「Stock *check*」", "Tarefa agendada “Stock *check*”", "Geplante Aufgabe „Stock *check*“",
+      "Event handler “Stock *check*”", "事件处理器「Stock *check*」", "Resposta a evento “Stock *check*”", "Ereignisaktion „Stock *check*“",
+    ]) {
+      assert.deepEqual(scheduledReply(await stored(heading, "Proceed?")), { heading, body: "Proceed?" });
+    }
+  });
+
   it("leaves other replies alone", () => {
+    assert.equal(scheduledReply("Automation “Morning check” is set up for 9:00."), null);
     assert.equal(scheduledReply("Scheduled task “Morning check” is set up for 9:00."), null);
     assert.equal(scheduledReply("Hello from **Waka**."), null);
     assert.equal(scheduledReply(""), null);
@@ -146,22 +179,32 @@ describe("splitLeadingSkillCommand", () => {
 });
 
 describe("parseChatPromptOptions", () => {
-  it("parses session usage-limit and AIsa approval prompts (live stream and reloaded markdown)", async () => {
-    const usageLive =
-      "This session has hit its usage limit. This is a guardrail against defective long-running sessions. If session activity looks fine, just approve to keep going.\n1. Approve\n2. Stop";
-    assert.deepEqual(parseChatPromptOptions(usageLive), {
-      kind: "approval",
-      body: "This session has hit its usage limit. This is a guardrail against defective long-running sessions. If session activity looks fine, just approve to keep going.",
-      options: [
-        { index: 1, label: "Approve", tone: "primary" },
-        { index: 2, label: "Stop", tone: "default" },
-      ],
-    });
-
+  it("keeps localized usage approvals and the chosen answer after a Markdown reload", async () => {
     const { parseMarkdown, stringifyMarkdown } = await import("chat");
-    const usageReloaded = stringifyMarkdown(parseMarkdown(usageLive)).trimEnd();
-    assert.deepEqual(parseChatPromptOptions(usageReloaded), parseChatPromptOptions(usageLive));
+    const options = [{ id: "approve", label: "Approve" }, { id: "deny", label: "Stop" }];
+    for (const locale of LOCALES) {
+      const copy = APPROVAL_COPY[locale];
+      const live = usageLimitText(options, locale);
+      const reloaded = stringifyMarkdown(parseMarkdown(live)).trimEnd();
+      assert.deepEqual(parseChatPromptOptions(live), {
+        kind: "approval", body: copy.usageLimitPrompt,
+        options: [
+          { index: 1, label: copy.approve, tone: "primary" },
+          { index: 2, label: copy.stop, tone: "default" },
+        ],
+      });
+      assert.deepEqual(parseChatPromptOptions(reloaded), parseChatPromptOptions(live));
+      for (const label of [copy.approve, copy.stop]) {
+        const messages = [{ id: "1", role: "assistant", text: reloaded }, { id: "2", role: "user", text: label }];
+        const resolved = resolveChatMessagePrompt({ messages, index: 0, busy: false, waiting: false, promptHistory: {} });
+        assert.equal(resolved?.selectedLabel, label);
+        assert.equal(resolved.disabled, true);
+      }
+    }
+    assert.equal(matchTypedPromptOption("继续", parseChatPromptOptions(usageLimitText(options, "zh"))!.options), null);
+  });
 
+  it("parses AIsa approval prompts", () => {
     const aisaWithNarration =
       "I quoted the batch at US$0.3600.\n\nRun these AIsa requests for an estimated US$0.3600?\n1. Approve\n2. Deny";
     assert.deepEqual(parseChatPromptOptions(aisaWithNarration), {
@@ -286,13 +329,13 @@ describe("matchTypedPromptOption", () => {
     { index: 2, label: "Deny", tone: "default" as const },
   ];
 
-  it("matches by label (case-insensitive), 1-based number, or localized confirmation word", () => {
+  it("matches by label (case-insensitive) or 1-based number only", () => {
     assert.equal(matchTypedPromptOption("approve", options), "Approve");
     assert.equal(matchTypedPromptOption(" Deny ", options), "Deny");
     assert.equal(matchTypedPromptOption("1", options), "Approve");
     assert.equal(matchTypedPromptOption("2", options), "Deny");
-    assert.equal(matchTypedPromptOption("同意", options), "Approve");
-    assert.equal(matchTypedPromptOption("取消", options), "Deny");
+    assert.equal(matchTypedPromptOption("同意", options), null);
+    assert.equal(matchTypedPromptOption("取消", options), null);
     assert.equal(matchTypedPromptOption("3", options), null);
     assert.equal(matchTypedPromptOption("你好", options), null);
     assert.equal(matchTypedPromptOption("something else", options), null);
@@ -303,10 +346,40 @@ describe("matchTypedPromptOption", () => {
       { index: 1, label: "批准", tone: "primary" },
       { index: 2, label: "拒绝", tone: "default" },
     ]);
-    assert.equal(matchTypedPromptOption("同意", zhPrompt.options), "批准");
-    assert.equal(matchTypedPromptOption("不要", zhPrompt.options), "拒绝");
+    assert.equal(matchTypedPromptOption("批准", zhPrompt.options), "批准");
+    assert.equal(matchTypedPromptOption("不要", zhPrompt.options), null);
     assert.equal(matchTypedPromptOption("你好", zhPrompt.options), null);
   });
+});
+
+describe("answersPrompt", () => {
+  const options = (text: string, ids: string[]) => parseChatPromptOptions(text + "\n\n" + promptAnswers("i", ids))!.options;
+
+  it("is true only for text that picks an option", () => {
+    const approval = options("断开 Gmail 连接？\n1. 批准\n2. 拒绝", ["approve", "deny"]);
+    for (const text of ["批准", " 2 ", "Approve", "deny", "1.", "01"]) assert.ok(answersPrompt(text, approval), text);
+    for (const text of ["Go ahead and update the page now", "3", "1.5", "0", ""]) assert.ok(!answersPrompt(text, approval), text);
+    const question = options("Which format?\n1. PDF\n2. CSV", ["PDF", "CSV"]);
+    assert.ok(answersPrompt("2", question));
+    assert.ok(!answersPrompt("Go ahead and update the page now", question));
+  });
+
+  it("recognizes an open question by its marker, whatever its punctuation", () => {
+    for (const text of ["Pick the format you want.\n1. PDF\n2. CSV", "请选择要用的格式：\n1. PDF\n2. CSV"]) {
+      assert.ok(answersPrompt("1", options(text, ["PDF", "CSV"])), text);
+      // Without the marker, or with one for other options, it is a plain list.
+      assert.equal(parseChatPromptOptions(text), null);
+      assert.equal(parseChatPromptOptions(text + "\n\n" + promptAnswers("i", ["PDF"])), null);
+    }
+  });
+});
+
+it("gives up a run to continue only when the server says there is none", async () => {
+  const load = (request: () => Promise<Response>) => loadContinuedRun("org", "run", new AbortController().signal, request);
+  assert.deepEqual(await load(async () => Response.json({ title: "Report", continuedAt: null })), { title: "Report", continuedAt: null });
+  assert.equal(await load(async () => Response.json({ error: "not_found" }, { status: 404 })), null);
+  assert.deepEqual(await load(async () => new Response("down", { status: 500 })), {});
+  assert.deepEqual(await load(async () => { throw new TypeError("offline"); }), {});
 });
 
 describe("resolveChatMessagePrompt", () => {
@@ -327,7 +400,7 @@ describe("resolveChatMessagePrompt", () => {
     const zhApproval = "安排「QA107 网页拒绝」吗？  \n每 1 小时  \n该补水了\n\n1. 批准\n2. 拒绝";
     const withScheduled = [
       { id: "h1", role: "assistant", text: zhApproval },
-      { id: "h2", role: "assistant", text: `${SCHEDULED_HEADING.zh("早报")}\n今天晴。` },
+      { id: "h2", role: "assistant", text: `${AUTOMATION_HEADING.zh("早报")}\n今天晴。` },
       { id: "h3", role: "user", text: "拒绝" },
       { id: "h4", role: "assistant", text: "好的，未创建定时任务。" },
     ];
@@ -336,7 +409,7 @@ describe("resolveChatMessagePrompt", () => {
     assert.equal(settledZh.disabled, true);
     assert.equal(settledZh.selectedLabel, "拒绝");
 
-    // General multi-choice questions and batch approvals in older loaded history still stay plain markdown.
+    // General multi-choice questions in older loaded history still stay plain markdown.
     const choiceMessages = [
       { id: "c1", role: "assistant", text: "Which report format?\n1. PDF (recommended)\n2. CSV" },
       { id: "c2", role: "user", text: "PDF" },
@@ -347,13 +420,12 @@ describe("resolveChatMessagePrompt", () => {
       null,
     );
     const batchHistory = [
-      { id: "b1", role: "assistant", text: "<!--waka-batch:b_1-->\nSend 2 emails?\n- A\n- B\n\n1. Approve\n2. Deny" },
-      { id: "b2", role: "user", text: "Send items 1, 2" },
+      { id: "b1", role: "assistant", text: "<!--waka-batch:session.b-1-->\nSend 2 emails?\n- A\n- B\n\n1. Approve\n2. Deny" },
+      { id: "b2", role: "user", text: clickMessage("b-1", "Send items 1, 2") },
     ];
-    assert.equal(
-      resolveChatMessagePrompt({ messages: batchHistory, index: 0, busy: false, waiting: false, promptHistory: {} }),
-      null,
-    );
+    const settledBatch = resolveChatMessagePrompt({ messages: batchHistory, index: 0, busy: false, waiting: false, promptHistory: {} });
+    assert.equal(settledBatch?.disabled, true, "an answered batch stays a card, with nothing to press");
+    assert.equal(settledBatch?.selectedLabel, "Send items 1, 2");
 
     const awaiting = [{ id: "m4", role: "assistant", text: approval }];
     const active = resolveChatMessagePrompt({ messages: awaiting, index: 0, busy: false, waiting: false, promptHistory: {} });
@@ -433,8 +505,8 @@ describe("resolveChatMessagePrompt", () => {
     assert.equal(rolledBack.selectedLabel, null);
   });
 
-  it("never activates buttons on scheduled task replies", () => {
-    const scheduled = `${SCHEDULED_HEADING.en("Daily check")}\nProceed?\n1. Approve\n2. Deny`;
+  it("never activates buttons on automation replies", () => {
+    const scheduled = `${AUTOMATION_HEADING.en("Daily check")}\nProceed?\n1. Approve\n2. Deny`;
     assert.equal(
       resolveChatMessagePrompt({
         messages: [{ id: "s1", role: "assistant", text: scheduled }],
@@ -501,6 +573,18 @@ describe("chat sign-in link", () => {
     assert.deepEqual(parseChatSignIn(`${text}\n`, origin), { body: "打开链接，连接你自己的 GitHub 账号。", service: "GitHub", url, settled: null });
   });
 
+  it("knows which replies the person answers on another page", () => {
+    const open = chatSignInMarkdown("Open the link.", "GitHub", url);
+    assert.equal(answeredElsewhere(open, origin), true);
+    assert.equal(answeredElsewhere(chatSignInSettledMarkdown(open, { ending: "cancelled" }), origin), false);
+    const options = "Are you done?\n\n1. Done\n2. Skip";
+    assert.equal(answeredElsewhere(`[Open the browser](${origin}/browser/session_1) and do it there yourself.\n\n${options}`, origin), true);
+    assert.equal(answeredElsewhere(options, origin), false, "answered right here");
+    assert.equal(answeredElsewhere("The orders are ready.", origin), false);
+    const settled = chatSignInSettledMarkdown(open, { ending: "cancelled" });
+    for (const [text, more] of [[open, true], [settled, true], [options, false], ["The orders are ready.", false]] as const) assert.equal(continuesElsewhere(text, origin), more, text);
+  });
+
   it("round-trips settled sign-in states alongside the service link", () => {
     const open = chatSignInMarkdown("打开链接，连接你自己的 PostHog 账号。", "PostHog", url);
     const connected = chatSignInSettledMarkdown(open, { ending: "connected", account: "tom's PostHog", scope: "personal" });
@@ -552,7 +636,7 @@ it("keeps conversation approvals bound to the displayed session, interaction and
     assert.equal(prompt?.kind, "approval");
     assert.deepEqual(prompt.options.map(o => o.budget), [undefined, { budgetInteraction: "session.card", budgetMicros: "1000000" }, undefined]);
     assert.doesNotMatch(prompt.body, /waka-aisa/);
-    assert.equal(matchTypedPromptOption("no", prompt.options), no);
+    assert.equal(matchTypedPromptOption(no, prompt.options), no);
     assert.equal(parseChatPromptOptions(text.replace(tier, tier + "0")), null);
     const settled = resolveChatMessagePrompt({
       messages: [{ id: "a", role: "assistant", text }, { id: "b", role: "user", text: tier }],
@@ -560,6 +644,48 @@ it("keeps conversation approvals bound to the displayed session, interaction and
     });
     assert.equal(settled?.disabled, true);
     assert.equal(settled?.selectedLabel, tier);
+  }
+});
+
+it("reads the exact amount of a budget in credits from the card's marker", () => {
+  const text = `<!--waka-aisa:session.card=1000000-->  \nLookup?  \nOptional conversation budget (7 days) · 400 credits\n\n1. Approve\n2. Approve up to 400 credits\n3. Deny`;
+  const prompt = parseChatPromptOptions(text)!;
+  assert.deepEqual(prompt.options.map(o => o.budget), [undefined, { budgetInteraction: "session.card", budgetMicros: "1000000" }, undefined]);
+  assert.doesNotMatch(prompt.body, /waka-aisa/);
+});
+
+it("lets a click name the exact request and option, and shows the choice after a reload", () => {
+  const card = `发送？  \n给商店\n\n1. 批准\n2. 拒绝\n\n${promptAnswers("ask_1", ["approve", "deny"])}`;
+  const prompt = parseChatPromptOptions(card)!;
+  assert.equal(prompt.kind, "approval");
+  assert.deepEqual(prompt.options.map(option => option.answer), [
+    { interactionId: "ask_1", optionId: "approve" }, { interactionId: "ask_1", optionId: "deny" },
+  ]);
+  // A click counts for its own card only.
+  for (const [clicked, label] of [["ask_1", "拒绝"], ["ask_0", null]] as const) {
+    assert.equal(resolveChatMessagePrompt({
+      messages: [{ id: "a", role: "assistant", text: card }, { id: "b", role: "user", text: clickMessage(clicked, "拒绝") }],
+      index: 0, busy: false, waiting: false, promptHistory: {},
+    })?.selectedLabel, label);
+  }
+
+  const signIn = resolveChatMessagePrompt({
+    messages: [
+      { id: "a", role: "assistant", text: `完成了吗？\n\n1. 完成\n2. 跳过\n\n${promptAnswers("ask_2", ["done", "skip"])}` },
+      { id: "b", role: "user", text: clickMessage("ask_2", "完成") },
+      { id: "c", role: "assistant", text: "登录好了。" },
+    ],
+    index: 0, busy: false, waiting: false, promptHistory: {},
+  });
+  assert.equal(signIn?.prompt.kind, "choice");
+  assert.deepEqual([signIn.disabled, signIn.selectedLabel], [true, "完成"], "a clicked choice keeps its buttons");
+
+  const question = parseChatPromptOptions(`Which one?\n1. A --> b\n2. C\n\n${promptAnswers("q", ["a-->b", "c"])}`);
+  assert.deepEqual(question?.options.map(option => option.answer?.optionId), ["a-->b", "c"]);
+  assert.equal(withoutPromptAnswers(`Which one?\n1. A\n2. C\n\n${promptAnswers("q", ["a", "c"])}\n`), "Which one?\n1. A\n2. C", "Copy leaves the marker out");
+  // A marker that does not fit the options, or one the model made up, names nothing.
+  for (const marker of [promptAnswers("q", ["a"]), "<!--waka-answers:%-->", "<!--waka-answers:%7B%7D-->"]) {
+    assert.deepEqual(parseChatPromptOptions(`Which one?\n1. A\n2. C\n\n${marker}`)?.options.map(option => option.answer), [undefined, undefined]);
   }
 });
 
@@ -598,4 +724,103 @@ describe("withoutNarration", () => {
     const history = "Plain reply\n\n<!--waka-batch:abc-->\nrows  ";
     assert.equal(withoutNarration(history), history);
   });
+
+  it("links to a working browser until more text follows, and never shows the marker", () => {
+    const streamed = part("t1.0", "Looking at the shop.") + browserMarker("session_1");
+    assert.equal(workingBrowser(streamed), "session_1");
+    assert.equal(withoutNarration(streamed), "Looking at the shop.");
+    assert.equal(withoutNarration(browserMarker("session_1")), "", "without a text the page still shows that Waka works");
+    const done = `${streamed}\n\n${part("t1.1", "Three offers.")}`;
+    assert.equal(workingBrowser(done), undefined);
+    assert.equal(withoutNarration(done), "Looking at the shop.\n\nThree offers.");
+  });
+});
+
+it("a later scheduled occurrence does not close an earlier continuation or answer it by accident", () => {
+  const card = (id: string) => ({ id, role: "assistant" as const,
+    text: "Weekly check\n1. Continue\n2. Stop here\n\n" + promptAnswers(id, ["continue", "stop-here"]) });
+  const messages = [card("run-first"), card("run-second"), { id: "click", role: "user" as const, text: clickMessage("run-second", "Stop here") }];
+  const view = (index: number) => resolveChatMessagePrompt({ messages, index, busy: false, waiting: false, promptHistory: {} });
+  assert.equal(view(0)?.disabled, false);
+  assert.equal(view(1)?.disabled, true);
+  assert.equal(view(1)?.selectedLabel, "Stop here");
+});
+it("the card of a comment stays open until its own click, whatever comes after it", () => {
+  const card = (id: string, file: string) => ({ id, role: "assistant", text: `${COMMENT_HEADING.en(file)}\n\nI need your approval to go on.\n\nRename the file  \nNew name: Final\n\n1. Approve\n2. Deny\n\n` +
+    promptAnswers(id, ["approve", "deny"], "comment-card") });
+  const said = (role: string, text: string) => ({ id: text, role, text });
+  type Item = ReturnType<typeof said>;
+  const resolve = (messages: Item[], index: number, open: string[], busy = false) => resolveChatMessagePrompt({
+    messages: messages.map(message => ({ ...message, text: commentCardForPage(message.text, id => open.includes(id)) })), index, busy, waiting: false, promptHistory: {},
+  })!;
+  const doc = card("doc", "Q4 plan"), sheet = card("sheet", "Budget");
+  // Two cards wait at once, and each has its own buttons.
+  for (const index of [0, 1]) assert.equal(resolve([doc, sheet], index, ["doc", "sheet"]).disabled, false);
+  assert.match(resolve([doc, sheet], 0, ["doc"]).prompt.body, /^I need your approval[\s\S]*New name: Final$/);
+  const clicked = [doc, sheet, said("user", clickMessage("doc", "Approve"))];
+  assert.deepEqual([resolve(clicked, 0, ["sheet"]).selectedLabel, resolve(clicked, 1, ["sheet"]).disabled], ["Approve", false]);
+  // The person talks about something else, or types the answer. Neither reaches the comment.
+  for (const text of ["What is new?", "Approve", "1"]) {
+    const chat = [doc, said("user", text), said("assistant", "Sure.")];
+    assert.deepEqual([resolve(chat, 0, ["doc"]).disabled, resolve(chat, 0, ["doc"]).selectedLabel], [false, null], text);
+    assert.deepEqual([resolve(chat, 0, ["doc"], true).disabled, resolve(chat, 0, ["doc"], true).paused], [true, true], "open, but off while Waka replies");
+    assert.deepEqual([resolve(chat, 0, []).disabled, resolve(chat, 0, []).selectedLabel], [true, null], "an expired card does not look approved");
+  }
+  assert.equal(resolve([doc], 0, []).disabled, true, "an expired card is closed even as the last message");
+  // A card in the chat itself stays open when a comment's card or a scheduled result arrives under it.
+  const own = said("assistant", "Send it?\n\n1. Approve\n2. Deny");
+  assert.equal(resolve([own, doc, said("assistant", AUTOMATION_HEADING.en("News") + "\nNothing new.")], 0, ["doc"]).disabled, false);
+  assert.equal(resolve([own, said("assistant", `${skillReviewMarker("s1")}\n\nLin submitted a skill`)], 0, []).disabled, false, "nor when a skill to review arrives");
+  for (const request of [{ docId: "d1", memberId: "m-1" }, undefined]) {
+    const text = `${docAccessMarker(request)}\n\nLin wants to see “Plan”`;
+    assert.equal(resolve([own, said("assistant", text)], 0, []).disabled, false, "nor when someone asks to open a Doc or may open one now");
+    assert.deepEqual([docAccessMessage(text), isPostedCard(text), isPostedCard("Lin wants to see “Plan”")], [{ body: "Lin wants to see “Plan”", ...(request && { request }) }, true, false]);
+  }
+  const answered = [own, doc, said("user", clickMessage("doc", "Approve")), said("assistant", "Renamed.")];
+  assert.deepEqual([resolve(answered, 0, []).disabled, resolve(answered, 1, []).selectedLabel], [false, "Approve"], "nor does the answer to that card close it");
+  assert.equal(resolve(answered.slice(0, 3), 0, [], true).paused, true);
+  assert.equal(resolve([...answered, said("user", "Thanks"), said("assistant", "Sure.")], 0, []).disabled, true);
+});
+it("a message settles a scheduled card without a click", () => {
+  const card = (...ids: string[]) => ({ id: "run-a", role: "assistant", text: "Digest\nTime is up. Continue?\n\n1. Continue\n2. Stop here\n\n" + promptAnswers("run-a", ids) });
+  const later = { id: "m2", role: "user", text: "What is new?" };
+  const resolve = (first: ReturnType<typeof card>) => resolveChatMessagePrompt({ messages: [first, later], index: 0, busy: false, waiting: false, promptHistory: {} });
+  assert.equal(resolve(card("continue", "stop-here"))?.disabled, false, "an open card stays clickable below later messages");
+  for (const [choice, label] of [["continue", "Continue"], ["stop-here", "Stop here"]] as const) {
+    const settled = resolve(card("continue", "stop-here", choice));
+    assert.deepEqual([settled?.disabled, settled?.selectedLabel], [true, label]);
+  }
+});
+
+it("keeps a card open under the words of someone who cannot answer it", () => {
+  const card = { id: "card", role: "assistant", text: "Send this email?\n\n1. Approve\n2. Deny\n\n" + promptAnswers("mail", ["approve", "deny"]) };
+  const colleague = { id: "theirs", role: "user", text: "Approve", aside: true };
+  const resolve = (...messages: { id: string; role: string; text: string; aside?: boolean }[]) =>
+    resolveChatMessagePrompt({ messages, index: 0, busy: false, waiting: false, promptHistory: {} });
+  assert.deepEqual([resolve(card, colleague)?.disabled, resolve(card, colleague)?.selectedLabel], [false, null]);
+  assert.deepEqual([resolve(card, { ...colleague, aside: false })?.disabled, resolve(card, { ...colleague, aside: false })?.selectedLabel], [true, "Approve"]);
+  // The owner's own words count, whoever wrote in between.
+  assert.equal(resolve(card, colleague, { id: "mine", role: "user", text: "2" })?.selectedLabel, "Deny");
+});
+
+it("takes a colleague's words as the answer to a question, never to an approval", () => {
+  const colleague = { id: "theirs", role: "user", text: "Saturday", colleague: true };
+  const asked = (id: string, options: string[]) => ({
+    id, role: "assistant", colleague: false,
+    text: `Which day?\n\n${options.map((option, i) => `${i + 1}. ${option}`).join("\n")}\n\n` + promptAnswers("day", options),
+  });
+  const aside = (...messages: Parameters<typeof withAsides>[0]) => withAsides(messages).map((message) => message.aside);
+  const days = ["Friday", "Saturday"], decide = ["Approve", "Deny"];
+  assert.deepEqual(aside(asked("reply::check:1", days), colleague), [false, false]);
+  assert.deepEqual(aside(asked("reply::check:1", decide), colleague), [false, true], "an approval waits for the owner");
+  assert.deepEqual(aside(asked("reply:own-message:1", days), colleague), [false, false], "Waka also reads them when it asked the owner in their own turn");
+  assert.deepEqual(aside(asked("reply::check:1", days), colleague, asked("reply::check:2", decide), colleague), [false, false, false, true]);
+});
+
+it("names the request a prompt asks about, on every kind of card", () => {
+  const plain = parseChatPromptOptions("Send this email?\n\n1. Approve\n2. Deny\n\n" + promptAnswers("mail", ["approve", "deny"]));
+  assert.equal(promptInteraction(plain!), "mail");
+  // The channel writes the request of a batch card only into the card's own marker, after the session.
+  const batch = parseChatPromptOptions("<!--waka-batch:session-1.request-2-->\nSend 2 emails?\n- A\n- B\n\n1. Approve\n2. Deny");
+  assert.equal(promptInteraction(batch!), "request-2");
 });

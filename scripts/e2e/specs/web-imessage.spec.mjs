@@ -4,8 +4,9 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 
 import { test, waitFor } from "../harness.mjs";
+import { CONTINUES, continuesAfterTopUp } from "../top-up.mjs";
 
-const model = "anthropic/claude-sonnet-5.5";
+const model = "anthropic/claude-sonnet-5.6";
 const line = "+14155550100";
 const sender = "+14155550123";
 const linqSecret = `whsec_${Buffer.from("e2e-linq-webhook-secret").toString("base64")}`;
@@ -28,7 +29,7 @@ test("Chat apps explains iMessage setup to admins and members when no provider i
     // The other apps' cards load on their own; wait for them so the page is complete.
     await page.locator("main [data-slot=skeleton]").first().waitFor({ state: "detached" });
     t.assert.equal(await page.getByRole("region", { name: "Personal chat apps" }).getByRole("region", { name: "iMessage" }).count(), 0);
-    t.assert.equal(await page.getByRole("button", { name: "Link iMessage", exact: true }).count(), 0);
+    t.assert.equal(await card.getByRole("button", { name: "Connect", exact: true }).count(), 0);
     // Only admins get the setup guide; the page never names environment variables.
     const guide = card.getByRole("link", { name: "Setup guide" });
     t.assert.equal(await guide.count(), person === admin ? 1 : 0);
@@ -58,7 +59,7 @@ test("iMessage through Linq links a member, answers, reads a file, approves and 
     const json = (value) => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(value));
     if (path === "/v1/models/catalog") {
       json({
-        models: [{ slug: model, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.5", contextWindowTokens: 200_000 }] }],
+        models: [{ slug: model, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.6", contextWindowTokens: 200_000 }] }],
         providerAliases: {},
       });
     } else if (path.endsWith("/language-model")) {
@@ -69,22 +70,28 @@ test("iMessage through Linq links a member, answers, reads a file, approves and 
       if (said.includes("Book the meeting room") && !said.includes("for Friday at 10")) await firstReply.promise;
       const file = workspaceFileCall(prompt);
       const schedule = said.includes("Schedule iMessage test") && !prompt.includes("imessage-task");
-      const reply = said.includes("[Scheduled task") ? "Scheduled iMessage reply."
+      const link = said.includes("Connect my iMessage") && !prompt.includes("link-imessage");
+      const reply = prompt.includes(CONTINUES) ? "The menu is ready."
+        : said.includes("[Scheduled task") ? "Scheduled iMessage reply."
         : said.includes("Schedule iMessage test") ? "iMessage task saved."
+        : said.includes("Connect my iMessage") ? "iMessage is linked. I'll text you there."
         : said.includes("#e2e workspace file") ? "Workspace file delivered."
         : said.includes("What is on this receipt?") ? "One coffee, 12 reais."
         : said.includes("for Friday at 10") && prompt.includes("Book the meeting room") ? "Room booked for Friday at 10."
         : "Hello from iMessage.";
       const output = file ? [file] : schedule ? [{
         type: "tool-call", toolCallId: "imessage-task", toolName: "schedule_task",
-        input: JSON.stringify({ title: "iMessage test", instruction: "Run the iMessage test", kind: "interval", everyMinutes: 30 }),
+        // The data budget brings the approval card.
+        input: JSON.stringify({ title: "iMessage test", instruction: "Run the iMessage test", kind: "interval", everyMinutes: 30, aisaBudgetUsd: 1 }),
+      }] : link ? [{
+        type: "tool-call", toolCallId: "link-imessage", toolName: "connect_chat_app", input: JSON.stringify({ channel: "imessage", language: "en" }),
       }] : [
         { type: "text-start", id: "reply" },
         { type: "text-delta", id: "reply", delta: reply },
         { type: "text-end", id: "reply" },
       ];
       output.push({
-        type: "finish", finishReason: { unified: file || schedule ? "tool-calls" : "stop" },
+        type: "finish", finishReason: { unified: file || schedule || link ? "tool-calls" : "stop" },
         providerMetadata: { gateway: { cost: "0.000080" } },
         usage: { inputTokens: { total: 10, noCache: 10 }, outputTokens: { total: 5, text: 5 } },
       });
@@ -122,6 +129,7 @@ test("iMessage through Linq links a member, answers, reads a file, approves and 
       LINQ_API_BASE_URL: fakeOrigin,
       WAKA_E2E_GATEWAY_ORIGIN: fakeOrigin,
       WAKA_MODEL: model,
+      WAKA_BILLING: "1",
       AI_GATEWAY_API_KEY: "test-gateway-key",
       WAKA_E2E_BASE_SANDBOX: "1",
       AISA_API_KEY: "",
@@ -155,18 +163,28 @@ test("iMessage through Linq links a member, answers, reads a file, approves and 
       { timeout: 60_000, message: `iMessage reply containing "${snippet}"` });
     }
 
-    const page = await t.page(member);
-    await page.goto(web.url + "/channels");
-    // Once set up, iMessage is a personal chat app: each member links their own number.
+    // The member asks in web chat, and the card there opens the dialog.
+    const chat = await t.page(member);
+    await chat.goto(web.url + "/chat");
+    await chat.getByText("Hello from iMessage.").waitFor({ timeout: 60_000 });
+    await chat.getByRole("textbox", { name: "Message Waka" }).fill("Connect my iMessage");
+    await chat.getByRole("textbox", { name: "Message Waka" }).press("Enter");
+    const connectCard = (state) => chat.locator(`[data-slot="chat-sign-in-card"][data-state="${state}"]`);
+    await connectCard("open").waitFor({ timeout: 60_000 });
+    await t.screenshot(chat, "chat-link-card", { caption: "Asked to connect iMessage, Waka shows a button in the chat and waits." });
+    const opened = chat.context().waitForEvent("page");
+    await connectCard("open").getByRole("link").click();
+    const page = await opened;
+    // Once set up, iMessage is a personal chat app: each member connects their own number.
     const card = page.getByRole("region", { name: "Personal chat apps" }).getByRole("region", { name: "iMessage" });
-    await card.getByRole("button", { name: "Link iMessage", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "iMessage" });
     const open = dialog.getByRole("link", { name: "Open Messages" });
-    await open.waitFor();
+    // The first visit compiles the page and its API routes.
+    await open.waitFor({ timeout: 60_000 });
     const code = await dialog.locator("code").textContent();
     t.assert.match(code, /^IMSG(?:-[0-9A-Z]{4}){4}$/);
     t.assert.equal(await open.getAttribute("href"), `sms:${line}?&body=${code}`);
-    await dialog.getByRole("img", { name: "Scan to open Messages with your link code to Waka" }).waitFor();
+    await dialog.getByRole("img", { name: "Scan to open Messages with your code for Waka" }).waitFor();
     await dialog.getByText(`Or text this code to ${line} yourself:`).waitFor();
     await dialog.getByText(/^Waiting for your text\s*·\s*Expires in \d+:\d\d$/).waitFor();
     await t.screenshot(page, "link-dialog", { caption: "The member sees a one-time code to text to Waka's number, a button that opens Messages with it, and a QR code for their phone." });
@@ -185,12 +203,17 @@ test("iMessage through Linq links a member, answers, reads a file, approves and 
     t.assert.deepEqual(await t.query('SELECT handle, "threadId" FROM imessage_binding WHERE "memberId" = $1', [memberId]),
       [{ handle: sender, threadId: `linq:${chatId}` }]);
     await dialog.getByText("Text Waka from Messages to start chatting.").waitFor();
+    // The chat that asked goes on by itself.
+    await chat.getByText("iMessage is linked. I'll text you there.").waitFor({ timeout: 60_000 });
+    await connectCard("connected").waitFor();
+    await t.screenshot(chat, "chat-linked", { caption: "Once the code is confirmed in Messages, the chat goes on by itself." });
+    await chat.close();
     await page.keyboard.press("Escape");
     await card.getByText(sender).waitFor();
     t.assert.equal(await card.getByRole("link", { name: "Open chat", exact: true }).getAttribute("href"), `sms:${line}`);
-    const unlink = card.getByRole("button", { name: "Unlink", exact: true });
-    await unlink.waitFor();
-    await t.screenshot(page, "linked", { caption: "After the member texts the code and replies YES, the iMessage card shows their number, Open chat and Unlink." });
+    const manage = card.getByRole("button", { name: "Manage", exact: true });
+    await manage.waitFor();
+    await t.screenshot(page, "linked", { caption: "After the member texts the code and replies YES, the iMessage row shows their number, Open chat and Manage." });
 
     // The second bubble redirects the pending request before any answer is sent.
     const beforeBooking = sent.length;
@@ -233,12 +256,19 @@ test("iMessage through Linq links a member, answers, reads a file, approves and 
     t.assert.equal(tick.status, 200, await tick.text());
     await findReply("Scheduled iMessage reply.");
 
-    await unlink.click();
-    const confirm = page.getByRole("alertdialog", { name: "Unlink iMessage?" });
+    await continuesAfterTopUp(t, {
+      team, origin: web.url, ask: async () => t.assert.equal((await webhook(text("Prepare the lunch menu"))).status, 200),
+      posts: () => sent.filter((message) => message.chatId === chatId).flatMap(({ parts }) => parts.filter((part) => part.type === "text").map((part) => part.value)),
+      notice: "I will start on my own if credits arrive within 24 hours.", line: "Credits arrived, I am continuing “Prepare the lunch menu”.", answer: "The menu is ready.",
+    });
+
+    await manage.click();
+    await dialog.getByRole("button", { name: "Disconnect", exact: true }).click();
+    const confirm = page.getByRole("alertdialog", { name: "Disconnect iMessage?" });
     await confirm.getByText("this chat's history with Waka is deleted too").waitFor();
-    await t.screenshot(page, "unlink-confirm", { caption: "Unlinking asks first, because it also deletes this chat's history with Waka." });
-    await confirm.getByRole("button", { name: "Unlink", exact: true }).click();
-    await card.getByRole("button", { name: "Link iMessage", exact: true }).waitFor();
+    await t.screenshot(page, "disconnect-confirm", { caption: "Disconnecting asks first, because it also deletes this chat's history with Waka." });
+    await confirm.getByRole("button", { name: "Disconnect", exact: true }).click();
+    await card.getByRole("button", { name: "Connect", exact: true }).waitFor();
     t.assert.equal(await card.getByRole("link", { name: "Open chat", exact: true }).count(), 0);
     t.assert.deepEqual(await t.query('SELECT handle FROM imessage_binding WHERE "memberId" = $1', [memberId]), []);
     const before = { model: modelCalls.length, sent: sent.length };
@@ -248,7 +278,7 @@ test("iMessage through Linq links a member, answers, reads a file, approves and 
       `To chat with Waka, sign in or create an account and link iMessage:\n${web.url}/login?next=%2Fchannels%3Fconnect%3Dimessage`);
     t.assert.deepEqual(sent.slice(before.sent), [signIn]);
     t.assert.equal(modelCalls.length, before.model);
-    t.assert.deepEqual(page.errors, []);
+    t.assert.deepEqual(chat.errors, []);
   } finally {
     firstReply.resolve();
     await web?.stop();
@@ -283,7 +313,7 @@ test("iMessage through Photon shows only a code on a shared line, links the memb
     const json = (status, value) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(value));
     if (path === "/v1/models/catalog") {
       json(200, {
-        models: [{ slug: model, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.5", contextWindowTokens: 200_000 }] }],
+        models: [{ slug: model, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.6", contextWindowTokens: 200_000 }] }],
         providerAliases: {},
       });
     } else if (path.endsWith("/language-model")) {
@@ -371,7 +401,8 @@ test("iMessage through Photon shows only a code on a shared line, links the memb
     const page = await t.page(member);
     await page.goto(web.url + "/channels");
     const card = page.getByRole("region", { name: "Personal chat apps" }).getByRole("region", { name: "iMessage" });
-    await card.getByRole("button", { name: "Link iMessage", exact: true }).click();
+    // The first visit compiles the page and its API routes.
+    await card.getByRole("button", { name: "Connect", exact: true }).click({ timeout: 60_000 });
     const dialog = page.getByRole("dialog", { name: "iMessage" });
     await dialog.getByText("Text this code from iMessage to the number your admin gave you:").waitFor();
     const code = await dialog.locator("code").textContent();
@@ -379,7 +410,7 @@ test("iMessage through Photon shows only a code on a shared line, links the memb
     // The code is valid for ten minutes, and the dialog counts them down.
     await dialog.getByText(/^Waiting for your text\s*·\s*Expires in \d+:\d\d$/).waitFor();
     t.assert.equal(await dialog.getByRole("link", { name: "Open Messages" }).count(), 0);
-    t.assert.equal(await dialog.getByRole("img", { name: "Scan to open Messages with your link code to Waka" }).count(), 0);
+    t.assert.equal(await dialog.getByRole("img", { name: "Scan to open Messages with your code for Waka" }).count(), 0);
     await t.screenshot(page, "photon-code", { caption: "When Photon hands out the numbers, the member gets the code alone, with no button or QR code, to text to the number their admin gave them." });
 
     t.assert.equal((await webhook(code, { signed: false })).status, 401);
@@ -396,9 +427,9 @@ test("iMessage through Photon shows only a code on a shared line, links the memb
     await dialog.getByText("Text Waka from Messages to start chatting.").waitFor();
     await page.keyboard.press("Escape");
     await card.getByText(handle).waitFor();
-    await card.getByRole("button", { name: "Unlink", exact: true }).waitFor();
+    await card.getByRole("button", { name: "Manage", exact: true }).waitFor();
     t.assert.equal(await card.getByRole("link", { name: "Open chat", exact: true }).count(), 0);
-    await t.screenshot(page, "photon-linked", { caption: "Once linked, the card shows the member's number and Unlink, but no Open chat: Waka has no number of its own to open." });
+    await t.screenshot(page, "photon-linked", { caption: "Once connected, the row shows the member's number and Manage, but no Open chat: Waka has no number of its own to open." });
 
     t.assert.equal((await webhook("What is on today?")).status, 200);
     await findReply("Nothing is on the calendar today.");

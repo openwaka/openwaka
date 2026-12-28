@@ -4,7 +4,7 @@ import type { DemoMessage, DemoReaction, DemoScene, LandingCopy } from "@/compon
 import type { ChatSample } from "@/components/landing/product-copy";
 import { FileIcon, SceneChips, SceneStack, type SkinProps } from "@/components/landing/demo-parts";
 import { SampleAvatar } from "@/components/landing/sample-avatar";
-import { APPROVAL_COPY, localizeApprovalOutcome } from "@/lib/approval-copy";
+import { approvalWaitingStatus, localizeApprovalOutcome } from "@/lib/approval-copy";
 import type { Locale } from "@/lib/locale";
 import { WakaMark } from "@/components/waka-mark";
 
@@ -270,7 +270,7 @@ function ApprovalCard({ prompt, buttons, answered, approver, locale }: { locale:
           </span>
         </div>
         <div aria-hidden={answered} className={`col-start-1 row-start-1 flex flex-col gap-2 ${answered ? "invisible" : ""}`}>
-          <span className="text-[13px] text-[#616061]">{APPROVAL_COPY[locale].waitingStatus}</span>
+          <span className="text-[13px] text-[#616061]">{approvalWaitingStatus(locale, approver && `@${approver}`)}</span>
           <span className="flex flex-wrap gap-2">
             <span className="inline-flex h-8 items-center rounded-[8px] border border-[#1D1C1D]/30 bg-white px-3 text-[14px] font-bold text-[#1D1C1D]">{deny}</span>
             <span className="inline-flex h-8 items-center rounded-[8px] border border-[#007A5A] bg-[#007A5A] px-3 text-[14px] font-bold text-white">{approve}</span>

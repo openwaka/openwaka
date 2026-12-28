@@ -1,3 +1,4 @@
+import { captureConversion } from "../analytics/server";
 import { captureProductEvent } from "../analytics/product-server";
 import QRCode from "qrcode";
 import { deleteWhatsappBinding, db, startWhatsappBinding, whatsappBindingView } from "@waka/db";
@@ -64,7 +65,9 @@ export async function unlinkOwnWhatsapp(actor: OrgActor): Promise<{ removed: boo
   const binding = await db.query.whatsappBinding.findFirst({ where: { memberId }, columns: { boundAt: true } });
   const removed = await deleteWhatsappBinding(memberId);
   // A row without boundAt is an unused link code, not a connection.
-  return { removed, wasLinked: removed && Boolean(binding?.boundAt) };
+  const wasLinked = removed && Boolean(binding?.boundAt);
+  if (wasLinked) captureConversion("waka_channel_disconnected", actor.userId, undefined, { source: actor.source ?? "web", org_id: actor.organizationId, channel: "whatsapp" });
+  return { removed, wasLinked };
 }
 
 async function memberIdOf(actor: OrgActor): Promise<string | null> {

@@ -1,13 +1,19 @@
-import { billingEnabled, db, readCreditBalance, tables } from "@waka/db";
+import { billingEnabled, db, readAvailableCredits, tables } from "@waka/db";
 import { and, eq } from "drizzle-orm";
 
-import { call } from "eve/events";
+import { call, calls, delivery, runs } from "eve/events";
 import { defineHook, type HookContext } from "eve/hooks";
 
 import { ensureStarterGrants } from "../../lib/billing/starter-grants";
 import { logEvent } from "../../lib/event-log";
+import { finishStoppedRequest } from "../../lib/stopped-requests";
+import { admitContinued, settleContinued } from "../lib/continue-stopped-requests";
 import { memberScope, record, requireMember } from "../lib/tool-support";
+import { goalMayRun, pauseGoalWithNotice } from "../lib/goals";
+import { finishScheduledRun } from "../lib/scheduled-result";
+import { isGoalWake } from "../lib/goal-auth";
 import { creditBlocked } from "../lib/product-events";
+import { calledOff, forgetAnswered, rememberStoppedRequest, supersedeStopped } from "../lib/stopped-requests";
 import { turnDimensions } from "../lib/turn-events";
 import {
   acquireOrRenewLowBalanceLease,
@@ -15,21 +21,30 @@ import {
   costMicros,
   LOW_BALANCE_BUSY_MESSAGE,
   LOW_BALANCE_LEASE_THRESHOLD_MICROS,
+  markSilentTurn,
   recordAisaCallCharge,
   recordTurnCharge,
   releaseAisaCredits,
   releaseLowBalanceLease,
 } from "../lib/turn-credits";
 
-async function cancelForCredits(ctx: HookContext, turnId?: string) {
-  const segmentId = ctx.session.auth.current?.attributes.scheduledSegmentId;
-  if (typeof segmentId === "string") {
+/** `heldByJobs`: the team still has credits, but unsettled jobs hold all of them. */
+async function cancelForCredits(ctx: HookContext, turnId?: string, heldByJobs = false) {
+  const auth = ctx.session.auth.current;
+  const segmentId = auth?.attributes.scheduledSegmentId;
+  if (isGoalWake(auth) && !heldByJobs) {
+    // Every later wake would fail the same way. One notice says how to continue, so no failure notice follows.
+    const { orgId, goalId } = auth!.attributes as Record<string, string>;
+    await pauseGoalWithNotice(orgId, goalId, "credits");
+    await finishScheduledRun(String(segmentId), "credits_exhausted");
+  } else if (typeof segmentId === "string") {
     // Channel settlement records the failure and lets only the winning update send the notice.
     await db.update(tables.message).set({ error: "credits_exhausted" }).where(and(eq(tables.message.id, segmentId), eq(tables.message.status, "unknown")));
   }
   logEvent("turn.failed", { ...turnDimensions(ctx.session.auth.current), reason: "credits_exhausted" }, "ERROR");
-  creditBlocked(ctx.session.auth.current, turnId && ctx.session.id + ":" + turnId, "exhausted");
-  ctx.cancel("The team has run out of credits.");
+  creditBlocked(ctx.session.auth.current, turnId && ctx.session.id + ":" + turnId, heldByJobs ? "held_by_pending_jobs" : "exhausted");
+  if (turnId && !heldByJobs) await rememberStoppedRequest(ctx, turnId);
+  ctx.cancel(heldByJobs ? "The team's remaining credits are held by tasks still in progress or scheduled posts." : "The team has run out of credits.");
 }
 
 async function cancelForLowBalanceContention(ctx: HookContext, turnId?: string) {
@@ -42,9 +57,18 @@ async function cancelForLowBalanceContention(ctx: HookContext, turnId?: string) 
   ctx.cancel(LOW_BALANCE_BUSY_MESSAGE);
 }
 
+/** A subagent works inside its parent's turn, so it uses that turn's low-balance lease. Only the parent releases it. */
+function leaseOwner({ session: { id, parent } }: HookContext, turnId: string) {
+  return parent ? { sessionId: parent.sessionId, turnId: parent.turn.id } : { sessionId: id, turnId };
+}
+
 export default defineHook({
   events: {
     async "turn.started"(event, ctx) {
+      if (!await goalMayRun(ctx.session.auth)) {
+        ctx.cancel("The goal is no longer active.");
+        return;
+      }
       const scope = memberScope(ctx.session.auth);
       if (!scope) return;
       try {
@@ -55,29 +79,50 @@ export default defineHook({
         return;
       }
       if (!billingEnabled()) return;
-      await ensureStarterGrants(scope.orgId, scope.userId, "agent");
       const turnId = event?.data?.turnId;
+      if (turnId && !ctx.session.parent) {
+        const { cause } = event.data;
+        const message = "deliveryId" in cause ? delivery(ctx.view, cause.deliveryId) : undefined;
+        // Before the credits are read, because a person can call their request off without any.
+        if (await calledOff(ctx, message, turnId)) {
+          ctx.cancel("The person called off the request that waited for credits.");
+          return;
+        }
+        if (!await admitContinued(ctx, message, turnId)) return;
+      }
+      await ensureStarterGrants(scope.orgId, scope.userId, "agent");
       if (turnId) {
         const lease = await acquireOrRenewLowBalanceLease({
           orgId: scope.orgId,
-          sessionId: ctx.session.id,
-          turnId,
+          ...leaseOwner(ctx, turnId),
         });
         if (lease.status === "exhausted") {
-          await cancelForCredits(ctx, turnId);
+          await cancelForCredits(ctx, turnId, lease.heldByJobs);
           return;
         }
         if (lease.status === "busy") {
           await cancelForLowBalanceContention(ctx, turnId);
           return;
         }
+        await supersedeStopped(ctx, turnId).catch(() => console.warn("Could not clear a request that waited for credits"));
         return;
       }
-      if (await readCreditBalance(scope.orgId) > BigInt(0)) return;
+      const credits = await readAvailableCredits(scope.orgId);
+      if (credits.available > BigInt(0)) return;
 
-      await cancelForCredits(ctx, turnId);
+      await cancelForCredits(ctx, turnId, credits.balance > BigInt(0));
+    },
+    // A message can also join a continuation that already runs.
+    async "delivery.consumed"({ data }, ctx) {
+      if (billingEnabled() && await calledOff(ctx, delivery(ctx.view, data.deliveryId), data.turnId)) {
+        ctx.cancel("The person called off the request that Waka continued.");
+      }
     },
     async "model.requested"({ data }, ctx) {
+      if (!await goalMayRun(ctx.session.auth)) {
+        ctx.cancel("The goal is no longer active.");
+        return;
+      }
       const scope = memberScope(ctx.session.auth);
       if (!scope) return;
       // Membership can end mid-turn (removal or account deletion); stop before the next paid model call.
@@ -91,33 +136,42 @@ export default defineHook({
       if (!billingEnabled() || !("turnId" in data.owner)) return;
       const lease = await acquireOrRenewLowBalanceLease({
         orgId: scope.orgId,
-        sessionId: ctx.session.id,
-        turnId: data.owner.turnId,
+        ...leaseOwner(ctx, data.owner.turnId),
       });
-      if (lease.status === "exhausted") await cancelForCredits(ctx, data.owner.turnId);
+      if (lease.status === "exhausted") await cancelForCredits(ctx, data.owner.turnId, lease.heldByJobs);
       else if (lease.status === "busy") await cancelForLowBalanceContention(ctx, data.owner.turnId);
     },
     async "usage.recorded"({ data, scope }, ctx) {
       const turnId = scope?.turnId;
       if (!billingEnabled() || data.kind !== "model" || !turnId || !data.owner || !("runId" in data.owner)) return;
+      const { runId } = data.owner;
+      const modelId = runs(ctx.view).find(run => run.runId === runId)?.modelId;
       const charge = await recordTurnCharge({
         auth: ctx.session.auth, sessionId: ctx.session.id, turnId,
-        chargeId: "model:" + data.owner.runId, costMicrosUsd: costMicros(data.usage.costUsd, 1_000_000),
+        chargeId: "model:" + runId, costMicrosUsd: costMicros(data.usage.costUsd, 1_000_000),
+        model: modelId ? {
+          id: modelId, inputTokens: data.usage.inputTokens, cachedInputTokens: data.usage.cacheReadTokens, outputTokens: data.usage.outputTokens,
+        } : undefined,
       });
       if (!charge) return;
       if (charge.after <= BigInt(0)) {
         await cancelForCredits(ctx, turnId);
         return;
       }
-      if (charge.after <= LOW_BALANCE_LEASE_THRESHOLD_MICROS) {
-        const member = memberScope(ctx.session.auth);
-        if (!member) return;
+      const member = memberScope(ctx.session.auth);
+      if (!member) return;
+      // What is left to spend excludes the credits unsettled jobs hold.
+      const { available } = await readAvailableCredits(member.orgId);
+      if (available <= BigInt(0)) {
+        await cancelForCredits(ctx, turnId, true);
+        return;
+      }
+      if (available <= LOW_BALANCE_LEASE_THRESHOLD_MICROS) {
         const lease = await acquireOrRenewLowBalanceLease({
           orgId: member.orgId,
-          sessionId: ctx.session.id,
-          turnId,
+          ...leaseOwner(ctx, turnId),
         });
-        if (lease.status === "exhausted") await cancelForCredits(ctx, turnId);
+        if (lease.status === "exhausted") await cancelForCredits(ctx, turnId, lease.heldByJobs);
         else if (lease.status === "busy") await cancelForLowBalanceContention(ctx, turnId);
       }
     },
@@ -146,14 +200,25 @@ export default defineHook({
     async "turn.paused"(event, ctx) {
       const scope = memberScope(ctx.session.auth);
       const turnId = event?.data?.turnId;
-      if (!billingEnabled() || !scope || !turnId) return;
+      if (!billingEnabled() || !scope || !turnId || ctx.session.parent) return;
       await releaseLowBalanceLease({ orgId: scope.orgId, sessionId: ctx.session.id, turnId });
+      // An answer can take long, so the team's next stopped request does not wait for it.
+      await finishStoppedRequest(ctx.session.id, turnId);
     },
     async "turn.settled"(event, ctx) {
       const scope = memberScope(ctx.session.auth);
       const turnId = event?.data?.turnId;
-      if (!billingEnabled() || !scope || !turnId) return;
+      if (!billingEnabled() || !scope || !turnId || ctx.session.parent) return;
       await releaseLowBalanceLease({ orgId: scope.orgId, sessionId: ctx.session.id, turnId });
+      const silent = calls(ctx.view, { name: "no_reply" }).some(silence => silence.turnId === turnId && silence.state === "completed");
+      if (silent) await markSilentTurn(ctx.session.auth, ctx.session.id, turnId);
+      try {
+        await forgetAnswered(ctx, turnId);
+        if (event.data.outcome === "completed" && !silent) await supersedeStopped(ctx, turnId, true);
+        await settleContinued(ctx, event.data);
+      } catch {
+        console.warn("Could not settle a request that credits stopped");
+      }
     },
   },
 });

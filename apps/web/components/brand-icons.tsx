@@ -7,11 +7,12 @@ import { useId } from "react";
 // iMessage: our own generic mark (a white speech bubble on a green tile), not Apple's artwork.
 
 /** Chat apps with a logo here. */
-export type BrandChannelId = "whatsapp" | "telegram" | "imessage" | "slack";
+export type BrandChannelId = "whatsapp" | "telegram" | "imessage" | "slack" | "teams";
 
 /** The channel's logo; className sets the size (for example h-5 w-5). */
 export function ChannelLogo({ id, className }: { id: BrandChannelId; className?: string }) {
   if (id === "telegram") return <TelegramLogo className={className} />;
+  if (id === "teams") return <TeamsLogo className={className} />;
   if (id === "slack") return <SlackLogo className={className} />;
   if (id === "imessage") return <ImessageLogo className={className} />;
   return (
@@ -55,6 +56,20 @@ function ImessageLogo({ className }: { className?: string }) {
         fill="#FFF"
         d="M32 14c-11.6 0-21 7.3-21 16.3 0 5.4 3.4 10.2 8.6 13.2-.5 2.7-1.9 5.2-4.1 7.2 4.3-.1 8.1-1.6 11-4 1.8.4 3.6.6 5.5.6 11.6 0 21-7.3 21-16.3S43.6 14 32 14Z"
       />
+    </svg>
+  );
+}
+
+function TeamsLogo({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 32 32" aria-hidden="true" className={className}>
+      <circle cx="26" cy="9" r="3.5" fill="#5059c9" />
+      <path fill="#5059c9" d="M22 14h8a1 1 0 0 1 1 1v6a5 5 0 0 1-9 3Z" />
+      <circle cx="17" cy="7" r="5" fill="#7b83eb" />
+      <path fill="#7b83eb" d="M10 14h14a1 1 0 0 1 1 1v7a8 8 0 0 1-16 0v-7a1 1 0 0 1 1-1Z" />
+      <path fill="#000" opacity=".18" d="M9 14h9v9a3 3 0 0 1-3 3h-5a8 8 0 0 1-1-4Z" />
+      <rect x="1" y="9" width="16" height="16" rx="1.6" fill="#4b53bc" />
+      <path fill="#fff" d="M5 12.5h8v1.9h-2.9v7.1H7.9v-7.1H5Z" />
     </svg>
   );
 }

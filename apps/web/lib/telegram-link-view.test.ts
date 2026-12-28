@@ -21,8 +21,8 @@ describe("Telegram link view", () => {
   });
 
   it("keeps the bot address only while linked, and only a t.me address", () => {
-    assert.deepEqual(parseTelegramStatus({ available: true, linked: true, openUrl: "https://t.me/WakaBot", pendingUntil: null }),
-      { available: true, linked: true, openUrl: "https://t.me/WakaBot", pendingUntil: null });
+    assert.deepEqual(parseTelegramStatus({ available: true, linked: true, linkedAt: "2026-12-17T08:00:00.000Z", openUrl: "https://t.me/WakaBot", pendingUntil: null }),
+      { available: true, linked: true, linkedAt: "2026-12-17T08:00:00.000Z", openUrl: "https://t.me/WakaBot", pendingUntil: null });
     assert.equal(parseTelegramStatus({ available: true, linked: false, openUrl: "https://t.me/WakaBot" }).openUrl, null);
     assert.equal(parseTelegramStatus({ available: true, linked: true, openUrl: "sms:+15550001111" }).openUrl, null);
     assert.equal(parseTelegramStatus({ linked: false, pendingUntil: "2026-12-17T08:00:00.000Z" }).pendingUntil, "2026-12-17T08:00:00.000Z");

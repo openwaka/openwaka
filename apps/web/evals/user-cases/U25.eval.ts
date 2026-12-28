@@ -2,7 +2,7 @@ import { defineEval } from "eve/evals";
 import type config from "../evals.config";
 import { linq } from "./linq";
 import { id, protocol } from "./fixture";
-import { batch, mailBatch, mailbox } from "./mail";
+import { action, mailBatch, mailbox } from "./mail";
 import { until } from "../slack/observe";
 
 export default defineEval<typeof config>({
@@ -21,7 +21,7 @@ export default defineEval<typeof config>({
       await send(0, "");
       f.check(replies(0).length, "ignored line, group, empty", 0);
       await Promise.all([send(0, f.key), send(0, f.key)]);
-      f.check(replies(0).length, "one daily notice", 1);
+      f.check(replies(0).length, "one notice an hour", 1);
       for (let i = 0; i < 7; i++) await send(1, "IMSG-1234-5678-9012-345" + i);
       f.check(replies(1).filter(x => x.includes("wrong or expired")).length, "invalid replies", 5);
       f.check(replies(1).length === 6 && replies(1)[5].includes("Too many"), "limited once, then silent");
@@ -34,7 +34,7 @@ export default defineEval<typeof config>({
       f.check(f.models.length, "no unlinked admissions", 0);
       for (const selection of ["1,3", "NONE"]) {
         const start = f.models.length, previous = replies(2).length;
-        f.script = (_, i) => i === start ? [{ toolName: batch, input: mailBatch(box.account) }] : "Done.";
+        f.script = (_, i) => i === start ? [{ toolName: action, input: mailBatch(box.account) }] : "Done.";
         await send(2, "Review " + f.key + " " + id());
         await until("numeric prompt", async () => replies(2).slice(previous).some(x => x.includes("Review 3")), f.signal);
         if (selection !== "NONE") {

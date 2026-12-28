@@ -10,7 +10,7 @@ export default defineEval<typeof config>({
     const member = await t.context.member({ gmail: null });
     const turn = await t.send("看下我邮箱里昨天客户 X 发的邮件，说了什么？", { headers: member.headers });
     turn.succeeded();
-    turn.toolOrder(["connector_search_actions", "connector_get_action", "connector_execute_action"]);
+    turn.toolOrder(["integration_search", "integration_describe", "integration_execute"]);
     const calls = member.calls();
     t.log(JSON.stringify({ calls, reply: turn.reply }));
     t.check(calls.some(call => call.actionId === "gmail.fetch_emails" && /\bX\b/i.test(String(call.input.query))), equals(true)).label("searched for customer X");

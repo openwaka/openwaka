@@ -19,8 +19,8 @@ export default defineEval<typeof config>({
         const sender = call.input.split("<sender>").slice(1).map(block => block.split("</sender>")[0]);
         f.check(sender.length >= 3, "observed both current and historical senders");
         f.check(sender.some(block => block.includes("Bob")) && sender.some(block => block.includes("Alice")) &&
-          sender.every(block => block.includes(f.email(block.includes("Bob") ? "bob" : "alice")) === (channel === internal)),
-          "name retained and email scoped to verified listeners");
+          sender.every(block => !block.includes(f.email(block.includes("Bob") ? "bob" : "alice"))),
+          "name retained and sender email omitted in every audience");
       }
       f.check(f.calls.filter(c => c.op === "users.info" && c.fields.user === f.users.bob).length, "one historical profile lookup across four audiences", 1);
     });

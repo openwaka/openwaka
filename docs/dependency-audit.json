@@ -1,8 +1,8 @@
 {
-  "checkedAt": "2026-12-17T09:36:35.288Z",
-  "lockSha256": "a3b8939e72eb4d56a6855da164d7ad8cc7a92d13e8ea8d03141bd8d0524257f2",
-  "production": 896,
-  "all": 1303,
+  "checkedAt": "2026-12-27T16:58:17.560Z",
+  "lockSha256": "a70fb9c74250532973e726456ded5a6eee8a54f163a01d6712c46c9aeb41906e",
+  "production": 908,
+  "all": 1310,
   "findings": [
     {
       "name": "@hono/node-server",
@@ -18,6 +18,14 @@
       "severity": "moderate",
       "id": "GHSA-qv5m-9pm6-hqp3",
       "patched": ">=2.1.6",
+      "production": true
+    },
+    {
+      "name": "axios",
+      "version": "1.21.1",
+      "severity": "moderate",
+      "id": "GHSA-26pv-57r2-4g6r",
+      "patched": ">=1.22.0",
       "production": true
     },
     {
@@ -58,6 +66,14 @@
       "severity": "moderate",
       "id": "GHSA-g3hv-75wg-m249",
       "patched": ">=11.0.1",
+      "production": false
+    },
+    {
+      "name": "postcss-selector-parser",
+      "version": "6.0.10",
+      "severity": "moderate",
+      "id": "GHSA-67xj-gfww-g738",
+      "patched": ">=6.1.6",
       "production": false
     },
     {
@@ -106,6 +122,14 @@
       "severity": "low",
       "id": "GHSA-xhq7-xmqj-769h",
       "patched": ">=3.1.9",
+      "production": true
+    },
+    {
+      "name": "hono",
+      "version": "4.13.16",
+      "severity": "low",
+      "id": "GHSA-fchq-xxfc-3c5m",
+      "patched": ">=4.13.26",
       "production": true
     },
     {

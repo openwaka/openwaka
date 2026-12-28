@@ -53,6 +53,12 @@ test("only internal IDs and the actual delivery channel enter trace dimensions",
     assert.deepEqual(result, { "waka.org_id": "org", "waka.member_id": "member", "waka.user_id": "member",
       "waka.channel": channel, "waka.trigger": "scheduled", "waka.chat_type": channel === "slack" ? "group" : "p2p" });
   }
+  for (const scope of ["personal", "channel", "groupChat", "unknown"]) {
+    assert.deepEqual(traceDimensions({ authenticator: "waka-teams", attributes: {
+      teamsConversationType: scope, teamsTenantId: "private-tenant", teamsUserId: "private-sender", threadId: "private-address",
+    } }), { "waka.channel": "teams", "waka.trigger": "message",
+      ...(scope !== "unknown" && { "waka.chat_type": scope === "personal" ? "p2p" : "group" }) });
+  }
   assert.equal(traceDimensions({ authenticator: "waka-slack", attributes: { slackThreadId: "D1" } })?.["waka.chat_type"], "p2p");
 });
 
@@ -148,7 +154,7 @@ test("a completed SDK span keeps its identity, session, user and metadata throug
 test("root observations retain the channel and internal user before any model step", async () => {
   const exporter = new InMemorySpanExporter();
   const provider = new BasicTracerProvider({ spanProcessors: [agentTraceProcessor(new SimpleSpanProcessor(exporter))] });
-  const channels = ["web", "slack", "telegram", "whatsapp", "imessage"];
+  const channels = ["web", "slack", "telegram", "whatsapp", "imessage", "teams"];
   for (const channel of channels) {
     provider.getTracer("eve.agent").startSpan("invoke_agent waka", { attributes: {
       "agent.channel.kind": "channel:" + channel, "agent.principal.current.type": "user", "agent.principal.current.id": "internal-user",

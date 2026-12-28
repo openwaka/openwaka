@@ -2,7 +2,7 @@ export const MICROS_PER_USD = BigInt(1_000_000);
 export const MICROS_PER_CENT = BigInt(10_000);
 export const AUTO_TOP_UP_LIMITS = { maxThresholdUsd: BigInt(1_000), maxPeriodMoney: BigInt(10_000) } as const;
 
-export function billingEnabled(env = process.env): boolean {
+export function billingEnabled(env: Readonly<Record<string, string | undefined>> = process.env): boolean {
   return env.WAKA_BILLING === "1";
 }
 
@@ -40,11 +40,15 @@ export function markedUpMicros(cost: number, markup = readCreditMarkup()): bigin
   return roundRatio(BigInt(cost) * numerator, denominator);
 }
 
-export type CreditUsageAlert = { level: 70 | 90 | 100; remainingMicros: string };
+/** `remainingMicros` is the whole balance. At 70% and 90%, `baselineMicros` is what it was after credits were last added. */
+export type CreditUsageAlert = { remainingMicros: string } & (
+  | { level: 100 }
+  | { level: 70 | 90; baselineMicros: string }
+);
 
 /**
- * The one-time free credits of a team's first creator, unlocked in stages: `signup` on the team's first member turn
- * or Billing request, `slack` once the team connects a Slack workspace, `chat_app` once a member links WhatsApp,
+ * The one-time free credits of a team's first creator, unlocked in stages: `signup` on the team's first member turn,
+ * Billing request or setup progress read, `slack` once the team connects a Slack workspace, `chat_app` once a member links WhatsApp,
  * Telegram or iMessage, and `team` once a second member joins or the team starts a paid plan. Each stage is its own credit
  * grant with its own source, issued once; its amount comes from its environment variable, and `0` turns it off.
  *
@@ -82,4 +86,15 @@ export function readStarterStages(env: Record<string, string | undefined> = proc
     const { env: name, defaultUsd } = STARTER_STAGE_CONFIG[stage];
     return [stage, usdMicros(env[name] ?? defaultUsd, name)];
   })) as Record<StarterStage, bigint>;
+}
+
+/**
+ * Optional site-wide rolling 1-hour starter-credit issuance cap in micro-USD.
+ * Unset or `0` disables the circuit breaker.
+ */
+export function readStarterHourlyCapMicros(env: Record<string, string | undefined> = process.env): bigint | null {
+  const raw = env.WAKA_STARTER_HOURLY_CAP_USD?.trim();
+  if (!raw) return null;
+  const micros = usdMicros(raw, "WAKA_STARTER_HOURLY_CAP_USD");
+  return micros > BigInt(0) ? micros : null;
 }

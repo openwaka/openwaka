@@ -9,6 +9,7 @@ import {
   parseChannelViews,
   type ChannelView,
 } from "@/lib/channel-view";
+import type { CreditPricing } from "@/lib/aisa-price";
 import { MIN_INTERVAL_MINUTES, mapApiReminderToDemo } from "@/lib/api/reminder-view-model";
 import {
   createOrgReminder,
@@ -125,6 +126,7 @@ export function LiveWorkbenchProvider({
       reminderTargets,
       aisaEnabled: reminders.body.aisaEnabled === true,
       aisaTurnLimitMicros: typeof reminders.body.aisaTurnLimitMicros === "number" ? reminders.body.aisaTurnLimitMicros : null,
+      aisaPricing: (reminders.body.aisaPricing as CreditPricing | undefined) ?? null,
       minIntervalMinutes,
       remindersHasMore: reminders.body.hasMore === true,
     }));
@@ -253,6 +255,11 @@ export function LiveWorkbenchProvider({
     });
   };
 
+  const keepReminder = (id: string) => sync(async () => {
+    const res = await updateOrgReminder(orgId!, id, { status: "active" });
+    if (res.status !== 200) throw new Error(errorCode(res.body, res.status));
+  });
+
   const cancelReminder = (id: string): Promise<ActionResult> => {
     setState((prev) => ({
       ...prev,
@@ -314,6 +321,7 @@ export function LiveWorkbenchProvider({
         addReminder,
         updateReminder,
         toggleReminderStatus,
+        keepReminder,
         cancelReminder,
         runReminderNow,
         updateWebBot: () => {},

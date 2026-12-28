@@ -7,7 +7,7 @@ export const companionApi = () => companion<typeof import("../../lib/api/chat-co
 
 export async function challenge(web: Web, service: string, another = false, channel = false) {
   const op = channel ? { toolName: "connect_chat_app", input: { channel: service } } :
-    { toolName: "connector_connect", input: { service, scope: "personal", ...(another && { another }) } };
+    { toolName: "integration_connect", input: { action: "connect", source: "oomol", service, scope: "personal", ...(another && { another }) } };
   const flow = await turn(web, [[op]], "Connect " + service);
   const url = flow.open[0]?.request.link?.url;
   const token = url && new URL(url).origin === web.f.setup.slack.origin ? new URL(url).pathname.split("/").at(-1) : undefined;
@@ -24,10 +24,10 @@ export async function challenge(web: Web, service: string, another = false, chan
   } };
 }
 
-export async function start(web: Web, token: string) {
+export async function start(web: Web, token: string, fields: Record<string, string> = {}) {
   const origin = web.f.setup.slack.origin;
   const login = await companionApi().startChatConnect(new Request(origin + "/api/connect/start", {
-    method: "POST", headers: { origin, cookie: web.cookie }, body: new URLSearchParams({ token }),
+    method: "POST", headers: { origin, cookie: web.cookie }, body: new URLSearchParams({ token, ...fields }),
   }));
   if (login.status !== 303) throw new Error("Bad start response " + login.status);
   const url = new URL(login.headers.get("location")!, origin);

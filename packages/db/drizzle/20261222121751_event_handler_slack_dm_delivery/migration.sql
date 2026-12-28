@@ -1,0 +1,2 @@
+ALTER TABLE "event_handler" ADD COLUMN "deliveryChannel" text DEFAULT 'web' NOT NULL;--> statement-breakpoint
+ALTER TABLE "event_handler" ADD CONSTRAINT "event_handler_delivery_channel" CHECK ("deliveryChannel" IN ('web','slack_dm'));

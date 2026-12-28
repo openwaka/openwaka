@@ -1,4 +1,4 @@
-# Replace <your-deployment> in all three URLs. Bot scopes come from apps/web/lib/slack-app-manifest.ts.
+# Replace <your-deployment> in all four URLs. Bot scopes come from apps/web/lib/slack-app-manifest.ts.
 display_information:
   name: Waka
 features:
@@ -24,22 +24,35 @@ features:
 oauth_config:
   redirect_urls:
     - https://<your-deployment>/api/slack/oauth/callback
+    - https://<your-deployment>/api/auth/callback/slack
   scopes:
     bot:
       - app_mentions:read
       - assistant:write
+      - canvases:read
+      - canvases:write
       - channels:history
+      - channels:join
+      - channels:manage
       - channels:read
       - chat:write
       - files:read
       - files:write
       - groups:history
       - groups:read
+      - groups:write
       - im:history
       - im:read
+      - lists:read
+      - lists:write
       - mpim:history
       - mpim:read
+      - mpim:write
+      - reactions:read
       - reactions:write
+      - search:read.files
+      - search:read.public
+      - search:read.users
       - users:read
       - users:read.email
 settings:
@@ -52,6 +65,7 @@ settings:
       - message.im
       - message.mpim
       - member_joined_channel
+      - app_home_opened
       - agent_session_stopped
       - app_uninstalled
       - tokens_revoked

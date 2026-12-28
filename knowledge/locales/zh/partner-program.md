@@ -2,7 +2,6 @@
 id: partner-program
 title: 合作伙伴计划
 summary: 顾问、代理商和内容创作者如何在 openwaka.com 上把新团队推荐给 Waka 并获得 20% 佣金，以及哪些人、哪些付款符合条件。
-source: 6893d89515fb
 ---
 
 ## 功能说明

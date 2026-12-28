@@ -5,7 +5,7 @@ import {
   AggregationTemporality, InMemoryMetricExporter, MeterProvider, PeriodicExportingMetricReader,
 } from "@opentelemetry/sdk-metrics";
 
-import { eventAttributes, type EventAttributes } from "../../lib/event-log";
+import { awaitingProcessor, eventAttributes, setEventSink, type EventAttributes } from "../../lib/event-log";
 import { flushMetrics, freshGauges, recordHttpFailed, setMetricsSink } from "../../lib/event-metrics";
 import { checkChannelHealth, WHATSAPP_GRAPH_VERSION } from "./channel-health";
 
@@ -34,6 +34,7 @@ async function run(env: Record<string, string>, route: Route, slack: { id: strin
       calls.push(url);
       return route(url, init);
     }) as typeof fetch,
+    teamsOrganizations: async () => ["disabled", "pilot", "also-enabled"],
     slackConnections: async () => slack.map(({ token = SLACK_TOKEN, ...c }) => ({ ...c, botToken: () => token })),
     log: (attributes, failed) => events.push({ attributes, failed }),
   });
@@ -92,11 +93,12 @@ test("a FLAGGED number, a RED quality rating and other HTTP errors fail", async 
 });
 
 test("a timeout or network error is logged as exception without throwing", async () => {
-  const { events } = await run({ ...whatsappEnv, ...telegramEnv }, () => {
+  const { events } = await run({ ...whatsappEnv, ...telegramEnv }, (url) => {
+    if (url.startsWith("https://slack.com")) throw new TypeError("fetch failed", { cause: Object.assign(new Error(TG_TOKEN), { code: "ECONNRESET" }) });
     throw new DOMException(`The operation timed out: https://api.telegram.org/bot${TG_TOKEN}/getMe`, "TimeoutError");
   }, [{ id: "slack_conn_1", organizationId: "org_1" }]);
-  assert.deepEqual(events.map((e) => [e.attributes.platform, e.attributes.ok, e.attributes.reason]).sort(), [
-    ["slack", false, "exception"], ["telegram", false, "exception"], ["whatsapp", false, "exception"],
+  assert.deepEqual(events.map((e) => [e.attributes.platform, e.attributes.ok, e.attributes.reason, e.attributes.detail]).sort(), [
+    ["slack", false, "exception", "ECONNRESET"], ["telegram", false, "exception", "TimeoutError"], ["whatsapp", false, "exception", "TimeoutError"],
   ]);
   assertNoSecrets(events);
 });
@@ -236,4 +238,155 @@ test("iMessage is healthy when the key works and the configured line belongs to 
   ({ events } = await run(env, () => json({ error: "linq-secret-key-value" }, 401)));
   assert.deepEqual(events, [{ attributes: { platform: "imessage", ok: false, reason: "token_invalid" }, failed: true }]);
   assert.doesNotMatch(JSON.stringify(events), /linq-secret-key-value/);
+});
+
+test("Teams checks the shared credential once for active pilots without logging token material", async () => {
+  const env = { TEAMS_APP_ID: "fixture-id", TEAMS_APP_PASSWORD: "private-app-password", WAKA_FLAG_TEAMS_CHANNEL: "pilot,also-enabled" };
+  const result = await run(env, (url, init) => {
+    assert.equal(url, "https://login.microsoftonline.com/botframework.com/oauth2/v2.0/token");
+    assert.equal(init?.method, "POST");
+    assert.equal(init.redirect, "error");
+    const params = init.body as URLSearchParams;
+    assert.equal(params.get("scope"), "https://api.botframework.com/.default");
+    assert.equal(params.get("grant_type"), "client_credentials");
+    assert.equal(params.get("client_id"), env.TEAMS_APP_ID);
+    assert.equal(params.get("client_secret"), env.TEAMS_APP_PASSWORD);
+    return json({ access_token: "private-access-token" });
+  });
+  assert.equal(result.calls.length, 1);
+  assert.deepEqual(result.events, [{ attributes: { platform: "teams", ok: true }, failed: false }]);
+  const tenant = "d31af3d0-ad5b-41d3-9c52-46ae930fba93";
+  const scoped = await run({ ...env, TEAMS_TENANT_ID: tenant.toUpperCase() }, () => json({ access_token: "fixture" }));
+  assert.deepEqual(scoped.calls, [`https://login.microsoftonline.com/${tenant}/oauth2/v2.0/token`]);
+  const shared = await run({ ...env, TEAMS_TENANT_ID: tenant, TEAMS_ALLOWED_TENANTS: "8f3c1a52-5a0e-4d53-9d0b-0f6d0a5f3c11" }, () => json({ access_token: "fixture" }));
+  assert.deepEqual(shared.calls, scoped.calls, "the bot gets its token from its own organization, whoever may connect");
+  const invalid = await run({ ...env, TEAMS_TENANT_ID: "invalid" }, () => json({}));
+  assert.equal(invalid.calls.length, 0);
+  assert.equal(invalid.events[0].attributes.reason, "incomplete_config");
+  const disabled = await run({ ...env, WAKA_FLAG_TEAMS_CHANNEL: "0" }, () => json({}));
+  assert.deepEqual(disabled, { events: [], calls: [] });
+  const missing = await run({ ...env, TEAMS_APP_PASSWORD: "" }, () => json({}));
+  assert.equal(missing.calls.length, 0);
+  assert.equal(missing.events[0].attributes.reason, "incomplete_config");
+  for (const [status, reason] of [[400, "token_invalid"], [401, "token_invalid"], [503, "http_503"], [200, "unexpected_response"]] as const) {
+    const { events } = await run(env, () => json({ error: "invalid_client", error_description: "private diagnostic" }, status));
+    assert.deepEqual(events, [{ attributes: { platform: "teams", ok: false, reason }, failed: true }]);
+  }
+  const failed = await run(env, () => { throw new Error(env.TEAMS_APP_PASSWORD); });
+  assert.deepEqual(failed.events, [{ attributes: { platform: "teams", ok: false, reason: "exception", detail: "Error" }, failed: true }]);
+});
+
+test("checking 120 Slack connections caps Slack concurrency and batches OTLP log exports", async (t) => {
+  const batches: number[] = [];
+  let maxLogInFlight = 0;
+  let logInFlight = 0;
+  const processor = awaitingProcessor({
+    export(records: unknown[], callback: (result: { code: number }) => void) {
+      logInFlight++;
+      maxLogInFlight = Math.max(maxLogInFlight, logInFlight);
+      batches.push(records.length);
+      setTimeout(() => { logInFlight--; callback({ code: 0 }); }, 20);
+    },
+    shutdown: async () => {},
+  } as never);
+  t.mock.property(process, "env", {
+    ...process.env, OTEL_EXPORTER_OTLP_ENDPOINT: "http://collector.test", OTEL_METRICS_EXPORTER: "none", VERCEL: "1",
+  });
+  const pending: Promise<void>[] = [];
+  const key = Symbol.for("@vercel/request-context");
+  const globals = globalThis as Record<symbol, unknown>;
+  const previous = globals[key];
+  globals[key] = { get: () => ({ waitUntil: (work: Promise<void>) => pending.push(work) }) };
+  setEventSink({ emit: (record) => processor.onEmit(record as never), flush: () => processor.forceFlush() });
+  t.after(() => {
+    setEventSink(undefined);
+    if (previous === undefined) delete globals[key];
+    else globals[key] = previous;
+  });
+
+  let slackInFlight = 0;
+  let maxSlackInFlight = 0;
+  const slack = Array.from({ length: 120 }, (_, i) => ({
+    id: `conn_${i}`, organizationId: `org_${i}`, botToken: () => SLACK_TOKEN,
+  }));
+  await checkChannelHealth({
+    env: { ...whatsappEnv, ...telegramEnv } as Record<string, string> as NodeJS.ProcessEnv,
+    now: () => NOW,
+    slackConcurrency: 10,
+    slackConnections: async () => slack,
+    fetch: (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url.startsWith("https://slack.com/")) {
+        slackInFlight++;
+        maxSlackInFlight = Math.max(maxSlackInFlight, slackInFlight);
+        await new Promise((resolve) => setTimeout(resolve, 2));
+        slackInFlight--;
+        return json({ ok: true });
+      }
+      if (url.startsWith("https://graph.facebook.com/")) return json({ status: "CONNECTED", quality_rating: "GREEN" });
+      return telegramOk(url, init);
+    }) as typeof fetch,
+  });
+  await Promise.all(pending);
+  await processor.forceFlush();
+
+  assert.ok(maxSlackInFlight <= 10, `expected Slack concurrency <= 10, got ${maxSlackInFlight}`);
+  assert.equal(maxLogInFlight, 1);
+  assert.equal(batches.reduce((sum, n) => sum + n, 0), 122);
+  assert.ok(batches.length <= 10, `expected batched OTLP log exports, got ${batches.length} calls: ${batches.join(",")}`);
+});
+
+test("when all Slack checks stall, other channels still flush on time and budget-cut Slack checks are not logged as failures", async (t) => {
+  const exporter = new InMemoryMetricExporter(AggregationTemporality.CUMULATIVE);
+  const provider = new MeterProvider({
+    readers: [new PeriodicExportingMetricReader({ exporter: freshGauges(exporter, { retryDelayMs: 5 }), exportIntervalMillis: 3_600_000 })],
+  });
+  const flushSnapshots: string[][] = [];
+  const flushTimes: number[] = [];
+  const started = Date.now();
+  setMetricsSink({
+    meter: provider.getMeter("test"),
+    flush: async () => {
+      await provider.forceFlush();
+      flushTimes.push(Date.now() - started);
+      const latest = exporter.getMetrics().at(-1)?.scopeMetrics.flatMap((s) => s.metrics) ?? [];
+      const up = latest.find((m) => m.descriptor.name === "openwaka.channel.up")?.dataPoints ?? [];
+      flushSnapshots.push(up.map((p) => String(p.attributes.platform)).sort());
+    },
+  });
+  t.mock.property(process, "env", { ...process.env, OTEL_EXPORTER_OTLP_ENDPOINT: "http://collector.test" });
+  t.after(async () => {
+    setMetricsSink(undefined);
+    await provider.shutdown();
+  });
+
+  const events: { attributes: EventAttributes; failed: boolean }[] = [];
+  const slack = Array.from({ length: 20 }, (_, i) => ({
+    id: `conn_${i}`, organizationId: `org_${i}`, botToken: () => SLACK_TOKEN,
+  }));
+  await checkChannelHealth({
+    env: { ...whatsappEnv, ...telegramEnv } as Record<string, string> as NodeJS.ProcessEnv,
+    now: () => NOW,
+    slackConcurrency: 5,
+    fastFlushGraceMs: 25,
+    slackBudgetMs: 120,
+    slackConnections: async () => slack,
+    log: (attributes, failed) => events.push({ attributes, failed }),
+    fetch: (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url.startsWith("https://slack.com/")) {
+        return new Promise<Response>((_, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(init.signal?.reason ?? new DOMException("Aborted", "AbortError")), { once: true });
+        });
+      }
+      if (url.startsWith("https://graph.facebook.com/")) return json({ status: "CONNECTED", quality_rating: "GREEN" });
+      return telegramOk(url, init);
+    }) as typeof fetch,
+  });
+
+  assert.equal(flushSnapshots.length, 2);
+  assert.deepEqual(flushSnapshots[0], ["telegram", "whatsapp"]);
+  assert.ok(flushTimes[0] < 100, `expected fast channels to flush before Slack budget expired, got ${flushTimes[0]}ms`);
+  assert.deepEqual(events.filter((e) => e.attributes.platform === "slack"), []);
+  assert.deepEqual(events.map((e) => [e.attributes.platform, e.attributes.ok]).sort(), [["telegram", true], ["whatsapp", true]]);
 });

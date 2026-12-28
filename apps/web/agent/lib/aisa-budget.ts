@@ -37,6 +37,8 @@ export type ConversationSpend = {
   reserved: number;
   unknown: string[];
   unbounded: number;
+  /** Batches of stopped turns that may still be charged, until their request ends. Absent in older rows. */
+  settling?: { callId: string; similar: string[]; until: number }[];
 };
 
 function decode(value?: string): ConversationSpend {

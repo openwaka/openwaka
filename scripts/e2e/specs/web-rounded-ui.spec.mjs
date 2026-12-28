@@ -26,7 +26,7 @@ test("console: buttons, panels, dialogs and chat use the rounded scale", async (
   await t.screenshot(page, "chat", { caption: "Chat: the composer is a 16px rounded box; the send button stays a circle." });
 
   await page.goto("/reminders");
-  const newTask = page.getByRole("button", { name: "New task", exact: true }).first();
+  const newTask = page.getByRole("button", { name: "New automation", exact: true }).first();
   await newTask.waitFor({ timeout: 60_000 });
   await expectRadius(t, newTask, "8px", "default buttons use radius-md");
   // Keyboard focus on a segmented tab draws the solid 2px ring outline (outline-none alone would hide it).

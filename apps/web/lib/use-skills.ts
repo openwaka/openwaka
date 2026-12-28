@@ -2,7 +2,8 @@
 
 import * as React from "react";
 
-import type { SkillDetail, SkillEntry } from "@/lib/api/skill-types";
+import type { SkillUsage, SkillDetail, SkillEntry } from "@/lib/api/skill-types";
+import type { SkillSubmissionSummary } from "@/lib/api/skill-submission-types";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { loadErrorText, orgResources, useOrgResource, type OrgResource } from "@/lib/org-data";
 import { SKILL_FILE } from "@/lib/skills-model";
@@ -24,11 +25,12 @@ function useLoad<T>(resource: (orgId: string) => OrgResource, pick: (body: Recor
 }
 
 export type ManagedEntry = { name: string; description: string; files: string[]; enabled: boolean; shadowed: boolean };
-export type SkillsList = { skills: SkillEntry[]; managed: ManagedEntry[] };
+export type SkillsList = { skills: SkillEntry[]; managed: ManagedEntry[]; recent: SkillUsage[] };
 
 /** The Skills page's data. */
 export function useSkillsList() {
   return useLoad<SkillsList>(orgResources.skills, (body) => ({
+    recent: Array.isArray(body.recent) ? body.recent as SkillUsage[] : [],
     managed: Array.isArray(body.managed) ? body.managed as ManagedEntry[] : [],
     skills: Array.isArray(body.skills) ? (body.skills as SkillEntry[]) : [],
   }));
@@ -37,6 +39,13 @@ export function useSkillsList() {
 /** The detail page's data. */
 export function useSkillDetail(name: string) {
   return useLoad<SkillDetail>((orgId) => orgResources.skill(orgId, name), (body) => body as unknown as SkillDetail);
+}
+
+/** Members' drafts waiting for an admin; none for anyone else. */
+export function useSkillSubmissions(isAdmin: boolean) {
+  const { orgId } = useWorkbenchOrg();
+  const { data } = useOrgResource(orgId && isAdmin ? orgResources.skillSubmissions(orgId) : null);
+  return Array.isArray(data?.submissions) ? data.submissions as SkillSubmissionSummary[] : [];
 }
 
 /** The route parameter, which can still be URL-encoded. */

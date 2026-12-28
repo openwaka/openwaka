@@ -7,10 +7,11 @@ import type { Dub } from "dub";
 import type Stripe from "stripe";
 
 import { firstTeamCreator } from "../analytics/dub";
+import { notifyTopUpLimit } from "../api/billing-balance";
 import { isOrgAdminRole } from "../api/org-role";
-import { findCurrentSubscription, getStripeConnection, getStripePlans, getStripePluginPlans, isBillingCurrency, priceAmount, requestCurrency, stripeCheckoutParams, stripeId, stripeRequest, subscriptionPaymentDetails } from "../billing/stripe";
+import { checkoutPromotion, findCurrentSubscription, getStripeConnection, getStripePlans, getStripePluginPlans, isBillingCurrency, priceAmount, requestCurrency, stripeCheckoutParams, stripeId, stripeRequest, subscriptionPaymentDetails } from "../billing/stripe";
 import { endSubscription, handleChargeDispute, handleRefundedCharge, handleSubscriptionInvoice, handleVoidedOrUncollectibleInvoice } from "../billing/stripe-invoices";
-import { emailBillingAdmins, notifyCreditsAdded } from "../billing/billing-email";
+import { notifyCreditsAdded } from "../billing/billing-email";
 import { captureProductEvent } from "../analytics/product-server";
 import { captureBillingLifecycle } from "../billing/lifecycle-events";
 import { capturePayment } from "../billing/payment-event";
@@ -38,11 +39,22 @@ export function stripePlugins(dub?: Dub) {
       authorizeReference: ({ user, referenceId }, ctx) =>
         authorizeStripeReference(user.id, referenceId, ctx.body?.customerType ?? ctx.query?.customerType),
       getCheckoutSessionParams: async ({ subscription }, request, ctx) => {
+        // Read the same mapping Better Auth just resolved, including customers created in this transaction.
+        const org = await ctx.context.adapter.findOne<{ stripeCustomerId: string | null }>({
+          model: "organization", where: [{ field: "id", value: subscription.referenceId }],
+        });
+        if (!org?.stripeCustomerId) throw new APIError("SERVICE_UNAVAILABLE");
+        if (!("resolvePromotion" in ctx.context) || typeof ctx.context.resolvePromotion !== "function") throw new APIError("SERVICE_UNAVAILABLE");
+        const promotion: Awaited<ReturnType<typeof checkoutPromotion>> = await ctx.context.resolvePromotion(org.stripeCustomerId);
+        if (promotion === "used") throw new APIError("CONFLICT", { code: "PROMOTION_ALREADY_USED", message: "This team has already used this promotion code." });
+        if (promotion === "unavailable") throw new APIError("SERVICE_UNAVAILABLE");
+        if (typeof promotion === "string") throw new APIError("BAD_REQUEST", { code: "PROMOTION_INVALID", message: "This promotion code is unavailable." });
         // Dub links this Stripe customer to the creator's customer from sign-up, then handles all invoices and reversals itself.
         const creator = dub && await firstTeamCreator(db, subscription.referenceId);
         return {
           params: {
             ...await stripeCheckoutParams(requestCurrency(ctx.headers ?? request?.headers)),
+            ...promotion,
             ...(creator && { metadata: { dubCustomerExternalId: creator } }),
           },
         };
@@ -57,7 +69,7 @@ export function stripePlugins(dub?: Dub) {
         } else if (event.type === "invoice.paid" && invoiceTopUpSource(invoice)) {
           const grant = await grantPaidTopUpInvoice(invoice);
           if (grant) await notifyCreditsAdded(grant.organizationId, grant.credited, "top_up", invoice.status_transitions?.paid_at);
-          if (grant?.limitLevel) await emailBillingAdmins(grant.organizationId, { limitLevel: grant.limitLevel });
+          if (grant?.limitLevel) await notifyTopUpLimit(grant.organizationId, grant.limitLevel);
         } else {
           await handleSubscriptionInvoice(stripeClient, invoice, event.type, event.created);
         }
@@ -157,10 +169,16 @@ export function stripePlugins(dub?: Dub) {
           if (ctx.body.subscriptionId && ctx.body.subscriptionId !== current?.stripeSubscriptionId) {
             throw new APIError("BAD_REQUEST", { message: "Invalid subscription reference" });
           }
+          const { promotionCode = "", promotionQuote, ...metadata } = ctx.body.metadata ?? {};
+          if (typeof promotionCode !== "string" || !/^[a-zA-Z0-9-]{0,500}$/.test(promotionCode.trim()) || (subscription && promotionCode.trim())
+            || (promotionQuote !== undefined && (!promotionCode.trim() || promotionQuote?.currency !== currency
+              || promotionQuote.priceCents !== target.priceCents || !Number.isInteger(promotionQuote.firstCents) || typeof promotionQuote.id !== "string"))) {
+            throw new APIError("BAD_REQUEST", { code: "PROMOTION_INVALID", message: "This promotion code is unavailable." });
+          }
           const body = {
             ...ctx.body,
             // Better Auth otherwise forwards caller metadata to the Stripe customer, subscription and Checkout.
-            metadata: Object.fromEntries(Object.entries(ctx.body.metadata ?? {}).filter(([key]) => !/^dub/i.test(key))),
+            metadata: Object.fromEntries(Object.entries(metadata).filter(([key]) => !/^dub/i.test(key))),
             plan: target.name,
             referenceId,
             annual: false,
@@ -188,14 +206,16 @@ export function stripePlugins(dub?: Dub) {
               }
               // Better Auth creates the customer mapping and incomplete subscription on this connection.
               const adapter = drizzleAdapter(db, { provider: "pg", schema: tables })(ctx.context.options);
+              const resolvePromotion = (customer: string) => checkoutPromotion(stripeClient, customer, promotionCode.trim(),
+                promotionQuote && { ...promotionQuote, currency, plan: target.name });
               return plugin.endpoints.upgradeSubscription({
-                context: { ...ctx.context, adapter }, request: ctx.request, body,
+                context: { ...ctx.context, adapter, resolvePromotion }, request: ctx.request, body,
                 headers: ctx.headers ?? ctx.request?.headers ?? new Headers(),
               });
             }, teamBillingTransaction);
             if (result.url) captureProductEvent("waka_checkout_started", {
               orgId: referenceId, userId: session.user.id, key: "id" in result && typeof result.id === "string" ? result.id : undefined,
-            }, { kind: "subscription", currency });
+            }, { kind: "subscription", currency, promotion: Boolean(promotionCode.trim()) });
             return ctx.json(result);
           }
           if (current?.status !== "active" && current?.status !== "trialing") {

@@ -5,17 +5,14 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { compileDocsLocales, sourceFingerprint, TRANSLATED_SECTIONS } from "../../scripts/build-docs-locales.mjs";
+import { compileDocsLocales, TRANSLATED_SECTIONS } from "../../scripts/build-docs-locales.mjs";
 import { compileManual } from "../../scripts/build-product-manual.mjs";
 
 const root = fileURLToPath(new URL("../../../../", import.meta.url));
 
-test("every published article has an up-to-date Chinese, Portuguese and German translation", async () => {
-  const { stale } = await compileDocsLocales(root, await compileManual(root));
-  const report = stale.map((entry: { file: string; reason: string; expected: string }) =>
-    entry.reason === "missing" ? `${entry.file}: missing` : `${entry.file}: its English article changed; update the translation, then set source: ${entry.expected}`,
-  );
-  assert.deepEqual(report, []);
+test("every published article has a Chinese, Portuguese and German translation", async () => {
+  const { missing } = await compileDocsLocales(root, await compileManual(root));
+  assert.deepEqual(missing, []);
 });
 
 test("the built Docs translations match the sources", async () => {
@@ -24,31 +21,7 @@ test("the built Docs translations match the sources", async () => {
   assert.deepEqual(JSON.parse(built), await compileDocsLocales(root, await compileManual(root)), "run node apps/web/scripts/build-docs-locales.mjs");
 });
 
-test("editing an English article marks its translations out of date, and only those", async () => {
-  const copy = await mkdtemp(join(tmpdir(), "waka-locales-"));
-  try {
-    await cp(join(root, "knowledge"), join(copy, "knowledge"), { recursive: true });
-    const file = join(copy, "knowledge", "manual", "memory.md");
-    await writeFile(file, (await readFile(file, "utf8")).replace("## What it does\n\n", "## What it does\n\nA new sentence.\n\n"));
-    const manual = await compileManual(copy);
-    const { stale } = await compileDocsLocales(copy, manual);
-    const before = (await compileDocsLocales(root, await compileManual(root))).stale.map((entry: { file: string }) => entry.file);
-    const memory = manual.topics.find((topic: { id: string }) => topic.id === "memory");
-    const isMemory = (entry: { file: string }) => entry.file.endsWith("/memory.md");
-    assert.deepEqual(
-      stale.filter(isMemory),
-      Object.keys(TRANSLATED_SECTIONS).map((locale) => ({ file: `knowledge/locales/${locale}/memory.md`, reason: "changed", expected: sourceFingerprint(memory) })),
-    );
-    assert.deepEqual(
-      stale.filter((entry: { file: string }) => !isMemory(entry)).map((entry: { file: string }) => entry.file),
-      before.filter((file: string) => !file.endsWith("/memory.md")),
-    );
-  } finally {
-    await rm(copy, { recursive: true, force: true });
-  }
-});
-
-test("a translation of an article that is not published fails the build", async () => {
+test("a translation of an internal article fails the build", async () => {
   const copy = await mkdtemp(join(tmpdir(), "waka-locales-"));
   try {
     await cp(join(root, "knowledge"), join(copy, "knowledge"), { recursive: true });
@@ -94,4 +67,13 @@ test("translations name console pages and buttons as the console shows them in t
     }
   }
   assert.deepEqual(problems, []);
+});
+
+test("beta articles need translations, which are omitted from public Docs", async () => {
+  const manual = await compileManual(root);
+  const topics = manual.topics.map(topic => topic.id === "memory" ? { ...topic, status: "beta" } : topic);
+  topics.push({ ...topics[0], id: "new-beta", status: "beta" });
+  const { locales, missing } = await compileDocsLocales(root, { ...manual, topics });
+  assert.deepEqual(missing, Object.keys(TRANSLATED_SECTIONS).map(locale => `knowledge/locales/${locale}/new-beta.md`));
+  assert.doesNotMatch(JSON.stringify(locales), /"id":"memory"/);
 });

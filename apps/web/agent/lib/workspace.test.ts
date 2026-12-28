@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { test } from "node:test";
-import { db, sandboxSpaceMounts, sandboxSpacePolicy } from "@waka/db";
+import { db, sandboxSpaceMounts } from "@waka/db";
 import type { SandboxRunOptions } from "eve/sandbox";
 import { defineTool, type ToolContext } from "eve/tools";
 import { z } from "zod";
 
 import { captureEvents } from "../../lib/event-log-fixture";
-import selectSandbox, { environment, prepareWorkspaceSandbox } from "../sandbox";
-import { ensureWorkspaceMounts, mountWorkspace, sandboxSpace, SCRATCH_WORKSPACE, withWorkspace, workspaceDirectory, workspacePath } from "./workspace";
+import selectSandbox, { environment, prepareWorkspaceSandbox, VERCEL_SESSION_SNAPSHOTS } from "../sandbox";
+import { ensureWorkspaceMounts, mountWorkspace, sanitizeMountStderr, sandboxSpace, SCRATCH_WORKSPACE, withWorkspace, workspaceDirectory, workspacePath, workspacePolicy } from "./workspace";
 
 const member = {
   authenticator: "waka-web", principalType: "user", principalId: "alice",
@@ -26,10 +26,24 @@ test("installed Eve Vercel bindings start Bash without login or startup files", 
   }
 });
 
+test("the personal context restriction fits the STS session policy limit for linked members", () => {
+  for (const automated of [true, false]) {
+    const policy = workspacePolicy("b".repeat(40), {
+      kind: "user", organizationId: "o".repeat(32), userId: "u".repeat(32), linkedUserId: "v".repeat(32), automated,
+    });
+    assert.ok(policy.length <= 2048);
+  }
+});
+
 test("mounts use the bound organization, the member and an optional read-only linked space", async () => {
   const space = await sandboxSpace({ current: member, initiator: member });
   assert.deepEqual(sandboxSpaceMounts(space), { team: "org1/team", member: "org1/member/alice", linkedMember: "org1/member/bob" });
-  const policy = JSON.parse(sandboxSpacePolicy({ bucket: config.bucket, space }));
+  const policy = JSON.parse(workspacePolicy(config.bucket, space));
+  assert.deepEqual(policy.Statement.at(-1), {
+    Effect: "Deny", Action: ["s3:*"], Resource: ["arn:aws:s3:::*/org1/member/bob/profile/context.md"],
+  });
+  const automated = JSON.parse(workspacePolicy(config.bucket, { ...space, automated: true }));
+  assert.deepEqual(automated.Statement.at(-1).Resource, ["arn:aws:s3:::*/org1/member/*/profile/context.md"]);
   const writes = policy.Statement.filter((statement: { Effect: string; Action: string[] }) =>
     statement.Effect === "Allow" && statement.Action.includes("s3:PutObject"));
   assert.deepEqual(writes.map((statement: { Resource: string[] }) => statement.Resource), [
@@ -136,6 +150,9 @@ test("scratch paths resolve drafts and managed skills but exclude every stored s
       assert.throws(() => workspacePath(path, SCRATCH_WORKSPACE), /workspace is unavailable/);
     }
   }
+  // A goal with colleagues can use the team's files, and nobody's private ones.
+  assert.equal(workspacePath("/team/file", SCRATCH_WORKSPACE, true), "/team/file");
+  for (const path of ["/member/file", "/linked-member/file"]) assert.throws(() => workspacePath(path, SCRATCH_WORKSPACE, true), /workspace is unavailable/);
 });
 
 test("unverified Slack sessions require the original live member and successful teardown before scratch access", async t => {
@@ -187,6 +204,60 @@ test("unverified Slack sessions require the original live member and successful 
   assert.match(calls[1].command, /install -d -m 700 \/tmp\/waka-scratch/);
   fail = "rm -rf /team/workspace";
   await assert.rejects(workspaceDirectory(ctx), /clean up the team workspace/);
+});
+
+test("shared Slack channel threads allow another team member in the same thread while rejecting DMs and mismatches", async t => {
+  t.mock.property(process, "env", { ...process.env, VERCEL: "1", WAKA_S3_BUCKET_NAME: "", S3_BUCKET_NAME: "", WAKA_AWS_ROLE_ARN: "" });
+  const sharedMember = (userId: string, memberId: string, slackUserId: string, connId = "conn1", thread = "CROOM:123.456", team = "TTEAM") => ({
+    authenticator: "waka-slack", principalType: "user", principalId: userId,
+    issuer: `slack:${connId}:${memberId}:${slackUserId}`,
+    attributes: { orgId: "org1", userId, memberId, slackTeamId: team, slackThreadId: thread, slackUserId },
+  });
+  const alice = sharedMember("alice", "memberA", "UALICE");
+  const bob = sharedMember("bob", "memberB", "UBOB");
+  let activeMemberId = "memberB";
+  t.mock.method(db.query.member, "findFirst", async () => activeMemberId ? { id: activeMemberId } : undefined);
+  const calls: SandboxRunOptions[] = [];
+  const sandbox = { async run(options: SandboxRunOptions) { calls.push(options); return { exitCode: 0, stdout: "", stderr: "" }; } };
+  const dir = (current: NonNullable<ToolContext["session"]["auth"]["current"]>, initiator: NonNullable<ToolContext["session"]["auth"]["initiator"]>) =>
+    workspaceDirectory({ session: { auth: { current, initiator } }, getSandbox: async () => sandbox, abortSignal: new AbortController().signal });
+
+  // Same shared Slack thread, different teammate: passes identity check (unverified room here still tears down mounts and falls back to scratch).
+  assert.equal(await dir(bob, alice), SCRATCH_WORKSPACE);
+  assert.equal(calls.length, 2);
+
+  // Conversation-mode scheduled/goal run on behalf of Alice in a thread started by Bob passes workspaceIdentity
+  // (reaching requireMember's scheduled recipient check instead of throwing "identity changed"), and Bob replying after Alice's goal succeeds.
+  const goalTurn = {
+    authenticator: "waka-slack", principalType: "user", principalId: "alice",
+    issuer: "goal:occ1",
+    attributes: { orgId: "org1", userId: "alice", memberId: "memberA", slackTeamId: "TTEAM", threadId: "CROOM:123.456", scheduledOccurrenceId: "occ1" },
+  };
+  await assert.rejects(dir(goalTurn, bob), /no verified recipient/);
+  assert.equal(await dir(bob, goalTurn), SCRATCH_WORKSPACE);
+
+  // Current speaker must still be a live workspace member.
+  activeMemberId = "";
+  await assert.rejects(dir(bob, alice), /current workspace member is required/);
+  activeMemberId = "memberB";
+
+  // Security boundaries that must still reject as identity changed:
+  type Principal = NonNullable<ToolContext["session"]["auth"]["current"]>;
+  const rejected: [string, Principal, Principal][] = [
+    ["1:1 Slack DM", sharedMember("bob", "memberB", "UBOB", "conn1", "DDM1:123.456"), sharedMember("alice", "memberA", "UALICE", "conn1", "DDM1:123.456")],
+    ["different thread", sharedMember("bob", "memberB", "UBOB", "conn1", "CROOM:999.999"), alice],
+    ["different channel", sharedMember("bob", "memberB", "UBOB", "conn1", "COTHER:123.456"), alice],
+    ["different Slack workspace", sharedMember("bob", "memberB", "UBOB", "conn1", "CROOM:123.456", "TOTHER"), alice],
+    ["different Slack installation", sharedMember("bob", "memberB", "UBOB", "conn2"), alice],
+    ["different org", { ...bob, attributes: { ...bob.attributes, orgId: "org2" } }, alice],
+    ["personal-only installation (no slack issuer)", { ...bob, issuer: undefined }, { ...alice, issuer: undefined }],
+    ["issuer memberId mismatch", { ...bob, issuer: "slack:conn1:memberA:UBOB" }, alice],
+    ["issuer slackUserId mismatch", { ...bob, issuer: "slack:conn1:memberB:UALICE" }, alice],
+    ["external Slack sender", { ...bob, attributes: { ...bob.attributes, slackExternalSender: "true" } }, alice],
+  ];
+  for (const [label, current, initiator] of rejected) {
+    await assert.rejects(dir(current, initiator), /identity changed/, `expected rejection for ${label}`);
+  }
 });
 
 test("a mounted workspace requires the original member on every call", async (t) => {
@@ -267,6 +338,41 @@ test("guards writes to team skills in the local workspace", async (t) => {
   assert.equal(findMember.mock.callCount(), 3);
 });
 
+test("a read that misses a file waits for the command creating it in the same step", async () => {
+  const files = new Set<string>(["/workspace/old.txt"]);
+  const command = Promise.withResolvers<void>();
+  const reads: string[] = [];
+  const bash = withWorkspace(defineTool({
+    description: "Run a test command.", inputSchema: z.object({ path: z.string() }),
+    async execute({ path }) { await command.promise; files.add(path); return { status: "completed", exitCode: 0 }; },
+  }), (input, directory) => ({ path: workspacePath(input.path, directory) }));
+  const read = withWorkspace(defineTool({
+    description: "Read a test file.", inputSchema: z.object({ path: z.string() }),
+    async execute({ path }) { reads.push(path); if (!files.has(path)) throw new Error("File not found: " + path); return path; },
+  }), (input, directory) => ({ path: workspacePath(input.path, directory) }));
+  const context = (toolName: string) => ({
+    toolName, abortSignal: new AbortController().signal, session: { id: "read-race", auth: { current: null }, turn: { id: "turn1" } },
+  }) as unknown as ToolContext;
+  const run = async (tool: typeof bash | typeof read, name: string, path: string) => {
+    const values: unknown[] = [];
+    for await (const value of (await tool.execute({ path }, context(name))) as AsyncIterable<unknown>) values.push(value);
+    return values.at(-1);
+  };
+
+  const writing = run(bash, "bash", "new.txt");
+  // An existing file is read at once, even while the command runs.
+  assert.equal(await run(read, "read_file", "old.txt"), "/workspace/old.txt");
+  const pending = run(read, "read_file", "new.txt");
+  await new Promise((resolve) => setImmediate(resolve));
+  command.resolve();
+  assert.equal(await pending, "/workspace/new.txt");
+  await writing;
+  assert.deepEqual(reads, ["/workspace/old.txt", "/workspace/new.txt", "/workspace/new.txt"]);
+
+  await assert.rejects(run(read, "read_file", "absent.txt"), /File not found/);
+  assert.equal(reads.length, 4, "without a running command a missing file fails once");
+});
+
 test("sandbox preparation, open and mount failures omit commands, paths, credentials and stderr", async t => {
   const events = captureEvents(t);
   const secret = "private@example.test AWS_SECRET_ACCESS_KEY";
@@ -283,6 +389,17 @@ test("sandbox preparation, open and mount failures omit commands, paths, credent
     { event: "sandbox.failed", org_id: "org1", reason: "open_failed" },
     { event: "sandbox.failed", org_id: "org1", reason: "mount_failed" },
   ]);
+});
+
+test("a session sandbox on Vercel keeps one snapshot for a week, and Docker gets no Vercel options", async t => {
+  assert.deepEqual(VERCEL_SESSION_SNAPSHOTS, { snapshotExpiration: 604_800_000, keepLastSnapshots: { count: 1 } });
+  const opened: unknown[] = [];
+  t.mock.method(environment, "open", async (options?: unknown) => { opened.push(options); return {}; });
+  const input = { session: { auth: { current: member, initiator: member } } } as unknown as Parameters<typeof selectSandbox>[0];
+  await selectSandbox(input);
+  t.mock.property(process, "env", { ...process.env, VERCEL: "1" });
+  await selectSandbox(input);
+  assert.deepEqual(opened, [undefined, VERCEL_SESSION_SNAPSHOTS]);
 });
 
 test("uses 900s STS duration and remounts cleanly when a long-running task passes the refresh deadline", async () => {
@@ -328,4 +445,51 @@ test("uses 900s STS duration and remounts cleanly when a long-running task passe
   await ensureWorkspaceMounts(sandbox, mounts, config, mint);
   assert.equal(minted, 2);
   assert.equal(storedRefresh, nowSec + 600);
+});
+
+test("mount script clears stray local files after unmount, passes nonempty to s3fs, and logs sanitized stderr on failure", async (t) => {
+  const warnings: string[] = [];
+  t.mock.method(console, "warn", (...args: unknown[]) => warnings.push(String(args[0])));
+  const tempKey = ["ASIA", "1234567890", "ABCDEF"].join("");
+  let mountCommand = "";
+  const sandbox = {
+    async run(options: SandboxRunOptions) {
+      if (options.env?.AWS_SESSION_TOKEN) {
+        mountCommand = options.command;
+        return {
+          exitCode: 1,
+          stdout: "",
+          stderr: `s3fs: MOUNTPOINT directory /member is not empty bucket=test-bucket access=${tempKey} secret=my-secret-val tok=my-session-tok path=org1/member/alice\nwaka_mount_step=mount:/member exit=1\n`,
+        };
+      }
+      return { exitCode: 1, stdout: "", stderr: "" };
+    },
+  };
+  const mounts = { team: "org1/team", member: "org1/member/alice", linkedMember: null, teamSkillsWritable: false };
+  await assert.rejects(
+    ensureWorkspaceMounts(sandbox, mounts, config, async () => ({
+      accessKeyId: tempKey,
+      secretAccessKey: "my-secret-val",
+      sessionToken: "my-session-tok",
+      expiration: new Date(Date.now() + 900_000),
+    })),
+    /Could not mount the workspace/,
+  );
+
+  // Script resilience: cleans unmounted mountpoint dirs only after mountinfo check, handles stacked mounts, and passes nonempty.
+  assert.match(mountCommand, /while findmnt -rn --nocanonicalize --mountpoint "\$root"/);
+  assert.match(mountCommand, /\/proc\/self\/mountinfo[\s\S]+find "\$root" -mindepth 1 -maxdepth 1 -exec rm -rf -- \{\} \+/);
+  assert.match(mountCommand, /allow_other,nonempty,/);
+
+  // Server warning keeps exitCode and failing step while scrubbing every credential, bucket and workspace prefix.
+  assert.equal(warnings.length, 1);
+  const record = JSON.parse(warnings[0]!) as { event: string; op: string; exitCode: number; stderr: string };
+  assert.equal(record.event, "waka.sandbox.mount_failed");
+  assert.equal(record.op, "mount");
+  assert.equal(record.exitCode, 1);
+  assert.match(record.stderr, /waka_mount_step=mount:\/member exit=1/);
+  for (const secret of [tempKey, "my-secret-val", "my-session-tok", "test-bucket", "org1/member/alice"]) {
+    assert.ok(!record.stderr.includes(secret), `stderr leaked ${secret}`);
+  }
+  assert.equal(sanitizeMountStderr("AWS_SECRET_ACCESS_KEY=xyz123 AKIAIOSFODNN7EXAMPLE"), "AWS_SECRET_ACCESS_KEY=[redacted] [redacted]");
 });

@@ -1,12 +1,17 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { createServer, get } from "node:http";
-import { test } from "node:test";
+import { after, test } from "node:test";
 
-import { ObjectFileSystem } from "@waka/db";
-import { MemoryBlobStore } from "@waka/db/testing";
+import { db, grantManualCredits, ObjectFileSystem, readCreditBalance, recordAisaAsyncJob, requireRow, tables } from "@waka/db";
+import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser, MemoryBlobStore } from "@waka/db/testing";
+import { eq } from "drizzle-orm";
 
-import { requireWhatsappFileThread, resolveChatFile, sandboxFilePath, saveWhatsappAttachment, CHAT_FILE_LIMIT, workspaceUpload } from "./whatsapp-files";
+import { requireWhatsappFileThread, resolveChatFile, sandboxFilePath, saveWhatsappAttachment, CHAT_FILE_LIMIT, SLACK_FILE_LIMIT, workspaceUpload } from "./whatsapp-files";
+import { whatsappAuth } from "./whatsapp-auth";
 import { SCRATCH_WORKSPACE } from "./workspace";
+
+after(() => db.$client.end());
 
 const identity = { orgId: "org", userId: "user", memberId: "member" };
 const attachment = "/workspace/.eve/attachments/hash/report.txt";
@@ -124,6 +129,15 @@ test("scratch delivery checks both the requested path and the resolved file agai
     assert.throws(() => sandboxFilePath(path, SCRATCH_WORKSPACE), /session workspace/);
     await assert.rejects(resolveChatFile(result(path), "link.pdf", SCRATCH_WORKSPACE), /session workspace/);
   }
+  // A goal with colleagues works in scratch too, and can also use attachments and the team's files.
+  for (const path of ["/team/a", "/workspace/a"]) assert.equal(await resolveChatFile(result(path), path, SCRATCH_WORKSPACE, undefined, true), path);
+  for (const path of ["/member/a", "/linked-member/a", "/etc/passwd"]) assert.throws(() => sandboxFilePath(path, SCRATCH_WORKSPACE, true), /session workspace/);
+  // Files made before the goal went back to its owner alone stay deliverable.
+  for (const directory of ["/workspace", "/member/workspace"]) {
+    assert.equal(sandboxFilePath(file, directory), file);
+    for (const path of ["/tmp/report.pdf", SCRATCH_WORKSPACE + "-other/a"]) assert.throws(() => sandboxFilePath(path, directory), /session workspace/);
+  }
+  assert.throws(() => sandboxFilePath(file, "/team/workspace"), /session workspace/);
 });
 
 test("a revoked attachment cannot reach storage or transcription", async () => {
@@ -158,14 +172,158 @@ test("voice transcription uses the staged audio and leaves a saved copy on failu
   assert.equal((await fs.listFilesUnder("workspace/inbox/")).length, 1);
 });
 
-test("limits sends to the workspace and rejects files over 25 MB", async () => {
+test("workspace uploads default to 25 MiB and enforce the selected limit across chunks", async () => {
   assert.equal(sandboxFilePath("outputs/report.txt"), "/workspace/outputs/report.txt");
   assert.throws(() => sandboxFilePath("../etc/passwd"), /session workspace/);
-  const stream = new ReadableStream<Uint8Array>({
-    start(controller) {
-      controller.enqueue(new Uint8Array(CHAT_FILE_LIMIT + 1));
-      controller.close();
-    },
+  const chunk = new Uint8Array(1024 * 1024);
+  const upload = (mb: number, extra: boolean, maxBytes?: number) => workspaceUpload({
+    readFile: async () => new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (let i = 0; i < mb; i++) controller.enqueue(chunk);
+        if (extra) controller.enqueue(new Uint8Array(1));
+        controller.close();
+      },
+    }),
+  }, "/workspace/report.txt", undefined, maxBytes);
+  assert.equal((await upload(25, false)).data.length, CHAT_FILE_LIMIT);
+  await assert.rejects(upload(25, true), /25 MB limit/);
+  assert.equal((await upload(100, false, SLACK_FILE_LIMIT)).data.length, 100 * chunk.length);
+  await assert.rejects(upload(100, true, SLACK_FILE_LIMIT), /100 MB limit/);
+});
+
+test("voice transcription bills gateway cost once per call, settles on late failure, and respects billing and balance", async (t) => {
+  const orgId = await makeTestOrg();
+  const userId = await makeTestUser();
+  await makeTestMember(orgId, userId);
+  const { id: memberId } = requireRow(await db.query.member.findFirst({
+    where: { organizationId: orgId, userId },
+    columns: { id: true },
+  }));
+  t.after(async () => {
+    await dropTestOrgs([orgId]);
+    await dropTestUsers([userId]);
   });
-  await assert.rejects(workspaceUpload({ readFile: () => Promise.resolve(stream) }, "/workspace/report.txt"), /25 MB/);
+
+  const savedEnv = {
+    WAKA_BILLING: process.env.WAKA_BILLING,
+    WAKA_CREDIT_MARKUP: process.env.WAKA_CREDIT_MARKUP,
+    AI_GATEWAY_API_KEY: process.env.AI_GATEWAY_API_KEY,
+    WAKA_TRANSCRIBE_MODEL: process.env.WAKA_TRANSCRIBE_MODEL,
+  };
+  t.after(() => {
+    for (const [key, value] of Object.entries(savedEnv)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  Object.assign(process.env, {
+    WAKA_BILLING: "1",
+    WAKA_CREDIT_MARKUP: "1",
+    AI_GATEWAY_API_KEY: "test-only",
+    WAKA_TRANSCRIBE_MODEL: "openai/gpt-4o-mini-transcribe",
+  });
+
+  const voice = Buffer.from("OggS voice note");
+  const threadId = "whatsapp:1000000:5511900012345";
+  const auth = { current: whatsappAuth({ orgId, userId, memberId }, { waUserId: "5511900012345", threadId }) };
+  const sessionId = randomUUID();
+  const turnId = randomUUID();
+  const voiceIdentity = { orgId, userId, memberId };
+  const voicePath = "/workspace/.eve/attachments/hash/voice.ogg";
+
+  let nextResponse = { text: "Send the invoice", cost: "0.00125" };
+  let onGatewayRespond: (() => void) | undefined;
+  let gatewayCalls = 0;
+  const nativeFetch = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    if (url.hostname !== "ai-gateway.vercel.sh" || !url.pathname.endsWith("/transcription-model")) {
+      return nativeFetch(input, init);
+    }
+    gatewayCalls++;
+    onGatewayRespond?.();
+    return Response.json({
+      text: nextResponse.text,
+      segments: [],
+      language: "en",
+      durationInSeconds: 3.5,
+      warnings: [],
+      providerMetadata: { gateway: { cost: nextResponse.cost } },
+    });
+  });
+
+  const run = (callId: string, signal?: AbortSignal) => saveWhatsappAttachment({
+    sandbox: sandboxFile(voice),
+    path: voicePath,
+    mediaType: "audio/ogg",
+    identity: voiceIdentity,
+    authorize: async () => {},
+    blobs: new MemoryBlobStore(),
+    signal,
+    billing: { auth, sessionId, turnId, callId },
+  });
+
+  // 1. Zero balance blocks the model call and returns transcriptionUnavailable while saving the file.
+  const atZero = await run("call-zero");
+  assert.equal("transcriptionUnavailable" in atZero && atZero.transcriptionUnavailable, true);
+  assert.equal(gatewayCalls, 0);
+
+  // 2. Balance fully held by a pending job also blocks the model call.
+  await grantManualCredits(orgId, BigInt(10_000));
+  const holdJobId = "hold-" + randomUUID();
+  await recordAisaAsyncJob({ jobId: holdJobId, organizationId: orgId, anchorMessageId: null, heldMicros: BigInt(10_000), readCall: null });
+  const whileHeld = await run("call-held");
+  assert.equal("transcriptionUnavailable" in whileHeld && whileHeld.transcriptionUnavailable, true);
+  assert.equal(gatewayCalls, 0);
+  await db.delete(tables.aisaAsyncJob).where(eq(tables.aisaAsyncJob.jobId, holdJobId));
+
+  // 3. Normal transcription charges exact gateway cost and records the transcription model.
+  const first = await run("call-1");
+  assert.equal("transcript" in first && first.transcript, "Send the invoice");
+  assert.equal(gatewayCalls, 1);
+  assert.equal(await readCreditBalance(orgId), BigInt(8_750));
+  const rows = await db.query.message.findMany({
+    where: { organizationId: orgId, role: "assistant" },
+    columns: { costMicrosUsd: true, model: true },
+  });
+  assert.deepEqual(rows, [{ costMicrosUsd: 1_250, model: "openai/gpt-4o-mini-transcribe" }]);
+
+  // 4. Retrying with the same callId does not double-charge; a new callId charges again.
+  await run("call-1");
+  assert.equal(await readCreditBalance(orgId), BigInt(8_750));
+  await run("call-2");
+  assert.equal(await readCreditBalance(orgId), BigInt(7_500));
+
+  // 5. Empty transcript still records the incurred gateway cost.
+  nextResponse = { text: "   ", cost: "0.0008" };
+  const empty = await run("call-empty");
+  assert.equal("transcriptionUnavailable" in empty && empty.transcriptionUnavailable, true);
+  assert.equal(await readCreditBalance(orgId), BigInt(6_700));
+
+  // 6. Abort right after the gateway responds still records the incurred cost before throwing.
+  const controller = new AbortController();
+  nextResponse = { text: "Aborted late", cost: "0.0007" };
+  onGatewayRespond = () => controller.abort(new Error("cancelled after model"));
+  await assert.rejects(run("call-abort", controller.signal), /cancelled after model/);
+  onGatewayRespond = undefined;
+  assert.equal(await readCreditBalance(orgId), BigInt(6_000));
+
+  // 7. Zero gateway cost records no charge.
+  nextResponse = { text: "Free", cost: "0" };
+  const zeroCost = await run("call-free");
+  assert.equal("transcript" in zeroCost && zeroCost.transcript, "Free");
+  assert.equal(await readCreditBalance(orgId), BigInt(6_000));
+
+  // 8. Billing off skips credit deduction and balance gating.
+  process.env.WAKA_BILLING = "0";
+  nextResponse = { text: "Unmetered", cost: "0.002" };
+  const unmetered = await run("call-unmetered");
+  assert.equal("transcript" in unmetered && unmetered.transcript, "Unmetered");
+  assert.equal(await readCreditBalance(orgId), BigInt(6_000));
+
+  const billedRows = await db.query.message.findMany({
+    where: { organizationId: orgId, role: "assistant" },
+    columns: { costMicrosUsd: true },
+  });
+  assert.deepEqual(billedRows.map((row) => row.costMicrosUsd).toSorted((a, b) => a! - b!), [700, 800, 1_250, 1_250]);
 });

@@ -1,5 +1,6 @@
 import Image from "next/image";
 import type { LandingCopy } from "@/components/landing/copy";
+import { keepWords } from "@/components/landing/keep-words";
 import { LANDING_FRAME, PRIMARY_BUTTON } from "@/components/landing/palette";
 import { OPENWAKA_REPOSITORY_URL } from "@/lib/landing-path";
 
@@ -11,7 +12,7 @@ export function OpenSource({ copy }: { copy: LandingCopy["source"] }) {
         <Image src="/editorial/delivery.webp" width={740} height={740} alt="" unoptimized
           className="mx-auto w-full max-w-96 mix-blend-multiply max-md:max-w-56" />
         <div>
-          <h2 id="open-source" className="scroll-mt-28">{copy.title}</h2>
+          <h2 id="open-source" className="scroll-mt-28">{keepWords(copy.title)}</h2>
           <p className="my-6 max-w-[54ch] text-lg leading-relaxed">{copy.body}</p>
           <div className="flex flex-wrap items-center gap-6">
             {/* /deploy records the click and redirects to Vercel. Keep it a full navigation with no prefetch. */}

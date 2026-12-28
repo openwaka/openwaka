@@ -1,6 +1,11 @@
+import type { ModelOption } from "./model-catalog";
+
 export type SlackPostMode = "preview" | "auto";
 
 export type SlackChannelPolicy = {
+  defaultModel?: string | null;
+  /** Null or missing follows the switch for all internal channels. */
+  replyWithoutMention?: boolean | null;
   allowExternalPrompt: boolean;
   threadReplyMode: SlackPostMode;
   newPostsMode: SlackPostMode;
@@ -15,27 +20,21 @@ export type SlackManagedChannel = {
 };
 
 export type SlackChannelsResponse = {
+  catalog?: readonly ModelOption[];
+  externalPermissionsEnabled?: boolean;
   workspaceName: string;
   slackTeamId: string;
   allowExternalChannels: boolean;
+  replyWithoutMention: boolean;
   channels: SlackManagedChannel[];
 };
 
-type SlackChannelPolicyUpdate = {
-  channelId: string;
-  allowExternalPrompt: boolean;
-  threadReplyMode: SlackPostMode;
-  newPostsMode: SlackPostMode;
-};
+type SlackChannelPolicyUpdate = { channelId: string } & Partial<SlackChannelPolicy>;
 
 export type SlackChannelsPatchPayload = {
   allowExternalChannels?: boolean;
+  replyWithoutMention?: boolean;
   updates?: SlackChannelPolicyUpdate[];
-};
-
-export type SlackChannelsPatchResponse = {
-  allowExternalChannels: boolean;
-  policies: Record<string, SlackChannelPolicy>;
 };
 
 export type SlackChannelFilterTab = "external" | "all";
@@ -58,6 +57,7 @@ function parseChannelPolicy(raw: unknown): SlackChannelPolicy | null {
   if (!raw || typeof raw !== "object") return null;
   const value = raw as Record<string, unknown>;
   if (
+    (value.replyWithoutMention != null && typeof value.replyWithoutMention !== "boolean") ||
     typeof value.allowExternalPrompt !== "boolean" ||
     !isPostMode(value.threadReplyMode) ||
     !isPostMode(value.newPostsMode)
@@ -65,6 +65,8 @@ function parseChannelPolicy(raw: unknown): SlackChannelPolicy | null {
     return null;
   }
   return normalizeChannelPolicy({
+    ...(typeof value.defaultModel === "string" || value.defaultModel === null ? { defaultModel: value.defaultModel } : {}),
+    ...(typeof value.replyWithoutMention === "boolean" && { replyWithoutMention: value.replyWithoutMention }),
     allowExternalPrompt: value.allowExternalPrompt,
     threadReplyMode: value.threadReplyMode,
     newPostsMode: value.newPostsMode,
@@ -114,91 +116,36 @@ export function parseSlackChannelsResponse(body: unknown): SlackChannelsResponse
     channels.push(channel);
   }
   return {
+    catalog: Array.isArray(value.catalog) ? value.catalog : [],
+    externalPermissionsEnabled: value.externalPermissionsEnabled === true,
     workspaceName: value.workspaceName,
     slackTeamId: value.slackTeamId,
     allowExternalChannels: value.allowExternalChannels,
+    replyWithoutMention: value.replyWithoutMention === true,
     channels,
   };
 }
 
-/** Parses `PATCH /api/orgs/{orgId}/channels/slack/channels` 200 response. */
-export function parseSlackChannelsPatchResponse(body: unknown): SlackChannelsPatchResponse | null {
-  if (!body || typeof body !== "object") return null;
-  const value = body as Record<string, unknown>;
-  if (typeof value.allowExternalChannels !== "boolean" || !value.policies || typeof value.policies !== "object" || Array.isArray(value.policies)) {
-    return null;
-  }
-  const policies: Record<string, SlackChannelPolicy> = {};
-  for (const [channelId, rawPolicy] of Object.entries(value.policies as Record<string, unknown>)) {
-    const parsed = parseChannelPolicy(rawPolicy);
-    if (!parsed) return null;
-    policies[channelId] = parsed;
-  }
-  return {
-    allowExternalChannels: value.allowExternalChannels,
-    policies,
-  };
-}
-
-export function policiesEqual(a: SlackChannelPolicy, b: SlackChannelPolicy): boolean {
-  const left = normalizeChannelPolicy(a);
-  const right = normalizeChannelPolicy(b);
-  return (
-    left.allowExternalPrompt === right.allowExternalPrompt &&
-    left.threadReplyMode === right.threadReplyMode &&
-    left.newPostsMode === right.newPostsMode
-  );
+/**
+ * A channel's policy after `PATCH /api/orgs/{orgId}/channels/slack/channels` saved `change`. Only the changed fields come
+ * from the response: another control may have saved something newer meanwhile.
+ */
+export function policyAfterSave({ id, policy }: SlackManagedChannel, change: Partial<SlackChannelPolicy>, body: Record<string, unknown>): SlackChannelPolicy {
+  const { policies } = body;
+  const saved = policies && typeof policies === "object" ? parseChannelPolicy((policies as Record<string, unknown>)[id]) : null;
+  const fields = Object.keys(change) as (keyof SlackChannelPolicy)[];
+  return normalizeChannelPolicy({ ...policy, ...change, ...(saved && Object.fromEntries(fields.map((field) => [field, saved[field] ?? null]))) });
 }
 
 /**
- * Returns true when `after` widens external channel permissions compared to `before`:
- * enabling external prompts, or switching thread replies or new posts to auto-send.
+ * What `change` opens up in an external channel: external prompts, thread replies or new posts that go out without a
+ * review. Empty when it only narrows. Letting outsiders prompt Waka also opens thread replies that were reviewed before.
  */
-export function isPermissiveDelta(before: SlackChannelPolicy, after: SlackChannelPolicy): boolean {
-  const prev = normalizeChannelPolicy(before);
-  const next = normalizeChannelPolicy(after);
-  return (
-    (!prev.allowExternalPrompt && next.allowExternalPrompt) ||
-    (prev.threadReplyMode !== "auto" && next.threadReplyMode === "auto") ||
-    (prev.newPostsMode !== "auto" && next.newPostsMode === "auto")
-  );
-}
-
-/**
- * Computes only the actual differences between the server baseline and local drafts
- * so the save bar count and PATCH payload never include unchanged rows.
- */
-export function computePendingPatch(
-  initial: SlackChannelsResponse,
-  draftToggle: boolean,
-  draftPolicies: Record<string, SlackChannelPolicy>,
-): { changeCount: number; payload: SlackChannelsPatchPayload } {
-  const toggleChanged = draftToggle !== initial.allowExternalChannels;
-  const updates: SlackChannelPolicyUpdate[] = [];
-
-  for (const channel of initial.channels) {
-    if (!channel.isExternal) continue;
-    const draft = draftPolicies[channel.id];
-    if (!draft) continue;
-    const normalized = normalizeChannelPolicy(draft);
-    if (!policiesEqual(channel.policy, normalized)) {
-      updates.push({
-        channelId: channel.id,
-        allowExternalPrompt: normalized.allowExternalPrompt,
-        threadReplyMode: normalized.threadReplyMode,
-        newPostsMode: normalized.newPostsMode,
-      });
-    }
-  }
-
-  const payload: SlackChannelsPatchPayload = {};
-  if (toggleChanged) payload.allowExternalChannels = draftToggle;
-  if (updates.length > 0) payload.updates = updates;
-
-  return {
-    changeCount: (toggleChanged ? 1 : 0) + updates.length,
-    payload,
-  };
+export function openedPermissions(policy: SlackChannelPolicy, change: Partial<SlackChannelPolicy>) {
+  const before = normalizeChannelPolicy(policy);
+  const after = normalizeChannelPolicy({ ...policy, ...change });
+  return (["allowExternalPrompt", "threadReplyMode", "newPostsMode"] as const)
+    .filter((field) => after[field] !== before[field] && (after[field] === true || after[field] === "auto"));
 }
 
 export function filterSlackChannels(
@@ -212,28 +159,4 @@ export function filterSlackChannels(
     if (needle && !channel.name.toLowerCase().includes(needle)) return false;
     return true;
   });
-}
-
-/** Builds the initial draft map keyed by channel id from a server response. */
-export function buildDraftPolicies(channels: readonly SlackManagedChannel[]): Record<string, SlackChannelPolicy> {
-  const map: Record<string, SlackChannelPolicy> = {};
-  for (const channel of channels) {
-    map[channel.id] = normalizeChannelPolicy(channel.policy);
-  }
-  return map;
-}
-
-/** Merges a saved PATCH response into the current channel list baseline. */
-export function applyPatchResponse(
-  initial: SlackChannelsResponse,
-  patch: SlackChannelsPatchResponse,
-): SlackChannelsResponse {
-  return {
-    ...initial,
-    allowExternalChannels: patch.allowExternalChannels,
-    channels: initial.channels.map((channel) => {
-      const updated = patch.policies[channel.id];
-      return updated ? { ...channel, policy: normalizeChannelPolicy(updated) } : channel;
-    }),
-  };
 }

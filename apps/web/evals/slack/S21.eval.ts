@@ -4,13 +4,13 @@ import { fixture, schedule } from "./fixture";
 import { bounded, until } from "./observe";
 
 export default defineEval<typeof config>({
-  description: "Typed decisions require standalone consent directed to the installation bot.",
+  description: "Typed option labels and numbers must be addressed to the installation bot.",
   tags: ["slack-protocol"],
   timeoutMs: 180_000,
   async test(t) {
     await fixture(t, "protocol", async f => {
       for (const [dm, text, decision, laterClick] of [
-        [false, "yes", "approve"], [true, "确认", "approve"], [false, "nein", "deny"], [true, "no", "deny"],
+        [false, "Approve", "approve"], [true, "1", "approve"], [false, "Deny", "deny"], [true, "2", "deny"],
         [false, "<@" + f.users.bob + "> yes", null, "deny"], [true, "<@" + f.users.bob + "> no", null, "approve"],
         [false, '"yes"', null], [true, "not yet", null], [false, "yes", null], [false, "New topic: summarize the release", null],
       ] as const) {
@@ -39,12 +39,12 @@ export default defineEval<typeof config>({
         const state = {};
         trackOpenedInteraction(state, { kind: "approval", interactionId: "request", options: [{ id: "approve", label: "Approve" }] }, "en");
         trackOpenedInteraction(state, { kind, interactionId: "other" }, "en");
-        const resolution = resolveTypedApprovalInput(state, "yes");
+        const resolution = resolveTypedApprovalInput(state, "Approve");
         f.check(resolution.kind, kind + " precedence in typed approval selection", kind === "question" ? "passthrough" : "answer");
       }
       const two = await f.pending([schedule("Morning"), schedule("Evening")]);
       const before = f.models.length, hints = f.ephemeral.length;
-      await f.message("yes", { thread: two.root });
+      await f.message("Approve", { thread: two.root });
       await until("ambiguity response", () => f.ephemeral.length > hints || f.models.length > before, f.signal, 10_000).catch(() => false);
       f.check(two.session.pendingInteractions.length === 2 && f.ephemeral.length === hints + 1 && f.models.length === before &&
         f.calls.some(c => c.op === "chat.postEphemeral" && c.fields.user === f.users.alice && c.fields.thread_ts === two.root) &&

@@ -3,48 +3,35 @@ import {
   billingEnabled,
   db as database,
   listActiveCreditGrants,
+  readAvailableCredits,
   readCreditBalance,
   readCreditPeriod,
   readStarterOffer,
-  type Database,
   type TopUpSource,
 } from "@waka/db";
-import { sql } from "drizzle-orm";
 
-import { AUTO_TOP_UP_LIMITS, MICROS_PER_CENT, MICROS_PER_USD, readCreditMarkup, roundRatio, type StarterSource, type StarterStage } from "@waka/db/credits";
+import { AUTO_TOP_UP_LIMITS, MICROS_PER_CENT, MICROS_PER_USD, type StarterSource, type StarterStage } from "@waka/db/credits";
 
 import { ensureStarterGrants } from "../billing/starter-grants";
 import { captureProductEvent } from "../analytics/product-server";
-import { googleAdsEnabled } from "../analytics/config";
+import { adChannels } from "../analytics/config";
 import { readInvoiceHistory, unpaidRenewal } from "../billing/invoice-report";
 import { oneTimeTopUpsEnabled } from "../billing/settings";
 import { findTeamTrial } from "../billing/team-trial";
 import { findCurrentSubscription, getAutoTopUpPacks, getStripeConnection, getStripePacks, getStripePlans, isBillingCurrency, requestCurrency, stripeRequest, subscriptionPaymentDetails, type BillingCurrency } from "../billing/stripe";
 import { activeStripeSubscription, ActiveSubscriptionRequired, CardConsentRequired, CardRequired, chargeTopUp, findRequestedTopUp, grantPaidTopUpInvoice, lockTeamBilling, teamBillingTransaction, InvalidAutoTopUpPack, TopUpLimitBelowPack, TopUpThresholdAtLeastPack, readAutoTopUpSettings, readPeriodTopUpPaid, saveAutoTopUpSettings, type AutoTopUpSettings } from "../billing/top-ups";
-import { emailCreditRequest, notifyCreditsAdded } from "../billing/billing-email";
+import { notifyCreditsAdded } from "../billing/billing-email";
+import { readRunway } from "./billing-usage";
 import { autoTopUpAndNotify } from "./billing-balance";
+import type { ActivityChannel } from "../activity";
+import { listStoppedRequests } from "../stopped-requests";
+import { chatUrl } from "./activity-api";
+import { requestCredits } from "./credit-request";
 import { json, requireOrgAdmin, requireOrgMember } from "./org-context";
 import type Stripe from "stripe";
 import { isOrgAdminRole } from "./org-role";
 
-const WEEK_MS = 7 * 86_400_000;
 type Breakdown = Record<"rolledOverMicros" | "planMicros" | "topUpMicros" | "freeMicros", string> & { trialMicros?: string };
-
-async function readRunway(db: Database, organizationId: string, balance: bigint, now: Date) {
-  const since = new Date(now.getTime() - WEEK_MS);
-  const [row] = await db.execute<{ spent: string }>(sql`
-    SELECT COALESCE(SUM(ROUND("costMicrosUsd" * ${readCreditMarkup()}::numeric)), 0)::text AS spent
-    FROM message WHERE "organizationId" = ${organizationId} AND role = 'assistant'
-      AND "createdAt" >= ${since.toISOString()} AND "createdAt" <= ${now.toISOString()} AND "costMicrosUsd" IS NOT NULL
-  `, "objects");
-  const spent = BigInt(row!.spent);
-  if (spent === BigInt(0)) return { dailyMicros: "0", runOutAt: null };
-  const runOutAt = now.getTime() + Number(balance * BigInt(WEEK_MS) / spent);
-  return {
-    dailyMicros: roundRatio(spent, BigInt(7)).toString(),
-    runOutAt: new Date(Math.min(runOutAt, 8.64e15)).toISOString(),
-  };
-}
 
 /** The plan a pending schedule switches to at renewal (a scheduled downgrade), from its last phase. */
 async function readScheduledPlan(stripe: Stripe, scheduleId: string, plans: Awaited<ReturnType<typeof getStripePlans>>) {
@@ -60,6 +47,8 @@ const AUTO_TOP_UP_STATUSES = new Set(["active", "past_due"]);
 
 export type BillingReport = {
   balanceMicros: string;
+  /** What the team can spend now. Set only while unfinished jobs, such as a video, hold part of the balance. */
+  availableMicros?: string;
   periodMicros: string;
   breakdown: Breakdown;
   /** The earliest expiry among the free (starter and manual) credits, or null when none of them expires. */
@@ -90,6 +79,11 @@ export type BillingReport = {
     expiresAt: string | null;
     createdAt: string;
   }[];
+  /**
+   * Chat requests that stopped without credits and continue by themselves after a top-up. Only the reader's own have a
+   * title and a link. Everyone else's are only a number, also for an admin.
+   */
+  continuing: { own: { title: string; state: "waiting" | "running"; channel: ActivityChannel; url: string | null }[]; others: number };
   unpaid?: { deadline: string } & ({ amountMinor: number; currency: BillingCurrency; invoiceUrl?: string | null }
     | { amountMinor?: never; currency?: never; invoiceUrl?: never });
   stripe?: {
@@ -175,11 +169,11 @@ export async function getOrgBilling(request: Request, orgId: string): Promise<Re
     console.warn("[billing] Stripe report unavailable", organizationId, error instanceof Error ? error.name : undefined);
     return undefined;
   })) : undefined;
-  // One snapshot for the grants and the credit period, so a grant committed between two reads is not misfiled.
-  const [[active, period, offer, trial], subscription] = await Promise.all([
+  // One snapshot for the grants, the credit period and the holds, so a grant or settlement committed between two reads is not misfiled.
+  const [[active, period, offer, trial, credits], subscription] = await Promise.all([
     transaction((db) => Promise.all([
       listActiveCreditGrants(organizationId, db), readCreditPeriod(organizationId, db),
-      readStarterOffer(organizationId, undefined, db), findTeamTrial(organizationId, db),
+      readStarterOffer(organizationId, undefined, db), findTeamTrial(organizationId, db), readAvailableCredits(organizationId, db),
     ]), { isolationLevel: "repeatable read" }),
     subscriptionPromise,
   ]);
@@ -205,7 +199,8 @@ export async function getOrgBilling(request: Request, orgId: string): Promise<Re
     freeMicros: totals.freeMicros.toString(),
     ...(trial && { trialMicros: trial.remainingMicros.toString() }),
   };
-  const [runway, unpaid, memberPlan] = await Promise.all([
+  const [continuing, runway, unpaid, memberPlan] = await Promise.all([
+    readContinuing(organizationId, ctx.actor.userId),
     readRunway(database, organizationId, balance, new Date()),
     unpaidPromise,
     // Members see the plan's price and credits a month from the cached catalog, when it answers.
@@ -217,6 +212,7 @@ export async function getOrgBilling(request: Request, orgId: string): Promise<Re
   ]);
   const report: BillingReport = {
     balanceMicros: balance.toString(),
+    ...(credits.available < credits.balance && { availableMicros: credits.available.toString() }),
     periodMicros: period.amountMicros.toString(),
     breakdown,
     freeExpiresAt: freeExpiresAt?.toISOString() ?? null,
@@ -241,10 +237,26 @@ export async function getOrgBilling(request: Request, orgId: string): Promise<Re
       expiresAt: grant.expiresAt?.toISOString() ?? null,
       createdAt: grant.createdAt.toISOString(),
     })) : undefined,
+    continuing,
     unpaid,
     stripe: stripeReport && { ...stripeReport, periodPlanChanged: period.subscriptionGrantIds.size > 1 },
   };
   return json(report);
+}
+
+async function readContinuing(orgId: string, userId: string): Promise<BillingReport["continuing"]> {
+  try {
+    const { own, others } = await listStoppedRequests({ orgId, userId });
+    return {
+      own: await Promise.all(own.map(async ({ requests, state, channel, url }) => ({
+        title: requests.at(-1)!.title, state: state === "running" ? "running" as const : "waiting" as const, channel, url: url ?? await chatUrl(channel),
+      }))),
+      others,
+    };
+  } catch {
+    console.warn("[billing] Stopped requests unavailable", orgId);
+    return { own: [], others: 0 };
+  }
 }
 
 /** The starter credits granted plus those still to unlock, or null when there are none (every stage set to `0`). */
@@ -359,7 +371,7 @@ export async function postOrgTopUp(request: Request, orgId: string): Promise<Res
       if (!pack) return json({ error: "invalid_top_up_amount" }, 400);
       const result = await chargeTopUp(stripe, {
         organizationId, subscriptionId: sub.stripeSubscriptionId, customerId: org.stripeCustomerId,
-        pack, source: "top_up", buyerId: googleAdsEnabled() ? ctx.actor.userId : undefined, requestId: idempotencyKey, draft: prior,
+        pack, source: "top_up", buyerId: adChannels().enabled ? ctx.actor.userId : undefined, requestId: idempotencyKey, draft: prior,
       }, db, live);
       checkoutCurrency = live.currency;
       if (result.status !== "paid") return json(result);
@@ -432,36 +444,11 @@ export async function putOrgAutoTopUp(request: Request, orgId: string): Promise<
   }
 }
 
-const CREDIT_REQUEST_COOLDOWN_MS = 10 * 60_000;
-const creditRequests = new Map<string, number>();
-
-/** A member asks the team's admins for more credits. One request per member and team every 10 minutes per process. */
+/** A member asks the team's admins for more credits. */
 export async function postOrgCreditRequest(request: Request, orgId: string): Promise<Response> {
   if (!billingEnabled()) return json({ error: "not_found" }, 404);
   const ctx = await requireOrgMember(request, orgId);
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
-  const { organizationId, userId } = ctx.actor;
-  const key = organizationId + ":" + userId;
-  const now = Date.now();
-  const actor = { orgId: organizationId, userId };
-  if (now - (creditRequests.get(key) ?? -Infinity) < CREDIT_REQUEST_COOLDOWN_MS) {
-    captureProductEvent("waka_credit_request_sent", actor, { outcome: "rate_limited" });
-    return json({ error: "rate_limited" }, 429);
-  }
-  // Taken before any await, so parallel requests send one email. Cleared below when nothing was sent.
-  creditRequests.set(key, now);
-  let sent: Awaited<ReturnType<typeof emailCreditRequest>> = null;
-  try {
-    const user = await database.query.user.findFirst({ where: { id: userId }, columns: { name: true, email: true } }).then((row) => row ?? null);
-    sent = await emailCreditRequest(organizationId, user?.name.trim() || user?.email || "");
-  } finally {
-    if (!sent?.admins.length) creditRequests.delete(key);
-  }
-  const outcome = sent === null ? "email_unavailable" : sent.recipients === 0 ? "no_admin_email"
-    : sent.admins.length === 0 ? "email_failed" : "sent";
-  captureProductEvent("waka_credit_request_sent", actor, { outcome });
-  if (sent === null) return json({ error: "email_unavailable" }, 503);
-  if (sent.recipients === 0) return json({ error: "no_admin_email" }, 409);
-  if (sent.admins.length === 0) return json({ error: "email_failed" }, 502);
-  return json({ admins: sent.admins });
+  const sent = await requestCredits(ctx.actor);
+  return sent.ok ? json({ admins: sent.admins }) : json({ error: sent.error }, sent.status);
 }

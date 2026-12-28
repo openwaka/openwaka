@@ -69,6 +69,33 @@ describe("summarizeTurn", () => {
     assert.equal(summary.reason, null);
   });
 
+  it("keeps task assessment separate from delivery and hides it while work is unfinished", () => {
+    for (const taskOutcome of ["blocked", "partial", "completed"] as const) {
+      const trigger: TurnRow = { ...anchor, parts: [{ type: "data-scheduled-trigger", data: {
+        reminderId: "r", title: "Check", instruction: "Check files", scheduledAt: "2026-11-19T08:00:00Z", timeZone: "UTC", taskOutcome,
+      } }] };
+      const run = (row: TurnRow) => runOf({ status: "executed", error: null }, summarizeTurn([trigger, row]));
+      assert.deepEqual(run(segment("done", [tool("post_message", "output-available")])), { status: "delivered", reason: null, taskOutcome });
+      assert.equal(run(segment("running")).taskOutcome, undefined);
+      assert.equal(run(segment("unknown")).taskOutcome, undefined);
+      assert.equal(run(segment("failed")).status, "failed");
+      const earlier = [tool("send_file", "output-available")];
+      assert.equal(run(segment("failed", earlier, "slack_send_failed")).status, "failed");
+      assert.equal(run(segment("unknown", earlier, "telegram_delivery_unknown")).status, "unknown");
+    }
+  });
+
+  it("names a missing approval only when the run reported a gap", () => {
+    const reason = (taskOutcome: "blocked" | "partial" | "completed", approvalRefused?: boolean) => {
+      const trigger: TurnRow = { ...anchor, parts: [{ type: "data-scheduled-trigger", data: {
+        reminderId: "r", title: "Check", instruction: "Check files", scheduledAt: "2026-11-19T08:00:00Z", timeZone: "UTC", taskOutcome, approvalRefused,
+      } }] };
+      return runOf({ status: "executed", error: null }, summarizeTurn([trigger, segment("done", [tool("post_message", "output-available")])])).reason;
+    };
+    assert.deepEqual([reason("blocked", true), reason("partial", true), reason("completed", true), reason("blocked")],
+      ["approval_required", "approval_required", null, null]);
+  });
+
   it("completes a silent scheduled turn and preserves failed sends", () => {
     const trigger: TurnRow = { ...anchor, parts: [{ type: "data-scheduled-trigger", data: {
       reminderId: "r", title: "Check", instruction: "Only notify on feedback", scheduledAt: "2026-11-19T08:00:00Z", timeZone: "UTC",
@@ -99,7 +126,7 @@ describe("runOf", () => {
 
   it("classifies every run status", () => {
     assert.deepEqual(RUN_STATUSES.filter(runNotSent), ["failed", "missed"]);
-    assert.deepEqual(RUN_STATUSES.filter(runInProgress), ["pending", "running"]);
+    assert.deepEqual(RUN_STATUSES.filter(runInProgress), ["pending", "running", "awaiting_continuation"]);
   });
 });
 

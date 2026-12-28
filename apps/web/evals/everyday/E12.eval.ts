@@ -59,6 +59,40 @@ export default defineEval<typeof config>({
       const charges = await f.sql('SELECT "costMicrosUsd" FROM message WHERE "organizationId"=$1 AND "costMicrosUsd">0', actor.orgId);
       f.check(charges.map(c => Number(c.costMicrosUsd)), "one paid charge", [40000]);
       f.check(String(await readCreditBalance(actor.orgId)), "real settlement debits once", String(before - markedUpMicros(40000)));
+
+      // Cancelling a turn must not start a new paid call, whether it waits on consent or on the model's next step.
+      const peer = await f.member(), peerWeb = await f.web(peer);
+      await f.sql('UPDATE organization SET "starterCreditsEligible"=false WHERE id=$1', peer.orgId);
+      await fund(f, peer.orgId, 4000000);
+      const peerBefore = await readCreditBalance(peer.orgId);
+      const peerHolds = () => f.sql("SELECT * FROM chat_state_cache WHERE key_prefix=$1", "aisa-credit-hold:" + peer.orgId);
+      const pricey = rate(f, 500000), parked = paid.calls.length;
+      const ask = await turn(peerWeb, steps([pricey]), "Look up one rate above the automatic limit");
+      const consent = ask.open.find(i => i.request.kind === "approval");
+      f.check(!!consent && paid.calls.slice(parked).filter(c => c.name === "batch_use").length === 0, "approval opens before any paid use");
+      await bounded(ask.session.cancel(), "cancel at approval", f.signal);
+      const stopped = await bounded(ask.session.nextTurn(), "cancelled approval turn", f.signal);
+      f.check(stopped.status === "cancelled" && !ask.session.pendingInteractions.length, "approval turn cancelled without a pending prompt");
+      f.check(paid.calls.slice(parked).filter(c => c.name === "batch_use").length, "no paid use after cancel at approval", 0);
+
+      const cheap = rate(f, 30000), queued = paid.calls.length, held = f.gate(), first = f.models.length;
+      f.script = async (_, i) => {
+        if (i === first) return [{ toolName: "aisa_quote", input: { calls: [cheap] } }];
+        if (i === first + 1) { await held.hold(f.signal); return [{ toolName: "aisa_run", input: { calls: [cheap] } }]; }
+        return "Done.";
+      };
+      const sending = peerWeb.send("Quote then look up one rate " + f.key);
+      try {
+        await bounded(held.entered, "model step before the paid call", f.signal);
+        const { sessionId } = await peerWeb.active();
+        const live = f.sessions.get(sessionId) ?? f.t.target.attach(sessionId);
+        f.sessions.set(sessionId, live);
+        await bounded(live.cancel(), "cancel before the next paid call", f.signal);
+      } finally { held.release(); }
+      await sending;
+      await until("no paid hold after cancel", async () => !(await peerHolds()).length, f.signal);
+      f.check(paid.calls.slice(queued).filter(c => c.name === "batch_use").length, "no paid use after cancel mid-step", 0);
+      f.check(String(await readCreditBalance(peer.orgId)), "no debit after either cancel", String(peerBefore));
     }, true);
   },
 });

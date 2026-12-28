@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { DICTIONARY } from "@/lib/i18n";
-import { parseSlackConnection, slackResultNotice } from "@/lib/slack-connection-view";
+import { parseSlackConnection, slackLoginNotice, slackResultNotice } from "@/lib/slack-connection-view";
 
 const install = "/api/orgs/org_1/channels/slack/install";
 const open = "https://slack.com/app_redirect?app=A0CP76MTHLH&team=T0AN0BWKK09";
@@ -16,12 +16,14 @@ describe("parseSlackConnection", () => {
       connected: true,
       workspaceName: "Acme",
       connectedAt: "2026-12-01T10:00:00.000Z",
+      createdBy: null,
       canManage: false,
       installUrl: null,
       openUrl: open,
       externalPermissionsEnabled: false,
       allowExternalChannels: true,
       allowTeamAccountsInChannels: true,
+      replyWithoutMention: false,
     });
   });
 
@@ -33,6 +35,7 @@ describe("parseSlackConnection", () => {
     const enabled = parseSlackConnection({ ...base, externalPermissionsEnabled: true, allowExternalChannels: false });
     assert.equal(enabled?.externalPermissionsEnabled, true);
     assert.equal(enabled?.allowExternalChannels, false);
+    assert.equal(parseSlackConnection({ ...base, replyWithoutMention: true })?.replyWithoutMention, true);
 
     const invalid = parseSlackConnection({ ...base, externalPermissionsEnabled: "yes", allowExternalChannels: 0 });
     assert.equal(invalid?.externalPermissionsEnabled, false);
@@ -88,14 +91,15 @@ describe("parseSlackConnection", () => {
 
 describe("slackResultNotice", () => {
   it("names each result the Slack callback sends back, in every language", () => {
-    const results = ["connected", "denied", "invalid_state", "forbidden", "workspace_taken", "exchange_failed", "not_configured"];
+    const results = ["connected", "denied", "invalid_state", "forbidden", "workspace_taken", "wrong_workspace", "exchange_failed", "not_configured",
+      "email_required", "sign_in_required", "team_limit"];
     const keys = new Set<string>();
     for (const result of results) {
       const notice = slackResultNotice(result);
       assert.ok(notice, result);
       assert.equal(notice.ok, result === "connected", result);
       keys.add(notice.key);
-      for (const locale of ["en", "zh", "pt-BR"] as const) {
+      for (const locale of ["en", "zh", "pt-BR", "de"] as const) {
         assert.ok((DICTIONARY[locale] as Record<string, string>)[notice.key], `${locale} ${notice.key}`);
       }
     }
@@ -107,5 +111,24 @@ describe("slackResultNotice", () => {
     assert.equal(slackResultNotice(""), null);
     assert.equal(slackResultNotice("toString"), null);
     assert.equal(slackResultNotice("something_else"), null);
+  });
+});
+
+describe("slackLoginNotice", () => {
+  it("explains every failed install on the sign-in page and never shows a raw code", () => {
+    for (const result of ["denied", "invalid_state", "workspace_taken", "exchange_failed", "not_configured", "email_required", "sign_in_required", "team_limit"]) {
+      const key = slackLoginNotice(result);
+      assert.ok(key, result);
+      for (const locale of ["en", "zh", "pt-BR", "de"] as const) {
+        const copy: string | undefined = (DICTIONARY[locale] as Record<string, string>)[key];
+        assert.ok(copy, `${locale} ${key}`);
+        assert.ok(!copy.includes(result), `${locale} ${key}`);
+      }
+    }
+    assert.notEqual(slackLoginNotice("workspace_taken"), slackResultNotice("workspace_taken")?.key);
+  });
+
+  it("shows nothing for success, a missing or an unknown result", () => {
+    for (const result of ["connected", null, undefined, "", "toString", "<script>"]) assert.equal(slackLoginNotice(result), null);
   });
 });

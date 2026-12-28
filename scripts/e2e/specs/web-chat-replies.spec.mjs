@@ -1,4 +1,4 @@
-import { test } from "../harness.mjs";
+import { test, waitFor } from "../harness.mjs";
 
 // Reply rendering only: the page reads a fixed history, so no model or sandbox runs.
 const QUESTION = "帮我整理一下上周店铺的销售周报，并告诉我下一步该做什么";
@@ -74,7 +74,9 @@ test("web chat replies mark file and Doc links, end with one card each, copy ema
   const heading = answer.locator('[data-streamdown="heading-2"]');
   t.assert.equal(await heading.evaluate((el) => getComputedStyle(el).fontSize), "17px");
   t.assert.equal(await answer.locator('[data-streamdown="blockquote"]').evaluate((el) => getComputedStyle(el).fontStyle), "normal");
-  t.assert.equal(await answer.locator('[data-streamdown="code-block-body"]').evaluate((el) => getComputedStyle(el).borderTopWidth), "0px");
+  // Highlighting replaces the code block once it loads, and a replaced element has no style to read.
+  await waitFor(() => answer.locator('[data-streamdown="code-block-body"]').evaluate((el) => getComputedStyle(el).borderTopWidth === "0px"),
+    { message: "code to be one panel without an inner border" });
   await heading.scrollIntoViewIfNeeded();
   await t.screenshot(page, "reply-top", { fullPage: false, caption: "标题接近正文字号、上方留白；表格是一个面板（PR 前半部分）" });
 

@@ -1,14 +1,14 @@
 import { localePrefix } from "../../i18n/routing";
-import { PLAYBOOKS_PATH, PRICING_PATH, PRODUCT_OVERVIEW, SLACK_PATH, SOLUTION_PAGES, solutionHref } from "../landing-path";
+import { PLAYBOOKS_PATH, PRICING_PATH, PRODUCT_OVERVIEW, SLACK_PATH, TEAMS_PATH, SOLUTION_PAGES, solutionHref } from "../landing-path";
 import { LOCALES } from "../locale";
 
 /** Every language version of the public pages: `/`, `/zh`, `/pt-br/solutions/agencies`. */
 const publicLandingPaths = LOCALES.flatMap((locale) => {
   const prefix = localePrefix(locale);
-  const paths = [PRODUCT_OVERVIEW, PRICING_PATH, SLACK_PATH, "/experts", "/integrations", "/privacy", "/terms", "/support", "/security", ...SOLUTION_PAGES.map(solutionHref), PLAYBOOKS_PATH];
+  const paths = [PRODUCT_OVERVIEW, PRICING_PATH, SLACK_PATH, TEAMS_PATH, "/experts", "/integrations", "/privacy", "/terms", "/support", "/security", ...SOLUTION_PAGES.map(solutionHref), PLAYBOOKS_PATH];
   return [prefix || "/", ...paths.map((path) => `${prefix}${path}`)];
 });
-const PUBLIC_PATHS = new Set([...publicLandingPaths, "/login", "/sign-up", "/billing", "/overview", "/orgs", "/onboarding/org", "/chat", "/setup", "/channels", "/reminders", "/connector", "/connector/callback", "/pages", "/skills", "/conversations", "/team", "/members", "/usage", "/account"]);
+const PUBLIC_PATHS = new Set([...publicLandingPaths, "/login", "/sign-up", "/billing", "/checkout", "/overview", "/orgs", "/onboarding/org", "/chat", "/setup", "/channels", "/reminders", "/connector", "/connector/callback", "/pages", "/skills", "/conversations", "/team", "/members", "/usage", "/account"]);
 
 /** Keep page categories, never invite tokens, document names, or resource IDs. */
 export function analyticsPath(path: string): string {
@@ -36,7 +36,7 @@ function safeUrl(value: string, referrer: boolean): string {
 export function sanitizeAnalyticsProperties(properties: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(properties).flatMap(([key, value]) => {
     // PostHog also creates $initial_* and $session_entry_* copies outside the scrubbed URL.
-    if (/title|search_keyword|(?:^|[_$])(?:gclid|gbraid|wbraid)$/i.test(key)) return [];
+    if (/title|search_keyword|(?:^|[_$])(?:gclid|gbraid|wbraid|fbclid|fbc|fbp)$/i.test(key)) return [];
     if (typeof value === "string") {
       if (/url|href|referrer/i.test(key)) return [[key, safeUrl(value, /referrer/i.test(key))]];
       if (/pathname/i.test(key)) return [[key, analyticsPath(value)]];

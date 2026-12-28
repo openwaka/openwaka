@@ -40,7 +40,8 @@ export default defineEval<typeof config>({
       const start = f.models.length;
       f.script = (_, i) => i === start ? [{ toolName: "read_slack_channel_history", input: { channel: "#room" } }] : "Unavailable.";
       const shared = await begin(f, "Read #room here.", { channel: connect });
-      f.check(!shared.call.tools.includes("send_slack_dm") && !shared.call.tools.includes("list_slack_channels") &&
+      f.check(!["send_slack_dm", "list_slack_channels", "create_slack_canvas", "read_slack_canvas", "edit_slack_canvas", "create_slack_list", "read_slack_list", "edit_slack_list", "search_slack"]
+        .some(tool => shared.call.tools.includes(tool)) &&
         shared.call.tools.includes("read_slack_channel_history"), "shared room has only local reads");
       f.check(!f.models.slice(start).some(m => m.input.includes(text)) &&
         f.calls.filter(c => c.op === "conversations.history" && c.fields.channel === room).length === 1,

@@ -19,12 +19,12 @@ test("core files and tags cover 26 protocol and 24 live scenarios", async () => 
 
 test("named protocol and live gates reconcile to the reviewed groups", () => {
   checkGates(manifest, true);
-  assert.deepEqual(manifest.groups.live, { total: 24, deterministic: 493, semantic: 24 });
+  assert.deepEqual(manifest.groups.live, { total: 24, deterministic: 490, semantic: 24 });
   assert.deepEqual(manifest.lanes.live, manifest.groups.live);
   assert.ok(manifest.scenarios.slice(26).every(s => s.semantic === 1));
-  assert.deepEqual(manifest.groups.core, { total: 21, deterministic: 343, semantic: 0 });
+  assert.deepEqual(manifest.groups.core, { total: 21, deterministic: 337, semantic: 0 });
   assert.deepEqual(manifest.groups.credit, { total: 5, deterministic: 91, semantic: 0 });
-  assert.deepEqual(manifest.lanes.protocol, { total: 26, deterministic: 434, semantic: 0 });
+  assert.deepEqual(manifest.lanes.protocol, { total: 26, deterministic: 428, semantic: 0 });
 });
 
 test("both serial orders of every pair of admin losses retain the correct administrator", () => {

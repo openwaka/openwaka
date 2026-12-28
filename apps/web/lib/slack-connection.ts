@@ -1,8 +1,18 @@
 import { db, openChannelSecret, tables } from "@waka/db";
 import { and, eq } from "drizzle-orm";
 
-import { clearSlackThreadCache } from "../agent/lib/slack-thread-cache";
+import { captureProductEvent } from "./analytics/product-server";
 import { captureConversion } from "./analytics/server";
+import type { OrgActor } from "./api/org-context";
+import { forgetSlackWorkspace } from "./slack-purge";
+
+export function slackOpenUrl(connection: { slackTeamId: string; appId: string } | null) {
+  if (!connection) return null;
+  const app = connection.appId.trim();
+  const team = connection.slackTeamId.trim();
+  if (!app || !team) return null;
+  return `https://slack.com/app_redirect?${new URLSearchParams({ app, team })}`;
+}
 
 const TTL_MS = 60_000;
 const MAX_CONNECTIONS = 256;
@@ -46,6 +56,20 @@ export async function slackConnectionForTeam(teamId: string | undefined, fresh =
   return connection;
 }
 
+/** Whether Waka uses team accounts in Slack channels. The caller has checked that the actor is an admin. Undefined when Slack is not connected. */
+export async function saveSlackTeamAccounts({ organizationId, userId, source }: OrgActor, allowTeamAccountsInChannels: boolean, connectionId?: string) {
+  const connection = tables.slackConnection;
+  // updatedAt is the installation timestamp used to reject stale uninstall events.
+  const [row] = await db.update(connection).set({ allowTeamAccountsInChannels, updatedAt: connection.updatedAt })
+    .where(and(eq(connection.organizationId, organizationId), connectionId ? eq(connection.id, connectionId) : undefined)).returning();
+  if (!row) return;
+  captureProductEvent("waka_channel_policy_changed", { userId, orgId: organizationId, source }, {
+    channel: "slack", policy_kind: "team_accounts", enabled: row.allowTeamAccountsInChannels,
+  });
+  invalidateSlackConnections();
+  return row;
+}
+
 export async function resolveSlackBotToken({ teamId }: { teamId?: string }) {
   const connection = await slackConnectionForTeam(teamId);
   if (!connection) throw new Error("slack_not_configured");
@@ -70,14 +94,13 @@ export async function removeRevokedSlackConnection(connection: Connection) {
         eq(tables.slackConnection.id, connection.id),
         eq(tables.slackConnection.botTokenSealed, connection.botTokenSealed),
       ));
-    if (result.rowCount) {
-      await tx.delete(tables.slackChannelPolicy).where(eq(tables.slackChannelPolicy.organizationId, connection.organizationId));
-      await clearSlackThreadCache(connection.id, tx);
-    }
+    if (result.rowCount) await forgetSlackWorkspace(connection, tx);
     return result.rowCount;
   });
   if (count) {
     invalidateSlackConnections();
+    // Loaded on demand: the review module reads connections from this one.
+    await import("../agent/lib/slack-external-review").then(reviews => reviews.clearOrgSlackReviews(connection.organizationId)).catch(() => {});
     if (connection.createdById) {
       captureConversion("waka_channel_disconnected", connection.createdById, undefined, { org_id: connection.organizationId, channel: "slack", source: "slack" });
     }

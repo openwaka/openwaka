@@ -1,66 +1,84 @@
 ---
 id: approvals
 title: Approvals
-summary: Some actions wait for your approval before Waka runs them; you approve or deny from the chat, and scheduled runs never approve on their own.
+summary: Approve or decline actions in chat. Scheduled automations can ask in your private chat too.
 category: capabilities
 visibility: public
 status: shipped
 coversTools: [ask_question]
 coversSkills: []
-coversChannels: [web, whatsapp, telegram, imessage, slack]
+coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
 ownerDoc: docs/channels.md
 ---
 
 ## What it does
 
-Waka asks before acting. Declining cancels the action. These checks always apply.
+Waka does [what you clearly ask for](approval-modes.md) without a card for reversible work inside your company. When unsure, it asks about:
 
-These actions wait for approval:
+- Slack DMs, including groups and yourself, and your [answer](channel-slack.md) to a teammate’s DM question.
+- [Creating, joining, leaving or archiving Slack channels, topic changes, invites and removals](slack-channel-management.md).
+- Admin changes to style, instructions, invites or [settings](change-settings-in-chat.md).
+- App sends, forwards, deletes, [SharePoint](sharepoint.md) overwrites and calendar changes with guests or notifications.
+- Renaming accounts or sharing them with named teammates.
+- [Custom API](custom-integrations.md) changes and [MCP tools](custom-mcp-servers.md) that can change something.
+- Editing or resuming [event automations](event-triggers.md).
+- [Scheduled automations](scheduled-tasks.md), including edits, moves, resumes, running now and resending.
+- Renaming an [online Doc](online-docs.md) or changing who in the team can open it.
 
-- Every Slack DM you ask Waka to send, including replies to a teammate and messages to yourself. Check the recipient and preview.
-- Connected apps ask before sending, forwarding, posting, broadcasting, inviting people, sharing access, requesting payment, issuing fiscal documents such as Brazilian NF-e or NFS-e invoices, or running destructive actions. Calendar changes with participants or notifications enabled also ask.
-- Disconnecting a connected third-party account from chat. The approval names the service, account name, and whether it is personal or team.
-- On a custom MCP server, any tool the server does not mark as read-only.
-- Creating a scheduled task. The exception is a short follow-up for this chat: a personal one-off task due within 7 days with no custom AIsa data budget, while you have fewer than 5 active one-off tasks.
-- In chat, changing a task’s instruction, schedule, visibility or Slack channel, resuming it or enabling or raising its AIsa budget. Pausing, renaming and lowering the budget skip approval.
-- Cancelling a scheduled task for good. The approval names the task and its next run.
-- Updating a public Doc. Waka shows the Doc and version. The link updates immediately.
-- Deleting any [online Doc](online-docs.md). Waka names it and warns if its public link will stop working immediately.
-- Paid data above US$0.30 per request by default or above your chat or task budget. Cards warn if costs can exceed the estimate. Approve once, set a seven-day chat budget or deny. Chat budget changes always need approval.
+It always asks about:
 
-A request also asks before passing US$1 of AI model cost or 15 minutes since your last message. A conversation asks at US$5, then at double each time. Installations can change these limits. Scheduled runs cannot ask, so they stop.
+- App posts, broadcasts, sharing, payments, refunds, purchases and tax documents (NF-e, NFS-e), unless the tool is set to Auto.
+- Tool permissions, Slack outside access, team accounts in Slack channels, replies without mentions in all channels, disconnecting or leaving accounts, sharing them with everyone and changing team [ad](ad-campaigns.md) or [social](social-media.md) accounts.
+- Custom API methods set to Ask, writes in external Slack channels and MCP tools set to Ask or, if unset, marked destructive.
+- [Website](use-websites.md) changes, and the first step on a site you signed in to.
+- Cancelling a scheduled automation, changing visibility, granting steps, raising spend or creating one with a custom budget.
+- Editing, resuming, running or resending one with a positive AIsa budget or approved steps, and any external destination.
+- Creating event automations other than [page watches](watch-pages.md), live-testing or deleting them, and any script in one.
+- Inviting 10 or more people or anyone outside your company, and publishing a [submitted skill](skill-submissions.md).
+- Restoring a Doc version, updating a public Doc or opening one to the public. The link updates immediately.
+- Adding or changing [live data](sites.md). Check fields and viewers.
+- Publishing or changing a [site with sign-in](sites-with-sign-in.md), its data or its clients.
+- Paid data above US$0.30 per request by default or above your chat or run budget, and chat budget changes. Cards warn if the cost can be higher. Approve once, set a 7-day chat budget or deny.
 
-Waka can offer buttons or numbered choices. If several accounts match, pick one before approval. Check the account name and whether it is personal or shared. Reconnecting or switching accounts requires fresh approval.
+After 25 minutes, Waka usually asks you to **Approve** or **Stop**.
+
+An [automation](scheduled-tasks.md) continuing a private web, WhatsApp, Telegram or Slack chat reads new messages. Ask again after it runs.
+
+Only the creator can **Continue**. On **Stop here**, a new message, 24 hours of silence or no safe way to ask, Waka sends what is ready, lists gaps and answers new messages. Shared rooms and iMessage skip this card.
+
+Switching or reconnecting accounts voids pending approvals.
 
 ## Availability and prerequisites
 
-Approvals work in every chat app. Only the person who made the request can approve or deny it. Buttons and status labels follow your chat language. When you have a single open approval, you can also reply with a standalone confirmation or cancellation word in your language (such as yes, ok, cancel, 同意, 取消, sim, or não); when more than one approval is open at the same time, tap the button on the card you want to answer.
+The requester decides. Any admin can review a submitted skill. Use the button, label or number.
 
-- Web chat: the request appears at the end of Waka's reply with localized buttons, such as Approve and Deny. You can also type the option's number, label, or a short confirmation or cancellation word. The buttons lock once you choose or the conversation moves on. If you lose the connection, the buttons come back the next time the chat checks for the pending request.
-- WhatsApp: the request arrives with localized reply buttons or a numbered list; tap a button, reply with the number, or reply with a short confirmation or cancellation word.
-- iMessage: like WhatsApp, always a numbered list, no buttons.
-- Telegram: the request has localized buttons under the message. Only your linked account in your private chat with Waka can press them or reply with a short confirmation or cancellation word, and a button on an old request cannot answer a new one.
-- Slack: only the requester can approve, including authorized external participants. Address typed decisions only to Waka. If you mention a colleague in a yes or no reply, the approval stays open. Only the member who gets a DM preview can post or reject it. In [Slack Connect](channel-slack.md), replies and new posts default to DM review unless set to automatic. Approving sends the draft and files to the thread or channel shown and makes new Docs public to anyone with the link. A changed Doc needs fresh review. **Reject** discards the draft and unchanged new Docs. Buttons expire after 24 hours.
+- Web buttons lock after a choice or new message. [Google comment](google-comments.md) cards stay open: click only.
+- WhatsApp has buttons or numbers. iMessage uses numbers.
+- Telegram buttons apply to one request in your linked DM.
+- Authorized Slack guests approve their requests. Type only to Waka. [Slack Connect](channel-slack.md) defaults to review in the internal thread you asked in or [your DM](slack-notices.md) within 24 hours. Approval posts the draft and files and opens new Docs to anyone with the link. Edits need review. **Reject** discards drafts and unchanged new Docs.
 
 ## How to use it
 
-Read what the request says it will do, then approve or deny. If you deny, Waka is told the action was refused and carries on without it.
+“Go ahead, send it” can approve once in the same chat. “Yes, but make it 3pm” gets a new card. Questions, doubts, refusals and topic changes never approve. Use buttons for browser steps, time limits, automatic approval and new budgets.
 
-A new request withdraws an open approval. In a Slack thread, only a new @mention of Waka counts. Ordinary replies and `!mute` leave the card open. Neither `!stop` nor `!mute` approves anything.
+Say “let me approve first” for a card on direct app actions.
 
-A request does not expire on a timer. It stays open until you answer it or move the conversation on.
+Gmail cards show the name and size of inline attachments. Approve again if a file changes.
+
+Colleagues can read shared cards. Only you can answer. In followed Slack threads, edits need no mention. To approve, click or mention only @Waka. `!stop` and `!mute` never approve.
+
+Internal [Teams](channel-teams.md) cards appear where you ask, even for [other rooms](teams-other-rooms.md). Others arrive by DM. DM Waka for missing cards. Approve external drafts there within 24 hours.
 
 ## Limits and boundaries
 
-- Scheduled tasks run unattended, so actions needing approval are refused (except paid AIsa lookups within the task's pre-approved budget) and ask you to run them in chat. Runs needing input stop the same way.
-- A scheduled run can still cancel its own personal task, or move a one-off task later (up to 3 times within 7 days, without an explicit AIsa budget), without approval.
-- Waka refuses raw encoded messages, headers or credentials in approval previews. Provide explicit recipients and content.
-- Check recipients and subjects. The full body appears when it fits. For a marked excerpt, ask for full text before approving. For 2–20 actions on one account, select on web or Slack, tap numbers on Telegram, or reply with numbers, ALL or NONE on WhatsApp or iMessage. Only selected items run. Waka reports skips and failures. Expired sign-in stops the rest. Changes need fresh approval.
-- Approval only works with access you already have.
+- Automations stop for sign-in and skip unapproved actions. Schedules can use [steps you approve ahead or when they ask](automation-approvals.md) and AIsa budgets.
+- Without approval, a scheduled run can cancel its own personal automation or postpone a one-off (up to 3 times in 7 days, without an explicit AIsa budget).
+- Give recipients and text. Waka rejects encoded messages, headers and credentials. Use Slack’s **View all** or ask for the full text.
+- In WhatsApp, iMessage, Telegram and Teams DMs, long lists precede cards in up to six messages. Longer lists use web chat.
+- For 2–20 items on one account, select on web, Slack or pilot Teams, tap numbers on Telegram or reply with numbers, ALL or NONE on WhatsApp or iMessage. Waka reports skips and failures. Expired access stops the batch. Changes need approval.
+- Review GitHub files by repository. Check paths, branch, message, overwrites and deletions. Contents are hidden. One commit per file.
+- Slack [check-ins and cover answers](proactive-updates.md) need no approval.
 
 ## Common misconceptions
 
-- Saving a draft or writing a file needs no approval. Sending a saved draft does.
-- "A teammate can approve my request." Only the person who asked can answer it.
-- "I can tell Waka to skip the approval." The rules are fixed; asking in chat does not turn them off.
-- "My scheduled task will wait for me to approve." It is refused instead. Ask for the action in chat.
+- Managers can set Auto with **Always approve this tool** on single actions in web, Slack, Telegram, WhatsApp or Teams. In internal Slack threads, confirm first personal use, even Auto reads unless connected there. All see results. Edit [permissions](connected-accounts.md) privately.

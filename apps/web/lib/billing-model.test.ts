@@ -112,7 +112,7 @@ function runwayReport(balance: string, runOutAt: string | null): BillingReport {
   return {
     balanceMicros: balance, periodMicros: "100000000", freeExpiresAt: null, subscription: null,
     breakdown: { rolledOverMicros: "0", planMicros: balance, topUpMicros: "0", freeMicros: "0" },
-    runway: { dailyMicros: "5885000", runOutAt }, starter: null,
+    runway: { dailyMicros: "5885000", runOutAt }, starter: null, continuing: { own: [], others: 0 },
   };
 }
 const renewal = "2026-11-28T00:00:00.000Z";
@@ -207,11 +207,12 @@ it("preselects the next larger plan on Change plan, or the next smaller one from
   assert.equal(defaultChangePlan(plans, undefined), plans[0]);
 });
 
-it("provides localized plan picker copy in en, zh and pt-BR", () => {
-  for (const locale of ["en", "zh", "pt-BR"] as const) {
+it("provides localized plan picker and checkout copy", () => {
+  for (const locale of ["en", "zh", "pt-BR", "de"] as const) {
     const copy = billingFormat(locale, "usd", PRICE).copy;
     assert.ok(copy.perMonthShort);
-    assert.ok(copy.upgradeToTeamWithPrice.includes("{price}"));
+    assert.ok(copy.payAndStart.includes("{price}"));
+    assert.ok(copy.appliedCode.includes("{code}"));
     assert.ok(copy.creditsPerMonth.includes("{credits}"));
     assert.ok(copy.changePlan && copy.changePlanTitle && copy.currentPlan && copy.currentPlanNote);
   }

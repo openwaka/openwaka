@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import baseline from "../apps/web/evals/everyday/baseline.json" with { type: "json" };
+import { evalModel } from "./eval-model.mjs";
 import { plan, freshRun, childIssues, inference, checkResults } from "./run-everyday-baseline.mjs";
 import { checkCeiling } from "./e2e/fake-everyday.mjs";
 
 const floors = Object.fromEntries(baseline.scenarios.filter(s => s.mode === "protocol").map(s => [s.id, s.deterministic]));
-const core = "E01 E02 E03 E04 E09 E10 E11 E16 E17 E18 E23 E24 E25 E29 E30 E31 E35 E36 E37 E41 E44 E46 E47".split(" ");
+const core = "E01 E02 E03 E04 E09 E10 E11 E16 E17 E18 E23 E24 E25 E29 E30 E31 E35 E36 E37 E41 E44 E46 E47 E51 E52 E53 E54 E55 E56".split(" ");
 const credit = ["E12", "E42", "E43"];
 const offline = () => [JSON.stringify({ everyday: { external: 0, liveModels: 0, transcriptions: 0 } })];
 
@@ -31,7 +32,7 @@ test("only explicit live selections enter the live lane", () => {
   const pilot = ["E05", "E19", "E08"];
   assert.deepEqual(plan(["--live", ...pilot]), [{ group: "live", ids: pilot }]);
   assert.deepEqual(plan(["--live"]), [{ group: "live", ids: [] }]);
-  for (const flags of [["--other"], ["E00"], ["E51"], ["E1"], ["E01", "E01"], ["E01", "E05"], ["--live", "E01"],
+  for (const flags of [["--other"], ["E00"], ["E57"], ["E1"], ["E01", "E01"], ["E01", "E05"], ["--live", "E01"],
     ["--live", "E08", "E08"], ["--allow-prefix-failures"]]) assert.throws(() => plan(flags));
 });
 
@@ -148,7 +149,7 @@ test("live subsets require complete assessment evidence matching the gate names 
   row.assertions = [...Array.from({ length: scenario.deterministic }, (_, i) =>
     ({ name: "check " + i, passed: true, severity: "gate" })), ...judges];
   const call = { usd: "0.010002", input: 15, output: 20, ms: 80 };
-  const usage = JSON.stringify({ model: "anthropic/claude-sonnet-5.5", requests: [call], judge: call });
+  const usage = JSON.stringify({ model: evalModel(), requests: [call], judge: call });
   const batch = (score = 0.90) => JSON.stringify({ evidence: "reply", assessments: {
     setup: { probability: score }, unsupported: { probability: 1 },
   } });

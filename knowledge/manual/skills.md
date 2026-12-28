@@ -18,6 +18,7 @@ A skill is a short written procedure, with optional scripts and reference files,
 Waka comes with these built-in skills, all on by default:
 
 - Word documents: create, read and edit Word files and templates.
+- [Brand kit](personalization-and-brand-kit.md) helps you set up reusable brand guidelines and assets from Team settings.
 - PDF: read, merge, split, fill, watermark, create and OCR PDF files.
 - PowerPoint: create, read and edit slide decks and templates.
 - Excel: create, clean, fix and convert spreadsheets and CSV files.
@@ -32,28 +33,35 @@ Waka comes with these built-in skills, all on by default:
 - Account tracker: watch a list of brand or creator accounts on Instagram, TikTok, YouTube, Xiaohongshu or Douyin, see what each posted, which posts got at least twice that account's usual engagement and how followers changed since the last run, with an Excel tracker, and repeat it as a weekly digest.
 - Chinese social media research: search a topic on Xiaohongshu, WeChat official accounts, Zhihu, Weibo and Bilibili, read the comments under the top posts, and get the themes, the accounts behind them and an Excel workbook, weekly if you like.
 - Demand and pain point radar: find people on Reddit and X asking for, leaving or complaining about a problem or tool, with their pains, wanted features, named alternatives and prices, a verdict on how strong the demand is and an Excel sheet with links, and repeat it as a weekly feed of new threads.
-- Review and comment miner: read the reviews and comments on a product, app, place or post (App Store, Google Play, Amazon, Google Maps, Reddit, TikTok, YouTube or Xiaohongshu), group what people complain about, ask for and praise with counts, say what to fix, deliver an Excel workbook, and repeat it as a weekly digest of new reviews.
+- Review miner: group feedback from stores, review sites and social media. See counts, priorities and links in Excel, once or on a schedule.
 
 ## Availability and prerequisites
 
 The research skills use Waka's paid web data service, so it must be available on your installation. The lead finder and influencer skills can also draft outreach emails if an email account is connected, and send them only after you confirm.
 
-Everyone can browse skills and download them as ZIP files on the Skills page. Only admins can add, edit, turn off, turn on or delete team skills, and turn built-in skills on or off for the team. If the team has reached its file limit, a skill you try to turn off stays on. Free a file slot and try again.
+Everyone can browse skills and download them as ZIP files on the Skills page. Only admins can add, edit, turn off, turn on or delete team skills, and turn built-in skills on or off for the team, on that page or [in chat](change-settings-in-chat.md). If the team has reached its file limit, a skill you try to turn off stays on. Free a file slot and try again.
 
 ## How to use it
+
+Admins see recent team skills and read counts under Skill usage. In web chat, /usage checks team credits. For private preferences, open Profile → Personal context. Waka may shorten long notes and active team skills overnight without sending a message. This uses credits when billing is on.
 
 Just ask for the work; Waka picks the matching skill. To ask for a specific skill, start your message with a slash and its name, for example "/xlsx clean up this sheet". In Slack, including direct messages, mention Waka first, then the slash command.
 
 Teams can add their own team skills, shared with every member. An admin can ask Waka in chat to create, change, remove or install one ("turn what we just did into a team skill"), or import a ZIP, folder or public GitHub repository on the Skills page.
 
+You can also teach Waka with a screen recording. In web chat, a Slack DM or a channel thread that mentions Waka, attach a video of you doing the work and write “Learn how I do this and save it as a skill.” Waka writes a draft of the skill for you to check. It stays in your private files. Ask Waka to [submit it](skill-submissions.md) for the whole team. If you only say that you do it every week, Waka may offer an automation instead. Hide passwords and private data before you record: Waka sees everything on the screen.
+
 To customize a built-in skill, an admin copies it to a team skill with a new name and edits the copy. A team skill with the same name as a built-in one replaces it for that team.
+
+“Turn off our weekly-brief team skill.” An admin can ask for this in chat. If a built-in skill has the same name, specify which one.
 
 ## Limits and boundaries
 
-- Members who are not admins cannot change team skills. Waka can save a member's draft in their private files so an admin can publish it later.
+- Members who are not admins cannot change team skills. They can [submit one](skill-submissions.md) for an admin to publish.
 - An imported skill joins the team at once, with no review. Admins should check its files before importing.
 - Imports are limited to one skill per upload, a 4 MB ZIP, 100 files, 1 MB per file and 5 MB per skill.
 - Changes apply from Waka's next reply.
+- A screen recording can be up to 100 MB. Waka may miss what you say, so write important spoken details in your message.
 
 ## Common misconceptions
 

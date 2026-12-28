@@ -1,0 +1,442 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "469fedbd-7a92-431a-b06f-01c529482df8",
+  "prevIds": [
+    "a2646cc2-fe5c-462d-9fe2-05d33744ffba",
+    "f95c44bc-d29a-47d7-b2b1-9f04c221145c"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "reminder_tool_consent"
+      ],
+      "writes": [
+        "s|tbl|public.reminder_tool_consent",
+        "n|tbl|public.reminder_tool_consent",
+        "e|tbl|public.reminder_tool_consent",
+        "n|rel|public.reminder_tool_consent",
+        "n|type|public.reminder_tool_consent",
+        "n|rel|public.reminder_tool_consent_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "reminder_tool_consent",
+        "reminder_tool_consent_reminderId_idx"
+      ],
+      "writes": [
+        "s|idx|public.reminder_tool_consent_reminderId_idx",
+        "n|idx|public.reminder_tool_consent_reminderId_idx",
+        "e|idx|public.reminder_tool_consent_reminderId_idx",
+        "n|rel|public.reminder_tool_consent_reminderId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.reminder_tool_consent",
+        "n|sch|public",
+        "n|col|public.reminder_tool_consent.reminderId"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "reminder_tool_consent"
+      ],
+      "writes": [
+        "s|fk|public.reminder_tool_consent.reminder_tool_consent_organizationId_organization_id_fkey",
+        "n|fk|public.reminder_tool_consent.reminder_tool_consent_organizationId_organization_id_fkey",
+        "e|fk|public.reminder_tool_consent.reminder_tool_consent_organizationId_organization_id_fkey",
+        "n|con|public.reminder_tool_consent.reminder_tool_consent_organizationId_organization_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.reminder_tool_consent",
+        "n|sch|public",
+        "n|tbl|public.organization",
+        "n|sch|public",
+        "n|col|public.reminder_tool_consent.organizationId",
+        "n|col|public.organization.id",
+        "e|uniqueness|public.organization.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "reminder_tool_consent"
+      ],
+      "writes": [
+        "s|fk|public.reminder_tool_consent.reminder_tool_consent_reminder_fkey",
+        "n|fk|public.reminder_tool_consent.reminder_tool_consent_reminder_fkey",
+        "e|fk|public.reminder_tool_consent.reminder_tool_consent_reminder_fkey",
+        "n|con|public.reminder_tool_consent.reminder_tool_consent_reminder_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.reminder_tool_consent",
+        "n|sch|public",
+        "n|tbl|public.reminder",
+        "n|sch|public",
+        "n|col|public.reminder_tool_consent.organizationId",
+        "n|col|public.reminder_tool_consent.reminderId",
+        "n|col|public.reminder.organizationId",
+        "n|col|public.reminder.id",
+        "e|uniqueness|public.reminder.id.organizationId"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "reminder_tool_consent"
+      ],
+      "writes": [
+        "s|fk|public.reminder_tool_consent.reminder_tool_consent_connection_fkey",
+        "n|fk|public.reminder_tool_consent.reminder_tool_consent_connection_fkey",
+        "e|fk|public.reminder_tool_consent.reminder_tool_consent_connection_fkey",
+        "n|con|public.reminder_tool_consent.reminder_tool_consent_connection_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.reminder_tool_consent",
+        "n|sch|public",
+        "n|tbl|public.connection",
+        "n|sch|public",
+        "n|col|public.reminder_tool_consent.organizationId",
+        "n|col|public.reminder_tool_consent.connectionId",
+        "n|col|public.connection.organizationId",
+        "n|col|public.connection.id",
+        "e|uniqueness|public.connection.id.organizationId"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "reminder_tool_consent"
+      ],
+      "writes": [
+        "s|fk|public.reminder_tool_consent.reminder_tool_consent_member_fkey",
+        "n|fk|public.reminder_tool_consent.reminder_tool_consent_member_fkey",
+        "e|fk|public.reminder_tool_consent.reminder_tool_consent_member_fkey",
+        "n|con|public.reminder_tool_consent.reminder_tool_consent_member_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.reminder_tool_consent",
+        "n|sch|public",
+        "n|tbl|public.member",
+        "n|sch|public",
+        "n|col|public.reminder_tool_consent.organizationId",
+        "n|col|public.reminder_tool_consent.approvedByUserId",
+        "n|col|public.member.organizationId",
+        "n|col|public.member.userId",
+        "e|uniqueness|public.member.organizationId.userId"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "reminder_tool_consent",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "reminder_tool_consent",
+        "name": "id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "reminder_tool_consent",
+        "name": "organizationId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "reminder_tool_consent",
+        "name": "reminderId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "reminder_tool_consent",
+        "name": "connectionId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "reminder_tool_consent",
+        "name": "connectedAccountId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "reminder_tool_consent",
+        "name": "actionId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "reminder_tool_consent",
+        "name": "fixed",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "reminder_tool_consent",
+        "name": "variable",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 1,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "reminder_tool_consent",
+        "name": "approvedByUserId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "reminder_tool_consent",
+        "name": "approvedAt",
+        "type": "timestamp(3)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "reminder_tool_consent",
+        "name": "reminder_tool_consent_reminderId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "reminderId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "reminder_tool_consent",
+        "name": "reminder_tool_consent_organizationId_organization_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "organizationId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "organization",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "reminder_tool_consent",
+        "name": "reminder_tool_consent_reminder_fkey",
+        "nameExplicit": true,
+        "columns": [
+          "organizationId",
+          "reminderId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "reminder",
+        "columnsTo": [
+          "organizationId",
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "reminder_tool_consent",
+        "name": "reminder_tool_consent_connection_fkey",
+        "nameExplicit": true,
+        "columns": [
+          "organizationId",
+          "connectionId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "connection",
+        "columnsTo": [
+          "organizationId",
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "reminder_tool_consent",
+        "name": "reminder_tool_consent_member_fkey",
+        "nameExplicit": true,
+        "columns": [
+          "organizationId",
+          "approvedByUserId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "member",
+        "columnsTo": [
+          "organizationId",
+          "userId"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "reminder_tool_consent",
+        "name": "reminder_tool_consent_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

@@ -8,7 +8,7 @@ export const SERVICE_ID_RE = /^[a-z0-9][a-z0-9_]{0,63}$/;
 
 export type CatalogConnectMode = "oauth" | "api_key" | "custom" | "setup_required" | "unavailable";
 
-export type ChatConnectMode = "oauth" | "web_only" | "unsupported";
+export type ChatConnectMode = "oauth" | "credentials" | "setup_required" | "unsupported";
 
 type CatalogFieldInputType = "text" | "password" | "textarea" | "json" | "string_array";
 
@@ -88,10 +88,13 @@ export function readClientConfigFields(config: ServiceDetail["oauthClientConfig"
   return parseClientConfigFields(config) ?? [];
 }
 
-/** Hosted clients can use platform defaults for optional fields. */
+/**
+ * Whether people can sign in through the client OOMOL hosts. Its default fills optional fields. A service that also accepts
+ * a team's own client (user_optional) still uses the hosted one by default.
+ */
 export function oauthClientReady(oauth: ServiceDetail["oauthClientConfig"] | null | undefined): boolean {
   if (!oauth?.configured) return false;
-  if (oauth.clientConfigPolicy !== "default_only") return false;
+  if (oauth.clientConfigPolicy !== "default_only" && oauth.nextConnectSource !== "default") return false;
   return parseClientConfigFields(oauth)?.every((field) => !field.required) ?? false;
 }
 
@@ -167,12 +170,14 @@ export function connectModes(detail: ServiceDetail): CatalogConnectMode[] {
 /**
  * Shared availability rule for chat connect links and the Integrations page:
  * - oauth: can start OAuth directly from a chat link (system OAuth, the deployment's app or an existing team OAuth app)
- * - web_only: visible on Integrations (API key, custom credentials, or configurable team OAuth)
+ * - credentials: the link's page asks for the API key or the other values the service needs
+ * - setup_required: a team admin must add the team's own OAuth app on Integrations before anyone can sign in
  * - unsupported: hidden from Integrations and cannot be connected yet
  */
 export function resolveChatConnectMode(detail: ServiceDetail, hasOAuthApp: boolean): ChatConnectMode {
   const modes = connectModes(detail);
   if (modes.includes("oauth") || hasOAuthApp) return "oauth";
-  if (modes.some((mode) => mode === "api_key" || mode === "custom") || canConfigureOAuth(detail)) return "web_only";
+  if (modes.some((mode) => mode === "api_key" || mode === "custom")) return "credentials";
+  if (canConfigureOAuth(detail)) return "setup_required";
   return "unsupported";
 }

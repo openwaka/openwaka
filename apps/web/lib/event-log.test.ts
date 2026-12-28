@@ -108,6 +108,8 @@ test("awaitingProcessor's flush waits for every export still in flight, includin
 });
 
 test("failure events drop unexpected dimensions, provider strings and error text", () => {
+  assert.deepEqual(eventAttributes("model.failed", { platform: "teams", trigger: "scheduled", reason: "timeout", detail: "private" }),
+    { event: "model.failed", platform: "teams", trigger: "scheduled", reason: "timeout" });
   const secret = "sk_test_private person@example.test";
   const fields = { org_id: secret, reason: secret, detail: secret, provider: secret, platform: secret, trigger: secret, route_path: secret };
   for (const event of ["upstream.failed", "billing.failed", "model.failed", "sandbox.failed", "storage.failed", "email.send_failed"] as const) {
@@ -137,4 +139,30 @@ test("a synchronous OTLP export error settles the Vercel flush", async () => {
   const processor = awaitingProcessor({ export() { throw new Error("collector unavailable"); } } as never);
   processor.onEmit({} as never);
   await processor.forceFlush();
+});
+
+test("awaitingProcessor coalesces bursts into sequential batches and delivers every record before flush settles", async () => {
+  const batches: number[] = [];
+  const delivered: string[] = [];
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const exporter = {
+    export(batch: { body: string }[], callback: (result: { code: number }) => void) {
+      inFlight++;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      batches.push(batch.length);
+      setTimeout(() => {
+        inFlight--;
+        for (const record of batch) delivered.push(record.body);
+        callback({ code: 0 });
+      }, 15);
+    },
+    shutdown: async () => {},
+  };
+  const processor = awaitingProcessor(exporter as never);
+  for (let i = 0; i < 120; i++) processor.onEmit({ body: `rec_${i}` } as never);
+  await processor.forceFlush();
+  assert.equal(maxInFlight, 1);
+  assert.ok(batches.length <= 2, `expected at most 2 batched exports for 120 records, got ${batches.length}: ${batches.join(",")}`);
+  assert.equal(delivered.length, 120);
 });

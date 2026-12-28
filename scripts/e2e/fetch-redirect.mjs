@@ -1,9 +1,15 @@
+import dns from "node:dns/promises";
+import { syncBuiltinESMExports } from "node:module";
+
 // Only for the local web process the e2e stack starts: a `node --import` preload that sends fetches aimed at external
 // services to fake services on this machine:
 // - api.dub.co -> the fake Dub collector (fake-dub.mjs, WAKA_E2E_DUB_ORIGIN)
 // - api.resend.com -> the fake Resend inbox (fake-email.mjs, WAKA_E2E_RESEND_ORIGIN)
 // - codeload.github.com -> the fake GitHub archive download (fake-github.mjs, WAKA_E2E_GITHUB_ORIGIN)
 // - slack.com/api and files.slack.com -> the fake Slack Web API (WAKA_E2E_SLACK_ORIGIN)
+// - ai-gateway.vercel.sh -> the fake AI Gateway (WAKA_E2E_GATEWAY_ORIGIN)
+// The suggested next message in web chat is answered here with "no suggestion", so it neither reaches a model nor counts
+// as a model call in another spec. WAKA_E2E_NEXT_STEP=1 lets it through.
 // The product code keeps its https addresses. It is in no build output or image; NODE_ENV=production or a target that
 // is not local refuses to start.
 function localOrigin(name) {
@@ -19,17 +25,37 @@ function localOrigin(name) {
   return target;
 }
 
+const vercel = localOrigin("WAKA_E2E_VERCEL_ORIGIN");
+if (vercel) {
+  const resolveTxt = dns.resolveTxt;
+  dns.resolveTxt = async name => name === "_waka.status.example.test"
+    ? (await fetch(new URL("/txt", vercel))).json()
+    : resolveTxt(name);
+  syncBuiltinESMExports();
+}
+
 const dub = localOrigin("WAKA_E2E_DUB_ORIGIN");
 const resend = localOrigin("WAKA_E2E_RESEND_ORIGIN");
 const github = localOrigin("WAKA_E2E_GITHUB_ORIGIN");
 const telegram = localOrigin("WAKA_E2E_TELEGRAM_ORIGIN");
+const teams = localOrigin("WAKA_E2E_TEAMS_ORIGIN");
 const slack = localOrigin("WAKA_E2E_SLACK_ORIGIN");
 const gateway = localOrigin("WAKA_E2E_GATEWAY_ORIGIN");
+
+const nextStep = process.env.WAKA_E2E_NEXT_STEP === "1";
+const noNextStep = () => Response.json({
+  content: [{ type: "text", text: "NONE" }], finishReason: { unified: "stop" }, warnings: [],
+  usage: { inputTokens: { total: 0 }, outputTokens: { total: 0 } },
+});
 
 /** The local service this address is sent to instead, or null when it is not redirected. */
 function targetFor(url) {
   if (url.protocol !== "https:") return null;
   const host = url.hostname.toLowerCase();
+  if (host === "api.vercel.com" || host === "status.example.test") {
+    if (!vercel) throw new Error("e2e Vercel requires a local fake");
+    return vercel;
+  }
   if (host === "api.dub.co") {
     if (!dub) throw new Error("e2e Dub requires a local fake");
     return dub;
@@ -44,6 +70,10 @@ function targetFor(url) {
     if (!slack) throw new Error("e2e Slack requires a local fake");
     return slack;
   }
+  if (["login.botframework.com", "login.microsoftonline.com", "graph.microsoft.com", "smba.trafficmanager.net", "pilot-my.sharepoint.com"].includes(host)) {
+    if (!teams) throw new Error("e2e Teams requires a local fake");
+    return teams;
+  }
   if (gateway && host === "ai-gateway.vercel.sh") return gateway;
   return null;
 }
@@ -57,6 +87,9 @@ function targetFor(url) {
       url = new URL(href);
     } catch {
       return original(input, init);
+    }
+    if (!nextStep && url.hostname === "ai-gateway.vercel.sh" && typeof init?.body === "string" && init.body.includes('"tags":["next-step"]')) {
+      return Promise.resolve(noNextStep());
     }
     const target = targetFor(url);
     if (!target) return original(input, init);

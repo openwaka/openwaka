@@ -1,7 +1,7 @@
 import { randomInt } from "node:crypto";
 import { bounded, until } from "../slack/observe";
 import { id, type Actor, type Case } from "./fixture";
-import { batch, mailBatch, mailbox } from "./mail";
+import { action, mailBatch, mailbox } from "./mail";
 import { blobs, seedDoc } from "./storage";
 import { tool, refused } from "./tools";
 
@@ -29,7 +29,7 @@ export async function telegram(f: Case, actor: Actor) {
       message: { message_id, chat, text: "Select", date: Math.floor(Date.now() / 1000) } } });
   async function keyboard(marker: string) {
     const box = await mailbox(f, actor, "Orders"), start = f.models.length;
-    f.script = (_, i) => i === start ? [{ toolName: batch, input: mailBatch(box.account) }] : "Done.";
+    f.script = (_, i) => i === start ? [{ toolName: action, input: mailBatch(box.account) }] : "Done.";
     await send(f.key + " " + marker);
     const card = () => calls("sendMessage").find(c => c.input.reply_markup?.inline_keyboard);
     await until("real Telegram keyboard", async () => !!card(), f.signal);
@@ -48,7 +48,7 @@ export async function delivery(f: Case, kind: "file" | "pdf" | "linked") {
   const actor = await f.member(), tg = await telegram(f, actor);
   const { telegramAuth } = await import("../../agent/lib/telegram-auth");
   const current = telegramAuth(tg.current, tg.chatId), session = { id: id(), auth: { current, initiator: current } };
-  const { default: send } = await import("../../agent/tools/send_file");
+  const { fileSender } = await import("../../agent/tools/send_file");
   const { exportDocPdfTool } = await import("../../agent/tools/docs");
   const { readDocPdf } = await import("../../../../packages/db/src/docs");
   const gate = f.gate(), path = "/workspace/sample.txt", bytes = id();
@@ -64,7 +64,7 @@ export async function delivery(f: Case, kind: "file" | "pdf" | "linked") {
       });
       return tool(f, session, pdf, { doc: doc.doc.id }, id(), { channel }).execute();
     }
-    return tool(f, session, send, { path }, id(), { channel, getSandbox: async () => ({
+    return tool(f, session, fileSender(), { path }, id(), { channel, getSandbox: async () => ({
       run: async () => ({ exitCode: 0, stdout: path }),
       readFile: async () => { await gate.hold(f.signal); return new Response(bytes).body; },
     }) }).execute();

@@ -3,16 +3,36 @@
 import * as React from "react";
 import useSWR, { SWRConfig, useSWRConfig, type SWRConfiguration } from "swr";
 
+import type { ActivitySource } from "@/lib/activity";
 import {
+  docRequestUrl,
+  fetchActivityHistory,
+  fetchBrowserSignIns,
+  fetchDocRequest,
+  fetchEventDestinations,
+  fetchEventHandlers,
+  fetchOrgActivity,
   fetchOrgBilling,
   fetchOrgBillingBalance,
+  fetchOrgBillingUsage,
+  fetchOrgGoal,
+  fetchOrgGoals,
+  fetchOrgMembers,
   fetchOrgReminder,
+  fetchReminderRoom, fetchTaskApprovals,
   reminderDetailUrl,
+  reminderRoomUrl,
   fetchOrgSetup,
   fetchOrgSkill,
+  fetchOrgSkillCommands,
+  fetchSkillSubmission,
+  fetchSkillSubmissions,
   fetchOrgSkills,
 } from "@/lib/api/real-client";
+import type { UsageRange } from "@/lib/billing-model";
+import type { DocRequestNames, DocRequestState } from "@/lib/doc-access-copy";
 import { fetchMembers, type MembersData } from "@/lib/members-data";
+import type { DocAccessRequest } from "@/lib/web-chat";
 
 /**
  * Client-side SWR cache for workbench pages. Show the last data immediately while refreshing it in the background.
@@ -59,18 +79,61 @@ const base = (orgId: string) => `/api/orgs/${orgId}`;
 /** Read endpoints for each page, keyed by their API URLs. */
 export const orgResources = {
   billing: (orgId: string) => api(`${base(orgId)}/billing`, () => fetchOrgBilling(orgId)),
+  billingUsage: (orgId: string, range: UsageRange, admin: boolean) =>
+    api(`${base(orgId)}/billing/usage?range=${range}#${admin ? "team" : "self"}`, () => fetchOrgBillingUsage(orgId, range)),
+  /** The member's own usage, for their profile. */
+  ownUsage: (orgId: string, range: UsageRange) =>
+    api(`${base(orgId)}/billing/usage?range=${range}&scope=self`, () => fetchOrgBillingUsage(orgId, range, true)),
   /** The account menu's balance. */
   billingBalance: (orgId: string) => api(`${base(orgId)}/billing?view=balance`, () => fetchOrgBillingBalance(orgId)),
   /** The member's setup progress, for the sidebar's setup card. */
   setup: (orgId: string) => api(`${base(orgId)}/setup`, () => fetchOrgSetup(orgId)),
+  /** The websites the member stays signed in to, for their profile. */
+  browserSignIns: (orgId: string) => api(`${base(orgId)}/browser-sign-ins`, () => fetchBrowserSignIns(orgId)),
+  activity: (orgId: string) => api(`${base(orgId)}/activity`, async () => {
+    const reply = await fetchOrgActivity(orgId);
+    // Counted in the menu of every page, like the goals below.
+    return reply.status === 200 && !reply.body.waiting ? { status: 0, body: { error: "NETWORK_ERROR" } } : reply;
+  }),
+  activityHistory: (orgId: string, source: ActivitySource | null, before: string | null) =>
+    api(`${base(orgId)}/activity/history?source=${source ?? ""}&before=${before ?? ""}`, async () => {
+      const reply = await fetchActivityHistory(orgId, source, before);
+      return reply.status === 200 && !reply.body.items ? { status: 0, body: { error: "NETWORK_ERROR" } } : reply;
+    }),
+  eventHandlers: (orgId: string) => api(`${base(orgId)}/event-triggers`, () => fetchEventHandlers(orgId)),
+  eventDestinations: (orgId: string) => api(`${base(orgId)}/event-triggers?view=destinations`, () => fetchEventDestinations(orgId)),
+  goals: (orgId: string) => api(`${base(orgId)}/goals`, async () => {
+    const reply = await fetchOrgGoals(orgId);
+    // The menu of every page counts these. A reply that was cut off has no list, so it is a failed read.
+    return reply.status === 200 && !reply.body.goals ? { status: 0, body: { error: "NETWORK_ERROR" } } : reply;
+  }),
+  /** The goals others have in Slack channels the member can open. */
+  channelGoals: (orgId: string) => api(`${base(orgId)}/goals?scope=channels`, () => fetchOrgGoals(orgId, "channels")),
+  /** The team's goals. Admins only. */
+  teamGoals: (orgId: string) => api(`${base(orgId)}/goals?scope=team`, () => fetchOrgGoals(orgId, "team")),
+  goal: (orgId: string, goalId: string) => api(`${base(orgId)}/goals/${goalId}`, () => fetchOrgGoal(orgId, goalId)),
+  members: (orgId: string) => api(`${base(orgId)}/members`, () => fetchOrgMembers(orgId)),
   reminder: (orgId: string, reminderId: string, runId?: string | null) => api(reminderDetailUrl(orgId, reminderId, runId), () => fetchOrgReminder(orgId, reminderId, runId)),
+  /** What a task's runs may do without asking. */
+  taskApprovals: (orgId: string, reminderId: string) => api(`${base(orgId)}/reminders/${reminderId}/approvals`, () => fetchTaskApprovals(orgId, reminderId)),
+  reminderRoom: (orgId: string, reminderId: string) => api(reminderRoomUrl(orgId, reminderId), () => fetchReminderRoom(orgId, reminderId)),
   skills: (orgId: string) => api(`${base(orgId)}/skills`, () => fetchOrgSkills(orgId)),
+  /** The slash commands of web chat. */
+  skillCommands: (orgId: string) => api(`${base(orgId)}/skill-commands`, () => fetchOrgSkillCommands(orgId)),
+  /** Members' drafts waiting for an admin. Admins only. */
+  skillSubmissions: (orgId: string) => api(`${base(orgId)}/skill-submissions`, () => fetchSkillSubmissions(orgId)),
+  skillSubmission: (orgId: string, id: string) => api(`${base(orgId)}/skill-submissions/${encodeURIComponent(id)}`, () => fetchSkillSubmission(orgId, id)),
   skill: (orgId: string, name: string) => api(`${base(orgId)}/skills/${encodeURIComponent(name)}`, () => fetchOrgSkill(orgId, name)),
 };
 
 /** Members combines multiple Better Auth calls under its own key. Include the role because admins also fetch pending invitations. */
 export function membersResource(orgId: string, isAdmin: boolean): OrgResource<MembersData> {
   return { key: `${base(orgId)}/members#${isAdmin ? "admin" : "member"}`, load: () => fetchMembers(orgId, isAdmin) };
+}
+
+/** A teammate's request to open a Doc. It belongs to the Doc's team, whichever team is open. */
+export function docRequestResource(request: DocAccessRequest) {
+  return api(docRequestUrl(request), () => fetchDocRequest(request)) as OrgResource<DocRequestNames & { state: DocRequestState }>;
 }
 
 type Loader = () => Promise<unknown>;
@@ -127,7 +190,13 @@ export function useOrgResource<T>(resource: OrgResource<T> | null, options?: SWR
     bumpInvalidations();
     return mutate();
   }, [key, mutate]);
-  return { data: swr.data, error: swr.error, reload };
+  /** Change the cached answer at once. A read that began before is dropped. */
+  const update = React.useCallback((next: (data: T | undefined) => T | undefined) => {
+    if (key) inflight.delete(key);
+    bumpInvalidations();
+    return mutate(next, { revalidate: false });
+  }, [key, mutate]);
+  return { data: swr.data, error: swr.error, reload, update };
 }
 
 /** Refetch only the exact key. */
@@ -153,6 +222,18 @@ export function useInvalidateSkills() {
     (orgId: string, name?: string) =>
       Promise.all([refresh(orgResources.skills(orgId).key), ...(name ? [refresh(orgResources.skill(orgId, name).key)] : [])]),
     [refresh],
+  );
+}
+
+/** After an admin decided on a member's draft: the drafts still waiting, that draft, and the team's skills it may have changed. */
+export function useInvalidateSkillSubmission() {
+  const refresh = useRefreshOrgKey();
+  const invalidateSkills = useInvalidateSkills();
+  return React.useCallback(
+    (orgId: string, submission: { id: string; name: string }) => Promise.all([
+      refresh(orgResources.skillSubmission(orgId, submission.id).key), refresh(orgResources.skillSubmissions(orgId).key), invalidateSkills(orgId, submission.name),
+    ]),
+    [refresh, invalidateSkills],
   );
 }
 
@@ -199,9 +280,13 @@ function orgResourcesForHref(href: string, orgId: string | null, role: string | 
   const path = href.split(/[?#]/)[0];
   if (path === "/members") return [membersResource(orgId, role === "admin")];
   if (path === "/skills") return [orgResources.skills(orgId)];
-  const detail = path.match(/^\/(reminders|skills)\/([^/]+)$/);
+  if (path === "/activity") return [orgResources.activity(orgId)];
+  if (path === "/goals" || path === "/goals/new") return [orgResources.goals(orgId)];
+  if (path === "/reminders") return [orgResources.eventHandlers(orgId)];
+  const detail = path.match(/^\/(goals|reminders|skills)\/([^/]+)$/);
   if (detail) {
     const id = decodeURIComponent(detail[2]);
+    if (detail[1] === "goals") return [orgResources.goal(orgId, id)];
     if (detail[1] === "reminders") return [orgResources.reminder(orgId, id)];
     return [orgResources.skill(orgId, id)];
   }

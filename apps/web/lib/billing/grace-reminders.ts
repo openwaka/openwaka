@@ -25,7 +25,7 @@ export async function remindUnpaidRenewals(now = new Date()) {
   const deadlines = new Map<string, Date>();
   for (const grant of grants) if (grant.expiresAt && !deadlines.has(grant.organizationId)) deadlines.set(grant.organizationId, grant.expiresAt);
   for (const [organizationId, deadline] of deadlines) {
-    await notifyTeamAdmins(organizationId, (team) => ({ kind: "grace_ending", team, deadline }));
+    await notifyTeamAdmins(organizationId, (team) => ({ kind: "grace_ending", organizationId, team, deadline }));
   }
   return deadlines.size;
 }

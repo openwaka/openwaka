@@ -239,7 +239,7 @@ export async function handleTeamsNextStepInvoke(params: {
     return { handled: true, response: invokeMessage(copy.expired) };
   }
   if (result.status === "failed") {
-    return { handled: true, response: invokeMessage(copy.failed.error) };
+    return { handled: true, response: invokeMessage(copy.actionFailed) };
   }
   return {
     handled: true,

@@ -1,11 +1,15 @@
 import {
   db,
   deleteNextStepActionsForOrg,
+  deleteNextStepActionsForTeamsOrg,
   generateNextStepToken,
+  hasOfferedNextStepSchedule,
   readActiveNextStepActionSet,
   readNextStepActionSet,
+  retireActiveNextStepActions,
   saveNextStepActionSet,
   tables,
+  updateNextStepScheduleState,
   webThreadId,
 } from "@waka/db";
 import { eq } from "drizzle-orm";
@@ -544,4 +548,90 @@ test("concurrent double-click deduplicates (202 then 409) and transient dispatch
   assert.equal(recoveredCalls.length, 1);
   assert.equal(recoveredCalls[0]!.text, "展开细节");
   assert.ok(Array.isArray(recoveredCalls[0]!.history) && recoveredCalls[0]!.history.length > 0, "persisted history forwarded on session recovery");
+});
+
+test("follow-up question or time edit while waiting_confirmation keeps pointer/token, saves actual time, clears offeredSchedule on click, and Teams disconnect purges rows", async () => {
+  // 1. Clicking a schedule button clears offeredSchedule so future turns can offer schedules again;
+  // retiring while waiting_confirmation does NOT clear the active pointer.
+  const token = generateNextStepToken();
+  const thread = webThreadId(memberId);
+  const auth = memberAuth("waka-web", member, {
+    webThreadId: thread,
+    [NEXT_STEP_ACTION_TOKEN_ATTR]: token,
+    [NEXT_STEP_ACTION_ORG_ATTR]: orgId,
+    [NEXT_STEP_ACTION_MEMBER_ATTR]: memberId,
+  });
+  await saveNextStepActionSet({
+    token, orgId, memberId, userId, requesterName: "Ada", locale: "zh", channel: "web",
+    conversationKey: thread, replyId: "r-wait-edit", sessionId: "s-wait-edit", auth,
+    actions: [{
+      kind: "schedule",
+      label: "每个工作日 11:00 发到这里（需确认花费）",
+      message: "按每个工作日 11:00 设成定时",
+      schedule: { kind: "weekly", weekdays: [1, 2, 3, 4, 5], minuteOfDay: 11 * 60, timeZone: "Asia/Shanghai", explicitTime: true, showTimeZone: false },
+      requiresSpendConfirm: true,
+    }],
+  });
+  assert.equal(await hasOfferedNextStepSchedule(orgId, memberId, "web", thread), true);
+  await dispatchNextStepClick({
+    orgId, memberId, token, actionIndex: 0,
+    attachSession: () => ({ send: async () => ({}) } as never),
+  });
+  assert.equal(await hasOfferedNextStepSchedule(orgId, memberId, "web", thread), false, "acting on schedule button clears offeredSchedule");
+  await updateNextStepScheduleState(orgId, memberId, token, { status: "waiting_confirmation" });
+
+  // Member types a follow-up while confirmation card is open -> retireActiveNextStepActions MUST keep pointer intact!
+  const retiredDuringWait = await retireActiveNextStepActions(orgId, memberId, "web", thread);
+  assert.equal(retiredDuringWait, null);
+  const stillActive = await readActiveNextStepActionSet(orgId, memberId, "web", thread);
+  assert.equal(stillActive?.token, token);
+  assert.equal(stillActive?.scheduleState?.status, "waiting_confirmation");
+
+  // 2. Member typed a follow-up edit ("改成 10 点吧") in the same turn (2 user deliveries in turn) ->
+  // schedule_task accepts 10:00 and writes 10:00 (actual saved time!) into summaryLabel!
+  const view = emptySessionView();
+  const emit = (type: string, data: object) => foldLine(view, { facts: [{ type, data }] }, view.position, { retention: "operational" });
+  emit("turn.started", { turnId: "turn-steered" });
+  emit("delivery.admitted", { deliveryId: "d1", principal: { type: "user", id: userId }, parts: [{ kind: "text", value: "按每个工作日 11:00 设成定时" }] });
+  emit("delivery.consumed", { deliveryId: "d1", turnId: "turn-steered" });
+  emit("delivery.admitted", { deliveryId: "d2", principal: { type: "user", id: userId }, parts: [{ kind: "text", value: "改成 10 点吧" }] });
+  emit("delivery.consumed", { deliveryId: "d2", turnId: "turn-steered" });
+
+  const session = { id: "s-wait-edit", auth: { current: auth, initiator: auth }, turn: { id: "turn-steered" } };
+  const tools = await reminderTools({
+    session, now: new Date(), turn: { id: "turn-steered" }, view: snapshotOf(view), memo: async (_k: unknown, fn: () => unknown) => fn(),
+  } as never);
+  assert.ok(tools);
+  const scheduleTool = tools.schedule_task as unknown as {
+    approval: { request: (arg: unknown) => Promise<unknown> };
+    execute: (input: unknown, ctx: unknown) => Promise<{ ok: boolean; task?: { id: string } }>;
+  };
+
+  // Missing paid budget is STILL blocked even when steered!
+  const editedNoBudget = { title: "早报", instruction: "整理行业早报", kind: "weekly", weekdays: [1, 2, 3, 4, 5], time: "10:00" };
+  await assert.rejects(() => scheduleTool.execute(editedNoBudget, { session, callId: "c-steered-nb" }), /aisaBudgetUsd/);
+
+  // Edited 10:00 WITH budget succeeds and updates summaryLabel to 10:00 (not button's 11:00)!
+  const editedValid = { title: "早报", instruction: "整理行业早报", kind: "weekly", weekdays: [1, 2, 3, 4, 5], time: "10:00", aisaBudgetUsd: 0.5 };
+  assert.equal(await scheduleTool.approval.request({ toolInput: editedValid, session, callId: "c-steered-ok" }), "user-approval");
+  const saved = await scheduleTool.execute(editedValid, { session, callId: "c-steered-ok", approval: { approved: true } });
+  assert.equal(saved.ok, true);
+  const finalState = await readNextStepActionSet(orgId, memberId, token);
+  assert.equal(finalState?.scheduleState?.status, "scheduled");
+  if (finalState?.scheduleState?.status === "scheduled") {
+    assert.match(finalState.scheduleState.summaryLabel, /10:00/, "summary reflects actual edited time 10:00");
+    assert.doesNotMatch(finalState.scheduleState.summaryLabel, /11:00/, "does not keep stale button time 11:00");
+  }
+
+  // 3. Teams disconnect cleans up Teams next-step rows without touching web rows.
+  const teamsToken = generateNextStepToken();
+  await saveNextStepActionSet({
+    token: teamsToken, orgId, memberId, userId, requesterName: "Ada", locale: "zh", channel: "teams",
+    conversationKey: "tenant-purge:room-purge", replyId: "r-tp", sessionId: "s-tp",
+    auth: { authenticator: "waka-teams", principalId: userId, principalType: "user", attributes: { orgId, memberId, userId } },
+    actions: [{ kind: "prompt", label: "继续", message: "继续" }],
+  });
+  await deleteNextStepActionsForTeamsOrg(orgId);
+  assert.equal(await readNextStepActionSet(orgId, memberId, teamsToken), null, "Teams next-step rows deleted on disconnect");
+  assert.ok(await readNextStepActionSet(orgId, memberId, token), "web next-step rows untouched");
 });

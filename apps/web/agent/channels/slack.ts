@@ -94,6 +94,7 @@ import {
   retireSlackNextStepActions,
   SLACK_NEXT_STEP_ACTION_PREFIX,
 } from "../lib/slack-next-step";
+import { NEXT_STEP_ACTION_AUTH_ATTRS } from "../lib/next-step-dispatch";
 import { answerScheduledBudget, hasOpenCard, hasScheduledCard, messageScheduledBudget, scheduledOutcome, showScheduledBudget, stepReview } from "../lib/scheduled-budget";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { goalWakeIssuerPrefix, isGoalWake } from "../lib/goal-auth";
@@ -791,7 +792,7 @@ const slack = slackChannel({
   uploadPolicy: { maxBytes: SLACK_FILE_LIMIT },
   turnPolicy: "steer",
   // Eve's default plus the run a reply continues, so that a second message during the turn keeps it.
-  preserveAuthAttributes: ["action_token", CONTINUED_RUN],
+  preserveAuthAttributes: ["action_token", CONTINUED_RUN, ...NEXT_STEP_ACTION_AUTH_ATTRS],
   // Names only: a member's email address stays on the server, where resolveSlackSender matches it to an account.
   messageContext: { users: {
     name: true,

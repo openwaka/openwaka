@@ -48,6 +48,7 @@ import {
   offerTeamsNextStepActions,
   retireTeamsNextStepActions,
 } from "./teams-next-step";
+import { NEXT_STEP_ACTION_AUTH_ATTRS } from "./next-step-dispatch";
 
 type Auth = NonNullable<NonNullable<TeamsInboundResult>["auth"]>;
 type Admission = {
@@ -596,6 +597,8 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen,
             await interactiveReply(auth, replyContext(channel, auth), notice);
           } else if (data.outcome === "completed" && auth && !auth.attributes.teamsExternalFingerprint) {
             const reply = replyContext(channel, auth);
+            // Clear 👀 right after the reply lands so the user does not wait up to 6s while next-step buttons generate.
+            await clearWorking(reply.teams, channel.state);
             const tenantId = reply.teams.tenantId;
             if (tenantId && reply.teams.serviceUrl && reply.teams.conversationId && reply.teams.conversationType) {
               await offerTeamsNextStepActions({
@@ -657,7 +660,7 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen,
     return result;
   };
   installApprovalSteering(adapter);
-  adapter.preserveAuthAttributes = [CONTINUED_RUN];
+  adapter.preserveAuthAttributes = [CONTINUED_RUN, ...NEXT_STEP_ACTION_AUTH_ATTRS];
 
   const routes = channel.routes.map(route => {
     if (route.transport === "websocket") return route;

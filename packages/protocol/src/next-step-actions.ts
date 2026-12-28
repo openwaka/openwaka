@@ -227,6 +227,7 @@ export const NEXT_STEP_COPY: Record<Locale, {
   scheduled: (summary: string, nextRun: string) => string;
   viewOrCancel: string;
   denied: string;
+  actionFailed: string;
   failed: Record<NextStepScheduleFailureReason, string>;
   requesterOnly: (name: string) => string;
   chose: (name: string, label: string) => string;
@@ -241,6 +242,7 @@ export const NEXT_STEP_COPY: Record<Locale, {
     scheduled: (summary, nextRun) => `Scheduled: ${summary}. Next run: ${nextRun}.`,
     viewOrCancel: "View or cancel",
     denied: "Not scheduled: you did not approve.",
+    actionFailed: "Couldn't send that right now. Just tell me directly.",
     failed: {
       stopped: "Not scheduled: stopped before finishing.",
       credits: "Not scheduled: out of team credits.",
@@ -260,6 +262,7 @@ export const NEXT_STEP_COPY: Record<Locale, {
     scheduled: (summary, nextRun) => `已设好：${summary}，下一次是 ${nextRun}。`,
     viewOrCancel: "查看或取消",
     denied: "没有设好：你没有同意",
+    actionFailed: "刚才没发出去，直接跟我说就行。",
     failed: {
       stopped: "没有设好：已中途停止",
       credits: "没有设好：团队积分不足",
@@ -279,6 +282,7 @@ export const NEXT_STEP_COPY: Record<Locale, {
     scheduled: (summary, nextRun) => `Agendado: ${summary}. Próxima execução: ${nextRun}.`,
     viewOrCancel: "Ver ou cancelar",
     denied: "Não agendado: você não aprovou.",
+    actionFailed: "Não consegui enviar agora. Pode me pedir diretamente.",
     failed: {
       stopped: "Não agendado: interrompido antes de concluir.",
       credits: "Não agendado: sem créditos da equipe.",
@@ -298,6 +302,7 @@ export const NEXT_STEP_COPY: Record<Locale, {
     scheduled: (summary, nextRun) => `Geplant: ${summary}. Nächster Lauf: ${nextRun}.`,
     viewOrCancel: "Ansehen oder abbrechen",
     denied: "Nicht geplant: Sie haben nicht zugestimmt.",
+    actionFailed: "Das konnte gerade nicht gesendet werden. Schreiben Sie mir einfach direkt.",
     failed: {
       stopped: "Nicht geplant: vorzeitig gestoppt.",
       credits: "Nicht geplant: Team-Guthaben aufgebraucht.",

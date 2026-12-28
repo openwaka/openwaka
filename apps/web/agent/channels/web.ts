@@ -107,7 +107,7 @@ import { lowCreditNotice, lowCreditScope, readCreditNotice } from "../lib/credit
 import { answerScheduledBudget, hasScheduledBudget, hasScheduledCard, privateChatInput, scheduledBudgetId, settledChoice, showScheduledBudget } from "../lib/scheduled-budget";
 import { isIsolatedScheduledAuth, scheduledSessionAddress } from "../lib/scheduled-run";
 import { claimNextStep, inspectTurnForNextStep, offerNextStep, writeNextStepResult, type ChatTurn, type RepliedTurn } from "../lib/next-step";
-import { dispatchNextStepClick, trackNextStepActionsShown } from "../lib/next-step-dispatch";
+import { dispatchNextStepClick, NEXT_STEP_ACTION_AUTH_ATTRS, trackNextStepActionsShown } from "../lib/next-step-dispatch";
 import { applySkillCommand } from "../lib/skill-command";
 import { turnFailureNotice, type TurnFailure } from "../lib/turn-failure";
 import { webIntroduction, welcomeWithoutCredits } from "../lib/web-introduction";
@@ -1025,6 +1025,7 @@ type HeldAttributes = Record<string, string>;
 const batchHash = ({ heading, rows }: { heading: string; rows: string[] }) => createHash("sha256").update(JSON.stringify([heading, rows])).digest("hex");
 
 type WebAdapter = {
+  preserveAuthAttributes?: readonly string[];
   deliver(
     payload: {
       answers?: readonly { interactionId: string; optionId?: string }[];
@@ -1036,6 +1037,7 @@ type WebAdapter = {
   ): unknown;
 };
 const webAdapter = (bridge.channel as typeof bridge.channel & { adapter: WebAdapter }).adapter;
+webAdapter.preserveAuthAttributes = [...NEXT_STEP_ACTION_AUTH_ATTRS];
 const originalWebDeliver = webAdapter.deliver;
 webAdapter.deliver = async (payload, ctx) => {
   if (payload.auth?.attributes?.webParticipant) {

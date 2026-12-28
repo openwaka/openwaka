@@ -313,7 +313,7 @@ for (const name of ["telegram", "whatsapp", "imessage", "teams"] as const) {
     await failTurn(continued, "interrupted");
     assert.match(background(await say(ana, "continue"))!, /already continued this run at 20/);
     // A second message that joins the turn keeps the run in its attributes.
-    assert.deepEqual(Reflect.get(await app(name), "adapter").preserveAuthAttributes, ["continuedRun"]);
+    assert.ok((Reflect.get(await app(name), "adapter").preserveAuthAttributes as string[]).includes("continuedRun"));
   });
 
   test(`${name}: a later finished result settles the task's notice, and an unfinished one offers a reply`, async () => {

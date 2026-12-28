@@ -27,7 +27,7 @@ import {
   type Database,
   type StoredNextStepActionSet,
 } from "@waka/db";
-import { formatMinuteOfDay, formatScheduleConfirmedSummary, type NextStepScheduleAction } from "@waka/protocol/next-step-actions";
+import { formatMinuteOfDay, formatScheduleConfirmedSummary, type NextStepScheduleAction, type NextStepScheduleSpec } from "@waka/protocol/next-step-actions";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import {
@@ -36,7 +36,7 @@ import {
 } from "@waka/db/reminder-management";
 import { nextSlotAfter, wallClock, weeklySlot, type Schedule, type WeeklyPace } from "@waka/db/reminder-schedule";
 import { defineState } from "eve/context";
-import { calls } from "eve/events";
+import { calls, deliveries } from "eve/events";
 import { defineDynamic, defineTool, type DynamicContext, type DynamicToolSet, type ToolContext } from "eve/tools";
 import { z } from "zod";
 
@@ -975,8 +975,20 @@ export async function reminderTools(ctx: DynamicContext) {
     return saved && chosen?.kind === "schedule" ? { orgId, memberId, token, record: saved, action: chosen } : null;
   })();
   const scheduleTimeZone = buttonSchedule?.action.schedule.timeZone ?? timeZone;
+  // If the member typed a follow-up message in the same turn (e.g., "change to 10:00" while a confirmation card was open),
+  // lift the schedule lock so their explicit edit can be saved, while still requiring paid-data spend confirmation.
+  const userSteeredTurn = Boolean(
+    buttonSchedule && ctx.view && ctx.turn &&
+    deliveries(ctx.view, { turnId: ctx.turn.id }).filter(
+      d => d.principal?.type === "user" && !d.reply && (d.parts?.length ?? 0) > 0,
+    ).length > 1,
+  );
   const verifyButtonSchedule = (task: ReturnType<typeof createInput>, requested: string | undefined) => {
     if (!buttonSchedule) return;
+    if (buttonSchedule.action.requiresSpendConfirm && task.aisaBudgetMicros === null) {
+      throw new Error("This task uses paid AIsa data. Pass aisaBudgetUsd so the member can review and approve the per-run spend cap.");
+    }
+    if (userSteeredTurn) return;
     if (requested !== undefined) {
       throw new Error("This schedule button delivers to the current conversation. Do not set slackChannel or teamsRoom.");
     }
@@ -998,9 +1010,6 @@ export async function reminderTools(ctx: DynamicContext) {
           ? `kind="monthly", dayOfMonth=${spec.dayOfMonth}, time="${formatMinuteOfDay(spec.minuteOfDay)}"`
           : `kind="interval", everyMinutes=${spec.everyMinutes}`;
       throw new Error(`The schedule must match the button clicked by the member (${expected}, timeZone="${spec.timeZone}").`);
-    }
-    if (buttonSchedule.action.requiresSpendConfirm && task.aisaBudgetMicros === null) {
-      throw new Error("This task uses paid AIsa data. Pass aisaBudgetUsd so the member can review and approve the per-run spend cap.");
     }
   };
   const newTask = newTaskSchema(minInterval, posts);
@@ -1205,7 +1214,16 @@ export async function reminderTools(ctx: DynamicContext) {
           if (consents.length) await replaceTaskConsents(row, consents, tx);
           let updatedAction: StoredNextStepActionSet | null = null;
           if (buttonSchedule) {
-            const summaryLabel = formatScheduleConfirmedSummary(buttonSchedule.action.schedule, buttonSchedule.record.locale);
+            const actualSpec: NextStepScheduleSpec | null = task.schedule.kind === "weekly"
+              ? { kind: "weekly", weekdays: task.schedule.weekdays, minuteOfDay: task.schedule.minuteOfDay, timeZone: row.timeZone, explicitTime: true, showTimeZone: true }
+              : task.schedule.kind === "monthly"
+                ? { kind: "monthly", dayOfMonth: task.schedule.dayOfMonth, minuteOfDay: task.schedule.minuteOfDay, timeZone: row.timeZone, explicitTime: true, showTimeZone: true }
+                : task.schedule.kind === "interval"
+                  ? { kind: "interval", everyMinutes: task.schedule.everyMinutes, timeZone: row.timeZone, explicitTime: true, showTimeZone: true }
+                  : null;
+            const summaryLabel = actualSpec
+              ? formatScheduleConfirmedSummary(actualSpec, buttonSchedule.record.locale)
+              : formatScheduleTiming(task.schedule, row.nextRunAt, row.timeZone, buttonSchedule.record.locale, input.at);
             const nextRunLabel = row.nextRunAt
               ? (() => {
                 const w = wallClock(row.nextRunAt, row.timeZone);

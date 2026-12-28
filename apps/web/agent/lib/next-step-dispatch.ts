@@ -17,6 +17,11 @@ import { syncNextStepMessage } from "./next-step-notify";
 export const NEXT_STEP_ACTION_TOKEN_ATTR = "nextStepActionToken";
 export const NEXT_STEP_ACTION_ORG_ATTR = "nextStepActionOrgId";
 export const NEXT_STEP_ACTION_MEMBER_ATTR = "nextStepActionMemberId";
+export const NEXT_STEP_ACTION_AUTH_ATTRS = [
+  NEXT_STEP_ACTION_TOKEN_ATTR,
+  NEXT_STEP_ACTION_ORG_ATTR,
+  NEXT_STEP_ACTION_MEMBER_ATTR,
+] as const;
 
 type AttachSessionFn = RouteHandlerArgs<unknown>["attachSession"];
 

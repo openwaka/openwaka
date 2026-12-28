@@ -225,5 +225,7 @@ export async function handleSlackNextStepAction(params: {
 
   if (result.status === "already_handled" || result.status === "expired") {
     await tellEphemeral(NEXT_STEP_COPY[stored.locale].expired);
+  } else if (result.status === "failed") {
+    await tellEphemeral(NEXT_STEP_COPY[stored.locale].actionFailed);
   }
 }

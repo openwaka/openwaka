@@ -358,7 +358,7 @@ export function NextStepActions({
         })}
       </div>
       {actionError === "failed" ? (
-        <p role="alert" className="text-xs text-destructive">{copy.failed.error}</p>
+        <p role="alert" className="text-xs text-destructive">{copy.actionFailed}</p>
       ) : null}
     </div>
   );

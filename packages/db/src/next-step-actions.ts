@@ -279,6 +279,13 @@ export async function claimNextStepAction(
         AND cache_key = ${actionCacheKey(orgId, memberId, token)}
         AND value::jsonb ->> 'claimId' = ${claimId}
     `);
+    // Member acted on the schedule button, so do not suppress future schedule buttons in this conversation.
+    await database.execute(sql`
+      UPDATE chat_state_cache
+      SET value = jsonb_set(value::jsonb, '{offeredSchedule}', 'false'::jsonb)::text, updated_at = ${now}
+      WHERE key_prefix = ${NEXT_STEP_ACTIVE_PREFIX}
+        AND cache_key = ${activeCacheKey(orgId, memberId, parsed.channel, parsed.conversationKey)}
+    `);
   }
   return { record: parsed, action, claimId };
 }
@@ -287,7 +294,7 @@ export async function claimNextStepAction(
 export async function releaseNextStepAction(
   orgId: string, memberId: string, token: string, claimId: string, database: Database = db,
 ): Promise<boolean> {
-  const rows = await database.execute<{ cache_key: string }>(sql`
+  const rows = await database.execute<{ value: string }>(sql`
     UPDATE chat_state_cache
     SET value = ((value::jsonb - 'claimId' - 'chosenIndex' - 'scheduleState') || '{"status":"open"}'::jsonb)::text,
         updated_at = now()
@@ -295,9 +302,21 @@ export async function releaseNextStepAction(
       AND cache_key = ${actionCacheKey(orgId, memberId, token)}
       AND value::jsonb ->> 'status' = 'claimed'
       AND value::jsonb ->> 'claimId' = ${claimId}
-    RETURNING cache_key
+    RETURNING value
   `, "objects");
-  return rows.length > 0;
+  if (!rows.length) return false;
+  try {
+    const parsed = JSON.parse(rows[0]!.value) as StoredNextStepActionSet;
+    if (parsed.actions.some(a => a.kind === "schedule")) {
+      await database.execute(sql`
+        UPDATE chat_state_cache
+        SET value = jsonb_set(value::jsonb, '{offeredSchedule}', 'true'::jsonb)::text, updated_at = now()
+        WHERE key_prefix = ${NEXT_STEP_ACTIVE_PREFIX}
+          AND cache_key = ${activeCacheKey(orgId, memberId, parsed.channel, parsed.conversationKey)}
+      `);
+    }
+  } catch { /* ignore */ }
+  return true;
 }
 
 /** Mark an action set as retired (e.g., session gone or expired). */
@@ -348,13 +367,14 @@ export async function retireActiveNextStepActions(
       )
     RETURNING value
   `, "objects");
+  if (!rows.length) return null;
   const nextPtr: ActivePointer = { token: null, replyId: null, offeredSchedule: parsed.offeredSchedule };
   await database.execute(sql`
     UPDATE chat_state_cache
     SET value = ${JSON.stringify(nextPtr)}, updated_at = ${now}
     WHERE key_prefix = ${NEXT_STEP_ACTIVE_PREFIX} AND cache_key = ${aKey} AND value::jsonb ->> 'token' = ${parsed.token}
   `);
-  return rows[0] ? (JSON.parse(rows[0].value) as StoredNextStepActionSet) : null;
+  return JSON.parse(rows[0]!.value) as StoredNextStepActionSet;
 }
 
 /** Update the schedule status (and optionally `createdTaskId`) on a claimed action set. */
@@ -482,5 +502,21 @@ export async function deleteNextStepActionsForSlackOrg(orgId: string, database: 
     WHERE key_prefix = ${NEXT_STEP_ACTION_PREFIX}
       AND starts_with(cache_key, ${orgId + ":"})
       AND CASE WHEN key_prefix = ${NEXT_STEP_ACTION_PREFIX} THEN value::jsonb ->> 'channel' END = 'slack'
+  `);
+}
+
+/** Delete all Teams next-step action rows for a disconnected Teams tenant. */
+export async function deleteNextStepActionsForTeamsOrg(orgId: string, database: Database = db): Promise<void> {
+  await database.execute(sql`
+    DELETE FROM chat_state_cache
+    WHERE key_prefix = ${NEXT_STEP_ACTIVE_PREFIX}
+      AND starts_with(cache_key, ${orgId + ":"})
+      AND split_part(cache_key, ':', 3) = 'teams'
+  `);
+  await database.execute(sql`
+    DELETE FROM chat_state_cache
+    WHERE key_prefix = ${NEXT_STEP_ACTION_PREFIX}
+      AND starts_with(cache_key, ${orgId + ":"})
+      AND CASE WHEN key_prefix = ${NEXT_STEP_ACTION_PREFIX} THEN value::jsonb ->> 'channel' END = 'teams'
   `);
 }

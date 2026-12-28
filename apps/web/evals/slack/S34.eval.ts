@@ -46,6 +46,7 @@ export default defineEval<typeof config>({
           if (op === "chat.postMessage" && fields.channel === channel && ++tries === (mode === "partial" ? 2 : mode === "retry" ? 1 : 0))
             f.faults.set(op, [{ error: "channel_not_found" }]);
         };
+        const from = f.calls.length;
         const action = await click(f, msg, mode === "reject" ? reject : post);
         f.before = undefined;
         const count = () => shares(draft.root).length;
@@ -55,7 +56,8 @@ export default defineEval<typeof config>({
           await f.click(msg, reject);
         } else if (mode === "retry") {
           f.check(!count() && !!initial && await expiry(key) === initial && (await docs(f)).find(d => d.id === staged.id)?.visibility === "team" &&
-            /retry/.test(f.accepted.at(-1)?.text ?? ""), "failed send restores review at original expiry");
+            // Only the person who pressed the button sees this notice.
+            f.calls.slice(from).some(c => c.op === "callback" && c.ok && /retry/.test(String(c.fields.text))), "failed send restores review at original expiry");
           await f.click(msg, post);
           f.check(count() === 1 && shares(draft.root)[0].text.includes("https://docs.example.test/p/" + staged.id), "manual retry posts appended public link");
         } else if (mode === "partial") {

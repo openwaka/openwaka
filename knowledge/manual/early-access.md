@@ -22,15 +22,17 @@ You need an email you can verify. Only the applicant can use an approval. Forwar
 ## How to use it
 
 1. Choose Apply for early access and complete both steps. Personal email addresses are allowed. Tell us about your company, role, chat apps, tools and first task. If another service you are signed in to offers the application, such as the AIsa console, you can apply there. It asks for a chat contact so reviewers can write to you.
-2. If approved, you receive an email in the application's language. There is no promised review time. Its link opens sign-in without displaying your email; it does not sign you in.
-3. Activate your account by signing in with the verified email you used to apply.
-4. Create your first eligible team before the date in the email. Once created, the team receives US$200 in shared credits once. Already granted credits do not expire.
+2. There is no promised review time. If approved, you receive an email in the language of your application. Open its link to celebrate. It changes nothing and masks your address until you sign in with it. Click or press any key to skip; press the ticket to replay. Reduced motion and repeat visits skip automatically.
+3. Choose Continue to receive a code at your application email, then enter it on the same card. Google, Slack and Teams work only with that verified address. Another account cannot use the approval.
+4. Before expiry, activation creates your first eligible team using your company name, then adds US$200 in shared credits. If you already belong to a team, choose whether to create another within the usual limits. Existing teams stay unchanged. Failed creation leaves the approval available for retry.
+5. Chat opens with Waka's free, one-time greeting in your application's language, your first task and a next step. It confirms credits only after they were added. Setup remains available from the menu. Where offered, Help and feedback in the menu and greeting opens the official Slack community.
 
-If sign-in says your team is not on Waka yet, apply or ask a colleague for an invitation. A submitted application may show as in review. Sending the form again updates only an application still awaiting a decision, never a declined, approved or used one. After a declined application's 90 days are over, the same email can apply again. Changing the form's language keeps your unfinished answers in the same browser tab.
+If sign-in says your team is not on Waka yet, apply or ask a colleague for an invitation. A submitted application may show as in review. Sending the form again updates an application still awaiting a decision. After a decline's 90 days or an unused approval's 365 days, the same email can apply again: the old link stops working and sign-in shows the new application as in review. A used approval never resets. Changing the form's language keeps your unfinished answers in the same browser tab.
 
 ## Limits and boundaries
 
 - Unused approval, its link, team-creation permission and credit offer expire together 365 days after approval. A resent email replaces the old link without extending the date. After expiry, you can apply again. The new application needs its own approval.
+- Credits already granted to the team do not expire.
 - After using an approval, you may create another team within the usual limits, even after 365 days. It gets no second US$200 grant or starter offer. The first team gets no starter stages later either. Colleagues' starter eligibility is unchanged.
 - Earlier credits do not automatically disqualify an application; reviewers decide. Waka chat and team admins cannot approve applications.
 - Opening sign-up later does not cancel an unused, unexpired approved offer. Merely passing a date never opens sign-up.

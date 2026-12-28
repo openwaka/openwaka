@@ -23,6 +23,7 @@ import { setSlackAccountBlock } from "../../agent/lib/slack-member";
 import { photoAdapter } from "./photo-adapter";
 import { grantEarlyAccess, hasEarlyAccess, unusedEarlyAccessApproval } from "./early-access";
 import { applicationRequired } from "../early-access-config";
+import { earlyAccessWelcome } from "../early-access-welcome";
 
 const authTransaction = new AsyncLocalStorage<{ tx: Database; adapter: DBAdapter; earlyAccessApplicationId?: string }>();
 const invalidInvitationStore = new AsyncLocalStorage<{ id: string | null }>();
@@ -405,6 +406,23 @@ export async function claimStarterCreditsForNewTeam(userId: string): Promise<boo
     .where(eq(tables.user.id, userId))
     .for("no key update");
   if (!user) throw new APIError("UNAUTHORIZED");
+  const headers = getCurrentAuthEndpointContext()?.headers;
+  const token = headers?.get("x-waka-approval-token");
+  if (token) {
+    // The creator lock serializes two tabs before either can create a second team.
+    const approval = await earlyAccessWelcome(token, tx, true);
+    if (!approval || !user.emailVerified || approval.email !== user.email.toLowerCase()) {
+      throw new APIError("FORBIDDEN", { code: "APPROVAL_ACCOUNT", message: "This approval belongs to another account" });
+    }
+    if (approval.claimedAt) throw new APIError("CONFLICT", { code: "APPROVAL_USED", message: "This approval has already been used" });
+    if (approval.expired) throw new APIError("FORBIDDEN", { code: "APPROVAL_EXPIRED", message: "This approval has expired" });
+    if (!await unusedEarlyAccessApproval(tx, user)) {
+      throw new APIError("FORBIDDEN", { code: "APPROVAL_INELIGIBLE", message: "This account is not eligible for this approval" });
+    }
+    if (headers?.get("x-waka-approval-new-team") !== "confirmed" && await tx.query.member.findFirst({ where: { userId } })) {
+      throw new APIError("CONFLICT", { code: "APPROVAL_TEAM_CHOICE", message: "Choose whether to create a new team" });
+    }
+  }
   if (!await hasEarlyAccess(user, tx, true)) {
     captureProductEvent("waka_early_access_blocked", { userId }, { entry_point: "team_creation" });
     throw new APIError("FORBIDDEN", { code: "EARLY_ACCESS_REQUIRED", message: "Apply for early access or ask a colleague for an invitation" });

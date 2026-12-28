@@ -19,6 +19,7 @@ import type { Locale } from "@/lib/locale";
 import { isLegalPath, OPENWAKA_REPOSITORY_URL, PRICING_PATH, SECURITY_PATH } from "@/lib/landing-path";
 import { rememberLocale } from "@/lib/locale-preference";
 import { captureEntryClick } from "@/lib/analytics/client";
+import { EarlyAccessBanner, useEarlyAccess } from "@/components/landing/early-access";
 
 /** Bundle the drawer separately from the initial JS. The closed menu needs no server-rendered markup. */
 const MobileMenu = dynamic(() => import("@/components/landing/mobile-menu").then((mod) => mod.MobileMenu), { ssr: false });
@@ -69,7 +70,7 @@ function useChangeLocale(): (next: Locale) => void {
 /** `locales` lists the languages this page exists in (all by default); with only one, there is no language picker. */
 export function LandingNav({ copy, locale, menus, locales }: { copy: LandingCopy; locale: Locale; menus: NavMenus; locales?: readonly Locale[] }) {
   const signedIn = useSignedIn();
-  const entryHref = signedIn ? CONSOLE_HOME : "/login";
+  const access = useEarlyAccess();
   const onChangeLocale = useChangeLocale();
   const pickLanguage = !locales || locales.length > 1;
   const [mobileOpen, setMobileOpen] = React.useState(false);
@@ -77,6 +78,8 @@ export function LandingNav({ copy, locale, menus, locales }: { copy: LandingCopy
   const menuButton = React.useRef<HTMLButtonElement>(null);
   const pathname = usePathname();
   const legal = isLegalPath(pathname);
+  const applying = !signedIn && !legal && access;
+  const entryHref = signedIn ? CONSOLE_HOME : applying ? applying.href : "/login";
 
   // Homepage sections (in the Resources menu). On the homepage they stay on the page; from any other public page they go
   // back to the homepage in the same language.
@@ -96,6 +99,7 @@ export function LandingNav({ copy, locale, menus, locales }: { copy: LandingCopy
 
   return (
     <header className="sticky top-0 z-30">
+      <EarlyAccessBanner />
       {/* `relative`: the Solutions menu's panel spans this frame (NavDropdown anchor="frame"). */}
       <div className={`${LANDING_FRAME} relative flex items-center gap-x-2 lg:grid lg:min-w-max lg:grid-cols-[auto_1fr_auto] lg:gap-x-3 lg:pt-0 xl:gap-x-5`}>
         <LocaleLink href="/" className="flex shrink-0 items-center gap-2">
@@ -210,8 +214,8 @@ export function LandingNav({ copy, locale, menus, locales }: { copy: LandingCopy
                 {copy.signIn}
               </Link>
             )}
-            <Link href={entryHref} className={`h-9 rounded-[6px] px-2.5 text-[13px] sm:px-4 lg:px-2.5 lg:text-[12.5px] xl:px-4 xl:text-[13px] ${PRIMARY_BUTTON}`} onClick={() => captureEntryClick(signedIn, "navigation", entryHref, CONSOLE_HOME)}>
-              {signedIn ? copy.openConsole : legal ? copy.signIn : copy.start}
+            <Link href={entryHref} className={`h-9 rounded-[6px] px-2.5 text-[13px] sm:px-4 lg:px-2.5 lg:text-[12.5px] xl:px-4 xl:text-[13px] ${PRIMARY_BUTTON}`} onClick={() => captureEntryClick(signedIn, "navigation", entryHref, applying ? entryHref : CONSOLE_HOME)}>
+              {signedIn ? copy.openConsole : legal ? copy.signIn : applying ? applying.copy.short : copy.start}
             </Link>
           </div>
           <button

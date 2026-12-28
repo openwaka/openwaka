@@ -10,6 +10,10 @@ import { DOCS_LOCALES, type DocsLocale } from "@/lib/landing-path";
 import { htmlLanguage } from "@/lib/locale";
 import { DOCS_COPY, DOCS_SEARCH_API, DOCS_UI_TRANSLATIONS, docGroups, docsIndexUrl, docsPageTree, docUrl } from "@/lib/product-docs";
 import "@/app/docs.css";
+import "@/components/landing/early-access.css";
+import { applicationRequired } from "@/lib/early-access-config";
+import { EARLY_ACCESS_COPY } from "@/components/landing/early-access-copy";
+import { EarlyAccessBanner, EarlyAccessProvider } from "@/components/landing/early-access";
 
 /**
  * Root layout of the product documentation (`/docs`, `/docs/<id>`), one prerendered tree per DOCS_LOCALES language; other
@@ -31,9 +35,7 @@ export const metadata: Metadata = ROOT_METADATA;
 export default async function ProductDocsLayout({ children, params }: { children: React.ReactNode; params: Promise<{ locale: string }> }) {
   const locale = (await params).locale as DocsLocale;
   const copy = DOCS_COPY[locale];
-  return (
-    <HtmlDocument lang={htmlLanguage(locale)} bodyClassName="flex min-h-screen flex-col">
-      <DubReferralScript />
+  const docs = (
       <DocsProvider
         locale={locale}
         translations={DOCS_UI_TRANSLATIONS[locale]}
@@ -73,6 +75,16 @@ export default async function ProductDocsLayout({ children, params }: { children
           {children}
         </DocsLayout>
       </DocsProvider>
+  );
+  return (
+    <HtmlDocument lang={htmlLanguage(locale)} bodyClassName="flex min-h-screen flex-col">
+      <DubReferralScript />
+      {applicationRequired() ? (
+        <EarlyAccessProvider value={{ locale, copy: EARLY_ACCESS_COPY[locale] }}>
+          <EarlyAccessBanner />
+          {docs}
+        </EarlyAccessProvider>
+      ) : docs}
     </HtmlDocument>
   );
 }

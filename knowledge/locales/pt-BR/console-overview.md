@@ -24,7 +24,7 @@ Configurações:
 - Cobrança: saldo, plano e [solicitações interrompidas](top-ups.md), se ativa.
 - Perfil: nome, e-mail, idioma (inglês, chinês simplificado, português do Brasil ou alemão), fuso, equipes, conectar a conta Microsoft que você usa no Teams (se a opção aparecer), remover [sites](use-websites.md) em que você continua conectado, sair da equipe, excluir conta e sair.
 
-A configuração inicial mostra etapas e recompensas. Adicione Slack ou [Teams no piloto](channel-teams.md) (senão, um app de mensagens), conecte uma ferramenta e convide colegas. Onde as duas primeiras são obrigatórias, para novos admins Chat, Automações, Documentos, Arquivos e Habilidades levam à configuração e apps pessoais ficam ocultos até concluir. Configurar, no fim da barra lateral, mostra o progresso. Clique para ver os créditos a liberar e voltar à configuração. Se opcional, × oculta no navegador. Veja [Primeiros passos](getting-started.md).
+A configuração inicial mostra etapas e recompensas. Adicione Slack ou [Teams no piloto](channel-teams.md) (senão, um app de mensagens), conecte uma ferramenta e convide colegas. Onde as duas primeiras são obrigatórias, para novos admins Chat, Automações, Documentos, Arquivos e Habilidades levam à configuração e apps pessoais ficam ocultos até concluir. Configurar, no fim da barra lateral, mostra o progresso. Clique para ver os créditos a liberar e voltar à configuração. Se opcional, × oculta no navegador. Veja [Primeiros passos](getting-started.md). Equipes criadas com uma aprovação de acesso antecipado começam direto no Chat.
 
 ## Disponibilidade e pré-requisitos
 
@@ -49,6 +49,7 @@ No topo da barra lateral troque ou gerencie equipes e crie outra se permitido. S
 
 ## Limites
 
+- Quando disponível, **Ajuda e sugestões** no fim do menu abre a comunidade oficial no Slack para todos os membros. Se o convite venceu, peça ao operador que o renove.
 - O chat na web aceita texto e arquivos anexados de até 100 MB cada. Só o WhatsApp transcreve áudios.
 - Tudo o que você vê é da equipe atual.
 - O console não configura o WhatsApp, o Telegram, o iMessage nem o próprio app do Slack; isso é feito por quem administra a sua instalação. Quando um app não está configurado, os membros veem "Ainda não disponível — fale com seu administrador".

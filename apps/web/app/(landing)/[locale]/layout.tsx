@@ -11,6 +11,10 @@ import { ROOT_METADATA } from "@/components/html-document";
 import { RootDocument } from "@/components/root-document";
 import { localePrefix, routing } from "@/i18n/routing";
 import { htmlLanguage, type Locale } from "@/lib/locale";
+import { applicationRequired } from "@/lib/early-access-config";
+import { EARLY_ACCESS_COPY } from "@/components/landing/early-access-copy";
+import { EarlyAccessProvider } from "@/components/landing/early-access";
+import "@/components/landing/early-access.css";
 
 /**
  * Root layout of the public pages, one prerendered tree per language under `/` (English), `/zh` and
@@ -43,7 +47,9 @@ export default async function LandingLayout({ children, params }: { children: Re
         )}
         <DubReferralScript />
         <LanguageSuggestion locale={locale} offers={offers} />
-        {children}
+        <EarlyAccessProvider value={applicationRequired() ? { locale, copy: EARLY_ACCESS_COPY[locale] } : null}>
+          {children}
+        </EarlyAccessProvider>
       </NextIntlClientProvider>
     </RootDocument>
   );

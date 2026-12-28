@@ -34,7 +34,7 @@ Settings pages:
 - Billing: the team's credits, plan and [stopped requests](top-ups.md), if billing is on.
 - Profile: name, picture, email, department, language, time zone, teams, Microsoft linking (if shown), [website sign-ins](use-websites.md), team exit, account deletion and sign-out.
 
-New teams start on Setup: add Slack, [Teams](channel-teams.md) or another chat app, connect a tool, invite teammates. If the first two steps are required, admins see locks on Chat, Automations, Docs, Files and Skills and no personal chat apps until done. Sidebar → Set up Waka shows progress and credits; × hides it if optional. See [Getting started](getting-started.md).
+New teams start on Setup; approved applicants start in Chat. When setup is required, admins must connect a chat app and tool to unlock work pages. Sidebar → Set up Waka shows progress and credits; × hides it if optional. See [Getting started](getting-started.md).
 
 In New automation, choose When something happens for a [webhook](event-triggers.md). Ask in chat to watch apps, Slack or a [page](watch-pages.md). Filter by [System routines](proactive-updates.md) for Waka’s own checks.
 
@@ -61,6 +61,7 @@ Switch or create teams from the top menu, subject to [early access](early-access
 
 ## Limits and boundaries
 
+- **Help and feedback**, when shown at the menu’s bottom, opens the official Slack community for everyone.
 - Web chat takes text and files up to 100 MB each. Voice recordings are transcribed only in WhatsApp.
 - You see this team only.
 - Your operator sets up WhatsApp, Telegram, iMessage and the Slack app outside the console. Unconfigured apps say "Not available yet — ask your admin".

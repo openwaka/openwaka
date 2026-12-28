@@ -74,6 +74,7 @@ const nextConfig: NextConfig = {
       // Email clients load the public site's fonts from another origin (see lib/email-layout.ts).
       { source: "/editorial/fonts/:file", headers: [{ key: "Access-Control-Allow-Origin", value: "*" }] },
       { source: "/webhook-setup/:path*", headers: [...docRobots, { key: "Referrer-Policy", value: "no-referrer" }, { key: "Cache-Control", value: "private, no-store" }] },
+      { source: "/welcome/:path*", headers: [...docRobots, { key: "Referrer-Policy", value: "no-referrer" }, { key: "Cache-Control", value: "private, no-store" }] },
       { source: "/p/:path*", headers: docRobots },
       { source: "/api/docs/:path*", headers: docRobots },
     ];
@@ -84,6 +85,8 @@ const nextConfig: NextConfig = {
   logging: {
     incomingRequests: {
       ignore: [
+        /^\/welcome(?:\/|\?|$)/,
+        /^\/login\?(?:[^#]*&)?next=(?:%2F|\/)welcome(?:%2F|\/|%3F|\?|$)/i,
         /^\/(?:api\/webhooks|eve\/v1\/events|(?:api\/)?webhook-setup)\//,
         /^\/api\/slack\/oauth\/callback(?:\/|\?|$)/,
         /^\/api\/connector-oauth\/callback(?:\/|\?|$)/,

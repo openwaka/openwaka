@@ -45,13 +45,15 @@ test("a typed yes runs the action on the card, a change asks again and a questio
     const answer = Object.entries(answers).find(([text]) => said.includes(text))?.[1] ?? "你好！";
     const tasks = typeof answer === "string" ? [] : [answer].flat();
     const schedule = tasks.length > 0 && last.role === "user";
-    const reply = typeof answer === "string" ? (last.role === "tool" ? "站立提醒已保存。" : answer) : answer.title === "休息提醒" ? "没有安排休息提醒。" : `${tasks.map(task => task.title).join("、")}已保存。`;
+    const lookup = answer === "会发到这个聊天里。" && last.role === "user";
+    const afterLookup = last.role === "tool" && last.content.some(part => part.toolName === "manual");
+    const reply = typeof answer === "string" ? (last.role === "tool" && !afterLookup ? "站立提醒已保存。" : answer) : answer.title === "休息提醒" ? "没有安排休息提醒。" : `${tasks.map(task => task.title).join("、")}已保存。`;
     res.setHeader("content-type", "text/event-stream");
-    res.end((schedule
+    res.end((lookup ? [{ type: "tool-call", toolCallId: "typed-" + ++calls, toolName: "manual", input: JSON.stringify({ action: "list" }) }] : schedule
       ? tasks.map(task => ({ type: "tool-call", toolCallId: "typed-" + ++calls, toolName: "schedule_task", input: JSON.stringify({ ...task, instruction: task.title, kind: "interval", visibility: "org" }) }))
       : [{ type: "text-start", id: "r" }, { type: "text-delta", id: "r", delta: reply }, { type: "text-end", id: "r" }]
     ).concat({
-      type: "finish", finishReason: { unified: schedule ? "tool-calls" : "stop" },
+      type: "finish", finishReason: { unified: lookup || schedule ? "tool-calls" : "stop" },
       usage: { inputTokens: { total: 10, noCache: 10 }, outputTokens: { total: 5, text: 5 } },
     }).map(sse).join(""));
   }).listen(0, "127.0.0.1");
@@ -110,7 +112,11 @@ test("a typed yes runs the action on the card, a change asks again and a questio
     t.assert.equal((await saved()).length, 1, "a question approves nothing");
     await t.screenshot(page, "typed-question", { caption: "只是提问，Waka 正常回答，不执行。" });
 
-    await waitFor(async () => await cards("站立提醒").count() === 3, { timeout: 60_000, message: "renewed approval" });
+    await waitFor(async () => await cards("站立提醒").count() === 3, { timeout: 5_000, message: "renewed approval" });
+    t.assert.equal(await cards("站立提醒").getByRole("button", { name: "批准", exact: true }).count(), 1);
+    t.assert.match(await cards("站立提醒").nth(1).innerText(), /已收到你的新消息/);
+    await changed.waitFor({ timeout: 2_000 });
+    await t.screenshot(page, "live-renewal", { caption: "查阅手册并回答后，无需刷新，旧卡显示未执行，新卡可批准或拒绝。" });
     await page.reload();
     await changed.waitFor({ timeout: 60_000 });
     const history = await replies.allInnerTexts();

@@ -7,7 +7,7 @@ import type { HookContext } from "eve/hooks";
 import { alertHook } from "../agent/hooks/event-log";
 import { observeReminderTick } from "../agent/lib/reminder-cron";
 import { captureEvents } from "./event-log-fixture";
-import { freshGauges, flushMetrics, recordChannelHealth, recordModelCost, setMetricsSink } from "./event-metrics";
+import { freshGauges, flushMetrics, recordChannelHealth, recordModelCost, recordStarterGrantedUsd, setMetricsSink } from "./event-metrics";
 
 function collect(t: TestContext) {
   t.mock.property(process, "env", { ...process.env, OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: "http://collector.test/v1/metrics" });
@@ -108,16 +108,21 @@ test("Vercel retains the model export until flush settles and a failed exporter 
     else globals[key] = previous;
   });
   recordModelCost(0.125);
+  recordStarterGrantedUsd(1, "signup");
+  recordStarterGrantedUsd(0, "slack");
   await Promise.all(pending);
-  assert.deepEqual(points(), [["openwaka.model.cost_usd", 0.125, {}]]);
-  assert.equal(pending.length, 1);
+  assert.deepEqual(points(), [
+    ["openwaka.model.cost_usd", 0.125, {}],
+    ["openwaka.starter.granted_usd", 1, { stage: "signup" }],
+  ]);
+  assert.equal(pending.length, 2);
   setMetricsSink({ meter: new MeterProvider().getMeter("broken"), flush: async () => { throw new Error("collector down"); } });
   recordModelCost(1);
   await Promise.all(pending);
-  assert.equal(pending.length, 2);
+  assert.equal(pending.length, 3);
   process.env.OTEL_METRICS_EXPORTER = "none";
   recordModelCost(1);
-  assert.equal(pending.length, 2);
+  assert.equal(pending.length, 3);
 });
 
 test("freshGauges retries a failed export once with the same delta gauge snapshot", async t => {

@@ -16,6 +16,7 @@ export type MetricsSink = { meter: Meter; flush(): Promise<void> };
 type Instruments = {
   up: Gauge; checks: Counter; httpFailed: Counter;
   reminderCronUp: Gauge; reminderOverdue: Gauge; modelCost: Counter; modelFailed: Counter;
+  starterGranted: Counter;
 };
 type Target = { sink: MetricsSink; instruments: Instruments };
 
@@ -37,6 +38,7 @@ function withInstruments(sink: MetricsSink): Target {
       modelCost: meter.createCounter("openwaka.model.cost_usd", { description: "Settled model cost in US dollars" }),
       modelFailed: meter.createCounter("openwaka.model.failed", { description: "Failed model attempts by reason" }),
       httpFailed: meter.createCounter("openwaka.http.failed", { description: "Server requests that threw" }),
+      starterGranted: meter.createCounter("openwaka.starter.granted_usd", { description: "Issued starter credit grants in US dollars" }),
     },
   };
 }
@@ -160,6 +162,12 @@ export function recordModelCost(costUsd: number | undefined) {
 
 export function recordModelFailure(reason: ModelFailureReason) {
   recordModelPoint(({ modelFailed }) => modelFailed.add(1, { reason }));
+}
+
+export function recordStarterGrantedUsd(amountUsd: number, stage: string) {
+  if (typeof amountUsd === "number" && Number.isFinite(amountUsd) && amountUsd > 0) {
+    recordModelPoint(({ starterGranted }) => starterGranted.add(amountUsd, { stage }));
+  }
 }
 
 /** Count a server request that threw. Labels are bounded: no route path. Never throws. */

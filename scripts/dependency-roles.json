@@ -62,6 +62,7 @@
       "yaml": "Parses metadata in skill files"
     },
     "APIs and integrations": {
+      "disposable-email-domains": "Excludes known disposable email domains from the starter credit offer",
       "free-email-domains": "Excludes public mail providers from company email domain checks and the starter offer limit",
       "@modelcontextprotocol/sdk": "Connects to team-configured MCP servers",
       "undici": "Sends HTTP requests for MCP connections",

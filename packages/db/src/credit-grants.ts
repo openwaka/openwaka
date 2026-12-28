@@ -5,7 +5,7 @@ import { USAGE_ALERT_PREFIX } from "./deletion";
 import { eq, inArray, sql, type SQL } from "drizzle-orm";
 type CreditGrant = typeof tables.creditGrant.$inferSelect;
 
-import { readStarterStages, STARTER_SOURCES, STARTER_STAGES, type StarterSource, type StarterStage } from "./credits";
+import { readStarterHourlyCapMicros, readStarterStages, STARTER_SOURCES, STARTER_STAGES, type StarterSource, type StarterStage } from "./credits";
 import { starterSubjectHashes } from "./starter-claim";
 import { PLACEHOLDER_EMAIL_DOMAINS } from "./placeholder-email";
 
@@ -125,31 +125,90 @@ async function starterStages(state: StarterState, amounts: Record<StarterStage, 
 }
 
 /**
+ * Serialize checks and writes against the site-wide rolling 1-hour starter-credit cap.
+ * Acquire after per-user/claim/IP locks (never acquire those locks inside a cap lock).
+ */
+export async function lockStarterHourlyCap(tx: Database): Promise<void> {
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended('waka:starter-hourly-cap', 0))`);
+}
+
+/**
+ * Whether site-wide starter-credit issuance (or eligible new teams created in the last hour) has reached the
+ * configured rolling 1-hour cap. Returns false when no cap is configured (`null`).
+ */
+export async function starterHourlyCapReached(
+  capMicros: bigint | null = readStarterHourlyCapMicros(),
+  db: Database = database,
+  amounts: Record<StarterStage, bigint> = readStarterStages(),
+): Promise<boolean> {
+  if (capMicros === null) return false;
+  const [row] = await db.execute<{ granted: string; eligible_orgs: string }>(sql`
+    SELECT
+      COALESCE((
+        SELECT SUM("amountMicros") FROM credit_grant
+        WHERE source IN (${STARTER_SOURCE_LIST}) AND "createdAt" >= now() - interval '1 hour'
+      ), 0)::bigint AS granted,
+      (
+        SELECT COUNT(*) FROM organization
+        WHERE "starterCreditsEligible" = true AND "createdAt" >= now() - interval '1 hour'
+      )::bigint AS eligible_orgs
+  `, "objects");
+  const granted = BigInt(row?.granted ?? "0");
+  if (amounts.signup > BigInt(0)) {
+    if (granted + amounts.signup > capMicros) return true;
+    const nextCommitted = (BigInt(row?.eligible_orgs ?? "0") + BigInt(1)) * amounts.signup;
+    return nextCommitted > capMicros;
+  }
+  return granted >= capMicros;
+}
+
+/**
  * Issue every starter stage the team has unlocked and not yet received: the signup stage at once, the others when
  * their condition holds. Runs on each member turn, Billing request and setup progress read; a stage is one grant, made once (the unique
  * indexes absorb concurrent calls).
  */
 export async function ensureStarterCredits(
-  organizationId: string, amounts = readStarterStages(), onGranted?: (stage: StarterStage, micros: bigint) => void,
+  organizationId: string,
+  amounts = readStarterStages(),
+  onGranted?: (stage: StarterStage, micros: bigint) => void,
+  onCapReached?: (stage: StarterStage, capMicros: bigint) => void,
 ): Promise<void> {
   const state = await readStarterState(organizationId, database);
   if (!state?.eligible) return;
+  const hourlyCap = readStarterHourlyCapMicros();
   for (const { stage, amountMicros, due, claim } of await starterStages(state, amounts, database)) {
     if (!due || amountMicros <= BigInt(0)) continue;
-    const granted = await transaction(async (tx) => {
+    const outcome = await transaction(async (tx): Promise<"granted" | "skipped" | "capped"> => {
+      if (hourlyCap !== null) {
+        await lockStarterHourlyCap(tx);
+        const [recent] = await tx.execute<{ total: string }>(sql`
+          SELECT COALESCE(SUM("amountMicros"), 0)::bigint AS total
+          FROM credit_grant
+          WHERE source IN (${STARTER_SOURCE_LIST}) AND "createdAt" >= now() - interval '1 hour'
+        `, "objects");
+        if (BigInt(recent?.total ?? "0") + amountMicros > hourlyCap) return "capped";
+      }
       // The grant comes first, so a concurrent call of this team that gets none uses up no workspace or account.
       const [grant] = await tx.execute<{ id: string }>(sql`
         INSERT INTO credit_grant (id, "organizationId", source, "amountMicros", "remainingMicros")
         VALUES (${cuid()}, ${organizationId}, ${STARTER_SOURCES[stage]}, ${amountMicros}, ${amountMicros})
         ON CONFLICT DO NOTHING RETURNING id
       `, "objects");
-      if (!grant || !claim) return !!grant;
+      if (!grant) return "skipped";
+      if (!claim) return "granted";
       const claimed = await tx.insert(tables.starterCreditClaim).values({ identityHash: claim }).onConflictDoNothing().returning();
       // Another team claimed it a moment ago: take the grant back before anyone can see it.
-      if (!claimed.length) await tx.delete(tables.creditGrant).where(eq(tables.creditGrant.id, grant.id));
-      return claimed.length > 0;
+      if (!claimed.length) {
+        await tx.delete(tables.creditGrant).where(eq(tables.creditGrant.id, grant.id));
+        return "skipped";
+      }
+      return "granted";
     });
-    if (granted) onGranted?.(stage, amountMicros);
+    if (outcome === "capped") {
+      onCapReached?.(stage, hourlyCap!);
+      break;
+    }
+    if (outcome === "granted") onGranted?.(stage, amountMicros);
   }
 }
 

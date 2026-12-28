@@ -2,8 +2,9 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { getCurrentAuthEndpointContext, getCurrentDBAdapterAsyncLocalStorage } from "@better-auth/core/context";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import {
-  billingEnabled, db, deleteConnections, isBlockedStarterEmailDomain, requireRow, starterClaimHashes, starterSubjectHashes, tables,
-  transaction, whereSql, type Database,
+  billingEnabled, db, deleteConnections, isBlockedStarterEmailDomain, lockStarterHourlyCap, readStarterHourlyCapMicros,
+  requireRow, starterClaimHashes, starterHourlyCapReached, starterSubjectHashes, tables, transaction, whereSql,
+  type Database,
 } from "@waka/db";
 import { isPlaceholderEmail, isTeamPlaceholderEmail, SLACK_EMAIL_DOMAIN, TEAMS_EMAIL_DOMAIN } from "@waka/db/placeholder-email";
 import type { BetterAuthOptions, DBAdapter } from "better-auth";
@@ -14,6 +15,7 @@ import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { syncTeamSites } from "../api/sites";
 import { detachMemberApps } from "../app-subscriptions";
 import { captureProductEvent } from "../analytics/product-server";
+import { reportStarterHourlyCapReached } from "../billing/starter-grants";
 import { hasResendKey } from "../email";
 import { organizationMailDomain } from "../public-mail";
 import { clearWaitingApprovals } from "../waiting-approvals";
@@ -334,6 +336,14 @@ async function starterDomain(user: { email: string }, tx?: Database): Promise<{ 
   return { available: earlier === 0, hash: primaryHashes[0]! };
 }
 
+/** Without a transaction this is a read-only preview. In a transaction it serializes with grant issuance. */
+async function starterHourlyCapAvailable(tx?: Database): Promise<{ available: boolean; capMicros: bigint | null }> {
+  const capMicros = billingEnabled() ? readStarterHourlyCapMicros() : null;
+  if (capMicros === null) return { available: true, capMicros: null };
+  if (tx) await lockStarterHourlyCap(tx);
+  return { available: !(await starterHourlyCapReached(capMicros, tx ?? db)), capMicros };
+}
+
 /**
  * Whether a team this account creates now would get the starter offer. For display only:
  * `claimStarterCreditsForNewTeam` decides, under its locks, when the team is created.
@@ -345,6 +355,7 @@ export async function canClaimStarterCredits(userId: string, headers?: Headers |
   if (!user || user.starterCreditsGrantedAt !== null || (billingEnabled() && isBlockedStarterEmailDomain(user.email))) return false;
   const { lookupHashes, unverified } = await starterIdentity(db, user);
   return !unverified && !(await starterClaimed(db, lookupHashes)) && (await starterDomain(user)).available
+    && (await starterHourlyCapAvailable()).available
     && await starterIpAvailable(undefined, headers);
 }
 
@@ -383,7 +394,15 @@ export async function claimStarterCreditsForNewTeam(userId: string): Promise<boo
   }
   const claimed = await starterClaimed(tx, lookupHashes);
   const domain = claimed ? null : await starterDomain(user, tx);
-  if (domain && (!domain.available || !await starterIpAvailable(tx))) return false;
+  if (domain && !domain.available) return false;
+  if (domain) {
+    const cap = await starterHourlyCapAvailable(tx);
+    if (!cap.available) {
+      if (cap.capMicros !== null) void reportStarterHourlyCapReached(cap.capMicros);
+      return false;
+    }
+    if (!await starterIpAvailable(tx)) return false;
+  }
   const claims = [...primaryHashes, ...(domain?.hash ? [domain.hash] : [])];
   if (claims.length > 0) {
     await tx

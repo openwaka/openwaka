@@ -495,6 +495,6 @@ For each turn, [mcp.ts](../apps/web/agent/integrations/mcp.ts) lists the team's 
   - An explicit `askFirst` always asks.
   - The card shows the server, the tool and its arguments. A long value is cut, and the card says so. In Slack a request that does not fit is refused.
   - [Live data in Docs](architecture.md#live-data-in-docs) can no longer read a tool set to Ask or Off.
-- The check sees the bare tool name, input and annotations. Logs omit server and tool names.
+- The check sees the team's server name, the bare tool name, input, annotations and up to 400 characters of the redacted tool description as untrusted author claims. For non-destructive tools without `readOnlyHint: true`, it also asks whether the call is strictly read-only (at least 0.8), which still requires passing the permanent-loss and outside-effects checks. Logs omit server and tool names.
 - Results are marked untrusted, and results over 20 KB are offloaded to the sandbox (`drafts/mcp/`).
 - A disabled server is skipped but keeps its configuration. A server that fails mid-turn returns a failed tool call to the model; no connection status is stored.

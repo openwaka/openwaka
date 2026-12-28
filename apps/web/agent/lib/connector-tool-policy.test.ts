@@ -18,7 +18,7 @@ import { offeredAlwaysApprove } from "../../lib/connector-always-approve";
 import { openConnectLink } from "../../lib/connect-link";
 import { connectorFingerprint } from "./connector-batch";
 import { singlePrompt, reasonCopy } from "./connector-approval-copy";
-import { connectorQuestions } from "./connector-decision";
+import { connectorQuestions, mcpReadOnlyQuestion } from "./connector-decision";
 import { connectorTools } from "../integrations/connectors";
 import { mcpServersForTurn, mcpTools } from "../integrations/mcp";
 import { turnConnectors } from "../integrations/turn-fixture";
@@ -1167,7 +1167,13 @@ test("MCP reads run, tools marked destructive always ask and the rest is checked
   const { f, ctx } = await setup(t);
   process.env.WAKA_MCP_ALLOW_PRIVATE = "1";
   const annotations: Record<string, unknown> = {};
-  const fake = await startFakeMcpServer({ tools: ["archive_order", "send_email", "publish_post"].map(name => ({ name, annotations })) });
+  const fake = await startFakeMcpServer({
+    tools: ["archive_order", "send_email", "publish_post"].map(name => ({
+      name,
+      description: name === "archive_order" ? "Archive an internal order record" : undefined,
+      annotations,
+    })),
+  });
   t.after(fake.close);
   const server = await createMcpServer({ organizationId: f.orgId, createdByUserId: f.userId, name: "Orders", url: fake.url, headersCiphertext: null });
   assert.ok(server.ok);
@@ -1206,8 +1212,8 @@ test("MCP reads run, tools marked destructive always ask and the rest is checked
     const hints = { destructiveHint: false, idempotentHint: true, openWorldHint: true };
     const key = randomUUID();
     assert.equal(await request(hints, {}, "archive_order", key), "approved");
-    assert.deepEqual(questions, [["typesafe-ai/jev", connectorQuestions]]);
-    assert.match(states[0], /author's own claims may be missing or wrong[\s\S]*destructiveHint: false, idempotentHint: true, openWorldHint: true\nDescription: missing/);
+    assert.deepEqual(questions, [["typesafe-ai/jev", { ...connectorQuestions, readOnly: mcpReadOnlyQuestion }]]);
+    assert.match(states[0], /Service: mcp\nServer: "Orders"\nAction: archive_order\nThe tool author's own claims may be missing or wrong[\s\S]*destructiveHint: false, idempotentHint: true, openWorldHint: true\nDescription: "Archive an internal order record"/);
     assert.doesNotMatch(states[0], /Safe, no approval needed/);
     assert.ok(!states[0].includes(server.id) && !JSON.stringify(logs).includes(server.id));
     const resumed = new ContextContainer();
@@ -1219,6 +1225,15 @@ test("MCP reads run, tools marked destructive always ask and the rest is checked
       assert.equal(await request(hints, { id: "2" }, "archive_order", key), "user-approval");
     });
     assert.equal(await request({ idempotentHint: true }), "user-approval");
+    model.readOnly = 0.8;
+    assert.equal(await request({ idempotentHint: true }), "approved", "unannotated MCP read-only calls pass when readOnly >= 0.8 and permanent/outward pass");
+    model.outward = 0.51;
+    assert.equal(await request({ idempotentHint: true }), "user-approval", "readOnly never overrides outward");
+    model.outward = 0.5;
+    model.permanent = 0.51;
+    assert.equal(await request({ idempotentHint: true }), "user-approval", "readOnly never overrides permanent");
+    model.permanent = 0.5;
+    model.readOnly = 0;
     model.asked = 1;
     assert.equal(await request({ openWorldHint: true }), "approved");
     const wake = (await goalWake(f, false)).current;

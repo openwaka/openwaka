@@ -153,6 +153,23 @@ function contract(name: string, makeStore: () => ObjectStore, options: { skip?: 
       await store.deleteMany(await keysUnder(store, `${base}/`));
     });
 
+    it("pages direct children without duplicates or descendants", async () => {
+      const store = makeStore(), prefix = `${root}/pages/`;
+      const names = Array.from({ length: 205 }, (_, i) => `${String(i).padStart(3, "0")}.txt`);
+      for (const name of [...names, "nested/a", "nested/b", "目录/child", "报价 #1.txt"]) await store.put(prefix + name, Buffer.from("content"));
+      const seen: string[] = [];
+      let after: string | undefined;
+      do {
+        const page = await store.listDirectoryPage(prefix, after);
+        assert.ok(page.objects.length + page.prefixes.length <= 100);
+        seen.push(...page.objects.map(item => item.key), ...page.prefixes);
+        after = page.next ?? undefined;
+      } while (after);
+      assert.deepEqual(seen.sort(), [...names, "nested/", "目录/", "报价 #1.txt"].map(name => prefix + name).sort());
+      assert.deepEqual(await store.listDirectoryPage(prefix + "missing/"), { objects: [], prefixes: [], next: null });
+      await store.deleteMany(await keysUnder(store, prefix));
+    });
+
     it("streams byte ranges with ifMatch and enforces maxBytes on get and getUnlessMatch", async () => {
       const store = makeStore();
       const key = `${root}/bounded.bin`;
@@ -217,6 +234,19 @@ it("local stream cancellation and a pre-aborted read close the file stream", asy
 contract("LocalDirObjectStore", () => new LocalDirObjectStore(localDir));
 
 describe("S3ObjectStore streaming range and bounded reads", () => {
+  it("requests one bounded delimiter page and resumes after the last UTF-8 key", async () => {
+    const store = new S3ObjectStore("test-bucket", {
+      async send(command: { input: Record<string, unknown> }) {
+        assert.deepEqual(command.input, { Bucket: "test-bucket", Prefix: "team/", Delimiter: "/", MaxKeys: 100, StartAfter: "team/earlier" });
+        return { Contents: [{ Key: "team/😀", Size: 7, LastModified: new Date(0) }], CommonPrefixes: [{ Prefix: "team/\uffff/" }], IsTruncated: true };
+      },
+    });
+    const page = await store.listDirectoryPage("team/", "team/earlier");
+    assert.equal(page.next, "team/😀");
+    assert.equal(page.objects[0].size, 7);
+    assert.deepEqual(page.prefixes, ["team/\uffff/"]);
+  });
+
   it("passes Range and IfMatch to GetObjectCommand and aborts oversized streams before buffering", async () => {
     const sent: Array<Record<string, unknown>> = [];
     let lastStream: Readable | undefined;

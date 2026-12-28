@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { link, mkdir, open, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { link, mkdir, open, opendir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { Readable } from "node:stream";
 import path from "node:path";
 
@@ -53,6 +53,8 @@ export type ObjectCopyResult = { status: "copied"; etag: string } | { status: "m
 /** One level under a prefix: the objects directly in it, and the prefixes one `/` further down. */
 export type ObjectDirectory = { objects: ObjectInfo[]; prefixes: string[] };
 
+export type ObjectDirectoryPage = ObjectDirectory & { next: string | null };
+
 /** An inclusive byte range (`bytes=start-end`) requested from object storage. */
 type ObjectRange = { start: number; end: number };
 
@@ -93,6 +95,8 @@ export interface ObjectStore {
   list(prefix: string, options?: { limit?: number; signal?: AbortSignal }): AsyncIterable<ObjectInfo>;
   /** The objects and prefixes one level under `prefix`, which is empty or ends with `/`. Both in key order. */
   listDirectory(prefix: string): Promise<ObjectDirectory>;
+  /** One bounded page in key order. The cursor is an exclusive key, scoped to this prefix. No snapshot across pages. */
+  listDirectoryPage(prefix: string, after?: string): Promise<ObjectDirectoryPage>;
 }
 
 // Both the Node and Web queues must measure bytes to keep backpressure bounded.
@@ -390,6 +394,19 @@ export class S3ObjectStore implements ObjectStore {
     } while (token);
   }
 
+  async listDirectoryPage(prefix: string, after?: string): Promise<ObjectDirectoryPage> {
+    const page = await this.client.send(new ListObjectsV2Command({
+      Bucket: this.bucket, Prefix: prefix, Delimiter: "/", MaxKeys: 100, StartAfter: after,
+    }));
+    const objects = (page.Contents ?? []).flatMap(item => item.Key === undefined ? [] : [{
+      key: item.Key, size: item.Size ?? 0, etag: item.ETag ?? "", mtime: item.LastModified ?? new Date(0),
+    }]);
+    const prefixes = (page.CommonPrefixes ?? []).flatMap(item => item.Prefix ? [item.Prefix] : []);
+    // S3 sorts UTF-8 bytes, not JavaScript's UTF-16 code units (astral names differ).
+    const last = [...objects.map(item => item.key), ...prefixes].sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b))).at(-1);
+    return { objects, prefixes, next: page.IsTruncated && last ? last : null };
+  }
+
   async listDirectory(prefix: string): Promise<ObjectDirectory> {
     const objects: ObjectInfo[] = [];
     const prefixes: string[] = [];
@@ -622,6 +639,36 @@ export class LocalDirObjectStore implements ObjectStore {
 
   async listDirectory(prefix: string): Promise<ObjectDirectory> {
     return directoryOf(prefix, await this.#all());
+  }
+
+  async listDirectoryPage(prefix: string, after?: string): Promise<ObjectDirectoryPage> {
+    // Local objects have hashed filenames. Scan headers, retaining only the first 101 distinct children,
+    // rather than loading the store or its cached full listing into memory.
+    const children = new Map<string, ObjectInfo | null>();
+    const dir = await opendir(this.dir).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return null;
+      throw error;
+    });
+    if (!dir) return { objects: [], prefixes: [], next: null };
+    for await (const entry of dir) {
+      if (!/^[0-9a-f]{64}$/.test(entry.name)) continue;
+      const header = await readLocalHeader(path.join(this.dir, entry.name));
+      if (!header?.key.startsWith(prefix)) continue;
+      const slash = header.key.indexOf("/", prefix.length);
+      const key = slash < 0 ? header.key : header.key.slice(0, slash + 1);
+      if (after !== undefined && key <= after) continue;
+      children.set(key, slash < 0 ? localMeta(header, header.size) : null);
+      if (children.size > 101) children.delete([...children.keys()].sort().at(-1)!);
+    }
+    const keys = [...children.keys()].sort();
+    const next = keys.length > 100 ? keys[99] : null;
+    const objects: ObjectInfo[] = [], prefixes: string[] = [];
+    for (const key of keys.slice(0, 100)) {
+      const item = children.get(key);
+      if (item) objects.push(item);
+      else prefixes.push(key);
+    }
+    return { objects, prefixes, next };
   }
 
   async #all(): Promise<ObjectInfo[]> {

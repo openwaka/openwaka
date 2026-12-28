@@ -141,6 +141,13 @@ export class MemoryObjectStore implements ObjectStore {
   async listDirectory(prefix: string): Promise<ObjectDirectory> {
     return directoryOf(prefix, [...this.#objects].map(([key, found]) => ({ key, size: found.bytes.byteLength, etag: found.etag, mtime: found.mtime })));
   }
+
+  async listDirectoryPage(prefix: string, after?: string) {
+    const all = await this.listDirectory(prefix);
+    const keys = [...all.prefixes, ...all.objects.map(item => item.key)].sort().filter(key => after === undefined || key > after);
+    const selected = new Set(keys.slice(0, 100));
+    return { objects: all.objects.filter(item => selected.has(item.key)), prefixes: all.prefixes.filter(key => selected.has(key)), next: keys.length > 100 ? keys[99] : null };
+  }
 }
 
 function metaOf(key: string, stored: Stored): ObjectMeta {

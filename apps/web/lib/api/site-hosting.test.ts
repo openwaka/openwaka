@@ -142,3 +142,103 @@ test("a deployment after a rollback is promoted, and never reported while an old
     assert.equal(checks, 1);
   }
 });
+
+test("Site hosting resolves projectId and adds or removes Neon Auth trusted domains", async () => {
+  const domains: string[] = ["https://" + name + ".vercel.app"];
+  let deleteCalls = 0;
+  const host = siteHosting(settings, async (url, init) => {
+    const parsed = new URL(String(url));
+    const path = parsed.pathname;
+    if (parsed.hostname === "api.vercel.com") return reply(project);
+    if (path.endsWith("/projects")) return reply({ projects: [project] });
+    if (path.endsWith("/pid")) return reply({ project });
+    if (path.endsWith("/branches")) return reply({ branches: [{ id: "main-b", default: true }] });
+    if (path.endsWith("/auth/domains")) {
+      if (init?.method === "POST") {
+        const body = JSON.parse(String(init.body)) as { domain: string; auth_provider: string };
+        assert.equal(body.auth_provider, "better_auth");
+        domains.push(body.domain);
+        return reply({ domain: body.domain });
+      }
+      if (init?.method === "DELETE") {
+        deleteCalls++;
+        const body = JSON.parse(String(init.body)) as { auth_provider: string; domains: { domain: string }[] };
+        assert.equal(body.auth_provider, "better_auth");
+        for (const item of body.domains) {
+          const idx = domains.indexOf(item.domain);
+          if (idx >= 0) domains.splice(idx, 1);
+        }
+        return new Response(null, { status: 204 });
+      }
+      return reply({ domains: domains.map(domain => ({ domain })) });
+    }
+    return reply({});
+  });
+  assert.equal(await host.projectId(doc), "pid");
+  await host.neon.addDomain(doc, "https://portal.example.com");
+  await host.neon.addDomain(doc, "https://portal.example.com");
+  assert.deepEqual(domains, ["https://" + name + ".vercel.app", "https://portal.example.com"]);
+  await host.neon.removeDomain(doc, "https://never-added.example.com");
+  assert.equal(deleteCalls, 0, "skips DELETE when domain is absent from Neon Auth allowlist");
+  await host.neon.removeDomain(doc, "https://portal.example.com");
+  assert.equal(deleteCalls, 1);
+  assert.deepEqual(domains, ["https://" + name + ".vercel.app"]);
+});
+
+test("preview hosting forks a Neon preview branch, retries on 423 lock, deploys preview env and cleans up alias and branch", async () => {
+  let hasPreview = true, createAttempts = 0;
+  const deleted: string[] = [];
+  const aliased: string[] = [];
+  const host = siteHosting(settings, async (url, init) => {
+    const parsed = new URL(String(url));
+    const path = parsed.pathname;
+    if (parsed.hostname === "waka-prev-test-id.vercel.app" && path === "/sign-in") return new Response(null, { status: 200 });
+    if (init?.method === "DELETE") {
+      deleted.push(parsed.hostname + path);
+      if (path.includes("/branches/")) hasPreview = false;
+      return new Response(null, { status: 200 });
+    }
+    if (parsed.hostname === "console.neon.tech") {
+      if (path.endsWith("/branches") && init?.method === "POST") {
+        if (createAttempts++ === 0) return new Response(null, { status: 423 });
+        hasPreview = true;
+        return reply({ branch: { id: "prev-new", name: "preview", default: false } });
+      }
+      if (path.endsWith("/branches")) {
+        return reply({ branches: [{ id: "main-b", name: "main", default: true }, ...(hasPreview ? [{ id: "prev-old", name: "preview", default: false }] : [])] });
+      }
+      if (path.endsWith("/connection_uri")) return reply({ uri: "postgres://user:pass@preview.neon.tech/neondb" });
+      if (path.endsWith("/auth")) return reply({ auth_provider: "better_auth", base_url: "https://preview-auth.example" });
+      if (path.endsWith("/domains")) return reply({ domains: [{ domain: "https://waka-prev-test-id.vercel.app" }] });
+      if (path.endsWith("/oauth_providers")) return reply({ providers: [] });
+      if (path.endsWith("/projects")) return reply({ projects: [project] });
+      return reply({ project });
+    }
+    if (path.endsWith("/env")) {
+      const vars = JSON.parse(String(init?.body)) as { key: string; target: string[] }[];
+      assert.ok(vars.every(v => v.target.length === 1 && v.target[0] === "preview"));
+    }
+    if (path.endsWith("/deployments")) {
+      assert.equal(JSON.parse(String(init?.body)).target, undefined);
+      return reply({ id: "prev-build", projectId: project.id, name, readyState: "READY" });
+    }
+    if (path.endsWith("/aliases")) {
+      const alias = JSON.parse(String(init?.body)).alias as string;
+      aliased.push(alias);
+      return reply({ alias });
+    }
+    return reply(project);
+  });
+
+  const created = await host.neon.createPreview(doc);
+  assert.equal(createAttempts, 2, "retries Neon 423 lock");
+  assert.equal(created.auth, "https://preview-auth.example");
+  assert.ok(deleted.includes("console.neon.tech/api/v2/projects/pid/branches/prev-old"), "replaces stale preview branch");
+  const deployed = await host.deployPreview(doc, [], { WAKA_SITE_PREVIEW: "1", DATABASE_URL: created.uri });
+  assert.deepEqual(deployed, { deploymentId: "prev-build", url: "https://waka-prev-test-id.vercel.app" });
+  assert.deepEqual(aliased, ["waka-prev-test-id.vercel.app"]);
+  await host.removePreview(doc, deployed.deploymentId);
+  assert.ok(deleted.includes("api.vercel.com/v2/aliases/waka-prev-test-id.vercel.app"));
+  assert.ok(deleted.includes("api.vercel.com/v13/deployments/prev-build"));
+  assert.ok(deleted.includes("console.neon.tech/api/v2/projects/pid/branches/prev-old"));
+});

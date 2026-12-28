@@ -1,9 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { posix } from "node:path";
-import { db, DocError, DOC_SOURCE_MAX_BYTES, sha256Hex, SiteSqlError, siteUrl } from "@waka/db";
+import { db, DocError, DOC_SOURCE_MAX_BYTES, sha256Hex, SiteSqlError, sitePreviewUrl, siteUrl } from "@waka/db";
 import { defineDynamic, defineTool, type ToolContext } from "eve/tools";
 import { z } from "zod";
-import { managedSite, publishSite, siteData } from "../../lib/api/sites";
+import { workspaceBlobStore } from "../../lib/api/blob-runtime";
+import { listSiteDomains, manageSiteDomain } from "../../lib/api/doc-domains";
+import { docHostname } from "../../lib/api/doc-hostname";
+import { createSitePreview, discardSitePreview, managedSite, promoteSitePreview, publishSite, readSitePreview, siteData } from "../../lib/api/sites";
 import { SiteError, sitesEnabled } from "../../lib/api/site-hosting";
 import { packSite, unpackSite } from "../../lib/api/site-source";
 import { inferApprovalLocale, SITE_APPROVAL_COPY } from "@waka/protocol/approval-copy";
@@ -33,6 +36,21 @@ const data = z.discriminatedUnion("action", [
   z.object({ docId, action: z.literal("change"), statement }).strict(),
   z.object({ docId, action: z.literal("add_people"), people }).strict(),
   z.object({ docId, action: z.literal("remove_people"), emails: z.array(email).min(1).max(100) }).strict(),
+]);
+const hostname = z.string().trim().min(1).max(255);
+const siteDomainInput = z.discriminatedUnion("action", [
+  z.object({ docId, action: z.literal("list") }).strict(),
+  z.object({ docId, action: z.literal("add"), hostname }).strict(),
+  z.object({ docId, action: z.literal("check"), hostname }).strict(),
+  z.object({ docId, action: z.literal("remove"), hostname }).strict(),
+]);
+const previewAction = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("create"), docId, expectedVersion: z.number().int().positive(), path: z.string().min(1),
+    changes: z.string().trim().min(1).max(300).describe("One sentence for the approval card, in the language of the Site title: what people will see change."),
+  }).strict(),
+  z.object({ action: z.literal("promote"), docId, expectedVersion: z.number().int().positive() }).strict(),
+  z.object({ action: z.literal("discard"), docId }).strict(),
 ]);
 type Context = Pick<ToolContext, "session" | "abortSignal" | "getSandbox">;
 async function actorFor({ session }: Context) {
@@ -170,4 +188,103 @@ export const siteDataTool = defineTool({
   },
 });
 
-export default defineDynamic(async ctx => await siteAccess(ctx) ? { publish_site: publishSiteTool, site_data: siteDataTool } : null);
+export const siteDomainTool = defineTool({
+  description: "Manage custom domains for a Site with sign-in as its creator or a team admin. list shows connected domains and status, add reserves a domain and returns the DNS TXT and routing records to add within 2 hours, check verifies DNS and activates sign-in on that domain, and remove disconnects it (requires approval).",
+  inputSchema: siteDomainInput,
+  availableInSubagents: false,
+  approval: reviewedApproval("site-domain-target", async (raw, ctx) => {
+    const input = siteDomainInput.parse(raw);
+    if (input.action !== "remove") return null;
+    const actor = await actorFor(ctx).catch(safe);
+    const { doc } = await managedSite(actor, input.docId).catch(safe);
+    const normalized = docHostname(input.hostname);
+    if (!normalized) throw new SiteError("Enter your own domain without a protocol, port or path.");
+    const channel = ctx.session.auth.current!.authenticator;
+    const copy = SITE_APPROVAL_COPY[inferApprovalLocale(doc.title, await memberLocale(actor.userId))];
+    const pin = JSON.stringify({ docId: doc.id, hostname: normalized });
+    return { actor, pin, prompt: reviewPrompt([copy.removeDomain, cardText(doc.title, channel), cardText(normalized, channel)].join("\n"), channel) };
+  }),
+  async execute(input, ctx) {
+    const actor = await actorFor(ctx).catch(safe);
+    const { doc } = await managedSite(actor, input.docId).catch(safe);
+    if (input.action === "list") {
+      const items = await listSiteDomains(actor.organizationId, doc.id).catch(safe);
+      return { items };
+    }
+    if (input.action === "remove") {
+      const normalized = docHostname(input.hostname);
+      if (!normalized) throw new SiteError("Enter your own domain without a protocol, port or path.");
+      const check = await claimReview("site-domain-target", actor, ctx);
+      check(JSON.stringify({ docId: doc.id, hostname: normalized }));
+    }
+    const result = await manageSiteDomain({
+      orgId: actor.organizationId,
+      docId: doc.id,
+      userId: actor.userId,
+      action: input.action,
+      hostname: input.hostname,
+    }).catch(safe);
+    if (!result.ok) throw new SiteError(result.error);
+    return result.domain ? { domain: result.domain } : { ok: true };
+  },
+});
+
+async function previewPlan(raw: unknown, ctx: Context) {
+  const input = previewAction.parse(raw);
+  const actor = await actorFor(ctx);
+  const found = await managedSite(actor, input.docId);
+  const channel = ctx.session.auth.current!.authenticator;
+  const blobs = workspaceBlobStore();
+  if (input.action === "create") {
+    if (found.currentVersion !== input.expectedVersion) throw new DocError("version_conflict");
+    const files = await readSource(input.path, ctx);
+    const copy = SITE_APPROVAL_COPY[inferApprovalLocale([found.doc.title, input.changes].join("\n"), await memberLocale(actor.userId))];
+    const prompt = reviewPrompt([copy.preview, cardText(found.doc.title, channel), copy.changes + " · " + cardText(input.changes, channel)].join("\n"), channel);
+    const pin = JSON.stringify([input, found.doc.title, sha256Hex(await packSite(files))]);
+    return { actor, input, files, pin, prompt };
+  }
+  const existing = await readSitePreview(blobs, actor.organizationId, input.docId);
+  if (!existing) throw new DocError("not_found");
+  if (input.action === "promote") {
+    if (found.currentVersion !== input.expectedVersion || existing.baseVersion !== found.currentVersion) throw new DocError("version_conflict");
+    const copy = SITE_APPROVAL_COPY[inferApprovalLocale([found.doc.title, existing.changes].join("\n"), await memberLocale(actor.userId))];
+    const prompt = reviewPrompt([copy.promote, cardText(found.doc.title, channel), copy.changes + " · " + cardText(existing.changes, channel)].join("\n"), channel);
+    const pin = JSON.stringify([input, found.doc.title, existing.sourceSha256, existing.baseVersion, existing.changes, existing.deploymentId]);
+    return { actor, input, files: undefined, sourceSha256: existing.sourceSha256, pin, prompt };
+  }
+  const copy = SITE_APPROVAL_COPY[inferApprovalLocale([found.doc.title, existing.changes].join("\n"), await memberLocale(actor.userId))];
+  const prompt = reviewPrompt([copy.discard, cardText(found.doc.title, channel), copy.changes + " · " + cardText(existing.changes, channel)].join("\n"), channel);
+  const pin = JSON.stringify([input, found.doc.title, existing.sourceSha256]);
+  return { actor, input, files: undefined, sourceSha256: existing.sourceSha256, pin, prompt };
+}
+
+export const sitePreviewTool = defineTool({
+  description: "Manage a Site's isolated preview before updating live production. Use action='create' with docId, expectedVersion, path and changes to deploy to a separate preview URL and database visible only to the creator and team admins. After verification, use action='promote' (docId, expectedVersion) to publish that exact preview live, or action='discard' (docId) to delete the preview without changing live.",
+  inputSchema: previewAction,
+  availableInSubagents: false,
+  approval: reviewedApproval("site-preview-target", (input, ctx) => previewPlan(input, ctx).catch(safe)),
+  async execute(input, ctx) {
+    const plan = await previewPlan(input, ctx).catch(safe);
+    const check = await claimReview("site-preview-target", plan.actor, ctx);
+    check(plan.pin);
+    if (plan.input.action === "create") {
+      const preview = await createSitePreview({
+        actor: plan.actor, docId: plan.input.docId, expectedVersion: plan.input.expectedVersion,
+        changes: plan.input.changes, files: plan.files!,
+      }).catch(safe);
+      return { docId: plan.input.docId, previewUrl: sitePreviewUrl(plan.input.docId), baseVersion: preview.baseVersion,
+        readerUrl: docUrl(plan.input.docId, { primaryOrigin: authBaseURL(), visibility: "team" }) };
+    }
+    if (plan.input.action === "promote") {
+      const promoted = await promoteSitePreview({
+        actor: plan.actor, docId: plan.input.docId, expectedVersion: plan.input.expectedVersion, expectedSourceSha256: plan.sourceSha256,
+      }).catch(safe);
+      return { docId: promoted.doc.id, siteUrl: siteUrl(promoted.doc.id), version: promoted.version.number,
+        readerUrl: docUrl(promoted.doc.id, { primaryOrigin: authBaseURL(), visibility: promoted.doc.visibility }) };
+    }
+    await discardSitePreview({ actor: plan.actor, docId: plan.input.docId }).catch(safe);
+    return { docId: plan.input.docId, discarded: true };
+  },
+});
+
+export default defineDynamic(async ctx => await siteAccess(ctx) ? { publish_site: publishSiteTool, site_preview: sitePreviewTool, site_data: siteDataTool, site_domain: siteDomainTool } : null);

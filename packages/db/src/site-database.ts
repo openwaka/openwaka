@@ -152,12 +152,13 @@ export function siteDatabase(uri: string) {
     });
   }
 
-  async function sync(team: Person[] | null, add: SitePerson[] = [], remove: string[] = [], deploy?: () => Promise<void>) {
+  async function sync(team: Person[] | null, add: SitePerson[] = [], remove: string[] = [], deploy?: () => Promise<void>, { clearClients = false } = {}) {
     return run(async client => {
       // A first publication that stopped before its migrations has no members yet.
       if (!(await client.query("SELECT to_regclass('waka_private.members') AS found")).rows[0].found) return [];
       await client.query("BEGIN");
-      if (team) await client.query("DELETE FROM waka_private.members WHERE role = 'team'");
+      if (clearClients) await client.query("DELETE FROM waka_private.members");
+      else if (team) await client.query("DELETE FROM waka_private.members WHERE role = 'team'");
       const removed = remove.length ? (await client.query<{ email: string }>(
         "DELETE FROM waka_private.members WHERE role = 'client' AND email = ANY($1) RETURNING email", [remove])).rows.map(row => row.email) : [];
       for (const [role, people] of [["team", team ?? []], ["client", add]] as const) {

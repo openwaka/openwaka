@@ -27,7 +27,7 @@ Ein ausgeschalteter Server behält seine Einstellungen, aber Waka nutzt ihn nich
 
 Öffnen Sie einen Server, um seine Tools zu sehen. Ansehen können sie alle. Ein Admin wählt dort oder im Chat für jedes Tool:
 
-- **Auto**: Waka nutzt das Tool, wenn Sie darum bitten, und fragt vorher, wenn das nicht sicher ist.
+- **Auto**: Waka nutzt das Tool, wenn Sie darum bitten oder wenn ein nicht-destruktiver Aufruf als rein lesend ohne Außenwirkung gilt, und fragt sonst vorher.
 - **Fragen**: Waka fragt jedes Mal, sogar vor dem Lesen.
 - **Aus**: Niemand kann das Tool nutzen.
 
@@ -37,7 +37,7 @@ Admins können im Chat die externe Nutzung erlauben oder sperren. Prüfe die Ver
 
 ## Grenzen
 
-- Als schreibgeschützt markierte Tools laufen direkt. Bei als destruktiv markierten Tools fragt Waka immer. Bei allen anderen prüft Waka in Ihren Chats und bei Zielprüfungen, ob Sie darum gebeten haben, wer betroffen ist und ob etwas endgültig verloren geht. Im Zweifel [fragt Waka zuerst](approval-modes.md). Automatisierungen können nur die schreibgeschützten Tools nutzen und solche, die ein Admin auf Auto gesetzt hat. In externen Kanälen fragt Waka vor allem außer dem Lesen, auch bei Auto.
+- Als schreibgeschützt markierte Tools laufen direkt. Bei als destruktiv markierten Tools fragt Waka immer. Bei allen anderen prüft Waka in Ihren Chats und bei Zielprüfungen, ob Sie darum gebeten haben (oder ob der Aufruf rein lesend ist), wer betroffen ist und ob etwas endgültig verloren geht. Im Zweifel [fragt Waka zuerst](approval-modes.md). Automatisierungen können nur die schreibgeschützten Tools nutzen und solche, die ein Admin auf Auto gesetzt hat. In externen Kanälen fragt Waka vor allem außer dem Lesen, auch bei Auto.
 - [Live-Daten](sites.md) auf einer Seite werden nicht mehr aktualisiert, wenn ein Admin das Tool auf Fragen oder Aus setzt.
 - Alle Mitglieder nutzen einen Server mit denselben Zugangsdaten, die der Admin eingegeben oder autorisiert hat. Auf einem eigenen MCP-Server gibt es keine Konten pro Mitglied. In autorisierten [Slack-Connect-Kanälen](channel-slack.md) und externen [Teams-Chats](channel-teams.md) stehen nur aktivierte Server zur Verfügung, die ein Admin als **External** markiert hat.
 - Die Adresse muss sicher (https) und öffentlich sein. Private Adressen und Adressen im lokalen Netzwerk werden abgelehnt, und Weiterleitungen werden nicht verfolgt.

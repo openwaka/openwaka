@@ -1,4 +1,5 @@
 import { billingEnabled, db } from "@waka/db";
+import { wallClock } from "@waka/db/reminder-schedule";
 import { tool, type ToolSet } from "ai";
 import { z } from "zod";
 
@@ -11,7 +12,8 @@ import {
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { runBoundedTurn } from "./bounded-turn";
 import { PROACTIVE_PROMPTS } from "./proactive-prompts";
-import { recentProactivePosts, rememberProactivePost } from "./slack-proactive-cache";
+import { webLookup } from "./proactive-web";
+import { lastProactivePostAt, recentProactivePosts, rememberProactivePost } from "./slack-proactive-cache";
 import { SLACK_VERIFICATION_MS } from "./slack-channel-meta";
 import { postSlackChannelMessage } from "./slack-external-review";
 import { scheduledSlackMember, type SlackUser } from "./slack-member";
@@ -23,10 +25,10 @@ import { teamContext, teamLookup } from "./team-lookup";
 const TICK_LIMIT = 20;
 const TICK_PARALLEL = 10;
 const MAX_DELAY_MS = 60 * 60 * 1_000;
-const TURN_TIMEOUT_MS = 90_000;
+const TURN_TIMEOUT_MS = 140_000;
 const SEND_TIMEOUT_MS = 15_000;
 /** A check-in sends one message, to a channel or an admin. A discovery sends at most one channel post and five DMs. */
-const TURN_LIMITS = { heartbeat: { steps: 14, costUsd: 0.4 }, workflow_discovery: { steps: 24, costUsd: 0.8 } };
+const TURN_LIMITS = { heartbeat: { steps: 20, costUsd: 0.4 }, workflow_discovery: { steps: 24, costUsd: 0.8 } };
 const MAX_TEAMMATES = 5;
 const message = z.string().trim().min(1).max(1_500);
 
@@ -74,7 +76,14 @@ function deliveryTools(kind: RoutineKind, team: RoutineTeam, connection: SlackWe
   let channelPosts = 0, adminMessages = 0;
   const failed = { ok: false, error: "Delivery could not be confirmed. Do not send it again." };
 
-  async function send(to: Delivery["to"], target: string, text: string) {
+  /** One unasked message per channel and day, from both routines together. */
+  async function wroteToday(channelId: string) {
+    const last = await lastProactivePostAt(connection.id, channelId);
+    const day = (at: Date) => { const { year, month, day } = wallClock(at, team.timeZone); return [year, month, day].join("-"); };
+    return !!last && day(last) === day(new Date());
+  }
+
+  async function send(to: Delivery["to"], target: string, text: string, threadTs?: string) {
     try {
       const signal = AbortSignal.timeout(SEND_TIMEOUT_MS);
       const channelId = to === "dm" ? await openDm(connection, target, signal) : target;
@@ -83,10 +92,10 @@ function deliveryTools(kind: RoutineKind, team: RoutineTeam, connection: SlackWe
         const current = await db.query.proactiveRoutineState.findFirst({ where: { id: routine.id }, columns: { status: true } });
         if (current?.status !== "active") return { ok: false, error: "The routine was paused. Do not send any more messages." };
       }
-      const ts = await postSlackChannelMessage(connection.botToken, channelId, withoutBroadcast(text), signal);
+      const ts = await postSlackChannelMessage(connection.botToken, channelId, withoutBroadcast(text), signal, threadTs);
       delivered.push({ to });
       if (ts) {
-        await rememberProactivePost(connection.id, channelId, ts, { kind, text, to: to === "dm" ? target : undefined })
+        await rememberProactivePost(connection.id, channelId, threadTs ?? ts, { kind, text, to: to === "dm" ? target : undefined })
           .catch(() => console.warn("Could not remember a proactive Slack post"));
       }
       return { ok: true };
@@ -96,14 +105,26 @@ function deliveryTools(kind: RoutineKind, team: RoutineTeam, connection: SlackWe
   }
 
   const postToChannel = tool({
-    description: "Post one message in a public channel Waka has joined. Everyone there can read it.",
-    inputSchema: z.object({ channel: z.string().max(100).describe("Channel ID or name."), text: message }),
-    async execute({ channel, text }) {
-      const room = await lookup.internalChannel(channel);
-      if (!room) return { ok: false, error: "That channel is not available. Use a channel from list_channels." };
+    description: "Post one message in a public channel Waka has joined, or in one of its threads. Everyone in the channel can read it.",
+    inputSchema: z.object({
+      channel: z.string().max(100).describe("Channel ID or name."), text: message,
+      threadTs: z.string().regex(/^\d+\.\d+$/).optional()
+        .describe("Reply in the thread of this message. Set it whenever the post is about something people wrote. Read the thread with read_channel first, also when it has no replies yet."),
+    }),
+    async execute({ channel, text, threadTs }) {
+      const known = await lookup.internalChannel(channel);
+      if (!known) return { ok: false, error: "That channel is not available. Use a channel from list_channels." };
+      if (threadTs && !lookup.threads.has(`${known.id}:${threadTs}`)) {
+        return { ok: false, error: "Read that thread first, with read_channel and the ts of its first message. A thread you cannot read to the end is not one to reply in." };
+      }
       if (channelPosts + adminMessages >= 1) return { ok: false, error: "The channel message for this run is already used." };
       channelPosts++;
-      return send("channel", room.id, text);
+      const room = await wroteToday(known.id) ? "used" : await lookup.recheckChannel(known.id);
+      if (!room || room === "used") {
+        channelPosts--;
+        return { ok: false, error: room ? "Waka already wrote in this channel today without being asked. Do not write there again today." : "That channel is no longer available." };
+      }
+      return send("channel", room.id, text, threadTs);
     },
   });
   const messageAdmin = tool({
@@ -177,7 +198,7 @@ export async function runRoutineTurn(kind: RoutineKind, team: RoutineTeam, conne
   try {
     result = await runBoundedTurn({
       organizationId: team.id, instructions: PROACTIVE_PROMPTS[kind], prompt: runPrompt(kind, team, await teamContext(team), await recentProactivePosts(connection.id, kind), now),
-      tools: { ...lookup.tools, ...lookup.taskTools, ...delivery.tools }, finalTools: ["no_action"],
+      tools: { ...lookup.tools, ...lookup.taskTools, ...(kind === "heartbeat" && webLookup(lookup.read)), ...delivery.tools }, finalTools: ["no_action"],
       maxSteps: limits.steps, maxCostUsd: limits.costUsd, timeoutMs: TURN_TIMEOUT_MS, onStart,
     });
   } catch (error) {

@@ -9,6 +9,7 @@ import { authBaseURL } from "../../lib/auth/origin";
 import { docsPublicOrigin, docUrl } from "../../lib/docs-origin";
 import { joinedSlackChannels } from "../../lib/slack-joined-channels";
 import { readSlackRoom, SLACK_VERIFICATION_MS, verifiedSlackAudience } from "./slack-channel-meta";
+import { readText } from "./proactive-web";
 import { historyLimits, readHistory } from "./slack-channel-history";
 import type { SlackWebhookConnection } from "./slack-webhook";
 
@@ -39,6 +40,9 @@ export function teamLookup({ connection, currentChannelId, triggerTs }: Options)
   const sources = new Map<string, LookupSource>();
   /** People whose messages the model has read. */
   const people = new Set<string>();
+  /** Threads the model has read to the end, as <channel id>:<root ts>. */
+  const threads = new Set<string>();
+  const read = readText();
   const channels = new Map<string, Promise<{ id: string; name: string } | null>>();
 
   async function verify(channel: string) {
@@ -83,6 +87,7 @@ export function teamLookup({ connection, currentChannelId, triggerTs }: Options)
             visibility: doc.visibility, primaryOrigin: authBaseURL(), publicOrigin: docsPublicOrigin(),
           }) });
           const text = Buffer.from(source).toString("utf8");
+          read.add(text.slice(0, DOC_CHARS));
           return { sourceId, title: doc.title, updatedAt: version.createdAt.toISOString(), text: text.slice(0, DOC_CHARS), truncated: text.length > DOC_CHARS };
         } catch {
           return { error: "That Doc is not available." };
@@ -111,7 +116,10 @@ export function teamLookup({ connection, currentChannelId, triggerTs }: Options)
           limit: historyLimits.defaultLimit, budget: HISTORY_CHARS, threadTs, beforeTs: threadTs ? undefined : beforeTs, triggerTs,
         });
         if ("error" in history) return { error: "Slack did not return the messages (" + history.error + ")." };
-        for (const { ts, user, bot_id: bot } of history.messages) {
+        const root = threadTs && history.messages.find(message => message.ts === threadTs);
+        if (root && !history.hasMore && (root.thread_ts ?? threadTs) === threadTs) threads.add(`${room.id}:${threadTs}`);
+        for (const { ts, user, bot_id: bot, text } of history.messages) {
+          read.add(text ?? "");
           sources.set(`msg:${room.id}:${ts}`, { kind: "message", channelId: room.id, ts });
           if (user && !bot && user !== botUserId) people.add(user);
         }
@@ -145,7 +153,9 @@ export function teamLookup({ connection, currentChannelId, triggerTs }: Options)
       },
     }),
   };
-  return { tools, taskTools, sources, people, internalChannel };
+  /** The same check again, right before a post: someone from outside may have joined since. */
+  const recheckChannel = (channelId: string) => verify(channelId).catch(() => null);
+  return { tools, taskTools, sources, people, threads, read, internalChannel, recheckChannel };
 }
 
 /** The team's standing instructions and skills, which a turn reads before it looks anything up. */

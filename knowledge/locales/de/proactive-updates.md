@@ -8,7 +8,7 @@ summary: Wann Waka in Slack von sich aus schreibt, wie Admins die Systemroutinen
 
 Diese drei Funktionen sind unabhängig von [Antworten ohne @Erwähnung](channel-slack.md). Die Vertretung hat Vorrang.
 
-- **Heartbeat** sucht nach blockierter Arbeit: eine geplante Team-Automatisierung, die immer wieder fehlschlägt, eine Frage, die niemand beantwortet hat, oder ein Doc, das laut neueren Nachrichten veraltet ist. Waka sagt, was feststeckt, und bietet einen nächsten Schritt an.
+- **Heartbeat** sucht nach blockierter Arbeit: eine geplante Team-Automatisierung, die immer wieder fehlschlägt, eine Frage, die niemand beantwortet hat, oder ein Doc, das laut neueren Nachrichten veraltet ist. Bevor Waka schreibt, schlägt Waka nach, was sich klären lässt, etwa eine fehlende Tatsache im Web, und nennt das Ergebnis.
 - **Wiederkehrende Arbeit erkennen** (Workflow Discovery) sucht nach Arbeit, die jemand immer wieder von Hand erledigt, etwa einen Bericht an jedem Freitag. Waka teilt dieser Person mit, was aufgefallen ist, und bietet an, das zu übernehmen.
 - **Abwesenheitsvertretung** beantwortet eine Sachfrage im Thread, wenn das erwähnte Teammitglied abwesend ist. Sie ist aus, bis ein Admin sie einschaltet.
 
@@ -44,7 +44,8 @@ Wenn es im Team ruhig wird:
 
 ## Grenzen
 
-- Eine Prüfung sendet höchstens eine Kanalnachricht und fünf Direktnachrichten. Jede Direktnachricht betrifft nur die eigene Arbeit der Person.
+- Eine Prüfung sendet höchstens eine Kanalnachricht und fünf Direktnachrichten. Jede Direktnachricht betrifft nur die eigene Arbeit der Person. Ein Kanal erhält durch diese Prüfungen höchstens eine Nachricht am Tag. Geht es um etwas, das jemand geschrieben hat, antwortet Waka in diesem Thread.
+- Heartbeat kann im Web suchen, öffentliche Seiten öffnen und prüfen, ob eine Domain registriert ist. Suchbegriffe gehen an einen Suchdienst. Waka ist angewiesen, Kunden, Personen, interne Projekte und Zahlen wegzulassen. Ein Name, den Sie öffentlich verwenden möchten, kann für sich allein gesucht werden. Waka öffnet nur Seiten aus Suchergebnissen oder solche, die in Ihren Nachrichten und Docs stehen.
 - Systemroutinen lesen nie private Kanäle, Direktnachrichten, mit anderen Unternehmen geteilte Kanäle, persönliche Automatisierungen, private Dateien oder das persönliche Gedächtnis.
 - Bei einer Prüfung oder Vertretung erstellt Waka keine Automatisierungen, bearbeitet keine Docs und ändert nichts in anderen Apps. Endet die Arbeit mit etwas Sensiblem, etwa E-Mails an Kunden oder Zahlungen, bietet Waka einen Entwurf an, den eine Person prüft.
 - Die Vertretung nennt nur Fakten aus Team-Docs oder Kanalnachrichten. Bei Freigaben, Entscheidungen, Meinungen, Zusagen und vertraulichen Themen oder ohne Quelle schweigt Waka.

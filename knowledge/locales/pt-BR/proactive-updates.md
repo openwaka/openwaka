@@ -8,7 +8,7 @@ summary: Quando a Waka escreve no Slack sem ser chamada, como admins pausam ou a
 
 Estas três funções são independentes das [respostas sem @menção](channel-slack.md). A cobertura de ausências tem prioridade.
 
-- **Heartbeat** procura trabalho parado: uma automação da equipe por horário que continua falhando, uma pergunta que ninguém respondeu ou um Doc que mensagens recentes mostram estar desatualizado. A Waka diz o que está parado e oferece um próximo passo.
+- **Heartbeat** procura trabalho parado: uma automação da equipe por horário que continua falhando, uma pergunta que ninguém respondeu ou um Doc que mensagens recentes mostram estar desatualizado. Antes de escrever, a Waka pesquisa o que puder, como um fato que falta na web, e diz o que encontrou.
 - **Descoberta de rotinas** (Workflow Discovery) procura trabalho que as pessoas repetem à mão, como um relatório que alguém escreve toda sexta-feira. A Waka conta a essa pessoa o que notou e se oferece para assumir.
 - **Cobertura de ausências** responde a uma pergunta factual na thread quando o colega mencionado está ausente. Fica desativada até um admin ativá-la.
 
@@ -44,7 +44,8 @@ Quando a equipe fica sem atividade:
 
 ## Limites
 
-- Uma verificação envia no máximo uma mensagem em canal e cinco DMs. Cada DM trata só do trabalho da própria pessoa.
+- Uma verificação envia no máximo uma mensagem em canal e cinco DMs. Cada DM trata só do trabalho da própria pessoa. Um canal recebe no máximo uma mensagem por dia dessas verificações. Quando a mensagem trata de algo que as pessoas escreveram, a Waka responde naquela thread.
+- O Heartbeat pode pesquisar na web, abrir páginas públicas e conferir se um domínio está registrado. Os termos de busca vão para um serviço de pesquisa. A Waka tem instruções para não incluir clientes, pessoas, projetos internos nem números. Um nome que vocês pensam em usar publicamente pode ser pesquisado sozinho. A Waka só abre páginas dos resultados de busca ou citadas nas suas mensagens e nos seus Docs.
 - As Rotinas do sistema nunca leem canais privados, DMs, canais compartilhados com outras empresas, automações pessoais, arquivos privados ou memória pessoal.
 - A Waka não cria automações, não edita Docs nem altera outros apps durante uma verificação ou resposta de cobertura. Se o trabalho termina em algo sensível, como e-mails a clientes ou pagamentos, ela oferece um rascunho para uma pessoa revisar.
 - A cobertura só responde com fatos encontrados em Docs da equipe ou mensagens de canais. Ela fica em silêncio diante de aprovações, decisões, opiniões, promessas e assuntos confidenciais, e quando não encontra uma fonte.

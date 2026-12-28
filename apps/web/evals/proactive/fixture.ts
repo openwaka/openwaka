@@ -24,6 +24,10 @@ export class ProactiveCase extends Fixture {
   readonly inputs: string[] = [];
   readonly toolCalls: string[] = [];
   readonly usd: number[] = [];
+  /** The web of this case: pages by address without `www.`, and registered domains. No website or registry is contacted. */
+  readonly pages = new Map<string, string>();
+  readonly domains = new Map<string, string>();
+  readonly opened: string[] = [];
   private rubric?: { facts: string; questions: Record<string, string> };
   private direct = false;
 
@@ -86,7 +90,27 @@ export class ProactiveCase extends Fixture {
     return this.sql('SELECT id FROM doc WHERE "organizationId"=$1 ORDER BY id', this.org);
   }
 
+  /** Everything the run searched for. The gateway runs the searches for real. */
+  get searches() {
+    return this.toolCalls.filter(call => call.startsWith("web_search ")).join("\n");
+  }
+
+  private async localWeb() {
+    const { webNetwork } = await import("../../agent/lib/proactive-web");
+    webNetwork.pages = { kind: "custom", fetch: async ({ urls: [url] }) => {
+      this.opened.push(url!);
+      const { hostname, pathname, search } = new URL(url!);
+      const content = this.pages.get(hostname.replace(/^www\./, "") + pathname.replace(/\/$/, "") + search);
+      return [{ url: url!, requestedUrl: url, content: content ?? "Request failed with status code: 404" }];
+    } };
+    webNetwork.registry = async url => {
+      const since = this.domains.get(url.split("/").at(-1)!);
+      return since ? Response.json({ events: [{ eventAction: "registration", eventDate: since }] }) : new Response(null, { status: 404 });
+    };
+  }
+
   async routine(kind: RoutineKind) {
+    await this.localWeb();
     const { runRoutineTurn } = await import("../../agent/lib/proactive-runner");
     const { routineTeam } = await import("../../lib/proactive-updates");
     const connection = await this.connection();

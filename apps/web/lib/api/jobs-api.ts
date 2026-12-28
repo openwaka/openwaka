@@ -209,14 +209,14 @@ async function forgetTasksOf(organizationId: string, threadId: string) {
 }
 
 /**
- * Delete the member's conversation about a job, and cancel the tasks that belong to it. A teammate's task goes on unless the
- * member manages it.
+ * Delete the member's conversation about a job, and cancel their own tasks that belong to it. A teammate's task goes on, also
+ * when an admin deletes a conversation about it. An admin without one cancels the task itself.
  */
 export async function deleteJob(actor: OrgActor, jobId: string): Promise<{ ok: true } | { ok: false; error: "not_found" | "forbidden" }> {
   const job = await findJob(actor, jobId);
   if (!job) return { ok: false, error: "not_found" };
   const { memberId, record, tasks } = job;
-  const managed = tasks.filter((task) => canManageReminder(actor, task));
+  const managed = tasks.filter((task) => record ? isOwnedBy(actor, task.createdByUserId) : canManageReminder(actor, task));
   if (!record && !managed.length) return { ok: false, error: "forbidden" };
   // First, so that no run starts in the conversation while it is deleted.
   for (const task of managed) if (UNFINISHED.includes(task.status)) await cancelReminderForOrg(actor, task.id);

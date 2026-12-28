@@ -298,6 +298,15 @@ test("models, active days, recent activity and working hours, without other memb
   // Too little to mention.
   await added("2026-07-15T17:55:00Z");
   assert.equal(await readWorkSummary(orgId, now), null);
+
+  // A conversation about a job opens at its own address, for its member only.
+  const job = randomUUID().replaceAll("-", "").slice(0, 24);
+  for (const [who, at] of [[ana, "2026-07-15T17:59:59Z"], [ben, "2026-07-15T17:59:58Z"]] as const) {
+    await run(await chat("web", webThreadId(`m-${orgId}-${who}`, job), "p2p"), who, at);
+  }
+  const jobs = await readUsageBreakdown(actor(ana, "admin"), "7d", null, { now });
+  const theirs = jobs.recentActivity.filter(row => row.kind === "chat" && row.channel === "web" && row.at >= "2026-07-15T17:59:58");
+  assert.deepEqual(theirs.map(row => [row.private, row.href]), [[false, "/chat?job=" + job], [true, null]]);
 });
 
 test("event run charges count as automation runs under their handler, with the same privacy as scheduled tasks", async t => {

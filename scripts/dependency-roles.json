@@ -134,6 +134,7 @@
     },
     "Local packages": {
       "@waka/db": "Shares database queries, migrations and file access across the app",
+      "@waka/protocol": "Shares message parsing, approval texts and API answer types with other clients",
       "@waka/connector-client": "Connects to OOMOL accounts and custom MCP servers"
     }
   },

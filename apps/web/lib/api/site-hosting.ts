@@ -120,7 +120,10 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
     async removeDomain(docId: string, domain: string) {
       if (!await find(docId)) return;
       const { path, branch } = await branchPath(docId);
-      await api("neon", `${path}/branches/${branch}/auth/domains`, "DELETE", { domain }, true);
+      const auth = `${path}/branches/${branch}/auth`;
+      const { domains } = z.object({ domains: z.array(z.object({ domain: z.string() })) }).parse(await api("neon", auth + "/domains"));
+      if (!domains.some(d => d.domain === domain)) return;
+      await api("neon", auth + "/domains", "DELETE", { auth_provider: "better_auth", domains: [{ domain }] }, true);
     },
     async remove(docId: string) {
       const resource = await find(docId);

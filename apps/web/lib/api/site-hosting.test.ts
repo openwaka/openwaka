@@ -145,6 +145,7 @@ test("a deployment after a rollback is promoted, and never reported while an old
 
 test("Site hosting resolves projectId and adds or removes Neon Auth trusted domains", async () => {
   const domains: string[] = ["https://" + name + ".vercel.app"];
+  let deleteCalls = 0;
   const host = siteHosting(settings, async (url, init) => {
     const parsed = new URL(String(url));
     const path = parsed.pathname;
@@ -160,9 +161,13 @@ test("Site hosting resolves projectId and adds or removes Neon Auth trusted doma
         return reply({ domain: body.domain });
       }
       if (init?.method === "DELETE") {
-        const body = JSON.parse(String(init.body)) as { domain: string };
-        const idx = domains.indexOf(body.domain);
-        if (idx >= 0) domains.splice(idx, 1);
+        deleteCalls++;
+        const body = JSON.parse(String(init.body)) as { auth_provider: string; domains: { domain: string }[] };
+        assert.equal(body.auth_provider, "better_auth");
+        for (const item of body.domains) {
+          const idx = domains.indexOf(item.domain);
+          if (idx >= 0) domains.splice(idx, 1);
+        }
         return new Response(null, { status: 204 });
       }
       return reply({ domains: domains.map(domain => ({ domain })) });
@@ -173,6 +178,9 @@ test("Site hosting resolves projectId and adds or removes Neon Auth trusted doma
   await host.neon.addDomain(doc, "https://portal.example.com");
   await host.neon.addDomain(doc, "https://portal.example.com");
   assert.deepEqual(domains, ["https://" + name + ".vercel.app", "https://portal.example.com"]);
+  await host.neon.removeDomain(doc, "https://never-added.example.com");
+  assert.equal(deleteCalls, 0, "skips DELETE when domain is absent from Neon Auth allowlist");
   await host.neon.removeDomain(doc, "https://portal.example.com");
+  assert.equal(deleteCalls, 1);
   assert.deepEqual(domains, ["https://" + name + ".vercel.app"]);
 });

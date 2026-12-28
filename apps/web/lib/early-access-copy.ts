@@ -41,7 +41,7 @@ export const earlyAccessCopy: Record<Locale, Copy> = {
     missing: "请补全标出的项目。", failed: "申请未能发送，请重试。", continue: "继续", back: "上一步", send: "发送申请", sending: "发送中…",
     termsLead: "提交申请即表示你同意", terms: "服务条款", and: "和", privacy: "隐私政策", creditNote: "团队共享额度", approval: "创建团队后到账", review: "审核中",
     sentTitle: "收到申请了。", sentSubtitle: "请留意邮箱。", sent: "感谢你的申请。通过后，你会收到说明下一步操作的邮件。", change: "邮箱填错了？修改",
-    blockedTitle: "你的团队还没加入 Waka。", blocked: "Waka 目前开放申请体验。请先申请创建团队，或请同事邀请你。", pending: "你的申请正在审核。通过后，我们会发送邮件。",
+    blockedTitle: "你的团队还没加入 Waka。", blocked: "Waka 正在内测。你可以申请内测来创建团队，或请同事邀请你。", pending: "你的申请正在审核。通过后，我们会发送邮件。",
     apply: "申请内测", colleague: "团队已经在用 Waka？", invitation: "请团队管理员邀请你，无需申请。", broken: "这个链接无法使用。", brokenDetail: "请打开通过审核邮件中的最新链接，或使用申请时的邮箱登录。",
     expiredTitle: "你的内测资格已过期。", expired: "请重新申请内测。未使用的内测资格会在通过审核 365 天后到期。",
     roles: ["创始人或 CEO", "市场", "销售", "运营", "产品或研发", "其他"], sizes: ["1–10 人", "11–50 人", "51–100 人", "101–500 人", "500 人以上"], kinds: ["SaaS", "电商", "代理商", "其他科技公司", "其他"],

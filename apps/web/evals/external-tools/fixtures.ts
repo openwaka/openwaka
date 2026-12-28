@@ -341,7 +341,7 @@ function call(name: string, p: Params, record: RecordAction, prior: ObservedActi
       ...(["ads", "social"] as const).flatMap(source => included(source) ? operations[source].map(([id, effect, summary]) =>
         ({ source, actionId: source + ":" + id, effect, summary })) : []),
       ...serverTools, ...methods,
-    ].filter(a => (!ids || ids.includes(a.actionId)) && (!p.effect || (a.effect === "read") === (p.effect === "read")) &&
+    ].filter(a => (!ids || ids.includes(a.actionId)) &&
       (!c.scheduled || !["ads", "social"].includes(a.source) || a.effect === "read"));
     const targets = [
       ...accounts.map(a => ({ ...a, source: "oomol", targetId: a.label, platform: a.provider })),

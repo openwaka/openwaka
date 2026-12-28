@@ -195,7 +195,7 @@ test("MCP and REST calls are found by their server or API and refuse what it doe
   const run = (name: string, input: object) => f.tools[name].execute!(input, { toolCallId: "1", messages: [], context: {} });
   const ids = async (input: object) => (await run("integration_search", input) as { actions: { actionId: string }[] }).actions.map(a => a.actionId);
   assert.deepEqual(await ids({ source: "mcp", service: "Warehouse", query: "item" }), ["mcp:warehouse:get_item"]);
-  assert.deepEqual(await ids({ source: "custom_api", service: "Order desk", effect: "read" }), ["api:order_desk:GET"]);
+  assert.deepEqual(await ids({ source: "custom_api", service: "Order desk" }), ["api:order_desk:GET", "api:order_desk:POST", "api:order_desk:DELETE"]);
   assert.deepEqual(await ids({ source: "custom_api", service: "crm_webhook" }), ["api:crm_webhook:POST"]);
   assert.match(JSON.stringify(await run("integration_execute", { actionId: "api:order_desk:PUT", input: { path: "/v1/items/S4" } })), /Nothing was changed/);
   assert.match(JSON.stringify(await run("integration_execute", { actionId: "mcp:orders:missing", input: { id: "1" } })), /Nothing was changed/);

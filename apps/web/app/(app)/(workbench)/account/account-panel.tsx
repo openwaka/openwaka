@@ -17,6 +17,9 @@ import { MicrosoftAccount } from "@/components/microsoft-account";
 import { OrgAvatar } from "@/components/org-avatar";
 import { PageHeader } from "@/components/page-header";
 import { PersonAvatar } from "@/components/person-avatar";
+import { AvatarPicker } from "@/components/avatar-picker";
+import { squareCanvas } from "@/lib/avatar-canvas";
+import { AVATAR_ACCEPT, AVATAR_INPUT_MAX_BYTES, AVATAR_REQUEST_MAX_BYTES, AVATAR_SIZE } from "@/lib/avatar-upload";
 import { SettingRow, SettingsSection, settingsPanel } from "@/components/settings-panel";
 import { TimeZonePicker } from "@/components/time-zone-picker";
 import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
@@ -66,6 +69,15 @@ const LANGUAGES: { value: Locale; label: string }[] = [
 const panel = settingsPanel;
 const Section = SettingsSection;
 
+/** Four times the final size, so that the server's own resize still has detail to work with. */
+async function smallerPhoto(file: File): Promise<Blob> {
+  const canvas = await squareCanvas(file, AVATAR_SIZE * 4);
+  // A browser that cannot write WebP returns a PNG here.
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", 0.9));
+  if (!blob) throw new Error("photo_invalid");
+  return blob;
+}
+
 /**
  * emailCodes: this deployment sends email codes (not password mode), so a WhatsApp-only account can add an email.
  * microsoft: this deployment offers sign-in with Microsoft Teams, so a Microsoft account can be connected.
@@ -92,9 +104,31 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
   const [nameDraft, setNameDraft] = useState<string | null>(null);
   const [nameError, setNameError] = useState(false);
   const [savingName, setSavingName] = useState(false);
+  const [savingPhoto, setSavingPhoto] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+
+  async function onPhoto(file: File | null) {
+    if (savingPhoto) return;
+    if (file && (file.size > AVATAR_INPUT_MAX_BYTES || !AVATAR_ACCEPT.split(",").includes(file.type))) {
+      toast.error(t("memberPhotoInvalid"));
+      return;
+    }
+    setSavingPhoto(true);
+    try {
+      // Send the original bytes, so the server validates the real source, unless they do not fit in one request.
+      const body = file && file.size > AVATAR_REQUEST_MAX_BYTES ? await smallerPhoto(file) : file;
+      const result = await fetch("/api/me/photo", { method: file ? "PUT" : "DELETE", body });
+      if (!result.ok) throw new Error("photo_invalid");
+      await refetch();
+      toast.success(t(file ? "teamAvatarUpdated" : "teamAvatarRemoved"));
+    } catch {
+      toast.error(t("memberPhotoInvalid"));
+    } finally {
+      setSavingPhoto(false);
+    }
+  }
 
   async function onSaveZone(next: string) {
     if (!looksLikeIana(next) || savingZone || next === zone) return;
@@ -250,6 +284,13 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
 
       <Section title={t("accountProfile")}>
         <div className={panel}>
+          <SettingRow label={t("teamAvatar")}>
+            <div className="flex flex-wrap items-center gap-3">
+              <PersonAvatar id={user.id} label={nameValue || visibleEmail(user.email)} className="size-[38px] text-[15px]" />
+              <AvatarPicker present={!!user.image?.startsWith("/api/members/")} busy={savingPhoto} testId="member-avatar-input"
+                onPick={(file) => void onPhoto(file)} onRemove={() => void onPhoto(null)} />
+            </div>
+          </SettingRow>
           <SettingRow label={t("accountName")} labelFor="account-name">
             <form
               className="flex items-center gap-2.5"
@@ -258,7 +299,6 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
                 void onSaveName();
               }}
             >
-              <PersonAvatar id={user.id} label={nameValue || visibleEmail(user.email)} className="size-[38px] text-[15px]" />
               <Input
                 id="account-name"
                 value={nameValue}

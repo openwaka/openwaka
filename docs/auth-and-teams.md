@@ -283,6 +283,16 @@ Both pages work signed out. They show the team (name and avatar, plus inviter an
 | Delete account | Permanently deletes the user's account and personal data (with secondary confirmation). |
 | Sign out | Ends the session. |
 
+## Member pictures
+
+Profile offers the shared [`AvatarPicker`](../apps/web/components/avatar-picker.tsx) next to the name. Members upload, replace or remove only their own picture through `PUT` / `DELETE /api/me/photo`. The server decodes PNG, JPEG, WebP or GIF input up to 10 MiB and 40 million pixels, applies orientation, center-crops to 128 × 128 and re-encodes a static WebP without metadata. GIF uses its first frame. The browser sends the original bytes, so a renamed SVG cannot bypass validation. Only a file over 4 MB is first shrunk in the browser to a 512 px square, because Vercel refuses request bodies over 4.5 MB. [Validation and persistence](../apps/web/lib/api/member-photo.ts)
+
+The small WebP data URL lives in the existing `user.image` column. Replacement overwrites it atomically; removing sets null; deleting the account deletes it with the user row. No new table or storage object is needed. Better Auth's adapter strips image writes from registration, provider refresh, linking and generic profile updates, so a later sign-in cannot overwrite a chosen picture or undo removal. Provider URLs already in the column are never shown.
+
+[`authPhotoUrls`](../packages/db/src/member-photo.ts) converts adapter results before Better Auth builds sessions or caches cookies. Other people projections return only `memberPhotoUrl`, never image bytes. `GET /api/members/{userId}/photo?v={digest}` serves the current version to the owner or someone sharing a team. Missing accounts, missing pictures, wrong versions, signed-out visitors and unrelated members all receive an empty 404. Responses use fixed `image/webp`, `nosniff`, same-origin resource policy and private caching that revalidates authorization, including before 304 responses.
+
+The workbench supplies one member-picture directory to `PersonAvatar`; public Docs, invitations and public pages keep initials. Failed image loads restore the same initial and color without changing size. In verified internal interactive chats, [`user_settings`](../apps/web/agent/tools/user_settings.ts) accepts a `picture` workspace path or null for the requester's own picture, using the same server validation and persistence. It changes no picture in another chat app.
+
 ## Self-service account and team deletion
 
 Users can delete their own account from `/account`, and team admins can permanently delete an entire team from `/team`. Deletion is **immediate and permanent** (there is no soft-delete grace period). Better Auth's direct `/organization/delete` endpoint is disabled so every deletion passes billing, confirmation, and storage cleanup checks.

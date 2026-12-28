@@ -629,6 +629,28 @@ test("a colleague's words end a question of the owner's own turn, and leave its 
   assert.deepEqual([sessionId, answer, auth.principalId], [f.sessionId, { interactionId: "own", text: COLLEAGUE_FIRST }, f.userId]);
 });
 
+test("a web message signs the picked model, for the owner and a colleague, and nothing else does", async t => {
+  const f = await sharing(t);
+  const signed = () => f.inbox.at(-1)!.auth.attributes.webModelCommand;
+  await f.post("Compare the offers", { modelTier: "smart" });
+  assert.equal(signed(), "deep");
+  for (const modelTier of ["deep", "SMART", "anthropic/claude-opus-5.6", ["smart"], true, { smart: true }]) {
+    await f.post("Compare the offers", { modelTier, webModelCommand: "deep" });
+    assert.equal(signed(), undefined, JSON.stringify(modelTier));
+  }
+  await f.post("Compare the offers");
+  assert.equal(signed(), undefined);
+  // A click answers a card. It goes on with the turn that asked, on that turn's model.
+  const { interactionId } = await f.asks(randomUUID(), false);
+  const before = f.inbox.length;
+  await f.post(clickMessage(interactionId, "Approve"), { answer: { interactionId, optionId: "approve" }, modelTier: "smart" });
+  assert.deepEqual([f.inbox.length, signed()], [before + 1, undefined]);
+  await f.people(f.joined);
+  f.as(f.guest);
+  assert.equal((await f.post("Compare the offers", { modelTier: "smart" })).status, 200);
+  assert.equal(signed(), "deep");
+});
+
 test("another channel can send a message into a goal conversation only as its owner", async t => {
   const f = await sharing(t), { orgId, userId, actor, threadId, web, joined, guest } = f;
   await f.people(joined);

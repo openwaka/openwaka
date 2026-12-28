@@ -15,7 +15,7 @@ Die Seite Chat der Waka-Web-Konsole ist eine private Eins-zu-eins-Unterhaltung z
 
 ## Verwendung
 
-Bei freigeschalteter Modellwahl geben Sie `!` ein, um die [Antwortbefehle](model-selection.md) mit ihren Modellen anzuzeigen. Klicken Sie auf einen Befehl oder wählen Sie ihn mit den Pfeiltasten und Enter oder Tab. Esc schließt das Menü. Erkannte Befehle erscheinen bei der Eingabe und in der gesendeten Nachricht hervorgehoben.
+Bei freigeschalteter Modellwahl wählen Sie im Nachrichtenfeld **Ausgewogen** oder **Smart** für Ihre nächste Nachricht. Oder geben Sie `!` ein, um die [Antwortbefehle](model-selection.md) mit ihren Modellen anzuzeigen. Klicken Sie auf einen Befehl oder wählen Sie ihn mit den Pfeiltasten und Enter oder Tab. Esc schließt das Menü. Erkannte Befehle erscheinen bei der Eingabe und in der gesendeten Nachricht hervorgehoben.
 
 - Öffnen Sie Chat und tippen Sie Ihre Anfrage. In einer neuen, leeren Unterhaltung beginnt Waka mit einer kurzen Vorstellung in Ihrer Sprache: ein paar Dinge, die er mit den Skills und Verbindungen Ihres Teams tun kann, und welche Chat-Apps verfügbar sind. Diese erste Antwort zählt als normale Anfrage.
 - Nach einer Antwort kann im leeren Nachrichtenfeld ein grauer Vorschlag für Ihre nächste Nachricht stehen. Mit Tab, am Handy mit einem Tipp auf den Pfeil, übernehmen Sie ihn ins Feld und können ihn dann bearbeiten oder senden. Esc oder eine eigene Eingabe blendet ihn aus. Jeder Vorschlag verbraucht eine kleine Menge Credits. Admins können Vorschläge im Tab Einstellungen unter Mitglieder ausschalten.

@@ -260,3 +260,4 @@ export * from "./event-triggers";
 export * from "./goals";
 export * from "./google-comments";
 export * from "./service-tool-policy";
+export * from "./member-photo";

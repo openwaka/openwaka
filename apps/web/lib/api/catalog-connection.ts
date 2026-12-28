@@ -13,6 +13,7 @@ import {
   googleCommentAccounts,
   hasDatabaseError,
   managedConnectionWhere,
+  memberPhotoUrl,
   normalizeAccountLabel,
   nullable,
   orgConnectionExternalName,
@@ -818,7 +819,7 @@ export async function listServiceAccounts(actor: OrgActor, service: string, loca
           status: connectionAccountStatus(row, now),
           adminApproval: adminApproval(detail, configs, actor.organizationId, row),
           commentRequests: commentAccounts && isOwner ? commentAccounts.has(row.id) : null,
-          addedBy: row.connectedBy ? { id: row.connectedBy.id, name: row.connectedBy.name, email: row.connectedBy.email, image: row.connectedBy.image } : null,
+          addedBy: row.connectedBy ? { id: row.connectedBy.id, name: row.connectedBy.name, email: row.connectedBy.email, image: memberPhotoUrl(row.connectedBy.id, row.connectedBy.image) } : null,
           addedAt: row.createdAt.toISOString(),
         };
       }),

@@ -22,7 +22,7 @@ The Chat page of the Waka web console is a private one-to-one conversation betwe
 
 ## How to use it
 
-If unlocked, type `!` for [commands](model-selection.md) and models. Click one or use arrows and Enter or Tab. Escape closes the menu. Waka highlights commands in drafts and sent messages.
+If unlocked, pick **Balanced** or **Smart** in the message box for your next message, or type `!` for [commands](model-selection.md). Click one or use arrows and Enter or Tab. Escape closes the menu. Commands are highlighted.
 
 - Open Chat and type your request. In a new, empty conversation, Waka briefly introduces itself in your language: a few things it can do with your team's skills and connections, and which chat apps are available. This reply counts as a normal request.
 - After a reply, the empty box may suggest your next message in grey. Press Tab, or tap the arrow, to put it in the box, then edit or send it. Escape or typing dismisses it. It uses credits; admins can turn it off in Members → Settings.

@@ -45,6 +45,7 @@ import { captureConversion } from "../../lib/analytics/server";
 import { notifyConnectorExpired } from "../../lib/notification-emails";
 import { disconnectConnectorAccount } from "../../lib/disconnect-connector";
 import { connectorInput, connectorInputProblem, scopeGuidance } from "../lib/connector-preflight";
+import { ACTION_TIPS, actionHints } from "../lib/connector-search";
 import { formatProviderName } from "../lib/connected-summary";
 import { adminNames, namesOf } from "../lib/runtime-capabilities";
 import { ACCOUNT_NEEDS_APPROVAL, goalMayUse } from "../lib/goals";
@@ -1162,10 +1163,11 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
         const filtered = activeExternalProviders
           ? found.filter((action) => activeExternalProviders.has(String(action.service)))
           : found;
-        return { actions: filtered.map((action) => {
+        const hints = await actionHints(team, filtered);
+        return { actions: filtered.map(({ inputSchema: _input, outputSchema: _output, ...action }, index) => {
           const matches = visible.filter((account) => account.provider === action.service);
           const connected = matches.some(({ status }) => status === "active");
-          return { ...action, connected, accounts: accountViews(matches, audience),
+          return { ...action, ...hints[index], connected, accounts: accountViews(matches, audience),
             ...(!connected && waiting.some(({ provider }) => provider === action.service) && { note: ACCOUNT_NEEDS_APPROVAL }) };
         }) };
       },
@@ -1190,7 +1192,8 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
         const audience = await connectorAudience(ctx.session.auth);
         const { action, provider } = await getAction(input.actionId, ctx.abortSignal);
         if (audience === "external-team") await requireExternalService(ctx.session.auth, provider);
-        return { action };
+        const tip = ACTION_TIPS[canonicalId(action, input.actionId)];
+        return { ...(tip && { tip }), action };
       },
     }),
     connector_execute_action: defineTool({

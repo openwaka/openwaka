@@ -280,7 +280,7 @@ There is no team-wide setting. [`needsActionApproval`](../apps/web/agent/integra
 
 | Call | Does |
 | --- | --- |
-| `integration_search` | Searches the catalog by keyword, or lists a service's actions, and reports which accounts the person can use for each hit |
+| `integration_search` | Searches the catalog by keyword, or lists a service's actions, and reports which accounts the person can use for each hit. A keyword search also shows each action's [arguments](#arguments-and-tips-in-search-results) |
 | `integration_describe` | Reads an action's schema and operation type (`read`, `write` or `destructive`) |
 | `integration_execute` with `items` | Shows one approval for 2–20 outgoing actions or file changes in one GitHub repository on the same service, account and scope. Reports each outcome |
 | `integration_execute` with `actionId` | Runs an action with the chosen account; requests sign-in for missing or expired accounts when the requester can authorize them |
@@ -309,7 +309,19 @@ Rules enforced in code:
 - A missing permission returns the declared action scopes when available and what helps this requester: a sign-in link from the chat (`integration_connect` with `missingPermission`, which signs in again to an account that otherwise works), the person who can reconnect it, or, where no link can be shown, the service’s page. A new sign-in is worth one try, because a permission may have been left unticked. If the action fails the same way after it, the app does not request the permission. With the team’s own OAuth app, an admin then enables it in the service’s connection settings, which signs out every account on that app, and [the account’s managers](#who-can-use-an-account) reconnect. Otherwise a team admin can register such an app, or whoever runs the deployment adds the permission to theirs. The account must then be added again as a new one, because [a reconnect keeps its app](#apps-provided-by-the-deployment). That is also the first advice when the team already has its own app and the account signed in with another. An account connected with a key needs a new key that has the permission, and hears nothing about apps. A room with people from outside hears neither names nor the page’s address.
 - For a provider rejection such as HTTP 400 or 422, the action result includes the public error code and up to 500 characters of sanitized diagnostic text when available. The model can use a named field or validation error to correct its arguments.
 - A write whose outcome is unknown (timeout, network error) is reported as unknown so the model checks the effect before retrying.
-- Results are marked untrusted, and results over 20 KB are offloaded to the sandbox for reading.
+- Results are marked untrusted, and results over 8,000 characters (12,000 for a search) are offloaded to the sandbox for reading.
+
+#### Arguments and tips in search results
+
+[connector-search.ts](../apps/web/agent/lib/connector-search.ts) adds hints to the connected-app actions that `integration_search` finds by keyword, so the model does not have to guess argument names:
+
+- **`required`** lists the top-level arguments an action cannot run without and their types, such as `issue_id: string`. When an action accepts alternative input forms, only the arguments that all forms require are listed.
+- **`other`** lists the names of all other top-level arguments. An alternative form may still require some of them.
+- **`tip`** warns about a rule that the schema does not state and that models kept breaking in real use. Tips are written by hand in `ACTION_TIPS`, currently only for `posthog.run_query`. `integration_describe` returns the tip too, because scheduled tasks often start there without a search. It stays in view when a large schema is saved to a file.
+
+When a hit carries no input schema, the arguments come from OOMOL's `GET /v1/actions?service=`. Each process reads that list once per service and keeps the names for an hour. Search waits up to 2 seconds for the lists. If one fails, its hits come back without arguments, nobody is told, and the list is read again after a minute at the earliest. A slow list still serves the next search. Missing arguments therefore do not prove that an action takes none.
+
+Full schemas never reach the model through search; `integration_describe` returns them. If the result would exceed the 12,000 characters shown inline, `other` is dropped first, then `tip`, then `required`. In a room with outsiders, hits of services the room cannot use are removed first, so no hint mentions them.
 
 ## Custom REST APIs
 

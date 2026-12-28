@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import baseline from "../apps/web/evals/core/baseline.json" with { type: "json" };
 import { paidResponse } from "./e2e/fake-everyday.mjs";
+import { evalModel } from "./eval-model.mjs";
 import { passingSummary, start } from "./eval-baseline-fixture.mjs";
 import { plan, partition, checkResults, inference, childIssues, freshRun } from "./run-core-baseline.mjs";
 
@@ -80,7 +81,7 @@ function liveLogs(id, change = {}) {
   const key = baseline.gates[id.split("/")[1]].find(name => name.startsWith("judge.")).slice(6);
   return [
     JSON.stringify({ localAudio: 0, toolNames: [], sourceDigest: "a".repeat(64) }),
-    JSON.stringify({ model: "anthropic/claude-sonnet-5.5", judge: receipt, requests: [receipt, receipt], ...change }),
+    JSON.stringify({ model: evalModel(), judge: receipt, requests: [receipt, receipt], ...change }),
     JSON.stringify({ evidence: "sample", assessments: { [key]: { probability: 0.95 } } }),
   ];
 }

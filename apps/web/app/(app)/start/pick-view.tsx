@@ -9,18 +9,19 @@ import { LeaveAppSheet } from "@/components/leave-app-sheet";
 import { PhoneSheet, sheetRowClass } from "@/components/phone-sheet";
 import type { SignInService } from "@/lib/api/catalog-connection";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
-import { signsInWithGoogle, updateHref, type StartUpdateId } from "@/lib/start-updates";
+import { signsInWithGoogle, UPDATE_TITLE, updateHref, type StartUpdateId } from "@/lib/start-updates";
 import { cn } from "cn";
 
 import { Notice, StartOnceScript, useStartOnce } from "../connect/connect-view";
 import { cardClass, plainCtaClass, StartPage } from "./start-page";
 
-export const UPDATE_TITLE: Record<StartUpdateId, TranslationKey> = {
-  visitors: "connectToolsVisitors",
-  shipped: "connectToolsShipped",
-  prices: "startPrices",
-  emails: "connectToolsMail",
-  meetings: "connectToolsMeetings",
+/** What Waka finds in the tool of each row. */
+const FINDS: Record<StartUpdateId, TranslationKey> = {
+  visitors: "startFindsVisitors",
+  shipped: "startFindsShipped",
+  emails: "startFindsMail",
+  meetings: "startFindsMeetings",
+  prices: "startNoTool",
 };
 
 type Update = { id: StartUpdateId; services: SignInService[] };
@@ -29,9 +30,11 @@ type Sheet = { kind: "which"; update: Update } | ({ kind: "leave" | "failed" } &
 
 const rowClass = "flex min-h-16 w-full cursor-pointer items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:cursor-default";
 
-/** Asks which number the person wants to see every morning, and has them sign in to the service that knows it. */
-export function PickView({ updates, incomplete, failed, notice, handoff, skipHref }: {
+/** Asks for a tool that the company uses, and has the person sign in to it. Waka's first update comes from there. */
+export function PickView({ updates, inSlack, incomplete, failed, notice, handoff, skipHref }: {
   updates: Update[];
+  /** The team has Waka in Slack, so the updates go there. */
+  inSlack: boolean;
   /** The catalog is unavailable, so only updates that need no tool are here. */
   incomplete: boolean;
   /** What the person tried to connect for an update, and did not. */
@@ -41,7 +44,7 @@ export function PickView({ updates, incomplete, failed, notice, handoff, skipHre
   handoff: { url: string; userAgent: string } | null;
   skipHref: string;
 }) {
-  const { t, locale } = useLocale();
+  const { t } = useLocale();
   const { starting, submitting } = useStartOnce();
   const [sheet, setSheet] = useState<Sheet | null>(failed && { kind: "failed", ...failed });
   const close = () => setSheet(null);
@@ -61,31 +64,29 @@ export function PickView({ updates, incomplete, failed, notice, handoff, skipHre
 
   const row = (update: Update) => {
     const { id, services } = update;
+    const [first, second] = services;
+    const name = !first ? t(UPDATE_TITLE[id]) : !second ? first.name : t("startEither", { one: first.name, other: second.name.replace(/ Calendar$/, "") });
     const busy = services.some(({ service }) => service === starting);
     const content = (
       <>
-        {services[0]
-          ? <ServiceIcon name={services[0].name} url={services[0].iconUrl} className="size-8 rounded-sm" />
+        {first
+          ? <ServiceIcon name={first.name} url={first.iconUrl} className="size-8 rounded-sm" />
           : <Globe aria-hidden className="size-8 shrink-0 p-0.5 text-primary" strokeWidth={1.8} />}
         <span className="min-w-0 flex-1">
-          <span className="block text-lg font-semibold">{t(UPDATE_TITLE[id])}</span>
-          <span className="block text-sm text-muted-foreground">
-            {services.length > 1
-              ? new Intl.ListFormat(locale, { type: "disjunction" }).format(services.map(({ name }) => name.replace(/ Calendar$/, "")))
-              : services[0]?.name ?? t("startNoTool")}
-          </span>
+          <span className="block text-lg font-semibold">{name}</span>
+          <span className="block text-sm text-balance text-muted-foreground">{t(FINDS[id])}</span>
         </span>
-        {busy ? spinner : <ChevronRight aria-hidden className="size-5 shrink-0 text-muted-foreground" />}
+        {/* The arrow's box is mostly empty on both sides. Pulled out, the arrow stands as far from the edge as the logo. */}
+        <span className="-mr-1.5 shrink-0">{busy ? spinner : <ChevronRight aria-hidden className="size-5 text-muted-foreground" />}</span>
       </>
     );
-    const [first, second] = services;
     if (!first || services.some(({ connected }) => connected)) return <Link href={updateHref(id)} className={rowClass}>{content}</Link>;
     if (second) return <button type="button" onClick={() => setSheet({ kind: "which", update })} className={rowClass}>{content}</button>;
     return signIn({ update: id, service: first }, rowClass, content);
   };
 
   return (
-    <StartPage title={t("startPick")} foot={<Link href={skipHref} className={plainCtaClass}>{t("startSkip")}</Link>}>
+    <StartPage title={t("startPick")} about={t(inSlack ? "startPickAboutSlack" : "startPickAbout")} foot={<Link href={skipHref} className={plainCtaClass}>{t("startSkip")}</Link>}>
       <StartOnceScript />
       {notice ? <div role="alert" className="mt-4"><Notice>{t(notice)}</Notice></div> : null}
       <ul className={cn(cardClass, "mt-5 divide-y divide-border")}>{updates.map((update) => <li key={update.id}>{row(update)}</li>)}</ul>

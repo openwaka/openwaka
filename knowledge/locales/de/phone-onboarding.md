@@ -1,12 +1,12 @@
 ---
 id: phone-onboarding
 title: Mit Waka auf dem Smartphone starten
-summary: Verbinden Sie ein Tool über Wakas Nachricht in Slack oder wählen Sie nach einer unserer Anzeigen ein Morgen-Update. So kommt das erste Update, und so beenden Sie Nachrichten.
+summary: Verbinden Sie ein Tool über Wakas Nachricht in Slack oder nach einer unserer Anzeigen. So kommt das erste Update, und so beenden Sie Nachrichten.
 ---
 
 ## Überblick
 
-Auf dem Smartphone gibt es zwei kurze Wege für den Start. Hat ein Admin Waka gebeten, Ihnen in Slack zu schreiben, verbinden Sie ein Tool und erhalten dort ein erstes Update. Kommen Sie über eine unserer Anzeigen, melden Sie sich an, wählen ein Morgen-Update und lesen den ersten Bericht.
+Auf dem Smartphone gibt es zwei kurze Wege für den Start. Hat ein Admin Waka gebeten, Ihnen in Slack zu schreiben, verbinden Sie ein Tool und erhalten dort ein erstes Update. Kommen Sie über eine unserer Anzeigen, melden Sie sich an, verbinden ein Tool, das Ihr Unternehmen nutzt, und lesen den ersten Bericht.
 
 ## Verfügbarkeit und Voraussetzungen
 
@@ -24,7 +24,7 @@ Auf dem Smartphone gibt es zwei kurze Wege für den Start. Hat ein Admin Waka ge
 
 Über eine Anzeige:
 
-1. Melden Sie sich an und wählen Sie ein Morgen-Update, etwa Website-Besucher, offene E-Mails oder Preise der Konkurrenz. Braucht es ein Tool, melden Sie sich dort mit Ihrem eigenen Konto an.
+1. Melden Sie sich an und wählen Sie ein Tool, das Ihr Unternehmen nutzt, etwa Google Analytics, Gmail oder Outlook. Melden Sie sich dort mit Ihrem eigenen Konto an. **Preise der Konkurrenz** braucht kein Tool.
 2. Waka zeigt den ersten Bericht auf der Seite oder stellt vorher eine Frage im Webchat. Er kommt auch als Slack-Nachricht und danach jeden Tag um 8:30 ein neuer. Manche kommen nur montags.
 3. Mit **Zeit ändern** wählen Sie eine andere Uhrzeit oder schalten ihn aus.
 4. Admins mit verbundenem Slack können anschließend Personen einladen. Anfangs sind alle ausgewählt. Waka schickt jeder eine Nachricht.

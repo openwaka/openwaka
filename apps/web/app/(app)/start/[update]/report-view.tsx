@@ -19,9 +19,8 @@ import { createOrgReminder, updateOrgReminder } from "@/lib/api/real-client";
 import { START_PATH } from "@/lib/auth/post-auth-destination";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
-import { START_UPDATES, updateHref, type StartUpdateId } from "@/lib/start-updates";
+import { START_UPDATES, UPDATE_TITLE, updateHref, type StartUpdateId } from "@/lib/start-updates";
 
-import { UPDATE_TITLE } from "../pick-view";
 import { ctaClass, paleCtaClass, plainCtaClass, StartPage } from "../start-page";
 
 const CHAT = "/eve/v1/web";

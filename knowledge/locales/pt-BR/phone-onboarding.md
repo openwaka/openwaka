@@ -1,12 +1,12 @@
 ---
 id: phone-onboarding
 title: Comece a usar a Waka no celular
-summary: Conecte uma ferramenta pela mensagem da Waka no Slack ou escolha um resumo da manhã depois de um anúncio nosso. Como receber o primeiro resumo e como parar as mensagens.
+summary: Conecte uma ferramenta pela mensagem da Waka no Slack ou depois de um anúncio nosso. Como receber o primeiro resumo e como parar as mensagens.
 ---
 
 ## O que faz
 
-Há dois caminhos curtos para começar no celular. Se um admin pediu que a Waka escrevesse para você no Slack, você conecta uma ferramenta e recebe ali um primeiro resumo. Se você chega por um dos nossos anúncios, entra, escolhe um resumo da manhã e lê o primeiro relatório.
+Há dois caminhos curtos para começar no celular. Se um admin pediu que a Waka escrevesse para você no Slack, você conecta uma ferramenta e recebe ali um primeiro resumo. Se você chega por um dos nossos anúncios, entra, conecta uma ferramenta que sua empresa usa e lê o primeiro relatório.
 
 ## Disponibilidade e pré-requisitos
 
@@ -24,7 +24,7 @@ Pela mensagem da Waka no Slack:
 
 Por um anúncio:
 
-1. Entre e escolha um resumo da manhã, como visitas ao site, e-mails a responder ou preços dos concorrentes. Se ele precisar de uma ferramenta, entre ali com a sua própria conta.
+1. Entre na Waka, escolha uma ferramenta que sua empresa usa, como Google Analytics, Gmail ou Outlook, e entre ali com a sua própria conta. **Preços dos concorrentes** não precisa de ferramenta.
 2. A Waka mostra o primeiro relatório na página ou faz antes uma pergunta no chat web. Ele também chega como mensagem no Slack, e depois um novo todo dia às 8:30. Alguns só chegam às segundas.
 3. Em **Mudar horário**, você escolhe outra hora ou desativa.
 4. Admins com o Slack conectado podem então convidar colegas. No início, todos estão selecionados. A Waka envia uma mensagem a cada um.

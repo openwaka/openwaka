@@ -48,6 +48,7 @@ export async function PickPage({ update, failed, slack }: { update?: StartUpdate
   return (
     <PickView
       updates={updates}
+      inSlack={await hasSlack(member.organizationId)}
       incomplete={!services}
       failed={update && missing ? { update, service: missing } : null}
       notice={notice && !notice.ok ? notice.key : null}

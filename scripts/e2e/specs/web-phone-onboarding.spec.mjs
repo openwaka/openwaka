@@ -229,11 +229,15 @@ test("phone: someone from an ad reads a first report, gets it in Slack, invites 
     await shot(t, phone, "ad", "An ad for shops opens this page. Continue with Slack makes the account and the team and adds Waka to Slack in one step.");
     await phone.getByRole("link", { name: "Continue with Slack" }).click();
     await phone.getByRole("link", { name: "Allow", exact: true }).click({ timeout: 60_000 });
-    await phone.getByRole("heading", { name: "Pick a morning update" }).waitFor({ timeout: 90_000 });
+    await phone.getByRole("heading", { name: "Connect a tool your company uses" }).waitFor({ timeout: 90_000 });
     const [team] = await t.query(`SELECT o.id, o.name, m.role FROM organization o JOIN member m ON m."organizationId" = o.id JOIN "user" u ON u.id = m."userId" WHERE u.email = $1`, [email]);
     t.assert.deepEqual([team.name, team.role], ["Northshore", "admin"]);
-    await shot(t, phone, "pick", "Daniel picks what he wants to know every morning.");
-    await phone.getByRole("button", { name: /^Website visitors/ }).click();
+    t.assert.deepEqual(
+      (await phone.getByRole("listitem").allInnerTexts()).map((row) => row.split("\n")[0]),
+      ["Google Analytics", "GitHub", "Gmail", "Google Calendar", "Competitor prices"], "tools by name, and last what needs none",
+    );
+    await shot(t, phone, "pick", "Daniel connects a tool that his company uses. Each one says what Waka will tell him.");
+    await phone.getByRole("button", { name: /^Google Analytics/ }).click();
     await phone.getByRole("heading", { name: "Getting your first update" }).waitFor({ timeout: 60_000 });
     await waitFor(() => requests.length, { timeout: 60_000, message: "the request for the report" });
     await shot(t, phone, "working", "He signed in to Google Analytics, and Waka reads the numbers.");
@@ -284,7 +288,7 @@ test("phone: someone from an ad reads a first report, gets it in Slack, invites 
     const inside = await t.page(null, { viewport: PHONE, touch: true, userAgent: INSTAGRAM });
     await inside.context().addCookies(await phone.context().cookies());
     await inside.goto(site.url + "/start");
-    await inside.getByRole("button", { name: /^Emails to answer/ }).click({ timeout: 60_000 });
+    await inside.getByRole("button", { name: /^Gmail/ }).click({ timeout: 60_000 });
     const leave = await inside.getByRole("link", { name: /^Open in Safari/ }).getAttribute("href");
     await shot(t, inside, "leave", "Inside Instagram, Google signs nobody in. Waka offers to go on in Safari.");
     const link = new URL(leave).searchParams.get("url");
@@ -296,7 +300,7 @@ test("phone: someone from an ad reads a first report, gets it in Slack, invites 
     await safari.getByRole("button", { name: "Continue to Gmail" }).click();
     await safari.getByRole("heading", { name: "3 emails to answer" }).waitFor({ timeout: 90_000 });
     await safari.getByText("Sent to you in Slack").waitFor({ timeout: 60_000 });
-    await shot(t, safari, "safari", "He goes on in Safari, signed in, with the update he picked inside Instagram.");
+    await shot(t, safari, "safari", "He goes on in Safari, signed in, with the tool he picked inside Instagram.");
     const again = await t.page(null, { viewport: PHONE, touch: true, userAgent: SAFARI });
     await again.goto(link);
     await again.waitForURL((url) => url.pathname === "/login");

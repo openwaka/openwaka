@@ -1,7 +1,7 @@
 ---
 id: phone-onboarding
 title: Start with Waka on your phone
-summary: Connect a tool from Waka’s message in Slack, or pick a morning update after one of our ads. How to get the first update, and how to stop messages.
+summary: Connect a tool from Waka’s message in Slack or after one of our ads. How to get the first update, and how to stop messages.
 category: getting-started
 visibility: public
 status: beta
@@ -13,7 +13,7 @@ ownerDoc: docs/integrations.md
 
 ## What it does
 
-There are two short ways to begin on a phone. If an admin had Waka write to you in Slack, you connect a tool and get a first update there. If you come from one of our ads, you sign in, pick a morning update and read the first report.
+There are two short ways to begin on a phone. If an admin had Waka write to you in Slack, you connect a tool and get a first update there. If you come from one of our ads, you sign in, connect a tool your company uses and read the first report.
 
 ## Availability and prerequisites
 
@@ -31,7 +31,7 @@ From Waka’s message in Slack:
 
 From an ad:
 
-1. Sign in, then pick a morning update, such as website visitors, emails to answer or competitor prices. If it needs a tool, sign in to your own account there.
+1. Sign in, then choose a tool your company uses, such as Google Analytics, Gmail or Outlook, and sign in to your own account there. **Competitor prices** needs no tool.
 2. Waka shows the first report on the page, or asks you something in web chat first. It also comes to you as a Slack message, followed by a new one every day at 8:30. Some come on Mondays only.
 3. Choose **Change time** to pick another time or turn it off.
 4. Admins with Slack connected can then invite colleagues. Everyone is chosen at first. Waka sends each of them one message.

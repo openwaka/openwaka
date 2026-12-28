@@ -24,6 +24,7 @@ import { WakaMark } from "@/components/waka-mark";
 import { takeFirstVisit } from "@/lib/first-visit";
 import { CONSOLE_HOME } from "@/lib/auth/post-auth-destination";
 import { openDuringSetup } from "@/lib/setup-progress";
+import { START_UPDATES, UPDATE_TITLE, updateHref } from "@/lib/start-updates";
 import { isSkillsPath } from "@/lib/use-skills";
 import {
   Sidebar,
@@ -68,7 +69,9 @@ function standaloneTitle(pathname: string, t: (key: TranslationKey) => string): 
   if (pathname.startsWith("/onboarding")) return `${t("onboardingTitle")} · ${t("appName")}`;
   if (pathname === "/orgs") return `${t("orgsTitle")} · ${t("appName")}`;
   if (pathname === "/start/invite") return `${t("startInvite")} · ${t("appName")}`;
-  if (pathname === "/start" || pathname.startsWith("/start/")) return `${t("startPick")} · ${t("appName")}`;
+  if (pathname === "/start") return `${t("startPick")} · ${t("appName")}`;
+  const update = START_UPDATES.find(({ id }) => pathname === updateHref(id));
+  if (update) return `${t(UPDATE_TITLE[update.id])} · ${t("appName")}`;
   if (pathname.startsWith("/invite") || pathname.startsWith("/join/")) return `${t("inviteTitle")} · ${t("appName")}`;
   if (pathname.startsWith("/teams/upload/")) return `${t("teamsUploadTitle")} · ${t("appName")}`;
   if (pathname.startsWith("/browser/")) return `${t("browserTitle")} · ${t("appName")}`;

@@ -18,7 +18,10 @@ const { chatStateCache: cache, pushDevice, session } = tables;
 
 /** The app's ID in apps/client/nsh.json. */
 const APP_ID = "com.openwaka.client";
-/** Apple finds an app from its store or TestFlight on the first server, and one that a developer put on a phone on the second. */
+/**
+ * Apple finds an app from its store or TestFlight on the first server, and one that a developer put on a phone on the second.
+ * Both speak only HTTP/2, which `fetch` does in Node 26 and did not in Node 24.
+ */
 const APPLE = ["https://api.push.apple.com", "https://api.sandbox.push.apple.com"];
 /** Apple refuses a signature that is older than an hour, and one that changes every few minutes. */
 const SIGNATURE_MS = 40 * 60_000;

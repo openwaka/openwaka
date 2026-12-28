@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { cn } from "cn";
 
 import { ChannelLogo } from "@/components/brand-icons";
-import { CHANNEL_NAMES } from "@/components/channel-card";
+import { channelName } from "@/components/channel-card";
 import { useNow } from "@/components/goal-parts";
 import { PageHeader, PageLoadError } from "@/components/page-header";
 import { MetaDot, runStatusKey } from "@/components/reminder-parts";
@@ -62,7 +62,7 @@ function filterName(source: ActivityFilter, t: Translate) {
   if (source === "goal") return t("navGoals");
   if (source === "task") return t("navReminders");
   if (source === "web") return "DMs";
-  return source === "teams" ? "Teams" : CHANNEL_NAMES[source];
+  return source === "teams" ? "Teams" : channelName(source, t);
 }
 
 function SourceIcon({ source, className }: { source: ActivityFilter; className?: string }) {

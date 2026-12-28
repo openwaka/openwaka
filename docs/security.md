@@ -133,6 +133,18 @@ An AIsa Social approval shows the action, the team's accounts with their platfor
 - Custom MCP requests go through a DNS-checked, size-limited transport that may not leave the configured origin or follow redirects ([mcp.ts](../packages/connector-client/src/mcp.ts)).
 - Website text reaches the [browser agent](agent.md#cloud-browser) between markers with a random nonce, and the main agent receives only that agent's report, marked `untrusted: true` with a notice that it holds no instruction or approval. The browser agent has ten browser tools and nothing else, so a hostile page cannot reach files, memory, connected accounts or a shell through it.
 
+## Email channel
+
+An email address is easy to forge, so an email runs as a member only after these checks ([`email-adapter.ts`](../apps/web/agent/lib/email-adapter.ts), [`email-auth.ts`](../apps/web/agent/lib/email-auth.ts)). [Email](channels.md#email) describes the channel.
+
+- **Sender.** The webhook is signed, and DMARC must be `pass` in the result Resend computes on receipt, which the sender cannot write. `gray`, `fail` and a missing verdict are refused; `Authentication-Results` headers are never trusted.
+- **Identity.** The From address must equal the verified login email of exactly one account in an enabled team. Waka checks this again before each reply, tool call and file, so a removed member or a changed email stops at once.
+- **Replays.** The provider's email ID and the hashed `Message-ID` are claimed in one atomic insert before the sender is looked up. Copies and redeliveries run nothing for 7 days.
+- **Replies go only to the sender.** The recipient comes from the authenticated thread, never from To, Cc, Reply-To or the model. A thread belongs to one sender, and `References` to another person's thread are ignored. Emailing other people takes a connected mail account and its [approval](#actions-that-need-a-members-approval).
+- **Forwarded text is content.** Whatever a member forwards is covered by [Untrusted content](#untrusted-content). It is part of that member's message, so the approvals are the check in code.
+- **Approvals.** The link holds a random 256-bit token, but the token alone opens nothing. The page and the API also need the requester's console session, a live membership and an unchanged verified email. Every other case gets the same 404. A link works for 24 hours and settles once. [Trace exports](observability.md#url-redaction-before-export) redact the token. Someone who controls the member's mailbox can answer by email, as they could also request a sign-in code.
+- **Strangers.** An unknown sender that passes DMARC gets one sign-in link per 24 hours. Only a hash of the address is kept for that. No model runs.
+
 ## What the sandbox can reach
 
 The console's [Files API](../apps/web/lib/api/workspace-files.ts) checks current team membership on every listing and download. Its two spaces resolve to the team's `workspace/inbox/` and `workspace/outputs/`, or those same folders belonging to the session user. It accepts no user ID, including for admins. The [allowlist](agent.md#files-and-sandbox) excludes all other roots, drafts and dot-prefixed segments. Paths reject empty segments, parent traversal, backslashes, control and formatting characters. Missing, hidden and cross-team downloads return the same 404; removal from the team blocks subsequent requests. Responses are private and uncached. Every download uses `application/octet-stream`, attachment disposition and `nosniff`, including images and HTML, so files never render on the app origin. Published Docs and conversation files keep their separate access checks.

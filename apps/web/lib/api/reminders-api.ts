@@ -38,7 +38,7 @@ import { sql } from "drizzle-orm";
 import { deliverFinalReply } from "../../agent/lib/final-reply";
 import { reminderRoom } from "../../agent/lib/reminder-room";
 import { instructionLocked, withRoomAccess } from "../../agent/lib/room-access";
-import type { ActivityChannel } from "../activity";
+import type { DeliveryChannel } from "../channels-data";
 import { captureProductEvent } from "../analytics/product-server";
 import { linkJobTask, ownJobThread } from "../jobs";
 import { quietPaces } from "../quiet-tasks";
@@ -322,7 +322,7 @@ export async function loadReminderRuns(
   return { runs: result, totals, threads };
 }
 
-function reminderChannel(platform: string | undefined): ActivityChannel {
+function reminderChannel(platform: string | undefined): DeliveryChannel {
   return platform === "teams" || platform === "slack" || platform === "telegram" || platform === "imessage" || platform === "web" ? platform : "whatsapp";
 }
 

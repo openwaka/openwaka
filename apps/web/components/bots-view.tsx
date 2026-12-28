@@ -14,6 +14,7 @@ import { ChannelLogo } from "@/components/brand-icons";
 import { TeamsCard, TeamsNotice } from "@/components/teams-card";
 import { parseTeamsConnection, teamsLoginError } from "@/lib/teams-connection-view";
 import { TelegramLinkRow } from "@/components/telegram-link-row";
+import { EmailLinkRow } from "@/components/email-link-row";
 import { ImessageLinkRow } from "@/components/imessage-link-row";
 import { WhatsappLinkDialog } from "@/components/whatsapp-link-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -32,10 +33,11 @@ import { teamsAiNotice } from "@/lib/teams-ai";
 import { useTeamConnection } from "@/lib/use-team-connection";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 
-export function BotsView({ showWhatsappRegions, aiReadiness, whatsappConfigured, telegramConfigured, imessageConfigured }: {
+export function BotsView({ showWhatsappRegions, aiReadiness, whatsappConfigured, telegramConfigured, imessageConfigured, emailConfigured }: {
   whatsappConfigured: boolean;
   telegramConfigured: boolean;
   imessageConfigured: boolean;
+  emailConfigured: boolean;
   showWhatsappRegions: boolean;
   aiReadiness: { model: string; endpoint: boolean; error: "payment_required" | "model_unavailable" | null };
 }) {
@@ -146,6 +148,7 @@ export function BotsView({ showWhatsappRegions, aiReadiness, whatsappConfigured,
           {imessageConfigured ? (
             organizationId ? <ImessageLinkRow key={`imessage:${organizationId}`} orgId={organizationId} openOnLoad={connectApp === "imessage"} /> : <ChannelRow id="imessage" state={{ is: "loading" }} />
           ) : null}
+          {emailConfigured && organizationId ? <EmailLinkRow key={`email:${organizationId}`} orgId={organizationId} /> : null}
         </ChatAppGroup>
       )}
       {installSlack ? null : teamApps}

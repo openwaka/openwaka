@@ -136,6 +136,26 @@ On the Business plan the project has a dedicated line: set `PHOTON_PHONE_NUMBER`
 
 [iMessage](../channels.md#imessage) covers the identity checks, the limits and how the providers differ.
 
+## Email
+
+Members can email Waka from their login address and get the answer in the same thread. This needs [Resend](#set-up-email) with a verified sending domain. One address serves every team in the deployment.
+
+1. Choose the address, for example `waka@example.com`. In Resend, [turn on receiving](https://resend.com/docs/dashboard/receiving/introduction) for its domain, or use a subdomain if the domain already receives mail elsewhere.
+2. In Resend, add a webhook for `https://<your origin>/eve/v1/email` with the event `email.received`. Copy its signing secret.
+3. In the Vercel project's **Settings → Environment Variables**, set `RESEND_API_KEY` to a full-access key, because a sending-only key cannot read received emails. Add the variables below and redeploy.
+
+   | Variable | Value |
+   | --- | --- |
+   | `WAKA_EMAIL_ADDRESS` | The address from step 1. |
+   | `WAKA_EMAIL_WEBHOOK_SECRET` | The webhook's signing secret (`whsec_…`). |
+   | `WAKA_EMAIL_ORGS` | `*` for every team, or [selected teams](env.md#email). |
+
+4. Open **Chat apps**. Email is listed under **Personal chat apps**. Select **Manage**, copy the address and write to it from your login email.
+
+**An address on Google Workspace.** Keep the domain's MX records. Create the mailbox or group, forward it to a Resend receiving address and set that one as `WAKA_EMAIL_INBOUND_ADDRESS`. Verify the domain in Resend for sending, so replies still come from `WAKA_EMAIL_ADDRESS`. Send a test email after setup: forwarding breaks SPF, so the original DKIM signature has to survive for DMARC to pass.
+
+**Members' domains need a DMARC policy.** Waka ignores mail unless Resend reports DMARC `pass`. A domain without a DMARC record, or with `p=none`, counts as not passed. The member gets no reply, and [`email.inbound_rejected`](../observability.md#event-logs) is logged.
+
 ## Microsoft Teams
 
 The Teams pilot is off by default. It supports private messages with [files](../channels.md#files-in-private-teams-chats), internal mentions and [follow-ups in verified internal conversations](../channels.md#channel-context-and-follow-ups). To pilot [reviewed text replies in external rooms](../channels.md#external-teams-text-preview), enable the external permissions flag separately for the same team. Real tenant installation and client behavior still require verification before rollout.

@@ -918,6 +918,9 @@ export async function reminderTools(ctx: DynamicContext) {
   const attrs = ctx.session.auth.current?.attributes;
   const destination = reminderChatOf(ctx.session.auth.current);
   if (!scope || (!scope.userId && !isExternalSlackSender(ctx.session.auth)) || attrs?.scheduledOccurrenceId || !destination) return null;
+  // Email can identify a chargeable chat, but the scheduler cannot deliver to it.
+  const platform = destination.platform;
+  if (!isDeliveryChannel(platform)) return null;
   const room = await turnChatAudience(ctx);
   const { audience, teamAllowed } = room;
   if (!teamAllowed) return null;
@@ -963,7 +966,7 @@ export async function reminderTools(ctx: DynamicContext) {
     return withReason([
       scheduleQuestion[promptLocale](task.title),
       timingLine,
-      destinationPrefix[promptLocale] + (target ? postLabel(target, promptLocale) : goalChat ? reminderCopy[promptLocale].mainWeb : reminderDestination(destination.platform, promptLocale, currentRoom)),
+      destinationPrefix[promptLocale] + (target ? postLabel(target, promptLocale) : goalChat ? reminderCopy[promptLocale].mainWeb : reminderDestination(platform, promptLocale, currentRoom)),
       task.instruction,
       ...(task.aisaBudgetMicros !== null && turnQuote ? [quotePromptLine[promptLocale](turnQuote)] : []),
       ...(task.aisaBudgetMicros !== null ? [budgetPromptLine[promptLocale](task.aisaBudgetMicros)] : []),

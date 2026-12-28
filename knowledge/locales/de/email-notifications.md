@@ -49,6 +49,6 @@ Abrechnungs-E-Mails gehen an bis zu fünf der am längsten im Team vertretenen A
 
 ## Häufige Irrtümer
 
-- Eine Antwort auf eine E-Mail von Waka erreicht weder Waka noch Ihr Team. Nutzen Sie die Web-App oder eine verknüpfte Chat-App.
+- Eine Antwort auf diese E-Mails erreicht weder Waka noch Ihr Team. Um Waka per E-Mail zu schreiben, nutzen Sie die Adresse unter Chat-Apps, falls Ihr Team sie hat. Siehe [Waka per E-Mail schreiben](channel-email.md).
 - Eine E-Mail gewährt keinen Zugriff. Ein entferntes Mitglied bleibt entfernt, auch wenn es eine ältere Einladungs-E-Mail öffnet.
 - Ergebnisse, die an WhatsApp, Telegram, iMessage oder Slack gehen, kommen in diesem Chat an, nicht per E-Mail. Automatisierungen, die ein Ereignis startet, senden keine E-Mail.

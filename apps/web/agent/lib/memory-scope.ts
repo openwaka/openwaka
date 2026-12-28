@@ -6,6 +6,7 @@ import { sql } from "drizzle-orm";
 import { chatAudience, principalCacheKey, teamAudience } from "./chat-audience";
 import { isSlackPlaceholderEmail, isTeamsPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { type SessionIdentity } from "./identity";
+import { currentEmailLink } from "./email-auth";
 import { currentImessageLink } from "./imessage-auth";
 import { slackThreadTarget } from "./slack-auth";
 import { recentTeamsRoom, verifyRoom } from "./teams-directory";
@@ -148,6 +149,7 @@ async function authorizedGrants(auth: MemberAuth, signal: AbortSignal, fresh = f
     const linked = typeof attrs.waUserId === "string" && await whatsappLinkedMemberOf(attrs.waUserId);
     if (!linked || linked.organizationId !== orgId || linked.memberId !== memberId || linked.userId !== userId) return {};
   }
+  if (principal.authenticator === "waka-email" && !await currentEmailLink(principal)) return {};
   if (principal.authenticator === "waka-imessage" && !await currentImessageLink(principal)) return {};
   const grants = memoryGrants(identity, "direct", scheduled, undefined, isolated);
   const task = scheduled ? await taskGrant(orgId, attrs, "direct") : undefined;

@@ -457,12 +457,24 @@ export function webConversationOf(key: SQL, memberId: string) {
     WHEN right(':' || regexp_replace(${key}, '[^:]*$', ''), ${threads.length + 1}) = ${":" + threads} THEN substring(${key} from '[^:]*$') END`;
 }
 
+/** Clear a departing member's approvals and their preference only if it points to this team. */
+export async function deleteEmailMemberState(db: Database, memberId: string) {
+  await db.execute(sql`
+    DELETE FROM chat_state_cache WHERE
+      (key_prefix = 'openwaka:email-org' AND (cache_key, value) IN (
+        SELECT "userId", "organizationId" FROM member WHERE id = ${memberId}
+      )) OR (key_prefix = 'openwaka:email-approval' AND
+        CASE WHEN key_prefix = 'openwaka:email-approval' THEN value::jsonb ->> 'memberId' END = ${memberId})
+  `);
+}
+
 /** Remove non-FK Chat SDK state rows (`chat_state_*`) for the given web members, their iMessage chats and WhatsApp users. */
 async function deleteChatStateForMembers(
   db: Database,
   input: { memberIds: readonly string[]; waUserIds: readonly string[] },
 ): Promise<void> {
   for (const memberId of input.memberIds) {
+    await deleteEmailMemberState(db, memberId);
     // How a delivery settled is kept under the session and the delivery that its receipt names.
     await db.execute(sql`
       DELETE FROM chat_state_cache WHERE key_prefix = 'web' AND ((cache_key LIKE 'goal-offer:%' AND value = ${memberId}) OR cache_key IN (
@@ -521,6 +533,11 @@ export async function deleteOrganizationDatabaseRecords(
   return transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`waka:delete-org-tx:${orgId}`}, 0))`);
     await deleteChatStateForMembers(tx, { memberIds: input.memberIds, waUserIds: input.waUserIds });
+    await tx.execute(sql`
+      DELETE FROM chat_state_cache WHERE (key_prefix = 'openwaka:email-org' AND value = ${orgId})
+        OR (key_prefix = 'openwaka:email-approval' AND
+          CASE WHEN key_prefix = 'openwaka:email-approval' THEN value::jsonb ->> 'orgId' END = ${orgId})
+    `);
     await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'automation-template-install' AND starts_with(cache_key, ${orgId + ":"})`);
     await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'event-slack-access' AND cache_key LIKE ${`${orgId}:%`}`);
     await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'event-script-org' AND cache_key = ${orgId}`);
@@ -707,6 +724,11 @@ export async function deleteUserDatabaseRecords(input: {
   ];
   return transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`waka:delete-user-tx:${input.userId}`}, 0))`);
+    await tx.execute(sql`
+      DELETE FROM chat_state_cache WHERE (key_prefix = 'openwaka:email-org' AND cache_key = ${input.userId})
+        OR (key_prefix = 'openwaka:email-approval' AND
+          CASE WHEN key_prefix = 'openwaka:email-approval' THEN value::jsonb ->> 'userId' END = ${input.userId})
+    `);
     for (const membership of input.keptMemberships) {
       await deleteMemberOrgDatabaseRecords(tx, {
         organizationId: membership.organizationId,

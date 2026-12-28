@@ -49,6 +49,6 @@ Os e-mails de cobrança vão para até cinco dos admins mais antigos da equipe c
 
 ## Equívocos comuns
 
-- Responder a um e-mail da Waka não chega à Waka nem à sua equipe. Use o app web ou um app de mensagens vinculado.
+- Uma resposta a estes e-mails não chega à Waka nem à sua equipe. Para escrever à Waka por e-mail, use o endereço em "Apps de mensagens", se sua equipe tiver esse recurso. Veja [Escreva para a Waka por e-mail](channel-email.md).
 - Um e-mail não concede acesso. Um membro removido continua removido mesmo que abra um e-mail de convite antigo.
 - Os resultados enviados para WhatsApp, Telegram, iMessage ou Slack chegam nesse chat, não por e-mail. Automações iniciadas por um evento não enviam e-mail.

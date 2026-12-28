@@ -237,7 +237,7 @@ export async function chatAudience(auth: MemberAuth, readScope?: AbortSignal | {
   // Set at admission when the goal has colleagues. The turn keeps it, whoever is added or removed meanwhile.
   if (principal.authenticator === "waka-web" && principal.attributes.webAudience) return { audience: "private", teamAllowed: true };
   if (principal.authenticator !== "waka-slack" && principal.authenticator !== "waka-teams") {
-    return ["waka-web", "waka-telegram", "waka-whatsapp", "waka-imessage"].includes(principal.authenticator) ? { audience: "direct", teamAllowed: true } : unknown;
+    return ["waka-web", "waka-telegram", "waka-whatsapp", "waka-imessage", "waka-email"].includes(principal.authenticator) ? { audience: "direct", teamAllowed: true } : unknown;
   }
   const key = principalCacheKey(principal);
   if (readScope instanceof AbortSignal) {

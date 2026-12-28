@@ -7,7 +7,7 @@ visibility: public
 status: shipped
 coversTools: []
 coversSkills: []
-coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
+coversChannels: [web, whatsapp, telegram, imessage, email, slack, teams]
 ownerDoc: docs/channels.md
 ---
 
@@ -17,7 +17,7 @@ ownerDoc: docs/channels.md
 
 **Waiting for you** has:
 
-- Cards Waka sent you for approval in web chat, Slack, Teams, WhatsApp, Telegram or iMessage.
+- Cards Waka sent you for approval in web chat, Slack, Teams, WhatsApp, Telegram, iMessage or [email](channel-email.md).
 - Questions Waka asks while it works on a goal you started.
 - Your own scheduled automations, if the latest run failed, was missed, was blocked or asks whether to continue.
 - Document access requests from teammates asking to view a restricted document you created (or one whose creator left the team, if you are an admin). You can choose **Allow viewing** or **Don't allow** directly there. Only someone who is allowed is told.
@@ -33,7 +33,7 @@ Every member has the page. If you do not see it, your installation has not turne
 ## How to use it
 
 1. Open **Activity**. To see only one type, choose a chat app, **Goals**, **Automations** or **Requests** at the top.
-2. Choose an item. An approval opens its Slack or Teams message, your request in the Teams room, or the chat it is in. A goal opens its page. An automation opens that run. For an incoming document access request, choose **Allow viewing** or **Don't allow** right on the row, or open the document link.
+2. Choose an item. An approval opens its Slack or Teams message, your request in the Teams room, or the chat it is in. One from an email opens a page with **Approve** and **Deny**. A goal opens its page. An automation opens that run. For an incoming document access request, choose **Allow viewing** or **Don't allow** right on the row, or open the document link.
 3. Handle it there. The item moves to **Handled** by itself.
 4. To put a waiting item aside, choose **Dismiss**. To take a handled one off the page, choose **Remove**, on a wide screen. **Undo** in the message that appears takes either back.
 
@@ -42,7 +42,7 @@ Every member has the page. If you do not see it, your installation has not turne
 - Approval cards cannot be approved on this page; use the buttons on the card or answer in that chat. See [Approvals](approvals.md). Incoming document access requests can be answered directly on this page.
 - Document access requests stay for 14 days, then expire and leave the list. Declined or unavailable documents are never confirmed under **Sent by you**.
 - Only you see your page. Admins cannot open it.
-- An approval waits until it is answered, withdrawn or no longer valid. A Teams card, a [step of a scheduled automation](automation-approvals.md) and a preview for an external Slack channel expire after 24 hours.
+- An approval waits until it is answered, withdrawn or no longer valid. A Teams card, a [step of a scheduled automation](automation-approvals.md), a request sent by email and a preview for an external Slack channel expire after 24 hours.
 - A run waits for 7 days, or until the automation runs again. Then it is under **Handled**. A run that finished only part of the work goes there at once.
 - **Handled** goes back 12 months. Approvals and questions from before the page kept them are missing.
 - Of an approval, the page keeps the first line of the card and where it was. It never shows the text of a result.

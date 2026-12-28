@@ -45,6 +45,17 @@ async function seedMember(organizationId: string, userId: string, role: "admin" 
   return id;
 }
 
+async function seedEmailState(orgId: string, userId: string, memberId: string) {
+  const token = randomUUID();
+  await db.insert(tables.chatStateCache).values([
+    { keyPrefix: "openwaka:email-org", cacheKey: userId, value: orgId },
+    { keyPrefix: "openwaka:email-approval", cacheKey: token, value: JSON.stringify({ memberId, orgId, userId }) },
+  ]);
+  return async () => {
+    assert.equal(await db.$count(tables.chatStateCache, sql`cache_key IN (${userId}, ${token}) AND key_prefix IN ('openwaka:email-approval','openwaka:email-org')`), 0);
+  };
+}
+
 async function seedWebState(memberId: string) {
   const threads = [webThreadId(memberId), webConversationThreadId(memberId, "goal-" + randomUUID())];
   const keys = threads.flatMap(thread => [`active:${thread}`, `receipt:${thread}:message`, `answered:card:${thread}`,
@@ -202,12 +213,19 @@ describe("packages/db deletion primitives", () => {
       });
       await deleteObjectKeys(objects, memKeys);
 
+      const checkEmail = await seedEmailState(orgA, adminUser, memberAdmin);
+      const checkFormer = await seedEmailState(orgA, randomUUID(), randomUUID());
+      await db.insert(tables.chatStateCache).values({ keyPrefix: "openwaka:email-org", cacheKey: sharedSlackUser, value: orgB });
       const res = await deleteOrganizationDatabaseRecords(orgA, {
         memberIds: snapshot.members.map((m) => m.id),
         waUserIds: snapshot.waUserIds,
         slackPlaceholderUserIds: snapshot.slackPlaceholderUserIds,
       });
       assert.equal(res.deleted, true);
+      await checkEmail();
+      await checkFormer();
+      const [kept] = await db.delete(tables.chatStateCache).where(sql`key_prefix = 'openwaka:email-org' AND cache_key = ${sharedSlackUser}`).returning();
+      assert.equal(kept?.value, orgB);
 
       assert.equal(await db.$count(tables.message, eq(tables.message.id, refused)), 0);
       await checkWeb();
@@ -426,6 +444,7 @@ describe("packages/db deletion primitives", () => {
         personalReminders: snap.personalReminders,
         chats: snap.chats,
       }));
+      const checkEmail = await seedEmailState(orgId, memberUser, regularMemberId);
       const res = await deleteUserDatabaseRecords({
         userId: memberUser,
         email: memberEmail,
@@ -434,6 +453,7 @@ describe("packages/db deletion primitives", () => {
       });
       assert.equal(res.deleted, true);
 
+      await checkEmail();
       assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.keyPrefix, sentPrefix)), 0);
       assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.keyPrefix, adminSentPrefix)), 1);
       await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, adminSentPrefix));

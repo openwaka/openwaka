@@ -142,6 +142,17 @@ For Photon, set `PHOTON_PROJECT_ID`, `PHOTON_API_KEY` and `PHOTON_WEBHOOK_SECRET
 | `PHOTON_PHONE_NUMBER` | Optional | The project's dedicated line with its country code. Messages to other lines are ignored. Unset on shared lines: members get a link code without a number and text it to the number their admin gives them. |
 | `PHOTON_API_BASE_URL` | Optional | Another Photon API endpoint. Local tests only. |
 
+### Email
+
+Lets members [email Waka](../channels.md#email). It is separate from the [emails Waka sends](self-host-on-vercel.md#set-up-email) and also needs `RESEND_API_KEY`, with a key that can read received emails, not a sending-only one. The webhook is `POST /eve/v1/email` with the event `email.received`. See [Email](self-host-on-vercel.md#email).
+
+| Variable | Required | What it does |
+| --- | --- | --- |
+| `WAKA_EMAIL_ADDRESS` | For email | The address members write to and replies come from. Its domain must be verified in Resend for sending. |
+| `WAKA_EMAIL_WEBHOOK_SECRET` | For email | Signing secret of the Resend webhook (`whsec_…`). `RESEND_WEBHOOK_SECRET` is used when it is unset. |
+| `WAKA_EMAIL_INBOUND_ADDRESS` | Optional | The Resend receiving address that `WAKA_EMAIL_ADDRESS` forwards to, for example when that address is a Google Workspace mailbox or group. Defaults to `WAKA_EMAIL_ADDRESS`. |
+| `WAKA_EMAIL_ORGS` | For email | Which teams can use it: comma-separated team IDs, `*` for every team, or `paid` for teams that have paid (every team when billing is off). Empty keeps email off. |
+
 ### Telegram
 
 | Variable | Required | What it does |

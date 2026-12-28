@@ -663,7 +663,7 @@ export function wrapChatSdkCommitted<
 >(
   defaultCommitted: (event: unknown, ctx: TCtx) => Promise<void>,
   actionPrefix: string,
-  renderApprovalPayload: (localized: ReturnType<typeof buildLocalizedChatSdkApproval>) => unknown,
+  renderApprovalPayload: (localized: ReturnType<typeof buildLocalizedChatSdkApproval>, ctx: TCtx, pending: PendingApprovalRecord) => unknown,
   onPosted?: (ctx: TCtx, interactionId: string) => Promise<void> | void,
 ): (event: unknown, ctx: TCtx) => Promise<void> {
   return async (event: unknown, ctx: TCtx) => {
@@ -689,7 +689,7 @@ export function wrapChatSdkCommitted<
                 actionPrefix,
                 pending.locale,
               );
-              const posted = await postFn.call(target, renderApprovalPayload(localized), ...rest) as { id?: string } | undefined;
+              const posted = await postFn.call(target, await renderApprovalPayload(localized, ctx, pending), ...rest) as { id?: string } | undefined;
               if (pending.details && posted?.id) {
                 pending.shownAt = Date.now();
                 long = { messageId: posted.id, prompt: pending.prompt };

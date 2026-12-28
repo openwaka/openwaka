@@ -1,5 +1,5 @@
 import { db, deleteUserDatabaseRecords, requireRow, starterClaimHashes, starterSubjectHashes, tables } from "@waka/db";
-import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
@@ -1100,37 +1100,17 @@ describe("hosted team creation", () => {
   });
 
   it("pauses starter eligibility when the rolling hourly cap is reached without burning the user claim or IP slot", async (t) => {
-    const [baseline] = await db.execute<{ total: string }>(sql`
-      SELECT COALESCE(SUM("amountMicros"), 0)::bigint AS total
-      FROM credit_grant
-      WHERE source IN ('starter', 'starter_slack', 'starter_chat_app', 'starter_team')
-        AND "createdAt" >= now() - interval '1 hour'
-    `, "objects");
-    const [eligibleBaseline] = await db.execute<{ count: string }>(sql`
-      SELECT COUNT(*)::bigint AS count
-      FROM organization
-      WHERE "starterCreditsEligible" = true AND "createdAt" >= now() - interval '1 hour'
-    `, "objects");
-    const signupMicros = BigInt(2_500_000);
-    const baselineCommitted = BigInt(eligibleBaseline.count) * signupMicros;
-    const baseMicros = BigInt(baseline.total) > baselineCommitted ? BigInt(baseline.total) : baselineCommitted;
-    const oneUsd = BigInt(1_000_000);
-    const capUsd = ((baseMicros + signupMicros) / oneUsd).toString();
-    const headroomUsd = ((baseMicros + signupMicros + BigInt(999_999)) / oneUsd).toString();
-    t.mock.property(process, "env", {
-      ...process.env,
-      WAKA_BILLING: "1",
-      WAKA_STARTER_USD: "2.5",
-      WAKA_STARTER_HOURLY_CAP_USD: BigInt(headroomUsd) * oneUsd - baseMicros >= BigInt(5_000_000) ? capUsd : headroomUsd,
-    });
+    t.mock.property(process, "env", { ...process.env, WAKA_BILLING: "1", WAKA_STARTER_USD: "2.5", WAKA_STARTER_HOURLY_CAP_USD: "0" });
 
     const winner = await account();
     const paused = await account();
     await db.update(tables.user).set({ emailVerified: true }).where(inArray(tables.user.id, [winner.id, paused.id]));
     const ipHeaders = { "x-vercel-forwarded-for": "198.51.100.77" };
 
-    // First team consumes the remaining hourly headroom.
+    // Other test files grant and delete starter credits in the same database at the same time. The first team alone
+    // leaves no room for a second under this cap, whatever they do. packages/db tests the exact boundary.
     await checkBilling(winner.cookie, await created(await winner.create()), "2500000");
+    process.env.WAKA_STARTER_HOURLY_CAP_USD = "4";
 
     // Second team is created cleanly but without starter eligibility, and preserves both user claim and IP slot.
     assert.equal(await previewStarterRewards(paused.id, new Headers(ipHeaders)), null);

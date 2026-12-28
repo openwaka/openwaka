@@ -110,7 +110,9 @@ The webhook secret is generated from 32 random bytes and [sealed](../packages/db
 
 ## Messages nobody asked for
 
-[System routines](scheduled-tasks.md#system-routines) and [out-of-office cover](channels.md#out-of-office-cover) read Slack messages that were not addressed to Waka and can post without approval. They run outside the agent's sessions, with a fixed list of read-only tools and one or two that deliver. They have no sandbox, connected accounts or memory. Code limits what they read, how many messages they send and to whom. A message that contains instructions therefore cannot make them do anything else.
+[System routines](scheduled-tasks.md#system-routines) and [out-of-office cover](channels.md#out-of-office-cover) read Slack and Teams messages that were not addressed to Waka and can post without approval. They run outside the agent's sessions, with a fixed list of read-only tools and one or two that deliver. They have no sandbox, connected accounts or memory. Code limits what they read, how many messages they send and to whom. A message that contains instructions therefore cannot make them do anything else.
+
+A public Slack channel is open to the whole workspace, but a Teams channel only to the members of its Teams team. A run in Teams therefore [stays in one Teams team](../apps/web/agent/lib/teams-routine.ts): it cannot read a channel of another one, writes only to a channel or a member of that team, and is not told what earlier runs wrote elsewhere.
 
 Only Heartbeat reaches the web ([`proactive-web.ts`](../apps/web/agent/lib/proactive-web.ts)), and an address it opens could carry data out. Code therefore limits the addresses:
 

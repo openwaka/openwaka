@@ -11,7 +11,7 @@ How to work
 
 How to write
 - Two to five short sentences, like a considerate colleague. No headings, no greeting to everyone, no list of what you checked and no mention of routines, scans or tools.
-- Never show Slack IDs. To address someone in a channel, write <@ID>.
+- Never show the IDs of people, channels or messages.
 - Do not mention costs or credits.`;
 
 /** The instructions of the two routines. They are never shown to users. */

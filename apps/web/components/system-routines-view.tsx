@@ -72,7 +72,7 @@ export function SystemRoutinesView({ orgId }: { orgId: string }) {
               <p className="text-[13px] text-muted-foreground">{item.description}</p>
               <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
                 {item.pauseReason ? t(PAUSE_REASONS[item.pauseReason])
-                  : !view.slackConnected ? <Link href="/channels" className="font-medium text-foreground hover:underline">{t("routineNeedsSlack")}</Link>
+                  : !view.chatConnected ? <Link href="/channels" className="font-medium text-foreground hover:underline">{t("routineNeedsChat")}</Link>
                   : item.nextEligibleAt ? (
                     <span className="inline-flex items-center gap-[5px]">
                       <Clock className="size-3.5 text-subtle-foreground" strokeWidth={1.7} aria-hidden />

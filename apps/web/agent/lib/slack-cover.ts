@@ -17,6 +17,7 @@ import type { SlackUser } from "./slack-member";
 import { slackThreadActivity } from "./slack-thread-cache";
 import { requestSlack, slackPermalink, slackWebhookContext, type SlackWebhookConnection } from "./slack-webhook";
 import { slackContact } from "./team-directory";
+import { slackReader } from "./slack-routine";
 import { teamLookup, type LookupSource } from "./team-lookup";
 import { record } from "./tool-support";
 
@@ -135,7 +136,7 @@ export async function coverQuestion(connection: SlackWebhookConnection, event: u
   const verified = await check;
   if (!verified) return null;
   const { organizationId } = connection;
-  const lookup = teamLookup({ connection, currentChannelId: question.channel, triggerTs: question.ts });
+  const lookup = teamLookup(organizationId, slackReader({ connection, currentChannelId: question.channel, triggerTs: question.ts }));
   const run: { outcome: "delivered" | "silent" | "failed" | "no_credits"; sources: number; closed: boolean } = { outcome: "silent", sources: 0, closed: false };
   const tools = {
     list_team_docs: lookup.tools.list_team_docs, read_team_doc: lookup.tools.read_team_doc,

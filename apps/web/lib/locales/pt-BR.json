@@ -904,7 +904,7 @@
   "eventAppDeleteBody": "A automação e seu histórico serão excluídos. Se nenhuma outra automação usar esta origem, a Waka também deixa de acompanhar o app e remove a origem.",
   "systemRoutines": "Rotinas do sistema",
   "routineNextCheck": "Próxima verificação {time}",
-  "routineNeedsSlack": "Conecte o Slack para começar",
+  "routineNeedsChat": "Conecte o Slack ou o Teams para começar",
   "routinePausedManual": "Pausada por um administrador",
   "routineNotEnabled": "Um administrador pode ativá-la.",
   "routineOff": "Desativada",

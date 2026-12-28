@@ -1,8 +1,10 @@
 import { db } from "@waka/db";
 import { defineDynamic, defineInstructions } from "eve/instructions";
 
+import type { RoutineKind } from "../../lib/proactive-updates";
 import { readProactivePost } from "../lib/slack-proactive-cache";
 import { slackThreadTarget } from "../lib/slack-auth";
+import { readTeamsProactivePost } from "../lib/teams-history";
 import { memberScope } from "../lib/tool-support";
 
 /** Gives a reply to a check-in or proposal the message it answers: the routine posted it outside this conversation.
@@ -10,10 +12,19 @@ import { memberScope } from "../lib/tool-support";
 export default defineDynamic(async (ctx) => {
   const auth = ctx.session.auth.current;
   const scope = memberScope(ctx.session.auth);
-  const thread = auth?.attributes.slackThreadId;
-  if (auth?.authenticator !== "waka-slack" || !scope?.userId || auth.attributes.scheduledOccurrenceId || typeof thread !== "string") return null;
+  if (!auth || !scope?.userId || auth.attributes.scheduledOccurrenceId) return null;
+  const { orgId } = scope;
+  const { slackThreadId: thread, teamsConnectionId: connectionId, teamsConversationId: conversation, teamsConversationType: type, teamsReplyToId: root } = auth.attributes;
+  if (auth.authenticator === "waka-teams") {
+    if (typeof connectionId !== "string" || typeof conversation !== "string" || auth.attributes.teamsExternalFingerprint !== undefined ||
+        !(type === "personal" || (type === "channel" && typeof root === "string" && root))) return null;
+    const answered = await ctx.memo(["proactive-post", ctx.turn?.id ?? null], () =>
+      readTeamsProactivePost({ orgId, connectionId, room: conversation.split(";messageid=")[0]! }, type === "channel" ? String(root) : undefined).catch(() => null));
+    return answered && defineInstructions({ role: "user", content: proactiveReplyGuidance(answered) });
+  }
+  if (auth.authenticator !== "waka-slack" || typeof thread !== "string") return null;
   const post = await ctx.memo(["proactive-post", ctx.turn?.id ?? null], async () => {
-    const connection = await db.query.slackConnection.findFirst({ where: { organizationId: scope.orgId }, columns: { id: true } });
+    const connection = await db.query.slackConnection.findFirst({ where: { organizationId: orgId }, columns: { id: true } });
     if (!connection) return null;
     const { channelId, threadTs } = slackThreadTarget(thread);
     return readProactivePost(connection.id, channelId, threadTs ?? "").catch(() => null);
@@ -21,7 +32,7 @@ export default defineDynamic(async (ctx) => {
   return post && defineInstructions({ role: "user", content: proactiveReplyGuidance(post) });
 });
 
-export function proactiveReplyGuidance({ kind, text }: NonNullable<Awaited<ReturnType<typeof readProactivePost>>>) {
+export function proactiveReplyGuidance({ kind, text }: { kind: RoutineKind; text: string }) {
   return [
     `On your own initiative you sent this message here earlier (background, not a request): ${JSON.stringify(text)}`,
     "If the user's message is about something else, ignore this.",

@@ -43,8 +43,9 @@ export async function soleTeamWithoutSlack(userId: string): Promise<string | nul
 /** Check before creating an account, so a deployment that already hosts its one team leaves no account without a team. */
 export async function installerCanCreateTeam(userId: string | null): Promise<boolean> {
   // A new account administers no team yet, so only the one-team deployment limit can stop it.
-  if (!userId && process.env.WAKA_MULTI_TEAM === "1") return true;
-  return canCreateTeam(userId ?? undefined);
+  // The callback checks the verified installer's early access before reaching this capacity check.
+  if (!userId) return process.env.WAKA_MULTI_TEAM === "1" || await db.$count(tables.organization) === 0;
+  return canCreateTeam(userId);
 }
 
 export type InstallerSession = {

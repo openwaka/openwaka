@@ -8,6 +8,8 @@ export const starterCodes = ["account-tracker", "ad-library-spy", "ai-visibility
 const starter = { surface: ["chat"], slot: "count", template_code: [...starterCodes, "other"], source_kind: ["managed", "team"], category: [...PLAYBOOK_CATEGORIES, "team"] } as const;
 
 export const events = {
+  waka_early_access_blocked: { entry_point: ["team_creation", "slack_install", "onboarding", "deep_link"] },
+  waka_early_access_granted: {},
   waka_demo_booking_clicked: { placement: ["hero", "after_plans", "other_times"] },
   waka_sign_in_started: { method: methods, entry_point: ["login", "invite", "join"], intent: ["sign_in", "sign_up"] },
   waka_sign_in_failed: { method: methods, stage: ["request_code", "verify_code", "submit", "callback"], reason: reasons },

@@ -495,7 +495,47 @@ describe("email code sign-in", () => {
     assert.equal((await post("/oauth2/link", { providerId: "aisa" }, { cookie })).status, 404);
   });
 
-  it("registers with an email invitation and joins only the inviting team with the invited role", async () => {
+  it("grants early access only after successful team creation, including automatic deep-link creation", async t => {
+    t.mock.property(process, "env", { ...process.env, WAKA_BILLING: "1", WAKA_EARLY_ACCESS_SINCE: "2020-01-01T00:00:00Z", WAKA_EARLY_ACCESS_OPEN: "" });
+    const email = newEmail("approved-activation");
+    const [application] = await db.insert(tables.earlyAccessApplication).values({
+      email, company: "Example", role: "operations", companySize: "1-10", companyKind: "agency", chatApps: ["Slack"],
+      tools: ["Notion"], firstTask: "Prepare a report", locale: "en", sourcePage: "direct", status: "approved", reviewedAt: new Date(),
+    }).returning();
+    const unused = async () => {
+      const row = await db.query.earlyAccessApplication.findFirst({ where: { id: application.id } }).then(requireRow);
+      assert.equal(row.claimedAt, null);
+      assert.equal(row.organizationId, null);
+      assert.deepEqual(await memberships(email), []);
+    };
+    try {
+      assert.notEqual((await post("/sign-in/email-otp", { email, otp: "invalid" })).status, 200);
+      await unused();
+      const signedIn = await post("/sign-in/email-otp", { email, otp: await mintSignInCode(email) });
+      assert.equal(signedIn.status, 200);
+      const cookie = cookieHeader(signedIn);
+      assert.deepEqual(await finishSignIn(cookie, null), { ok: true, path: "/onboarding/org" });
+      await unused();
+      const existing = await createInvitingTeam();
+      const team = await db.query.organization.findFirst({ where: { id: existing.id } }).then(requireRow);
+      assert.notEqual((await post("/organization/create", { name: "Duplicate", slug: team.slug }, { cookie })).status, 200);
+      await unused();
+      assert.deepEqual(await finishSignIn(cookie, "/channels"), { ok: true, path: "/channels" });
+      const [membership] = await memberships(email);
+      organizationIds.push(membership.organizationId);
+      const grants = await db.query.creditGrant.findMany({ where: { organizationId: membership.organizationId } });
+      assert.equal(grants.length, 1);
+      assert.equal(grants[0].source, "early_access");
+      assert.equal(grants[0].amountMicros, BigInt(200_000_000));
+      assert.deepEqual(await finishSignIn(cookie, "/channels"), { ok: true, path: "/channels" });
+      assert.equal((await db.query.creditGrant.findMany({ where: { organizationId: membership.organizationId } })).length, 1);
+    } finally {
+      await db.delete(tables.earlyAccessApplication).where(eq(tables.earlyAccessApplication.id, application.id));
+    }
+  });
+
+  it("registers with an email invitation and joins only the inviting team with the invited role", async t => {
+    t.mock.property(process, "env", { ...process.env, WAKA_EARLY_ACCESS_SINCE: "2020-01-01T00:00:00Z", WAKA_EARLY_ACCESS_OPEN: "" });
     const { id: organizationId, inviterId } = await createInvitingTeam();
     const email = newEmail("invited-admin");
     const invitation = await db.insert(tables.invitation).values({

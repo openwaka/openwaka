@@ -743,6 +743,11 @@ export async function deleteUserDatabaseRecords(input: {
         columns: { email: true, emailVerified: true, starterCreditsGrantedAt: true },
       })
       .then((row) => row ?? null);
+    await tx.delete(tables.earlyAccessApplication).where(or(
+      eq(tables.earlyAccessApplication.claimedUserId, input.userId),
+      existingUser?.emailVerified
+        ? eq(tables.earlyAccessApplication.email, existingUser.email.toLowerCase()) : undefined,
+    ));
     if (existingUser?.starterCreditsGrantedAt) {
       const linkedAccounts = await tx.query.account.findMany({
         where: { userId: input.userId },

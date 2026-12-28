@@ -12,6 +12,8 @@ import { clearOrgSlackReviews } from "../../agent/lib/slack-external-review";
 import { slackProfile, slackUserName, type SlackUser } from "../../agent/lib/slack-member";
 import { captureConversion } from "../analytics/server";
 import { authBaseURL } from "../auth/origin";
+import { hasEarlyAccess } from "../auth/early-access";
+import { APPLY_PATH } from "../early-access-config";
 import { isPlaceholderEmail } from "../auth/placeholder-email";
 import { SLACK_INSTALL_PATH } from "../auth/post-auth-destination";
 import { resolveActiveOrganizationId, resolveRequestUserId } from "../auth/session-user";
@@ -78,7 +80,7 @@ type SlackSettings = NonNullable<ReturnType<typeof readSlackSettings>>;
 
 type Result = "connected" | "denied" | "invalid_state" | "forbidden" |
   "workspace_taken" | "wrong_workspace" | "exchange_failed" | "not_configured";
-type DirectResult = Exclude<Result, "forbidden" | "wrong_workspace"> | "email_required" | "sign_in_required" | "team_limit";
+type DirectResult = Exclude<Result, "forbidden" | "wrong_workspace"> | "email_required" | "sign_in_required" | "team_limit" | "early_access_required";
 
 type Pending = z.infer<typeof pendingSchema>;
 type OrgOptions = { connectCallbackUrl?: string; fromSetup?: boolean; directInstall?: boolean };
@@ -93,6 +95,7 @@ const failureReasons = {
   denied: "denied", invalid_state: "invalid_state", forbidden: "forbidden", not_configured: "configuration",
   workspace_taken: "conflict", wrong_workspace: "conflict", team_limit: "conflict", email_required: "identity", sign_in_required: "identity",
   exchange_failed: "provider",
+  early_access_required: "forbidden",
 } as const;
 
 function captureSlackFailure(
@@ -221,6 +224,7 @@ export async function startSlackOAuth(
  * when signing in or trying again can fix the problem.
  */
 function directResultUrl(base: string, result: DirectResult, signedIn: boolean) {
+  if (result === "early_access_required") return new URL(APPLY_PATH, base).href;
   if (signedIn || result === "connected") return new URL(`/channels?slack=${result}`, base).href;
   const final = result === "workspace_taken" || result === "team_limit" || result === "not_configured";
   return new URL(`/login?${new URLSearchParams({ ...(final ? {} : { next: SLACK_INSTALL_PATH }), slack: result })}`, base).href;
@@ -422,6 +426,14 @@ async function connectInstaller(
     return { result: "sign_in_required" };
   }
   const teamId = existing?.organizationId ?? (account && await soleTeamWithoutSlack(account.id));
+  if (!teamId) {
+    const user = account ? await db.query.user.findFirst({ where: { id: account.id } })
+      : { email: installer.email, emailVerified: true, createdAt: new Date() };
+    if (!user || !await hasEarlyAccess(user)) {
+      if (account) captureProductEvent("waka_early_access_blocked", { userId: account.id }, { entry_point: "slack_install" });
+      return { result: "early_access_required" };
+    }
+  }
   if (!teamId && !await installerCanCreateTeam(account?.id ?? null)) return { result: "team_limit" };
 
   const session = await signInInstaller(

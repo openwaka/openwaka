@@ -63,7 +63,7 @@ The public [directory](../apps/web/components/landing/integration-directory.tsx)
 
 Services arrive in Popular order, the same for every team. [connector-popularity.ts](../apps/web/lib/connector-popularity.ts) lists the most used services by hand, because the catalog carries no popularity; the rest follow by name. Edit that list to move a service. Connected services keep their place in **All** and have their own tab.
 
-Each service includes totals for active, reconnecting and expired accounts, broken down by scope in `accounts.team` and `accounts.personal`. The [catalog](../apps/web/components/connector-view.tsx) shows active counts on one card per service in both **All** and **Connected**. The [service page](../apps/web/components/connector-accounts.tsx) groups all visible accounts by scope, including expired and reconnecting accounts, newest first within each group.
+Each service includes totals for active, reconnecting and expired accounts, broken down by `accessScope`, such as `accounts.team` and `accounts.personal`. The [catalog](../apps/web/components/connector-view.tsx) shows active counts on one card per service in both **All** and **Connected**. The [service page](../apps/web/components/connector-accounts.tsx) groups all visible accounts by scope, including expired and reconnecting accounts, newest first within each group.
 
 Instances share the OOMOL summaries and connectability results in the Next.js Data Cache with one-hour revalidation. The list reads account counts for the current member on each request. See [catalog-connection.ts](../apps/web/lib/api/catalog-connection.ts).
 
@@ -71,33 +71,38 @@ Instances share the OOMOL summaries and connectability results in the Next.js Da
 
 Every account belongs to one team. Its owner chooses who can use it on the account's **Access** tab:
 
-| | Only me | Specific teammates | Whole team |
-| --- | --- | --- | --- |
-| `accessScope` | `personal` | `shared` | `team` |
-| Stored as | `ownerMemberId` set, no grants | `ownerMemberId` set, 1 to 50 `connection_member_access` rows | `ownerMemberId` null, no grants |
-| Who sees and uses it | The owner | The owner and the chosen teammates | Every member |
-| Direct chats and personal scheduled tasks | Yes | Yes | Yes |
-| Verified internal Slack channels and group DMs, interactive | Yes, for the requester | Yes, for the owner or a grantee when team accounts are enabled | Yes, when enabled |
-| Other shared rooms and scheduled team tasks | No | No | Subject to room policy and external access settings |
-| Who renames, reconnects, disconnects it or sets its tool permissions | The owner | The owner | Admins and the member who connected it (`connectedByUserId`) |
-| Who can change access | The owner, to any of the three | The owner, to any of the three | The same people, to any of the three; the account becomes their own |
-| Who can allow external Slack channels | — | — | Admins |
+| | Only me | Specific teammates | My department | Whole team |
+| --- | --- | --- | --- | --- |
+| `accessScope` | `personal` | `shared` | `department` | `team` |
+| Stored as | `ownerMemberId` set, no grants | `ownerMemberId` set, 1 to 50 `connection_member_access` rows | `ownerMemberId` and `department` set, no grants | `ownerMemberId` null, no grants |
+| Who sees and uses it | The owner | The owner and the chosen teammates | The owner. Members whose `department` matches can read with it | Every member |
+| Direct chats | Yes | Yes | Yes, read actions only for the department | Yes |
+| Personal scheduled tasks | Yes | Yes | The owner only | Yes |
+| Verified internal Slack channels and group DMs, interactive | Yes, for the requester | Yes, for the owner or a grantee when team accounts are enabled | The owner only, under the same condition | Yes, when enabled |
+| Other shared rooms and scheduled team tasks | No | No | No | Subject to room policy and external access settings |
+| Who renames, reconnects, disconnects it or sets its tool permissions | The owner | The owner | The owner | Admins and the member who connected it (`connectedByUserId`) |
+| Who can change access | The owner, to any of the four | The owner, to any of the four | The owner, to any of the four | The same people, to any of the four; the account becomes their own |
+| Who can allow external Slack channels | — | — | — | Admins |
 
 `scope` in the API and the agent tools is the ownership, `personal` or `team`: a shared account is still its owner's personal account, and changing access never changes the sign-in it uses. `accessScope` is derived by [`connectionAccessScope`](../packages/db/src/connector.ts) and never stored.
 
 - **Management.** [`canManageAccount`](../apps/web/lib/api/org-role.ts) is the one rule for the console and the chat tools, checked again under lock before a save. Other members get `canManage: false` on a team account, a read-only Tools tab and no Settings tab. Management calls return 403.
 - **Visibility.** [`visibleConnectionWhere`](../packages/db/src/connector.ts) is the one filter for the console, the agent and scheduled runs. Accounts outside it return 404, to admins as well.
 - **Shared with a teammate.** The teammate gets `canManage: false`, the owner's name in `sharedBy`, a read-only Tools tab and no Settings tab. Management calls return 403. They never learn who else has access. They can leave the list, and only the owner can add them again.
+- **Shared with a department.** `connection.department` holds one value of [`DEPARTMENTS`](../apps/web/lib/departments.ts), and a check constraint requires an owner beside it, so such a row is never a team account. The member's current `member.department` is compared on every read. Nobody matches with no department or with `other`, which also stands for people who skipped the question.
+  - `visibleConnectionWhere` and `listConnectionAccounts` leave these accounts out unless the caller passes `{ department: true }`. Code that does not know about departments therefore sees a private account of its owner. Only the account lists of the console, the read-only Tools tab and chats that pass [`departmentAccountsAllowed`](../apps/web/agent/lib/connector-accounts.ts) ask for them: the member's own direct or web chat, not a room, shared goal, scheduled run, event run or file comment.
+  - Members get read actions only. [`connectorReadsOnly`](../apps/web/agent/lib/connector-approval.ts) requires the catalog type `read` and a title that does not name a change or a free query. Anything else is refused when the account is chosen and again right before the call, also when the owner set the tool to Auto.
+  - The owner can only choose the department they are in at the moment of saving. When they move to another one, the account stays with the department it was shared with. Members choose their department themselves, and the owner is not told who joins.
 - **Revoking.** Each tool call and each scheduled run reads the grants again. A removed teammate's next call, an approval that was still open and their next scheduled run all fail.
 - **Giving an account to the team.** Any member can do this with an account they own. The grants are deleted in the same transaction, and the sign-in and tool permissions are kept. The member who connected the account keeps managing it alongside the admins until an admin reconnects it.
 - **Reconnecting.** Whoever starts a reconnect becomes `connectedByUserId`, on the console and from a chat link alike, because that step already revokes the previous sign-in. If an admin reconnects a member's team account, the member can no longer manage it or take it back, even if the admin does not finish signing in. Reconnecting pauses [app event handlers](scheduled-tasks.md#connected-app-events) until explicitly resumed. A reconnect by another person also deletes the account's [live data sources](architecture.md#live-data-in-docs). Renaming, tool permissions and access changes leave `connectedByUserId` as it is.
-- **Taking a team account back.** Whoever switches it to personal or shared becomes its owner, and `allowExternalChannels` is reset. If an admin does this, the member who connected it loses access unless the admin shares it with them.
+- **Taking a team account back.** Whoever switches it to personal, shared or a department becomes its owner, and `allowExternalChannels` is reset. If an admin does this, the member who connected it loses access unless the admin shares it with them.
 
 [The account endpoint](../apps/web/app/api/orgs/[orgId]/connectors/[service]/accounts/[id]/route.ts) accepts one of these changes per PATCH:
 
 | Body | Effect |
 | --- | --- |
-| `{ scope, expectedScope }` | Moves the account to `personal` or `team`. `expectedScope` is the `accessScope` the page showed; 409 if it changed, or if ownership would change during a sign-in |
+| `{ scope, expectedScope, department? }` | Moves the account to `personal`, `department` or `team`. `department` is required for that scope only and must be the caller's own; 409 if it is not. `expectedScope` is the `accessScope` the page showed; 409 if it changed, or if ownership would change during a sign-in |
 | `{ sharedMemberIds }` | Replaces the whole list. An empty list makes the account personal. 400 for more than 50 members, or for one who is not on this team or has a Slack-only or Teams-only membership. On a team account, the caller also becomes its owner; 409 during a sign-in |
 | `{ leaveShared: true }` | The caller gives up an account shared with them |
 

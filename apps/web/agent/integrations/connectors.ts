@@ -16,7 +16,7 @@ import {
   publicErrorCode,
 } from "@waka/connector-client";
 import {
-  ACCOUNT_LABEL_MAX, CONNECTION_SHARE_LIMIT, GOOGLE_COMMENTS_SERVICE, googleCommentAccounts, managedConnectionWhere, normalizeAccountLabel, type Database,
+  ACCOUNT_LABEL_MAX, CONNECTION_SHARE_LIMIT, GOOGLE_COMMENTS_SERVICE, googleCommentAccounts, managedConnectionWhere, normalizeAccountLabel, type Database, departmentReader,
   db, listConnectionAccounts, markConnectionExpired, bulkSetConnectionToolPolicies, resetConnectionToolPolicies, listConnectionToolPolicies, readConnectionToolPolicy, setConnectionToolPolicy,
   type ConnectionAccount, type ToolPolicyMode,
 } from "@waka/db";
@@ -51,11 +51,11 @@ import { adminNames, namesOf } from "../lib/runtime-capabilities";
 import { ACCOUNT_NEEDS_APPROVAL, goalMayUse } from "../lib/goals";
 import { isGoalWake } from "../lib/goal-auth";
 import { webGoalRoom } from "../lib/web-conversation";
-import { chatConnectionAccounts } from "../lib/connector-accounts";
+import { chatConnectionAccounts, departmentAccountsAllowed } from "../lib/connector-accounts";
 import { accountTools, connectorToolCatalog, lockManagedAccount, policyMetric } from "../../lib/api/connector-tools";
 import { reviewAgain } from "../lib/approval-follow-up";
 import { judgeCall, ownChat, type DecisionContext } from "../lib/connector-judge";
-import { connectorNeedsApproval, defaultConnectorToolPolicy, outgoingConnectorAction } from "../lib/connector-approval";
+import { connectorNeedsApproval, connectorReadsOnly, defaultConnectorToolPolicy, outgoingConnectorAction } from "../lib/connector-approval";
 import { type ConsentFields, consentProblem, consentRule, notAheadOfTime } from "../lib/scheduled-consent";
 import { approvedForTask, approverMayUse } from "../lib/scheduled-consent-run";
 import { approveForTask, askable, scheduledAnswer, WAIT_FOR_ANSWER } from "../lib/scheduled-ask";
@@ -246,9 +246,19 @@ function matchAccountsByName<T>(items: T[], name: string, labelOf: (item: T) => 
 
 function accountViews(accounts: ConnectionAccount[], audience: ConnectorAudience = "direct", choosing = false) {
   const showNames = audience === "direct" || (choosing && accounts.filter(a => a.scope === "personal").length > 1);
-  return accounts.map(({ label, scope, status, sharedBy }) => ({
-    ...(scope === "team" || showNames ? { name: label } : {}), scope, status, ...(sharedBy && { sharedBy }),
+  return accounts.map((account) => ({
+    ...(account.scope === "team" || showNames ? { name: account.label } : {}), scope: account.scope, status: account.status,
+    ...(account.sharedBy && { sharedBy: account.sharedBy }), ...departmentLimits(account),
   }));
+}
+
+/** What the model has to know about an account that someone has through their department. */
+export function departmentLimits(account: Pick<ConnectionAccount, "accessScope" | "isOwner">) {
+  return departmentReader(account) ? { sharedWithDepartment: "Read actions only, and only in this private chat. Not for scheduled tasks, goals or documents." } : {};
+}
+
+function departmentReadOnly(account: ConnectionAccount) {
+  return `The ${account.provider} account "${account.label}" is shared with this person's department for reading only, so this action did not run. ${account.sharedBy ?? "Its owner"} can run it, or the person can connect an account of their own.`;
 }
 
 /** An account a teammate shares with the requester. They can use it, but only its owner can reconnect, configure or disconnect it. */
@@ -368,7 +378,8 @@ export async function visibleConnectorAccounts(auth: MemberAuth, provider?: stri
   const audience = await connectorAudience(auth, scope);
   const { orgId, userId } = await requireMember(auth);
   if (audience === "external-team") return chatConnectionAccounts(orgId, null, false, provider, true);
-  const visible = await chatConnectionAccounts(orgId, audience === "team" ? null : userId, audience === "personal", provider);
+  const visible = await chatConnectionAccounts(orgId, audience === "team" ? null : userId, audience === "personal", provider, false,
+    audience === "direct" && departmentAccountsAllowed(auth, audience));
   if (!isGoalWake(auth.current)) return auth.current?.attributes.webAudience ? visible.filter(account => !isBorrowed(account)) : visible;
   // The conversation's personal-account consent never grants a goal access. A check can wait days for an answer, and the
   // owner may share the goal meanwhile, so one that began alone looks again.
@@ -714,8 +725,10 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
   async function dispatchAction(input: z.infer<typeof execution>, ctx: ToolContext, account: ConnectionAccount,
     action: Record<string, unknown>, signedIn = false, consent?: RoomConsent, approvedByTask = false, approvedByPolicy = false): Promise<ActionResult | ActionFailedResult> {
     if (!project) throw new Error("Connector execution credentials are missing. The action could not run.");
+    const department = departmentReader(account);
+    if (department && !connectorReadsOnly(action, input.actionId)) throw new Error(departmentReadOnly(account));
     const shared = sharedTeamsChat(ctx.session.auth) || ctx.session.auth.current?.attributes.webAudience || consent || isGoalWake(ctx.session.auth.current);
-    if (shared || approvedByPolicy) {
+    if (shared || approvedByPolicy || department) {
       // Each batch item is an independent dispatch. Discard stale grants and audiences between items.
       const visible = await accounts(ctx.session.auth, account.provider, account.scope);
       if (!visible.some(row => row.status === "active" && connectorGrant(row) === connectorGrant(account))) {
@@ -791,17 +804,24 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
     }
   }
 
-  async function resolveActionAccount(auth: MemberAuth, input: z.infer<typeof execution>, provider: string, audience: ConnectorAudience, operation?: unknown) {
+  async function resolveActionAccount(auth: MemberAuth, input: z.infer<typeof execution>, provider: string, audience: ConnectorAudience, action: Record<string, unknown>) {
     if (input.scope === "personal" && channelEvent(auth)) {
-      if (operation !== "read") throw new Error("Only read actions are available on the event source account.");
+      if (action.operationType !== "read") throw new Error("Only read actions are available on the event source account.");
       const account = await eventSourceAccount(auth, provider);
       if (input.account && !sameAccountName(account.label, input.account)) throw new Error("Only the event source account is available.");
       return account;
     }
     const external = audience === "external-team";
-    const visible = external
+    const listed = external
       ? (await requireExternalService(auth, provider)).filter(account => account.status === "active")
       : (await accounts(auth, provider, input.scope)).filter(account => !input.scope || account.scope === input.scope);
+    // A change never picks an account of the department, and says why when only such an account was meant.
+    const visible = connectorReadsOnly(action, input.actionId) ? listed : listed.filter(account => !departmentReader(account));
+    if (visible.length < listed.length) {
+      const named = (rows: ConnectionAccount[]) => !input.account ? rows : matchAccountsByName(rows, input.account, account => account.label);
+      const [meant] = named(listed).filter(departmentReader);
+      if (meant && !named(visible).length) throw new Error(departmentReadOnly(meant));
+    }
     let matches = !input.account ? visible : matchAccountsByName(visible, input.account, account => account.label);
     if (!matches.length) await requireGoalApproval(auth, visible, provider, input);
     if (!visible.length) return null;
@@ -870,7 +890,8 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
       const fields: ConsentFields = { fixed: connectorInput(action, proposal.fixed), variable: proposal.variable };
       // An input that a run fills in counts as given, so a call that could ask is never taken for one that runs without asking.
       const probe = { actionId, account: proposal.account, scope, input: { ...fields.fixed, ...Object.fromEntries(fields.variable.map(name => [name, "all"])) } };
-      const account = await resolveActionAccount(auth, probe, provider, audience, action.operationType);
+      const account = await resolveActionAccount(auth, probe, provider, audience, action);
+      if (account && departmentReader(account)) throw new Error(`The ${provider} account "${account.label}" is shared with this person's department for private chats only, so a task cannot use it.`);
       if (account?.status !== "active" || !account.connectedAccountId) throw new Error(`No working ${provider} account is available for ${actionId}. Ask the person to connect one first, then create or change the task.`);
       const id = canonicalId(action, actionId);
       // Review the scheduled action under its run policy, without an interactive decision.
@@ -1025,6 +1046,8 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
   async function sharePlan(actor: AccountActor, input: ManageAccountInput) {
     const target = await sharingTarget(actor, input, "shared with specific teammates");
     if (isBorrowed(target)) throw new Error(ownerOnly(target, "share"));
+    // Naming teammates would end the department's access, which this card does not show.
+    if (target.accessScope === "department") throw new Error(`"${target.label}" is shared with this person's department. To share it with specific teammates instead, they change who can use it on its page in Integrations: ${consoleUrl("/connector", actor.organizationId)}`);
     const remove = input.action === "remove_teammate";
     if (remove && input.teammates?.length !== 1) throw new Error("Specify one teammate to remove.");
     if (!input.teammates) throw new Error("Name the teammates to share with.");
@@ -1066,11 +1089,11 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
     const matches = input.account ? matchAccountsByName(await chatConnectionAccounts(actor.organizationId, actor.userId, false, input.service), input.account, a => a.label) : [];
     const target = matches.length === 1 ? matches[0] : undefined;
     if (!target) throw new Error("No accessible account with this name.");
-    if (target.scope === scope) throw new Error("This account already has that scope.");
+    if (target.scope === scope && target.accessScope !== "department") throw new Error("This account already has that scope.");
     if (target.status === "reconnecting") throw new Error("Finish reconnecting this account first.");
-    if (scope === "team" ? !target.isOwner : !managesTeamAccount(actor, target)) throw new Error("Only the account manager can change access.");
+    if (target.scope === "personal" ? !target.isOwner : !managesTeamAccount(actor, target)) throw new Error("Only the account manager can change access.");
     const grants = await db.query.connectionMemberAccess.findMany({ where: { connectionId: target.id }, columns: { memberId: true }, orderBy: { memberId: "asc" } });
-    const pin = JSON.stringify([scope, connectorGrant(target), target.connectedByUserId, target.allowExternalChannels, grants]);
+    const pin = JSON.stringify([scope, connectorGrant(target), target.connectedByUserId, target.allowExternalChannels, target.department, grants]);
     return { target, scope, grants, pin };
   }
 
@@ -1116,6 +1139,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
     if (!matches.length) await requireGoalApproval(ctx.session.auth, visible, input.service, input);
     if (unnamed && matches.length > 1) throw new Error(`Choose an account: ${JSON.stringify(accountViews(matches, audience, true))}`);
     const account = matches[0];
+    if (account && departmentReader(account)) throw new Error(departmentReadOnly(account));
     if (matches.length !== 1 || account.status !== "active") {
       throw new Error("Select an active account by exact name and scope. Connect or reconnect it before requesting the batch.");
     }
@@ -1214,7 +1238,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
           const { action, provider } = await getAction(input.actionId, abortSignal);
           input.input = connectorInput(action, input.input);
           try {
-            const account = await resolveActionAccount(session.auth, input, provider, audience, action.operationType);
+            const account = await resolveActionAccount(session.auth, input, provider, audience, action);
             const consent = roomConsent(session, audience, account);
             const verdict = await needsActionApproval(session.auth, account, action, input, { external: audience === "external-team", consent, project, ctx: { session, abortSignal, callId } });
             const required = (!verdict || verdict === "approved") && reviewAgain(session.turn?.id, "integration_execute", input) ? "rule" : verdict;
@@ -1302,7 +1326,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
         if (operationType !== "read" && operationType !== "write" && operationType !== "destructive") {
           throw new Error("The connector did not identify the action's operation type.");
         }
-        let account = await resolveActionAccount(ctx.session.auth, input, provider, audience, action.operationType);
+        let account = await resolveActionAccount(ctx.session.auth, input, provider, audience, action);
         const consent = roomConsent(ctx.session, audience, account);
         const check = (consent?: RoomConsent) => needsActionApproval(ctx.session.auth, account, action, input,
           { external: audience === "external-team", consent, project, ctx: ctx.approval ? undefined : ctx });
@@ -1567,7 +1591,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
           const { account, canManage } = await permissionAccount(ctx.session.auth, input);
           const catalog = await connectorToolCatalog(input.service, ctx.abortSignal, env)
             .catch(() => { throw new Error("Cannot verify the connector catalog."); });
-          const tools = await accountTools(account.id, catalog);
+          const tools = await accountTools(account.id, catalog, departmentReader(account));
           const q = input.query?.toLowerCase();
           return { service: input.service, account: account.label, scope: account.scope, canManage,
             tools: tools.filter(tool => !q || [tool.actionId, tool.name, tool.description].some(value => value.toLowerCase().includes(q))) };
@@ -1649,11 +1673,12 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
           } });
           if (input.action === "share_team" || input.action === "make_personal") {
             const { target, scope, grants, pin } = await scopePlan(actor, input);
-            const whole = scope === "team";
-            return { actor, pin, ...(!whole && atOnce(target.label, { "who can use it": { now: "the whole team", new: "only the person who asks" } })), prompt: settingsPrompt("accountAccess", [
+            const whole = scope === "team", department = target.accessScope === "department";
+            const now = department ? labels.myDepartment : whole ? grants.length ? `${labels.onlyMe} + ${grants.length}` : labels.onlyMe : labels.wholeTeam;
+            return { actor, pin, ...(!whole && atOnce(target.label, { "who can use it": { now: department ? "the person's department" : "the whole team", new: "only the person who asks" } })), prompt: settingsPrompt("accountAccess", [
               { to: `${name} · ${target.label}` },
-              { label: labels.viewers, from: whole ? grants.length ? `${labels.onlyMe} + ${grants.length}` : labels.onlyMe : labels.wholeTeam, to: whole ? labels.wholeTeam : labels.onlyMe },
-              whole ? labels.teamGrant : labels.takeBack,
+              { label: labels.viewers, from: now, to: whole ? labels.wholeTeam : labels.onlyMe },
+              ...(whole ? [labels.teamGrant] : department ? [] : [labels.takeBack]),
             ], locale, channel) };
           }
           if (input.action === "share" || input.action === "remove_teammate") {

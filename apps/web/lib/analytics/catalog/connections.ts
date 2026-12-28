@@ -6,7 +6,7 @@ export const searchCategories = [
   "storage", "design_media", "location", "developer_tools", "security", "leads", "seo", "ads-social", "commerce", "other",
 ] as const;
 const scope = ["team", "personal"] as const;
-const accessScope = ["team", "shared", "personal"] as const;
+const accessScope = ["team", "department", "shared", "personal"] as const;
 
 const entryPoint = ["console", "chat", "direct_install", "setup", "channels", "app"] as const;
 

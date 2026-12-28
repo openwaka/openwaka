@@ -2,12 +2,12 @@ import { hasMemoryStorage } from "../../lib/api/blob-runtime";
 import { mcpServerPath, mcpServersByReadiness } from "../../lib/mcp-oauth-lock";
 import { chatLink } from "../../lib/org-link";
 import { oomolTeamConfigFromEnv } from "@waka/connector-client";
-import { billingEnabled, db, readyCustomApis, isCurrentImessageLink, isCurrentWhatsappLink, readImessageSettings, readWhatsappSettings, whatsappLinkedMemberOf } from "@waka/db";
+import { billingEnabled, db, departmentReader, readyCustomApis, isCurrentImessageLink, isCurrentWhatsappLink, readImessageSettings, readWhatsappSettings, whatsappLinkedMemberOf } from "@waka/db";
 
 import { isOrgAdminRole } from "../../lib/api/org-role";
 import { isPlaceholderEmail, isTeamPlaceholderEmail, isTeamsPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { slackConfigured } from "../../lib/chat-apps";
-import { chatConnectionAccounts } from "./connector-accounts";
+import { chatConnectionAccounts, departmentAccountsAllowed } from "./connector-accounts";
 import { readTeamsSettings, teamsEnabled } from "../../lib/teams-config";
 import { chatAudience, interactiveSlackRoom } from "./chat-audience";
 import { telegramBotToken } from "../../lib/telegram-bot";
@@ -98,9 +98,9 @@ export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal)
   const imessageSettings = readImessageSettings();
   const [connectors, mcpServers, customApis, skills, memory, teamAdmins, slackConnection] = await Promise.all([
     !connectorConfigured ? { status: "unavailable" as const, reason: "not_configured" } : snapshot(async () => {
-      const accounts = (await chatConnectionAccounts(orgId, personal ? userId : null, room.personalAccountsOnly))
+      const accounts = (await chatConnectionAccounts(orgId, personal ? userId : null, room.personalAccountsOnly, undefined, false, departmentAccountsAllowed(auth, audience)))
         .filter(account => !webOwner || account.scope === "team" || account.isOwner);
-      return { accounts: accounts.map(({ provider, label, scope, status, sharedBy }) => ({ provider, ...(scope === "team" || audience === "direct" ? { name: label } : {}), scope, status, ...(sharedBy && { sharedBy }) })) };
+      return { accounts: accounts.map(({ provider, label, scope, status, sharedBy, accessScope, isOwner }) => ({ provider, ...(scope === "team" || audience === "direct" ? { name: label } : {}), scope, status, ...(sharedBy && { sharedBy }), ...(departmentReader({ accessScope, isOwner }) && { readOnly: true }) })) };
     }),
     snapshot(async () => {
       const { ready, waiting } = await mcpServersByReadiness(orgId);

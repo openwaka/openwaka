@@ -51,7 +51,7 @@ const member = randomUUID();
 function teamOnlyCounts(active: number, reconnecting = 0) {
   const team = { active, reconnecting, expired: 0 };
   const none = { active: 0, reconnecting: 0, expired: 0 };
-  return { ...team, team, shared: none, personal: none };
+  return { ...team, team, department: none, shared: none, personal: none };
 }
 
 after(async () => {
@@ -828,7 +828,7 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       assert.deepEqual(await updateServiceAccountScope(actor(), "notification_webhook", created.connectionId, "bad", "team"), { ok: false, status: 400, error: "invalid_input" });
       assert.deepEqual(await updateServiceAccountScope(actor(), "notification_webhook", created.connectionId, "personal", undefined), { ok: false, status: 400, error: "invalid_input" });
       assert.deepEqual(await updateServiceAccountScope({ ...actor(), organizationId: orgB }, "notification_webhook", created.connectionId, "personal", "team"), { ok: false, status: 404, error: "not_found" });
-      assert.deepEqual(await updateServiceAccountScope(actor(), "notification_webhook", created.connectionId, "personal", "team"), { ok: true, scope: "personal" });
+      assert.deepEqual(await updateServiceAccountScope(actor(), "notification_webhook", created.connectionId, "personal", "team"), { ok: true, scope: "personal", accessScope: "personal" });
       const hidden = await listServiceAccounts(viewer, "notification_webhook");
       assert.ok(!("ok" in hidden));
       assert.equal(hidden.accounts.length, 0);
@@ -850,7 +850,7 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       assert.deepEqual(await updateServiceAccountScope(actor(), "notification_webhook", created.connectionId, "team", "personal"), { ok: false, status: 409, error: "connection_changed" });
       held.release();
       assert.ok((await pending).ok);
-      assert.deepEqual(await updateServiceAccountScope(actor(), "notification_webhook", created.connectionId, "team", "personal"), { ok: true, scope: "team" });
+      assert.deepEqual(await updateServiceAccountScope(actor(), "notification_webhook", created.connectionId, "team", "personal"), { ok: true, scope: "team", accessScope: "team" });
     } finally { held.release(); await pending; await fixture.close(); await resetOrg(orgA); }
   });
 
@@ -864,7 +864,7 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       const created = await saveCatalogApiKey(creator, "notification_webhook", { apiKey: "first", scope: "personal" });
       assert.ok(created.ok);
       const target = { apiKey: "next", connectionId: created.connectionId };
-      assert.deepEqual(await updateServiceAccountScope(creator, "notification_webhook", created.connectionId, "team", "personal"), { ok: true, scope: "team" });
+      assert.deepEqual(await updateServiceAccountScope(creator, "notification_webhook", created.connectionId, "team", "personal"), { ok: true, scope: "team", accessScope: "team" });
       assert.deepEqual(await saveCatalogApiKey({ ...creator, userId: other }, "notification_webhook", target), { ok: false, status: 403, error: "forbidden_role" });
       assert.ok((await saveCatalogApiKey(creator, "notification_webhook", target)).ok);
       const row = await db.query.connection.findFirst({ where: { id: created.connectionId } }).then(requireRow);
@@ -932,7 +932,7 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       // The member who connected a team account manages it, except for this setting.
       const memberAcc = await saveCatalogApiKey(viewer, "notification_webhook", { apiKey: "member-secret", scope: "personal", label: "Member Hook" });
       assert.ok(memberAcc.ok);
-      assert.deepEqual(await updateServiceAccountScope(viewer, "notification_webhook", memberAcc.connectionId, "team", "personal"), { ok: true, scope: "team" });
+      assert.deepEqual(await updateServiceAccountScope(viewer, "notification_webhook", memberAcc.connectionId, "team", "personal"), { ok: true, scope: "team", accessScope: "team" });
       const managed = await listServiceAccounts(viewer, "notification_webhook");
       assert.ok(!("ok" in managed));
       assert.equal(managed.canManage, false, "the page keeps the external switch and the OAuth settings for admins");
@@ -958,7 +958,7 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       assert.equal(enabled.accounts.find((row) => row.id === teamAcc.connectionId)?.allowExternalChannels, true);
 
       // Switching a team account to personal automatically resets allowExternalChannels to false.
-      assert.deepEqual(await updateServiceAccountScope(actor(), "notification_webhook", teamAcc.connectionId, "personal", "team"), { ok: true, scope: "personal" });
+      assert.deepEqual(await updateServiceAccountScope(actor(), "notification_webhook", teamAcc.connectionId, "personal", "team"), { ok: true, scope: "personal", accessScope: "personal" });
       const row = await db.query.connection.findFirst({ where: { id: teamAcc.connectionId } }).then(requireRow);
       assert.equal(row.allowExternalChannels, false);
     } finally {
@@ -1057,7 +1057,7 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       assert.ok(!("ok" in own) && !("ok" in other));
       const team = { active: 1, reconnecting: 0, expired: 1 };
       assert.deepEqual(own.services.find((item) => item.service === "github")?.accounts, {
-        active: 3, reconnecting: 1, expired: 2, team, shared: { active: 0, reconnecting: 0, expired: 0 },
+        active: 3, reconnecting: 1, expired: 2, team, department: { active: 0, reconnecting: 0, expired: 0 }, shared: { active: 0, reconnecting: 0, expired: 0 },
         personal: { active: 2, reconnecting: 1, expired: 1 },
       });
       assert.deepEqual(other.services.find((item) => item.service === "github")?.accounts, {
@@ -1355,7 +1355,7 @@ describe("catalog org connection", { concurrency: 1 }, () => {
             label: "Admin's GitHub",
             scope: "team",
             accessScope: "team",
-            isOwner: false,
+            isOwner: false, department: null,
             sharedWith: [],
             sharedBy: null,
             canShareToTeam: false,

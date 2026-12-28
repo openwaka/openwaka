@@ -1,35 +1,53 @@
 import * as tables from "./schema";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { db, type Where } from "./client";
 
 
 /** Whose sign-in an account uses: the team's or one member's. A member's account stays "personal" while it is shared. */
 export type ConnectionScope = "team" | "personal";
-/** Who can use an account: every member, its owner and the teammates they picked, or its owner alone. */
-export type ConnectionAccessScope = "team" | "shared" | "personal";
+/** Who can use an account: every member, its owner and their department, its owner and the teammates they picked, or its owner alone. */
+export type ConnectionAccessScope = "team" | "department" | "shared" | "personal";
 
 /** Most teammates one account can be shared with. */
 export const CONNECTION_SHARE_LIMIT = 50;
 
-export function connectionAccessScope(row: { ownerMemberId: string | null; memberAccess: readonly unknown[] }): ConnectionAccessScope {
+/** `other` also stands for everyone who skipped the question, so it is no department to share with. */
+export const NO_DEPARTMENT = "other";
+
+export function connectionAccessScope(row: { ownerMemberId: string | null; department: string | null; memberAccess: readonly unknown[] }): ConnectionAccessScope {
   if (row.ownerMemberId === null) return "team";
+  if (row.department !== null) return "department";
   return row.memberAccess.length > 0 ? "shared" : "personal";
+}
+
+/** Accounts shared with the department this person is in now. Someone without a department matches none. */
+function departmentWhere(organizationId: string, userId: string): Where<"connection"> {
+  const { member } = tables;
+  return { ownerMemberId: { isNotNull: true }, RAW: (connection) => sql`${connection.department} = (
+    SELECT ${member.department} FROM ${member}
+    WHERE ${member.organizationId} = ${organizationId} AND ${member.userId} = ${userId} AND ${member.department} <> ${NO_DEPARTMENT})` };
 }
 
 /**
  * Shared account visibility rule: team accounts, the current member's own accounts and accounts a teammate shares with
  * them. Without a trusted user identity, return only team accounts. A scope selects by ownership, so "personal" leaves out
  * accounts owned by a teammate.
+ *
+ * Accounts shared with the member's department are left out unless the caller asks for them with `department`. Ask only
+ * where departmentReader is honored: colleagues may read with such an account in their private chats and nothing else.
  */
-export function visibleConnectionWhere(organizationId: string, userId?: string | null, scope?: ConnectionScope): Where<"connection"> {
+export function visibleConnectionWhere(
+  organizationId: string, userId?: string | null, scope?: ConnectionScope, { department = false }: { department?: boolean } = {},
+): Where<"connection"> {
   const team = { ownerMemberId: { isNull: true as const } };
   const own: Where<"connection"> = userId
     ? { owner: { organizationId, userId } }
     : { id: { in: [] } };
   if (scope) return { organizationId, ...(scope === "team" ? team : own) };
   const shared: Where<"connection">[] = userId
-    ? [{ ownerMemberId: { isNotNull: true }, memberAccess: { organizationId, member: { organizationId, userId } } }]
+    ? [{ ownerMemberId: { isNotNull: true }, department: { isNull: true }, memberAccess: { organizationId, member: { organizationId, userId } } }]
     : [];
+  if (userId && department) shared.push(departmentWhere(organizationId, userId));
   return { organizationId, OR: [team, own, ...shared] };
 }
 
@@ -94,6 +112,8 @@ export type ConnectionAccount = {
   label: string;
   scope: ConnectionScope;
   accessScope: ConnectionAccessScope;
+  /** The department it is shared with. */
+  department: string | null;
   /** The current member owns this account. False for team accounts and for accounts a teammate shares with them. */
   isOwner: boolean;
   /** Display name of the teammate who shares this account with the current member, otherwise null. */
@@ -110,15 +130,21 @@ export type ConnectionAccount = {
   providerConfigId: string | null;
 };
 
+/** The current member has this account through their department, so they may only read with it, in a private chat. */
+export function departmentReader(account: Pick<ConnectionAccount, "accessScope" | "isOwner">): boolean {
+  return account.accessScope === "department" && !account.isOwner;
+}
+
 /**
- * This team's accounts: rows with an account label. Each status comes from connectionAccountStatus, the same rule the web uses,
+ * This team's accounts: rows with an account label. `department` adds those shared with the member's department, see
+ * visibleConnectionWhere. Each status comes from connectionAccountStatus, the same rule the web uses,
  * so the model is not told an account being reconnected has expired.
  */
-export async function listConnectionAccounts(orgId: string, provider?: string, userId?: string | null, connectionId?: string): Promise<ConnectionAccount[]> {
+export async function listConnectionAccounts(orgId: string, provider?: string, userId?: string | null, connectionId?: string, options?: { department?: boolean }): Promise<ConnectionAccount[]> {
   if (!orgId) return [];
   const rows = await db.query.connection.findMany({
     where: {
-      ...visibleConnectionWhere(orgId, userId),
+      ...visibleConnectionWhere(orgId, userId, undefined, options),
       ...(connectionId && { id: connectionId }),
       accountLabel: { isNotNull: true },
       ...(provider ? { provider } : {}),
@@ -141,6 +167,7 @@ export async function listConnectionAccounts(orgId: string, provider?: string, u
         label,
         scope: row.ownerMemberId ? "personal" : "team",
         accessScope: connectionAccessScope(row),
+        department: row.department,
         isOwner,
         sharedBy: row.owner && !isOwner ? row.owner.user.name.trim() || row.owner.user.email.split("@")[0]! : null,
         allowExternalChannels: row.ownerMemberId ? false : row.allowExternalChannels,

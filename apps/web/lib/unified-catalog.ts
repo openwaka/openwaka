@@ -9,7 +9,7 @@ type AppAccount = {
   targetId: string;
   label: string;
   status: "active" | "reconnecting" | "expired";
-  accessScope: "team" | "shared" | "personal";
+  accessScope: "team" | "department" | "shared" | "personal";
   /** The name of the teammate who shares it. */
   sharedBy: string | null;
 };
@@ -49,7 +49,7 @@ export function platformAccounts({ accounts }: Integrations, platform: Integrati
       : isServiceAccount(account) && platformOf(account.platform, account.source)?.id === platform.id);
 }
 
-const SCOPES = ["team", "shared", "personal"] as const;
+const SCOPES = ["team", "department", "shared", "personal"] as const;
 const CATEGORY_NAMES: Record<string, string> = { data: "Data & analytics", social: "Social", marketing: "Marketing" };
 const DESCRIPTIONS: Record<string, TranslationKey> = { social: "integrationSocialDesc", ads: "integrationAdsDesc", "social,ads": "integrationSocialAdsDesc" };
 const CUSTOM_NOTES: Record<string, TranslationKey> = { disabled: "mcpDisabled", sign_in_required: "mcpOAuthNotAuthorized", setup_required: "apiPending" };
@@ -61,7 +61,7 @@ export function platformDescription(platform: IntegrationPlatform): TranslationK
 }
 
 function platformCard(platform: IntegrationPlatform, apps: CatalogListItem[], accounts: ServiceAccount[], t: (key: TranslationKey) => string): CatalogListItem {
-  const counts = { ...noAccounts(), team: noAccounts(), shared: noAccounts(), personal: noAccounts() };
+  const counts = { ...noAccounts(), team: noAccounts(), department: noAccounts(), shared: noAccounts(), personal: noAccounts() };
   for (const app of apps) {
     for (const status of ["active", "reconnecting", "expired"] as const) {
       counts[status] += app.accounts[status];

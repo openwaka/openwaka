@@ -1,5 +1,5 @@
 import { turnChatAudience, workspaceGuidanceAllowed } from "../lib/chat-audience";
-import { chatConnectionAccounts } from "../lib/connector-accounts";
+import { chatConnectionAccounts, departmentAccountsAllowed } from "../lib/connector-accounts";
 import { defineDynamic, defineSkill } from "eve/skills";
 import { availableSkills } from "../lib/skill-command";
 import { managedPackage } from "../../lib/api/managed-skills";
@@ -14,11 +14,12 @@ export default defineDynamic(async (ctx) => {
   const externalOnly = audience === "external";
   const { orgId, userId: memberUserId } = sessionIdentity({ current: ctx.session.auth.current });
   const userId = !externalOnly && (audience === "direct" || personalAccountsOnly) ? memberUserId : null;
+  const department = departmentAccountsAllowed(ctx.session.auth, audience);
   const available = await ctx.memo([orgId, userId, includeTeam, externalOnly, Boolean(personalAccountsOnly), ctx.turn.id], async () => {
     const { managed } = await availableSkills(orgId, undefined, includeTeam);
     const packages = managed.map(name => managedPackage(name)!);
     const accounts = includeTeam && packages.some((pkg) => pkg.connectors.length)
-      ? await chatConnectionAccounts(orgId, userId, Boolean(personalAccountsOnly), undefined, externalOnly)
+      ? await chatConnectionAccounts(orgId, userId, Boolean(personalAccountsOnly), undefined, externalOnly, department)
       : [];
     return packages.map((pkg) => ({ name: pkg.name, guidance: includeTeam ? connectorGuidance(pkg.connectors, accounts, externalOnly) : "" }));
   });

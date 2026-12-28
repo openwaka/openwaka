@@ -308,8 +308,8 @@ export function disconnectServiceAccount(orgId: string, source: ServiceSource, t
   return sendJson(serviceUrl(orgId, source, encodeURIComponent(targetId)), "DELETE");
 }
 
-export async function saveConnectorAccountScope(orgId: string, service: string, id: string, scope: "personal" | "team", expectedScope: "personal" | "shared" | "team") {
-  return sendJson(`/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/accounts/${encodeURIComponent(id)}`, "PATCH", { scope, expectedScope });
+export async function saveConnectorAccountScope(orgId: string, service: string, id: string, scope: "personal" | "department" | "team", expectedScope: "personal" | "shared" | "department" | "team", department?: string | null) {
+  return sendJson(`/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/accounts/${encodeURIComponent(id)}`, "PATCH", { scope, expectedScope, ...(scope === "department" && { department }) });
 }
 
 /** Replaces the whole list. An empty one makes the account private again. */

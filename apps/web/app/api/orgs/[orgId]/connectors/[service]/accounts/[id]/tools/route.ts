@@ -1,5 +1,5 @@
 import {
-  db, visibleConnectionWhere, TOOL_POLICY_MODES, listConnectionToolPolicies, bulkSetConnectionToolPolicies, resetConnectionToolPolicies,
+  db, connectionAccessScope, departmentReader, visibleConnectionWhere, TOOL_POLICY_MODES, listConnectionToolPolicies, bulkSetConnectionToolPolicies, resetConnectionToolPolicies,
 } from "@waka/db";
 import { z } from "zod";
 import { connectorActionId } from "@/agent/lib/connector-batch";
@@ -18,13 +18,14 @@ async function access(request: Request, { params }: Params) {
   const ctx = await requireOrgMember(request, orgId);
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
   const account = await db.query.connection.findFirst({
-    where: { ...visibleConnectionWhere(orgId, ctx.actor.userId), provider: service, id, accountLabel: { isNotNull: true } },
-    columns: { ownerMemberId: true, connectedByUserId: true },
+    where: { ...visibleConnectionWhere(orgId, ctx.actor.userId, undefined, { department: true }), provider: service, id, accountLabel: { isNotNull: true } },
+    columns: { ownerMemberId: true, connectedByUserId: true, department: true },
     with: { owner: { columns: { userId: true } } },
   });
   if (!account) return json({ error: "not_found" }, 404);
   // Everyone who can use the account can read its settings. Only its managers change them.
-  return { actor: ctx.actor, service, id, owner: account.ownerMemberId, canManage: canManageAccount(ctx.actor, account) };
+  return { actor: ctx.actor, service, id, owner: account.ownerMemberId, canManage: canManageAccount(ctx.actor, account),
+    readsOnly: departmentReader({ accessScope: connectionAccessScope({ ...account, memberAccess: [] }), isOwner: account.owner?.userId === ctx.actor.userId }) };
 }
 
 export async function GET(request: Request, context: Params) {
@@ -32,7 +33,7 @@ export async function GET(request: Request, context: Params) {
   if (target instanceof Response) return target;
   try {
     const catalog = await connectorToolCatalog(target.service, request.signal);
-    return json({ canManage: target.canManage, tools: await accountTools(target.id, catalog) });
+    return json({ canManage: target.canManage, tools: await accountTools(target.id, catalog, target.readsOnly) });
   } catch (error) {
     logOomolFailure(error, target.actor.organizationId, request.signal);
     return json({ error: "catalog_unavailable" }, 502);

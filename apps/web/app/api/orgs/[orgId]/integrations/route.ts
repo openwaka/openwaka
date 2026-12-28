@@ -17,7 +17,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ orgI
   const where = { organizationId: orgId };
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(SERVICE_TIMEOUT_MS)]);
   const [apps, servers, apis, social, ads] = await Promise.all([
-    listConnectionAccounts(orgId, undefined, ctx.actor.userId),
+    listConnectionAccounts(orgId, undefined, ctx.actor.userId, undefined, { department: true }),
     db.query.mcpServer.findMany({ where, columns: { id: true, name: true, enabled: true, oauthCiphertext: true } }),
     db.query.customApi.findMany({ where, columns: { id: true, name: true, enabled: true, credentialsSealed: true } }),
     serviceAccounts(orgId, "social", signal).catch(() => null),

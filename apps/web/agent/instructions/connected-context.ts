@@ -5,6 +5,7 @@ import { oomolTeamConfigFromEnv } from "@waka/connector-client";
 import { mcpServerPath } from "../../lib/mcp-oauth-lock";
 import { chatLink } from "../../lib/org-link";
 import { interactiveSlackRoom, turnChatAudience } from "../lib/chat-audience";
+import { departmentAccountsAllowed } from "../lib/connector-accounts";
 import { activeConnectedSummary, formatConnectedSummaryForPrompt } from "../lib/connected-summary";
 import { isExternalSlackSender, memberScope } from "../lib/tool-support";
 
@@ -31,11 +32,13 @@ export async function connectedContextInstruction(ctx: DynamicContext) {
   // Personal accounts and their labels/emails are injected only in 1:1 direct chats, never in shared channels.
   const includePersonal = !isExternalSender && Boolean(scope.userId) && room.audience === "direct";
 
+  const department = includePersonal && departmentAccountsAllowed(ctx.session.auth, room.audience);
   const summary = await ctx.memo(
-    ["connected-context", ctx.turn?.id ?? null, scope.orgId, includePersonal ? scope.userId : null, personalOnly],
+    ["connected-context", ctx.turn?.id ?? null, scope.orgId, includePersonal ? scope.userId : null, personalOnly, ...(department ? ["department"] : [])],
     () => activeConnectedSummary({
       orgId: scope.orgId,
       userId: includePersonal ? scope.userId : null,
+      department,
       personalOnly,
       includeMcp: true,
     }),

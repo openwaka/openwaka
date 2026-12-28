@@ -10,6 +10,7 @@ import { db } from "./client.ts";
 import {
   ATTEMPT_TTL_MS,
   connectionAccountStatus,
+  departmentReader,
   listActiveManagedConnections,
   listConnectionAccounts,
   markConnectionExpired,
@@ -96,6 +97,50 @@ describe("connection accounts", () => {
       assert.deepEqual(await listConnectionAccounts(organizationId), [], "team tasks and shared rooms have no member to match");
       await db.delete(tables.connection).where(eq(tables.connection.id, row.id));
       assert.equal(await db.$count(tables.connectionMemberAccess, eq(tables.connectionMemberAccess.connectionId, row.id)), 0);
+    } finally {
+      await dropTestUsers([mate, outsider]);
+    }
+  });
+  it("shows a department's account only where a caller asks for it, by the member's department at that moment", async () => {
+    const organizationId = await org(), otherOrg = await org();
+    const mate = await makeTestUser(), outsider = await makeTestUser();
+    const join = (orgId: string, userId: string, department: string | null, role = "member") =>
+      db.insert(tables.member).values({ id: randomUUID(), organizationId: orgId, userId, role, department }).returning().then(([row]) => requireRow(row));
+    try {
+      const mine = await join(organizationId, owner, "finance"), teammate = await join(organizationId, mate, "finance", "admin");
+      await join(otherOrg, outsider, "finance");
+      const row = await account(organizationId, "github", "Mine", { ownerMemberId: mine.id, department: "finance" });
+      const seen = async (userId: string | null, orgId = organizationId) =>
+        (await listConnectionAccounts(orgId, undefined, userId, undefined, { department: true })).map((item) => [item.accessScope, item.isOwner, departmentReader(item)]);
+      assert.deepEqual(await seen(mate), [["department", false, true]]);
+      assert.deepEqual(await seen(owner), [["department", true, false]]);
+      assert.deepEqual([await seen(null), await seen(outsider), await seen(outsider, otherOrg)], [[], [], []]);
+      // A place that was not taught about departments shows the account to its owner alone.
+      assert.deepEqual(await listConnectionAccounts(organizationId, undefined, mate), []);
+      assert.deepEqual(await listConnectionAccounts(organizationId, undefined, mate, row.id), []);
+      assert.deepEqual(await listConnectionAccounts(organizationId), []);
+      assert.deepEqual((await listConnectionAccounts(organizationId, undefined, owner)).map((item) => item.id), [row.id]);
+
+      const move = (department: string | null) => db.update(tables.member).set({ department }).where(eq(tables.member.id, teammate.id));
+      for (const department of ["sales", null, "other", ""]) {
+        await move(department);
+        assert.deepEqual(await seen(mate), [], String(department));
+      }
+      await move("finance");
+      assert.equal((await seen(mate)).length, 1);
+      // People who skipped the question are no department, even if a row says so.
+      await db.update(tables.connection).set({ department: "other" }).where(eq(tables.connection.id, row.id));
+      await move("other");
+      assert.deepEqual(await seen(mate), []);
+
+      // A grant that was left behind gives nothing while the account is a department's.
+      await db.insert(tables.connectionMemberAccess).values({ connectionId: row.id, organizationId, memberId: teammate.id });
+      assert.deepEqual([await seen(mate), await listConnectionAccounts(organizationId, undefined, mate)], [[], []]);
+      // It can never be a team account at the same time.
+      await assert.rejects(() => db.update(tables.connection).set({ ownerMemberId: null }).where(eq(tables.connection.id, row.id)));
+      await assert.rejects(() => account(organizationId, "github", "Team", { department: "finance" }));
+      await db.delete(tables.member).where(eq(tables.member.id, mine.id));
+      assert.equal(await db.$count(tables.connection, eq(tables.connection.id, row.id)), 0);
     } finally {
       await dropTestUsers([mate, outsider]);
     }

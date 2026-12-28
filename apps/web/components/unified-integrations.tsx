@@ -110,10 +110,10 @@ function PlatformView({ orgId, service, platform, body, error, reload }: {
     if (add) router.replace(`/connector/${encodeURIComponent(service)}`, { scroll: false });
   }, [add, router, service]);
 
-  const withAccess = (scope: "team" | "shared" | "personal") => accounts.filter((account) => (isServiceAccount(account) ? "team" : account.accessScope) === scope);
+  const withAccess = (...scopes: ("team" | "department" | "shared" | "personal")[]) => accounts.filter((account) => scopes.includes(isServiceAccount(account) ? "team" : account.accessScope));
   const groups = [
     { id: "connector-team", title: t("connectorSectionTeam"), rows: withAccess("team") },
-    { id: "connector-shared", title: t("connectorSectionShared"), rows: withAccess("shared") },
+    { id: "connector-shared", title: t("connectorSectionShared"), rows: withAccess("shared", "department") },
     { id: "connector-private", title: t("connectorSectionPrivate"), rows: withAccess("personal") },
   ];
   const missing = body.unavailable.some((source) => platform[source]);

@@ -59,7 +59,7 @@ export type CatalogListItem = {
   description: string | null;
   searchAliases: string[];
   categoryIds: string[];
-  accounts: AccountCounts & Partial<Record<ConnectionScope | "shared", AccountCounts>>;
+  accounts: AccountCounts & Partial<Record<ConnectionScope | "shared" | "department", AccountCounts>>;
   /** Ready without an account. It stays first in every order. */
   builtIn?: true;
   /** A custom API or MCP server the team added, with its own page. The note says why it does not work yet. */
@@ -564,7 +564,7 @@ function AccountState({ accounts }: { accounts: CatalogListItem["accounts"] }) {
   const { active, expired, reconnecting } = accounts;
   if (active > 0) {
     const teamCount = accounts.team?.active;
-    const sharedCount = accounts.shared?.active ?? 0;
+    const sharedCount = (accounts.shared?.active ?? 0) + (accounts.department?.active ?? 0);
     const privateCount = accounts.personal?.active;
     const label = teamCount === undefined || privateCount === undefined
       ? t("connectorAccountsActive", { count: active })

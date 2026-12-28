@@ -2,6 +2,7 @@ import { turnChatAudience } from "../lib/chat-audience";
 import { defineDynamic, defineSkill } from "eve/skills";
 
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
+import { departmentAccountsAllowed } from "../lib/connector-accounts";
 import { sessionIdentity } from "../lib/identity";
 import { teamSkillPackages } from "../lib/team-skills";
 
@@ -16,6 +17,6 @@ export default defineDynamic(async (ctx) => {
   const turnId = ctx.turn.id;
   const skills = await teamSkillPackages(workspaceBlobStore(), orgId, userId,
     (load) => ctx.memo([orgId, userId, externalOnly, Boolean(personalAccountsOnly), turnId], load),
-    Boolean(personalAccountsOnly), externalOnly);
+    Boolean(personalAccountsOnly), externalOnly, departmentAccountsAllowed(ctx.session.auth, audience));
   return Object.fromEntries(skills.map(({ name, ...skill }) => [name, defineSkill(skill)]));
 });

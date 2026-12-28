@@ -14,6 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { fetchOrgMembers, leaveConnectorAccount, saveConnectorAccountScope, shareConnectorAccount } from "@/lib/api/real-client";
 import { authClient } from "@/lib/auth/client";
 import { isTeamPlaceholderEmail } from "@/lib/auth/placeholder-email";
+import { DEPARTMENT_NAME, type Department } from "@/lib/departments";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { visibleEmail } from "@/lib/utils";
@@ -24,8 +25,8 @@ type Member = { role: string; id: string; userId: string; user: { name: string; 
 /** The API accepts at most this many teammates for one account. */
 const MAX_TEAMMATES = 50;
 
-const OPTIONS: AccessScope[] = ["personal", "shared", "team"];
-const OPTION_LABEL: Record<AccessScope, TranslationKey> = {
+const OPTIONS: AccessScope[] = ["personal", "shared", "department", "team"];
+const OPTION_LABEL: Record<Exclude<AccessScope, "department">, TranslationKey> = {
   personal: "connectorAccessMe",
   shared: "connectorAccessTeammates",
   team: "connectorAccessTeam",
@@ -40,14 +41,16 @@ function failureKey({ status, body }: { status: number; body: Record<string, unk
 }
 
 /**
- * Who can use an account. Its managers pick one of three options: the owner, or for a team account its creator and the
- * admins. Taking a team account back makes it the picker's own. Other members see the options disabled. Nothing changes
+ * Who can use an account. Its managers pick one option: the owner, or for a team account its creator and the admins.
+ * Their department is offered once they have one, and stays on an account shared with an earlier one. Taking a team account back makes it the picker's own. Other members see the options disabled. Nothing changes
  * until the choice is saved.
  */
-export function ConnectorAccessForm({ organizationId, service, account, onSaved }: {
+export function ConnectorAccessForm({ organizationId, service, account, department, onSaved }: {
   organizationId: string | null;
   service: string;
   account: AccountRow;
+  /** The current member's own. */
+  department: Department | null;
   onSaved: () => void;
 }) {
   const { t } = useLocale();
@@ -57,6 +60,8 @@ export function ConnectorAccessForm({ organizationId, service, account, onSaved 
   const [saving, setSaving] = React.useState(false);
   const listChanged = selected.length !== savedIds.length || selected.some((id) => !savedIds.includes(id));
   const changed = choice === "shared" ? listChanged : choice !== account.accessScope;
+  const shownDepartment = account.department ?? department;
+  const departmentName = shownDepartment ? t(DEPARTMENT_NAME[shownDepartment]) : "";
   const sharesWithTeam = choice === "team" && account.isOwner;
 
   const save = async () => {
@@ -64,7 +69,7 @@ export function ConnectorAccessForm({ organizationId, service, account, onSaved 
     setSaving(true);
     const res = choice === "shared"
       ? await shareConnectorAccount(organizationId, service, account.id, selected)
-      : await saveConnectorAccountScope(organizationId, service, account.id, choice, account.accessScope);
+      : await saveConnectorAccountScope(organizationId, service, account.id, choice, account.accessScope, shownDepartment);
     setSaving(false);
     if (res.status === 200) toast.success(t("connectorToastSaved"));
     else toast.error(t("connectorErrorSave"), { description: t(failureKey(res)) });
@@ -80,7 +85,7 @@ export function ConnectorAccessForm({ organizationId, service, account, onSaved 
       <fieldset disabled={!account.canManage || saving}>
         <legend className="mb-3 text-sm font-medium">{t("connectorAccessWho")}</legend>
         <div className="flex rounded-lg bg-accent p-[3px] sm:w-fit dark:bg-muted">
-          {OPTIONS.map((option) => (
+          {OPTIONS.filter((option) => option !== "department" || shownDepartment).map((option) => (
             <label key={option} className="relative flex min-h-[30px] flex-auto items-center justify-center rounded-sm border border-transparent px-2 py-0.5 text-center text-[13px] font-medium text-foreground/70 has-checked:border-border has-checked:bg-card has-checked:text-foreground has-enabled:hover:text-foreground has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring sm:px-4 sm:text-sm">
               <input
                 type="radio"
@@ -92,7 +97,7 @@ export function ConnectorAccessForm({ organizationId, service, account, onSaved 
                 onChange={() => setChoice(option)}
                 className="absolute inset-0 m-0 size-full cursor-pointer opacity-0 disabled:cursor-default"
               />
-              {t(OPTION_LABEL[option])}
+              {option !== "department" ? t(OPTION_LABEL[option]) : shownDepartment === department ? t("connectorAccessDepartment", { department: departmentName }) : departmentName}
             </label>
           ))}
         </div>
@@ -104,7 +109,7 @@ export function ConnectorAccessForm({ organizationId, service, account, onSaved 
         <p role="status" className="rounded-lg bg-muted px-4 py-3 text-sm">{t("connectorAccessTeamConfirm")}</p>
       ) : choice !== "shared" ? (
         <p className="text-[13px] text-muted-foreground">
-          {t(choice === "team" ? "connectorScopeTeamHint" : changed ? "connectorScopeSavePersonal" : "connectorScopePersonalHint")}
+          {choice === "department" ? t("connectorAccessDepartmentHint", { department: departmentName }) : t(choice === "team" ? "connectorScopeTeamHint" : changed ? "connectorScopeSavePersonal" : "connectorScopePersonalHint")}
         </p>
       ) : null}
       {account.canManage ? (
@@ -211,7 +216,7 @@ export function TeammatePicker({ organizationId, saved, selected, disabled, onCh
   );
 }
 
-/** What a teammate sees on an account shared with them: whose it is, and a way to give it up. */
+/** What a teammate sees on an account shared with them: whose it is, and a way to give it up unless they have it through their department. */
 export function SharedWithYou({ organizationId, service, account, owner, onLeft }: {
   organizationId: string | null;
   service: string;
@@ -241,11 +246,11 @@ export function SharedWithYou({ organizationId, service, account, owner, onLeft 
       <div className="flex min-w-0 items-center gap-3">
         <PersonAvatar id={owner.userId} label={name} className="size-7 text-xs" />
         <div className="min-w-0 space-y-0.5">
-          <p className="text-sm font-medium text-foreground [overflow-wrap:anywhere]">{t("connectorSharedWithYou", { name })}</p>
+          <p className="text-sm font-medium text-foreground [overflow-wrap:anywhere]">{t(account.department ? "connectorSharedWithYourDepartment" : "connectorSharedWithYou", { name })}</p>
           {confirming ? <p role="status" className="text-[13px] text-muted-foreground">{t("connectorLeaveConfirm", { name })}</p> : null}
         </div>
       </div>
-      {confirming ? (
+      {account.department ? null : confirming ? (
         <div className="flex shrink-0 gap-2">
           <Button type="button" size="sm" variant="outline" disabled={leaving} onClick={() => setConfirming(false)}>{t("cancel")}</Button>
           <Button type="button" size="sm" variant="destructive" autoFocus disabled={leaving} onClick={() => void leave()}>{t("connectorOAuthRemoveConfirmBtn")}</Button>

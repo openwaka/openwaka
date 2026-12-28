@@ -14,11 +14,13 @@ import { activeConnectedSummary, formatConnectedSummaryForPrompt } from "../../a
 import { approvalCard } from "../../agent/lib/approval-fixture";
 import { scriptedDecisions } from "../../agent/lib/decision-fixture";
 import { chatConnectionAccounts } from "../../agent/lib/connector-accounts";
+import { approverMayUse } from "../../agent/lib/scheduled-consent-run";
 import { scheduledToolsContext } from "../../agent/lib/scheduled-tools-fixture";
 import { slackWorkspace } from "../../agent/lib/slack-room-fixture";
 import { memberAuth } from "../../agent/lib/whatsapp-auth";
-import { connectorTools } from "../../agent/integrations/connectors";
+import { connectorTools, taskActionReview } from "../../agent/integrations/connectors";
 import { inferApprovalLocale } from "@waka/protocol/approval-copy";
+import { DEPARTMENTS } from "../departments";
 import { DICTIONARY } from "../i18n";
 import { LOCALES } from "../locale";
 import { offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
@@ -1052,4 +1054,300 @@ test("account ownership and revocation recheck direct chat, manager and unchange
   assert.match(await take.approve(), /^Change who can use this account\?\n/);
   await take.execute();
   assert.equal((await row()).ownerMemberId, owner.memberId);
+});
+
+const DEPARTMENT_ACTIONS = [
+  // Its type says read and its title says otherwise, and one has no type at all.
+  { actionId: "github.archive_thread", service, operationType: "read", displayName: "Archive thread" },
+  { actionId: "github.run_query", service, operationType: "read", displayName: "Run GraphQL query" },
+  { actionId: "github.sync_inbox", service, displayName: "Sync inbox" },
+];
+
+/** Olivia's account is Finance's. The mate and the admin's department differ per test. */
+async function departmentSetup(t: TestContext) {
+  const s = await setup(t);
+  actions.push(...DEPARTMENT_ACTIONS as typeof actions);
+  t.after(() => { actions.length = 2; });
+  const move = (who: Person, department: string | null) => db.update(tables.member).set({ department }).where(eq(tables.member.id, who.memberId));
+  const toDepartment = (expectedScope = "personal", department = "finance") => s.patch(s.owner, { scope: "department", expectedScope, department });
+  await move(s.owner, "finance");
+  await move(s.mate, "finance");
+  const seen = async (who: Person) => (await listConnectionAccounts(s.orgId, service, who.userId, undefined, { department: true })).map((account) => account.id);
+  return { ...s, move, toDepartment, seen };
+}
+
+test("a department's account can be read by its members in their own chats, and by nobody else", async (t) => {
+  const { owner, mate, peer, admin, id, move, toDepartment, seen, visible, chat, run, tools, request, patch, calls, row } = await departmentSetup(t);
+  assert.deepEqual(await toDepartment(), { status: 200, body: { scope: "personal", accessScope: "department" } });
+  assert.deepEqual([(await row()).department, (await row()).ownerMemberId], ["finance", owner.memberId]);
+  const accounts = async (who: Person) => {
+    const found = await tools.connector_search_actions.execute({ q: "issues" }, chat(who)) as { actions: { accounts: { sharedWithDepartment?: string }[] }[] };
+    return found.actions.flatMap((action) => action.accounts);
+  };
+  assert.match((await accounts(mate))[0]!.sharedWithDepartment!, /Read actions only/);
+  assert.equal((await accounts(owner))[0]!.sharedWithDepartment, undefined);
+  for (const input of [{ actionId: read }, { actionId: read, account: label, scope: "personal" }]) {
+    assert.equal((await run(chat(mate), input))?.userId, owner.memberId, "it runs on the owner's sign-in");
+  }
+  await setConnectionToolPolicy({ connectionId: id, actionId: send, mode: "auto", updatedByUserId: owner.userId });
+  await run(chat(owner), message);
+
+  const before = calls.length;
+  await move(peer, "sales");
+  // Not in the department, in none, and "other", which also stands for people who never chose. An admin is no exception.
+  for (const [who, department] of [[peer, "sales"], [peer, null], [peer, "other"], [admin, null], [admin, "marketing"]] as const) {
+    await move(who, department);
+    assert.deepEqual([await seen(who), await visible(who), await accounts(who)], [[], [], []], String(department));
+    await assert.rejects(run(chat(who), { actionId: read, scope: "personal" }), SIGN_IN);
+    await assert.rejects(run(chat(who), { actionId: read, account: label, scope: "personal" }), SIGN_IN);
+    for (const route of [readTools, disconnect]) assert.equal((await request(route, who)).status, 404);
+    for (const body of [{ label: "Mine" }, { scope: "team", expectedScope: "department" }, { scope: "department", expectedScope: "department", department: "finance" }]) {
+      assert.equal((await patch(who, body)).status, 404);
+    }
+  }
+  assert.equal(calls.length, before);
+
+  // Changing the department counts from the next call, in both directions.
+  await move(peer, "finance");
+  await run(chat(peer));
+  await move(peer, "sales");
+  await assert.rejects(run(chat(peer), { actionId: read, scope: "personal" }), SIGN_IN);
+  assert.deepEqual(await visible(owner), [id]);
+});
+
+test("a department's members run only what certainly reads", async (t) => {
+  const { owner, mate, id, toDepartment, chat, run, ask, tools, request, calls, connect } = await departmentSetup(t);
+  await toDepartment();
+  const denied = /for reading only.*Olivia can run it|did not identify the action's operation type/;
+  for (const actionId of [send, ...DEPARTMENT_ACTIONS.map((action) => action.actionId)]) {
+    // Neither the owner's Auto nor an approval opens a change.
+    await setConnectionToolPolicy({ connectionId: id, actionId, mode: "auto", updatedByUserId: owner.userId });
+    for (const input of [{ actionId, input: {} }, { actionId, input: {}, account: label, scope: "personal" }]) {
+      await assert.rejects(run(chat(mate), input), denied, actionId);
+      assert.match(JSON.stringify(await Promise.resolve(ask(tools.connector_execute_action, input, chat(mate)).request()).catch((error) => error.message)), denied, actionId);
+    }
+  }
+  assert.equal(calls.length, 0);
+  // The owner's own setting still limits a read.
+  await setConnectionToolPolicy({ connectionId: id, actionId: read, mode: "off", updatedByUserId: owner.userId });
+  await assert.rejects(run(chat(mate)), /turned off/);
+  await setConnectionToolPolicy({ connectionId: id, actionId: read, mode: "auto", updatedByUserId: owner.userId });
+
+  // One card for several changes is no way around it, and neither is an action approved ahead for a task.
+  const items = [1, 2].map(() => message);
+  await assert.rejects(async () => tools.connector_execute_batch.execute({ service, scope: "personal", account: label, items } as never, { ...chat(mate), approval: {} } as ToolContext), denied);
+  for (const actionId of [send, read]) {
+    await assert.rejects(taskActionReview(chat(mate).session)!.review(chat(mate).session.auth, [{ actionId, account: label, scope: "personal", fixed: {}, variable: [] }] as never, "personal", AbortSignal.timeout(30_000)), /department/, actionId);
+  }
+
+  // The catalog of the tools page needs every type.
+  actions.pop();
+  const view = await request(readTools, mate);
+  assert.deepEqual([view.status, view.body.canManage], [200, false]);
+  const modes = Object.fromEntries(view.body.tools.map((tool: { actionId: string; effectiveMode: string }) => [tool.actionId, tool.effectiveMode]));
+  assert.equal(modes[read], "auto");
+  for (const { actionId } of actions) if (actionId !== read) assert.equal(modes[actionId], "off", actionId);
+  assert.equal((await request(saveTools, mate, { actionId: read, mode: "off" })).status, 403);
+
+  // With an account of their own the change runs there and never on the department's.
+  await connect(mate.memberId, "My own", mate.userId);
+  await setConnectionToolPolicy({ connectionId: (await listConnectionAccounts((await db.query.connection.findFirst({ where: { id } }))!.organizationId, service, mate.userId))[0]!.id, actionId: send, mode: "auto", updatedByUserId: mate.userId });
+  assert.equal((await run(chat(mate), message))?.userId, mate.memberId);
+  await assert.rejects(run(chat(mate), { ...message, account: label, scope: "personal" }), denied);
+});
+
+test("a department's account stays out of rooms, shared chats, tasks, goals and events", async (t) => {
+  const { f, orgId, owner, mate, toDepartment, chat, run, tools, calls } = await departmentSetup(t);
+  await toDepartment();
+  const search = async (context: unknown) => {
+    const found = await tools.connector_search_actions.execute({ q: "issues" }, context as ToolContext) as { actions?: { accounts: unknown[] }[] };
+    return (found.actions ?? []).flatMap((action) => action.accounts);
+  };
+  const marked = (attributes: Record<string, string>) => {
+    const context = chat(mate);
+    const current = { ...context.session.auth.current!, attributes: { ...context.session.auth.current!.attributes, ...attributes } };
+    return { ...context, session: { ...context.session, auth: { current, initiator: current } } } as unknown as ToolContext;
+  };
+  f.room.members = ["UBOT", "USENDER"];
+  assert.notEqual((await search(f.makeContext("DDIRECT"))).length, 0, "a one-to-one Slack chat");
+  f.room.members = ["UBOT", "ULISTENER"];
+  const places = {
+    public: f.makeContext("CROOM"), private: f.makeContext("CPRIVATE"), group: f.makeContext("GROOM"),
+    "shared goal chat": marked({ webAudience: "team" }), "event run": marked({ eventRunId: randomUUID() }), introduction: marked({ webIntroduction: "true" }),
+    "scheduled step": marked({ scheduledSegmentId: randomUUID() }), "goal check": marked({ goalId: randomUUID() }),
+    "personal task": (await scheduledToolsContext(f, "web", "personal")).ctx, "team task": (await scheduledToolsContext(f, "web", "org")).ctx,
+  };
+  for (const [place, context] of Object.entries(places)) {
+    assert.deepEqual(await search(context).catch(() => []), [], place);
+    for (const input of [{ actionId: read }, { actionId: read, account: label }, { actionId: read, account: label, scope: "personal" }]) await assert.rejects(run(context, input), place);
+  }
+  assert.equal(calls.length, 0);
+  // An action the member had approved for a task no longer counts.
+  const [account] = await listConnectionAccounts(orgId, service, mate.userId, undefined, { department: true });
+  const consent = { approvedByUserId: mate.userId, connectedAccountId: account!.connectedAccountId } as Parameters<typeof approverMayUse>[0];
+  for (const visibility of ["personal", "org"]) assert.equal(await approverMayUse(consent, { organizationId: orgId, visibility }, account!, [read]), false);
+  assert.equal(await approverMayUse({ ...consent, approvedByUserId: owner.userId }, { organizationId: orgId, visibility: "personal" }, account!, [read]), true);
+
+  // A caller has to ask for them, and an external or personal-only chat never gets them even then.
+  assert.deepEqual(await chatConnectionAccounts(orgId, mate.userId, false, service), []);
+  assert.deepEqual(await chatConnectionAccounts(orgId, mate.userId, true, service, false, true), []);
+  assert.deepEqual(await chatConnectionAccounts(orgId, null, false, service, true, true), []);
+  const summary = (department: boolean) => activeConnectedSummary({ orgId, userId: mate.userId, department, includeMcp: false, env: process.env });
+  assert.deepEqual((await summary(false)).accounts, []);
+  assert.match(formatConnectedSummaryForPrompt(await summary(true)) ?? "", /shared by Olivia with the department, read only/);
+  assert.equal((await run(chat(owner)))?.userId, owner.memberId);
+});
+
+test("an approval that waits is checked against the department again", async (t) => {
+  const { owner, mate, id, move, toDepartment, chat, run, ask, tools, calls, patch } = await departmentSetup(t);
+  await toDepartment();
+  await setConnectionToolPolicy({ connectionId: id, actionId: read, mode: "ask", updatedByUserId: owner.userId });
+  const wait = async () => {
+    const card = ask(tools.connector_execute_action, { actionId: read }, chat(mate));
+    assert.equal(await card.request(), "user-approval");
+    await card.respond();
+    return card;
+  };
+  await run((await wait()).approved);
+  const before = calls.length;
+  const moved = await wait();
+  await move(mate, "sales");
+  await assert.rejects(run(moved.approved), /./);
+  await move(mate, "finance");
+  const stopped = await wait();
+  assert.equal((await patch(owner, { scope: "personal", expectedScope: "department" })).status, 200);
+  await assert.rejects(run(stopped.approved), /./);
+  assert.equal(calls.length, before);
+
+  // A teammate who could change things with it loses that when the account goes to the department instead.
+  await patch(owner, { accessScope: "shared", sharedMemberIds: [mate.memberId] });
+  const change = ask(tools.connector_execute_action, outside, chat(mate));
+  assert.equal(await change.request(), "user-approval");
+  await change.respond();
+  assert.equal((await toDepartment("shared")).status, 200);
+  await assert.rejects(run(change.approved, outside), /./);
+  assert.equal(calls.length, before);
+});
+
+test("only the owner manages a department's account", async (t) => {
+  const { orgId, owner, mate, admin, id, move, toDepartment, chat, ask, tools, request, patch, row } = await departmentSetup(t);
+  await move(admin, "finance");
+  await toDepartment();
+  const before = await row();
+  for (const who of [mate, admin]) {
+    for (const body of [{ label: "Mine" }, { scope: "team", expectedScope: "department" }, { scope: "personal", expectedScope: "department" },
+      { scope: "department", expectedScope: "department", department: "finance" }, { sharedMemberIds: [who.memberId] }, { leaveShared: true }]) {
+      assert.equal((await patch(who, body)).status, 404, JSON.stringify(body));
+    }
+    assert.equal((await request(disconnect, who)).status, 404);
+    const role = who === admin ? "admin" : "member";
+    assert.equal((await startCatalogOAuth({ organizationId: orgId, userId: who.userId, role }, service, { connectionId: id }) as { ok: boolean }).ok, false);
+    assert.equal(await chatConnectSummary({ orgId, ...who, service, scope: "personal", connectionId: id }), null);
+    const target = { service, account: label, scope: "personal" as const }, context = chat(who);
+    await assert.rejects(async () => tools.connector_disconnect!.execute(target, { ...context, approval: {} } as ToolContext));
+    await assert.rejects(async () => tools.connector_connect.execute(target, context), /Only Olivia/);
+    const update = ask(tools.connector_update_tool_permissions!, { ...target, changes: [{ actionId: send, mode: "auto" }] }, context);
+    assert.match(JSON.stringify(await update.request()), /denied.*Only Olivia/);
+  }
+  assert.deepEqual(await row(), before);
+  assert.equal((await patch(owner, { label: "Books" })).status, 200);
+});
+
+test("only the owner's own department at that moment can be chosen, and every change of access leaves nothing behind", async (t) => {
+  const { owner, mate, peer, move, toDepartment, seen, visible, share, grants, patch, row, admin, connect } = await departmentSetup(t);
+  await share(peer);
+  // Not theirs, not a department, or none at all.
+  for (const [own, sent, status] of [["finance", "sales", 409], ["finance", "legal", 400], ["other", "other", 400], [null, "finance", 409]] as const) {
+    await move(owner, own);
+    assert.equal((await toDepartment("shared", sent)).status, status, `${own} ${sent}`);
+  }
+  assert.equal((await patch(owner, { scope: "department", expectedScope: "shared" })).status, 400);
+  assert.equal((await patch(owner, { scope: "team", expectedScope: "shared", department: "finance" })).status, 400);
+  await move(owner, "finance");
+  assert.equal((await toDepartment("personal")).status, 409, "the form showed another access");
+  assert.deepEqual((await grants()).length, 1);
+
+  assert.equal((await toDepartment("shared")).status, 200);
+  assert.deepEqual([await grants(), await visible(peer), await seen(mate)], [[], [], await seen(owner)]);
+  await share(peer);
+  assert.deepEqual([(await row()).department, await seen(mate), (await seen(peer)).length], [null, [], 1]);
+  await toDepartment("shared");
+  assert.equal((await patch(owner, { scope: "personal", expectedScope: "department" })).status, 200);
+  assert.deepEqual([(await row()).department, await seen(mate), await seen(peer)], [null, [], []]);
+  await toDepartment();
+  assert.equal((await patch(owner, { scope: "team", expectedScope: "department" })).status, 200);
+  assert.deepEqual([(await row()).department, (await row()).ownerMemberId, (await seen(peer)).length], [null, null, 1]);
+
+  // Every department can be shared with, except "other".
+  await patch(owner, { scope: "personal", expectedScope: "team" });
+  for (const department of DEPARTMENTS) {
+    await move(owner, department);
+    await move(mate, department);
+    const saved = (await toDepartment((await row()).department ? "department" : "personal", department)).status;
+    assert.deepEqual([saved, (await seen(mate)).length], department === "other" ? [400, 0] : [200, 1], department);
+  }
+
+  // An admin who takes a team account back to their department becomes its owner, as with the other choices.
+  const company = await connect(null, "Company");
+  await db.update(tables.connection).set({ allowExternalChannels: true }).where(eq(tables.connection.id, company));
+  await move(admin, "sales");
+  assert.equal((await patch(admin, { scope: "department", expectedScope: "team", department: "sales" }, company)).status, 200);
+  const taken = await db.query.connection.findFirst({ where: { id: company } }).then(requireRow);
+  assert.deepEqual([taken.ownerMemberId, taken.department, taken.allowExternalChannels], [admin.memberId, "sales", false]);
+});
+
+test("the owner changes a department's account from chat without losing track of who has it", async (t) => {
+  const { owner, mate, id, toDepartment, chat, tools, seen, row } = await departmentSetup(t);
+  await withCatalog(t);
+  await toDepartment();
+  const manage = (input: Record<string, unknown>) => approvalCard(tools.connector_manage_account!, { service, account: label, language: "en", ...input }, chat(owner));
+  assert.match(await manage({ action: "share", teammates: ["Peer"] }).denial(), /shared with this person's department.*Integrations/);
+  assert.equal((await row()).department, "finance");
+  const team = manage({ action: "share_team" });
+  assert.match(await team.approve(), /My department/);
+  await team.execute();
+  assert.deepEqual([(await row()).department, (await row()).ownerMemberId, (await seen(mate)).length], [null, null, 1]);
+  await db.update(tables.connection).set({ ownerMemberId: owner.memberId }).where(eq(tables.connection.id, id));
+  await toDepartment();
+  const personal = manage({ action: "make_personal" });
+  assert.match(await personal.approve(), /My department/);
+  await personal.execute();
+  assert.deepEqual([(await row()).department, (await row()).ownerMemberId, await seen(mate)], [null, owner.memberId, []]);
+});
+
+test("account pages list a department's account for its members, count it and name no other member", async (t) => {
+  const { orgId, owner, mate, peer, admin, move, toDepartment } = await departmentSetup(t);
+  await withCatalog(t);
+  await toDepartment();
+  const page = async (who: Person, role = "member") => {
+    const body = await listServiceAccounts({ organizationId: orgId, userId: who.userId, role }, service);
+    assert.ok(!("ok" in body));
+    return body;
+  };
+  const own = await page(owner), theirs = await page(mate);
+  assert.deepEqual([own.department, own.accounts[0]!.accessScope, own.accounts[0]!.department, own.accounts[0]!.canManage], ["finance", "department", "finance", true]);
+  const [account] = theirs.accounts;
+  assert.deepEqual([account!.isOwner, account!.canManage, account!.canShareToTeam, account!.sharedBy?.name, account!.sharedWith], [false, false, false, "Olivia", []]);
+  await move(peer, "other");
+  for (const [who, role] of [[peer, "member"], [admin, "admin"]] as const) {
+    const body = await page(who, role);
+    assert.deepEqual([body.accounts, body.department], [[], null]);
+  }
+  const counts = async (who: Person) => {
+    const body = await listConnectorCatalog({ organizationId: orgId, userId: who.userId, role: "admin" });
+    assert.ok(!("ok" in body));
+    const { active, department, shared, personal } = body.services.find((item) => item.service === service)!.accounts;
+    return [active, department.active, shared.active, personal.active];
+  };
+  assert.deepEqual([await counts(owner), await counts(mate), await counts(admin)], [[1, 1, 0, 0], [1, 1, 0, 0], [0, 0, 0, 0]]);
+});
+
+test("a department's account goes with its owner and stays when a member leaves", async (t) => {
+  const { owner, mate, id, toDepartment, seen } = await departmentSetup(t);
+  await toDepartment();
+  await db.delete(tables.member).where(eq(tables.member.id, mate.memberId));
+  assert.deepEqual(await seen(owner), [id]);
+  assert.deepEqual(await seen(mate), []);
+  await db.delete(tables.member).where(eq(tables.member.id, owner.memberId));
+  assert.equal(await db.$count(tables.connection, eq(tables.connection.id, id)), 0);
 });

@@ -14,6 +14,7 @@ import {
   hasDatabaseError,
   managedConnectionWhere,
   memberPhotoUrl,
+  NO_DEPARTMENT,
   normalizeAccountLabel,
   nullable,
   orgConnectionExternalName,
@@ -74,6 +75,7 @@ import {
 } from "../connector-connect-mode";
 import { deploymentOAuthApp } from "../connector-oauth-apps";
 import { byPopularity } from "../connector-popularity";
+import { isDepartment, type Department } from "../departments";
 import { microsoftAdminApproval, type AdminApproval } from "../microsoft-approval";
 import { captureConversion } from "../analytics/server";
 import { disconnectConnectorAccount } from "../disconnect-connector";
@@ -175,6 +177,8 @@ type ConnectionAccountView = {
   scope: ConnectionScope;
   accessScope: ConnectionAccessScope;
   isOwner: boolean;
+  /** The department whose members may read with it, for accessScope "department". */
+  department: string | null;
   /** Teammates the owner shares the account with. Empty for everyone but the owner. */
   sharedWith: Teammate[];
   /** The owner, when a teammate shares the account with the current member. */
@@ -199,6 +203,8 @@ export type ServiceAccounts = {
   externalPermissionsEnabled: boolean;
   appEventsAvailable: boolean;
   service: CatalogServiceCard;
+  /** The current member's own department, which they can share an account with. Null while they have none. */
+  department: Department | null;
   accounts: ConnectionAccountView[];
   oauthSettings: OAuthApplicationSettings | null;
 };
@@ -228,6 +234,17 @@ function isAccountOwner(actor: OrgActor, row: AccountOwner): boolean {
 
 function accountWhere(actor: OrgActor, scope?: ConnectionScope) {
   return visibleConnectionWhere(actor.organizationId, actor.userId, scope);
+}
+
+/** For the pages that only list accounts: also those shared with the caller's department. Every change looks one up with accountWhere, which leaves them out. */
+function listedWhere(actor: OrgActor) {
+  return visibleConnectionWhere(actor.organizationId, actor.userId, undefined, { department: true });
+}
+
+/** The department the member has now, or null when they chose none. */
+async function ownDepartment(actor: OrgActor, database: Database = db): Promise<Department | null> {
+  const member = await database.query.member.findFirst({ where: { organizationId: actor.organizationId, userId: actor.userId }, columns: { department: true } });
+  return isDepartment(member?.department) && member.department !== NO_DEPARTMENT ? member.department : null;
 }
 
 /** Guard writes with this instead of accountWhere, which also matches accounts a teammate shares with the caller. */
@@ -632,7 +649,7 @@ function isAccountRow(row: { accountLabel: string | null }): boolean {
 const NO_ACCOUNTS: AccountCounts = { active: 0, reconnecting: 0, expired: 0 };
 
 function emptyCatalogCounts(): CatalogListItem["accounts"] {
-  return { ...NO_ACCOUNTS, team: { ...NO_ACCOUNTS }, shared: { ...NO_ACCOUNTS }, personal: { ...NO_ACCOUNTS } };
+  return { ...NO_ACCOUNTS, team: { ...NO_ACCOUNTS }, department: { ...NO_ACCOUNTS }, shared: { ...NO_ACCOUNTS }, personal: { ...NO_ACCOUNTS } };
 }
 
 // Use the shared rule from @waka/db so a reconnect in progress does not appear as an expired login.
@@ -664,7 +681,7 @@ export async function listConnectorCatalog(actor: OrgActor): Promise<CatalogList
     const authTypesKey = catalogCacheKey(catalog.map(({ service, authTypes }) => [service, authTypes]));
     const [connectableIds, rows] = await Promise.all([
       cachedCatalogValue("oomol-catalog-connectable-v2", `${scope}:${authTypesKey}`, connectableInflight, () => computeConnectable(client, catalog, actor.organizationId)),
-      db.query.connection.findMany({ where: accountWhere(actor), with: { memberAccess: { columns: { memberId: true }, limit: 1 } } }),
+      db.query.connection.findMany({ where: listedWhere(actor), with: { memberAccess: { columns: { memberId: true }, limit: 1 } } }),
     ]);
     const connectable = new Set(connectableIds);
     const accounts = countAccounts(rows, new Date());
@@ -777,7 +794,7 @@ export async function listServiceAccounts(actor: OrgActor, service: string, loca
     await confirmPending(actor, (provider) => cachedDetail(client, provider));
     const detail = await cachedDetail(client, service, locale);
     const rows = await db.query.connection.findMany({
-      where: { ...accountWhere(actor), provider: service, accountLabel: { isNotNull: true } },
+      where: { ...listedWhere(actor), provider: service, accountLabel: { isNotNull: true } },
       orderBy: { createdAt: "desc", id: "desc" },
       with: {
         connectedBy: { columns: { id: true, email: true, image: true, name: true } },
@@ -790,9 +807,10 @@ export async function listServiceAccounts(actor: OrgActor, service: string, loca
       },
     });
     const now = new Date();
-    const [{ configs, unavailable }, externalPermissionsEnabled, commentAccounts] = await Promise.all([
+    const [{ configs, unavailable }, externalPermissionsEnabled, department, commentAccounts] = await Promise.all([
       readOAuthApplications(actor.organizationId),
       externalChannelsOffered(actor.organizationId),
+      ownDepartment(actor),
       service === GOOGLE_COMMENTS_SERVICE && await isGoogleCommentsEnabled(actor.organizationId) ? googleCommentAccounts(rows.map(row => row.id)) : null,
     ]);
     const card = await toCard(client, detail, countAccounts(rows, now).get(service) ?? NO_ACCOUNTS, configs, actor.organizationId, unavailable, locale);
@@ -801,6 +819,7 @@ export async function listServiceAccounts(actor: OrgActor, service: string, loca
       externalPermissionsEnabled,
       appEventsAvailable: appEventsAvailable(),
       service: card,
+      department,
       oauthSettings: isOrgAdminRole(actor.role) && detail.authTypes.includes("oauth2") ? oauthApplicationSettings(detail, Boolean(findOrganizationOAuthConfig(configs, actor.organizationId, service)), unavailable) : null,
       accounts: rows.map((row) => {
         const isOwner = isAccountOwner(actor, row);
@@ -810,6 +829,7 @@ export async function listServiceAccounts(actor: OrgActor, service: string, loca
           scope: row.ownerMemberId ? "personal" : "team",
           accessScope: connectionAccessScope(row),
           isOwner,
+          department: row.department,
           // A recipient learns who shares the account with them, never who else has it.
           sharedWith: isOwner ? row.memberAccess.map(({ memberId, member }) => ({ memberId, userId: member.userId, name: member.user.name, email: member.user.email })) : [],
           sharedBy: row.ownerMemberId && row.owner && !isOwner ? { memberId: row.ownerMemberId, userId: row.owner.userId, name: row.owner.user.name, email: row.owner.user.email } : null,
@@ -900,14 +920,17 @@ function captureAccessChange(actor: OrgActor, previous: ConnectionAccessScope, s
 }
 
 /**
- * Move an account between its owner and the whole team, or stop sharing it with teammates. Any member can give the team
+ * Move an account between its owner, the owner's department and the whole team, or stop sharing it with teammates. Any member can give the team
  * their own account and take it back; admins can take back any team account. Whoever takes it back becomes its owner.
  * Saves local access only: the remote authorization subject and credentials stay unchanged.
+ * `department` is the one the form showed. It has to be the caller's own at the moment of saving.
  */
 export async function updateServiceAccountScope(
-  actor: OrgActor, service: string, id: string, scope: unknown, expectedScope: unknown,
-): Promise<{ ok: true; scope: ConnectionScope } | Failure> {
-  if (!parseServiceId(service) || (scope !== "personal" && scope !== "team") || (expectedScope !== "personal" && expectedScope !== "shared" && expectedScope !== "team")) return { ok: false, status: 400, error: "invalid_input" };
+  actor: OrgActor, service: string, id: string, scope: unknown, expectedScope: unknown, department?: unknown,
+): Promise<{ ok: true; scope: ConnectionScope; accessScope: Exclude<ConnectionAccessScope, "shared"> } | Failure> {
+  if (!parseServiceId(service) || (scope !== "personal" && scope !== "department" && scope !== "team")
+    || (expectedScope !== "personal" && expectedScope !== "shared" && expectedScope !== "department" && expectedScope !== "team")
+    || (scope === "department" ? !isDepartment(department) || department === NO_DEPARTMENT : department !== undefined)) return { ok: false, status: 400, error: "invalid_input" };
   const row = await findAccountRow(actor, service, id);
   if (!row) return { ok: false, status: 404, error: "not_found" };
   if (!canManageAccount(actor, row)) return { ok: false, status: 403, error: "forbidden_role" };
@@ -915,21 +938,25 @@ export async function updateServiceAccountScope(
     const locked = await lockAccess(tx, actor, id);
     if (!locked || locked.access !== expectedScope) return false;
     const { account, access } = locked;
+    if (scope === "department" && await ownDepartment(actor, tx) !== department) return false;
+    const shared = scope === "department" ? department as Department : null;
     if ((account.ownerMemberId === null) !== (scope === "team")) {
       // A reconnect in progress writes the owner it started with.
       if (account.status === "pending") return false;
-      const member = scope === "personal" ? await tx.query.member.findFirst({ where: { organizationId: actor.organizationId, userId: actor.userId }, columns: { id: true } }) : null;
+      const member = scope !== "team" ? await tx.query.member.findFirst({ where: { organizationId: actor.organizationId, userId: actor.userId }, columns: { id: true } }) : null;
       await tx.update(tables.connection)
-        .set({ ownerMemberId: member?.id ?? null, ...(scope === "personal" ? { allowExternalChannels: false } : {}) })
+        .set({ ownerMemberId: member?.id ?? null, department: member ? shared : null, ...(member ? { allowExternalChannels: false } : {}) })
         .where(eq(tables.connection.id, id));
       if (member) await stopConnectionDocData(tx, id, { ownerMemberId: member.id });
+    } else if (account.department !== shared) {
+      await tx.update(tables.connection).set({ department: shared }).where(eq(tables.connection.id, id));
     }
     if (access === "shared") await tx.delete(tables.connectionMemberAccess).where(eq(tables.connectionMemberAccess.connectionId, id));
     return true;
   });
   if (!saved) return CHANGED;
   if (scope !== expectedScope) captureAccessChange(actor, expectedScope, scope, { shared_count: 0 });
-  return { ok: true, scope };
+  return { ok: true, scope: scope === "team" ? "team" : "personal", accessScope: scope };
 }
 
 /**
@@ -965,6 +992,7 @@ export async function shareServiceAccount(
         .for("key share", { of: member });
       if (members.length !== memberIds.length || members.some(({ email }) => isTeamPlaceholderEmail(email))) return { ok: false as const, status: 400, error: "invalid_input" };
     }
+    if (locked.account.department) await tx.update(tables.connection).set({ department: null }).where(eq(tables.connection.id, id));
     if (takesBack) {
       await tx.update(tables.connection).set({ ownerMemberId, allowExternalChannels: false }).where(eq(tables.connection.id, id));
       await stopConnectionDocData(tx, id, { ownerMemberId });
@@ -972,7 +1000,7 @@ export async function shareServiceAccount(
     const added = memberIds.filter((memberId) => !locked.memberIds.includes(memberId));
     await tx.delete(grant).where(and(eq(grant.connectionId, id), notInArray(grant.memberId, memberIds)));
     if (added.length) await tx.insert(grant).values(added.map((memberId) => ({ connectionId: id, organizationId: actor.organizationId, memberId, grantedByUserId: actor.userId })));
-    return { ok: true as const, previous: locked.access, changed: takesBack || added.length > 0 || locked.memberIds.length !== memberIds.length };
+    return { ok: true as const, previous: locked.access, changed: takesBack || locked.access === "department" || added.length > 0 || locked.memberIds.length !== memberIds.length };
   });
   if (!result.ok) return result;
   const accessScope = memberIds.length ? "shared" : "personal";

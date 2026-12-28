@@ -41,6 +41,7 @@ async function readSkillIndex(
   userId: string | null,
   personalOnly: boolean,
   externalOnly: boolean,
+  department: boolean,
 ): Promise<SkillIndex> {
   let accounts: ConnectionAccount[] | undefined;
   const skills: SkillIndex = [];
@@ -52,7 +53,7 @@ async function readSkillIndex(
       if (!bytes) continue;
       const skill = validateSkillFile(Buffer.from(bytes).toString("utf8"), folder.name);
       if (!skill.ok) continue;
-      if (skill.connectors.length) accounts ??= await chatConnectionAccounts(orgId, userId, personalOnly, undefined, externalOnly);
+      if (skill.connectors.length) accounts ??= await chatConnectionAccounts(orgId, userId, personalOnly, undefined, externalOnly, department);
       skills.push({
         name: skill.name,
         description: skill.description,
@@ -75,16 +76,17 @@ export async function teamSkillPackages(
   memoize?: MemoizeIndex,
   personalOnly = false,
   externalOnly = false,
+  department = false,
 ) {
   const fs = new ObjectFileSystem({ blobs, scope: { kind: "org", organizationId: orgId } });
   let fresh: SkillIndex | undefined;
   const index = memoize && await memoize(async () => {
-    fresh = await readSkillIndex(fs, orgId, userId, personalOnly, externalOnly);
+    fresh = await readSkillIndex(fs, orgId, userId, personalOnly, externalOnly, department);
     // Very large indexes stay outside Eve's 1 MB serialized memo, just like file bytes.
     return Buffer.byteLength(JSON.stringify(fresh)) < 256 * 1024 ? fresh : null;
   });
   const skills = [];
-  for (const { files, ...skill } of index ?? fresh ?? await readSkillIndex(fs, orgId, userId, personalOnly, externalOnly)) {
+  for (const { files, ...skill } of index ?? fresh ?? await readSkillIndex(fs, orgId, userId, personalOnly, externalOnly, department)) {
     try {
       const assets = await Promise.all(files.map(async ({ path, etag }) => {
         const bytes = await fs.readListedFile(`${SKILLS_DIR}/${skill.name}/${path}`, etag);

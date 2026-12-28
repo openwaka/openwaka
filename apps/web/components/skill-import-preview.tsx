@@ -6,12 +6,15 @@ import { SkillReviewFile } from "@/components/skill-viewers";
 import type { SkillImportResult } from "@/lib/api/skill-types";
 import { useLocale } from "@/lib/i18n";
 import { SKILL_REVIEW_COPY } from "@/lib/skill-review-copy";
-import { sortSkillPaths } from "@/lib/skills-model";
+import { SKILL_FILE, sortSkillPaths } from "@/lib/skills-model";
 
 /** The parsed dry run only: no fetching, storage writes or installation controls. */
 export function SkillImportPreview({ result }: { result: SkillImportResult }) {
   const { t, locale } = useLocale();
-  const paths = sortSkillPaths(result.files.map(file => file.path));
+  const scripts = result.scripts ?? [];
+  // Scripts follow SKILL.md, so a long list cannot hide them at its end.
+  const rank = (path: string) => path === SKILL_FILE ? 0 : scripts.includes(path) ? 1 : 2;
+  const paths = sortSkillPaths(result.files.map(file => file.path)).sort((a, b) => rank(a) - rank(b));
   const skippedShown = result.skipped.slice(0, 3);
   const missing = {
     en: { binary: "This is a binary file and cannot be shown as text.", limit: "This file is not shown because the preview has a 2 MiB text limit." },
@@ -33,7 +36,7 @@ export function SkillImportPreview({ result }: { result: SkillImportResult }) {
         {paths.map(path => {
           const file = result.files.find(file => file.path === path)!;
           return <SkillReviewFile key={path} file={{ ...file, text: file.text ?? null }}
-            notText={missing[file.notShown ?? "limit"]} badge={result.scripts?.includes(path) ? SKILL_REVIEW_COPY[locale].script : undefined} />;
+            notText={missing[file.notShown ?? "limit"]} badge={scripts.includes(path) ? SKILL_REVIEW_COPY[locale].script : undefined} />;
         })}
       </div>
       <p className="text-2sm text-muted-foreground">{t("skillsReviewCount", { count: result.files.length })}</p>

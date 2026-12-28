@@ -197,6 +197,7 @@ test("a member submits a skill in chat, an admin returns it with a reason, and l
 
     const imported = await ask("#e2e preview outside skill", page);
     await imported.getByText("scripts/refund.py (Script)").waitFor();
+    await imported.getByText("Contains 1 script").waitFor();
     await imported.getByText(`Publishing replaces the current ${NAME}.`).waitFor();
     await t.screenshot(page, "9-outside-import-card", { caption: "An admin reviews the outside skill, including its script and replacement warning, before installation." });
     await imported.getByRole("button", { name: "Deny" }).click();

@@ -145,13 +145,25 @@ test("outside skill cards mark scripts, managed names and shortened lists in all
     for (const app of ["waka-web", "waka-whatsapp", "waka-slack", "waka-teams", "waka-telegram", "waka-imessage"]) {
       const prompt = settingsPrompt(change.heading, change.lines(SETTINGS_LABELS[locale], locale, app), locale, app);
       assert.ok(prompt.includes(SKILL_REVIEW_COPY[locale].overrides("xlsx")));
+      assert.ok(prompt.includes(SKILL_REVIEW_COPY[locale].scriptCount(1)));
       if (app === "waka-whatsapp") {
         const listedFiles = change.lines(SETTINGS_LABELS[locale], locale, app).find(line => typeof line !== "string" && line.label === SKILL_REVIEW_COPY[locale].files);
         assert.ok(listedFiles && typeof listedFiles !== "string");
         const shown = listedFiles.to!.split(", ");
         assert.equal(shown.at(-1), SKILL_REVIEW_COPY[locale].notListed(Object.keys(files).length - shown.length + 1));
+        assert.equal(shown[0], `scripts/report.py (${SKILL_REVIEW_COPY[locale].script})`);
       }
     }
+  }
+});
+
+test("an outside skill card says that there are scripts when their paths do not fit", async t => {
+  const { f, files, admin } = await setup(t);
+  for (let i = 0; i < 40; i++) files[`${"long".repeat(50)}/${"path".repeat(50)}-${i}.py`] = "print()";
+  const change = await installSkill({ organizationId: f.orgId, userId: f.userId, memberId: f.memberId, role: "admin", sharedRoom: false, groupDm: false }, { action: "install_team_skill", path: FOLDER }, admin as never);
+  for (const locale of LOCALES) {
+    const prompt = settingsPrompt(change.heading, change.lines(SETTINGS_LABELS[locale], locale, "waka-whatsapp"), locale, "waka-whatsapp");
+    assert.ok(prompt.includes(SKILL_REVIEW_COPY[locale].scriptCount(41)), prompt);
   }
 });
 

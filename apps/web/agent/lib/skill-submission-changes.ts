@@ -110,6 +110,8 @@ export async function installSkill(actor: Actor, { path }: Input, ctx: PlanConte
   const { upload, removed } = await readDraft(path, ctx);
   const blobs = workspaceBlobStore();
   const content = await describeSkillDraft(actor, upload, blobs);
+  // A long list is cut from its end, so the scripts go first. Their count has a line of its own that is never cut.
+  const others = upload.files.map(file => file.path).filter(path => !content.scripts.includes(path));
   return {
     heading: "installSkill",
     asks: true,
@@ -117,7 +119,8 @@ export async function installSkill(actor: Actor, { path }: Input, ctx: PlanConte
       const copy = SKILL_REVIEW_COPY[locale];
       return [
         { label: labels.name, to: upload.name }, { label: copy.purpose, to: cut(upload.description, max).text },
-        { label: copy.files, to: listed(upload.files.map(file => content.scripts.includes(file.path) ? `${file.path} (${copy.script})` : file.path), max, locale).shown.join(", ") },
+        { label: copy.files, to: listed([...content.scripts.map(path => `${path} (${copy.script})`), ...others], max, locale).shown.join(", ") },
+        ...(content.scripts.length ? [copy.scriptCount(content.scripts.length)] : []),
         ...(upload.connectors.length ? [{ label: copy.connectors, to: listed(upload.connectors, max, locale).shown.join(", ") }] : []),
         ...replacedLine(content, upload.name, locale),
         ...personalLines(personalData(content, max, locale), locale),

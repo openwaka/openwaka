@@ -75,36 +75,44 @@ export function slackContact(user: SlackUser | undefined, userId: string, teamId
   };
 }
 
-// DM approval needs fresh names and a complete result to rule out ambiguous recipients.
-export async function fetchSlackDirectory(botToken: string, slackTeamId: string, signal: AbortSignal): Promise<Directory> {
-  const users = new Map<string, SlackContact>();
+/** The workspace's full members with everything Slack says about them, or Slack's error. `fields` adds request fields. */
+export async function readSlackDirectory(
+  botToken: string, slackTeamId: string, signal: AbortSignal, maxPages = MAX_PAGES, fields: Record<string, unknown> = {},
+): Promise<{ users: { user: SlackUser; contact: SlackContact }[]; truncated: boolean } | { users?: undefined; error: unknown }> {
+  const users = new Map<string, { user: SlackUser; contact: SlackContact }>();
   let cursor = "";
   let truncated = false;
-  for (let index = 0; index < MAX_PAGES; index++) {
-    const page = await requestSlack({ botToken, signal }, "users.list", { team_id: slackTeamId, limit: PAGE_SIZE, cursor });
-    if (!page.ok || !Array.isArray(page.members)) return { users: [], status: "unavailable" };
+  for (let index = 0; index < maxPages; index++) {
+    const page = await requestSlack({ botToken, signal }, "users.list", { ...fields, team_id: slackTeamId, limit: PAGE_SIZE, cursor });
+    if (!page.ok || !Array.isArray(page.members)) return { error: page.error };
     for (const user of page.members.slice(0, PAGE_SIZE) as SlackUser[]) {
       if (typeof user?.id !== "string") continue;
       const contact = slackContact(user, user.id, slackTeamId);
-      if (contact) users.set(user.id, contact);
+      if (contact) users.set(user.id, { user, contact });
     }
     const next = record(page.response_metadata)?.next_cursor ?? "";
-    if (typeof next !== "string") return { users: [], status: "unavailable" };
+    if (typeof next !== "string") return { error: undefined };
     truncated = !!next || page.has_more === true || page.members.length > PAGE_SIZE;
     if (!next || next === cursor || page.members.length > PAGE_SIZE) break;
     cursor = next;
   }
-  return { teamId: slackTeamId, users: [...users.values()], status: truncated ? "truncated" : "ok" };
+  return { users: [...users.values()], truncated };
+}
+
+// DM approval needs fresh names and a complete result to rule out ambiguous recipients.
+export async function fetchSlackDirectory(botToken: string, slackTeamId: string, signal: AbortSignal): Promise<Directory> {
+  const directory = await readSlackDirectory(botToken, slackTeamId, signal);
+  if (!directory.users) return { users: [], status: "unavailable" };
+  return { teamId: slackTeamId, users: directory.users.map(({ contact }) => contact), status: directory.truncated ? "truncated" : "ok" };
 }
 
 // Like Slack sender resolution, accept a verified address only when it identifies one account across Waka.
-async function uniqueEmails(addresses: string[]) {
-  if (!addresses.length) return new Set<string>();
+export async function accountsByEmail(addresses: string[]) {
   const email = sql<string>`lower(${tables.user.email})`;
-  const rows = await db.select({ email }).from(tables.user)
-    .where(and(eq(tables.user.emailVerified, true), inArray(email, addresses)))
-    .groupBy(email).having(sql`count(*) = 1`);
-  return new Set(rows.map(row => row.email));
+  const rows = addresses.length ? await db.select({ email, id: sql<string>`min(${tables.user.id})`, locale: sql<string | null>`min(${tables.user.locale})` })
+    .from(tables.user).where(and(eq(tables.user.emailVerified, true), inArray(email, addresses)))
+    .groupBy(email).having(sql`count(*) = 1`) : [];
+  return new Map(rows.map(({ email, ...account }) => [email, account]));
 }
 
 export async function teamDirectory(orgId: string, input: { query?: string; limit?: number }, signal: AbortSignal) {
@@ -130,7 +138,7 @@ export async function teamDirectory(orgId: string, input: { query?: string; limi
     return contact;
   });
   if ("teamId" in directory) {
-    const unique = await uniqueEmails(directory.users.flatMap(({ email }) => email && byEmail.has(email) ? [email] : []));
+    const unique = await accountsByEmail(directory.users.flatMap(({ email }) => email && byEmail.has(email) ? [email] : []));
     for (const { email, ...slack } of directory.users) {
       const member = email && unique.has(email) ? byEmail.get(email) : byEmail.get(placeholderEmail(directory.teamId, slack.slackUserId));
       if (member && !member.slackUserId) {

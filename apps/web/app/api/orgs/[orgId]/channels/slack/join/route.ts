@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { json, requireOrgAdmin } from "@/lib/api/org-context";
 import { joinPublicSlackChannels, publicChannelId, publicSlackChannels } from "@/lib/api/slack-channel-join";
+import type { SlackChannels, SlackJoin } from "@waka/protocol/api";
 
 type Params = { params: Promise<{ orgId: string }> };
 const selection = z.object({
@@ -28,7 +29,8 @@ export async function GET(request: Request, params: Params) {
   const { workspaceName, installUrl, botToken } = actor;
   const list = await publicSlackChannels(botToken).catch(() => null);
   if (!list) return json({ error: "slack_channels_unavailable" }, 502);
-  return json({ workspaceName, installUrl, channels: list.channels, missingScope: list.missingScope });
+  const channels = { workspaceName, installUrl, channels: list.channels, missingScope: list.missingScope };
+  return json(channels satisfies SlackChannels);
 }
 
 export async function POST(request: Request, params: Params) {
@@ -40,5 +42,6 @@ export async function POST(request: Request, params: Params) {
   const { botToken, installUrl, orgId, userId } = actor;
   const result = await joinPublicSlackChannels({ orgId, userId, botToken }, parsed.data.channelIds);
   if (!result) return json({ error: "slack_channels_unavailable" }, 502);
-  return json({ ...result, ...(result.missingScope && { installUrl }) });
+  const joined = { ...result, ...(result.missingScope && { installUrl }) };
+  return json(joined satisfies SlackJoin);
 }

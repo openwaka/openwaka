@@ -99,11 +99,15 @@ export const myTeam = computed(() => me()?.organizations.find((organization) => 
 /** Admins connect the team's apps and invite people. */
 export const isAdmin = () => myTeam()?.role === "admin";
 
-/** Scheduled tasks run in the member's own time zone. The web console saves the browser's on the first visit, and so does this app the phone's. */
-export async function saveTimeZone() {
-  const account = await get<{ user?: { timeZone?: string | null } } | null>("/api/auth/get-session");
+/**
+ * Scheduled tasks run in the member's own time zone, and Waka's own notices are in their language. Where the account has none
+ * yet, it gets the phone's, as it gets the browser's on the first visit of the web console.
+ */
+export async function saveDefaults() {
+  const user = (await get<{ user?: { timeZone?: string | null; locale?: string | null } } | null>("/api/auth/get-session"))?.user;
   const { timeZone } = new Intl.DateTimeFormat().resolvedOptions();
-  if (account?.user && !account.user.timeZone && timeZone) await api("/api/auth/update-user", { method: "POST", body: { timeZone } });
+  const missing = { ...(!user?.timeZone && timeZone && { timeZone }), ...(!user?.locale && { locale: t("common.language") }) };
+  if (user && Object.keys(missing).length) await api("/api/auth/update-user", { method: "POST", body: missing });
 }
 
 /** A new team of the member's, which this session then works in. */

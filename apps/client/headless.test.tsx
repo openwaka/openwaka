@@ -111,6 +111,20 @@ test("makes a team for a member whose company does not use Slack or Teams", asyn
   await app.waitFor("id:team-pill >> text:Green Foods");
 });
 
+test("gives an account without a language the phone's, and keeps the time zone that the person chose", async () => {
+  const saved: unknown[] = [];
+  const app = await open("./App.tsx", {
+    storage: { token: TOKEN }, localeSettings: { languages: ["zh-Hans-CN"] },
+    network: {
+      [CONTEXT]: context({ id: "org", name: "Green Foods" }), [`GET ${SERVER}/eve/v1/web`]: hello(),
+      [`GET ${SERVER}/api/auth/get-session`]: { body: { user: { timeZone: "Europe/Berlin", locale: null } } },
+      [`POST ${SERVER}/api/auth/update-user`]: ({ body }) => { saved.push(JSON.parse(body!)); return { body: { status: true } }; },
+    },
+  });
+  await app.waitUntil(() => saved.length > 0);
+  expect(saved).toEqual([{ locale: "zh" }]);
+});
+
 test("says what else a person can do when they come back from Slack without it", async () => {
   const app = await open("./App.tsx", { storage: { token: TOKEN }, network: { [CONTEXT]: context() } });
   await app.press("text:Slack");

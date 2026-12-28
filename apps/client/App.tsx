@@ -17,7 +17,7 @@ import { tell } from "./src/notify";
 import { createPeople, InvitePage, TeamPage } from "./src/people";
 import { createRequests } from "./src/requests";
 import { createRoom, SIDEBAR } from "./src/room";
-import { isAdmin, me, moves, online, restoreSession, saveTimeZone, signedOut, token } from "./src/session";
+import { isAdmin, me, moves, online, restoreSession, saveDefaults, signedOut, token } from "./src/session";
 import { createSetup } from "./src/setup";
 import { NoTeam, SignIn } from "./src/sign-in";
 import { AskAdmin, SlackTrouble } from "./src/slack";
@@ -55,7 +55,7 @@ function Shell() {
   const sheet = signal<"new" | "account" | null>(null);
   void apps.load();
   void connectors.load();
-  void saveTimeZone().catch(() => null);
+  void saveDefaults().catch(() => null);
   effect(() => { if (apps.slack()?.connected && isAdmin()) untracked(() => void people.load()); });
 
   /** Opens a page from the home page. */

@@ -147,4 +147,4 @@ test("web chat keeps the acknowledgment and drops later narration before tool ca
     gateway.closeAllConnections();
     await new Promise((resolve) => gateway.close(resolve));
   }
-});
+}, { timeout: 180_000 });

@@ -4,7 +4,8 @@ import * as tables from "./schema";
 import { eq, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 
-import { ensureChat, webThreadId } from "./chat";
+import { ensureGoalCheck, pauseGoal } from "./goals";
+import { ensureChat, parseWebThreadId } from "./chat";
 
 import { errorReason } from "./failure-reason";
 import { boundRow, readParts, type MessagePart, type RunAudience } from "./message-parts";
@@ -45,12 +46,14 @@ type ScheduledTarget = {
     | { platform: "telegram"; telegramUserId: string }
     | { platform: "imessage"; handle: string }
     | { platform: "slack" }
+    | { platform: "teams" }
     | { platform: "web" }
   ))
 );
 
 /** A due occurrence stays pending until startScheduledTurn claims it for Eve. */
 export type ScheduledRunJob = {
+  goal?: Pick<typeof tables.reminder.$inferSelect, "capMicros" | "board">;
   occurrenceId: string;
   trigger: "manual" | "schedule";
   scheduleKind: string;
@@ -83,11 +86,11 @@ type ReminderTargetRow = { visibility: string; executionMode: string; organizati
  * conversation: whatsapp_not_paired (no number configured, or the chat belongs to another number),
  * whatsapp_not_linked (the binding is gone, moved to another member or another WhatsApp account),
  * channel_not_connected (the chat is not a WhatsApp chat).
- * Nothing is sent to anyone else. Telegram, iMessage, Slack and web tasks keep their recorded chat or thread.
+ * Nothing is sent to anyone else. Telegram, iMessage, Slack, Teams and web tasks keep their recorded chat or thread.
  * An iMessage task fails with imessage_not_configured while iMessage is not set up, and with imessage_not_linked when
  * its creator's link is gone or now runs through another chat or line.
  */
-async function resolveScheduledTarget(
+export async function resolveScheduledTarget(
   reminder: ReminderTargetRow,
 ): Promise<{ ok: true; target: ScheduledTarget } | { ok: false; reason: string }> {
   const chat = reminder.chatId
@@ -99,8 +102,17 @@ async function resolveScheduledTarget(
       .then((row) => row ?? null)
     : null;
   if (reminder.chatId && (!chat || chat.organizationId !== reminder.organizationId ||
-      (chat.platform !== "whatsapp" && chat.platform !== "telegram" && chat.platform !== "slack" && chat.platform !== "web" && chat.platform !== "imessage"))) {
+      (chat.platform !== "whatsapp" && chat.platform !== "telegram" && chat.platform !== "slack" && chat.platform !== "teams" && chat.platform !== "web" && chat.platform !== "imessage"))) {
     return { ok: false, reason: "channel_not_connected" };
+  }
+  if (chat?.platform === "teams") {
+    const member = reminder.createdByUserId && await db.query.member.findFirst({
+      where: { id: chat.threadRootId, userId: reminder.createdByUserId, organizationId: reminder.organizationId },
+      columns: { id: true, userId: true },
+    });
+    if (!member || reminder.executionMode !== "turn") return { ok: false, reason: "teams_recipient_unavailable" };
+    return { ok: true, target: { platform: "teams", organizationId: reminder.organizationId,
+      chatRowId: chat.id, threadId: chat.channelId, memberId: member.id, userId: member.userId } };
   }
   if (chat?.platform === "web") {
     const member = reminder.createdByUserId && await db.query.member
@@ -113,7 +125,7 @@ async function resolveScheduledTarget(
         columns: { id: true, userId: true },
       })
       .then((row) => row ?? null);
-    if (!member || chat.channelId !== webThreadId(member.id)) return { ok: false, reason: "web_member_unavailable" };
+    if (!member || parseWebThreadId(chat.channelId)?.memberId !== member.id) return { ok: false, reason: "web_member_unavailable" };
     return { ok: true, target: {
       platform: "web", organizationId: reminder.organizationId, chatRowId: chat.id,
       threadId: chat.channelId, memberId: member.id, userId: member.userId,
@@ -228,6 +240,12 @@ async function prepareReminderOccurrence(input: {
   }
 
   const resolved = await resolveScheduledTarget(reminder);
+  if (reminder.capMicros !== null && (!resolved.ok || !resolved.target.memberId)) {
+    const paused = await pauseGoal(reminder.organizationId, reminder.id);
+    await skipPendingOccurrence(occurrence.id);
+    return { outcome: "skipped", reason: !paused ? null : !resolved.ok && resolved.reason === "web_member_unavailable"
+      ? "web_member_unavailable" : "slack_member_unavailable" };
+  }
   if (!resolved.ok || !input.dispatch) {
     const reason = !resolved.ok ? resolved.reason : "scheduled_runner_unavailable";
     const owned = await failPendingOccurrence(occurrence.id, reason);
@@ -235,6 +253,7 @@ async function prepareReminderOccurrence(input: {
   }
   input.dispatch({
     occurrenceId: occurrence.id,
+    ...(reminder.capMicros !== null && { goal: { capMicros: reminder.capMicros, board: reminder.board } }),
     trigger: occurrence.trigger === "manual" ? "manual" : "schedule",
     scheduleKind: reminder.kind,
     reminderId: reminder.id,
@@ -322,7 +341,7 @@ export async function recentRunOutcomes(reminderId: string, excludeOccurrenceId:
 }
 
 /** Parts for the trigger message. */
-export function scheduledTriggerParts(job: Pick<ScheduledRunJob, "reminderId" | "title" | "instruction" | "scheduledAt" | "timeZone" | "executionMode">): MessagePart[] {
+export function scheduledTriggerParts(job: Pick<ScheduledRunJob, "reminderId" | "title" | "instruction" | "scheduledAt" | "timeZone" | "executionMode"> & Partial<Pick<ScheduledRunJob, "visibility">>): MessagePart[] {
   return [
     {
       type: "data-scheduled-trigger",
@@ -332,6 +351,7 @@ export function scheduledTriggerParts(job: Pick<ScheduledRunJob, "reminderId" | 
         instruction: job.instruction,
         scheduledAt: job.scheduledAt.toISOString(),
         timeZone: job.timeZone,
+        visibility: job.visibility,
         ...(job.executionMode === "memory" ? { executionMode: "memory" as const } : {}),
       },
     },
@@ -351,15 +371,18 @@ export async function startScheduledTurn(input: {
   const segmentId = randomUUID();
   const parts = JSON.stringify(boundRow(input.parts));
   const started = await withPendingOccurrence(input.occurrenceId, async (tx) => {
-    // Skip this occurrence if the task was paused or canceled while queued.
+    // A goal can also move the check while this occurrence is queued. Its one-off
+    // slot is always UTC, even after the poll cleared nextRunAt.
     const owner = await tx.query.reminderOccurrence
       .findFirst({
         where: { id: input.occurrenceId },
-        columns: {},
-        with: { reminder: { columns: { status: true } } },
+        columns: { scheduledAt: true, trigger: true },
+        with: { reminder: { columns: { status: true, capMicros: true, localStart: true } } },
       })
       .then(requireRow);
-    if (owner.reminder.status !== "active") {
+    const moved = owner.reminder.capMicros !== null && owner.trigger === "schedule" &&
+      owner.reminder.localStart?.getTime() !== owner.scheduledAt.getTime();
+    if (owner.reminder.status !== "active" || moved) {
       await tx
         .update(tables.reminderOccurrence)
         .set({ status: "skipped" })
@@ -443,6 +466,8 @@ export async function pollDueReminders(input: {
   dispatch?: ScheduledRunDispatch;
   /** Return false to stop the remaining work for this tick during shutdown. */
   accepting?: () => boolean;
+  /** Return true to pass over the latest due slot: it leaves no row, neither a run nor a missed one. */
+  passOver?: (reminder: typeof tables.reminder.$inferSelect, slot: Date) => Promise<boolean>;
 } = {}): Promise<{ outcomes: ReminderTickOutcome[]; missed: number }> {
   const now = input.now ?? new Date();
   const outcomes: ReminderTickOutcome[] = [];
@@ -469,7 +494,11 @@ export async function pollDueReminders(input: {
       const grace = schedule.kind === "interval"
         ? Math.min(MAX_CATCH_UP_DELAY_MS, schedule.everyMinutes * 60_000 / 2)
         : MAX_CATCH_UP_DELAY_MS;
-      const catchUp = latest && now.getTime() - latest.getTime() <= grace ? slots.pop() : undefined;
+      if (latest && await input.passOver?.(reminder, latest)) {
+        await advanceReminderNextRunAt(reminder, now);
+        continue;
+      }
+      const catchUp = latest && (reminder.capMicros !== null || now.getTime() - latest.getTime() <= grace) ? slots.pop() : undefined;
       if (slots.length > 0) {
         const created = await db
           .insert(tables.reminderOccurrence)
@@ -513,6 +542,7 @@ export async function pollDueReminders(input: {
     orderBy: { scheduledAt: "asc", id: "asc" },
     limit: EXECUTION_BUDGET,
     columns: { id: true, reminderId: true },
+    with: { reminder: { columns: { organizationId: true } } },
   });
 
   for (const target of pending) {
@@ -525,6 +555,8 @@ export async function pollDueReminders(input: {
       // Stop leaving the occurrence pending at the limit so it cannot retry every tick indefinitely.
       const givenUp = await noteOccurrenceStartFailed(target.id, reason).catch(() => false);
       outcomes.push({ reminderId: target.reminderId, occurrenceId: target.id, outcome: givenUp ? "failed" : null, reason });
+      // A goal has only this one check. Ordinary tasks are left alone.
+      if (givenUp) await ensureGoalCheck(target.reminder.organizationId, target.reminderId);
     }
   }
   return { outcomes, missed };

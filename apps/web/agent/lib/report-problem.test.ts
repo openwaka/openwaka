@@ -58,12 +58,15 @@ test("a report logs agent.report with its category and never the model's descrip
   assert.doesNotMatch(JSON.stringify(records), /private-canary/);
 });
 
-test("only a verified recovery re-enables a silent result after a problem", () => {
+test("only a verified recovery re-enables a silent result after a problem", async () => {
   const turn = { id: "turn" };
   const resolve = dynamicEvaluate(silentReply);
   let view = emptySessionView();
-  const available = () => !!resolve({ session: session({ scheduledOccurrenceId: "occ" }), view, turn });
-  assert.equal(available(), true);
+  const silent = async () => {
+    const ctx = { session: session({ scheduledOccurrenceId: "occ" }), view, turn };
+    await (resolve(ctx) as Tool).execute({}, ctx as unknown as ToolContext);
+  };
+  await silent();
   for (const [index, outcome] of ["blocked", "partial", "completed"].entries()) {
     const callId = String(index);
     const events = [
@@ -73,6 +76,20 @@ test("only a verified recovery re-enables a silent result after a problem", () =
     view = foldEvents(view, events.map((event, i) => ({ ...event,
       meta: { position: { line: index * 2 + i, index: 0 }, at: new Date().toISOString(), endOfLine: true },
     })));
-    assert.equal(available(), outcome === "completed");
+    await (outcome === "completed" ? silent() : assert.rejects(silent, /not resolved/));
   }
+});
+
+test("a scheduled run stays silent only when nobody wrote to Waka during it", async () => {
+  const run = async (...joined: Record<string, string>[]) => {
+    const { auth } = session({ scheduledOccurrenceId: "occ" });
+    const ctx = { session: { auth: { ...auth, steeredBy: joined.length ? joined.map(attributes => ({ attributes })) : undefined } } };
+    const tool = dynamicEvaluate(silentReply)(ctx as unknown as DynamicContext) as Tool;
+    return tool.execute({}, ctx as unknown as ToolContext);
+  };
+  await run();
+  // Teammates talking to each other in a followed thread are not waiting for an answer.
+  await run({ slackFollow: "true" });
+  await assert.rejects(run({}), /final reply/);
+  await assert.rejects(run({ slackFollow: "true" }, { slackThreadId: "CROOM:1.2" }), /final reply/);
 });

@@ -14,7 +14,7 @@ export function checkCeiling(f) {
 // The outer shim changes only the image of an actual session. Keep the existing
 // no-network, no-pull and session-specific Slack seeding wrapper underneath it.
 export async function officeFixture(blobs, workflows = false, core = false) {
-  const image = "waka-everyday-office:ab54608e02d2";
+  const image = "waka-everyday-office:8859ed401f25";
   const script = await readFile(new URL("../../apps/web/evals/everyday/office.py", import.meta.url));
   const inputs = JSON.parse(execFileSync("docker", ["run", "--rm", "--pull=never", "--network", "none", "-i",
     image, "python3", "-"], { input: script, encoding: "utf8", timeout: 30000 }));
@@ -36,7 +36,7 @@ if [[ "$1" == run && " $* " == *" eve.sandbox.tag.sessionId="* ]]; then
   found=0
   for i in "\${!args[@]}"; do
     case "\${args[i]}" in
-      eve-sandbox-template:*|ghcr.io/vercel/eve:dockerfile-ab54608e02d2)
+      eve-sandbox-template:*|ghcr.io/vercel/eve:dockerfile-8859ed401f25)
         args[i]=${image}
         found=1 ;;
     esac

@@ -1,3 +1,4 @@
+import { captureConversion } from "../analytics/server";
 import { captureProductEvent } from "../analytics/product-server";
 import QRCode from "qrcode";
 import { deleteImessageBinding, db, imessageBindingView, startImessageBinding, type ImessageSettings } from "@waka/db";
@@ -81,7 +82,9 @@ export async function unlinkOwnImessage(actor: OrgActor): Promise<{ removed: boo
   const binding = await db.query.imessageBinding.findFirst({ where: { memberId }, columns: { boundAt: true } });
   const removed = await deleteImessageBinding(memberId);
   // A row without boundAt is an unused link code, not a connection.
-  return { removed, wasLinked: removed && Boolean(binding?.boundAt) };
+  const wasLinked = removed && Boolean(binding?.boundAt);
+  if (wasLinked) captureConversion("waka_channel_disconnected", actor.userId, undefined, { source: actor.source ?? "web", org_id: actor.organizationId, channel: "imessage" });
+  return { removed, wasLinked };
 }
 
 async function memberIdOf(actor: OrgActor): Promise<string | null> {

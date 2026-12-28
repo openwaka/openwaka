@@ -1,4 +1,5 @@
 import { isSkillName, validateSkillFile, writeZip, type ObjectStore, type BlobStore } from "@waka/db";
+import { captureProductEvent } from "../analytics/product-server";
 import bundle from "../generated/managed-skills.json";
 import { importSkillForOrg } from "./skills-api";
 import type { OrgActor } from "./org-context";
@@ -33,6 +34,13 @@ export async function setManagedEnabled(objects: ObjectStore, orgId: string, nam
     if (saved.status === "written") return changed ? "changed" : "unchanged";
   }
   return false;
+}
+
+/** Turn a managed skill on or off for the whole team. The caller checks that the actor is an admin. */
+export async function toggleManagedSkill({ organizationId: orgId, userId, source }: OrgActor, objects: ObjectStore, name: string, enabled: boolean) {
+  const saved = await setManagedEnabled(objects, orgId, name, enabled);
+  if (saved === "changed") captureProductEvent("waka_skill_state_changed", { userId, orgId, source }, { action: enabled ? "enable" : "disable", source_kind: "managed" });
+  return saved !== false;
 }
 
 export async function copyManagedSkill(actor: OrgActor, blobs: BlobStore, name: string, target: string) {

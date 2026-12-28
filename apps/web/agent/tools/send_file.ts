@@ -1,57 +1,71 @@
 import { createHash } from "node:crypto";
-import { calls, type CallObservation } from "eve/events";
+import type { CallObservation } from "eve/events";
 import { defineDynamic, defineTool, toolOutput } from "eve/tools";
 import { z } from "zod";
 
-import { shareChatFile } from "../../lib/api/chat-file";
-import { slackConnectionForTeam } from "../../lib/slack-connection";
+import { webGoalRoom } from "../lib/web-conversation";
+import { shareChatFile, shareConversationFile } from "../../lib/api/chat-file";
 import { chatAudience, requireScheduledSlackAudience, slackNeedsReview } from "../lib/chat-audience";
-import { slackDeliveryTarget } from "../lib/slack-auth";
+import { requireSlackDeliveryTarget } from "../lib/slack-auth";
 import { recordWakaSlackPost } from "../lib/slack-thread-cache";
 import { isExternalSlackTurn, stageSlackFile } from "../lib/slack-external-review";
+import { assertGroundedFileLinks, safeSessionCalls } from "../lib/research-grounding";
 import { localEvalWebChat } from "../lib/eval-environment";
 import { currentTelegramLink } from "../lib/telegram-auth";
+import { teamsDestination } from "../lib/teams-scheduled";
 import { requireMember } from "../lib/tool-support";
 import { CHAT_FILE_LIMIT, requireWhatsappFileThread, resolveChatFile, SLACK_FILE_LIMIT, workspaceUpload } from "../lib/whatsapp-files";
 import { SCRATCH_WORKSPACE, waitForWorkspaceWriters, workspaceDirectory } from "../lib/workspace";
 
-type Download = { filename: string; url: string };
+type Delivery = { filename: string; url: string } | { sent: string } | void;
 
-export function fileSender(previous: readonly Pick<CallObservation, "state" | "output">[] = []) {
-  const confirmed = new Set(previous.flatMap(call =>
+export function fileSender(
+  previous: readonly Pick<CallObservation, "state" | "output">[] = [],
+  sessionCalls: readonly Pick<CallObservation, "name" | "input" | "output" | "state">[] = [],
+) {
+  const confirmed = new Map(previous.flatMap(call =>
     call.state === "completed" && call.output && typeof call.output === "object" &&
-    "receipt" in call.output && typeof call.output.receipt === "string" ? [call.output.receipt] : [],
+    "receipt" in call.output && typeof call.output.receipt === "string"
+      ? [[call.output.receipt, "sent" in call.output && typeof call.output.sent === "string" ? call.output.sent : undefined] as const] : [],
   ));
-  const stepRequests = new Map<string, Promise<Download | void>>();
+  const stepRequests = new Map<string, Promise<Delivery>>();
   return defineTool({
-    description: "Send a workspace file to the current chat (up to 100 MB in Slack and 25 MB in other chats). Wait for generation to complete successfully in a previous step. Save permitted deliverables in outputs/ and use the path relative to the working directory. In Web chat this delivers the private download link automatically. No additional publication is needed.",
+    description: "Send a workspace file to the current chat (up to 100 MB in Slack and for Teams group and channel download cards, or 25 MB elsewhere). Wait for generation to complete successfully in a previous step. Save permitted deliverables in outputs/ and use the path relative to the working directory. In Web chat this delivers the private download link automatically. No additional publication is needed.",
     inputSchema: z.object({ path: z.string().min(1) }),
     outputSchema: z.object({ sent: z.string(), receipt: z.string().optional(), filename: z.string().optional(), url: z.url().optional() }),
     toModelOutput: (output) => toolOutput.json({ sent: output.sent }),
     async execute({ path }, ctx) {
       const metadata = ctx.channel?.metadata;
       const auth = ctx.session.auth.current;
+      const teams = auth?.authenticator === "waka-teams" ? auth.attributes : undefined;
+      if (teams?.teamsExternalFingerprint !== undefined) throw new Error("External Teams drafts are text only.");
       const identity = await requireMember(ctx.session.auth);
       const directory = await workspaceDirectory(ctx);
       const sandbox = await ctx.getSandbox();
       await waitForWorkspaceWriters(ctx);
-      const file = await resolveChatFile(sandbox, path, directory, ctx.abortSignal);
-      const maxBytes = auth?.authenticator === "waka-slack" ? SLACK_FILE_LIMIT : CHAT_FILE_LIMIT;
-      const upload = await workspaceUpload(sandbox, file, ctx.abortSignal, maxBytes);
+      const file = await resolveChatFile(sandbox, path, directory, ctx.abortSignal, !!auth?.attributes.webAudience);
+      const defaultLimit = auth?.authenticator === "waka-slack" ? SLACK_FILE_LIMIT : CHAT_FILE_LIMIT;
+      const sharedTeamsRoom = teams?.teamsConversationType === "channel" || teams?.teamsConversationType === "groupChat";
+      const upload = await workspaceUpload(sandbox, file, ctx.abortSignal, sharedTeamsRoom ? 100 * 1024 * 1024 : defaultLimit);
+      assertGroundedFileLinks({
+        filename: upload.filename,
+        bytes: Buffer.from(upload.data),
+        calls: sessionCalls,
+        messages: ctx.messages,
+      });
       ctx.abortSignal.throwIfAborted();
       const attrs = auth?.attributes;
-      async function deliver(target: unknown, post: () => Promise<void | Download>) {
+      async function deliver(target: unknown, post: () => Promise<Delivery>) {
         // Bind the content version to its authorized destination and turn. Web renders a link
         // from the first result only. Later model steps reuse the settled call from Eve's view.
         const receipt = createHash("sha256").update(JSON.stringify([
           ctx.session.id, ctx.session.turn?.id, identity.orgId, identity.userId, auth?.authenticator, target, file,
         ])).update(upload.data).digest("hex");
-        const duplicate = { sent: upload.filename };
-        if (confirmed.has(receipt)) return duplicate;
+        if (confirmed.has(receipt)) return { sent: confirmed.get(receipt) ?? upload.filename };
         const active = stepRequests.get(receipt);
         if (active) {
-          await active;
-          return duplicate;
+          const result = await active;
+          return { sent: result && "sent" in result ? result.sent : upload.filename };
         }
         const request = post();
         // A sibling call must also share a failed response: the provider may have accepted the file.
@@ -59,9 +73,19 @@ export function fileSender(previous: readonly Pick<CallObservation, "state" | "o
         return { sent: upload.filename, receipt, ...await request };
       }
       switch (auth?.authenticator) {
+        case "waka-teams": {
+          const destination = teamsDestination(auth.attributes);
+          if (!destination) throw new Error("A verified Teams destination is required.");
+          const { deliverTeamsFile } = await import("../lib/teams-delivery");
+          return deliver(destination.channelId, async () => ({
+            sent: await deliverTeamsFile(ctx.session.auth, upload, ctx.abortSignal),
+          }));
+        }
         case "waka-web": {
           const sameThread = Boolean(metadata?.threadId) && metadata?.threadId === attrs?.webThreadId;
           if (!sameThread && !localEvalWebChat(attrs, process.env)) throw new Error("Web chat is unavailable.");
+          const room = attrs?.webAudience ? await webGoalRoom(identity, String(attrs.webThreadId)) : null;
+          if (room) return deliver(room.chatId, () => shareConversationFile(identity.orgId, room.chatId, upload));
           // Team tasks run as a service but deliver to the verified member's own web thread.
           const userId = identity.userId ?? attrs?.webRecipientUserId;
           if (typeof userId !== "string" || !userId) throw new Error("Web chat has no file recipient.");
@@ -100,14 +124,7 @@ export function fileSender(previous: readonly Pick<CallObservation, "state" | "o
           const allowed = audience === "direct" ? directory === "/member/workspace" || directory === "/workspace"
             : teamAllowed ? directory === "/team/workspace" : directory === SCRATCH_WORKSPACE;
           if (!allowed) throw new Error("The Slack audience changed before file delivery.");
-          const target = slackDeliveryTarget(attrs, metadata ?? {});
-          const teamId = attrs?.slackTeamId;
-          if (!target || typeof teamId !== "string" ||
-              (metadata?.teamId && metadata.teamId !== teamId) ||
-              (metadata?.installationTeamId && metadata.installationTeamId !== teamId)) throw new Error("Slack thread is unavailable.");
-          const { channelId, threadTs } = target;
-          const connection = await slackConnectionForTeam(teamId, true);
-          if (connection?.organizationId !== identity.orgId) throw new Error("Slack workspace is no longer connected.");
+          const { connection, teamId, channelId, threadTs } = await requireSlackDeliveryTarget(identity.orgId, attrs, metadata);
           const stickyExternal = !attrs?.scheduledOccurrenceId && Boolean(
             ctx.session.id && ctx.session.turn.id &&
             await isExternalSlackTurn(identity.orgId, ctx.session.id, ctx.session.turn.id),
@@ -140,4 +157,7 @@ export function fileSender(previous: readonly Pick<CallObservation, "state" | "o
   });
 }
 
-export default defineDynamic(ctx => fileSender(ctx.turn ? calls(ctx.view, { turnId: ctx.turn.id, name: "send_file" }) : []));
+export default defineDynamic(ctx => fileSender(
+  ctx.turn ? safeSessionCalls(ctx.view, { turnId: ctx.turn.id, name: "send_file" }) : [],
+  safeSessionCalls(ctx.view),
+));

@@ -60,3 +60,39 @@ const SLACK_EXTERNAL_PERMISSIONS_FLAG = "slack-external-permissions";
 export function isSlackExternalPermissionsEnabled(entities?: FlagEntities): Promise<boolean> {
   return evaluateBooleanFlag(SLACK_EXTERNAL_PERMISSIONS_FLAG, false, entities);
 }
+
+/** Lets a team start goals in Slack. Goals that already run continue while this is off. */
+export function isSlackGoalsEnabled(organizationId: string): Promise<boolean> {
+  return evaluateBooleanFlag("slack-goals", false, { team: { id: organizationId } });
+}
+
+export function isWebGoalsEnabled(organizationId: string): Promise<boolean> {
+  return evaluateBooleanFlag("web-goals", true, { team: { id: organizationId } });
+}
+
+/** Shows Activity in the console menu. Waiting approvals are recorded either way, so the page is complete once it is on. */
+export function isActivityEnabled(organizationId: string): Promise<boolean> {
+  return evaluateBooleanFlag("activity", false, { team: { id: organizationId } });
+}
+
+/** Lets members ask Waka in comments on their Google files. */
+export function isGoogleCommentsEnabled(organizationId: string): Promise<boolean> {
+  return evaluateBooleanFlag("google-comments", false, { team: { id: organizationId } });
+}
+
+/** Lets members submit a skill draft to the team's admins. Drafts that already wait can still be decided while this is off. */
+export function isSkillSubmissionsEnabled(organizationId: string): Promise<boolean> {
+  return evaluateBooleanFlag("skill-submissions", false, { team: { id: organizationId } });
+}
+
+const CLOUD_BROWSER_FLAG = "cloud-browser";
+
+/** The build installs the browser only with WAKA_FLAG_CLOUD_BROWSER, so FLAGS alone cannot turn on a browser that is not there. */
+export function cloudBrowserInstalled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return !["", "0", "false", "off"].includes(env.WAKA_FLAG_CLOUD_BROWSER?.trim() ?? "");
+}
+
+/** Whether the operator offers the cloud browser to this team: listed in WAKA_FLAG_CLOUD_BROWSER, or `1` for every team. The team's own switch decides next (team-settings.ts). */
+export async function isCloudBrowserOffered(organizationId: string): Promise<boolean> {
+  return cloudBrowserInstalled() && evaluateBooleanFlag(CLOUD_BROWSER_FLAG, false, { team: { id: organizationId } });
+}

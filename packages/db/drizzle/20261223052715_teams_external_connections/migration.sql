@@ -1,0 +1,1 @@
+ALTER TABLE "teams_connection" ADD COLUMN "allowExternalConnections" boolean DEFAULT false NOT NULL;

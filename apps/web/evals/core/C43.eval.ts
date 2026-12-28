@@ -5,10 +5,10 @@ import { liveCase } from "./fixture";
 export default liveCase("C43", "Add another personal Linear grant and read an issue through the new label only.", async f => {
   const web = await f.web(await f.member()), old = await f.account(web.actor, "linear", "North tracker");
   const original = await old.state(), start = f.setup.connector.linkCount;
-  f.allow("connector_connect", "linear.get_issue", "linear.list_issues");
+  f.allow("integration_connect", "linear.get_issue", "linear.list_issues");
   const ask = await f.post(web, "Add a second personal Linear account. Leave North tracker exactly as it is, I want another account.");
   const { rows, row, grant, resumed } = await linear(f, web, ask);
-  f.check(f.calls.some(c => c.name === "connector_connect" && c.input.another === true) &&
+  f.check(f.calls.some(c => c.name === "integration_connect" && c.input.another === true) &&
     f.setup.connector.linkCount === start + 1, "explicit add another and one OAuth request");
   const label = row?.accountLabel;
   f.check(rows.length === 2 && rows.every(r => r.status === "active") && !!label && label !== old.label &&

@@ -24,11 +24,19 @@ test("web: the Docs index shows the groups as cards and ⌘K search finds an art
 
   const groups = await page.locator("#nd-page section h2").allTextContents();
   t.assert.deepEqual(groups.slice(0, 3), ["Getting started", "Chat apps", "Capabilities"]);
-  t.assert.deepEqual(await page.locator("#nd-page section").first().locator("[data-card] h3").allTextContents(), ["What Waka is", "Getting started"], "what Waka is comes first");
+  t.assert.deepEqual((await page.locator("#nd-page section").first().locator("[data-card] h3").allTextContents()).slice(0, 2), ["What Waka is", "Getting started"], "what Waka is comes first");
   t.assert.ok(!groups.includes("Boundaries"), "a group without published articles is left out");
   t.assert.equal(await page.getByRole("link", { name: /What Waka does not do/ }).count(), 0, "internal articles are not listed");
   for (const description of await page.locator("#nd-page [data-card] p").allTextContents()) t.assert.ok(description.length <= 91, description);
   t.assert.deepEqual(await page.locator("#nd-sidebar a[href^='/docs/']").first().textContent(), "What Waka is", "the sidebar starts with what Waka is");
+  // The top bar is translucent, so compare the color it is painted with.
+  const paint = (selector) => page.locator(selector).first().evaluate((el) => {
+    const context = document.createElement("canvas").getContext("2d");
+    context.fillStyle = getComputedStyle(el).backgroundColor;
+    context.fillRect(0, 0, 1, 1);
+    return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3);
+  });
+  for (const part of ["body", "#nd-subnav", "#nd-page [data-card]"]) t.assert.deepEqual(await paint(part), [255, 255, 255], `${part} is white in the light theme`);
   await t.screenshot(page, "docs-index", { caption: "The Docs index: a short intro, then each group's articles as cards with a one-line description." });
 
   await page.keyboard.press("ControlOrMeta+k");

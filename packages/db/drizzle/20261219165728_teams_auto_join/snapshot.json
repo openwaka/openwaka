@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "4de688b7-f929-40d1-a2e4-9d2e87ff11d9",
+  "prevIds": [
+    "ac2064eb-5ef5-412d-afbf-30b95cbc3d7a"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "teams_connection",
+        "allowAutoJoin"
+      ],
+      "writes": [
+        "s|col|public.teams_connection.allowAutoJoin",
+        "n|col|public.teams_connection.allowAutoJoin",
+        "e|col|public.teams_connection.allowAutoJoin"
+      ],
+      "reads": [
+        "n|tbl|public.teams_connection",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_connection",
+        "name": "allowAutoJoin",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "true",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

@@ -107,9 +107,11 @@ function sandboxPackages() {
     "Python packages": Array.from(lines.matchAll(/([-\w]+(?:\[\w+\])?)==([\d.]+)/g), ([, n, v]) => [n, v]),
     "Node packages": npm(false),
     "Global command line tools": npm(true),
+    "Cloud browser packages": Array.from((read("apps/web/agent/lib/browser-runtime.ts").match(/npm install [^`]+/)?.[0] ?? "")
+      .matchAll(/([\w-]+)@([\d.]+)/g), ([, name, version]) => [name, version]),
   };
   for (const [title, entries] of Object.entries(groups)) {
-    if (!entries?.length) throw new Error("Check sandbox.ts install commands for " + title);
+    if (!entries?.length) throw new Error("Check the sandbox install commands for " + title);
   }
   return groups;
 }

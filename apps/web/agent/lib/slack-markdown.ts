@@ -7,6 +7,7 @@ const SLACK_ANGLE_PIPE_TAG_RE = /^<(?:@[UW][A-Z0-9]{8,14}|#[CG][A-Z0-9]{8,14}|![
 const BARE_SLACK_USER_MENTION_RE = /^@([UW][A-Z0-9]{8,14})(?![A-Za-z0-9_])/;
 const MENTION_PREV_DISALLOWED_RE = /[A-Za-z0-9_.\-/<]/;
 const BARE_URL_START_RE = /^https?:\/\//i;
+const HTML_BREAK_RE = /^<br\s*\/?>[ \t]*/i;
 const ASCII_WORD_RE = /[A-Za-z0-9_]/;
 const URL_STOP_RE = /[\s<>[\]{}"'`|\\^\u2000-\u206F\u3000-\u303F\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF]/;
 const TRAILING_PUNCT_RE = /[.,;:!?*_~]$/;
@@ -199,7 +200,7 @@ function scanBareUrl(text: string, start: number): string | null {
  */
 export function linkifySlackMarkdown(markdown: string, { mentions }: SlackMarkdownOptions = {}): string {
   const hasMention = mentions?.length ? markdown.includes("@") : /@[UW][A-Z0-9]{8,14}/.test(markdown);
-  if (!hasMention && !/https?:\/\//i.test(markdown)) return markdown;
+  if (!hasMention && !/https?:\/\/|<br/i.test(markdown)) return markdown;
 
   const out: string[] = [];
   let i = 0;
@@ -268,6 +269,14 @@ export function linkifySlackMarkdown(markdown: string, { mentions }: SlackMarkdo
         i += autoMatch[0].length;
         continue;
       }
+      // Slack shows <br> as text, and a table row must stay on one line.
+      const lineBreak = HTML_BREAK_RE.exec(rest);
+      if (lineBreak && /^[ \t]*\|/.test(markdown.slice(markdown.lastIndexOf("\n", i) + 1, i))) {
+        while (out.at(-1) === " ") out.pop();
+        out.push("; ");
+        i += lineBreak[0].length;
+        continue;
+      }
       out.push(ch);
       i += 1;
       continue;
@@ -289,7 +298,7 @@ export function linkifySlackMarkdown(markdown: string, { mentions }: SlackMarkdo
           const end = start + name.length;
           // A partial longer name (e.g. "@Maya Linx") must not fall back to "@Maya".
           if (userId && markdown.slice(start, end).toLowerCase() === name &&
-              !/^(?:[A-Za-z0-9_@]|\.[A-Za-z0-9_])/.test(markdown.slice(end))) {
+              !/^(?:[\p{Script=Latin}\p{M}0-9_@]|[.-][\p{Script=Latin}0-9_])/u.test(markdown.slice(end))) {
             out.push(`<@${userId}>`);
             i = end;
             continue;
@@ -320,6 +329,7 @@ export function linkifySlackMarkdown(markdown: string, { mentions }: SlackMarkdo
 }
 
 const SLACK_USER_TAG_RE = /^<@([UW][A-Z0-9]{8,14})(?:\|[^>\r\n]+)?>/;
+const SLACK_CHANNEL_TAG_RE = /^<#([CG][A-Z0-9]{8,14})(?:\|[^>\r\n]*)?>/;
 const SLACK_LINK_TAG_RE = /^<(https?:\/\/[^\s<>|]+)(?:\|([^>\r\n]+))?>/i;
 
 export function slackMarkdownChunks(markdown: string, options?: SlackMarkdownOptions) {
@@ -354,6 +364,7 @@ type ParsedTable = {
 type SlackRichTextElement =
   | { type: "text"; text: string; style?: { code?: boolean } }
   | { type: "user"; user_id: string }
+  | { type: "channel"; channel_id: string }
   | { type: "link"; url: string; text?: string };
 
 type SlackTableCell =
@@ -513,13 +524,14 @@ export function slackPreviewMrkdwn(markdown: string) {
 }
 
 function buildRichTextTableCell(cell: string): { cell: SlackTableCell; chars: number } | null {
-  if (!/<@[UW][A-Z0-9]{8,14}/i.test(cell) && !cell.includes("](") && !/<https?:\/\//i.test(cell)) {
+  if (!/<(?:@[UW]|#[CG])[A-Z0-9]{8,14}/i.test(cell) && !cell.includes("](") && !/<https?:\/\//i.test(cell)) {
     return null;
   }
 
   const elements: SlackRichTextElement[] = [];
   let plainBuf = "";
   let hasRichToken = false;
+  let bold = false;
 
   const flushPlain = () => {
     if (!plainBuf) return;
@@ -555,6 +567,13 @@ function buildRichTextTableCell(cell: string): { cell: SlackTableCell; chars: nu
       continue;
     }
 
+    // Bold can wrap a link, so its two markers may fall in different pieces.
+    if (cell.startsWith("**", i) && (bold || cell.indexOf("**", i + 2) !== -1)) {
+      bold = !bold;
+      i += 2;
+      continue;
+    }
+
     if (ch === "<") {
       const rest = cell.slice(i);
       const userMatch = SLACK_USER_TAG_RE.exec(rest);
@@ -563,6 +582,14 @@ function buildRichTextTableCell(cell: string): { cell: SlackTableCell; chars: nu
         elements.push({ type: "user", user_id: userMatch[1]! });
         hasRichToken = true;
         i += userMatch[0].length;
+        continue;
+      }
+      const channelMatch = SLACK_CHANNEL_TAG_RE.exec(rest);
+      if (channelMatch) {
+        flushPlain();
+        elements.push({ type: "channel", channel_id: channelMatch[1]! });
+        hasRichToken = true;
+        i += channelMatch[0].length;
         continue;
       }
       const linkMatch = SLACK_LINK_TAG_RE.exec(rest);
@@ -583,7 +610,7 @@ function buildRichTextTableCell(cell: string): { cell: SlackTableCell; chars: nu
       const link = parseInlineMarkdownLink(cell, i);
       if (link) {
         flushPlain();
-        const label = stripSimpleMarkdown(link.label).trim();
+        const label = stripSimpleMarkdown(link.label).replace(/\\([[\]\\`*_~|])/g, "$1").trim();
         elements.push(label ? { type: "link", url: link.url, text: label } : { type: "link", url: link.url });
         hasRichToken = true;
         i = link.end;
@@ -620,6 +647,7 @@ function buildRichTextTableCell(cell: string): { cell: SlackTableCell; chars: nu
   for (const el of elements) {
     if (el.type === "text") chars += el.text.length;
     else if (el.type === "user") chars += el.user_id.length + 2;
+    else if (el.type === "channel") chars += el.channel_id.length + 2;
     else chars += (el.text ?? el.url).length;
   }
 
@@ -748,4 +776,31 @@ export function buildSlackReplyPayload(markdown: string, options?: SlackMarkdown
 
   if (blocks.length > SLACK_MAX_BLOCKS) return null;
   return { blocks, markdown: normalized };
+}
+
+export function chunkPlainText(text: string, maxChars = 2900): string[] {
+  if (!text) return [];
+  const chunks: string[] = [];
+  let current = "";
+  const pushPiece = (piece: string) => {
+    const chars = Array.from(piece);
+    for (let start = 0; start < chars.length; start += maxChars) {
+      chunks.push(chars.slice(start, start + maxChars).join(""));
+    }
+  };
+  for (const line of text.split("\n")) {
+    const candidate = current ? `${current}\n${line}` : line;
+    if (Array.from(candidate).length <= maxChars) {
+      current = candidate;
+      continue;
+    }
+    if (current) {
+      chunks.push(current);
+      current = "";
+    }
+    if (Array.from(line).length <= maxChars) current = line;
+    else pushPiece(line);
+  }
+  if (current) chunks.push(current);
+  return chunks;
 }

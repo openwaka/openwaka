@@ -2,7 +2,8 @@ import { db } from "@waka/db";
 import { sql } from "drizzle-orm";
 import { callSlackApi, type SlackApiResponse, type SlackFetch } from "eve/channels/slack";
 
-import type { Locale } from "../../lib/locale";
+import { captureProductEvent } from "../../lib/analytics/product-server";
+import { slackTeamLocale } from "./slack-follow";
 import { SLACK_ACTIVE_PREFIX } from "./slack-thread-cache";
 import { fetchSlack } from "./slack-webhook";
 
@@ -73,21 +74,71 @@ export async function trackSlackReply(auth: SlackAgentSessionAuth, thread: strin
   return row?.cache_key;
 }
 
+type SlackReplyTarget = { sessionId: string; turnId: string; userId: string; stop?: SlackStop };
+type SlackStop = { slackUserId: string; userId: string; action: "stop_text" | "stop_button" };
+
 export async function currentSlackReply(connectionId: string, thread: string) {
   // A standalone DM command has its own timestamp. Only that case supplies a DM channel without a root.
-  const [row] = await db.execute<{ value: string; root: string }>(sql`
-    SELECT value, split_part(cache_key, ':', 3) AS root FROM chat_state_cache WHERE key_prefix = ${SLACK_ACTIVE_PREFIX}
+  const [row] = await db.execute<{ cache_key: string; value: string; root: string }>(sql`
+    SELECT cache_key, value, split_part(cache_key, ':', 3) AS root FROM chat_state_cache WHERE key_prefix = ${SLACK_ACTIVE_PREFIX}
       AND starts_with(cache_key, ${`${connectionId}:${thread}:`}) AND expires_at > now()
     ORDER BY updated_at DESC LIMIT 1
   `, "objects");
-  return row ? { ...JSON.parse(row.value) as { sessionId: string; turnId: string; userId: string }, threadTs: row.root } : null;
+  return row ? { ...JSON.parse(row.value) as SlackReplyTarget, key: row.cache_key, threadTs: row.root } : null;
 }
 
-export async function postSlackStoppedNote(botToken: string, event: SlackAgentSessionStoppedEvent, locale: Locale) {
-  const who = `<@${event.userId}>`;
+/**
+ * Record who stopped a turn before asking Eve to cancel it. The turn posts the note itself once it settles as
+ * cancelled, however long that takes. The first member to stop the turn is the one named.
+ */
+export async function recordSlackStop(key: string, stop: SlackStop) {
+  const [row] = await db.execute<{ cache_key: string }>(sql`
+    UPDATE chat_state_cache SET value = (value::jsonb || ${JSON.stringify({ stop })}::jsonb)::text
+    WHERE key_prefix = ${SLACK_ACTIVE_PREFIX} AND cache_key = ${key} AND NOT value::jsonb ? 'stop'
+    RETURNING cache_key
+  `, "objects");
+  return Boolean(row);
+}
+
+/** Forget a stop that never reached Eve, so a turn cancelled later for another reason does not name this member. */
+export async function clearSlackStop(key: string) {
+  await db.execute(sql`UPDATE chat_state_cache SET value = (value::jsonb - 'stop')::text
+    WHERE key_prefix = ${SLACK_ACTIVE_PREFIX} AND cache_key = ${key}`);
+}
+
+/** Remove a settled turn's Stop target and return the recorded stop, once. */
+async function takeSlackStop(state: SlackAgentSessionState): Promise<SlackStop | undefined> {
+  if (!state.wakaActiveTurnKey) return;
+  const key = state.wakaActiveTurnKey;
+  state.wakaActiveTurnKey = undefined;
+  try {
+    const [row] = await db.execute<{ value: string }>(sql`DELETE FROM chat_state_cache
+      WHERE key_prefix = ${SLACK_ACTIVE_PREFIX} AND cache_key = ${key} RETURNING value`, "objects");
+    return row ? (JSON.parse(row.value) as SlackReplyTarget).stop : undefined;
+  } catch {
+    console.warn("Could not clear the Slack Stop target");
+  }
+}
+
+/** Name the member who stopped a turn, once, after Eve settles that same turn as cancelled. */
+export async function announceSlackStop(input: {
+  state: SlackAgentSessionState;
+  outcome: string;
+  turnKey: string;
+  orgId: string | undefined;
+  request: SlackApiRequest;
+  channelId: string | null | undefined;
+  threadTs: string | null | undefined;
+}) {
+  const stop = await takeSlackStop(input.state);
+  if (!stop || input.outcome !== "cancelled" || !input.orgId || !input.channelId || !input.threadTs) return;
+  captureProductEvent("waka_slack_thread_control",
+    { orgId: input.orgId, userId: stop.userId, source: "slack", key: input.turnKey }, { action: stop.action });
+  const locale = await slackTeamLocale(input.orgId);
+  const who = `<@${stop.slackUserId}>`;
   const text = { en: `Stopped by ${who}`, zh: `${who} 已停止回复`, "pt-BR": `Interrompido por ${who}`, de: `Gestoppt von ${who}` };
-  await callSlackApi({ botToken, api: { fetch: fetchSlack }, operation: "chat.postMessage",
-    body: { channel: event.channelId, thread_ts: event.threadTs, text: text[locale] } });
+  const response = await input.request("chat.postMessage", { channel: input.channelId, thread_ts: input.threadTs, text: text[locale] });
+  if (response.ok !== true) console.warn("Slack refused the stop note", { channelId: input.channelId, error: response.error });
 }
 
 function isTrackedSlackAgentTurn(auth: SlackAgentSessionAuth): boolean {
@@ -409,12 +460,7 @@ export async function finishSlackAgentSessionTurn(input: {
   channelId: string | null | undefined;
   threadTs: string | null | undefined;
 }): Promise<boolean> {
-  if (input.state.wakaActiveTurnKey) {
-    await db.execute(sql`DELETE FROM chat_state_cache
-      WHERE key_prefix = ${SLACK_ACTIVE_PREFIX} AND cache_key = ${input.state.wakaActiveTurnKey}`)
-      .catch(() => console.warn("Could not clear the Slack Stop target"));
-    input.state.wakaActiveTurnKey = undefined;
-  }
+  await takeSlackStop(input.state);
   if (!input.state.wakaAgentSessionActive) return false;
   input.state.wakaAgentSessionActive = false;
   // Eve's default clearStatus sets agentSessionStatus = null after resetting to "active".

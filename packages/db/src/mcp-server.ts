@@ -3,6 +3,8 @@ import * as tables from "./schema";
 import { transaction, db, hasDatabaseError, requireRow } from "./client";
 import { and, eq, sql } from "drizzle-orm";
 import { openChannelSecret, sealChannelSecret } from "./channel-secret";
+import { stopServiceDocData } from "./doc-data-store";
+import { deleteToolPolicies } from "./service-tool-policy";
 
 /**
  * Custom remote team MCP servers, stored in mcp_server. The agent reads enabled servers each turn (listEnabledMcpServers),
@@ -139,6 +141,7 @@ export async function updateMcpServer(
         SELECT url, "headersCiphertext", "oauthCiphertext" FROM mcp_server
         WHERE id = ${id} AND "organizationId" = ${organizationId} FOR UPDATE`, "objects");
       if (!current) return { ok: false, error: "not_found" } as const;
+      const newSignIn = patch.headersCiphertext !== undefined || patch.oauthCiphertext !== undefined;
       if (patch.url && patch.url !== current.url) {
         if (patch.headersCiphertext === undefined && current.headersCiphertext && new URL(current.url).origin !== new URL(patch.url).origin) {
           return { ok: false, error: "auth_required" } as const;
@@ -150,6 +153,8 @@ export async function updateMcpServer(
       }
       await tx.update(tables.mcpServer).set(patch)
         .where(and(eq(tables.mcpServer.organizationId, organizationId), eq(tables.mcpServer.id, id)));
+      const replaced = newSignIn || (!!patch.url && new URL(patch.url).origin !== new URL(current.url).origin);
+      if (replaced || patch.enabled === false) await stopServiceDocData(tx, { mcpServerId: id }, replaced);
       return { ok: true, id } as const;
     });
   } catch (error) {
@@ -177,13 +182,18 @@ export async function withMcpOAuthLock<T>(
         SELECT url, enabled, "allowExternalChannels", "oauthCiphertext" FROM "mcp_server" WHERE "id" = ${id} AND "organizationId" = ${organizationId} FOR UPDATE`, "objects");
       if (rows.length === 0) return null;
       const current = rows[0]!.oauthCiphertext;
-      const { value, next } = await fn(current ? openMcpOAuth(current, env) : null, rows[0]!);
-      if (next !== undefined) await tx
-        .update(tables.mcpServer)
-        .set({ oauthCiphertext: sealMcpOAuth(next, env) })
-        .where(and(eq(tables.mcpServer.id, id), eq(tables.mcpServer.organizationId, organizationId)))
-        .returning()
-        .then(([row]) => requireRow(row));
+      const state = current ? openMcpOAuth(current, env) : null, signedInBy = state?.signedInBy;
+      const { value, next } = await fn(state, rows[0]!);
+      if (next !== undefined) {
+        await tx
+          .update(tables.mcpServer)
+          .set({ oauthCiphertext: sealMcpOAuth(next, env) })
+          .where(and(eq(tables.mcpServer.id, id), eq(tables.mcpServer.organizationId, organizationId)))
+          .returning()
+          .then(([row]) => requireRow(row));
+        // Someone else signed in, as with a connected account.
+        if ((next as { signedInBy?: unknown }).signedInBy !== signedInBy) await stopServiceDocData(tx, { mcpServerId: id }, true);
+      }
       return { value };
     },
     { timeout: 30_000, maxWait: 10_000 },
@@ -195,11 +205,14 @@ export async function withMcpOAuthLock<T>(
 const mcpOAuthSlots = poolSlots(2, 10_000);
 
 export async function deleteMcpServer(organizationId: string, id: string): Promise<boolean> {
-  const result = await db
-    .delete(tables.mcpServer)
-    .where(and(eq(tables.mcpServer.organizationId, organizationId), eq(tables.mcpServer.id, id)))
-    .then(({ rowCount }) => ({ count: rowCount ?? 0 }));
-  return result.count === 1;
+  return db.transaction(async (tx) => {
+    const { rowCount } = await tx
+      .delete(tables.mcpServer)
+      .where(and(eq(tables.mcpServer.organizationId, organizationId), eq(tables.mcpServer.id, id)));
+    if ((rowCount ?? 0) !== 1) return false;
+    await deleteToolPolicies({ organizationId, source: "mcp", targetIds: [id] }, tx);
+    return true;
+  });
 }
 
 function isUniqueViolation(error: unknown): boolean {

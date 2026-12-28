@@ -47,11 +47,11 @@ test("invite: a signed-out invitee signs in inline and joins without another cli
   // Show the team-joined notice on entering web chat.
   await page.getByText("You joined Iris Team.").waitFor({ timeout: 30_000 });
   await page.waitForTimeout(500); // Wait for the toast to finish fading in before capturing it.
-  await t.screenshot(page, "概览-受邀人登录后自动加入，提示条在底部，不压住页头");
-  // The toast sits at the bottom, clear of the page header.
+  await t.screenshot(page, "概览-受邀人登录后自动加入，提示条在顶部，不挡输入框");
+  // In chat the toast sits at the top, clear of the message box.
   const toastBox = await page.locator("[data-sonner-toast]").first().boundingBox();
-  const headingBox = await page.getByRole("heading", { level: 1 }).boundingBox();
-  t.assert.ok(toastBox && headingBox && toastBox.y > headingBox.y + headingBox.height, `toast ${JSON.stringify(toastBox)} below heading ${JSON.stringify(headingBox)}`);
+  const messageBox = await page.getByRole("textbox", { name: "Message Waka" }).boundingBox();
+  t.assert.ok(toastBox && messageBox && toastBox.y >= 0 && toastBox.y + toastBox.height < messageBox.y, `toast ${JSON.stringify(toastBox)} above message box ${JSON.stringify(messageBox)}`);
   // Members see only the team name, without a rename action.
   await page.getByText("Iris Team", { exact: true }).first().waitFor();
   t.assert.equal(await page.getByRole("button", { name: "Rename" }).count(), 0);

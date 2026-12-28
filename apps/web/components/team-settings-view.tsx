@@ -37,7 +37,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { authClient } from "@/lib/auth/client";
-import { isSlackPlaceholderEmail } from "@/lib/auth/placeholder-email";
+import { isTeamPlaceholderEmail } from "@/lib/auth/placeholder-email";
 import { CONSOLE_HOME } from "@/lib/auth/post-auth-destination";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale } from "@/lib/i18n";
@@ -386,7 +386,7 @@ function TeamSettingsForm() {
   const length = Array.from(instructions).length;
   const overLimit = length > WORKSPACE_INSTRUCTIONS_MAX;
   const normalized = instructions.trim() || null;
-  const others = team.members.filter((member) => member.userId !== myUserId && !isSlackPlaceholderEmail(member.user.email));
+  const others = team.members.filter((member) => member.userId !== myUserId && !isTeamPlaceholderEmail(member.user.email));
   const transferTarget = others.find((member) => member.id === transferTo) ?? null;
   const memberLabel = (member: TeamMember) => member.user.name || visibleEmail(member.user.email);
 

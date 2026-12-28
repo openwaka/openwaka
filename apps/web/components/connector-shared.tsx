@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { authClient } from "@/lib/auth/client";
 import { suggestAccountName, ACCOUNT_NAME_MAX } from "@/lib/connector-account-name";
 import { errorCopyKey } from "@/lib/error-copy";
+import { AdminApprovalLink } from "@/components/admin-approval-link";
 import { WakaMark } from "@/components/waka-mark";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -20,6 +21,7 @@ import {
   saveConnectorCustom,
   startConnectorOAuth,
 } from "@/lib/api/real-client";
+import type { AdminApproval } from "@/lib/microsoft-approval";
 import { OAUTH_RETURN_KEY, receiveOauthPopupMessage } from "@/lib/connector-oauth-popup";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { visibleEmail } from "@/lib/utils";
@@ -36,32 +38,51 @@ type CatalogField = {
   description?: string | null;
 };
 
-export type CatalogCard = {
+/** What a service asks for when it is connected with an API key or other entered values. */
+export type CredentialForm = {
+  apiKeyLabel: string | null;
+  apiKeyDescription?: string | null;
+  apiKeyFields: CatalogField[];
+  customFields: CatalogField[];
+};
+
+export type CatalogCard = CredentialForm & {
   service: string;
   displayName: string;
   iconUrl: string | null;
   description?: string | null;
   authTypes: string[];
   modes: CatalogMode[];
-  apiKeyLabel: string | null;
-  apiKeyDescription?: string | null;
-  apiKeyFields: CatalogField[];
-  customFields: CatalogField[];
   categories?: { id: string; displayName: string }[];
   /** Reconnecting is counted apart so a card with only a sign-in in progress does not say Sign-in expired. */
   accounts: { active: number; reconnecting: number; expired: number };
-  usage?: number;
   oauthSetup?: { configurable: boolean; unavailable: boolean };
+  adminApproval?: AdminApproval | null;
 };
+
+export type AccountTeammate = { memberId: string; userId: string; name: string; email: string };
 
 export type AccountRow = {
   id: string;
+  /** Who owns it: a shared account is still its owner's personal account. */
   scope: ConnectionScope;
+  /** Who can use it. */
+  accessScope: ConnectionScope | "shared";
+  isOwner: boolean;
+  /** Filled in for the owner only. */
+  sharedWith: AccountTeammate[];
+  /** The owner, on an account a teammate shares with the current member. */
+  sharedBy: AccountTeammate | null;
+  canShareToTeam: boolean;
   allowExternalChannels?: boolean;
   canManage: boolean;
   label: string;
   /** reconnecting: a sign-in to reconnect it was started and is not finished. */
   status: "active" | "reconnecting" | "expired";
+  /** Like the card's, for the app a reconnect of this account signs in with. */
+  adminApproval?: AdminApproval | null;
+  /** Whether the owner can ask Waka in comments on their Google files. Null where it is not offered. */
+  commentRequests?: boolean | null;
   addedBy: { id: string; name: string; email: string; image: string | null } | null;
   addedAt: string;
 };
@@ -69,6 +90,7 @@ export type AccountRow = {
 export type ServiceAccountsBody = {
   canManage: boolean;
   externalPermissionsEnabled?: boolean;
+  appEventsAvailable?: boolean;
   service: CatalogCard;
   accounts: AccountRow[];
   oauthSettings?: import("@/lib/api/catalog-connection").OAuthApplicationSettings | null;
@@ -206,7 +228,6 @@ function ConnectorScopePicker({ value, onChange, scopes, organizationName }: {
 export function ConnectDialog({
   organizationId,
   organizationName,
-  canManageOrg,
   card,
   target,
   takenNames,
@@ -219,11 +240,10 @@ export function ConnectDialog({
 }: {
   organizationId: string | null;
   organizationName?: string;
-  canManageOrg: boolean;
   card: CatalogCard | null;
   /** Names of the accounts this service already shows, so the proposed name for a new one is free. */
   takenNames?: readonly string[];
-  target?: { connectionId: string; label: string; scope: ConnectionScope } | null;
+  target?: { connectionId: string; label: string; scope: ConnectionScope; adminApproval?: AdminApproval | null } | null;
   canManage: boolean;
   onClose: () => void;
   onDone: (connectionId: string, scope: ConnectionScope) => void;
@@ -250,6 +270,8 @@ export function ConnectDialog({
   const [missingRequired, setMissingRequired] = React.useState(false);
   const [oauthPhase, setOauthPhase] = React.useState<"form" | "progress">("form");
   const [busy, setBusy] = React.useState(false);
+  /** The last sign-in window closed without connecting. Microsoft may have asked for an administrator there. */
+  const [incomplete, setIncomplete] = React.useState(false);
   /** Remember which row holds this OAuth attempt so the popup callback can confirm the same attempt. */
   const attemptRef = React.useRef<string | null>(target?.connectionId ?? null);
   const stopOauth = React.useRef<(() => void) | null>(null);
@@ -269,10 +291,10 @@ export function ConnectDialog({
     userName: user?.name,
     email: visibleEmail(user?.email),
     service: card.displayName,
-    teamName: t("connectorSuggestTeamName", { name: card.displayName }),
     taken: takenNames,
   });
   const accountName = (typedName ?? suggestedName).trim();
+  const adminApproval = target ? target.adminApproval : card.adminApproval;
   /** Only a new account is named here; a reconnect keeps its name. */
   const newName = target ? {} : { label: accountName };
   const connecting = oauthPhase === "progress";
@@ -318,6 +340,7 @@ export function ConnectDialog({
       return;
     }
     setOauthPhase("form");
+    setIncomplete(true);
     failed("oauth_incomplete");
   };
 
@@ -489,28 +512,8 @@ export function ConnectDialog({
             void saveKey();
           }}
         >
-          <SecretField
-            id={`apikey-${card.service}`}
-            label={card.apiKeyLabel ?? t("connectorApiKeyLabel")}
-            help={card.apiKeyDescription}
-            secret
-            required
-            autoFocus
-            value={apiKey}
-            onChange={setApiKey}
-          />
-          {card.apiKeyFields.map((field) => (
-            <SecretField
-              key={field.key}
-              id={`apikey-${card.service}-${field.key}`}
-              label={field.label ?? field.key}
-              help={field.description}
-              secret={field.secret}
-              required={field.required}
-              value={extra[field.key] ?? ""}
-              onChange={(value) => setExtra((current) => ({ ...current, [field.key]: value }))}
-            />
-          ))}
+          <CredentialInputs form={card} method="api_key" autoFocus apiKey={apiKey} onApiKey={setApiKey} values={extra}
+            onValue={(key, value) => setExtra((current) => ({ ...current, [key]: value }))} />
         </form>
       ) : null}
       {method === "custom" && methods.includes("custom") ? (
@@ -522,20 +525,12 @@ export function ConnectDialog({
             void saveCustom();
           }}
         >
-          {card.customFields.map((field, index) => (
-            <SecretField
-              key={field.key}
-              id={`custom-${card.service}-${field.key}`}
-              label={field.label ?? field.key}
-              help={field.description}
-              secret={field.secret}
-              required={field.required}
-              autoFocus={index === 0}
-              value={values[field.key] ?? ""}
-              onChange={(value) => setValues((current) => ({ ...current, [field.key]: value }))}
-            />
-          ))}
+          <CredentialInputs form={card} method="custom" autoFocus values={values}
+            onValue={(key, value) => setValues((current) => ({ ...current, [key]: value }))} />
         </form>
+      ) : null}
+      {incomplete && method === "oauth" && adminApproval ? (
+        <AdminApprovalLink approval={adminApproval} surface="console" organizationId={organizationId} />
       ) : null}
       {onConfigureOAuth ? <Button type="button" variant="link" onClick={onConfigureOAuth}>{t("connectorConnectionSettings")}</Button> : null}
       {missingRequired ? <p className="text-[13px] text-destructive">{t("connectorErrorRequired")}</p> : null}
@@ -569,7 +564,7 @@ export function ConnectDialog({
         ) : null}
       </div>
       <ConnectorScopePicker value={draftScope} onChange={(next) => { setDraftScope(next); setTakenName(null); }}
-        scopes={canManageOrg ? ["personal", "team"] : ["personal"]} organizationName={organizationName} />
+        scopes={["personal", "team"]} organizationName={organizationName} />
     </div>
   ) : connecting ? (
     <div className="flex items-center justify-center gap-3 py-2">
@@ -620,7 +615,7 @@ export function ConnectDialog({
   );
 }
 
-function DialogShell({
+export function DialogShell({
   narrow,
   title,
   description,
@@ -668,6 +663,41 @@ function DialogShell({
   );
 }
 
+/** The fields of one way to connect a service with entered values. */
+export function CredentialInputs({ form, method, autoFocus, apiKey = "", onApiKey, values, onValue }: {
+  form: CredentialForm;
+  method: "api_key" | "custom";
+  autoFocus?: boolean;
+  apiKey?: string;
+  onApiKey?: (value: string) => void;
+  values: Record<string, string>;
+  onValue: (key: string, value: string) => void;
+}) {
+  const { t } = useLocale();
+  const key = method === "api_key";
+  return (
+    <>
+      {key ? (
+        <SecretField id="credential-api-key" label={form.apiKeyLabel ?? t("connectorApiKeyLabel")} help={form.apiKeyDescription}
+          secret required autoFocus={autoFocus} value={apiKey} onChange={(value) => onApiKey?.(value)} />
+      ) : null}
+      {(key ? form.apiKeyFields : form.customFields).map((field, index) => (
+        <SecretField
+          key={field.key}
+          id={`credential-${field.key}`}
+          label={field.label ?? field.key}
+          help={field.description}
+          secret={field.secret}
+          required={field.required}
+          autoFocus={autoFocus && !key && index === 0}
+          value={values[field.key] ?? ""}
+          onChange={(value) => onValue(field.key, value)}
+        />
+      ))}
+    </>
+  );
+}
+
 export function SecretField({
   id,
   label,
@@ -698,7 +728,7 @@ export function SecretField({
   };
   return (
     <div className="space-y-1.5">
-      <label htmlFor={id} className="text-sm font-medium text-foreground">
+      <label htmlFor={id} className="block text-sm font-medium text-foreground">
         {label}
       </label>
       {help ? (
@@ -711,7 +741,7 @@ export function SecretField({
   );
 }
 
-function useNarrow() {
+export function useNarrow() {
   const [narrow, setNarrow] = React.useState(false);
   React.useEffect(() => {
     const query = window.matchMedia("(max-width: 640px)");

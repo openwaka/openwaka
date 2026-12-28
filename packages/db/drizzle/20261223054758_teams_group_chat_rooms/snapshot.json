@@ -1,0 +1,38 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "68425865-5812-493c-b5ba-d843db628908",
+  "prevIds": [
+    "e0cb6ca4-aa50-4986-bb54-31e2950ea93c"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "teams_room",
+        "team_id"
+      ],
+      "writes": [
+        "s|colprop|public.teams_room.team_id.notNull"
+      ],
+      "reads": [
+        "n|tbl|public.teams_room",
+        "n|sch|public",
+        "n|col|public.teams_room.team_id"
+      ],
+      "sqlHash": "59ba45eaa74391d4"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"teams_room\",\"team_id\"]",
+      "set": {
+        "notNull": false
+      }
+    }
+  ]
+}

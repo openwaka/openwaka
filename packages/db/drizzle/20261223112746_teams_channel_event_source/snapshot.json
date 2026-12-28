@@ -1,0 +1,124 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "6f3476ef-91d1-40be-a058-0abc714abf25",
+  "prevIds": [
+    "63cd109f-a9c2-41f6-9476-700341861ec4"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "event_source",
+        "teamsChannelId"
+      ],
+      "writes": [
+        "s|col|public.event_source.teamsChannelId",
+        "n|col|public.event_source.teamsChannelId",
+        "e|col|public.event_source.teamsChannelId"
+      ],
+      "reads": [
+        "n|tbl|public.event_source",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "event_source"
+      ],
+      "writes": [
+        "s|ck|public.event_source.event_source_kind"
+      ],
+      "reads": [
+        "n|tbl|public.event_source",
+        "n|sch|public",
+        "n|col|public.event_source.kind",
+        "e|col|public.event_source.kind"
+      ],
+      "sqlHash": "2647dddf3627d1ea"
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "event_source"
+      ],
+      "writes": [
+        "s|ck|public.event_source.event_source_config"
+      ],
+      "reads": [
+        "n|tbl|public.event_source",
+        "n|sch|public",
+        "n|col|public.event_source.kind",
+        "n|col|public.event_source.appTriggerId",
+        "n|col|public.event_source.appTriggerConfig",
+        "n|col|public.event_source.webhookAuthMode",
+        "n|col|public.event_source.webhookSecretSealed",
+        "n|col|public.event_source.setupTokenHash",
+        "n|col|public.event_source.setupTokenExpiresAt",
+        "n|col|public.event_source.setupTokenConsumedAt",
+        "n|col|public.event_source.slackTeamId",
+        "n|col|public.event_source.slackChannelId",
+        "n|col|public.event_source.slackEventTypes",
+        "n|col|public.event_source.teamsChannelId",
+        "n|col|public.event_source.connectionId",
+        "n|col|public.event_source.appSubscriptionId",
+        "n|col|public.event_source.ownerMemberId",
+        "e|col|public.event_source.kind",
+        "e|col|public.event_source.appTriggerId",
+        "e|col|public.event_source.appTriggerConfig",
+        "e|col|public.event_source.webhookAuthMode",
+        "e|col|public.event_source.webhookSecretSealed",
+        "e|col|public.event_source.setupTokenHash",
+        "e|col|public.event_source.setupTokenExpiresAt",
+        "e|col|public.event_source.setupTokenConsumedAt",
+        "e|col|public.event_source.slackTeamId",
+        "e|col|public.event_source.slackChannelId",
+        "e|col|public.event_source.slackEventTypes",
+        "e|col|public.event_source.connectionId",
+        "e|col|public.event_source.appSubscriptionId",
+        "e|col|public.event_source.ownerMemberId"
+      ],
+      "sqlHash": "70cf2c38a62be712"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "event_source",
+        "name": "teamsChannelId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"event_source\",\"event_source_kind\"]",
+      "set": {
+        "value": "\"kind\" IN ('webhook','slack_channel','teams_channel','app')"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"event_source\",\"event_source_config\"]",
+      "set": {
+        "value": "(\n    \"kind\" = 'app' AND \"appTriggerId\" IS NOT NULL AND \"appTriggerConfig\" IS NOT NULL\n    AND \"webhookAuthMode\" IS NULL AND \"webhookSecretSealed\" IS NULL AND \"setupTokenHash\" IS NULL\n    AND \"setupTokenExpiresAt\" IS NULL AND \"setupTokenConsumedAt\" IS NULL\n    AND \"slackTeamId\" IS NULL AND \"slackChannelId\" IS NULL AND \"slackEventTypes\" IS NULL AND \"teamsChannelId\" IS NULL\n  ) OR (\n    \"connectionId\" IS NULL AND \"appTriggerId\" IS NULL AND \"appTriggerConfig\" IS NULL AND \"appSubscriptionId\" IS NULL\n    AND ((\n        \"kind\" = 'slack_channel' AND \"ownerMemberId\" IS NOT NULL AND \"slackTeamId\" IS NOT NULL\n        AND \"webhookAuthMode\" IS NULL AND \"webhookSecretSealed\" IS NULL AND \"setupTokenHash\" IS NULL AND \"teamsChannelId\" IS NULL\n      ) OR (\n        \"kind\" = 'teams_channel' AND \"ownerMemberId\" IS NOT NULL AND \"teamsChannelId\" IS NOT NULL\n        AND \"webhookAuthMode\" IS NULL AND \"webhookSecretSealed\" IS NULL AND \"setupTokenHash\" IS NULL\n        AND \"slackTeamId\" IS NULL AND \"slackChannelId\" IS NULL AND \"slackEventTypes\" IS NULL\n      ) OR (\n        \"kind\" = 'webhook' AND \"webhookAuthMode\" IS NOT NULL AND \"webhookSecretSealed\" IS NOT NULL\n        AND \"slackTeamId\" IS NULL AND \"slackChannelId\" IS NULL AND \"slackEventTypes\" IS NULL AND \"teamsChannelId\" IS NULL\n    ))\n  )"
+      }
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 import { db } from "@waka/db";
 
+import { isOrgAdminRole } from "../../lib/api/org-role";
 import { chatAppName, teamChatApps } from "../../lib/chat-apps";
 import { LANGUAGE_NAMES, type Locale } from "../../lib/locale";
 import {
@@ -33,6 +34,37 @@ const LOCALE_INTRO_COPY: Record<Locale, { role: string; chatAppsPage: string; la
     languageGuidance: "Write entirely in natural German; do not mix in English words other than product or team names.",
   },
 };
+
+const WELCOME_WITHOUT_CREDITS: Record<Locale, { hello: (name: string, waka: string) => string; admin: string; member: string }> = {
+  en: {
+    hello: (name, waka) => `Hi ${name}, I'm ${waka}, your team's AI coworker. I can research the web, work with your files and connected apps, and run recurring tasks.`,
+    admin: "Your team has no credits right now, so I can't start on requests. [Get credits in Billing](/billing), then tell me what you need.",
+    member: "Your team has no credits right now, so I can't start on requests. Ask an admin to get credits, then tell me what you need.",
+  },
+  zh: {
+    hello: (name, waka) => `${name}，你好！我是 ${waka}，你团队的 AI 同事。我可以上网调研，处理文件，使用已连接的应用，也能定期执行任务。`,
+    admin: "你的团队目前没有积分，我还不能开始处理请求。请先[到账单获取积分](/billing)，然后告诉我要做什么。",
+    member: "你的团队目前没有积分，我还不能开始处理请求。请联系管理员获取积分，然后告诉我要做什么。",
+  },
+  "pt-BR": {
+    hello: (name, waka) => `Olá, ${name}! Sou ${waka}, colega de IA da sua equipe. Posso pesquisar na web, trabalhar com seus arquivos e apps conectados e executar tarefas recorrentes.`,
+    admin: "Sua equipe está sem créditos no momento, então não posso começar a atender pedidos. [Obtenha créditos em Cobrança](/billing) e depois me diga do que você precisa.",
+    member: "Sua equipe está sem créditos no momento, então não posso começar a atender pedidos. Peça a um administrador para obter créditos e depois me diga do que você precisa.",
+  },
+  de: {
+    hello: (name, waka) => `Hallo ${name}, ich bin ${waka}, der KI-Kollege Ihres Teams. Ich kann im Web recherchieren, mit Ihren Dateien und verbundenen Apps arbeiten und wiederkehrende Aufgaben erledigen.`,
+    admin: "Ihr Team hat zurzeit kein Guthaben, deshalb kann ich keine Anfragen bearbeiten. [Holen Sie sich in der Abrechnung Credits](/billing) und sagen Sie mir dann, was Sie brauchen.",
+    member: "Ihr Team hat zurzeit kein Guthaben, deshalb kann ich keine Anfragen bearbeiten. Bitten Sie einen Admin, Credits zu besorgen, und sagen Sie mir dann, was Sie brauchen.",
+  },
+};
+
+/** A fixed introduction for a team without credits. The model cannot write one there. */
+export async function welcomeWithoutCredits(member: Pick<WebMember, "orgId" | "name" | "role" | "locale">): Promise<string> {
+  const team = await db.query.organization.findFirst({ where: { id: member.orgId }, columns: { wakaName: true } });
+  const plain = (name: string) => sanitizeDisplayText(name.replace(/[\\[\]()<>*_`~#|]/g, ""), 60);
+  const copy = WELCOME_WITHOUT_CREDITS[member.locale];
+  return `${copy.hello(plain(member.name), plain(team?.wakaName ?? "") || "Waka")}\n\n${isOrgAdminRole(member.role) ? copy.admin : copy.member}`;
+}
 
 /** What the model reads instead of the hidden first message. The member never sees it. */
 export async function webIntroduction(

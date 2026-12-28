@@ -2,26 +2,32 @@ import { captureProductEvent } from "../../lib/analytics/product-server";
 import { agentActor, agentDimensions, creditBlocked } from "../lib/product-events";
 import { waitUntil } from "@vercel/functions";
 import { createHash, randomUUID } from "node:crypto";
-import { billingEnabled, db, markedUpMicros, readCreditBalance, readCreditMarkup, sniffContentType } from "@waka/db";
+import { billingEnabled, markedUpMicros, readAvailableCredits, readCreditMarkup, sniffContentType } from "@waka/db";
 import { defineState } from "eve/context";
 import { calls, type CallObservation } from "eve/events";
 import { defineDynamic, defineTool, toolOutput, type ToolContext } from "eve/tools";
 import { z } from "zod";
 
+import { AISA_MCP_URL, AisaResponseTooLarge, boundedText, rpcResult } from "../lib/aisa-router";
 import { eventLogsEnabled, logEvent } from "../../lib/event-log";
 import { upstreamStatusReason, type UpstreamFailureReason } from "../../lib/upstream-events";
 import { budgetOffer } from "../../lib/aisa-choices";
+import { aisaPrice } from "../../lib/aisa-price";
 import { aisaTurnLimitMicros } from "../../lib/aisa-limit";
 import type { Locale } from "../../lib/locale";
 import { approveAisaBatch, conversationKey, pinTier, readConversation, sameMember, setCap, suggestedBudgetMicros, updateConversation, type ConversationSpend } from "../lib/aisa-budget";
 import { workspaceDirectory } from "../lib/workspace";
+import { liveScheduledTask } from "../lib/scheduled-task-row";
 import { memberLocale } from "../lib/connector-sign-in";
 import { aisaLookupSummary } from "../lib/aisa-approval-copy";
 import { CALL_FAILED, memberScope, needsUserApproval, parseToolInput, record, requireMember, WRITE_UNKNOWN, type MemberAuth } from "../lib/tool-support";
 import { externalOutput, SEARCH_INLINE_RESULT_CHARS, summarizeResult, type OutputSession } from "../lib/external-output";
+import { logUnreconciledAisaJob, parseAisaSettlement, registerAisaAsyncJob, settleAisaAsyncJob, type AisaSettlement } from "../lib/aisa-async-charges";
 import {
   acquireOrRenewLowBalanceLease,
   aisaCreditHoldId,
+  creditHoldRefusal,
+  creditsShortMessage,
   LOW_BALANCE_BUSY_MESSAGE,
   LOW_BALANCE_LEASE_THRESHOLD_MICROS,
   MAX_CHARGE_MICROS,
@@ -32,11 +38,40 @@ import {
 
 const usd = (micros: number) => micros / 1_000_000;
 const DEFAULT_ABORT_SETTLE_GRACE_MS = 3_000;
+const PAID_TIMEOUT_MS = 240_000;
 let abortSettleGraceMsForTests: number | null = null;
 
 /** Override the post-abort AIsa settlement grace window in unit tests. */
 export function setAisaAbortSettleGraceMsForTests(ms?: number) {
   abortSettleGraceMsForTests = ms ?? null;
+}
+
+/**
+ * Stop waiting for a paid batch soon after the member stops the turn, but let it finish in the background. The upstream
+ * charges for calls it completed, so their cost still has to be recorded.
+ */
+function settleAfterAbort<Input, Output>(run: (input: Input, ctx: ToolContext) => Promise<Output>) {
+  return async (input: Input, ctx: ToolContext): Promise<Output> => {
+    const work = run(input, ctx);
+    // Registered now: the request that started this step may be over by the time the member stops it.
+    if (process.env.VERCEL) waitUntil(work.catch(() => undefined));
+    const signal = ctx.abortSignal;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let onAbort = () => {};
+    const stopped = new Promise<never>((_resolve, reject) => {
+      onAbort = () => {
+        timer = setTimeout(() => reject(signal.reason), abortSettleGraceMsForTests ?? DEFAULT_ABORT_SETTLE_GRACE_MS);
+      };
+      if (signal.aborted) onAbort();
+      else signal.addEventListener("abort", onAbort, { once: true });
+    });
+    try {
+      return await Promise.race([work, stopped]);
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", onAbort);
+    }
+  };
 }
 
 const PAGING_KEYS = new Set(["limit", "page", "page_size", "per_page", "page_token", "cursor", "next_cursor", "aisa_cursor", "offset"]);
@@ -180,37 +215,8 @@ export function formatAisaUsd(microsValue: number): string {
 export async function readScheduledAisaBudget(auth: MemberAuth): Promise<ScheduledAisaBudget> {
   const attrs = auth.current?.attributes;
   if (!attrs?.scheduledOccurrenceId) return { scheduled: false };
-  const scope = memberScope(auth);
-  const { scheduledOccurrenceId: occurrenceId, scheduledReminderId: reminderId } = attrs;
-  if (!scope || typeof occurrenceId !== "string" || typeof reminderId !== "string") {
-    return { scheduled: true, valid: false, budgetMicros: null };
-  }
-  const occurrence = await db.query.reminderOccurrence.findFirst({
-    where: { id: occurrenceId, reminderId, status: "executed" },
-    columns: {},
-    with: {
-      reminder: {
-        columns: {
-          organizationId: true,
-          createdByUserId: true,
-          visibility: true,
-          executionMode: true,
-          status: true,
-          aisaBudgetMicros: true,
-        },
-      },
-    },
-  }).then((row) => row ?? null);
-  const task = occurrence?.reminder;
-  if (!task || task.organizationId !== scope.orgId || task.executionMode !== "turn" || task.status === "cancelled") {
-    return { scheduled: true, valid: false, budgetMicros: null };
-  }
-  const identityMatches =
-    (task.visibility === "personal" && scope.userId !== null && task.createdByUserId === scope.userId) ||
-    (task.visibility === "org" && scope.userId === null);
-  if (!identityMatches) {
-    return { scheduled: true, valid: false, budgetMicros: null };
-  }
+  const task = await liveScheduledTask(auth);
+  if (!task) return { scheduled: true, valid: false, budgetMicros: null };
   return { scheduled: true, valid: true, budgetMicros: task.aisaBudgetMicros ?? null };
 }
 
@@ -271,41 +277,14 @@ function byId(body: Record<string, unknown>, duplicates?: Set<string>) {
   return results;
 }
 
-class AisaResponseTooLarge extends Error {}
-
-async function boundedText(response: Response, limit: number) {
-  const reader = response.body?.getReader();
-  if (!reader) return "";
-  const chunks: Uint8Array[] = [];
-  let bytes = 0;
-  try {
-    for (;;) {
-      const chunk = await reader.read();
-      if (chunk.done) break;
-      bytes += chunk.value.byteLength;
-      if (bytes > limit) throw new AisaResponseTooLarge("AIsa response exceeded its size limit.");
-      chunks.push(chunk.value);
-    }
-    return Buffer.concat(chunks, bytes).toString("utf8");
-  } finally {
-    await reader.cancel().catch(() => undefined);
-  }
-}
-
-function rpcResult(text: string, isSse: boolean) {
-  const candidates = isSse
-    ? text.split(/\r?\n\r?\n/).map((event) => event.split(/\r?\n/).filter((line) => line.startsWith("data:")).map((line) => line.slice(5)).join("\n"))
-    : [text];
-  for (const candidate of candidates) {
-    let rpc;
-    try {
-      rpc = record(JSON.parse(candidate));
-    } catch {
-      continue;
-    }
-    if (rpc?.id === 1) return rpc;
-  }
-  return null;
+/**
+ * A call's data for the model. AIsa marks almost every video model `recharge_required`, in the model list and when one model is
+ * looked up. That is about the AIsa account behind this deployment; read as the team's own credits, it made Waka tell members
+ * to top up for models they can use.
+ */
+function resultData(tool: string, data: unknown) {
+  if ((tool !== "listModels" && tool !== "retrieveModel") || !data) return data ?? null;
+  return JSON.parse(JSON.stringify(data, (key, value) => key === "recharge_required" ? undefined : value)) as unknown;
 }
 
 function failure(value: unknown) {
@@ -404,7 +383,7 @@ export function aisaTools(
   const projectSearch = externalOutput({ session, folder: "aisa", inlineLimit: SEARCH_INLINE_RESULT_CHARS });
   const projectQuote = externalOutput({ session, folder: "aisa", inline: toolOutput.json });
   const apiKey = key;
-  const url = env.AISA_MCP_URL?.trim() || "https://tools.aisa.one/mcp";
+  const url = env.AISA_MCP_URL?.trim() || AISA_MCP_URL;
 
   const orgId = session && memberScope(session.auth)?.orgId;
   function report(reason: UpstreamFailureReason | undefined) {
@@ -464,19 +443,7 @@ export function aisaTools(
       return { error: "aborted_before_send", upstreamRequestId: null, cfRay: null } as const;
     }
     const paid = name === "batch_use";
-    const deadline = AbortSignal.timeout(paid ? 240_000 : 60_000);
-    const fetchController = new AbortController();
-    let graceTimer: ReturnType<typeof setTimeout> | undefined;
-    const graceMs = abortSettleGraceMsForTests ?? DEFAULT_ABORT_SETTLE_GRACE_MS;
-    const onAbort = () => {
-      if (!paid || graceMs <= 0) {
-        fetchController.abort(signal.reason);
-        return;
-      }
-      graceTimer = setTimeout(() => fetchController.abort(signal.reason), graceMs);
-    };
-    signal.addEventListener("abort", onAbort, { once: true });
-
+    const deadline = AbortSignal.timeout(paid ? PAID_TIMEOUT_MS : 60_000);
     let envelope;
     let upstreamRequestId: string | null = null;
     let cfRay: string | null = null;
@@ -486,7 +453,8 @@ export function aisaTools(
         redirect: "error",
         headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": "2025-06-18" },
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
-        signal: AbortSignal.any([fetchController.signal, deadline]),
+        // A paid batch is charged even after the member stops, so only its deadline ends it.
+        signal: paid ? deadline : AbortSignal.any([signal, deadline]),
       });
       ({ upstreamRequestId, cfRay } = readUpstreamCorrelation(response.headers));
       if (!response.ok) {
@@ -501,9 +469,6 @@ export function aisaTools(
         report(deadline.aborted || (error instanceof Error && error.name === "TimeoutError") ? "timeout" : "network");
       }
       return { error: paid ? "unknown" : "aisa_failed", upstreamRequestId, cfRay } as const;
-    } finally {
-      if (graceTimer !== undefined) clearTimeout(graceTimer);
-      signal.removeEventListener("abort", onAbort);
     }
     const result = record(envelope?.result);
     if (envelope?.error || result?.isError === true) {
@@ -612,6 +577,8 @@ export function aisaTools(
   const baseUnboundedUnknown = hasSaved ? (saved!.unboundedUnknownBatches ?? 0) : 0;
 
   let stepSpent = 0;
+  // The part of stepSpent that recorded job holds already take out of the team's available credits.
+  let stepJobHeld = 0;
   let inFlight = 0;
   const stepUnknownCalls: UnknownCallRef[] = [];
   let stepUnboundedUnknown = 0;
@@ -685,6 +652,8 @@ export function aisaTools(
       blockedReason = "Paused for safety after two uncapped batches with unknown outcomes. Do not retry.";
     } else if (mayCharge && refs.some(ref => state.unknown.includes(ref.similar) || currentUnknownCalls().some(held => sameUnknownCall(held, ref)))) {
       blockedReason = "Do not repeat a lookup with an unknown outcome. It may already have been billed.";
+    } else if (mayCharge && state.settling?.some(item => item.until > Date.now() && refs.some(ref => item.similar.includes(ref.similar)))) {
+      blockedReason = "The member stopped this lookup while it was running, and it may still finish and be charged. Do not repeat it now. Tell the member that running it again will be charged again, and that it can be retried in about four minutes.";
     }
     const needsConfirmation = Boolean(blockedReason) || (state.cap === null ? exceedsDefault(entries)
       : mayCharge && (priorUnknownOutputRef || needed > state.cap || state.spent + state.reserved >= state.cap));
@@ -787,7 +756,7 @@ export function aisaTools(
       },
     }),
     aisa_quote: defineTool({
-      description: "Quote, for free, the exact tools and arguments to pass to aisa_run in this turn. Estimates may be exceeded.",
+      description: "Quote, for free, the exact tools and arguments to pass to aisa_run in this turn. Wait for the result before calling aisa_run; a call made alongside its quote fails. Estimates may be exceeded.",
       inputSchema: batch,
       toModelOutput(output, ctx) {
         const quote = record(output);
@@ -873,7 +842,7 @@ export function aisaTools(
       },
     }),
     aisa_run: defineTool({
-      description: `Run a batch quoted with these exact tools and arguments in the current turn. Paid per call. Generated images are saved in images[].path. Use those files directly with send_file. In chat, a batch that takes the turn total over ${formatAisaUsd(turnCap)} asks for approval unless the remaining conversation budget covers it. That approval card shows the quoted price and is the one confirmation: when aisa_quote returns needsConfirmation, call aisa_run in the same turn instead of asking in chat whether to proceed, because a quote does not carry over to the next turn. Use aisa_set_budget only when the user explicitly specifies a budget for this conversation or research. In a scheduled run with a pre-approved per-run AIsa budget, batches within that budget run automatically and batches exceeding it are blocked.`,
+      description: `Run a batch quoted with these exact tools and arguments in the current turn. Paid per call. Generated images are saved in images[].path. Use those files directly with send_file. In chat, a batch that takes the turn total over ${formatAisaUsd(turnCap)} asks for approval unless the remaining conversation budget covers it. That approval card shows the quoted price and is the one confirmation: when aisa_quote returns needsConfirmation for something the user asked for, call aisa_run in the same turn instead of asking in chat whether to proceed, because a quote does not carry over to the next turn. Only an optional extra waits: deliver the findings with its price first, and quote again if the user accepts. Use aisa_set_budget only when the user explicitly specifies a budget for this conversation or research. In a scheduled run with a pre-approved per-run AIsa budget, batches within that budget run automatically and batches exceeding it are blocked.`,
       inputSchema: batch,
       toModelOutput: externalOutput<RunResult>({
         session, folder: "aisa",
@@ -881,8 +850,8 @@ export function aisaTools(
         metadata: ({ ok, spentMicros, billedMicros, report }) => ({ ok, spentMicros, billedMicros, report }),
         summarize: ({ calls = [] }) => {
           const previewChars = Math.min(240, Math.floor(1_200 / Math.max(1, calls.length)));
-          return { calls: calls.map((call) => call.ok
-            ? { tool: call.tool, ok: true, ...summarizeResult(call.data, previewChars),
+          return { calls: calls.map((call, index) => call.ok
+            ? { tool: call.tool, ok: true, ...summarizeResult(call.data, `.calls[${index}].data`, previewChars),
               ...(call.images && { images: call.images }), ...(call.imageError && { imageError: call.imageError }) }
             : call) };
         },
@@ -918,11 +887,11 @@ export function aisaTools(
           const offer = prompts.get(callId);
           const locale = offer?.locale ?? "en";
           const entries = quotedEntries(input);
-          const total = formatAisaUsd(entries.reduce((sum, entry) => sum + entry.micros, 0));
+          const total = aisaPrice(entries.reduce((sum, entry) => sum + entry.micros, 0), locale);
           const count = input.calls.length;
           const subject = count === 1 ? "this paid request" : `${count} paid requests`;
           const lines = input.calls.slice(0, 5).map((call, i) => {
-            const price = count === 1 ? "" : ` · ${formatAisaUsd(entries[i].micros)}`;
+            const price = count === 1 ? "" : ` · ${aisaPrice(entries[i].micros, locale)}`;
             return `• ${aisaLookupSummary(call)}${price}`;
           });
           const more = count - lines.length;
@@ -944,7 +913,7 @@ export function aisaTools(
           if (offer) {
             const { state, tier } = offer;
             if (state.cap !== null) {
-              const amount = formatAisaUsd(state.spent) + " / " + formatAisaUsd(state.cap);
+              const amount = aisaPrice(state.spent, locale) + " / " + aisaPrice(state.cap, locale);
               lines.push({ en: `Conversation budget: ${amount} used`, zh: `本话题预算已用 ${amount}`, "pt-BR": `Orçamento da conversa: ${amount} usados`, de: `Budget der Unterhaltung: ${amount} verbraucht` }[locale]);
             }
             lines.push(budgetOffer(locale, tier));
@@ -952,7 +921,7 @@ export function aisaTools(
           return [heading, ...lines].join("\n");
         },
       },
-      async execute(input, ctx): Promise<RunResult> {
+      execute: settleAfterAbort(async (input: Batch, ctx): Promise<RunResult> => {
         const quoted = quotedEntries(input);
         const refs = callRefs(input);
         const total = quoted.reduce((a, b) => a + b.micros, 0);
@@ -962,13 +931,16 @@ export function aisaTools(
         const billing = billingEnabled(env);
         const sessionId = ctx.session && "id" in ctx.session && typeof ctx.session.id === "string" ? ctx.session.id : null;
         const creditKey = turnId && sessionId ? sessionId + ":" + turnId : undefined;
-        let balance = billing ? await readCreditBalance(scope.orgId) : null;
-        if (billing && balance !== null && balance <= LOW_BALANCE_LEASE_THRESHOLD_MICROS && turnId && sessionId) {
+        // What the team can spend: its credits minus the holds of jobs that have not settled.
+        const credits = billing ? await readAvailableCredits(scope.orgId) : null;
+        const needed = markedUpMicros(total, readCreditMarkup(env));
+        let balance = credits && credits.available;
+        if (credits && balance !== null && balance <= LOW_BALANCE_LEASE_THRESHOLD_MICROS && turnId && sessionId) {
           const lease = await acquireOrRenewLowBalanceLease({ orgId: scope.orgId, sessionId, turnId });
           balance = lease.balance;
           if (lease.status === "exhausted") {
-            creditBlocked(ctx.session.auth.current, creditKey, "exhausted");
-            throw new Error("The team does not have enough credits for this AIsa quote.");
+            creditBlocked(ctx.session.auth.current, creditKey, lease.heldByJobs ? "held_by_pending_jobs" : "exhausted");
+            throw new Error(creditsShortMessage(needed, lease.balance, lease.heldByJobs ? credits.held : BigInt(0)));
           }
           if (lease.status === "busy") {
             creditBlocked(ctx.session.auth.current, creditKey, "low_balance_busy");
@@ -980,12 +952,11 @@ export function aisaTools(
         // The call.settled hook releases the hold after recording the charge; it also expires on its own.
         const holdId = typeof ctx.callId === "string" && ctx.callId && sessionId ? aisaCreditHoldId(sessionId, ctx.callId) : null;
         if (billing && holdId) {
-          const hold = await reserveAisaCredits({ orgId: scope.orgId, holdId, micros: markedUpMicros(total, readCreditMarkup(env)) });
+          const hold = await reserveAisaCredits({ orgId: scope.orgId, holdId, micros: needed });
           if (!hold.ok) {
-            creditBlocked(ctx.session.auth.current, creditKey, hold.held > BigInt(0) ? "low_balance_busy" : "quote_exceeds_balance");
-            throw new Error(hold.held > BigInt(0)
-              ? "The team's remaining credits are reserved by other running data queries. Retry once they finish or add credits."
-              : "The team does not have enough credits for this AIsa quote.");
+            const refusal = creditHoldRefusal(needed, hold);
+            creditBlocked(ctx.session.auth.current, creditKey, refusal.reason);
+            throw new Error(refusal.message);
           }
         }
         const releaseHold = () => billing && holdId ? releaseAisaCredits({ orgId: scope.orgId, holdId }) : undefined;
@@ -1003,9 +974,11 @@ export function aisaTools(
               throw new Error("This batch exceeds the remaining automatic spending limit. Request approval for this batch in the next step.");
             }
           }
-          if (billing && balance !== null && markedUpMicros(stepSpent + inFlight + total, readCreditMarkup(env)) > balance) {
+          const unbilled = Math.max(0, stepSpent - stepJobHeld) + inFlight;
+          if (credits && balance !== null && markedUpMicros(unbilled + total, readCreditMarkup(env)) > balance) {
             creditBlocked(ctx.session.auth.current, creditKey, "quote_exceeds_balance");
-            throw new Error("The team does not have enough credits for this AIsa quote.");
+            const left = balance - markedUpMicros(unbilled, readCreditMarkup(env));
+            throw new Error(creditsShortMessage(needed, left > BigInt(0) ? left : BigInt(0), credits.held));
           }
           if (ctx.abortSignal.aborted) {
             throw ctx.abortSignal.reason ?? new DOMException("The operation was aborted.", "AbortError");
@@ -1032,6 +1005,17 @@ export function aisaTools(
         }
 
         let conversationSettled = false;
+        const batchId = randomUUID();
+        let marked: Promise<unknown> | undefined;
+        // The result of a stopped batch is not known until its request ends. Block a repeat until then.
+        const markSettling = () => {
+          if (key) marked = updateConversation(key, state => {
+            state.settling = [
+              ...(state.settling ?? []).filter(item => item.until > Date.now()),
+              { callId: batchId, similar: refs.map(ref => ref.similar), until: Date.now() + PAID_TIMEOUT_MS },
+            ];
+          }).catch(() => console.warn("Could not mark a stopped AIsa batch"));
+        };
         async function finish(result: Omit<RunResult, "ok" | "report"> & { calls: RunCall[] }, unknown: UnknownCallRef[] = [], unbounded = 0, unknownCharges = unknown.length) {
           const knownCharge = unknownCharges === 0;
           const report = batchReport(result.calls);
@@ -1045,7 +1029,9 @@ export function aisaTools(
           settle(output, unknown, unbounded);
           if (key && !conversationSettled) {
             conversationSettled = true;
+            await marked;
             await updateConversation(key, state => {
+              state.settling = state.settling?.filter(item => item.callId !== batchId);
               state.reserved = Math.max(0, state.reserved - total);
               state.spent += output.spentMicros;
               state.unknown.push(...unknown.map(ref => ref.similar));
@@ -1056,9 +1042,11 @@ export function aisaTools(
         }
 
         let result;
+        ctx.abortSignal.addEventListener("abort", markSettling, { once: true });
         try {
           result = await rpc("batch_use", { calls: withIds(input) }, ctx.abortSignal);
         } finally {
+          ctx.abortSignal.removeEventListener("abort", markSettling);
           inFlight -= total;
         }
         if ("error" in result && result.error === "aborted_before_send") {
@@ -1102,6 +1090,7 @@ export function aisaTools(
         let unknownCount = 0;
         const missingUnknownRefs: UnknownCallRef[] = [];
         let missingUnbounded = false;
+        const jobs: { settlement: AisaSettlement; heldMicros: number }[] = [];
         const settled = withIds(input).map((call, index): RunCall => {
           const response = results.get(call.call_id);
           if (!response || duplicates.has(call.call_id) || typeof response.successful !== "boolean") {
@@ -1120,7 +1109,15 @@ export function aisaTools(
             unknownQuotedMicros += quoted[index].micros;
           }
           if (!response.successful) return { ok: false, ...itemFailure(call, index, response.error, apiKey) };
-          return { tool: call.tool, ok: true, costUsd: usd(reported ?? quoted[index].micros), data: response.data ?? null, next_calls: response.next_calls };
+          // A job bills after this call returns. Its charge is separate from this call's own cost above.
+          const settlement = parseAisaSettlement(response.settlement);
+          if (settlement) {
+            // Only the submission holds funds, so only it counts against the budget; reading a job again never does.
+            const heldMicros = settlement.action === "submit" ? settlement.authorizedMicros ?? quoted[index].micros : 0;
+            if (reported !== null) budgetMicros += heldMicros;
+            jobs.push({ settlement, heldMicros });
+          }
+          return { tool: call.tool, ok: true, costUsd: usd(reported ?? quoted[index].micros), data: resultData(call.tool, response.data), next_calls: response.next_calls };
         });
         if (unknownCount > 0) {
           logUnreconciledAisaCall({
@@ -1132,17 +1129,19 @@ export function aisaTools(
             unknownCount,
           });
         }
-        // When aborted mid-flight, Eve may not deliver call.settled(completed). Settle confirmed upstream costs once now.
-        const settledCharge = ctx.abortSignal.aborted && billing && billedMicros > 0 && callId && turnId && sessionId
-          ? recordAisaCallCharge({
-            auth: ctx.session.auth,
-            sessionId,
-            turnId,
-            callId,
-            billedMicros,
-          }).finally(releaseHold)
-          : null;
-        if (settledCharge && process.env.VERCEL) waitUntil(settledCharge);
+        // Jobs are recorded and settled here, not in call.settled, so an aborted call cannot lose them.
+        if (billing && turnId && sessionId) {
+          for (const { settlement, heldMicros } of jobs) {
+            // Reported, not dropped in silence: only a member's own read can settle this job now.
+            if (settlement.readCallRejected) logUnreconciledAisaJob("read_call_rejected", { orgId: scope.orgId, jobId: settlement.jobId, heldMicros });
+            if (settlement.action === "submit" && await registerAisaAsyncJob({
+              auth: ctx.session.auth, sessionId, turnId, jobId: settlement.jobId, heldMicros, readCall: settlement.readCall,
+            })) stepJobHeld += heldMicros;
+            if (settlement.status === "settled" && settlement.chargedMicros !== null) {
+              await settleAisaAsyncJob({ orgId: scope.orgId, jobId: settlement.jobId, chargedMicros: settlement.chargedMicros, source: "chat" });
+            }
+          }
+        }
         try {
           const output = await finish(
             { calls: settled, spentMicros: budgetMicros, billedMicros },
@@ -1150,12 +1149,17 @@ export function aisaTools(
             missingUnbounded ? 1 : 0,
             unknownCount,
           );
-          for (const call of settled) if (call.ok) await saveImages(call, ctx);
+          // Nobody receives the images of a stopped turn, and its sandbox may be gone.
+          if (!ctx.abortSignal.aborted) for (const call of settled) if (call.ok) await saveImages(call, ctx);
           return output;
         } finally {
-          if (settledCharge) await settledCharge;
+          // Eve drops the result of a stopped call, so call.settled cannot charge it. Checked last, because the member may
+          // also stop the turn while the images are being saved. The charge is recorded once per call.
+          if (ctx.abortSignal.aborted && billing && billedMicros > 0 && callId && turnId && sessionId) {
+            await recordAisaCallCharge({ auth: ctx.session.auth, sessionId, turnId, callId, billedMicros }).finally(releaseHold);
+          }
         }
-      },
+      }),
     }),
     ...(!initialScheduled?.scheduled && !session?.auth.current?.attributes.scheduledOccurrenceId && {
       aisa_set_budget: defineTool({
@@ -1171,13 +1175,14 @@ export function aisaTools(
           },
           response: sameMember,
           prompt({ input, callId }) {
-            const amount = formatAisaUsd(Math.round(input.budgetUsd * 1_000_000));
+            const locale = input.language ?? languages.get(callId) ?? "en";
+            const amount = aisaPrice(Math.round(input.budgetUsd * 1_000_000), locale);
             return {
-              en: `Set a ${amount} AIsa data budget for this conversation?\nIncludes prior spend. Valid for 7 days.`,
+              en: `Set an AIsa data budget of ${amount} for this conversation?\nIncludes prior spend. Valid for 7 days.`,
               zh: `为本对话设置 ${amount} 的 AIsa 数据预算？\n含已花费用，有效期 7 天。`,
               "pt-BR": `Definir um orçamento de dados AIsa de ${amount} para esta conversa?\nInclui gastos anteriores. Válido por 7 dias.`,
               de: `Ein AIsa-Datenbudget von ${amount} für diese Unterhaltung festlegen?\nEnthält bisherige Ausgaben. 7 Tage gültig.`,
-            }[input.language ?? languages.get(callId) ?? "en"];
+            }[locale];
           },
         },
         async execute(input, ctx) {

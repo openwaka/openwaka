@@ -9,23 +9,23 @@ audiences: [agencies, ecommerce]
 ## en
 
 - title: Competitor & Creator Account Tracker
-- tagline: Track competitors and creators on Instagram, TikTok, YouTube or Xiaohongshu. See what they posted, which posts beat their average and whose audience grew.
+- tagline: Track competitors and creators on Instagram, TikTok or YouTube. See what they posted, which posts beat their average and whose audience grew.
 - blurb: Track new posts and audience growth.
 - deliverable: A weekly roundup of standout posts and growing accounts
 - cover: /solutions/account-tracker/cover.png
 - coverAlt: Sculptural illustration of binoculars beside a row of profile cards, each with a short stack of post tiles, where one stack rises far above the rest in blue
 
 ### Prompts
-- Watch lululemon, Alo, Vuori, On and HOKA on Instagram, TikTok and YouTube, plus lululemon on Xiaohongshu and Douyin. What did they post this week, what outperformed, and who is growing?
+- Watch lululemon, Alo, Vuori, On and HOKA on Instagram, TikTok and YouTube. What did they post this week, what outperformed, and who is growing?
 - Track these 8 skincare creators on TikTok and Instagram and send me a digest every Monday at 9am. Keep each run under $0.10.
-- Which Xiaohongshu notes from my 3 main competitors did better than usual this month?
+- Which Instagram posts from my 3 main competitors did better than usual this month?
 
 ### Problem
 #### Stop opening every competitor's profile every Monday
 Brand marketers, social media managers and agencies check rival and creator accounts app by app, eyeball the like counts, and still can't say whether a post did well for that account or whether anyone is really growing.
 
 - **Judged against each account's own normal**: A post stands out only when it gets at least twice the likes, comments and shares that account usually gets, so a small account and a big one are judged fairly.
-- **Every app in one list**: Instagram, TikTok, YouTube, Xiaohongshu and Douyin side by side, one row per account.
+- **Every app in one list**: Instagram, TikTok and YouTube side by side, one row per account.
 - **Growth from real follower counts**: Follower change comes from the counts saved on the last run, never guessed from likes.
 - **No look-alike accounts**: Waka checks every profile first. A handle that leads to an empty or unofficial account is named as not checked instead of read.
 
@@ -38,7 +38,7 @@ Brand marketers, social media managers and agencies check rival and creator acco
 
 ### What you get
 #### What a week of five sportswear brands looked like
-Here is a real run from December 7, 2026: lululemon, Alo, Vuori, On and HOKA on Instagram, TikTok and YouTube, plus lululemon on Xiaohongshu and Douyin, for November 30 to December 7. Waka read 283 recent posts for $0.085 in data lookups (model usage not included).
+Here is a real run from December 7, 2026: lululemon, Alo, Vuori, On and HOKA on Instagram, TikTok and YouTube, plus two more lululemon accounts, for November 30 to December 7. Waka read 283 recent posts for $0.085 in data lookups (model usage not included).
 
 | Section | What the run found | Where |
 | --- | --- | --- |
@@ -47,7 +47,6 @@ Here is a real run from December 7, 2026: lululemon, Alo, Vuori, On and HOKA on 
 | Most active | Alo on TikTok, with 12 videos in the week | Accounts tab |
 | Biggest standouts | Alo's winter-collection TikToks with a well-known model reached 56× and 47× its usual engagement; 4 of its 12 videos that week cleared 2× | Outliers tab |
 | On's trip to São Paulo | Two Instagram posts from a São Paulo store visit reached 15× and 10× On's usual engagement | Outliers tab |
-| China accounts | lululemon's Xiaohongshu note about its swimming ambassador's race reached 6.6× its usual engagement; its Douyin posted nothing new that week | Outliers tab |
 | Engagement for audience size | On's typical post drew the most engagement for its follower count on both Instagram and TikTok | Accounts tab |
 | Follower growth | First run, so Waka saved every follower count as the starting point; change shows from the next weekly run | Accounts tab |
 | Cost | $0.085 for 39 lookups, including 7 spent fixing wrong handles | Summary tab |
@@ -57,7 +56,7 @@ Here is a real run from December 7, 2026: lululemon, Alo, Vuori, On and HOKA on 
 - **Do I need to log in to Instagram, TikTok or YouTube?**
   No. Waka reads public profiles and posts through its built-in AIsa data tools, so there is nothing to connect. Lookups are priced before they run, and larger batches wait for your approval.
 - **Which apps does it cover?**
-  Instagram, TikTok, YouTube, Xiaohongshu and Douyin. Without a login, Instagram shows each account's latest 12 posts. For X accounts, use the Social Trend Radar.
+  Instagram, TikTok and YouTube. Without a login, Instagram shows each account's latest 12 posts. For X accounts, use the Social Trend Radar.
 - **How does it decide a post outperformed?**
   It adds up likes, comments and shares, finds what that account usually gets across its recent posts, and flags posts in your window at twice that or more. Accounts with fewer than 5 recent posts are not judged. It never compares a TikTok number with an Instagram number.
 - **Can it run every week?**
@@ -73,23 +72,23 @@ Here is a real run from December 7, 2026: lululemon, Alo, Vuori, On and HOKA on 
 ## zh
 
 - title: 竞品与达人账号追踪
-- tagline: 关注的账号最近发了什么，哪些内容表现最好？Waka 会对比 Instagram、TikTok、YouTube 和小红书上的发帖表现和粉丝变化。
+- tagline: 关注的账号最近发了什么，哪些内容表现最好？Waka 会对比 Instagram、TikTok 和 YouTube 上的发帖表现和粉丝变化。
 - blurb: 追踪发帖表现和粉丝变化
 - deliverable: 竞品与达人账号周报
 - cover: /solutions/account-tracker/cover.png
 - coverAlt: 白色背景下的立体雕塑插画：望远镜旁立着一排账号卡片，每张旁边叠着几块帖子方块，其中一摞蓝色方块远远高出其他
 
 ### Prompts
-- 帮我盯 lululemon、Alo、Vuori、On 和 HOKA 在 Instagram、TikTok、YouTube 上的官方账号，再加上 lululemon 的小红书和抖音：这周各发了什么、哪条比平时火、谁在涨粉？
+- 帮我盯 lululemon、Alo、Vuori、On 和 HOKA 在 Instagram、TikTok、YouTube 上的官方账号：这周各发了什么、哪条比平时火、谁在涨粉？
 - 盯住这 8 个护肤达人的 TikTok 和 Instagram，每周一早上 9 点发我一份周报，每次花费控制在 $0.10 以内。
-- 这个月我 3 个主要竞品在小红书上，哪几篇笔记比平时表现好？
+- 这个月我 3 个主要竞品在 Instagram 上，哪几条帖子比平时表现好？
 
 ### Problem
 #### 别再每周一挨个点开竞品主页
 品牌市场、社媒运营和代运营团队每周一个 App 一个 App 地翻对手和达人的主页，盯着点赞数估感觉，还是说不清一条内容对这个账号来说算不算好，也说不清谁真的在涨。
 
 - **跟账号自己的平时比**：只有点赞、评论、转发加起来达到这个账号平时两倍以上的帖子才算"火了"，大号小号都公平。
-- **几个平台一张表**：Instagram、TikTok、YouTube、小红书和抖音放在一起，一个账号一行。
+- **几个平台一张表**：Instagram、TikTok 和 YouTube 放在一起，一个账号一行。
 - **涨粉看真实粉丝数**：粉丝变化只拿上一次保存的粉丝数来比，绝不从点赞数去猜。
 - **不认错账号**：先逐个核对主页，账号名对不上、空号或非官方号会写明"未查"，不会拿来充数。
 
@@ -102,7 +101,7 @@ Here is a real run from December 7, 2026: lululemon, Alo, Vuori, On and HOKA on 
 
 ### What you get
 #### 五个运动品牌的一周长什么样
-下面是 2026 年 12 月 7 日的一次真实运行：看 lululemon、Alo、Vuori、On 和 HOKA 在 Instagram、TikTok、YouTube 上的官方账号，以及 lululemon 的小红书和抖音，时间是 11 月 30 日到 12 月 7 日。Waka 读了 283 条最近的帖子，数据查询花费 $0.085（不含模型用量）。
+下面是 2026 年 12 月 7 日的一次真实运行：看 lululemon、Alo、Vuori、On 和 HOKA 在 Instagram、TikTok、YouTube 上的官方账号，以及 lululemon 的另外两个账号，时间是 11 月 30 日到 12 月 7 日。Waka 读了 283 条最近的帖子，数据查询花费 $0.085（不含模型用量）。
 
 | 项目 | 这次看到了什么 | 在哪看 |
 | --- | --- | --- |
@@ -111,7 +110,6 @@ Here is a real run from December 7, 2026: lululemon, Alo, Vuori, On and HOKA on 
 | 最活跃 | Alo 的 TikTok，这周发了 12 条视频 | Accounts |
 | 最火的几条 | Alo 和一位知名模特拍的冬季系列 TikTok，互动是平时的 56 倍和 47 倍；它这周 12 条视频里有 4 条超过平时两倍 | Outliers |
 | On 的圣保罗之行 | 两条去圣保罗门店的 Instagram 帖子，互动是 On 平时的 15 倍和 10 倍 | Outliers |
-| 中国平台账号 | lululemon 小红书上一篇讲游泳品牌大使比赛的笔记，互动是平时的 6.6 倍；抖音这周没有发新视频 | Outliers |
 | 按粉丝量看互动 | 在 Instagram 和 TikTok 上，On 一条普通帖子的互动量相对粉丝数都是最高的 | Accounts |
 | 涨粉 | 这是第一次跑，Waka 先把每个账号的粉丝数存下来当起点，下周再跑就能看到变化 | Accounts |
 | 花费 | 39 次查询共 $0.085，其中 7 次用来纠正认错的账号 | Summary |
@@ -121,7 +119,7 @@ Here is a real run from December 7, 2026: lululemon, Alo, Vuori, On and HOKA on 
 - **需要登录 Instagram、TikTok 或 YouTube 吗？**
   不需要。Waka 通过内置的 AIsa 数据工具读取公开主页和帖子，不用连接任何账号。查询运行前都会先报价，金额较大的批次要你确认后才跑。
 - **能看哪些平台？**
-  Instagram、TikTok、YouTube、小红书和抖音。不登录时，Instagram 每个账号只能看到最新 12 条帖子。X 上的账号请用社媒热点雷达。
+  Instagram、TikTok 和 YouTube。不登录时，Instagram 每个账号只能看到最新 12 条帖子。X 上的账号请用社媒热点雷达。
 - **怎么判断一条帖子"火了"？**
   把点赞、评论、转发加起来，算出这个账号最近帖子平时的水平，时间窗口内达到两倍以上的就标出来。最近帖子少于 5 条的账号不做判断。不会拿 TikTok 的数字和 Instagram 的数字比高低。
 - **能每周自动跑吗？**
@@ -137,23 +135,23 @@ Here is a real run from December 7, 2026: lululemon, Alo, Vuori, On and HOKA on 
 ## pt-BR
 
 - title: Monitor de contas de concorrentes
-- tagline: Acompanhe perfis no Instagram, TikTok, YouTube ou Xiaohongshu. Veja o que publicaram, quais posts ficaram acima da média e quem ganhou seguidores.
+- tagline: Acompanhe perfis no Instagram, TikTok ou YouTube. Veja o que publicaram, quais posts ficaram acima da média e quem ganhou seguidores.
 - blurb: Compare o desempenho dos posts e o crescimento dos perfis.
 - deliverable: Resumo semanal dos perfis acompanhados
 - cover: /solutions/account-tracker/cover.png
 - coverAlt: Ilustração escultural de um binóculo ao lado de uma fileira de cartões de perfil, cada um com uma pilha baixa de blocos de posts, e uma pilha azul bem mais alta que as outras
 
 ### Prompts
-- Acompanhe lululemon, Alo, Vuori, On e HOKA no Instagram, TikTok e YouTube, e a lululemon no Xiaohongshu e no Douyin. O que postaram esta semana, o que bombou e quem está crescendo?
+- Acompanhe lululemon, Alo, Vuori, On e HOKA no Instagram, TikTok e YouTube. O que postaram esta semana, o que bombou e quem está crescendo?
 - Acompanhe estes 8 criadores de skincare no TikTok e no Instagram e me mande um resumo toda segunda às 9h. Gaste no máximo $0.10 por execução.
-- Quais notas no Xiaohongshu dos meus 3 principais concorrentes foram melhor que o normal este mês?
+- Quais posts no Instagram dos meus 3 principais concorrentes foram melhor que o normal este mês?
 
 ### Problem
 #### Pare de abrir o perfil de cada concorrente toda segunda
 Times de marca, social media e agências olham as contas de concorrentes e criadores app por app, batem o olho nas curtidas e ainda não sabem dizer se um post foi bem para aquela conta ou se alguém está crescendo de verdade.
 
 - **Comparado com o normal de cada conta**: Um post só se destaca quando tem pelo menos o dobro das curtidas, comentários e compartilhamentos que aquela conta costuma ter, então contas grandes e pequenas são medidas do mesmo jeito.
-- **Todos os apps numa lista só**: Instagram, TikTok, YouTube, Xiaohongshu e Douyin lado a lado, uma linha por conta.
+- **Todos os apps numa lista só**: Instagram, TikTok e YouTube lado a lado, uma linha por conta.
 - **Crescimento com números reais**: A variação de seguidores vem dos números salvos na execução anterior, nunca de um palpite a partir das curtidas.
 - **Sem contas falsas**: A Waka confere cada perfil antes. Um nome que leva a uma conta vazia ou não oficial aparece como não checado, em vez de ser lido.
 
@@ -166,7 +164,7 @@ Times de marca, social media e agências olham as contas de concorrentes e criad
 
 ### What you get
 #### Como foi uma semana de cinco marcas esportivas
-Veja uma execução real de 7 de dezembro de 2026: lululemon, Alo, Vuori, On e HOKA no Instagram, TikTok e YouTube, e a lululemon no Xiaohongshu e no Douyin, de 30 de novembro a 7 de dezembro. A Waka leu 283 posts recentes por $0.085 em consultas de dados (sem contar o uso do modelo).
+Veja uma execução real de 7 de dezembro de 2026: lululemon, Alo, Vuori, On e HOKA no Instagram, TikTok e YouTube, e mais duas contas da lululemon, de 30 de novembro a 7 de dezembro. A Waka leu 283 posts recentes por $0.085 em consultas de dados (sem contar o uso do modelo).
 
 | Item | O que a execução encontrou | Onde |
 | --- | --- | --- |
@@ -175,7 +173,6 @@ Veja uma execução real de 7 de dezembro de 2026: lululemon, Alo, Vuori, On e H
 | Mais ativa | Alo no TikTok, com 12 vídeos na semana | Aba Accounts |
 | Maiores destaques | Os TikToks da coleção de inverno da Alo com uma modelo famosa chegaram a 56× e 47× o engajamento normal; 4 dos 12 vídeos da semana passaram do dobro | Aba Outliers |
 | A On em São Paulo | Dois posts no Instagram de uma visita a uma loja em São Paulo chegaram a 15× e 10× o engajamento normal da On | Aba Outliers |
-| Contas na China | A nota da lululemon no Xiaohongshu sobre a prova de seu embaixador de natação chegou a 6,6× o normal; o Douyin não teve vídeo novo na semana | Aba Outliers |
 | Engajamento pelo tamanho | O post típico da On teve o maior engajamento em relação ao número de seguidores tanto no Instagram quanto no TikTok | Aba Accounts |
 | Crescimento de seguidores | Primeira execução, então a Waka salvou os números de seguidores como ponto de partida; a variação aparece a partir da próxima semana | Aba Accounts |
 | Custo | $0.085 em 39 consultas, incluindo 7 para corrigir nomes errados | Aba Summary |
@@ -185,7 +182,7 @@ Veja uma execução real de 7 de dezembro de 2026: lululemon, Alo, Vuori, On e H
 - **Preciso entrar no Instagram, TikTok ou YouTube?**
   Não. A Waka lê perfis e posts públicos pelas ferramentas de dados AIsa integradas, sem conectar nenhuma conta. As consultas são cotadas antes de rodar, e lotes maiores esperam a sua aprovação.
 - **Quais apps ela cobre?**
-  Instagram, TikTok, YouTube, Xiaohongshu e Douyin. Sem login, o Instagram mostra os 12 posts mais recentes de cada conta. Para contas no X, use o Radar de tendências nas redes.
+  Instagram, TikTok e YouTube. Sem login, o Instagram mostra os 12 posts mais recentes de cada conta. Para contas no X, use o Radar de tendências nas redes.
 - **Como ela decide que um post bombou?**
   Soma curtidas, comentários e compartilhamentos, calcula o normal daquela conta nos posts recentes e marca os posts do período com o dobro ou mais. Contas com menos de 5 posts recentes não são avaliadas. Nunca compara um número do TikTok com um do Instagram.
 - **Dá para rodar toda semana?**
@@ -201,23 +198,23 @@ Veja uma execução real de 7 de dezembro de 2026: lululemon, Alo, Vuori, On e H
 ## de
 
 - title: Konten-Tracker für Wettbewerber und Creator
-- tagline: Nennen Sie Konten auf Instagram, TikTok, YouTube oder Xiaohongshu. Waka zeigt, was sie gepostet haben, welche Posts besser liefen als üblich und wer wächst.
+- tagline: Nennen Sie Konten auf Instagram, TikTok oder YouTube. Waka zeigt, was sie gepostet haben, welche Posts besser liefen als üblich und wer wächst.
 - blurb: Sehen Sie, was Konkurrenzkonten gepostet haben und was gut lief.
 - deliverable: Ein wöchentlicher Überblick, was Ihre Wettbewerber gepostet haben
 - cover: /solutions/account-tracker/cover.png
 - coverAlt: Plastische Illustration eines Fernglases neben einer Reihe von Profilkarten, jede mit einem kleinen Stapel Post-Kacheln, wobei ein blauer Stapel weit über die anderen hinausragt
 
 ### Prompts
-- Beobachte lululemon, Alo, Vuori, On und HOKA auf Instagram, TikTok und YouTube, dazu lululemon auf Xiaohongshu und Douyin. Was haben sie diese Woche gepostet, was lief überdurchschnittlich gut, und wer wächst?
+- Beobachte lululemon, Alo, Vuori, On und HOKA auf Instagram, TikTok und YouTube. Was haben sie diese Woche gepostet, was lief überdurchschnittlich gut, und wer wächst?
 - Verfolge diese 8 Skincare-Creator auf TikTok und Instagram und schick mir jeden Montag um 9 Uhr eine Zusammenfassung. Halte jeden Lauf unter 0,10 $.
-- Welche Xiaohongshu-Notizen meiner 3 wichtigsten Wettbewerber liefen diesen Monat besser als sonst?
+- Welche Instagram-Posts meiner 3 wichtigsten Wettbewerber liefen diesen Monat besser als sonst?
 
 ### Problem
 #### Schluss damit, jeden Montag jedes Wettbewerber-Profil zu öffnen
 Marketer, Social-Media-Manager und Agenturen prüfen Konkurrenz- und Creator-Konten App für App, schätzen die Like-Zahlen über den Daumen und können trotzdem nicht sagen, ob ein Post für das jeweilige Konto gut lief oder ob wirklich jemand wächst.
 
 - **Gemessen am eigenen Normalwert jedes Kontos**: Ein Post fällt nur auf, wenn er mindestens doppelt so viele Likes, Kommentare und Shares erreicht wie bei diesem Konto üblich. So werden kleine und große Konten fair beurteilt.
-- **Alle Apps in einer Liste**: Instagram, TikTok, YouTube, Xiaohongshu und Douyin nebeneinander, eine Zeile pro Konto.
+- **Alle Apps in einer Liste**: Instagram, TikTok und YouTube nebeneinander, eine Zeile pro Konto.
 - **Wachstum aus echten Follower-Zahlen**: Die Veränderung ergibt sich aus den beim letzten Lauf gespeicherten Zahlen und wird nie aus Likes geschätzt.
 - **Keine Doppelgänger-Konten**: Waka prüft zuerst jedes Profil. Führt ein Handle zu einem leeren oder inoffiziellen Konto, nennt er es als nicht geprüft, statt es zu lesen.
 
@@ -230,7 +227,7 @@ Marketer, Social-Media-Manager und Agenturen prüfen Konkurrenz- und Creator-Kon
 
 ### What you get
 #### So sah eine Woche bei fünf Sportswear-Marken aus
-Hier ein echter Lauf vom 7. Dezember 2026: lululemon, Alo, Vuori, On und HOKA auf Instagram, TikTok und YouTube, dazu lululemon auf Xiaohongshu und Douyin, für den 30. November bis 7. Dezember. Waka las 283 aktuelle Posts für 0,085 $ an Datenabfragen (Modellnutzung nicht eingerechnet).
+Hier ein echter Lauf vom 7. Dezember 2026: lululemon, Alo, Vuori, On und HOKA auf Instagram, TikTok und YouTube, dazu zwei weitere Konten von lululemon, für den 30. November bis 7. Dezember. Waka las 283 aktuelle Posts für 0,085 $ an Datenabfragen (Modellnutzung nicht eingerechnet).
 
 | Abschnitt | Was der Lauf ergab | Wo |
 | --- | --- | --- |
@@ -239,7 +236,6 @@ Hier ein echter Lauf vom 7. Dezember 2026: lululemon, Alo, Vuori, On und HOKA au
 | Am aktivsten | Alo auf TikTok, mit 12 Videos in der Woche | Reiter Accounts |
 | Größte Ausreißer | Alos TikToks zur Winterkollektion mit einem bekannten Model erreichten das 56-Fache und das 47-Fache der üblichen Interaktion; 4 seiner 12 Videos der Woche lagen über dem 2-Fachen | Reiter Outliers |
 | Ons Reise nach São Paulo | Zwei Instagram-Posts von einem Store-Besuch in São Paulo erreichten das 15-Fache und das 10-Fache der üblichen Interaktion von On | Reiter Outliers |
-| Konten in China | Die Xiaohongshu-Notiz von lululemon zum Wettkampf seiner Schwimm-Botschafterin erreichte das 6,6-Fache der üblichen Interaktion; auf Douyin kam in der Woche nichts Neues | Reiter Outliers |
 | Interaktion im Verhältnis zur Reichweite | Ons typischer Post erzielte auf Instagram und TikTok die meiste Interaktion im Verhältnis zur Follower-Zahl | Reiter Accounts |
 | Follower-Wachstum | Erster Lauf: Waka speicherte jede Follower-Zahl als Ausgangspunkt, die Veränderung zeigt sich ab dem nächsten wöchentlichen Lauf | Reiter Accounts |
 | Kosten | 0,085 $ für 39 Abfragen, davon 7 für die Korrektur falscher Handles | Reiter Summary |
@@ -249,7 +245,7 @@ Hier ein echter Lauf vom 7. Dezember 2026: lululemon, Alo, Vuori, On und HOKA au
 - **Muss ich mich bei Instagram, TikTok oder YouTube anmelden?**
   Nein. Waka liest öffentliche Profile und Posts über seine integrierten AIsa-Datentools, es muss also nichts verbunden werden. Abfragen werden vor dem Lauf bepreist, größere Mengen warten auf Ihre Freigabe.
 - **Welche Apps deckt er ab?**
-  Instagram, TikTok, YouTube, Xiaohongshu und Douyin. Ohne Anmeldung zeigt Instagram die letzten 12 Posts jedes Kontos. Für X-Konten nutzen Sie den Social-Trend-Radar.
+  Instagram, TikTok und YouTube. Ohne Anmeldung zeigt Instagram die letzten 12 Posts jedes Kontos. Für X-Konten nutzen Sie den Social-Trend-Radar.
 - **Wie entscheidet er, ob ein Post überdurchschnittlich lief?**
   Er addiert Likes, Kommentare und Shares, ermittelt, was das Konto über seine letzten Posts üblicherweise erreicht, und markiert Posts in Ihrem Zeitraum ab dem Doppelten davon. Konten mit weniger als 5 aktuellen Posts werden nicht bewertet. Eine TikTok-Zahl vergleicht er nie mit einer Instagram-Zahl.
 - **Kann er jede Woche laufen?**

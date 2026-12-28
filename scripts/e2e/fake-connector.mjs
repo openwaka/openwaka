@@ -10,6 +10,7 @@ const FAKE_CONNECTOR_ENV = {
   OOMOL_PERSONAL_API_KEY: "e2e-fake-team-key",
   OOMOL_PROJECT_API_KEY: "e2e-fake-project-key",
   OOMOL_PROJECT_ID: "e2e-project",
+  OOMOL_WEBHOOK_SECRET: "e2e-local-webhook",
 };
 
 const SERVICE = {
@@ -43,6 +44,22 @@ const LINEAR_SERVICE = {
   authTypes: ["oauth2"], apiKeyConfig: null, customCredentialConfig: null,
   oauthClientConfig: { service: "linear", configured: true, clientConfigPolicy: "default_only", nextConnectSource: "default", fields: [],
     oauthScopes: ["read", "write"] },
+};
+
+// Served by its ID only, so the catalog list keeps the services other specs expect.
+const GMAIL_SERVICE = {
+  ...LINEAR_SERVICE, service: "gmail", displayName: "Gmail", searchAliases: [], description: "Email in Gmail",
+  oauthClientConfig: { ...LINEAR_SERVICE.oauthClientConfig, service: "gmail" },
+};
+
+const ONE_DRIVE_SERVICE = {
+  ...LINEAR_SERVICE, service: "one_drive", displayName: "OneDrive", searchAliases: [], description: "Files in OneDrive",
+  oauthClientConfig: { ...LINEAR_SERVICE.oauthClientConfig, service: "one_drive", oauthScopes: ["User.Read", "Files.ReadWrite", "offline_access"] },
+};
+
+const DRIVE_SERVICE = {
+  ...GMAIL_SERVICE, service: "googledrive", displayName: "Google Drive", description: "Files in Google Drive",
+  oauthClientConfig: { ...GMAIL_SERVICE.oauthClientConfig, service: "googledrive" },
 };
 
 const ATTIO_SERVICE = {
@@ -100,13 +117,18 @@ export async function startFakeConnector({ memberData = false, slack = false } =
   const services = memberData ? dataServices(slack) : undefined;
   const attempts = /** @type {RecordedExecution[]} */ ([]);
   const revokes = /** @type {string[]} */ ([]);
-  const state = { attempts, revokes, requests: new Map(), origin: "", configs: [], accounts: new Map(), executions: /** @type {RecordedExecution[]} */ ([]), seq: 0, memberData, slack, services, catalog: [...catalog] };
+  const state = { subscriptions: new Map(), attempts, revokes, requests: new Map(), origin: "", configs: [], accounts: new Map(), executions: /** @type {RecordedExecution[]} */ ([]), seq: 0, memberData, slack, services, added: [], catalog: [...catalog], outputs: new Map() };
   const overrides = new Map(), revocationHolds = new Map();
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://fake.local");
     if (req.method === "GET" && url.pathname.startsWith("/oauth/")) {
       const row = state.requests.get(url.pathname.slice("/oauth/".length));
       if (!row) return send(res, 404, { error: "not_found" });
+      if (url.searchParams.has("refuse")) {
+        row.status = "failed";
+        res.writeHead(302, { location: row.returnUri }).end();
+        return;
+      }
       const config = state.configs.find((config) => config.id === row.providerConfigId);
       if (config?.oauthConfig?.redirectUri) {
         res.writeHead(302, { location: `${config.oauthConfig.redirectUri}?code=e2e%2Bcode&state=${row.id}&realmId=e2e%2Ftenant` }).end();
@@ -141,7 +163,7 @@ export async function startFakeConnector({ memberData = false, slack = false } =
       if (override.status !== 200) return send(res, override.status, { success: false, errorCode: "catalog_unavailable" });
       return send(res, 200, { success: true, message: "OK", data: { ...LINEAR_SERVICE, service: override.service } });
     }
-    const out = handle(state, req.method ?? "GET", url.pathname, body, req.headers["accept-language"]);
+    const out = handle(state, req.method ?? "GET", url.pathname, body, req.headers["accept-language"], url.searchParams);
     if (!out) return send(res, 404, { success: false, errorCode: "not_found", errorMessage: "not found" });
     send(res, out.status ?? 200, out.payload);
   });
@@ -151,7 +173,9 @@ export async function startFakeConnector({ memberData = false, slack = false } =
   return {
     origin: `http://127.0.0.1:${port}`,
     env: { ...FAKE_CONNECTOR_ENV, OOMOL_CONNECTOR_BASE_URL: `http://127.0.0.1:${port}` },
-    attempts, revokes, overrides, revocationHolds,
+    subscriptions: state.subscriptions, attempts, revokes, overrides, revocationHolds,
+    /** What every action of a connected account returns, by its ID, or a function of the action and its input. `null` answers 502. */
+    outputs: state.outputs,
     callbackGrant(requestId) {
       const request = state.requests.get(requestId);
       const grant = state.accounts.get(request?.connectedAccountId);
@@ -162,6 +186,15 @@ export async function startFakeConnector({ memberData = false, slack = false } =
     },
     get linkCount() { return state.requests.size; },
     addActions(actions) { state.catalog.push(...actions); },
+    /** Put more services in the catalog, by ID and name. Returns how to take them out again. */
+    addServices(services) {
+      const added = services.map(([service, displayName]) => ({
+        ...LINEAR_SERVICE, service, displayName, searchAliases: [], description: displayName + " in the app catalog",
+        oauthClientConfig: { ...LINEAR_SERVICE.oauthClientConfig, service },
+      }));
+      state.added.push(...added);
+      return () => { state.added = state.added.filter((item) => !added.includes(item)); };
+    },
     accountLookup() {
       state.catalog.push(ACTIONS.find(action => action.actionId === "attio.get_account"));
     },
@@ -202,7 +235,7 @@ export async function startFakeConnector({ memberData = false, slack = false } =
     },
     /** Create a private synthetic account for one eval member. Each case controls its own fault. */
     seedAccount(service, userId, fault = null, outputs = {}) {
-      if (!memberData || !state.catalog.some((action) => action.service === service)) throw new Error("Unknown fixture service");
+      if (!state.catalog.some((action) => action.service === service)) throw new Error("Unknown fixture service");
       const oneAction = typeof fault === "string" && fault.startsWith("timeout:")
         && catalog.some((action) => action.service === service && action.actionId === fault.slice("timeout:".length));
       if (fault !== null && !oneAction && !["provider_error", "timeout", "expired"].includes(fault) &&
@@ -220,17 +253,22 @@ export async function startFakeConnector({ memberData = false, slack = false } =
   };
 }
 
-function handle(state, method, path, body, language) {
+function handle(state, method, path, body, language, query) {
   const ok = (data, extra = {}) => ({ payload: { success: true, message: "OK", data, ...extra } });
   if (method === "GET" && path === "/v1/providers") {
-    const services = state.memberData ? state.services : [SERVICE, OAUTH_SERVICE, LINEAR_SERVICE, ATTIO_SERVICE, REDDIT_SERVICE, APP_FIELDS_SERVICE];
+    const services = state.memberData ? state.services : [SERVICE, OAUTH_SERVICE, LINEAR_SERVICE, ATTIO_SERVICE, REDDIT_SERVICE, APP_FIELDS_SERVICE, ...state.added];
     return ok(services, { meta: { totalCount: services.length } });
   }
+  const added = method === "GET" && state.added.find((item) => path === `/v1/providers/${item.service}`);
+  if (added) return ok(added);
+  if (method === "GET" && path === "/v1/providers/googledrive") return ok(DRIVE_SERVICE);
   if (state.memberData && method === "GET" && path.startsWith("/v1/providers/")) {
     const service = state.services.find((item) => path === `/v1/providers/${item.service}`);
     return service ? ok(service) : null;
   }
   if (method === "GET" && path === "/v1/providers/linear") return ok(LINEAR_SERVICE);
+  if (method === "GET" && path === "/v1/providers/gmail") return ok(GMAIL_SERVICE);
+  if (method === "GET" && path === "/v1/providers/one_drive") return ok(ONE_DRIVE_SERVICE);
   if (method === "GET" && path === "/v1/providers/attio") return ok(ATTIO_SERVICE);
   if (method === "GET" && path === "/v1/providers/reddit") return ok(REDDIT_SERVICE);
   if (method === "GET" && path === "/v1/providers/e2e_app_fields") return ok(APP_FIELDS_SERVICE);
@@ -238,7 +276,27 @@ function handle(state, method, path, body, language) {
   if (method === "GET" && path === `/v1/providers/${OAUTH_SERVICE.service}`) return ok({ ...OAUTH_SERVICE, oauthClientConfig: {
     ...OAUTH_SERVICE.oauthClientConfig, authorizationOptions: githubScopeOptions[language === "zh-CN" ? "zh" : "en"],
   } });
+  if (method === "GET" && path === "/v1/actions") {
+    return ok(state.catalog.filter(action => action.service === query.get("service")).map(({ actionId, ...action }) => ({ id: actionId, ...action })));
+  }
   if (method === "POST" && path === "/v1/mcp") return { payload: { jsonrpc: "2.0", id: body?.id ?? 1, result: mcp(body, state) } };
+
+  const trigger = { id: "linear.on_issue_event", type: "push", description: "New issues", configSchema: { type: "object" } };
+  if (method === "GET" && path === "/v1/saas/trigger-types") return ok([trigger]);
+  if (method === "GET" && path === "/v1/saas/trigger-types/" + trigger.id) return ok(trigger);
+  const subscriptions = "/v1/saas/trigger-subscriptions";
+  if (method === "POST" && path === subscriptions && body.triggerId === trigger.id) {
+    const row = { ...body, id: "subscription_" + ++state.seq, status: "active" };
+    state.subscriptions.set(row.id, row);
+    return ok(row);
+  }
+  if (path.startsWith(subscriptions + "/")) {
+    const row = state.subscriptions.get(path.split("/").at(-1));
+    if (!row) return null;
+    if (method === "PATCH") row.status = body.status;
+    if (method === "DELETE") state.subscriptions.delete(row.id);
+    return ok(row);
+  }
 
   const configs = `/v1/saas/projects/${FAKE_CONNECTOR_ENV.OOMOL_PROJECT_ID}/provider-configs`;
   if (method === "GET" && path === configs) return ok(state.configs);
@@ -297,7 +355,7 @@ function handle(state, method, path, body, language) {
       const fault = account.sequence?.length ? account.sequence.shift() : account.fault;
       const invalid = fault === "invalid_input" || action.inputSchema.required.some((key) => typeof input[key] !== "string")
         || (input.attachments !== undefined && (!Array.isArray(input.attachments) || input.attachments.some(
-          (file) => !file || typeof file.name !== "string" || typeof file.contentBase64 !== "string")));
+          (file) => !file || typeof (file.name ?? file.filename) !== "string" || typeof file.contentBase64 !== "string")));
       const out = invalid
         ? { status: 400, payload: { success: false, errorCode: "invalid_input", errorMessage: "Check the action schema." } }
         : typeof account.outputs?.[actionId] === "function" ? account.outputs[actionId](input)
@@ -312,7 +370,10 @@ function handle(state, method, path, body, language) {
     if (actionId === "linear.list_issues") {
       return ok({ output: { issues: [{ identifier: "DEMO-1", title: "Connector onboarding", account: body.connectedAccountId }] } });
     }
-    return ok({ output: { orders: [{ id: "o1", account: body.connectedAccountId }] } });
+    const saved = state.outputs.get(body.connectedAccountId);
+    const output = typeof saved === "function" ? saved(actionId, body.input ?? {}) : saved;
+    if (output === null) return { status: 502, payload: { success: false, errorCode: "provider_error", errorMessage: "SECRET upstream detail" } };
+    return ok({ output: output ?? { orders: [{ id: "o1", account: body.connectedAccountId }] } });
   }
   return null;
 }
@@ -336,9 +397,10 @@ function mcp(body, { memberData, catalog }) {
       return memberData ? q.split(/\s+/).some((word) => words.includes(word)) : q.includes("shop");
     });
     // Discovery returns action summaries. The caller reads the full schema with connector_get_action.
+    // Like the real one, it leaves out the operation type.
     return { structuredContent: { actions: memberData
-      ? actions.slice(0, args.limit ?? actions.length).map(({ actionId, service, description, operationType }) => ({ actionId, service, description, operationType }))
-      : actions } };
+      ? actions.slice(0, args.limit ?? actions.length).map(({ actionId, service, description }) => ({ actionId, service, description }))
+      : actions.map(({ operationType: _type, ...action }) => action) } };
   }
   if (name === "connector_get_action") {
     const action = catalog.find((a) => a.actionId === args.actionId);

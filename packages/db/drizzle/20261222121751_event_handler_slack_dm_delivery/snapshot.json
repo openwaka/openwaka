@@ -1,0 +1,78 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "94ef6213-d231-44cc-902e-879ed1ddf626",
+  "prevIds": [
+    "81954494-4953-430b-9e69-6fc86f92ec78",
+    "e1d124eb-cf4e-4d03-ad62-b2beac307c99",
+    "4de688b7-f929-40d1-a2e4-9d2e87ff11d9"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "event_handler",
+        "deliveryChannel"
+      ],
+      "writes": [
+        "s|col|public.event_handler.deliveryChannel",
+        "n|col|public.event_handler.deliveryChannel",
+        "e|col|public.event_handler.deliveryChannel"
+      ],
+      "reads": [
+        "n|tbl|public.event_handler",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "event_handler"
+      ],
+      "writes": [
+        "s|ck|public.event_handler.event_handler_delivery_channel",
+        "n|ck|public.event_handler.event_handler_delivery_channel",
+        "e|ck|public.event_handler.event_handler_delivery_channel",
+        "n|con|public.event_handler.event_handler_delivery_channel"
+      ],
+      "reads": [
+        "n|tbl|public.event_handler",
+        "n|sch|public",
+        "n|col|public.event_handler.deliveryChannel"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "event_handler",
+        "name": "deliveryChannel",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'web'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "event_handler",
+        "name": "event_handler_delivery_channel",
+        "value": "\"deliveryChannel\" IN ('web','slack_dm')",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

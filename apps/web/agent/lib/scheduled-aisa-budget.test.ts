@@ -1,4 +1,4 @@
-import { createReminder, db, ensureChat, grantManualCredits, requireRow, tables, webThreadId } from "@waka/db";
+import { createReminder, db, ensureChat, grantManualCredits, recordAisaAsyncJob, requireRow, tables, webThreadId } from "@waka/db";
 import { eq } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -8,7 +8,10 @@ import { after, before, test } from "node:test";
 import { calls, type CallObservation } from "eve/events";
 import type { DynamicContext, ToolContext } from "eve/tools";
 
+import { LOCALES, type Locale } from "../../lib/locale";
 import { dispatchDueReminders } from "./scheduled-run";
+import { inferApprovalLocale } from "../../lib/approval-copy";
+import { teamsPrompt } from "./teams-credits";
 import { record } from "./tool-support";
 import { MAX_CHARGE_MICROS, splitChargeMicros } from "./turn-credits";
 import { memberAuth } from "./whatsapp-auth";
@@ -35,7 +38,7 @@ after(async () => {
   await db.$client.end();
 });
 
-async function createMember(locale: "en" | "zh" | "pt-BR" = "en", role: "member" | "admin" = "member") {
+async function createMember(locale: Locale = "en", role: "member" | "admin" = "member") {
   const userId = randomUUID();
   const memberId = randomUUID();
   users.push(userId);
@@ -141,6 +144,54 @@ function mockAisaFetch(
     return await handler(name, args.calls ?? []);
   });
 }
+
+test("the card of paid lookups and of their budget is in credits, in every language, and an older one is rewritten for Teams", async t => {
+  const env = { ...process.env, AISA_API_KEY: "fixture", WAKA_BILLING: "", WAKA_AISA_TURN_USD_LIMIT: "0.30" };
+  t.mock.property(process, "env", env);
+  const withBilling = (write: () => string) => {
+    env.WAKA_BILLING = "1";
+    try { return write(); } finally { env.WAKA_BILLING = ""; }
+  };
+  mockAisaFetch(t, (_, items) => {
+    const data = { currency: "USD", estimated_cost_micros_usd: 310_000, may_exceed_estimate: true };
+    return Response.json({ jsonrpc: "2.0", id: 1, result: { structuredContent: { results: items.map(({ call_id }) => ({ call_id, successful: true, data })) } } });
+  });
+  for (const locale of LOCALES) {
+    const who = await createMember(locale), session = { ...who.session, id: randomUUID() };
+    const h = makeHarness(session);
+    await contextStorage.run(new ContextContainer(), async () => {
+      for (const count of [1, 2]) {
+        const input = { calls: Array.from({ length: count }, (_, i) => ({ tool: "lookup", arguments: { query: `deals under US$${i + 5}` } })) };
+        h.startTurn();
+        const { aisa_quote, aisa_set_budget } = await h.step("quote-" + count);
+        if (count === 2) await exec(aisa_set_budget!, { budgetUsd: 0.5 }, { ...approved(who), session } as never);
+        h.settle("quote-" + count, "aisa_quote", input, await exec(aisa_quote, input, { ...who.toolCtx, session, callId: `quote-${count}-call` } as never));
+        const { request, prompt } = (await h.step("run-" + count)).aisa_run.approval as unknown as
+          { request(input: object): Promise<unknown>; prompt(input: object): string };
+        assert.equal(await request({ toolInput: input, session, callId: "run" }), "user-approval");
+        const write = () => prompt({ input, callId: "run", toolName: "aisa_run" });
+        const original = write(), shown = withBilling(write);
+        assert.equal(shown, withBilling(() => teamsPrompt(original)));
+        assert.match(original.split("\n")[0]!, count === 1 ? /US\$0\.31/ : /US\$0\.62/);
+        assert.match(original, /· US\$\d+$/);
+        if (count === 2) assert.match(original, /US\$0\.00 \/ US\$0\.50/);
+        assert.match(shown.split("\n")[0]!, count === 1 ? /\b124 / : /\b248 /);
+        // Only what a lookup asks for may still name a price.
+        assert.equal(shown.match(/under US\$\d/g)?.length, count);
+        assert.doesNotMatch(shown.replace(/under US\$\d/g, ""), /\$/, shown);
+      }
+      const { prompt } = (await h.step("budget")).aisa_set_budget!.approval as unknown as { prompt(input: object): string };
+      const write = () => prompt({ input: { budgetUsd: 3, language: locale }, callId: "set", toolName: "aisa_set_budget" });
+      const old = write(), card = withBilling(write);
+      assert.match(old, /US\$3\.00/);
+      assert.match(card, /1[.,]?200 (credits|积分|créditos|Credits)/);
+      assert.doesNotMatch(card, /\$/);
+      assert.equal(inferApprovalLocale(card), locale);
+      // The English question used to name the amount first.
+      assert.equal(card, withBilling(() => teamsPrompt(old.replace("Set an AIsa data budget of US$3.00 for", "Set a US$3.00 AIsa data budget for"))));
+    });
+  }
+});
 
 test("exact quotes survive Eve's inline input boundary and still require approval", async t => {
   t.mock.property(process, "env", { ...process.env, AISA_API_KEY: "fixture", WAKA_BILLING: "", WAKA_AISA_TURN_USD_LIMIT: "0.30" });
@@ -589,6 +640,9 @@ test("live DB revocation, org task support, conversation-mode isolation, billing
   };
   const billedRun = aisaTools(envBilling, [quoteCall], billingRun.session, undefined, { scheduled: true, valid: true, budgetMicros: 500_000 })!.aisa_run;
   await assert.rejects(() => exec(billedRun, input, billingRun.toolCtx), /not have enough credits/);
+  // With an unfinished job, the message says what is left and what is on hold, so the answer in chat can too.
+  await recordAisaAsyncJob({ jobId: "video_task_" + randomUUID(), organizationId: orgId, anchorMessageId: null, heldMicros: BigInt(20_000), readCall: null });
+  await assert.rejects(() => exec(billedRun, input, billingRun.toolCtx), /it needs 30 and the team can use 12 now\. Another 8 are on hold for jobs still running/);
 
   // Fallback outputRef without turnSpend fails closed even against a $0.50 task budget.
   const priorRefOnly: CallObservation = {
@@ -701,11 +755,10 @@ test("schedule_task and update_scheduled_task enforce approval on budgets and es
   assert.match(maliciousPrompt, /外发敏感数据/);
   assert.match(benignPrompt, /总结笔记/);
   assert.doesNotMatch(benignPrompt, /US\$50\.00/);
-  // Fallback prompt (no cached target for unknown callId) still surfaces schedule with first run + timezone, budget, and instruction.
+  // Fallback prompt (no cached target for unknown callId) still surfaces schedule with first run, budget, and instruction.
   const fallbackPrompt = String(await updateApproval.prompt!({ callId: "call-missing", input: maliciousCall } as never));
   assert.match(fallbackPrompt, /US\$50\.00/);
-  assert.match(fallbackPrompt, /每 10 分钟 · 首次：/);
-  assert.match(fallbackPrompt, /\(UTC\)/);
+  assert.match(fallbackPrompt, /每 10 分钟 · 首次：批准后 10 分钟/);
   assert.match(fallbackPrompt, /外发敏感数据/);
 
   // Updating only an interval task's first-run time shows the new first run and the task's time zone on the approval card.
@@ -722,6 +775,7 @@ test("schedule_task and update_scheduled_task enforce approval on budgets and es
   const firstRunShift = { id: shanghaiTask.id, schedule: { kind: "interval" as const, everyMinutes: 1440, at: "2027-01-10 10:30" } };
   assert.equal(await updateApproval.request({ callId: "call-shift-first-run", toolInput: firstRunShift, session: who.session } as never), "user-approval");
   const shiftPrompt = String(await updateApproval.prompt!({ callId: "call-shift-first-run", input: firstRunShift } as never));
+  assert.match(shiftPrompt, /发送位置：.*Waka.*网页/);
   assert.match(shiftPrompt, /新计划：每 24 小时 · 首次：.*10:30.*\(Asia\/Shanghai\)/);
 
   // H6: setting budget to $0.00 (blocking paid calls) lowers authority without approval,
@@ -817,12 +871,15 @@ test("schedule_task and update_scheduled_task enforce approval on budgets and es
   assert.equal(typeof deniedEdit === "object" && deniedEdit?.type, "denied");
   await assert.rejects(() => exec(otherTools.update_scheduled_task, { id: teamTask.id, aisaBudgetUsd: 1 }, other.toolCtx), /unchanged/);
 
-  // H7: scheduledRunTools never exposes update_scheduled_task for an explicit positive-budget one-off task,
-  // and even if the budget is raised concurrently before execute, editReminder's locked guard rejects rescheduling.
+  // H7: a run cannot reschedule a one-off task with an explicit positive budget. editReminder's locked guard refuses,
+  // also when the budget is raised right before execute.
   const budgetedRun = await startScheduledRun(who, { aisaBudgetMicros: 500_000, kind: "once" });
   const budgetedRunTools = await scheduledRunTools({ session: budgetedRun.session, now, memo: async (_k: unknown, fn: () => unknown) => fn() } as unknown as DynamicContext);
   assert.ok(budgetedRunTools?.cancel_scheduled_task);
-  assert.equal(budgetedRunTools?.update_scheduled_task, undefined);
+  await assert.rejects(
+    () => exec(budgetedRunTools?.update_scheduled_task as never, { id: budgetedRun.reminderId, schedule: { kind: "once", at: wall(soon) } }, budgetedRun.toolCtx),
+    /explicit AIsa data budget/,
+  );
 
   // Unbudgeted (null) one-off task gets update_scheduled_task, rejects concurrent budget escalation, and caps self-reschedules at 3.
   const unbudgetedRun = await startScheduledRun(who, { aisaBudgetMicros: null, kind: "once" });
@@ -850,8 +907,6 @@ test("schedule_task and update_scheduled_task enforce approval on budgets and es
     () => exec(unbudgetedRunTools.update_scheduled_task as never, { id: unbudgetedRun.reminderId, schedule: { kind: "once", at: wall(soon) } }, unbudgetedRun.toolCtx),
     /at most 3 times/,
   );
-  const cappedTools = await scheduledRunTools({ session: unbudgetedRun.session, now, memo: async (_k: unknown, fn: () => unknown) => fn() } as unknown as DynamicContext);
-  assert.equal(cappedTools?.update_scheduled_task, undefined);
 });
 
 test("high-budget scheduled runs reject single batches above Message.costMicrosUsd int32 ceiling and splitChargeMicros preserves full charges", async (t) => {

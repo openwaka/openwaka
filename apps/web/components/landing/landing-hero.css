@@ -47,7 +47,8 @@
 #landing-hero span { display: block; }
 #landing-hero span + span { font-style: italic; color: var(--blue); font-size: 1.06em; }
 .editorial:lang(zh) #landing-hero { font-size: min(5.7vw,92px); line-height: 1.085; }
-#landing-hero:lang(zh) span + span { font-style: normal; }
+/* A narrow screen breaks the Chinese line at its space, before the name, not inside a word. */
+#landing-hero:lang(zh) span + span { font-style: normal; word-break: keep-all; }
 .hero-detail { font-size: clamp(16px,1.31vw,21px); line-height: 1.5; letter-spacing: -.02em; }
 [data-hero-channel] { gap: .22em; white-space: nowrap; font-weight: 680; vertical-align: bottom; }
 .hero-actions { gap: clamp(14px,1.8vw,32px); margin-top: 1.25em; flex-wrap: wrap; }
@@ -90,4 +91,39 @@ html:has(.film-dialog[open]) { overflow: hidden; }
 @media (max-width: 380px) {
   .watch-film span { display: none; }
   .hero-actions { gap: 12px; }
+}
+
+.hero-detail:has(.with-booking) { container-type: inline-size; }
+.hero-actions.with-booking { display: flex; gap: 6px 12px; }
+.with-booking .demo-booking { border: 1px solid var(--blue); }
+.with-booking .demo-booking:not(:hover) { background: transparent; color: var(--blue); }
+.with-booking .watch-film { display: flex; min-height: 44px; font-size: 14px; font-weight: 550; }
+.with-booking .watch-film span { display: inline; }
+@container (max-width: 420px) {
+  .hero-actions.with-booking a { flex-grow: 1; height: 46px; padding-inline: 14px; font-size: 14px; }
+}
+@container (max-width: 350px) {
+  .hero-actions.with-booking { column-gap: 8px; }
+  .hero-actions.with-booking a { padding-inline: 10px; gap: 5px; }
+}
+
+#live-demo {
+  display: grid;
+  grid-template-columns: 22% 1fr auto;
+  align-items: center;
+  gap: 24px 4%;
+  padding-block: clamp(44px, 5vw, 86px);
+}
+#live-demo-title em { display: block; color: var(--blue); }
+#live-demo-title:lang(zh) em { font-style: normal; }
+#live-demo p { margin-top: 18px; font-size: clamp(16px, 1.3vw, 19px); line-height: 1.6; text-wrap: pretty; }
+#live-demo a:not(.demo-booking) { color: var(--blue); }
+@media (max-width: 1023px) {
+  #live-demo { grid-template-columns: 26% 1fr; }
+  #live-demo .spot-art { grid-row: span 2; }
+}
+@media (max-width: 640px) {
+  #live-demo { grid-template-columns: 1fr; gap: 18px; }
+  #live-demo .spot-art { width: 148px; justify-self: center; }
+  #live-demo .demo-booking { height: 46px; padding-inline: 15px; font-size: 14px; }
 }

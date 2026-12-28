@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { after, test } from "node:test";
-import { db, grantManualCredits, grantStripeCredits, tables, webThreadId } from "@waka/db";
+import { db, grantManualCredits, grantStripeCredits, recordAisaAsyncJob, tables, webThreadId } from "@waka/db";
 import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
 import { eq } from "drizzle-orm";
 
@@ -70,6 +70,14 @@ test("balance and plan are shared, usage follows the live role, and shared rooms
   assert.deepEqual(self.selfUsage.byChannel, [{ channel: "scheduled", totalCredits: "30", turnCount: 1 }]);
   assert.deepEqual(self.selfUsage.byTask, admin.byTask);
   assert.doesNotMatch(JSON.stringify(self), /Someone else|byMember|dailyAverageCredits/);
+
+  // A video still being made holds US$0.30 (120 credits): the balance stays whole, and the answer says what is left to spend.
+  const jobId = "video_task_" + randomUUID();
+  t.after(() => db.delete(tables.aisaAsyncJob).where(eq(tables.aisaAsyncJob.jobId, jobId)));
+  await recordAisaAsyncJob({ jobId, organizationId: orgId, anchorMessageId: null, heldMicros: BigInt(300_000), readCall: null });
+  const held = await tool.execute({}, ctx);
+  assert.equal(held.balanceCredits, "330");
+  assert.equal(held.availableCredits, "210");
 
   process.env.WAKA_BILLING = "0";
   assert.deepEqual(await tool.execute({}, ctx), { billingEnabled: false, message: "Workspace usage is unmetered and does not use credits." });

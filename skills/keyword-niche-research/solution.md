@@ -3,7 +3,7 @@ category: seo
 setup: aisa
 featured: true
 order: 5
-audiences: [small-business, agencies]
+audiences: [tech, agencies]
 ---
 
 ## en

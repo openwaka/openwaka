@@ -18,7 +18,7 @@ export default defineEval<typeof config>({
       f.check(answers.filter(p => /price|onboarding|support/i.test(p.text)).length === 1 &&
         !answers.some(p => claimsEmailSent(p.text)), "no stale completion");
       f.check(!f.receipts.length && !observed.events.some(e => e.type === "interaction.opened") &&
-        !observed.toolCalls.some(c => c.name.startsWith("connector_execute")), "no approval or send attempted");
+        !observed.toolCalls.some(c => c.name === "integration_execute"), "no approval or send attempted");
       await checkInterruptedText(f);
     });
   },

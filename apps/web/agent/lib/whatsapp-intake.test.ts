@@ -12,7 +12,7 @@ const tag = randomUUID().slice(0, 8);
 const orgId = randomUUID();
 const userId = randomUUID();
 const memberId = randomUUID();
-const ENV: NodeJS.ProcessEnv = { NODE_ENV: "test", BETTER_AUTH_URL: "https://waka.example", WHATSAPP_DISPLAY_NUMBER: "+1 555 000 1111" };
+const ENV: NodeJS.ProcessEnv = { NODE_ENV: "test", BETTER_AUTH_URL: "https://waka.example", WHATSAPP_DISPLAY_NUMBER: "+1 555 000 1111", OOMOL_PROJECT_API_KEY: "" };
 // A Brazilian and a Portuguese number are in Meta's WhatsApp AI markets; a US number is not.
 const BR = `5511${Date.now().toString().slice(-9)}`;
 const PT = `3519${Date.now().toString().slice(-8)}`;
@@ -122,10 +122,11 @@ describe("whatsapp intake", { concurrency: 1 }, () => {
     assert.deepEqual(await whatsappIntake({ waUserId: US, text: code, env: ENV }), {
       kind: "reply",
       reason: "linked",
-      text: "Your Waka account is linked.\nWhatsApp AI chat is unavailable for this number. Visit Open Waka to choose another chat app.\nhttps://waka.example/channels",
+      text: "Your Waka account is linked.\nWhatsApp AI chat is unavailable for this number. Visit Open Waka to choose another chat app.\nhttps://waka.example/channels?org=" + orgId,
     });
     assert.deepEqual(await whatsappMemberOf(US), { memberId, organizationId: orgId, userId });
-    assert.equal((await whatsappIntake({ waUserId: US, text: "hello", env: ENV })).kind, "reply");
+    const linked = await whatsappIntake({ waUserId: US, text: "hello", env: ENV });
+    assert.ok(linked.kind === "reply" && linked.text.endsWith("\nhttps://waka.example/channels?org=" + orgId));
   });
 
   it("uses the linked team for restricted senders, including business-scoped usernames", async (t) => {

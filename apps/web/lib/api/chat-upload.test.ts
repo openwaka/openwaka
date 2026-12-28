@@ -1,21 +1,27 @@
-import { db, fileScopePrefix, requireRow, sandboxSpacePolicy, tables } from "@waka/db";
+import { db, fileScopePrefix, LocalDirObjectStore, requireRow, sandboxSpacePolicy, tables } from "@waka/db";
+import { behindTransactionPooler } from "@waka/db/testing";
 import { eq, inArray } from "drizzle-orm";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
+import { createRequire, registerHooks } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
-import { webUploadContent, webUploadRefs } from "../../agent/lib/web-uploads";
+import { fetchWebUpload, webUploadContent, webUploadRefs } from "../../agent/lib/web-uploads";
 import { DELETE, POST } from "../../app/api/orgs/[orgId]/uploads/route";
 import { GET } from "../../app/api/orgs/[orgId]/uploads/[hash]/[filename]/route";
 import { setSessionResolverForTests } from "../auth/session-user";
-import { CHAT_UPLOAD_MAX_FILES, CHAT_UPLOAD_PART_BYTES, uploadChatFile, type ChatUpload } from "../chat-upload-limits";
+import { CHAT_UPLOAD_MAX_BYTES, CHAT_UPLOAD_MAX_FILES, CHAT_UPLOAD_PART_BYTES, uploadChatFile, type ChatUpload } from "../chat-upload-limits";
 import { workspaceBlobStore } from "./blob-runtime";
 import { cleanUploadName, memberUploadPartsPrefix, parseChatUploadUrl, receiveChatUploadPart, setChatUploadLockBackoffForTests, uploadMediaType } from "./chat-upload";
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+
+const signedIn = (userId: string, orgId: string) => ({ session: { auth: { current: {
+  authenticator: "waka-web", principalType: "user", principalId: userId, attributes: { orgId, userId },
+} } } });
 
 async function team(t: TestContext) {
   const orgId = randomUUID(), userId = randomUUID(), colleagueId = randomUUID();
@@ -95,11 +101,7 @@ test("large files arrive in parts and are assembled once, with byte ranges for v
   const range = await read(upload.url, { range: "bytes=0-3" });
   assert.equal(range.status, 206);
   assert.equal(range.headers.get("content-range"), `bytes 0-3/${video.byteLength}`);
-
-  // Between the workspace's default 20 MB file limit and the 25 MB attachment limit.
-  const large = await uploadChatFile(orgId, new File([Buffer.alloc(21 * 1024 * 1024, 1)], "large.bin"), { fetch });
-  assert.equal(large.size, 21 * 1024 * 1024);
-  assert.equal((await read(large.url)).headers.get("content-disposition")?.startsWith("attachment;"), true);
+  assert.deepEqual(Buffer.from(await range.arrayBuffer()), video.subarray(0, 4));
 
   // Parts other than the last are exactly one part long, and the last finds every earlier one.
   const id = randomUUID();
@@ -111,14 +113,110 @@ test("large files arrive in parts and are assembled once, with byte ranges for v
   const bad = await part({ upload: "not-a-uuid", part: "0", parts: "1", name: "a.bin" }, Buffer.alloc(1));
   assert.equal(bad.status, 400);
 
-  // More than 25 MB is refused when assembled.
-  const big = randomUUID();
-  for (let index = 0; index < 7; index++) {
-    assert.equal((await part({ upload: big, part: String(index), parts: "8", name: "big.bin" }, Buffer.alloc(CHAT_UPLOAD_PART_BYTES))).status, 200);
-  }
-  const over = await part({ upload: big, part: "7", parts: "8", name: "big.bin" }, Buffer.alloc(CHAT_UPLOAD_PART_BYTES));
+  // 28 full parts leave room for 2 MB. One more byte is refused, before any part is read.
+  const big = { upload: randomUUID(), part: "28", parts: "29", name: "big.bin" };
+  const over = await part(big, Buffer.alloc(2 * 1024 * 1024 + 1));
   assert.equal(over.status, 413);
-  await assert.rejects(uploadChatFile(orgId, new File([Buffer.alloc(25 * 1024 * 1024 + 1)], "huge.zip"), { fetch }), { reason: "too_large" });
+  assert.deepEqual(await over.json(), { error: "too_large", reason: "The file is larger than 100 MB." });
+  assert.equal((await part(big, Buffer.alloc(2 * 1024 * 1024))).status, 400);
+  assert.equal((await part({ ...big, part: "0", parts: "30" }, Buffer.alloc(CHAT_UPLOAD_PART_BYTES))).status, 400);
+  // The page refuses it before sending anything.
+  const huge = Object.defineProperty(new File([], "huge.zip"), "size", { value: CHAT_UPLOAD_MAX_BYTES + 1 });
+  await assert.rejects(uploadChatFile(orgId, huge, { fetch: async () => assert.fail("sent") }), { reason: "too_large" });
+});
+
+test("a 100 MB video keeps its bytes, is read only by range, and reaches Waka by its path", async (t) => {
+  const { orgId, userId, colleagueId, fetch, read } = await team(t);
+  // Every part differs, so a part in the wrong place changes the digest.
+  const video = Buffer.alloc(100 * 1024 * 1024);
+  for (let offset = 0, index = 1; offset < video.length; offset += CHAT_UPLOAD_PART_BYTES, index++) {
+    video.fill(index, offset, Math.min(offset + CHAT_UPLOAD_PART_BYTES, video.length));
+  }
+  const upload = await uploadChatFile(orgId, new File([video], "demo.mp4", { type: "video/mp4" }), { fetch });
+  assert.equal(upload.size, video.length);
+  assert.equal(parseChatUploadUrl(upload.url)!.hash, createHash("sha256").update(video).digest("hex").slice(0, 24));
+
+  const whole = ["get", "getUnlessMatch"].map(name => t.mock.method(LocalDirObjectStore.prototype, name as "get"));
+  const opened = t.mock.method(LocalDirObjectStore.prototype, "openStream");
+  const start = 50 * 1024 * 1024;
+  for (const [range, from, to] of [
+    [`bytes=${start}-${start + 99}`, start, start + 99],
+    [`bytes=${video.length - 10}-`, video.length - 10, video.length - 1],
+    ["bytes=-10", video.length - 10, video.length - 1],
+  ] as const) {
+    const answer = await read(upload.url, { range });
+    assert.equal(answer.status, 206);
+    assert.equal(answer.headers.get("content-range"), `bytes ${from}-${to}/${video.length}`);
+    assert.equal(answer.headers.get("content-length"), String(to - from + 1));
+    assert.ok(Buffer.from(await answer.arrayBuffer()).equals(video.subarray(from, to + 1)));
+    assert.deepEqual(opened.mock.calls.at(-1)!.arguments[2]!.range, { start: from, end: to });
+  }
+  const past = await read(upload.url, { range: `bytes=${video.length}-` });
+  assert.equal(past.status, 416);
+  assert.equal(past.headers.get("content-range"), `bytes */${video.length}`);
+  const full = await read(upload.url);
+  assert.equal(full.status, 200);
+  assert.equal(full.headers.get("content-type"), "video/mp4");
+  assert.equal(full.headers.get("content-length"), String(video.length));
+  await full.body!.cancel();
+  setSessionResolverForTests(async () => colleagueId);
+  assert.equal((await read(upload.url, { range: "bytes=0-3" })).status, 404);
+  setSessionResolverForTests(async () => userId);
+
+  // Where the sandbox mounts the workspace, the path is enough. A small file beside it is still sent.
+  const small = await uploadChatFile(orgId, new File([PNG], "small.png"), { fetch });
+  const refs = webUploadRefs({ parts: [upload, small].map(({ url }) => ({ type: "file", url })) }, orgId);
+  opened.mock.resetCalls();
+  const mounted = await webUploadContent("learn this", refs, { orgId, userId }, undefined, true);
+  assert.deepEqual(mounted.parts.map(({ type }) => type), ["text", "text", "file"]);
+  assert.match((mounted.parts[1] as { text: string }).text,
+    /demo\.mp4 is saved in the member's workspace at inbox\/[a-f0-9]{24}\/demo\.mp4\. It is too large to show here \(100 MB\), so open it from the workspace\. small\.png is saved/);
+  assert.deepEqual(Buffer.from((mounted.parts[2] as { data: Uint8Array }).data), PNG);
+  assert.deepEqual(mounted.shown.map(file => [file.filename, file.mediaType]), [["demo.mp4", "video/mp4"], ["small.png", "image/png"]]);
+
+  // The Docker sandbox mounts nothing: Eve gets a reference and asks the channel for the bytes.
+  const docker = await webUploadContent("learn this", refs, { orgId, userId }, undefined, false);
+  assert.deepEqual(docker.parts.map(({ type }) => type), ["text", "text", "file", "file"]);
+  const link = (docker.parts[2] as { data: URL }).data;
+  assert.ok(link instanceof URL);
+  // Nothing so far read the video itself.
+  const reads = () => whole.flatMap(spy => spy.mock.calls).filter(({ arguments: [key] }) => key.endsWith("/demo.mp4")).length + opened.mock.callCount();
+  assert.equal(reads(), 0);
+  assert.equal(await fetchWebUpload("https://waka.test/demo.mp4", signedIn(userId, orgId)), null);
+  assert.equal(await fetchWebUpload(link.href, signedIn(colleagueId, orgId)), null);
+
+  // Eve itself puts the file in the sandbox through the channel's fetcher and size limit.
+  // tsx loads the channel as CommonJS. Chat SDK exposes only its import condition.
+  const hook = registerHooks({
+    resolve(specifier, context, next) {
+      try {
+        return next(specifier, context);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ERR_PACKAGE_PATH_NOT_EXPORTED") throw error;
+        return next(specifier, { ...context, conditions: [...context.conditions, "import"] });
+      }
+    },
+  });
+  t.after(() => hook.deregister());
+  const { default: web } = await import("../../agent/channels/web");
+  const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
+  const { ContextContainer } = requireEve("#context/container.js");
+  const { AuthKey, SandboxKey, SessionIdKey } = requireEve("#context/keys.js");
+  const { ChannelKey } = requireEve("#runtime/sessions/runtime-context-keys.js");
+  const { stageAttachmentsToSandbox } = requireEve("#execution/attachments/staging.js");
+  const { serializeFilePartsInMessage } = requireEve("#channel/send-input.js");
+  const turn = new ContextContainer();
+  turn.set(ChannelKey, Reflect.get(web, "adapter"));
+  turn.set(SessionIdKey, randomUUID());
+  turn.set(AuthKey, signedIn(userId, orgId).session.auth.current);
+  const written = new Map<string, Uint8Array>();
+  turn.set(SandboxKey, { open: async () => ({
+    resolvePath: (path: string) => "/workspace/" + path,
+    writeBinaryFile: async ({ path, content }: { path: string; content: Uint8Array }) => { written.set(path.split("/").at(-1)!, content); },
+  }) });
+  await stageAttachmentsToSandbox(serializeFilePartsInMessage(docker.parts), turn);
+  assert.deepEqual([...written.keys()].sort(), ["demo.mp4", "small.png"]);
+  assert.ok(video.equals(written.get("demo.mp4")!));
 });
 
 test("long upload names keep whole characters and extensions and round trip through download links", async (t) => {
@@ -316,7 +414,7 @@ test("staging parts live outside sandbox /member mount, sweep legacy parts, enfo
   const uploaded = await finalized.json() as ChatUpload;
   assert.equal(uploaded.size, assembledSize);
   assert.equal(await objects.head(stagingKey), null);
-  assert.equal((await read(uploaded.url)).status, 200);
+  assert.equal((await (await read(uploaded.url)).arrayBuffer()).byteLength, assembledSize);
 
   // 3. Single-part upload from a colleague is blocked by org-wide quotaOrg.
   setSessionResolverForTests(async () => colleagueId);
@@ -345,12 +443,18 @@ test("staging parts live outside sandbox /member mount, sweep legacy parts, enfo
   assert.equal((await tamperedRes.json()).error, "too_large");
   assert.equal(await objects.head(tamperedKey), null);
 
-  // 6. Content-digest verification on /uploads/[hash]/[filename] still rejects tampered inbox files.
+  // 6. After an edit in the workspace the link opens the edited copy. Waka is not handed it as the attached file,
+  // and attaching the original again neither overwrites it nor passes it off as the original.
   const normal = await uploadChatFile(orgId, new File([PNG], "ok.png", { type: "image/png" }), { fetch });
   const parsed = parseChatUploadUrl(normal.url)!;
   const inboxKey = `${fileScopePrefix({ kind: "user", organizationId: orgId, userId })}workspace/inbox/${parsed.hash}/${parsed.filename}`;
   await objects.put(inboxKey, Buffer.from("tampered-bytes"));
+  assert.equal(await (await read(normal.url)).text(), "tampered-bytes");
+  const edited = await webUploadContent("", webUploadRefs({ parts: [{ type: "file", url: normal.url }] }, orgId), { orgId, userId });
+  assert.deepEqual(edited.parts.map(({ type }) => type), ["text"]);
+  await objects.delete(inboxKey);
   assert.equal((await read(normal.url)).status, 404);
+  await objects.put(inboxKey, Buffer.from("tampered-bytes"));
   const retry = await part({ upload: randomUUID(), part: "0", parts: "1", name: "ok.png" }, PNG);
   assert.equal(retry.status, 409);
   assert.equal((await retry.json()).error, "conflict");
@@ -381,7 +485,31 @@ test("a full path budget is rejected before creating any inbox markers", async t
   for await (const item of workspaceBlobStore().objects().list(prefix)) assert.fail(item.key);
 });
 
-test("non-blocking advisory lock returns 503 upload_busy under contention and uploadChatFile retries only on explicit upload_busy", async (t) => {
+test("uploads behind a transaction pooler release their lock, and a busy last part can be sent again", async (t) => {
+  const { orgId, fetch } = await team(t);
+  const heldLocks = await behindTransactionPooler(t);
+  setChatUploadLockBackoffForTests([]);
+  t.after(() => setChatUploadLockBackoffForTests());
+  const holder = await db.$client.connect();
+  t.after(() => holder.release());
+  const sent: string[] = [];
+  const contended = (async (input: string, init: RequestInit) => {
+    const part = new URL(input, "https://waka.test").searchParams.get("part")!;
+    sent.push(part);
+    if (part !== "2" || sent.filter(value => value === "2").length > 1) return fetch(input, init);
+    // Another upload of the team holds the lock while the last part arrives.
+    await holder.query("BEGIN; SET LOCAL lock_timeout = '5s'");
+    await holder.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`waka:chat-upload-parts:${orgId}`]);
+    try { return await fetch(input, init); } finally { await holder.query("ROLLBACK"); }
+  }) as unknown as typeof globalThis.fetch;
+  const file = new File([Buffer.alloc(CHAT_UPLOAD_PART_BYTES * 2 + 5, 7)], "demo.mp4", { type: "video/mp4" });
+  const upload = await uploadChatFile(orgId, file, { fetch: contended, retryDelaysMs: [1, 1] });
+  assert.equal(upload.size, file.size);
+  assert.equal(sent.join(""), "0122");
+  assert.equal(await heldLocks(), 0);
+});
+
+test("non-blocking advisory lock returns 503 upload_busy under contention and uploadChatFile retries it", async (t) => {
   const { orgId, fetch, part } = await team(t);
   setChatUploadLockBackoffForTests([5, 5]);
   t.after(() => setChatUploadLockBackoffForTests());
@@ -424,19 +552,69 @@ test("non-blocking advisory lock returns 503 upload_busy under contention and up
   });
   assert.equal(attempts, 2);
   assert.equal(retried.size, PNG.byteLength);
+});
 
-  // Generic 503 without error="upload_busy" must NOT be retried (write state unknown).
-  let nonBusyAttempts = 0;
-  const generic503Fetch = (async () => {
-    nonBusyAttempts += 1;
-    return new Response(JSON.stringify({ error: "upstream_unavailable" }), { status: 503 });
-  }) as unknown as typeof globalThis.fetch;
-  await assert.rejects(
-    () => uploadChatFile(orgId, new File([PNG], "no-retry.png", { type: "image/png" }), {
-      fetch: generic503Fetch,
-      retryDelaysMs: [1, 1],
-    }),
-    { reason: "failed" },
-  );
-  assert.equal(nonBusyAttempts, 1);
+test("a long upload survives a dropped request, also when the answer to the last part is lost", async (t) => {
+  const { orgId, userId, fetch, read } = await team(t);
+  const file = new File([Buffer.concat([1, 2, 3].map(value => Buffer.alloc(CHAT_UPLOAD_PART_BYTES, value))).subarray(0, -5)], "demo.mp4", { type: "video/mp4" });
+  const digest = createHash("sha256").update(new Uint8Array(await file.arrayBuffer())).digest("hex").slice(0, 24);
+  const dropped = () => { throw new TypeError("Failed to fetch"); };
+  /** Uploads the file with one fault per request, in order, and returns the parts the page sent. */
+  async function attempt(...faults: (null | "never sent" | "answer lost" | number)[]) {
+    const sent: string[] = [];
+    const flaky = (async (input: string, init: RequestInit) => {
+      sent.push(new URL(input, "https://waka.test").searchParams.get("part")!);
+      const fault = faults.shift();
+      if (fault === "never sent") return dropped();
+      if (typeof fault === "number") return Response.json({ error: "fixture" }, { status: fault });
+      const response = await fetch(input, init);
+      return fault === "answer lost" ? dropped() : response;
+    }) as unknown as typeof globalThis.fetch;
+    const upload = await uploadChatFile(orgId, file, { fetch: flaky, retryDelaysMs: [1, 1] }).catch((error: unknown) => error);
+    return { sent: sent.join(""), upload };
+  }
+  const stored = async () => {
+    const keys = [];
+    for await (const item of workspaceBlobStore().objects().list(orgId + "/")) if (!item.key.endsWith("/")) keys.push(item.key);
+    return keys;
+  };
+  const inbox = `${fileScopePrefix({ kind: "user", organizationId: orgId, userId })}workspace/inbox/${digest}/demo.mp4`;
+
+  for (const [name, faults, sent] of [
+    ["an earlier part is lost on the way", [null, "never sent"], "0112"],
+    ["an earlier part arrives but its answer is lost", [null, "answer lost"], "0112"],
+    ["the server fails twice", [502, 500], "00012"],
+    ["the last part is lost on the way", [null, null, "never sent"], "0122"],
+    ["the last part is stored but its answer is lost", [null, null, "answer lost"], "0122012"],
+  ] as [string, Parameters<typeof attempt>, string][]) {
+    const result = await attempt(...faults);
+    assert.equal(result.sent, sent, name);
+    const upload = result.upload as ChatUpload;
+    assert.equal(parseChatUploadUrl(upload.url)?.hash, digest, name);
+    assert.equal(createHash("sha256").update(new Uint8Array(await (await read(upload.url)).arrayBuffer())).digest("hex").slice(0, 24), digest, name);
+    assert.deepEqual(await stored(), [inbox], name);
+  }
+
+  // Bounded: a connection that stays down fails with its own error, and the parts are sent over only once.
+  const offline = await attempt(null, "never sent", "never sent", "never sent");
+  assert.equal(offline.sent, "0111");
+  assert.ok(offline.upload instanceof TypeError);
+  const lostTwice = await attempt(null, null, "answer lost", null, null, null, "answer lost");
+  assert.equal(lostTwice.sent, "01220122");
+  assert.equal((lostTwice.upload as { reason?: string }).reason, "failed");
+  // An answer that says what is wrong is not repeated.
+  for (const [status, reason] of [[400, "failed"], [409, "conflict"], [413, "too_large"], [429, "failed"], [507, "quota"]] as const) {
+    const refused = await attempt(status);
+    assert.equal(refused.sent, "0");
+    assert.equal((refused.upload as { reason?: string }).reason, reason);
+  }
+  // Removing the file stops it, also between two attempts.
+  const controller = new AbortController();
+  let calls = 0;
+  await assert.rejects(uploadChatFile(orgId, file, { signal: controller.signal, retryDelaysMs: [10_000], fetch: async () => {
+    calls++;
+    setTimeout(() => controller.abort(), 5);
+    return dropped();
+  } }), { name: "AbortError" });
+  assert.equal(calls, 1);
 });

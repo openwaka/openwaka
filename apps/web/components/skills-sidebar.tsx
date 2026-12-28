@@ -14,14 +14,17 @@ import { useOpenSkillFile, useSkillsWorkspace } from "@/components/skills-worksp
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@/components/ui/sidebar";
+import type { SkillSubmissionSummary } from "@/lib/api/skill-submission-types";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale } from "@/lib/i18n";
+import { SKILL_REVIEW_COPY, skillSubmissionPath, submitterName } from "@/lib/skill-review-copy";
 import { isGalleryManagedSkill } from "@/lib/skill-showcase";
 import { filterSkillTree, resolveSkillFile } from "@/lib/skills-model";
-import { skillHref, skillNameFromPath, useSkillsList } from "@/lib/use-skills";
+import { skillHref, skillNameFromPath, useSkillsList, useSkillSubmissions } from "@/lib/use-skills";
 
 /**
- * What the shell's sidebar shows on the Skills pages: a back row to the main navigation, a search box, the upload row (admins),
+ * What the shell shows beside the sidebar on the Skills pages, and in the drawer on a narrow screen: the title (in the drawer
+ * it is the way back to the main navigation), a search box, the upload row (admins),
  * the Skills home row and the tree of the team's skills with their files (one flat list of paths per skill).
  * Reads `?file=` from the URL, so it must sit inside a Suspense boundary.
  */
@@ -29,7 +32,7 @@ export function SkillsSidebarContent() {
   const { t } = useLocale();
   const pathname = usePathname() ?? "";
   const searchParams = useSearchParams();
-  const { setOpenMobile } = useSidebar();
+  const { isMobile, setOpenMobile } = useSidebar();
   const workspace = useSkillsWorkspace();
   const { state } = useSkillsList();
   const [query, setQuery] = React.useState("");
@@ -47,21 +50,25 @@ export function SkillsSidebarContent() {
   const managedEntries = filterSkillTree(managedSkills, query);
   useCatalogSearch("skills", orgId, query.trim(), null, state.status === "ready" ? teamEntries.length + managedEntries.length : null);
   const onHome = pathname === "/skills";
+  const submissions = useSkillSubmissions(workspace.isAdmin);
+  const openSubmission = searchParams?.get("submission");
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col px-3 pt-3.5 pb-4 [&_svg]:stroke-[1.7]">
-      <button
-        type="button"
-        onClick={() => workspace.confirmLeave(workspace.showMainNav)}
-        className="flex min-h-10 items-center gap-2.5 rounded-md px-2 text-left text-[15px] font-semibold text-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring max-md:min-h-11"
-      >
-        <ChevronLeft className="size-[18px] shrink-0 text-foreground/80" aria-hidden />
-        {t("skillsTitle")}
-      </button>
+    <div className="flex min-h-0 flex-1 flex-col px-3 pt-3 pb-4 [&_svg]:stroke-[1.7]">
+      {isMobile ? (
+        <button
+          type="button"
+          onClick={() => workspace.confirmLeave(workspace.showMainNav)}
+          className="flex min-h-11 items-center gap-2 rounded-md px-2 text-left text-md font-semibold text-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+        >
+          <ChevronLeft className="size-[18px] shrink-0 text-foreground/80" aria-hidden />
+          {t("skillsTitle")}
+        </button>
+      ) : <div className="flex h-10 shrink-0 items-center px-2 text-md font-semibold text-foreground">{t("skillsTitle")}</div>}
 
       <SearchInput
-        wrapperClassName="mt-2.5 mb-3 sm:w-full"
-        className="h-10 pl-9 text-sm"
+        wrapperClassName="mt-2 mb-3 sm:w-full"
+        className="h-10"
         placeholder={t("skillsSearchPlaceholder")}
         value={query}
         onChange={(event) => setQuery(event.target.value)}
@@ -71,7 +78,7 @@ export function SkillsSidebarContent() {
         {workspace.isAdmin ? (
           <SidebarMenuItem>
             <SidebarMenuButton
-              className="max-md:h-11"
+              className="gap-2 px-2 max-md:h-11"
               onClick={() => {
                 setOpenMobile(false);
                 workspace.openUpload();
@@ -84,7 +91,7 @@ export function SkillsSidebarContent() {
         ) : null}
         <SidebarMenuItem>
           <SidebarMenuButton
-            className="max-md:h-11"
+            className="gap-2 px-2 max-md:h-11"
             render={<Link href="/skills" onClick={() => setOpenMobile(false)} />}
             isActive={onHome}
             aria-current={onHome ? "page" : undefined}
@@ -95,13 +102,14 @@ export function SkillsSidebarContent() {
         </SidebarMenuItem>
       </SidebarMenu>
 
+      {submissions.length ? <SubmissionList submissions={submissions} current={openSubmission} onNavigate={() => setOpenMobile(false)} /> : null}
       <SkillTree
         status={state.status}
         error={state.status === "error" ? state.error : null}
         entries={teamEntries}
         skills={skills}
         query={query}
-        currentName={managedOpen ? null : currentName}
+        currentName={managedOpen || openSubmission ? null : currentName}
         currentFile={currentFile}
         onNavigate={() => setOpenMobile(false)}
       />
@@ -119,6 +127,39 @@ export function SkillsSidebarContent() {
           onNavigate={() => setOpenMobile(false)}
         />
       ) : null}
+    </div>
+  );
+}
+
+/** Members' drafts waiting for an admin, oldest first. */
+function SubmissionList({ submissions, current, onNavigate }: { submissions: SkillSubmissionSummary[]; current?: string | null; onNavigate: () => void }) {
+  const { locale } = useLocale();
+  const labelId = React.useId();
+  return (
+    <div className="mt-5 flex flex-col gap-0.5">
+      <div className="flex min-h-8 items-center justify-between px-2">
+        <span id={labelId} className="text-2sm font-medium text-muted-foreground">{SKILL_REVIEW_COPY[locale].waiting}</span>
+        <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-sidebar-accent px-1.5 text-xs font-medium text-foreground/80 tabular-nums">{submissions.length}</span>
+      </div>
+      <ul aria-labelledby={labelId} className="flex flex-col gap-0.5">
+        {submissions.map((submission) => (
+          <li key={submission.id}>
+            <Link
+              href={skillSubmissionPath(submission)}
+              title={submission.description}
+              aria-current={submission.id === current ? "page" : undefined}
+              onClick={onNavigate}
+              className={cn(
+                "flex min-h-9 items-center rounded-md px-2 text-sm text-sidebar-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring max-md:min-h-11",
+                submission.id === current && "bg-sidebar-accent font-medium text-foreground hover:bg-sidebar-accent",
+              )}
+            >
+              <span className="min-w-0 truncate">{submission.name}</span>
+              <span className="ml-auto max-w-24 shrink-0 truncate pl-2 text-xs font-normal text-muted-foreground">{submitterName(submission, locale)}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -160,8 +201,8 @@ function SkillTree({
 
   const labelId = React.useId();
   const rootLabel = (
-    <div className="flex min-h-8 items-center justify-between px-2.5">
-      <span id={labelId} className="text-[13px] font-medium text-muted-foreground">
+    <div className="flex min-h-8 items-center justify-between px-2">
+      <span id={labelId} className="text-2sm font-medium text-muted-foreground">
         {t(managed ? "skillsManagedRoot" : "skillsRoot")}
       </span>
       {status === "ready" ? (
@@ -172,11 +213,11 @@ function SkillTree({
 
   if (status === "loading") {
     return (
-      <div aria-busy="true" className="mt-5 space-y-2.5">
+      <div aria-busy="true" className="mt-5 space-y-2">
         {rootLabel}
-        <Skeleton className="mx-2.5 h-3.5 w-3/4" />
-        <Skeleton className="mx-2.5 h-3.5 w-1/2" />
-        <Skeleton className="mx-2.5 h-3.5 w-2/3" />
+        <Skeleton className="mx-2 h-3.5 w-3/4" />
+        <Skeleton className="mx-2 h-3.5 w-1/2" />
+        <Skeleton className="mx-2 h-3.5 w-2/3" />
       </div>
     );
   }
@@ -184,7 +225,7 @@ function SkillTree({
     return (
       <div className="mt-5 space-y-2">
         {rootLabel}
-        <p className="px-2.5 text-xs text-muted-foreground">{t("syncError", { error: t(errorCopyKey(error)) })}</p>
+        <p className="px-2 text-xs text-muted-foreground">{t("syncError", { error: t(errorCopyKey(error)) })}</p>
       </div>
     );
   }
@@ -192,7 +233,7 @@ function SkillTree({
     return (
       <div className="mt-5 space-y-2">
         {rootLabel}
-        <p className="px-2.5 text-xs text-muted-foreground">{t("skillsEmptyTitle")}</p>
+        <p className="px-2 text-xs text-muted-foreground">{t("skillsEmptyTitle")}</p>
       </div>
     );
   }
@@ -200,7 +241,7 @@ function SkillTree({
     return (
       <div className="mt-5 space-y-2">
         {rootLabel}
-        <p className="px-2.5 text-xs text-muted-foreground">{t("skillsTreeNoMatch")}</p>
+        <p className="px-2 text-xs text-muted-foreground">{t("skillsTreeNoMatch")}</p>
       </div>
     );
   }
@@ -277,11 +318,11 @@ function SkillTree({
                   else openSkill(entry.name, index);
                 }}
                 className={cn(
-                  "flex min-h-9 w-full items-center gap-2 rounded-md px-2.5 text-left text-sm text-sidebar-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring max-md:min-h-11",
+                  "flex min-h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-sidebar-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring max-md:min-h-11",
                   current && "font-medium",
                 )}
               >
-                {open ? <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden /> : <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />}
+                {open ? <ChevronDown className="mx-px size-3.5 shrink-0 text-muted-foreground" aria-hidden /> : <ChevronRight className="mx-px size-3.5 shrink-0 text-muted-foreground" aria-hidden />}
                 <span className={cn("min-w-0 truncate", off.has(entry.name) && "text-muted-foreground")}>{entry.name}</span>
                 {off.has(entry.name) ? (
                   <Badge variant="secondary" className="ml-auto font-normal text-muted-foreground">
@@ -313,7 +354,7 @@ function SkillTree({
                             }
                           }}
                           className={cn(
-                            "flex min-h-[34px] items-center rounded-md py-1 pr-2.5 pl-8 text-[13px] text-foreground/80 outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring max-md:min-h-11",
+                            "flex min-h-[34px] items-center rounded-md py-1 pr-2 pl-8 text-2sm text-foreground/80 outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring max-md:min-h-11",
                             selected && "bg-sidebar-accent font-medium text-foreground hover:bg-sidebar-accent",
                           )}
                         >

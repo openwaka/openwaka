@@ -1,6 +1,6 @@
 import { decimalRatio, MICROS_PER_USD, roundRatio } from "@waka/db/credits";
 
-type CreditFormat = { markup?: string; grouping?: boolean; rounding?: "floor" | "nearest" };
+type CreditFormat = { markup?: string; grouping?: boolean; rounding?: "floor" | "nearest" | "ceil" };
 
 function creditRatio(micros: string | number | bigint, creditUsd: string, markup?: string) {
   const credit = decimalRatio(creditUsd);
@@ -21,7 +21,9 @@ export function formatCredits(
 ): string {
   const { numerator, denominator } = creditRatio(micros, creditUsd, markup);
   if (numerator > BigInt(0) && numerator < denominator) return "<1";
-  const credits = rounding === "nearest" ? roundRatio(numerator, denominator) : numerator / denominator;
+  const credits = rounding === "nearest" ? roundRatio(numerator, denominator)
+    : rounding === "ceil" ? (numerator + denominator - BigInt(1)) / denominator
+      : numerator / denominator;
   return new Intl.NumberFormat(locale, { useGrouping: grouping }).format(credits);
 }
 

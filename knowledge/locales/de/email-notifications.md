@@ -1,8 +1,7 @@
 ---
 id: email-notifications
 title: E-Mails von Waka
-summary: Welche E-Mails Waka sendet (Anmeldecodes, Einladungen, Team- und Kontoänderungen, Abrechnung, geplante Aufgaben, abgelaufene Konten), wer sie erhält und in welcher Sprache.
-source: 11f55042c341
+summary: Welche E-Mails Waka sendet (Anmeldecodes, Einladungen, Team- und Kontoänderungen, Abrechnung, Automatisierungen, abgelaufene Konten), wer sie erhält und in welcher Sprache.
 ---
 
 ## Überblick
@@ -12,18 +11,20 @@ Wenn E-Mail auf der Installation eingerichtet ist, schickt Waka kurze E-Mails zu
 E-Mails an Sie:
 
 - Anmeldecodes und Codes für die zusätzliche Bestätigung.
-- Eine Willkommens-E-Mail, wenn Sie ein Konto erstellen.
+- Eine Willkommens-E-Mail, wenn Sie ein Konto erstellen. Konten, die über „Weiter mit Slack“ oder „Zu Slack hinzufügen“ entstehen, erhalten keine.
 - Eine Bestätigung, nachdem Ihr Konto gelöscht wurde.
 - Eine Einladung, wenn ein Admin Sie in ein Team einlädt.
 - Wenn ein Admin Sie aus einem Team entfernt, wenn Ihre Rolle zwischen Admin und Mitglied wechselt oder wenn ein Team gelöscht wird, dem Sie angehören.
 - Wenn jemand eine Einladung annimmt, die Sie gesendet haben.
-- Für eine Aufgabe, die Sie im Web erstellt haben: den Anfang jedes neuen Ergebnisses und einen Hinweis, wenn ein Lauf fehlschlägt.
-- Wenn eines Ihrer privaten verbundenen Konten abläuft und neu verbunden werden muss.
+- Für Ihre Automatisierungen nach Zeitplan, die in den Web-Chat liefern: den Anfang jedes neuen Ergebnisses, einen Hinweis mit Link zum Lauf, wenn einer fehlschlägt, und die Frage, ob Sie sie noch brauchen, wenn anscheinend niemand die Ergebnisse liest.
+- Wenn eines Ihrer eigenen verbundenen Konten abläuft und neu verbunden werden muss.
+- Wenn ein Teammitglied ein von Ihnen erstelltes Doc sehen möchte und Waka Sie in Slack, Teams, Telegram und iMessage nicht erreicht. Ist die erstellende Person nicht mehr im Team, erhalten stattdessen bis zu fünf Admins diese E-Mail.
+- Wenn Sie Zugriff auf ein angefragtes Doc bekommen und Waka Sie in diesen Apps nicht erreicht.
 
 E-Mails an die Admins des Teams:
 
 - Wenn jemand dem Team über den Einladungslink beitritt.
-- Wenn ein verbundenes Teamkonto abläuft.
+- Wenn ein verbundenes Teamkonto abläuft oder ein eigener MCP-Server eine neue Anmeldung braucht.
 - Abrechnung: Zahlung erhalten (Tarif-Guthaben oder aufgeladenes Guthaben), eine fehlgeschlagene Verlängerung, eine Erinnerung etwa einen Tag bevor die Kulanzfrist einer unbezahlten Verlängerung endet, ein beendetes Abonnement, Rechnungen und Erinnerungen zum Aufladen, Budget- und Verbrauchswarnungen sowie Anfragen von Mitgliedern nach mehr Guthaben.
 
 ## Verfügbarkeit und Voraussetzungen
@@ -35,18 +36,18 @@ Abrechnungs-E-Mails gehen an bis zu fünf der am längsten im Team vertretenen A
 ## Verwendung
 
 - Sprache: Jede E-Mail verwendet die Sprache, die in Ihrem Profil gespeichert ist. Anmeldecodes verwenden die Sprache der Seite, auf der Sie waren, ebenso die Willkommens-E-Mail, solange noch keine Sprache gespeichert ist.
-- Links: Die Schaltflächen öffnen die Seite, die Sie brauchen, etwa Mitglieder, Abrechnung, Geplante Aufgaben oder Integrationen. Melden Sie sich an, wenn Sie dazu aufgefordert werden.
+- Links: Die Schaltflächen öffnen die Seite, die Sie brauchen, etwa Mitglieder, Abrechnung, Automatisierungen oder Integrationen. Melden Sie sich an, wenn Sie dazu aufgefordert werden.
 - Bilder: Das Waka-Logo und die Schriften werden von der Website der Installation geladen. Wenn Ihr E-Mail-Programm Bilder blockiert, bleibt der Text vollständig lesbar.
 
 ## Grenzen
 
 - Einzelne E-Mails lassen sich nicht abbestellen. Anmeldecodes, Einladungen und Abrechnungs-E-Mails sind für die Nutzung von Waka nötig.
-- Die E-Mail zu einer geplanten Aufgabe enthält etwa die ersten 400 Zeichen des Ergebnisses; dieser Teil liegt damit in Ihrem Postfach. Das vollständige Ergebnis bleibt im Web-Chat.
+- Die E-Mail zu einer Automatisierung enthält etwa die ersten 400 Zeichen des Ergebnisses; dieser Teil liegt damit in Ihrem Postfach. Das vollständige Ergebnis bleibt im Web-Chat.
 - E-Mails werden einmal gesendet, wenn etwas passiert. Schlägt der Versand fehl, versucht Waka es nicht erneut, und die Aktion selbst wird trotzdem ausgeführt.
-- Waka sendet keine Werbe-E-Mails, keine Onboarding-Serien und keine Erinnerungen bei Inaktivität.
+- Waka sendet keine Werbe-E-Mails, keine Onboarding-Serien und keine Aufforderungen zurückzukommen.
 
 ## Häufige Irrtümer
 
 - Eine Antwort auf eine E-Mail von Waka erreicht weder Waka noch Ihr Team. Nutzen Sie die Web-App oder eine verknüpfte Chat-App.
 - Eine E-Mail gewährt keinen Zugriff. Ein entferntes Mitglied bleibt entfernt, auch wenn es eine ältere Einladungs-E-Mail öffnet.
-- Ergebnisse von Aufgaben, die in WhatsApp, Telegram, iMessage oder Slack liefern, kommen in diesem Chat an, nicht per E-Mail.
+- Ergebnisse, die an WhatsApp, Telegram, iMessage oder Slack gehen, kommen in diesem Chat an, nicht per E-Mail. Automatisierungen, die ein Ereignis startet, senden keine E-Mail.

@@ -1,8 +1,15 @@
 import { defineDynamic, defineInstructions, type DynamicContext } from "eve/instructions";
 
-import { turnChatAudience } from "../lib/chat-audience";
+import { oomolTeamConfigFromEnv } from "@waka/connector-client";
+
+import { mcpServerPath } from "../../lib/mcp-oauth-lock";
+import { chatLink } from "../../lib/org-link";
+import { interactiveSlackRoom, turnChatAudience } from "../lib/chat-audience";
 import { activeConnectedSummary, formatConnectedSummaryForPrompt } from "../lib/connected-summary";
 import { isExternalSlackSender, memberScope } from "../lib/tool-support";
+
+/** Says what the list leaves out, without telling the room whose accounts exist. */
+const OWN_ACCOUNTS = "This list leaves out the current speaker's own accounts, which may also be connected and work here. For “my” inbox, calendar or files, use integration_execute with scope personal; for “our” or shared ones, scope team. Do not ask which account when they said so.";
 
 /**
  * Per-turn user-role snapshot of active connected apps and MCP servers visible in this chat.
@@ -33,9 +40,17 @@ export async function connectedContextInstruction(ctx: DynamicContext) {
       includeMcp: true,
     }),
   );
-  const content = formatConnectedSummaryForPrompt(summary);
-  if (!content) return null;
-  return defineInstructions({ role: "user", content });
+  const signIn = summary.mcpSignIn?.map(({ id, name }) => `${name}: ${chatLink(mcpServerPath(id), scope.orgId, principal.authenticator)}`);
+  const content = [
+    formatConnectedSummaryForPrompt(summary),
+    signIn && `These team MCP servers have no working sign-in, so their tools are missing here: ${signIn.join("; ")}. When a request needs one, say that a team admin has to sign in on that page.`,
+  ].filter(Boolean).join(" ");
+  const ownAccounts = !personalOnly && interactiveSlackRoom(ctx.session.auth, room) && Boolean(oomolTeamConfigFromEnv(process.env));
+  const context = ownAccounts ? `${content} ${OWN_ACCOUNTS}` : content;
+  return defineInstructions({ role: "user", content: [
+    context,
+    "Use integration_search and integration_describe for connected apps, social accounts, ads, the team's MCP servers (source mcp) and its REST APIs (source custom_api). Use integration_execute for single actions and batches (items), integration_connect for sign-in or disconnect, and integration_manage for account settings and permissions when available.",
+  ].filter(Boolean).join(" ") });
 }
 
 export default defineDynamic(connectedContextInstruction);

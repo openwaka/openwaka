@@ -1,19 +1,26 @@
 import { visitorPage } from "../analytics-page.mjs";
+import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { startFakeConnector } from "../fake-connector.mjs";
 import { FAKE_MCP_TOKEN } from "../fake-mcp.mjs";
 import { test, waitFor } from "../harness.mjs";
+import { CONTINUES, runSchedules, setCredits, stoppedRequests } from "../top-up.mjs";
 
-const modelId = "anthropic/claude-sonnet-5.5";
+const modelId = "anthropic/claude-sonnet-5.6";
 
-/** The latest user text in an AI Gateway language-model request. */
-function lastUserText(prompt) {
-  const user = prompt.filter((message) => message.role === "user").at(-1);
-  const content = Array.isArray(user?.content) ? user.content : [{ type: "text", text: String(user?.content ?? "") }];
+function messageText(message) {
+  const content = Array.isArray(message?.content) ? message.content : [{ type: "text", text: String(message?.content ?? "") }];
   return content.filter((part) => part.type === "text").map((part) => part.text).join("\n");
+}
+
+/** The latest user text in an AI Gateway language-model request, skipping mid-turn harness announcements. */
+function lastUserText(prompt) {
+  const user = prompt.filter((message) => message.role === "user" && !messageText(message).includes("Grounding check for this research turn")).at(-1);
+  return user ? messageText(user) : "";
 }
 
 function finish(toolCalls, cost = "0.000080") {
@@ -63,7 +70,7 @@ test("web chat approves a scheduled task and shows its background result on the 
   const gateway = createServer(async (req, res) => {
     if (req.method === "GET" && req.url === "/v1/models/catalog") {
       res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
-        models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.5", contextWindowTokens: 200_000 }] }],
+        models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.6", contextWindowTokens: 200_000 }] }],
         providerAliases: {},
       }));
       return;
@@ -86,7 +93,8 @@ test("web chat approves a scheduled task and shows its background result on the 
     if (said.includes("Schedule the morning stock check") && !approved) {
       res.end(sse({
         type: "tool-call", toolCallId: "web-schedule-create", toolName: "schedule_task",
-        input: JSON.stringify({ title, instruction: "Check mock inventory.", kind: "interval", everyMinutes: 60 }),
+        // The data budget brings the approval card.
+        input: JSON.stringify({ title, instruction: "Check mock inventory.", kind: "interval", everyMinutes: 60, aisaBudgetUsd: 1 }),
       }) + sse(finish(true)));
       return;
     }
@@ -155,14 +163,14 @@ test("web chat approves a scheduled task and shows its background result on the 
     }, { timeout: 60_000, message: "both web scheduled turns to settle" });
     const delivered = replies.filter({ hasText: result });
     // No reload: the open page rereads the history (every 30 s while visible).
-    await delivered.getByText(`Scheduled task “${title}”`, { exact: true }).waitFor({ timeout: 45_000 });
+    await delivered.getByText(`Automation “${title}”`, { exact: true }).waitFor({ timeout: 45_000 });
     t.assert.equal(await delivered.count(), 1);
     t.assert.equal(await replies.filter({ hasText: "The stock check is scheduled." }).count(), 1);
     t.assert.equal(await input.inputValue(), draft);
     await settlesAtBottom(page);
-    await t.screenshot(page, "scheduled-result-live", { caption: "A scheduled task's result appears in the open chat under a small label, without a reload; the unsent draft stays." });
+    await t.screenshot(page, "scheduled-result-live", { caption: "An automation's result appears in the open chat under a small label, without a reload; the unsent draft stays." });
     await page.reload();
-    await delivered.getByText(`Scheduled task “${title}”`, { exact: true }).waitFor();
+    await delivered.getByText(`Automation “${title}”`, { exact: true }).waitFor();
     t.assert.equal(await delivered.count(), 1);
     t.assert.equal(await replies.filter({ hasText: "Quiet check" }).count(), 0);
     const otherHistory = await fetch(web.url + "/eve/v1/web", { headers: { cookie: teammate.cookie } });
@@ -185,9 +193,9 @@ test("web chat approves a scheduled task and shows its background result on the 
     await zh.locator(".is-assistant").filter({ hasText: result }).first().waitFor({ timeout: 60_000 });
     await makeDue(task.id, 10);
     await tickSchedules();
-    await zh.locator(".is-assistant").getByText(`定时任务「${title}」`, { exact: true }).waitFor({ timeout: 75_000 });
+    await zh.locator(".is-assistant").getByText(`自动任务「${title}」`, { exact: true }).waitFor({ timeout: 75_000 });
     await settlesAtBottom(zh);
-    await t.screenshot(zh, "scheduled-result-live-zh", { caption: "中文用户的定时任务结果同样直接出现在打开着的聊天页，标签为「定时任务」。" });
+    await t.screenshot(zh, "scheduled-result-live-zh", { caption: "中文用户的自动任务结果同样直接出现在打开着的聊天页，标签为「自动任务」。" });
     t.assert.deepEqual(zh.errors, []);
 
     const failedTask = async (title, instruction) => {
@@ -205,7 +213,7 @@ test("web chat approves a scheduled task and shows its background result on the 
     await zh.reload();
     await zh.getByText(zhNotice, { exact: true }).waitFor({ timeout: 60_000 });
     await settlesAtBottom(zh);
-    await t.screenshot(zh, "scheduled-failure-zh", { caption: "定时任务运行出错时，目标聊天收到一条中文提示。" });
+    await t.screenshot(zh, "scheduled-failure-zh", { caption: "自动任务运行出错时，目标聊天收到一条中文提示。" });
 
     await t.query('UPDATE "user" SET locale = $1 WHERE id = $2', ["en", owner.userId]);
     await t.query('UPDATE credit_grant SET "remainingMicros" = 0 WHERE "organizationId" = $1', [team.id]);
@@ -213,7 +221,7 @@ test("web chat approves a scheduled task and shows its background result on the 
     const beforeCredits = modelCalls;
     await tickSchedules();
     await tickSchedules();
-    const enNotice = "“Evening reminder” couldn’t run because your team is out of credits. Ask an admin to add credits.";
+    const enNotice = `“Evening reminder” couldn’t run because your team is out of credits. Ask an admin (${owner.name}) to add credits.`;
     await page.goto(web.url + "/chat");
     await page.getByText(enNotice, { exact: true }).waitFor({ timeout: 60_000 });
     t.assert.equal(await page.getByText(enNotice, { exact: true }).count(), 1);
@@ -260,11 +268,11 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     method: "POST",
     body: { name: "Test orders", url: t.mcp.url, auth: { type: "bearer", token: FAKE_MCP_TOKEN } },
   });
-  const mcpConnection = `team-mcp-${mcpServer.id}`;
   const mcpCallCount = t.mcp.calls.length;
 
   let releaseFirstReply;
   const firstReplyHeld = new Promise((resolve) => { releaseFirstReply = resolve; });
+  const rightAwayHeld = Promise.withResolvers();
   const disconnectedReply = Promise.withResolvers();
   const followUp = "#e2e include a file";
   const holdApproval = Promise.withResolvers();
@@ -276,7 +284,7 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
   const gateway = createServer(async (req, res) => {
     if (req.method === "GET" && req.url === "/v1/models/catalog") {
       res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
-        models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.5", contextWindowTokens: 200_000 }] }],
+        models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.6", contextWindowTokens: 200_000 }] }],
         providerAliases: {},
       }));
       return;
@@ -313,6 +321,12 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
       res.end(sse({ type: "text-delta", id: "hello", delta: "**Waka**." }) + sse({ type: "text-end", id: "hello" }) + sse(finish(false)));
       return;
     }
+    if (said.includes("#e2e right away")) {
+      res.write(sse({ type: "text-start", id: "right-away" }) + sse({ type: "text-delta", id: "right-away", delta: "Shown while " }));
+      await rightAwayHeld.promise;
+      res.end(sse({ type: "text-delta", id: "right-away", delta: "it streams." }) + sse({ type: "text-end", id: "right-away" }) + sse(finish(false)));
+      return;
+    }
     if (said.includes("#e2e disconnect") || said.includes(followUp)) {
       await disconnectedReply.promise;
       const fileTool = !prompt.includes("write-report-file") ? ["write-report-file", "write_file", { filePath: "outputs/report.txt", content: "Private report." }]
@@ -335,8 +349,8 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
       return;
     }
     const cancel = prompt.includes("Cancel order stock-17") && (
-      !prompt.includes("cancel-search") ? ["cancel-search", "eve__search", { query: mcpConnection + "__" }]
-        : !prompt.includes("cancel-write") ? ["cancel-write", "eve__tool", { name: mcpConnection + "__cancel_order", input: { id: "stock-17" } }]
+      !prompt.includes("cancel-search") ? ["cancel-search", "integration_search", { source: "mcp" }]
+        : !prompt.includes("cancel-write") ? ["cancel-write", "integration_execute", { actionId: `mcp:${mcpServer.id}:cancel_order`, input: { id: "stock-17" } }]
         : null
     );
     if (cancel) {
@@ -393,6 +407,10 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     await secondTab.goto(web.url + "/chat");
     const secondInput = secondTab.getByRole("textbox", { name: "Message Waka" });
     const secondMessage = "#e2e second tab";
+    // Saving this tab's replies takes three seconds, so the page asks for its history before the reply is in it.
+    await t.query(`CREATE FUNCTION slow_reply() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(3); RETURN NEW; END $$`);
+    await t.query(`CREATE TRIGGER slow_reply BEFORE INSERT ON chat_state_lists FOR EACH ROW
+      WHEN (NEW.value::text LIKE '%echo: ${secondMessage}%') EXECUTE FUNCTION slow_reply()`);
     await secondInput.fill(secondMessage);
     await secondInput.press("Enter");
     await waitFor(async () => {
@@ -407,7 +425,30 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     await page.getByRole("button", { name: "Send" }).waitFor();
     await secondTab.locator(".is-assistant", { hasText: `echo: ${secondMessage}` }).waitFor({ timeout: 30_000 });
     await secondTab.getByRole("button", { name: "Send" }).waitFor();
+    await secondTab.waitForTimeout(1_000);
+    t.assert.equal(await secondTab.locator(".is-assistant", { hasText: `echo: ${secondMessage}` }).count(), 1, "a reply that was shown stays");
     t.assert.equal(modelRequests.filter((request) => lastUserText(request.prompt) === secondMessage).length, 1);
+
+    // A message sent while the last reply is still being saved streams its own reply.
+    const savedLate = "#e2e second tab, saved late";
+    await secondInput.fill(savedLate);
+    await secondInput.press("Enter");
+    await secondTab.locator(".is-assistant", { hasText: `echo: ${savedLate}` }).waitFor({ timeout: 30_000 });
+    await secondTab.getByRole("button", { name: "Send" }).waitFor();
+    const { messages: beforeSave } = await (await secondTab.request.get(web.url + "/eve/v1/web")).json();
+    t.assert.ok(!beforeSave.some(({ parts }) => parts[0].text === `echo: ${savedLate}`), "the page takes the next message before the reply is saved");
+    await secondInput.fill("#e2e right away");
+    await secondInput.press("Enter");
+    await secondTab.locator(".is-assistant", { hasText: "Shown while" }).waitFor({ timeout: 30_000 });
+    t.assert.equal(await secondTab.getByText("Still working…").count(), 0);
+    await t.screenshot(secondTab, "right-away", { caption: "A message sent while the last reply is still being saved: its reply shows as it is written." });
+    rightAwayHeld.resolve();
+    await secondTab.locator(".is-assistant", { hasText: "Shown while it streams." }).waitFor({ timeout: 30_000 });
+    await secondTab.getByRole("button", { name: "Send" }).waitFor();
+    for (const text of [`echo: ${savedLate}`, "Shown while it streams."]) {
+      t.assert.equal(await secondTab.locator(".is-assistant", { hasText: text }).count(), 1);
+    }
+    await t.query("DROP FUNCTION slow_reply CASCADE");
     await secondTab.close();
 
     await waitFor(async () => {
@@ -473,11 +514,12 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     await page.getByText("Still working…").waitFor();
     await page.getByRole("button", { name: "Stop", exact: true }).waitFor();
     holdApproval.resolve();
-    const approval = replies.filter({ hasText: "Cancel order?" });
+    const approval = replies.filter({ hasText: "Test orders · cancel_order" });
     const approve = approval.getByRole("button", { name: "Approve", exact: true });
     const deny = approval.getByRole("button", { name: "Deny", exact: true });
     await approve.waitFor({ timeout: 30_000 });
     t.assert.ok(await approve.isEnabled() && await deny.isEnabled());
+    await approval.getByText("This may not be possible to undo.").waitFor();
     t.assert.equal(await page.getByText("Still working…").count(), 0);
     t.assert.equal(t.mcp.calls.slice(mcpCallCount).length, 0);
     await t.screenshot(page, "approval-recovered", { caption: "断流后，页面从历史中找到了待审批消息，可以直接点击选项。" });
@@ -489,14 +531,13 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     t.assert.ok(await approve.isEnabled() && await deny.isEnabled());
     await page.unroute(/\/eve\/v1\/web$/, chatPost);
     await approve.evaluate(button => { button.click(); button.click(); });
-    await page.locator(".is-user").getByText("Approve", { exact: true }).waitFor();
     t.assert.equal(await approval.locator('[data-slot="chat-approval-choices"]').count(), 0);
     await approval.locator('[data-slot="chat-approval-status"][data-outcome="approved"]').getByText("Approved", { exact: true }).waitFor();
     await t.screenshot(page, "approval-locked", { caption: "点击同意后，按钮替换为单一的「Approved」结果状态。" });
     await replies.filter({ hasText: "Order stock-17 is cancelled." }).waitFor({ timeout: 60_000 });
     t.assert.deepEqual(t.mcp.calls.slice(mcpCallCount).map((call) => [call.name, call.arguments]), [["cancel_order", { id: "stock-17" }]]);
 
-    t.assert.equal(await page.locator(".is-user").getByText("Approve", { exact: true }).count(), 1);
+    t.assert.equal(await page.locator(".is-user").getByText("Approve", { exact: true }).count(), 0, "a click answers the card, it is not a message");
 
     // History comes back after a reload, keeping the settled approval card status instead of a raw numbered list.
     await page.reload();
@@ -504,7 +545,7 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     await page.locator(".is-user", { hasText: "Say hello" }).waitFor();
     // Replies keep their markdown after the reload.
     await replies.locator("strong", { hasText: "Waka" }).or(replies.locator(".font-semibold", { hasText: "Waka" })).first().waitFor();
-    const reloadedApproval = replies.filter({ hasText: "Cancel order?" });
+    const reloadedApproval = replies.filter({ hasText: "Test orders · cancel_order" });
     t.assert.equal(await reloadedApproval.locator("ol > li").count(), 0);
     await reloadedApproval.locator('[data-slot="chat-approval-status"][data-outcome="approved"]').getByText("Approved", { exact: true }).waitFor();
     await t.screenshot(page, "history", { caption: "After a reload the conversation is shown again." });
@@ -550,7 +591,7 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     await disconnectNextChatStream(closingPage);
     await closingInput.fill(followUp);
     await t.screenshot(closingPage, "send-while-waiting", { caption: "上一轮在后台处理时，同一页面可停止它，也可以继续发送新消息。" });
-    await closingPage.getByRole("button", { name: "Send", exact: true }).click();
+    await closingPage.getByRole("button", { name: "Send · Steer", exact: true }).click();
     const joined = await waitFor(() => modelRequests.find(request => lastUserText(request.prompt).includes(followUp)),
       { message: "the follow-up to steer the blocked generation" });
     t.assert.ok(JSON.stringify(joined.prompt).includes("#e2e disconnect"));
@@ -592,7 +633,6 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     await closingInput.press("Enter");
     await waitFor(() => modelRequests.some(request => lastUserText(request.prompt).includes("#e2e stop detail")),
       { message: "the second delivery to join the turn before Stop" });
-    await closingPage.getByRole("button", { name: "Send" }).waitFor();
     const stopResponse = closingPage.waitForResponse(response => response.request().method() === "DELETE");
     await closingPage.getByRole("button", { name: "Stop" }).click();
     const cancelled = await stopResponse;
@@ -762,6 +802,7 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     t.assert.deepEqual(other.errors, []);
   } finally {
     releaseFirstReply();
+    rightAwayHeld.resolve();
     holdApproval.resolve();
     disconnectedReply.resolve();
     cancelHeld.resolve();
@@ -769,6 +810,108 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     await new Promise((resolve) => gateway.close(resolve));
   }
 }, { timeout: 300_000 });
+
+test("web chat ends one admin reply with a held low-credit warning, and a member never sees it", async (t) => {
+  const admin = await t.user("Low Credit Admin");
+  const team = await t.team(admin, "Low Credit Team");
+  const teammate = await t.member(admin, team, "Low Credit Teammate");
+  const gateway = createServer(async (req, res) => {
+    if (req.method === "GET" && req.url === "/v1/models/catalog") {
+      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
+        models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.6", contextWindowTokens: 200_000 }] }],
+        providerAliases: {},
+      }));
+      return;
+    }
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    if (req.method !== "POST" || !req.url?.endsWith("/language-model")) {
+      res.writeHead(404).end();
+      return;
+    }
+    const said = lastUserText(JSON.parse(Buffer.concat(chunks).toString()).prompt);
+    const text = said.includes("opened web chat with you for the first time") ? INTRO : `echo: ${said}`;
+    res.setHeader("content-type", "text/event-stream");
+    res.end(sse({ type: "text-start", id: "r" }) + sse({ type: "text-delta", id: "r", delta: text }) +
+      sse({ type: "text-end", id: "r" }) + sse(finish(false)));
+  }).listen(0, "127.0.0.1");
+  await once(gateway, "listening");
+  let web;
+  try {
+    const { PORT, BETTER_AUTH_URL, WAKA_NEXT_DIST_DIR, ...stackEnv } = t.stack.env;
+    web = await t.stack.startWeb("web-low-credit", {
+      ...stackEnv,
+      WAKA_AGENT_TRACES_ENDPOINT: "",
+      WAKA_E2E_GATEWAY_ORIGIN: `http://127.0.0.1:${gateway.address().port}`,
+      WAKA_MODEL: modelId,
+      AI_GATEWAY_API_KEY: "test-gateway-key",
+      AISA_API_KEY: "",
+      RESEND_API_KEY: "",
+      WAKA_BILLING: "1",
+    }, { cleanEnv: true });
+    const open = async (user) => {
+      const page = await t.page(user);
+      await page.goto(web.url + "/chat");
+      const replies = page.locator(".is-assistant");
+      await replies.filter({ hasText: INTRO }).waitFor({ timeout: 90_000 });
+      const idle = () => page.getByRole("button", { name: "Send" }).waitFor();
+      const send = async (text) => {
+        await idle();
+        const input = page.getByRole("textbox", { name: "Message Waka" });
+        await input.fill(text);
+        await input.press("Enter");
+        const reply = replies.filter({ hasText: `echo: ${text}` });
+        await reply.waitFor({ timeout: 60_000 });
+        await idle();
+        return reply;
+      };
+      return { page, replies, send, warnings: replies.filter({ hasText: "credits left" }) };
+    };
+    const own = await open(admin);
+    const other = await open(teammate);
+
+    // The warning a charge leaves when the balance runs low and no auto top-up will refill it.
+    await t.query(`INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at, updated_at)
+      SELECT 'low-credit-notice', $1, json_build_object('kind', 'low', 'balanceMicros', COALESCE(SUM("remainingMicros"), 0)::text)::text, now() + interval '1 day', now()
+      FROM credit_grant WHERE "organizationId" = $1`, [team.id]);
+
+    // A member's turn neither shows the warning nor uses it up.
+    await other.send("Member turn before the warning");
+    t.assert.equal(await other.warnings.count(), 0);
+    const [held] = await t.query("SELECT value FROM chat_state_cache WHERE key_prefix = 'low-credit-notice' AND cache_key = $1", [team.id]);
+    t.assert.equal(JSON.parse(held.value).turn, undefined);
+
+    // The admin's next reply ends with it while it streams, without a reload.
+    const warned = await own.send("Admin turn with the warning");
+    await warned.getByText(/Your team has [\d,]+ credits left\. Add credits in Billing before Waka pauses\.$/).waitFor({ timeout: 10_000 });
+    t.assert.equal(await warned.getByRole("link", { name: "Billing" }).getAttribute("href"), "/billing");
+    await settlesAtBottom(own.page);
+    await t.screenshot(own.page, "low-credits-live", { caption: "Credits are running low and no auto top-up will refill them: the admin's next reply ends with the credits left and a Billing link." });
+
+    await own.page.reload();
+    await own.warnings.waitFor({ timeout: 30_000 });
+    t.assert.equal(await own.warnings.count(), 1);
+    t.assert.equal(await warned.getByRole("link", { name: "Billing" }).getAttribute("href"), "/billing");
+    await settlesAtBottom(own.page);
+    await t.screenshot(own.page, "low-credits-reload", { caption: "After a reload the warning is still there, once, on the same reply." });
+
+    const next = await own.send("Admin turn after the warning");
+    t.assert.equal(await next.getByText("credits left").count(), 0);
+    t.assert.equal(await own.warnings.count(), 1);
+    await settlesAtBottom(own.page);
+    await t.screenshot(own.page, "low-credits-once", { caption: "The admin's next reply has no warning." });
+
+    // The member still sees none, live or after a reload.
+    await other.send("Member turn after the warning");
+    await other.page.reload();
+    await other.replies.filter({ hasText: "echo: Member turn after the warning" }).waitFor({ timeout: 30_000 });
+    t.assert.equal(await other.warnings.count(), 0);
+    t.assert.deepEqual([...own.page.errors, ...other.page.errors], []);
+  } finally {
+    await web?.stop();
+    await new Promise((resolve) => gateway.close(resolve));
+  }
+}, { timeout: 180_000 });
 
 test("personal scheduled tasks share web chat context without leaking across concurrent turns while team tasks stay isolated", async (t) => {
   const owner = await t.user("Shared Schedule Owner");
@@ -793,7 +936,7 @@ test("personal scheduled tasks share web chat context without leaking across con
   const gateway = createServer(async (req, res) => {
     if (req.method === "GET" && req.url === "/v1/models/catalog") {
       res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
-        models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.5", contextWindowTokens: 200_000 }] }],
+        models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.6", contextWindowTokens: 200_000 }] }],
         providerAliases: {},
       }));
       return;
@@ -909,6 +1052,8 @@ test("personal scheduled tasks share web chat context without leaking across con
     // Start the personal scheduled run and hold it mid-stream while the user sends a concurrent web message.
     const tickPersonal = tickSchedules();
     await personalStarted.promise;
+    const { running } = await (await page.request.get(web.url + "/eve/v1/web")).json();
+    t.assert.equal(running, undefined, "a scheduled run is not a turn that answers the member");
 
     const followUpPost = page.waitForResponse((response) =>
       response.url().endsWith("/eve/v1/web") && response.request().method() === "POST");
@@ -940,7 +1085,7 @@ test("personal scheduled tasks share web chat context without leaking across con
 
     await page.reload();
     const personalBubble = replies.filter({ hasText: personalReply });
-    await personalBubble.getByText("Scheduled task “Personal followup”", { exact: true }).waitFor({ timeout: 30_000 });
+    await personalBubble.getByText("Automation “Personal followup”", { exact: true }).waitFor({ timeout: 30_000 });
     t.assert.equal(await personalBubble.count(), 1);
     t.assert.equal(await replies.filter({ hasText: followUpReply }).count(), 1);
 
@@ -972,11 +1117,11 @@ test("personal scheduled tasks share web chat context without leaking across con
 
     await page.reload();
     const teamBubble = replies.filter({ hasText: teamReply });
-    await teamBubble.getByText("Scheduled task “Team isolated check”", { exact: true }).waitFor({ timeout: 30_000 });
+    await teamBubble.getByText("Automation “Team isolated check”", { exact: true }).waitFor({ timeout: 30_000 });
     t.assert.equal(await teamBubble.count(), 1);
     t.assert.equal(await replies.filter({ hasText: `LEAKED ${secretCode}` }).count(), 0);
     await t.screenshot(page, "shared-and-isolated-scheduled-chat", {
-      caption: "个人定时任务复用原聊天上下文且并发不串流，团队定时任务保持独立隔离。",
+      caption: "个人自动任务复用原聊天上下文且并发不串流，团队自动任务保持独立隔离。",
     });
     t.assert.deepEqual(page.errors, []);
 
@@ -1054,7 +1199,7 @@ test("web chat approves the usage limit and then a conversation AIsa budget", as
   const owner = await t.user("AIsa Approver");
   await t.team(owner, "AIsa Approvals");
   const task = "#e2e quote and run the paid lookup";
-  const approval = "Run this paid request for an estimated US$0.11?";
+  const approval = "Run this paid request for an estimated 55 credits?";
   const detail = "• Keyword overview — 3 keywords (tenda, tenda atacado, …) · Brazil · pt";
   const done = "Paid lookup complete.";
   const budget = "Waka paused this conversation as a safety check";
@@ -1066,7 +1211,7 @@ test("web chat approves the usage limit and then a conversation AIsa budget", as
   const gateway = createServer(async (req, res) => {
     const json = (body) => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(body));
     if (req.url === "/v1/models/catalog") {
-      return json({ models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.5", contextWindowTokens: 200_000 }] }], providerAliases: {} });
+      return json({ models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.6", contextWindowTokens: 200_000 }] }], providerAliases: {} });
     }
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
@@ -1112,6 +1257,9 @@ test("web chat approves the usage limit and then a conversation AIsa budget", as
       AI_GATEWAY_API_KEY: "test-gateway-key",
       AISA_API_KEY: "test-aisa-key",
       AISA_MCP_URL: origin + "/mcp",
+      // Cards show what the team pays: US$0.11 and US$1 are 55 and 500 credits at this rate.
+      WAKA_BILLING: "1",
+      WAKA_CREDIT_MARKUP: "1.25",
       // Keep the US$0.11 quote above the automatic limit, whatever its default.
       WAKA_AISA_TURN_USD_LIMIT: "0.10",
       WAKA_SESSION_USD_LIMIT: "0.010",
@@ -1128,25 +1276,169 @@ test("web chat approves the usage limit and then a conversation AIsa budget", as
     await approve(budget).click({ timeout: 40_000 });
     await approve(approval).waitFor({ timeout: 40_000 });
     const card = page.locator('[data-slot="chat-approval-card"]').filter({ hasText: approval });
-    t.assert.equal(await card.locator('[data-slot="chat-approval-details"]').innerText(), detail + "\n\nOptional conversation budget (7 days) · US$1");
+    t.assert.equal(await card.locator('[data-slot="chat-approval-details"]').innerText(), detail + "\n\nOptional conversation budget (7 days) · 500 credits");
     t.assert.doesNotMatch(await card.innerText(), /dataforseo|arguments|[{}]/);
     await t.screenshot(page, "paid-batch-preview", { caption: "The member can review the lookup, market and price before approving the batch." });
     t.assert.deepEqual(rpcCalls, ["batch_quote"], "continuing the session cannot authorize the paid batch");
-    await card.getByRole("button", { name: "Approve up to US$1", exact: true }).click();
+    await card.getByRole("button", { name: "Approve up to 500 credits", exact: true }).click();
     await replies.filter({ hasText: done }).or(replies.filter({ hasText: approval }).nth(1)).waitFor({ timeout: 35_000 });
     t.assert.equal(await replies.filter({ hasText: approval }).count(), 1, "the paid approval must not reopen");
     await page.reload();
     await replies.filter({ hasText: done }).waitFor();
     t.assert.equal(await replies.filter({ hasText: budget }).count(), 1);
     t.assert.equal(await replies.filter({ hasText: approval }).count(), 1);
-    t.assert.equal(await card.locator('[data-slot="chat-approval-details"]').innerText(), detail + "\n\nOptional conversation budget (7 days) · US$1");
-    t.assert.equal(await page.locator(".is-user").getByText("Approve up to US$1", { exact: true }).count(), 1);
+    t.assert.equal(await card.locator('[data-slot="chat-approval-details"]').innerText(), detail + "\n\nOptional conversation budget (7 days) · 500 credits");
+    t.assert.equal(await page.locator(".is-user").getByText("Approve", { exact: false }).count(), 0, "a click answers the card, it is not a message");
     t.assert.equal(await card.getAttribute("data-outcome"), "approved");
     t.assert.deepEqual(rpcCalls, ["batch_quote", "batch_use"]);
-    await t.screenshot(page, "paid-batch-approved", { caption: "The session continued, then the member approved a US$1 conversation budget and received its result." });
+    await t.screenshot(page, "paid-batch-approved", { caption: "The session continued, then the member approved a 500-credit conversation budget and received its result." });
   } finally {
     await web?.stop();
     gateway.closeAllConnections();
     await new Promise(resolve => gateway.close(resolve));
   }
 }, { timeout: 240_000 });
+
+test("web chat finishes a request that ran out of credits once a top-up is paid, and its email goes out once", async (t) => {
+  const admin = await t.user("Top-up Admin");
+  const team = await t.team(admin, "Top-up Team");
+  const [{ id: memberId }] = await t.query('SELECT id FROM member WHERE "organizationId" = $1', [team.id]);
+  const connector = await startFakeConnector({ memberData: true });
+  const account = connector.seedAccount("gmail", memberId);
+  await t.query(
+    `INSERT INTO connection (id, "organizationId", provider, "accountLabel", status, "connectedByUserId", "connectedAccountId", "remoteProjectId", "providerConfigId", "ownerMemberId", "remoteUserId", "updatedAt")
+     VALUES ($1, $2, 'gmail', 'Work', 'active', $3, $4, $5, $6, $7, $7, now())`,
+    [randomUUID(), team.id, admin.userId, account.connectedAccountId, connector.env.OOMOL_PROJECT_ID, account.providerConfigId, memberId]);
+  const mail = { to: "ana@customer.example.test", subject: "Friday delivery", body: "Hi Ana,\n\nYour order leaves on Friday." };
+  const request = "Email Ana that her order leaves on Friday", answer = "Ana knows that her order leaves on Friday.";
+  const unwanted = "Write a long report about Friday", unfinished = "The report starts here.";
+  const writing = Promise.withResolvers(), release = Promise.withResolvers();
+  const prompts = [];
+  const gateway = createServer(async (req, res) => {
+    if (req.method === "GET" && req.url === "/v1/models/catalog") {
+      return void res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
+        models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.6", contextWindowTokens: 200_000 }] }],
+        providerAliases: {},
+      }));
+    }
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    if (req.method !== "POST" || !req.url?.endsWith("/language-model")) return void res.writeHead(404).end();
+    const { prompt } = JSON.parse(Buffer.concat(chunks).toString());
+    const said = JSON.stringify(prompt.filter((message) => message.role === "user"));
+    prompts.push(said);
+    res.setHeader("content-type", "text/event-stream");
+    const write = (text) => res.write(sse({ type: "text-start", id: "r" }) + sse({ type: "text-delta", id: "r", delta: text }));
+    if (said.includes(unwanted)) {
+      write(unfinished);
+      writing.resolve();
+      await release.promise;
+    } else if (said.includes(request)) {
+      // The model sends the email unless the conversation shows that it did.
+      const sent = prompt.some((message) => message.role === "tool" && message.content.some((part) => part.toolCallId === "mail"));
+      if (!sent) {
+        return void res.end(sse({ type: "tool-call", toolCallId: "mail", toolName: "integration_execute",
+          input: JSON.stringify({ actionId: "gmail.send_email", scope: "personal", account: "Work", language: "en", input: mail }) }) + sse(finish(true)));
+      }
+      write(answer);
+    } else write(INTRO);
+    res.end(sse({ type: "text-end", id: "r" }) + sse(finish(false)));
+  }).listen(0, "127.0.0.1");
+  await once(gateway, "listening");
+
+  let web;
+  try {
+    // The team pays for a plan, so that it can buy a top-up.
+    const billing = (path, body) => t.request(path, { method: "POST", cookie: admin.cookie, body });
+    const start = await billing("/api/auth/subscription/upgrade", { plan: "basic", referenceId: team.id, customerType: "organization", disableRedirect: true });
+    t.assert.equal(start.status, 200, start.text);
+    const checkout = t.stack.stripe.completeCheckout(start.json.url);
+    await checkout.publishSubscription();
+    await checkout.publishInvoice();
+
+    const { PORT, BETTER_AUTH_URL, WAKA_NEXT_DIST_DIR, ...stackEnv } = t.stack.env;
+    web = await t.stack.startWeb("web-top-up", {
+      ...stackEnv, ...connector.env, WAKA_E2E_GATEWAY_ORIGIN: `http://127.0.0.1:${gateway.address().port}`, WAKA_MODEL: modelId,
+      AI_GATEWAY_API_KEY: "test-gateway-key", WAKA_E2E_BASE_SANDBOX: "1", AISA_API_KEY: "", RESEND_API_KEY: "",
+    }, { cleanEnv: true });
+    const page = await t.page(admin, { viewport: { width: 1280, height: 900 } });
+    await page.goto(web.url + "/chat");
+    const input = page.getByRole("textbox", { name: "Message Waka" });
+    const replies = page.locator(".is-assistant");
+    const reply = (text) => replies.filter({ hasText: text });
+    const send = async (text) => { await input.fill(text); await input.press("Enter"); };
+    await reply(INTRO).waitFor({ timeout: 90_000 });
+
+    // The last credits go while the email waits for approval. It is sent, and the request stops before it can say so.
+    await send(request);
+    const approve = replies.getByRole("button", { name: "Approve", exact: true });
+    await approve.waitFor({ timeout: 60_000 });
+    await setCredits(t, team, "empty");
+    await approve.click();
+    const notice = reply("Your team ran out of credits, so I stopped before finishing.");
+    await notice.getByText("I will continue on my own if credits arrive within 24 hours.").waitFor({ timeout: 60_000 });
+    t.assert.equal(await notice.getByRole("link", { name: "Billing" }).getAttribute("href"), "/billing");
+    const mails = () => connector.attempts.map((call) => call.input);
+    t.assert.deepEqual(mails(), [mail]);
+    await settlesAtBottom(page);
+    await t.screenshot(page, "stopped", { caption: "The notice says that Waka continues by itself after a top-up, and how to call it off." });
+
+    // Billing lists the request and leads back to it.
+    await page.goto(web.url + "/billing");
+    const stopped = page.getByRole("region", { name: "Stopped requests" });
+    await stopped.getByText(request, { exact: true }).waitFor({ timeout: 90_000 });
+    await stopped.getByText("Continues when credits arrive").waitFor();
+    await page.getByRole("alert").getByText("Your stopped requests continue by themselves when credits arrive.").waitFor();
+    await t.screenshot(page, "billing", { caption: "Billing shows the stopped request with a button back to its conversation." });
+    await stopped.getByRole("link", { name: `Open conversation: ${request}` }).click();
+    await page.waitForURL(web.url + "/chat");
+    await notice.waitFor({ timeout: 60_000 });
+
+    const before = prompts.length;
+    await runSchedules(t, web.url);
+    t.assert.equal(prompts.length, before, "nothing starts without credits");
+    const paid = await billing(`/api/orgs/${team.id}/billing/top-up`, { amountMicros: "10000000" });
+    t.assert.equal(paid.json?.status, "paid", paid.text);
+    await runSchedules(t, web.url);
+
+    // The open page shows both without a reload, and a reload shows the same.
+    const line = `Credits arrived, I am continuing “${request}”.`;
+    const shown = async () => {
+      await reply(answer).waitFor({ timeout: 90_000 });
+      const texts = await replies.allInnerTexts();
+      const places = [line, answer].map((part) => texts.flatMap((text, index) => text.includes(part) ? [index] : []));
+      t.assert.deepEqual(places.map(({ length }) => length), [1, 1], texts.join("\n---\n"));
+      t.assert.ok(places[0][0] < places[1][0], "the line comes before the answer");
+      return places.map(([index]) => texts[index]);
+    };
+    const live = await shown();
+    await settlesAtBottom(page);
+    await t.screenshot(page, "continued", { caption: "After the top-up Waka says once that it continues, and finishes the request in the same conversation." });
+    await page.reload();
+    t.assert.deepEqual(await shown(), live);
+    t.assert.equal(await page.locator(".is-user", { hasText: request }).count(), 1, "nobody seems to have asked again");
+    t.assert.deepEqual(mails(), [mail], "the email went out once");
+    t.assert.ok(prompts.at(-1).includes(CONTINUES));
+    await waitFor(async () => await stoppedRequests(t, team) === 0, { message: "the request to be finished" });
+
+    // Stop ends work that Waka continued by itself, and it does not start again.
+    await setCredits(t, team, "empty");
+    await send(unwanted);
+    await reply("I will start on my own if credits arrive within 24 hours.").waitFor({ timeout: 60_000 });
+    await setCredits(t, team, "full");
+    await runSchedules(t, web.url);
+    await writing.promise;
+    await page.reload();
+    await page.getByRole("button", { name: "Stop", exact: true }).click({ timeout: 60_000 });
+    await waitFor(async () => await stoppedRequests(t, team) === 0, { message: "the continued request to stop" });
+    const calls = prompts.length;
+    await runSchedules(t, web.url);
+    t.assert.equal(prompts.length, calls, "a stopped continuation stays stopped");
+    t.assert.deepEqual(page.errors, []);
+  } finally {
+    release.resolve();
+    await web?.stop();
+    gateway.closeAllConnections();
+    await Promise.all([new Promise((resolve) => gateway.close(resolve)), connector.close()]);
+  }
+}, { billing: true, stripe: true, oneTimeTopUps: true, timeout: 420_000 });

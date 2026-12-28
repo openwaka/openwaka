@@ -16,10 +16,15 @@ const finish = (toolCalls) => ({
 const reply = (id, text) => sse({ type: "text-start", id }) + sse({ type: "text-delta", id, delta: text }) + sse({ type: "text-end", id }) + sse(finish(false));
 const toolCall = (id, name, input) => sse({ type: "tool-call", toolCallId: id, toolName: name, input: JSON.stringify(input) }) + sse(finish(true));
 
-function lastUserText(prompt) {
-  const user = prompt.filter((message) => message.role === "user").at(-1);
-  const content = Array.isArray(user?.content) ? user.content : [{ type: "text", text: String(user?.content ?? "") }];
+function messageText(message) {
+  const content = Array.isArray(message?.content) ? message.content : [{ type: "text", text: String(message?.content ?? "") }];
   return content.filter((part) => part.type === "text").map((part) => part.text).join("\n");
+}
+
+function lastUserText(prompt) {
+  // Mid-turn harness announcements (such as the research grounding check) arrive as trailing user messages.
+  const user = prompt.filter((message) => message.role === "user" && !messageText(message).includes("Grounding check for this research turn")).at(-1);
+  return user ? messageText(user) : "";
 }
 
 function hasToolResult(prompt, toolCallId) {
@@ -175,14 +180,14 @@ test("web: scheduled tasks honor pre-approved AIsa per-run budget, block over-bu
 
     // 2. Console: create a scheduled task with $0.50 AIsa per-run budget.
     await page.goto(web.url + "/reminders");
-    await page.getByRole("button", { name: "New task", exact: true }).first().click();
+    await page.getByRole("button", { name: "New automation", exact: true }).first().click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Title").fill("Competitor Monthly");
     await dialog.getByLabel("What should Waka do?").fill(BUDGETED_INSTRUCTION);
     t.assert.equal(await dialog.getByLabel("AIsa data budget per run (USD, optional)").getAttribute("placeholder"), "Default (US$0.30/run)");
     await dialog.getByLabel("AIsa data budget per run (USD, optional)").fill("0.50");
     await t.screenshot(page, "form-aisa-budget", { caption: "新建定时任务表单：设置单次 AIsa 数据预算 US$0.50。" });
-    await dialog.getByRole("button", { name: "Create task" }).click();
+    await dialog.getByRole("button", { name: "Create automation" }).click();
     await page.getByRole("button", { name: "Open Competitor Monthly", exact: true }).waitFor({ timeout: 30_000 });
 
     const budgetedTask = (await t.api(owner, tasksPath)).items.find((item) => item.title === "Competitor Monthly");
@@ -210,11 +215,11 @@ test("web: scheduled tasks honor pre-approved AIsa per-run budget, block over-bu
 
     // 3. Control group: create a scheduled task with NO AIsa budget and trigger Run now.
     await page.goto(web.url + "/reminders");
-    await page.getByRole("button", { name: "New task", exact: true }).first().click();
+    await page.getByRole("button", { name: "New automation", exact: true }).first().click();
     const controlDialog = page.getByRole("dialog");
     await controlDialog.getByLabel("Title").fill("Unbudgeted Control");
     await controlDialog.getByLabel("What should Waka do?").fill(UNBUDGETED_INSTRUCTION);
-    await controlDialog.getByRole("button", { name: "Create task" }).click();
+    await controlDialog.getByRole("button", { name: "Create automation" }).click();
     await page.getByRole("button", { name: "Open Unbudgeted Control", exact: true }).waitFor({ timeout: 30_000 });
 
     const controlTask = (await t.api(owner, tasksPath)).items.find((item) => item.title === "Unbudgeted Control");

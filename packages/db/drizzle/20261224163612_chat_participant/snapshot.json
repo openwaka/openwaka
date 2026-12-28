@@ -1,0 +1,362 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "f95c44bc-d29a-47d7-b2b1-9f04c221145c",
+  "prevIds": [
+    "184e56d8-5cc0-4ef7-b3e9-1bfca25e2e29"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "chat_participant"
+      ],
+      "writes": [
+        "s|tbl|public.chat_participant",
+        "n|tbl|public.chat_participant",
+        "e|tbl|public.chat_participant",
+        "n|rel|public.chat_participant",
+        "n|type|public.chat_participant",
+        "n|rel|public.chat_participant_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "chat_participant",
+        "chat_participant_organizationId_memberId_idx"
+      ],
+      "writes": [
+        "s|idx|public.chat_participant_organizationId_memberId_idx",
+        "n|idx|public.chat_participant_organizationId_memberId_idx",
+        "e|idx|public.chat_participant_organizationId_memberId_idx",
+        "n|rel|public.chat_participant_organizationId_memberId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.chat_participant",
+        "n|sch|public",
+        "n|col|public.chat_participant.organizationId",
+        "n|col|public.chat_participant.memberId"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "chat_participant"
+      ],
+      "writes": [
+        "s|fk|public.chat_participant.chat_participant_organizationId_organization_id_fkey",
+        "n|fk|public.chat_participant.chat_participant_organizationId_organization_id_fkey",
+        "e|fk|public.chat_participant.chat_participant_organizationId_organization_id_fkey",
+        "n|con|public.chat_participant.chat_participant_organizationId_organization_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.chat_participant",
+        "n|sch|public",
+        "n|tbl|public.organization",
+        "n|sch|public",
+        "n|col|public.chat_participant.organizationId",
+        "n|col|public.organization.id",
+        "e|uniqueness|public.organization.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "chat_participant"
+      ],
+      "writes": [
+        "s|fk|public.chat_participant.chat_participant_memberId_member_id_fkey",
+        "n|fk|public.chat_participant.chat_participant_memberId_member_id_fkey",
+        "e|fk|public.chat_participant.chat_participant_memberId_member_id_fkey",
+        "n|con|public.chat_participant.chat_participant_memberId_member_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.chat_participant",
+        "n|sch|public",
+        "n|tbl|public.member",
+        "n|sch|public",
+        "n|col|public.chat_participant.memberId",
+        "n|col|public.member.id",
+        "e|uniqueness|public.member.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "chat_participant"
+      ],
+      "writes": [
+        "s|fk|public.chat_participant.chat_participant_addedByUserId_user_id_fkey",
+        "n|fk|public.chat_participant.chat_participant_addedByUserId_user_id_fkey",
+        "e|fk|public.chat_participant.chat_participant_addedByUserId_user_id_fkey",
+        "n|con|public.chat_participant.chat_participant_addedByUserId_user_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.chat_participant",
+        "n|sch|public",
+        "n|tbl|public.user",
+        "n|sch|public",
+        "n|col|public.chat_participant.addedByUserId",
+        "n|col|public.user.id",
+        "e|uniqueness|public.user.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "chat_participant"
+      ],
+      "writes": [
+        "s|fk|public.chat_participant.chat_participant_chat_fkey",
+        "n|fk|public.chat_participant.chat_participant_chat_fkey",
+        "e|fk|public.chat_participant.chat_participant_chat_fkey",
+        "n|con|public.chat_participant.chat_participant_chat_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.chat_participant",
+        "n|sch|public",
+        "n|tbl|public.chat",
+        "n|sch|public",
+        "n|col|public.chat_participant.chatId",
+        "n|col|public.chat_participant.organizationId",
+        "n|col|public.chat.id",
+        "n|col|public.chat.organizationId",
+        "e|uniqueness|public.chat.id.organizationId"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "chat_participant",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_participant",
+        "name": "chatId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_participant",
+        "name": "organizationId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_participant",
+        "name": "memberId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_participant",
+        "name": "addedByUserId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_participant",
+        "name": "createdAt",
+        "type": "timestamp(3)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_participant",
+        "name": "chat_participant_organizationId_memberId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "organizationId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "memberId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_participant",
+        "name": "chat_participant_organizationId_organization_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "organizationId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "organization",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_participant",
+        "name": "chat_participant_memberId_member_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "memberId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "member",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_participant",
+        "name": "chat_participant_addedByUserId_user_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "addedByUserId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "user",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_participant",
+        "name": "chat_participant_chat_fkey",
+        "nameExplicit": true,
+        "columns": [
+          "chatId",
+          "organizationId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "chat",
+        "columnsTo": [
+          "id",
+          "organizationId"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_participant",
+        "name": "chat_participant_pkey",
+        "columns": [
+          "chatId",
+          "memberId"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

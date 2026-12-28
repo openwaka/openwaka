@@ -1,21 +1,27 @@
-import { slackPreviewMrkdwn } from "./slack-markdown";
+import { chunkPlainText, slackPreviewMrkdwn } from "./slack-markdown";
+import { approvedAlways, REVIEWED_CHANGES } from "../../lib/connector-approval-target";
+import { alwaysApproved, offeredAlwaysApprove } from "../../lib/connector-always-approve";
 import { offeredBudget } from "../../lib/aisa-choices";
-import { slackBatchControls } from "./batch-channel-controls";
+import { rowCells, shownPart } from "../../lib/shown-part";
+import { slackBatchControls, withSlackViewAll } from "./batch-channel-controls";
+import { splitDetails } from "../../lib/approval-details";
 import { batchRows, whatsappBatchText } from "../../lib/batch-selection";
 import {
   APPROVAL_COPY,
+  approvalWaitingStatus,
   inferApprovalLocale,
   numberedApprovalText,
   localizeApprovalOptionLabel,
   localizeApprovalOutcome,
-  parseTypedApprovalDecision,
-  type ApprovalDecision,
 } from "../../lib/approval-copy";
 import type { Locale } from "../../lib/locale";
+import { splitScript } from "../../lib/script-approval";
 
 import { memberLocale as chatLocale } from "./chat-link-copy";
 import { memberLocale } from "./connector-sign-in";
+import { showDetails } from "./approval-details";
 import { rejectedApproval } from "./product-events";
+import { hasConsentSection } from "./scheduled-consent-copy";
 import { sameInteractiveRequester, type MemberAuth } from "./tool-support";
 
 /** Eve supplies a fixed English budget prompt, so use the configured reply language for these cards. */
@@ -42,14 +48,34 @@ export function sameMemberResponder({ request, response }: {
   return { status: "rejected" as const, reason: "Only the person who requested this action can answer." };
 }
 
+// Eve exposes the decision but omits custom responder attributes.
+// Read the committed selection before execution consumes the same pin.
+// Adapter handlers get Eve's internal view, which the `eve/events` readers refuse, so the call comes from the opened event.
+export async function settledAlwaysApprove(ctx: {
+  session?: { id?: string; auth?: { current?: { attributes: Readonly<Record<string, unknown>> } | null } };
+}, approval: Pick<PendingApprovalRecord, "callId">, outcome: string | undefined) {
+  const { orgId, userId } = ctx.session?.auth?.current?.attributes ?? {};
+  if (outcome !== "accepted" || !approval.callId || !ctx.session?.id ||
+      typeof orgId !== "string" || typeof userId !== "string") return false;
+  return approvedAlways(orgId, userId, ctx.session.id, approval.callId).catch(() => false);
+}
+
 export type PendingApprovalRecord = {
+  alwaysApproved?: boolean;
   kind?: "approval" | "budget";
   interactionId: string;
+  /** The tool call the approval is for. */
+  callId?: string;
   locale: Locale;
-  optionIds: string[];
   options?: ApprovalOption[];
   prompt: string;
+  /** What has to reach the chat before the card, when it does not fit there. */
+  details?: string[];
+  /** When the chat app took the card that follows the details. Nothing sent before that answers it. */
+  shownAt?: number;
   messageId?: string;
+  /** Slack user ID of the member who can answer. */
+  requester?: string;
 };
 
 export type ApprovalUxState = {
@@ -81,6 +107,9 @@ export function trackOpenedInteraction(
     prompt?: string;
     options?: readonly ApprovalOption[];
     messageId?: string;
+    requester?: string;
+    subject?: object;
+    shownAt?: number;
   },
   locale: Locale,
 ) {
@@ -90,21 +119,24 @@ export function trackOpenedInteraction(
     state.wakaPromptOrder = [...order, input.interactionId];
   }
   if (input.kind === "approval" || input.kind === "budget") {
+    const { card, details } = splitDetails(input.prompt ?? "");
     state.wakaPendingApprovals = {
       ...state.wakaPendingApprovals,
       [input.interactionId]: {
         interactionId: input.interactionId,
         kind: input.kind,
         locale,
-        optionIds: (input.options ?? []).map((option) => option.id),
         options: (input.options ?? []).map((option) => ({
           id: option.id,
           label: option.label,
           ...(option.description ? { description: option.description } : {}),
           ...(option.style ? { style: option.style } : {}),
         })),
-        prompt: input.kind === "budget" ? APPROVAL_COPY[locale].usageLimitPrompt : input.prompt ?? "",
+        prompt: input.kind === "budget" ? APPROVAL_COPY[locale].usageLimitPrompt : card,
+        ...(details.length ? { details, ...(input.shownAt && { shownAt: input.shownAt }) } : {}),
+        ...(input.subject && "callId" in input.subject ? { callId: String(input.subject.callId) } : {}),
         ...(input.messageId ? { messageId: input.messageId } : {}),
+        ...(input.requester ? { requester: input.requester } : {}),
       },
     };
     return;
@@ -163,36 +195,21 @@ export function stripSlackBotMention(text: string, botUserId: string): string {
 
 /** After the verified bot mention is removed, a decision addressed to someone else leaves the card open. */
 export function isRedirectedSlackDecision(text: string): boolean {
-  const words = text.replace(slackUserMention, " ");
-  return words !== text && parseTypedApprovalDecision(words, "budget") !== null;
+  return /^\s*<(?:@|!)[^>]+>/u.test(text);
 }
 
-/** An unmentioned reply can redirect a pending request, except for casual assent or a message to others. */
+/** Never pass a native option, number or a message to someone else to Eve as an unmentioned answer. */
 export function shouldKeepSlackInteractionOpen(text: string | null | undefined, botUserId?: string): boolean {
   if (!text) return false;
   for (const [, id] of text.matchAll(slackUserMention)) {
     if (id !== botUserId) return true;
   }
-  return /<!(?:here|channel|everyone|subteam\^[^>]+)>/iu.test(text) || parseTypedApprovalDecision(text, "budget") === "approve";
+  const reply = text.trim().toLowerCase();
+  return /<!(?:here|channel|everyone|subteam\^[^>]+)>/iu.test(text) || /^\d+$/.test(reply) ||
+    Object.values(APPROVAL_COPY).some(copy => [copy.approve, copy.deny, copy.stop].some(label => label.toLowerCase() === reply));
 }
 
-function matchDecisionOptionId(decision: ApprovalDecision, optionIds: readonly string[]): string | null {
-  if (decision === "approve") {
-    return optionIds.includes("approve") ? "approve" : null;
-  }
-  if (optionIds.includes("deny")) return "deny";
-  if (optionIds.includes("stop")) return "stop";
-  if (optionIds.includes("cancel")) return "cancel";
-  return null;
-}
-
-/**
- * Resolve a standalone typed confirmation/cancellation against currently open approvals for this member session.
- * - `multiApproval: "ambiguous"` (default, for channels with per-card interactionId callbacks like Telegram/Slack/WhatsApp):
- *   never matches when non-approval prompts are open; resolves when 1 approval is open; returns `ambiguous` for 2+.
- * - `multiApproval: "head"` (for Web chat, which shows one FIFO prompt at a time and sends plain text on button click):
- *   resolves the head prompt when it is an approval, and passes through when an earlier non-approval prompt is at the head.
- */
+/** Only exact options bypass steering. The web channel shows just the first pending prompt. */
 export function resolveTypedApprovalInput(
   state: ApprovalUxState,
   rawText: string | null | undefined,
@@ -205,20 +222,28 @@ export function resolveTypedApprovalInput(
   const target = headId ? pendingMap[headId] : pending[0];
   if (!target || (!headId && state.wakaOpenOtherPrompts?.length)) return { kind: "passthrough" };
 
-  const decision = parseTypedApprovalDecision(rawText, target.kind);
-  if (!decision) return { kind: "passthrough" };
+  const text = rawText.trim().toLowerCase();
+  const choice = target.options?.find((option, index) => text === String(index + 1) || text === option.id.toLowerCase() ||
+    text === localizeApprovalOptionLabel(option, target.locale, target.kind).toLowerCase());
+  if (!choice || batchRows(target.prompt)) return { kind: "passthrough" };
   if (options?.multiApproval !== "head" && pending.length > 1) {
     const locale = pending[pending.length - 1]!.locale;
     return { kind: "ambiguous", locale, hint: APPROVAL_COPY[locale].multiplePendingHint };
   }
 
-  const optionId = matchDecisionOptionId(decision, target.optionIds);
-  if (!optionId) return { kind: "passthrough" };
   return {
     kind: "answer",
-    answer: { interactionId: target.interactionId, optionId },
+    answer: { interactionId: target.interactionId, optionId: choice.id },
     locale: target.locale,
   };
+}
+
+/** Whether a card takes this text as an answer, here or in Eve's own resolver: a number, an option by name, or items of a batch. */
+export function answersCard({ prompt, options = [], locale, kind }: PendingApprovalRecord, text: string) {
+  const reply = text.trim().toLowerCase(), number = Number(reply), batch = batchRows(prompt);
+  const last = batch ? Infinity : options.length + (offeredAlwaysApprove(prompt) || offeredBudget(prompt) ? 1 : 0);
+  return (reply !== "" && Number.isInteger(number) && number > 0 && number <= last) || (!!batch && /^(?:[\d,，\s]+|all|none)$/.test(reply)) ||
+    options.some(option => [option.id, option.label, localizeApprovalOptionLabel(option, locale, kind)].some(name => name.toLowerCase() === reply));
 }
 
 function truncateText(value: string, max: number): string {
@@ -249,19 +274,22 @@ export function buildLocalizedTelegramApproval(
   let counter = state.nextHitlCallbackId ?? 0;
 
   for (const option of options) {
-    const key = `${TELEGRAM_HITL_CALLBACK_PREFIX}${counter.toString(36)}`;
+    const key = interactionId.startsWith("run-") ? `${interactionId}:${option.id}`
+      : `${TELEGRAM_HITL_CALLBACK_PREFIX}${counter.toString(36)}`;
     counter += 1;
     nextCallbacks[key] = { interactionId, optionId: option.id };
     buttons.push({ text: truncateText(option.label, 64), callback_data: key });
   }
 
+  const always = offeredAlwaysApprove(request.prompt);
+  if (always) buttons.splice(1, 0, { text: always.label, callback_data: `eve:t:${interactionId}` });
   const offer = offeredBudget(request.prompt);
   if (offer) buttons.splice(1, 0, { text: offer.label, callback_data: `eve:a:${interactionId}:${offer.micros}` });
   state.hitlCallbacks = nextCallbacks;
   state.nextHitlCallbackId = counter;
 
   const rows: { text: string; callback_data: string }[][] = [];
-  const width = offer ? 1 : 2;
+  const width = offer || always ? 1 : 2;
   for (let i = 0; i < buttons.length; i += width) {
     rows.push(buttons.slice(i, i + width));
   }
@@ -279,8 +307,9 @@ export function formatTelegramSettledApproval(
   locale: Locale,
   answeredBy?: string,
   kind?: string,
+  always = false,
 ): string {
-  const label = truncateText(localizeApprovalOutcome(outcome, locale, answeredBy, kind), 90);
+  const label = truncateText(always && outcome === "accepted" ? alwaysApproved(locale) : localizeApprovalOutcome(outcome, locale, answeredBy, kind), 90);
   return `${promptText}\n\n${label}`;
 }
 
@@ -294,15 +323,15 @@ type SlackInteractionCardPartsLike = {
   readonly details?: SlackCardMessageLike;
 };
 
-function localizeSlackOpenBlock(node: unknown, locale: Locale, kind?: string): unknown {
-  if (Array.isArray(node)) return node.map((item) => localizeSlackOpenBlock(item, locale, kind));
+function localizeSlackOpenBlock(node: unknown, locale: Locale, kind?: string, requester?: string): unknown {
+  if (Array.isArray(node)) return node.map((item) => localizeSlackOpenBlock(item, locale, kind, requester));
   if (!node || typeof node !== "object") return node;
 
   const record = node as Record<string, unknown>;
   const copy = APPROVAL_COPY[locale];
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(record)) {
-    out[key] = localizeSlackOpenBlock(value, locale, kind);
+    out[key] = localizeSlackOpenBlock(value, locale, kind, requester);
   }
 
   // Eve renders options with descriptions as radio buttons. Keep the action IDs and values
@@ -321,7 +350,8 @@ function localizeSlackOpenBlock(node: unknown, locale: Locale, kind?: string): u
     }
   }
 
-  // Localize Eve's approval paused subtext / container subtitle.
+  // Eve's paused subtext / container subtitle says anyone can answer. Name the requester instead.
+  const waitingStatus = approvalWaitingStatus(locale, requester && `<@${requester}>`);
   for (const field of ["subtext", "subtitle"] as const) {
     const sub = out[field];
     if (sub && typeof sub === "object" && typeof (sub as Record<string, unknown>).text === "string") {
@@ -329,12 +359,12 @@ function localizeSlackOpenBlock(node: unknown, locale: Locale, kind?: string): u
       if (current.includes("I've paused until someone approves or denies.")) {
         out[field] = {
           ...(sub as Record<string, unknown>),
-          text: current.replace("I've paused until someone approves or denies.", copy.waitingStatus),
+          text: current.replace("I've paused until someone approves or denies.", waitingStatus),
         };
       } else if (current.includes("Waiting for your approval")) {
         out[field] = {
           ...(sub as Record<string, unknown>),
-          text: current.replace("Waiting for your approval", copy.waitingStatus),
+          text: current.replace("Waiting for your approval", waitingStatus),
         };
       }
     }
@@ -347,11 +377,11 @@ function localizeSlackOpenBlock(node: unknown, locale: Locale, kind?: string): u
 // (no pipe label spoofing, no <!channel>/<!here>/<!everyone>/<!subteam...>, no <url|text> links).
 const SAFE_SLACK_ENTITY_TAG_RE = /<(?:@[UW][A-Z0-9]{6,14}|#[CG][A-Z0-9]{6,14})>/g;
 
-function escapeSlackTextChunk(value: string): string {
+export function escapeSlackTextChunk(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
-function escapeSlackMrkdwn(value: string): string {
+export function escapeSlackMrkdwn(value: string): string {
   let out = "";
   let lastIndex = 0;
   for (const match of value.matchAll(SAFE_SLACK_ENTITY_TAG_RE)) {
@@ -362,8 +392,11 @@ function escapeSlackMrkdwn(value: string): string {
   return out + escapeSlackTextChunk(value.slice(lastIndex));
 }
 
+const SLACK_CHANNEL_TAG_RE = /<#[CG][A-Z0-9]{6,14}>/;
+
 function slackDmPreview(lines: string[], headerLines: number) {
-  const header = escapeSlackTextChunk(lines.slice(0, headerLines).join("\n"));
+  // Only the first line can name a private channel, by its tag. Slack shows the name to those who may see it.
+  const header = escapeSlackTextChunk(lines.slice(0, headerLines).join("\n")).replace(/^(.*?)&lt;(#[CG][A-Z0-9]{6,14})&gt;/, "$1<$2>");
   const body = slackPreviewMrkdwn(lines.slice(headerLines).join("\n"));
   return [header, body].filter(Boolean).join("\n");
 }
@@ -392,9 +425,10 @@ function localizeSlackSettledControls(
   answeredBy?: string,
   dm = false,
   kind?: string,
+  always = false,
 ): SlackCardMessageLike {
   const mention = answeredBy ? `<@${answeredBy}>` : undefined;
-  const label = localizeApprovalOutcome(outcome, locale, mention, kind);
+  const label = always && outcome === "accepted" ? alwaysApproved(locale, mention) : localizeApprovalOutcome(outcome, locale, mention, kind);
   const icon = outcome === "accepted" ? ":white_check_mark:" : outcome === "declined" ? ":no_entry_sign:" : ":information_source:";
   const summaryLine = `${icon} *${label}*`;
   const details = dm ? slackDmPreview(prompt.split("\n"), 2) : escapeSlackMrkdwn(prompt);
@@ -405,50 +439,51 @@ function localizeSlackSettledControls(
   };
 }
 
-function chunkPlainText(text: string, maxChars = 2900): string[] {
-  if (!text) return [];
-  const chunks: string[] = [];
-  let current = "";
-  const pushPiece = (piece: string) => {
-    const chars = Array.from(piece);
-    for (let start = 0; start < chars.length; start += maxChars) {
-      chunks.push(chars.slice(start, start + maxChars).join(""));
-    }
-  };
-  for (const line of text.split("\n")) {
-    const candidate = current ? `${current}\n${line}` : line;
-    if (Array.from(candidate).length <= maxChars) {
-      current = candidate;
-      continue;
-    }
-    if (current) {
-      chunks.push(current);
-      current = "";
-    }
-    if (Array.from(line).length <= maxChars) current = line;
-    else pushPiece(line);
-  }
-  if (current) chunks.push(current);
-  return chunks;
+const SLACK_TABLE_COLUMNS = 20;
+
+/** Review details as plain text. The rows above a "First 3 of 120 rows" line become a table when Slack can show one. */
+function slackReviewBlocks(lines: string[]): SlackBlock[] {
+  const text = (part: string[]) => chunkPlainText(part.join("\n")).map((chunk) => ({ type: "section", text: { type: "plain_text", text: chunk } }));
+  const prompt = lines.join("\n");
+  const end = lines.length - (offeredAlwaysApprove(prompt) ? 2 : 1);
+  let start = end;
+  while (start > 0 && rowCells(lines[start - 1]!)) start -= 1;
+  const rows = lines.slice(start, end).map((line) => rowCells(line)!);
+  const columns = Math.max(0, ...rows.map((row) => row.length));
+  if (!shownPart(prompt)?.rows || !columns || columns > SLACK_TABLE_COLUMNS) return text(lines);
+  return [...text(lines.slice(0, start)), {
+    type: "table",
+    column_settings: Array.from({ length: columns }, () => ({ is_wrapped: true })),
+    rows: rows.map((row) => Array.from({ length: columns }, (_, i) => ({ type: "raw_text", text: row[i] ?? "—" }))),
+  }, ...text(lines.slice(end))];
 }
 
-function localizeSlackOpenBlocks(blocks: readonly SlackBlock[], prompt: string, locale: Locale, structured: boolean, dm: boolean): readonly SlackBlock[] {
-  const localized = localizeSlackOpenBlock(blocks, locale) as SlackBlock[];
+function localizeSlackOpenBlocks(blocks: readonly SlackBlock[], prompt: string, locale: Locale, structured: boolean, dm: boolean, single: boolean, requester?: string): readonly SlackBlock[] {
+  const localized = localizeSlackOpenBlock(blocks, locale, undefined, requester) as SlackBlock[];
   const offer = dm ? undefined : offeredBudget(prompt);
-  const lines = dm ? prompt.split("\n") : prompt.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const always = single && offeredAlwaysApprove(prompt);
+  const script = dm ? null : splitScript(prompt);
+  const lines = dm ? prompt.split("\n") : (script?.text ?? prompt).split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   if (lines.length < 2 && !structured) return localized;
 
   const [heading, ...detailLines] = lines;
-  // Keep long recipient lists visible below Slack's short container title.
-  const shortHeading = (heading?.length ?? 0) <= 140;
+  // Keep long recipient lists visible below Slack's short container title. The title is plain text and cannot show a channel tag.
+  const shortHeading = (heading?.length ?? 0) <= 140 && !(dm && SLACK_CHANNEL_TAG_RE.test(heading ?? ""));
   const title = shortHeading ? heading : { en: "Review this request", zh: "请核对这项操作", "pt-BR": "Confira esta solicitação", de: "Anfrage prüfen" }[locale];
   const details = (shortHeading ? detailLines : lines).join("\n");
   const detailBlocks: SlackBlock[] = !details ? [] : dm
     ? [{ type: "section", text: { type: "mrkdwn", verbatim: true, text: truncateSlackMrkdwn(slackDmPreview(shortHeading ? detailLines : lines, shortHeading ? 1 : 2), 2900) } }]
     : structured
-      ? chunkPlainText(details, 2900).map((chunk) => ({ type: "section", text: { type: "plain_text", text: chunk } }))
+      ? slackReviewBlocks(shortHeading ? detailLines : lines)
       : [{ type: "section", text: { type: "mrkdwn", text: truncateSlackMrkdwn(escapeSlackMrkdwn(details), 2900) } }];
+  if (script) detailBlocks.push(...chunkPlainText(script.source).map((text) => ({
+    type: "rich_text", elements: [{ type: "rich_text_preformatted", elements: [{ type: "text", text }] }],
+  })));
   function buttons(elements: SlackBlock[]) {
+    if (always) return elements.flatMap(button => button.value === "approve" ? [button, {
+      type: "button", text: { type: "plain_text", text: always.label },
+      action_id: "waka_always:" + button.action_id, value: "approve",
+    }] : [button]);
     if (!offer) return elements;
     return elements.flatMap(button => button.value === "approve" ? [button, {
       type: "button", text: { type: "plain_text", text: offer.label },
@@ -477,6 +512,8 @@ function localizeSlackOpenBlocks(blocks: readonly SlackBlock[], prompt: string, 
 export function localizeSlackApprovalCard(
   card: {
     readonly answeredBy?: string;
+    readonly alwaysApproved?: boolean;
+    readonly requester?: string;
     readonly interaction: {
       readonly interactionId?: string;
       readonly status: string;
@@ -493,23 +530,33 @@ export function localizeSlackApprovalCard(
   if (kind !== "approval" && kind !== "budget") return parts;
   const locale = kind === "budget" ? fallbackLocale : inferApprovalLocale(prompt, fallbackLocale);
   // Eve's Slack container otherwise puts the full prompt in its short title and shows raw arguments below it.
-  const tool = card.interaction.call?.name;
-  const dm = tool === "send_slack_dm";
-  const structured = dm || tool === "connector_execute_action" || tool === "connector_execute_batch" || tool === "aisa_run" || tool === "aisa_set_budget" || tool === "delete_doc" || tool === "update_workspace_instructions";
+  const name = card.interaction.call?.name;
+  const tool = name === "integration_execute" ? (batchRows(prompt) ? "connector_execute_batch" : "connector_execute_action") : name;
+  const dm = tool === "send_slack_dm" || tool === "post_to_slack_channel";
+  const channelChange = ["create_slack_channel", "invite_to_slack_channel", "join_slack_channel",
+    "set_slack_channel_topic", "remove_from_slack_channel", "archive_slack_channel", "leave_slack_channel"].includes(tool ?? "");
   const scheduledTask = tool === "schedule_task" || tool === "update_scheduled_task" || tool === "cancel_scheduled_task";
-  if (kind === "approval" && locale === "en" && !structured && !scheduledTask) return parts;
+  // A task card that approves actions shows them in full, as plain text.
+  const structured = tool === "integration_connect" || dm || channelChange || tool === "connector_execute_action" || tool === "connector_execute_batch" || tool === "aisa_run" || tool === "aisa_set_budget" || tool === "delete_doc" || tool === "update_workspace_instructions" || tool === "connector_update_tool_permissions" || (Object.hasOwn(REVIEWED_CHANGES, tool ?? "") && !scheduledTask) || hasConsentSection(prompt) || splitScript(prompt) !== null;
+  const open = card.interaction.status === "open" && card.interaction.answer === undefined;
+  // A prompt with details explains the call in full. Only a one-line prompt still needs Eve's raw arguments.
+  if (kind === "approval" && locale === "en" && !structured && !scheduledTask && !prompt.trim().includes("\n")) {
+    return open ? { ...parts, controls: { ...parts.controls,
+      blocks: localizeSlackOpenBlock(parts.controls.blocks, locale, kind, card.requester) as SlackBlock[] } } : parts;
+  }
 
-  if (card.interaction.status === "open" && card.interaction.answer === undefined) {
+  if (open) {
     if (kind === "budget") {
       return { controls: {
         text: APPROVAL_COPY[locale].usageLimitPrompt,
         blocks: localizeSlackOpenBlock(parts.controls.blocks, locale, kind) as SlackBlock[],
       } };
     }
-    const blocks = localizeSlackOpenBlocks(parts.controls.blocks, prompt, locale, structured, dm);
-    return { ...parts, controls: { ...parts.controls, blocks:
-      tool === "connector_execute_batch" && card.interaction.interactionId
-        ? slackBatchControls(blocks, prompt, card.interaction.interactionId, locale) : blocks } };
+    const blocks = localizeSlackOpenBlocks(parts.controls.blocks, prompt, locale, structured, dm, tool === "connector_execute_action", card.requester);
+    const controls = tool === "connector_execute_batch" && card.interaction.interactionId
+      ? slackBatchControls(blocks, prompt, card.interaction.interactionId, locale) : blocks;
+    const part = (tool === "connector_execute_action" || tool === "connector_execute_batch" || tool === "post_to_slack_channel") && shownPart(prompt);
+    return { ...parts, controls: { ...parts.controls, blocks: part ? withSlackViewAll(controls, part) : controls } };
   }
 
   return {
@@ -521,6 +568,7 @@ export function localizeSlackApprovalCard(
       card.answeredBy,
       dm,
       kind,
+      card.alwaysApproved,
     ),
   };
 }
@@ -580,10 +628,15 @@ export function buildLocalizedChatSdkApproval(
     style: option.style === "primary" || option.style === "danger" ? option.style : ("default" as const),
     value: option.id,
   }));
+  const always = offeredAlwaysApprove(prompt);
+  if (always) buttons.splice(1, 0, {
+    id: encodeChatSdkInputAction(inputActionPrefix, interaction.interactionId, "always"),
+    label: always.label, style: "default", value: "approve",
+  });
   const offer = offeredBudget(prompt);
   if (offer) buttons.splice(1, 0, {
     id: encodeChatSdkInputAction(inputActionPrefix, interaction.interactionId, "budget-" + offer.micros),
-    label: offer.label.length <= 20 ? offer.label : offer.label.replace("US$", "$"),
+    label: offer.shortLabel,
     style: "default", value: "approve",
   });
   const fallbackText = buttons.length > 0
@@ -597,18 +650,21 @@ export function buildLocalizedChatSdkApproval(
   };
 }
 
+/** The prompts Eve posted, by message, to edit each once it is answered. */
+export type PromptCards = { pendingInputCards?: Record<string, { requests: unknown[]; resolved: Record<string, unknown> }> };
+
 /**
  * Wrap Eve's compiled `chatSdkChannel` `committed` handler so Eve performs its own `snapshotOf` + prompt-queue
  * selection on raw projection tables, while outgoing approval cards tracked on `interaction.opened` are localized.
  */
 export function wrapChatSdkCommitted<
   TThread extends { post: (...args: never[]) => Promise<unknown> },
-  TCtx extends { state: ApprovalUxState; thread?: TThread | null },
+  TCtx extends { state: ApprovalUxState & PromptCards; thread?: TThread | null; session?: Parameters<typeof showDetails>[0] },
 >(
   defaultCommitted: (event: unknown, ctx: TCtx) => Promise<void>,
   actionPrefix: string,
   renderApprovalPayload: (localized: ReturnType<typeof buildLocalizedChatSdkApproval>) => unknown,
-  onPosted?: (ctx: TCtx, interactionId: string) => void,
+  onPosted?: (ctx: TCtx, interactionId: string) => Promise<void> | void,
 ): (event: unknown, ctx: TCtx) => Promise<void> {
   return async (event: unknown, ctx: TCtx) => {
     const thread = ctx.thread;
@@ -616,6 +672,7 @@ export function wrapChatSdkCommitted<
       await defaultCommitted(event, ctx);
       return;
     }
+    let long: { messageId: string; prompt: string } | undefined;
     const localizedThread = new Proxy(thread, {
       get(target, prop) {
         if (prop === "post") {
@@ -624,13 +681,20 @@ export function wrapChatSdkCommitted<
             const interactionId = extractChatSdkCardInteractionId(payload, actionPrefix);
             const pending = interactionId ? ctx.state.wakaPendingApprovals?.[interactionId] : undefined;
             if (pending) {
+              const send = async (text: string) => (await postFn.call(target, text) as { id?: string } | undefined)?.id;
+              // Without a message ID, Eve does not count the card as shown.
+              if (pending.details && !await showDetails(ctx.session, pending, pending.details, send)) return { id: "" };
               const localized = buildLocalizedChatSdkApproval(
                 { interactionId: pending.interactionId, request: { kind: pending.kind, prompt: pending.prompt, options: pending.options } },
                 actionPrefix,
                 pending.locale,
               );
-              const posted = await postFn.call(target, renderApprovalPayload(localized), ...rest);
-              onPosted?.(ctx, pending.interactionId);
+              const posted = await postFn.call(target, renderApprovalPayload(localized), ...rest) as { id?: string } | undefined;
+              if (pending.details && posted?.id) {
+                pending.shownAt = Date.now();
+                long = { messageId: posted.id, prompt: pending.prompt };
+              }
+              await onPosted?.(ctx, pending.interactionId);
               return posted;
             }
             return postFn.call(target, payload, ...rest);
@@ -641,5 +705,12 @@ export function wrapChatSdkCommitted<
       },
     });
     await defaultCommitted(event, { ...ctx, thread: localizedThread });
+    // Eve keeps its own request, whose prompt also has the messages that went out before the card.
+    const cards = ctx.state.pendingInputCards, card = long && cards?.[long.messageId];
+    if (long && card) {
+      const { messageId, prompt } = long;
+      const requests = (card.requests as { request: object }[]).map(asked => ({ ...asked, request: { ...asked.request, prompt } }));
+      ctx.state.pendingInputCards = { ...cards, [messageId]: { ...card, requests } };
+    }
   };
 }

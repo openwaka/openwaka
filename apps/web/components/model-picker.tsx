@@ -119,6 +119,11 @@ export function ModelSettingsSection({ orgId }: { orgId: string }) {
           </SettingRow>
         ) : !settings.multiModelEnabled ? (
           <p className="px-5 py-4 text-sm text-muted-foreground">{t("modelSingleEndpoint")}</p>
+        ) : settings.paidModelsLocked ? (
+          <p className="px-5 py-4 text-sm text-muted-foreground">
+            {t("modelFreePlan")}{" "}
+            <Link href="/billing" className="font-medium text-primary hover:underline">{t("navBilling")} →</Link>
+          </p>
         ) : (
           <>
             {row("personalDefaultModel", t("modelPersonal"), t("modelWorkspace"))}
@@ -128,7 +133,7 @@ export function ModelSettingsSection({ orgId }: { orgId: string }) {
             {settings.slackConnected && (
               <SettingRow label={t("modelChannels")}>
                 <Link className="text-sm font-medium hover:underline" href={settings.isAdmin ? "/channels/slack" : "/channels"}>
-                  {settings.isAdmin ? t("slackManageChannels") : t("navBots")} →
+                  {settings.isAdmin ? t("botsActionManage") : t("navBots")} →
                 </Link>
               </SettingRow>
             )}

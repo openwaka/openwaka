@@ -20,24 +20,29 @@ Linking Telegram gives you a private one-to-one chat with your team's Waka throu
 - If you use an email address, verify it before Waka can offer a new Telegram link in chat or the console. Sign in with an email code. If only passwords are available, ask whoever runs Waka to enable email codes.
 
 - Telegram is available once it is set up for your installation (it is on openwaka.com). If not, Chat apps lists it as not set up.
+- On some installations, a new team's admins can link it only after adding Waka to Slack or Microsoft Teams and connecting a tool. See [Getting started](getting-started.md).
 
 ## How to use it
 
-- Link: ask Waka in web chat or a one-to-one Slack DM to connect Telegram (Waka sends a private connect button in chat and confirms once you tap Start in Telegram), or open Chat apps and choose Link Telegram. Then choose Open Telegram, scan the QR code with your phone, or copy the link to the device where you use Telegram, and tap Start. The link works once and expires after 10 minutes. The bot welcomes you with your team's name, a few things to try, and any tools already connected for you or your team, in your team's reply language or, if none is set, your account language. Slack-only members without a linked web account must sign in to the web console with the verified email matching their Slack profile and join the team first.
+- Link: ask Waka in web chat or a private Slack or WhatsApp chat to connect Telegram (Waka sends a private connect button in chat and confirms once you tap Start in Telegram), or open Chat apps and choose Connect next to Telegram. Then choose Open Telegram, scan the QR code with your phone, or copy the link to the device where you use Telegram, and tap Start. The link works once and expires after 10 minutes. If it no longer works, the bot replies with a link to get a new one. Otherwise it welcomes you with your team's name, a few things to try, and any tools already connected for you or your team, in your team's reply language or, if none is set, your account language. Slack-only members without a linked web account must first sign in to the web console with Slack, which adds them to the team, or join the team with the verified email matching their Slack profile. Waka gives them the link when they ask.
 - Once linked, Chat apps shows Open chat, which opens the bot.
 - Messages run in the team of the member that requested the link code.
 - Files you send: photos and documents, with or without a caption.
 - Files Waka sends arrive as attachments.
-- Approvals appear as buttons. Only you can answer them, and a button from an older conversation cannot answer a new request.
-- Unlink on Chat apps.
+- Use the approval buttons or type a button label. For one action, you can also reply in your own words. Only you can answer them, and a button from an older conversation cannot answer a new request.
+- If the recipients or other details of an approval for a connected app do not fit on one card, Waka first sends everything in up to six numbered messages. Then a short card asks. Check the messages, then answer the card. An answer sent before the card does not count. If a message cannot be sent, Waka cancels the request and gives you a link to web chat. Longer lists also go to web chat.
+- If only the text of a message is too long, the card shows the beginning of it and Waka sends nothing ahead. Ask Waka for the full text before you approve.
+- Disconnect: on Chat apps, choose Manage next to Telegram, then Disconnect, and confirm. Automation results no longer arrive in Telegram.
+
+You can also ask in a direct chat to disconnect your own account. After approval, Waka stops replying there for this team.
 
 ## Limits and boundaries
 
-- Private chats only. Waka ignores Telegram group messages.
+- Private chats only. If someone mentions Waka in a Telegram group, it replies at most once a day with a link to the private chat.
 - One Telegram account belongs to one member at a time. To move it to another member, check both team names and the requesting email in Telegram. Reply `/confirm_move` within five minutes, or `/cancel_move` to cancel. The previous conversation history stays behind. Both commands also work with this bot’s @username. If no move is pending, Waka tells you. If the confirmation expired, start linking again.
 - Voice notes, audio and video are not passed to Waka; send text, a photo or a document instead.
 - Files Waka sends are limited to 25 MB each, and incoming files over 25 MB are not retrieved. Telegram's own limits also apply.
-- A draft shows what Waka is doing and then the reply as it’s written. The final message replaces the draft. Scheduled tasks send only their result. You can add details while Waka works. They can change the reply in progress.
+- A draft shows what Waka is doing and then the reply as it’s written. The final message replaces the draft. Automations send only their result. You can add details while Waka works. They can change the reply in progress.
 - Replies avoid tables and use short paragraphs or numbered lines.
 
 ## Common misconceptions

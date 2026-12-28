@@ -1,5 +1,5 @@
-import { db, deleteUserDatabaseRecords, requireRow, starterClaimHashes, tables } from "@waka/db";
-import { and, eq, inArray, isNotNull } from "drizzle-orm";
+import { db, deleteUserDatabaseRecords, requireRow, starterClaimHashes, starterSubjectHashes, tables } from "@waka/db";
+import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
@@ -8,6 +8,7 @@ import { after, describe, it, mock } from "node:test";
 import { POST as joinLink } from "@/app/api/join/[token]/route";
 import { GET as billing } from "@/app/api/orgs/[orgId]/billing/route";
 import { DELETE as deleteTeam } from "@/app/api/orgs/[orgId]/route";
+import { previewStarterRewards } from "../api/starter-rewards";
 import { canCreateTeam } from "./team-limit";
 import { GET as meContext } from "@/app/api/me/context/route";
 
@@ -40,8 +41,9 @@ function cookieHeader(response: Response): string {
   return joined;
 }
 
-function newEmail(label: string): string {
-  const email = `waka.${label}.${randomUUID()}@example.com`;
+// Nobody can register a .test domain, so these accounts do not share one organization's starter offer.
+function newEmail(label: string, domain = "example.test"): string {
+  const email = `waka.${label}.${randomUUID()}@${domain}`;
   emails.push(email);
   return email;
 }
@@ -281,13 +283,18 @@ describe("email code sign-in", () => {
     assert.equal((await post("/sign-in/email", { email, password })).status, 200);
   });
 
-  it("registers new Google and AIsa accounts through the regular sign-in callback", async (t) => {
+  it("registers new Google, Slack and AIsa accounts through the regular sign-in callback", async (t) => {
     const issuer = "https://identity.example.test";
     const providerEnv = {
       DUB_API_KEY: "dub_test_oauth",
       WAKA_GOOGLE_ADS_ATTRIBUTION: "1",
+      NEXT_PUBLIC_META_PIXEL_ID: "123456789012345",
+      RESEND_API_KEY: "re_oauth",
+      RESEND_EMAIL_DOMAIN: "example.test",
       GOOGLE_CLIENT_ID: "test-google",
       GOOGLE_CLIENT_SECRET: "test-google-secret",
+      SLACK_CLIENT_ID: "test-slack",
+      SLACK_CLIENT_SECRET: "test-slack-secret",
       AISA_OAUTH_CLIENT_ID: "test-aisa",
       AISA_OAUTH_CLIENT_SECRET: "test-aisa-secret",
       AISA_OAUTH_ISSUER: issuer,
@@ -303,8 +310,13 @@ describe("email code sign-in", () => {
       resetAuthForTests();
     });
     const deferred: { clickId: string; customerExternalId: string; mode: string }[] = [];
+    const welcomed: string[] = [];
     t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
       const req = new Request(input, init);
+      if (req.url === "https://api.resend.com/emails") {
+        welcomed.push(...(await req.json()).to);
+        return Response.json({});
+      }
       if (req.url === "https://api.dub.co/track/lead") {
         const { clickId, customerExternalId, mode } = await req.json();
         deferred.push({ clickId, customerExternalId, mode });
@@ -319,14 +331,16 @@ describe("email code sign-in", () => {
     const product = captureProductEvents(t);
     const auth = await getAuth();
     const { socialProviders } = await auth.$context;
-    for (const [provider, destination] of [["google", "/login?done=1"], ["aisa", "/login?done=1"], ["google", "/join/private"]]) {
+    for (const [provider, destination] of [
+      ["google", "/login?done=1"], ["slack", "/login?done=1"], ["aisa", "/login?done=1"], ["google", "/join/private"], ["slack", "/join/private"],
+    ]) {
       const email = newEmail(provider);
       const social = socialProviders.find(({ id }) => id === provider);
       assert.ok(social);
       t.mock.method(social, "validateAuthorizationCode", async () => ({ accessToken: "test-token" }));
       t.mock.method(social, "getUserInfo", async () => ({
         user: { email, name: "OAuth User", emailVerified: true },
-        data: { sub: email, id: email },
+        data: { sub: email, id: email, "https://slack.com/user_id": email },
       }));
       const started = await post("/sign-in/social", { provider, callbackURL: destination, errorCallbackURL: "/login" });
       assert.equal(started.status, 200, await started.clone().text());
@@ -350,7 +364,14 @@ describe("email code sign-in", () => {
       const conversions = [await product.next(), await product.next()];
       const signup = conversions.find(e => e.event === "waka_signed_up")!;
       assert.equal(signup.properties.method, provider);
-      assert.equal(signup.properties.gclid, destination.startsWith("/join") ? undefined : `test-${provider}`);
+      // Slack accounts get no welcome email, ad attribution or analytics profile. The other providers keep all of them.
+      const publicSignup = !destination.startsWith("/join");
+      const fromSlack = provider === "slack";
+      assert.equal(signup.properties.gclid, publicSignup && !fromSlack ? `test-${provider}` : undefined);
+      assert.deepEqual(signup.properties.$set, fromSlack ? undefined : { email });
+      assert.deepEqual(welcomed.splice(0), fromSlack ? [] : [email]);
+      if (fromSlack) assert.ok(!JSON.stringify(conversions).includes(email));
+      assert.equal(cookies.some(line => line.startsWith("waka_meta_reg=1;")), !fromSlack);
       assert.equal(signup.distinct_id, user.id);
       assert.equal(signup.properties.event_id, signup.uuid);
       assert.equal(new Date(signup.timestamp!).getTime(), user.createdAt.getTime());
@@ -764,14 +785,14 @@ describe("one team per deployment", () => {
 });
 
 describe("hosted team creation", () => {
-  async function account() {
-    const email = newEmail("hosted");
+  async function account(email = newEmail("hosted")) {
     const password = "test-password-long-enough";
     const registered = await post("/sign-up/email", { name: "Creator", email, password });
     assert.equal(registered.status, 200, await registered.clone().text());
     const cookie = cookieHeader(registered);
     const { id } = await db.query.user.findFirst({ where: { email } }).then(requireRow);
-    const create = () => post("/organization/create", { name: "Hosted team", slug: randomUUID(), starterCreditsEligible: true }, { cookie });
+    const create = (headers: Record<string, string> = {}) =>
+      post("/organization/create", { name: "Hosted team", slug: randomUUID(), starterCreditsEligible: true }, { cookie, ...headers });
     return { id, cookie, password, create };
   }
 
@@ -807,7 +828,15 @@ describe("hosted team creation", () => {
       return (await context.json()).canCreateTeam;
     };
     assert.equal(await contextAllowsCreation(), true);
+    // Before the first team, the create page can say what it brings. Reading that claims nothing.
+    assert.deepEqual(await previewStarterRewards(id), [
+      { stage: "signup", credits: 1_000, unlockedAt: null },
+      { stage: "slack", credits: 4_000, unlockedAt: null },
+      { stage: "chat_app", credits: 1_000, unlockedAt: null },
+      { stage: "team", credits: 4_000, unlockedAt: null },
+    ]);
     const first = await created(await create());
+    assert.equal(await previewStarterRewards(id), null);
     const second = await created(await create());
     // Read the second team's billing first. Only creation order determines eligibility.
     await checkBilling(cookie, second, "0");
@@ -827,6 +856,101 @@ describe("hosted team creation", () => {
     assert.equal(await canCreateTeam(id), true);
     await checkBilling(cookie, await created(await create()), "0");
     assert.equal(await contextAllowsCreation(), false);
+  });
+
+  it("allows alias accounts to create teams without consuming starter credits or an IP slot", async t => {
+    t.mock.property(process, "env", { ...process.env, WAKA_BILLING: "1" });
+    const email = randomUUID() + "@sub.simplelogin.com";
+    emails.push(email);
+    const alias = await account(email);
+    const headers = { "x-vercel-forwarded-for": "192.0.2.41" };
+    assert.equal(await previewStarterRewards(alias.id), null);
+    await checkBilling(alias.cookie, await created(await alias.create(headers)), "0");
+    const other = await account();
+    await checkBilling(other.cookie, await created(await other.create(headers)), "2500000");
+    const direct = await account();
+    await checkBilling(direct.cookie, await created(await direct.create({ "x-forwarded-for": "192.0.2.41" })), "2500000");
+  });
+
+  it("allows up to two new teams per trusted address in 24 hours across accounts, secret rotation, and expiry", async t => {
+    t.mock.property(process, "env", { ...process.env, WAKA_BILLING: "1", WAKA_STARTER_CLAIM_SECRET: randomUUID() });
+    const accounts = [await account(), await account(), await account()];
+    await db.update(tables.user).set({ emailVerified: true }).where(inArray(tables.user.id, accounts.map(a => a.id)));
+    const ip = "2001:db8::a";
+    const headers = { "x-vercel-forwarded-for": ip };
+    const ids = await Promise.all(accounts.map(async (a, i) =>
+      created(await a.create(i ? headers : { "x-vercel-forwarded-for": " 2001:DB8::A , 192.0.2.1" }))));
+    const teams = await db.query.organization.findMany({ where: { id: { in: ids } } });
+    assert.deepEqual(teams.map(team => team.starterCreditsEligible).sort(), [false, true, true]);
+    const loser = accounts[ids.indexOf(teams.find(team => !team.starterCreditsEligible)!.id)]!;
+    assert.equal(await previewStarterRewards(loser.id, new Headers(headers)), null);
+    assert.ok(await previewStarterRewards(loser.id, new Headers({ "x-vercel-forwarded-for": "198.51.100.9" })));
+    assert.ok(await previewStarterRewards(loser.id));
+    const cache = tables.chatStateCache;
+    const key = starterSubjectHashes(["ip:" + ip]).primaryHashes[0]!;
+    const row = await db.query.chatStateCache.findFirst({ where: { keyPrefix: "starter-ip-24h", cacheKey: key } }).then(requireRow);
+    assert.equal(row.value, "2");
+    assert.ok(Math.abs(row.expiresAt!.getTime() - Date.now() - 86_400_000) < 60_000);
+    process.env.WAKA_STARTER_CLAIM_PREVIOUS_SECRET = process.env.WAKA_STARTER_CLAIM_SECRET;
+    process.env.WAKA_STARTER_CLAIM_SECRET = randomUUID();
+    await checkBilling(loser.cookie, await created(await loser.create(headers)), "0");
+    // Switch back to exercise renewal of the expired row under the original key.
+    process.env.WAKA_STARTER_CLAIM_SECRET = process.env.WAKA_STARTER_CLAIM_PREVIOUS_SECRET;
+    await db.update(cache).set({ expiresAt: new Date(0) }).where(eq(cache.cacheKey, key));
+    await checkBilling(loser.cookie, await created(await loser.create(headers)), "2500000");
+    const renewed = await db.query.chatStateCache.findFirst({ where: { keyPrefix: "starter-ip-24h", cacheKey: key } }).then(requireRow);
+    assert.equal(renewed.value, "1");
+    assert.ok(renewed.expiresAt!.getTime() > Date.now());
+
+    // Sum active counts across secret rotation: 1 under previous key + 1 under new key = 2, blocking the 3rd.
+    const rotatedIp = { "x-vercel-forwarded-for": "2001:db8::b" };
+    const [r1, r2, r3] = [await account(), await account(), await account()];
+    await db.update(tables.user).set({ emailVerified: true }).where(inArray(tables.user.id, [r1.id, r2.id, r3.id]));
+    await checkBilling(r1.cookie, await created(await r1.create(rotatedIp)), "2500000");
+    process.env.WAKA_STARTER_CLAIM_PREVIOUS_SECRET = process.env.WAKA_STARTER_CLAIM_SECRET;
+    process.env.WAKA_STARTER_CLAIM_SECRET = randomUUID();
+    await checkBilling(r2.cookie, await created(await r2.create(rotatedIp)), "2500000");
+    await checkBilling(r3.cookie, await created(await r3.create(rotatedIp)), "0");
+  });
+
+  it("gives one starter offer per organization email domain, also after deletion and secret rotation", async t => {
+    t.mock.property(process, "env", { ...process.env, WAKA_BILLING: "1", WAKA_STARTER_CLAIM_SECRET: randomUUID() });
+    const domain = randomUUID() + ".com";
+    const accounts = [await account(newEmail("first", domain)), await account(newEmail("second", "mail." + domain))];
+    for (const a of accounts) assert.ok(await previewStarterRewards(a.id));
+    const headers = { "x-vercel-forwarded-for": "192.0.2.77" };
+    const ids = await Promise.all(accounts.map(async a => created(await a.create())));
+    const teams = await db.query.organization.findMany({ where: { id: { in: ids } } });
+    assert.deepEqual(teams.map(team => team.starterCreditsEligible).sort(), [false, true]);
+    const won = ids.indexOf(teams.find(team => team.starterCreditsEligible)!.id);
+    const [winner, loser] = [accounts[won]!, accounts[1 - won]!];
+    assert.equal(await previewStarterRewards(loser.id), null);
+
+    // The domain stays used after its first account is deleted and the secret changes.
+    const { email } = await db.query.user.findFirst({ where: { id: winner.id } }).then(requireRow);
+    await deleteUserDatabaseRecords({ userId: winner.id, email, keptMemberships: [], waUserIds: [] });
+    process.env.WAKA_STARTER_CLAIM_PREVIOUS_SECRET = process.env.WAKA_STARTER_CLAIM_SECRET;
+    process.env.WAKA_STARTER_CLAIM_SECRET = randomUUID();
+    await checkBilling(loser.cookie, await created(await loser.create(headers)), "0");
+    // The refusal takes neither the address nor the loser's own claim, and other domains are not affected.
+    const [refused] = await db.select().from(tables.user).where(eq(tables.user.id, loser.id));
+    assert.equal(refused!.starterCreditsGrantedAt, null);
+    const other = await account(newEmail("other", "x" + domain));
+    await checkBilling(other.cookie, await created(await other.create(headers)), "2500000");
+  });
+
+  it("counts a starter offer from before domains were recorded and never limits public mail providers", async t => {
+    t.mock.property(process, "env", { ...process.env, WAKA_BILLING: "1" });
+    const domain = randomUUID() + ".com";
+    const earlier = await account(newEmail("earlier", "mail." + domain));
+    await db.update(tables.user).set({ starterCreditsGrantedAt: new Date() }).where(eq(tables.user.id, earlier.id));
+    const later = await account(newEmail("later", domain));
+    assert.equal(await previewStarterRewards(later.id), null);
+    await checkBilling(later.cookie, await created(await later.create()), "0");
+    for (const label of ["one", "two"]) {
+      const person = await account(newEmail(label, "gmail.com"));
+      await checkBilling(person.cookie, await created(await person.create()), "2500000");
+    }
   });
 
   it("serializes simultaneous first-team requests so only one team claims starter credits", async () => {
@@ -913,6 +1037,69 @@ describe("hosted team creation", () => {
     ]);
     assert.deepEqual(starterClaimHashes({ email: unverifiedEmail, emailVerified: false }).primaryHashes, []);
     assert.deepEqual(starterClaimHashes({ email: placeholderEmail, emailVerified: true }).primaryHashes, []);
+  });
+
+  it("blocks Gmail dot, plus and googlemail aliases from claiming starter credits twice", async (t) => {
+    t.mock.property(process, "env", { ...process.env, WAKA_BILLING: "1", WAKA_STARTER_CLAIM_SECRET: randomUUID() });
+    const base = `wakaalias${randomUUID().replaceAll("-", "").slice(0, 12)}`;
+    const primary = `${base.slice(0, 6)}.${base.slice(6)}@gmail.com`;
+    const plusAlias = `${base}+promo@gmail.com`;
+    const googlemailAlias = `${base.slice(0, 4)}.${base.slice(4)}@googlemail.com`;
+    const first = await account(primary);
+    await db.update(tables.user).set({ emailVerified: true }).where(eq(tables.user.id, first.id));
+    await checkBilling(first.cookie, await created(await first.create()), "2500000");
+
+    for (const aliasEmail of [plusAlias, googlemailAlias]) {
+      const alias = await account(aliasEmail);
+      await db.update(tables.user).set({ emailVerified: true }).where(eq(tables.user.id, alias.id));
+      assert.equal(await previewStarterRewards(alias.id), null, aliasEmail);
+      await checkBilling(alias.cookie, await created(await alias.create()), "0");
+    }
+  });
+
+  it("pauses starter eligibility when the rolling hourly cap is reached without burning the user claim or IP slot", async (t) => {
+    const [baseline] = await db.execute<{ total: string }>(sql`
+      SELECT COALESCE(SUM("amountMicros"), 0)::bigint AS total
+      FROM credit_grant
+      WHERE source IN ('starter', 'starter_slack', 'starter_chat_app', 'starter_team')
+        AND "createdAt" >= now() - interval '1 hour'
+    `, "objects");
+    const [eligibleBaseline] = await db.execute<{ count: string }>(sql`
+      SELECT COUNT(*)::bigint AS count
+      FROM organization
+      WHERE "starterCreditsEligible" = true AND "createdAt" >= now() - interval '1 hour'
+    `, "objects");
+    const signupMicros = BigInt(2_500_000);
+    const baselineCommitted = BigInt(eligibleBaseline.count) * signupMicros;
+    const baseMicros = BigInt(baseline.total) > baselineCommitted ? BigInt(baseline.total) : baselineCommitted;
+    const oneUsd = BigInt(1_000_000);
+    const capUsd = ((baseMicros + signupMicros) / oneUsd).toString();
+    const headroomUsd = ((baseMicros + signupMicros + BigInt(999_999)) / oneUsd).toString();
+    t.mock.property(process, "env", {
+      ...process.env,
+      WAKA_BILLING: "1",
+      WAKA_STARTER_USD: "2.5",
+      WAKA_STARTER_HOURLY_CAP_USD: BigInt(headroomUsd) * oneUsd - baseMicros >= BigInt(5_000_000) ? capUsd : headroomUsd,
+    });
+
+    const winner = await account();
+    const paused = await account();
+    await db.update(tables.user).set({ emailVerified: true }).where(inArray(tables.user.id, [winner.id, paused.id]));
+    const ipHeaders = { "x-vercel-forwarded-for": "198.51.100.77" };
+
+    // First team consumes the remaining hourly headroom.
+    await checkBilling(winner.cookie, await created(await winner.create()), "2500000");
+
+    // Second team is created cleanly but without starter eligibility, and preserves both user claim and IP slot.
+    assert.equal(await previewStarterRewards(paused.id, new Headers(ipHeaders)), null);
+    await checkBilling(paused.cookie, await created(await paused.create(ipHeaders)), "0");
+    const [pausedUser] = await db.select().from(tables.user).where(eq(tables.user.id, paused.id));
+    assert.equal(pausedUser!.starterCreditsGrantedAt, null);
+
+    // Lifting the cap lets the same user claim on a new team from the same IP (IP slot was not consumed).
+    process.env.WAKA_STARTER_HOURLY_CAP_USD = "0";
+    assert.ok(await previewStarterRewards(paused.id, new Headers(ipHeaders)));
+    await checkBilling(paused.cookie, await created(await paused.create(ipHeaders)), "2500000");
   });
 });
 

@@ -7,41 +7,46 @@ visibility: internal
 status: shipped
 coversTools: [manual]
 coversSkills: []
-coversChannels: [web, whatsapp, telegram, imessage, slack]
+coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
 ownerDoc: null
 ---
 
 ## What it does
 
-This is the list of things people often ask for that Waka does not do today. For each one, give a short, honest answer and offer the closest thing Waka can do. Say what is missing in terms the person can act on, such as "link your WhatsApp in Chat apps" or "ask an admin to connect the team account". Do not guess at technical causes.
+Explain the limit without guessing. Suggest linking WhatsApp in Chat apps or asking an admin to connect an account.
 
 ## Availability and prerequisites
 
-Many features depend on the installation. WhatsApp, Telegram, iMessage and Slack must be set up for it, and Slack also needs an admin to connect the team's workspace. Connected services need the integration catalog, and live web data needs an AIsa key. If something is not set up, say it is not available here yet and suggest asking an admin. Never promise a feature you cannot see in your tools or skills.
+Chat apps need setup, Slack a workspace, connected services the catalog, and live data, ads and social media an AIsa key. Ask an admin if missing.
 
 ## How to use it
 
-Answer in one or two sentences: what is not possible, then the alternative.
+Give the limit and alternative in 1–2 sentences.
 
-- When asked whether Waka can join a WhatsApp, Telegram or iMessage group, name the private-chat channels and the group alternative in one sentence, in the user’s language: “WhatsApp, Telegram and iMessage are one-to-one only; for a group, mention me in a Slack channel I’ve joined.”
-- Waka cannot broadcast across chat apps or schedule a message to someone else’s DM. In a Slack DM or verified internal chat, full members can ask Waka to DM a full member of the same workspace, even one who has never contacted Waka. The requester approves each DM. You can also request a new post, paste a Slack message link to request a reply in its thread, or schedule a team report in a channel Waka has joined. From Slack, creators can move Slack team tasks to new posts in this or another joined channel after approval. External participants can switch their team tasks to new posts only in the same channel with automatic posting enabled. For a DM or another app, ask the user to create a new task there and offer to cancel the original separately. Replies to relayed DMs need their own approval.
-- Full members can use `!stop` to stop an active Slack reply. Only the DM owner can stop a reply in a DM. Use `!mute` in a channel thread to pause automatic replies for 7 days. A new @mention by a member resumes them. These commands are free and do not cancel scheduled tasks.
-- You can list accessible channels and read earlier messages and files in a joined [Slack channel](channel-slack.md) from a DM or verified internal chat. Scheduled tasks in verified internal Slack chats can read their destination channel. Listing or reading other channels requires a verified member who created the task. Private and shared channels require that member to belong too. Tasks cannot read DMs or group DMs. You cannot read another DM, list channel members or search other channels from a Slack Connect, guest or unverified room.
-- Waka can offer a private link for WhatsApp or Telegram in web chat or a Slack DM, or for Slack in an admin’s web chat. Each person completes their own authorization. Link iMessage and manage or unlink apps in Chat apps. Admins can also ask in web chat or a Slack DM to see or change any joined channel’s [default model](model-selection.md) or an external channel’s posting modes where available. Approve changes on the card. Only Chat apps lets admins disconnect Slack or allow outside people to ask Waka.
-- WhatsApp AI replies are limited to supported regions by default. The installation’s admin can exempt a team or turn off the region check.
-- In iMessage, Waka cannot yet save an attachment to the member's private files, transcribe a voice note, or start a sign-in to connect an account. Suggest WhatsApp for saved attachments and voice notes if it is set up, and the Integrations page for accounts. Nobody can sign in to the web console with iMessage.
+- WhatsApp, Telegram and iMessage are one-to-one only. Mention Waka in a joined Slack channel. Admins can [enable replies without mentions](channel-slack.md) in internal channels. Teams pilot users can @Waka in internal groups or channels.
+- No cross-app broadcasts or scheduled DMs to others. From Slack DMs or verified internal chats, full members can ask for DMs to any full workspace member. Recipients decide what goes back. Ask for a post, a linked thread reply or a scheduled team report in a joined channel. Creators can approve moving schedules to Slack channel posts. External participants can switch only in that channel with automatic posting. For DMs or other apps, recreate and cancel the old schedule.
+- Full members can stop a Slack reply with `!stop`, in a DM only its owner. Use `!mute` in a channel thread to pause automatic replies for 7 days. A new @mention by a member resumes them. These are free and do not cancel automations.
+- You can list accessible channels and read earlier messages and files in a joined [Slack channel](channel-slack.md) from a DM or verified internal chat. Private and shared channels can be listed or read only inside them or in a one-to-one DM, by someone who belongs. Scheduled automations follow the same rule and need a verified creator to use channels beyond their destination. They cannot read DMs or group DMs. You cannot read another DM, list channel members or search other channels from a Slack Connect, guest or unverified room.
+- The [Teams pilot](channel-teams.md) needs a connected organization, app installation and bot setup. Admins can limit who can chat. Employees can DM or mention Waka internally with files, use an upload card or resend privately. Internal rooms can connect team accounts. Their automations can use them. Everyone there can read approvals, but only the requester can answer. Follow up for seven days after a reply or scheduled result unless the channel requires mentions. Waka can use [other rooms](teams-other-rooms.md) you share. External rooms need an employee’s text mention, private approval and an unchanged verified audience. No guest requests or older history.
+- Connect WhatsApp, Telegram or iMessage in web chat or a private Slack, WhatsApp or Telegram chat. Admins can connect Slack in web chat. Finish sign-in yourself. Disconnect your own app in private chat. Admins disconnect Slack or Teams only in Chat apps. In verified internal chats, they can check or change [Slack settings](change-settings-in-chat.md), including who can ask Waka in Slack Connect where available. Opening access always needs approval.
+- Waka [uses websites](use-websites.md) only after an admin turns it on.
+- WhatsApp AI replies work in supported regions by default. The installation’s admin can exempt a team or turn this off.
+- In iMessage, Waka cannot yet save attachments to private files or transcribe voice notes. Suggest WhatsApp for both if set up. Nobody can sign in to the web console with iMessage. Suggest Slack or email.
 
 ## Limits and boundaries
 
-- Approvals cannot be skipped. Sending a Slack DM, deleting an online Doc, updating a public Doc, outgoing and destructive actions in connected services, disconnecting a third-party connector from chat, non-read-only tools on custom MCP servers, and paid data lookups beyond the applicable automatic or approved budget always wait for approval from the person who asked. Scheduled runs cannot approve anything, so these steps must be requested in chat, except paid data lookups covered by a scheduled task's pre-approved per-run AIsa data budget.
-- Waka cannot read another member's private files or use their private connected accounts, and admins cannot either. Suggest the colleague put the file in the team's shared files, or ask an admin to add a team account.
-- In shared channels, Waka does not use anyone's personal memory, and it keeps the contents of personal accounts private. Suggest asking in a direct chat with Waka.
-- Waka cannot add credits or change billing. Admins manage billing in the console. They can change the [communication style and workspace instructions](personalization-and-brand-kit.md) there or approve a change in an internal chat. Members can choose their own default model there. With billing off, workspace usage is unmetered and no top-up is needed. Outside services may still charge.
-- An installation your organization runs has one team unless its operator turns on several teams, so nobody can create a second team there. Someone without access asks a team admin for an invitation or invite link.
+- Admins can add [custom APIs](custom-integrations.md) with a public HTTPS address. Keep credentials out of chat.
+- [Live sites](sites.md) only read. [Sign-in sites](sites-with-sign-in.md) store form data. [Slack forms](slack-forms.md) post answers in-thread.
+- Managers set tools to Auto, Ask or Off. By default Waka [asks first](approval-modes.md) when something leaves the company, costs money, is public or cannot be undone. Messages to colleagues, Slack channel changes and many team and Doc settings you ask for run without a card. Public Doc updates, opening a Doc to the public, sharing an account with the whole team, tool settings, running automations now, other ad or social changes and paid data over budget need approval. Automations skip them except [connected-app steps you approve](automation-approvals.md) and approved AIsa budgets on schedules.
+- In [SharePoint](sharepoint.md), no deleting, moving, renaming or permission changes.
+- Apart from greetings, Waka [writes first](proactive-updates.md) only in Slack, through System routines and out-of-office cover.
+- Waka and admins cannot read others' private files or use accounts they have not shared. Suggest sharing the file or [the account](connected-accounts.md).
+- No personal memory in channels. Slack threads ask before first personal account use. Everyone sees results.
+- Credits, billing, keys, admin roles and removing members, teams or accounts stay in the console. Verified internal chats support [team instructions](personalization-and-brand-kit.md) and [many settings](change-settings-in-chat.md). A stopped [chat request](top-ups.md) resumes after a top-up if its notice says so. Automations and goals do not.
+- Self-hosted installations default to one team. Full members join through connected Slack. Others need an invitation.
 
 ## Common misconceptions
 
-- "Waka is broken" when a feature is simply not set up.
-- "An admin can see everything." Private accounts and private files belong only to their member.
-- "Saying yes in advance covers later approvals." An approved AIsa conversation budget covers later lookups within the remaining amount for that member and session. Other actions that need approval ask at the time they run.
-- "Waka remembers my private notes in team channels." Personal memory is only used in one-to-one chats.
+- "Waka is broken" when a feature is not set up.
+- "One yes covers future requests." An approved AIsa chat budget covers later lookups within it. Always approve saves Auto for one tool on one account. A one-time approval covers one request.
+- "My team can see my profile notes." Even admins can’t. In internal channels Waka adapts its style to the speaker without disclosing private facts.

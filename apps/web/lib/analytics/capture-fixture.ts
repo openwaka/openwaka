@@ -1,6 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import type { TestContext } from "node:test";
-import { gunzipSync } from "node:zlib";
 
 export type SentEvent = { event: string; distinct_id: string; uuid?: string; timestamp?: string; options?: { process_person_profile?: boolean }; properties: Record<string, unknown> };
 
@@ -16,8 +15,7 @@ export function captureProductEvents(t: Pick<TestContext, "after">, respond: () 
   process.env.POSTHOG_HOST = host;
   globalThis.fetch = async (input, init) => {
     if (!String(input instanceof Request ? input.url : input).startsWith(host)) return saved.fetch(input, init);
-    const raw = Buffer.from(await new Response(init?.body).arrayBuffer());
-    const body = JSON.parse((raw[0] === 0x1f ? gunzipSync(raw) : raw).toString("utf8")) as { batch?: SentEvent[] };
+    const body = await new Response(init?.body).json() as { batch?: SentEvent[] };
     queue.push(...body.batch ?? []);
     return respond();
   };

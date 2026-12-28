@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import baseline from "../apps/web/evals/slack/baseline.json" with { type: "json" };
+import { checkEvalModels, evalModel } from "./eval-model.mjs";
 import { loadRootEnv, root } from "./root-env.mjs";
 
 const runs = join(root, "apps/web/.eve/evals");
@@ -18,12 +19,15 @@ function runLane(lane, live) {
     AI_GATEWAY_API_KEY: live ? process.env.AI_GATEWAY_API_KEY : "",
     WAKA_MEMBER_EVALS: lane === "prompt" ? "0" : "1", WAKA_SLACK_EVALS: "1",
     WAKA_SLACK_EVAL_MODE: lane, WAKA_SLACK_EVAL_OFFLINE: live ? "0" : "1",
+    ...(live && { WAKA_MODEL: evalModel() }),
   });
   // Eve names artifacts by completion time. Never fall back to the last successful run.
   mkdirSync(runs, { recursive: true });
   const before = new Set(readdirSync(runs));
-  const concurrency = process.env.WAKA_SLACK_EVAL_CONCURRENCY || (process.env.CI ? "1" : "4");
-  const result = spawnSync("pnpm", ["--filter", "@waka/web", "evals", "slack", "--tag", "slack-" + lane, "--strict", "--max-concurrency", concurrency], {
+  const concurrency = process.env.WAKA_SLACK_EVAL_CONCURRENCY || "4";
+  // Eve bundles each file it is asked for, so name the lane's cases. baseline.test.ts checks that they match the files' tags.
+  const cases = baseline.scenarios.filter(s => s.lane === lane).map(s => "slack/" + s.id);
+  const result = spawnSync("pnpm", ["--filter", "@waka/web", "evals", ...cases, "--strict", "--max-concurrency", concurrency], {
     cwd: root, env, encoding: "utf8", maxBuffer: 8 * 1024 * 1024,
   });
   if (result.error) throw result.error;
@@ -84,7 +88,7 @@ export function compareLane(lane, summary) {
   return { rows, issues, gates };
 }
 
-function main() {
+async function main() {
   const [mode = "--ci", ...extra] = process.argv.slice(2);
   const live = mode === "--live";
   loadRootEnv();
@@ -93,6 +97,7 @@ function main() {
     process.exitCode = 2;
     return;
   }
+  if (live) await checkEvalModels(evalModel());
   for (const lane of live ? ["live", "prompt"] : ["protocol", "billing"]) {
     try {
       const summary = runLane(lane, live);
@@ -107,4 +112,4 @@ function main() {
   }
 }
 
-if (import.meta.main) main();
+if (import.meta.main) await main();

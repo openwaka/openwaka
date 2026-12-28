@@ -1,4 +1,4 @@
-import { cancelReminderForOrg, getReminderDetailForOrg, updateReminderForOrg } from "@/lib/api/reminders-api";
+import { cancelReminderForOrg, getReminderDetailForOrg, getReminderRoomForOrg, updateReminderForOrg } from "@/lib/api/reminders-api";
 import { json, requireOrgMember } from "@/lib/api/org-context";
 
 export const dynamic = "force-dynamic";
@@ -9,7 +9,9 @@ export async function GET(request: Request, { params }: Params) {
   const { orgId, reminderId } = await params;
   const ctx = await requireOrgMember(request, orgId);
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
-  const reminder = await getReminderDetailForOrg(ctx.actor, reminderId, new URL(request.url).searchParams.get("run"));
+  const search = new URL(request.url).searchParams;
+  const reminder = search.has("room") ? await getReminderRoomForOrg(ctx.actor, reminderId)
+    : await getReminderDetailForOrg(ctx.actor, reminderId, search.get("run"));
   if (!reminder) return json({ error: "not_found" }, 404);
   return json({ reminder });
 }

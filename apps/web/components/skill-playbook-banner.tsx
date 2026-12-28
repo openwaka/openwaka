@@ -6,26 +6,18 @@ import * as React from "react";
 import Link from "next/link";
 import { ArrowUpRight, Check, Copy, FileText } from "lucide-react";
 
-import { ChannelLogo } from "@/components/brand-icons";
+import { SkillChannelLinks } from "@/components/skill-channel-links";
 import { SkillVisualPreview } from "@/components/skill-visual-preview";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useLocale } from "@/lib/i18n";
 import {
   showcaseForSkill,
-  skillChannelHref,
   skillChatHref,
   skillCommandText,
-  type ConnectedSkillChannel,
 } from "@/lib/skill-showcase";
 import { useConnectedSkillChannels } from "@/lib/use-connected-channels";
 import { useCopy } from "@/lib/use-copy";
 import { skillHref } from "@/lib/use-skills";
-
-const CHANNEL_USE_KEY: Record<ConnectedSkillChannel["id"], "skillsUseInWhatsapp" | "skillsUseInTelegram" | "skillsUseInSlack"> = {
-  whatsapp: "skillsUseInWhatsapp",
-  telegram: "skillsUseInTelegram",
-  slack: "skillsUseInSlack",
-};
 
 type SkillPlaybookBannerProps = {
   name: string;
@@ -60,14 +52,14 @@ export function SkillPlaybookBanner({ name, description, source, enabled, shadow
 
   return (
     <section aria-label={card.title} className="border-b border-border bg-sidebar/60 px-4 py-6 md:px-8">
-      <div className="mx-auto flex max-w-[780px] flex-col gap-5">
-        <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-[1fr_320px] md:items-center">
-          <div className="flex min-w-0 flex-col gap-2.5">
+      <div className="mx-auto flex max-w-[780px] flex-col gap-4">
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[1fr_320px] lg:items-center">
+          <div className="flex min-w-0 flex-col gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground/80">
               <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${enabled ? "bg-success-dot" : "bg-subtle-foreground"}`} />
               {setupLabel}
             </span>
-            <h2 className="text-[22px] leading-tight font-semibold tracking-[-0.02em] text-foreground">{card.title}</h2>
+            <h2 className="text-2.5xl leading-tight font-semibold tracking-[-0.02em] text-foreground">{card.title}</h2>
             <p className="max-w-[56ch] text-sm leading-[1.6] text-muted-foreground">{card.tagline}</p>
             <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <FileText className="size-3.5 shrink-0" aria-hidden />
@@ -97,19 +89,7 @@ export function SkillPlaybookBanner({ name, description, source, enabled, shadow
             </Button>
           )}
           {canLaunch
-            ? connectedChannels.map((channel) => (
-                <a
-                  key={channel.id}
-                  onClick={() => trackProductEvent("waka_skill_selected", { origin: "skill_detail", source_kind: source })} href={skillChannelHref(channel, name, primaryPrompt)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={buttonVariants({ variant: "outline", size: "sm" })}
-                >
-                  <ChannelLogo id={channel.id} className="size-3.5 shrink-0" />
-                  {t(CHANNEL_USE_KEY[channel.id])}
-                  <ArrowUpRight className="size-3.5 shrink-0 opacity-70" aria-hidden />
-                </a>
-              ))
+            ? <SkillChannelLinks channels={connectedChannels} name={name} prompt={primaryPrompt} source={source} origin="skill_detail" />
             : null}
           {card.solutionHref ? (
             <Link href={card.solutionHref} className={buttonVariants({ variant: "ghost", size: "sm" })}>
@@ -126,7 +106,7 @@ export function SkillPlaybookBanner({ name, description, source, enabled, shadow
               {card.prompts.map((prompt, index) => (
                 <div
                   key={index}
-                  className="group flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm transition-colors hover:border-foreground/30"
+                  className="group flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-4 py-3 text-sm transition-colors hover:border-foreground/30"
                 >
                   {canLaunch ? (
                     <Link
@@ -134,7 +114,7 @@ export function SkillPlaybookBanner({ name, description, source, enabled, shadow
                       className="flex min-w-0 flex-1 items-center justify-between gap-4 text-left text-foreground/90 hover:text-foreground"
                     >
                       <span className="min-w-0 flex-1 leading-[1.55]">“{prompt}”</span>
-                      <span className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap text-xs font-medium text-primary opacity-80 transition-opacity group-hover:opacity-100">
+                      <span className="inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap text-xs font-medium text-primary opacity-80 transition-opacity group-hover:opacity-100">
                         {t("skillsRunPrompt")}
                         <ArrowUpRight className="size-3.5 shrink-0" aria-hidden />
                       </span>
@@ -157,8 +137,8 @@ export function SkillPlaybookBanner({ name, description, source, enabled, shadow
         ) : null}
 
         {files.length > 1 ? (
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 border-t border-border/80 pt-3 text-xs text-muted-foreground">
-            <span className="inline-flex items-center gap-1 font-medium text-foreground/75">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 border-t border-border/80 pt-4 text-xs text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5 font-medium text-foreground/75">
               <FileText className="size-3.5" aria-hidden />
               {t("skillsPackageFiles", { count: String(files.length) })}
             </span>
@@ -166,12 +146,12 @@ export function SkillPlaybookBanner({ name, description, source, enabled, shadow
               <Link
                 key={filePath}
                 href={skillHref(name, filePath, source === "managed")}
-                className="rounded-sm border border-border bg-card px-2 py-0.5 font-mono text-[11px] text-foreground/80 transition-colors hover:border-foreground/30 hover:text-foreground"
+                className="rounded-sm border border-border bg-card px-2 py-0.5 font-mono text-xs text-foreground/80 transition-colors hover:border-foreground/30 hover:text-foreground"
               >
                 {filePath}
               </Link>
             ))}
-            {files.length > 6 ? <span className="text-[11px]">+{files.length - 6}</span> : null}
+            {files.length > 6 ? <span className="text-xs">+{files.length - 6}</span> : null}
           </div>
         ) : null}
       </div>

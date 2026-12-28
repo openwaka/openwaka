@@ -1,0 +1,1 @@
+ALTER TABLE "teams_connection" ADD COLUMN "allowAutoJoin" boolean DEFAULT true NOT NULL;

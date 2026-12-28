@@ -4,7 +4,7 @@ import { workflow } from "./fixture";
 import { browser } from "./browser";
 import { upload } from "../user-cases/storage";
 import { keys } from "./limits";
-import { bounded } from "../slack/observe";
+import { bounded, until } from "../slack/observe";
 
 export default defineEval<typeof config>({
   description: "Interrupted uploads release slots, and rejected submissions preserve two independent drafts.",
@@ -59,6 +59,8 @@ export default defineEval<typeof config>({
           } finally { hold.release(); hold = f.gate(); }
         }
         f.check(interrupted.length === 10 && interrupted[0] === interrupted[1], "explicit retry reuses staged upload");
+        // The page drops a removed file at once and releases its storage in the background.
+        await until("removed files release staging", async () => (await staged(actor)).length === 0, f.signal);
         const abandoned = await staged(actor);
         f.t.log(JSON.stringify({ interrupted: interrupted.length, distinct: acknowledged.size, abandoned: abandoned.length }));
         f.check(abandoned.length, "removed files release staging", 0);

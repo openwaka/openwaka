@@ -1,4 +1,4 @@
-export type BrowserSessionUser = { id: string; email: string };
+export type BrowserSessionUser = { id: string };
 
 let pending: Promise<BrowserSessionUser | null> | undefined;
 
@@ -8,7 +8,7 @@ export function readBrowserSessionUser(): Promise<BrowserSessionUser | null> {
     .then(async (response) => {
       if (!response.ok) return null;
       const session: { user?: BrowserSessionUser } | null = await response.json();
-      return session?.user?.id ? { id: session.user.id, email: session.user.email } : null;
+      return session?.user?.id ? { id: session.user.id } : null;
     })
     .catch(() => null)
     .finally(() => { pending = undefined; });

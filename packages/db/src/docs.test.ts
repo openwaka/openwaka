@@ -1,11 +1,12 @@
 import * as tables from "./schema";
 import { db, requireRow } from "./client";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
 import { MemoryBlobStore, makeTestOrg, makeTestUser, makeTestMember, dropTestOrgs, dropTestUsers } from "@waka/db/testing";
-import { teamDocPublisher, teamDocReader, publishDoc as publishSnapshot, readDocCarryForwardAttachments, readDocSource, readDoc, readDocHtml, readDocPdf, listDocs, listDocAttachments, openDocAttachment, restoreDoc, updateDoc, deleteDoc, pruneDocArtifacts, validateDocHtml, DOC_MAX_BYTES } from "./docs";
+import { teamDocPublisher, teamDocReader, openDocHtml, listDocVersions, listDocAccessMembers, publishDoc as publishSnapshot, readDocCarryForwardAttachments, readDocSource, readDoc, readDocHtml, readDocPdf, listDocs, listDocAttachments, openDocAttachment, restoreDoc, updateDoc, deleteDoc, pruneDocArtifacts, validateDocHtml, DOC_MAX_BYTES } from "./docs";
+import { DOC_UI_KIT } from "./doc-ui-kit";
 const orgs: string[] = [], users: string[] = [];
 async function setup() {
   const organizationId = await makeTestOrg(); orgs.push(organizationId);
@@ -135,7 +136,7 @@ test("integrity failures, deletion and orphan cleanup preserve live versions", a
 });
 test("schema checks and HTML size/encoding validation", async () => {
   const s = await setup(); const a = await publishDoc({ ...s, title: "constraints", bytes: html("body") });
-  await assert.rejects(db.update(tables.doc).set({ visibility: "hidden" }).where(eq(tables.doc.id, a.doc.id)).returning().then(([row]) => requireRow(row)));
+  await assert.rejects(db.update(tables.doc).set({ visibility: sql`'hidden'` }).where(eq(tables.doc.id, a.doc.id)).returning().then(([row]) => requireRow(row)));
   await assert.rejects(db.update(tables.docVersion).set({ number: 0 }).where(eq(tables.docVersion.id, a.version.id)).returning().then(([row]) => requireRow(row)));
   await assert.rejects(db.update(tables.docVersion).set({ size: 0 }).where(eq(tables.docVersion.id, a.version.id)).returning().then(([row]) => requireRow(row)));
   assert.throws(() => validateDocHtml(new Uint8Array(DOC_MAX_BYTES + 1)), /invalid_doc/);
@@ -557,4 +558,133 @@ test("publishDoc enforces expectedVisibility inside the locked transaction witho
   const restored = await restoreDoc(s.actor, v1.doc.id, 1, 2, s.blobs);
   assert.equal(restored.version.number, 3);
   assert.equal(restored.doc.visibility, "public");
+});
+
+test("specific access filters every artifact, aggregate and write before and after revocation", async () => {
+  const { actor, blobs } = await setup(), foreign = await setup();
+  const { organizationId } = actor;
+  const peer = { organizationId, userId: await makeTestUser() };
+  const admin = { organizationId, userId: await makeTestUser() };
+  users.push(peer.userId, admin.userId);
+  const id = crypto.randomUUID();
+  await db.insert(tables.member).values([{ ...peer, id, role: "member" }, { ...admin, id: crypto.randomUUID(), role: "admin" }]);
+  const service = teamDocPublisher(organizationId);
+  const source = html('<select><option>All</option></select><script>document.title = "Sales"</script>');
+  const create = { actor, blobs, title: "Sales", source, bytes: source, sourceFormat: "html", visibility: "specific",
+    attachments: [{ path: "attachments/data.csv", bytes: Buffer.from("data") }] } as const;
+  const { doc, version } = await publishDoc({ ...create, attachments: [...create.attachments] });
+  const docId = doc.id, input = { docId, blobs };
+  assert.equal(version.sourceFormat, "html");
+  for (const manager of [actor, admin]) {
+    assert.equal((await readDoc({ ...input, ...manager })).canManage, true);
+    assert.equal((await listDocs(manager, { visibility: "specific" })).total, 1);
+  }
+  for (const reader of [peer, service, teamDocReader(organizationId)]) {
+    for (const sort of ["created", "updated"]) {
+      assert.deepEqual(await listDocs(reader, { sort }), { items: [], nextOffset: null, creators: [], total: 0 });
+    }
+  }
+  for (const reader of [peer, service, {}, foreign.actor]) {
+    const denied = { ...input, ...reader };
+    await assert.rejects(readDoc(denied), /not_found/);
+    await assert.rejects(readDocSource(denied), /not_found/);
+    await assert.rejects(openDocHtml(denied), /not_found/);
+    await assert.rejects(openDocAttachment({ ...denied, name: "data.csv" }), /not_found/);
+    await assert.rejects(readDocPdf(denied, async () => assert.fail()), /not_found/);
+  }
+  await assert.rejects(listDocVersions(peer, docId), /not_found/);
+  await assert.rejects(updateDoc(peer, docId, { visibility: "public" }), /not_found/);
+  await assert.rejects(publishDoc({ ...input, actor: service, expectedVersion: 1, bytes: html("edit") }), /not_found/);
+  await assert.rejects(publishDoc({ ...create, attachments: [], actor: service }), /invalid_doc/);
+  const foreignMember = await db.query.member.findFirst({ where: foreign.actor });
+  await assert.rejects(updateDoc(actor, docId, { sharedMemberIds: [id, foreignMember!.id] }), /invalid_doc/);
+  assert.deepEqual(await listDocAccessMembers(actor, docId), []);
+  const owner = await db.query.member.findFirst({ where: actor });
+  await updateDoc(actor, docId, { sharedMemberIds: [id, id, owner!.id] });
+  assert.deepEqual((await listDocAccessMembers(admin, docId)).map(m => m.memberId), [id]);
+  assert.equal((await readDoc({ ...input, ...peer })).canManage, false);
+  assert.equal((await listDocs(peer, { visibility: "specific", sort: "updated" })).items[0].id, docId);
+  await assert.rejects(deleteDoc(peer, docId, blobs), /forbidden/);
+  await assert.rejects(updateDoc(peer, docId, { sharedMemberIds: [] }), /forbidden/);
+  await assert.rejects(restoreDoc(peer, docId, 1, 1, blobs), /forbidden/);
+  const next = html("<script>document.title='Updated'</script>");
+  const edit = await publishDoc({ ...input, actor, expectedVisibility: "specific", expectedVersion: 1, sourceFormat: "html", source: next, bytes: next });
+  assert.equal(edit.doc.id, docId);
+  assert.equal(edit.doc.visibility, "specific");
+  assert.equal((await readDocSource({ ...input, ...peer })).text, next.toString());
+  assert.equal((await restoreDoc(actor, docId, 1, 2, blobs)).version.sourceFormat, "html");
+  await readDocPdf({ ...input, ...peer }, async (_, format) => { assert.equal(format, "html"); return Buffer.from("pdf"); });
+  await updateDoc(admin, docId, { sharedMemberIds: [] });
+  await assert.rejects(readDocPdf({ ...input, ...peer }, async () => assert.fail()), /not_found/);
+  for (const visibility of ["team", "public"] as const) {
+    await updateDoc(actor, docId, { visibility: "specific", sharedMemberIds: [id] });
+    await updateDoc(actor, docId, { visibility });
+    assert.equal(await db.$count(tables.docMemberAccess, eq(tables.docMemberAccess.docId, docId)), 0);
+  }
+  await updateDoc(admin, docId, { visibility: "specific", sharedMemberIds: [id] });
+  await db.delete(tables.member).where(eq(tables.member.id, owner!.id));
+  await assert.rejects(readDoc({ ...input, ...actor }), /not_found/);
+  await db.delete(tables.member).where(eq(tables.member.id, id));
+  await makeTestMember(organizationId, peer.userId);
+  await assert.rejects(readDoc({ ...input, ...peer }), /not_found/);
+});
+
+test("the same source in a new format creates a distinct version and restores its original format", async () => {
+  const { actor, blobs } = await setup();
+  const source = html("Same source");
+  const input = { actor, blobs, bytes: source, source };
+  const first = await publishDoc({ ...input, title: "Format" });
+  const docId = first.doc.id;
+  const edit = { ...input, docId, sourceFormat: "html" as const };
+  const second = await publishDoc({ ...edit, expectedVersion: 1 });
+  assert.equal(second.version.number, 2);
+  assert.notEqual(second.version.sourceSha256, first.version.sourceSha256);
+  assert.equal((await publishDoc({ ...edit, expectedVersion: 2 })).changed, false);
+  assert.equal((await restoreDoc(actor, docId, 1, 2, blobs)).version.sourceFormat, "markdown");
+  assert.equal((await readDocSource({ ...actor, blobs, docId, version: 2 })).format, "html");
+});
+
+test("HTML snapshots carry one UI kit between the charset and the author's tags; Markdown snapshots do not", async () => {
+  const { actor, blobs } = await setup();
+  const kit = /<(style|script) data-waka-ui-kit="">/g;
+  const source = Buffer.from(`<!doctype html><html lang="en"><head><title>Status</title><meta charset="gbk"><style>.author{color:red}</style><script>window.author = 1</script></head><body><main class="waka-doc"><select><option>All</option></select></main></body></html>`);
+  const publish = (bytes: Buffer, title = "Status") => publishDoc({ actor, blobs, title, source: bytes, bytes, sourceFormat: "html" });
+  const snapshot = async (docId: string) => Buffer.from((await readDocHtml({ ...actor, docId, blobs })).bytes).toString();
+  const { doc, version } = await publish(source);
+  const text = await snapshot(doc.id);
+  const order = ['<meta charset="utf-8">', '<style data-waka-ui-kit="">', '<script data-waka-ui-kit="">', "<title>", "<style>.author", "<script>window.author", "</head>"].map(part => text.indexOf(part));
+  assert.ok(order[0]! >= 0 && order[0]! + '<meta charset="utf-8">'.length <= 64, text.slice(0, 80));
+  assert.deepEqual(order, [...order].sort((a, b) => a - b));
+  assert.equal(text.match(kit)?.length, 2);
+  // The kit is inert under the frame's policy: nothing to fetch, no code from strings, and no early end tag.
+  assert.doesNotMatch(DOC_UI_KIT, /https?:|url\(|@import|\beval\b|new Function|\bfetch\(|XMLHttpRequest|localStorage/);
+  assert.equal(DOC_UI_KIT.match(/<\/(?:style|script)/g)?.length, 2);
+  validateDocHtml(Buffer.from(text), { format: "html" });
+  // The author's source stays as written, and a downloaded snapshot published again has one kit.
+  assert.equal((await readDocSource({ ...actor, docId: doc.id, blobs })).text, source.toString());
+  assert.equal(version.size, Buffer.byteLength(text));
+  const again = await snapshot((await publish(Buffer.from(text), "Copy")).doc.id);
+  assert.equal(again, text);
+
+  const markdown = await publishDoc({ actor, blobs, title: "Notes", bytes: html("<p>Notes</p>") });
+  assert.doesNotMatch(await snapshot(markdown.doc.id), /waka-ui-kit/);
+});
+
+test("interactive snapshots allow inline controls and reject network resources and embedded contexts", () => {
+  const validate = (bytes: Buffer) => validateDocHtml(bytes, { format: "html" });
+  validate(html(`<style>div{background:url(#a)}</style><select></select><button>Go</button><input><svg></svg><canvas></canvas>
+    <a href="https://example.org">Link</a><img src="data:image/png;base64,AA=="><script>const tag = "<iframe>"</script>`));
+  for (const bad of [
+    '<script src="/docs-runtime/v1/ui.js"></script>', '<script src="https://example.org"></script>', '<img src="https://example.org">',
+    '<iframe>', '<object>', '<embed>', '<form>', '<base>', '<template><img src="//example.org"></template>',
+    '<meta http-equiv="Refresh">', '<style>@import "theme.css"</style>', '<style>div{background:url(https://example.org)}</style>',
+    '<p style="background:url(//example.org)">', '<link rel="preconnect" href="//example.org">',
+    '<svg><use xlink:href="https://example.org"></use></svg>', '<img srcset="data:image/png;base64,AA== 1x, https://example.org 2x">',
+  ]) assert.throws(() => validate(html(bad)), /unsupported_resources|invalid_doc/, bad);
+  for (const bad of [Buffer.from("<!-- <html></html> -->"), html("\0"), Buffer.from([255]), html("x".repeat(2 ** 21))]) {
+    assert.throws(() => validate(bad), /invalid_doc/);
+  }
+  for (const bad of ['<script>alert(1)</script>', '<button onclick="go()">Go</button>']) {
+    assert.throws(() => validateDocHtml(html(bad)), /unsupported_resources/);
+  }
 });

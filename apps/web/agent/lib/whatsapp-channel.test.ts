@@ -1,15 +1,23 @@
-import { db, deleteOrganizationDatabaseRecords, requireRow, scheduledTriggerParts, tables, whatsappKeyPrefix, whatsappThreadId } from "@waka/db";
+import { db, deleteOrganizationDatabaseRecords, grantManualCredits, readCreditBalance, refusedResultOf, requireRow, scheduledTriggerParts, tables, whatsappKeyPrefix, whatsappThreadId } from "@waka/db";
 import { eq, inArray } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { createHmac, randomInt, randomUUID } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:http";
-import { registerHooks } from "node:module";
+import { createRequire, registerHooks } from "node:module";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { after, before, test } from "node:test";
+import { sessions } from "eve/server";
 
+import { closeScheduledBudget, hasScheduledBudget } from "./scheduled-budget";
+import { askedStep } from "./scheduled-step-fixture";
+import { turnMark } from "./turn-limits";
 import { expireWhatsappScheduledResults, recordScheduledReply } from "./scheduled-delivery";
 import { requireMember } from "./tool-support";
 import { verifyInteractiveWhatsapp, whatsappAuth } from "./whatsapp-auth";
+import { STEP_ANSWERS } from "./step-answers";
 
 const phoneNumberId = "10000002";
 const displayNumber = "15550001111";
@@ -18,12 +26,18 @@ const organizationId = randomUUID();
 const userIds: string[] = [];
 // What the channel posts to the Graph API stand-in, and the messages it hands to Eve.
 const posted: { to?: string; type?: string; text?: { body: string } }[] = [];
-const turns: { address: string; key?: string }[] = [];
+const turns: { address: string; key?: string; turnPolicy?: unknown }[] = [];
+let rejectNext = 0, rejectCode = 100;
 const graph = createServer(async (request, response) => {
   const chunks: Buffer[] = [];
   for await (const chunk of request) chunks.push(chunk);
   posted.push(JSON.parse(Buffer.concat(chunks).toString() || "{}"));
   response.setHeader("content-type", "application/json");
+  if (rejectNext) {
+    response.statusCode = rejectNext;
+    rejectNext = 0;
+    return response.end(JSON.stringify({ error: { code: rejectCode, message: "Delivery refused" } }));
+  }
   response.end(JSON.stringify({ messages: [{ id: `wamid.out.${posted.length}` }] }));
 });
 let hook: ReturnType<typeof registerHooks>;
@@ -93,8 +107,9 @@ test("interactive tools and replies require the original sender, membership and 
 
 const text = (body: string) => ({ type: "text", text: { body } });
 const photo = (id: string) => ({ type: "image", image: { id, mime_type: "image/jpeg" } });
+const voice = (id: string) => ({ type: "audio", audio: { id, mime_type: "audio/ogg", voice: true } });
 
-function inbound(member: Member, content: ReturnType<typeof text> | ReturnType<typeof photo>) {
+function inbound(member: Member, content: ReturnType<typeof text | typeof photo | typeof voice>) {
   return { from: member.waUserId, id: `wamid.${randomUUID()}`, timestamp: String(Math.floor(Date.now() / 1000)), ...content };
 }
 
@@ -124,8 +139,8 @@ async function deliver(request: Request, expectedStatus = 200) {
   const work: Promise<unknown>[] = [];
   const response = await route.handler(request, {
     from: (address: string) => ({
-      send: async (_message: unknown, options: { idempotencyKey?: string }) => {
-        turns.push({ address, key: options.idempotencyKey });
+      send: async (_message: unknown, options: { idempotencyKey?: string; turnPolicy?: unknown }) => {
+        turns.push({ address, key: options.idempotencyKey, turnPolicy: options.turnPolicy });
       },
     }),
     waitUntil: (task: Promise<unknown>) => {
@@ -146,13 +161,16 @@ function ids(...messages: { id: string }[]) {
   return messages.map((message) => message.id).sort();
 }
 
-test("a photo and a text that arrive together in a known chat each reach Eve", async () => {
+test("a photo, a voice note and a text in a known chat can each steer the run", async () => {
   const member = await linkedMember();
   const hello = inbound(member, text("Hello"));
   await deliver(webhook(hello));
-  const together = [inbound(member, photo("MEDIA-1")), inbound(member, text("What is in this photo?"))];
+  const together = [inbound(member, photo("MEDIA-1")), inbound(member, voice("VOICE-1")), inbound(member, text("What is in this photo?"))];
   await Promise.all(together.map((message) => deliver(webhook(message))));
   assert.deepEqual(turnsOf(member), ids(hello, ...together));
+  for (const message of together) {
+    assert.deepEqual(turns.find(turn => turn.key === message.id)?.turnPolicy, { mode: "steer", principal: "retain" });
+  }
 });
 
 test("the first two messages of a new chat each reach Eve", async () => {
@@ -176,6 +194,31 @@ test("the same message delivered twice at the same time starts one turn", async 
   assert.deepEqual(turnsOf(member), ids(message));
 });
 
+test("links reach WhatsApp as plain addresses", async () => {
+  const member = await linkedMember();
+  const { deliverWhatsapp } = await import("../channels/whatsapp");
+  for (const [markdown, expected] of [
+    ["See https://a.example/x?y=1.", "See https://a.example/x?y=1."],
+    ["Read [the report](https://a.example/r), then reply", "Read the report: https://a.example/r, then reply"],
+    ["**[Q3 plan](https://a.example/_q_3_)** is ready", "*Q3 plan*: https://a.example/_q_3_ is ready"],
+    ["**https://a.example/x**", "https://a.example/x"],
+    ["[报告](https://a.example/r)，请看", "报告: https://a.example/r ，请看"],
+    ["**[Docs](https://a.example/d)**_new_ ![Chart](https://a.example/c.png)", "*Docs*: https://a.example/d _new_ Chart: https://a.example/c.png"],
+    ["**Report: https://a.example/r**", "*Report:* https://a.example/r"],
+    ["# [Q3 plan](https://a.example/q)", "*Q3 plan*: https://a.example/q"],
+    ["## Links: https://a.example/t\n\n# **Next** steps", "*Links:* https://a.example/t\n\n*Next steps*"],
+    ["- **See [it](https://a.example)**\n- [https://a.example](https://a.example)", "- *See it*: https://a.example\n- https://a.example"],
+    ["Write to me@a.example or [Ana](mailto:ana@a.example)", "Write to me@a.example or Ana: ana@a.example"],
+    ["`<https://a.example>` and 5 < 6", "`<https://a.example>` and 5 < 6"],
+  ] as const) {
+    await deliverWhatsapp(member.threadId, { markdown });
+    assert.equal(posted.at(-1)?.text?.body, expected);
+  }
+  // Fixed text, such as a link code reply, goes out as it is.
+  await deliverWhatsapp(member.threadId, "Sign in: https://a.example");
+  assert.equal(posted.at(-1)?.text?.body, "Sign in: https://a.example");
+});
+
 async function scheduledRun(member: Member) {
   const title = "Daily inventory report";
   const result = "17 orders shipped.";
@@ -196,6 +239,165 @@ async function scheduledRun(member: Member) {
   const auth = whatsappAuth({ orgId: organizationId, userId: member.userId, memberId: member.memberId }, { waUserId: member.waUserId, scheduledSegmentId: runId });
   return { active, auth, result, title, runId };
 }
+
+test("only the creator joining a WhatsApp run can supply an attachment and the reply posts once", async t => {
+  const member = await linkedMember();
+  const { active, runId } = await scheduledRun(member);
+  const sender = whatsappAuth({ orgId: organizationId, ...member }, { waUserId: member.waUserId, threadId: member.threadId });
+  const current = whatsappAuth({ orgId: organizationId, ...member }, {
+    threadId: member.threadId, waUserId: member.waUserId, scheduledSegmentId: runId,
+    scheduledOccurrenceId: randomUUID(), scheduledRecipientMemberId: member.memberId, scheduledContextMode: "conversation",
+  });
+  const dir = await mkdtemp(join(tmpdir(), "joined-attachment-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.mock.property(process, "env", { ...process.env, WAKA_LOCAL_BLOB_DIR: dir });
+  const { default: save } = await import("../tools/save_attachment");
+  const file = { path: "/workspace/.eve/attachments/hash/orders.txt", mediaType: "text/plain" };
+  const receive = async (steeredBy: typeof sender[]) => save.execute(file, {
+    channel: { metadata: { threadId: member.threadId } }, session: { auth: { current, steeredBy } },
+    getSandbox: async () => ({ readFile: async () => new Response("12 shipped").body }),
+  } as never);
+  await assert.rejects(receive([]), /original WhatsApp chat/);
+  await assert.rejects(receive([{ ...sender, principalId: randomUUID() }]), /original WhatsApp chat/);
+  const saved = await receive([sender]);
+  assert.ok("savedAs" in saved && saved.savedAs.endsWith("/orders.txt"));
+
+  const start = posted.length;
+  const session = { id: randomUUID(), auth: { current, steeredBy: [sender] } };
+  const eve = createRequire(createRequire(import.meta.url).resolve("eve/channels"));
+  const { ContextContainer, contextStorage } = eve("#context/container.js");
+  const container = new ContextContainer();
+  container.set(eve("#context/keys.js").SessionKey, session);
+  const view = eve("#protocol/session-projection/fold.js").emptySessionView();
+  for (const interrupted of [true, false]) {
+    await contextStorage.run(container, () => Reflect.get(active.channel, "adapter")["content.completed"]({
+      data: { kind: "text", phase: "reply", partId: randomUUID(), interrupted, value: "12 shipped" },
+    }, { session, view, thread: { id: member.threadId }, state: {} }));
+  }
+  assert.deepEqual(posted.slice(start).map(item => item.text?.body), ["12 shipped"]);
+  assert.equal((await db.query.message.findFirst({ where: { id: runId } }))?.status, "done");
+});
+
+test("a signed WhatsApp button stops the scheduled session without starting a chat turn", async t => {
+  const member = await linkedMember();
+  const { active, runId } = await scheduledRun(member);
+  const { ThreadImpl } = await import("chat");
+  const thread = new ThreadImpl({ id: member.threadId, channelId: member.threadId, isDM: true,
+    adapter: active.whatsapp, stateAdapter: active.state });
+  const current = whatsappAuth({ orgId: organizationId, ...member }, {
+    threadId: member.threadId, waUserId: member.waUserId, scheduledSegmentId: runId,
+    scheduledOccurrenceId: randomUUID(), scheduledRecipientMemberId: member.memberId, scheduledContextMode: "conversation",
+  });
+  const id = randomUUID(), interactionId = randomUUID();
+  t.after(() => closeScheduledBudget(interactionId));
+  t.mock.method(turnMark, "get", () => ({ unattended: true, activeSinceMs: 0, costUsd: 0,
+    checkpoint: { steps: 2, progress: "Stock counted. Prices pending." } }));
+  const respond = t.mock.method(sessions, "respond", async () => ({}));
+  await Reflect.get(active.channel, "adapter")["interaction.opened"]({ data: { interactionId, request: { kind: "budget" } } },
+    { session: { id, auth: { current } }, thread, state: {} });
+  const card = posted.at(-1) as { interactive?: { body: { text: string }; action: { buttons: { reply: { id: string; title: string } }[] } } };
+  assert.match(card.interactive!.body.text, /Stock counted. Prices pending./);
+  const reply = card.interactive!.action.buttons[1].reply;
+  assert.equal(reply.title, "Stop here");
+  const message = { ...inbound(member, text("")), type: "interactive", interactive: { type: "button_reply", button_reply: reply } };
+  await deliver(signedWebhook({ contacts: [{ wa_id: member.waUserId, profile: { name: "Member" } }], messages: [message] }));
+  assert.deepEqual(respond.mock.calls[0]?.arguments, [id, [{ interactionId, optionId: "approve", text: "stop" }], { auth: current }]);
+  await deliver(webhook(inbound(member, text("Continue"))));
+  assert.equal(respond.mock.callCount(), 2);
+  assert.deepEqual(turnsOf(member), [], "a typed choice answers the card");
+  const question = inbound(member, text("What is the capital of France?"));
+  await deliver(webhook(question));
+  assert.equal(respond.mock.callCount(), 3);
+  assert.deepEqual(turnsOf(member), ids(question), "an ordinary message ends the wait and gets its own turn");
+  assert.equal(turns.at(-1)?.turnPolicy, "steer");
+});
+
+test("a step of a run gets three WhatsApp buttons, and a card that Meta refuses is never waited for", async t => {
+  const member = await linkedMember(), { active, runId } = await scheduledRun(member), { ThreadImpl } = await import("chat");
+  const thread = new ThreadImpl({ id: member.threadId, channelId: member.threadId, isDM: true, adapter: active.whatsapp, stateAdapter: active.state });
+  const current = whatsappAuth({ orgId: organizationId, ...member }, { threadId: member.threadId, waUserId: member.waUserId, scheduledSegmentId: runId,
+    scheduledOccurrenceId: randomUUID(), scheduledRecipientMemberId: member.memberId, scheduledContextMode: "task" });
+  const respond = t.mock.method(sessions, "respond", async () => ({}));
+  const session = { id: randomUUID(), auth: { current } }, state = {}, adapter = Reflect.get(active.channel, "adapter");
+  const open = async () => {
+    const step = await askedStep(session);
+    t.after(() => closeScheduledBudget(step.interactionId));
+    await adapter["interaction.opened"](step.opened, { session, view: step.folded, thread, state });
+    return step;
+  };
+  const eve = createRequire(createRequire(import.meta.url).resolve("eve/channels")), { ContextContainer, contextStorage } = eve("#context/container.js"), container = new ContextContainer();
+  container.set(eve("#context/keys.js").SessionKey, session);
+  const settle = (step: Awaited<ReturnType<typeof askedStep>>, text: string) => {
+    const event = step.settled(text);
+    return contextStorage.run(container, () => adapter["interaction.settled"](event, { session, view: step.folded, thread, state }));
+  };
+  const answers = () => respond.mock.calls.map(({ arguments: args }) => (args as unknown as [string, { optionId: string; text: string }[]])[1][0]);
+  const first = await open();
+  const card = posted.at(-1) as { interactive?: { body: { text: string }; action: { buttons: { reply: { id: string; title: string } }[] } } };
+  assert.match(card.interactive!.body.text, /has a step that needs your approval/);
+  const buttons = card.interactive!.action.buttons.map(button => button.reply);
+  assert.deepEqual(buttons.map(button => button.title), ["Only this time", "Always for this task", "Don't allow"], "WhatsApp cuts nothing");
+  const click = { ...inbound(member, text("")), type: "interactive", interactive: { type: "button_reply", button_reply: buttons[2] } };
+  await deliver(signedWebhook({ contacts: [{ wa_id: member.waUserId, profile: { name: "Member" } }], messages: [click] }));
+  assert.deepEqual(answers().map(answer => [answer!.optionId, answer!.text]), [["deny", STEP_ANSWERS["dont-allow"]]]);
+  await settle(first, STEP_ANSWERS["dont-allow"]);
+  const count = posted.length;
+
+  const kept = await open();
+  await kept.saveAlways();
+  await settle(kept, "always");
+  assert.equal(posted.at(-1)!.text!.body, "Approved for every run of this task.");
+  assert.equal(posted.length, count + 2, "only what lasts gets a receipt");
+
+  // Meta took the card and refuses it later, such as more than 24 hours after the person last wrote.
+  await open();
+  const id = "wamid.out." + posted.length;
+  await deliver(signedWebhook({ statuses: [{ id, status: "failed", errors: [{ code: 131047 }] }] }));
+  assert.deepEqual([answers().length, answers().at(-1)!.text], [2, STEP_ANSWERS.unavailable]);
+
+  rejectNext = 403;
+  const refused = await open();
+  assert.equal(await hasScheduledBudget(refused.interactionId), false, "a card that was never posted cannot be answered");
+});
+
+test("a WhatsApp refusal saves just the result, a server error never offers it", async () => {
+  const { deliverScheduledWhatsapp } = await import("../channels/whatsapp");
+  const { resendResult } = await import("./resend-result");
+  for (const status of [403, 503]) {
+    const member = await linkedMember();
+    const { active, auth, result, runId, title } = await scheduledRun(member);
+    const row = () => db.query.message.findFirst({ where: { id: runId } }).then(requireRow);
+    const [task] = await db.insert(tables.reminder).values({ organizationId, createdByUserId: member.userId, title,
+      instruction: "Count stock", kind: "once", localStart: new Date(), timeZone: "UTC", status: "completed", visibility: "personal" }).returning();
+    const [run] = await db.insert(tables.reminderOccurrence).values({ reminderId: task!.id, scheduledAt: new Date(),
+      status: "executed", messageId: (await row()).turnId }).returning();
+    rejectNext = status;
+    const start = posted.length;
+    await deliverScheduledWhatsapp(auth, member.threadId, result, runId, active.scheduledDelivery);
+    const retry = () => resendResult({ organizationId, userId: member.userId }, task!.id, run!.id);
+    if (status === 403) {
+      assert.equal(refusedResultOf((await row()).parts), result, String((await row()).error));
+      assert.match(posted.at(-1)!.text!.body, /saved the result/);
+      // More than 24 hours after the member's last message, and too old for the notice that asks for a reply.
+      const { createdAt, finishedAt } = await row();
+      await db.update(tables.message).set({ createdAt: new Date(Date.now() - 8 * 86_400_000) }).where(eq(tables.message.id, runId));
+      rejectNext = 400;
+      rejectCode = 131047;
+      assert.deepEqual(await retry(), { ok: true, status: "failed" });
+      const kept = await row();
+      assert.deepEqual([kept.error, kept.finishedAt, refusedResultOf(kept.parts)], ["whatsapp_window_closed", finishedAt, result]);
+      await db.update(tables.message).set({ createdAt }).where(eq(tables.message.id, runId));
+      rejectCode = 100;
+      assert.deepEqual(await retry(), { ok: true, status: "delivered" });
+      assert.equal(posted.at(-1)!.text!.body, result);
+      assert.equal(posted.length - start, 4);
+    } else {
+      assert.equal((await row()).error, "whatsapp_delivery_unknown");
+      assert.equal(posted.length - start, 1);
+    }
+    assert.equal((await retry()).ok, false);
+  }
+});
 
 test("only signed failures replay a scheduled send once, and a closed window on the retry still holds the result", async () => {
   const member = await linkedMember("558587654321");
@@ -294,4 +496,60 @@ test("a held scheduled result is sent once when two messages arrive together, an
   const texts = posted.filter((body) => body.to === member.waUserId && body.type === "text").map((body) => body.text?.body);
   assert.deepEqual(texts, [`${title}\n\n${result}`]);
   assert.deepEqual(turnsOf(member), ids(...together));
+});
+
+test("save_attachment tool wires session billing into voice transcription", async (t) => {
+  const member = await linkedMember();
+  await grantManualCredits(organizationId, BigInt(5_000));
+  const before = await readCreditBalance(organizationId);
+  const dir = await mkdtemp(join(tmpdir(), "save-attachment-billing-"));
+  const savedEnv = {
+    WAKA_BILLING: process.env.WAKA_BILLING,
+    WAKA_CREDIT_MARKUP: process.env.WAKA_CREDIT_MARKUP,
+    AI_GATEWAY_API_KEY: process.env.AI_GATEWAY_API_KEY,
+    WAKA_LOCAL_BLOB_DIR: process.env.WAKA_LOCAL_BLOB_DIR,
+  };
+  t.after(async () => {
+    await rm(dir, { recursive: true, force: true });
+    for (const [key, value] of Object.entries(savedEnv)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  Object.assign(process.env, {
+    WAKA_BILLING: "1",
+    WAKA_CREDIT_MARKUP: "1",
+    AI_GATEWAY_API_KEY: "test-only",
+    WAKA_LOCAL_BLOB_DIR: dir,
+  });
+
+  const nativeFetch = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    if (url.hostname !== "ai-gateway.vercel.sh" || !url.pathname.endsWith("/transcription-model")) {
+      return nativeFetch(input, init);
+    }
+    return Response.json({
+      text: "Tool wired",
+      segments: [],
+      language: "en",
+      durationInSeconds: 2,
+      warnings: [],
+      providerMetadata: { gateway: { cost: "0.001" } },
+    });
+  });
+
+  const current = whatsappAuth({ orgId: organizationId, ...member }, { waUserId: member.waUserId, threadId: member.threadId });
+  const { default: save } = await import("../tools/save_attachment");
+  const out = await save.execute(
+    { path: "/workspace/.eve/attachments/hash/note.ogg", mediaType: "audio/ogg" },
+    {
+      channel: { metadata: { threadId: member.threadId } },
+      session: { id: randomUUID(), turn: { id: randomUUID() }, auth: { current } },
+      callId: "tool-call-" + randomUUID(),
+      getSandbox: async () => ({ readFile: async () => new Response(Buffer.from("OggS data")).body }),
+    } as never,
+  );
+  assert.equal("transcript" in out && out.transcript, "Tool wired");
+  assert.equal(await readCreditBalance(organizationId), before - BigInt(1_000));
 });

@@ -1,0 +1,69 @@
+---
+id: change-settings-in-chat
+title: Mudar configurações pelo chat
+summary: Peça à Waka para mudar seu nome, idioma ou modelo. Admins também podem mudar configurações da equipe, habilidades, integrações personalizadas e convites. Veja o que continua no console.
+---
+
+## O que faz
+
+Você pode pedir à Waka para consultar ou mudar muitas configurações sem abrir o console na web. As mesmas permissões valem nos dois lugares.
+
+| Quem | O que pode pedir |
+| --- | --- |
+| Todos, para si | Ver ou mudar nome, idioma, fuso horário e [modelo pessoal](model-selection.md) (quando disponível). Na sua conversa individual com a Waka, ver ou remover os [sites em que você continua conectado](use-websites.md) |
+| Todos, para a equipe | Ver as configurações da equipe, as habilidades nativas, as APIs e os servidores MCP personalizados. Ver modelos de automação. Pedir mais créditos aos admins. [Enviar uma habilidade](skill-submissions.md) |
+| Admins, para a equipe | Mudar nome, imagem, idioma das respostas, fuso horário e modelo padrão da equipe, além do nome que a Waka usa. Ativar ou desativar uma habilidade da equipe ou nativa, a [cobertura de ausências](proactive-updates.md) ou o [uso de sites](use-websites.md). Ativar, pausar ou retomar as verificações da própria Waka. |
+| Admins, para pessoas | Convidar membros. Listar, reenviar ou revogar convites pendentes. Desativar o link de convite |
+| Admins, para ferramentas | Renomear, ativar ou desativar uma [API personalizada](custom-integrations.md) ou um [servidor MCP](custom-mcp-servers.md). Testar um servidor MCP. Permitir ou impedir o uso de uma API, um servidor MCP ou uma [conta da equipe](connected-accounts.md) em canais externos |
+| Admins, para apps de mensagens | Consultar ou mudar modelos, respostas sem @menção, contas da equipe e, quando disponíveis, acesso externo e regras de publicação no [Slack](channel-slack.md). Escolher modelos de canais e quem pode usar a Waka no Microsoft Teams |
+
+Outros artigos explicam o que mais dá para fazer no chat: [contas conectadas](connected-accounts.md), [Docs](online-docs.md), [automações](scheduled-tasks.md), [canais do Slack](channel-slack.md) e o [estilo de comunicação e as instruções](personalization-and-brand-kit.md) da equipe.
+
+## Disponibilidade e pré-requisitos
+
+Use o chat web, seu WhatsApp, Telegram ou iMessage vinculado ou uma conversa interna verificada no Slack ou no Microsoft Teams. Em um grupo ou canal interno do Teams, todos podem ler o cartão de aprovação, mas só você responde. Não funciona em canais do Slack Connect, em conversas com convidados ou não verificadas nem em automações.
+
+As configurações pessoais exigem uma conta da Waka com a qual você possa entrar. Se você usa a Waka só pelo Slack ou pelo Teams, seu nome vem desse app.
+
+## Como usar
+
+Diga à Waka uma preferência duradoura, como “Comece meus relatórios semanais pelas decisões”. Ela pode salvar a preferência sem pedir nova confirmação. Em Perfil → Contexto pessoal, edite as notas em Markdown, descarte alterações ou apague o texto e salve. Colegas e administradores não podem ver suas notas. A Waka as usa para responder aos seus pedidos nesta equipe. Em canais internos e grupos, adapta o estilo a quem está falando. Suas notas ficam então no que a Waka lembra dessa conversa. Ela é instruída a nunca revelá-las, mas não inclua nada sensível. Suas automações pessoais por horário também as seguem. Automações da equipe e por evento nunca as usam.
+
+- “Mude meu idioma para alemão e meu fuso para Berlim.” As mudanças nas suas próprias configurações valem na hora.
+- “Quais modelos posso usar? Defina o Claude Haiku como meu padrão.”
+- “Mude o nome da equipe para North Wind e responda em português.” A Waka muda os dois e avisa. Quando ela [pergunta antes](approval-modes.md), o cartão mostra os valores atuais e os novos. Para um novo modelo padrão, o cartão também informa quantos membros são afetados.
+- “Agora você se chama Momo” ou “Use esta imagem para a nossa equipe.” Anexe a imagem. “Volte a usar seu nome normal” restaura o padrão.
+- “Desative a habilidade de biblioteca de anúncios para a equipe.”
+- “Responda no Slack a perguntas factuais para quem estiver ausente.” ou “Pause o Heartbeat.” Veja [Rotinas do sistema e cobertura](proactive-updates.md).
+- “Nosso servidor MCP Orders ainda funciona?” A Waka testa a conexão e lista as ferramentas.
+- “Pare de usar a API Order desk em canais externos.”
+- “Use o Claude Haiku neste canal.” Em outra conversa, diga o nome do canal do Slack.
+- “Pessoas de fora podem perguntar à Waka em #parceiros?” ou “Deixe que perguntem lá.” Confira o canal antes de aprovar. “Pause a Waka em todos os canais externos do Slack” vale para todo o espaço de trabalho.
+- “Convide ana@example.com e leo@example.com.” A Waka pede aprovação se houver alguém de fora da empresa ou 10 pessoas ou mais. Dá para convidar até 20 por vez.
+- “Quem ainda não aceitou nosso convite?” ou “Revogue o convite de leo@example.com.”
+- “Só deixe ana@example.com usar a Waka no Teams” ou “Use o Claude Haiku no canal deals do Teams.” Para ver ou alterar a lista de acesso ou canais de outras equipes do Teams, pergunte em uma conversa privada; um canal do Teams lista apenas os canais da própria equipe.
+- “Peça mais créditos aos nossos admins.” O pedido mostra quais admins vão receber o e-mail. Você pode enviar um a cada 10 minutos.
+- “Quais modelos de automação combinam com a gente?”
+
+Se uma configuração mudar depois que a Waka mostrar o pedido, a aprovação deixa de valer. Peça de novo para ver os valores atuais.
+
+Em particular, desconecte seu app ou altere o compartilhamento de contas. Administradores podem permitir acesso externo, definir permissões de métodos de API e instalar uma habilidade de equipe de um ZIP. Confira quem terá acesso antes de aprovar.
+
+## Limites
+
+Isto continua no console na web:
+
+- Entrar em serviços com um novo servidor MCP personalizado e digitar ou ver chaves e senhas.
+- Planos, compras, recargas automáticas e faturas.
+- Convidar alguém como admin ou reenviar esse convite, mudar funções e remover membros.
+- Criar, redefinir ou ver o link de convite.
+- Liberar de novo a Waka no Teams para todos depois de limitar o uso a pessoas escolhidas.
+- Excluir sua conta ou a equipe.
+
+A Waka nunca mostra no chat o endereço nem as chaves de uma API ou de um servidor. Sem e-mail configurado na instalação, um admin copia os links de convite em Membros, e não é possível pedir créditos.
+
+## Equívocos comuns
+
+- “Qualquer pessoa no canal pode aprovar minha mudança.” Só quem pediu pode.
+- “Mudar meu idioma muda o da equipe.” Seu idioma e o idioma das respostas da equipe são configurações separadas.
+- “A Waka pode tornar alguém admin se eu aprovar.” Ela só convida membros. Um admin muda as funções em Membros.

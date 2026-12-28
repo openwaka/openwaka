@@ -7,66 +7,68 @@ visibility: public
 status: shipped
 coversTools: []
 coversSkills: []
-coversChannels: [web, whatsapp, telegram, imessage, slack]
+coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
 ownerDoc: docs/auth-and-teams.md
 ---
 
 ## What it does
 
-In [Slack](channel-slack.md) channels and group DMs, Waka can use prior messages and tool results for teammates in the same thread by default. Posts and cards are visible there. Only you can approve your requests. Waka includes your name when available for other channels or threads. Muting keeps history. DM relays need approval.
+In [Slack](channel-slack.md) channels and group DMs, teammates share thread history and tool results by default. Cards are visible but only requesters approve. Cross-posts include your name if available. Muting keeps history. If you DM someone a question from a channel thread, Waka keeps it, both names and the thread’s location for up to 30 days, or until answered. Only they send the answer.
 
-Private to you, even from admins:
+Private, even from admins:
 
-- Your one-to-one chat history.
-- Files, accounts, tasks and personal memory. Only one-to-one chats use personal memory.
+- Direct chats and your [Activity](activity.md) page. If you leave, admins can read and [take over](slack-goals.md) your unfinished web goals.
+- Slack listeners, private automations, files and memory. Only direct chats use personal memory.
+- Accounts you have not [shared](connected-accounts.md).
+- Requests [waiting for credits](top-ups.md), up to 24 hours. Others see only how many.
 
-Shared with the whole team:
+Shared with your team:
 
-- Team files, skills, accounts, tasks, memory, workspace instructions and brand kit.
-- Docs start team-only, even during Slack review. Once the creator or an admin shares a Doc publicly, including by Slack approval, anyone with the link can read it.
-- Members lists names, emails, roles, join dates and link status for WhatsApp, Telegram and iMessage, never numbers or usernames.
-- The [directory](team-members-and-roles.md) shows names, emails and Slack IDs in verified internal chats and tasks, even for full members who haven’t joined Waka.
+- Webhooks, team automations, files, skills, ad, social and other accounts, memory, instructions, brand kit.
+- Docs default to team access. Waka notes for 30 days when one was last opened, never by whom, and for 14 days who asked for access and the answer. Restricted Docs are for the creator, admins and selected teammates. Public links, including approved Slack drafts, let anyone read.
+- [Sites](sites.md) show approved fields from an account. In [sites with sign-in](sites-with-sign-in.md), teammates with access see all data, clients only their own.
+- Members lists names, emails, roles, join dates and WhatsApp/Telegram/iMessage link status (never numbers or usernames).
+- The [directory](team-members-and-roles.md) shows names, emails and Slack IDs in verified internal chats and automations, also Slack members outside Waka. Teams shows only names and emails from rooms you share.
 
 ## Availability and prerequisites
 
-Applies across chats. Files and memory require storage.
+Files and memory need storage.
 
 See openwaka.com’s Privacy Policy. Self-hosting admins manage data under their own notice. Analytics and telemetry exports default to off.
 
-Product analytics tracks feature use, approvals, delivery and billing steps by team, independently of agent tracing. Events include categories, counts and durations but exclude chat text, filenames and credentials. Batch approval counts reflect your choices even if delivery fails. When saving sensitive notes, Waka can confirm where and with whom they are shared without quoting them.
+Product analytics measures usage, approvals, delivery and billing. Events carry categories, counts and timings, never chat text, filenames or credentials.
 
-Ad measurement is optional. With consent, Waka can link sign-up, new subscriptions and manual top-ups to a Google or Meta ad click for up to 90 days.
+With consent, Waka can link sign-up, new subscriptions and manual top-ups to a Google or Meta ad click for up to 90 days.
 
 ## How to use it
 
 - Use private files, personal memory or a private account on Integrations.
-- Share team files, memory or Docs, or ask an admin to add a team account.
-- “Forget my report format” removes that memory everywhere it applies.
-- Remove other things: cancel scheduled tasks, delete Docs you created (admins can delete any Doc), disconnect private accounts on Integrations or from chat (with your confirmation), and unlink WhatsApp, Telegram or iMessage on Chat apps.
-- Leave a team on Profile. An admin can also remove you from Members. Either way, your WhatsApp, Telegram and iMessage links for that team are removed.
-- Delete a team (admins only): on the Team page, choose Delete team, type the team's name, and complete secondary verification. This uninstalls any connected Slack app and cleans up Slack-only members exclusive to that team.
-- Delete your account: on Profile, choose Delete account, review the impact summary, and complete secondary verification. Kept teams delete your private chats, files, memory, tasks, connections, pending Slack reviews and unchanged draft Docs. Other shared Docs, skills, and group chats remain with your authorship anonymized. Teams where you are the only console member (solo teams, or sole admin with only Slack-only members) are deleted with your account.
-- Deletion is immediate and permanent. Secondary verification uses a 6-digit email code when email is set up (except WhatsApp-only accounts), your password when email is not set up and you have one, or signing in within the last 15 minutes otherwise (for account deletion, this third mode also requires typing DELETE).
+- Share files, memory, Docs or an account. Its users see what you see there, such as in [SharePoint](sharepoint.md).
+- “Forget my report format” removes that memory everywhere.
+- Cancel or delete automations, your Docs and site data (admins can delete any). Disconnect accounts in Integrations or chat, and WhatsApp, Telegram or iMessage in Chat apps or private chat.
+- Leave a team on Profile. An admin can remove you on Members. Both remove your WhatsApp, Telegram and iMessage links for it.
+- To delete a team, an admin chooses Delete team on Team, types its name and verifies. This uninstalls Slack and removes Slack-only accounts exclusive to that team.
+- On Profile, choose Delete account, review the impact and verify. Kept teams erase your private chats, files, memory, automations, connections, pending Slack reviews and unchanged draft Docs. Shared Docs, skills and group chats remain, anonymized. Teams with no other console member are deleted.
+- Deletion is immediate and permanent. Verify with a 6-digit email code (except WhatsApp-only accounts), your password if set without email, or a sign-in within 15 minutes (plus DELETE for accounts).
 
 ## Limits and boundaries
 
-- After removal, exit, or account deletion, teams keep your lowercase email to block Slack auto-join until readmission or team deletion.
-- If your account received starter credits, Waka keeps an irreversible marker of your verified email or sign-in after account deletion, only to stop repeat starter-credit claims, not the email or sign-in ID itself.
-- Admins cannot open private files, accounts, memory or chats.
-- Slack history may appear in another internal chat or scheduled report. It never grants approval.
-- The AI sees Slack sender names. It sees profile emails only in one-to-one DMs and verified internal chats.
-- Slack channels never use personal memory. Enabled [Slack Connect channels](channel-slack.md) can use team resources, including reading and updating team memory.
-- Scheduled team tasks run as the team and never access personal files or accounts.
-- All internal team chats can read team memory. Keep private details out.
-- Unlinking or moving a WhatsApp account or iMessage number deletes its stored chat history. Disconnecting Slack deletes stored Slack workspace access.
-- Sole admins of teams with other console members cannot delete their account until they promote another admin on Members or delete the team on Team.
-- Deleting a team (or an account that deletes a solo team) is blocked while a pending or active Stripe subscription (including cancel-at-period-end) or unpaid Pix upgrade invoice exists; cancel on Billing first. If Stripe is unreachable, try again later. Confirmed deletion expires open Checkout sessions and voids unpaid top-up invoices before rechecking subscriptions.
-- Messages already sent to Slack, WhatsApp, Telegram, or iMessage, and telemetry forwarded to operator-configured external services, cannot be deleted retroactively by Waka.
-- Do not send passwords in chat. Connect accounts on Integrations or via private chat links; Waka never saves passwords to memory.
+- After removal, exit or account deletion, teams keep your lowercase email to block Slack auto-join until readmission or team deletion.
+- Starter checks use irreversible markers only. IP checks last 24 hours. Email, company email domain, login, workspace, Teams and chat account markers survive deletion to stop repeat claims.
+- Public Slack history may enter internal chats or reports. Private and shared history stays there or in your DM. History cannot approve actions.
+- The AI sees Slack sender names. Member emails appear only in directory lookups; admin emails also for help, permission or admin-contact questions.
+- Enabled [Slack Connect channels](channel-slack.md) can use team resources and read or update team memory.
+- Team automations run as the team, never with personal files or accounts.
+- [System routines](proactive-updates.md) read only scheduled team automations, team Docs and joined public Slack channels. Cover also reads the private channel it answers in.
+- Internal chats read team memory. Keep private details out.
+- Disconnecting or moving WhatsApp or iMessage deletes its chat history. Disconnecting Slack deletes access now and [its data](channel-slack.md) within 14 business days.
+- [Teams](channel-teams.md) records org, installer and date. Waka checks channel members in its team. Direct file reads need org-wide consent. DM files aren’t auto-saved. Uploads go to your inbox, accepted files to OneDrive. Downloads need sign-in; external drafts need private review. Disconnecting or deleting clears links, access lists, excerpts and follow-ups. Uninstall in Teams.
+- Sole admins with other console members must promote another admin or delete the team first.
+- Deleting a team (or an account that deletes a solo team) is blocked by a pending or active Stripe subscription (even one set to end) or an unpaid Pix upgrade invoice. Cancel on Billing first. If Stripe is down, retry later. Deletion cancels open checkouts and top-up invoices.
+- Waka can’t erase messages sent to chat apps, or external telemetry.
+- Use Integrations or private links. Never send passwords in chat. Waka keeps [API](custom-integrations.md) credentials encrypted, outside memory. [Website sign-ins](use-websites.md) are kept only if you choose.
 
 ## Common misconceptions
 
-- "An admin can see everything." No. Admin rights cover team settings and shared resources only.
-- "My web chat is visible to my team." No. Each member's conversation is private; only what is saved to the team space, team memory or a Doc is shared.
-- "Leaving a team deletes what I put in the team files." No. Shared files and Docs stay with the team.
-- "Data from one team can show up in another." No. Each team has its own files, memory, skills, connections and conversations, even if you belong to several teams.
+- "An admin can see everything." No. Only team settings, shared resources and goals of people who left.
+- "Leaving a team deletes what I put in the team files." No. They stay.

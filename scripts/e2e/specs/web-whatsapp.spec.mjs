@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { FAKE_MCP_TOKEN } from "../fake-mcp.mjs";
 import { seedDocPdf, test, waitFor } from "../harness.mjs";
+import { CONTINUES, continuesAfterTopUp } from "../top-up.mjs";
 
 test("the WhatsApp link dialog shows the supported regions only while the restriction is enabled", async (t) => {
   const user = await t.user("WhatsApp regions off");
@@ -16,7 +17,7 @@ test("the WhatsApp link dialog shows the supported regions only while the restri
   const web = await t.stack.startWeb("whatsapp-regions-off", { WHATSAPP_AI_REGION_RESTRICTION: "false" });
   try {
     await page.goto(web.url + "/channels");
-    await page.getByRole("button", { name: "Link WhatsApp" }).click();
+    await page.getByRole("region", { name: "WhatsApp", exact: true }).getByRole("button", { name: "Connect", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "WhatsApp" });
     await dialog.getByRole("link", { name: "Open WhatsApp and send" }).waitFor();
     t.assert.equal(await page.getByText("AI chat is limited by region", { exact: true }).count(), 0);
@@ -33,7 +34,6 @@ test("due WhatsApp reminders can stay silent or queue results after both kinds o
     method: "POST",
     body: { name: "Test orders", url: t.mcp.url, auth: { type: "bearer", token: FAKE_MCP_TOKEN } },
   });
-  const mcpConnection = `team-mcp-${mcpServer.id}`;
   const mcpCallCount = t.mcp.calls.length;
   const phoneId = "777311";
   const sender = "6581234567";
@@ -59,12 +59,12 @@ test("due WhatsApp reminders can stay silent or queue results after both kinds o
   let delayedReplyAttempts = 0;
   const prompts = [];
   const modelRequests = [];
-  const modelId = "anthropic/claude-sonnet-5.5";
+  const modelId = "anthropic/claude-sonnet-5.6";
   const secret = "test-whatsapp-secret";
   const fake = createServer(async (req, res) => {
     if (req.method === "GET" && req.url === "/v1/models/catalog") {
       res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
-        models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.5", contextWindowTokens: 200_000 }] }],
+        models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.6", contextWindowTokens: 200_000 }] }],
         providerAliases: {},
       }));
       return;
@@ -94,10 +94,11 @@ test("due WhatsApp reminders can stay silent or queue results after both kinds o
       modelRequests.push(input);
       const title = titles.find((title) => prompt.includes(title));
       const silent = title === "Silent check";
-      const mcpAction = title === "Stock reminder" && (
-        !prompt.includes("stock-search") ? ["stock-search", "eve__search", { query: mcpConnection + "__" }]
-          : !prompt.includes("stock-read") ? ["stock-read", "eve__tool", { name: mcpConnection + "__lookup_order", input: { id: "stock-17" } }]
-          : !prompt.includes("stock-write") ? ["stock-write", "eve__tool", { name: mcpConnection + "__cancel_order", input: { id: "stock-17" } }]
+      const continues = prompt.includes(CONTINUES);
+      const mcpAction = !continues && title === "Stock reminder" && (
+        !prompt.includes("stock-search") ? ["stock-search", "integration_search", { source: "mcp" }]
+          : !prompt.includes("stock-read") ? ["stock-read", "integration_execute", { actionId: `mcp:${mcpServer.id}:lookup_order`, input: { id: "stock-17" } }]
+          : !prompt.includes("stock-write") ? ["stock-write", "integration_execute", { actionId: `mcp:${mcpServer.id}:cancel_order`, input: { id: "stock-17" } }]
           : null
       );
       const exportPdf = prompt.includes("#e2e export PDF") && !prompt.includes("whatsapp-pdf-call");
@@ -105,16 +106,16 @@ test("due WhatsApp reminders can stay silent or queue results after both kinds o
         type: "tool-call", toolCallId: "whatsapp-pdf-call", toolName: "export_doc_pdf", input: JSON.stringify({ doc: doc.id }),
       }] : mcpAction ? [
         { type: "tool-call", toolCallId: mcpAction[0], toolName: mcpAction[1], input: JSON.stringify(mcpAction[2]) },
-      ] : silent ? [
+      ] : silent && !continues ? [
         { type: "tool-call", toolCallId: "scheduled-silence", toolName: "no_reply", input: "{}" },
       ] : [
         { type: "text-start", id: "reply" },
-        { type: "text-delta", id: "reply", delta: title ?? "Unexpected reply" },
+        { type: "text-delta", id: "reply", delta: continues ? "Pronto, terminei." : title ?? "Unexpected reply" },
         { type: "text-end", id: "reply" },
       ];
       parts.push({
         type: "finish",
-        finishReason: { unified: silent || mcpAction || exportPdf ? "tool-calls" : "stop" },
+        finishReason: { unified: silent && !continues || mcpAction || exportPdf ? "tool-calls" : "stop" },
         providerMetadata: { gateway: { cost: "0.000080" } },
         usage: { inputTokens: { total: 10, noCache: 10 }, outputTokens: { total: 5, text: 5 } },
       });
@@ -148,6 +149,8 @@ test("due WhatsApp reminders can stay silent or queue results after both kinds o
   try {
     web = await t.stack.startEve("scheduled-whatsapp", {
       WAKA_E2E_GATEWAY_ORIGIN: fakeUrl,
+      // Installing the workspace packages on a machine without the image takes longer than the turns may.
+      WAKA_E2E_BASE_SANDBOX: "1",
       WAKA_MODEL: modelId,
       WAKA_BILLING: "1",
       WAKA_CREDIT_MARKUP: "1.25",
@@ -211,14 +214,21 @@ test("due WhatsApp reminders can stay silent or queue results after both kinds o
     t.assert.ok(prompts.some((prompt) => prompt.includes("stock-search") && prompt.includes("lookup_order")));
     t.assert.ok(prompts.some((prompt) => prompt.includes("stock-read") && prompt.includes("stock-17: shipped")));
     t.assert.ok(prompts.some((prompt) => prompt.includes("stock-write") && prompt.includes("This action needs approval")));
+    // The refused write marks its run, so that a run that reports a gap can say an approval was missing.
+    t.assert.deepEqual((await t.query(
+      `SELECT r.title FROM reminder r JOIN reminder_occurrence o ON o."reminderId" = r.id JOIN message m ON m.id = o."messageId"
+       WHERE r."organizationId" = $1 AND m.parts->0->'data'->>'approvalRefused' = 'true'`, [team.id])).map((row) => row.title), ["Stock reminder"]);
     t.assert.deepEqual(t.mcp.calls.slice(mcpCallCount), [{
       name: "lookup_order", arguments: { id: "stock-17" }, authorization: "Bearer " + FAKE_MCP_TOKEN, path: "/mcp",
     }]);
     t.assert.ok(prompts.every((prompt) => prompt.includes("Run the mock scheduled task.")));
     t.assert.ok(modelRequests.every((request) => request.tools.every((tool) => !tool.name.startsWith("aisa_"))));
     t.assert.equal(delayedReplyAttempts, 2);
-    t.assert.deepEqual(outbound.filter((input) => input.type === "text").map((input) => [input.to, input.text.body]).sort(), [
-      [sender, "Delayed rejection"], [sender, "Immediate rejection"], [sender, "Stock reminder"],
+    // The refused write left "Stock reminder" unfinished, so its message asks for a reply and links to the run.
+    const texts = outbound.filter((input) => input.type === "text")
+      .map((input) => [input.to, input.text.body.replace(/\n\nResponda aqui para continuá-la\. Ver esta execução: http\S+\/reminders\/\S+$/, " + continue hint")]);
+    t.assert.deepEqual(texts.sort(), [
+      [sender, "Delayed rejection"], [sender, "Immediate rejection"], [sender, "Stock reminder + continue hint"],
     ]);
     t.assert.deepEqual(outbound.filter((input) => input.type === "template").map(({ to, template }) => ({ to, template })), [
       "Immediate rejection", "Delayed rejection",
@@ -248,7 +258,7 @@ test("due WhatsApp reminders can stay silent or queue results after both kinds o
       [randomUUID(), team.id, member.userId, failedTitle],
     );
     t.assert.equal((await tick()).status, 200);
-    const failureNotices = () => outbound.filter((input) => input.text?.body.includes(`A tarefa “${failedTitle}” não pôde ser executada`));
+    const failureNotices = () => outbound.filter((input) => input.text?.body.includes(`A automação “${failedTitle}” não pôde ser executada`));
     await waitFor(() => failureNotices().length === 1, { message: "scheduled WhatsApp failure notice in Portuguese" });
     t.assert.equal(failureNotices()[0].to, sender);
     t.assert.deepEqual((await (await tick()).json()).sessionIds, []);
@@ -297,6 +307,13 @@ test("due WhatsApp reminders can stay silent or queue results after both kinds o
     t.assert.deepEqual(await runs(), expected);
     t.assert.match(notices()[0].text.body, /Faturamento.*\/billing/);
     t.assert.equal(modelRequests.length, 7);
+    // The next message would continue the reminder that stopped here for credits. Such a reply never starts by itself later.
+    await t.query("DELETE FROM chat_state_cache WHERE key_prefix = 'openwaka:stopped-notice'");
+    await continuesAfterTopUp(t, {
+      team, origin: web.url, ask: async () => t.assert.equal((await inbound("wamid.CREDITS3")).status, 200),
+      posts: () => outbound.filter((message) => message.to === sender && message.text).map((message) => message.text.body),
+      notice: "Se os créditos chegarem em até 22 horas, vou começar automaticamente.", line: "Os créditos chegaram. Vou continuar “Olá”.", answer: "Pronto, terminei.",
+    });
 
     await t.query('UPDATE credit_grant SET "remainingMicros" = 10000 WHERE "organizationId" = $1', [team.id]);
     t.assert.equal((await inbound("wamid.PDF1", "#e2e export PDF")).status, 200);

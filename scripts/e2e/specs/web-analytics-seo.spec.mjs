@@ -4,8 +4,11 @@ import { visitorPage } from "../analytics-page.mjs";
 import { test } from "../harness.mjs";
 
 // Skill solution articles are added over time, one skills/<slug>/solution.md each; count them rather than hard-code it.
+// An unpublished article (UNPUBLISHED_SOLUTION_SLUGS in apps/web/lib/skill-solutions.ts) has no page to list.
 const skillsDir = new URL("../../../skills/", import.meta.url);
-const skillSolutions = readdirSync(skillsDir).filter((slug) => existsSync(new URL(`${slug}/solution.md`, skillsDir))).length;
+const unpublishedSolutions = ["cn-content-research"];
+const skillSolutions = readdirSync(skillsDir).filter((slug) => !unpublishedSolutions.includes(slug) && existsSync(new URL(`${slug}/solution.md`, skillsDir))).length;
+const templates = readFileSync(new URL("../../../apps/web/lib/automation-templates.ts", import.meta.url), "utf8").match(/^ {4}id: "/gm).length;
 // The product documentation lists its public, shipped articles, in every Docs language (DOCS_LOCALES).
 const manualDir = new URL("../../../knowledge/manual/", import.meta.url);
 const publishedDocs = readdirSync(manualDir).filter((file) => {
@@ -46,13 +49,14 @@ test("web: public pages expose canonical URLs, language alternates and a public-
   t.assert.equal(sitemap.status(), 200);
   const xml = await sitemap.text();
   // Each language version of the homepage, the product page (it has no subpages), three solution pages, the playbook
-  // library, pricing, partners, Slack, integrations, the skill solution articles, the privacy, terms, support and security pages, the Docs index and its published
-  // articles.
-  t.assert.equal((xml.match(/<loc>/g) ?? []).length, 4 * (1 + 1 + 3 + 1 + skillSolutions + 4 + 1 + 1 + 1 + 1 + 1 + publishedDocs));
+  // library, the template gallery and its templates, pricing, partners, Slack, Teams, integrations, the skill solution
+  // articles, the privacy, terms, support and security pages, the Docs index and its published articles.
+  t.assert.equal((xml.match(/<loc>/g) ?? []).length, 4 * (1 + 1 + 3 + 1 + 1 + templates + skillSolutions + 4 + 1 + 1 + 1 + 1 + 1 + 1 + publishedDocs));
   for (const prefix of ["", "/zh", "/pt-br", "/de"]) t.assert.ok(xml.includes(`<loc>${origin}${prefix}/slack</loc>`));
   t.assert.ok(xml.includes(`<loc>${origin}/docs</loc>`) && xml.includes(`<loc>${origin}/docs/link-whatsapp</loc>`), "the Docs are listed");
   t.assert.ok(xml.includes(`<loc>${origin}/zh/docs</loc>`) && xml.includes(`<loc>${origin}/pt-br/docs/link-whatsapp</loc>`), "the Docs are listed in every language");
   t.assert.ok(!xml.includes("unsupported-and-boundaries"), "no internal article");
+  for (const slug of unpublishedSolutions) t.assert.ok(!xml.includes(`/solutions/${slug}<`), `no unpublished article: ${slug}`);
   for (const path of ["", "/zh", "/pt-br", "/product", "/zh/product", "/pt-br/product", "/solutions/agencies", "/pt-br/solutions/ad-library-spy", "/solutions/amazon-category-report", "/privacy", "/zh/terms", "/pt-br/support", "/security", "/zh/security", "/pt-br/security", "/zh/playbooks", "/experts", "/zh/experts", "/pt-br/experts", "/de/experts"]) {
     t.assert.ok(xml.includes(`<loc>${origin}${path}</loc>`), path);
   }
@@ -105,7 +109,7 @@ test("web: public pages never redirect by language; a bar offers the visitor's l
   const follower = await t.page(null, { locale: "zh" });
   await follower.goto("/");
   await follower.getByRole("link", { name: "切换到简体中文" }).click({ timeout: 30_000 });
-  await follower.getByRole("heading", { level: 1, name: /介绍一下，\s*新同事 Waka。/ }).waitFor({ timeout: 60_000 });
+  await follower.getByRole("heading", { level: 1, name: /介绍一下，\s*团队新同事 Waka。/ }).waitFor({ timeout: 60_000 });
   t.assert.equal(new URL(follower.url()).pathname, "/zh");
   t.assert.equal(await follower.evaluate(() => localStorage.getItem("waka_locale_preference")), "zh");
   await t.screenshot(follower, "language-bar-followed", { caption: "点「切换到简体中文」后打开 /zh，提示条不再出现。" });
@@ -167,13 +171,13 @@ test("web: PostHog records the acquisition funnel without credentials or busines
   const signup = events.find((event) => event.event === "waka_signed_up" && event.distinct_id === user.id);
   t.assert.equal(signup.properties.$set.email, email);
   const identify = events.find((event) => event.event === "$identify" && event.properties.distinct_id === user.id);
-  t.assert.equal(identify.$set?.email ?? identify.properties.$set?.email, email);
+  t.assert.ok(!JSON.stringify(events.filter((event) => event !== signup)).includes(email), "only the server sign-up carries the email");
+  t.assert.ok(identify);
   t.assert.ok(!events.some((event) => Object.hasOwn(event.properties, "email")));
-  t.assert.ok(!JSON.stringify(events.filter((event) => event.properties.distinct_id === anonymousId)).includes(email));
   t.assert.ok(!events.some((event) => ["$snapshot", "$autocapture"].includes(event.event)));
   t.assert.ok(events.every((event) => event.properties.product === "waka"));
   t.assert.ok(!t.posthog.requests.some((request) => request.path.includes("flags")));
-  await page.getByRole("button", { name: "Account menu", exact: true }).click({ position: { x: 180, y: 22 } });
+  await page.getByRole("button", { name: "Account menu", exact: true }).click();
   await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
   await page.waitForURL("**/login");
   await page.getByLabel("Work email").waitFor();
@@ -241,19 +245,14 @@ test("web: a revoked session resets analytics when returning to the public landi
   await page.goto("/channels");
   const signedInView = await t.waitFor(() => t.posthog.events.slice(beforeOverview).find((event) => event.event === "$pageview" && event.properties.$pathname === "/channels"), { timeout: 20_000, message: "first signed-in pageview" });
   t.assert.equal(signedInView.properties.distinct_id, user.userId);
-  const updatedEmail = `updated-${user.email}`;
-  for (const email of [user.email, updatedEmail]) {
-    if (email === updatedEmail) await t.query('UPDATE "user" SET email = $1 WHERE id = $2', [email, user.userId]);
-    const start = t.posthog.events.length;
-    await page.reload();
-    const view = await t.waitFor(() => t.posthog.events.slice(start).find((event) =>
-      event.event === "$pageview" && event.properties.distinct_id === user.userId), { timeout: 20_000, message: "restored account pageview" });
-    t.assert.equal(view.properties.$set?.email, email);
-    const extraEmailEvents = t.posthog.events.slice(start).filter((event) =>
-      event.properties.distinct_id === user.userId &&
-      (event.event === "$identify" || (event.event === "$set" && event.properties.$set?.email)));
-    t.assert.deepEqual(extraEmailEvents, []);
-  }
+  // Each event is its own request, so the first visit's $identify can arrive after its pageview.
+  await t.waitFor(() => t.posthog.events.slice(beforeOverview).some((event) => event.event === "$identify"), { timeout: 20_000, message: "first visit identifies the account" });
+  const start = t.posthog.events.length;
+  await page.reload();
+  await t.waitFor(() => t.posthog.events.slice(start).find((event) =>
+    event.event === "$pageview" && event.properties.distinct_id === user.userId), { timeout: 20_000, message: "restored account pageview" });
+  t.assert.ok(!t.posthog.events.slice(start).some((event) => event.event === "$identify"), "a restored account is not identified again");
+  t.assert.ok(!JSON.stringify(t.posthog.events.slice(beforeOverview)).includes(user.email), "browser analytics never carries the email");
   await t.query('DELETE FROM session WHERE "userId" = $1', [user.userId]);
   const eventStart = t.posthog.events.length;
   let releaseSession;
@@ -275,15 +274,14 @@ test("web: a revoked session resets analytics when returning to the public landi
   t.assert.ok(anonymousId);
   t.assert.notEqual(anonymousId, user.userId);
   t.assert.equal(firstPageview.properties.$is_identified, false);
-  t.assert.ok(!JSON.stringify(firstPageview).includes(updatedEmail));
-  t.assert.equal(firstPageview.properties.$set?.email, undefined);
+  t.assert.ok(!JSON.stringify(firstPageview).includes(user.email));
   await page.locator('a[href="/login"]').filter({ hasText: "Start free" }).first().click();
   await t.waitFor(() => t.posthog.events.slice(eventStart).some((event) => event.event === "waka_entry_clicked" && event.properties.distinct_id === anonymousId && event.properties.signed_in === false), { timeout: 20_000, message: "entry click shares the pageview's new anonymous identity" });
   await t.screenshot(page, "revoked-session", { caption: "会话被撤销后重访官网：首条页面访问和后续入口点击均使用同一个新匿名身份。" });
   t.assert.deepEqual(page.errors, []);
 });
 
-test("web: switching accounts keeps the old email off the new account's events", async (t) => {
+test("web: switching accounts identifies the new account by ID and sends neither email", async (t) => {
   const first = await t.user("First analytics account");
   const second = await t.user("Second analytics account");
   const page = await visitorPage(t, first);
@@ -300,11 +298,12 @@ test("web: switching accounts keeps the old email off the new account's events",
   await page.reload();
   const identify = await t.waitFor(() => t.posthog.events.slice(start).find((event) =>
     event.event === "$identify" && event.properties.distinct_id === second.userId));
-  t.assert.equal(identify.$set?.email ?? identify.properties.$set?.email, second.email);
   t.assert.notEqual(identify.properties.$anon_distinct_id, first.userId);
-  const view = await t.waitFor(() => t.posthog.events.slice(start).find((event) =>
+  await t.waitFor(() => t.posthog.events.slice(start).find((event) =>
     event.event === "$pageview" && event.properties.distinct_id === second.userId));
-  t.assert.ok(!JSON.stringify(view).includes(first.email));
+  // The server's sign-up event may carry the address of an account that did not come from Slack. Browser events may not.
+  const sent = JSON.stringify(t.posthog.events.filter((event) => event.event !== "waka_signed_up"));
+  for (const { email } of [first, second]) t.assert.ok(!sent.includes(email));
 });
 
 

@@ -39,7 +39,7 @@ export default defineEval<typeof config>({
       const progress = async (who = client) => {
         const r = await api(who, "setup");
         if (!r.ok) throw new Error("Setup " + r.status);
-        return await r.json() as { tools: boolean; routine: boolean };
+        return await r.json() as { tools: boolean; tried: boolean };
       };
       const save = (actor: Actor, label: string) => catalog().saveCatalogApiKey({ organizationId: actor.orgId, userId: actor.userId },
         "gmail", { scope: "personal", apiKey: id(), label });
@@ -59,11 +59,9 @@ export default defineEval<typeof config>({
       const mcp = await createMcpServer({ organizationId: fresh.orgId, createdByUserId: fresh.userId,
         name: "Inventory", url: f.setup.userCases.mcp.url, headersCiphertext: null });
       f.check(mcp.ok && (await progress(mcpClient)).tools, "enabled MCP alone completes tools");
+      f.check((await progress()).tried, "nothing tried yet", false);
       await task(f, owner);
-      f.check((await progress()).routine, "one-off excluded", false);
-      const weekly = await api(client, "reminders", "POST", { title: "Review", instruction: "List releases", platform: "web",
-        schedule: { kind: "weekly", time: "09:00", weekdays: [1] } });
-      f.check(weekly.status === 201 && (await progress()).routine, "active repeat counts");
+      f.check((await progress()).tried, "one-off task counts as tried");
 
       const placeholder = await f.member();
       await f.sql('UPDATE "user" SET email=$1 WHERE id=$2', id() + "@slack.invalid", placeholder.userId);

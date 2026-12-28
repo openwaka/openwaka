@@ -30,6 +30,8 @@ See [Self-host on Vercel](self-host-on-vercel.md) for the setup steps that use t
 | --- | --- | --- |
 | `BETTER_AUTH_URL` | Optional | Public origin of the app. Used for OAuth callbacks, webhook and chat reply links, and [search metadata](../observability.md#search-metadata). When unset, Production uses `VERCEL_PROJECT_PRODUCTION_URL` and Preview uses `VERCEL_BRANCH_URL`, with `VERCEL_URL` as a fallback. Without a configured origin, auth defaults to `http://localhost:$PORT` (port 3000 by default) and search metadata defaults to `https://openwaka.com`. Set the origin at build time for prerendered pages. Set it locally to a public HTTPS origin when a development Meta, Slack or Telegram app must reach the local server. |
 | `WAKA_PARTNER_APPLICATION_URL` | Optional | The [partner page](../../apps/web/app/(landing)/[locale]/experts/page.tsx) links to the [OpenWaka channel](https://partners.dub.co/openwaka/channel) by default. To override it, supply an HTTPS program URL on `partners.dub.co` at build time. An explicitly empty or invalid value hides the route, navigation and sitemap entries. |
+| `WAKA_DEMO_BOOKING_URL` | Optional | A host's public booking page for the 30-minute live demo, at any HTTPS address such as `https://cal.com/<name>/demo`. [The homepage](../../apps/web/components/landing/landing-view.tsx) hides live demos when it is missing or not HTTPS. Rebuild after changing it. |
+| `WAKA_DEMO_BOOKING_EAST_URL` | Optional | A second host's booking page. Visitors whose clock is at UTC+1 or later get this page, and everyone else gets `WAKA_DEMO_BOOKING_URL`, which must also be set. The homepage then adds a link to the other host's times. Rebuild after changing it. |
 | `DUB_API_KEY` | Optional | Server secret for [partner attribution](dub.md). Set at build and runtime. Use a staging key for testing. Without it the public application link still works, but the browser script, signup plugin and Stripe attribution are off. Connect the corresponding Stripe account in Dub before enabling. |
 | `DUB_REFERRAL_DOMAIN` | Optional | Dub short domain such as `go.example.com` for direct `?via=key` links. Allowlist the landing hostname in Dub and rebuild. Standard Dub redirects with `dub_id` work without this setting. |
 | `WAKA_DOCS_PUBLIC_ORIGIN` | Optional | Separate origin for anonymous [public Docs](../architecture.md#published-docs). Route both domains to this deployment and set the app origin explicitly. For hosted OpenWaka use `BETTER_AUTH_URL=https://openwaka.com` and `WAKA_DOCS_PUBLIC_ORIGIN=https://openwaka.ai`. Set these at build time and runtime, including the agent. Use a domain outside the app cookie scope and configure your reverse proxy to overwrite `X-Forwarded-Host` with the original host. |
@@ -42,29 +44,57 @@ See [Self-host on Vercel](self-host-on-vercel.md) for the setup steps that use t
 | `AISA_OAUTH_CLIENT_ID`, `AISA_OAUTH_CLIENT_SECRET` | Optional | Both enable "Continue with AIsa account" sign-in. Redirect URI: `{BETTER_AUTH_URL}/api/auth/callback/aisa`. |
 | `AISA_OAUTH_ISSUER` | Optional | OIDC issuer for the AIsa sign-in. Default `https://clerk.aisa.one`. |
 | `WAKA_MULTI_TEAM` | Optional | Exactly `1` lets the deployment host more than one team, which [LICENSE](../../LICENSE) condition 1a allows only with a commercial license from AIPay, Inc. (dba AIsa). Anything else keeps one team: the first account creates it and later accounts join by invitation or join link. Read on each request ([team-limit.ts](../../apps/web/lib/auth/team-limit.ts)). |
+| `WAKA_SETUP_REQUIRED_FROM` | Optional | A date such as `2027-01-15` or `2027-01-15T08:00:00Z` (UTC without an offset). Admins of teams created at or after it must add Waka to Slack or Microsoft Teams and connect a tool before the rest of the console opens; see [required steps](../auth-and-teams.md#creating-a-team-and-the-setup-page). Unset or not a date: setup is a guide that blocks no one. Has no effect on a team that is offered neither. On Vercel a changed value applies from the next deployment ([setup-required.ts](../../apps/web/lib/api/setup-required.ts)). |
 | `WAKA_TERMS_URL`, `WAKA_PRIVACY_URL` | Optional | Your Terms of Service and Privacy Policy pages. The email sign-in form (code or password) on `/login`, `/invite/{id}` and `/join/{token}` ends with "By continuing, you agree to …", linking only the pages that are set (opened in a new tab). With neither set the sentence is not shown. Read on each request ([legal-links.ts](../../apps/web/lib/auth/legal-links.ts)). |
 
 The first account creates the deployment's team. Later accounts join it through an invitation or join link; with `WAKA_MULTI_TEAM=1`, each self-registered account starts with its own team instead. [Auth and teams](../auth-and-teams.md#first-account-default-team-and-sign-ups)
+
+### Sites with sign-in
+
+Set these server-only variables on the web and agent runtimes. [Site tools and the starter skill](../agent.md#tools) require all four provider settings and a matching Waka team. Keep the credentials out of the sandbox, client bundles and hosted Sites. Use separate credentials for development and production.
+
+| Variable | Purpose |
+| --- | --- |
+| `WAKA_SITES_VERCEL_TOKEN` | Manage Site projects, production deployments, project domains and sensitive environment variables. |
+| `WAKA_SITES_VERCEL_TEAM_ID` | Vercel team that owns the projects. |
+| `WAKA_SITES_NEON_API_KEY` | Manage Site database projects, Neon Auth and owner connections. |
+| `WAKA_SITES_NEON_ORG_ID` | Neon organization that owns those databases. |
+| `WAKA_SITES_ORGS` | Comma-separated Waka team IDs, or `*` for all teams, that can create and update Sites. Empty turns this off. Existing Sites stay online. |
+
+[Hosting](../../apps/web/lib/api/site-hosting.ts) uses Vercel `iad1` and Neon `aws-us-east-1`. The preflight for a new database warns at 80 projects across the Neon organization and refuses creation at 90. Existing projects can still be updated. Keep the four provider settings available while a team has Sites so that [access changes and deletion](../architecture.md#sites-with-sign-in) can reach the providers. The webhook uses the existing public origin and channel secret settings above.
+
+### Custom domains for public Docs
+
+Set all three server variables on the web and agent runtimes for the deployment that serves public Docs. Missing or blank settings hide the section in Share and disable management. Use the IDs of the Vercel project serving this deployment and its owning team. Keep credentials and projects separate across environments. Never give Preview a production token.
+
+| Variable | Required | What it does |
+| --- | --- | --- |
+| `WAKA_DOCS_VERCEL_TOKEN` | Optional | Access token limited to the project below, for adding, reading, verifying and removing its domains and reading domain configuration. It needs no wider scope. Keep it server-only. |
+| `WAKA_DOCS_VERCEL_PROJECT_ID` | Optional | Target Vercel project ID for project domain operations and DNS recommendations. |
+| `WAKA_DOCS_VERCEL_TEAM_ID` | Optional | Vercel team ID used to scope each request. |
+
+[Team ownership](../security.md#published-doc-isolation) uses `BETTER_AUTH_SECRET` or a separate key derived from the database credentials. A key rotation changes the TXT value shown in Share. A reverse proxy must preserve the original Host or overwrite `X-Forwarded-Host` with it. Keep the application and shared reader origins explicit. DNS changes belong at the domain provider. Vercel manages HTTPS automatically.
 
 ## Model and agent
 
 | Variable | Required | What it does |
 | --- | --- | --- |
 | `AI_GATEWAY_API_KEY` | Local | Vercel AI Gateway key for model calls. On Vercel the project's OIDC identity is used instead. Read by the AI SDK, not by repository code. |
-| `WAKA_MODEL` | Optional | AI Gateway model ID, read at run time. Default `anthropic/claude-sonnet-5.5`; with `WAKA_MODEL_BASE_URL`, the model ID that endpoint serves. Also named in the readiness guidance shown in **Chat apps**. |
-| `WAKA_MODEL_FAST` | Optional | AI Gateway ID for `!fast` when no workspace override is set. Defaults to `anthropic/claude-haiku-5.5`. |
-| `WAKA_MODEL_DEEP` | Optional | AI Gateway ID for `!deep` when no workspace override is set. Defaults to `anthropic/claude-opus-5.5`. |
+| `WAKA_MODEL` | Optional | AI Gateway model ID, read at run time. Default `anthropic/claude-sonnet-5.6`; with `WAKA_MODEL_BASE_URL`, the model ID that endpoint serves. Also named in the readiness guidance shown in **Chat apps**. |
+| `WAKA_MODEL_FAST` | Optional | AI Gateway ID for `!fast` when no workspace override is set. Also writes the [suggested next message](../channels.md#web-chat) in web chat, whatever the workspace override. Defaults to `anthropic/claude-haiku-5.5`. |
+| `WAKA_MODEL_DEEP` | Optional | AI Gateway ID for `!deep` when no workspace override is set. Defaults to `anthropic/claude-opus-5.6`. |
 | `WAKA_MODEL_FAST_CONTEXT_TOKENS` | Optional | Positive integer context window for the deployment's fast model. Defaults to the Eve catalog. |
 | `WAKA_MODEL_DEEP_CONTEXT_TOKENS` | Optional | Same for the deployment's deep model. If IDs coincide, the workspace window takes priority, then fast, then deep. |
-| `WAKA_MODEL_BASE_URL` | Optional | Base URL of an OpenAI-compatible endpoint (`/chat/completions`, usage in streams) that serves `WAKA_MODEL` instead of the AI Gateway, for example `https://llm.example.com/v1`. An `http(s)` URL without credentials, query or fragment. Setting it disables [model selection](../agent.md#model-selection) and reply commands. It makes `WAKA_MODEL` and `WAKA_MODEL_CONTEXT_TOKENS` required and refuses `WAKA_BILLING=1`, because credits are charged from the cost only the AI Gateway reports. An invalid setting is reported with the variable's name, never its value ([model-endpoint.ts](../../apps/web/lib/model-endpoint.ts)): the app answers every request with HTTP 500, and the Docker Compose stack stops with exit code 78. Chat turns then need no `AI_GATEWAY_API_KEY`. Limits of your own endpoint: Eve's `web_search` is not offered (it needs an AI Gateway, OpenAI, Anthropic or Google model), `WAKA_SESSION_USD_LIMIT` and `WAKA_TURN_USD_LIMIT` never pause a turn because only the AI Gateway reports a cost (`WAKA_TURN_MINUTES_LIMIT` still applies), WhatsApp voice notes are still transcribed through the AI Gateway (`WAKA_TRANSCRIBE_MODEL`), and the model must support tool calls. |
+| `WAKA_MODEL_BASE_URL` | Optional | Base URL of an OpenAI-compatible endpoint (`/chat/completions`, usage in streams) that serves `WAKA_MODEL` instead of the AI Gateway, for example `https://llm.example.com/v1`. An `http(s)` URL without credentials, query or fragment. Setting it disables [model selection](../agent.md#model-selection), reply commands and suggested next messages in web chat. It makes `WAKA_MODEL` and `WAKA_MODEL_CONTEXT_TOKENS` required and refuses `WAKA_BILLING=1`, because credits are charged from the cost only the AI Gateway reports. An invalid setting is reported with the variable's name, never its value ([model-endpoint.ts](../../apps/web/lib/model-endpoint.ts)): the app answers every request with HTTP 500, and the Docker Compose stack stops with exit code 78. Chat turns then need no `AI_GATEWAY_API_KEY`. Limits of your own endpoint: Eve's `web_search` is not offered (it needs an AI Gateway, OpenAI, Anthropic or Google model), `WAKA_SESSION_USD_LIMIT` and `WAKA_TURN_USD_LIMIT` never pause a turn because only the AI Gateway reports a cost (`WAKA_TURN_MINUTES_LIMIT` still applies), WhatsApp voice notes are still transcribed through the AI Gateway (`WAKA_TRANSCRIBE_MODEL`), and the model must support tool calls. |
 | `WAKA_MODEL_API_KEY` | Optional | Bearer key sent to `WAKA_MODEL_BASE_URL`. Omit it for an endpoint without authentication. |
 | `WAKA_MODEL_CONTEXT_TOKENS` | Optional | Context window of `WAKA_MODEL` in tokens, a positive decimal integer read at run time ([model-selection.ts](../../apps/web/agent/lib/model-selection.ts)). Eve reads the window from the AI Gateway model catalog recorded by `eve build` and fails every turn for a model that catalog does not list. Required with `WAKA_MODEL_BASE_URL`. Set this for a model published after the build, or when the build could not reach `ai-gateway.vercel.sh`. Unset or malformed keeps the catalog lookup. The build also reads it to convert `WAKA_COMPACTION_TOKENS`. |
 | `WAKA_SESSION_USD_LIMIT` | Optional | First [session spend threshold](../../apps/web/agent/lib/session-usage.ts) in US dollars. Default `0` (off). A positive amount enables a continuation prompt based on cumulative model cost. After approval the threshold doubles past the approved total (for example, `20` asks at $20, $40, $80). Empty, negative or invalid values disable the check. Requires reported costs from AI Gateway. Redeploy after changing it. |
 | `WAKA_TURN_USD_LIMIT` | Optional | [Per-turn model spend](../../apps/web/agent/lib/turn-limits.ts) in US dollars. Default `0` (off). A positive amount pauses the turn each time it spends that amount since starting or last approving continuation. Empty, negative or invalid values disable the check. Requires reported costs from AI Gateway. Redeploy after changing it. |
-| `WAKA_TURN_MINUTES_LIMIT` | Optional | Minutes a turn can work since it started or a member last answered a prompt before Waka asks to continue. Default `15`, independent of both dollar checks. Set `0` to turn off the time check. Empty, negative or invalid values fall back to `15`. Redeploy after changing it. |
+| `WAKA_TURN_MINUTES_LIMIT` | Optional | Minutes a turn can work since it started or a member last answered a prompt before Waka asks to continue. Default `25` for chat and [scheduled runs](../scheduled-tasks.md#delivery), independent of both dollar checks. Set `0` to turn off the time check. Empty, negative or invalid values fall back to `25`. Redeploy after changing it. |
 | `WAKA_AISA_TURN_USD_LIMIT` | Optional | AIsa data spend in US dollars that one chat turn or scheduled run may use without an approved budget ([aisa-limit.ts](../../apps/web/lib/aisa-limit.ts)). Default `0.30`. Above it, chat asks for approval and a scheduled run refuses the lookup. `0` does this for every paid lookup. An invalid value falls back to `0.30`. Redeploy after changing it. |
 | `WAKA_COMPACTION_TOKENS` | Optional | Input target for [history compaction](../agent.md#history-compaction). The build uses `WAKA_MODEL_CONTEXT_TOKENS` or assumes a 1,000,000-token window. Unset, empty or invalid values default to 200,000 tokens on larger windows and Eve's 90% on windows of 200,000 or less. A positive decimal integer up to the window size overrides the target. Set `0` for Eve's 90% on any window. Rebuild after changing it. |
 | `WAKA_TRANSCRIBE_MODEL` | Optional | AI Gateway model that transcribes WhatsApp voice notes. Default `openai/gpt-4o-mini-transcribe`. |
+| `WAKA_FLAG_SKILL_SUBMISSIONS` | Optional | Lets members who are not admins [submit a skill draft](../skills.md#a-members-draft) to the admins, which is off by default. Set `1`, or a comma-separated list of team IDs. |
 
 ## Channels
 
@@ -79,7 +109,7 @@ WhatsApp is enabled only when all five Cloud API variables are set. See [Connect
 | `WHATSAPP_ACCESS_TOKEN` | Optional | Meta access token with `whatsapp_business_messaging` permission. |
 | `WHATSAPP_APP_SECRET` | Optional | App secret from Meta's **App settings → Basic**; verifies webhook signatures. |
 | `WHATSAPP_VERIFY_TOKEN` | Optional | Verification token you choose for the webhook. |
-| `WHATSAPP_SCHEDULED_TEMPLATE` | Optional | Name of an approved Meta utility template for scheduled results outside the 24-hour window. See [template setup](self-host-on-vercel.md#scheduled-task-notices). |
+| `WHATSAPP_SCHEDULED_TEMPLATE` | Optional | Name of an approved Meta utility template for scheduled results outside the 24-hour window. See [template setup](self-host-on-vercel.md#automation-notices). |
 | `WHATSAPP_AI_REGION_RESTRICTION` | Optional | Anything other than `false` (case-insensitive) restricts AI replies to senders from the countries listed in Meta's WhatsApp AI provider terms. `false` removes the restriction. |
 | `WHATSAPP_AI_EXEMPT_ORGS` | Optional | Comma-separated organization IDs whose linked WhatsApp members can use AI chat in any region. IDs must match exactly after trimming. Empty entries are ignored. |
 
@@ -112,16 +142,55 @@ For Photon, set `PHOTON_PROJECT_ID`, `PHOTON_API_KEY` and `PHOTON_WEBHOOK_SECRET
 | --- | --- | --- |
 | `TELEGRAM_BOT_TOKEN` | Optional | Bot token from BotFather. Enables Telegram. Opening **Chat apps** as an admin registers the `/eve/v1/telegram` webhook. The webhook secret is derived from the token and `BETTER_AUTH_SECRET` (or the database-derived secret); open **Chat apps** again after rotating either. |
 
-### Slack
-
-Set all three variables to enable installation of the deployment's shared app. See [Slack setup](self-host-on-vercel.md#slack).
+### Cloud browser
 
 | Variable | Required | What it does |
 | --- | --- | --- |
-| `SLACK_CLIENT_ID` | For Slack | Client ID from Basic Information. Identifies the app during installation. |
-| `SLACK_CLIENT_SECRET` | For Slack | Client secret from Basic Information. Authenticates the OAuth code exchange and uninstall. |
+| `WAKA_FLAG_CLOUD_BROWSER` | Optional | Offers [using websites](../agent.md#cloud-browser) to teams: `1` for every team, or a comma-separated list of team IDs. It stays off for each team until one of its admins [switches it on](../auth-and-teams.md#members-page). Remove a team, or set `0`, to take it away whatever the team chose. The build installs the browser in its sandbox template only when this is set, so redeploy after setting it. A `cloud-browser` flag in `FLAGS` has no effect without it. With it set, a failed browser install fails the build. |
+
+### Microsoft Teams
+
+[Installation setup](self-host-on-vercel.md#microsoft-teams) requires an HTTPS application origin.
+
+| Variable | Required | What it does |
+| --- | --- | --- |
+| `WAKA_FLAG_TEAMS_CHANNEL` | Optional | Overrides the default-off `teams-channel` flag. Use a comma-separated list of team IDs for a pilot. With `1`, people in [organizations nobody has linked](../channels.md#messages-from-an-unlinked-organization) get a reply with a setup link. |
+| `WAKA_FLAG_TEAMS_EXTERNAL_PERMISSIONS` | Optional | Enables the default-off `teams-external-permissions` [text preview](../channels.md#external-teams-text-preview) for the specified Waka team IDs. The Teams pilot must also be enabled. |
+| `TEAMS_APP_ID` | For Teams | Microsoft application ID shared by the login and Teams bot package. |
+| `TEAMS_PACKAGE_ID` | Optional | App ID (UUID) in the manifest of the ZIP package, when it differs from the bot's `TEAMS_APP_ID`. Set it before organizations install the package: Teams treats a package with another ID as a different app. |
+| `TEAMS_STORE_APP_ID` | Optional | Teams Store app ID (UUID). Set it once Waka is listed: setup and **Chat apps** then link to the store listing instead of offering the ZIP package. |
+| `TEAMS_TENANT_ID` | For single-tenant Teams bots | UUID of the Entra directory where the bot is registered. Bot Connector tokens always come from it. Without `TEAMS_ALLOWED_TENANTS`, it is also the only organization that can connect or sign in. Existing multitenant bots can leave it unset. An invalid value disables Teams configuration. |
+| `TEAMS_ALLOWED_TENANTS` | To serve other Microsoft organizations | Comma-separated directory UUIDs of the organizations that can connect a team and use **Continue with Microsoft Teams**, or `*` for any. The list replaces the default, so include the bot's own directory if it should connect. The Entra application must [accept several organizations](self-host-on-vercel.md#serve-several-microsoft-organizations). An invalid entry disables Teams configuration. |
+| `TEAMS_APP_PASSWORD` | For Teams | Server-side credential for the authorization code exchange and Bot Connector access tokens, including the [credential probe](../observability.md#channel-health). |
+| `TEAMS_SIGN_IN` | Optional | `1` shows **Continue with Microsoft Teams** on the sign-in pages, once the variables above are valid. Off by default, because the Entra application first needs another [redirect URI and token claims](self-host-on-vercel.md#sign-in-with-microsoft-teams). See [who it signs in](../auth-and-teams.md#joining-a-team-by-signing-in-with-microsoft-teams). |
+| `TEAMS_FILE_CERTIFICATE` | For Teams SharePoint reads and personal OneDrive delivery | PEM certificate registered on the Teams bot application for [file authentication](../channels.md#files-in-private-teams-chats). |
+| `TEAMS_FILE_PRIVATE_KEY` | For Teams SharePoint reads and personal OneDrive delivery | Matching PEM private key. Keep the existing `TEAMS_APP_PASSWORD` for sign-in and Bot Connector. |
+| `TEAMS_GRAPH_APP_ID` | For optional shared Teams file reads | Client ID of the dedicated Entra application with the Microsoft Graph application permission `Files.Read.All`. |
+| `TEAMS_GRAPH_CERTIFICATE` | For shared Teams file reads | PEM certificate registered on the dedicated Graph application. |
+| `TEAMS_GRAPH_PRIVATE_KEY` | For shared Teams file reads | Matching PEM private key. |
+
+### Slack
+
+Set all three variables to enable installation of the deployment's shared app. See [Slack setup](self-host-on-vercel.md#slack). The client ID and secret alone also enable **Continue with Slack** on the sign-in pages.
+
+Register both Redirect URLs in the Slack app. If one is missing, Slack refuses that flow.
+
+| Redirect URL | Used by |
+| --- | --- |
+| `{BETTER_AUTH_URL}/api/slack/oauth/callback` | Add to Slack |
+| `{BETTER_AUTH_URL}/api/auth/callback/slack` | Sign in with Slack |
+
+The public install address is `{BETTER_AUTH_URL}/api/slack/install`. Set the variables at build time too, so the prerendered `/slack` page links to it.
+
+| Variable | Required | What it does |
+| --- | --- | --- |
+| `SLACK_CLIENT_ID` | For Slack | Client ID from Basic Information. Identifies the app during installation and [Sign in with Slack](../auth-and-teams.md#google-slack-microsoft-teams-and-aisa). |
+| `SLACK_CLIENT_SECRET` | For Slack | Client secret from Basic Information. Authenticates the OAuth code exchange, sign-in and uninstall. |
 | `SLACK_SIGNING_SECRET` | For Slack | Signing secret from Basic Information. Verifies all Slack webhook requests. |
 | `SLACK_MARKETPLACE_APPROVED` | Optional | Set to `1` or `true` only after Slack Marketplace approval. Unlisted apps on `WAKA_MULTI_TEAM=1` deployments read channel history once per workspace per minute, up to 15 messages. Approved and single-team internal apps default to 20, maximum 50. |
+| `WAKA_FLAG_ACTIVITY` | Optional | Shows the [Activity page](../channels.md#activity-page) in the console menu, which is off by default. Set `1`, or a comma-separated list of team IDs. |
+| `WAKA_FLAG_WEB_GOALS` | Optional | [Web goal starts](../scheduled-tasks.md#goals), also from Microsoft Teams. On by default. Set `0` to turn them off, or a comma-separated list of team IDs to limit them to those teams. Existing goals keep running. |
+| `WAKA_FLAG_SLACK_GOALS` | Optional | Turns on [goals](../scheduled-tasks.md#goals) in Slack, which are off by default. Set `1`, or a comma-separated list of team IDs. |
 
 ### Reminder cadence
 
@@ -140,7 +209,7 @@ Workspace files and skills use S3 on Vercel. The Deploy Button names the AWS con
 | `WAKA_S3_ENDPOINT` | Optional | Endpoint of an S3-compatible service for local use. Rejected on Vercel. |
 | `WAKA_S3_FORCE_PATH_STYLE` | Optional | `1` puts the bucket in the path instead of the host name (MinIO needs it). |
 | `WAKA_LOCAL_BLOB_DIR` | Local | Absolute directory used for workspace storage when no bucket is configured. `pnpm dev:all` defaults it to `.data/blobs`. |
-| `FILE_MAX_BYTES` | Optional | Largest single file, in bytes. Default 20 MiB. |
+| `FILE_MAX_BYTES` | Optional | Largest single file, in bytes. Default 20 MiB. Files attached in web chat have [their own limit](../channels.md#web-chat). |
 | `FILE_QUOTA_SCOPE` | Optional | Total bytes in one file scope (session, personal, or team shared). Default 5 GiB. |
 | `FILE_MAX_PATHS` | Optional | Maximum files and folders in one scope. Default 10,000. |
 | `FILE_QUOTA_ORG` | Optional | Parsed (default 10 GiB) but not enforced by any code path. Setting it has no effect. |
@@ -153,14 +222,23 @@ The four `FILE_*` variables are numbers; an invalid or negative value falls back
 | --- | --- | --- |
 | `OOMOL_PERSONAL_API_KEY` | Optional | OOMOL team key. Enables the connector catalog tools. |
 | `OOMOL_PROJECT_API_KEY`, `OOMOL_PROJECT_ID` | Optional | OOMOL project credentials. Connect, disconnect and execute need both, plus `OOMOL_PERSONAL_API_KEY`. |
+| `OOMOL_WEBHOOK_SECRET` | Optional | Signing secret for [app events](#app-events). Unset disables creation and returns 404 on delivery. |
+| `WAKA_FLAG_GOOGLE_COMMENTS` | Optional | Turns on [requests in Google comments](../google-comments.md), which are off by default. Set `1`, or a comma-separated list of team IDs. |
 | `OOMOL_ORGANIZATION_NAME` | Optional | OOMOL team to use. Unset uses the API key's default team. |
 | `OOMOL_CONNECTOR_BASE_URL` | Optional | Connector API origin. Default `https://connector.oomol.com`. |
-| `WAKA_CONNECTOR_OAUTH_APPS` | Optional | OAuth apps the deployment provides per connector service, as a JSON object keyed by service ID: `{"<service>": {"clientId": "…", "clientSecret": "…"}}`, with optional `scopes`, `extra` and `secretExtra`. Teams without their own app for that service connect through it. The build and the app start fail on a malformed value, naming the entry but no value. Unset keeps every service as before. See [Apps provided by the deployment](../integrations.md#apps-provided-by-the-deployment). |
-| `AISA_API_KEY` | Optional | Enables the agent's AIsa data tools. |
+| `WAKA_CONNECTOR_OAUTH_APPS` | Optional | OAuth apps the deployment provides per connector service, as a JSON object keyed by service ID: `{"<service>": {"clientId": "…", "clientSecret": "…"}}`, with optional `scopes`, `extra` and `secretExtra`. Teams without their own app for that service connect through it. The build and the app start fail on a malformed value, naming the entry but no value. Unset keeps every service as before. See [Apps provided by the deployment](../integrations.md#apps-provided-by-the-deployment), and [SharePoint](../integrations.md#sharepoint) for its Microsoft Entra application. |
+| `AISA_API_KEY` | Optional | Enables the agent's AIsa data tools, [AIsa Ads](../integrations.md#aisa-ads) and [AIsa Social](../integrations.md#aisa-social), which let teams manage their ad accounts and post to their social media accounts from chat. |
 | `AISA_MCP_URL` | Optional | AIsa tools endpoint. Default `https://tools.aisa.one/mcp`. |
+| `AISA_API_URL` | Optional | AIsa Ads and AIsa Social API origin. Default `https://api.aisa.one`. Must be HTTPS; plain HTTP is accepted only on a loopback host, for tests. An invalid value turns AIsa Ads and AIsa Social off. |
 | `WAKA_PLATFORM_API_TOKEN` | Optional | Bearer token for the operator API under `/api/platform/*` (organizations, credit grants). Unset makes those routes return 404. |
 
-See [Integrations](../integrations.md) for how connectors and custom MCP servers are used.
+See [Integrations](../integrations.md) for how connectors, custom MCP servers, AIsa Ads and AIsa Social are used.
+
+### App events
+
+Configure the connector keys above. In the same OOMOL project, create an active [project webhook](https://oomol.com/docs/saas-webhooks/) for all connected accounts. Select `trigger.message` and all three auth types (`oauth2`, `api_key`, `custom_credential`). Use `https://<your-public-host>/eve/v1/app-events` without redirects. Copy the one-time signing secret into `OOMOL_WEBHOOK_SECRET` for Eve and redeploy. Keep development and production projects separate. Accounts routed to a dedicated webhook need the same settings there.
+
+Ask Waka in chat to watch a connected account. Create a new item after the initial read and check **Deliveries** and [Automations](../scheduled-tasks.md#event-handlers). OOMOL charges for delivered events. Its Console sample checks signing but sends a connection event, which Waka ignores.
 
 ## Billing
 
@@ -175,10 +253,12 @@ Billing is off unless `WAKA_BILLING=1`. See [Billing](../billing.md).
 | `STRIPE_PIX_PORTAL_CONFIGURATION_ID` | Optional | Stripe billing-portal configuration used for Pix subscriptions in BRL. Without it, the Pix portal is unavailable. |
 | `WAKA_ONE_TIME_TOP_UPS` | Optional | Exactly `1` shows one-time top-up packs. |
 | `WAKA_STARTER_USD` | Optional | Starter credit in US dollars that an eligible team gets at once ([credits.ts](../../packages/db/src/credits.ts)). Default `2.5`. A non-negative decimal with at most six fractional digits; the app start fails otherwise. `0` grants nothing for this stage. The four starter amounts also set the free plan figures on the pricing page at build time. See [billing.md](../billing.md#balance-and-zero-balance). |
-| `WAKA_STARTER_SLACK_USD` | Optional | Starter credit unlocked when the team connects a Slack workspace. Default `10`. Validated like `WAKA_STARTER_USD`. |
+| `WAKA_STARTER_SLACK_USD` | Optional | Shared starter credit unlocked once when the team connects Slack or Microsoft Teams. Default `10`. Validated like `WAKA_STARTER_USD`. |
 | `WAKA_STARTER_CHAT_APP_USD` | Optional | Starter credit unlocked when a member links WhatsApp, Telegram or iMessage. Default `2.5`. Validated like `WAKA_STARTER_USD`. |
-| `WAKA_STARTER_TEAM_USD` | Optional | Starter credit unlocked when a second member joins or the team has a paid plan. Default `10`. Validated like `WAKA_STARTER_USD`. |
-| `WAKA_STARTER_CLAIM_SECRET` | Optional | HMAC-SHA256 secret for `starter_credit_claim` identity digests. Resolution order: `WAKA_STARTER_CLAIM_SECRET`, then `BETTER_AUTH_SECRET`, then a key derived from the `DATABASE_URL` password (at least 12 characters). |
+| `WAKA_STARTER_TEAM_USD` | Optional | Starter credit unlocked when two members have verified non-placeholder email addresses or the team has a paid plan. Default `10`. Validated like `WAKA_STARTER_USD`. |
+| `WAKA_STARTER_HOURLY_CAP_USD` | Optional | Site-wide rolling 1-hour cap in US dollars on starter credit issuance. Unset or `0` disables the circuit breaker. Validated like `WAKA_STARTER_USD`. When reached, new teams are created without starter eligibility and pending stage grants pause until the rolling total falls below the cap. |
+| `WAKA_BLOCKED_STARTER_EMAIL_DOMAINS` | Optional | Comma-separated additions to the built-in disposable and alias [starter offer exclusion list](../../packages/db/src/starter-claim.ts). Includes subdomains. Does not prevent team creation. |
+| `WAKA_STARTER_CLAIM_SECRET` | Optional | HMAC-SHA256 secret for the `starter_credit_claim` digests of identities, email domains, workspaces and chat accounts, and for the 24-hour starter IP check. Resolution order: `WAKA_STARTER_CLAIM_SECRET`, then `BETTER_AUTH_SECRET`, then a key derived from the `DATABASE_URL` password (at least 12 characters). |
 | `WAKA_STARTER_CLAIM_PREVIOUS_SECRET` | Optional | Comma-separated previous HMAC secrets checked on lookup during `WAKA_STARTER_CLAIM_SECRET` key rotation. |
 | `WAKA_SALES_URL` | Optional | Contact link shown on the billing page. |
 
@@ -257,8 +337,11 @@ None of these belong on a deployment.
 | `NODE_TEST_CONTEXT` | Set by `node --test`; with `DATABASE_URL`, makes the database client refuse any database that is not a local `waka_test_*` one. |
 | `WAKA_REAL_GITHUB_SKILL` | `1` runs the public GitHub skill import test against a real repository and checks that installation uses the previewed commit. |
 | `WAKA_REAL_S3`, `WAKA_REAL_CONNECTOR`, `WAKA_REAL_CONNECTOR_LOCALE`, `WAKA_REAL_OAUTH_CONFIG`, `WAKA_REAL_STRIPE`, `WAKA_SANDBOX_REAL` | `1` enables the matching real-service tests, which need development credentials. See [Testing](../testing.md). |
+| `WAKA_BROWSER_REAL` | `docker` or `vercel` runs the [real cloud browser test](../testing.md#real-service-tests) in that sandbox. |
+| `WAKA_E2E_BROWSER_CLI` | Path of a script that replaces the browser in the browser sandbox during `pnpm e2e` ([fake-browser.mjs](../../scripts/e2e/fake-browser.mjs)). |
+| `WAKA_E2E_BROWSER_WAIT_MS` | How long the cloud browser waits for the person during `pnpm e2e`, instead of 14 minutes. |
 | `OOMOL_E2E_CONNECTION_REQUEST_ID`, `OOMOL_E2E_DISCONNECT` | Inputs for the real OOMOL connection test. |
-| `VERCEL_PROJECT_ID`, `VERCEL_TEAM_SLUG`, `VERCEL_TOKEN` | Used by `pnpm waf` ([vercel-waf.mjs](../../scripts/vercel-waf.mjs)), a maintainer script that is not needed to self-host: the target project, its team (optional) and the API token (the local Vercel CLI login also works). |
+| `VERCEL_PROJECT_ID`, `VERCEL_TEAM_SLUG`, `VERCEL_TOKEN` | Used by `pnpm waf` ([vercel-waf.mjs](../../scripts/vercel-waf.mjs)), a maintainer script that is not needed to self-host and that [runs after each green push to `main`](../auth-and-teams.md#rate-limiting-and-bot-protection): the target project, its team (optional) and the API token (the local Vercel CLI login also works). |
 | `VERCEL_REPORT_ORG_ID`, `VERCEL_REPORT_PROJECT_ID`, `VERCEL_REPORT_SCOPE` | Preview project and optional scope for [publish-report.mjs](../../scripts/e2e/publish-report.mjs). See [Testing](../testing.md#reports). |
 | `NEXT_TELEMETRY_DISABLED` | Next.js standard; the e2e stack sets it. |
 
@@ -266,4 +349,4 @@ None of these belong on a deployment.
 
 Conversation memory is available automatically to existing and newly created organizations using the configured workspace store. Each turn derives the organization ID from the authenticated session and verifies membership before accessing memory. On Vercel, memory uses the existing workspace S3 bucket and IAM role. The server must be able to read and conditionally write `_eve-memory/v1/*`. Keep this prefix outside sandbox session policies. For local development the existing `WAKA_LOCAL_BLOB_DIR` is also supported.
 
-For Slack, apply the [bot manifest](slack-app-manifest.yaml) and reinstall the app to grant `channels:read`, `groups:read`, `im:read` and `mpim:read`. These scopes identify the actual conversation audience. If Slack cannot establish it, organization and personal memories are unavailable.
+For Slack, apply the [bot manifest](slack-app-manifest.yaml) and reinstall the app to grant `channels:read`, `groups:read`, `im:read` and `mpim:read`. These scopes identify the actual conversation audience. If Slack cannot establish it, organization and personal memories are unavailable. The manifest also requests `channels:join` for [admin-selected public channels](../channels.md#slack), `canvases:read` and `canvases:write` for Slack canvases, and `lists:read` and `lists:write` for Slack Lists. Opening group DMs needs `mpim:write`. Reading reactions needs `reactions:read`. Public search needs `search:read.public`, `search:read.files` and `search:read.users`. Have a team admin reconnect Slack once after granting these scopes.

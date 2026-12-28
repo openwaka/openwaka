@@ -108,7 +108,7 @@ test("web: disconnect_connector requires confirmation, restricts team disconnect
     if (said.includes("Disconnect team Linear")) {
       const callId = said.includes("as member") ? "disc-team-member" : "disc-team-admin";
       if (!hasToolResult(input.prompt, callId)) {
-        return void res.end(toolCall(callId, "connector_disconnect", { service: "linear", account: "Team Linear", scope: "team", language: "en" }));
+        return void res.end(toolCall(callId, "integration_connect", { action: "disconnect", source: "oomol", service: "linear", account: "Team Linear", scope: "team", language: "en" }));
       }
       const out = toolResultText(input.prompt, callId);
       if (out.includes("Only a team admin")) {
@@ -119,7 +119,7 @@ test("web: disconnect_connector requires confirmation, restricts team disconnect
 
     if (said.includes("Disconnect my personal Linear")) {
       if (!hasToolResult(input.prompt, "disc-personal")) {
-        return void res.end(toolCall("disc-personal", "connector_disconnect", { service: "linear", account: "Mia Personal", scope: "personal", language: "en" }));
+        return void res.end(toolCall("disc-personal", "integration_connect", { action: "disconnect", source: "oomol", service: "linear", account: "Mia Personal", scope: "personal", language: "en" }));
       }
       const out = toolResultText(input.prompt, "disc-personal");
       return void res.end(reply("personal-done", out.includes('"status":"disconnected"') ? "Mia Personal Linear has been disconnected." : `Unexpected: ${out}`));

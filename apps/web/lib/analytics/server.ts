@@ -26,7 +26,7 @@ export function conversionId(event: Conversion | ProductEvent, id: string) {
 
 /**
  * Capture a committed conversion without delaying the caller: after the response in Next.js, in the background in the Eve
- * agent and in scripts. Signup also sets the profile email. `extra` holds IDs, fixed names, amounts and consented click data, never
+ * agent and in scripts. Signup also sets the profile email, except for accounts that come from Slack. `extra` holds IDs, fixed names, amounts and consented click data, never
  * names, emails, URLs or text a person typed. PostHog drops a repeat with the same `uuid` and `timestamp`.
  */
 export function captureConversion(
@@ -60,6 +60,8 @@ export function sendAnalytics(
         const client = new PostHog(key, {
           host, flushAt: 1, flushInterval: 0, fetchRetryCount: retry ? 1 : 0,
           requestTimeout: 3000, disableGeoip: true,
+          // One small event per request gains nothing from gzip, and compressing in the background can swap two events.
+          captureCompression: "none",
         });
         cached = { client, key, host };
         clients.set(retry, cached);

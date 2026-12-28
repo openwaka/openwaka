@@ -23,20 +23,6 @@ type AttachmentRejectedData = { kind: string; filename?: string; reason: string 
 type AttachmentRejectedPart = { type: "data-attachment-rejected"; data: AttachmentRejectedData };
 
 /**
- * Metadata recorded immediately before remote connector execution. The overview's frequently used services and the
- * catalog's Popular section read only this metadata.
- * connectionId identifies the selected account row.
- */
-export type ConnectorCallData = {
-  toolCallId: string;
-  service: string;
-  connectionId: string;
-  actionId: string;
-  operationType: string;
-};
-type ConnectorCallPart = { type: "data-connector-call"; data: ConnectorCallData };
-
-/**
  * A batch of built-in AIsa calls (aisa_run). fingerprint hashes the tool name and canonical arguments;
  * the arguments themselves stay in the tool part's input. quotedMicrosUsd is the worst known quoted price (micro-USD).
  * data-aisa-call is recorded just before the calls are sent (billed). The Usage page counts AIsa calls and quoted cost
@@ -99,11 +85,17 @@ export type ScheduledTaskOutcome = "completed" | "partial" | "blocked";
 export type ScheduledTriggerData = {
   /** Work accomplished independently of transport. Absent on older or unfinished runs. */
   taskOutcome?: ScheduledTaskOutcome;
+  /** The run tried something that needs the person's approval, which nobody can give during a run. */
+  approvalRefused?: boolean;
+  /** The run called a tool other than those for silence, problem reports and memory. Absent on runs from before this mark. */
+  usedTool?: boolean;
   reminderId: string;
   title: string;
   instruction: string;
   scheduledAt: string;
   timeZone: string;
+  /** The task's visibility when the run started. Absent on older runs, which count as personal. */
+  visibility?: "personal" | "org";
   /** Automatic memory maintenance: an execution snapshot, never a request to send a message. */
   executionMode?: "memory";
   /** Absent on conversation-mode runs, runs before this snapshot existed, and runs whose audience could not be confirmed. */
@@ -174,7 +166,7 @@ export type ToolPart = {
 /** Original scheduled reply for recovery after an immediate or delayed WhatsApp rejection. */
 type WhatsappScheduledResultPart = {
   type: "data-whatsapp-scheduled-result";
-  data: { text: string; messageId?: string; failureNotice?: true };
+  data: { text: string; messageId?: string; failureNotice?: true; eventTitle?: string; notice?: true };
 };
 
 export type MessagePart =
@@ -182,11 +174,11 @@ export type MessagePart =
   | StepStartPart
   | AttachmentPart
   | AttachmentRejectedPart
-  | ConnectorCallPart
   | AisaCallPart
   | AisaReportBudgetPart
   | ScheduledTriggerPart
   | WhatsappScheduledResultPart
+  | { type: "data-refused-result"; data: { text: string } }
   | AgentEventPart
   | QuotePart
   | ToolPart;
@@ -214,9 +206,16 @@ export function toolNameOf(part: ToolPart): string {
   return part.type.slice("tool-".length);
 }
 
+/** Only an explicit delivery request may read this text. Keep it out of every history and turn projection. */
+export function refusedResultOf(value: unknown): string | undefined {
+  if (!Array.isArray(value)) return;
+  const saved = value.find(part => part?.type === "data-refused-result");
+  if (typeof saved?.data?.text === "string" && saved.data.text.trim()) return saved.data.text;
+}
+
 export function readParts(value: unknown): MessagePart[] {
   if (!Array.isArray(value)) return [];
-  return value.filter((part): part is MessagePart => typeof asRecord(part)?.type === "string");
+  return value.filter((part): part is MessagePart => typeof asRecord(part)?.type === "string" && part.type !== "data-refused-result");
 }
 
 /** Messages sent to the user include text and files. Exclude reactions. */
@@ -229,8 +228,9 @@ export function scheduledTriggerOf(parts: readonly MessagePart[]): ScheduledTrig
   return null;
 }
 
-export function connectorCallsOf(parts: readonly MessagePart[]): ConnectorCallData[] {
-  return parts.flatMap((part) => (part.type === "data-connector-call" ? [part.data] : []));
+/** The creator can share a task after a run. The result of a run that started as personal stays private. */
+export function canResendTo(visibility: string, trigger: readonly MessagePart[]): boolean {
+  return visibility === "personal" || scheduledTriggerOf(trigger)?.visibility === "org";
 }
 
 // ---- Storage limits ----

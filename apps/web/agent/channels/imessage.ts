@@ -1,23 +1,28 @@
+import { eventRunLive, settleChatEventRun, silentEvent } from "../lib/event-dispatch";
 import { postLinkReply } from "../lib/channel-welcome";
 import { agentActor } from "../lib/product-events";
 import { createPostgresState } from "@chat-adapter/state-pg";
-import { readImessageSettings, type ImessageSettings, type MessagePart } from "@waka/db";
+import { db, readImessageSettings, type ImessageSettings, type MessagePart } from "@waka/db";
 import type { FileUpload, Message, PostableMarkdown, Thread } from "chat";
 import { POST, type RouteHandlerArgs } from "eve/channels";
 import { chatSdkChannel, messageContentOf } from "eve/channels/chat-sdk";
 
 import { recordAiReadiness } from "../../lib/ai-readiness";
 import { withWebhookEvent } from "../../lib/event-log";
+import { updateStopNotice } from "../../lib/stopped-runs";
+import { messageTime } from "../lib/approval-steer";
 import { clearTrackedInteractions, type ApprovalUxState } from "../lib/approval-ux";
-import { creditNotice } from "../lib/credit-notice";
+import { CONTINUED_RUN, giveBackContinuedRun, privateChatBusy, sendReply } from "../lib/continued-run";
+import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
 import { deliverFinalReply } from "../lib/final-reply";
 import { currentImessageLink, imessageAuth, verifyImessageScheduledRun } from "../lib/imessage-auth";
 import { imessageIntake } from "../lib/imessage-intake";
 import { expandImessageMarkdownLinks } from "../lib/imessage-markdown";
 import { imessageProvider } from "../lib/imessage-provider";
-import { failScheduledRun, finishScheduledRun } from "../lib/scheduled-result";
+import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, unfinishedRunLine, withholdScheduledRun } from "../lib/scheduled-result";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { applySkillCommand } from "../lib/skill-command";
+import { installPlainSignIns } from "../lib/plain-sign-in";
 import { memberScope } from "../lib/tool-support";
 import { turnFailureNotice, type TurnFailure } from "../lib/turn-failure";
 import { installTypedApprovals, typedApprovalAttributes } from "../lib/typed-approvals";
@@ -28,11 +33,41 @@ async function reportFailure(failure: TurnFailure, thread: Thread | null, sessio
   if (notice) await deliverImessage(thread.id, notice);
 }
 
+export async function deliverScheduledImessage(
+  auth: { authenticator: string; attributes: Record<string, unknown> }, segmentId: string, text: string, key: string,
+  threadId: string,
+) {
+  const { eventRunId } = auth.attributes;
+  if (typeof eventRunId === "string" && !await eventRunLive(eventRunId, segmentId)) return;
+  if (!await verifyImessageScheduledRun(auth, segmentId)) {
+    await withholdScheduledRun(segmentId, "imessage_not_linked", text);
+    return;
+  }
+  const { line, stopped } = await unfinishedRunLine(segmentId, false, "chat");
+  try {
+    const { messageId } = await deliverFinalReply("imessage", () => deliverImessage(threadId, { markdown: text + line }), undefined, agentActor(auth, key));
+    if (!messageId) throw new Error("Missing iMessage receipt");
+    const part: MessagePart = {
+      type: "tool-post_message", toolCallId: messageId, state: "output-available", input: { text }, output: { ok: true },
+    };
+    await finishScheduledRun(segmentId, null, [part]);
+    await updateStopNotice(auth.attributes.scheduledOccurrenceId, threadId, stopped);
+  } catch (error) {
+    // Linq propagates the HTTP status. Photon wraps its API error in a Chat SDK AdapterError.
+    const status = error instanceof Error && "status" in error ? error.status :
+      error instanceof Error ? Number(/^postMessage failed with (4\d\d)\b/.exec(error.message)?.[1]) : undefined;
+    if (!eventRunId && !(typeof status === "number" && status >= 400 && status < 500)) return markDeliveryUnknown(segmentId, "imessage");
+    await failScheduledRun(segmentId, "imessage_send_failed", async (notice) => {
+      if (await verifyImessageScheduledRun(auth, segmentId, "failed")) await deliverImessage(threadId, notice);
+    }, text);
+  }
+}
+
 async function createBridge(settings: ImessageSettings) {
   const provider = imessageProvider(settings);
   const connection = await provider.connect();
   const state = createPostgresState({
-    url: process.env.DATABASE_URL ?? "postgresql://localhost/openwaka",
+    client: db.$client,
     autoCreateSchema: false,
     keyPrefix: provider.keyPrefix,
   });
@@ -55,21 +90,7 @@ async function createBridge(settings: ImessageSettings) {
         const auth = session.auth.current;
         const segmentId = auth?.attributes.scheduledSegmentId;
         if (auth && typeof segmentId === "string") {
-          if (!await verifyImessageScheduledRun(auth, segmentId)) {
-            await finishScheduledRun(segmentId, "imessage_not_linked");
-            return;
-          }
-          try {
-            const { messageId } = await deliverFinalReply("imessage", () => deliverImessage(thread.id, { markdown: text }), undefined, agentActor(auth, session.id + ":" + data.partId));
-            const part: MessagePart = {
-              type: "tool-post_message", toolCallId: messageId, state: "output-available", input: { text }, output: { ok: true },
-            };
-            await finishScheduledRun(segmentId, null, [part]);
-          } catch {
-            await failScheduledRun(segmentId, "imessage_send_failed", async (notice) => {
-              if (await verifyImessageScheduledRun(auth, segmentId, "failed")) await deliverImessage(thread.id, notice);
-            });
-          }
+          await deliverScheduledImessage(auth, segmentId, text, session.id + ":" + data.partId, thread.id);
           return;
         }
         // The handle may have been unlinked or moved to another team while the turn ran.
@@ -79,20 +100,27 @@ async function createBridge(settings: ImessageSettings) {
       },
       async "turn.settled"({ data }, { channel, session, view }) {
         clearTrackedInteractions(channel.state as ApprovalUxState);
+        const auth = session.auth.current;
+        if (auth?.attributes.eventRunId) return settleChatEventRun(auth.attributes, data.outcome === "completed", silentEvent(auth.attributes, view, data.turnId));
+        const thread = channel.thread;
         if (data.outcome === "completed") {
           await recordAiReadiness(null).catch(() => console.warn("Could not clear AI Gateway readiness"));
+          const scope = lowCreditScope(auth);
+          const notice = thread && scope && await currentImessageLink(auth) && await lowCreditNotice(data, scope, { sessionId: session.id });
+          if (notice) await deliverImessage(thread.id, { markdown: notice }).catch(() => console.warn("Could not send the low-credit notice"));
           return;
         }
-        const auth = session.auth.current;
-        const thread = channel.thread;
         if (!thread) return;
         const segmentId = auth?.attributes.scheduledSegmentId;
         if (auth && typeof segmentId === "string") {
-          await failScheduledRun(segmentId, data.error?.code ?? "eve_turn_cancelled", async (notice) => {
-            if (await verifyImessageScheduledRun(auth, segmentId, "failed")) await deliverImessage(thread.id, notice);
-          });
+          await failScheduledRun(segmentId, data.error?.code ?? "eve_turn_cancelled", async (notice, { stopped }) => {
+            if (!await verifyImessageScheduledRun(auth, segmentId, "failed")) return;
+            await deliverImessage(thread.id, notice);
+            await updateStopNotice(auth.attributes.scheduledOccurrenceId, thread.id, stopped);
+          }, undefined, "chat");
           return;
         }
+        await giveBackContinuedRun({ session, view }, data.turnId, thread.id);
         if (!await currentImessageLink(auth)) return;
         const notice = await creditNotice(data, memberScope({ current: auth }), { view, sessionId: session.id });
         if (notice) await deliverImessage(channel.thread.id, { markdown: notice });
@@ -111,13 +139,13 @@ async function createBridge(settings: ImessageSettings) {
     const { handle, line } = provider.parties(message);
     // One account can hold several lines; Waka answers on the configured one only.
     if (line && line !== settings.line) return;
-    // Before intake, so an empty message does not use up a stranger's daily sign-in link.
+    // Before intake, so an empty message does not use up a stranger's sign-in link.
     if (!message.text.trim() && message.attachments.length === 0) return;
-    const intake = await imessageIntake({
-      handle, threadId: thread.id, isGroup: !provider.isDirect(thread, message), text: message.text, line: settings.line, store: state,
-    });
+    const isGroup = !provider.isDirect(thread, message);
+    const intake = await imessageIntake({ handle, threadId: thread.id, isGroup, text: message.text, line: settings.line, store: state });
+    // Also when nothing is said, so the sender can see that the message arrived.
+    if (!isGroup) await connection.markRead(thread.id, message.id).catch(() => undefined);
     if (intake.kind === "ignore") return;
-    await connection.markRead(thread.id, message.id).catch(() => undefined);
     if (intake.kind === "reply") {
       // Logged, not thrown: on its shared lines Photon refuses to message a number the admin has not added, which an
       // unlinked sender may be.
@@ -139,6 +167,9 @@ async function createBridge(settings: ImessageSettings) {
   // registered, so group messages never reach this handler.
   bridge.bot.onDirectMessage(receiveDirectMessage);
 
+  // A string goes out as written on both providers, so the person sees the whole address before opening it.
+  installPlainSignIns(compiledAdapter(bridge.channel), "imessage", async (auth, threadId, text) =>
+    await currentImessageLink(auth) && auth?.attributes.imessageThreadId === threadId ? deliverImessage(threadId, text) : undefined);
   // iMessage has no buttons: an approval is its numbered text, answered by typing.
   installTypedApprovals({ adapter: compiledAdapter(bridge.channel), state, label: "iMessage", renderPrompt: (localized) => localized.fallbackText });
 
@@ -202,7 +233,7 @@ type ChannelState = ImessageChannel["routes"][number] extends import("eve/channe
 const template = chatSdkChannel({
   userName: "Waka",
   adapters: {},
-  state: createPostgresState({ url: "postgresql://localhost/openwaka", autoCreateSchema: false }),
+  state: createPostgresState({ client: db.$client, autoCreateSchema: false }),
   turnPolicy: "steer",
 }).channel;
 
@@ -211,6 +242,7 @@ function compiledAdapter(channel: ImessageChannel): Record<string, unknown> {
 }
 
 async function handleWebhook(request: Request, args: RouteHandlerArgs<ChannelState>) {
+  const received = Date.now();
   const active = await configuredImessage();
   const route = active?.channel.routes.find((candidate) => candidate.method === request.method);
   if (!active || !route || route.transport === "websocket") return new Response("iMessage is not configured", { status: 503 });
@@ -219,14 +251,23 @@ async function handleWebhook(request: Request, args: RouteHandlerArgs<ChannelSta
     ...args,
     from(threadId) {
       // One Eve session per linked member, so a handle that moves to another team starts a new one.
-      const forMember = (memberId: unknown) => {
+      const memberAddress = (memberId: unknown) => {
         if (typeof memberId !== "string" || !memberId) throw new Error("iMessage session requires a linked member.");
-        return args.from(JSON.stringify([threadId, memberId]));
+        return JSON.stringify([threadId, memberId]);
       };
       return {
         ...args.from(threadId),
-        send: (message, options) => forMember(options.auth?.attributes.memberId).send(message, options),
-        respond: (answers, options) => forMember(options.auth?.attributes.memberId).respond(answers, options),
+        async send(message, options) {
+          const address = memberAddress(options.auth?.attributes.memberId);
+          const incoming = options.state?.thread?.currentMessage;
+          const sentAt = Date.parse(incoming?.metadata.dateSent ?? "");
+          const send = (chosen: typeof options) => args.from(address).send(message, { ...chosen, state: { ...chosen.state, ...messageTime(received, sentAt) } });
+          // Intake admits only one-to-one chats.
+          return incoming ? sendReply(options, {
+            channel: "imessage", thread: threadId, messageId: incoming.id, shared: false, sentAt,
+          }, () => privateChatBusy(options.auth, () => args.resolveSession(address)), send) : send(options);
+        },
+        respond: (answers, options) => args.from(memberAddress(options.auth?.attributes.memberId)).respond(answers, options),
       };
     },
   });
@@ -250,7 +291,7 @@ function runtimeAdapter() {
       return handler(payload, { ...context, ...adapter.createAdapterContext(context) });
     }];
   }));
-  return adapter;
+  return { ...adapter, preserveAuthAttributes: [CONTINUED_RUN] };
 }
 
 export const channel: ImessageChannel = {

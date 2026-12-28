@@ -5,6 +5,23 @@ function fieldNames(names: unknown[]) {
     .slice(0, 20).join(", ");
 }
 
+/**
+ * Models write Google Drive reads with parameters of Google's own API that the action does not take. `fields` only trims
+ * the response, and the action already returns a fixed set. `supportsAllDrives` has another name on some actions.
+ */
+export function connectorInput(action: Record<string, unknown>, input: Record<string, unknown> = {}) {
+  const fields = record(record(action.inputSchema)?.properties);
+  if (action.service !== "googledrive" || action.operationType !== "read" || !fields) return input;
+  const accepted = { ...input };
+  const foreign = (name: string) => Object.hasOwn(accepted, name) && !Object.hasOwn(fields, name);
+  if (foreign("fields")) delete accepted.fields;
+  if (foreign("supportsAllDrives") && Object.hasOwn(fields, "includeSharedDrives")) {
+    accepted.includeSharedDrives ??= accepted.supportsAllDrives;
+    delete accepted.supportsAllDrives;
+  }
+  return accepted;
+}
+
 export function connectorInputProblem(action: Record<string, unknown>, input: Record<string, unknown> = {}) {
   const schema = record(action.inputSchema);
   if (!schema) return null;
@@ -21,8 +38,8 @@ export function connectorInputProblem(action: Record<string, unknown>, input: Re
   return hints.join(" ");
 }
 
-export function scopeGuidance(action: Record<string, unknown>, scope: "personal" | "team") {
+/** `next`: who can give the account that permission, and where. */
+export function scopeGuidance(action: Record<string, unknown>, next: string) {
   const required = Array.isArray(action.requiredScopes) && fieldNames(action.requiredScopes);
-  const reconnect = scope === "team" ? "Ask a team admin to reconnect the team account" : "Reconnect your private account";
-  return `The service denied permission.${required ? ` This action requires: ${required}.` : ""} Choose an account with access, or reconnect on Integrations. If your team uses its own OAuth app, first ask a team admin to enable the required permission in the service’s connection settings. ${reconnect} with that permission before trying again.`;
+  return `The service denied permission.${required ? ` This action requires: ${required}.` : ""} If another connected account has access, use that one. Otherwise: ${next}`;
 }

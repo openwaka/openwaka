@@ -1,0 +1,39 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "bdc93cde-ba1a-46e0-b0d8-6c62472a3312",
+  "prevIds": [
+    "2ddd79cf-53de-4e33-add6-7afed3928308",
+    "63cd109f-a9c2-41f6-9476-700341861ec4"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "doc_version"
+      ],
+      "writes": [
+        "s|ck|public.doc_version.doc_version_source_format_check"
+      ],
+      "reads": [
+        "n|tbl|public.doc_version",
+        "n|sch|public",
+        "n|col|public.doc_version.source_format",
+        "e|col|public.doc_version.source_format"
+      ],
+      "sqlHash": "e79b9e23da5f7a0d"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"doc_version\",\"doc_version_source_format_check\"]",
+      "set": {
+        "value": "source_format IN ('markdown', 'html', 'app')"
+      }
+    }
+  ]
+}

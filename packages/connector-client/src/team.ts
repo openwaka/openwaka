@@ -70,7 +70,7 @@ type CredentialField = {
  */
 type OAuthClientConfig = {
   service: string;
-  /** default_only uses the OOMOL-hosted OAuth client. user_required needs a client from the caller. */
+  /** default_only uses the OOMOL-hosted OAuth client. user_optional accepts one from the caller instead. user_required needs it. */
   clientConfigPolicy: string;
   configured: boolean;
   /** default means the hosted client is configured. unconfigured cannot connect yet. */
@@ -120,6 +120,12 @@ export class OomolTeamClient {
   async getService(service: string, options?: TeamCallOptions): Promise<ServiceDetail> {
     const payload = await this.send(`/v1/providers/${encodeURIComponent(service)}`, { method: "GET" }, options);
     return parseServiceDetail(payload.data);
+  }
+
+  /** Every action of a service with its operation type. The MCP list returns pages of 20 without types. */
+  async listActions(service: string, options?: TeamCallOptions): Promise<unknown> {
+    const payload = await this.send(`/v1/actions?${new URLSearchParams({ service })}`, { method: "GET" }, options);
+    return payload.data;
   }
 
   /**

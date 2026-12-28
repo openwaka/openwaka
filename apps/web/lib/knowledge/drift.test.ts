@@ -60,14 +60,15 @@ test("tool names are read from both single-tool files and tool sets", () => {
   assert.deepEqual(toolNamesIn("t.ts", "function f(tool: DynamicTool, kind: string) {}\nreturn { run: defineTool({ kind: once }) };"), ["run"]);
 });
 
-test("every registered tool and skill is covered by a shipped manual topic", async () => {
+test("tools have a shipped or registered beta topic and skills have a shipped topic", async () => {
   const manual = await compileManual(root);
   const shipped = manual.topics.filter((topic) => topic.status === "shipped");
-  const tools = new Set(shipped.flatMap((topic) => topic.coversTools));
+  const beta = manual.topics.filter(topic => topic.status === "beta" && manual.unreleased.some(entry => entry.id === topic.id));
+  const tools = new Set([...shipped, ...beta].flatMap((topic) => topic.coversTools));
   const skills = new Set(shipped.flatMap((topic) => topic.coversSkills));
   const missingTools = [...await registeredTools()].filter((name) => !tools.has(name)).sort();
   const missingSkills = [...await registeredSkills()].filter((name) => !skills.has(name)).sort();
-  assert.deepEqual(missingTools, [], `add these tools to coversTools of a shipped topic in knowledge/manual/: ${missingTools.join(", ")}`);
+  assert.deepEqual(missingTools, [], `add these tools to coversTools of a shipped or registered beta topic in knowledge/manual/: ${missingTools.join(", ")}`);
   assert.deepEqual(missingSkills, [], `add these skills to coversSkills of a shipped topic in knowledge/manual/: ${missingSkills.join(", ")}`);
 });
 

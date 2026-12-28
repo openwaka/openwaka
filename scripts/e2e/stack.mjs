@@ -1,8 +1,8 @@
-// Disposable local stack: a waka_e2e_<run> database on the local Postgres, migrated, with one `next dev` process for
+// Disposable local stack: a waka_e2e_<run> database on the local Postgres, migrated, with one Next process for
 // web and the fake external services in this process. The environment is derived from the root .env (development
 // values) and overlaid with safe overrides; the stack refuses to start when any address is not local.
 import { spawn, spawnSync } from "node:child_process";
-import { createWriteStream, mkdirSync, readFileSync } from "node:fs";
+import { createWriteStream, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 import pg from "pg";
@@ -17,13 +17,17 @@ import { startFakeGithub } from "./fake-github.mjs";
 import { startFakeOtlp } from "./fake-otlp.mjs";
 import { startFakePosthog } from "./fake-posthog.mjs";
 import { startFakeStripe } from "./fake-stripe.mjs";
+import { useBuild } from "./one-build.mjs";
 
 /** Clear these variables for e2e because they contact external services or change sign-in or channel behavior. */
 const BLANKED = [
+  "WAKA_DOCS_VERCEL_TOKEN", "WAKA_DOCS_VERCEL_PROJECT_ID", "WAKA_DOCS_VERCEL_TEAM_ID",
   "DUB_API_KEY", "DUB_REFERRAL_DOMAIN", "WAKA_E2E_DUB_ORIGIN",
-  "FLAGS", "WAKA_FLAG_SLACK_EXTERNAL_UX",
+  "FLAGS", "WAKA_FLAG_SLACK_EXTERNAL_UX", "WAKA_FLAG_CLOUD_BROWSER", "WAKA_FLAG_SLACK_GOALS", "WAKA_FLAG_WEB_GOALS", "WAKA_FLAG_GOOGLE_COMMENTS", "WAKA_FLAG_ACTIVITY", "WAKA_FLAG_SKILL_SUBMISSIONS",
   "WAKA_AGENT_TRACES_ENDPOINT", "WAKA_AGENT_TRACES_HEADERS",
   "TELEGRAM_BOT_TOKEN",
+  "TEAMS_APP_ID", "TEAMS_APP_PASSWORD", "TEAMS_PACKAGE_ID", "TEAMS_STORE_APP_ID", "TEAMS_TENANT_ID", "TEAMS_ALLOWED_TENANTS", "TEAMS_SIGN_IN", "WAKA_FLAG_TEAMS_CHANNEL", "WAKA_FLAG_TEAMS_EXTERNAL_PERMISSIONS", "WAKA_E2E_TEAMS_ORIGIN",
+  "TEAMS_GRAPH_APP_ID", "TEAMS_GRAPH_CERTIFICATE", "TEAMS_GRAPH_PRIVATE_KEY",
   "LINQ_PHONE_NUMBER", "LINQ_API_KEY", "LINQ_WEBHOOK_SECRET", "LINQ_API_BASE_URL",
   "PHOTON_PROJECT_ID", "PHOTON_API_KEY", "PHOTON_WEBHOOK_SECRET", "PHOTON_PHONE_NUMBER", "PHOTON_API_BASE_URL",
   // Photon's adapter reads these itself when an option is left out.
@@ -37,6 +41,8 @@ const BLANKED = [
   "GOOGLE_CLIENT_SECRET",
   "EVE_LOCAL_ORIGIN",
   "EVE_BASE_URL",
+  "WAKA_DEMO_BOOKING_URL",
+  "WAKA_DEMO_BOOKING_EAST_URL",
   "WAKA_DEV_HEADER_AUTH",
   "WAKA_DEV_DEMO_ORG_ID",
   "WAKA_DEV_DEMO_USER_ID",
@@ -144,6 +150,9 @@ export function buildStackEnv({
     WAKA_BILLING: billing ? "1" : "",
     // Specs give every test its own teams, so the shared stack hosts many. team-limit.spec.mjs checks the one-team default.
     WAKA_MULTI_TEAM: "1",
+    // Without a prepared image, the first turn to open a sandbox installs LibreOffice and the other workspace packages.
+    // That takes longer than specs wait for a reply. A spec that needs those packages sets this to "".
+    WAKA_E2E_BASE_SANDBOX: "1",
     NO_PROXY: "localhost,127.0.0.1",
     no_proxy: "localhost,127.0.0.1",
     WAKA_NEXT_DIST_DIR: distDir,
@@ -229,7 +238,8 @@ async function waitForHttp(url, timeoutMs) {
 }
 
 function startProcess(name, cmd, args, env, logDir, cwd = root) {
-  const log = createWriteStream(join(logDir, `${name}.log`));
+  // Several tests may start a process under the same name; keep the earlier output to explain a failure.
+  const log = createWriteStream(join(logDir, `${name}.log`), { flags: "a" });
   // Use a separate process group so shutdown also stops next and tsx children.
   const child = spawn(cmd, args, { cwd, env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
   // waitForLine waits for exit on startup failure (e.g. missing pnpm). Handle error here so an uncaught event cannot interrupt cleanup.
@@ -238,6 +248,12 @@ function startProcess(name, cmd, args, env, logDir, cwd = root) {
   child.stderr.pipe(log);
   child.logPath = join(logDir, `${name}.log`);
   return child;
+}
+
+/** `prebuilt`: from the one build of the run (one-build.mjs), which has no Eve of its own, instead of `next dev`. */
+function startNext(name, env, logDir, { prebuilt, bind = [] }) {
+  const next = prebuilt ? "start" : "dev";
+  return startProcess(name, "pnpm", ["--filter", "@waka/web", "exec", "next", next, "--port", env.PORT, ...bind], prebuilt ? useBuild(env) : env, logDir);
 }
 
 function stopProcess(child) {
@@ -263,11 +279,20 @@ function stopProcess(child) {
 }
 
 /**
+ * Eve keeps the last model catalog for five minutes, for the whole project. Every test serves its own fake catalog, so
+ * without this a test can start with the previous one's list, miss its model and fail every reply.
+ */
+function forgetModelCatalog() {
+  rmSync(join(root, "apps/web/.eve/cache/model-catalog.json"), { force: true });
+}
+
+/**
  * Starts the stack. The returned object carries webUrl, db (a pg.Pool), the fakes and stop().
- * opts: { runId, outDir, keep, billing, stripe, oneTimeTopUps, log }.
+ * opts: { runId, outDir, keep, billing, stripe, oneTimeTopUps, nextDev, log }.
  */
 export async function startStack(opts) {
   const log = opts.log ?? (() => {});
+  const prebuilt = Boolean(process.env.WAKA_E2E_PREBUILT) && !opts.nextDev;
   const dev = readDevEnv();
   const database = `waka_e2e_${opts.runId}`;
   // CI has no root .env. WAKA_E2E_DATABASE_URL points to the service container, with the same loopback restriction and credentials-only lookup.
@@ -306,6 +331,8 @@ export async function startStack(opts) {
     if (docsRuntime.status !== 0) throw new Error(`build-docs-runtime failed:\n${docsRuntime.stderr}`);
 
     stack.db = new pg.Pool({ connectionString: databaseUrl, max: 4 });
+    // Dropping the database can cut off a connection that is still closing.
+    stack.db.on("error", (error) => console.warn("[e2e] Pool connection closed:", error.message));
     cleanups.push(() => stack.db.end());
 
     stack.connector = await startFakeConnector();
@@ -345,7 +372,23 @@ export async function startStack(opts) {
     stack.webUrl = `http://localhost:${webPort}`;
 
     log(`web ${stack.webUrl}`);
-    const web = startProcess("web", "pnpm", ["--filter", "@waka/web", "exec", "next", "dev", "--port", String(webPort)], env, logDir);
+    /** Starts an Eve process for the server that will run with `serverEnv`, and tells it the address. */
+    const startOwnEve = async (name, serverEnv) => {
+      const port = await freePort();
+      forgetModelCatalog();
+      const eve = startProcess(name, "pnpm", [
+        "--filter", "@waka/web", "exec", "eve", "dev", "--no-ui", "--host", "127.0.0.1", "--port", String(port),
+      ], { ...serverEnv, EVE_DEV: "1", EVE_DEV_STATE_DIR: join(opts.outDir, name) }, logDir);
+      cleanups.push(() => stopProcess(eve));
+      serverEnv.EVE_BASE_URL = `http://127.0.0.1:${port}`;
+      await Promise.race([
+        waitForHttp(`${serverEnv.EVE_BASE_URL}/eve/v1/health`, 120_000),
+        new Promise((_, reject) => eve.once("exit", (code) => reject(new Error(`${name} exited (${code}). See ${eve.logPath}`)))),
+      ]);
+      return eve;
+    };
+    if (prebuilt) await startOwnEve("eve", env);
+    const web = startNext("web", env, logDir, { prebuilt });
     cleanups.push(() => stopProcess(web));
     stack.processes = { web };
     stack.startWeb = async (name, extra = {}, { cleanEnv = false, publicDocs = false } = {}) => {
@@ -358,26 +401,15 @@ export async function startStack(opts) {
         ...(publicDocs ? { WAKA_DOCS_PUBLIC_ORIGIN: `http://127.0.0.1:${port}` } : {}),
         WAKA_NEXT_DIST_DIR: `.next-e2e-${name}`,
         NEXT_TELEMETRY_DISABLED: "1",
+        WAKA_E2E_BASE_SANDBOX: env.WAKA_E2E_BASE_SANDBOX,
         ...extra,
       };
       assertLocalOnly(childEnv);
       // Next dev shares Eve by project root, so a clean environment needs its own Eve process.
-      let eve;
-      if (cleanEnv) {
-        const evePort = await freePort();
-        eve = startProcess(`${name}-eve`, "pnpm", [
-          "--filter", "@waka/web", "exec", "eve", "dev", "--no-ui", "--host", "127.0.0.1", "--port", String(evePort),
-        ], { ...childEnv, EVE_DEV: "1", EVE_DEV_STATE_DIR: join(opts.outDir, `${name}-eve`) }, logDir);
-        cleanups.push(() => stopProcess(eve));
-        childEnv.EVE_BASE_URL = `http://127.0.0.1:${evePort}`;
-        await Promise.race([
-          waitForHttp(`${childEnv.EVE_BASE_URL}/eve/v1/health`, 120_000),
-          new Promise((_, reject) => eve.once("exit", (code) => reject(new Error(`${name}-eve exited (${code})`)))),
-        ]);
-      }
+      const eve = cleanEnv ? await startOwnEve(`${name}-eve`, childEnv) : null;
       // Next makes redirects to its bind address relative. Keep the app's localhost redirects absolute on the share host.
       const bind = publicDocs ? ["--hostname", "127.0.0.1"] : [];
-      const child = startProcess(name, "pnpm", ["--filter", "@waka/web", "exec", "next", "dev", "--port", String(port), ...bind], childEnv, logDir);
+      const child = startNext(name, childEnv, logDir, { prebuilt, bind });
       cleanups.push(() => stopProcess(child));
       await waitForLine(child, /Ready in|✓ Ready/, 120_000, name);
       await waitForHttp(`${webUrl}/login`, 180_000);
@@ -391,6 +423,7 @@ export async function startStack(opts) {
       const url = `http://127.0.0.1:${port}`;
       const childEnv = { ...env, ...extra, PORT: String(port), EVE_DEV: "1", EVE_DEV_STATE_DIR: join(opts.outDir, name) };
       assertLocalOnly(childEnv);
+      forgetModelCatalog();
       const child = startProcess(name, "pnpm", [
         "--filter", "@waka/web", "exec", "eve", "dev", "--no-ui", "--host", "127.0.0.1", "--port", String(port),
       ], childEnv, logDir);

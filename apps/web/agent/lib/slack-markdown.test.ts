@@ -10,6 +10,7 @@ describe("Slack workspace mentions", () => {
     { slackUserId: "U00000003", slackHandle: "alex", slackDisplayName: "Alex Chen", slackRealName: "Shared" },
     { slackUserId: "U00000004", slackDisplayName: "alex chen", slackHandle: "SHARED", slackRealName: "U00000001" },
     { slackUserId: "U00000005", slackDisplayName: "Channel", slackHandle: "here", slackRealName: "EVERYONE" },
+    { slackUserId: "U00000007", slackHandle: "ren", slackDisplayName: "Rene" },
     { slackUserId: "U00000006", slackDisplayName: "A", slackHandle: "bad@name", slackRealName: "Two\nLines" },
   ]);
 
@@ -26,6 +27,7 @@ describe("Slack workspace mentions", () => {
   it("never guesses from a prefix, ambiguous name, broadcast, address or protected Markdown", () => {
     const text = [
       "@Maya Linx @maya_x @maya.com @maya@example.com user@maya.com @openwaka @A @bad@name @Two\nLines",
+      "@maya-lin @Renée @Rene\u0301e @Maya Lin-Santos",
       "@alex chen @shared @here @everyone @channel @vercel",
       "`@Maya Lin` [@maya](https://example.test) <@U00000001> <@U00000001|@maya> <https://example.test/@maya> <https://example.test|@Maya Lin>",
       "```", "@Maya Lin", "```",
@@ -134,7 +136,27 @@ describe("linkifySlackMarkdown", () => {
   });
 });
 
+describe("line breaks in table cells", () => {
+  it("separates the lines of a cell and leaves code and prose alone", () => {
+    const table = "| Company | Payments |\n| --- | --- |\n| Acme | $10 <br> $25<BR/>$5 |";
+    assert.equal(linkifySlackMarkdown(table), "| Company | Payments |\n| --- | --- |\n| Acme | $10; $25; $5 |");
+    assert.match(JSON.stringify(buildSlackReplyPayload(table)), /\$10; \$25; \$5/);
+    for (const text of ["Use <br> in HTML.", "| Tag | Use |\n| --- | --- |\n| `<br>` | break |", "```html\n| a<br>b |\n```"]) {
+      assert.equal(linkifySlackMarkdown(text), text);
+    }
+  });
+});
+
 describe("buildSlackReplyPayload", () => {
+  it("shows a bold link and an escaped title without Markdown characters", () => {
+    const table = buildSlackReplyPayload("| Task | Next |\n| --- | --- |\n| **[ENG-1](https://example.com/1)** Invite | [\\[Bug\\] Login](https://example.com/2) |")?.blocks[0];
+    const row = (table?.rows as { elements: { elements: unknown[] }[] }[][])[1]!;
+    assert.deepEqual(row.map(cell => cell.elements[0]!.elements), [
+      [{ type: "link", url: "https://example.com/1", text: "ENG-1" }, { type: "text", text: " Invite" }],
+      [{ type: "link", url: "https://example.com/2", text: "[Bug] Login" }],
+    ]);
+  });
+
   it("converts a single compact GFM table into Slack markdown + table blocks and preserves rich links/mentions in body cells", () => {
     const input = [
       "@U0C9FQPDK3L Cheapest nonstops SFO to LAS:",
@@ -227,6 +249,15 @@ describe("buildSlackReplyPayload", () => {
       text: "Source: [https://example.com/flights](https://example.com/flights)",
     });
     assert.match(payload.markdown, /<@U0C9FQPDK3L>/);
+  });
+
+  it("shows channel mentions in table cells as channel links", () => {
+    const table = buildSlackReplyPayload("| Channel | Model |\n| --- | --- |\n| <#C0123ABCD> | Default |\n| <#G0123ABCD|ops> (private) | Default |")!.blocks[0] as { rows: unknown[][] };
+    const cell = (...elements: unknown[]) => ({ type: "rich_text", elements: [{ type: "rich_text_section", elements }] });
+    assert.deepEqual(table.rows.slice(1).map(row => row[0]), [
+      cell({ type: "channel", channel_id: "C0123ABCD" }),
+      cell({ type: "channel", channel_id: "G0123ABCD" }, { type: "text", text: " (private)" }),
+    ]);
   });
 
   it("returns null when there is no table, only a fenced table, a malformed table, or more than one table", () => {

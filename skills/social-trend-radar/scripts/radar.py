@@ -48,27 +48,17 @@ def row(platform, kind, url, text, author, date, likes=0, comments=0, shares=0, 
             "views": views, "saves": saves, "engagement": likes + comments + shares, "source": source}
 
 
-def tweets(data):
-    inner = data.get("data") if isinstance(data.get("data"), dict) else data
-    return inner.get("tweets") or []
-
-
 def from_call(tool, data, collected):
     out = []
     if not isinstance(data, dict):
         return out
-    if tool in ("get_twitter_tweet_advanced_search", "get_twitter_user_last_tweets"):
-        for t in tweets(data):
-            text = t.get("text") or ""
-            kind = "repost" if text.startswith("RT @") or t.get("retweeted_tweet") else "post"
-            try:
-                date = datetime.strptime(t.get("createdAt", ""), "%a %b %d %H:%M:%S %z %Y").date().isoformat()
-            except ValueError:
-                date = ""
-            out.append(row("X", kind, t.get("url") or t.get("twitterUrl") or "", text, (t.get("author") or {}).get("userName"),
-                           date, num(t.get("likeCount")), num(t.get("replyCount")),
-                           num(t.get("retweetCount")) + num(t.get("quoteCount")), num(t.get("viewCount")),
-                           num(t.get("bookmarkCount")), tool))
+    if tool in ("twitter.search", "twitter.profiles.handle.tweets"):
+        for t in (data.get("data") or {}).get("tweets") or []:
+            m = t.get("metrics") or {}
+            out.append(row("X", "repost" if t.get("isRetweet") else "post", t.get("url") or "", t.get("text"),
+                           (t.get("author") or {}).get("handle"), (t.get("createdAt") or "")[:10], num(m.get("likes")),
+                           num(m.get("replies")), num(m.get("retweets")) + num(m.get("quotes")), num(m.get("views")),
+                           num(m.get("bookmarkCount")), tool))
     elif tool in ("get_reddit_search", "get_reddit_subreddit"):
         for p in data.get("posts") or []:
             link = "https://www.reddit.com" + p["permalink"] if p.get("permalink") else p.get("url", "")
@@ -110,6 +100,8 @@ def from_call(tool, data, collected):
             r = row("Douyin", "trend", "", w.get("word"), "", collected.date().isoformat(), source=tool)
             r["engagement"] = num(w.get("hot_value"))
             out.append(r)
+    else:
+        print(f"WARNING: this script cannot read {tool} results; count them yourself")
     return out
 
 

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 
@@ -71,12 +72,12 @@ export function ChatSignInCard({
         : null;
     const detail = settled.ending === "connected"
       ? [settled.account, scopeLabel].filter(Boolean).join(" · ")
-      : null;
+      : settled.ending === "failed" || settled.ending === "expired" ? t("chatSignInRetry") : null;
     return (
       <div
         data-slot="chat-sign-in-card"
         data-state={settled.ending}
-        className="mt-3 flex max-w-[460px] items-center gap-3.5 rounded-xl border border-border bg-muted/40 p-4"
+        className="mt-3 flex max-w-[460px] flex-wrap items-center gap-x-3.5 gap-y-3 rounded-xl border border-border bg-muted/40 p-4"
       >
         <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-md border border-border bg-white p-1.5">
           <ServiceIcon name={service} url={icon} className="size-full" />
@@ -86,8 +87,13 @@ export function ChatSignInCard({
             <SettledIcon ending={settled.ending} />
             <span className="truncate">{t(SETTLED_TITLE_KEY[settled.ending], { service })}</span>
           </p>
-          {detail ? <p className="mt-0.5 truncate text-[13px] leading-snug text-muted-foreground">{detail}</p> : null}
+          {detail ? <p className={cn("mt-0.5 text-[13px] leading-snug text-muted-foreground", settled.ending === "connected" && "truncate")}>{detail}</p> : null}
         </div>
+        {settled.service ? (
+          <Link href={`/connector/${settled.service}`} className={cn(buttonVariants({ variant: "outline" }), "w-full sm:w-auto")}>
+            {t("chatSignInOpenPage", { service })}
+          </Link>
+        ) : null}
       </div>
     );
   }

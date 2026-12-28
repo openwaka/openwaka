@@ -17,6 +17,9 @@
     },
     "Agent and chat": {
       "eve": "Runs agent turns, tools, approvals and scheduled work",
+      "@eve/agent-browser": "Defines the cloud browser's tools and runs them in its sandbox",
+      "sharp": "Makes chat previews of large images",
+      "@vercel/sandbox": "Runs event scripts in isolated sandboxes on Vercel",
       "ai": "Handles model calls, chat streams and voice transcription",
       "@ai-sdk/openai-compatible": "Calls an optional OpenAI-compatible model endpoint",
       "@ai-sdk/react": "Provides React hooks for AI SDK chat clients",
@@ -37,6 +40,7 @@
       "@streamdown/mermaid": "Renders Mermaid diagrams in replies"
     },
     "Identity and billing": {
+      "jose": "Verifies Microsoft identity tokens against Entra signing keys for Teams installation",
       "better-auth": "Manages sign-in, sessions and team membership",
       "@better-auth/core": "Provides the active authentication context for team limits",
       "@better-auth/drizzle-adapter": "Persists Better Auth records through Drizzle",
@@ -49,6 +53,7 @@
     },
     "Database and storage": {
       "drizzle-orm": "Defines the PostgreSQL schema and constructs database queries",
+      "tar-stream": "Packs and reads versioned Site source archives",
       "pg": "Connects to PostgreSQL from Node.js",
       "cuid": "Generates identifiers for database records",
       "@aws-sdk/client-s3": "Reads and writes objects in Amazon S3",
@@ -57,20 +62,24 @@
       "yaml": "Parses metadata in skill files"
     },
     "APIs and integrations": {
+      "disposable-email-domains": "Excludes known disposable email domains from the starter credit offer",
+      "free-email-domains": "Excludes public mail providers from company email domain checks and the starter offer limit",
       "@modelcontextprotocol/sdk": "Connects to team-configured MCP servers",
       "undici": "Sends HTTP requests for MCP connections",
-      "tldts": "Parses MCP server domains for icon lookup and OAuth issuer checks",
+      "tldts": "Parses MCP server domains for icon lookup and OAuth issuer checks, and email domains for the starter offer limit",
       "zod": "Validates API contracts and tool inputs",
       "@vercel/flags-core": "Evaluates server-side feature flags for teams and users",
       "@vercel/functions": "Keeps functions alive while background work finishes"
     },
     "Documentation and files": {
+      "@fumari/image-size": "Checks image dimensions before sending an inline Teams attachment",
       "fumadocs-core": "Provides search and navigation for the product manual",
       "fumadocs-ui": "Supplies styles and interface components for documentation",
       "micromark": "Parses manual content written in Markdown",
       "micromark-extension-gfm": "Supports GitHub-style tables and other Markdown extensions",
       "mermaid": "Draws diagrams in published Docs",
       "parse5": "Parses HTML when processing Doc content",
+      "htmlparser2": "Reads watched web pages and feeds",
       "unified": "Connects the Markdown and HTML processing steps",
       "remark-parse": "Converts Markdown into a syntax tree",
       "remark-gfm": "Supports GitHub-style Markdown in published Docs",
@@ -116,8 +125,8 @@
       "@tailwindcss/node": "Compiles CSS for the published Doc theme",
       "@tailwindcss/turbopack": "Integrates Tailwind CSS with Turbopack",
       "@tailwindcss/typography": "Styles long-form document content",
-      "@vercel/sandbox": "Exercises hosted file mounts in workspace tests",
       "@types/node": "Supplies TypeScript definitions for Node.js",
+      "@types/tar-stream": "Supplies TypeScript definitions for Site source archives",
       "@types/pg": "Supplies TypeScript definitions for the PostgreSQL client",
       "@types/qrcode": "Supplies TypeScript definitions for QR code generation",
       "@types/react": "Supplies TypeScript definitions for React",
@@ -191,9 +200,15 @@
     "GitHub Actions": {
       "actions/cache": "Caches build and test files across jobs",
       "actions/checkout": "Checks out the repository",
+      "actions/download-artifact": "Hands the one build of the browser tests to every part of the run",
       "actions/setup-node": "Installs Node.js for CI",
       "actions/upload-artifact": "Stores test reports and artifacts",
       "pnpm/action-setup": "Provides the pnpm command"
+    },
+    "Cloud browser packages": {
+      "agent-browser": "Controls the cloud browser from the command line",
+      "playwright-core": "Installs Chromium and its system libraries",
+      "ws": "Serves the cloud browser's live view from its sandbox"
     }
   },
   "ubuntuSources": {
@@ -555,7 +570,11 @@
     "devlop": "Do things in development and nothing otherwise",
     "dijkstrajs": "Finds shortest paths in graphs",
     "doctrine": "JSDoc parser",
+    "dom-serializer": "Turn a parsed document tree back into markup",
+    "domelementtype": "Node types shared by HTML and XML trees",
+    "domhandler": "Builds a document tree while HTML or XML is parsed",
     "dompurify": "Sanitizes HTML, SVG and MathML in the DOM",
+    "domutils": "Helpers for searching and changing document trees",
     "dunder-proto": "Provides accessors for JavaScript object prototypes",
     "ee-first": "return the first event in a set of ee/event pairs",
     "electron-to-chromium": "Provides a list of electron-to-chromium version mappings",
@@ -968,7 +987,6 @@
     "set-function-name": "Set a function's name property",
     "set-proto": "Robustly set the [[Prototype]] of an object",
     "setprototypeof": "A small polyfill for Object.setprototypeof",
-    "sharp": "Resizes, converts and processes images",
     "shebang-command": "Get the command from a shebang",
     "shebang-regex": "Regular expression for matching a shebang line",
     "shiki": "Highlights source code using language grammars",
@@ -1009,7 +1027,6 @@
     "tailwind-merge": "Merge Tailwind CSS classes without style conflicts",
     "tapable": "Just a little module for plugins",
     "tar-fs": "filesystem bindings for tar-stream",
-    "tar-stream": "Streaming reader and writer for tar archives",
     "teex": "Turn a readable stream into multiple readable streamx streams",
     "text-decoder": "Streaming text decoder that preserves multibyte Unicode characters",
     "throttleit": "Throttle a function to limit its execution rate",

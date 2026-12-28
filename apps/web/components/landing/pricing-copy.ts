@@ -42,6 +42,7 @@ export type PricingCopy = {
   hero: {
     title: string;
     body: string;
+    enterPromotion: string;
   };
   plans: {
     sectionLabel: string;

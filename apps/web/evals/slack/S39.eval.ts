@@ -27,7 +27,7 @@ export default defineEval<typeof config>({
         "authorized change persisted to the approved ID");
       for (const options of [{ actor: "alice" as const, channel: f.rooms.dm }, { actor: "bob" as const, channel: f.rooms.room }]) {
         const probe = await scriptedTurn(f, ["No change."], options);
-        f.check(!probe.call.tools.includes(toolName) && !probe.call.tools.includes("slack_channel_settings"), "no settings outside admin DM");
+        f.check(probe.call.tools.includes(toolName) && probe.call.tools.includes("slack_channel_settings"), "settings are offered by chat before checking the role");
       }
       await f.sql("UPDATE slack_channel_policy SET allow_external_prompt=true WHERE organization_id=$1 AND thread_reply_mode='auto'", f.org);
       const input = { channel: "connect", threadReplyMode: "auto", language: "en" };

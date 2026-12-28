@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { it } from "node:test";
 import Stripe from "stripe";
 
-import { packsFromPrices, pixInvoiceSettings, plansFromPrices, stripeCheckoutParams } from "./stripe";
+import { checkoutPromotion, packsFromPrices, pixInvoiceSettings, plansFromPrices, stripeCheckoutParams } from "./stripe";
 import { grantPaidSubscriptionInvoice } from "./stripe-invoices";
 import { chargeTopUp, createPurchaseInvoice, grantPaidTopUpInvoice } from "./top-ups";
 
@@ -79,30 +79,41 @@ it("grants Stripe test-mode subscription and top-up credits and opens an invoice
   }
 });
 
-it("creates a USD Checkout subscription session with Waka's settings in Stripe test mode", { skip: !enabled || !key }, async () => {
+it("pre-applies a shared promotion to USD subscription Checkout in Stripe test mode", { skip: !enabled || !key }, async () => {
   const stripe = new Stripe(key!);
   const prices = await stripe.prices.list({ active: true, expand: ["data.currency_options"], type: "recurring", limit: 100 }).autoPagingToArray({ limit: 1000 });
   const [plan] = plansFromPrices(prices, "usd");
   assert.ok(plan, "Create a test-mode monthly USD price with a waka_plan_* lookup key");
   const customer = await stripe.customers.create({ name: "Waka card Checkout integration test" });
   let checkoutId: string | undefined;
+  let couponId: string | undefined;
   try {
+    const coupon = await stripe.coupons.create({ duration: "once", percent_off: 20, max_redemptions: 100 });
+    couponId = coupon.id;
+    const code = await stripe.promotionCodes.create({
+      promotion: { type: "coupon", coupon: coupon.id }, max_redemptions: 100,
+      metadata: { source: "openwaka_admin_subscription", once_per_customer: "true" },
+    });
+    const promotion = await checkoutPromotion(stripe, customer.id, code.code);
+    assert.ok(typeof promotion === "object");
     const checkout = await stripe.checkout.sessions.create({
       ...await stripeCheckoutParams("usd"),
+      ...promotion,
       mode: "subscription", customer: customer.id,
       line_items: [{ price: plan.priceId, quantity: 1 }],
       success_url: "https://example.test/checkout",
     });
     checkoutId = checkout.id;
     assert.equal(checkout.currency, "usd");
-    assert.equal(checkout.allow_promotion_codes, true);
+    assert.ok(!checkout.allow_promotion_codes);
+    assert.equal(checkout.discounts?.[0]?.promotion_code, code.id);
     assert.deepEqual(checkout.payment_method_types, ["card"]);
     assert.match(checkout.url ?? "", /^https:\/\//);
   } finally {
     try {
       if (checkoutId) await stripe.checkout.sessions.expire(checkoutId);
     } finally {
-      await stripe.customers.del(customer.id);
+      await Promise.all([stripe.customers.del(customer.id), couponId && stripe.coupons.del(couponId)]);
     }
   }
 });
@@ -122,8 +133,11 @@ it("creates a BRL Checkout subscription mandate and a hosted Pix top-up invoice 
   let checkoutId: string | undefined;
   let invoiceId: string | undefined;
   try {
+    const promotion = await checkoutPromotion(stripe, customer.id, "");
+    assert.ok(typeof promotion === "object");
     const checkout = await stripe.checkout.sessions.create({
       ...await stripeCheckoutParams("brl", plans),
+      ...promotion,
       mode: "subscription", customer: customer.id,
       line_items: [{ price: plan.priceId, quantity: 1 }],
       success_url: "https://example.test/checkout",

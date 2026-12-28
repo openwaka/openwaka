@@ -21,9 +21,9 @@ def thread(tid, title, sub, day, comments=10, body=""):
             "created_utc": ts(day), "url": f"https://www.reddit.com/r/{sub}/comments/{tid}/x/"}
 
 
-def tweet(n, text, day="2026-12-01"):
-    return {"text": text, "url": f"https://x.com/a/status/{n}", "likeCount": 3, "replyCount": 1,
-            "createdAt": datetime.fromisoformat(day).strftime("%a %b %d %H:%M:%S +0000 %Y")}
+def tweet(n, text, day="2026-12-01", repost=False):
+    return {"text": text, "url": f"https://x.com/a/status/{n}", "createdAt": f"{day}T09:00:00.000Z", "isRetweet": repost,
+            "author": {"handle": "a"}, "metrics": {"likes": 3, "replies": 1, "retweets": 2, "quotes": 1, "views": 50}}
 
 
 ASKS = [thread(f"a{i}", f"Best scheduling app for my {job}?", sub, day) for i, (job, sub, day) in enumerate([
@@ -39,12 +39,13 @@ RUN = {"results": [
         thread("o1", "Calendly booking pages", "calendly", "2024-01-01"),  # outside the window
         thread("n1", "My cat photos", "cats", "2026-11-12"),  # off-topic
     ]}},
-    {"tool": "get_twitter_tweet_advanced_search", "successful": True, "customer_cost_micros_usd": 3000, "data": {"tweets": [
+    {"tool": "twitter.search", "successful": True, "customer_cost_micros_usd": 28000, "data": {"data": {"tweets": [
         tweet(1, "10 repos that replace paid apps 1. Cal.com → Calendly 2. Penpot → Figma 3. Hoppscotch → Postman"),
         tweet(2, "10 repos that replace paid apps 1. Cal.com → Calendly 2. Penpot → Figma 3. Hoppscotch → Postman https://t.co/x"),
         tweet(3, "Hackers are looking for their Xmas bonus, if someone sends you a calendly ask questions first"),
         tweet(4, "What's the best email for the invite? " + "funnel playbook " * 80 + " reschedule"),
-    ]}},
+        tweet(5, "Anyone know a Calendly alternative?", repost=True),
+    ]}}},
     {"tool": "get_reddit_post_comments", "successful": True, "customer_cost_micros_usd": 1880, "data": {
         "post": {"title": "Best scheduling app for my grooming shop?", "url": ASKS[0]["url"], "subreddit": "smallbusiness"},
         "comments": [
@@ -82,6 +83,7 @@ class DemandSignalsTest(unittest.TestCase):
         # A roundup list, a passing "looking for", and a long funnel post are not asks; a repost of the same text counts once.
         self.assertEqual([types[f"https://x.com/a/status/{n}"] for n in (1, 3, 4)], ["Mention"] * 3)
         self.assertNotIn("https://x.com/a/status/2", types)
+        self.assertNotIn("https://x.com/a/status/5", types)  # a repost
         # Replies are flattened, moderator notes dropped, and a reply never counts as an ask; sellers are Launch.
         self.assertEqual((types["c1"], types["c2"], types["c3"]), ("Mention", "Switching", "Launch"))
         self.assertNotIn("c0", types)

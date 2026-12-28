@@ -6,8 +6,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { BatchApprovalChoices, ChatApprovalCard, ChatApprovalChoices } from "@/components/chat-approval-choices";
 import { ChatSignInCard } from "@/components/chat-sign-in-card";
+import { GoalPlanCard } from "@/components/goal-plan-card";
 import { LocaleProvider } from "@/lib/i18n";
-import type { ChatPromptOption } from "@/lib/web-chat";
+import { alwaysApproved, alwaysOffer, offeredAlwaysApprove } from "@/lib/connector-always-approve";
+import { APPROVAL_COPY } from "@/lib/approval-copy";
+import { parseChatPromptOptions, type ChatPromptOption, type ResolvedMessagePrompt } from "@/lib/web-chat";
 
 const APPROVAL_OPTIONS: ChatPromptOption[] = [
   { index: 1, label: "Approve", tone: "primary" },
@@ -52,6 +55,51 @@ describe("ChatApprovalChoices", () => {
     assert.match(html, /Send selected \(6\)/);
     assert.match(html, /Deny all/);
     for (const row of rows) assert.ok(html.includes(row));
+  });
+
+  it("shows a batch that nobody can decide now without anything to press", () => {
+    const card = { id: "batch", heading: "Send 2 emails?", rows: ["To: ana@example.test", "To: bo@example.test"], intro: "" };
+    const html = renderToStaticMarkup(<BatchApprovalChoices card={card} disabled readOnly onSelect={() => {}} />);
+    assert.doesNotMatch(html, /<button|<input/);
+    for (const text of [card.heading, ...card.rows]) assert.ok(html.includes(text));
+  });
+
+  it("marks what was sent on an answered batch, in place of its boxes and buttons", () => {
+    const cases = [
+      ["Send 3 emails?", "Send items 1, 3", "approved", "Approved (2/3)", ["Approved", "Denied", "Approved"]],
+      ["用 ana@example.test 邮箱发送 3 封邮件？", "发送所选序号 1, 2, 3", "approved", "已批准 (3/3)", ["已批准", "已批准", "已批准"]],
+      ["3 E-Mails senden?", "Auswahl senden: 2", "approved", "Freigegeben (1/3)", ["Abgelehnt", "Freigegeben", "Abgelehnt"]],
+      ["Enviar 3 e-mails?", "Recusar todos", "declined", "Recusado", []],
+      // Waka takes a typed "Approve" as a message, which voids the card and sends nothing.
+      ["Send 3 emails?", "Approve", "expired", "No longer needed", []],
+      ["Send 3 emails?", null, "expired", "No longer needed", []],
+    ] as const;
+    for (const [heading, selectedLabel, outcome, status, marks] of cases) {
+      const card = { id: "session.batch", heading, rows: ["ana@example.test", "bo@example.test", "chen@example.test"], intro: "" };
+      const html = renderToStaticMarkup(<BatchApprovalChoices card={card} disabled selectedLabel={selectedLabel} onSelect={() => {}} />);
+      assert.doesNotMatch(html, /<button|<input/);
+      for (const row of card.rows) assert.ok(html.includes(row));
+      assert.ok(html.includes(`data-outcome="${outcome}"`), html);
+      assert.ok(html.includes(`<span>${status}</span>`), html);
+      assert.deepEqual([...html.matchAll(/role="img" aria-label="([^"]+)"/g)].map(match => match[1]), marks);
+    }
+    // Its buttons come back once the current reply ends.
+    const card = { id: "session.batch", heading: "Send 2 emails?", rows: ["ana@example.test", "bo@example.test"], intro: "" };
+    assert.match(renderToStaticMarkup(<BatchApprovalChoices card={card} disabled paused onSelect={() => {}} />), /<input[\s\S]*Send selected \(2\)/);
+  });
+
+  it("shows each message's paragraphs under its recipient, and break tags in a message as text", () => {
+    const card = { id: "batch", heading: "Send 2 emails?", intro: "", rows: [
+      "ana@example.test — Quote<br>Hi Ana,<br><br>\\<br\\> 1. \\<b\\>Ready\\</b\\><br><br>Best,<br>Sam", "bo@example.test — Quote — Short note",
+    ] };
+    const html = renderToStaticMarkup(<BatchApprovalChoices card={card} disabled={false} onSelect={() => {}} />);
+    const rows = html.split("<label").slice(1);
+    assert.equal(rows.length, 2);
+    assert.match(rows[0]!, /<span class="[^"]*font-medium[^"]*">1\. ana@example\.test — Quote<\/span>/);
+    assert.deepEqual([...rows[0]!.matchAll(/<span class="whitespace-pre-line">([^<]*)<\/span>/g)].map(match => match[1]),
+      ["Hi Ana,", "&lt;br&gt; 1. &lt;b&gt;Ready&lt;/b&gt;", "Best,\nSam"]);
+    assert.match(rows[1]!, /<span>2\. bo@example\.test — Quote — Short note<\/span>/);
+    assert.doesNotMatch(html, /<br/);
   });
 
   it("styles the first bullet row like the others", () => {
@@ -108,7 +156,7 @@ describe("ChatApprovalCard", () => {
     assert.match(html, /data-slot="chat-approval-card"/);
     assert.match(html, /data-state="open"/);
     assert.match(html, /安排「QA107 网页批准」吗？/);
-    assert.match(html, /已暂停，等待你的确认。/);
+    assert.match(html, /已暂停，等待发起人确认。/);
     assert.match(html, /data-slot="chat-approval-details"/);
     assert.match(html, /<p[^>]*>每 1 小时 · 首次：2026\/12\/10周四 23:07 \(Asia\/Shanghai\)<\/p>/);
     assert.match(html, /<p[^>]*>该补水了<\/p>/);
@@ -135,7 +183,7 @@ describe("ChatApprovalCard", () => {
     assert.match(approvedHtml, /data-slot="chat-approval-details"/);
     assert.equal(approvedHtml.includes('data-slot="chat-approval-choices"'), false);
     assert.equal(approvedHtml.includes("<button"), false);
-    assert.equal(approvedHtml.includes("已暂停，等待你的确认。"), false);
+    assert.equal(approvedHtml.includes("已暂停，等待发起人确认。"), false);
     assert.equal(/#[0-9a-fA-F]{3,6}/.test(approvedHtml), false);
 
     const declinedHtml = renderToStaticMarkup(
@@ -201,6 +249,57 @@ describe("ChatApprovalCard", () => {
     assert.match(expiredHtml, /data-slot="chat-approval-status"[^>]*data-outcome="expired"/);
     assert.match(expiredHtml, /No longer needed/);
     assert.equal(expiredHtml.includes("<button"), false);
+  });
+
+  it("shows whoever cannot answer it what it asks, without buttons, a status or an outcome", () => {
+    const html = renderToStaticMarkup(
+      <ChatApprovalCard
+        heading="Cancel order?"
+        details={["Order 42"]}
+        options={APPROVAL_OPTIONS}
+        disabled={true}
+        paused={true}
+        readOnly={true}
+        selectedLabel={null}
+        groupLabel="Response options"
+        onSelect={() => {}}
+      />,
+    );
+    assert.match(html, /Cancel order\?/);
+    assert.match(html, /Order 42/);
+    assert.match(html, /data-state="open"/);
+    assert.doesNotMatch(html, /<button|data-outcome|Waiting for the requester/);
+  });
+});
+
+describe("GoalPlanCard", () => {
+  const plan = { title: "Book ten interviews", steps: ["Pick cafés"], doneWhen: "Ten times are confirmed", accounts: [], cap: 3000, shared: false, locale: "en" as const, notice: "Automatic checks can use your own accounts and team accounts." };
+  const card = (resolved: Partial<ResolvedMessagePrompt>, accounts: { provider: string; label: string }[] = []) => renderToStaticMarkup(
+    <LocaleProvider initialLocale="en">
+      <GoalPlanCard plan={{ ...plan, accounts }} surface="goal" onSelect={() => {}} resolved={{
+        prompt: { kind: "approval", body: "", options: APPROVAL_OPTIONS, goal: plan }, disabled: true, selectedLabel: null, ...resolved,
+      }} />
+    </LocaleProvider>,
+  );
+
+  it("shows whoever cannot answer it the plan and its cap, without a field or buttons", () => {
+    const html = card({ paused: true, readOnly: true });
+    assert.match(html, /Book ten interviews/);
+    assert.match(html, /3,000/);
+    assert.doesNotMatch(html, /<button|<input|no longer applies/);
+    assert.match(card({ paused: true }), /<button/, "while its owner waits for a reply the buttons only rest");
+  });
+
+  it("lists each account by its label, with the service only where the label does not say it", () => {
+    const html = card({}, [{ provider: "posthog", label: "Team PostHog" }, { provider: "posthog", label: "Growth" }]);
+    const rows = [...html.matchAll(/<li class="flex[^>]*>(.*?)<\/li>/g)].map(([, row]) => row!.replace(/<[^>]+>/g, "|").split("|").filter(Boolean));
+    assert.deepEqual(rows, [["Team PostHog"], ["Growth", "PostHog"]]);
+  });
+
+  it("names who decided on the plan of someone else", () => {
+    assert.match(card({ selectedLabel: "Approve · 2500" }), /You approved the plan/);
+    assert.match(card({ selectedLabel: "Approve · 2500", owner: "Ada" }), /Ada approved the plan/);
+    assert.match(card({ selectedLabel: "Deny", owner: "Ada" }), /Ada did not approve this plan/);
   });
 });
 
@@ -362,4 +461,35 @@ it("settles either AIsa approval as approved and only the last choice as denied"
       assert.ok(render(label).includes(`data-outcome="${label === no ? "declined" : "approved"}"`));
     }
   }
+});
+
+it("restores the localized tool approval card and distinguishes automatic and one-time approval", () => {
+  for (const locale of ["en", "zh", "pt-BR", "de"] as const) {
+    const copy = APPROVAL_COPY[locale];
+    const offer = offeredAlwaysApprove(alwaysOffer[locale])!;
+    const text = ["<!--waka-always:session.request-->  ", "Confirm?  ", alwaysOffer[locale], "",
+      "1. " + copy.approve, "2. " + offer.label, "3. " + copy.deny].join("\n");
+    const parsed = parseChatPromptOptions(text)!;
+    assert.equal(parsed.kind, "approval");
+    assert.equal(parsed.options[1].always?.alwaysApprove, "session.request");
+    assert.doesNotMatch(parsed.body, /waka-always/);
+    const render = (selectedLabel?: string) => renderToStaticMarkup(<ChatApprovalCard heading="Confirm?" details={[alwaysOffer[locale]]}
+      options={parsed.options} disabled={!!selectedLabel} selectedLabel={selectedLabel} groupLabel="Choices" onSelect={() => {}} />);
+    assert.equal(render().match(/<button /g)?.length, 3);
+    assert.ok(render(offer.label).includes(alwaysApproved(locale)));
+    assert.ok(render(copy.approve).includes(copy.approved));
+    assert.ok(render(copy.deny).includes(copy.denied));
+    assert.doesNotMatch(render(offer.label), /<button /);
+  }
+});
+
+it("settles either approval of an automation's step as approved and only the last choice as denied", () => {
+  const answer = (optionId: string) => ({ interactionId: "run-" + "a".repeat(32), optionId });
+  const options: ChatPromptOption[] = [
+    { index: 1, label: "Only this time", tone: "primary", answer: answer("once") }, { index: 2, label: "Always for this task", tone: "default", answer: answer("always") },
+    { index: 3, label: "Don't allow", tone: "default", answer: answer("dont-allow") },
+  ];
+  const render = (selectedLabel?: string, closed = !!selectedLabel) => renderToStaticMarkup(<ChatApprovalCard heading="Report" details={[]} options={options} disabled={closed} selectedLabel={selectedLabel} groupLabel="Choices" onSelect={() => {}} />);
+  assert.equal(render().match(/<button /g)?.length, 3);
+  for (const { index, label } of options) assert.ok(render(label).includes(`data-outcome="${index === 3 ? "declined" : "approved"}"`), label);
 });

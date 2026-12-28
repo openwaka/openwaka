@@ -39,7 +39,7 @@ test("an improvement cannot offset a regression in a different case", () => {
   passing.assertions.push(failing.assertions.pop());
   const { issues, rows } = compareLane("prompt", prompt);
   assert.deepEqual(issues, ["S15 regressed"]);
-  assert.deepEqual(rows.map(r => r.change), ["REGRESSED", "IMPROVED"]);
+  assert.deepEqual(rows.map(r => r.change), ["REGRESSED", "IMPROVED", "UNCHANGED"]);
 });
 
 test("a known judge miss still has to pass its deterministic checks", () => {

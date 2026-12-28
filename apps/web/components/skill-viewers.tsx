@@ -14,10 +14,10 @@ import { useCopy } from "@/lib/use-copy";
 /** A Markdown file as a reading column; `lead` (a skill's description) comes first, above a rule. */
 export function MarkdownArticle({ lead, source }: { lead?: string; source: string }) {
   return (
-    <article className="mx-auto w-full max-w-[760px] px-4 pt-7 pb-14 md:px-10 md:pt-11 md:pb-22">
-      {lead ? <p className="border-b border-border pb-7 text-base leading-[1.7] text-muted-foreground">{lead}</p> : null}
-      {/* Under the rule the body starts 36px down whatever its first block is; with no lead it starts at the top. */}
-      <Markdown source={source} variant="document" className={lead ? "[&>:first-child]:mt-9" : "[&>:first-child]:mt-0"} />
+    <article className="mx-auto w-full max-w-[760px] px-4 pt-6 pb-12 md:px-10 md:pt-8">
+      {lead ? <p className="border-b border-border pb-6 text-md leading-[1.7] text-muted-foreground">{lead}</p> : null}
+      {/* Under the rule the body starts 32px down whatever its first block is; with no lead it starts at the top. */}
+      <Markdown source={source} variant="document" className={lead ? "[&>:first-child]:mt-8" : "[&>:first-child]:mt-0"} />
     </article>
   );
 }
@@ -41,7 +41,7 @@ export function CodeBody({ path, text, wrap }: { path: string; text: string; wra
   const code = React.useMemo(() => textLines(text).join("\n"), [text]);
   const language = React.useMemo(() => highlightLanguage(path, text), [path, text]);
   return (
-    <div role="region" aria-label={path} tabIndex={0} className="overflow-x-auto py-3.5 pb-4 font-mono text-[13px] leading-[22px] text-foreground outline-none [tab-size:4] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+    <div role="region" aria-label={path} tabIndex={0} className="overflow-x-auto py-4 font-mono text-2sm leading-[22px] text-foreground outline-none [tab-size:4] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
       <Highlight theme={CODE_THEME} code={code} language={language}>
         {({ tokens, getTokenProps }) => (
           <pre className={cn("m-0 font-[inherit]", !wrap && "w-max min-w-full")}>
@@ -79,10 +79,10 @@ export function CodeViewer({ path, text }: { path: string; text: string }) {
   const [wrap, setWrap] = React.useState(false);
   const { copied, copy } = useCopy();
   return (
-    <div className="mx-auto w-full max-w-[1040px] px-4 pt-7 pb-14 md:px-10 md:pt-8 md:pb-22">
+    <div className="mx-auto w-full max-w-[1040px] px-4 pt-6 pb-12 md:px-10 md:pt-8">
       <div className="overflow-hidden rounded-xl border border-border bg-card">
         <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border bg-background py-1 pr-1.5 pl-4">
-          <div className="flex min-w-0 items-center gap-2.5 text-[13px]">
+          <div className="flex min-w-0 items-center gap-2 text-2sm">
             <Code className="size-[15px] shrink-0 text-muted-foreground" aria-hidden />
             <span className="min-w-0 font-mono font-semibold break-all">{path.split("/").pop()}</span>
             <span className="text-muted-foreground">
@@ -93,13 +93,13 @@ export function CodeViewer({ path, text }: { path: string; text: string }) {
             <Button
               variant="ghost"
               aria-pressed={wrap}
-              className="h-8 gap-1.5 px-2.5 text-[13px] text-foreground/80 aria-pressed:bg-sidebar-accent [&_svg:not([class*='size-'])]:size-[15px]"
+              className="h-8 gap-1.5 px-2 text-2sm text-foreground/80 aria-pressed:bg-sidebar-accent [&_svg:not([class*='size-'])]:size-[15px]"
               onClick={() => setWrap((value) => !value)}
             >
               <WrapText aria-hidden />
               {t("skillsWrap")}
             </Button>
-            <Button variant="ghost" className="h-8 gap-1.5 px-2.5 text-[13px] text-foreground/80 [&_svg:not([class*='size-'])]:size-[15px]" onClick={() => void copy(text, "file")}>
+            <Button variant="ghost" className="h-8 gap-1.5 px-2 text-2sm text-foreground/80 [&_svg:not([class*='size-'])]:size-[15px]" onClick={() => void copy(text, "file")}>
               {copied === "file" ? <Check aria-hidden /> : <Copy aria-hidden />}
               {copied === "file" ? t("skillsCopied") : t("skillsCopy")}
             </Button>

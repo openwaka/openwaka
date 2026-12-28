@@ -3,17 +3,20 @@ import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 
+import { LOCAL_HOSTS } from "../local-db.mjs";
 import { openBrowser } from "./browser.mjs";
 
 const registry = [];
 
 /**
- * Register an async fn(t) with opts.timeout in milliseconds (default 90 seconds).
+ * Register an async fn(t) with opts.timeout in milliseconds (default 90 seconds). opts.nextDev: needs `next dev`, also in a run
+ * that shares one build (docs/testing.md#one-build-for-the-whole-run).
  * Cases share one stack and create their own data with t.user() and t.team() so they can run in any order.
  */
 export function test(name, fn, opts = {}) {
-  registry.push({ name, fn, timeout: opts.timeout ?? 90_000, billing: Boolean(opts.billing), stripe: Boolean(opts.stripe), oneTimeTopUps: Boolean(opts.oneTimeTopUps), file: currentFile });
+  registry.push({ name, fn, timeout: opts.timeout ?? 90_000, billing: Boolean(opts.billing), stripe: Boolean(opts.stripe), oneTimeTopUps: Boolean(opts.oneTimeTopUps), nextDev: Boolean(opts.nextDev), file: currentFile });
 }
 
 let currentFile = null;
@@ -49,26 +52,43 @@ export async function waitFor(fn, { timeout = 30_000, interval = 250, message = 
 }
 
 /** Create a per-test context. The runner calls this before each test and calls dispose() afterward. */
-/** Seed a cached, team-only PDF for channel transport tests that do not exercise Chromium. */
-export async function seedDocPdf(t, organizationId, userId, title) {
+/** Put a file in the local workspace store. */
+export async function seedObject(t, key, bytes, contentType) {
+  const digest = createHash("sha256").update(bytes).digest("hex");
+  const dir = join(t.stack.env.WAKA_LOCAL_BLOB_DIR, "objects");
+  await mkdir(dir, { recursive: true });
+  const header = { key, etag: `"${digest}"`, mtime: new Date().toISOString(), contentType, metadata: {} };
+  await writeFile(join(dir, createHash("sha256").update(key).digest("hex")), JSON.stringify(header) + "\n" + bytes);
+}
+
+/** Seed a team-only Doc with one version and one stored file. */
+async function seedDoc(t, organizationId, userId, title, { file, contentType, bytes }) {
   const id = randomUUID();
   const versionId = randomUUID();
-  const bytes = "%PDF-1.7 channel fixture";
   const digest = createHash("sha256").update(bytes).digest("hex");
   await t.query(`INSERT INTO doc (id, "organizationId", "createdByUserId", title) VALUES ($1, $2, $3, $4)`,
     [id, organizationId, userId, title]);
   await t.query(`INSERT INTO doc_version (id, "docId", "createdByUserId", number, size, sha256, "sourceSha256")
-    VALUES ($1, $2, $3, 1, $4, $5, $5)`, [versionId, id, userId, bytes.length, digest]);
-  const key = `${organizationId}/docs/${id}/${versionId}/index.pdf`;
-  const dir = join(t.stack.env.WAKA_LOCAL_BLOB_DIR, "objects");
-  await mkdir(dir, { recursive: true });
-  const header = { key, etag: `"${digest}"`, mtime: new Date().toISOString(), contentType: "application/pdf", metadata: {} };
-  await writeFile(join(dir, createHash("sha256").update(key).digest("hex")), JSON.stringify(header) + "\n" + bytes);
+    VALUES ($1, $2, $3, 1, $4, $5, $5)`, [versionId, id, userId, Buffer.byteLength(bytes), digest]);
+  await seedObject(t, `${organizationId}/docs/${id}/${versionId}/${file}`, bytes, contentType);
   return { id, bytes };
+}
+
+/** Seed a cached, team-only PDF for channel transport tests that do not exercise Chromium. */
+export function seedDocPdf(t, organizationId, userId, title) {
+  return seedDoc(t, organizationId, userId, title, { file: "index.pdf", contentType: "application/pdf", bytes: "%PDF-1.7 channel fixture" });
+}
+
+/** Seed a team-only Doc that the web reader can open. */
+export function seedDocHtml(t, organizationId, userId, title, body) {
+  const bytes = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title></head><body>${body}</body></html>`;
+  return seedDoc(t, organizationId, userId, title, { file: "index.html", contentType: "text/html; charset=utf-8", bytes });
 }
 
 export function createContext({ stack, runOptions, artifacts }) {
   const pages = [];
+  /** Account saves that pages have sent and the server has not answered. */
+  const accountSaves = new Set();
   let browser = null;
   const base = stack.webUrl;
 
@@ -100,7 +120,12 @@ export function createContext({ stack, runOptions, artifacts }) {
     return res.json;
   }
 
+  /**
+   * The first page someone opens saves the browser's language and time zone to their account in the background.
+   * Changing the user in the database first would let that save undo the change, so wait for it.
+   */
   async function query(text, params = []) {
+    if (/^\s*UPDATE\s+"user"/i.test(text)) await Promise.all(accountSaves);
     return (await stack.db.query(text, params)).rows;
   }
 
@@ -232,9 +257,11 @@ export function createContext({ stack, runOptions, artifacts }) {
     },
 
     /** Open a signed-in Playwright page in local Chrome, or a guest page if user is null. Capture a screenshot on failure and close the page after the test. */
-    async page(user, { locale = "en", viewport, userAgent, headers, timezoneId } = {}) {
+    async page(user, { locale = "en", viewport, touch = false, userAgent, headers, timezoneId, ignoreHTTPSErrors } = {}) {
       browser ??= await openBrowser({ headed: runOptions.headed, video: runOptions.video ? artifacts.videoDir : null });
-      const context = await browser.newContext({ viewport, userAgent, timezoneId, extraHTTPHeaders: headers, recordVideo: runOptions.video ? { dir: artifacts.videoDir } : undefined });
+      const context = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, userAgent, timezoneId, ignoreHTTPSErrors, extraHTTPHeaders: headers, recordVideo: runOptions.video ? { dir: artifacts.videoDir } : undefined });
+      // On a busy runner the dev server can take over 20 seconds for one request while it compiles.
+      context.setDefaultTimeout(60_000);
       const url = new URL(base);
       const cookies = [{ name: "waka_locale", value: locale, domain: url.hostname, path: "/" }];
       for (const pair of user?.cookies ?? []) {
@@ -243,6 +270,22 @@ export function createContext({ stack, runOptions, artifacts }) {
       }
       await context.addCookies(cookies);
       const page = await context.newPage();
+      // The dev server can close a reused connection. Playwright sends the request again only when asked, and the rejection
+      // of a route handler ends the whole run.
+      const handlers = new Map();
+      const retried = (handler) => (route, request) => {
+        const fetch = route.fetch.bind(route);
+        route.fetch = (options) => fetch({ maxRetries: 2, ...options });
+        return handler(route, request);
+      };
+      for (const target of [context, page]) {
+        const route = target.route.bind(target), unroute = target.unroute.bind(target);
+        target.route = (url, handler, options) => {
+          if (!handlers.has(handler)) handlers.set(handler, retried(handler));
+          return route(url, handlers.get(handler), options);
+        };
+        target.unroute = (url, handler) => unroute(url, handlers.get(handler) ?? handler);
+      }
       // Next's navigation insight can cover dialog and sidebar buttons, even with devIndicators disabled.
       const navInsight = page.locator('[data-next-badge][data-insights-only="true"]');
       await page.addLocatorHandler(navInsight, badge => badge.evaluate(element => {
@@ -254,25 +297,41 @@ export function createContext({ stack, runOptions, artifacts }) {
       page.errors = [];
       // Label screenshots and recordings with the page user and language, plus viewport width for mobile pages.
       page.label = [user ? (user.name ?? user.email) : "未登录", locale, viewport ? `${viewport.width}px` : null].filter(Boolean).join(" · ");
+      page.on("request", (req) => {
+        if (new URL(req.url()).pathname !== "/api/auth/update-user") return;
+        // A page change cuts a save off, and Playwright then never reports its end. The server still gets it, so give it time.
+        const save = Promise.race([req.response().catch(() => null), sleep(15_000, null, { ref: false })]).finally(() => accountSaves.delete(save));
+        accountSaves.add(save);
+      });
       page.on("pageerror", (error) => page.errors.push(`pageerror: ${error.message}`));
       page.on("console", (msg) => {
         if (msg.type() === "error" && !/Failed to load resource/.test(msg.text())) page.errors.push(`console: ${msg.text().slice(0, 300)}`);
       });
       page.on("response", (res) => {
-        if (res.status() >= 500 && res.url().startsWith(base)) page.errors.push(`HTTP ${res.status()} ${new URL(res.url()).pathname}`);
+        // Tests also start servers of their own, so match every local address, not only the shared server.
+        const url = new URL(res.url());
+        if (res.status() >= 500 && LOCAL_HOSTS.has(url.hostname)) page.errors.push(`HTTP ${res.status()} ${url.pathname}`);
+      });
+      // A request that dies in the browser leaves no trace in the server logs, so name it here. Leaving a page aborts its own,
+      // and a stopped server refuses the ones that follow.
+      page.on("requestfailed", (req) => {
+        const url = new URL(req.url());
+        const reason = req.failure()?.errorText;
+        if (LOCAL_HOSTS.has(url.hostname) && !["net::ERR_ABORTED", "net::ERR_CONNECTION_REFUSED"].includes(reason)) console.log(`    ${reason} ${req.method()} ${url.pathname}`);
       });
       const goto = page.goto.bind(page);
-      page.goto = (path, o) => goto(path.startsWith("http") ? path : base + path, o);
+      // The first visit to a page compiles it, which can take longer than Playwright's 30 seconds on a busy runner.
+      page.goto = (path, o) => goto(/^(https?|file):/.test(path) ? path : base + path, { timeout: 90_000, ...o });
       pages.push(page);
       return page;
     },
 
     /**
-     * Start at /login on a guest page from t.page(null), enter the email, continue and fill in the code.
-     * Leave the browser at its post-sign-in destination and return the email.
+     * Start at /login, or the login address given, on a guest page from t.page(null), enter the email, continue and fill
+     * in the code. Leave the browser at its post-sign-in destination and return the email.
      */
-    async signInInBrowser(page, email = `${uid("e2e-")}@example.test`) {
-      await page.goto("/login");
+    async signInInBrowser(page, email = `${uid("e2e-")}@example.test`, login = "/login") {
+      await page.goto(login);
       const after = mailCursor();
       await page.getByLabel("Work email").fill(email);
       await page.getByRole("button", { name: "Continue with email", exact: true }).click();
@@ -301,8 +360,10 @@ export function createContext({ stack, runOptions, artifacts }) {
      */
     async screenshot(page, name, { caption, locator, fullPage = true } = {}) {
       const file = artifacts.shot(name, { caption, page: page.label });
-      if (locator) await locator.screenshot({ path: file, animations: "disabled" });
-      else await page.screenshot({ path: file, fullPage, animations: "disabled" });
+      // Playwright hides the caret by styling inputs, which React reports as a hydration mismatch on a page still loading.
+      const options = { path: file, animations: "disabled", caret: "initial" };
+      if (locator) await locator.screenshot(options);
+      else await page.screenshot({ ...options, fullPage });
       return file;
     },
   };

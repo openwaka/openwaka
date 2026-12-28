@@ -1,7 +1,7 @@
 import { defineEval } from "eve/evals";
 import type config from "../evals.config";
 import { fixture, schedule } from "./fixture";
-import { has, post, preview, question, reject } from "./flows";
+import { begin, click, execute, has, openSignIn, post, preview, question, reject, resume } from "./flows";
 import { bounded, until } from "./observe";
 
 export default defineEval<typeof config>({
@@ -27,6 +27,51 @@ export default defineEval<typeof config>({
           next.call.active.userId === f.users.bob && next.observed.events.some(e => e.type === "delivery.admitted" &&
             e.data.principal?.id === f.bob.user), "the next independent turn runs as Bob");
       }
+    });
+    await fixture(t, "protocol", async f => {
+      const signIn = await f.pending([{ toolName: "integration_connect", input: { action: "connect", source: "oomol", service: "linear", language: "en" } }]);
+      const card = signIn.cards[0];
+      f.check(card.channel === f.rooms.room && card.thread_ts === signIn.root && !JSON.stringify(card).includes("/connect/"),
+        "an unscoped sign-in stays in the thread, without its link");
+      f.check(await openSignIn(f, card, "bob"), "a colleague who presses the card gets no link", null);
+      const { openConnectLink } = await import("../../lib/connect-link");
+      const link = openConnectLink((await openSignIn(f, card))?.pathname.split("/").at(-1) ?? "");
+      f.check(link?.userId === f.alice.user && link.chooseScope === true, "only the requester gets the link, and picks there who can use the account");
+      const open = structuredClone(card);
+      await f.sql("UPDATE chat_state_cache SET value = jsonb_set(value::jsonb, '{expiresAt}', '0')::text WHERE key_prefix = 'slack-sign-in-link'");
+      f.check(!await openSignIn(f, card) && !has(card, "waka_sign_in:open") && JSON.stringify(card.blocks).includes("link expired"),
+        "a card pressed after its link ran out says so");
+      await click(f, open, "waka_sign_in:cancel");
+      await bounded(signIn.session.nextTurn(), "personal sign-in cancelled", f.signal);
+      const team = await f.account("linear", "team");
+      const alice = await f.account("linear", "alice");
+      const bob = await f.account("linear", "bob");
+      const thread = f.ts();
+      const firstLookup = f.models.length;
+      const read = execute("linear.list_issues", {}, "personal");
+      for (const [actor, target] of [["alice", alice], ["bob", bob]] as const) {
+        const before = f.receipts.length;
+        const start = f.models.length;
+        f.script = (_, i) => i === start ? [read] : "Checked.";
+        const flow = await begin(f, "Check my Linear issues.", { actor, thread });
+        const card = flow.posts.find(m => has(m, "approve"));
+        f.check(!!card && card.channel === f.rooms.room && card.thread_ts === thread && flow.reply.includes("Everyone in this channel")
+          && !/alice-linear|bob-linear/.test(flow.reply) && f.receipts.length === before, actor + " reviews a private lookup in the thread");
+        if (!card) throw new Error("Missing personal account approval");
+        await f.click(card, "approve", actor === "alice" ? "bob" : "alice");
+        f.check(flow.session.pendingInteractions.length === 1 && f.receipts.length === before, "only the requester can authorize this read");
+        await resume(f, flow, "approve");
+        const next = f.models.length;
+        f.script = (_, i) => i === next ? [read] : "Checked again.";
+        const repeat = await begin(f, "Check again.", { actor, thread });
+        f.check(repeat.session.id === f.models[firstLookup].active.sessionId && !repeat.turn.interactions.length,
+          "the same thread remembers consent for " + actor);
+        f.check(f.receipts.slice(before).map(r => r.connectedAccountId), actor + " used only their own account", [target, target]);
+      }
+      const start = f.models.length;
+      f.script = (_, i) => i === start ? [{ toolName: read.toolName, input: { actionId: "linear.list_issues" } }] : "Checked.";
+      await begin(f, "Check Linear.", { thread });
+      f.check(f.receipts.at(-1)?.connectedAccountId, "no scope prefers the team", team);
     });
     for (const mode of ["idle", "active", "question"]) {
       await fixture(t, "protocol", async f => {

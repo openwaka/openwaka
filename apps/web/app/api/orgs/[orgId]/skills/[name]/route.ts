@@ -38,6 +38,5 @@ export async function PATCH(request: Request, { params }: Params) {
   if (typeof body?.enabled !== "boolean") return json({ error: "invalid_input" }, 400);
   const updated = await setSkillEnabledForOrg(ctx.actor, name, body.enabled, workspaceBlobStore());
   if (!updated.ok) return json({ error: updated.error }, updated.status);
-  if (updated.changed) captureProductEvent("waka_skill_state_changed", { userId: ctx.actor.userId, orgId }, { action: updated.enabled ? "enable" : "disable", source_kind: "team" });
   return json({ enabled: updated.enabled });
 }

@@ -83,20 +83,34 @@ type CompiledBundle = {
 const compiled = bundle as unknown as CompiledBundle;
 const solutionsBySlug: Record<string, SkillSolution> = compiled.skills;
 
-/** Every skill with a compiled `skills/<slug>/solution.md`, ordered by `order` then slug. */
-export const SKILL_SOLUTIONS: readonly SkillSolution[] = Object.values(solutionsBySlug).sort((a, b) =>
-  a.order !== b.order ? a.order - b.order : a.slug.localeCompare(b.slug),
-);
+/**
+ * Skills whose article stays off the public site: no `/solutions/<slug>` page and no menu, footer, library or sitemap
+ * entry. The skill and its card in the workbench gallery are unchanged. Remove a slug to publish its article again.
+ */
+const UNPUBLISHED_SOLUTION_SLUGS: ReadonlySet<string> = new Set(["cn-content-research"]);
+
+/** Every skill with a compiled `skills/<slug>/solution.md`, published or not: the source of the workbench gallery's cards. */
+export const COMPILED_SOLUTION_SLUGS: readonly string[] = Object.keys(solutionsBySlug);
+
+export function compiledSolutionOf(slug: string): SkillSolution | undefined {
+  return Object.hasOwn(solutionsBySlug, slug) ? solutionsBySlug[slug] : undefined;
+}
+
+/** Every published skill solution article, ordered by `order` then slug. */
+export const SKILL_SOLUTIONS: readonly SkillSolution[] = Object.values(solutionsBySlug)
+  .filter((solution) => !UNPUBLISHED_SOLUTION_SLUGS.has(solution.slug))
+  .sort((a, b) => (a.order !== b.order ? a.order - b.order : a.slug.localeCompare(b.slug)));
 
 /** Slugs routed under `/solutions/<slug>` alongside the audience pages. */
 export const SKILL_SOLUTION_SLUGS: readonly string[] = SKILL_SOLUTIONS.map((solution) => solution.slug);
 
 export function isSkillSolutionPage(value: unknown): value is string {
-  return typeof value === "string" && Object.hasOwn(solutionsBySlug, value);
+  return typeof value === "string" && SKILL_SOLUTION_SLUGS.includes(value);
 }
 
+/** A published article by its slug. */
 export function skillSolutionOf(slug: string): SkillSolution | undefined {
-  return Object.hasOwn(solutionsBySlug, slug) ? solutionsBySlug[slug] : undefined;
+  return isSkillSolutionPage(slug) ? solutionsBySlug[slug] : undefined;
 }
 
 /** Skill solution articles tagged for a given audience solution page (`/solutions/<audience>`). */

@@ -5,6 +5,8 @@ import { htmlLanguage, type Locale } from "./locale";
 /** One line of the heading. An `accent` segment is set in the brand blue. */
 type EmailTitle = Array<string | { accent: string }>;
 
+type EmailQuote = { label: string; text: string };
+
 export type EmailLayoutInput = {
   locale: Locale;
   /** The subject, used as the document title. */
@@ -15,8 +17,8 @@ export type EmailLayoutInput = {
   paragraphs: string[];
   /** A one-time code, shown in a large monospace box. */
   code?: string;
-  /** A labelled block of quoted content, such as a result summary. */
-  quote?: { label: string; text: string };
+  /** Labelled blocks of quoted content, such as a result summary. */
+  quote?: EmailQuote | EmailQuote[];
   /** The primary action, drawn as a button. */
   action?: { label: string; url: string };
   /** Show the action URL as text under the button, for clients that block buttons. */
@@ -88,8 +90,8 @@ export function renderEmailHtml(input: EmailLayoutInput): string {
   if (input.code) {
     blocks.push(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 18px"><tr><td align="center" style="background:${C.white};border:1px solid ${C.rule};border-radius:10px;padding:18px 8px;font-family:${MONO};font-size:34px;line-height:1;font-weight:600;letter-spacing:9px;color:${C.ink}">${h(input.code)}</td></tr></table>`);
   }
-  if (input.quote) {
-    blocks.push(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 18px"><tr><td style="background:${C.white};border:1px solid ${C.rule};border-radius:10px;padding:14px 16px;font-family:${SANS};font-size:14px;line-height:1.55;color:${C.body}"><div style="font-size:12px;color:${C.muted};margin-bottom:4px">${h(input.quote.label)}</div>${lines(input.quote.text)}</td></tr></table>`);
+  for (const quote of [input.quote ?? []].flat()) {
+    blocks.push(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 18px"><tr><td style="background:${C.white};border:1px solid ${C.rule};border-radius:10px;padding:14px 16px;font-family:${SANS};font-size:14px;line-height:1.55;color:${C.body}"><div style="font-size:12px;color:${C.muted};margin-bottom:4px">${h(quote.label)}</div>${lines(quote.text)}</td></tr></table>`);
   }
   if (input.action) {
     const url = h(input.action.url);

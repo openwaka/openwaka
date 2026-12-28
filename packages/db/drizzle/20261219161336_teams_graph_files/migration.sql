@@ -1,0 +1,1 @@
+ALTER TABLE "teams_connection" ADD COLUMN "graphFilesAppId" text;

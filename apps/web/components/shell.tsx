@@ -4,26 +4,31 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { toast } from "sonner";
+import { cn } from "cn";
 import { WakaDocLineIcon } from "@/components/waka-doc-icon";
-import { ArrowLeft, Building2, CalendarDays, GraduationCap, MessageCircle, Plug, Smartphone, User, Users, Wallet } from "lucide-react";
+import { useActivity } from "@/hooks/use-activity";
+import { goalsWaiting, useGoals } from "@/hooks/use-goals";
+import { unreadWaiting } from "@/lib/activity-feed";
+import { ArrowLeft, Building2, CalendarDays, GraduationCap, Inbox, Lock, MessageCircle, Plug, Smartphone, Target, User, Users, Wallet } from "lucide-react";
 import { OrgSwitcher } from "@/components/org-switcher";
-import { SetupCard } from "@/components/setup-card";
+import { SETUP_HREF, SetupCard, SetupEntry, useSetupStatus } from "@/components/setup-card";
+import { RAIL_INSET, RailLink } from "@/components/sidebar-rail";
 import { SkillsSidebarContent } from "@/components/skills-sidebar";
 import { SkillsWorkspaceProvider, useSkillsWorkspace } from "@/components/skills-workspace";
+import { RewardToasts } from "@/components/starter-reward";
 import { UserMenu } from "@/components/user-menu";
-import { useWarmLink, WorkbenchOrgProvider } from "@/components/workbench-state";
+import { useWarmLink, useWorkbenchOrg, WorkbenchOrgProvider } from "@/components/workbench-state";
+import { buttonVariants } from "@/components/ui/button";
 import { useLocale, TranslationKey } from "@/lib/i18n";
 import { WakaMark } from "@/components/waka-mark";
 import { takeFirstVisit } from "@/lib/first-visit";
 import { CONSOLE_HOME } from "@/lib/auth/post-auth-destination";
+import { openDuringSetup } from "@/lib/setup-progress";
 import { isSkillsPath } from "@/lib/use-skills";
 import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
-  SidebarGroup,
-  SidebarGroupContent,
-  SidebarGroupLabel,
   SidebarHeader,
   SidebarInset,
   SidebarMenu,
@@ -38,8 +43,13 @@ function isStandaloneAuthPath(pathname: string): boolean {
   return (
     pathname === "/" ||
     pathname === "/login" ||
+    pathname === "/checkout" ||
     pathname === "/connector/callback" ||
+    pathname.startsWith("/teams/upload/") ||
+    pathname.startsWith("/connect-api/") ||
+    pathname.startsWith("/comment-reply/") ||
     pathname.startsWith("/connect/") ||
+    pathname.startsWith("/browser/") ||
     pathname === "/orgs" ||
     pathname.startsWith("/onboarding") ||
     pathname.startsWith("/invite") ||
@@ -50,29 +60,57 @@ function isStandaloneAuthPath(pathname: string): boolean {
 function standaloneTitle(pathname: string, t: (key: TranslationKey) => string): string {
   if (pathname === "/") return `${t("appName")} · ${t("landingTagline")}`;
   if (pathname === "/login") return t("loginTitle");
+  if (pathname === "/checkout") return `Waka Team · ${t("navBilling")}`;
   if (pathname.startsWith("/onboarding")) return `${t("onboardingTitle")} · ${t("appName")}`;
   if (pathname === "/orgs") return `${t("orgsTitle")} · ${t("appName")}`;
   if (pathname.startsWith("/invite") || pathname.startsWith("/join/")) return `${t("inviteTitle")} · ${t("appName")}`;
-  if (pathname.startsWith("/connect/")) return `${t("connectPageTitle")} · ${t("appName")}`;
+  if (pathname.startsWith("/teams/upload/")) return `${t("teamsUploadTitle")} · ${t("appName")}`;
+  if (pathname.startsWith("/browser/")) return `${t("browserTitle")} · ${t("appName")}`;
+  if (pathname.startsWith("/connect/") || pathname.startsWith("/connect-api/")) return `${t("connectPageTitle")} · ${t("appName")}`;
+  if (pathname.startsWith("/comment-reply/")) return `${t("commentReplyPage")} · ${t("appName")}`;
   return t("loginTitle");
 }
 
 interface NavItemConfig {
   key: string;
   titleKey: TranslationKey;
+  /** A shorter name where the full one does not fit the narrow sidebar. */
+  shortKey?: TranslationKey;
+  /** Daily work, the first group. The others set things up. */
+  daily?: boolean;
   href: string;
   match: (pathname: string) => boolean;
   icon: React.ComponentType<{ className?: string }>;
 }
 
-/** Main navigation for daily work and chat app setup. */
+/** Main navigation: daily work first, then chat apps and what else is set up once. */
 const NAV_CONFIG: NavItemConfig[] = [
   {
     key: "chat",
     titleKey: "navChat",
+    daily: true,
     href: "/chat",
     match: (pathname: string) => pathname === "/chat",
     icon: MessageCircle,
+  },
+  {
+    key: "activity",
+    titleKey: "navActivity",
+    daily: true,
+    href: "/activity",
+    match: (pathname: string) => pathname === "/activity",
+    icon: Inbox,
+  },
+  {
+    key: "goals",
+    titleKey: "navGoals",
+    daily: true,
+    href: "/goals",
+    match: (pathname: string) => pathname.startsWith("/goals"),
+    icon: Target,
+  },
+  {
+    key: "docs", titleKey: "navDocs", daily: true, href: "/pages", match: (pathname: string) => pathname === "/pages" || pathname.startsWith("/p/"), icon: WakaDocLineIcon,
   },
   {
     key: "channels",
@@ -84,6 +122,7 @@ const NAV_CONFIG: NavItemConfig[] = [
   {
     key: "reminders",
     titleKey: "navReminders",
+    shortKey: "navRemindersShort",
     href: "/reminders",
     match: (pathname: string) => pathname.startsWith("/reminders"),
     icon: CalendarDays,
@@ -91,12 +130,10 @@ const NAV_CONFIG: NavItemConfig[] = [
   {
     key: "connector",
     titleKey: "navConnector",
+    shortKey: "navConnectorShort",
     href: "/connector",
     match: (pathname: string) => pathname.startsWith("/connector"),
     icon: Plug,
-  },
-  {
-    key: "docs", titleKey: "navDocs", href: "/pages", match: (pathname: string) => pathname === "/pages" || pathname.startsWith("/p/"), icon: WakaDocLineIcon,
   },
   {
     key: "skills",
@@ -107,7 +144,7 @@ const NAV_CONFIG: NavItemConfig[] = [
   },
 ];
 
-/** Team, member, billing and profile pages use the settings navigation with Back to Waka at the top. */
+/** Team, member, billing and profile pages: a second column on a wide screen, the drawer itself with Back to Waka on a narrow one. */
 const SETTINGS_NAV: NavItemConfig[] = [
   {
     key: "team",
@@ -143,13 +180,62 @@ function isSettingsPath(pathname: string): boolean {
   return SETTINGS_NAV.some((item) => item.match(pathname));
 }
 
-function SidebarNavItems({ pathname, items }: { pathname: string; items: NavItemConfig[] }) {
-  return (
-    <SidebarMenu>
-      {items.map((item) => (
-        <SidebarNavItem key={item.key} item={item} isActive={item.match(pathname)} />
-      ))}
+/** The two groups of the main navigation with a line between them. */
+function MainNav({ pathname, items }: { pathname: string; items: NavItemConfig[] }) {
+  const { isMobile } = useSidebar();
+  const group = (daily: boolean) => (
+    <SidebarMenu className="gap-0.5">
+      {items.filter((item) => Boolean(item.daily) === daily).map((item) => <SidebarNavItem key={item.key} item={item} isActive={item.match(pathname)} />)}
     </SidebarMenu>
+  );
+  return (
+    <>
+      {group(true)}
+      <div aria-hidden className={cn("my-2.5 h-px shrink-0 bg-sidebar-border", isMobile ? "mx-3" : "mx-3.5")} />
+      {group(false)}
+    </>
+  );
+}
+
+export function SettingsNav({ pathname, items = SETTINGS_NAV }: { pathname: string; items?: NavItemConfig[] }) {
+  const { setOpenMobile } = useSidebar();
+  const { t } = useLocale();
+  return (
+    <SidebarMenu className="gap-0.5">
+      {items.map((item) => <SettingsNavItem key={item.key} item={item} name={t(item.titleKey)} isActive={item.match(pathname)} onNavigate={() => setOpenMobile(false)} />)}
+    </SidebarMenu>
+  );
+}
+
+/** Where a menu item leads. Until setup's required steps are done, a page they open leads to setup. */
+function useNavTarget(item: NavItemConfig) {
+  const { setupRequired } = useWorkbenchOrg();
+  const locked = setupRequired && !openDuringSetup(item.href);
+  return { locked, href: locked ? SETUP_HREF : item.href };
+}
+
+function NavLock() {
+  const { t } = useLocale();
+  return <Lock role="img" aria-label={t("navLocked")} className="ml-auto size-3.5! text-subtle-foreground" />;
+}
+
+function SettingsNavItem({ item, name, isActive, onNavigate }: { item: NavItemConfig; name: string; isActive: boolean; onNavigate(): void }) {
+  const { locked, href } = useNavTarget(item);
+  const warm = useWarmLink(href);
+  const Icon = item.icon;
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton
+        className="gap-2 px-2 max-md:h-11"
+        render={<Link href={href} onClick={onNavigate} {...warm} />}
+        isActive={isActive}
+        aria-current={isActive ? "page" : undefined}
+      >
+        <Icon />
+        <span>{name}</span>
+        {locked ? <NavLock /> : null}
+      </SidebarMenuButton>
+    </SidebarMenuItem>
   );
 }
 
@@ -168,21 +254,82 @@ function BackToWakaLink() {
   );
 }
 
+/** On the pages that do a required setup step: the way on, also where the sidebar is a drawer. */
+function BackToSetupLink() {
+  const { t } = useLocale();
+  return (
+    <div className="mx-auto mb-6 max-w-[896px]">
+      <Link href={SETUP_HREF} className={buttonVariants({ variant: "outline", size: "sm" })}>
+        <ArrowLeft className="size-4" aria-hidden />
+        {t("setupBack")}
+      </Link>
+    </div>
+  );
+}
+
+/** How many items wait behind a menu item. Hidden at zero. */
+function NavCount({ count, label, className }: { count: number; label: string; className: string }) {
+  const { isMobile } = useSidebar();
+  if (!count) return null;
+  const place = isMobile ? "ml-auto h-5 min-w-5 px-1.5 text-xs/5" : "absolute top-0 left-[calc(50%+6px)] h-4 min-w-4 px-1 text-xs/4";
+  return <span role="img" aria-label={label} className={cn("rounded-full text-center font-medium whitespace-nowrap tabular-nums", place, className)}>{count > 99 ? "99+" : count}</span>;
+}
+
+/** The waiting items the member has not opened yet. */
+function ActivityCount() {
+  const { t } = useLocale();
+  const count = unreadWaiting(useActivity().data);
+  return <NavCount count={count} label={t("activityCount", { count })} className="bg-primary-hover text-primary-foreground dark:bg-primary" />;
+}
+
+/** How many goals wait for the member. Amber, like everything that waits on them. */
+function GoalsCount() {
+  const { t } = useLocale();
+  const count = goalsWaiting(useGoals().data);
+  return <NavCount count={count} label={t(count === 1 ? "goalsHeadWaitingOne" : count > 99 ? "goalsCountOver" : "goalsHeadWaiting", { count })} className="bg-warning-bg text-warning" />;
+}
+
+/** The button that opens the menu on a narrow screen, with a mark while a goal waits. */
+function MenuButton({ goals }: { goals: boolean }) {
+  const { t } = useLocale();
+  const count = goalsWaiting(useGoals(goals).data);
+  return (
+    <span className="relative -ml-1 flex">
+      <SidebarTrigger />
+      {count ? <span role="img" aria-label={t(count === 1 ? "goalsHeadWaitingOne" : "goalsHeadWaiting", { count })} className="pointer-events-none absolute top-0.5 right-0.5 size-2 rounded-full bg-warning-dot ring-2 ring-background" /> : null}
+    </span>
+  );
+}
+
 function SidebarNavItem({ item, isActive }: { item: NavItemConfig; isActive: boolean }) {
-  const { setOpenMobile } = useSidebar();
+  const { isMobile, setOpenMobile } = useSidebar();
   const { t } = useLocale();
   const { showSkillsNav } = useSkillsWorkspace();
-  const warm = useWarmLink(item.href);
+  const { locked, href } = useNavTarget(item);
+  const warm = useWarmLink(href);
   const Icon = item.icon;
+  const name = t(item.titleKey);
+  const count = locked ? null : item.key === "activity" ? <ActivityCount /> : item.key === "goals" ? <GoalsCount /> : null;
+  if (!isMobile) {
+    return (
+      <SidebarMenuItem>
+        <RailLink href={href} icon={Icon} name={name} short={item.shortKey && t(item.shortKey)} strong={item.daily} locked={locked} isActive={isActive} {...warm}>{count}</RailLink>
+      </SidebarMenuItem>
+    );
+  }
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
+        className={cn(
+          "h-11 gap-2 px-3 data-active:bg-sidebar-selected data-active:font-semibold data-active:text-sidebar-selected-foreground",
+          item.daily && !locked ? "font-medium" : "text-muted-foreground",
+        )}
         render={
           <Link
-            href={item.href}
+            href={href}
             onClick={(event) => {
               setOpenMobile(false);
-              // On a Skills page the item only brings the skills sidebar back; the page stays as it is.
+              // On a Skills page the item only brings the skills list back; the page stays as it is.
               if (item.key === "skills" && isSkillsPath(window.location.pathname)) {
                 event.preventDefault();
                 showSkillsNav();
@@ -195,14 +342,19 @@ function SidebarNavItem({ item, isActive }: { item: NavItemConfig; isActive: boo
         aria-current={isActive ? "page" : undefined}
       >
         <Icon />
-        <span>{t(item.titleKey)}</span>
+        <span>{name}</span>
+        {count}
+        {locked ? <NavLock /> : null}
       </SidebarMenuButton>
     </SidebarMenuItem>
   );
 }
 
-/** `billing` is set while team billing is on: Billing joins the settings and the account menu shows the team's credits. */
-export function Shell({ children, billing = null }: { children: React.ReactNode; billing?: { creditUsd: string } | null }) {
+/**
+ * `billing` is set while team billing is on: Billing joins the settings and the account menu shows the team's credits.
+ * `goalsHint` and `activityHint`: whether the menu showed Goals and Activity the last time.
+ */
+export function Shell({ children, billing = null, goalsHint, activityHint }: { children: React.ReactNode; billing?: { creditUsd: string } | null; goalsHint?: boolean; activityHint?: boolean }) {
   // Treat a missing pathname outside the router context as an empty path so rendering can continue.
   const pathname = usePathname() ?? "";
   const { t } = useLocale();
@@ -231,7 +383,7 @@ export function Shell({ children, billing = null }: { children: React.ReactNode;
     return (
       <>
         <title>{pageTitle}</title>
-        {children}
+        {pathname === "/checkout" ? <WorkbenchOrgProvider>{children}</WorkbenchOrgProvider> : children}
       </>
     );
   }
@@ -239,84 +391,96 @@ export function Shell({ children, billing = null }: { children: React.ReactNode;
   return (
     <>
       <title>{pageTitle}</title>
-      <WorkbenchOrgProvider>
+      <WorkbenchOrgProvider goalsHint={goalsHint} activityHint={activityHint}>
         <SkillsWorkspaceProvider>
-          <ShellSidebarProvider>
+          <SidebarProvider>
             <ShellFrame pathname={pathname} settings={settings} billing={billing}>
               {children}
             </ShellFrame>
-          </ShellSidebarProvider>
+          </SidebarProvider>
         </SkillsWorkspaceProvider>
       </WorkbenchOrgProvider>
     </>
   );
 }
 
-/** Use a 272px skills sidebar and the default width for main navigation. Narrow screens use the standard drawer. */
-function ShellSidebarProvider({ children }: { children: React.ReactNode }) {
-  const { skillsNav } = useSkillsWorkspace();
-  return <SidebarProvider style={skillsNav ? ({ "--sidebar-width": "17rem" } as React.CSSProperties) : undefined}>{children}</SidebarProvider>;
-}
-
-/** On skills pages, show skills navigation in the sidebar and let the page set its own margins in the full-width content area. */
+/**
+ * On a wide screen the narrow sidebar stays the same on every page, and the settings and skills pages add a second column
+ * beside it. On a narrow screen both share one drawer, where the second column takes the place of the main navigation.
+ */
 function ShellFrame({ pathname, settings, children, billing }: { pathname: string; settings: boolean; children: React.ReactNode; billing: { creditUsd: string } | null }) {
   const { t } = useLocale();
-  const settingsNav = billing ? SETTINGS_NAV : SETTINGS_NAV.filter((item) => item.key !== "billing");
+  const { isMobile, open } = useSidebar();
   const { skillsNav } = useSkillsWorkspace();
   const skillsPage = isSkillsPath(pathname);
+  const goalPage = pathname === "/goals" || pathname.startsWith("/goals/");
+  const { orgId, setupRequired, goals, activity } = useWorkbenchOrg();
+  const mainNav = <MainNav pathname={pathname} items={NAV_CONFIG.filter((item) => (goals || item.key !== "goals") && (activity || item.key !== "activity"))} />;
+  const settingsNav = <SettingsNav pathname={pathname} items={billing ? SETTINGS_NAV : SETTINGS_NAV.filter((item) => item.key !== "billing")} />;
+  // The skills list reads ?file= from the URL and needs a Suspense boundary.
+  const skillsList = <React.Suspense fallback={null}><SkillsSidebarContent /></React.Suspense>;
+  const setup = useSetupStatus(pathname, billing !== null);
+  // The skills list is a search and a tree beside the page, whose own category links are the "Skills" navigation.
+  const SecondColumn = settings ? "nav" : "aside";
+  const userMenu = <UserMenu settingsActive={settings} creditUsd={billing?.creditUsd} />;
   return (
     <>
+      {/* While setup holds an admin they go back to it after each step, and it shows what the step brought. */}
+      {orgId && setup.rewards && !setupRequired ? <RewardToasts orgId={orgId} rewards={setup.rewards} /> : null}
       <Sidebar collapsible="offcanvas">
-        <SidebarHeader className="gap-0 px-3 pt-3.5 pb-0">
-          {settings ? (
-            <BackToWakaLink />
-          ) : (
-            <OrgSwitcher />
-          )}
-        </SidebarHeader>
-
-        {skillsNav ? (
-          <SidebarContent>
-            {/* The skills sidebar reads ?file= from the URL and needs a Suspense boundary. */}
-            <React.Suspense fallback={null}>
-              <SkillsSidebarContent />
-            </React.Suspense>
-          </SidebarContent>
+        {isMobile ? (
+          <>
+            <SidebarHeader className="px-3 pt-3 pb-0">
+              {settings ? <BackToWakaLink /> : <><OrgSwitcher /><div aria-hidden className="h-px bg-sidebar-border" /></>}
+            </SidebarHeader>
+            {skillsNav ? <SidebarContent>{skillsList}</SidebarContent> : (
+              <SidebarContent className="gap-0.5 p-3">
+                {settings ? <div className="px-2 pb-2 text-xs text-muted-foreground">{t("navSettings")}</div> : null}
+                {settings ? settingsNav : mainNav}
+              </SidebarContent>
+            )}
+            {skillsNav || settings || !setup.card ? null : <SetupCard card={setup.card} onDismiss={setup.dismiss} />}
+            <SidebarFooter className="border-t border-sidebar-border px-3 pt-2 pb-3">{userMenu}</SidebarFooter>
+          </>
         ) : (
-          <SidebarContent className="px-3">
-            <SidebarGroup className="px-0 py-3.5">
-              {settings ? (
-                <SidebarGroupLabel className="h-auto px-2.5 pb-2 text-xs font-normal text-muted-foreground">
-                  {t("navSettings")}
-                </SidebarGroupLabel>
-              ) : null}
-              <SidebarGroupContent>
-                <SidebarNavItems pathname={pathname} items={settings ? settingsNav : NAV_CONFIG} />
-              </SidebarGroupContent>
-            </SidebarGroup>
-          </SidebarContent>
+          <nav aria-label={t("navLabel")} className="flex min-h-0 flex-1 flex-col">
+            <SidebarHeader className={cn("pt-3 pb-2", RAIL_INSET)}><OrgSwitcher /></SidebarHeader>
+            <div aria-hidden className="mx-3 h-px shrink-0 bg-sidebar-border" />
+            {/* On a short screen only this part scrolls. A scrollbar that takes room narrows the items instead of covering them. */}
+            <SidebarContent className={cn("scroll-py-2 gap-0.5 overflow-x-hidden py-2 [scrollbar-color:var(--input-hover)_transparent] [scrollbar-width:thin]", RAIL_INSET)}>{mainNav}</SidebarContent>
+            <SidebarFooter className={cn("gap-0.5 border-t border-sidebar-border pt-2 pb-3", RAIL_INSET)}>
+              {setup.card ? <SetupEntry card={setup.card} onDismiss={setup.dismiss} /> : null}
+              {userMenu}
+            </SidebarFooter>
+          </nav>
         )}
-
-        {skillsNav || settings ? null : <SetupCard pathname={pathname} />}
-
-        <SidebarFooter className="border-t border-sidebar-border px-2.5 pt-2.5 pb-3">
-          <UserMenu settingsActive={settings} creditUsd={billing?.creditUsd} />
-        </SidebarFooter>
       </Sidebar>
 
+      {!isMobile && open && (settings || skillsPage) ? (
+        <SecondColumn
+          aria-label={t(settings ? "navSettings" : "skillsTitle")}
+          className={cn("sticky top-0 hidden h-svh shrink-0 flex-col overflow-y-auto border-r border-sidebar-border bg-sidebar text-sidebar-foreground md:flex", settings ? "w-50 gap-0.5 p-3" : "w-62")}
+        >
+          {settings ? <><div className="flex h-10 shrink-0 items-center px-2 text-md font-semibold text-foreground">{t("navSettings")}</div>{settingsNav}</> : skillsList}
+        </SecondColumn>
+      ) : null}
+
       <SidebarInset className="bg-background">
-        {/* Narrow screens use a navigation button in the header to open the sidebar. */}
-        <header className="sticky top-0 z-20 flex h-12 shrink-0 items-center gap-2 border-b border-border bg-background px-4 md:hidden">
-          <SidebarTrigger className="-ml-1" />
+        {/* Narrow screens use a navigation button in the header to open the sidebar. A goal's page has a header of its own. */}
+        {goalPage && pathname !== "/goals" ? null : <header className="sticky top-0 z-20 flex h-12 shrink-0 items-center gap-2 border-b border-border bg-background px-4 md:hidden">
+          <MenuButton goals={goals} />
           <WakaMark className="size-6" />
           <span className="text-[15px] font-semibold">{t("appName")}</span>
-        </header>
+        </header>}
 
         {/* SidebarInset already supplies the main landmark. A second main would be invalid nesting. */}
-        {skillsPage ? (
-          <div className="w-full min-w-0 flex-1 bg-card">{children}</div>
+        {skillsPage || goalPage ? (
+          <div className={skillsPage ? "w-full min-w-0 flex-1 bg-card" : "w-full min-w-0 flex-1"}>{children}</div>
         ) : (
-          <div className="mx-auto w-full min-w-0 max-w-[1040px] flex-1 px-4 pt-6 pb-12 sm:px-8 md:pt-12">{children}</div>
+          <div className="mx-auto w-full min-w-0 max-w-[1040px] flex-1 px-4 pt-6 pb-12 sm:px-8 md:pt-12">
+            {setupRequired && pathname !== SETUP_HREF && !settings ? <BackToSetupLink /> : null}
+            {children}
+          </div>
         )}
       </SidebarInset>
     </>

@@ -16,6 +16,7 @@ const CODE_KEYS: Record<string, TranslationKey> = {
   invalid_json: "errorInvalidInput",
   invalid_org: "errorNotMember",
   connection_changed: "errorConflict",
+  teams_channels_unavailable: "teamsChannelsUnavailable",
   invalid_response: "errorServer",
   request_failed: "errorServer",
   sync_failed: "errorServer",
@@ -33,6 +34,7 @@ const CODE_KEYS: Record<string, TranslationKey> = {
   setup_required: "errorSetupRequired",
   oauth_incomplete: "connectorOauthIncomplete",
   label_taken: "errorLabelTaken",
+  credential_rejected: "connectorErrorCredentialRejected",
   // Custom MCP
   invalid_name: "mcpErrorName",
   name_taken: "mcpErrorNameTaken",
@@ -65,6 +67,7 @@ const CODE_KEYS: Record<string, TranslationKey> = {
   import_failed: "errorServer",
   // Scheduled tasks
   private_chat_task: "errorPrivateChatTask",
+  room_access_required: "errorRoomAccess",
   not_runnable: "errorNotRunnable",
   aisa_budget_invalid: "remindersErrorAisaBudgetInvalid",
   whatsapp_unavailable: "whatsappUnavailable",
@@ -74,6 +77,7 @@ const CODE_KEYS: Record<string, TranslationKey> = {
   telegram_setup_failed: "telegramActionError",
   channel_not_connected: "remindersRunRejectedChannel",
   conflict: "errorConflict",
+  goal_cap_too_low: "goalsErrorCap",
   // Team settings
   TEAM_NAME_INVALID: "errorTeamName",
   WAKA_NAME_INVALID: "errorWakaName",

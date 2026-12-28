@@ -9,10 +9,11 @@ export function accessFailureReason(error: unknown) {
     case "SIGN_IN_CODE_EMAIL_LIMIT": case "INVITATION_LIMIT_REACHED": case "YOU_HAVE_REACHED_THE_MAXIMUM_NUMBER_OF_ORGANIZATIONS":
     case "invite_batch_limit": case "ORGANIZATION_MEMBERSHIP_LIMIT_REACHED": case "TOO_MANY_ATTEMPTS": return "limit";
     case "INVALID_EMAIL": case "INVALID_OTP": case "invalid_input": return "invalid";
+    case "FRESH_SESSION_REQUIRED": return "expired";
     case "VERIFICATION_FAILED": case "MISSING_RESPONSE": case "YOU_ARE_NOT_ALLOWED_TO_INVITE_USER_WITH_THIS_ROLE": return "forbidden";
     case "YOU_ARE_NOT_THE_RECIPIENT_OF_THE_INVITATION": case "EMAIL_NOT_VERIFIED":
     case "EMAIL_VERIFICATION_REQUIRED_BEFORE_ACCEPTING_OR_REJECTING_INVITATION":
-    case "INVALID_EMAIL_OR_PASSWORD": case "account_not_linked": return "account";
+    case "INVALID_EMAIL_OR_PASSWORD": case "account_not_linked": case "account_already_linked_to_different_user": return "account";
     case "SIGN_IN_CODE_NOT_SENT": return "unavailable";
   }
   if (status === 429) return "limit";

@@ -1,6 +1,6 @@
 import { createSlackSenderResolver, scheduledSlackMember, setSlackAccountBlock } from "../../agent/lib/slack-member";
 import { slackRoomFixture } from "../../agent/lib/slack-room-fixture";
-import { db, requireRow, tables, whereSql } from "@waka/db";
+import { createEventTrigger, db, requireRow, setConnectionToolPolicy, tables, whereSql } from "@waka/db";
 
 import { getCurrentAuthEndpointContext } from "@better-auth/core/context";
 import { eq, inArray } from "drizzle-orm";
@@ -12,6 +12,7 @@ import { captureProductEvents } from "../analytics/capture-fixture";
 import { POST as batchInviteRoute } from "../../app/api/orgs/[orgId]/invitations/batch/route";
 import { getAuth, resetAuthForTests } from "./auth";
 import { mintSignInCode } from "./sign-in-code";
+import { listWaitingApprovals, removeSessionApprovals, saveWaitingApproval } from "../waiting-approvals";
 
 process.env.BETTER_AUTH_SECRET ||= "local-test-secret-at-least-32-chars";
 process.env.BETTER_AUTH_URL ||= "http://localhost:3000";
@@ -71,6 +72,68 @@ async function createOrg(headers: Headers): Promise<string> {
 }
 
 describe("organization members through Better Auth", () => {
+  it("deletes billed app subscriptions before a member leaves or is removed", async t => {
+    const auth = await getAuth();
+    const admin = await signUp("admin");
+    const person = await signUp("subscriber");
+    const organizationId = await createOrg(admin.headers);
+    t.mock.property(process, "env", { ...process.env, OOMOL_CONNECTOR_BASE_URL: "https://connector.test",
+      OOMOL_PROJECT_API_KEY: "project-key", OOMOL_PROJECT_ID: "project", OOMOL_PERSONAL_API_KEY: "team-key" });
+    const deleted: string[] = [];
+    t.mock.method(globalThis, "fetch", async (input: string, init?: RequestInit) => {
+      assert.equal(init?.method, "DELETE");
+      deleted.push(new URL(input).pathname);
+      if (input.endsWith("/leave")) return Response.json({}, { status: 503 });
+      return Response.json({ data: {} });
+    });
+    for (const action of ["remove", "leave"]) {
+      const { id } = await auth.api.addMember({ body: { organizationId, userId: person.userId, role: "member" } });
+      await db.insert(tables.eventSource).values({
+        name: "Mail", kind: "app", organizationId, ownerMemberId: id, createdByUserId: person.userId,
+        appTriggerId: "gmail.on_message_received", appTriggerConfig: {}, appSubscriptionId: action,
+      });
+      const watch = await createEventTrigger({ organizationId, userId: person.userId }, {
+        kind: "app", name: "Plans", appTriggerId: "web.page_changed", appTriggerConfig: { url: "https://example.test/", everyMinutes: 60 },
+        baseline: { value: "{}", updatedAt: new Date() },
+      }, { title: "Watch plans", instruction: "Report price changes." });
+      const [account] = await db.insert(tables.connection).values({ organizationId, provider: "gmail", ownerMemberId: id, remoteUserId: id }).returning();
+      await setConnectionToolPolicy({ connectionId: account.id, actionId: "gmail.send_email", mode: "off", updatedByUserId: person.userId });
+      if (action === "remove") await auth.api.removeMember({ body: { memberIdOrEmail: id, organizationId }, headers: admin.headers });
+      else await auth.api.leaveOrganization({ body: { organizationId }, headers: person.headers });
+      assert.equal(await db.$count(tables.serviceToolPolicy, eq(tables.serviceToolPolicy.organizationId, organizationId)), 0, "tool settings go with the member's account");
+      assert.equal(await db.query.eventSource.findFirst({ where: { id: watch.sourceId } }), undefined);
+      assert.equal(await db.query.chatStateCache.findFirst({ where: { cacheKey: watch.sourceId } }), undefined);
+      assert.equal(deleted.pop(), "/v1/saas/trigger-subscriptions/" + action);
+      const pending = await db.query.chatStateCache.findFirst({ where: { keyPrefix: "app-subscription-delete", cacheKey: action } });
+      assert.equal(!!pending, action === "leave");
+    }
+  });
+
+  it("clears a member's waiting approval cards in the team they leave or are removed from", async t => {
+    const auth = await getAuth();
+    const admin = await signUp("admin");
+    const person = await signUp("approver");
+    const [organizationId, otherId] = [await createOrg(admin.headers), await createOrg(person.headers)];
+    const wait = async (orgId: string, userId: string) => {
+      const sessionId = randomUUID();
+      t.after(() => removeSessionApprovals(sessionId));
+      await saveWaitingApproval({ orgId, userId, sessionId, interactionId: "card", channel: "web", title: "Send?",
+        at: new Date().toISOString(), direct: true, room: null, url: null });
+    };
+    const count = async (orgId: string, userId: string) => (await listWaitingApprovals(orgId, userId)).length;
+    await wait(organizationId, admin.userId);
+    await wait(otherId, person.userId);
+    for (const action of ["remove", "leave"]) {
+      const { id } = await auth.api.addMember({ body: { organizationId, userId: person.userId, role: "member" } });
+      await wait(organizationId, person.userId);
+      if (action === "remove") await auth.api.removeMember({ body: { memberIdOrEmail: id, organizationId }, headers: admin.headers });
+      else await auth.api.leaveOrganization({ body: { organizationId }, headers: person.headers });
+      assert.equal(await count(organizationId, person.userId), 0, action);
+    }
+    assert.equal(await count(organizationId, admin.userId), 1, "a colleague's card stays");
+    assert.equal(await count(otherId, person.userId), 1, "the person's card in another team stays");
+  });
+
   it("invites by email, accepts, changes roles, guards the last admin, and removes", async () => {
     const auth = await getAuth();
     const alice = await signUp("alice");
@@ -656,7 +719,7 @@ describe("organization members through Better Auth", () => {
 });
 
 describe("Slack members in console auth", () => {
-  it("excludes Slack auto-members from the console membership limit", async () => {
+  it("excludes Slack and Teams auto-members from the console membership limit", async () => {
     const auth = await getAuth();
     const admin = await signUp("slack-limit-admin");
     const next = await signUp("slack-limit-next");
@@ -664,7 +727,7 @@ describe("Slack members in console auth", () => {
     const organizationId = await createOrg(admin.headers);
     const users = Array.from({ length: 100 }, (_, index) => {
       const id = randomUUID();
-      return { id, name: id, email: index < 98 ? `${id}@example.test` : `${id}@slack.invalid` };
+      return { id, name: id, email: index < 98 ? `${id}@example.test` : index === 98 ? `${id}@slack.invalid` : `${id}@teams.invalid` };
     });
     emails.push(...users.map(({ email }) => email));
     await db.insert(tables.user).values(users);

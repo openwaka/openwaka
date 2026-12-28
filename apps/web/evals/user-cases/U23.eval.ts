@@ -10,7 +10,7 @@ import { attachment, whatsapp } from "./whatsapp";
 // serialized thread to the actual tool or compiled channel event handler.
 async function interactive(f: Case, effect: "tool" | "reply" | "fallback" | "failure", revoke: boolean) {
   const { channel } = await import("../../agent/channels/whatsapp");
-  const { connectorTools } = await import("../../agent/tools/connectors");
+  const { integrationTools } = await import("../../agent/tools/integrations");
   const route = channel.routes.find(r => r.method === "POST");
   if (!route || route.transport === "websocket") throw new Error("Missing WhatsApp route");
   const wa = await whatsapp(f), gate = f.gate(), secret = id(), wire = f.setup.userCases.whatsapp;
@@ -28,7 +28,7 @@ async function interactive(f: Case, effect: "tool" | "reply" | "fallback" | "fai
     const session = { id: id(), auth: { current: auth, initiator: auth } };
     if (effect === "tool") {
       const box = await mailbox(f, wa.actor, "Inbox");
-      const read = tool(f, session, connectorTools()![action], { actionId: "gmail.fetch_emails",
+      const read = tool(f, session, integrationTools()![action], { actionId: "gmail.fetch_emails",
         account: box.account, scope: "personal", input: { query: "review" } });
       await gate.hold(f.signal);
       f.check(await refused(() => read.execute(), /linked|current workspace member/), label + " refused", revoke);

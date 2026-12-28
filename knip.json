@@ -1,12 +1,13 @@
 {
   "$schema": "./node_modules/knip/schema.json",
+  "ignoreBinaries": ["openssl"],
   "workspaces": {
     ".": {
       "project": ["scripts/**/*.{js,cjs,mjs,ts,cts,mts,tsx}"],
       "entry": [
         "pnpmfile.cjs",
         "scripts/vercel-build.mjs",
-        "scripts/e2e/{count-model-calls,fetch-redirect,member-evals,publish-report,report,whatsapp-eve}.mjs",
+        "scripts/e2e/{count-model-calls,exfiltration-check,fake-browser,fetch-redirect,member-evals,proactive-evals,publish-report,report,whatsapp-eve}.mjs",
         "scripts/e2e/specs/*.spec.mjs"
       ]
     },

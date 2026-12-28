@@ -1,51 +1,59 @@
 ---
 id: scheduled-tasks
-title: Tarefas agendadas e follow-ups
-summary: Agende lembretes ou relatórios recorrentes. Os resultados voltam ao chat por padrão. No Slack, você pode escolher um canal para novas publicações.
-source: d6434cbc09bf
+title: Automações por horário e follow-ups
+summary: Automações são trabalhos que a Waka começa sozinha. Agende lembretes ou relatórios, escolha o destino e pause, retome ou cancele.
 ---
 
 ## O que faz
 
-A Waka pode executar uma instrução salva mais tarde, como um lembrete ou um relatório semanal. Por padrão, o resultado volta ao chat, à thread ou à DM de origem. No Slack, peça “Publique o relatório de vendas em #vendas toda segunda às 9h”. Uma nova mensagem nesse ou em outro canal do qual a Waka participa sempre exige aprovação como tarefa da equipe. Confira o canal antes de aprovar.
+Uma automação é um trabalho que a Waka começa sozinha, em um horário ou quando algo acontece. Este artigo trata das de horário. [As iniciadas por um evento](event-triggers.md) funcionam de outro jeito. Por horário, a Waka executa uma instrução salva mais tarde, como um lembrete ou um relatório semanal. Por padrão, o resultado volta ao chat, à thread ou à DM de origem. No Slack, peça “Publique o relatório de vendas em #vendas toda segunda às 9h”. Uma nova mensagem nesse ou em outro canal do qual a Waka participa sempre exige aprovação como automação da equipe. Confira o canal antes de aprovar.
 
 Os agendamentos podem ser únicos, semanais (em dias escolhidos ou todo dia), mensais (do dia 1 ao 31; meses mais curtos usam o último dia) ou a cada N minutos. Os horários seguem o seu fuso horário no momento da criação (o da conta; se não houver, o da equipe; se não houver, UTC).
 
-Tarefas pessoais são o padrão em conversas diretas. Só você as vê e elas podem usar seus arquivos e contas privados. Tarefas da equipe são o padrão nas conversas compartilhadas do Slack. Todos os membros podem vê-las e elas só usam recursos da equipe. Em conversas internas verificadas, podem consultar colegas e [atualizar Docs da equipe](online-docs.md).
+Automações pessoais são o padrão em conversas diretas e só você as vê. Em conversas compartilhadas do Slack e do Teams, o padrão é a automação da equipe, visível a todos os membros e limitada aos recursos da equipe. Automações pessoais podem usar suas contas e seus arquivos privados. Em conversas internas verificadas, automações da equipe podem [atualizar Docs da equipe](online-docs.md) e, fora do Teams, consultar colegas.
 
-Uma tarefa pessoal pode continuar a conversa ou rodar separadamente. As da equipe sempre rodam separadamente. Uma execução separada começa com a instrução, a memória da tarefa e os três últimos resultados. Tarefas criadas na página de agendamentos são pessoais e rodam separadamente. O resultado vai para o chat na web ou para o WhatsApp, Telegram ou iMessage vinculado que você escolher.
+Uma automação pessoal pode continuar a conversa ou rodar separadamente. As da equipe sempre rodam separadamente. Uma execução separada começa com a instrução, a memória da tarefa e os três últimos resultados. Os [modelos de automação](automation-templates.md) orientam a configuração no chat. Automações criadas em Personalizar são pessoais e rodam separadamente. O resultado vai para o chat na web ou para o WhatsApp, Telegram ou iMessage vinculado que você escolher.
 
-No Slack interno, as tarefas podem [resumir mensagens e arquivos de canais](channel-slack.md). Se faltar um relatório ou uma resposta, a Waka pode agendar uma nova consulta e avisar quando.
+No Slack interno, as automações podem [resumir mensagens e arquivos de canais](channel-slack.md). Para incluir outro canal privado ou compartilhado, crie a automação na sua DM. Se faltar um relatório ou uma resposta, a Waka pode agendar uma nova consulta e avisar quando.
+
+Para as verificações da própria Waka, veja [Rotinas do sistema](proactive-updates.md).
 
 ## Disponibilidade e pré-requisitos
 
-Disponível no chat na web com login, nos chats vinculados do WhatsApp, do Telegram e do iMessage, no Slack e na página "Tarefas agendadas" do app web. Cada execução conta como um pedido normal. No WhatsApp, um resultado enviado mais de 24 horas depois da sua última mensagem pode ficar esperando até você escrever de novo.
+Disponível no chat na web com login, nos chats vinculados do WhatsApp, do Telegram e do iMessage, no Slack, no [piloto do Microsoft Teams](channel-teams.md) e na página "Automações" do app web. Cada execução conta como um pedido normal. No WhatsApp, um resultado enviado mais de 24 horas depois da sua última mensagem pode ficar esperando até você escrever de novo.
 
 ## Como usar
 
-- Criar: "Todo dia útil às 9, resuma as pendências abertas de ontem." A Waka mostra os detalhes e salva depois que você aprovar.
-- Listar: "Quais tarefas eu tenho?"
-- Edite, pause ou retome uma tarefa no chat. No Slack, peça “Mude meu relatório semanal para #vendas”. Ao aprovar o canal, você mantém a tarefa e o histórico de execuções. O novo destino usa uma memória separada. A Waka precisa estar no canal. Em canais privados ou compartilhados, você também precisa participar.
+- Criar: "Todo dia útil às 9, resuma as pendências abertas de ontem." A Waka salva e informa o que foi criado, o horário e o destino. Algumas automações pedem sua aprovação antes (veja os limites abaixo).
+- Amostra: peça uma amostra à Waka no app em que a automação é executada. Para mantê-la privada, use um chat direto.
+- Confira a próxima execução, o fuso e o destino na resposta ou no cartão ao criar, retomar, mover ou reagendar uma automação. Ao criar, editar ou duplicar no app, confira esses dados acima do botão de salvar. Se a hora passar antes da aprovação de uma automação recorrente, a Waka informa o próximo horário. O cartão de execução imediata mostra o destino. Sem cartão, a Waka informa o horário, o fuso e o destino na resposta.
+- Listar: "Quais automações eu tenho?" Ou “Mostre todas as automações da equipe”.
+- Edite, pause ou retome uma automação no chat. No Slack, peça “Mude meu relatório semanal para #vendas”. Ao mudar o canal, você mantém a automação e o histórico de execuções. O novo destino usa uma memória separada. A Waka precisa estar no canal. Em canais privados ou compartilhados, você também precisa participar.
 - Cancelar: é definitivo e precisa de aprovação. Para parar por enquanto, pause; os horários perdidos são pulados.
-- E-mail: quando o e-mail está configurado na instalação, uma tarefa que entrega no chat web também envia por e-mail o início de cada novo resultado e um aviso quando uma execução falha. Veja [E-mails da Waka](email-notifications.md).
-- Se você clicar em Executar agora outra vez em menos de um minuto, a Waka poderá mostrar a mesma execução e seu resultado. Aguarde um minuto antes de tentar de novo. A aba Execuções atualiza a execução selecionada por até dois minutos enquanto ela estiver em andamento. A tarefa precisa continuar ativa e você ainda precisa ter permissão para gerenciá-la.
-- Ao atingir o limite de uso, a Waka encerra a execução e envia um aviso. Divida a tarefa em etapas menores ou peça a um administrador para aumentar o limite.
+- E-mail: quando o e-mail está configurado na instalação, uma automação que entrega no chat web também envia por e-mail o início de cada novo resultado e um aviso quando uma execução falha. Veja [E-mails da Waka](email-notifications.md).
+- Se ninguém reagir a uma automação recorrente por uma semana, a Waka pode perguntar em particular a quem a criou se ela deve continuar. Sem resposta em 7 dias, ela passa a rodar uma vez por semana e cada resultado avisa isso. Uma resposta, um emoji no Slack, a abertura de um Doc do resultado, Executar agora, uma edição ou Manter traz o horário de volta. A Waka nunca a pausa sozinha. O WhatsApp e os canais e grupos do Teams ficam de fora.
+- Clique em Executar agora ou peça no chat. Se repetir em menos de um minuto, a Waka poderá mostrar a mesma execução e seu resultado. Aguarde um minuto antes de tentar de novo. A aba Execuções atualiza a execução selecionada por até dois minutos enquanto ela estiver em andamento. A automação precisa continuar ativa e você ainda precisa ter permissão para gerenciá-la.
+- Se a Waka não conseguiu entregar um resultado (no Slack, [uma DM explica o motivo](slack-notices.md)), corrija o problema e selecione Enviar novamente na execução ou peça no chat. A Waka envia só o resultado salvo ao destino atual da automação, sem repetir o trabalho nem cobrar mais créditos. Se houver dúvida sobre a entrega, confira o chat. Nesse caso, a Waka não reenvia.
+- Ao atingir o limite (em geral 25 minutos), só quem criou a automação pode [continuar a execução](approvals.md). A espera aparece no histórico e a próxima execução continua no horário.
 - Se a entrega no Telegram falhar, abra Apps de mensagens pelo histórico. Restabeleça o vínculo ou peça a um administrador para configurar o bot se ele estiver ausente.
-- Em Execuções, cada execução tem um único status. Se aparecer “Parcialmente concluída” ou “Tarefa bloqueada”, veja na mensagem o que a Waka não conseguiu verificar.
+- Se uma execução parar ou deixar algo por fazer, a mensagem traz o link dessa execução. Ela também avisa quando falta uma aprovação.
+- Em Execuções, cada execução tem um único status. Se aparecer “Parcialmente concluída” ou “Bloqueada”, veja na mensagem o que a Waka não conseguiu verificar.
 - Exportar CSV inclui as últimas 50 execuções e também a selecionada, se for mais antiga. No chat web, o histórico mostra os nomes dos arquivos entregues, inclusive PDFs exportados. No Slack e em chats privados de outros apps, mostra apenas o status e o motivo, sem mensagens nem nomes de arquivos.
-- Editar outro campo preserva o orçamento exato. Use até seis casas decimais em USD. A cópia de uma tarefa única futura mantém o instante original. Ao mudar o horário de verão, confira o fuso exibido no formulário.
+- A cópia de uma automação única futura mantém o instante original. Ao mudar o horário de verão, confira o fuso exibido no formulário.
 
 ## Limites
 
-- Tarefas pessoais no Slack exigem uma DM verificada. Membros podem agendar tarefas da equipe em canais internos verificados, DMs em grupo e [canais do Slack Connect](channel-slack.md) habilitados. No Slack Connect, quem criou a tarefa recebe uma prévia por DM por padrão. Com pedidos externos e envio automático habilitados, participantes externos só podem agendar e gerenciar tarefas da equipe nesse canal, no fuso do workspace. Voltar à prévia bloqueia essas postagens até que um membro crie uma tarefa ou o envio automático seja reativado. Destinos externos pausados ou não verificados bloqueiam a entrega.
-- Até 30 tarefas ativas ou pausadas por membro em cada equipe, ao criar pelo chat.
+- Automações pessoais no Slack exigem uma DM verificada. Membros podem agendar automações da equipe em canais internos verificados, DMs em grupo e [canais do Slack Connect](channel-slack.md) habilitados. No Slack Connect, quem criou a automação recebe uma prévia por DM por padrão. Com pedidos externos e envio automático habilitados, participantes externos só podem agendar e gerenciar automações da equipe nesse canal, no fuso do workspace. Voltar à prévia bloqueia essas postagens até que um membro crie uma automação ou o envio automático seja reativado. Destinos externos pausados ou não verificados bloqueiam a entrega.
+- Até 30 automações por horário ativas ou pausadas por membro em cada equipe, ao criar pelo chat.
 - Repetição a cada N minutos: no mínimo 10 minutos (30 minutos em algumas instalações próprias) e no máximo 31 dias.
 - Títulos de até 60 caracteres e instruções de até 2.000.
-- Um follow-up só é salvo sem aprovação se for pessoal, único, para este chat, com prazo de até 7 dias, sem orçamento personalizado de dados AIsa, e se você tiver menos de 5 tarefas pessoais únicas ativas.
-- Uma tarefa pode ter um orçamento pré-aprovado de dados AIsa por execução, definido com sua aprovação no chat ou na página "Tarefas agendadas". Consultas pagas da AIsa dentro desse orçamento rodam automaticamente em cada execução agendada; aumentar ou habilitar o orçamento, ou alterar a instrução, o agendamento, a visibilidade ou retomar a tarefa no chat pede sua aprovação. Voltar uma tarefa da equipe para pessoal também exige informar a instrução completa para você revisar o que rodará em seu nome.
-- Uma execução não pode criar tarefas nem fazer outras ações que precisam de aprovação. Ela pode cancelar a própria tarefa pessoal ou adiar uma tarefa única (até 3 vezes dentro de 7 dias após a criação, quando a tarefa não tem orçamento positivo explícito de dados AIsa).
-- Só quem criou uma tarefa pessoal pode gerenciá-la. Qualquer membro pode pausar uma tarefa da equipe; as outras alterações precisam de quem a criou ou de um admin.
-- Só quem criou uma tarefa no WhatsApp, Telegram, iMessage ou Slack pode mudar a instrução. Na web, não é possível mover essas tarefas nem executá-las na hora. No Slack, quem criou uma tarefa de equipe do Slack pode mudar a entrega para novas mensagens neste ou em outro canal do qual a Waka participa. Participantes externos só podem fazer isso no canal original. Para receber em uma DM ou em outro app, crie uma tarefa lá e cancele a anterior separadamente.
+- Novas automações com visibilidade padrão, sem orçamento próprio nem etapas pré-aprovadas, são salvas diretamente nesta conversa privada ou interna. Para execuções únicas após 7 dias ou novas mensagens em canais internos, a Waka verifica seu pedido. Ela pede confirmação em caso de dúvida, se um colega participar do pedido ou se você já tiver 5 automações únicas ativas e adicionar outra.
+- Edições e retomadas internas com pedidos claros podem ser feitas diretamente. Mudar a visibilidade ou ativar ou aumentar o orçamento AIsa por execução para consultas pagas exige aprovação. Para passar a pessoal, informe a instrução completa. Veja [quando a Waka pede aprovação](approvals.md).
+- Uma automação não pode criar automações. Só rodam ferramentas em modo automático e [etapas que você aprova](automation-approvals.md). Uma automação pessoal por horário pode cancelar a si mesma ou, se for única, se adiar (até 3 vezes dentro de 7 dias após a criação, quando a automação não tem orçamento positivo explícito de dados AIsa).
+- Onde há acesso à conta, ferramentas em **Auto** podem rodar. **Perguntar** só roda em etapas aprovadas antes. **Desativar** impede a execução.
+- Só quem criou uma automação pessoal pode gerenciá-la. Qualquer membro pode pausar uma automação da equipe por horário; as outras alterações precisam de quem a criou ou de um admin.
+- Só quem criou uma automação no WhatsApp, Telegram, iMessage, Slack ou Teams pode executá-la agora ou mudar a instrução. Exceção: administradores também podem mudar a instrução de automações de equipe em canais e grupos do Slack ou do Teams que eles podem abrir. Não é possível movê-la pela web. No Slack, quem criou uma automação de equipe do Slack pode mudar a entrega para novas mensagens neste ou em outro canal do qual a Waka participa. Para receber em uma DM ou em outro app, crie uma automação lá e cancele a anterior separadamente.
+- Automações no Teams enviam arquivos e resultados à conversa original ou a [um lugar que você indicar](teams-other-rooms.md). Crie automações pessoais no chat privado. Grupos e canais internos só aceitam automações da equipe, que podem usar contas conectadas da equipe. O histórico oculta o conteúdo enviado. Membros podem continuar a conversa no grupo ou na discussão por sete dias após o resultado. Mencione a Waka se o canal exigir.
 
 ## Equívocos comuns
 
@@ -53,4 +61,4 @@ Disponível no chat na web com login, nos chats vinculados do WhatsApp, do Teleg
 - Uma execução que não conseguiu verificar algo (uma fonte falhou, uma conta expirou) diz quais verificações não fez; ela nunca trata isso como se nada tivesse mudado.
 - A Waka não "lembra de checar depois" a menos que tenha agendado um follow-up.
 - Responder a um resultado de execução separada continua o seu chat normal, que não viu essa execução.
-- Mudar o seu fuso horário não muda o horário das tarefas existentes.
+- Mudar o seu fuso horário não muda o horário das automações existentes.

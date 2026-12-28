@@ -1,0 +1,315 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "e0cb6ca4-aa50-4986-bb54-31e2950ea93c",
+  "prevIds": [
+    "325b49dd-db04-4cd1-8590-309289da615b"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "teams_access_entry"
+      ],
+      "writes": [
+        "s|tbl|public.teams_access_entry",
+        "n|tbl|public.teams_access_entry",
+        "e|tbl|public.teams_access_entry",
+        "n|rel|public.teams_access_entry",
+        "n|type|public.teams_access_entry",
+        "n|rel|public.teams_access_entry_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "teams_room"
+      ],
+      "writes": [
+        "s|tbl|public.teams_room",
+        "n|tbl|public.teams_room",
+        "e|tbl|public.teams_room",
+        "n|rel|public.teams_room",
+        "n|type|public.teams_room",
+        "n|rel|public.teams_room_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "teams_access_entry"
+      ],
+      "writes": [
+        "s|fk|public.teams_access_entry.teams_access_entry_connection_id_teams_connection_id_fkey",
+        "n|fk|public.teams_access_entry.teams_access_entry_connection_id_teams_connection_id_fkey",
+        "e|fk|public.teams_access_entry.teams_access_entry_connection_id_teams_connection_id_fkey",
+        "n|con|public.teams_access_entry.teams_access_entry_connection_id_teams_connection_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.teams_access_entry",
+        "n|sch|public",
+        "n|tbl|public.teams_connection",
+        "n|sch|public",
+        "n|col|public.teams_access_entry.connection_id",
+        "n|col|public.teams_connection.id",
+        "e|uniqueness|public.teams_connection.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "teams_room"
+      ],
+      "writes": [
+        "s|fk|public.teams_room.teams_room_connection_id_teams_connection_id_fkey",
+        "n|fk|public.teams_room.teams_room_connection_id_teams_connection_id_fkey",
+        "e|fk|public.teams_room.teams_room_connection_id_teams_connection_id_fkey",
+        "n|con|public.teams_room.teams_room_connection_id_teams_connection_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.teams_room",
+        "n|sch|public",
+        "n|tbl|public.teams_connection",
+        "n|sch|public",
+        "n|col|public.teams_room.connection_id",
+        "n|col|public.teams_connection.id",
+        "e|uniqueness|public.teams_connection.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "teams_access_entry",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "teams_room",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_access_entry",
+        "name": "connection_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_access_entry",
+        "name": "email",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_access_entry",
+        "name": "access",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_room",
+        "name": "connection_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_room",
+        "name": "conversation_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_room",
+        "name": "team_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_room",
+        "name": "default_model",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_access_entry",
+        "name": "teams_access_entry_connection_id_teams_connection_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "connection_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "teams_connection",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_room",
+        "name": "teams_room_connection_id_teams_connection_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "connection_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "teams_connection",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_access_entry",
+        "name": "teams_access_entry_pkey",
+        "columns": [
+          "connection_id",
+          "email"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_room",
+        "name": "teams_room_pkey",
+        "columns": [
+          "connection_id",
+          "conversation_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_access_entry",
+        "name": "teams_access_entry_email_lower",
+        "value": "\"email\" = lower(\"email\")",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_access_entry",
+        "name": "teams_access_entry_access",
+        "value": "\"access\" IN ('allow', 'block')",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

@@ -8,16 +8,20 @@ import {
   readMcpServer,
   sealMcpHeaders,
   sealMcpOAuth,
+  toolPolicyStore,
   updateMcpServer,
   type McpServerRecord,
 } from "@waka/db";
-import { mcpAllowPrivateNetwork, normalizeMcpHeaders, probeMcpServer, validateMcpUrl } from "@waka/connector-client/mcp";
+import { McpClientError, mcpAllowPrivateNetwork, normalizeMcpHeaders, probeMcpServer, validateMcpUrl } from "@waka/connector-client/mcp";
 import { McpOAuthError, type McpOAuthState } from "@waka/connector-client/mcp-oauth";
 
 import { captureConversion } from "../analytics/server";
-import { isSlackExternalPermissionsEnabled } from "../feature-flags";
+import { externalChannelsOffered } from "../teams-config";
 import { mcpDeclaredIcon, mcpFaviconUrls } from "../mcp-icon";
 import { mcpReady } from "../mcp-oauth-lock";
+import { redactDeep, withMcpServer } from "../mcp-session";
+import { defaultMcpToolMode } from "../mcp-tool-policy";
+import type { ConnectorTool } from "./connector-tools";
 import { mcpOAuthToken } from "./mcp-oauth";
 import type { OrgActor } from "./org-context";
 import { isOrgAdminRole } from "./org-role";
@@ -64,7 +68,7 @@ type Failure = { ok: false; status: number; error: McpApiError };
 export async function listMcpServerViews(actor: OrgActor): Promise<{ canManage: boolean; externalPermissionsEnabled: boolean; servers: McpServerView[] }> {
   const [rows, externalPermissionsEnabled] = await Promise.all([
     listMcpServers(actor.organizationId),
-    isSlackExternalPermissionsEnabled({ team: { id: actor.organizationId } }),
+    externalChannelsOffered(actor.organizationId),
   ]);
   const canManage = isOrgAdminRole(actor.role);
   return { canManage, externalPermissionsEnabled, servers: rows.map((row) => view(row, canManage)) };
@@ -152,7 +156,7 @@ export async function editMcpServer(actor: OrgActor, id: string, body: unknown):
     const statuses = { name_taken: 409, not_found: 404, auth_required: 400, secret_unavailable: 500 };
     return fail(statuses[updated.error], updated.error);
   }
-  if (patch.allowExternalChannels !== undefined) captureProductEvent("waka_connection_scope_changed", { userId: actor.userId, orgId: actor.organizationId }, {
+  if (patch.allowExternalChannels !== undefined) captureProductEvent("waka_connection_scope_changed", { userId: actor.userId, orgId: actor.organizationId, source: actor.source }, {
     kind: "custom_mcp", scope: "team", external_access: patch.allowExternalChannels,
   });
   return readView(actor, id);
@@ -187,7 +191,7 @@ export async function testMcpServer(actor: OrgActor, body: unknown): Promise<{ o
   if (!url.ok) return url;
   if (record(fields.auth)?.type === "oauth") return fail(400, "invalid_auth");
   function tested(result: McpTestResult, authMethod: McpAuthType) {
-    if (fields?.manual === true) captureProductEvent("waka_connection_test_finished", { userId: actor.userId, orgId: actor.organizationId }, {
+    if (fields?.manual === true) captureProductEvent("waka_connection_test_finished", { userId: actor.userId, orgId: actor.organizationId, source: actor.source }, {
       kind: "custom_mcp", auth_method: authMethod, outcome: result.ok ? "success" : "failed",
       ...(!result.ok && { reason: ["unauthorized", "not_authorized"].includes(result.error) ? "authentication" : "other" }),
     });
@@ -240,9 +244,44 @@ async function probeOAuth(actor: OrgActor, id: string, url: string): Promise<Mcp
     const fresh = await mcpOAuthToken(actor.organizationId, id, token, url);
     return fresh === token ? first : await probe(actor, url, { Authorization: `Bearer ${fresh}` });
   } catch (error) {
-    if (error instanceof McpOAuthError) return { ok: false, error: error.code === "not_authorized" ? "not_authorized" : `oauth_${error.code}` };
-    return { ok: false, error: "secret_unavailable" };
+    return { ok: false, error: credentialError(error) };
   }
+}
+
+function credentialError(error: unknown) {
+  if (!(error instanceof McpOAuthError)) return "secret_unavailable";
+  return error.code === "not_authorized" ? "not_authorized" : `oauth_${error.code}`;
+}
+
+/** Why the tools of a saved server could not be read. `detail` can repeat what the server said, so only admins may see it. */
+type McpProbeError = { error: string; status?: number; detail?: string };
+
+/** A saved server's tools with the team's setting for each. While the server does not answer, only the tools someone set are known. */
+export async function mcpServerTools(organizationId: string, id: string, signal: AbortSignal) {
+  const row = await readMcpServer(organizationId, id);
+  if (!row) return null;
+  let probeError: McpProbeError | undefined;
+  const listed = await withMcpServer(organizationId, row, { source: "web", timeoutMs: TEST_TIMEOUT_MS, signal: AbortSignal.any([signal, AbortSignal.timeout(TEST_TIMEOUT_MS * 2)]) },
+    async (session, secrets) => redactDeep(await session.listTools(), secrets)).catch((error: unknown) => {
+    signal.throwIfAborted();
+    probeError = error instanceof McpClientError
+      ? { error: error.code, ...(error.status !== undefined && { status: error.status }), ...(error.detail && { detail: error.detail }) }
+      : { error: credentialError(error) };
+    return [];
+  });
+  const found = new Map(listed.map(tool => [tool.name, tool]));
+  const overrides = await toolPolicyStore({ organizationId, source: "mcp", targetId: id }).list();
+  const tools = Array.from(new Set([...found.keys(), ...overrides.keys()]), (actionId): ConnectorTool => {
+    const tool = found.get(actionId);
+    const defaultMode = defaultMcpToolMode(tool?.annotations);
+    const overrideMode = overrides.get(actionId) ?? null;
+    return { actionId, name: tool?.title ?? actionId, description: (tool?.description ?? "").slice(0, 300), available: !!tool,
+      defaultMode, overrideMode, effectiveMode: overrideMode ?? defaultMode };
+  });
+  return {
+    account: { source: "mcp" as const, targetId: id, label: row.name, scope: "team" as const, status: probeError ? "unreachable" : "active" },
+    allowExternalChannels: row.allowExternalChannels, tools, overrides, probeError,
+  };
 }
 
 /**

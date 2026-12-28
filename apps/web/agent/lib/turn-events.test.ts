@@ -5,7 +5,9 @@ import { emptySessionView, foldEvents } from "eve/events";
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import productHook from "../hooks/product-events";
 import { setEventSink, type EventSink } from "../../lib/event-log";
+import { consentSection } from "./scheduled-consent-copy";
 import { turnSettled, turnStarted } from "./turn-events";
+import { APPROVAL_UNATTENDED, STEP_ANSWERS } from "./step-answers";
 
 let records: Parameters<EventSink["emit"]>[0][];
 const saved = { ...process.env };
@@ -94,6 +96,9 @@ test("product settlement uses the persisted turn and reply when traces and alert
   assert.equal(event.properties.outcome, "completed");
   assert.equal(event.properties.reply_kind, "no_reply");
   assert.equal(event.properties.duration_ms, 3000);
+  assert.equal(event.properties.tool_ms, 1000);
+  assert.equal(event.properties.approval_wait_ms, 0);
+  assert.equal(event.properties.model_ms, 0);
   assert.doesNotMatch(JSON.stringify(event), /never disclose|schedule-id/);
   await events.none();
 });
@@ -120,17 +125,133 @@ test("an approval is resolved by its decision and resumed only when the cleared 
     }))),
   }) as never;
   await productHook.events["interaction.opened"]!(opened, ctx(2));
-  assert.equal((await events.next()).event, "waka_approval_requested");
+  const requested = await events.next();
+  assert.equal(requested.event, "waka_approval_requested");
+  assert.equal(requested.properties.approval_kind, "action");
   await productHook.events["interaction.settled"]!(decision, ctx(3));
   const resolved = await events.next();
   assert.equal(resolved.event, "waka_approval_resolved");
   assert.equal(resolved.properties.decision, "accepted");
   assert.equal(resolved.properties.wait_ms, 1000);
+  assert.equal(resolved.properties.approval_kind, "action");
   await events.none();
   await productHook.events["call.started"]!(started, ctx(4));
   const resumed = await events.next();
   assert.equal(resumed.event, "waka_action_resumed");
   assert.equal(resumed.properties.resume_reason, "approval");
   assert.doesNotMatch(JSON.stringify([resumed, resolved]), /private payload/);
+  await events.none();
+});
+
+test("a task card that approves actions is told apart, and a run's refused step is counted without its content", async t => {
+  const events = captureProductEvents(t);
+  const view = (facts: readonly object[]) => foldEvents(emptySessionView(), facts.map((event, line) => ({
+    ...event, meta: { position: { line, index: 0 }, at: new Date(line * 1000).toISOString(), endOfLine: true },
+  })) as never);
+  const card = consentSection([{ action: {}, actionId: "gmail.send_email", fixed: { to: "private@example.test" }, variable: ["body"],
+    account: { provider: "gmail", label: "private account", scope: "personal", sharedBy: null } }], "de", "waka-web").join("\n");
+  for (const [tool, prompt, kind] of [
+    ["schedule_task", "Private task\n" + card, "task_actions"], ["update_scheduled_task", "Private task\n" + card, "task_actions"],
+    ["schedule_task", "Private task", "action"], ["connector_execute_action", card, "action"],
+  ] as const) {
+    for (const outcome of ["accepted", "declined"] as const) {
+      const facts = [
+        { type: "turn.started", data: { turnId: "turn", follows: null, cause: { deliveryId: "d" } } },
+        { type: "call.requested", data: { callId: "call", owner: { turnId: "turn" }, capability: { kind: "tool", name: tool } } },
+        { type: "interaction.opened", data: { interactionId: "ask", subject: { callId: "call" }, request: { kind: "approval", prompt } } },
+        { type: "interaction.settled", data: { interactionId: "ask", outcome } },
+      ] as const;
+      await productHook.events["interaction.settled"]!(facts[3], { session: { id: "session", auth: { current: caller } }, now: new Date(3000), view: view(facts) } as never);
+      const sent = await events.next();
+      assert.deepEqual([sent.event, sent.properties.approval_kind, sent.properties.decision], ["waka_approval_resolved", kind, outcome]);
+      assert.doesNotMatch(JSON.stringify(sent), /private/i);
+    }
+  }
+  const run = { ...caller, attributes: { ...caller.attributes, scheduledOccurrenceId: "private-run" } };
+  for (const [name, output, expected] of [
+    ["connector_execute_action", { message: APPROVAL_UNATTENDED + " private@example.test" }, { rule_class: "needs_approval", connector_action: true }],
+    ["publish_doc", { message: APPROVAL_UNATTENDED }, { rule_class: "needs_approval", connector_action: false }],
+    ["connector_execute_action", { message: "Tool private is turned off" }, { rule_class: "tool_policy" }],
+  ] as const) {
+    const facts = [
+      { type: "turn.started", data: { turnId: "turn", follows: null, cause: { deliveryId: "d" } } },
+      { type: "call.requested", data: { callId: "call", owner: { turnId: "turn" }, capability: { kind: "tool", name } } },
+      { type: "call.settled", data: { callId: "call", outcome: "rejected", output, cause: { policy: "approval" } } },
+    ] as const;
+    await productHook.events["call.settled"]!(facts[2] as never, { session: { id: "session", auth: { current: run } }, now: new Date(3000), view: view(facts) } as never);
+    const sent = await events.next();
+    assert.equal(sent.event, "waka_policy_blocked");
+    const { rule_class, connector_action, trigger } = sent.properties;
+    assert.deepEqual({ rule_class, ...(connector_action !== undefined && { connector_action }), trigger }, { ...expected, trigger: "scheduled" });
+    assert.doesNotMatch(JSON.stringify(sent), /private/i);
+  }
+  await events.none();
+});
+
+test("an approval decided on another instance takes its wait from the persisted open time", async t => {
+  const events = captureProductEvents(t);
+  const facts = [
+    { type: "turn.started", data: { turnId: "turn_1", follows: null, cause: { deliveryId: "d1" } } },
+    { type: "call.requested", data: { callId: "goal_2", owner: { turnId: "turn_1" }, capability: { kind: "tool", name: "goal" } } },
+    { type: "interaction.opened", data: { interactionId: "approval_2", subject: { callId: "goal_2" }, request: { kind: "approval", prompt: "Private goal?" } } },
+    { type: "interaction.settled", data: { interactionId: "approval_2", outcome: "declined" } },
+  ] as const;
+  const view = foldEvents(emptySessionView(), facts.map((event, n) => ({
+    ...event, meta: { position: { line: n, index: 0 }, at: new Date(n * 60_000).toISOString(), endOfLine: true },
+  })));
+  // No interaction.opened ran in this process, so only the session view knows when the prompt opened.
+  await productHook.events["interaction.settled"]!(facts[3], { session: { id: "session", auth: { current: caller } }, now: new Date(3 * 60_000), view } as never);
+  const resolved = await events.next();
+  assert.equal(resolved.event, "waka_approval_resolved");
+  assert.equal(resolved.properties.wait_ms, 60_000);
+  assert.equal(resolved.properties.approval_kind, "goal", "goal starts can be counted per channel");
+  assert.doesNotMatch(JSON.stringify(resolved), /Private goal/);
+  await events.none();
+});
+
+test("scheduled budget analytics distinguish continuing, stopping, timeout and undeliverable cards", async t => {
+  const events = captureProductEvents(t);
+  const current = { ...caller, attributes: { ...caller.attributes, scheduledOccurrenceId: "private-run" } };
+  for (const [text, expected] of [["continue", "accepted"], ["stop", "declined"], ["expired", "expired"], ["unavailable", "failed"]] as const) {
+    const interactionId = "ask_" + text;
+    const facts = [
+      { type: "turn.started", data: { turnId: "turn", follows: null, cause: { deliveryId: "d" } } },
+      { type: "interaction.opened", data: { interactionId, subject: { turnId: "turn" }, request: { kind: "budget", prompt: "Private progress" } } },
+      { type: "interaction.settled", data: { interactionId, outcome: "accepted", response: { optionId: "approve", text } } },
+    ] as const;
+    const view = foldEvents(emptySessionView(), facts.map((event, line) => ({
+      ...event, meta: { position: { line, index: 0 }, at: new Date(line * 1000).toISOString(), endOfLine: true },
+    })));
+    const ctx = { session: { id: "session", auth: { current } }, now: new Date(2000), view } as never;
+    await productHook.events["interaction.settled"]!(facts[2], ctx);
+    const resolved = await events.next();
+    assert.equal(resolved.properties.decision, expected);
+    assert.equal(resolved.properties.trigger, "scheduled");
+    assert.doesNotMatch(JSON.stringify(resolved), /Private progress|private-run/);
+  }
+  await events.none();
+});
+
+test("a step that a run asks about is its own kind, and Always for this task is counted apart from once", async t => {
+  const events = captureProductEvents(t);
+  const current = { ...caller, attributes: { ...caller.attributes, scheduledOccurrenceId: "private-run", scheduledSegmentId: "private-segment" } };
+  for (const [text, decision, everyRun] of [["once", "accepted", false], ["always", "accepted", true], [STEP_ANSWERS["dont-allow"], "declined", undefined], [STEP_ANSWERS.message, "declined", undefined],
+    [STEP_ANSWERS.expired, "expired", undefined], [STEP_ANSWERS.unavailable, "failed", undefined]] as const) {
+    const accepted = decision === "accepted";
+    const facts = [
+      { type: "turn.started", data: { turnId: "turn", follows: null, cause: { deliveryId: "d" } } },
+      { type: "call.requested", data: { callId: "call", owner: { turnId: "turn" }, capability: { kind: "tool", name: "connector_execute_action" } } },
+      { type: "interaction.opened", data: { interactionId: "ask", subject: { callId: "call" }, request: { kind: "approval", prompt: "private@example.test" } } },
+      { type: "interaction.settled", data: { interactionId: "ask", outcome: accepted ? "accepted" : "declined", response: { optionId: accepted ? "approve" : "deny", text } } },
+    ] as const;
+    const view = foldEvents(emptySessionView(), facts.map((event, line) => ({ ...event, meta: { position: { line, index: 0 }, at: new Date(line * 1000).toISOString(), endOfLine: true } })) as never);
+    const ctx = { session: { id: "session", auth: { current } }, now: new Date(3000), view } as never;
+    await productHook.events["interaction.opened"]!(facts[2] as never, ctx);
+    assert.equal((await events.next()).properties.approval_kind, "task_step");
+    await productHook.events["interaction.settled"]!(facts[3] as never, ctx);
+    const { properties } = await events.next();
+    assert.deepEqual([properties.approval_kind, properties.decision, properties.for_every_run], ["task_step", decision, everyRun]);
+    assert.doesNotMatch(JSON.stringify(properties), /private|needs approval/i);
+  }
   await events.none();
 });

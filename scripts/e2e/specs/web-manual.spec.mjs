@@ -71,6 +71,7 @@ test("manual: validate the catalog, room and account boundaries, and unavailable
       if (input.channel === "CGUEST" && !input.cursor) return json({ ok: true, members: ["UOWNER"], response_metadata: { next_cursor: "page2" } });
       return json({ ok: true, members: input.channel === "CGUEST" ? ["UGUEST"] : ["UOWNER", "UBOT", "USLACKBOT", "UBOTAPP", "UFORMER"] });
     }
+    if (req.url.endsWith("/conversations.list")) return json({ ok: true, channels: [] });
     if (req.url.endsWith("/conversations.info")) {
       if (input.channel === "CUNKNOWN") return json({ ok: false, error: "missing_scope" });
       const dm = input.channel.startsWith("D");
@@ -92,6 +93,7 @@ test("manual: validate the catalog, room and account boundaries, and unavailable
     await page.goto(web.url + "/channels");
     await page.getByRole("link", { name: "Add to Slack", exact: true }).click();
     await page.getByRole("link", { name: "Allow", exact: true }).click();
+    await page.getByRole("button", { name: "Skip for now" }).click();
     await page.getByText("Connected to E2E Slack", { exact: true }).waitFor();
     await page.waitForURL(web.url + "/channels");
     await page.goto(web.url + "/chat");
@@ -171,7 +173,11 @@ test("manual: validate the catalog, room and account boundaries, and unavailable
       ["team", markers.slice(1, 4)], ["external", []], ["unknown", []], ["guestListener", []]]) {
       const caps = value(tag).liveCapabilities;
       for (const name of markers) t.assert.equal(JSON.stringify(caps).includes(name), expected.includes(name), tag + ": " + name);
-      if (tag === "team") t.assert.equal(caps.personalConnectorsVisibility, "dm_only");
+      // A team channel says that the asker's own account can be used, without its name.
+      if (tag === "team") {
+        t.assert.equal(caps.personalConnectorsVisibility, "visible");
+        t.assert.deepEqual(caps.connectors.accounts.filter(account => account.scope === "personal").map(account => account.name), [undefined]);
+      }
       if (tag === "unknown" || tag === "guestListener") t.assert.equal(caps.connectors.reason, "audience_unverified");
     }
     // The disposable database remains available; only the account relation is unavailable.

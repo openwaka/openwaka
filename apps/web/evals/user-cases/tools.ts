@@ -13,7 +13,7 @@ type Definition<T> = {
   };
 };
 
-export function tool<T = Fields>(f: Case, session: Session, definition: { inputSchema: unknown } | undefined, input: unknown, callId = id(), extra: Fields = {}) {
+export function tool<T = Fields>(f: Case, session: Session, definition: object | undefined, input: unknown, callId = id(), extra: Fields = {}) {
   if (!definition) throw new Error("The requested tool is unavailable in this eval.");
   const def = definition as Definition<T>;
   const parsed = def.inputSchema.parse(input);

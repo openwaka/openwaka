@@ -13,8 +13,8 @@ import { ADD_REACTION_TOOL, isSendTool, isToolPart, scheduledTriggerOf, toolName
  * - running: a segment is still running.
  * - delivered: a post_message, send_file or add_reaction call stopped at output-available.
  * - completed: the scheduled task succeeded without attempting a send.
- * - unknown: nothing is confirmed delivered and a segment is unknown (the process stopped mid-turn).
- * - failed: the turn ended without delivering a reply, or was stopped for exhausted credits.
+ * - unknown: the process stopped before confirming a reply, or a scheduled result is missing a receipt.
+ * - failed: the turn ended without a reply, ran out of credits, or lost access before finishing a scheduled Teams result.
  * The web keys its labels and badges by this union, so a new outcome does not compile until every page handles it.
  */
 type TurnOutcome = "running" | "delivered" | "completed" | "unknown" | "failed";
@@ -32,6 +32,8 @@ export type TurnSummary = {
   outcome: TurnOutcome;
   /** What the task accomplished, separately from whether a reply reached the chat. */
   taskOutcome?: ScheduledTaskOutcome;
+  /** The run tried something that needs the person's approval. */
+  approvalRefused?: boolean;
   /** All assistant segments finished successfully, including silent maintenance. */
   completed: boolean;
   /** post_message and send_file calls that stopped at output-available. The replay's delivery note reads it. */
@@ -79,6 +81,7 @@ export function summarizeTurn(rows: readonly TurnRow[]): TurnSummary {
   const trigger = scheduledTriggerOf(rows[0]?.parts ?? []);
   const facts = {
     taskOutcome: trigger?.taskOutcome,
+    approvalRefused: trigger?.approvalRefused,
     completed: segments.length > 0 && segments.every((row) => row.status === "done"),
     replies,
     sendAttempts,
@@ -90,6 +93,11 @@ export function summarizeTurn(rows: readonly TurnRow[]): TurnSummary {
   const last = segments.at(-1);
   // The out-of-credits notice may be delivered even though the turn itself failed.
   if (last?.status === "failed" && last.error === "credits_exhausted") return { ...facts, outcome: "failed", reason: last.error };
+  // Earlier receipts do not prove that the final scheduled result arrived.
+  if (trigger && ((last?.status === "unknown" && last.error?.endsWith("_delivery_unknown")) ||
+      (last?.status === "failed" && (last.error === "teams_recipient_unavailable" || last.error?.includes("_send_failed"))))) {
+    return { ...facts, outcome: last.status, reason: last.error };
+  }
   if (replies + reactions > 0) return { ...facts, outcome: "delivered", reason: null };
   if (unknown) return { ...facts, outcome: "unknown", reason: unknown.error ?? null };
   if (facts.completed && sendAttempts === 0 && trigger) return { ...facts, outcome: "completed", reason: null };
@@ -109,7 +117,7 @@ export function summarizeTurn(rows: readonly TurnRow[]): TurnSummary {
  * of falling into a default that calls it "Pending".
  */
 export const WHATSAPP_AWAITING_REPLY = "whatsapp_awaiting_reply";
-export const RUN_STATUSES = ["pending", "running", "awaiting_reply", "delivered", "completed", "failed", "unknown", "missed", "skipped"] as const;
+export const RUN_STATUSES = ["pending", "running", "awaiting_continuation", "awaiting_reply", "delivered", "completed", "failed", "unknown", "missed", "skipped"] as const;
 export type RunStatus = (typeof RUN_STATUSES)[number];
 
 export function isRunStatus(value: unknown): value is RunStatus {
@@ -123,7 +131,9 @@ export function runOf(occurrence: { status: string; error: string | null }, turn
   if (turn) {
     const result = { status: turn.outcome, reason: turn.reason };
     if (!turn.taskOutcome || turn.outcome === "running" || turn.outcome === "unknown") return result;
-    return { ...result, taskOutcome: turn.taskOutcome };
+    // A run that got its result another way needs no approval. A gap it reported does.
+    const reason = result.reason ?? (turn.approvalRefused && turn.taskOutcome !== "completed" ? "approval_required" : null);
+    return { ...result, reason, taskOutcome: turn.taskOutcome };
   }
   switch (occurrence.status) {
     case "pending":
@@ -149,5 +159,5 @@ export function runNotSent(status: RunStatus): boolean {
 
 /** The run's result can still change. The task page polls while its latest run is in progress. */
 export function runInProgress(status: RunStatus): boolean {
-  return status === "pending" || status === "running";
+  return status === "pending" || status === "running" || status === "awaiting_continuation";
 }

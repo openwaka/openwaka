@@ -475,6 +475,26 @@ describe("scheduled task scheduler", { concurrency: 1 }, () => {
     assert.equal(back?.nextRunAt?.toISOString(), sh(2026, 11, 4, 10, 0).toISOString());
   });
 
+  it("passes over a slot without a row and without touching when the task was changed", async () => {
+    const reminder = await seed({ title: "pass-over", schedule: DAILY_9, now: sh(2026, 11, 3, 12, 0) });
+    const { jobs, dispatch } = collector();
+    const asked: string[] = [];
+    const passOver = (pass: boolean) => async (row: { id: string }, slot: Date) => {
+      asked.push(row.id + " " + slot.toISOString());
+      return pass;
+    };
+    // Two slots are due after an outage. Neither runs, and neither counts as missed.
+    const passed = await pollDueReminders({ now: sh(2026, 11, 5, 9, 1), reminderIds: [reminder.id], dispatch, passOver: passOver(true) });
+    assert.deepEqual([passed.missed, jobs.length], [0, 0]);
+    assert.deepEqual(asked, [`${reminder.id} ${sh(2026, 11, 5, 9, 0).toISOString()}`]);
+    assert.equal(await db.$count(tables.reminderOccurrence, eq(tables.reminderOccurrence.reminderId, reminder.id)), 0);
+    const after = await db.query.reminder.findFirst({ where: { id: reminder.id } }).then(requireRow);
+    assert.equal(after.nextRunAt?.toISOString(), sh(2026, 11, 6, 9, 0).toISOString());
+    assert.equal(after.updatedAt.getTime(), reminder.updatedAt.getTime());
+    await pollDueReminders({ now: sh(2026, 11, 6, 9, 0), reminderIds: [reminder.id], dispatch, passOver: passOver(false) });
+    assert.equal(jobs.length, 1);
+  });
+
   it("runs an interval task on its own cadence and a run-now occurrence alongside it", async () => {
     const reminder = await seed({ title: "interval", schedule: { kind: "interval", everyMinutes: 30, start: "2026-11-04T10:00" }, now: sh(2026, 11, 4, 9, 50) });
     const { jobs, dispatch } = collector();

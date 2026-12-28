@@ -1,5 +1,6 @@
-import { listReadyMcpServers } from "../../lib/mcp-oauth-lock";
-import { oomolTeamConfigFromEnv } from "@waka/connector-client";
+import { readyCustomApis } from "@waka/db";
+import { mcpServersByReadiness } from "../../lib/mcp-oauth-lock";
+import { oomolProjectConfigFromEnv, oomolTeamConfigFromEnv } from "@waka/connector-client";
 
 import type { Locale } from "../../lib/locale";
 import { chatConnectionAccounts } from "./connector-accounts";
@@ -41,11 +42,17 @@ type ActiveConnectedAccount = {
   serviceName: string;
   label: string;
   scope: "team" | "personal";
+  sharedBy?: string;
 };
 
 export type ConnectedSummary = {
   accounts: ActiveConnectedAccount[];
   mcpServers: string[];
+  /** Enabled MCP servers whose tools are missing until a team admin signs in to them. */
+  mcpSignIn?: Array<{ id: string; name: string }>;
+  customApis?: string[];
+  /** The deployment can open a sign-in for a new account from a chat. */
+  canConnect?: boolean;
 };
 
 export function emptyConnectedSummary(): ConnectedSummary {
@@ -75,12 +82,12 @@ export function formatProviderName(provider: string): string {
 }
 
 export function hasConnectedItems(summary: ConnectedSummary | undefined): boolean {
-  return Boolean(summary && (summary.accounts.length > 0 || summary.mcpServers.length > 0));
+  return Boolean(summary && (summary.accounts.length > 0 || summary.mcpServers.length > 0 || summary.customApis?.length));
 }
 
 /**
  * Load active (`status === "active"`) connector accounts and enabled MCP servers visible in the given scope.
- * - Pass `userId` for 1:1 chats (team + member's personal accounts).
+ * - Pass `userId` for 1:1 chats (team accounts, the member's own and those a teammate shares with them).
  * - Pass `userId: null` for shared channels (team accounts only; never leaks personal accounts).
  * - Pass `personalOnly: true` to exclude team connector accounts (returns requester personal accounts when `userId` is set, or no connector accounts when `userId` is `null`; `includeMcp` defaults to `!personalOnly`).
  */
@@ -96,13 +103,14 @@ export async function activeConnectedSummary(input: {
   const includeMcp = input.includeMcp ?? !personalOnly;
   const connectorsEnabled = Boolean(oomolTeamConfigFromEnv(env));
 
-  const [rawAccounts, rawMcp] = await Promise.all([
+  const [rawAccounts, mcp, apis] = await Promise.all([
     connectorsEnabled
       ? chatConnectionAccounts(input.orgId, input.userId, personalOnly).catch(() => [])
       : Promise.resolve([]),
     includeMcp
-      ? listReadyMcpServers(input.orgId).catch(() => [])
-      : Promise.resolve([]),
+      ? mcpServersByReadiness(input.orgId).catch(() => null)
+      : null,
+    personalOnly ? [] : readyCustomApis(input.orgId).catch(() => []),
   ]);
 
   const accounts: ActiveConnectedAccount[] = [];
@@ -116,14 +124,18 @@ export async function activeConnectedSummary(input: {
       serviceName,
       label,
       scope: account.scope,
+      ...(account.sharedBy ? { sharedBy: sanitizeDisplayText(account.sharedBy) } : {}),
     });
   }
 
-  const mcpServers = rawMcp
+  const mcpServers = (mcp?.ready ?? [])
     .map((server) => sanitizeDisplayText(server.name))
     .filter(Boolean);
 
-  return { accounts, mcpServers };
+  return { accounts, mcpServers,
+    ...(mcp?.waiting.length && { mcpSignIn: mcp.waiting.map(({ id, name }) => ({ id, name: sanitizeDisplayText(name) })) }),
+    ...(apis.length && { customApis: apis.map(api => sanitizeDisplayText(api.name)) }),
+    ...(connectorsEnabled && oomolProjectConfigFromEnv(env) && { canConnect: true }) };
 }
 
 type ConnectedServiceGroup = {
@@ -148,9 +160,10 @@ function groupConnectedAccounts(accounts: ActiveConnectedAccount[]): ConnectedSe
 function formatAccountEntry(account: ActiveConnectedAccount, includeScope: boolean): string {
   const sameAsService = !account.label || account.label.toLowerCase() === account.serviceName.toLowerCase();
   if (includeScope) {
+    const access = account.sharedBy ? `${account.scope}, shared by ${account.sharedBy}` : account.scope;
     return sameAsService
-      ? `${account.serviceName} (${account.scope})`
-      : `${account.serviceName} ("${account.label}", ${account.scope})`;
+      ? `${account.serviceName} (${access})`
+      : `${account.serviceName} ("${account.label}", ${access})`;
   }
   return sameAsService ? account.serviceName : `${account.serviceName} (${account.label})`;
 }
@@ -242,6 +255,7 @@ export function formatConnectedListDetails(
   const groups = groupConnectedAccounts(summary.accounts);
   const items = [
     ...groups.map((group) => formatServiceGroup(group, { includeScope, accountsLabel })),
+    ...(summary.customApis ?? []).map(name => includeScope ? `${name} (REST API)` : name),
     ...summary.mcpServers.map((name) => (includeScope ? `${name} (MCP)` : name)),
   ];
   const totalItems = items.length;
@@ -285,7 +299,7 @@ export function formatConnectedSummaryForPrompt(summary: ConnectedSummary): stri
   });
   if (!list) return null;
   if (omittedCount > 0) {
-    return `Active integrations already connected and available in this chat: ${list}. Additional active integrations are omitted above for brevity — never assume an unlisted service is unconnected; call manual or connector_search_actions to check the full list. Use connected integrations directly when relevant instead of asking which account is connected or assuming nothing is connected.`;
+    return `Active integrations already connected and available in this chat: ${list}. Additional active integrations are omitted above for brevity — never assume an unlisted service is unconnected; call manual or integration_search to check the full list. Use connected integrations directly when relevant instead of asking which account is connected or assuming nothing is connected.`;
   }
-  return `Active integrations already connected and available in this chat: ${list}. Use them directly when relevant instead of asking which account is connected or assuming nothing is connected. For full capability/inventory questions, multiple accounts of the same service, or expired accounts, still call manual or connector_search_actions.`;
+  return `Active integrations already connected and available in this chat: ${list}. Use them directly when relevant instead of asking which account is connected or assuming nothing is connected. For full capability/inventory questions, multiple accounts of the same service, or expired accounts, still call manual or integration_search.`;
 }

@@ -82,6 +82,8 @@ test("web: console tasks default to personal task mode with simplified form, sho
       WAKA_MODEL: modelId,
       AI_GATEWAY_API_KEY: "test-gateway-key",
       RESEND_API_KEY: "",
+      // The full sandbox installs LibreOffice on a machine without the prepared image, longer than a turn may take here.
+      WAKA_E2E_BASE_SANDBOX: "1",
     }, { cleanEnv: true });
 
     // The member's chat holds something the separate run must not see.
@@ -98,15 +100,15 @@ test("web: console tasks default to personal task mode with simplified form, sho
     // Create the task in the console: single channel hides Send to, Who can see it, and How it runs,
     // and saves as a personal task running separately each time (task mode).
     await page.goto(web.url + "/reminders");
-    await page.getByRole("button", { name: "New task", exact: true }).first().click();
+    await page.getByRole("button", { name: "New automation", exact: true }).first().click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Title").fill("Vendor watch");
     await dialog.getByLabel("What should Waka do?").fill(INSTRUCTION);
-    t.assert.equal(await dialog.getByText("Send to", { exact: true }).count(), 0);
+    t.assert.equal(await dialog.getByText("Send results to", { exact: true }).count(), 0);
     t.assert.equal(await dialog.getByText("Who can see it", { exact: true }).count(), 0);
     t.assert.equal(await dialog.getByText("How it runs", { exact: true }).count(), 0);
     await t.screenshot(page, "form-web-only-en", { caption: "英文界面（仅网页聊天）：新建定时任务弹窗只保留标题、指令与重复时间，隐藏发到哪里、谁能看到与运行方式。" });
-    await dialog.getByRole("button", { name: "Create task" }).click();
+    await dialog.getByRole("button", { name: "Create automation" }).click();
     await page.getByRole("button", { name: "Open Vendor watch", exact: true }).waitFor({ timeout: 30_000 });
     const tasksPath = `/api/orgs/${team.id}/reminders`;
     const task = (await t.api(owner, tasksPath)).items.find((item) => item.title === "Vendor watch");
@@ -162,18 +164,18 @@ test("web: console tasks default to personal task mode with simplified form, sho
     t.assert.match(JSON.stringify(requests.at(-1).input.prompt), /Recent runs of this task, newest first[^"]*blocked/);
     await page.goto(`${web.url}/reminders/${task.id}?tab=runs`);
     const runs = page.getByRole("tabpanel");
-    for (const label of ["Task blocked", "Partially completed", "Completed"]) {
+    for (const label of ["Blocked", "Partially completed", "Completed"]) {
       await runs.getByText(label, { exact: true }).first().waitFor();
     }
     t.assert.equal(await runs.getByText("Sent", { exact: true }).count(), 0);
     t.assert.equal(await runs.getByText("Completed", { exact: true }).count(), 2);
     t.assert.match(await runs.getByText("Partially completed", { exact: true }).getAttribute("class"), /text-orange/);
-    t.assert.match(await runs.getByText("Task blocked", { exact: true }).getAttribute("class"), /text-destructive/);
+    t.assert.match(await runs.getByText("Blocked", { exact: true }).getAttribute("class"), /text-destructive/);
     await t.screenshot(page, "task-outcomes", { caption: "All four messages arrived. The two latest runs report a partial check and a blocked check." });
     await page.goto(web.url + "/chat");
     await replies.getByText("Checked release notes. Could not check the vendor file.", { exact: true }).waitFor();
     await replies.getByText("Could not check the vendor file.", { exact: true }).waitFor();
-    t.assert.equal(await replies.filter({ hasText: /Partially completed|Task blocked/i }).count(), 0);
+    t.assert.equal(await replies.filter({ hasText: /Partially completed|Blocked/i }).count(), 0);
     await replies.getByText("Checked release notes. Could not check the vendor file.", { exact: true }).evaluate((element) => element.scrollIntoView({ block: "center", behavior: "instant" }));
     await t.screenshot(page, "task-gaps", { caption: "The notifications identify what Waka could not check." });
 
@@ -187,17 +189,20 @@ test("web: console tasks default to personal task mode with simplified form, sho
       [memberId, `wa-e2e-${owner.userId}`],
     );
     await page.goto(web.url + "/reminders");
-    await page.getByRole("button", { name: "New task", exact: true }).first().click();
+    await page.getByRole("button", { name: "New automation", exact: true }).first().click();
     const multiDialog = page.getByRole("dialog");
-    await multiDialog.getByText("Send to", { exact: true }).waitFor();
+    await multiDialog.getByText("Send results to", { exact: true }).waitFor();
     t.assert.equal(await multiDialog.getByText("Who can see it", { exact: true }).count(), 0);
     t.assert.equal(await multiDialog.getByText("How it runs", { exact: true }).count(), 0);
     await multiDialog.getByLabel("Title").fill("WhatsApp digest");
     await multiDialog.getByLabel("What should Waka do?").fill("Send the weekly digest.");
-    await multiDialog.getByRole("combobox", { name: "Send to" }).click();
+    const preview = multiDialog.locator('p[aria-live="polite"]');
+    await preview.getByText(/→ Private Web chat with Waka/).waitFor();
+    await multiDialog.getByRole("combobox", { name: "Send results to" }).click();
     await page.getByRole("option", { name: "My WhatsApp" }).click();
+    await preview.getByText(/→ Private WhatsApp chat with Waka/).waitFor();
     await t.screenshot(page, "form-multi-channel-en", { caption: "关联 WhatsApp 后（2 个可选渠道），新建弹窗自动显示「Send to」下拉框并可切换到 WhatsApp；其余两项仍隐藏。" });
-    await multiDialog.getByRole("button", { name: "Create task" }).click();
+    await multiDialog.getByRole("button", { name: "Create automation" }).click();
     await page.getByRole("button", { name: "Open WhatsApp digest", exact: true }).waitFor({ timeout: 30_000 });
     const waTask = (await t.api(owner, tasksPath)).items.find((item) => item.title === "WhatsApp digest");
     t.assert.equal(waTask.channel, "whatsapp");
@@ -234,10 +239,10 @@ test("web: console tasks default to personal task mode with simplified form, sho
     await page.getByRole("button", { name: "Edit", exact: true }).click();
     const editConvoDialog = page.getByRole("dialog");
     await editConvoDialog.getByLabel("Title").fill("Chat follow-up renamed");
-    t.assert.equal(await editConvoDialog.getByText("Send to", { exact: true }).count(), 0);
+    t.assert.equal(await editConvoDialog.getByText("Send results to", { exact: true }).count(), 0);
     t.assert.equal(await editConvoDialog.getByText("Who can see it", { exact: true }).count(), 0);
     t.assert.equal(await editConvoDialog.getByText("How it runs", { exact: true }).count(), 0);
-    await editConvoDialog.getByRole("button", { name: "Save task" }).click();
+    await editConvoDialog.getByRole("button", { name: "Save automation" }).click();
     await page.getByRole("heading", { name: "Chat follow-up renamed" }).waitFor({ timeout: 30_000 });
     const convoAfter = (await t.api(owner, `${tasksPath}/${convoCreated.reminder.id}`)).reminder;
     t.assert.equal(convoAfter.visibility, "personal");
@@ -248,10 +253,10 @@ test("web: console tasks default to personal task mode with simplified form, sho
     await page.getByRole("button", { name: "Edit", exact: true }).click();
     const editTeamDialog = page.getByRole("dialog");
     await editTeamDialog.getByLabel("Title").fill("Team weekly renamed");
-    t.assert.equal(await editTeamDialog.getByText("Send to", { exact: true }).count(), 0);
+    t.assert.equal(await editTeamDialog.getByText("Send results to", { exact: true }).count(), 0);
     t.assert.equal(await editTeamDialog.getByText("Who can see it", { exact: true }).count(), 0);
     t.assert.equal(await editTeamDialog.getByText("How it runs", { exact: true }).count(), 0);
-    await editTeamDialog.getByRole("button", { name: "Save task" }).click();
+    await editTeamDialog.getByRole("button", { name: "Save automation" }).click();
     await page.getByRole("heading", { name: "Team weekly renamed" }).waitFor({ timeout: 30_000 });
     const teamAfter = (await t.api(owner, `${tasksPath}/${teamCreated.reminder.id}`)).reminder;
     t.assert.equal(teamAfter.visibility, "org");
@@ -264,7 +269,7 @@ test("web: console tasks default to personal task mode with simplified form, sho
     await zh.goto(web.url + "/reminders");
     await zh.getByRole("button", { name: "新建任务", exact: true }).first().click();
     const zhMultiDialog = zh.getByRole("dialog");
-    await zhMultiDialog.getByText("发到", { exact: true }).waitFor();
+    await zhMultiDialog.getByText("结果发到", { exact: true }).waitFor();
     t.assert.equal(await zhMultiDialog.getByText("谁能看到", { exact: true }).count(), 0);
     t.assert.equal(await zhMultiDialog.getByText("运行方式", { exact: true }).count(), 0);
     await t.screenshot(zh, "form-zh-multi", { caption: "中文界面（多渠道）：关联 WhatsApp 时显示「发到」下拉框，不显示「谁能看到」和「运行方式」。" });
@@ -275,7 +280,7 @@ test("web: console tasks default to personal task mode with simplified form, sho
     await zh.getByRole("button", { name: "新建任务", exact: true }).first().click();
     const zhSingleDialog = zh.getByRole("dialog");
     await zhSingleDialog.getByLabel("标题").waitFor();
-    t.assert.equal(await zhSingleDialog.getByText("发到", { exact: true }).count(), 0);
+    t.assert.equal(await zhSingleDialog.getByText("结果发到", { exact: true }).count(), 0);
     t.assert.equal(await zhSingleDialog.getByText("谁能看到", { exact: true }).count(), 0);
     t.assert.equal(await zhSingleDialog.getByText("运行方式", { exact: true }).count(), 0);
     await t.screenshot(zh, "form-zh-single", { caption: "中文界面（仅网页聊天）：新建弹窗只保留标题、指令和重复时间，三项冗余控件均已隐藏。" });
@@ -286,7 +291,7 @@ test("web: console tasks default to personal task mode with simplified form, sho
     await zh.getByRole("button", { name: "编辑", exact: true }).click();
     const zhEditDialog = zh.getByRole("dialog");
     await zhEditDialog.getByLabel("标题").waitFor();
-    t.assert.equal(await zhEditDialog.getByText("发到", { exact: true }).count(), 0);
+    t.assert.equal(await zhEditDialog.getByText("结果发到", { exact: true }).count(), 0);
     t.assert.equal(await zhEditDialog.getByText("谁能看到", { exact: true }).count(), 0);
     t.assert.equal(await zhEditDialog.getByText("运行方式", { exact: true }).count(), 0);
     await t.screenshot(zh, "form-zh-edit", { caption: "中文界面：编辑定时任务弹窗同样不显示发到、谁能看到与运行方式。" });

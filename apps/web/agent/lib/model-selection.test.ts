@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, test } from "node:test";
 import { randomUUID } from "node:crypto";
-import { db, tables } from "@waka/db";
+import { db, grantStripeCredits, tables } from "@waka/db";
 import { eq } from "drizzle-orm";
 
 import { generateText, jsonSchema, stepCountIs, streamText, tool } from "ai";
@@ -12,13 +12,14 @@ import { captureProductEvents, ownProperties } from "../../lib/analytics/capture
 import { CURATED_MODELS, DEFAULT_WORKSPACE_MODEL_ID, isAllowedModelId, modelDisplayName, selectableModels } from "../../lib/model-catalog";
 import { modelCommandPrefix } from "../../lib/model-command";
 import { modelSelection, parseModelCommand, resolveTurnModel, statedContextWindow } from "./model-selection";
+import { scheduledToolsContext } from "./scheduled-tools-fixture";
 import { slackWorkspace } from "./slack-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
 
 after(() => db.$client.end());
 
 test("selects WAKA_MODEL, or the default model, by ID when no context window is given", () => {
-  assert.equal(modelSelection({}), "anthropic/claude-sonnet-5.5");
+  assert.equal(modelSelection({}), "anthropic/claude-sonnet-5.6");
   assert.equal(modelSelection({ WAKA_MODEL: "  " }), DEFAULT_WORKSPACE_MODEL_ID);
   assert.equal(modelSelection({ WAKA_MODEL: " openai/gpt-5.5 " }), "openai/gpt-5.5");
 });
@@ -29,7 +30,7 @@ test("states the context window for a model the build catalog does not list", ()
     modelContextWindowTokens: 200_000,
   });
   assert.deepEqual(modelSelection({ WAKA_MODEL_CONTEXT_TOKENS: "1000000" }), {
-    model: "anthropic/claude-sonnet-5.5",
+    model: "anthropic/claude-sonnet-5.6",
     modelContextWindowTokens: 1_000_000,
   });
 });
@@ -130,7 +131,7 @@ test("only the curated catalog and the deployment model are selectable", () => {
   assert.deepEqual(selectableModels({ ...env, WAKA_MODEL_BASE_URL: "https://example.test" }), []);
 });
 
-function context(current: ReturnType<typeof memberAuth>, text: string) {
+function context(current: ReturnType<typeof memberAuth>, text: string, latestMessage = text) {
   const cache = new Map<string, unknown>();
   let reads = 0;
   const turnId = randomUUID();
@@ -139,7 +140,7 @@ function context(current: ReturnType<typeof memberAuth>, text: string) {
     turn: { id: turnId, status: "running", input: [{ kind: "text", text }] },
     async messages() {
       reads++;
-      return [{ role: "user", content: "!deep" }, { role: "user", content: [{ type: "text", text }] }];
+      return [{ role: "user", content: "!deep" }, { role: "user", content: [{ type: "text", text: latestMessage }] }];
     },
     async memo(key: unknown, read: () => Promise<unknown>) {
       assert.deepEqual(key, ["model-selection", turnId]);
@@ -164,7 +165,7 @@ test("the same turn resolves once, in command, channel, personal, workspace and 
   for (const app of ["waka-web", "waka-telegram", "waka-whatsapp", "waka-imessage"] as const) {
     const auth = memberAuth(app, f);
     assert.equal((await pick(auth)).modelId, "openai/gpt-6.3-astra");
-    assert.equal((await pick(auth, "!deep")).modelId, "anthropic/claude-opus-5.5");
+    assert.equal((await pick(auth, "!deep")).modelId, "anthropic/claude-opus-5.6");
   }
   assert.equal((await pick(slack)).modelId, "openai/gpt-6.3-astra");
   await db.insert(tables.slackChannelPolicy).values({ organizationId: f.orgId, slackChannelId: "CROOM",
@@ -175,6 +176,11 @@ test("the same turn resolves once, in command, channel, personal, workspace and 
   assert.equal(decision.commandApplied, true);
   assert.deepEqual(modelSelection(env, decision), { model: "anthropic/claude-haiku-5.5", modelContextWindowTokens: 90000 });
   assert.equal(modelSelection(env, await pick(slack)), "google/gemini-3.8-flash");
+  // Scheduled runs keep the prompt cache for an hour. Eve refuses the setting for other models.
+  const modelOptions = { promptCache: { anthropic: { ttl: "1h" } } };
+  assert.deepEqual(modelSelection(env, decision, true), { model: "anthropic/claude-haiku-5.5", modelContextWindowTokens: 90000, modelOptions });
+  assert.deepEqual(modelSelection({}, undefined, true), { model: "anthropic/claude-sonnet-5.6", modelOptions });
+  assert.equal(modelSelection(env, await pick(slack), true), "google/gemini-3.8-flash");
   await db.update(tables.organization).set({ fastModel: "default", deepModel: "default" }).where(eq(tables.organization.id, f.orgId));
   assert.deepEqual(await resolveTurnModel(run.ctx, env), decision);
   assert.equal(run.reads(), 1);
@@ -182,6 +188,33 @@ test("the same turn resolves once, in command, channel, personal, workspace and 
     const disabled = await pick(slack, command);
     assert.deepEqual([disabled.modelId, disabled.commandApplied], ["google/gemini-3.8-flash", false]);
   }
+});
+
+test("Free teams ignore stored defaults and commands until the first purchase", async t => {
+  const f = await slackWorkspace(t);
+  const env = { WAKA_BILLING: "1", WAKA_MODEL: "vendor/custom" };
+  const events = captureProductEvents(t);
+  const web = memberAuth("waka-web", f);
+  const slack = f.makeContext("CROOM").session.auth.current;
+  const pick = (auth = web, text = "hello") => resolveTurnModel(context(auth, text).ctx, env);
+  await db.update(tables.organization).set({ defaultModel: "google/gemini-4-neon" }).where(eq(tables.organization.id, f.orgId));
+  await db.update(tables.member).set({ defaultModel: "openai/gpt-6.3-astra" }).where(eq(tables.member.id, f.memberId));
+  await db.insert(tables.slackChannelPolicy).values({ organizationId: f.orgId, slackChannelId: "CROOM",
+    slackTeamId: f.makeContext("CROOM").channel.metadata.teamId, defaultModel: "google/gemini-3.8-flash" });
+  assert.equal((await pick(slack)).modelId, DEFAULT_WORKSPACE_MODEL_ID);
+  assert.equal((await pick()).modelId, DEFAULT_WORKSPACE_MODEL_ID);
+  for (const command of ["fast", "deep"]) {
+    const result = await pick(web, "!" + command);
+    assert.deepEqual([result.modelId, result.command, result.commandApplied], [DEFAULT_WORKSPACE_MODEL_ID, command, false]);
+    const event = await events.next();
+    assert.equal(event.event, "waka_model_command");
+    assert.equal(event.properties.stage, "ignored");
+  }
+  await grantStripeCredits(f.orgId, "in_" + f.orgId, BigInt(100), { source: "top_up" });
+  assert.equal((await pick()).modelId, "openai/gpt-6.3-astra");
+  assert.equal((await pick(slack)).modelId, "google/gemini-3.8-flash");
+  assert.equal((await pick(web, "!deep")).commandApplied, true);
+  assert.equal((await events.next()).properties.stage, "applied");
 });
 
 test("scheduled deliveries ignore personal models and commands, and custom endpoints skip all routing", async t => {
@@ -201,6 +234,47 @@ test("scheduled deliveries ignore personal models and commands, and custom endpo
   assert.deepEqual([selected.modelId, selected.commandApplied, run.reads()], ["one", false, 0]);
 });
 
+test("a member's task runs on the level its saved instruction names, over the model of its channel", async t => {
+  const f = await slackWorkspace(t);
+  const events = captureProductEvents(t);
+  const channelModel = "google/gemini-3.8-flash", hour = { promptCache: { anthropic: { ttl: "1h" } } };
+  await db.insert(tables.slackChannelPolicy).values({ organizationId: f.orgId, slackChannelId: "CROOM",
+    slackTeamId: f.makeContext("CROOM").channel.metadata.teamId, defaultModel: channelModel,
+    allowExternalPrompt: true, threadReplyMode: "auto", newPostsMode: "auto" });
+  const set = (values: Partial<typeof tables.organization.$inferInsert>) =>
+    db.update(tables.organization).set(values).where(eq(tables.organization.id, f.orgId));
+  const due = async (instruction: string, unowned = false) =>
+    (await scheduledToolsContext(f, "CROOM:123.456", "org", unowned, instruction)).ctx.session.auth.current;
+  // The trigger carries the instruction, and quoted material can carry a command. Neither is read as one.
+  const call = async (auth: ReturnType<typeof memberAuth>, env = {}) => {
+    const run = context(auth, "Instruction: !fast");
+    const decision = await resolveTurnModel(run.ctx, env);
+    assert.equal(run.reads(), 0);
+    return modelSelection(env, decision, true);
+  };
+  const deep = await due("!deep Compare the suppliers."), fast = await due("Compare the suppliers. !FAST");
+  for (const run of [fast, deep]) {
+    assert.deepEqual(await call(run, { WAKA_BILLING: "1" }), { model: DEFAULT_WORKSPACE_MODEL_ID, modelOptions: hour });
+  }
+  assert.deepEqual(await call(deep), { model: "anthropic/claude-opus-5.6", modelOptions: hour });
+  assert.deepEqual(await call(fast), { model: "anthropic/claude-haiku-5.5", modelOptions: hour });
+  assert.equal(await call(await due("Compare the suppliers. Never use `!deep`.")), channelModel);
+  // An outside participant's task has no member.
+  assert.equal(await call(await due("!deep Compare the suppliers.", true)), channelModel);
+  // The task saves the level, not a model.
+  await set({ deepModel: "openai/gpt-6.3-astra" });
+  assert.equal(await call(deep), "openai/gpt-6.3-astra");
+  await set({ deepModel: "default" });
+  assert.equal(await call(deep), channelModel);
+  assert.ok(typeof await call(deep, { WAKA_MODEL: "one", WAKA_MODEL_BASE_URL: "https://example.test", WAKA_MODEL_CONTEXT_TOKENS: "10000" }) === "object");
+  // A member's task may post where nobody can type !deep.
+  await set({ deepModel: null });
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = f.orgId;
+  f.room.external = true;
+  assert.deepEqual(await call(await due("!deep Compare the suppliers.")), { model: "anthropic/claude-opus-5.6", modelOptions: hour });
+  await events.none();
+});
+
 test("Slack outsider, guest and unverified messages cannot select deep or inherit a personal model", async t => {
   const f = await slackWorkspace(t);
   const auth = f.makeContext("CROOM").session.auth.current;
@@ -212,7 +286,7 @@ test("Slack outsider, guest and unverified messages cannot select deep or inheri
     f.room[flag] = true;
     for (const caller of [auth, outsider]) {
       const deep = await resolveTurnModel(context(caller, "!deep").ctx, {});
-      assert.deepEqual([deep.modelId, deep.commandApplied], ["anthropic/claude-sonnet-5.5", false]);
+      assert.deepEqual([deep.modelId, deep.commandApplied], ["anthropic/claude-sonnet-5.6", false]);
       assert.equal((await resolveTurnModel(context(caller, "!fast").ctx, {})).commandApplied, true);
     }
     f.room[flag] = false;
@@ -236,4 +310,45 @@ test("Slack uses only a signed trigger and records a command once without messag
   assert.equal(event.event, "waka_model_command");
   assert.deepEqual(ownProperties(event), { product: "waka", org_id: f.orgId, source: "agent", command: "fast", stage: "applied" });
   await events.none();
+});
+
+test("Teams selects from the opening request and applies the admitted room's model policy", async t => {
+  const f = await slackWorkspace(t);
+  await db.update(tables.organization).set({ defaultModel: "google/gemini-4-neon" }).where(eq(tables.organization.id, f.orgId));
+  await db.update(tables.member).set({ defaultModel: "openai/gpt-6.3-astra" }).where(eq(tables.member.id, f.memberId));
+  const room = { teamsConnectionId: "install", teamsTenantId: "tenant", teamsConversationType: "channel" };
+  const internal = memberAuth("waka-teams", f, room);
+  const external = memberAuth("waka-teams", f, { ...room, teamsExternalFingerprint: "verified-external-audience" });
+  const scheduled = memberAuth("waka-teams", f, { ...room, scheduledOccurrenceId: "run", scheduledSegmentId: "segment" });
+  const pick = async (auth: typeof internal, request: string) => {
+    const run = context(auth, request, "<teams_channel_context>Earlier !deep request</teams_channel_context>");
+    const result = await resolveTurnModel(run.ctx, {});
+    assert.equal(run.reads(), 0);
+    return [result.modelId, result.command, result.commandApplied];
+  };
+  assert.deepEqual(await pick(internal, "Hello"), ["openai/gpt-6.3-astra", null, false]);
+  assert.deepEqual(await pick(internal, "!deep"), ["anthropic/claude-opus-5.6", "deep", true]);
+  assert.deepEqual(await pick(external, "Hello"), ["google/gemini-4-neon", null, false]);
+  assert.deepEqual(await pick(external, "!deep"), ["google/gemini-4-neon", "deep", false]);
+  assert.deepEqual(await pick(external, "!fast"), ["anthropic/claude-haiku-5.5", "fast", true]);
+  assert.deepEqual(await pick(scheduled, "!fast"), ["google/gemini-4-neon", null, false]);
+});
+
+test("retired 5.5 selections upgrade to 5.6 without downgrading Opus to Sonnet and preserve display names", async t => {
+  assert.equal(modelDisplayName("anthropic/claude-sonnet-5.5"), "Claude Sonnet 5.5");
+  assert.equal(modelDisplayName("anthropic/claude-opus-5.5"), "Claude Opus 5.5");
+  const f = await slackWorkspace(t);
+  const web = memberAuth("waka-web", f);
+  const slack = f.makeContext("CROOM").session.auth.current;
+  await db.update(tables.organization).set({ defaultModel: "anthropic/claude-opus-5.5" }).where(eq(tables.organization.id, f.orgId));
+  assert.equal((await resolveTurnModel(context(web, "hello").ctx, {})).modelId, "anthropic/claude-opus-5.6");
+  await db.update(tables.organization).set({ defaultModel: null }).where(eq(tables.organization.id, f.orgId));
+  await db.update(tables.member).set({ defaultModel: "anthropic/claude-opus-5.5" }).where(eq(tables.member.id, f.memberId));
+  assert.equal((await resolveTurnModel(context(web, "hello").ctx, {})).modelId, "anthropic/claude-opus-5.6");
+  await db.update(tables.member).set({ defaultModel: null }).where(eq(tables.member.id, f.memberId));
+  await db.insert(tables.slackChannelPolicy).values({
+    organizationId: f.orgId, slackChannelId: "CROOM",
+    slackTeamId: f.makeContext("CROOM").channel.metadata.teamId, defaultModel: "anthropic/claude-opus-5.5",
+  });
+  assert.equal((await resolveTurnModel(context(slack, "hello").ctx, {})).modelId, "anthropic/claude-opus-5.6");
 });

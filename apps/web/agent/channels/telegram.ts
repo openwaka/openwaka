@@ -1,22 +1,29 @@
+import { approvalShown, installApprovalSteering, messageTime } from "../lib/approval-steer";
+import { approvalWaits } from "../lib/waiting-approvals";
+import { eventRunLive, settleChatEventRun, silentEvent } from "../lib/event-dispatch";
 import { postLinkReply } from "../lib/channel-welcome";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { agentActor, approvalPresentation } from "../lib/product-events";
 import { db, telegramMemberOf, type MessagePart } from "@waka/db";
 import { sql } from "drizzle-orm";
 import { POST, type ChannelEventContext, type RouteHandlerArgs } from "eve/channels";
-import { telegramChannel, type TelegramChannelContext, type TelegramChannelState, type TelegramHandle } from "eve/channels/telegram";
+import { telegramChannel, telegramContinuationToken, type TelegramChannelContext, type TelegramChannelState, type TelegramHandle } from "eve/channels/telegram";
 import { call } from "eve/events";
+import { offeredAlwaysApprove } from "../../lib/connector-always-approve";
 
 import { offeredBudget } from "../../lib/aisa-choices";
 import { recordAiReadiness } from "../../lib/ai-readiness";
 import { withWebhookEvent } from "../../lib/event-log";
+import { updateStopNotice } from "../../lib/stopped-runs";
 import { TELEGRAM_WEBHOOK_PATH, telegramBotToken, telegramWebhookSecret, validTelegramWebhook } from "../../lib/telegram-bot";
 import { inferApprovalLocale } from "../../lib/approval-copy";
+import { splitDetails } from "../../lib/approval-details";
+import { declineUnshown, showDetails } from "../lib/approval-details";
 import {
   buildLocalizedTelegramApproval,
   clearTrackedInteractions,
   extractPlainMessageText,
-  formatTelegramSettledApproval,
+  formatTelegramSettledApproval, settledAlwaysApprove,
   interactionLocale,
   resolveTypedApprovalInput,
   trackOpenedInteraction,
@@ -24,11 +31,13 @@ import {
   type ApprovalOption,
   type TelegramHitlState,
 } from "../lib/approval-ux";
-import { telegramBatchClick, telegramBatchControls, telegramBudgetSelection } from "../lib/batch-channel-controls";
+import { telegramBatchClick, telegramBatchControls, telegramBudgetSelection, telegramAlwaysSelection } from "../lib/batch-channel-controls";
 import { batchRows, selectedIndices } from "../../lib/batch-selection";
-import { creditNotice } from "../lib/credit-notice";
-import { deliverFinalReply, fetchFinalReply } from "../lib/final-reply";
-import { failScheduledRun, finishScheduledRun } from "../lib/scheduled-result";
+import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
+import { deliverFinalReply, fetchFinalReply, RefusedDelivery } from "../lib/final-reply";
+import { CONTINUED_RUN, giveBackContinuedRun, privateChatBusy, sendReply } from "../lib/continued-run";
+import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, unfinishedRunLine, withholdScheduledRun } from "../lib/scheduled-result";
+import { answerScheduledBudget, hasScheduledCard, privateChatInput, scheduledOutcome, showScheduledBudget } from "../lib/scheduled-budget";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { currentTelegramLink, telegramAuth, verifyTelegramScheduledRun } from "../lib/telegram-auth";
 import {
@@ -37,9 +46,10 @@ import {
   type TelegramProgressState,
 } from "../lib/telegram-progress";
 import { telegramIntake } from "../lib/telegram-intake";
-import { instructionsLocale } from "../lib/connector-sign-in";
+import type { SignInScope } from "../lib/connector-sign-in";
+import { parseSignInTarget, resolveSignInLocale, signInClass, signInProvider } from "../lib/slack-sign-in";
 import {
-  connectedAccountLabel, parseConnectorSignIn, signInCard, signInEndedCard, signInEnding, signInLocale, signInMember, type SignInMember,
+  connectedAccount, signInCard, signInEndedCard, signInEnding, signInLocale, signInMember, signInRetryPage, type SignInMember,
 } from "../lib/telegram-sign-in";
 import type { Locale } from "../../lib/locale";
 import { memberScope, record } from "../lib/tool-support";
@@ -49,9 +59,11 @@ import { turnFailureNotice } from "../lib/turn-failure";
 type ChannelState = TelegramChannelState & TelegramHitlState & {
   telegramProgress?: TelegramProgressState;
   callbackMessageId?: string;
-  /** Connector sign-in cards Waka posted, by eve interaction ID (see telegram-sign-in.ts). */
+  /** Sign-in cards Waka posted, by eve interaction ID (see telegram-sign-in.ts). `provider` is absent when linking a chat app. */
   connectorSignIns?: Record<string, {
-    messageId: string; provider: string; serviceName: string; scope: "personal" | "team"; connectionId?: string; openedAt: string;
+    /** The sign-in link, for a card that stays open after its turn moved on. */
+    url?: string;
+    messageId: string; provider?: string; serviceName: string; scope: SignInScope; connectionId?: string; openedAt: string;
     locale: Locale; member: SignInMember | null;
   }>;
 };
@@ -62,6 +74,38 @@ function progressContext({ channel, session }: ChannelEventContext<TelegramChann
     state: channel.state as ChannelState, telegram: channel.telegram, auth,
     isLinked: () => currentTelegramLink(auth, channel.telegram.chatId),
   };
+}
+
+const noticeThread = (address: string) => "telegram:" + address;
+
+export async function deliverScheduledTelegram(
+  auth: { authenticator: string; attributes: Record<string, unknown> }, segmentId: string, text: string, key: string,
+  chatId: string, post: (text: string) => Promise<{ id: string }>,
+) {
+  const { eventRunId } = auth.attributes;
+  if (typeof eventRunId === "string" && !await eventRunLive(eventRunId, segmentId)) return;
+  if (!await verifyTelegramScheduledRun(auth, chatId, segmentId)) {
+    await withholdScheduledRun(segmentId, "telegram_not_linked", text);
+    return;
+  }
+  const { line, stopped } = await unfinishedRunLine(segmentId, false, "chat");
+  try {
+    const { id } = await deliverFinalReply("telegram", async () => {
+      const sent = await post(text + line);
+      if (!sent.id) throw new Error("Telegram returned no message ID");
+      return sent;
+    }, undefined, agentActor(auth, key), eventRunId ? "rate-limit" : "scheduled");
+    const part: MessagePart = {
+      type: "tool-post_message", toolCallId: id, state: "output-available", input: { text }, output: { ok: true },
+    };
+    await finishScheduledRun(segmentId, null, [part]);
+    await updateStopNotice(auth.attributes.scheduledOccurrenceId, noticeThread(telegramContinuationToken({ chatId })), stopped);
+  } catch (error) {
+    if (!eventRunId && !(error instanceof RefusedDelivery)) return markDeliveryUnknown(segmentId, "telegram");
+    await failScheduledRun(segmentId, "telegram_send_failed", async (notice) => {
+      if (await verifyTelegramScheduledRun(auth, chatId, segmentId, "failed")) await post(notice);
+    }, text);
+  }
 }
 
 const bridge = telegramChannel({
@@ -115,25 +159,7 @@ const bridge = telegramChannel({
       const segmentId = auth?.attributes.scheduledSegmentId;
       const chatId = channel.telegram.chatId;
       if (auth && typeof segmentId === "string") {
-        if (!await verifyTelegramScheduledRun(auth, chatId, segmentId)) {
-          await finishScheduledRun(segmentId, "telegram_not_linked");
-          return;
-        }
-        try {
-          const { id } = await deliverFinalReply("telegram", async () => {
-            const sent = await channel.telegram.post(text);
-            if (!sent.id) throw new Error("Telegram returned no message ID");
-            return sent;
-          }, undefined, agentActor(auth, session.id + ":" + data.partId));
-          const part: MessagePart = {
-            type: "tool-post_message", toolCallId: id, state: "output-available", input: { text }, output: { ok: true },
-          };
-          await finishScheduledRun(segmentId, null, [part]);
-        } catch {
-          await failScheduledRun(segmentId, "telegram_send_failed", async (text) => {
-            if (await verifyTelegramScheduledRun(auth, chatId, segmentId, "failed")) await channel.telegram.post(text);
-          });
-        }
+        await deliverScheduledTelegram(auth, segmentId, text, session.id + ":" + data.partId, chatId, value => channel.telegram.post(value));
       } else if (await currentTelegramLink(auth, chatId)) {
         await deliverFinalReply("telegram", () => channel.telegram.post(text), {
           userId: auth?.attributes.userId,
@@ -146,18 +172,27 @@ const bridge = telegramChannel({
     async "turn.settled"({ data }, { channel, session, view }) {
       clearTelegramProgress(channel.state as ChannelState);
       clearTrackedInteractions(channel.state as ChannelState);
+      const auth = session.auth.current;
+      if (auth?.attributes.eventRunId) return settleChatEventRun(auth.attributes, data.outcome === "completed", silentEvent(auth.attributes, view, data.turnId));
+      const chatId = channel.telegram.chatId;
       if (data.outcome === "completed") {
         await recordAiReadiness(null).catch(() => console.warn("Could not clear AI Gateway readiness"));
+        const scope = lowCreditScope(auth);
+        const notice = scope && await currentTelegramLink(auth, chatId) && await lowCreditNotice(data, scope, { sessionId: session.id });
+        if (notice) await channel.telegram.post(notice).catch(() => console.warn("Could not send the low-credit notice"));
         return;
       }
-      const auth = session.auth.current;
       const segmentId = auth?.attributes.scheduledSegmentId;
-      const chatId = channel.telegram.chatId;
       if (auth && typeof segmentId === "string") {
-        await failScheduledRun(segmentId, data.error?.code ?? "eve_turn_cancelled", async (text) => {
-          if (await verifyTelegramScheduledRun(auth, chatId, segmentId, "failed")) await channel.telegram.post(text);
-        });
-      } else if (await currentTelegramLink(auth, chatId)) {
+        await failScheduledRun(segmentId, data.error?.code ?? "eve_turn_cancelled", async (text, { stopped }) => {
+          if (!await verifyTelegramScheduledRun(auth, chatId, segmentId, "failed")) return;
+          await channel.telegram.post(text);
+          await updateStopNotice(auth.attributes.scheduledOccurrenceId, noticeThread(telegramContinuationToken({ chatId })), stopped);
+        }, undefined, "chat");
+        return;
+      }
+      await giveBackContinuedRun({ session, view }, data.turnId, noticeThread(telegramContinuationToken({ chatId })));
+      if (await currentTelegramLink(auth, chatId)) {
         const notice = await creditNotice(data, memberScope({ current: auth }), { view, sessionId: session.id }) ??
           await turnFailureNotice(data);
         if (notice) await channel.telegram.post(notice);
@@ -179,6 +214,7 @@ if (!route) throw new Error("Eve Telegram webhook route is missing");
 const handleUpdate = route.handler;
 
 async function webhook(request: Request, args: RouteHandlerArgs<TelegramChannelState>) {
+  const received = Date.now();
   if (!telegramWebhookSecret()) return new Response("Telegram is not configured", { status: 503 });
   if (!validTelegramWebhook(request)) return new Response("unauthorized", { status: 401 });
   const update = record(await request.clone().json().catch(() => null));
@@ -194,8 +230,13 @@ async function webhook(request: Request, args: RouteHandlerArgs<TelegramChannelS
     const userId = String(sender.id);
     const member = await telegramMemberOf(userId);
     if (!member) return new Response("ok");
+    const scheduled = typeof callback.data === "string" && /^(run-[a-f0-9]{32}):(continue|stop-here|once|always|dont-allow)$/.exec(callback.data);
+    if (scheduled) {
+      await answerScheduledBudget(scheduled[1]!, scheduled[2]!, { channel: "waka-telegram", ...member });
+      return new Response("ok");
+    }
     const click = telegramBatchClick(callback.data);
-    callbackAuth = telegramAuth(member, userId, click ? { batchInteraction: click.interactionId, batchSelection: click.selected.join(",") || "NONE" } : telegramBudgetSelection(callback.data) ?? {});
+    callbackAuth = telegramAuth(member, userId, click ? { batchInteraction: click.interactionId, batchSelection: click.selected.join(",") || "NONE" } : telegramBudgetSelection(callback.data) ?? telegramAlwaysSelection(callback.data) ?? {});
     callbackMessageId = String(message.message_id);
   }
 
@@ -205,9 +246,20 @@ async function webhook(request: Request, args: RouteHandlerArgs<TelegramChannelS
       return {
         ...args.from(address),
         async send(message, options) {
-          return args.from(linkAddress(address, options.auth)).send(await applySkillCommand(message, options.auth?.attributes.orgId, "telegram"), {
-            ...options, idempotencyKey: typeof update?.update_id === "number" ? String(update.update_id) : undefined,
+          const input = await applySkillCommand(message, options.auth?.attributes.orgId, "telegram");
+          const { answer, turnPolicy } = await privateChatInput(options.auth, extractPlainMessageText(message));
+          if (answer) return answer;
+          const destination = linkAddress(address, options.auth);
+          const { message_id: messageId, date } = record(update?.message) ?? {};
+          const sentAt = typeof date === "number" ? date * 1_000 : undefined;
+          const send = (chosen: typeof options) => args.from(destination).send(input, {
+            ...chosen, turnPolicy, idempotencyKey: typeof update?.update_id === "number" ? String(update.update_id) : undefined,
+            state: { ...chosen.state, ...messageTime(received, sentAt) },
           });
+          return typeof messageId === "number" && sentAt !== undefined ? sendReply(options, {
+            // Intake admits only the person's own private chat.
+            channel: "telegram", thread: noticeThread(address), messageId: String(messageId), shared: false, sentAt,
+          }, async () => answer === null || privateChatBusy(options.auth, () => args.resolveSession(destination)), send) : send(options);
         },
         respond(answers, options) {
           if (!callbackAuth) throw new Error("Telegram callback requires a linked member");
@@ -232,8 +284,7 @@ function linkAddress(address: string, auth: { attributes: Record<string, unknown
 
 // Eve assigns short button IDs within each session. Match the original Telegram message too,
 // so a button from an old session cannot answer a new prompt with the same short ID.
-// Standalone localized confirmation/cancellation messages ("同意", "取消", "yes", "sim", etc.) also resolve
-// a single open approval directly instead of steering and withdrawing it.
+// Exact option labels and numbers also answer the current prompt.
 type TelegramAdapter = {
   deliver(
     payload: { answers?: readonly { interactionId: string }[]; message?: unknown; context?: readonly string[]; state?: Partial<ChannelState> },
@@ -256,6 +307,12 @@ adapter.deliver = async (payload, ctx) => {
     const webhookMessageId = payload.state?.callbackMessageId;
     if (webhookMessageId && webhookMessageId !== embeddedMessageId) return;
     const messageId = webhookMessageId ?? embeddedMessageId;
+    const always = telegramAlwaysSelection(callbackData);
+    if (always) {
+      const pending = ctx.state.wakaPendingApprovals?.[always.alwaysApprove];
+      if (!messageId || pending?.messageId !== messageId || !offeredAlwaysApprove(pending.prompt)) return;
+      return { answers: [{ interactionId: pending.interactionId, optionId: "approve" }], context: payload.context };
+    }
     const budget = telegramBudgetSelection(callbackData);
     if (budget) {
       const pending = ctx.state.wakaPendingApprovals?.[budget.budgetInteraction];
@@ -297,7 +354,8 @@ adapter.deliver = async (payload, ctx) => {
   if (!payload.answers?.length && payload.message !== undefined) {
     const typed = resolveTypedApprovalInput(ctx.state, extractPlainMessageText(payload.message));
     if (typed.kind === "answer") {
-      return { answers: [typed.answer], context: payload.context };
+      // Eve adds the chat and message IDs of every typed message as context. Without the text, the model would read that as an empty message.
+      return { answers: [typed.answer] };
     }
     if (typed.kind === "ambiguous") {
       await ctx.telegram?.post(typed.hint).catch(() => console.error("Telegram multi-approval hint delivery failed"));
@@ -307,11 +365,12 @@ adapter.deliver = async (payload, ctx) => {
   return originalDeliver(payload, ctx);
 };
 
-// Connector sign-ins and approvals get Waka's localized cards; every other interaction keeps eve's rendering.
+// Connector and chat app sign-ins, and approvals, get Waka's localized cards; every other interaction keeps eve's rendering.
 type InteractionEvent = {
   data: {
     interactionId: string;
     outcome?: string;
+    response?: { text?: string };
     subject?: object;
     request?: {
       kind?: string;
@@ -323,8 +382,9 @@ type InteractionEvent = {
 };
 type InteractionContext = {
   state: ChannelState;
-  session?: { auth?: { current?: { attributes: Record<string, unknown> } | null } };
+  session?: { id: string; auth: { current?: import("eve/context").SessionAuthContext | null } };
   telegram: TelegramHandle;
+  view?: unknown;
 };
 type InteractionHandler = (event: InteractionEvent, ctx: InteractionContext) => Promise<void>;
 const handlers = adapter as unknown as Record<"interaction.opened" | "interaction.settled", InteractionHandler | undefined>;
@@ -333,27 +393,46 @@ const defaultSettled = handlers["interaction.settled"];
 handlers["interaction.opened"] = async (event, ctx) => {
   resetTelegramProgressForInteraction(ctx.state);
   const { interactionId, request, subject } = event.data;
-  if (request?.kind === "budget" && isScheduledTelegramTurn(ctx.session?.auth?.current)) return;
+  if (request && ctx.session && hasScheduledCard(ctx.session.auth?.current, request) && isScheduledTelegramTurn(ctx.session.auth?.current)) {
+    if (ctx.telegram.chatId !== ctx.session.auth.current?.attributes.telegramUserId) return;
+    return showScheduledBudget(ctx.session, interactionId, async (card, id, locale) => {
+      const rendered = buildLocalizedTelegramApproval({}, id, card, locale);
+      const sent = await ctx.telegram.post({ text: rendered.text, reply_markup: rendered.reply_markup });
+      if (!sent.id) throw new Error("Missing Telegram card receipt");
+      trackOpenedInteraction(ctx.state, { interactionId, kind: "budget", messageId: sent.id }, locale);
+      ctx.state.wakaPendingApprovals![interactionId]!.prompt = rendered.text;
+    }, { request, subject });
+  }
   if ((request?.kind === "approval" || request?.kind === "budget") && typeof request.prompt === "string") {
-    if (ctx.state.wakaPendingApprovals?.[interactionId]) return;
+    const known = ctx.state.wakaPendingApprovals?.[interactionId];
+    if (known && (known.shownAt || !known.details)) return;
     const attrs = ctx.session?.auth?.current?.attributes;
     const locale = request.kind === "budget"
       ? await interactionLocale(request, attrs)
       : inferApprovalLocale(request.prompt, await signInLocale(signInMember(attrs)));
+    const { card: prompt, details } = splitDetails(request.prompt);
+    const callId = subject && "callId" in subject ? String(subject.callId) : undefined;
+    const track = (prompt: string, messageId?: string, shownAt?: number) => trackOpenedInteraction(
+      ctx.state, { interactionId, kind: request.kind, prompt, options: request.options, messageId, subject, shownAt }, locale);
+    const send = async (text: string) => (await ctx.telegram.post({ text })).id;
+    if (details.length && !await showDetails(ctx.session, { interactionId, callId, locale }, details, send)) return track(request.prompt);
     const card = buildLocalizedTelegramApproval(
       ctx.state,
       interactionId,
-      { kind: request.kind, prompt: request.prompt, options: request.options },
+      { kind: request.kind, prompt, options: request.options },
       locale,
     );
-    const batch = batchRows(request.prompt);
-    const rendered = batch ? telegramBatchControls(request.prompt, interactionId, locale, selectedIndices("ALL", batch.rows.length)!)! : card;
-    let messageId: string | undefined;
+    const batch = batchRows(prompt);
+    const rendered = batch ? telegramBatchControls(prompt, interactionId, locale, selectedIndices("ALL", batch.rows.length)!)! : card;
+    let messageId: string | undefined, shownAt: number | undefined;
     try {
       const sent = await ctx.telegram.post({ text: rendered.text, reply_markup: rendered.reply_markup });
       if (sent.id) {
         messageId = sent.id;
+        shownAt = Date.now();
+        approvalShown(ctx.state, ctx.session, interactionId, locale);
         approvalPresentation(ctx.session?.auth?.current?.attributes, "telegram", interactionId);
+        await approvalWaits(ctx.session, { interactionId, channel: "telegram", title: rendered.text });
         if (batch) {
           const key = JSON.stringify([ctx.telegram.chatId, messageId]);
           await db.execute(sql`INSERT INTO chat_state_cache (key_prefix, cache_key, value)
@@ -368,16 +447,13 @@ handlers["interaction.opened"] = async (event, ctx) => {
     } catch {
       console.error("Telegram approval card delivery failed");
     }
-    trackOpenedInteraction(
-      ctx.state,
-      { interactionId, kind: request.kind, prompt: card.text, options: request.options, messageId },
-      locale,
-    );
+    track(details.length ? request.prompt : card.text, messageId, shownAt);
+    if (details.length && !messageId) await declineUnshown(ctx.session, { interactionId, callId, locale }, send);
     return;
   }
 
   const signIn = request?.kind === "sign-in" ? request.signIn : undefined;
-  const target = parseConnectorSignIn(signIn?.name);
+  const target = parseSignInTarget(signIn?.name);
   if (!signIn?.url || !target || ctx.telegram.chatType !== "private" || signIn.waitsOn !== undefined ||
       (subject && "responseId" in subject)) {
     trackOpenedInteraction(
@@ -390,19 +466,21 @@ handlers["interaction.opened"] = async (event, ctx) => {
   if (ctx.state.connectorSignIns?.[interactionId]) return;
   // Kept with the card: the turn that settles it may run under another auth (the web callback resumes it).
   const member = signInMember(ctx.session?.auth?.current?.attributes);
-  const serviceName = signIn.displayName ?? target.service;
+  const connector = target.kind === "connector" ? target : undefined;
+  const scope = target.kind === "chat-app" ? "choose" : target.scope;
+  const serviceName = signIn.displayName ?? signInProvider(target);
   // The instructions are already in the chat's language; the account setting is only a fallback.
-  const locale = instructionsLocale(signIn.instructions, serviceName, target.scope) ?? await signInLocale(member);
+  const locale = resolveSignInLocale(signIn.instructions, target, serviceName, await signInLocale(member));
   const openedAt = new Date().toISOString();
   try {
-    const { id } = await ctx.telegram.post(signInCard({ locale, scope: target.scope, service: serviceName, url: signIn.url }));
+    const { id } = await ctx.telegram.post(signInCard({ locale, scope, service: serviceName, url: signIn.url, instructions: connector ? undefined : signIn.instructions }));
     if (member) captureProductEvent("waka_connection_prompt_presented", { ...member, source: "agent", key: interactionId }, {
-      kind: "connector", provider_class: "catalog", source_surface: "telegram",
+      ...signInClass(target), source_surface: "telegram",
     });
     ctx.state.connectorSignIns = {
       ...ctx.state.connectorSignIns, [interactionId]: {
-        messageId: id, provider: target.service, serviceName, scope: target.scope, ...(target.connectionId && { connectionId: target.connectionId }),
-        openedAt, locale, member,
+        messageId: id, ...(connector && { provider: connector.service }), serviceName, scope, ...(connector?.connectionId && { connectionId: connector.connectionId }),
+        openedAt, locale, member, url: signIn.url,
       },
     };
   } catch {
@@ -422,7 +500,9 @@ handlers["interaction.settled"] = async (event, ctx) => {
         await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'telegram-batch-selection'
           AND cache_key = ${JSON.stringify([ctx.telegram.chatId, approval.messageId])}`);
       }
-      const text = formatTelegramSettledApproval(approval.prompt, outcome, approval.locale, undefined, approval.kind);
+      const scheduled = ctx.session && isScheduledTelegramTurn(ctx.session.auth?.current) && approval.kind === "budget";
+      const text = scheduled ? approval.prompt + "\n\n" + await scheduledOutcome({ session: ctx.session!, view: ctx.view as Parameters<typeof scheduledOutcome>[0]["view"] }, interactionId, event.data.response?.text, approval.locale)
+        : formatTelegramSettledApproval(approval.prompt, outcome, approval.locale, undefined, approval.kind, await settledAlwaysApprove(ctx, approval, outcome));
       await ctx.telegram.editMessageText({
         messageId: approval.messageId,
         replyMarkup: { inline_keyboard: [] },
@@ -440,10 +520,11 @@ handlers["interaction.settled"] = async (event, ctx) => {
   ctx.state.connectorSignIns = Object.fromEntries(Object.entries(ctx.state.connectorSignIns ?? {}).filter(([id]) => id !== interactionId));
   const { member, locale } = card;
   const ending = signInEnding(outcome ?? "failed");
-  const account = ending === "connected" && member
-    ? await connectedAccountLabel(member, { service: card.provider, scope: card.scope, connectionId: card.connectionId }, new Date(card.openedAt))
+  const account = ending === "connected" && member && card.provider
+    ? await connectedAccount(member, { service: card.provider, scope: card.scope, connectionId: card.connectionId }, new Date(card.openedAt))
     : null;
-  const ended = signInEndedCard({ locale, scope: card.scope, service: card.serviceName, ending, account });
+  const ended = signInEndedCard({ locale, scope: card.scope, service: card.serviceName, ending, account,
+    url: ending === "later" ? card.url : signInRetryPage(ending, card.provider, member) });
   try {
     if (!card.messageId) throw new Error("no message");
     const edited = await ctx.telegram.request("editMessageText", { chat_id: ctx.telegram.chatId, message_id: Number(card.messageId), ...ended });
@@ -455,6 +536,9 @@ handlers["interaction.settled"] = async (event, ctx) => {
     await ctx.telegram.startTyping().catch(() => undefined);
   }
 };
+
+installApprovalSteering(adapter);
+Object.assign(adapter, { preserveAuthAttributes: [CONTINUED_RUN] });
 
 export default {
   ...bridge,

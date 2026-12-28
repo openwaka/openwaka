@@ -21,6 +21,8 @@ type ApiReminderRun = {
   createdAt?: string | null;
   messages?: unknown;
   files?: unknown;
+  continuable?: boolean;
+  canResend?: boolean;
 };
 
 type ApiReminder = {
@@ -41,6 +43,7 @@ type ApiReminder = {
   canManage?: boolean;
   runCount?: number;
   nextRunAt?: string | null;
+  weeklyFrom?: string | null;
   createdAt?: string | Date | null;
   runs?: ApiReminderRun[];
 };
@@ -99,6 +102,7 @@ export function mapApiReminderToDemo(row: ApiReminder): ReminderItem {
     runCount: typeof row.runCount === "number" ? row.runCount : (row.runs ?? []).length,
     status: mapReminderStatus(row.status),
     nextRunAt: row.nextRunAt ?? null,
+    weeklyFrom: row.weeklyFrom ?? null,
     createdAt: row.createdAt ? String(row.createdAt) : "",
     simulationHistory: (row.runs ?? []).map(mapReminderRun),
   };
@@ -124,6 +128,8 @@ function mapReminderRun(run: ApiReminderRun): SimulationRecord {
     summary: reason ?? "",
     messages: strings(run.messages),
     files: strings(run.files),
+    continuable: run.continuable === true,
+    canResend: run.status === "failed" && run.canResend === true,
     channelUsed: channel ?? rawChannel,
     channel: channel ?? undefined,
   };

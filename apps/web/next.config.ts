@@ -10,6 +10,8 @@ const withNextIntl = createNextIntlPlugin("./i18n/request.ts");
 const nextConfig: NextConfig = {
   // Isolated test servers have their own build directory and show the product without the Next.js dev badge.
   ...(process.env.WAKA_NEXT_DIST_DIR ? { distDir: process.env.WAKA_NEXT_DIST_DIR, devIndicators: false } : {}),
+  // The one build of a full browser test run (scripts/e2e/one-build.mjs). CI checks the types on its own.
+  ...(process.env.WAKA_E2E_PREBUILT ? { typescript: { ignoreBuildErrors: true } } : {}),
   // The workbench reads from Postgres. Leave Cache Components disabled.
   cacheComponents: false,
   async redirects() {
@@ -25,6 +27,13 @@ const nextConfig: NextConfig = {
       "lead-lists": "/solutions/b2b-lead-finder",
       influencers: "/solutions/influencer-outreach",
     };
+    // Solutions pages that left the site. The small-business page gave way to the software and tech page; its sample and
+    // first task were the lead-list playbook. The second is a playbook whose article is unpublished
+    // (UNPUBLISHED_SOLUTION_SLUGS in lib/skill-solutions.ts) and may return, so its redirect is temporary.
+    const retiredSolutionPages = [
+      { page: "small-business", destination: "/solutions/b2b-lead-finder", permanent: true },
+      { page: "cn-content-research", destination: "/playbooks", permanent: false },
+    ];
     // These redirects precede proxy.ts. Let the share host forward non-reader paths intact to the app.
     const shareHost = docsPublicHost()?.replaceAll(".", "\\.");
     const appOnly = shareHost ? {
@@ -48,14 +57,23 @@ const nextConfig: NextConfig = {
       ...Object.entries(movedProductPages).flatMap(([page, destination]) =>
         ["", "/zh", "/pt-br", "/de"].map((prefix) => ({ ...appOnly, source: `${prefix}/product/${page}`, destination: `${prefix}${destination}`, permanent: true })),
       ),
+      ...retiredSolutionPages.flatMap(({ page, destination, permanent }) =>
+        ["", "/zh", "/pt-br", "/de"].map((prefix) => ({ ...appOnly, source: `${prefix}/solutions/${page}`, destination: `${prefix}${destination}`, permanent })),
+      ),
     ];
   },
   async headers() {
     const docRobots = [{ key: "X-Robots-Tag", value: "noindex, nofollow, noarchive, nosnippet, noimageindex" }];
+    // Restrict embedded frames to this origin on every app page (including client-side transitions from /pages or /chat
+    // into /p/:docId) so a sandboxed HTML Doc cannot exfiltrate its content by navigating its own frame to an external site.
+    // Exclude raw Doc file endpoints so their own sandbox CSP header stays intact.
+    const frameSelf = [{ key: "Content-Security-Policy", value: "frame-src 'self'" }];
     return [
+      { source: "/((?!api/docs/|p/[^/]+/raw).*)", headers: frameSelf },
       { source: "/docs-runtime/v1/:file", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
       // Email clients load the public site's fonts from another origin (see lib/email-layout.ts).
       { source: "/editorial/fonts/:file", headers: [{ key: "Access-Control-Allow-Origin", value: "*" }] },
+      { source: "/webhook-setup/:path*", headers: [...docRobots, { key: "Referrer-Policy", value: "no-referrer" }, { key: "Cache-Control", value: "private, no-store" }] },
       { source: "/p/:path*", headers: docRobots },
       { source: "/api/docs/:path*", headers: docRobots },
     ];
@@ -66,6 +84,7 @@ const nextConfig: NextConfig = {
   logging: {
     incomingRequests: {
       ignore: [
+        /^\/(?:api\/webhooks|eve\/v1\/events|(?:api\/)?webhook-setup)\//,
         /^\/api\/slack\/oauth\/callback(?:\/|\?|$)/,
         /^\/api\/connector-oauth\/callback(?:\/|\?|$)/,
         /^\/api\/auth\/(?:oauth2\/)?callback(?:\/|\?|$)/,
@@ -92,9 +111,12 @@ const nextConfig: NextConfig = {
   },
   // Automatically suggest only security patch upgrades.
   experimental: {
+    ...(process.env.WAKA_E2E_PREBUILT ? { allowDevelopmentBuild: true as const } : {}),
     agentUpgrade: "security",
     // There are several root layouts (public pages, workbench, Docs), so the 404 for unmatched addresses is app/global-not-found.tsx.
     globalNotFound: true,
+    // Vercel restores this cache from an earlier deployment. The Tailwind loader then returned that deployment's styles, without new classes.
+    turbopackFileSystemCacheForBuild: false,
     // Local Docker acceptance shares a small VM with other development stacks.
     ...(process.env.WAKA_LOW_MEMORY_DEV === "1" ? {
       turbopackMemoryEviction: "full" as const,

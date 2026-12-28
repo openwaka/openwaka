@@ -49,7 +49,7 @@ With consent, Waka links sign-up, new subscriptions and manual top-ups to Google
 - Leave in Profile; admins remove members in Members. Both delete that team's WhatsApp, Telegram and iMessage links.
 - Admins delete a team in Team → Delete team, type its name and verify. This uninstalls Slack and removes its exclusive Slack-only accounts.
 - Profile → Delete account: review and verify. Kept teams erase your private chats, files, memory, automations, connections, pending Slack reviews and unchanged draft Docs. Shared Docs, skills and group chats remain anonymized. Teams without another console member are deleted.
-- Deletion is immediate and permanent. Verify by 6-digit email code (except WhatsApp-only accounts), password if set without email, or sign-in within 15 minutes (plus DELETE for accounts).
+- Deletion is immediate and permanent. Verify by email code (except WhatsApp-only accounts), password if set without email, or sign-in within 15 minutes (plus DELETE for accounts).
 
 ## Limits and boundaries
 
@@ -70,5 +70,5 @@ With consent, Waka links sign-up, new subscriptions and manual top-ups to Google
 
 ## Common misconceptions
 
-- Admins see team settings, shared resources and departed members' goals, not everything.
-- Leaving keeps team files.
+- "Admins see everything." Only team settings, shared resources and departed members' goals.
+- "Leaving deletes team files." They stay.

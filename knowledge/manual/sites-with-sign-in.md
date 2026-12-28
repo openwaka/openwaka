@@ -5,7 +5,7 @@ summary: Ask for a site where your team or clients sign in by email and enter da
 category: workspace
 visibility: public
 status: shipped
-coversTools: [publish_site, site_data, site_domain, read_doc, manage_doc, delete_doc]
+coversTools: [publish_site, site_preview, site_data, site_domain, read_doc, manage_doc, delete_doc]
 coversSkills: []
 coversChannels: [web, whatsapp, telegram, imessage, slack]
 ownerDoc: docs/architecture.md
@@ -39,7 +39,7 @@ To show figures from a connected account without letting people enter anything, 
 
 **Connect your own domain.** Use **Custom domain** in **Share** on the web, or ask Waka in chat (“Connect portal.example.com to the client portal”). Copy the DNS records to your domain provider and select **Check again** (or ask Waka to check) within two hours. The certificate and sign-in support are automatic. Removing a domain keeps the site’s own address. Each team shares a limit of 20 custom domains across Docs and sites.
 
-**Change it.** “Add a due date to each delivery.” Waka changes the site, says on the card what changes and publishes after you approve. The stored data stays.
+**Change it (with preview).** “Add a due date to each delivery.” Waka prepares the update and deploys a preview copy on its own preview address with a separate database. Only the site's creator and team admins can open the preview; clients and other teammates keep seeing the live version and real data is untouched. When ready, publish the preview live or discard it from the Docs page or in chat. You can also ask Waka to publish an update straight to live. Stored data stays.
 
 **Use the data in chat.** “Which clients have not approved their delivery?” Waka looks it up. It asks for your approval before it changes any data.
 
@@ -54,7 +54,7 @@ To show figures from a connected account without letting people enter anything, 
 - Everyone signs in, including on a custom domain. These sites have no public link.
 - They cannot be downloaded as PDF or HTML.
 - They cannot show live data from a connected account.
-- There is no test copy. An approved change is live for everyone. If publishing fails, the version before it stays live.
+- Only one preview exists per site at a time. A new preview replaces the previous one, and publishing or restoring a live version clears any pending preview. If publishing fails, the version before it stays live.
 - Earlier versions cannot be opened. The address always runs the latest one.
 - A teammate without a confirmed email address in Waka cannot sign in.
 

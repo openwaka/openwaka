@@ -255,10 +255,10 @@ export const EVENT_APPROVAL_COPY = {
 } satisfies Record<Locale, Record<string, string>>;
 
 export const SITE_APPROVAL_COPY = {
-  en: { create: "Publish new Site", update: "Update Site", changes: "Changes", to: "Messages go to", none: "nobody", web: "private web chat", slack_dm: "private Slack chat", change: "Change Site data", count: "Rows affected", add: "Grant Site access", remove: "Remove Site access", removeDomain: "Disconnect Site custom domain" },
-  zh: { create: "发布新站点", update: "更新站点", changes: "改动", to: "消息发送至", none: "不发送", web: "网页私聊", slack_dm: "Slack 私聊", change: "修改站点数据", count: "影响行数", add: "授予站点访问权限", remove: "撤销站点访问权限", removeDomain: "断开站点自定义域名" },
-  "pt-BR": { create: "Publicar novo Site", update: "Atualizar Site", changes: "Mudanças", to: "Enviar mensagens para", none: "ninguém", web: "conversa privada na web", slack_dm: "mensagem direta no Slack", change: "Alterar dados do Site", count: "Linhas afetadas", add: "Conceder acesso ao Site", remove: "Remover acesso ao Site", removeDomain: "Desconectar domínio personalizado do Site" },
-  de: { create: "Neue Site veröffentlichen", update: "Site aktualisieren", changes: "Änderungen", to: "Nachrichten an", none: "niemanden", web: "privater Webchat", slack_dm: "Slack-Direktnachricht", change: "Daten der Site ändern", count: "Betroffene Zeilen", add: "Zugriff auf die Site gewähren", remove: "Zugriff auf die Site entziehen", removeDomain: "Eigene Domain der Site trennen" },
+  en: { create: "Publish new Site", update: "Update Site", preview: "Deploy Site preview", promote: "Publish Site preview to live", discard: "Discard Site preview", changes: "Changes", to: "Messages go to", none: "nobody", web: "private web chat", slack_dm: "private Slack chat", change: "Change Site data", count: "Rows affected", add: "Grant Site access", remove: "Remove Site access", removeDomain: "Disconnect Site custom domain" },
+  zh: { create: "发布新站点", update: "更新站点", preview: "部署站点预览", promote: "将站点预览发布上线", discard: "放弃站点预览", changes: "改动", to: "消息发送至", none: "不发送", web: "网页私聊", slack_dm: "Slack 私聊", change: "修改站点数据", count: "影响行数", add: "授予站点访问权限", remove: "撤销站点访问权限", removeDomain: "断开站点自定义域名" },
+  "pt-BR": { create: "Publicar novo Site", update: "Atualizar Site", preview: "Implantar prévia do Site", promote: "Publicar prévia do Site no ar", discard: "Descartar prévia do Site", changes: "Mudanças", to: "Enviar mensagens para", none: "ninguém", web: "conversa privada na web", slack_dm: "mensagem direta no Slack", change: "Alterar dados do Site", count: "Linhas afetadas", add: "Conceder acesso ao Site", remove: "Remover acesso ao Site", removeDomain: "Desconectar domínio personalizado do Site" },
+  de: { create: "Neue Site veröffentlichen", update: "Site aktualisieren", preview: "Site-Vorschau bereitstellen", promote: "Site-Vorschau live schalten", discard: "Site-Vorschau verwerfen", changes: "Änderungen", to: "Nachrichten an", none: "niemanden", web: "privater Webchat", slack_dm: "Slack-Direktnachricht", change: "Daten der Site ändern", count: "Betroffene Zeilen", add: "Zugriff auf die Site gewähren", remove: "Zugriff auf die Site entziehen", removeDomain: "Eigene Domain der Site trennen" },
 };
 
 /**
@@ -292,8 +292,8 @@ export function inferApprovalLocale(prompt: string | undefined, fallback: Locale
     for (const locale of LOCALES) {
       if (Object.values(EVENT_APPROVAL_COPY[locale]).some((line) => prompt.startsWith(line))) return locale;
       // A Site title can be in any language.
-      const { create, update, change, add, remove, removeDomain } = SITE_APPROVAL_COPY[locale];
-      if ([create, update, change, add, remove, removeDomain].some(heading => prompt.startsWith(heading + "\n"))) return locale;
+      const { create, update, preview, promote, discard, change, add, remove, removeDomain } = SITE_APPROVAL_COPY[locale];
+      if ([create, update, preview, promote, discard, change, add, remove, removeDomain].some(heading => prompt.startsWith(heading + "\n"))) return locale;
     }
     // Lookup keywords can be in a different language from the member's approval controls.
     if (/^Run (?:this data lookup|\d+ data lookups|this paid request|\d+ paid requests) for an estimated (?:US\$|[\d,.<]+ credit)/.test(prompt)) return fallback;

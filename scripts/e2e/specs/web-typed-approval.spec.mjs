@@ -115,7 +115,11 @@ test("a typed yes runs the action on the card, a change asks again and a questio
     await waitFor(async () => await cards("站立提醒").count() === 3, { timeout: 5_000, message: "renewed approval" });
     t.assert.equal(await cards("站立提醒").getByRole("button", { name: "批准", exact: true }).count(), 1);
     t.assert.match(await cards("站立提醒").nth(1).innerText(), /已收到你的新消息/);
-    await changed.waitFor({ timeout: 2_000 });
+    // Wait for the conversation to finish following the new card, without scrolling it into view ourselves.
+    await waitFor(() => changed.evaluate(button => {
+      const rect = button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
+    }), { timeout: 2_000, message: "replacement approval is reachable without reloading" });
     await t.screenshot(page, "live-renewal", { caption: "查阅手册并回答后，无需刷新，旧卡显示未执行，新卡可批准或拒绝。" });
     await page.reload();
     await changed.waitFor({ timeout: 60_000 });

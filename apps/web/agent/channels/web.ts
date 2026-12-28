@@ -560,7 +560,8 @@ const bridge = chatSdkChannel({
         const body = [text, notice].filter(Boolean).join("\n\n");
         const id = replyId(auth.attributes.webMessageId, ctx.session.id, data.turnId);
         // Before the reply is in the history, because a page asks as soon as it reads it there.
-        if (data.outcome === "completed" && text && !notice && typeof memberId === "string" && threadId === webThreadId(memberId) &&
+        if (data.outcome === "completed" && text && !notice && typeof memberId === "string" && typeof threadId === "string" &&
+            (threadId === webThreadId(memberId) || (jobOfThread(threadId)?.memberId === memberId && await threadExists(threadId))) &&
             auth.attributes.webIntroduction !== "true" && !usesModelEndpoint(process.env)) {
           await offerNextStep(threadId, id, { sessionId: ctx.session.id, turnId: data.turnId }).catch(() => console.warn("Could not offer a next step"));
         }
@@ -1571,13 +1572,19 @@ async function chat(request: Request, args: RouteHandlerArgs<ChannelState>) {
 const SAVE_WAIT_MS = 5_000;
 
 /**
- * One message the member could send next in their main chat, after the reply to their last one. The page names that message
+ * One message the member could send next in their main or job chat, after the reply to their last one. The page names that message
  * and sends no text. Anything that speaks against a suggestion, including a failure, answers with none.
  */
 async function nextStep(request: Request) {
   const member = await webMemberOf(request);
   if (!member) return new Response(null, { status: 401 });
-  const threadId = webThreadId(member.memberId), messageId = new URL(request.url).searchParams.get("message");
+  const query = new URL(request.url).searchParams;
+  const place = await conversationOf(member, query.get("conversation"));
+  if (!place || place.room || parseWebThreadId(place.threadId)?.conversation || (place.jobId && !place.job)) {
+    return Response.json({ error: "not_found" }, { status: 404 });
+  }
+  const { threadId, jobId } = place;
+  const messageId = query.get("message"), client = query.get("client") === "app" ? "app" : "web";
   let suggestion: string | null = null;
   if (messageId && await isNextStepEnabled(member.orgId)) {
     await bridge.bot.initialize();
@@ -1601,7 +1608,7 @@ async function nextStep(request: Request) {
       } catch {
         console.warn("Could not write a next step");
       }
-      captureProductEvent("waka_next_step_generated", { orgId: member.orgId, userId: member.userId, source: "agent", key: reply }, { outcome });
+      captureProductEvent("waka_next_step_generated", { orgId: member.orgId, userId: member.userId, source: "agent", key: reply }, { outcome, client, place: jobId ? "job" : "chat" });
     }
   }
   return Response.json({ suggestion }, { headers: { "cache-control": "no-store" } });

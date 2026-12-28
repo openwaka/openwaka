@@ -55,6 +55,10 @@ describe("published Docs articles", () => {
     );
   });
 
+  it("open with what Waka is and how to start", () => {
+    assert.deepEqual(publishedArticles().slice(0, 2).map((article) => article.id), ["overview", "getting-started"]);
+  });
+
   it("match the compiled manual's public, shipped articles exactly", async () => {
     const manual = await compileManual(root);
     const expected = manual.topics.filter((entry: { visibility: string; status: string }) => entry.visibility === "public" && entry.status === "shipped");

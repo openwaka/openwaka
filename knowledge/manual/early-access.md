@@ -27,11 +27,11 @@ You need an email you can verify. Only the applicant can use an approval. Forwar
 4. Before expiry, activation creates your first eligible team using your company name, then adds US$200 in shared credits. If you already belong to a team, choose whether to create another within the usual limits. Existing teams stay unchanged. Failed creation leaves the approval available for retry.
 5. Chat opens with Waka's free, one-time greeting in your application's language, your first task and a next step. It confirms credits only after they were added. Setup remains available from the menu. Where offered, Help and feedback in the menu and greeting opens the official Slack community.
 
-If sign-in says your team is not on Waka yet, apply or ask a colleague for an invitation. A submitted application may show as in review. Sending the form again updates only an application still awaiting a decision, never a declined, approved or used one. Once daily cleanup removes an application, the same email can apply again. Changing the form's language keeps your unfinished answers in the same browser tab.
+If sign-in says your team is not on Waka yet, apply or ask a colleague for an invitation. A submitted application may show as in review. Sending the form again updates only an application still awaiting a decision, never a declined, approved or used one. After a declined application's 90 days are over, the same email can apply again. Changing the form's language keeps your unfinished answers in the same browser tab.
 
 ## Limits and boundaries
 
-- Unused approval, its link, team-creation permission and credit offer expire together 365 days after approval. A resent email replaces the old link without extending the date. After expiry, apply again once the expired application has been removed by daily cleanup.
+- Unused approval, its link, team-creation permission and credit offer expire together 365 days after approval. A resent email replaces the old link without extending the date. After expiry, you can apply again. The new application needs its own approval.
 - After using an approval, you may create another team within the usual limits, even after 365 days. It gets no second US$200 grant or starter offer. The first team gets no starter stages later either. Colleagues' starter eligibility is unchanged.
 - Earlier credits do not automatically disqualify an application; reviewers decide. Waka chat and team admins cannot approve applications.
 - Opening sign-up later does not cancel an unused, unexpired approved offer. Merely passing a date never opens sign-up.

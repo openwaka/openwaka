@@ -16,7 +16,7 @@ A Waka é uma colega de IA que você encontra no console web e, depois de config
 
 ## Como usar
 
-Onde o [acesso antecipado](early-access.md) é exigido, solicite e aguarde aprovação antes de criar uma equipe, inclusive pelo Slack. Convites e entrada automática elegível não mudam. Caso contrário, Adicionar ao Slack entra com seu e-mail confirmado, cria a equipe e conecta o Slack. Se você administra uma única equipe sem Slack, usa essa.
+Para começar pelo Slack, escolha Adicionar ao Slack na página da Waka e aprove no Slack. Mesmo sem conta, a Waka faz login pelo e-mail do Slack, cria a equipe com o nome do workspace e conecta. Se você administra uma única equipe sem Slack, usa essa. Envie uma DM. Se a instalação exigir [acesso antecipado](early-access.md), isso só funciona após a aprovação. Convites e a entrada automática em uma equipe não exigem.
 
 O e-mail de aprovação tem um caminho próprio: abra a comemoração, verifique o e-mail da solicitação e crie a equipe com o nome da empresa. Depois, ela recebe os créditos. Se já participa de uma equipe, você escolhe primeiro. O chat abre diretamente com uma saudação gratuita sobre sua primeira tarefa; as etapas de configuração abaixo são opcionais para essa equipe. Veja [Acesso antecipado](early-access.md).
 

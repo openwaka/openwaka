@@ -20,11 +20,11 @@ Sie brauchen eine bestätigbare E-Mail-Adresse. Nur die antragstellende Person k
 4. Vor Ablauf erstellt die Aktivierung Ihr erstes berechtigtes Team mit dem Unternehmensnamen. Danach erhält es 200 US-Dollar gemeinsames Guthaben. Gehören Sie bereits einem Team an, wählen Sie, ob innerhalb der geltenden Grenzen ein weiteres entstehen soll. Bestehende Teams bleiben unverändert. Bei fehlgeschlagener Erstellung können Sie es erneut versuchen.
 5. Der Chat öffnet sich mit Wakas kostenloser, einmaliger Begrüßung in Ihrer Antragssprache, Ihrer ersten Aufgabe und einem nächsten Schritt. Guthaben wird erst nach der Gutschrift bestätigt. Die Einrichtung bleibt im Menü verfügbar. Falls angeboten, öffnet Hilfe und Feedback im Menü und in der Begrüßung die offizielle Slack-Community.
 
-Meldet die Anmeldung, dass Ihr Team noch nicht bei Waka ist, beantragen Sie Zugang oder bitten Sie um eine Einladung. Anträge können als in Prüfung erscheinen. Erneutes Absenden ändert nur unentschiedene Anträge, nie abgelehnte, zugesagte oder genutzte. Nach der täglichen Löschung kann dieselbe E-Mail erneut einen Antrag stellen. Beim Sprachwechsel bleiben unfertige Antworten im selben Browser-Tab erhalten.
+Meldet die Anmeldung, dass Ihr Team noch nicht bei Waka ist, beantragen Sie Zugang oder bitten Sie um eine Einladung. Anträge können als in Prüfung erscheinen. Erneutes Absenden ändert nur unentschiedene Anträge, nie abgelehnte, zugesagte oder genutzte. 90 Tage nach einer Ablehnung können Sie mit derselben E-Mail-Adresse erneut einen Antrag stellen. Beim Sprachwechsel bleiben unfertige Antworten im selben Browser-Tab erhalten.
 
 ## Grenzen
 
-- Ungenutzte Zusage, Link, Recht zur Teamerstellung und Angebot enden gemeinsam 365 Tage nach Zusage. Erneutes Senden ersetzt den Link, verlängert aber nichts. Nach Entfernung des abgelaufenen Antrags durch die tägliche Bereinigung können Sie erneut beantragen.
+- Ungenutzte Zusage, Link, Recht zur Teamerstellung und Angebot enden gemeinsam 365 Tage nach Zusage. Erneutes Senden ersetzt den Link, verlängert aber nichts. Danach können Sie einen neuen Antrag stellen, der eine eigene Zusage braucht.
 - Nach Nutzung dürfen Sie innerhalb der üblichen Grenzen weitere Teams erstellen, auch nach 365 Tagen. Sie erhalten weder weitere 200 $ noch Startguthaben. Das erste Team schaltet später keine Startstufen frei. Die Berechtigung Ihrer Kollegen bleibt unverändert.
 - Früheres Guthaben schließt Anträge nicht automatisch aus; die Prüfung entscheidet. Waka-Chat und Teamadmins genehmigen keine Anträge.
 - Spätere Öffnung der Registrierung erhält ungenutzte gültige Zusagen. Ein Datum allein öffnet sie nie.

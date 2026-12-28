@@ -1,11 +1,12 @@
 import { db, tables } from "@waka/db";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, or } from "drizzle-orm";
 import { checkBotId } from "botid/server";
 import { checkRateLimit } from "@vercel/firewall";
 import { APPLICATION_SOURCES, applicationSchema } from "../early-access-form";
 import { earlyAccessSince } from "../early-access-config";
 import { BOT_CHECK_LEVEL } from "../auth/bot-protection";
 import { getAuth } from "../auth/auth";
+import { earlyAccessRetentionOver } from "../auth/early-access";
 import { signInCodeEmailKey } from "../auth/sign-in-code-limit";
 import { captureAggregateEvent } from "../analytics/product-server";
 
@@ -28,6 +29,7 @@ export async function submitEarlyAccessApplication(request: Request): Promise<Re
     if (limit.error) throw new Error("Early access rate limit unavailable");
     if (limit.rateLimited) return Response.json({ error: "rate_limited" }, { status: 429 });
   }
+  const now = new Date();
   const answers = {
     email: value.email, company: value.company,
     role: value.role === "other" ? `Other: ${value.roleOther}` : value.role,
@@ -35,11 +37,14 @@ export async function submitEarlyAccessApplication(request: Request): Promise<Re
     companyKind: value.companyKind === "other" ? `Other: ${value.companyKindOther}` : value.companyKind,
     chatApps: [...new Set(value.chatApps.map(app => app === "other" ? `Other: ${value.chatAppsOther}` : app))],
     tools: [...new Set(value.tools.map(tool => tool === "other" ? `Other: ${value.toolsOther}` : tool))],
-    firstTask: value.firstTask, locale: value.locale, sourcePage: value.sourcePage, createdAt: new Date(),
+    firstTask: value.firstTask, locale: value.locale, sourcePage: value.sourcePage, createdAt: now,
   };
   await db.insert(tables.earlyAccessApplication).values(answers).onConflictDoUpdate({
-    target: tables.earlyAccessApplication.email, set: answers,
-    setWhere: and(eq(tables.earlyAccessApplication.status, "pending"), isNull(tables.earlyAccessApplication.claimedAt)),
+    target: tables.earlyAccessApplication.email,
+    // Clearing the old review keeps an expired approval and its link from carrying over to the new application.
+    set: { ...answers, status: "pending", reviewedAt: null, tokenHash: null, approvalEmailSentAt: null },
+    setWhere: and(isNull(tables.earlyAccessApplication.claimedAt),
+      or(eq(tables.earlyAccessApplication.status, "pending"), earlyAccessRetentionOver(now))),
   });
   // One signal per accepted submission, even when a final decision means the stored row stays unchanged.
   const group = value.sourcePage.split("-")[0];

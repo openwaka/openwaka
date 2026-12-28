@@ -11,6 +11,10 @@ import type { PublicPath } from "@/i18n/metadata";
 import { Link } from "@/i18n/navigation";
 import type { Locale } from "@/lib/locale";
 import { skillSolutionHref, type SkillSolution } from "@/lib/skill-solutions";
+import { getLocale } from "next-intl/server";
+import { applicationRequired } from "@/lib/early-access-config";
+import { EARLY_ACCESS_COPY } from "@/components/landing/early-access-copy";
+import { localePrefix } from "@/i18n/routing";
 
 export { LANDING_FRAME };
 export const LANDING_H1 = "text-[40px] leading-[1.05] font-bold tracking-[-0.045em] sm:text-[60px] lg:text-[64px]";
@@ -217,7 +221,7 @@ export function PlaybookCoverCard({ solution, eyebrow, title, blurb }: { solutio
 }
 
 /** The black closing call to action, shared across Product, Solutions, and Skill Solution pages. */
-export function LandingClosingCta({
+export async function LandingClosingCta({
   title,
   body,
   start,
@@ -234,6 +238,18 @@ export function LandingClosingCta({
   playbookCategory?: SkillSolution["category"];
   secondary?: { href: string; label: string };
 }) {
+  if (applicationRequired()) {
+    const locale = await getLocale() as Locale;
+    const copy = EARLY_ACCESS_COPY[locale];
+    return <section aria-labelledby="page-cta" className="night-sky access-closing">
+      <div>
+        <h2 id="page-cta">{keepWords(copy.closingTitle)}</h2>
+        <p>{copy.closingBody}</p>
+        <EntryLink ticket placement="bottom" target={target} playbookCategory={playbookCategory} className="bg-white text-[#101952]" start={start} openConsole={openConsole} />
+        <a className="access-explore" href={`${localePrefix(locale)}/#channels`}>{copy.explore}</a>
+      </div>
+    </section>;
+  }
   return (
     <section aria-labelledby="page-cta" className="night-sky">
       <div>

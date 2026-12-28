@@ -161,6 +161,7 @@ export async function SkillSolutionPageView({ locale, solution }: { locale: Loca
               {copy.prompts.map((prompt) => (
                 <li key={prompt} className="border-b border-[#E5E5E5]">
                   <EntryLink
+                    preserveContent
                     placement="hero"
                     playbookCategory={solution.category}
                     target={skillChatHref(solution.slug, prompt)}

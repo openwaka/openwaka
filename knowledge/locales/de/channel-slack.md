@@ -6,51 +6,52 @@ summary: Waka zu Slack hinzufügen, Antworten ohne @Erwähnung aktivieren, Kanä
 
 ## Überblick
 
-Per DM, @Waka oder im verfolgten Thread fragen. Threads sind gemeinsam. Siehe [Formulare](slack-forms.md), [Canvas](slack-canvas.md), [Listen](slack-lists.md) und [Suche](slack-search.md).
+Per DM, @Erwähnung oder im verfolgten Thread fragen. Kanal- und Gruppen-Threads sind standardmäßig gemeinsam. Sammeln Sie Antworten mit [Formularen](slack-forms.md). Bearbeiten Sie Texte gemeinsam in einem [Slack-Canvas](slack-canvas.md) und verfolgen Sie Aufgaben mit [Slack-Listen](slack-lists.md). [Öffentliche Kanäle durchsuchen](slack-search.md).
 
 Bei neuer @Erwähnung bis zu 20 Beiträge aus 24 Stunden (teils 15/Minute). Fragen Sie nach früheren Beiträgen, Bildern oder Dateien bis 100 MB.
 
-Grüße zeigen intern ggf. Teamtools. Installer und Vollmitglieder erhalten sie in leeren DMs. Sprache: Einladung/Mitglied, Admin, Englisch. Grüße, Winken, DM-`help`, `!stop`, `!mute` gratis; Kanal-`help` kostet.
+Waka begrüßt neue Kanäle, bei verifizierten internen Kanälen mit Teamkonten auch mit Toolliste. Wer installiert oder als Vollmitglied eine leere DM öffnet oder schreibt, erhält einmal eine DM. Automatische Sprache nach Einladung oder Mitglied, dann Admin, dann Englisch. Grüße, Winken, DM-`help`, `!stop` und `!mute` sind gratis. Kanal-`help` zählt als Anfrage.
 
 ## Verfügbarkeit und Voraussetzungen
 
-Admineinladungen sind feste DMs für Vollmitglieder, nie Gäste, Bots oder Entfernte. Erinnerung nach einem Tag, neues Limit nach sieben Tagen. Unklare Sendungen werden nicht wiederholt. Noch keine Konsolenfunktion.
+Eine vom Admin angeforderte Einladung kommt als feste DM mit dessen Namen. Sie gilt nur für Slack-Vollmitglieder, nicht für Gäste, Bots oder aus dem Team entfernte Personen. Nach einem Tag ist eine Erinnerung möglich; sieben Tage nach dem letzten Sendeversuch beginnt die Frist neu. Unbestätigte Sendungen werden nicht automatisch wiederholt. Die Konsole bietet diese Einladung noch nicht an.
 
-Status unter Chat-Apps. Ein Team pro Workspace und umgekehrt. Admins brauchen Slack-Installationsrecht; neue Funktionen ggf. neu verbinden.
+Verfügbarkeit unter Chat-Apps, auch auf openwaka.com. Ein Waka-Team pro Slack-Workspace und umgekehrt. Nur Admins verbinden (Slack-Installationsrecht nötig) oder trennen. Mitglieder sehen den Status. Für neue Funktionen ggf. neu verbinden.
 
-Bestätigte E-Mails ordnen Konten zu. Sonstige Vollmitglieder treten per DM, Formularantwort, Erwähnung oder geeignetem Post bei. Fehlende Rechte unter **Verwalten** neu verbinden.
+Verifizierte Slack-E-Mails ordnen Teamkonten zu. Vollmitglieder ohne Treffer erhalten bei der ersten DM, Formularantwort, Erwähnung oder einem passenden Beitrag in einem dafür aktivierten Kanal reinen Slack-Zugang. Fehlt eine Berechtigung, verbindet ein Admin Slack unter **Verwalten** erneut.
 
 ## Verwendung
 
-Neue Posts brauchen @Waka. Admins erlauben intern Antworten ohne Erwähnung im Chat oder unter **Chat-Apps → Slack → Verwalten → Zugriff**. Alle Kanäle brauchen eine Freigabe und schließen künftige ein; **Bearbeiten** speichert bleibende Ausnahmen sofort. Gäste/Externe brauchen immer @Waka. Jeder Post kostet Guthaben, Smalltalk nur eine kurze Prüfung. Fragen, Fehler und Feedback beantwortet Waka im Thread, Nachrichten an andere nicht. Längere Arbeit beginnt mit einer kurzen Ankündigung.
+Bei neuen Beiträgen ist @Waka standardmäßig nötig. Team-Admins können Waka direkt im Kanal bitten, hier ohne Erwähnung zu antworten, oder in jedem verifizierten internen Chat einen Kanal nennen. Für alle Kanäle auf einmal fragt Waka nach einer Freigabe. Oder unter **Chat-Apps → Slack → Verwalten** bei **Zugriff** die Option **In allen internen Kanälen ohne @Erwähnung antworten** aktivieren. Das gilt auch für Kanäle, denen Waka später beitritt. Mit **Bearbeiten** legen Sie für einen Kanal eine Ausnahme fest, die sofort gespeichert wird und beim Umschalten bestehen bleibt. Kanäle mit Gästen oder Externen brauchen immer eine @Erwähnung. Jeder neue Beitrag kostet Credits, auch ohne Antwort. Eindeutiger Smalltalk und Ankündigungen kosten nur eine kurze Prüfung. Bei Fragen, Bitten, Fehlermeldungen und Feedback hilft Waka im Thread. Bei Nachrichten an andere bleibt Waka still. Bei längeren Aufgaben sagt Waka zuerst, was geprüft wird.
 
 Admins wählen das [Kanalmodell](model-selection.md) (falls freigeschaltet). Einmalig gehen `!fast` und `!deep`.
 
-1. **Zu Slack hinzufügen** ohne Konto, ggf. mit [Early Access](early-access.md). Admins nutzen auch Chat-Apps. Im selben Browser binnen 30 Minuten bestätigen.
-2. Unter Slack → Verwalten → Zu Channels hinzufügen öffentliche Kanäle wählen, geteilte einzeln. Oder [Waka fragen](slack-channel-management.md); privat `/invite @Waka`. DMs ohne Einladung.
-3. Vollmitglieder stoppen die letzte Antwort mit **Stopp**/`!stop`, in DMs nur eigene. Waka nennt sie. Auch [wartende Anfragen](top-ups.md) enden, Automatisierungen nicht.
+1. **Zu Slack hinzufügen** meldet Sie [ohne Konto](who-can-use-waka.md) an und verbindet das Team. Admins können Webchat oder Chat-Apps nutzen. Binnen 30 Minuten im selben Browser bestätigen. Verlangt die Installation [Early Access](early-access.md), brauchen Sie für ein neues Team vorher eine Zusage.
+2. Nach Einrichtung oder unter **Chat-Apps → Slack → Verwalten → Zu Channels hinzufügen** öffentliche Kanäle wählen (geteilte einzeln), [Waka bitten](slack-channel-management.md) oder privat per `/invite @Waka` einladen. DMs ohne Einladung.
+3. Vollmitglieder stoppen die letzte Thread-Antwort mit **Stopp** oder `!stop`, in DMs nur die eigene. Waka nennt die Person. `!stop` beendet auch Ihre Anfrage, die [auf Guthaben wartet](top-ups.md). Automatisierungen gehen weiter.
 4. Nach Beitrag, Datei oder Gruß folgt Waka dem Thread 7 Tage ohne neue Erwähnung. Im Kanal pausiert `!mute` Antworten für 7 Tage, behält den Kontext. @Waka setzt fort.
 5. Anmeldekarten (öffnen nur für Sie), Antworten und [Ergebnisse](scheduled-tasks.md) meist im Thread.
-6. Post anfordern oder Thread-Link für Antworten senden. Andere Ziele nennen Sie ggf. Intern dort freigeben, sonst per DM. Waka muss Mitglied sein, privat/geteilt auch Sie. Externe posten nur hier bei Automatik.
-7. Private/geteilte Kanäle nur dort oder in Ihrer DM lesen/listen; Kanal nennen. Automatisierungen brauchen für andere Kanäle einen bestätigten Ersteller, lesen nie DMs. DM-Verlauf bleibt dort. Reaktionen intern erfragen: bis 20 Personen je Emoji, eventuell unvollständig.
-8. „Frag Anna per DM, ob Freitag passt“ sendet oder zeigt bei Unklarheit eine Karte. „Erst freigeben“ verlangt Prüfung; bei Namensgleichheit Handles nutzen. Die DM nennt Sie und verlinkt den Thread nur für Berechtigte. Empfänger wählen Antwort im Thread oder privat per Bitte/Karte. Selbst-DMs gehen; Gruppen haben 2–7 Vollmitglieder einschließlich Ihnen. Slack Connect, Gäste und ungeprüfte Räume haben keine Suche/Kollegen-DMs, lokalen Verlauf nur interaktiv.
+6. Per DM oder Kanal um Posts bitten oder Thread-Link für Antworten senden. Andere Ziele zeigen Ihren Namen, falls bekannt. Vorschau prüfen, bei Anfragen in internen Unterhaltungen im selben Thread, sonst per DM. Waka muss Mitglied sein, in privaten oder geteilten Kanälen auch Sie. Externe posten nur hier bei Automatik.
+7. Private und geteilte Kanäle nur als Mitglied dort oder per DM auflisten und lesen. Kanal nennen. DM-Verlauf nur in Ihrer DM. Geplante Automatisierungen brauchen für andere Kanäle einen verifizierten Ersteller und lesen keine DMs. Fragen Sie im internen Chat „Wer hat mit ✅ reagiert?“ Slack nennt teils nur einige Personen. Waka zeigt bis zu 20 pro Emoji.
+8. „Frag Anna per DM, ob Freitag passt“ eingeben. Waka sendet die DM direkt oder zeigt im Zweifel eine Karte. Mit „Ich möchte das erst freigeben“ prüfen Sie sie vorher. Bei Namensgleichheit Handles nutzen. Andere sehen Ihren Namen und den Link zum Thread nur, wenn sie den Kanal öffnen können. Fragen Sie aus einem Kanal-Thread, sagt die Person Waka, ob die Antwort in diesen Thread oder nur an Sie geht, oder wählt das auf einer Karte mit dem genauen Text. Sonst kann sie Waka bitten, Ihnen zu antworten. Eigene DMs möglich. Bei Slack Connect, Gästen oder unklarer Teilnahme keine Kanalsuche oder Kollegen-DMs, lokaler Verlauf nur interaktiv. Für eine Gruppen-DM nennen Sie die Kollegen. Waka fügt Sie automatisch hinzu. Insgesamt sind es 2–7 Vollmitglieder.
 
-Admins trennen unter **Chat-Apps → Slack → Verwalten → Verbindung**, nicht im Chat. Trennung/Deinstallation stoppt Antworten und leert Cache. Ohne Neuverbindung entfallen Chats, Auslöser, Kanalgedächtnis und Nur-Slack-Mitglieder in 14 Werktagen; bei Workspace-Wechsel bleiben Konsolen-Chats.
+Admins trennen die Verbindung unter **Chat-Apps → Slack → Verwalten → Verbindung**, nicht im Chat. Das stoppt wie eine Deinstallation in Slack die Antworten und leert den Cache (max. 30 Tage). Ohne Neuverbindung löscht Waka Chats, Auslöser, Kanalgedächtnis und reine Slack-Mitglieder binnen 14 Werktagen. Workspace-Wechsel ebenso, außer Chats mit Konsolenzugang.
 
 ## Grenzen
 
 - Eindeutige @Namen benachrichtigen ggf. intern. In DMs, Vorschauen und Slack Connect nur Text.
-- DMs nutzen persönliche/Teamressourcen; interne Räume Teamdateien, Automatisierungen, Docs, MCP und Skills, bevorzugt Teamkonten. [Persönliche/geteilte Konten](connected-accounts.md) brauchen je Thread erste Zustimmung, auch zum Lesen, außer dort verbunden. Alle sehen Ergebnisse. Ohne **Teamkonten in Slack-Kanälen** nur eigene ungeteilte Konten.
-- Externe/Gasträume nutzen temporäre Dateien. Entwürfe, Dateien und Docs binnen 24 Stunden per DM prüfen, auch Änderungen. Posts öffnen neue Docs öffentlich; Ablehnen verwirft unveränderte Entwürfe.
+- DMs nutzen persönliche und Teamressourcen. Geprüfte interne Räume nutzen Teamdateien, Automatisierungen, Docs, MCP, Skills und bevorzugt Teamkonten. [Eigene oder geteilte Konten](connected-accounts.md) bestätigen Sie im Thread beim ersten Zugriff, auch zum Lesen. Dort verbundene dürfen gleich gelesen werden. Alle sehen Ergebnisse. Ohne **Teamkonten in Slack-Kanälen** (unter Chat-Apps oder im Chat) nur eigene ungeteilte Konten und keine externen Teamkonten.
+- Slack Connect, Gast- und ungeprüfte Räume standardmäßig mit temporären Dateien. Entwürfe, Dateien und neue Docs binnen 24 Stunden per DM prüfen. Posts machen neue Docs per Link öffentlich. Änderungen erneut prüfen. Ablehnen verwirft Entwurf und unveränderte neue Docs.
+- Erst altes Team trennen, erneut versuchen oder Webchat nutzen.
 - Nur Vollmitglieder im Team können in verfolgten Threads ohne Erwähnung antworten. Waka ignoriert Bots. [Vertretung](proactive-updates.md) hat Vorrang.
-- Offene Karten ohne Erwähnung ändern lassen. Freigaben brauchen Klick oder ausschließlich @Waka.
-- Nur-Slack: Team-/Kanalgedächtnis, keine Konsole/Adminrolle/Privaterinnerung. Slack-Anmeldung gibt regulären Zugang. Gäste brauchen Einladung und passende bestätigte E-Mail.
-- Admins pausieren Slack Connect oder erlauben als **Extern** markierte Teamkonten, [APIs](custom-integrations.md) und [MCP](custom-mcp-servers.md), anfangs aus. Keine Privatkonten oder Verbindungsänderungen im Chat. Interne Postanfragen werden dort freigegeben, sonst per DM.
-- Admins verwalten Zugriff/Posten intern. **Posten und hier nicht mehr fragen** beendet lokale Prüfungen auch nach Umbenennung; andere Freigaben bleiben.
+- Bei offener Freigabe, Antwort oder Anmeldung Änderungen ohne @Waka anfordern. Zur Freigabe klicken Sie oder erwähnen nur @Waka. Ohne Erwähnung gibt Ihre Antwort nichts frei.
+- Reiner Slack-Zugang bietet Team- und Kanalgedächtnis, keine Konsole, Adminrolle oder persönliche Erinnerung. Slack-Anmeldung bei Waka gibt regulären Zugang. Gäste brauchen Admineinladung und passende verifizierte E-Mail.
+- Admins pausieren Slack Connect oder erlauben Teamressourcen. Antworten standardmäßig per DM prüfen. Posts, um die Sie in einer internen Unterhaltung bitten, geben Sie im selben Thread frei, andere per DM. Nur als **Extern** markierte Teamkonten, [APIs](custom-integrations.md) und [MCP-Server](custom-mcp-servers.md) (Standard aus). Keine Privatkonten oder Verbindung und Trennung im Chat.
+- In jedem verifizierten internen Chat können Admins prüfen und ändern, wer fragen darf und wie Waka postet. **Posten und hier nicht mehr fragen** beendet Prüfungen auch nach Umbenennung. Andere Freigaben bleiben.
 - **+ Extern** aktiviert automatische Antworten. Externe nutzen erlaubte Teamtools und Guthaben, bestätigen, veröffentlichen Docs, pflegen Team- und Kanalgedächtnis und verwalten geplante Team-Automatisierungen ohne Platz, Konsole oder Privatkonten.
 - [Zugriffshinweise](slack-notices.md) meist privat. Bei öffentlicher Anzeige erste Ablehnung pro Thread öffentlich, dann 10 Minuten privat.
-- Gesperrte externe Anfragen erwähnen bis zu drei Kanaladmins oder senden Admin-DMs: **Aktivieren** beantwortet die Frage, **Jetzt nicht** lehnt ab. Einmal pro Kanal/24 Stunden.
+- Fragt jemand von außen in einem dafür gesperrten Slack-Connect-Kanal, erwähnt Waka im Thread bis zu drei Admins des Kanals. Diese wählen **Aktivieren** oder **Jetzt nicht**. Nach dem Aktivieren beantwortet Waka die Frage. Ist kein Admin im Kanal, schreibt Waka den Admins per DM. Einmal pro Kanal in 24 Stunden.
 
 ## Häufige Irrtümer
 
-DMs, Externe und Privatkontoräume trennen Sitzungen. Anfragende entscheiden. Grüße brauchen Slacks Hinweis.
+Einzel-DMs, Externe und Räume nur mit Privatkonten trennen Sitzungen pro Person. Nur Anfragende entscheiden. Fehlt der Gruß, hat Slack Waka eventuell nicht benachrichtigt.

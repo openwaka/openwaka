@@ -104,7 +104,9 @@ export async function reviewPlatformEarlyAccess(request: Request, id: string): P
         ...(decision !== "decline" ? { tokenHash, approvalEmailSentAt: null } : {}),
       }).where(and(
         eq(table.id, id), eq(table.status, expectedStatus), inArray(table.status, allowed), isNull(table.claimedAt),
-        decision === "resend" ? gt(table.reviewedAt, new Date(Date.now() - EARLY_ACCESS_UNUSED_RETENTION_DAYS * 86_400_000)) : undefined,
+        // A row whose time is up counts as gone, also before the daily cleanup has deleted it.
+        decision === "resend" ? gt(table.reviewedAt, new Date(Date.now() - EARLY_ACCESS_UNUSED_RETENTION_DAYS * 86_400_000))
+          : sql`${earlyAccessDeletesAt()} > now()`,
       )).returning(columns);
       if (!row) return unchanged(id, decision);
       if (decision !== "resend") captureAggregateEvent("waka_early_access_reviewed", { action: decision });

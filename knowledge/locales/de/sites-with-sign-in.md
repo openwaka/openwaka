@@ -14,7 +14,7 @@ Wenn Sie nur Zahlen aus einem verbundenen Konto zeigen möchten, ohne dass jeman
 
 ## Verfügbarkeit und Voraussetzungen
 
-- Websites mit Anmeldung müssen für Ihr Team eingeschaltet sein. Wenn Waka sagt, dass es keine erstellen kann, wenden Sie sich an die Person, die Ihre Installation betreibt.
+- Websites mit Anmeldung stehen berechtigten Teams automatisch offen (je nach Instanz allen Teams oder Team-Tarifen). Wenn Waka keine erstellen kann, prüfen Sie Ihren Tarif unter [Abrechnung](credits-and-billing.md) oder fragen Sie die betreibende Person. Hosting und Datenbank kosten keine zusätzlichen Credits neben den normalen Chat-Schritten; Betreiber können ein Limit pro Team festlegen.
 - Fragen Sie im Direktchat mit Waka oder in einem Raum, den nur Ihr Team lesen kann. In Räumen mit Gästen oder anderen Firmen und in Automatisierungen lassen sich diese Websites weder erstellen noch ändern.
 - Wer die Website erstellt hat und die Team-Admins können sie ändern, wiederherstellen, teilen oder löschen und ihre Kunden und Daten im Chat verwalten.
 

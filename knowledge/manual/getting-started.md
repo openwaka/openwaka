@@ -23,7 +23,7 @@ Waka is an AI teammate in the web console and, once set up, in WhatsApp, Telegra
 
 ## How to use it
 
-Where [early access](early-access.md) is required, apply and wait for approval before creating a team, including from Slack. Invitations and eligible automatic joining are unchanged. Otherwise, choose Add to Slack to sign in with your confirmed Slack email, create a team and connect Slack. If you manage one team without Slack, it uses that team.
+Starting from Slack? Choose Add to Slack on Waka's Slack page and approve it in Slack. You need no account first: Waka signs you in with your Slack email, sets up a team named after your workspace and connects Slack in one step. If you manage one team without Slack, it uses that team. Then send Waka a direct message. Where [early access](early-access.md) is required, this works only after your application is approved. Invitations and automatic joining need no approval.
 
 From an approval email, verify your application email, create your company-named team, then receive credits. Existing members choose first. Chat opens with Waka's free greeting about your task; setup is optional. See [Early access](early-access.md).
 

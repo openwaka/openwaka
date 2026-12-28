@@ -1,6 +1,7 @@
 import { localePrefix } from "../../i18n/routing";
 import { PLAYBOOKS_PATH, PRICING_PATH, PRODUCT_OVERVIEW, SLACK_PATH, TEAMS_PATH, SOLUTION_PAGES, solutionHref } from "../landing-path";
 import { LOCALES } from "../locale";
+import { APPLY_PATH } from "../early-access-config";
 
 /** Every language version of the public pages: `/`, `/zh`, `/pt-br/solutions/agencies`. */
 const publicLandingPaths = LOCALES.flatMap((locale) => {
@@ -13,6 +14,7 @@ const PUBLIC_PATHS = new Set([...publicLandingPaths, "/login", "/sign-up", "/bil
 /** Keep page categories, never invite tokens, document names, or resource IDs. */
 export function analyticsPath(path: string): string {
   const pathname = path.split(/[?#]/)[0].replace(/\/$/, "") || "/";
+  if (LOCALES.some((locale) => pathname === `${localePrefix(locale)}${APPLY_PATH}`)) return APPLY_PATH;
   if (pathname === "/bots") return "/channels";
   if (PUBLIC_PATHS.has(pathname)) return pathname;
   const section = pathname.split("/")[1];

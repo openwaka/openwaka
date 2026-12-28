@@ -6,47 +6,59 @@ summary: O que colegas e admins podem ver na Waka, como equipes e espaços pesso
 
 ## O que faz
 
-No [Slack](channel-slack.md), canais e DMs de grupo compartilham histórico, resultados e cartões; só quem pede aprova. Posts em outros locais podem incluir seu nome. Silenciar mantém histórico. Perguntas encaminhadas por DM guardam pergunta, nomes e conversa por até 30 dias ou até a resposta; o destinatário decide enviá-la.
+Em canais e DMs de grupo do [Slack](channel-slack.md), colegas compartilham histórico da conversa e resultados por padrão. Cartões são visíveis, mas só quem pediu aprova. Posts em outro lugar incluem seu nome se conhecido. Silenciar mantém histórico. Se você pedir, em uma conversa de canal, que a Waka pergunte algo a um colega por DM, ela guarda a pergunta, os dois nomes e o local da conversa por até 30 dias ou até a resposta. A resposta só é enviada quando o colega decide.
 
-Privados, inclusive para admins:
+Privados até para admins:
 
-- Departamento por equipe, visível só no Perfil/chat individual. **Não definido**, saída, remoção ou exclusão limpa o campo. Análise conta alterações, nunca o conteúdo.
-- Chats, gatilhos do Slack, automações, arquivos e memória pessoais. Só chats individuais usam memória pessoal. Admins podem [assumir metas](slack-goals.md) abertas de quem saiu.
-- Contas não [compartilhadas](connected-accounts.md), [Atividade](activity.md) e pedidos [aguardando créditos](top-ups.md) por até 24 horas. Outros veem só a quantidade desses pedidos.
+- Seu departamento opcional em cada equipe, consultável em Perfil ou na conversa individual. Não definido limpa o campo. Sair, ser removido ou excluir a conta ou a equipe também apaga essa informação. A análise conta salvamentos e remoções, nunca o departamento escolhido.
+- Conversas individuais, gatilhos pessoais do Slack, automações, arquivos e memória pessoais. Só conversas individuais usam memória pessoal. Se você sair da equipe, admins podem ler e [assumir](slack-goals.md) suas metas em aberto na web.
+- Contas que você não [compartilhou](connected-accounts.md) e sua página [Atividade](activity.md).
+- Pedidos que [esperam créditos](top-ups.md), guardados por até 24 horas. As outras pessoas veem só a quantidade.
 
-Compartilhados:
+Compartilhados na equipe:
 
-- Avatar em todas as suas equipes após login. Guarda-se pequeno recorte sem metadados, não imagens do provedor de login. Docs públicos/convites mantêm a inicial. Remover no Perfil ou excluir conta apaga a cópia, sem alterar apps de mensagens.
-- Webhooks, automações, arquivos, habilidades, contas de apps/anúncios/redes sociais, memória, [instruções e marca](personalization-and-brand-kit.md) da equipe. Preferências privadas ficam no chat individual.
-- Docs são da equipe por padrão; restritos só para autor, admins e escolhidos. Links públicos permitem qualquer leitor, inclusive após aprovação no Slack. Última abertura sem leitor fica 30 dias; pedidos de acesso com pessoa/decisão, 14 dias.
-- [Sites](sites.md) mostram campos autorizados. Em [sites com login](sites-with-sign-in.md), colegas autorizados veem tudo, clientes só seus dados.
-- Membros mostra nome, e-mail, função, entrada e vínculos de chat, sem números/usuários. O [diretório](team-members-and-roles.md) interno também lista membros plenos do Slack fora da Waka. No Teams, só nomes/e-mails disponíveis em canais/grupos internos compartilhados com você e Waka.
+- Sua imagem de perfil escolhida, em todas as suas equipes no app web após entrar. A Waka guarda só uma cópia quadrada pequena, sem metadados como localização. Imagens de provedores de login não são importadas. Docs públicos e convites mantêm sua inicial. Remova a imagem em Perfil ou exclua sua conta para apagar a cópia. A imagem dos apps de mensagens não muda.
+- Webhooks, automações da equipe, arquivos, habilidades, contas conectadas, de anúncios e de redes sociais, memória, [instruções e kit de marca](personalization-and-brand-kit.md) da equipe. Use um chat privado para preferências individuais.
+- Docs ficam visíveis para a equipe por padrão. A Waka registra por 30 dias quando um Doc foi aberto pela última vez, nunca por quem, e por 14 dias quem pediu acesso e a resposta. Só o autor, admins e colegas escolhidos leem Docs restritos. Links públicos, inclusive após aprovação no Slack, permitem a leitura por qualquer pessoa.
+- [Sites](sites.md) mostram campos aprovados de uma conta. Em [sites com login](sites-with-sign-in.md), colegas com acesso veem todos os dados e clientes só os seus.
+- Membros mostra nomes, e-mails, funções, datas de entrada e vínculos de WhatsApp, Telegram e iMessage sem números ou nomes de usuário.
+- O [diretório](team-members-and-roles.md) mostra nomes, e-mails e IDs do Slack em chats internos verificados e automações, até de membros plenos fora da Waka. No Teams, só nomes e e-mails disponíveis das pessoas de canais e grupos internos de que você e a Waka participam.
 
 ## Disponibilidade e pré-requisitos
 
-Vale em todos os chats; arquivos e memória exigem armazenamento. Consulte o operador e a [retenção de solicitações](early-access.md). Telemetria vem desligada em instalações próprias.
+Vale em todos os chats. Arquivos e memória dependem de armazenamento. Consulte a política de privacidade de openwaka.com ou do operador da instalação própria. Nesta, análise e exportação de telemetria vêm desligadas. O prazo de retenção das solicitações está em [Acesso antecipado](early-access.md).
 
-Análise registra categorias, contagens e tempos de uso, aprovações, entrega e cobrança, separada de rastros técnicos. Não inclui conversas, arquivos ou credenciais. Decisões contam apesar de falha de entrega. Confirmações podem indicar público sem notas privadas. Com consentimento, cadastro, assinaturas e recargas podem ser associados a cliques Google/Meta por até 90 dias.
+A análise do produto mede uso da equipe, aprovações, entrega e cobrança separadamente dos rastros técnicos. Eventos levam categorias, contagens e tempos, nunca conversas, nomes de arquivo ou credenciais. Decisões contam mesmo com falha de entrega. Confirmações podem indicar o público sem citar notas privadas.
+
+Com consentimento, a Waka pode associar cadastro, novas assinaturas e recargas manuais a cliques em anúncios do Google ou Meta por até 90 dias.
 
 ## Como usar
 
-- Compartilhe arquivos, memória, Docs ou contas conscientemente: quem usa sua conta vê seu acesso, inclusive em [SharePoint](sharepoint.md). Peça para esquecer uma memória onde se aplicar.
-- Cancele/exclua automações e Docs próprios com dados de sites (admins, todos). Desconecte contas em Integrações ou confirme no chat; apps pessoais em Apps de mensagens/chat individual. Sair ou ser removido também desfaz WhatsApp/Telegram/iMessage da equipe.
-- Admins excluem equipe em Equipe, digitando o nome e verificando. Slack é desinstalado; contas exclusivas só do Slack são removidas.
-- **Perfil → Excluir conta** remove dados privados, automações, conexões, revisões Slack e rascunhos intactos. Docs, habilidades e grupos compartilhados ficam anônimos. Equipes sem outro membro com console são excluídas.
-- Exclusão é imediata e definitiva. Verifique por código de 6 dígitos (exceto contas só WhatsApp); sem e-mail, senha cadastrada ou login nos últimos 15 minutos. Para conta, digite também DELETE.
+- Use arquivos e memória pessoais ou conta privada em Integrações. Compartilhe arquivos, memória, Docs ou contas. Quem usa sua conta vê o que você vê nela, por exemplo no [SharePoint](sharepoint.md). “Esqueça meu formato de relatório” remove essa memória onde se aplicar.
+- Cancele ou exclua automações, exclua Docs seus, com os dados do site (admins podem excluir todos), desconecte contas em Integrações ou pelo chat após confirmar. Desconecte WhatsApp, Telegram ou iMessage em Apps de mensagens ou em uma conversa privada.
+- Sair pelo Perfil ou ser removido por admin em Membros desfaz esses três vínculos na equipe.
+- Para excluir a equipe, um admin escolhe Excluir equipe em Equipe, digita o nome e verifica. Isso desinstala o Slack e remove contas só do Slack exclusivas da equipe.
+- Em Perfil, escolha Excluir conta, confira e verifique. Equipes mantidas apagam seus chats privados, arquivos, memória, automações, conexões, revisões pendentes do Slack e rascunhos de Docs intactos. Docs compartilhados, habilidades e conversas em grupo ficam com autoria anônima. Equipes sem outro membro com console são excluídas.
+- Exclusão imediata e definitiva. Verificação por código de 6 dígitos por e-mail (exceto contas só do WhatsApp), senha cadastrada sem e-mail ou login nos últimos 15 minutos (para contas digite também DELETE).
 
 ## Limites
 
-- Saída/remoção/exclusão mantém e-mail em minúsculas para bloquear reentrada Slack até readmissão ou exclusão da equipe.
-- Créditos iniciais usam marca irreversível de IP por 24 horas. Contra repetição ficam marcas de e-mail confirmado, domínio ou login, sem IDs legíveis; também de workspaces Slack, organizações Teams e chats que liberaram créditos, mesmo desconectados.
-- Histórico público Slack pode aparecer internamente/em relatórios; privado ou compartilhado só ali/na sua DM. Histórico não aprova ações. IA vê nomes; e-mails de membros via diretório, de admins também para ajuda/permissões/contato.
-- Canais não usam memória pessoal. Slack Connect autorizado pode ler/alterar memória da equipe; não guarde segredos nela. Automações da equipe não usam arquivos/contas pessoais. [Rotinas](proactive-updates.md) leem horários/Docs da equipe e canais públicos; cobertura de ausência também lê o canal privado onde responde.
-- Desconectar/mover WhatsApp ou iMessage apaga histórico. Slack perde acesso imediatamente e dados em até 14 dias úteis.
-- [Teams](channel-teams.md) registra organização, instalador e data, verifica membros e exige consentimento organizacional para arquivos. DMs não são salvas automaticamente; uploads vão à caixa de entrada, aceitos ao OneDrive. Downloads exigem login, rascunhos externos revisão privada. Desconectar/excluir limpa vínculos, listas, trechos e acompanhamentos; desinstale no Teams.
-- Admin único com outros membros deve transferir a função ou excluir a equipe antes da conta. Assinaturas Stripe abertas/ativas e upgrades Pix pendentes bloqueiam exclusão da equipe, mesmo via conta. Cancele em Cobrança; indisponibilidade exige nova tentativa. Confirmar encerra pagamentos e recargas pendentes antes de rever assinaturas.
-- Mensagens já entregues e telemetria externa não são apagadas. Senhas só em Integrações/links privados. Credenciais de [API](custom-integrations.md) ficam protegidas fora da memória até excluir a API. [Logins em sites](use-websites.md) só ficam se escolhidos.
+- Após remoção, saída ou exclusão da conta, a equipe guarda seu e-mail em minúsculas para impedir reentrada automática pelo Slack até readmissão ou exclusão da equipe.
+- Para créditos iniciais, a Waka verifica por 24 horas uma marca do IP que não contém o endereço original.
+- Se recebeu créditos iniciais, fica uma marca irreversível do e-mail verificado, do domínio da empresa ou do login só para evitar nova concessão, sem guardar o endereço ou ID para esse fim. O mesmo vale, depois de desconectar, para o workspace do Slack, a organização do Microsoft Teams e as contas de chat que liberaram créditos.
+- Histórico público do Slack pode aparecer em chat interno ou relatório agendado. Canais privados e compartilhados ficam ali ou na sua DM. Histórico nunca dá aprovação.
+- A IA vê nomes de remetentes do Slack. E-mails de membros só em consultas ao diretório. Os de admins também em perguntas sobre ajuda, permissões ou contato.
+- Canais do Slack não usam memória pessoal. [Slack Connect](channel-slack.md) habilitado usa recursos da equipe e lê e altera sua memória. Chats internos também leem memória da equipe. Não guarde dados privados ali. Automações da equipe rodam sem arquivos ou contas pessoais.
+- As [Rotinas do sistema](proactive-updates.md) leem só automações da equipe por horário, Docs da equipe e canais públicos do Slack em que a Waka entrou. A cobertura de ausências também pode ler o canal privado em que responde.
+- Desconectar ou mover WhatsApp ou iMessage apaga o histórico. Desconectar Slack remove acesso agora e [dados](channel-slack.md) em até 14 dias úteis.
+- [Teams](channel-teams.md) registra organização, instalador e data. A Waka confere membros do canal na equipe instalada. Leitura direta exige consentimento da organização. Arquivos de DM não são salvos automaticamente. Uploads vão à caixa de entrada, arquivos aceitos ao OneDrive. Downloads exigem login e rascunhos externos revisão privada. Desconectar o Teams ou excluir a equipe limpa vínculos, listas de acesso, trechos e acompanhamentos. Desinstale no Teams.
+- Admin único com outros membros no console deve promover outro ou excluir a equipe antes de excluir a conta.
+- Assinatura Stripe pendente ou ativa (mesmo cancelada para fim do período) ou fatura Pix de upgrade em aberto impede excluir a equipe, inclusive ao excluir conta individual. Cancele em Cobrança. Se Stripe indisponível, tente depois. Confirmar encerra pagamentos em andamento e anula faturas de recarga abertas antes de rever assinaturas.
+- A Waka não apaga mensagens já enviadas a Slack, WhatsApp, Telegram ou iMessage nem telemetria externa.
+- Nunca envie senhas no chat. Use Integrações ou links privados. Credenciais de [API](custom-integrations.md) ficam criptografadas fora da memória e são apagadas com a API. Os [logins em sites](use-websites.md) só são guardados se você escolher.
 
 ## Equívocos comuns
 
-Admins não veem tudo. Sair não apaga arquivos/Docs compartilhados. Equipes não compartilham dados entre si.
+- "Admins veem tudo." Não. Só gerenciam configurações, recursos compartilhados e metas de quem saiu da equipe.
+- "Ao sair, apago meus arquivos da equipe." Não. Arquivos compartilhados e Docs ficam na equipe.
+- "Os dados passam de uma equipe para outra." Não. As equipes ficam separadas.

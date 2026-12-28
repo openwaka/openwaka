@@ -24,12 +24,17 @@ export function earlyAccessDeletesAt() {
     + ${EARLY_ACCESS_PENDING_RETENTION_DAYS} * interval '1 day'`;
 }
 
+/** An unused application whose time is up counts as gone: cleanup deletes it and a new submission replaces it. */
+export function earlyAccessRetentionOver(now: Date) {
+  const table = tables.earlyAccessApplication;
+  return sql`(${table.claimedAt} IS NULL AND (${earlyAccessDeletesAt()} <= ${now}
+    OR (${table.status} = 'approved' AND ${table.reviewedAt} <= ${now}::timestamptz - ${EARLY_ACCESS_UNUSED_RETENTION_DAYS} * interval '1 day')))`;
+}
+
 export async function pruneEarlyAccessApplications(now = new Date()) {
   const { rows } = await db.execute<{ count: number }>(sql`
-    WITH removed AS (DELETE FROM early_access_application WHERE "claimedAt" IS NULL AND (
-      ${earlyAccessDeletesAt()} <= ${now}
-      OR (status = 'approved' AND "reviewedAt" <= ${now}::timestamptz - ${EARLY_ACCESS_UNUSED_RETENTION_DAYS} * interval '1 day')
-    ) RETURNING id) SELECT count(*)::int AS count FROM removed
+    WITH removed AS (DELETE FROM early_access_application WHERE ${earlyAccessRetentionOver(now)} RETURNING id)
+    SELECT count(*)::int AS count FROM removed
   `);
   return rows[0].count;
 }

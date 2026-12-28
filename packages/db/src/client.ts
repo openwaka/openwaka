@@ -127,11 +127,21 @@ export async function transaction<T>(
 export async function withAdvisoryLocks<T>(
   keys: readonly string[],
   work: () => Promise<T>,
-  options: { timeout: number; maxWait?: number },
+  options: { timeout: number; maxWait?: number; sharedKeys?: readonly string[] },
 ): Promise<{ acquired: true; value: T } | { acquired: false }> {
+  const exclusiveSet = new Set(keys.filter(key => key.length > 0));
+  const sharedSet = new Set((options.sharedKeys ?? []).filter(key => key.length > 0 && !exclusiveSet.has(key)));
+  const ordered = [
+    ...[...exclusiveSet].map(key => ({ key, shared: false as const })),
+    ...[...sharedSet].map(key => ({ key, shared: true as const })),
+  ].sort((a, b) => a.key.localeCompare(b.key));
   return transaction(async tx => {
-    for (const key of keys) {
-      const { rows } = await tx.execute<{ locked: boolean }>(sql`SELECT pg_try_advisory_xact_lock(hashtextextended(${key}, 0)) AS locked`);
+    for (const { key, shared } of ordered) {
+      const { rows } = await tx.execute<{ locked: boolean }>(
+        shared
+          ? sql`SELECT pg_try_advisory_xact_lock_shared(hashtextextended(${key}, 0)) AS locked`
+          : sql`SELECT pg_try_advisory_xact_lock(hashtextextended(${key}, 0)) AS locked`,
+      );
       if (!rows[0]?.locked) return { acquired: false };
     }
     return { acquired: true, value: await work() };

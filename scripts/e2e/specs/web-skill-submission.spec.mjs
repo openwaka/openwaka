@@ -18,6 +18,18 @@ const finish = (toolCalls) => sse({
 
 /** Each message of the member runs these tool calls in turn, then answers. */
 const SCENES = {
+  "#e2e preview outside skill": {
+    calls: [
+      ["write_file", { filePath: `${FOLDER}/SKILL.md`, content: skillFile("Use the imported refund procedure.") }],
+      ["write_file", { filePath: `${FOLDER}/scripts/refund.py`, content: SCRIPT }],
+      ["workspace_settings", { action: "install_team_skill", path: FOLDER, language: "en" }],
+    ],
+    answer: "The first import request finished.",
+  },
+  "#e2e confirm outside skill": {
+    calls: [["workspace_settings", { action: "install_team_skill", path: FOLDER, language: "en" }]],
+    answer: "The second import request finished.",
+  },
   "Save this as a team skill": {
     calls: [
       ["write_file", { filePath: `${FOLDER}/SKILL.md`, content: skillFile("List refunds above 500 and send them to li.lei@acme.co.") }],
@@ -90,12 +102,12 @@ test("a member submits a skill in chat, an admin returns it with a reason, and l
     linPage.setDefaultNavigationTimeout(120_000);
     await linPage.goto(web.url + "/chat");
     await linPage.locator(".is-assistant").first().waitFor({ timeout: 180_000 }); // the first visit's introduction
-    const ask = async (message) => {
-      const input = linPage.getByRole("textbox", { name: "Message Waka" });
-      await linPage.getByRole("button", { name: "Send" }).waitFor({ timeout: 60_000 });
+    const ask = async (message, target = linPage) => {
+      const input = target.getByRole("textbox", { name: "Message Waka" });
+      await target.getByRole("button", { name: "Send" }).waitFor({ timeout: 60_000 });
       await input.fill(message);
       await input.press("Enter");
-      const card = linPage.locator('[data-slot="chat-approval-card"]').last();
+      const card = target.locator('[data-slot="chat-approval-card"]').last();
       await card.getByRole("button", { name: "Approve" }).waitFor({ timeout: 90_000 });
       return card;
     };
@@ -182,6 +194,18 @@ test("a member submits a skill in chat, an admin returns it with a reason, and l
     await update.getByRole("button", { name: "Replace and publish" }).click();
     await update.getByText("Published by Ada Admin").waitFor({ timeout: 60_000 });
     await waitFor(async () => (await t.api(admin, `/api/orgs/${team.id}/skills/${NAME}`)).instructions.includes("above 800"), 10_000, "the new version");
+
+    const imported = await ask("#e2e preview outside skill", page);
+    await imported.getByText("scripts/refund.py (Script)").waitFor();
+    await imported.getByText(`Publishing replaces the current ${NAME}.`).waitFor();
+    await t.screenshot(page, "9-outside-import-card", { caption: "An admin reviews the outside skill, including its script and replacement warning, before installation." });
+    await imported.getByRole("button", { name: "Deny" }).click();
+    await page.getByText("The first import request finished.").waitFor({ timeout: 60_000 });
+    t.assert.ok((await t.api(admin, `/api/orgs/${team.id}/skills/${NAME}`)).instructions.includes("above 800"));
+    const approved = await ask("#e2e confirm outside skill", page);
+    await approved.getByRole("button", { name: "Approve" }).click();
+    await page.getByText("The second import request finished.").waitFor({ timeout: 60_000 });
+    t.assert.ok((await t.api(admin, `/api/orgs/${team.id}/skills/${NAME}`)).instructions.includes("imported refund procedure"));
 
     t.assert.deepEqual(page.errors, []);
     t.assert.deepEqual(linPage.errors, []);

@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { db } from "@waka/db";
 
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
+import { captureProductEvent } from "../../lib/analytics/product-server";
+import { importSkillForOrg } from "../../lib/api/skills-api";
 import { isOrgAdminRole } from "../../lib/api/org-role";
 import type { SkillSubmissionContent } from "../../lib/api/skill-submission-types";
 import {
@@ -85,13 +87,7 @@ function replacedLine(content: SkillSubmissionContent, name: string, locale: Loc
   return line ? [line] : [];
 }
 
-export async function submitSkill(actor: Actor, { path, language }: Input, ctx: PlanContext): Promise<Change> {
-  if (isOrgAdminRole(actor.role)) {
-    throw new Error("This person is an admin, so nobody has to review it. Show them the skill and, once they agree, write it to /team/skills/<name>/. Nothing was submitted.");
-  }
-  if (!await isSkillSubmissionsEnabled(actor.organizationId)) {
-    throw new Error("Only an admin can add this skill. Tell the user to ask an admin, or offer to save the draft in their private files under /member instead. Nothing was submitted.");
-  }
+async function readDraft(path: string | undefined, ctx: PlanContext) {
   if (!path) throw new Error("Pass the folder of the draft.");
   const removed = new Map<string, number>();
   const read = await readSkillUpload({ files: (await draftFiles(path, ctx)).map(file => ({
@@ -106,6 +102,52 @@ export async function submitSkill(actor: Actor, { path, language }: Input, ctx: 
   const { upload } = read;
   const hidden = hiddenCharacter(upload);
   if (hidden) throw new Error(`The draft cannot be submitted: ${hidden} has an invisible or direction-changing character. Remove it and submit again.`);
+  return { upload, removed };
+}
+
+export async function installSkill(actor: Actor, { path }: Input, ctx: PlanContext): Promise<Change> {
+  if (!isOrgAdminRole(actor.role)) throw new Error("Only a team admin can install a skill. Use submit_team_skill to send a draft to the admins instead. Nothing changed.");
+  const { upload, removed } = await readDraft(path, ctx);
+  const blobs = workspaceBlobStore();
+  const content = await describeSkillDraft(actor, upload, blobs);
+  return {
+    heading: "installSkill",
+    asks: true,
+    lines: (labels, locale, app) => fitSettingsLines("installSkill", locale, app, max => {
+      const copy = SKILL_REVIEW_COPY[locale];
+      return [
+        { label: labels.name, to: upload.name }, { label: copy.purpose, to: cut(upload.description, max).text },
+        { label: copy.files, to: listed(upload.files.map(file => content.scripts.includes(file.path) ? `${file.path} (${copy.script})` : file.path), max, locale).shown.join(", ") },
+        ...(upload.connectors.length ? [{ label: copy.connectors, to: listed(upload.connectors, max, locale).shown.join(", ") }] : []),
+        ...replacedLine(content, upload.name, locale),
+        ...personalLines(personalData(content, max, locale), locale),
+        ...removedLines(removed, max, locale),
+      ];
+    }),
+    pin: [digest(upload), content.revision, content.staysOff, [...removed]],
+    async apply() {
+      const result = await importSkillForOrg(actor, { kind: "folder", files: upload.files.map(file => ({
+        path: file.path, size: file.bytes.byteLength, executable: file.executable, read: async () => file.bytes,
+      })) }, { dryRun: false, overwrite: true, revision: content.revision }, blobs);
+      captureProductEvent("waka_skill_import_finished", { userId: actor.userId, orgId: actor.organizationId, source: "agent" }, {
+        source_kind: "folder", stage: "import", outcome: result.ok ? "success" : "failure",
+        ...(result.ok ? { file_count: result.result.files.length, action: result.result.exists ? "replace" : "create" }
+          : { reason: result.status === 409 ? "conflict" : result.status === 413 ? "too_large" : result.status >= 500 ? "storage" : "invalid" }),
+      });
+      if (!result.ok) throw new Error(`The skill was not installed: ${result.reason ?? result.error}. Request fresh approval.`);
+      return { skill: upload.name, enabled: !content.staysOff, ...(removed.size && { invisibleCharactersRemoved: Object.fromEntries(removed) }) };
+    },
+  };
+}
+
+export async function submitSkill(actor: Actor, { path, language }: Input, ctx: PlanContext): Promise<Change> {
+  if (isOrgAdminRole(actor.role)) {
+    throw new Error("This person is an admin, so nobody has to review it. For an outside skill, use install_team_skill. For a skill written in this chat, show them the skill and, once they agree, write it to /team/skills/<name>/. Nothing was submitted.");
+  }
+  if (!await isSkillSubmissionsEnabled(actor.organizationId)) {
+    throw new Error("Only an admin can add this skill. Tell the user to ask an admin, or offer to save the draft in their private files under /member instead. Nothing was submitted.");
+  }
+  const { upload, removed } = await readDraft(path, ctx);
   const blobs = workspaceBlobStore();
   const [content, admins] = await Promise.all([
     describeSkillDraft(actor, upload, blobs),

@@ -703,6 +703,16 @@ describe("importing a skill", () => {
     assert.equal(bad.status, 400);
   });
 
+  it("shows SKILL.md and scripts first when large files use up the preview", async () => {
+    const files = { "0.txt": "x".repeat(1024 * 1024), "1.txt": "x".repeat(1024 * 1024 - 100), "SKILL.md": md("crowded-preview"), "scripts/run.py": "print('run')\n" };
+    const response = await importSkillWith(folderForm(files), "?dryRun=1");
+    assert.equal(response.status, 200);
+    const shown = Object.fromEntries(((await response.json()) as SkillImportResult).files.map(file => [file.path, file.notShown ?? file.text]));
+    assert.equal(shown["SKILL.md"], files["SKILL.md"]);
+    assert.equal(shown["scripts/run.py"], files["scripts/run.py"]);
+    assert.deepEqual([shown["0.txt"] === files["0.txt"], shown["1.txt"]], [true, "limit"]);
+  });
+
   it("bounds JSON-encoded preview text, distinguishes binaries, and stores exactly the previewed source", async () => {
     const source = md("bounded-preview") + "<!-- <script>alert('x')</script> -->\n";
     const files = {

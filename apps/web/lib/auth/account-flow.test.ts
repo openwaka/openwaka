@@ -872,16 +872,16 @@ describe("hosted team creation", () => {
     await checkBilling(direct.cookie, await created(await direct.create({ "x-forwarded-for": "192.0.2.41" })), "2500000");
   });
 
-  it("serializes new teams by trusted address across accounts and lets the loser claim after 24 hours", async t => {
+  it("allows up to two new teams per trusted address in 24 hours across accounts, secret rotation, and expiry", async t => {
     t.mock.property(process, "env", { ...process.env, WAKA_BILLING: "1", WAKA_STARTER_CLAIM_SECRET: randomUUID() });
-    const accounts = [await account(), await account()];
+    const accounts = [await account(), await account(), await account()];
     await db.update(tables.user).set({ emailVerified: true }).where(inArray(tables.user.id, accounts.map(a => a.id)));
     const ip = "2001:db8::a";
     const headers = { "x-vercel-forwarded-for": ip };
     const ids = await Promise.all(accounts.map(async (a, i) =>
       created(await a.create(i ? headers : { "x-vercel-forwarded-for": " 2001:DB8::A , 192.0.2.1" }))));
     const teams = await db.query.organization.findMany({ where: { id: { in: ids } } });
-    assert.deepEqual(teams.map(team => team.starterCreditsEligible).sort(), [false, true]);
+    assert.deepEqual(teams.map(team => team.starterCreditsEligible).sort(), [false, true, true]);
     const loser = accounts[ids.indexOf(teams.find(team => !team.starterCreditsEligible)!.id)]!;
     assert.equal(await previewStarterRewards(loser.id, new Headers(headers)), null);
     assert.ok(await previewStarterRewards(loser.id, new Headers({ "x-vercel-forwarded-for": "198.51.100.9" })));
@@ -889,7 +889,7 @@ describe("hosted team creation", () => {
     const cache = tables.chatStateCache;
     const key = starterSubjectHashes(["ip:" + ip]).primaryHashes[0]!;
     const row = await db.query.chatStateCache.findFirst({ where: { keyPrefix: "starter-ip-24h", cacheKey: key } }).then(requireRow);
-    assert.equal(row.value, "1");
+    assert.equal(row.value, "2");
     assert.ok(Math.abs(row.expiresAt!.getTime() - Date.now() - 86_400_000) < 60_000);
     process.env.WAKA_STARTER_CLAIM_PREVIOUS_SECRET = process.env.WAKA_STARTER_CLAIM_SECRET;
     process.env.WAKA_STARTER_CLAIM_SECRET = randomUUID();
@@ -899,7 +899,18 @@ describe("hosted team creation", () => {
     await db.update(cache).set({ expiresAt: new Date(0) }).where(eq(cache.cacheKey, key));
     await checkBilling(loser.cookie, await created(await loser.create(headers)), "2500000");
     const renewed = await db.query.chatStateCache.findFirst({ where: { keyPrefix: "starter-ip-24h", cacheKey: key } }).then(requireRow);
+    assert.equal(renewed.value, "1");
     assert.ok(renewed.expiresAt!.getTime() > Date.now());
+
+    // Sum active counts across secret rotation: 1 under previous key + 1 under new key = 2, blocking the 3rd.
+    const rotatedIp = { "x-vercel-forwarded-for": "2001:db8::b" };
+    const [r1, r2, r3] = [await account(), await account(), await account()];
+    await db.update(tables.user).set({ emailVerified: true }).where(inArray(tables.user.id, [r1.id, r2.id, r3.id]));
+    await checkBilling(r1.cookie, await created(await r1.create(rotatedIp)), "2500000");
+    process.env.WAKA_STARTER_CLAIM_PREVIOUS_SECRET = process.env.WAKA_STARTER_CLAIM_SECRET;
+    process.env.WAKA_STARTER_CLAIM_SECRET = randomUUID();
+    await checkBilling(r2.cookie, await created(await r2.create(rotatedIp)), "2500000");
+    await checkBilling(r3.cookie, await created(await r3.create(rotatedIp)), "0");
   });
 
   it("gives one starter offer per organization email domain, also after deletion and secret rotation", async t => {

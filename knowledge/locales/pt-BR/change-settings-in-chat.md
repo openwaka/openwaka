@@ -27,6 +27,8 @@ As configurações pessoais exigem uma conta da Waka com a qual você possa entr
 
 ## Como usar
 
+Anexe uma imagem e diga “Use esta imagem no meu perfil da Waka”, ou peça “Remova minha imagem de perfil”. Só a sua imagem muda, na hora. Colegas a veem no app web após entrar; a imagem dos apps de mensagens não muda. Os [limites do Perfil](console-overview.md) também valem no chat.
+
 Diga à Waka uma preferência duradoura, como “Comece meus relatórios semanais pelas decisões”. Ela pode salvar a preferência sem pedir nova confirmação. Em Perfil → Contexto pessoal, edite as notas em Markdown, descarte alterações ou apague o texto e salve. Colegas e administradores não podem ver suas notas. A Waka as usa para responder aos seus pedidos nesta equipe. Em canais internos e grupos, adapta o estilo a quem está falando. Suas notas ficam então no que a Waka lembra dessa conversa. Ela é instruída a nunca revelá-las, mas não inclua nada sensível. Suas automações pessoais por horário também as seguem. Automações da equipe e por evento nunca as usam.
 
 - “Mude meu idioma para alemão e meu fuso para Berlim.” As mudanças nas suas próprias configurações valem na hora.

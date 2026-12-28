@@ -34,6 +34,7 @@ No topo da barra lateral troque ou gerencie equipes e crie outra se permitido. S
 
 ## Como usar
 
+- Perfil → Avatar: envie ou substitua sua imagem, ou escolha Remover para voltar à inicial. Use PNG, JPEG, WebP ou GIF de até 10 MB e 40 milhões de pixels. A Waka recorta um pequeno quadrado central; animações usam o primeiro quadro. Colegas de todas as suas equipes veem a imagem no app web após entrar. Veja [Dados e privacidade](data-and-privacy.md).
 - Apps de mensagens: conecte ou desconecte as próprias contas. Só admins conectam o Slack da equipe. As configurações de cada app e Desconectar ficam em **Gerenciar**.
 - Admins da Waka que são Administradores do Teams ou Administradores Globais da Microsoft conectam uma organização e baixam o [pacote do Teams](channel-teams.md). Configure o bot. A instalação ou atualização pede consentimento para o acesso a mensagens. Para arquivos privados instale ou atualize o app pessoal. Admins controlam arquivos compartilhados, entrada automática (ativa por padrão, desativar mantém membros), acesso no Teams e modelos dos canais.
 - Gerencie automações próprias e pause as da equipe que rodam por horário. Outras mudanças nas da equipe exigem criador ou admin.

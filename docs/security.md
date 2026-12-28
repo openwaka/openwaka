@@ -172,6 +172,8 @@ The instructions also tell the model never to save credentials or secrets to mem
 
 ## Where data lives
 
+An opt-in [member picture](auth-and-teams.md#member-pictures) is stored with the account as a small, re-encoded WebP without uploaded metadata. Only the owner and signed-in people sharing a team can load it. Public pages keep initials, provider image URLs are ignored, and sessions and people APIs contain only an authenticated versioned address. Removing the picture or deleting the account erases the stored bytes.
+
 A deployment runs in its owner's accounts: the app, agent sessions and sandboxes in their Vercel project, the database in their Neon Postgres, and files, skills, Docs and memory in their S3 bucket. Some data leaves those accounts to do its job: prompts go to the model provider through Vercel AI Gateway, connector calls go through OOMOL, AIsa calls (including AIsa Ads requests, which AIsa sends on to the ad platforms) go to AIsa, and chat messages go through Meta, Telegram, Linq or Photon (iMessage; Linq also RCS and SMS) or Slack. Analytics and tracing (PostHog, OpenTelemetry) are off until you configure them ([Observability](observability.md)).
 
 When somebody opens a Doc, OpenWaka notes the Doc and the time, at most once an hour, to tell whether [a task that links to it](scheduled-tasks.md#tasks-nobody-reacts-to) is read. It never stores who opened it, and the note expires after 30 days.

@@ -69,11 +69,6 @@ const LANGUAGES: { value: Locale; label: string }[] = [
 const panel = settingsPanel;
 const Section = SettingsSection;
 
-/**
- * emailCodes: this deployment sends email codes (not password mode), so a WhatsApp-only account can add an email.
- * microsoft: this deployment offers sign-in with Microsoft Teams, so a Microsoft account can be connected.
- * creditUsd: the value of a credit, null when billing is off and there is no usage to show.
- */
 /** Four times the final size, so that the server's own resize still has detail to work with. */
 async function smallerPhoto(file: File): Promise<Blob> {
   const canvas = await squareCanvas(file, AVATAR_SIZE * 4);
@@ -83,6 +78,11 @@ async function smallerPhoto(file: File): Promise<Blob> {
   return blob;
 }
 
+/**
+ * emailCodes: this deployment sends email codes (not password mode), so a WhatsApp-only account can add an email.
+ * microsoft: this deployment offers sign-in with Microsoft Teams, so a Microsoft account can be connected.
+ * creditUsd: the value of a credit, null when billing is off and there is no usage to show.
+ */
 export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes: boolean; microsoft: boolean; creditUsd: string | null }) {
   const [requestedTab, changeTab] = useTabParam("profile");
   const { locale, t } = useLocale();

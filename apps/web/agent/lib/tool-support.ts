@@ -12,6 +12,7 @@ import { readSlackRoom } from "./slack-channel-meta";
 import { goalWakeIssuerPrefix, isGoalWake } from "./goal-auth";
 import { slackThreadTarget, verifySlackScheduledRun } from "./slack-auth";
 import { currentImessageLink, verifyImessageScheduledRun } from "./imessage-auth";
+import { APPROVAL_UNATTENDED } from "./step-answers";
 import { currentTelegramLink, verifyTelegramScheduledRun } from "./telegram-auth";
 import { webTurnAllowed } from "./web-conversation";
 import { verifyWebScheduledRun } from "./web-scheduled";
@@ -186,14 +187,19 @@ export function channelEvent(auth: MemberAuth) {
     typeof attrs.threadId === "string" && /^[CG][A-Z0-9]+$/.test(attrs.threadId) ? attrs.eventRunId : undefined;
 }
 
-/** Starts the refusal of an action that needs approval while nobody can give it. */
-export const APPROVAL_UNATTENDED = "This action needs approval.";
-
 /** The run that answers a member's comment on a Google file. It uses their own accounts, and its approval cards go to their web chat. */
 export function commentRun(auth: MemberAuth) {
   const attrs = auth.current?.attributes;
   return auth.current?.authenticator === "waka-web" && auth.current.principalType === "user" &&
     typeof attrs?.eventRunId === "string" && typeof attrs.googleCommentFileId === "string" ? attrs.eventRunId : undefined;
+}
+
+/**
+ * Whether a call of an unattended run ended because it needs approval. A policy refuses most of these before the tool
+ * starts ("rejected"). Some tools check once they run ("failed").
+ */
+export function refusedApproval(outcome: string, output: unknown, error: unknown) {
+  return (outcome === "rejected" || outcome === "failed") && JSON.stringify([output, error]).includes(APPROVAL_UNATTENDED);
 }
 
 export function needsUserApproval(auth: MemberAuth) {

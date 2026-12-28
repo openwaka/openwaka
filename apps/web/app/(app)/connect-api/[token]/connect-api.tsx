@@ -18,6 +18,7 @@ export function ConnectApi({ token }: { token: string }) {
   const [data, setData] = useState<Setup>();
   const [status, setStatus] = useState<number>();
   const [saving, setSaving] = useState(false);
+  const [chatGoesOn, setChatGoesOn] = useState(false);
   useEffect(() => {
     let cancelled = false;
     void sendJson(url, "GET").then(({ status, body }) => {
@@ -33,6 +34,7 @@ export function ConnectApi({ token }: { token: string }) {
     setSaving(true);
     const response = await sendJson(url, "POST", Object.fromEntries(new FormData(event.currentTarget)));
     setSaving(false);
+    setChatGoesOn((response.body as { chatGoesOn?: boolean } | null)?.chatGoesOn === true);
     setStatus(response.status === 200 ? 201 : response.status);
   }
   return <main className="mx-auto grid min-h-dvh max-w-lg content-center gap-5 px-5 py-10 text-sm">
@@ -40,7 +42,10 @@ export function ConnectApi({ token }: { token: string }) {
     {status === undefined ? <Skeleton className="h-56" /> :
       status === 401 ? <Link className={buttonVariants()} href={`/login?next=${encodeURIComponent("/connect-api/" + token)}`}>{t("connectSignInToContinue")}</Link> :
       status === 403 || status === 410 || !data ? <h1 className="text-xl font-semibold">{t(status === 410 ? "apiExpired" : status === 403 ? "apiForbidden" : "connectorLoadError")}</h1> :
-      status === 201 ? <h1 className="text-xl font-semibold">{t("apiConnected", { name: data.api.name })}</h1> :
+      status === 201 ? <>
+        <h1 className="text-xl font-semibold">{t("apiConnected", { name: data.api.name })}</h1>
+        <p>{t(chatGoesOn ? "connectChatGoesOn" : "connectChatEnded")}</p>
+      </> :
       <form onSubmit={submit} className="grid min-w-0 gap-5">
         <h1 className="break-words text-2xl font-semibold">{t("connectorDialogConnect", { name: data.api.name })}</h1>
         <div className="grid gap-2 rounded-xl border border-border bg-card p-4">

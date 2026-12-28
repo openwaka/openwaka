@@ -33,11 +33,12 @@ import { runNotSent } from "@waka/db/turn-outcome";
 import { onceAtInZone, parseLocalDateTime, wallToInstant, weeklySlot, type WeeklyPace } from "@waka/db/reminder-schedule";
 import { sql } from "drizzle-orm";
 import { reminderRoom } from "../../agent/lib/reminder-room";
-import type { ActivityRun } from "../activity";
+import { instructionLocked, withRoomAccess } from "../../agent/lib/room-access";
 import { captureProductEvent } from "../analytics/product-server";
 import { quietPaces } from "../quiet-tasks";
 import { cancelTrackedReminder, captureReminderCreated, editTrackedReminder } from "../reminder-analytics";
 import { aisaTurnLimitMicros } from "../aisa-limit";
+import { creditPricing } from "../aisa-price";
 import { continuableRuns } from "../stopped-runs";
 import { telegramBotToken } from "../telegram-bot";
 import type { OrgActor } from "./org-context";
@@ -182,13 +183,13 @@ export function turnSentContent(rows: ReadonlyArray<{ role: string; parts: reado
 export async function loadReminderRuns(
   rows: Array<{ id: string } & ChatTypeRef>,
   limit = REMINDER_RUNS_SHOWN,
-  selectedRunId: string | null = null,
+  selectedRunIds: readonly string[] = [],
 ): Promise<{ runs: Map<string, ReminderRunView[]>; totals: Map<string, number> }> {
   const result = new Map<string, ReminderRunView[]>();
   const totals = new Map<string, number>();
   if (rows.length === 0) return { runs: result, totals };
   const ids = rows.map((row) => row.id);
-  // Include the selected occurrence even when newer scheduled slots have pushed it outside the history window.
+  // Include the selected occurrences even when newer scheduled slots have pushed them outside the history window.
   // Number occurrences in insertion order (createdAt, id). Occurrences are retained, so their numbers stay stable.
   const picked = await db.execute<{ id: string; number: bigint; total: bigint; waiting: boolean }>(sql`
     SELECT id, number, total, id IN (
@@ -204,7 +205,7 @@ export async function loadReminderRuns(
       FROM reminder_occurrence
       WHERE "reminderId" = ANY(${sql.param(ids)}::text[])
     ) ranked
-    WHERE rn <= ${limit} OR id = ${selectedRunId}
+    WHERE rn <= ${limit} OR id = ANY(${sql.param([...selectedRunIds])}::text[])
   `, "objects");
   const waiting = new Set(picked.filter(row => row.waiting).map(row => row.id));
   const numberOf = new Map(picked.map((row) => [row.id, Number(row.number)]));
@@ -275,7 +276,8 @@ export async function loadReminderRuns(
     const view: ReminderRunView = {
       id: occurrence.id,
       number: numberOf.get(occurrence.id) ?? 0,
-      ...(status === "failed" && turn && refused.has(occurrence.messageId!) &&
+      // Without a member who can review the draft, sending it again always fails too.
+      ...(status === "failed" && turn && refused.has(occurrence.messageId!) && reason !== "slack_preview_requires_member" &&
         canResendTo(occurrence.reminder.visibility, turn.rows[0]!.parts) && { canResend: true }),
       trigger: occurrence.trigger === "manual" ? "manual" : "schedule",
       triggeredBy: personView(occurrence.triggeredBy),
@@ -382,6 +384,7 @@ export async function listRemindersForOrg(actor: OrgActor) {
     targets,
     aisaEnabled: Boolean(process.env.AISA_API_KEY?.trim()),
     aisaTurnLimitMicros: aisaTurnLimitMicros(),
+    aisaPricing: creditPricing(),
     minIntervalMinutes: minIntervalMinutesForEnv(),
   };
 }
@@ -389,36 +392,32 @@ export async function listRemindersForOrg(actor: OrgActor) {
 /** How long a run that needs a look stays on the Activity page. */
 const RUN_PROBLEM_DAYS = 7;
 
+export type RunProblem = Pick<ReminderRunView, "id" | "status" | "taskOutcome" | "reason"> & { taskId: string; title: string; at: string; direct: boolean };
+
 /**
- * The member's own tasks whose latest run failed, was missed, was blocked or asks whether to continue. A newer run
- * replaces the older one, so a task that works again leaves the list by itself.
+ * The member's own tasks whose latest run failed, was missed, was blocked or asks whether to continue, also when it was
+ * dismissed. A newer run replaces the older one, so a task that works again leaves the list by itself.
  */
-export async function listRunProblems(actor: OrgActor): Promise<ActivityRun[]> {
+export async function listRunProblems(actor: OrgActor): Promise<RunProblem[]> {
   const recent = await db.execute<{ id: string }>(sql`
     SELECT r.id FROM reminder r WHERE r."organizationId" = ${actor.organizationId} AND r."createdByUserId" = ${actor.userId}
       AND r."capMicros" IS NULL AND r."executionMode" = 'turn' AND r.status <> 'cancelled'
       AND EXISTS (SELECT 1 FROM reminder_occurrence o WHERE o."reminderId" = r.id
-        AND COALESCE(o."executedAt", o."scheduledAt") > now() - ${RUN_PROBLEM_DAYS} * interval '1 day'
-        AND NOT EXISTS (SELECT 1 FROM chat_state_cache c WHERE c.key_prefix = ${DISMISSED_RUN} AND c.cache_key = ${actor.userId + "/"} || o.id))
+        AND COALESCE(o."executedAt", o."scheduledAt") > now() - ${RUN_PROBLEM_DAYS} * interval '1 day')
   `, "objects");
   if (!recent.length) return [];
   const rows = await db.query.reminder.findMany({
     where: { organizationId: actor.organizationId, id: { in: recent.map((row) => row.id) } }, columns: { id: true, title: true, chatId: true }, with: { chat: { columns: destinationSelect } },
   });
-  const [{ runs }, dismissed] = await Promise.all([loadReminderRuns(rows, 1), db.query.chatStateCache.findMany({
-    where: { keyPrefix: DISMISSED_RUN, cacheKey: { like: actor.userId + "/%" } }, columns: { cacheKey: true },
-  })]);
-  const hidden = new Set(dismissed.map((row) => row.cacheKey));
+  const { runs } = await loadReminderRuns(rows, 1);
   const since = Date.now() - RUN_PROBLEM_DAYS * 86_400_000;
   return rows.flatMap((row) => {
     const run = runs.get(row.id)?.[0];
-    if (!run || Date.parse(run.runAt) < since || hidden.has(actor.userId + "/" + run.id)) return [];
+    if (!run || Date.parse(run.runAt) < since) return [];
     if (!runNotSent(run.status) && run.status !== "awaiting_continuation" && run.taskOutcome !== "blocked" && run.reason !== "approval_required") return [];
-    return [{ id: run.id, taskId: row.id, title: row.title, at: run.runAt, status: run.status, taskOutcome: run.taskOutcome ?? null, reason: run.reason }];
-  }).sort((a, b) => b.at.localeCompare(a.at));
+    return [{ id: run.id, taskId: row.id, title: row.title, at: run.runAt, status: run.status, taskOutcome: run.taskOutcome, reason: run.reason, direct: isPrivateChatTask(row) }];
+  });
 }
-
-const DISMISSED_RUN = "openwaka:activity-dismissed";
 
 /** One run of the member's own task. Null for anyone else's, also for an admin. */
 export async function ownRun(actor: Pick<OrgActor, "organizationId" | "userId">, runId: string) {
@@ -432,22 +431,6 @@ export async function ownRun(actor: Pick<OrgActor, "organizationId" | "userId">,
   return { ...run, title };
 }
 
-/** Hides a run from the creator's Activity page, or shows it again. False when it is not a run of their own task. */
-export async function dismissRun(actor: OrgActor, runId: string, dismissed: boolean): Promise<boolean> {
-  const run = await ownRun(actor, runId);
-  if (!run) return false;
-  const cacheKey = actor.userId + "/" + run.id;
-  if (!dismissed) await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${DISMISSED_RUN} AND cache_key = ${cacheKey}`);
-  else {
-    await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${DISMISSED_RUN} AND expires_at <= now()`);
-    // The run leaves the page after RUN_PROBLEM_DAYS anyway, so the choice is not needed longer.
-    await db.insert(tables.chatStateCache).values({
-      keyPrefix: DISMISSED_RUN, cacheKey, value: "", expiresAt: new Date(Date.now() + (RUN_PROBLEM_DAYS + 1) * 86_400_000),
-    }).onConflictDoNothing();
-  }
-  return true;
-}
-
 /** Number of recent runs included in each detail response. */
 const REMINDER_DETAIL_RUNS = 50;
 
@@ -455,18 +438,20 @@ const REMINDER_DETAIL_RUNS = 50;
 export async function getReminderDetailForOrg(actor: OrgActor, reminderId: string, selectedRunId: string | null = null) {
   const row = await getReminderForOrg(actor, reminderId);
   if (!row) return null;
-  const [{ runs, totals }, paces] = await Promise.all([loadReminderRuns([row], REMINDER_DETAIL_RUNS, selectedRunId), quietPaces([row])]);
+  const [{ runs, totals }, paces] = await Promise.all([loadReminderRuns([row], REMINDER_DETAIL_RUNS, selectedRunId ? [selectedRunId] : []), quietPaces([row])]);
   const list = runs.get(row.id) ?? [];
   const mine = isOwnedBy(actor, row.createdByUserId);
   const kept = mine ? await continuableRuns({ orgId: actor.organizationId, userId: actor.userId }, list.map((run) => run.id)) : new Set<string>();
   return toReminderView(actor, row, list.map((run) => kept.has(run.id) ? { ...run, continuable: true as const } : run), totals.get(row.id) ?? 0, paces.get(row.id));
 }
 
-/** The shared room a task posts to, for someone who can edit it. Null when the task is not visible. */
+/** For someone who can edit a task: the shared room it posts to, and whether its instruction is locked for them. Null when the task is not visible. */
 export async function getReminderRoomForOrg(actor: OrgActor, reminderId: string) {
   const row = await getReminderForOrg(actor, reminderId);
   if (!row) return null;
-  return { room: toReminderView(actor, row, [], 0).canManage ? await reminderRoom(actor.organizationId, row.chat) : undefined };
+  if (!canManageReminder(actor, row)) return { room: undefined, instructionLocked: true };
+  const [room, locked] = await Promise.all([reminderRoom(actor.organizationId, row.chat), instructionLocked(actor, row)]);
+  return { room, instructionLocked: locked };
 }
 
 type ChatAppTarget = "telegram" | "imessage";
@@ -594,8 +579,8 @@ async function getReminderForOrg(actor: OrgActor, reminderId: string) {
  * pause status. Interpret the schedule in the task's existing time zone.
  * A workspace member may pause a team task. Other edits require its creator or an admin.
  * Only the creator can change visibility. Even admins cannot make someone else's task personal or public.
- * Private chat tasks allow their creator to edit the instruction, while rejecting instruction edits by non-creators
- * and retargeting with private_chat_task. A new target requires a connected channel.
+ * Chat-app tasks reject retargeting with private_chat_task, and instruction edits by non-creators too. Exception: on a
+ * team task in a channel or group, an admin who can open it can edit the instruction (else room_access_required). A new target requires a connected channel and no requested run waiting to start (run_pending).
  */
 export async function updateReminderForOrg(
   actor: OrgActor,
@@ -604,12 +589,13 @@ export async function updateReminderForOrg(
   now = new Date(),
 ) {
   const existing = await getReminderForOrg(actor, reminderId);
-  const prepared = await prepareReminderUpdate(actor, existing, body, now);
+  const editor = await withRoomAccess(actor, existing, body.instruction);
+  const prepared = await prepareReminderUpdate(editor, existing, body, now);
   if (!prepared.ok) return { ok: false as const, error: prepared.error };
   let updated;
   try {
     updated = await editTrackedReminder(actor, "web", reminderChannel(existing?.chat?.platform), reminderId, prepared.patch, now,
-      (locked, tx) => assertLockedReminderUpdateAllowed(tx, actor, locked, prepared.patch));
+      (locked, tx) => assertLockedReminderUpdateAllowed(tx, editor, locked, prepared.patch));
   } catch (error) {
     if (error instanceof LockedReminderUpdateRejection) {
       return { ok: false as const, error: error.code };
@@ -625,7 +611,7 @@ export async function updateReminderForOrg(
 /**
  * Run now inserts a pending manual occurrence with the caller's identity. Eve claims it and runs a turn. The web
  * app calls neither the model nor the messaging service.
- * Only creators and admins can trigger a run. Private chat tasks reject web requests with private_chat_task.
+ * Only creators and admins can trigger a run, and only the creator that of a private-chat task (private_chat_task).
  */
 export async function runReminderNowForOrg(actor: OrgActor, reminderId: string) {
   const task = await getReminderForOrg(actor, reminderId);

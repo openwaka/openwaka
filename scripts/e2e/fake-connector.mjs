@@ -117,13 +117,18 @@ export async function startFakeConnector({ memberData = false, slack = false } =
   const services = memberData ? dataServices(slack) : undefined;
   const attempts = /** @type {RecordedExecution[]} */ ([]);
   const revokes = /** @type {string[]} */ ([]);
-  const state = { subscriptions: new Map(), attempts, revokes, requests: new Map(), origin: "", configs: [], accounts: new Map(), executions: /** @type {RecordedExecution[]} */ ([]), seq: 0, memberData, slack, services, catalog: [...catalog], outputs: new Map() };
+  const state = { subscriptions: new Map(), attempts, revokes, requests: new Map(), origin: "", configs: [], accounts: new Map(), executions: /** @type {RecordedExecution[]} */ ([]), seq: 0, memberData, slack, services, added: [], catalog: [...catalog], outputs: new Map() };
   const overrides = new Map(), revocationHolds = new Map();
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://fake.local");
     if (req.method === "GET" && url.pathname.startsWith("/oauth/")) {
       const row = state.requests.get(url.pathname.slice("/oauth/".length));
       if (!row) return send(res, 404, { error: "not_found" });
+      if (url.searchParams.has("refuse")) {
+        row.status = "failed";
+        res.writeHead(302, { location: row.returnUri }).end();
+        return;
+      }
       const config = state.configs.find((config) => config.id === row.providerConfigId);
       if (config?.oauthConfig?.redirectUri) {
         res.writeHead(302, { location: `${config.oauthConfig.redirectUri}?code=e2e%2Bcode&state=${row.id}&realmId=e2e%2Ftenant` }).end();
@@ -158,7 +163,7 @@ export async function startFakeConnector({ memberData = false, slack = false } =
       if (override.status !== 200) return send(res, override.status, { success: false, errorCode: "catalog_unavailable" });
       return send(res, 200, { success: true, message: "OK", data: { ...LINEAR_SERVICE, service: override.service } });
     }
-    const out = handle(state, req.method ?? "GET", url.pathname, body, req.headers["accept-language"]);
+    const out = handle(state, req.method ?? "GET", url.pathname, body, req.headers["accept-language"], url.searchParams);
     if (!out) return send(res, 404, { success: false, errorCode: "not_found", errorMessage: "not found" });
     send(res, out.status ?? 200, out.payload);
   });
@@ -181,6 +186,15 @@ export async function startFakeConnector({ memberData = false, slack = false } =
     },
     get linkCount() { return state.requests.size; },
     addActions(actions) { state.catalog.push(...actions); },
+    /** Put more services in the catalog, by ID and name. Returns how to take them out again. */
+    addServices(services) {
+      const added = services.map(([service, displayName]) => ({
+        ...LINEAR_SERVICE, service, displayName, searchAliases: [], description: displayName + " in the app catalog",
+        oauthClientConfig: { ...LINEAR_SERVICE.oauthClientConfig, service },
+      }));
+      state.added.push(...added);
+      return () => { state.added = state.added.filter((item) => !added.includes(item)); };
+    },
     accountLookup() {
       state.catalog.push(ACTIONS.find(action => action.actionId === "attio.get_account"));
     },
@@ -239,12 +253,14 @@ export async function startFakeConnector({ memberData = false, slack = false } =
   };
 }
 
-function handle(state, method, path, body, language) {
+function handle(state, method, path, body, language, query) {
   const ok = (data, extra = {}) => ({ payload: { success: true, message: "OK", data, ...extra } });
   if (method === "GET" && path === "/v1/providers") {
-    const services = state.memberData ? state.services : [SERVICE, OAUTH_SERVICE, LINEAR_SERVICE, ATTIO_SERVICE, REDDIT_SERVICE, APP_FIELDS_SERVICE];
+    const services = state.memberData ? state.services : [SERVICE, OAUTH_SERVICE, LINEAR_SERVICE, ATTIO_SERVICE, REDDIT_SERVICE, APP_FIELDS_SERVICE, ...state.added];
     return ok(services, { meta: { totalCount: services.length } });
   }
+  const added = method === "GET" && state.added.find((item) => path === `/v1/providers/${item.service}`);
+  if (added) return ok(added);
   if (method === "GET" && path === "/v1/providers/googledrive") return ok(DRIVE_SERVICE);
   if (state.memberData && method === "GET" && path.startsWith("/v1/providers/")) {
     const service = state.services.find((item) => path === `/v1/providers/${item.service}`);
@@ -260,6 +276,9 @@ function handle(state, method, path, body, language) {
   if (method === "GET" && path === `/v1/providers/${OAUTH_SERVICE.service}`) return ok({ ...OAUTH_SERVICE, oauthClientConfig: {
     ...OAUTH_SERVICE.oauthClientConfig, authorizationOptions: githubScopeOptions[language === "zh-CN" ? "zh" : "en"],
   } });
+  if (method === "GET" && path === "/v1/actions") {
+    return ok(state.catalog.filter(action => action.service === query.get("service")).map(({ actionId, ...action }) => ({ id: actionId, ...action })));
+  }
   if (method === "POST" && path === "/v1/mcp") return { payload: { jsonrpc: "2.0", id: body?.id ?? 1, result: mcp(body, state) } };
 
   const trigger = { id: "linear.on_issue_event", type: "push", description: "New issues", configSchema: { type: "object" } };
@@ -336,7 +355,7 @@ function handle(state, method, path, body, language) {
       const fault = account.sequence?.length ? account.sequence.shift() : account.fault;
       const invalid = fault === "invalid_input" || action.inputSchema.required.some((key) => typeof input[key] !== "string")
         || (input.attachments !== undefined && (!Array.isArray(input.attachments) || input.attachments.some(
-          (file) => !file || typeof file.name !== "string" || typeof file.contentBase64 !== "string")));
+          (file) => !file || typeof (file.name ?? file.filename) !== "string" || typeof file.contentBase64 !== "string")));
       const out = invalid
         ? { status: 400, payload: { success: false, errorCode: "invalid_input", errorMessage: "Check the action schema." } }
         : typeof account.outputs?.[actionId] === "function" ? account.outputs[actionId](input)
@@ -378,9 +397,10 @@ function mcp(body, { memberData, catalog }) {
       return memberData ? q.split(/\s+/).some((word) => words.includes(word)) : q.includes("shop");
     });
     // Discovery returns action summaries. The caller reads the full schema with connector_get_action.
+    // Like the real one, it leaves out the operation type.
     return { structuredContent: { actions: memberData
-      ? actions.slice(0, args.limit ?? actions.length).map(({ actionId, service, description, operationType }) => ({ actionId, service, description, operationType }))
-      : actions } };
+      ? actions.slice(0, args.limit ?? actions.length).map(({ actionId, service, description }) => ({ actionId, service, description }))
+      : actions.map(({ operationType: _type, ...action }) => action) } };
   }
   if (name === "connector_get_action") {
     const action = catalog.find((a) => a.actionId === args.actionId);

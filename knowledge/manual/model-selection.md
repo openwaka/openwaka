@@ -17,6 +17,8 @@ You can choose a model for everyday conversations and switch for one request or 
 
 ## Availability and prerequisites
 
+With billing on, Free teams use Claude Sonnet 5.6 until an admin upgrades to Team in **Billing**. Until then, saved choices and `!fast` and `!deep` have no effect, including in scheduled runs. Upgrading to Team unlocks all models and restores saved choices, even after purchased credits run out.
+
 The commands work in web chat, WhatsApp, Telegram, iMessage, Slack and Microsoft Teams. If your installation uses a single model, the Model section is read-only and commands leave it unchanged.
 
 ## How to use it
@@ -24,7 +26,7 @@ The commands work in web chat, WhatsApp, Telegram, iMessage, Slack and Microsoft
 - Open **Settings → Team → Model**. Choose **Your personal default** or select **Workspace default** to follow your team. This choice applies only to you in this team. You can also ask Waka [in chat](change-settings-in-chat.md) to change it.
 - Try “!fast Summarize this email” or “!deep Compare these two proposals.” Use a separate word anywhere in the message. In web chat, type `!` to see the models.
 - To run a [scheduled automation](scheduled-tasks.md) on one of these models, include `!fast` or `!deep` in its instruction. Each run uses the model that is set for the command at that time.
-- Admins can set either command to **Use default model** to keep the usual choice. In **Chat apps → Slack → Manage**, admins can choose a model for any channel Waka has joined, including Slack Connect. Admins can also ask in any verified internal chat and approve. Name the Slack channel unless you are in it.
+- Admins can set either command to **Use default model** to keep the usual choice. In **Chat apps → Slack → Manage**, admins can choose a model for any channel Waka has joined, including Slack Connect. Admins can also ask in any verified internal chat. Name the Slack channel unless you are in it.
 - For Microsoft Teams channels, admins choose models in **Chat apps → Microsoft Teams → Manage**, or ask Waka [in chat](change-settings-in-chat.md). Private channels have no model of their own.
 
 In a verified internal Slack conversation, a temporary 👀 reaction on your DM or @mention shows that Waka is working on it. With an active command it is ⚡ or 🧠 instead. The final reply names the model when the command changes the selection. These indicators stay hidden in shared or unverified rooms.

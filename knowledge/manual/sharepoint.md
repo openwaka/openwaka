@@ -5,7 +5,7 @@ summary: Connect a Microsoft work account so Waka can find and read SharePoint f
 category: integrations
 visibility: public
 status: shipped
-coversTools: [connector_execute_action]
+coversTools: [integration_execute]
 coversSkills: []
 coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
 ownerDoc: docs/integrations.md
@@ -39,7 +39,7 @@ Creating lists needs an extra permission that is off by default. It has to be en
    - “Set the March forecast in the budget workbook to 1,200.”
    - “Create a view-only link to this folder for our organization.”
 
-By default, reading, saving new files, creating folders and lists, changing list items and adding table rows run directly. Creating a sharing link, replacing a file and changing cells ask first. To change this, open the account’s **Tools** in Integrations. See [Approvals](approvals.md).
+By default, reading, saving new files, creating folders and lists, changing list items and adding table rows run directly. Replacing a file or changing cells runs when you asked for exactly that and it can be undone. Otherwise Waka asks. Creating a sharing link always asks. To change this, open the account’s **Tools** in Integrations. See [Approvals](approvals.md).
 
 The approval card for a sharing link shows whether people can view or edit and who can use the link. Cards for sharing links and cell changes show the file as an ID, not a name. If you are unsure, ask Waka which file it is before you approve.
 
@@ -52,7 +52,7 @@ The approval card for a sharing link shows whether people can view or edit and w
 - Saving to SharePoint suits small files, mainly text such as notes or CSV. For Office documents and larger files, ask Waka to send you the file and upload it yourself.
 - A new file never replaces one with the same name. Waka stops or saves it under a new name. After a file is replaced, the earlier content can only be restored if the library keeps versions.
 - Changes to an Excel workbook are saved at once. They fail while someone else has locked it.
-- Waka cannot watch SharePoint for new or changed files. A [scheduled automation](scheduled-tasks.md) can check at set times. It cannot create sharing links, replace files or change cells unless you set those tools to **Auto**.
+- Waka cannot watch SharePoint for new or changed files. A [scheduled automation](scheduled-tasks.md) can check at set times. It cannot create sharing links, replace files or change cells without your approval or tools set to **Auto**. You can [approve in advance](automation-approvals.md) that it updates one named file or workbook, or creates a sharing link. In your private chat, a run can also ask you.
 
 ## Common misconceptions
 

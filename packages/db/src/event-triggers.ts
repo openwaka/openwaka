@@ -5,7 +5,7 @@ import { openChannelSecret, sealChannelSecret } from "./channel-secret";
 import { pauseGoal } from "./goals";
 import { GOOGLE_COMMENT_PREFIXES, GOOGLE_COMMENTS } from "./google-comments";
 import { scheduledTriggerParts, type ScheduledRunJob } from "./reminder-run";
-import { ensureChat, parseWebThreadId, webThreadId } from "./chat";
+import { ensureChat, parseWebThreadId, webThreadId, type ChatType } from "./chat";
 import { connectionAccountStatus, visibleConnectionWhere } from "./connector";
 import { chat as chats, slackConnection, connection, eventSource as source, eventHandler as handler, eventHandlerRun as run, chatStateCache, message, reminder, reminderOccurrence, user } from "./schema";
 
@@ -37,7 +37,8 @@ export type SubscriptionAction = {
 const pauseFailed = "Could not pause the app subscription.";
 export type EventDelivery = { deliveryChannel?: Handler["deliveryChannel"]; destination?:
   | { channelId: string; connectionId: string }
-  | { platform: "telegram" | "whatsapp" | "imessage"; channelId: string; memberId: string } };
+  | { platform: "telegram" | "whatsapp" | "imessage"; channelId: string; memberId: string }
+  | { platform: "teams"; channelId: string; memberId: string; chatType: ChatType } };
 type Instruction = EventDelivery & { goal?: { id: string; match: NonNullable<Handler["match"]> } } & Pick<Handler, "title" | "instruction"> & Partial<Pick<Handler, "filterDescription" | "handlerType" | "scriptSource">>;
 
 export const MAX_SCRIPT_SOURCE = 16_000;
@@ -117,10 +118,11 @@ async function checkDelivery(tx: Database, { organizationId, userId }: Actor, { 
   if (channel === "chat") {
     if (destination && "platform" in destination) {
       const { memberId, platform, channelId } = destination;
+      const chatType = platform === "teams" ? destination.chatType : "p2p";
       if (!await tx.query.member.findFirst({ where: { id: memberId, userId, organizationId }, columns: { id: true } })) {
         throw new EventHandlerConfigError("Choose your own linked chat.");
       }
-      return (await ensureChat({ organizationId, platform, chatType: "p2p", channelId, threadRootId: memberId }, tx)).id;
+      return (await ensureChat({ organizationId, platform, chatType, channelId, threadRootId: memberId }, tx)).id;
     }
     if (!destination || !/^[CG][A-Z0-9]+$/.test(destination.channelId) || !await tx.query.slackConnection.findFirst({
       where: { organizationId, id: destination.connectionId }, columns: { id: true },
@@ -538,7 +540,8 @@ async function settleRun(tx: Database, id: string, status: Outcome, error?: stri
   const failed = status === "failed";
   const countFailure = failed && options?.countFailure !== false;
   const app = countFailure && options?.sync && await lockApp(tx, done.sourceId);
-  const [{ handlerType, failures }] = await tx.update(handler).set({
+  const [before] = countFailure ? await tx.select({ status: handler.status }).from(handler).where(eq(handler.id, done.handlerId)).for("update") : [];
+  const [{ handlerType, failures, state }] = await tx.update(handler).set({
     lastRunAt: now, lastError: error ?? null,
     ...(failed
       ? countFailure
@@ -548,7 +551,7 @@ async function settleRun(tx: Database, id: string, status: Outcome, error?: stri
         }
         : {}
       : { consecutiveFailures: 0 }),
-  }).where(eq(handler.id, done.handlerId)).returning({ handlerType: handler.handlerType, failures: handler.consecutiveFailures });
+  }).where(eq(handler.id, done.handlerId)).returning({ handlerType: handler.handlerType, failures: handler.consecutiveFailures, state: handler.status });
   if (app && failures >= 3) {
     try {
       await syncApp(tx, app, options?.sync);
@@ -556,10 +559,12 @@ async function settleRun(tx: Database, id: string, status: Outcome, error?: stri
       await tx.update(source).set({ lastError: pauseFailed }).where(eq(source.id, app.id));
     }
   }
-  return { ...done, handlerType, failures };
+  // Runs that were already waiting can still fail after the pause, or after a person paused the handler.
+  return { ...done, handlerType, failures, paused: before?.status === "active" && state === "paused" };
 }
 
 // Interrupted admissions cannot be replayed. Reap abandoned slots even if no new event arrives.
+// Returns the runs whose failure paused their handler.
 export async function expireEventRuns(sync?: SubscriptionAction) {
   await db.delete(chatStateCache).where(and(inArray(chatStateCache.keyPrefix, ["event-run-live", "event-source", "event-script-org", "app-event", "channel-event", TEAMS_EVENT_PREFIX, ...GOOGLE_COMMENT_PREFIXES]), lt(chatStateCache.expiresAt, new Date())));
   if (sync) {
@@ -584,10 +589,13 @@ export async function expireEventRuns(sync?: SubscriptionAction) {
   const stale = await db.select({ id: run.id, trigger: source.appTriggerId }).from(run).innerJoin(source, eq(source.id, run.sourceId)).where(and(
     pending, lt(run.createdAt, new Date(Date.now() - 30 * 60_000)), notExists(live),
   )).limit(240);
-  for (const item of stale) await finishEventRun(item.id, "failed", "Event run timed out.", undefined, {
+  const paused: { id: string; handlerId: string; organizationId: string }[] = [];
+  for (const { id, trigger } of stale) {
     // The person asks for each of these runs in a comment and sees there that it failed, so failures never turn the switch off.
-    sync, countFailure: item.trigger !== GOOGLE_COMMENTS,
-  });
+    const result = await finishEventRun(id, "failed", "Event run timed out.", undefined, { sync, countFailure: trigger !== GOOGLE_COMMENTS });
+    if (result?.paused) paused.push({ id, handlerId: result.handlerId, organizationId: result.organizationId });
+  }
+  return paused;
 }
 
 export async function startEventRun(id: string, sync?: SubscriptionAction) {
@@ -661,11 +669,12 @@ export async function startEventRun(id: string, sync?: SubscriptionAction) {
         return { ...started, chat: { id: chatId, threadId }, scheduled };
       }
     }
-    // Keep a receipt for private app deliveries, including scripts that may wait for a WhatsApp reply.
+    // Keep a receipt for private app and Teams deliveries, including scripts that may wait for a WhatsApp reply.
     if (item.deliveryChannel === "chat" && item.targetChatId) {
       const chat = await tx.query.chat.findFirst({
-        where: { organizationId, id: item.targetChatId, chatType: "p2p", threadRootId: recipient.id,
-          platform: { in: ["telegram", "imessage", "whatsapp"] } }, columns: { id: true, channelId: true },
+        where: { organizationId, id: item.targetChatId, threadRootId: recipient.id,
+          OR: [{ platform: "teams" }, { chatType: "p2p", platform: { in: ["telegram", "imessage", "whatsapp"] } }] },
+        columns: { id: true, channelId: true },
       });
       if (chat) {
         await recordTurn(tx, id, started, chat.id);

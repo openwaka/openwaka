@@ -2,12 +2,11 @@
 id: resume-runs
 title: Continuar uma automação que parou
 summary: Retome uma automação por horário que parou no meio, na página da execução ou respondendo à mensagem no seu app de chat. Veja quem pode fazer isso e por quanto tempo.
-source: 03611300f9c1
 ---
 
 ## O que faz
 
-Uma [automação por horário](scheduled-tasks.md) pode parar antes de terminar, por exemplo porque uma etapa precisa da sua aprovação, falta um arquivo ou a execução atingiu o limite. Você pode então continuar essa execução. A Waka sabe quais etapas concluiu e não as repete.
+Uma [automação por horário](scheduled-tasks.md) pode parar antes de terminar, por exemplo porque uma etapa não foi aprovada, falta um arquivo ou a execução atingiu o limite. Você pode então continuar essa execução. A Waka sabe quais etapas concluiu e não as repete.
 
 ## Disponibilidade e pré-requisitos
 
@@ -31,7 +30,7 @@ Só quem criou a automação pode continuá-la. Outros membros não podem contin
 - No WhatsApp, o aviso pode chegar só depois que você escrever de novo para a Waka. Responda mais uma vez depois de lê-lo.
 - Se várias automações suas pararam na mesma conversa, sua resposta vale para a mais recente. Escreva o nome da automação se quiser outra.
 - Se alguém silenciou uma conversa do Slack com `!mute`, mencione @Waka na resposta.
-- Se a equipe está sem créditos, adicione créditos ou fale antes com um administrador.
+- Se a equipe está sem créditos, adicione créditos ou fale antes com um administrador. Depois disso, a execução não continua automaticamente, ao contrário de um [pedido no chat](top-ups.md).
 - Se a Waka não conseguiu entregar um resultado, use o link da mensagem.
 - Suas mensagens usam créditos como qualquer outro pedido.
 

@@ -378,3 +378,25 @@ export async function requestSlack(
     },
   });
 }
+
+/**
+ * A notice only `user` sees. Slack does not show one in a thread that has no replies yet, so a message that starts its
+ * own thread (`askedTs` is the thread's root) gets it in the channel. Slack does not read Markdown links here, so they
+ * become its own. Never throws: it only explains what already happened.
+ */
+export async function postSlackNotice(
+  botToken: string, { channelId, threadTs, askedTs }: { channelId: string; threadTs?: string | null; askedTs?: string | null },
+  user: string, text: string,
+) {
+  const thread = threadTs && threadTs !== askedTs ? { thread_ts: threadTs } : {};
+  const body = { channel: channelId, ...thread, user, text: text.replace(/\[([^[\]|\n]+)\]\((https?:\/\/[^\s()<>|]+)\)/g, "<$2|$1>") };
+  const sent = await requestSlack({ botToken }, "chat.postEphemeral", body).catch(() => null);
+  if (!sent?.ok) console.warn("Slack private notice failed");
+}
+
+/** A link to one message, or null. A missing link never changes what was sent. */
+export async function slackPermalink(botToken: string, channel: string, ts: string) {
+  const result = await requestSlack({ botToken }, "chat.getPermalink", { channel, message_ts: ts }).catch(() => null);
+  const url = result?.ok && result.permalink;
+  return typeof url === "string" && /^https:\/\/[^\s<>|]+$/.test(url) && url.length <= 2_048 ? url : null;
+}

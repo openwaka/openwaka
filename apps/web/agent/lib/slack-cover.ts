@@ -8,13 +8,14 @@ import { recordHumanActivity } from "../../lib/proactive-updates";
 import { runBoundedTurn } from "./bounded-turn";
 import { COVER_PROMPT } from "./proactive-prompts";
 import { withoutBroadcast } from "./proactive-runner";
+import { escapeName, linkText } from "./slack-attribution";
 import { readSlackRoom, SLACK_VERIFICATION_MS, verifiedSlackAudience } from "./slack-channel-meta";
 import { slackEventMessage } from "./slack-event-access";
 import { postSlackChannelMessage } from "./slack-external-review";
 import { claimCover, claimCoverRecap, hasCoverRecap, isCovered, rememberCover } from "./slack-proactive-cache";
 import type { SlackUser } from "./slack-member";
 import { slackThreadActivity } from "./slack-thread-cache";
-import { requestSlack, slackWebhookContext, type SlackWebhookConnection } from "./slack-webhook";
+import { requestSlack, slackPermalink, slackWebhookContext, type SlackWebhookConnection } from "./slack-webhook";
 import { slackContact } from "./team-directory";
 import { teamLookup, type LookupSource } from "./team-lookup";
 import { record } from "./tool-support";
@@ -110,9 +111,6 @@ const COPY: Record<Locale, { label: (name: string) => string; source: string; me
   },
 };
 
-const escapeName = (name: string) => name.replace(/\s+/g, " ").replace(/[\\`*_~<>[\]@]/g, "").trim().slice(0, 80);
-const linkText = (text: string) => text.replace(/[\\[\]<>|\s]+/g, " ").trim().slice(0, 120);
-
 /** The label, sources and disclaimer come from here, so an answer can never appear without them. */
 export function coverReply(locale: Locale, absentName: string, answer: string, sources: { title: string | null; url: string }[]) {
   const copy = COPY[locale], name = escapeName(absentName);
@@ -120,14 +118,9 @@ export function coverReply(locale: Locale, absentName: string, answer: string, s
   return [`_${copy.label(name)}_`, withoutBroadcast(answer).trim(), `${copy.source}: ${links}`, `_${copy.disclaimer(name)}_`].join("\n\n");
 }
 
-async function permalink({ botToken }: SlackWebhookConnection, channel: string, ts: string) {
-  const result = await requestSlack({ botToken, signal: AbortSignal.timeout(SLACK_VERIFICATION_MS) }, "chat.getPermalink", { channel, message_ts: ts }).catch(() => null);
-  return result?.ok && typeof result.permalink === "string" ? result.permalink : null;
-}
-
 async function citation(connection: SlackWebhookConnection, source: LookupSource) {
   if (source.kind === "doc") return { title: source.title, url: source.url };
-  const url = await permalink(connection, source.channelId, source.ts);
+  const url = await slackPermalink(connection.botToken, source.channelId, source.ts);
   return url ? { title: null, url } : null;
 }
 
@@ -183,7 +176,7 @@ export async function coverQuestion(connection: SlackWebhookConnection, event: u
         }
         run.outcome = "delivered";
         run.sources = links.length;
-        const link = await permalink(connection, question.channel, question.threadTs);
+        const link = await slackPermalink(connection.botToken, question.channel, question.threadTs);
         if (link) await rememberCover(connection.id, question.absentId, link).catch(() => console.warn("Could not remember a covered thread"));
         return { ok: true };
       },

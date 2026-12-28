@@ -18,7 +18,7 @@ const { emptySessionView, foldLine } = requireEve("#protocol/session-projection/
 const [orgId, userId, memberId, sessionId, turnId, interactionId] = Array.from({ length: 6 }, () => randomUUID());
 const conversation = "goal-" + randomUUID();
 const threadId = webConversationThreadId(memberId!, conversation);
-const plan = "Start this goal?\nInterviews\nCredit cap · 3000\nDone when · Ten *booked*\nPlan\n1. Find people\n2. Book_calls\nAutomatic checks can only use accounts approved for this goal.\ngmail · ada@paperkite.example";
+const plan = "Start this goal?\nInterviews\nCredit cap · 3000\nDone when · Ten *booked*\nPlan\n1. Find people\n2. Book_calls\nAutomatic checks can use your own accounts and team accounts.\ngmail · ada@paperkite.example";
 
 before(async () => {
   await db.insert(tables.organization).values({ id: orgId!, name: "Goal card", slug: orgId! });
@@ -82,7 +82,7 @@ test("a goal's plan card comes back from history word for word, with its time", 
   const prompt = parseChatPromptOptions(messages[0]!.parts[0]!.text)!;
   assert.deepEqual(prompt.goal, {
     locale: "en", title: "Interviews", doneWhen: "Ten *booked*", steps: ["Find people", "Book_calls"], cap: 3000, shared: false,
-    accounts: [{ provider: "gmail", label: "ada@paperkite.example" }],
+    notice: "Automatic checks can use your own accounts and team accounts.", accounts: [{ provider: "gmail", label: "ada@paperkite.example" }],
   });
   assert.deepEqual(prompt.options.map(option => option.answer), ["approve", "deny"].map(optionId => ({ interactionId, optionId })));
 

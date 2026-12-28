@@ -6,7 +6,8 @@ import {
   defineInteractiveAuthorization,
 } from "eve/connections";
 
-import { connectLinkUrl, CONNECT_LINK_TTL_MS, type ConnectScope } from "../../lib/connect-link";
+import { connectLinkUrl, CONNECT_LINK_TTL_MS, type ConnectLink, type ConnectScope } from "../../lib/connect-link";
+import { rememberConnectOrigin, type AskingSession } from "../../lib/connect-origin";
 import { isLocale, type Locale } from "../../lib/locale";
 
 /**
@@ -27,9 +28,15 @@ export type ConnectTarget = {
   chooseScope?: boolean;
   /** Reconnect this account instead of adding one. */
   connectionId?: string;
+  /** That account works but lacks a permission, so using it as it is does not help. */
+  missingAccess?: boolean;
+  /** The session of the internal Slack room this new account was asked for in. Only the link carries it. */
+  roomSession?: string;
   locale: Locale;
   /** The tool call that asked for the sign-in. */
   callId: string;
+  /** The chat to tell when the sign-in finishes after the turn stopped waiting. */
+  session?: AskingSession;
 };
 
 /** The scope a sign-in was asked for, or "choose" when the person picks it on the sign-in page. */
@@ -48,6 +55,9 @@ export function connectAuthKey(target: Pick<ConnectTarget, "service" | "scope" |
   const call = createHash("sha256").update(target.callId).digest("hex").slice(0, 16);
   return `connector:${target.service}:${signInScope(target)}:${target.connectionId ?? "new"}:${call}`;
 }
+
+/** What a sign-in is for, from its authKey: the product or service, the scope and the account, without the call that asked. */
+export const signInTarget = (authKey: string) => authKey.replace(/:[\da-f]{16}$/, "");
 
 const SIGN_IN_TEXT: Record<Locale, Record<SignInScope, (service: string) => string>> = {
   zh: {
@@ -88,38 +98,63 @@ export async function memberLocale(userId: string): Promise<Locale> {
   return isLocale(user?.locale) ? user.locale : "en";
 }
 
+export type GetToken = (provider: ReturnType<typeof defineInteractiveAuthorization>, options: { authKey: string }) => Promise<{ token: string }>;
+
+type LinkSignIn = {
+  userId: string;
+  locale: Locale;
+  displayName: string;
+  instructions: string;
+  /** The chat to tell when the sign-in finishes after the turn stopped waiting. */
+  session?: AskingSession;
+  link: Omit<ConnectLink, "callbackUrl">;
+  /** Runs once per sign-in, before its link is shown. */
+  opened?(callbackUrl: string): Promise<void>;
+};
+
 /**
- * The sign-in for one connect request. It never has a token of its own: getToken always asks for a sign-in, and the tool
- * calls ctx.getToken only after the database showed no usable account.
+ * A sign-in that a `/connect` link finishes. It never has a token of its own: getToken always asks for a sign-in, and a
+ * tool calls ctx.getToken only after the database showed no usable account. `name` is also its authKey.
  */
-export function connectorSignIn(target: ConnectTarget, env: Record<string, string | undefined> = process.env) {
-  const name = connectAuthKey(target);
+export function linkSignIn(name: string, input: LinkSignIn, env: Record<string, string | undefined> = process.env) {
+  const { displayName, instructions } = input;
   return defineInteractiveAuthorization({
-    displayName: target.serviceName,
+    displayName,
     async getToken() {
       throw new ConnectionAuthorizationRequiredError(name);
     },
     async startAuthorization({ principal, callbackUrl }) {
-      if (principal.type !== "user" || principal.id !== target.userId) {
+      if (principal.type !== "user" || principal.id !== input.userId) {
         throw new ConnectionAuthorizationFailedError(name, { reason: "identity_changed", retryable: false });
       }
-      const url = connectLinkUrl({
-        orgId: target.orgId,
-        userId: target.userId,
-        memberId: target.memberId,
-        service: target.service,
-        scope: target.scope,
-        ...(target.chooseScope ? { chooseScope: true } : {}),
-        ...(target.connectionId ? { connectionId: target.connectionId } : {}),
-        callbackUrl,
-        expiresAt: Date.now() + CONNECT_LINK_TTL_MS,
-      }, env);
+      const url = connectLinkUrl({ ...input.link, callbackUrl }, env);
       if (!url) throw new ConnectionAuthorizationFailedError(name, { reason: "link_unavailable", retryable: false });
-      return { challenge: { url, displayName: target.serviceName, instructions: signInInstructions(target) } };
+      await input.opened?.(callbackUrl);
+      if (input.session) await rememberConnectOrigin(callbackUrl, input.session, { name: displayName, signIn: signInTarget(name), then: "ask", locale: input.locale }, signInEndsAt());
+      return { challenge: { url, displayName, instructions } };
     },
     completeAuthorization: ({ callback }) => completeSignIn(name, callback.params),
   });
 }
+
+/** The sign-in for one connect request. */
+export function connectorSignIn(target: ConnectTarget, env?: Record<string, string | undefined>) {
+  const { orgId, userId, memberId, service, serviceName, scope, locale, session } = target;
+  return linkSignIn(connectAuthKey(target), {
+    userId, locale, session, displayName: serviceName, instructions: signInInstructions(target),
+    link: {
+      orgId, userId, memberId, service, scope,
+      ...(target.chooseScope ? { chooseScope: true } : {}),
+      ...(target.connectionId ? { connectionId: target.connectionId } : {}),
+      ...(target.missingAccess ? { missingAccess: true } : {}),
+      ...(target.roomSession ? { roomSession: target.roomSession } : {}),
+      expiresAt: Date.now() + CONNECT_LINK_TTL_MS,
+    },
+  }, env);
+}
+
+/** A sign-in may start in the link's last minute and then has as long again. */
+const signInEndsAt = () => new Date(Date.now() + 2 * CONNECT_LINK_TTL_MS);
 
 async function completeSignIn(name: string, params: Record<string, string | undefined>) {
   const { outcome, connection, error } = params;
@@ -136,15 +171,11 @@ async function completeSignIn(name: string, params: Record<string, string | unde
 class NoFinishedSignIn extends Error {}
 
 /**
- * The connection ID a sign-in for this target finished with in this tool call, or null. When /connect/callback resumes
- * the turn, eve runs the tool again; by then the account is already in the database, so the tool would pick it without
- * asking eve. This hands eve the finished sign-in without ever starting a new one.
+ * What the sign-in with this name finished with in this tool call, or null. When a finished link resumes the turn, eve
+ * runs the tool again; by then the account is already in the database, so the tool would pick it without asking eve.
+ * This hands eve the finished sign-in without ever starting a new one.
  */
-export async function finishedSignIn(
-  getToken: (provider: ReturnType<typeof defineInteractiveAuthorization>, options: { authKey: string }) => Promise<{ token: string }>,
-  target: Pick<ConnectTarget, "service" | "scope" | "chooseScope" | "connectionId" | "callId">,
-): Promise<string | null> {
-  const name = connectAuthKey(target);
+export async function finishedLinkSignIn(getToken: GetToken, name: string): Promise<string | null> {
   const probe = defineInteractiveAuthorization({
     async getToken() {
       throw new NoFinishedSignIn();
@@ -160,4 +191,9 @@ export async function finishedSignIn(
     if (error instanceof NoFinishedSignIn) return null;
     throw error;
   }
+}
+
+/** The connection ID a connector's sign-in for this target finished with in this tool call, or null. */
+export function finishedSignIn(getToken: GetToken, target: Pick<ConnectTarget, "service" | "scope" | "chooseScope" | "connectionId" | "callId">): Promise<string | null> {
+  return finishedLinkSignIn(getToken, connectAuthKey(target));
 }

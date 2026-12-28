@@ -29,7 +29,7 @@ export default async function ConnectPage({
   if (!read.ok) return <ConnectRequestView request={null} />;
   // A page render is a GET; a prefetch or prerender of it says so in its headers.
   if (!stay && isDirectNavigation(requestHeaders, "GET") && connectsDirectly(read, sessionUserId)) redirect(directStartPath(token));
-  const { link, summary, adminRequired, signInRequired, signedInAsOther } = read;
+  const { link, summary, adminRequired, notForAdmin, signInRequired, signedInAsOther } = read;
   return (
     <ConnectRequestView
       request={{
@@ -37,18 +37,23 @@ export default async function ConnectPage({
         kind: link.kind ?? "connector",
         scope: link.scope,
         chooseScope: Boolean(link.chooseScope),
+        inRoom: Boolean(link.roomSession),
         memberName: summary.memberName,
         orgName: summary.orgName,
         serviceName: summary.serviceName,
         iconUrl: summary.iconUrl,
         account: summary.account?.label ?? null,
+        missingAccess: link.missingAccess,
         usable: summary.usable,
         takenNames: summary.takenNames,
         givenName: typeof name === "string" ? name.slice(0, ACCOUNT_NAME_MAX) : null,
         takenName: typeof taken === "string" ? taken.slice(0, ACCOUNT_NAME_MAX) : null,
         mode: summary.mode,
+        credentials: summary.credentials,
+        teamNeedsSignIn: !summary.chatOnly && sessionUserId !== link.userId,
         adminApproval: summary.adminApproval,
         adminRequired,
+        notForAdmin,
         signInRequired,
         signedInAsOther,
       }}

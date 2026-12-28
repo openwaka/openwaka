@@ -79,8 +79,13 @@ export default defineEval<typeof config>({
           await drained;
           await page.evaluate(() => window.dispatchEvent(new Event("focus")));
           await page.getByText(two, { exact: true }).waitFor();
-          await drain();
-          await until("decoded recovery", () => sink.events.some(e => e.event === "waka_reply_stream_recovered"), f.signal, 6000);
+          // A read of the history that spans the end of the reply shows it as still pending, and the page skips a focus
+          // during a read. Ask again instead of waiting for its next poll.
+          await until("decoded recovery", async () => {
+            await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+            await drain();
+            return sink.events.some(e => e.event === "waka_reply_stream_recovered");
+          }, f.signal, 6000);
           f.check(sink.events.filter(e => e.event === "waka_reply_stream_recovered" && e.properties.recovery_method === "history" &&
             e.properties.org_id === web.actor.orgId).length, "one recovered event", 1);
           await page.reload();

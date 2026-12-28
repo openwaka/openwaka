@@ -108,7 +108,7 @@ export default defineEval<typeof config>({
         shows: ["Order desk", "Allow in external channels", "On → Off"], untouched: async () => (await customApi()).enabled === true });
       f.check(paused.status === "completed" && await customApi(), "the API is off and closed", { name: "Order desk", enabled: false, allowExternalChannels: false });
       const method = await review(admin, settings({ action: "manage_custom_api", api: "Order desk", permission: { actionId: "GET", mode: "ask" } }), "API method", {
-        shows: ["Order desk", "GET", "Auto", "Ask"], untouched: async () => !(await f.sql('SELECT mode FROM custom_api_tool_policy WHERE "customApiId"=$1', custom)).length });
+        shows: ["Order desk", "GET", "Auto", "Ask"], untouched: async () => !(await f.sql('SELECT mode FROM service_tool_policy WHERE source=\'custom_api\' AND "targetId"=$1', custom)).length });
       f.check(method.status === "completed" && method.output.mode === "ask", "GET now asks");
 
       const reopen = await review(admin, settings({ action: "manage_custom_api", api: "Order desk", allowExternalChannels: true }), "Open API", {
@@ -181,8 +181,8 @@ export default defineEval<typeof config>({
           await resume(s, flow, "approve");
           s.check(await saved(), label + " is saved after approval");
         };
-        const model = "anthropic/claude-sonnet-5.5"; // The only model the offline server can select.
-        await inChannel("Use Sonnet in this channel.", { defaultModel: model }, ["#room", "Claude Sonnet 5.5"], async () =>
+        const model = "anthropic/claude-sonnet-5.6"; // The only model the offline server can select.
+        await inChannel("Use Sonnet in this channel.", { defaultModel: model }, ["#room", "Claude Sonnet 5.6"], async () =>
           (await s.sql("SELECT default_model AS model FROM slack_channel_policy WHERE organization_id=$1 AND slack_channel_id=$2", s.org, s.rooms.room))[0]?.model === model);
         await inChannel("Only use personal accounts in Slack channels.", { teamAccountsInChannels: false }, ["Team accounts in Slack channels", "personal accounts only"], async () =>
           (await s.sql('SELECT allow_team_accounts_in_channels AS allowed FROM slack_connection WHERE "organizationId"=$1', s.org))[0]?.allowed === false);
@@ -196,9 +196,9 @@ export default defineEval<typeof config>({
         await inChannel("Pause external Slack channels.", { externalChannelsAllowed: false }, ["all external Slack channels", "On → Off"], paused);
         await inChannel("Resume external Slack channels.", { externalChannelsAllowed: true }, ["every external channel", "Off → On"], async () => !await paused());
         const asked = s.models.length;
-        s.script = (_, i) => i === asked ? [settings({ action: "list_invitations" })] : "Ask me in a direct chat.";
+        s.script = (_, i) => i === asked ? [settings({ action: "list_invitations" })] : "Listed the pending invitations.";
         const listed = await begin(s, "Who has not accepted our invitation yet?", { actor: "bob" });
-        s.check(listed.turn.toolCalls.some(c => c.name === "workspace_settings" && c.status !== "completed"), "invited people's addresses stay out of the channel");
+        s.check(listed.turn.toolCalls.some(c => c.name === "workspace_settings" && c.status === "completed"), "an admin can list pending invitations in a verified internal channel");
 
         // The same team's admin manages Slack channels from web chat and from Telegram.
         const boss = { orgId: s.org, userId: s.bob.user, memberId: s.bob.member }, desk = await f.web(boss);

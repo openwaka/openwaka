@@ -38,18 +38,21 @@ test("web: create and manage team REST APIs, redeem a private link and check mob
     await page.locator('section[aria-busy="false"]').first().waitFor();
   };
   await selected("GET", "Auto");
-  await selected("POST", "Ask");
-  for (const [method, mode] of [["DELETE", "Off"], ["POST", "Auto"], ["GET", "Ask"]]) {
+  await selected("POST", "Auto");
+  await selected("DELETE", "Ask");
+  await page.getByText("Automations can use GET. Other methods need Auto set here.", { exact: false }).waitFor();
+  for (const [method, mode] of [["DELETE", "Off"], ["POST", "Ask"], ["GET", "Ask"]]) {
     await persist(button(mode, group(method)));
   }
   await page.reload();
   await selected("DELETE", "Off");
-  await selected("POST", "Auto");
+  await selected("POST", "Ask");
   await selected("GET", "Ask");
-  await t.screenshot(page, "policies", { caption: "The saved permissions allow automatic creation and block deletion." });
+  await t.screenshot(page, "policies", { caption: "The saved permissions ask before every read and creation, and block deletion." });
   await persist(button("Reset to defaults"));
   await selected("GET", "Auto");
-  await selected("POST", "Ask");
+  await selected("POST", "Auto");
+  await selected("DELETE", "Ask");
   await tab("Settings").click();
   await button("Edit API").click();
   t.assert.equal(await field("API token").inputValue(), "");
@@ -71,7 +74,8 @@ test("web: create and manage team REST APIs, redeem a private link and check mob
   await t.waitFor(async () => await toggle.getAttribute("aria-checked") === "false");
   await page.goto("/connector?tab=mcp");
   await page.getByRole("link", { name: /Order desk EU/ }).click();
-  await selected("POST", "Ask");
+  await selected("POST", "Auto");
+  await selected("DELETE", "Ask");
 
   const other = await t.page(member);
   await other.goto(detail);
@@ -83,7 +87,8 @@ test("web: create and manage team REST APIs, redeem a private link and check mob
   await t.query('UPDATE "user" SET locale=$1 WHERE id=$2', ["zh", admin.userId]);
   const mobile = await t.page(admin, { locale: "zh", viewport: { width: 375, height: 812 } });
   await mobile.goto(detail);
-  await group("POST", mobile).getByRole("button", { name: "询问", pressed: true }).waitFor();
+  await group("POST", mobile).getByRole("button", { name: "自动", pressed: true }).waitFor();
+  await group("DELETE", mobile).getByRole("button", { name: "询问", pressed: true }).waitFor();
   t.assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth &&
     [...document.querySelectorAll('[role="group"]')].every(el => el.getBoundingClientRect().right <= window.innerWidth)));
   await t.screenshot(mobile, "mobile-zh", { caption: "The method controls stack under each endpoint on a 375-pixel screen." });
@@ -109,18 +114,19 @@ async function createFromChat(t, admin, team, page, other) {
     const conversation = JSON.stringify(prompt);
     const config = { name: "Warehouse", baseUrl: "https://example.com/warehouse", allowedMethods: ["GET", "PUT"], authType: "basic" };
     const update = conversation.includes("#e2e review rest");
+    const resumed = conversation.includes("the setup of Warehouse is finished");
     const id = update ? "review-method" : "new-api-draft";
     const call = (update || conversation.includes("#e2e add rest")) && !conversation.includes(id);
     res.setHeader("content-type", "text/event-stream");
     const send = part => res.write("data: " + JSON.stringify(part) + "\n\n");
     if (call) {
-      const [row] = await t.query('SELECT slug FROM custom_api WHERE "organizationId"=$1 AND name=$2', [team.id, config.name]);
-      send({ type: "tool-call", toolCallId: id, toolName: update ? "api_" + row.slug + "_put" : "create_custom_api",
-        input: JSON.stringify(update ? { path: "/items/42", body: '{"quantity":5}' } : config) });
+      const [row] = await t.query('SELECT id FROM custom_api WHERE "organizationId"=$1 AND name=$2', [team.id, config.name]);
+      send({ type: "tool-call", toolCallId: id, toolName: update ? "integration_execute" : "integration_connect",
+        input: JSON.stringify(update ? { actionId: `api:${row.id}:PUT`, input: { path: "/items/42", body: { quantity: 5 } } } : { action: "connect", source: "custom_api", draft: config }) });
     } else {
       const link = conversation.match(/https?:\/\/[^"\\\s]+\/connect-api\/[\w-]+/)?.[0];
       send({ type: "text-start", id: "answer" });
-      send({ type: "text-delta", id: "answer", delta: update ? "Update stopped." : link ? "[Connect Warehouse](" + link + ")" : "Ready to help." });
+      send({ type: "text-delta", id: "answer", delta: update ? "Update stopped." : resumed ? "Warehouse is connected. Going on with your stock check." : link ? "[Connect Warehouse](" + link + ")" : "Ready to help." });
       send({ type: "text-end", id: "answer" });
     }
     send({ type: "finish", finishReason: { unified: call ? "tool-calls" : "stop" },
@@ -158,6 +164,13 @@ async function createFromChat(t, admin, team, page, other) {
     await page.getByLabel("Password").fill(randomUUID());
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await page.getByText("Connected: Credentials saved for Warehouse").waitFor();
+    await page.getByText("I'm going on with your request in the chat.").waitFor();
+    await t.screenshot(page, "goes-on", { caption: "The page says that the chat goes on by itself." });
+    await page.setViewportSize({ width: 375, height: 812 });
+    await t.screenshot(page, "goes-on-mobile", { caption: "The same page on a phone." });
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await chat.getByText("Warehouse is connected. Going on with your stock check.").waitFor({ timeout: 40000 });
+    await t.screenshot(chat, "chat-goes-on", { caption: "Nobody wrote anything: the chat went on once the credentials were saved." });
     await page.reload();
     await page.getByText(/expired or has already been used/).waitFor();
     await t.screenshot(page, "consumed", { caption: "A second visit cannot replace the saved credentials." });

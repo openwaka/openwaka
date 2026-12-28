@@ -2,7 +2,6 @@
 id: event-triggers
 title: Automações que respondem a apps, webhooks, Slack e Teams
 summary: Peça à Waka para responder a novos e-mails no Gmail, linhas de planilhas, pedidos ou mensagens do Slack e do Teams. Confira a prévia e gerencie cada automação.
-source: 1cd84313a1b1
 ---
 
 ## O que faz
@@ -11,7 +10,7 @@ Uma [automação](scheduled-tasks.md) pode começar quando algo acontece: uma at
 
 Escolha um de dois tipos:
 
-- **Agente**: a Waka lê cada evento e decide o que dizer. Use quando for preciso avaliar a situação, como perceber um cliente insatisfeito. Cada evento consome créditos como um pedido normal.
+- **Agente**: a Waka lê cada evento e decide o que dizer. Use quando for preciso avaliar a situação, como perceber um cliente insatisfeito. Execuções e prévias consomem créditos como um pedido normal.
 - **Script**: um pequeno programa em Python confere cada evento, e só o texto gerado é enviado. Use para eventos frequentes com regras fixas, como pedidos acima de US$ 500. A Waka pode escrever o script para você. Nenhum modelo de IA é usado, por isso não há consumo de créditos.
 
 ## Disponibilidade e pré-requisitos
@@ -22,19 +21,19 @@ O Gmail envia o assunto e o ID da mensagem sem o corpo do e-mail. Escolha **Agen
 
 Para contas pessoais ou compartilhadas com algumas pessoas, use um chat privado. Só você vê e gerencia a automação. Para contas de toda a equipe, todos veem a automação, e quem a criou e os administradores podem gerenciá-la.
 
-Use um chat interno em que você entrou ou vinculou sua conta. Quem usa a Waka só pelo Microsoft Teams não tem acesso a este recurso. Para acompanhar o Slack ou o Teams, use um chat privado. No Slack, faça a conexão e convide a Waka para o canal. No Teams, faça a conexão, adicione a Waka à equipe do Teams e use o mesmo e-mail na Waka e no Teams ou conecte sua conta Microsoft no seu perfil, se a opção aparecer. Só você pode ver e gerenciar os canais que acompanha, mesmo que outra pessoa administre a equipe. Todos da equipe veem as automações compartilhadas de webhooks, incluindo os scripts e os erros mais recentes. Quem as criou e os administradores podem gerenciá-las. Só quem criou a automação vê a última saída do script.
+Use um chat interno em que você entrou ou vinculou sua conta. Para acompanhar o Slack ou o Teams, use um chat privado. No Slack, faça a conexão e convide a Waka para o canal. No Teams, faça a conexão, adicione a Waka à equipe do Teams e use o mesmo e-mail na Waka e no Teams ou conecte sua conta Microsoft no seu perfil, se a opção aparecer. Só você pode ver e gerenciar os canais que acompanha, mesmo que outra pessoa administre a equipe. Todos da equipe veem as automações compartilhadas de webhooks, incluindo os scripts e os erros mais recentes. Quem as criou e os administradores podem gerenciá-las. Só quem criou a automação vê a última saída do script.
 
-Por padrão, os resultados vão para o chat em que você fez o pedido (do Teams, para o chat na web). No console, **Enviar resultados para** começa com **Chat na web**. Escolha sua DM no Slack, WhatsApp, Telegram, iMessage ou um canal do Slack do qual você e a Waka participem. Vincule os apps ausentes em **Apps de mensagens**. Para mudar, quem criou a automação pede à Waka ou escolhe **Alterar destino** no menu dela.
+Por padrão, os resultados vão para o chat em que você fez o pedido. Para recebê-los em um chat ou em uma conversa de canal do Teams, faça o pedido ali. No console, **Enviar resultados para** começa com **Chat na web**. Escolha sua DM no Slack, WhatsApp, Telegram, iMessage ou um canal do Slack do qual você e a Waka participem. Vincule os apps ausentes em **Apps de mensagens**. Para mudar, quem criou a automação pede à Waka ou escolhe **Alterar destino** no menu dela. Quem usa a Waka só pelo Teams não recebe DMs do Slack. Se a opção “Continuar com Microsoft Teams” não estiver ativa, essa pessoa recebe os resultados apenas no Teams e pede a um administrador que abra o link de configuração do webhook.
 
-Todos no canal podem ler os resultados, inclusive mensagens privadas e dados da conta de origem. O agente pode consultar essa conta enquanto você tiver acesso. Suas outras contas pessoais, arquivos, notas e memórias ficam de fora. Em canais externos, aprove a prévia em particular antes da publicação, a menos que o envio automático esteja ativo. Uma pausa no espaço de trabalho bloqueia o envio.
+Todos no canal ou no grupo podem ler os resultados, inclusive mensagens privadas e dados da conta de origem. O agente pode consultar essa conta enquanto você tiver acesso. Suas outras contas pessoais, arquivos, notas e memórias ficam de fora. Canais e grupos do Teams recebem só automações da equipe, e nada enquanto houver alguém de fora. Em canais externos do Slack, aprove a prévia em particular antes da publicação, a menos que o envio automático esteja ativo. Uma pausa no espaço de trabalho bloqueia o envio.
 
-Se a verificação de acesso falhar, a Waka interrompe o envio e avisa uma vez pelo chat na web e pela DM do Slack vinculada. Quando a janela de 24 horas do WhatsApp fechar, responda a um único aviso para receber os resultados pendentes em ordem, com seus títulos. Eles expiram em sete dias.
+Se a verificação de acesso falhar, a Waka interrompe o envio e avisa uma vez pelo chat na web e pela DM do Slack vinculada. Se os resultados vão para o Teams, avisa também no seu chat privado de lá. Quando a janela de 24 horas do WhatsApp fechar, responda a um único aviso para receber os resultados pendentes em ordem, com seus títulos. Eles expiram em sete dias.
 
 ## Como usar
 
 1. Peça “Quando chegar um pedido, avise se a entrega levar mais de uma semana” ou “Acompanhe pedidos de orçamento em #vendas”. Para um script, peça “Escreva um script que me avise sobre pedidos acima de US$ 500 e ignore os demais”. Confira a origem e as instruções antes de aprovar. A aprovação mostra o script inteiro. Se ele for longo demais para o aplicativo de chat, a Waka pede que você continue no chat na web.
-2. Para um webhook, abra o link de configuração no chat privado na web. Entre na conta e escolha **Mostrar credencial**. Copie os dados para o aplicativo de origem. Se ele não puder assinar as atualizações, peça um link com token compartilhado ao criar o webhook. Mantenha o endereço completo em sigilo.
-3. Peça um teste com um pedido de exemplo. A prévia mostra a resposta ou o resultado do script sem enviar mensagens, acessar a internet nem alterar outros aplicativos. Um teste real exige aprovação.
+2. Para um webhook, abra o link de configuração no seu chat privado com a Waka. Entre na conta e escolha **Mostrar credencial**. Copie os dados para o aplicativo de origem. Se ele não puder assinar as atualizações, peça um link com token compartilhado ao criar o webhook. Mantenha o endereço completo em sigilo.
+3. Peça um teste com um pedido de exemplo. A prévia mostra a resposta ou o resultado do script sem enviar mensagens, acessar a internet nem alterar outros aplicativos. Prévias de agente consomem créditos; prévias de script não. Um teste real exige aprovação.
 4. Em **Automações**, escolha **Nova automação** e depois **Quando algo acontecer** para criar uma que começa com um webhook, inclusive com um script seu. Abra uma linha para ler o script e conferir a última execução. No menu dela, pause, retome ou exclua. **Novo link de configuração** substitui o link anterior. Cada link funciona uma vez em até 30 minutos.
 5. Ao escolher **Script**, abra **Testar script** antes de salvar. Edite o evento de exemplo em JSON e selecione **Executar prévia**. Em até 30 segundos, você verá a saída, um aviso de que o evento seria ignorado ou um erro do Python. A prévia não acessa a internet, envia mensagens, salva execuções nem consome créditos.
 6. Se um script falhar, peça “Por que meu aviso de pedidos parou? Corrija e teste com um pedido de exemplo”. Aprove o script corrigido e depois retome a automação.
@@ -47,7 +46,7 @@ No Slack, escolha um canal ou todos os canais permitidos que você pode ler. No 
 
 Um script pode rodar por até 10 minutos a cada evento. Algumas instalações o interrompem antes. Ele roda sozinho em um espaço isolado, sem acesso aos seus arquivos, contas conectadas ou memória. Execuções reais podem acessar a internet, enquanto prévias rodam sem acesso à internet. Não coloque senhas em um script. O script pode ter até 16.000 caracteres e enviar até 8.000 por evento. Se ele não gerar texto, nada é enviado.
 
-Após três falhas seguidas, a automação é pausada. Um script que passa do tempo conta como falha, mas uma indisponibilidade temporária do sistema não pausa uma automação saudável. Confira o erro e corrija o problema antes de retomar.
+Após três falhas seguidas, a automação é pausada, e a Waka avisa em particular quem a criou. Um script que passa do tempo conta como falha, mas uma indisponibilidade temporária do sistema não pausa uma automação saudável. Confira o erro e corrija o problema antes de retomar.
 
 ## Equívocos comuns
 

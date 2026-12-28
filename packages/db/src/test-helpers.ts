@@ -80,8 +80,10 @@ export async function behindTransactionPooler(t: TestContext) {
   });
   t.after(() => servers.forEach(server => server.release(true)));
   return async () => {
+    // Test files share the database, so the locks of others do not count.
+    const pids = await Promise.all(servers.map(async server => (await server.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")).rows[0]!.pid));
     const { rows } = await servers[0].query<{ held: number }>(
-      "SELECT count(*)::int AS held FROM pg_locks WHERE locktype = 'advisory' AND database = (SELECT oid FROM pg_database WHERE datname = current_database())");
+      "SELECT count(*)::int AS held FROM pg_locks WHERE locktype = 'advisory' AND pid = ANY($1)", [pids]);
     return rows[0]!.held;
   };
 }

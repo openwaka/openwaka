@@ -13,7 +13,7 @@ const finish = (toolCalls) => sse({
   usage: { inputTokens: { total: 10, noCache: 10 }, outputTokens: { total: 5, text: 5 } },
 });
 const reply = (id, text) => sse({ type: "text-start", id }) + sse({ type: "text-delta", id, delta: text }) + sse({ type: "text-end", id }) + finish(false);
-const toolCall = (id, input) => sse({ type: "tool-call", toolCallId: id, toolName: "connector_connect", input: JSON.stringify(input) }) + finish(true);
+const toolCall = (id, input) => sse({ type: "tool-call", toolCallId: id, toolName: "integration_connect", input: JSON.stringify({ action: "connect", source: "oomol", ...input }) }) + finish(true);
 
 function lastUserText(prompt) {
   const content = prompt.filter((message) => message.role === "user").at(-1)?.content;

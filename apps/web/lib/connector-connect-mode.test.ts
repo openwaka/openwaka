@@ -18,7 +18,9 @@ test("OAuth apps without required per-connection inputs can be configured, indep
   const required = detail([{ ...environment, required: true }]);
   assert.equal(canConfigureOAuth(required), true);
   assert.equal(oauthClientReady(required.oauthClientConfig), false);
-  assert.equal(resolveChatConnectMode(required, false), "web_only");
+  assert.equal(resolveChatConnectMode(required, false), "setup_required");
+  // Whoever has an API key does not have to wait for an admin.
+  assert.equal(resolveChatConnectMode({ ...required, authTypes: ["oauth2", "api_key"] }, false), "credentials");
   assert.equal(resolveChatConnectMode(required, true), "oauth");
   assert.equal(canConfigureOAuth({ ...required, authTypes: ["api_key"] }), false);
   assert.equal(canConfigureOAuth(shopifyDetail(false)), false);

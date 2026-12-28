@@ -99,15 +99,17 @@ describe("real OOMOL team connector", { skip: enabled ? false : "set WAKA_REAL_C
       t.skip("OOMOL_PERSONAL_API_KEY is required");
       return;
     }
-    const actions = await client().listActions("notion");
+    type Action = { actionId?: string; id?: string; inputSchema?: { required?: string[] } };
+    const list = async (service: string) => await client().listActions(service) as Action[];
+    const actions = await list("notion");
     const update = actions.find((action) => (action.actionId ?? action.id) === "notion.update_page");
-    assert.deepEqual((update?.inputSchema as { required?: string[] } | undefined)?.required, ["pageId"]);
+    assert.deepEqual(update?.inputSchema?.required, ["pageId"]);
     const found = await client().mcp("tools/call", { name: "connector_search_actions", arguments: { q: "update page", service: "notion", limit: 1 } }) as { structuredContent?: { actions?: object[] } };
     const [hit] = found.structuredContent?.actions ?? [];
     assert.ok(hit);
     console.log(`fields of a search hit: ${Object.keys(hit).join(", ")}`);
     // The tip for posthog.run_query in connector-search.ts names these two.
-    const posthog = (await client().listActions("posthog")).map((action) => action.actionId ?? action.id);
+    const posthog = (await list("posthog")).map((action) => action.actionId ?? action.id);
     for (const name of ["posthog.run_query", "posthog.list_property_definitions"]) assert.ok(posthog.includes(name), name);
   });
 

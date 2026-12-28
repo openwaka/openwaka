@@ -2,7 +2,6 @@
 id: slack-forms
 title: Coletar respostas no Slack
 summary: Peça à Waka um formulário para você ou sua equipe. Todos na conversa podem ver quem enviou cada resposta.
-source: 4f03e4a77592
 ---
 
 ## O que faz

@@ -231,15 +231,16 @@ test("Slack deployment manifest allows both the install and the sign-in redirect
   ]);
 });
 
-test("An install started on the setup page returns there once connected, and explains a failure on Chat apps", async (t) => {
+test("An install started on the setup page returns there, whatever the outcome", async (t) => {
   slackApi(t);
-  setSessionResolverForTests(async () => admin);
-  const started = await install(new Request(`${base}/api/orgs/${orgId}/channels/slack/install?from=setup`), { params: Promise.resolve({ orgId }) });
-  const cookie = started.headers.get("set-cookie")!.split(";")[0]!;
-  const state = new URL(started.headers.get("location")!).searchParams.get("state")!;
-  await finish({ state, cookie }, "denied", { query: { error: "access_denied" } });
-  const response = await callback(new Request(`${callbackUrl}?${new URLSearchParams({ state, code: "primary" })}`, { headers: { cookie } }));
-  assert.equal(response.headers.get("location"), `${base}/setup?slack=connected`);
+  const fromSetup = () => install(new Request(`${base}/api/orgs/${orgId}/channels/slack/install?from=setup`), { params: Promise.resolve({ orgId }) });
+  setSessionResolverForTests(async () => member);
+  assert.equal((await fromSetup()).headers.get("location"), `${base}/setup?slack=forbidden`);
+  const { state, cookie } = await start(orgId, "?from=setup");
+  for (const [query, result] of [[{ error: "access_denied" }, "denied"], [{ code: "primary" }, "connected"]] as const) {
+    const response = await callback(new Request(`${callbackUrl}?${new URLSearchParams({ state, ...query })}`, { headers: { cookie } }));
+    assert.equal(response.headers.get("location"), `${base}/setup?slack=${result}`);
+  }
 });
 
 test("Slack starts and committed connections share the original entry point", async t => {
@@ -631,6 +632,14 @@ test("joined channel models work independently of external permissions and disap
   assert.equal(result.externalPermissionsEnabled, false);
   assert.equal(result.channels.find((c: { id: string }) => c.id === "CI").policy.replyWithoutMention, true);
   assert.deepEqual(result.channels.map((c: { policy: { defaultModel: string } }) => c.policy.defaultModel), [model, model]);
+  process.env.WAKA_BILLING = "1";
+  const free = await (await orgRequest(channels, admin)).json();
+  assert.deepEqual(free.catalog.map((m: { id: string }) => m.id), ["anthropic/claude-sonnet-5.6"]);
+  assert.deepEqual(free.channels.map((c: { policy: { defaultModel: string } }) => c.policy.defaultModel), [null, null]);
+  const denied = await patch({ channelId: "CA", defaultModel: model });
+  assert.equal(denied.status, 403);
+  assert.deepEqual(await denied.json(), { error: "paid_plan_required" });
+  process.env.WAKA_BILLING = "0";
   process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = orgId;
   assert.equal((await patch({ channelId: "CI", newPostsMode: "auto" })).status, 400);
   assert.equal((await patch({ channelId: "CA", newPostsMode: "auto" })).status, 200);

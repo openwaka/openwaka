@@ -43,7 +43,7 @@ If you answer much later, the website may have been closed in the meantime. Then
 When a site asks for a password, a code or a check that you are human:
 
 1. Waka sends you a message with the reason and a link to open the browser. It works on a computer and on a phone.
-2. Sign in on the website shown there, then choose **Done**. If you do not want to, choose **Skip**. You can also answer in the chat. Waka waits 14 minutes. Unsent text in a form field is removed. Text you leave in an editor, such as a mail draft, stays, and Waka can read it.
+2. Sign in on the website shown there, then choose **Done**. If you do not want to, choose **Skip**. You can also answer in the chat. Waka waits 14 minutes. Unsent text in a form field is removed. Text you leave in an editor, such as a mail draft, stays, and Waka can read it. Afterwards you can close the page. The result comes to the chat where you asked.
 3. Waka asks for your approval before its first step on each site you signed in to, and tells you what it plans to do there. After that it asks only before it sends or changes something.
 
 To stay signed in for later tasks, tick **Stay signed in to** with the site's name before you choose **Done** on that page. You see the box only when you asked in your one-to-one chat with Waka. Waka then uses this sign-in only in your private chats and in scheduled automations that you created and that report to you alone. In a chat, each new task still asks you before its first step there. To take it back, tell Waka there, or open **Profile**, find the website under **Signed-in websites** and choose **Remove**.

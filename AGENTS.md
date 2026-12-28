@@ -82,6 +82,15 @@ Every change to what the model sees must protect the prompt cache hit rate. Prov
 
 Before adding text to `apps/web/agent/instructions.md`, run a zero-prompt-change ablation on the current default model first. Do not add case-by-case prompt patches for behavior the model already handles or for domain-specific workflows that belong in an on-demand skill. Prefer removing conflicting or overly complex rules over appending new ones; reserve global instructions for cross-cutting safety boundaries or model-proven gaps backed by regression evals.
 
+## Teams pay for what they use
+
+With [billing](docs/billing.md) on, a cost that a team's use creates is paid from that team's credits, never from our own balance with a provider. This covers model calls, including small background ones such as filters and checks, and every paid call to an outside service.
+
+- **Charge in the same PR.** A change that adds a paid call also checks the team's credits before the call and charges what the provider actually billed, once per call. Reuse [`turn-credits.ts`](apps/web/agent/lib/turn-credits.ts). Do not ship the call first and leave charging for later.
+- **Do not guess.** If the provider reports no cost, or the outcome is unknown, log it for reconciliation instead of charging an estimate.
+- **Exceptions need the owner.** Only the owner can decide that we pay for something. Get that decision before merging, and state it in the PR and in [What is billed](docs/billing.md#what-is-billed).
+- **Reviewing.** For each new model call or outside service, ask who pays, and find the code that charges it.
+
 ## Product analytics checklist
 
 For every PR that adds or changes a user-facing feature, include these checks in the implementation and review.

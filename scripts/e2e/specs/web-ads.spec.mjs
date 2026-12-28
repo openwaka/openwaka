@@ -126,7 +126,7 @@ test("web: ads changes stay inside the team's ad connections and wait for the re
 
     if (said.includes("#e2e ads foreign")) {
       if (!hasToolResult(body.prompt, "ads-foreign")) {
-        return void res.end(toolCall("ads-foreign", "ads_execute", { operationId: "listCampaigns", connectionId: "adc_OTHER1", language: "en" }));
+        return void res.end(toolCall("ads-foreign", "integration_execute", { actionId: "ads:listCampaigns", targetId: "adc_OTHER1", language: "en" }));
       }
       const out = toolResultText(body.prompt, "ads-foreign");
       return void res.end(reply("foreign-done", out.includes("not one of this team's") ? "That ad account is not connected to this team." : `Unexpected: ${out}`));
@@ -134,7 +134,7 @@ test("web: ads changes stay inside the team's ad connections and wait for the re
 
     if (said.includes("#e2e ads create")) {
       if (!hasToolResult(body.prompt, "ads-create")) {
-        return void res.end(toolCall("ads-create", "ads_execute", { operationId: "createCampaign", connectionId: "adc_TEAM1", language: "en", body: CREATE }));
+        return void res.end(toolCall("ads-create", "integration_execute", { actionId: "ads:createCampaign", targetId: "adc_TEAM1", language: "en", body: CREATE }));
       }
       const out = toolResultText(body.prompt, "ads-create");
       return void res.end(reply("create-done", /delivery\\*"\s*:\s*\\*"paused/.test(out) ? "Winter Sale was created paused." : `Unexpected: ${out}`));

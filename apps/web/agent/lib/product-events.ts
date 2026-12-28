@@ -31,6 +31,6 @@ export function approvalPresentation(attributes: Readonly<Record<string, unknown
   });
 }
 
-export function rejectedApproval(caller: Caller, reason: "wrong_requester" | "stale_card" | "invalid_selection") {
+export function rejectedApproval(caller: Caller, reason: "wrong_requester" | "stale_card" | "invalid_selection" | "details_undelivered") {
   captureProductEvent("waka_approval_action_failed", agentActor(caller), { ...agentDimensions(caller), reason });
 }

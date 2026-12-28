@@ -22,14 +22,16 @@ import { cloudBrowserSwitch, setCloudBrowserEnabled, setCoverOutOfOffice } from 
 import { emailSenderFromEnv } from "../../lib/email";
 import { INVITE_BATCH_MAX, normalizeInviteBatch } from "../../lib/invite-emails";
 import { isLocale, LOCALE_LABELS, LOCALES, type Locale } from "../../lib/locale";
+import { PAID_MODEL_MESSAGE, requiresPaidModel } from "../../lib/model-access";
 import { isAllowedModelId, modelDisplayName, resolveStoredModelId } from "../../lib/model-catalog";
 import { teamAdminRecipients } from "../../lib/notification-emails";
 import { ROUTINE_KINDS, setRoutinePaused } from "../../lib/proactive-updates";
 import { DEFAULT_WAKA_NAME, normalizeTeamPatch, TEAM_LOGO_MAX_CHARS, TEAM_NAME_MAX, WAKA_NAME_MAX } from "../../lib/team-settings";
 import { turnChatAudience } from "../lib/chat-audience";
 import { memberLocale } from "../lib/connector-sign-in";
+import { isColleague, teamEmails } from "../lib/connector-reach";
 import { claimReview, reviewedApproval } from "../lib/reviewed-change";
-import { SETTINGS_LABELS, settingsPrompt } from "../lib/settings-approval-copy";
+import { SETTINGS_LABELS, settingsPrompt, settingsTitle } from "../lib/settings-approval-copy";
 import { parseToolInput } from "../lib/tool-support";
 import { settingsActor, verifiedChat } from "../lib/verified-chat";
 import { resolveChatFile, workspaceUpload } from "../lib/whatsapp-files";
@@ -47,6 +49,10 @@ const FIELDS = {
 } as const;
 type Action = keyof typeof FIELDS;
 const READS = new Set<Action>(["get_settings", "list_templates", "test_mcp_server", "list_invitations", "list_skill_submissions", "get_teams_settings"]);
+
+/** Changes that run without a card when an admin asks for them, as the console does without a second question. Access lists, API permissions and credits always ask. */
+const REVERSIBLE = new Set<Action>(["update_org", "toggle_managed_skill", "toggle_team_skill", "toggle_system_routine", "manage_mcp_server", "manage_custom_api",
+  "invite_members", "resend_invitations", "revoke_invitations", "turn_off_invite_link", "set_teams_channel_model", "submit_team_skill", "review_skill_submission"]);
 
 const inputSchema = z.object({
   action: z.enum(Object.keys(FIELDS) as [Action, ...Action[]]),
@@ -142,6 +148,7 @@ async function readSettings(actor: Actor) {
     systemRoutines: routines?.items.map(({ kind, title, status, pauseReason, nextEligibleAt }) => ({ routine: kind, title, enabled: status === "active", pauseReason, nextCheck: nextEligibleAt })) ?? [],
     ...(model.multiModelEnabled ? {
       defaultModel: model.workspaceDefaultModel, deploymentDefaultModel: model.deployment.workspace,
+      ...(model.paidModelsLocked && { modelRestriction: PAID_MODEL_MESSAGE }),
       availableModels: model.catalog.map(({ id, name }) => ({ id, name })),
     } : { modelChoiceAvailable: false }),
     teamSkills: teamSkills.map(({ name, enabled }) => ({ name, enabled })),
@@ -172,6 +179,10 @@ export type Change = {
   lines: (labels: Labels, locale: Locale, channel: string) => Parameters<typeof settingsPrompt>[1];
   /** The current state and the change. Execution plans again and refuses when this differs from what was approved. */
   pin: unknown[];
+  /** It reaches people outside the company, changes when Waka asks, or gives the team something the admin has to read first. It always asks. */
+  asks?: boolean;
+  /** How many people it affects, when that can be many. */
+  people?: number;
   apply: () => Promise<Record<string, unknown>>;
 };
 
@@ -215,8 +226,9 @@ async function updateOrg(actor: Actor, input: Input, ctx: PlanContext): Promise<
   const { defaultModel } = input;
   let model: { from: string; to: string; stored: string | null; affected: number } | null = null;
   if (defaultModel !== undefined) {
-    const { multiModelEnabled, workspaceDefaultModel, deployment } = await models(actor);
+    const { multiModelEnabled, paidModelsLocked, workspaceDefaultModel, deployment } = await models(actor);
     if (!multiModelEnabled) throw new Error("This deployment uses a single model.");
+    if (paidModelsLocked && requiresPaidModel(defaultModel)) throw new Error(PAID_MODEL_MESSAGE);
     if (defaultModel !== null && !isAllowedModelId(defaultModel, process.env)) throw new Error("That model is not available. Use an id from get_settings.");
     if (defaultModel !== workspaceDefaultModel) {
       const members = await db.query.member.findMany({ where: { organizationId: actor.organizationId }, columns: { defaultModel: true } });
@@ -344,6 +356,7 @@ async function changeIntegration(
       ...(external && (changed || enabled && !item.enabled) ? [labels.externalWarning] : []),
     ],
     pin: [item.id, item.name, item.enabled, item.allowExternalChannels, name, enabled, external, revision],
+    asks: external && (changed || enabled && !item.enabled),
     async apply() {
       const error = await save({ ...(name !== item.name && { name }), ...(enabled !== item.enabled && { enabled }), ...(changed && { allowExternalChannels: external }) });
       if (error) throw new Error(`${heading === "mcp" ? "The MCP server" : "The custom API"} was not changed (${error}).`);
@@ -391,9 +404,9 @@ async function changeApi(actor: Actor, input: Input, ctx: PlanContext): Promise<
         return [{ label: labels.name, to: name }, { label: actionId, from: show(from), to: show(mode) },
           ...(api.allowExternalChannels && (mode ?? defaultApiMode(actionId)) !== "off" ? [labels.externalWarning] : [])];
       },
-      pin: [api.id, revision, name, actionId, from, mode],
+      pin: [api.id, revision, name, actionId, from, mode], asks: true,
       async apply() {
-        const result = await changeMethods(actor, api.id, { actionId, mode }, agentDimensions(ctx.session.auth.current), { revision, from });
+        const result = await changeMethods(actor, api.id, { actionId, mode }, agentDimensions(ctx.session.auth.current), { revision, from: [from] });
         if (!result.ok) throw new Error("The API changed. Request fresh approval.");
         return { api: name, actionId, mode };
       },
@@ -410,6 +423,12 @@ const inviteResults = (done: "invited" | "resent", results: { email: string; err
   failed: results.flatMap(({ email, error }) => error ? [{ email, reason: error.code ?? "request_failed" }] : []),
 });
 
+/** Invitations to a colleague's address can run without a card. Any other address may belong to someone outside. */
+async function invited({ organizationId, userId }: Actor, emails: string[]) {
+  const mail = await teamEmails(organizationId, userId);
+  return { people: emails.length, asks: !emails.every(email => isColleague(mail, email)) };
+}
+
 async function inviteMembers(actor: Actor, input: Input): Promise<Change> {
   requireAdmin(actor);
   const batch = normalizeInviteBatch(input.emails);
@@ -420,6 +439,7 @@ async function inviteMembers(actor: Actor, input: Input): Promise<Change> {
     heading: "invite",
     lines: labels => [{ label: labels.team, to: name }, { label: labels.role, to: labels.member }, ...emails.map(item => ({ item }))],
     pin: [name, "member", emails],
+    ...await invited(actor, emails),
     async apply() {
       const { batchInviteMembers } = await teamApi();
       const sent = await batchInviteMembers(actor, { emails, role: "member" }, null);
@@ -434,7 +454,6 @@ async function inviteMembers(actor: Actor, input: Input): Promise<Change> {
 
 async function listInvitations(actor: Actor) {
   requireAdmin(actor);
-  if (actor.sharedRoom) throw new Error("Invited people's email addresses are listed only in a direct chat with Waka or on the Members page.");
   const rows = await (await teamApi()).pendingInvitations(actor);
   return { invitations: rows.map(({ email, role, expiresAt, user }) => ({
     email, role: isOrgAdminRole(role) ? "admin" : "member", invitedBy: user.name, expiresAt: expiresAt.toISOString(), expired: expiresAt.getTime() <= Date.now(),
@@ -456,6 +475,7 @@ async function changeInvitations(actor: Actor, { emails, action }: Input): Promi
     heading: resend ? "resendInvite" : "revokeInvite",
     lines: labels => [{ label: labels.team, to: name }, ...(resend ? [{ label: labels.role, to: labels.member }] : []), ...batch.emails.map(item => ({ item }))],
     pin: [name, rows.map(({ id, role, expiresAt }) => [id, role, expiresAt])],
+    ...(resend && await invited(actor, batch.emails)),
     async apply() {
       if (!resend) {
         for (const { id } of rows) await revokeInvitation(actor, id);
@@ -531,9 +551,9 @@ const pinned = (input: Input, change: Change) => JSON.stringify([input.action, .
 export const workspaceSettings = defineTool({
   description: "Read or change the team's settings. Anyone: disconnect_chat_app (their own WhatsApp, Telegram or iMessage, in direct chat), get_settings (names, language, time zone, default model, member count, managed and team skills, MCP servers, custom APIs, out-of-office cover, system routines), list_templates (automation ideas), request_credits (emails the admins), submit_team_skill (a member sends a skill draft to the admins to publish for the whole team), list_skill_submissions (own drafts and their outcome; admins also see those waiting for them). " +
     "Admins: update_org, toggle_managed_skill (built-in), toggle_team_skill, toggle_system_routine (turn on, pause or resume Waka's own checks), test_mcp_server, manage_mcp_server and manage_custom_api (rename, enable, allowExternalChannels, API method permission), " +
-    "invite_members (as members only), list_invitations (pending ones, in direct chats), resend_invitations, revoke_invitations, turn_off_invite_link, " +
+    "invite_members (as members only), list_invitations (pending ones), resend_invitations, revoke_invitations, turn_off_invite_link, " +
     "get_teams_settings, set_teams_channel_model, set_teams_access, review_skill_submission (publish or return a member's draft). " +
-    "Change something only when explicitly asked; the requester confirms every change. Disconnecting Slack or Teams, the Teams switches, adding servers or keys, creating or resetting the invite link, admin roles, removing members, billing and deletion happen in the web console.",
+    "Change something only when explicitly asked. When a change needs approval, the requester sees a card by itself. Disconnecting Slack or Teams, the Teams switches, adding servers or keys, creating or resetting the invite link, admin roles, removing members, billing and deletion happen in the web console.",
   inputSchema,
   availableInSubagents: false,
   approval: reviewedApproval("workspace-settings-target", async (toolInput, ctx) => {
@@ -545,7 +565,16 @@ export const workspaceSettings = defineTool({
     const change = await plan(actor, input, ctx);
     const locale = input.language ?? await memberLocale(actor.userId);
     const channel = session.auth.current!.authenticator;
-    return { actor, pin: pinned(input, change), prompt: settingsPrompt(change.heading, change.lines(SETTINGS_LABELS[locale], locale, channel), locale, channel) };
+    const check = REVERSIBLE.has(input.action) && !change.asks ? {
+      action: "workspace_settings." + input.action, locale, reaches: "only the team's own settings in Waka",
+      people: change.people,
+      description: input.action === "submit_team_skill" ? "Sends a skill this person has in the chat to the team's admins, who decide whether to publish it."
+        : input.action === "review_skill_submission" ? "Returns a submitted skill to the colleague who wrote it, with the reason. They can submit it again."
+        : input.action === "invite_members" ? "Invites these colleagues to the team in Waka as members. An admin can withdraw an invitation or remove a member."
+        : "Changes the team's settings in Waka. An admin can change them back.",
+      input: { change: settingsTitle(change.heading, "en"), details: change.lines(SETTINGS_LABELS.en, "en", channel) },
+    } : undefined;
+    return { actor, pin: pinned(input, change), check, prompt: settingsPrompt(change.heading, change.lines(SETTINGS_LABELS[locale], locale, channel), locale, channel) };
   }),
   async execute(value, ctx) {
     if (ctx.session.schedule) throw new Error("Settings can only be used in a verified internal chat.");
@@ -557,7 +586,7 @@ export const workspaceSettings = defineTool({
     if (input.action === "list_skill_submissions") return (await skillChanges()).listSkillSubmissions(actor, input);
     if (input.action === "get_teams_settings") {
       requireAdmin(actor);
-      return (await teamsChanges()).teamsSettings(actor);
+      return (await teamsChanges()).teamsSettings(actor, ctx.session.auth);
     }
     if (input.action === "list_templates") {
       const templates = await localizedMemberTemplates(actor, input.language ?? await memberLocale(actor.userId));

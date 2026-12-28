@@ -8,11 +8,11 @@ export function dayKey(at: number | string | Date, timeZone: string): string {
 }
 
 /** Calendar days from `from` to `to` in this time zone. Negative when `to` is earlier. */
-function daysBetween(from: number | string | Date, to: number | string | Date, timeZone: string): number {
+export function daysBetween(from: number | string | Date, to: number | string | Date, timeZone: string): number {
   return Math.round((Date.parse(dayKey(to, timeZone)) - Date.parse(dayKey(from, timeZone))) / DAY);
 }
 
-function clock(at: number | string, timeZone: string): string {
+export function clock(at: number | string, timeZone: string): string {
   return new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(at));
 }
 

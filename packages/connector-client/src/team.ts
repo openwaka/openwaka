@@ -122,14 +122,10 @@ export class OomolTeamClient {
     return parseServiceDetail(payload.data);
   }
 
-  /** Every action of a service, each with its input schema. The schemas in MCP search and list results are not documented. */
-  async listActions(service: string, options?: TeamCallOptions): Promise<Record<string, unknown>[]> {
-    const { data } = await this.send(`/v1/actions?service=${encodeURIComponent(service)}`, { method: "GET" }, options);
-    if (!Array.isArray(data)) throw new OomolConnectorError(502, "invalid_response", "Action list was not returned.");
-    return data.flatMap((item) => {
-      const action = asRecord(item);
-      return action ? [action] : [];
-    });
+  /** Every action of a service with its operation type. The MCP list returns pages of 20 without types. */
+  async listActions(service: string, options?: TeamCallOptions): Promise<unknown> {
+    const payload = await this.send(`/v1/actions?${new URLSearchParams({ service })}`, { method: "GET" }, options);
+    return payload.data;
   }
 
   /**

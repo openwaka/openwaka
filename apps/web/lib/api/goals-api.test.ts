@@ -268,13 +268,16 @@ test("what wakes a goal is listed without provider IDs, and goals show while Sla
   assert.equal((await w.list()).body.goals.length, 1);
 });
 
-test("the menu shows Goals with Slack connected or a goal of one's own, and only to pages that ask", async (t) => {
+test("the menu shows Goals unless the team turned them off and has none, and only to pages that ask", async (t) => {
   const w = await workspace(t);
   const shown = async (query = "?goals=1") => (await resolveMeContext(new Request("http://localhost/api/me/context" + query))).body;
   assert.equal("goals" in await shown(""), false, "open tabs of the version before the field reject it");
   assert.equal("goals" in await shown(), true);
+  delete process.env.WAKA_FLAG_WEB_GOALS;
   process.env.WAKA_FLAG_SLACK_GOALS = "";
-  assert.equal("goals" in await shown(), false, "the team does not have goals yet");
+  assert.equal("goals" in await shown(), true, "goals on the web need no setting");
+  process.env.WAKA_FLAG_WEB_GOALS = "0";
+  assert.equal("goals" in await shown(), false, "goals are turned off");
   await w.goal(w.ada, "Mine");
   await db.delete(tables.slackConnection).where(eq(tables.slackConnection.organizationId, w.orgId));
   assert.equal("goals" in await shown(), true, "a goal keeps the page reachable without Slack or the flag");

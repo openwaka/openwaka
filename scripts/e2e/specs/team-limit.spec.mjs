@@ -34,7 +34,7 @@ test("one team: the first account creates the team, a later sign-up asks for an 
     t.assert.deepEqual(others, []);
 
     // The team menu no longer offers Create team.
-    await admin.getByRole("button", { name: "Current team" }).click({ timeout: 60_000 });
+    await admin.getByRole("button", { name: "Switch team" }).click({ timeout: 60_000 });
     await admin.getByText("Manage account and teams").waitFor({ timeout: 30_000 });
     t.assert.equal(await admin.getByText("Create team", { exact: true }).count(), 0);
     // This web shares no agent with its database, so capture the menu alone rather than the chat behind it.
@@ -103,19 +103,20 @@ test("hosted teams: billing unlocks the starter offer in stages on the first tea
   await credits.getByText("1,000", { exact: true }).first().waitFor();
   const unlocks = credits.getByRole("list");
   t.assert.deepEqual(await unlocks.getByRole("link").allInnerTexts(), [
-    "Connect Slack or Microsoft Teams where available\n+4,000", "Link a chat app\n+1,000", "Invite a teammate or start Team\n+4,000",
+    "Connect Slack or Microsoft Teams where available\n+4,000", "Link a chat app\n+1,000", "Verify two members’ emails or start Team\n+4,000",
   ]);
   t.assert.equal(await unlocks.getByRole("link", { name: /Connect Slack or Microsoft Teams where available/ }).getAttribute("href"), "/channels");
   t.assert.equal(await unlocks.getByRole("link", { name: /Link a chat app/ }).getAttribute("href"), "/channels");
   await t.screenshot(page, "first-team-starter", { caption: "A new first team starts with 1,000 free credits and sees what unlocks the rest of the 10,000." });
 
-  await t.member(user, first, "First teammate");
+  const teammate = await t.member(user, first, "First teammate");
+  await t.query('UPDATE "user" SET "emailVerified" = true WHERE id IN ($1, $2)', [user.userId, teammate.userId]);
   await page.reload();
   await credits.getByText("5,000", { exact: true }).first().waitFor();
   t.assert.deepEqual(await credits.getByRole("list").getByRole("link").allInnerTexts(), ["Connect Slack or Microsoft Teams where available\n+4,000", "Link a chat app\n+1,000"]);
   const grants = await t.query('SELECT source, "amountMicros" FROM credit_grant WHERE "organizationId" = $1 ORDER BY source', [first.id]);
   t.assert.deepEqual(grants.map((grant) => [grant.source, grant.amountMicros]), [["starter", "2500000"], ["starter_team", "10000000"]]);
-  await t.screenshot(page, "first-team-teammate", { caption: "A second member unlocks 4,000 more credits; The shared workspace reward and personal chat app reward remain." });
+  await t.screenshot(page, "first-team-teammate", { caption: "A second verified member unlocks 4,000 more credits. The shared workspace reward and personal chat app reward remain." });
 
   await t.query('INSERT INTO teams_connection (id, "organizationId", "teamsTenantId") VALUES ($1,$2,$3)',
     [t.uid("install-"), first.id, t.uid("tenant-")]);

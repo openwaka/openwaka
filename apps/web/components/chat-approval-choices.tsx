@@ -147,12 +147,13 @@ export function ChatApprovalCard({
   const locale = approvalCardLocale(options, heading, details);
   const copy = APPROVAL_COPY[locale];
   const settled = disabled && !paused;
-  const outcome: ApprovalOutcome = options.some(option => option.label === selectedLabel && (option.index === 1 || option.budget || option.always))
+  const scheduled = options[0]?.answer?.interactionId.startsWith("run-");
+  // The middle button of an automation's step approves it as well.
+  const outcome: ApprovalOutcome = options.some((option, i) => option.label === selectedLabel && (option.index === 1 || option.budget || option.always || (scheduled && i < options.length - 1)))
     ? "approved"
     : selectedLabel === options.at(-1)?.label
       ? "declined"
       : "expired";
-  const scheduled = options[0]?.answer?.interactionId.startsWith("run-");
   const isStopOption = scheduled || options.at(-1)?.label.trim().toLowerCase() === copy.stop.toLowerCase();
   const settledText =
     scheduled && selectedLabel ? selectedLabel : outcome === "approved"

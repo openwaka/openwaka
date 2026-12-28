@@ -1,5 +1,5 @@
 import { captureProductEvent } from "../analytics/product-server";
-import { db, readWhatsappSettings, startTelegramBinding, whatsappBindingView } from "@waka/db";
+import { db, listConnectionAccounts, readImessageSettings, readWhatsappSettings, startTelegramBinding, whatsappBindingView } from "@waka/db";
 import { sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
 
@@ -10,23 +10,37 @@ import { slackConfigured } from "../chat-apps";
 import {
   deliverChatConnectCallback,
   setConnectCallbackDeliveryForTests,
-  storeTelegramConnectCallback,
-  storeWhatsappConnectCallback,
+  storeAppLinkCallback,
 } from "../chat-connect-callback";
 import {
   CONNECT_COOKIE_PREFIX,
   CONNECT_LINK_TTL_MS,
   connectCookieName,
+  isAisaProduct,
   isChatAppChannel,
   openConnectAttempt,
   openConnectLink,
   sealConnectAttempt,
   type CallbackDelivery,
+  type ChatAppChannel,
   type ConnectLink,
   type ConnectScope,
 } from "../connect-link";
 import { ensureTelegramWebhook, telegramBotToken } from "../telegram-bot";
-import { chatConnectSummary, finishChatAttempt, startCatalogOAuth, type ChatConnectSummary } from "./catalog-connection";
+import { aisaPlatformName, aisaSignInUrl, watchAisaSignIn } from "../../agent/lib/aisa-sign-in";
+import { connectorFingerprint } from "../../agent/lib/connector-batch";
+import { rememberRoomSignIn } from "../connector-approval-target";
+import {
+  chatConnectSummary,
+  finishChatAttempt,
+  readApiKey,
+  readCustomValues,
+  saveCatalogApiKey,
+  saveCatalogCustom,
+  startCatalogOAuth,
+  type ChatConnectSummary,
+} from "./catalog-connection";
+import { readOwnImessageBinding } from "./imessage-binding";
 import { isOrgAdminRole } from "./org-role";
 import { startSlackOAuth } from "./slack-oauth";
 
@@ -115,12 +129,34 @@ type ChatConnectRead = {
   link: ConnectLink;
   summary: ChatConnectSummary;
   adminRequired: boolean;
+  /** The person the link is for is no admin of the team, so no sign-in opens it. */
+  notForAdmin: boolean;
   signInRequired: boolean;
   signedInAsOther: boolean;
 };
 
-async function channelConnectSummary(link: ConnectLink, token: string): Promise<ChatConnectSummary | null> {
-  if (!isChatAppChannel(link.service)) return null;
+const CHAT_APP_NAMES: Record<ChatAppChannel, string> = { whatsapp: "WhatsApp", telegram: "Telegram", imessage: "iMessage", slack: "Slack" };
+
+function chatAppConfigured(channel: ChatAppChannel): boolean {
+  switch (channel) {
+    case "telegram": return Boolean(telegramBotToken());
+    case "whatsapp": return Boolean(readWhatsappSettings()?.displayNumber);
+    case "imessage": return Boolean(readImessageSettings());
+    case "slack": return slackConfigured();
+  }
+}
+
+/** Whether the member already linked the app. WhatsApp and iMessage are linked in a dialog of the signed-in console. */
+async function linkedInDialog(channel: "whatsapp" | "imessage", link: ConnectLink): Promise<boolean> {
+  if (channel === "whatsapp") return (await whatsappBindingView(link.memberId, readWhatsappSettings()!.displayNumber)).linked;
+  return Boolean((await readOwnImessageBinding({ organizationId: link.orgId, userId: link.userId }, readImessageSettings()))?.linked);
+}
+
+/** A link with nothing to choose: a chat app, or an account that AIsa connects for the team. */
+async function plainConnectSummary(link: ConnectLink, token: string): Promise<ChatConnectSummary | null> {
+  const channel = isChatAppChannel(link.service) && link.kind === "channel" ? link.service : null;
+  const product = isAisaProduct(link.kind) ? link.kind : null;
+  if (!channel && !product) return null;
   const member = await db.query.member.findFirst({
     where: { id: link.memberId, organizationId: link.orgId, userId: link.userId },
     columns: { role: true },
@@ -130,20 +166,15 @@ async function channelConnectSummary(link: ConnectLink, token: string): Promise<
     },
   }).then((row) => row ?? null);
   if (!member) return null;
-  if ((link.service === "telegram" || link.service === "whatsapp") && (isTeamPlaceholderEmail(member.user.email) || !canLinkChat(member.user))) return null;
-  const configured = link.service === "telegram"
-    ? Boolean(telegramBotToken())
-    : link.service === "whatsapp"
-      ? Boolean(readWhatsappSettings()?.displayNumber)
-      : slackConfigured();
-  const serviceName = link.service === "telegram" ? "Telegram" : link.service === "whatsapp" ? "WhatsApp" : "Slack";
+  if (channel && channel !== "slack" && (isTeamPlaceholderEmail(member.user.email) || !canLinkChat(member.user))) return null;
   return {
     actor: { organizationId: link.orgId, userId: link.userId, role: member.role },
     memberName: member.user.name,
     orgName: member.organization.name,
-    serviceName,
+    serviceName: channel ? CHAT_APP_NAMES[channel] : aisaPlatformName(product!, link.service),
     iconUrl: `/connect/${token}/icon`,
-    mode: configured ? "oauth" : "unsupported",
+    mode: !channel || chatAppConfigured(channel) ? "oauth" : "unsupported",
+    credentials: null,
     account: null,
     usable: [],
     takenNames: [],
@@ -158,10 +189,11 @@ async function channelConnectSummary(link: ConnectLink, token: string): Promise<
  */
 export async function readChatConnect(token: string, sessionUserId: string | null, picked?: ConnectScope): Promise<ChatConnectRead | { ok: false }> {
   const opened = openConnectLink(token);
-  if (!opened || await linkUsed(opened)) return { ok: false };
+  if (!opened || await linkUsed(opened) || (isAisaProduct(opened.kind) && !await aisaSignInUrl(opened.callbackUrl))) return { ok: false };
   const link = opened.chooseScope && picked ? { ...opened, scope: picked } : opened;
-  const summary = link.kind === "channel"
-    ? await channelConnectSummary(link, token)
+  const byAisa = isAisaProduct(link.kind);
+  const summary = link.kind === "channel" || byAisa
+    ? await plainConnectSummary(link, token)
     // The team's accounts are listed only to the person the link is for, not to whoever it was forwarded to.
     : await chatConnectSummary(link, Boolean(link.chooseScope) && sessionUserId === link.userId);
   if (!summary) return { ok: false };
@@ -170,22 +202,25 @@ export async function readChatConnect(token: string, sessionUserId: string | nul
   // link goes only to them, and they could as well connect a personal account and share it with the team.
   const reconnectsOwn = link.scope === "team" && Boolean(summary.account?.connectedByRequester);
   const addsToTeam = link.kind !== "channel" && link.scope === "team" && !link.connectionId;
-  const adminRequired = link.scope === "team" && !reconnectsOwn && !addsToTeam && (sessionUserId !== link.userId || !isOrgAdminRole(summary.actor.role));
-  // WhatsApp redirects into the signed-in console dialog (/channels?connect=whatsapp), so the link's own user must be signed in.
-  const signInRequired = (((reconnectsOwn || addsToTeam) && !summary.chatOnly) || (link.kind === "channel" && link.service === "whatsapp")) && sessionUserId !== link.userId;
-  const signedInAsOther = signInRequired && Boolean(sessionUserId);
-  return { ok: true, link, summary, adminRequired, signInRequired, signedInAsOther };
+  // AIsa's accounts are for admins only, and its page takes whoever opens it.
+  const adminRequired = byAisa ? !isOrgAdminRole(summary.actor.role) : link.scope === "team" && !reconnectsOwn && !addsToTeam && (sessionUserId !== link.userId || !isOrgAdminRole(summary.actor.role));
+  // WhatsApp and iMessage go on in a dialog of the signed-in console (/channels?connect=…), so the link's own user must be signed in.
+  const signInRequired = (((reconnectsOwn || addsToTeam) && !summary.chatOnly) || (link.kind === "channel" && (link.service === "whatsapp" || link.service === "imessage"))) && sessionUserId !== link.userId;
+  const notForAdmin = adminRequired && !isOrgAdminRole(summary.actor.role);
+  const signedInAsOther = (adminRequired || signInRequired) && Boolean(sessionUserId) && sessionUserId !== link.userId;
+  return { ok: true, link, summary, adminRequired, notForAdmin, signInRequired, signedInAsOther };
 }
 
 /**
  * The link's page can skip itself: the browser is signed in as the person the link is for, and there is nothing to
  * choose (a chat app, or a reconnect of one named account). A new account always stops at the page, where the person
- * names it: a service the browser is already signed in to can approve without showing anything. Link previews and a
- * forwarded link have no such session, so they still get the read-only page and the link stays unused.
+ * names it: a service the browser is already signed in to can approve without showing anything. So does an account that
+ * works but lacks a permission: a new sign-in replaces the current one, and the page says what to approve. Link previews
+ * and a forwarded link have no such session, so they still get the read-only page and the link stays unused.
  */
 export function connectsDirectly(read: ChatConnectRead, sessionUserId: string | null): boolean {
-  const nothingToChoose = read.link.kind === "channel" || Boolean(read.link.connectionId);
-  return nothingToChoose && sessionUserId === read.link.userId && !read.adminRequired && !read.signInRequired && read.summary.mode === "oauth" && read.summary.usable.length === 0;
+  const nothingToChoose = read.link.kind === "channel" || isAisaProduct(read.link.kind) || Boolean(read.link.connectionId);
+  return nothingToChoose && sessionUserId === read.link.userId && !read.adminRequired && !read.signInRequired && read.summary.mode === "oauth" && read.summary.usable.length === 0 && !read.link.missingAccess;
 }
 
 /**
@@ -209,7 +244,21 @@ export function directStartPath(token: string): string {
   return `/api/connect/start?${new URLSearchParams({ token }).toString()}`;
 }
 
-export async function startChatConnect(request: Request): Promise<Response> {
+/**
+ * Where someone who must sign in to Waka first goes. Whoever picked the team comes back to the same choice. One signed in
+ * to another account goes back to the page, which says whose link it is.
+ */
+function signInFirst(read: ChatConnectRead, token: string, label?: string): string {
+  const chosen = read.link.chooseScope ? new URLSearchParams({ scope: "team", ...(label ? { name: label } : {}) }) : null;
+  const page = `/connect/${token}`;
+  if (read.signedInAsOther) return `${page}?${chosen ?? "stay=1"}`;
+  return `/login?next=${encodeURIComponent(chosen ? `${page}?${chosen}` : page)}`;
+}
+
+/** Work that goes on after the response, such as Next's after(). */
+type Later = (work: () => Promise<void>) => void;
+
+export async function startChatConnect(request: Request, later?: Later): Promise<Response> {
   if (!sameOrigin(request)) return new Response("forbidden", { status: 403, headers: NO_STORE });
   let form: FormData;
   try {
@@ -225,21 +274,16 @@ export async function startChatConnect(request: Request): Promise<Response> {
   const sessionUserId = await resolveRequestUserId(request);
   const read = await readChatConnect(token, sessionUserId, scope === "team" || scope === "personal" ? scope : undefined);
   if (!read.ok) return redirect(donePath("expired"));
-  // Picked the team in a browser that is not signed in, such as a chat app's own: sign in, then back to the same choice.
-  // One signed in to another account goes back to the page, which says whose link it is.
-  if (read.signInRequired && read.link.chooseScope) {
-    const chosen = new URLSearchParams({ scope: "team", ...(typeof label === "string" && label ? { name: label } : {}) });
-    const page = `/connect/${token}?${chosen}`;
-    return redirect(read.signedInAsOther ? page : `/login?next=${encodeURIComponent(page)}`);
-  }
-  return beginChatConnect(request, read, typeof use === "string" && use ? use : null, token, typeof label === "string" ? label : undefined);
+  // The page is open to whoever holds the link. Someone else's browser must not agree for the person who asked.
+  if (sessionUserId && sessionUserId !== read.link.userId) delete read.link.roomSession;
+  return beginChatConnect(request, read, typeof use === "string" && use ? use : null, token, typeof label === "string" ? label : undefined, later);
 }
 
 /**
  * The page sent the link's own signed-in person straight here. Checked again: anyone else, a link that needs a choice,
  * or a request that is not the person opening it (a prefetch, HEAD, an embed) goes back to the page, which starts nothing.
  */
-export async function startChatConnectDirect(request: Request): Promise<Response> {
+export async function startChatConnectDirect(request: Request, later?: Later): Promise<Response> {
   const token = new URL(request.url).searchParams.get("token");
   if (!token) return redirect(donePath("expired"));
   const sessionUserId = await resolveRequestUserId(request);
@@ -248,15 +292,13 @@ export async function startChatConnectDirect(request: Request): Promise<Response
   if (!isDirectNavigation(request.headers, request.method) || !connectsDirectly(read, sessionUserId)) {
     return redirect(`/connect/${token}?stay=1`);
   }
-  return beginChatConnect(request, read, null, token);
+  return beginChatConnect(request, read, null, token, undefined, later);
 }
 
-async function beginChatConnect(request: Request, read: ChatConnectRead, use: string | null, token: string, label?: string): Promise<Response> {
+async function beginChatConnect(request: Request, read: ChatConnectRead, use: string | null, token: string, label?: string, later?: Later): Promise<Response> {
   const { link, summary } = read;
   if (read.adminRequired) return redirect(donePath("admin_required"));
-  if (read.signInRequired) {
-    return redirect(read.signedInAsOther ? `/connect/${token}?stay=1` : `/login?next=${encodeURIComponent(`/connect/${token}`)}`);
-  }
+  if (read.signInRequired) return redirect(signInFirst(read, token, label));
 
   if (use) {
     const account = summary.usable.find((item) => item.id === use);
@@ -264,21 +306,32 @@ async function beginChatConnect(request: Request, read: ChatConnectRead, use: st
     const delivery = await deliver(link, { outcome: "connected", connection: account.id });
     return redirect(donePath("used", { delivery }));
   }
-  if (summary.mode !== "oauth") return redirect(donePath(summary.mode === "web_only" ? "unavailable" : "unsupported"));
+  // The page asks for the values itself and posts them to /api/connect/credentials.
+  if (summary.mode === "credentials") return redirect(`/connect/${token}?stay=1`);
+  if (summary.mode !== "oauth") return redirect(donePath(summary.mode === "setup_required" ? "unavailable" : "unsupported"));
 
-  if (link.kind === "channel" && link.service === "whatsapp") {
-    const displayNumber = readWhatsappSettings()?.displayNumber ?? null;
-    if (!displayNumber) return redirect(donePath("unsupported"));
-    const view = await whatsappBindingView(link.memberId, displayNumber);
-    if (view.linked) {
+  if (isAisaProduct(link.kind)) {
+    // Not used up here: AIsa's page can be opened again until the sign-in is settled or too old.
+    const url = await aisaSignInUrl(link.callbackUrl);
+    if (!url) return redirect(donePath("expired"));
+    // One sign-in, however often its page is opened.
+    captureProductEvent("waka_connection_started", { orgId: link.orgId, userId: link.userId, key: link.callbackUrl }, {
+      kind: "connector", provider_class: link.kind, method: "oauth", scope: "team", entry_point: "chat",
+    });
+    later?.(() => watchAisaSignIn(link.callbackUrl));
+    return redirect(url);
+  }
+
+  if (link.kind === "channel" && (link.service === "whatsapp" || link.service === "imessage")) {
+    if (await linkedInDialog(link.service, link)) {
       if (!await claimLink(link)) return redirect(donePath("expired"));
       const delivery = await deliver(link, { outcome: "connected", connection: link.memberId });
       return redirect(donePath("connected", { service: summary.serviceName, svc: link.service, delivery }));
     }
     // Keep the redirect link reusable until the binding finishes or expires, so closing the tab does not strand the card.
-    await storeWhatsappConnectCallback(link.memberId, link.callbackUrl, new Date(link.expiresAt));
+    await storeAppLinkCallback(link.service, link.memberId, link, new Date(link.expiresAt));
     await ensureActiveOrganization(request, link.userId, link.orgId);
-    return redirect("/channels?connect=whatsapp");
+    return redirect(`/channels?connect=${link.service}`);
   }
 
   if (!await claimLink(link)) return redirect(donePath("expired"));
@@ -296,7 +349,7 @@ async function beginChatConnect(request: Request, read: ChatConnectRead, use: st
       captureProductEvent("waka_connection_started", { orgId: link.orgId, userId: link.userId }, {
         kind: "channel", provider_class: "telegram", method: "link_code", scope: "personal", entry_point: "chat",
       });
-      await storeTelegramConnectCallback(code, link.callbackUrl, link.memberId, expiresAt);
+      await storeAppLinkCallback("telegram", createHash("sha256").update(code).digest("hex"), link, expiresAt);
       return redirect(`https://t.me/${username}?start=${code}`);
     }
     if (link.service === "slack") {
@@ -335,6 +388,43 @@ async function beginChatConnect(request: Request, read: ChatConnectRead, use: st
   return redirect(started.authorizationUrl, [attemptCookie(connectCookieName(started.connectionId), sealed, CONNECT_LINK_TTL_MS / 1000)]);
 }
 
+/**
+ * The API key or other values the link's page asked for, checked and saved as the Integrations page does. The chat only
+ * learns which account was connected. Answers with the page to show next, or an error that leaves the link usable.
+ */
+export async function saveChatCredentials(request: Request): Promise<Response> {
+  const answer = (body: { location: string } | { error: string }, status = 200) => Response.json(body, { status, headers: NO_STORE });
+  if (!sameOrigin(request)) return answer({ error: "forbidden" }, 403);
+  const body = await request.json().catch(() => null) as Record<string, unknown> | null;
+  const { token, scope, label, method } = body ?? {};
+  if (typeof token !== "string") return answer({ error: "invalid_input" }, 400);
+  const sessionUserId = await resolveRequestUserId(request);
+  const read = await readChatConnect(token, sessionUserId, scope === "team" || scope === "personal" ? scope : undefined);
+  if (!read.ok) return answer({ location: donePath("expired") });
+  const { link, summary } = read;
+  const name = typeof label === "string" ? label : undefined;
+  if (read.adminRequired) return answer({ location: donePath("admin_required") });
+  if (read.signInRequired) return answer({ location: signInFirst(read, token, name) });
+  // Null for a service that signs in, which has nothing to enter.
+  const offered = summary.credentials?.methods.find((item) => item === method);
+  const key = offered === "api_key" ? readApiKey(body) : null;
+  const values = offered === "custom" ? readCustomValues(body) : null;
+  if (!key && !values) return answer({ error: "invalid_input" }, 400);
+  if (!await claimLink(link)) return answer({ location: donePath("expired") });
+  const target = link.connectionId ? { connectionId: link.connectionId, scope: link.scope } : { scope: link.scope, label: name };
+  const saved = key
+    ? await saveCatalogApiKey(summary.actor, link.service, { ...key, ...target }, { fromChat: true })
+    : await saveCatalogCustom(summary.actor, link.service, values!, target, { fromChat: true });
+  if (!saved.ok) {
+    await releaseLink(link);
+    return answer({ error: saved.error }, saved.status);
+  }
+  // Someone else's browser must not agree for the person who asked.
+  if (!sessionUserId || sessionUserId === link.userId) await agreeToRoomReads(link, saved.connectionId);
+  const delivery = await deliver(link, { outcome: "connected", connection: saved.connectionId });
+  return answer({ location: donePath("connected", { service: summary.serviceName.slice(0, 80), svc: link.service, delivery }) });
+}
+
 function readCookies(request: Request): [string, string][] {
   const header = request.headers.get("cookie") ?? "";
   return header.split(";").flatMap((part) => {
@@ -343,6 +433,18 @@ function readCookies(request: Request): [string, string][] {
     const name = part.slice(0, index).trim();
     return name.startsWith(CONNECT_COOKIE_PREFIX) ? [[name, part.slice(index + 1).trim()] as [string, string]] : [];
   });
+}
+
+/** The page said that everyone in the room sees the results, so an account connected as the person's own can be read there at once. */
+async function agreeToRoomReads(link: ConnectLink, connectionId: string): Promise<void> {
+  if (!link.roomSession || link.scope !== "personal") return;
+  try {
+    const [account] = await listConnectionAccounts(link.orgId, link.service, link.userId, connectionId);
+    if (account?.isOwner) await rememberRoomSignIn(link.orgId, link.userId, link.roomSession, connectorFingerprint(null, account));
+  } catch {
+    // The chat shows its usual approval card instead.
+    console.warn("Could not record a sign-in from a Slack room");
+  }
 }
 
 /**
@@ -378,6 +480,7 @@ export async function finishChatConnect(request: Request): Promise<Response> {
       show(2, donePath("failed"));
       continue;
     }
+    await agreeToRoomReads(attempt, attempt.connectionId);
     const delivery = await deliver(attempt, { outcome: "connected", connection: attempt.connectionId });
     show(3, donePath("connected", {
       service: result.serviceName.slice(0, 80),

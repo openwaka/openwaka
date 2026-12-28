@@ -2,7 +2,6 @@
 id: change-settings-in-chat
 title: 在聊天里修改设置
 summary: 让 Waka 修改你的姓名、语言或模型。管理员还可以修改团队设置、技能、自定义集成和邀请。也说明哪些操作仍需在控制台完成。
-source: c3a071cfdda9
 ---
 
 ## 功能说明
@@ -11,7 +10,7 @@ source: c3a071cfdda9
 
 | 谁 | 可以提出什么 |
 | --- | --- |
-| 所有人，针对自己 | 查看或修改自己的姓名、语言、时区和[个人模型](model-selection.md)。在你和 Waka 的一对一聊天里，还可以查看或移除[保持登录的网站](use-websites.md) |
+| 所有人，针对自己 | 查看或修改自己的姓名、语言、时区和[个人模型](model-selection.md)（解锁后）。在你和 Waka 的一对一聊天里，还可以查看或移除[保持登录的网站](use-websites.md) |
 | 所有人，针对团队 | 查看团队设置、内置技能、自定义 API 和 MCP 服务，查看自动化模板，请管理员补充积分，向管理员[提交技能](skill-submissions.md) |
 | 管理员，针对团队 | 修改团队名称、头像、回复语言、时区、默认模型，以及 Waka 使用的名字。启用或停用团队或内置技能、[代答不在岗同事的问题](proactive-updates.md)和[操作网站](use-websites.md)，开启、暂停或恢复系统例行检查 |
 | 管理员，针对成员 | 邀请普通成员，查看、重新发送或撤销待接受的邀请，关闭邀请链接 |
@@ -22,7 +21,7 @@ source: c3a071cfdda9
 
 ## 适用范围和前提条件
 
-可以在网页聊天、已关联的 WhatsApp、Telegram 或 iMessage，以及已验证的 Slack 或 Microsoft Teams 内部会话里使用。在 Teams 里，审批卡片会发到你的私聊。Slack Connect 频道、有访客的会话、未验证的会话和自动任务都不支持。
+可以在网页聊天、已关联的 WhatsApp、Telegram 或 iMessage，以及已验证的 Slack 或 Microsoft Teams 内部会话里使用。在 Teams 内部群聊或频道里，大家都能看到审批卡片，但只有你能处理。Slack Connect 频道、有访客的会话、未验证的会话和自动任务都不支持。
 
 修改个人设置需要一个可以登录的 Waka 账号。如果你只通过 Slack 或 Teams 使用 Waka，姓名来自对应的应用。
 
@@ -32,7 +31,7 @@ source: c3a071cfdda9
 
 - “把我的语言改成德语，时区改成柏林。”修改自己的设置会立即生效。
 - “我能用哪些模型？把 Claude Haiku 设为我的默认模型。”
-- “把团队改名为 North Wind，用葡萄牙语回复。”Waka 会列出当前值和新值，你批准后才会修改。更换默认模型时，还会说明影响多少位成员。
+- “把团队改名为 North Wind，用葡萄牙语回复。”Waka 会直接修改这两项并告诉你。如果它[先问你](approval-modes.md)，卡片会列出当前值和新值。更换默认模型时，卡片还会说明影响多少位成员。
 - “以后你就叫 Momo。”或“用这张图片做团队头像。”请附上图片。说“恢复你原来的名字”即可改回默认名字。
 - “为团队停用广告库技能。”
 - “有人休假时，在 Slack 代答问他们的事实类问题。”或“暂停进展检查。”详见[系统例行检查和代答](proactive-updates.md)。
@@ -40,9 +39,9 @@ source: c3a071cfdda9
 - “不要再在外部频道使用 Order desk API。”
 - “这个频道用 Claude Haiku。”在其他对话中请说出 Slack 频道名。
 - “团队外的人能在 #partners 里向 Waka 提问吗？”或“允许他们在那儿提问。”请核对频道后确认修改。“暂停所有 Slack 外部频道里的 Waka”会影响整个工作区。
-- “邀请 ana@example.com 和 leo@example.com。”批准前请核对每个地址。一次最多邀请 20 人。
-- “还有谁没接受我们的邀请？”请在私聊里问。在频道里请直接给出地址，比如“撤销发给 leo@example.com 的邀请。”
-- “只允许 ana@example.com 在 Teams 里使用 Waka。”或“Teams 的 deals 频道用 Claude Haiku。”想查看当前名单和频道，请在私聊里问。
+- “邀请 ana@example.com 和 leo@example.com。”有公司外的人，或一次邀请 10 人及以上时，Waka 会先请你批准。一次最多邀请 20 人。
+- “还有谁没接受我们的邀请？”或“撤销发给 leo@example.com 的邀请。”
+- “只允许 ana@example.com 在 Teams 里使用 Waka。”或“Teams 的 deals 频道用 Claude Haiku。”查看或修改访问名单、查看其他 Teams 团队的频道请在私聊里问；在 Teams 频道里只列出同一团队的频道及其模型。
 - “请管理员补充积分。”审批会写明哪些管理员会收到邮件。每 10 分钟可以发一次。
 - “哪些自动化模板适合我们？”
 

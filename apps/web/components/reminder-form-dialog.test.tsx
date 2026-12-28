@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { reminderFormSubmissionMeta, shouldShowReminderTargetSelector } from "@/components/reminder-form-dialog";
-import { formatBudgetInput, parseBudgetInput } from "@/lib/reminder-budget";
+import { aisaPrice } from "@/lib/aisa-price";
+import { editedBudget, formatBudgetInput, parseBudgetInput } from "@/lib/reminder-budget";
 import type { ReminderItem } from "@/lib/state";
 
 function sampleReminder(overrides: Partial<ReminderItem> = {}): ReminderItem {
@@ -97,5 +98,25 @@ describe("scheduled task budget precision", () => {
     for (const input of ["0.0000001", "-1", "1e2", "9007199254.740992"]) {
       assert.deepEqual(parseBudgetInput(input), { ok: false });
     }
+  });
+
+  it("takes credits when billing is on, never approves more than typed, and keeps a budget that was not edited", () => {
+    for (const markup of ["1", "1.25", "1.3", "3"]) {
+      const pricing = { creditUsd: "0.0025", markup };
+      for (const credits of ["0", "1", "7", "200", "1000", "40001"]) {
+        const parsed = parseBudgetInput(credits, pricing);
+        assert.ok(parsed.ok && parsed.micros !== null);
+        assert.ok(parsed.micros * Number(markup) <= Number(credits) * 2500 + 1e-6);
+        assert.equal(formatBudgetInput(parsed.micros, pricing), credits);
+      }
+      for (const micros of [0, 1, 123_456, 500_000]) {
+        assert.deepEqual(editedBudget(formatBudgetInput(micros, pricing), micros, pricing), { ok: true, micros });
+      }
+      assert.deepEqual(editedBudget("", 500_000, pricing), { ok: true, micros: null });
+      assert.deepEqual(editedBudget("", null, pricing), { ok: true, micros: null });
+      for (const input of ["0.5", "-1", "1e2", "1,000", "<1"]) assert.deepEqual(parseBudgetInput(input, pricing), { ok: false });
+    }
+    assert.equal(aisaPrice(500_000, "de", { creditUsd: "0.0025", markup: "1" }), "200 Credits");
+    assert.equal(aisaPrice(500_000, "de", null), "US$0.50");
   });
 });

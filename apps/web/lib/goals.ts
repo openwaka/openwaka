@@ -1,8 +1,10 @@
+import { withOrg } from "./org-link";
+
 /** Set in the browser while its last page load showed Goals in the menu. Names no person or team. */
 export const GOALS_NAV_COOKIE = "waka_goals";
 
-/** The page of a goal for a link outside the console. It names the team, because the reader may have another one open. */
-export const goalLinkPath = (organizationId: string, id: string) => `/goals/${id}?org=${organizationId}`;
+/** The page of a goal for a link outside the console. */
+export const goalLinkPath = (organizationId: string, id: string) => withOrg(`/goals/${id}`, organizationId);
 
 export type GoalState = "active" | "waiting" | "paused" | "done" | "stopped";
 

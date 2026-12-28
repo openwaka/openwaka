@@ -63,7 +63,7 @@ export function parseSlackConnection(body: unknown): SlackConnection | null {
   };
 }
 
-/** Where `GET /api/slack/oauth/callback` (and the install route) send the browser back to: `/channels?slack=<result>`. */
+/** Where `GET /api/slack/oauth/callback` (and the install route) send the browser back to: `/channels?slack=<result>`, or `/setup?slack=<result>` when it started there. */
 const RESULTS = {
   connected: "slackResultConnected",
   denied: "slackResultDenied",

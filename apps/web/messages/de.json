@@ -35,7 +35,10 @@
       "book": "Live-Demo buchen",
       "otherTimes": "Weitere Termine ansehen",
       "video": "Video ansehen",
-      "title": ["So erledigt Waka", "Ihre Aufgabe."],
+      "title": [
+        "So erledigt Waka",
+        "Ihre Aufgabe."
+      ],
       "body": "Wählen Sie eine regelmäßige Aufgabe Ihres Teams, etwa den wöchentlichen Umsatzbericht. In einem 30-minütigen Videogespräch zeigen wir Ihnen den Ablauf mit Beispieldaten und beantworten Ihre Fragen.",
       "contact": "Vertrieb kontaktieren"
     },
@@ -165,7 +168,7 @@
           },
           {
             "chat": "produkt",
-            "label": "Beispiel für einen Slack-Kanal. Leo gibt ein wöchentliches Produkt-Briefing frei. Waka postet es jeden Montag um 9:00 Uhr im selben Thread.",
+            "label": "Beispiel für einen Slack-Kanal. Leo bittet um ein wöchentliches Produkt-Briefing. Waka postet es jeden Montag um 9:00 Uhr im selben Thread.",
             "messages": [
               {
                 "kind": "person",
@@ -177,16 +180,7 @@
               {
                 "kind": "waka",
                 "time": "16:05",
-                "text": "Jeden Montag um 9:00 Uhr poste ich das Produkt-Briefing der letzten Woche in diesem Thread: gemergte Pull Requests, geschlossene Issues und Registrierungen. Soll ich die Aufgabe planen?",
-                "buttons": [
-                  "Freigeben",
-                  "Ablehnen"
-                ]
-              },
-              {
-                "kind": "waka",
-                "time": "16:06",
-                "text": "Gespeichert. Das erste Briefing poste ich am Montag um 9:00 Uhr hier."
+                "text": "Gespeichert. Jeden Montag um 9:00 Uhr poste ich das Produkt-Briefing der letzten Woche in diesem Thread: gemergte Pull Requests, geschlossene Issues und Registrierungen. Das erste kommt diesen Montag."
               },
               {
                 "kind": "waka",
@@ -509,7 +503,7 @@
           },
           {
             "chat": "Montagsbericht",
-            "label": "In Telegram bittet Waka um Freigabe für einen wöchentlichen Shop-Bericht. Am Montag trifft die Zusammenfassung mit einer Tabelle ein.",
+            "label": "In Telegram plant Waka einen wöchentlichen Shop-Bericht. Am Montag trifft die Zusammenfassung mit einer Tabelle ein.",
             "messages": [
               {
                 "kind": "person",
@@ -520,16 +514,7 @@
               {
                 "kind": "waka",
                 "time": "17:02",
-                "text": "Ich sende den Shop-Bericht der letzten Woche jeden Montag um 8:00 Uhr hierher. Soll ich die Aufgabe planen?",
-                "buttons": [
-                  "Freigeben",
-                  "Ablehnen"
-                ]
-              },
-              {
-                "kind": "waka",
-                "time": "17:03",
-                "text": "Gespeichert. Sie erhalten den ersten Bericht am Montag um 8:00 Uhr hier."
+                "text": "Gespeichert. Ich sende den Shop-Bericht der letzten Woche jeden Montag um 8:00 Uhr hierher. Den ersten erhalten Sie diesen Montag."
               },
               {
                 "kind": "divider",
@@ -710,7 +695,7 @@
       "title": "Sie entscheiden, was ausgeführt wird.",
       "points": [
         "Waka kann selbstständig Daten nachsehen und einen Bericht zusammenstellen.",
-        "Waka bittet um Freigabe, bevor er eine E-Mail sendet, eine Zahlung anfordert oder Daten löscht.",
+        "Waka bittet um Freigabe, bevor er etwas nach außerhalb Ihres Unternehmens sendet, eine Zahlung anfordert oder Daten endgültig löscht.",
         "Ihr persönlicher Bereich ist vom Team-Bereich getrennt. Nur Sie können Ihre privaten Verbindungen nutzen.",
         "Waka speichert Zugangsdaten für Verbindungen verschlüsselt."
       ],
@@ -901,7 +886,7 @@
     "overview": {
       "kicker": "Produkt",
       "title": "Ein KI-Kollege für das ganze Team.",
-      "body": "Geben Sie Waka eine Aufgabe im Chat. Er nutzt Ihre verbundenen Tools, um Daten zu finden, einen Bericht zusammenzustellen und ihn in derselben Unterhaltung zu teilen. Aktionen wie das Senden von E-Mails oder das Löschen von Einträgen geben Sie frei.",
+      "body": "Geben Sie Waka eine Aufgabe im Chat. Er nutzt Ihre verbundenen Tools, um Daten zu finden, einen Bericht zusammenzustellen und ihn in derselben Unterhaltung zu teilen. Aktionen wie Nachrichten an Externe, Ausgaben oder das endgültige Löschen von Einträgen geben Sie frei.",
       "card": {
         "label": "Wakas Team-Profil",
         "badge": "Teammitglied",
@@ -948,12 +933,12 @@
         "points": [
           "Einmalig, an gewählten Wochentagen oder an einem festen Tag im Monat",
           "Ergebnisse genau dort erhalten, wo Sie gefragt haben",
-          "Wiederkehrende Aufgaben freigeben, bevor Waka sie speichert"
+          "Den Zeitpunkt in der Antwort von Waka sehen und im selben Chat ändern oder abbrechen"
         ]
       },
       "approvals": {
         "title": "Sie geben sensible Aktionen frei.",
-        "body": "Waka fragt die Person, die die Anfrage gestellt hat, bevor er eine E-Mail sendet, Daten löscht, eine Zahlung anfordert oder eine wiederkehrende Aufgabe einrichtet. Eine Chat-Anweisung kann diese Regeln nicht außer Kraft setzen, und eine Automatisierung kann ihre eigenen Aktionen nicht freigeben."
+        "body": "Waka fragt die Person, die die Anfrage gestellt hat, bevor er Nachrichten an Externe sendet, etwas öffentlich postet, Geld ausgibt oder Daten endgültig löscht. Bei internen Nachrichten, Automatisierungen und wiederherstellbaren Änderungen prüft er zuerst, ob Sie darum gebeten haben, und eine Automatisierung kann ihre eigenen Aktionen nicht freigeben."
       },
       "team": {
         "title": "Was wird geteilt und was bleibt privat?",
@@ -989,7 +974,7 @@
         },
         {
           "q": "Worin unterscheidet sich Waka von einem Chatbot?",
-          "a": "Waka kann auf Ihre Anfrage hin handeln. Er ruft Daten aus einem verbundenen Konto ab, erstellt eine Tabelle, ein PDF oder ein Doc und wiederholt die Aufgabe nach Zeitplan gemäß den Vorgaben Ihres Teams. Vor dem Senden von E-Mails oder Löschen von Daten fragt er nach."
+          "a": "Waka kann auf Ihre Anfrage hin handeln. Er ruft Daten aus einem verbundenen Konto ab, erstellt eine Tabelle, ein PDF oder ein Doc und wiederholt die Aufgabe nach Zeitplan gemäß den Vorgaben Ihres Teams. Bevor er Nachrichten an Externe sendet, Geld ausgibt oder Daten endgültig löscht, fragt er nach."
         },
         {
           "q": "Muss ich zuerst einen Workflow bauen?",
@@ -1005,7 +990,7 @@
         },
         {
           "q": "Was kostet Waka?",
-          "a": "Das erste Team, das Sie erstellen, erhält kostenlose Credits, die nie verfallen. Sie werden schrittweise freigeschaltet, wenn das Team Slack verbindet und jemanden einlädt. Alle teilen sich ein Guthaben. Ein Admin kann die Preise in der Abrechnung prüfen und für monatliche Credits auf den Team-Tarif upgraden. Aktive Team-Abonnenten können zusätzlich Aufladepakete kaufen."
+          "a": "Berechtigte Teams erhalten dauerhaft gültige Gratis-Credits, etwa durch die Slack-Verbindung und zwei Mitglieder mit bestätigter E-Mail. Das Angebot gilt einmal pro Konto. Alle teilen sich ein Guthaben. Ein Admin kann die Preise in der Abrechnung prüfen und für monatliche Credits auf den Team-Tarif upgraden. Aktive Team-Abonnenten können zusätzlich Aufladepakete kaufen."
         }
       ]
     },
@@ -1117,7 +1102,7 @@
             },
             {
               "h": "Nichts erreicht den Kunden ohne Freigabe",
-              "b": "Standardmäßig fragt Waka, bevor er eine E-Mail sendet, etwas veröffentlicht oder löscht. Jedes andere Tool, etwa Kampagnenänderungen, können Sie auf Fragen stellen."
+              "b": "Standardmäßig fragt Waka, bevor er E-Mails an Kunden sendet, etwas öffentlich postet, Geld ausgibt oder Daten endgültig löscht. Jedes andere Tool, etwa Kampagnenänderungen oder interne Nachrichten, können Sie auf Fragen stellen."
             }
           ]
         },
@@ -1132,7 +1117,7 @@
           },
           {
             "q": "Schickt Waka einem Kunden ungefragt eine E-Mail?",
-            "a": "Standardmäßig nicht. Waka zeigt Ihnen zuerst Empfänger, Nachricht und Anhang, und die E-Mail geht erst nach Ihrer Freigabe raus. Das ändert sich nur, wenn Ihr Team das Sende-Tool auf Auto stellt."
+            "a": "Standardmäßig nicht. Da Kunden außerhalb Ihres Unternehmens sind, zeigt Waka Ihnen zuerst Empfänger, Nachricht und Anhang, und die E-Mail geht erst nach Ihrer Freigabe raus. Das ändert sich nur, wenn Ihr Team das Sende-Tool auf Auto stellt."
           },
           {
             "q": "Kann das ganze Team Waka nutzen?",
@@ -1263,7 +1248,7 @@
           },
           {
             "q": "Kann ich das Briefing jeden Morgen erhalten?",
-            "a": "Ja. Bitten Sie zum Beispiel an jedem Werktag um 8:00 Uhr darum. Nach Ihrer Freigabe postet Waka es jedes Mal im selben Chat. WhatsApp erlaubt Antworten nur innerhalb von 24 Stunden nach Ihrer letzten Nachricht."
+            "a": "Ja. Bitten Sie zum Beispiel an jedem Werktag um 8:00 Uhr darum. Waka postet es dann jedes Mal im selben Chat. WhatsApp erlaubt Antworten nur innerhalb von 24 Stunden nach Ihrer letzten Nachricht."
           }
         ]
       },
@@ -1370,7 +1355,7 @@
             },
             {
               "h": "Sie entscheiden, was er ändern darf",
-              "b": "Stellen Sie jedes Tool auf Auto, Fragen oder Aus. Standardmäßig fragt Waka, bevor er etwas sendet, jemanden einlädt oder etwas löscht."
+              "b": "Stellen Sie jedes Tool auf Auto, Fragen oder Aus. Standardmäßig fragt Waka, bevor er etwas nach außerhalb Ihres Unternehmens sendet, Externe einlädt, Geld ausgibt oder Daten endgültig löscht."
             },
             {
               "h": "Open Source, mit dem Modell Ihrer Wahl",
@@ -1381,7 +1366,7 @@
         "faq": [
           {
             "q": "Ändert Waka unseren Code oder deployt er etwas?",
-            "a": "Nur wenn Sie ein Tool verbinden, das das erlaubt, und Waka darum bitten. Mit verbundenem GitHub kann Waka Dateien committen, Pull Requests mergen und Workflows starten. Standardmäßig fragt er, bevor er eine Datei committet oder löscht. Jedes Tool lässt sich auf Auto, Fragen oder Aus stellen."
+            "a": "Nur wenn Sie ein entsprechendes Tool verbinden und Waka darum bitten. Mit verbundenem GitHub kann Waka Dateien committen, Pull Requests mergen und Workflows ausführen. Standardmäßig kann er einen Commit, um den Sie bitten, direkt ausführen und fragt nach, wenn er unsicher ist oder sich die Änderung nicht rückgängig machen lässt. Jedes Tool lässt sich auf Auto, Fragen oder Aus stellen."
           },
           {
             "q": "Mit welchen Tools arbeitet Waka?",
@@ -1425,7 +1410,7 @@
           "signup": "{credits} Credits zum Start",
           "slack": "{credits} weitere, wenn Sie Waka zu Slack hinzufügen",
           "chat_app": "{credits} weitere beim Verknüpfen einer Chat-App",
-          "team": "{credits} weitere, wenn Sie jemanden einladen oder Team starten"
+          "team": "{credits} weitere, wenn zwei Mitglieder ihre E-Mail bestätigen oder Sie Team buchen"
         }
       },
       "team": {
@@ -1580,7 +1565,7 @@
   "Meta": {
     "home": {
       "title": "Waka · Der KI-Kollege Ihres Teams",
-      "description": "Bitten Sie Waka im Browser, in Slack, WhatsApp oder Telegram um Kundenberichte, das Shop-Briefing am Morgen oder die Änderungen der Woche. E-Mails geben Sie frei."
+      "description": "Lassen Sie Waka Berichte, Briefings oder Wochenupdates im Browser, in Slack, WhatsApp oder Telegram erstellen. Externe E-Mails geben Sie frei."
     },
     "product": {
       "overview": {
@@ -1685,7 +1670,7 @@
     ],
     "permissions": {
       "title": "Welche Nachrichten Waka lesen darf",
-      "body": "Bei der Installation oder Aktualisierung gibt der Besitzer des Teams oder Gruppenchats alle neuen Nachrichten in den zugehörigen Kanälen bzw. im Gruppenchat frei, auch solche ohne Erwähnung. So kann Waka Rückfragen einordnen. Der direkte Zugriff auf geteilte Dateien ist optional und erfordert eine separate Microsoft-Leseberechtigung für Dateien in der gesamten Organisation."
+      "body": "Wird die App in einem Team oder Gruppenchat installiert oder aktualisiert, fragt Teams nach der Zustimmung zum Zugriff auf alle neuen Nachrichten in den zugehörigen Kanälen bzw. im Gruppenchat, auch auf solche ohne Erwähnung. So kann Waka Rückfragen einordnen. Der direkte Zugriff auf geteilte Dateien ist optional und erfordert eine separate Microsoft-Leseberechtigung für Dateien in der gesamten Organisation."
     }
   },
   "Slack": {

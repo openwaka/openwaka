@@ -6,9 +6,11 @@ import { eq, inArray } from "drizzle-orm";
 import type { TeamsMessageActivity } from "eve/channels/teams";
 import { sessions } from "eve/server";
 
+import { clearStoppedRequests, readStoppedRequest, saveStoppedRequest, stoppedRequestKey } from "../../lib/stopped-requests";
 import { teamsMembership } from "./teams-member";
 import { teamsMessaging } from "./teams-messaging";
 import { isTeamsStop } from "./teams-stop";
+import { memberAuth } from "./whatsapp-auth";
 
 after(async () => { await db.$client.end(); });
 
@@ -54,6 +56,7 @@ test("Teams stops only the sender's active turn in the addressed thread, once", 
   assert.ok(route.transport !== "websocket");
   const startedAt = Date.now() - 5000;
   const active = new Map<string, string>();
+  let idle = false;
   async function send(type: string, text: string, sender = 0, root = "root", id: string = randomUUID(), at = Date.now()) {
     const pending: Promise<unknown>[] = [];
     const mention = text.startsWith("<at>");
@@ -68,7 +71,8 @@ test("Teams stops only the sender's active turn in the addressed thread, once", 
         const turnId = active.get(key);
         if (!turnId) return;
         return {
-          async *stream() { yield { type: "turn.started", meta: { at: new Date(startedAt).toISOString() }, data: { turnId } }; },
+          id: key,
+          async *stream() { if (!idle) yield { type: "turn.started", meta: { at: new Date(startedAt).toISOString() }, data: { turnId } }; },
           async cancel(input: { turnId: string }) {
             cancelled.push(input.turnId);
             return { result: async () => ({ outcome: "applied" }) };
@@ -91,6 +95,24 @@ test("Teams stops only the sender's active turn in the addressed thread, once", 
   assert.deepEqual(cancelled, ["personal", "groupChat", "channel"]);
   assert.deepEqual(replies, Array(3).fill("已停止。"));
   assert.equal(await db.$count(tables.member, eq(tables.member.organizationId, org)), 2);
+
+  // A request that waits for credits is called off without a turn that runs, by its own person and in its own thread.
+  idle = true;
+  t.after(() => clearStoppedRequests({ orgId: org }));
+  const auth = memberAuth("waka-teams", { orgId: org, userId: users[0]!.id, memberId: "member" });
+  for (const sessionId of started) await saveStoppedRequest({ orgId: org, userId: users[0]!.id, sessionId, turnId: "turn", auth, audience: "direct", url: null,
+    channel: "teams", requests: [{ turnId: "turn", title: "Report", text: "Report", digest: sessionId }] }, new AbortController().signal, 5_000);
+  const waiting = async () => Promise.all(started.map(async (id) => Boolean(await readStoppedRequest(stoppedRequestKey(id, users[0]!.id)))));
+  await send("channel", "!stop", 1);
+  await send("channel", "!stop", 0, "elsewhere");
+  assert.deepEqual(await waiting(), [true, true, true]);
+  for (const type of ["personal", "groupChat", "channel"]) await send(type, type === "personal" ? "!stop" : "<at>Bot</at> !stop");
+  assert.deepEqual(await waiting(), [false, false, false]);
+  assert.deepEqual(replies.splice(3), Array(3).fill("好的，我不继续了。"));
+  await send("personal", "!stop");
+  assert.equal(replies.length, 3, "nothing is left to call off");
+  idle = false;
+
   const answered = t.mock.method(sessions, "respond", async () => ({}));
   const [person] = await db.select().from(tables.member).where(eq(tables.member.userId, users[0]!.id));
   await db.insert(tables.chatStateCache).values({ keyPrefix: "scheduled-budget", cacheKey: org, expiresAt: new Date(Date.now() + 60_000), value: JSON.stringify({

@@ -1,0 +1,38 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "18c130a8-4090-4c3a-8779-3cff0719a341",
+  "prevIds": [
+    "611bb5e6-7de2-4096-a576-c819eac85df3"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "service_tool_policy"
+      ],
+      "writes": [
+        "s|ck|public.service_tool_policy.service_tool_policy_source_check"
+      ],
+      "reads": [
+        "n|tbl|public.service_tool_policy",
+        "n|sch|public",
+        "n|col|public.service_tool_policy.source",
+        "e|col|public.service_tool_policy.source"
+      ],
+      "sqlHash": "92777dd7eca16157"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"service_tool_policy\",\"service_tool_policy_source_check\"]",
+      "set": {
+        "value": "\"source\" in ('connector','custom_api','social','ads','aisa_data','mcp')"
+      }
+    }
+  ]
+}

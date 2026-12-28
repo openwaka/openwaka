@@ -1,8 +1,7 @@
 import { z } from "zod";
 
-import { getActivity } from "@/lib/api/activity-api";
+import { changeActivityItem, getActivity } from "@/lib/api/activity-api";
 import { json, requireOrgMember } from "@/lib/api/org-context";
-import { dismissRun } from "@/lib/api/reminders-api";
 
 export const dynamic = "force-dynamic";
 
@@ -13,18 +12,19 @@ export async function GET(request: Request, { params }: Params) {
   const { orgId } = await params;
   const ctx = await requireOrgMember(request, orgId);
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
-  return json(await getActivity(ctx.actor));
+  // Tabs opened before the page kept a history read these three lists in the menu of every page. Remove them in the next release.
+  return json({ ...await getActivity(ctx.actor), approvals: [], goals: [], runs: [] });
 }
 
-const change = z.strictObject({ runId: z.string().min(1).max(100), dismissed: z.boolean() });
+const change = z.strictObject({ id: z.string().min(1).max(100), change: z.enum(["seen", "dismiss", "remove", "undo"]) });
 
-/** Body: { runId, dismissed }. Hides one run of the member's own task, or shows it again. */
+/** Body: { id, change }. Changes one of the member's own items for them alone. The request itself stays as it is. */
 export async function PATCH(request: Request, { params }: Params) {
   const { orgId } = await params;
   const ctx = await requireOrgMember(request, orgId);
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
   const input = change.safeParse(await request.json().catch(() => null));
   if (!input.success) return json({ error: "invalid_input" }, 400);
-  if (!await dismissRun(ctx.actor, input.data.runId, input.data.dismissed)) return json({ error: "not_found" }, 404);
+  if (!await changeActivityItem(ctx.actor, input.data.id, input.data.change)) return json({ error: "not_found" }, 404);
   return json({ ok: true });
 }

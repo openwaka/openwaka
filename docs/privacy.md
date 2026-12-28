@@ -32,6 +32,18 @@ The main chat keeps up to 100 messages and expires after seven idle days. Each [
 
 While the conversation is shared, [uploads and sent files](../apps/web/lib/api/chat-file.ts) have separate copies under `{orgId}/chat-files/{chatId}/` outside the team and personal mounts. Each download checks current access to the conversation. A file from before the goal was shared stays in the owner's folder. Whoever can read the conversation can open it there only if the history shows it: as an attachment the server recorded, or as a file Waka sent. For files that Waka sent, an added person needs a reply from before they joined or to an earlier message, and the rest of the team a reply to the owner, or one from before any colleague wrote. A file that a check sends while others can read the goal has its own copy there. If someone joins while an automatic check runs, the files that check sends are copied to the conversation once its reply is there. A link from anywhere else returns 404. The owner keeps access to these copies after the last person leaves. Removing a participant leaves their contributions in the conversation. File copies outlive chat history and are removed on owner account or team deletion.
 
+## Activity history
+
+For each approval and goal question that was handled, the [Activity page](channels.md#activity-page) keeps how it ended, the first line that was asked and where it was: the app, the channel name if the app gave it, and a link to the card. It also keeps which items the member opened, dismissed or removed, and when. Only that member can read it, no admin can. The text of a result is not kept there. This is kept for every team, also while the page is hidden by its flag. Rows are deleted after 12 months, and earlier with the membership, the account, the team or the goal. Those from Slack also go with [the purge](channels.md#slack) after a team disconnects Slack.
+
+## Starter offer
+
+The [starter offer](billing.md#balance-and-zero-balance) uses a keyed digest of the trusted client IP for a 24-hour eligibility check. The cache entry contains no raw IP. Expired entries no longer count. For an address outside public mail providers, a keyed digest of its domain is kept with the claim, also after the account is deleted.
+
+## Requests that wait for credits
+
+When the team's credits run out, Waka keeps an interrupted chat request for up to 24 hours so that it can [continue after a top-up](billing.md#requests-that-continue-after-a-top-up). The record holds up to 2,000 characters of each message, the person's identity in that conversation and a link to it, encrypted in Postgres. Only internal IDs, times and the chat app's name are readable. It is removed when the work ends, when the person calls it off, and with the account or the team. Only the person sees its title. Everyone else in the team sees how many requests wait.
+
 ## Server logs (on by default, stay on your host)
 
 Eve writes one JSON line per agent turn, tool call and model call to the server console: event name, session and turn IDs, outcome, duration, known tool names, finish reason and token counts. It makes no network request; the lines go wherever your host keeps server logs (on Vercel, the project's runtime logs). They never contain conversation text, prompts, tool arguments or results. Set `WAKA_AGENT_TELEMETRY=0` or `false` to turn them off. See [Agent lifecycle logs](observability.md#agent-lifecycle-logs).
@@ -42,7 +54,7 @@ These are not telemetry: they carry the data a feature needs. Each is used only 
 
 | Service | Used for | Configured by |
 | --- | --- | --- |
-| Model provider (Vercel AI Gateway by default, or the endpoint in `WAKA_MODEL_BASE_URL`) | Agent replies and WhatsApp voice transcription. Receives the conversation, files and tool results the agent works with. In Slack channels where an admin turned on replies without an @mention, a decision model on AI Gateway also reads each new post to tell whether it is for Waka. | `AI_GATEWAY_API_KEY`, or the Vercel project's OIDC identity; `WAKA_MODEL_BASE_URL` for your own endpoint, which does not serve voice transcription |
+| Model provider (Vercel AI Gateway by default, or the endpoint in `WAKA_MODEL_BASE_URL`) | Agent replies and WhatsApp voice transcription. Receives the conversation, files and tool results the agent works with. In Slack channels where an admin turned on replies without an @mention, a decision model on AI Gateway also reads each new post to tell whether it is for Waka. After a reply in the main web chat, the deployment's fast model on AI Gateway reads up to six recent messages, shortened and without links or attached files, to [suggest the next one](channels.md#web-chat). | `AI_GATEWAY_API_KEY`, or the Vercel project's OIDC identity; `WAKA_MODEL_BASE_URL` for your own endpoint, which does not serve voice transcription |
 | Postgres (Neon on Vercel) | All app data | `DATABASE_URL` |
 | Vercel project domains and DNS | Connecting a public Doc sends the requested hostname to Vercel. The DNS resolver looks up the team proof at `_waka.<hostname>`. These records are public. Product events omit hostnames and DNS values. | [Custom domain settings](deploy/env.md#custom-domains-for-public-docs) |
 | Object storage (S3 or a local folder) | Team and personal files, skills, conversation memory | [Storage](deploy/env.md#storage) |

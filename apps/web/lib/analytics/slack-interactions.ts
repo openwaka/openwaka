@@ -59,7 +59,7 @@ export function useSlackReturn(surface: Surface | "login", orgId: string | null,
   }, [surface, orgId, hasResult, connected]);
 }
 
-export function useSlackNotice(surface: "login" | "channels", result?: SlackResultNotice["result"], orgId?: string | null) {
+export function useSlackNotice(surface: Surface | "login", result?: SlackResultNotice["result"], orgId?: string | null) {
   const shown = useRef<string | null>(null);
   useEffect(() => {
     if (!result || result === "connected" || shown.current === result) return;

@@ -10,7 +10,8 @@ import type { ToolContext } from "eve/tools";
 
 import { disconnectConnectorAccount } from "../../lib/disconnect-connector";
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
-import dynamicConnectors, { connectorTools } from "../tools/connectors";
+import { turnConnectors } from "../integrations/turn-fixture";
+import { connectorTools } from "../integrations/connectors";
 import { memberAuth } from "./whatsapp-auth";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
@@ -146,6 +147,11 @@ test("connector_disconnect enforces personal/team permissions, requester-only ap
     toolInput: { service: "linear", account: "Mia Personal", scope: "personal" }, session: sharedSession,
   });
   assert.equal((personalInRoom as { type: string }).type, "denied");
+  const unscopedInRoom = await approval.request({ toolInput: { service: "gmail" }, session: sharedSession });
+  for (const denied of [personalInRoom, unscopedInRoom] as { reason: string }[]) {
+    assert.match(denied.reason, /direct chat with Waka.*https:\/\/slack\.com\/app_redirect\?.*\/connector\?org=/);
+    assert.doesNotMatch(denied.reason, /Gmail|Mia/, "the room learns no account name");
+  }
   const adminSession = makeSession(adminUserId, adminMemberId, "waka-web");
   const peerSession = makeSession(peerUserId, peerMemberId, "waka-slack");
   const signal = new AbortController().signal;
@@ -324,10 +330,10 @@ test("connector_disconnect enforces personal/team permissions, requester-only ap
   // 11. Scheduled runs never receive connector_disconnect from defineDynamic.
   t.mock.property(process, "env", testEnv);
   const scheduledSession = makeSession(adminUserId, adminMemberId, "waka-web", { scheduledOccurrenceId: "occ_1" });
-  const scheduledToolset = await dynamicEvaluate(dynamicConnectors)({ session: scheduledSession });
+  const scheduledToolset = await turnConnectors({ session: scheduledSession });
   assert.ok(scheduledToolset);
   assert.equal("connector_disconnect" in scheduledToolset, false);
-  const interactiveToolset = await dynamicEvaluate(dynamicConnectors)({ session: adminSession });
+  const interactiveToolset = await turnConnectors({ session: adminSession });
   assert.ok(interactiveToolset);
   assert.equal("connector_disconnect" in interactiveToolset, true);
 });

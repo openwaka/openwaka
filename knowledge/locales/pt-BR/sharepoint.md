@@ -2,7 +2,6 @@
 id: sharepoint
 title: Trabalhar com o SharePoint
 summary: Conecte uma conta corporativa da Microsoft para a Waka buscar e ler arquivos do SharePoint, preencher listas e tabelas do Excel e criar links. Veja o que pede aprovação e o que ela não faz.
-source: 750c5cd0956c
 ---
 
 ## O que faz
@@ -33,7 +32,7 @@ Criar listas exige uma permissão extra, desligada por padrão. Ela precisa ser 
    - “Mude a previsão de março na planilha de orçamento para 1.200.”
    - “Crie um link só de leitura desta pasta para nossa organização.”
 
-Por padrão, ler, salvar arquivos novos, criar pastas e listas, alterar itens de listas e adicionar linhas a tabelas acontece direto. Criar um link de compartilhamento, substituir um arquivo e alterar células pede aprovação antes. Para mudar isso, abra **Ferramentas** na conta, em Integrações. Veja [Aprovações](approvals.md).
+Por padrão, ler, salvar arquivos novos, criar pastas e listas, alterar itens de listas e adicionar linhas a tabelas acontece direto. Substituir um arquivo ou alterar células acontece direto quando você pediu exatamente isso e dá para desfazer. Caso contrário, a Waka pergunta. Criar um link de compartilhamento sempre pede aprovação. Para mudar isso, abra **Ferramentas** na conta, em Integrações. Veja [Aprovações](approvals.md).
 
 O cartão de aprovação de um link mostra se as pessoas podem ver ou editar e quem pode usá-lo. Os cartões de links e de alteração de células mostram o arquivo por um ID, não pelo nome. Na dúvida, pergunte à Waka qual é o arquivo antes de aprovar.
 
@@ -46,7 +45,7 @@ O cartão de aprovação de um link mostra se as pessoas podem ver ou editar e q
 - Salvar no SharePoint serve para arquivos pequenos, principalmente texto, como anotações ou CSV. Para documentos do Office e arquivos maiores, peça que a Waka envie o arquivo a você e faça o upload.
 - Um arquivo novo nunca substitui outro com o mesmo nome. A Waka para ou salva com um novo nome. Depois de uma substituição, só dá para recuperar o conteúdo anterior se a biblioteca guardar versões.
 - Alterações em uma pasta de trabalho do Excel são salvas na hora. Elas falham enquanto outra pessoa a mantiver bloqueada.
-- A Waka não acompanha arquivos novos ou alterados no SharePoint. Uma [automação agendada](scheduled-tasks.md) pode verificar em horários definidos. Ela não cria links, não substitui arquivos e não altera células, a menos que você coloque essas ferramentas em **Auto**.
+- A Waka não acompanha arquivos novos ou alterados no SharePoint. Uma [automação agendada](scheduled-tasks.md) pode verificar em horários definidos. Ela não cria links, não substitui arquivos e não altera células sem sua aprovação ou essas ferramentas em **Auto**. Você pode [aprovar antes](automation-approvals.md) que ela atualize um arquivo ou uma pasta de trabalho específica ou crie um link de compartilhamento. No seu chat particular, ela também pode perguntar durante a execução.
 
 ## Equívocos comuns
 

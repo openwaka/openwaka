@@ -1,20 +1,23 @@
 import { boundRow, db, goalFailures, readParts, scheduledTriggerOf, tables, type MessagePart, type ScheduledTaskOutcome, whereSql } from "@waka/db";
 import { sql } from "drizzle-orm";
-import { authBaseURL } from "../../lib/auth/origin";
 import { emailLocale } from "../../lib/locale";
+import { consoleUrl } from "../../lib/org-link";
 import { runPath } from "../../lib/run-link";
 import { ranWeekly } from "../../lib/quiet-tasks";
+import { adminsForCredits, teamsCreditsContact } from "./credit-notice";
 import { keepStoppedRun } from "./stopped-run";
 
 export const failureCopy = {
   en: {
     page: (title: string) => `Waka couldn’t read the page for “${title}” three times in a row. I’ll keep checking. If the page was redesigned, pause the watch and resume it to start from the new version.`,
+    paused: (title: string) => `“${title}” failed three times in a row, so I paused it. New events won’t start it. You can see the last error in Automations. Once it’s fixed, resume it there or ask me to.`,
     silent: (title: string) => `The page for “${title}” keeps changing, but the last 10 changes had nothing you asked for. Reviewing each change costs credits. You can ask me to check less often or to stop the watch.`,
     approval: (title: string) => `“${title}” stopped because it needs your approval.`,
     approvalShared: (title: string) => `“${title}” stopped because a step needs approval.`,
     turnLimit: (title: string) => `“${title}” reached the usage limit for this run. Split the automation into smaller steps or ask an admin to raise the limit.`,
-    credits: (title: string) => `“${title}” couldn’t run because your team is out of credits. Ask an admin to add credits.`,
+    credits: (title: string, admins: string) => `“${title}” couldn’t run because your team is out of credits. ${admins}`,
     lowBalanceBusy: (title: string) => `“${title}” couldn’t run because your team’s credit balance is low and another request was already running. Retry later or add credits.`,
+    lowBalanceBusyTeams: (title: string) => `“${title}” couldn’t run because your team’s credit balance is low and another request was already running. Retry later.`,
     other: (title: string) => `“${title}” hit an error and couldn’t finish. Try again or check the automation.`,
     saved: (title: string) => `Waka saved the result of “${title}”. Fix the delivery issue, then choose Send again on the run page.`,
     delivery: (title: string) => `Waka couldn’t deliver the result of “${title}”. Try again or check the automation.`,
@@ -31,12 +34,14 @@ export const failureCopy = {
   },
   zh: {
     page: (title: string) => `「${title}」已连续三次无法读取网页。我会继续检查。如果网页改版了，先暂停监控再继续，我会从新版本开始。`,
+    paused: (title: string) => `「${title}」连续三次运行失败，我已将它暂停，有新事件也不会再运行。你可以在「自动任务」里查看最近一次的错误，解决后在那里恢复，或者让我来恢复。`,
     silent: (title: string) => `「${title}」关注的网页经常变化，但最近连续 10 次变化都没有你要的内容。每次查看变化都会消耗积分。你可以让我降低检查频率，或停止监控。`,
     approval: (title: string) => `「${title}」已停止，因为有一步需要你批准。`,
     approvalShared: (title: string) => `「${title}」已停止，因为有一步需要批准。`,
     turnLimit: (title: string) => `「${title}」已达到本次运行的用量上限。请将任务拆成几个小步骤，或联系管理员提高上限。`,
-    credits: (title: string) => `「${title}」未能运行，因为团队积分已用完。请联系管理员充值。`,
+    credits: (title: string, admins: string) => `「${title}」未能运行，因为团队积分已用完。${admins}`,
     lowBalanceBusy: (title: string) => `「${title}」未能运行，因为团队余额较低且当时已有其他请求正在运行。请稍后重试或补充积分。`,
+    lowBalanceBusyTeams: (title: string) => `「${title}」未能运行，因为团队余额较低且当时已有其他请求正在运行。请稍后重试。`,
     other: (title: string) => `「${title}」运行时出错，未能完成。请重试或查看任务。`,
     saved: (title: string) => `Waka 已保存「${title}」的结果。解决发送问题后，可在运行页面点「重新发送」。`,
     delivery: (title: string) => `Waka 未能发送「${title}」的结果。请重试或查看任务。`,
@@ -53,12 +58,14 @@ export const failureCopy = {
   },
   "pt-BR": {
     page: (title: string) => `Não consegui ler a página de “${title}” em três verificações seguidas. Vou continuar verificando. Se a página foi reformulada, pause e retome o monitoramento para começar pela nova versão.`,
+    paused: (title: string) => `A automação “${title}” falhou três vezes seguidas, então eu a pausei. Novos eventos não vão iniciá-la. Você pode ver o último erro em Automações. Depois de corrigir, retome por lá ou me peça para retomar.`,
     silent: (title: string) => `A página de “${title}” muda com frequência, mas as últimas 10 mudanças não tinham nada do que você pediu. Analisar cada mudança consome créditos. Você pode me pedir para verificar com menos frequência ou parar o monitoramento.`,
     approval: (title: string) => `A automação “${title}” parou porque precisa da sua aprovação.`,
     approvalShared: (title: string) => `A automação “${title}” parou porque uma etapa precisa de aprovação.`,
     turnLimit: (title: string) => `A automação “${title}” atingiu o limite de uso desta execução. Divida a automação em etapas menores ou peça a um administrador para aumentar o limite.`,
-    credits: (title: string) => `A automação “${title}” não pôde ser executada porque sua equipe está sem créditos. Peça a um administrador para adicionar créditos.`,
+    credits: (title: string, admins: string) => `A automação “${title}” não pôde ser executada porque sua equipe está sem créditos. ${admins}`,
     lowBalanceBusy: (title: string) => `A automação “${title}” não pôde ser executada porque o saldo de créditos da sua equipe está baixo e outro pedido já estava em andamento. Tente novamente mais tarde ou adicione créditos.`,
+    lowBalanceBusyTeams: (title: string) => `A automação “${title}” não pôde ser executada porque o saldo de créditos da sua equipe está baixo e outro pedido já estava em andamento. Tente novamente mais tarde.`,
     other: (title: string) => `A automação “${title}” encontrou um erro e não pôde ser concluída. Tente novamente ou verifique a automação.`,
     saved: (title: string) => `A Waka salvou o resultado de “${title}”. Resolva o problema de envio e selecione Enviar novamente na página da execução.`,
     delivery: (title: string) => `A Waka não conseguiu enviar o resultado da automação “${title}”. Tente novamente ou verifique a automação.`,
@@ -75,12 +82,14 @@ export const failureCopy = {
   },
   de: {
     page: (title: string) => `Ich konnte die Seite für „${title}“ dreimal in Folge nicht lesen. Ich prüfe sie weiter. Wenn die Seite neu gestaltet wurde, pausieren Sie die Überwachung und setzen Sie sie fort, damit ich mit der neuen Version beginne.`,
+    paused: (title: string) => `„${title}“ ist dreimal in Folge fehlgeschlagen, deshalb habe ich die Automatisierung pausiert. Neue Ereignisse starten sie nicht mehr. Den letzten Fehler sehen Sie unter Automatisierungen. Wenn er behoben ist, setzen Sie sie dort fort oder bitten Sie mich darum.`,
     silent: (title: string) => `Die Seite für „${title}“ ändert sich oft, aber die letzten 10 Änderungen enthielten nichts, wonach Sie gefragt haben. Jede geprüfte Änderung kostet Guthaben. Sie können mich bitten, seltener zu prüfen oder die Überwachung zu beenden.`,
     approval: (title: string) => `„${title}“ wurde angehalten, weil Ihre Freigabe nötig ist.`,
     approvalShared: (title: string) => `„${title}“ wurde angehalten, weil ein Schritt eine Freigabe braucht.`,
     turnLimit: (title: string) => `„${title}“ hat das Nutzungslimit für diesen Durchlauf erreicht. Teilen Sie die Automatisierung in kleinere Schritte auf oder bitten Sie einen Admin, das Limit zu erhöhen.`,
-    credits: (title: string) => `„${title}“ konnte nicht ausgeführt werden, weil dem Team das Guthaben ausgegangen ist. Bitten Sie einen Admin, Guthaben aufzuladen.`,
+    credits: (title: string, admins: string) => `„${title}“ konnte nicht ausgeführt werden, weil dem Team das Guthaben ausgegangen ist. ${admins}`,
     lowBalanceBusy: (title: string) => `„${title}“ konnte nicht ausgeführt werden, weil das Guthaben des Teams niedrig ist und bereits eine andere Anfrage lief. Versuchen Sie es später erneut oder laden Sie Guthaben auf.`,
+    lowBalanceBusyTeams: (title: string) => `„${title}“ konnte nicht ausgeführt werden, weil das Guthaben des Teams niedrig ist und bereits eine andere Anfrage lief. Versuchen Sie es später erneut.`,
     other: (title: string) => `„${title}“ ist auf einen Fehler gestoßen und konnte nicht abgeschlossen werden. Versuchen Sie es erneut oder prüfen Sie die Automatisierung.`,
     saved: (title: string) => `Waka hat das Ergebnis von „${title}“ gespeichert. Beheben Sie das Zustellproblem und wählen Sie auf der Seite des Durchlaufs „Erneut senden“.`,
     delivery: (title: string) => `Waka konnte das Ergebnis von „${title}“ nicht zustellen. Versuchen Sie es erneut oder prüfen Sie die Automatisierung.`,
@@ -185,8 +194,8 @@ export async function markDeliveryUnknown(id: string, channel: string, parts: Me
     .where(whereSql("message", { id, status: "unknown", error: { isNull: true } }));
 }
 
-/** `hint` says why to open it, for example that the creator can continue the run there. `stopped`: it leads to an unfinished run. */
-export type RunLink = { label: string; path: string; hint?: string; stopped?: boolean };
+/** `hint` says why to open it, for example that the creator can continue the run there. `stopped`: it leads to an unfinished run. `path` is for web chat, which already has the team open. */
+export type RunLink = { organizationId: string; label: string; path: string; hint?: string; stopped?: boolean };
 
 /** How the creator can continue the run from the message about it. `mention`: a room where only a mention surely reaches Waka. */
 type ReplyWay = "thread" | "chat" | "mention";
@@ -202,8 +211,8 @@ function resumeHint(copy: (typeof failureCopy)["en"], shared: boolean, way?: Rep
 export const undelivered = (reason: string) => /_send_failed\b/.test(reason);
 
 /** The link as the last lines of a chat message. */
-function linkLine({ label, path, hint }: RunLink, markdown: boolean) {
-  const url = new URL(path, authBaseURL()).href;
+function linkLine({ label, path, hint, organizationId }: RunLink, markdown: boolean) {
+  const url = consoleUrl(path, organizationId);
   return "\n\n" + (hint ? hint + " " : "") + (markdown ? `[${label}](${url})` : `${label}: ${url}`);
 }
 
@@ -216,7 +225,7 @@ export async function unfinishedRunLink(segmentId: string, way?: ReplyWay): Prom
   try {
     await recordScheduledOutcome(segmentId, undefined, true);
     const run = await db.query.message.findFirst({
-      where: { id: segmentId, role: "assistant" }, columns: {},
+      where: { id: segmentId, role: "assistant" }, columns: { organizationId: true },
       with: { turn: { columns: { parts: true }, with: {
         createdBy: { columns: { locale: true } },
         occurrence: { columns: { id: true, reminderId: true, scheduledAt: true, trigger: true }, with: { reminder: { columns: { capMicros: true, visibility: true } } } },
@@ -225,14 +234,15 @@ export async function unfinishedRunLink(segmentId: string, way?: ReplyWay): Prom
     const outcome = run && scheduledTriggerOf(readParts(run.turn.parts))?.taskOutcome;
     const occurrence = run?.turn.occurrence;
     if (!occurrence || occurrence.reminder.capMicros != null) return null;
+    const { organizationId } = run;
     const copy = failureCopy[emailLocale(run.turn.createdBy?.locale)];
     // Somebody who runs it by hand reacted.
     const weekly = occurrence.trigger === "schedule" && await ranWeekly(occurrence.reminderId, occurrence.scheduledAt) ? copy.weekly : null;
-    if (outcome !== "partial" && outcome !== "blocked") return weekly ? { hint: weekly, label: copy.changeBack, path: `/reminders/${occurrence.reminderId}` } : null;
+    if (outcome !== "partial" && outcome !== "blocked") return weekly ? { organizationId, hint: weekly, label: copy.changeBack, path: `/reminders/${occurrence.reminderId}` } : null;
     const resumable = await keepStoppedRun(segmentId, null) ? resumeHint(copy, occurrence.reminder.visibility === "org", way) : null;
     // The run's page also has the button that brings the usual schedule back.
     const hint = [weekly, resumable].filter(Boolean).join(" ");
-    return { label: copy.viewRun, path: runPath(occurrence.reminderId, occurrence.id), stopped: true, ...(hint && { hint }) };
+    return { organizationId, label: copy.viewRun, path: runPath(occurrence.reminderId, occurrence.id), stopped: true, ...(hint && { hint }) };
   } catch {
     // The result matters more than its link.
     return null;
@@ -247,8 +257,8 @@ export async function unfinishedRunLine(segmentId: string, markdown = false, way
 
 const openRun = (id: string) => db.query.message.findFirst({
   where: { id, status: "unknown" },
-  columns: { error: true },
-  with: { turn: { columns: { parts: true }, with: {
+  columns: { error: true, organizationId: true },
+  with: { chat: { columns: { platform: true } }, turn: { columns: { parts: true }, with: {
     createdBy: { columns: { locale: true } },
     occurrence: { columns: { id: true, reminderId: true }, with: { reminder: { columns: { capMicros: true, visibility: true } } } },
   } } },
@@ -265,11 +275,11 @@ export async function withholdScheduledRun(id: string, error: string, text: stri
   return finishScheduledRun(id, error, resultParts(await openRun(id), text));
 }
 
-/** `deliver` gets the whole notice as text, and as Markdown or in parts for channels that show a link as its label. `stopped`: it is about a run that was kept. */
+/** `deliver` gets the whole notice as text, and as Markdown or in parts for channels that show a link as its label. `outside`: the Markdown without the names of admins. `stopped`: it is about a run that was kept. */
 export async function failScheduledRun(
   id: string,
   error: string,
-  deliver: (text: string, notice: { markdown: string; message: string; link: RunLink | null; stopped: boolean }) => Promise<unknown>,
+  deliver: (text: string, notice: { markdown: string; outside: string; message: string; link: RunLink | null; stopped: boolean }) => Promise<unknown>,
   refusedText?: string,
   way?: ReplyWay,
 ) {
@@ -285,10 +295,13 @@ export async function failScheduledRun(
   // A goal keeps waking up. Report a failure that repeats once, until a wake succeeds or fails for another reason.
   if (run.turn.occurrence?.reminder.capMicros != null &&
       (await goalFailures(run.turn.occurrence.reminderId, id))[0] === reason) return;
-  const copy = failureCopy[emailLocale(run.turn.createdBy.locale)];
+  const locale = emailLocale(run.turn.createdBy.locale);
+  const copy = failureCopy[locale];
+  const admins = async (named: boolean) => reason !== "credits_exhausted" ? ""
+    : run.chat.platform === "teams" ? teamsCreditsContact(locale) : adminsForCredits(run.organizationId, locale, named);
   const title = trigger.title.trim().replace(/\s+/g, " ");
   const format = reason === "credits_exhausted" ? copy.credits
-    : reason === "low_balance_busy" ? copy.lowBalanceBusy
+    : reason === "low_balance_busy" ? run.chat.platform === "teams" ? copy.lowBalanceBusyTeams : copy.lowBalanceBusy
     : reason === "turn_limit_reached" ? copy.turnLimit
     // Other members read a team task's notice too.
     : reason === "approval_required" ? run.turn.occurrence?.reminder.visibility === "org" ? copy.approvalShared : copy.approval
@@ -298,10 +311,11 @@ export async function failScheduledRun(
   // Without credits a new message cannot run either.
   const resumable = stopped && reason !== "credits_exhausted" && reason !== "low_balance_busy";
   const link = occurrence && occurrence.reminder.capMicros == null
-    ? { label: copy.viewRun, path: runPath(occurrence.reminderId, occurrence.id), ...(resumable && { hint: resumeHint(copy, occurrence.reminder.visibility === "org", way) }) } : null;
-  const message = format(title);
+    ? { organizationId: run.organizationId, label: copy.viewRun, path: runPath(occurrence.reminderId, occurrence.id), ...(resumable && { hint: resumeHint(copy, occurrence.reminder.visibility === "org", way) }) } : null;
+  const message = format(title, await admins(true));
+  const linked = (text: string) => text + (link ? linkLine(link, true) : "");
   try {
-    await deliver(message + (link ? linkLine(link, false) : ""), { markdown: message + (link ? linkLine(link, true) : ""), message, link, stopped });
+    await deliver(message + (link ? linkLine(link, false) : ""), { markdown: linked(message), outside: linked(format(title, await admins(false))), message, link, stopped });
   } catch {
     console.warn("Could not deliver scheduled task failure notice", { segmentId: id });
   }

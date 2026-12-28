@@ -9,8 +9,8 @@ import Link from "next/link";
 import { ArrowUpRight, FileText, MessageSquareText, Upload } from "lucide-react";
 import { cn } from "cn";
 
-import { ChannelLogo } from "@/components/brand-icons";
 import { PageLoadError } from "@/components/page-header";
+import { SkillChannelLinks } from "@/components/skill-channel-links";
 import { SkillVisualPreview } from "@/components/skill-visual-preview";
 import { useSkillsWorkspace } from "@/components/skills-workspace";
 import { Badge } from "@/components/ui/badge";
@@ -22,7 +22,6 @@ import { PLAYBOOK_CATEGORIES, PLAYBOOK_CATEGORY_COPY, type PlaybookCategory } fr
 import {
   isGalleryManagedSkill,
   showcaseForSkill,
-  skillChannelHref,
   skillChatHref,
   sortShowcaseCards,
   type ConnectedSkillChannel,
@@ -30,12 +29,6 @@ import {
 } from "@/lib/skill-showcase";
 import { useConnectedSkillChannels } from "@/lib/use-connected-channels";
 import { skillHref, useSkillsList } from "@/lib/use-skills";
-
-const CHANNEL_USE_KEY: Record<ConnectedSkillChannel["id"], "skillsUseInWhatsapp" | "skillsUseInTelegram" | "skillsUseInSlack"> = {
-  whatsapp: "skillsUseInWhatsapp",
-  telegram: "skillsUseInTelegram",
-  slack: "skillsUseInSlack",
-};
 
 type CategoryFilter = "all" | PlaybookCategory;
 
@@ -90,7 +83,7 @@ export function SkillsView() {
       </header>
 
       {isAdmin ? (
-        <section aria-label={t("skillsTeachTitle")} className="grid gap-6 md:grid-cols-2">
+        <section aria-label={t("skillsTeachTitle")} className="grid gap-6 lg:grid-cols-2">
           <TeachCard title={t("skillsTeachChatBtn")} body={t("skillsTeachChatBody")} icon={<MessageSquareText aria-hidden />}
             href={"/chat?prompt=" + encodeURIComponent(t("skillsChatPrompt"))} />
           <TeachCard title={t("skillsUploadCard")} body={t("skillsTeachUploadBody")} icon={<Upload aria-hidden />}
@@ -118,7 +111,7 @@ export function SkillsView() {
       ) : null}
 
       {state.status === "loading" ? (
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2" aria-busy="true">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2" aria-busy="true">
           {[0, 1, 2, 3].map((item) => (
             <div key={item} className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 sm:p-5">
               <Skeleton className="h-3.5 w-40" />
@@ -160,7 +153,7 @@ export function SkillsView() {
               {t("skillsGalleryEmptyCategory")}
             </p>
           ) : (
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               {visibleCards.map((card, index) => (
                 <PlaybookCard onOpen={() => openCatalogItem("skills", index, activeCategory === "all" ? "browse" : "search", orgId)} key={`${card.source}:${card.name}`} card={card} connectedChannels={connectedChannels} />
               ))}
@@ -257,22 +250,7 @@ function PlaybookCard({
                     {t("skillsTryInChat")}
                     <ArrowUpRight className="size-3.5" aria-hidden />
                   </Link>
-                  {connectedChannels.map((channel) => {
-                    const label = t(CHANNEL_USE_KEY[channel.id]);
-                    return (
-                      <a
-                        key={channel.id}
-                        onClick={() => trackProductEvent("waka_skill_selected", { origin: "skill_card", source_kind: card.source })} href={skillChannelHref(channel, card.name, primaryPrompt)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label={label}
-                        title={label}
-                        className={buttonVariants({ variant: "outline", size: "icon-sm" })}
-                      >
-                        <ChannelLogo id={channel.id} className="size-3.5" />
-                      </a>
-                    );
-                  })}
+                  <SkillChannelLinks channels={connectedChannels} name={card.name} prompt={primaryPrompt} source={card.source} origin="skill_card" />
                 </>
               ) : (
                 <Button size="sm" disabled>

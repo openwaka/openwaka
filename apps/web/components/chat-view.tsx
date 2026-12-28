@@ -16,7 +16,9 @@ import { MessageResponse } from "@/components/ai-elements/message";
 import { ChannelLogo } from "@/components/brand-icons";
 import { webBatchCard } from "@/lib/batch-selection";
 import { BatchApprovalChoices, ChatApprovalCard, ChatApprovalChoices } from "@/components/chat-approval-choices";
+import { NextStepSuggestion, answeredMessage, useNextStep } from "@/components/chat-next-step";
 import { ChatCopyReply } from "@/components/chat-reply-parts";
+import { DocAccessCard } from "@/components/doc-access-card";
 import { GoalPlanCard } from "@/components/goal-plan-card";
 import { SkillSubmissionCard } from "@/components/skill-submission";
 import { ChatSignInCard } from "@/components/chat-sign-in-card";
@@ -49,6 +51,7 @@ import {
   MAX_REPLY_WAIT_MS,
   WEB_CHAT_INTRO,
   answeredElsewhere,
+  continuesElsewhere,
   answersPrompt,
   asksEveryone,
   canRestoreDraft,
@@ -64,6 +67,8 @@ import {
   withAsides,
   withoutNarration,
   conversationEnd,
+  docAccessMessage,
+  isPostedCard,
   loadContinuedRun,
   promptInteraction,
   skillReviewId,
@@ -355,7 +360,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
   const [caret, setCaret] = React.useState<number | null>(null);
   const prefix = !dismissed && caret !== null ? modelCommandPrefix(draft, caret) : null;
   const { settings } = useModelSettings(orgId, !!prefix);
-  const commands: ModelCommand[] = !settings?.multiModelEnabled ? []
+  const commands: ModelCommand[] = !settings?.multiModelEnabled || settings.paidModelsLocked ? []
     : settings.deepModel === MODEL_USE_DEFAULT ? ["fast"] : ["fast", "deep"];
   const modelMatches = prefix?.commands.filter(command => commands.includes(command)) ?? [];
   const completing = !dismissed && /^\/[a-z0-9-]*$/.test(draft);
@@ -470,8 +475,8 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
   );
   const hasUserTurn = visible.some((message) => message.role === "user");
   const skillsData = skillsState.status === "ready" ? skillsState.data : null;
-  // A skill that waits for this admin needs the room.
-  const starters = place || hasUserTurn || !skillsData || visibleItems.some((item) => skillReviewId(item.text))
+  // A skill or a request that waits for this person needs the room.
+  const starters = place || hasUserTurn || !skillsData || visibleItems.some((item) => isPostedCard(item.text))
     ? []
     : featuredChatStarters(skillsData.managed, skillsData.skills, locale, 4);
 
@@ -495,9 +500,9 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
     input.current?.focus();
   }, [orgId, main]);
 
-  // A conversation with nothing but skills waiting for this admin asks Waka to introduce itself; the server answers this at most once per conversation.
+  // A conversation with nothing but cards that Waka posted by itself asks Waka to introduce itself; the server answers this at most once per conversation.
   // Sent after mount, so a mount React throws away (Strict Mode) never starts a request that gets cut off.
-  const empty = main && initialMessages.every((message) => skillReviewId(textOf(message)));
+  const empty = main && initialMessages.every((message) => isPostedCard(textOf(message)));
   // Between mount and the introduction request, Waka already looks busy rather than the page looking empty.
   const waiting = working || (empty && messages.length === 0 && !error);
   const resolvedPrompts = React.useMemo(
@@ -741,6 +746,20 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
       ) : null}
     </>
   );
+  const [loaded] = React.useState(() => new Set(initialMessages.map(message => message.id)));
+  const suggestionId = React.useId();
+  const nextStep = useNextStep({
+    orgId, answered: main ? answeredMessage(messages, loaded, request?.reply) : null, streaming: busy, empty: emptyDraft,
+    quiet: hasUserTurn && !running && !interrupted.length && !queue.length && !rejected.length && !sendFailed && !error &&
+      !resolvedPrompts.some(item => item && !item.disabled) &&
+      !continuesElsewhere(visibleItems.at(-1)?.text ?? ""),
+    onAccept: text => {
+      setDraft(text);
+      setCaret(null);
+      input.current?.focus();
+      requestAnimationFrame(() => input.current?.setSelectionRange(text.length, text.length));
+    },
+  });
   const closed = place?.closed;
   const discard = (id: string) => setRejected(current => current.filter(item => item.id !== id));
   const placeholder = place ? place.placeholder(!!activePromptId && resolvedPrompts[lastIndex]!.prompt.kind === "approval") : t("chatPlaceholder");
@@ -855,6 +874,9 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
           </button>
           <div className="relative min-w-0 flex-1">
             {showMirror ? <ComposerSkillMirror mirrorRef={mirror} parts={skillCommand} text={draft} models={commands} /> : null}
+            {/* There before its text, because screen readers announce only what changes in it. */}
+            {main ? <span id={suggestionId} role="status" className="sr-only">{nextStep.text ? t("chatNextStep", { text: nextStep.text }) : null}</span> : null}
+            {nextStep.text ? <NextStepSuggestion text={nextStep.text} onTap={() => nextStep.accept("touch")} /> : null}
             <textarea
               ref={input}
               name="message"
@@ -911,15 +933,18 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
                   complete(choice);
                   return;
                 }
+                if (nextStep.onKeyDown(event)) return;
                 const alternate = alternateSend(event);
                 if (event.key !== "Enter" || (event.shiftKey && !alternate)) return;
                 event.preventDefault();
                 send(alternate);
               }}
-              placeholder={placeholder}
+              placeholder={nextStep.text ? "" : placeholder}
               aria-label={placeholder}
+              aria-describedby={nextStep.text ? suggestionId : undefined}
               className={cn(
-                "field-sizing-content relative z-10 block max-h-52 min-h-9 w-full resize-none overflow-x-hidden overflow-y-auto bg-transparent outline-none placeholder:text-subtle-foreground",
+                "field-sizing-content z-10 block min-h-9 w-full resize-none overflow-x-hidden overflow-y-auto bg-transparent outline-none placeholder:text-subtle-foreground",
+                nextStep.text ? "absolute inset-0 h-full" : "relative max-h-52",
                 COMPOSER_FIELD_CLASSES,
                 showMirror ? "text-transparent caret-foreground selection:bg-primary/20 selection:text-transparent dark:selection:bg-primary/35" : "text-foreground",
               )}
@@ -1203,12 +1228,14 @@ function AssistantText({
   onSelectOption: (option: ChatPromptOption) => void;
 }) {
   const submission = skillReviewId(text);
+  const access = docAccessMessage(text);
+  const card = submission || access?.request;
   const scheduled = isAnimating ? null : scheduledReply(text);
   const signIn = scheduled || resolvedPrompt ? null : parseChatSignIn(text);
   const markdown = resolvedPrompt ? resolvedPrompt.prompt.body : scheduled ? withoutPromptAnswers(scheduled.body) : signIn ? signIn.body
     // The rest of the message is the link that stands in for the card in places without it.
-    : submission ? text.split("\n").find((line) => line && !line.startsWith("<!--")) ?? ""
-    : withoutPromptAnswers(text);
+    : card ? text.split("\n").find((line) => line && !line.startsWith("<!--")) ?? ""
+    : withoutPromptAnswers(access?.body ?? text);
   const batch = resolvedPrompt && webBatchCard(markdown);
   const approvalCard = resolvedPrompt && !batch && resolvedPrompt.prompt.kind === "approval"
     ? parseApprovalCardContent(markdown)
@@ -1226,6 +1253,7 @@ function AssistantText({
         <MessageResponse animated caret="block" isAnimating={isAnimating}>{prose}</MessageResponse>
       ) : null}
       {submission ? <SkillSubmissionCard key={submission} id={submission} orgId={orgId} /> : null}
+      {access?.request ? <DocAccessCard request={access.request} /> : null}
       {signIn ? <ChatSignInCard messageId={messageId} orgId={orgId} service={signIn.service} url={signIn.url} settled={signIn.settled} /> : null}
       {resolvedPrompt?.prompt.goal ? (
         <GoalPlanCard surface={surface} plan={resolvedPrompt.prompt.goal} resolved={resolvedPrompt} onSelect={onSelectOption} className={cn("max-w-[560px]", prose ? "mt-3" : "mt-0.5")} />
@@ -1254,7 +1282,7 @@ function AssistantText({
           onSelect={onSelectOption}
         />
       ) : null}
-      {prose && !isAnimating && !signIn && !resolvedPrompt && !submission ? <ChatCopyReply text={prose} /> : null}
+      {prose && !isAnimating && !signIn && !resolvedPrompt && !card ? <ChatCopyReply text={prose} /> : null}
     </div>
   );
 }

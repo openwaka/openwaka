@@ -6,7 +6,7 @@ import { test, waitFor } from "../harness.mjs";
 const modelId = "anthropic/claude-sonnet-5.5";
 const sse = (part) => `data: ${JSON.stringify(part)}\n\n`;
 
-/** What a model that understood the person would do with each message. */
+/** What a model that understood the person would do with each message. A team task asked for in a private chat brings the approval card. A data budget would too, but a typed yes never approves one. */
 const answers = {
   "每30分钟提醒我休息": { title: "休息提醒", everyMinutes: 30 },
   "每30分钟提醒我喝水": { title: "喝水提醒", everyMinutes: 30 },
@@ -41,7 +41,7 @@ test("a typed yes runs the action on the card, a change asks again and a questio
     const reply = typeof answer === "string" ? answer : answer.title === "休息提醒" ? "没有安排休息提醒。" : `${tasks.map(task => task.title).join("、")}已保存。`;
     res.setHeader("content-type", "text/event-stream");
     res.end((schedule
-      ? tasks.map(task => ({ type: "tool-call", toolCallId: "typed-" + ++calls, toolName: "schedule_task", input: JSON.stringify({ ...task, instruction: task.title, kind: "interval" }) }))
+      ? tasks.map(task => ({ type: "tool-call", toolCallId: "typed-" + ++calls, toolName: "schedule_task", input: JSON.stringify({ ...task, instruction: task.title, kind: "interval", visibility: "org" }) }))
       : [{ type: "text-start", id: "r" }, { type: "text-delta", id: "r", delta: reply }, { type: "text-end", id: "r" }]
     ).concat({
       type: "finish", finishReason: { unified: schedule ? "tool-calls" : "stop" },

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { waitUntil } from "@vercel/functions";
 import type { Counter, Gauge, Meter } from "@opentelemetry/api";
+import { ExportResultCode } from "@opentelemetry/core";
 import { AggregationTemporality, InstrumentType, type PushMetricExporter } from "@opentelemetry/sdk-metrics";
 
 import { WEB_SERVICE_NAME } from "./telemetry";
@@ -15,6 +16,7 @@ export type MetricsSink = { meter: Meter; flush(): Promise<void> };
 type Instruments = {
   up: Gauge; checks: Counter; httpFailed: Counter;
   reminderCronUp: Gauge; reminderOverdue: Gauge; modelCost: Counter; modelFailed: Counter;
+  starterGranted: Counter;
 };
 type Target = { sink: MetricsSink; instruments: Instruments };
 
@@ -36,6 +38,7 @@ function withInstruments(sink: MetricsSink): Target {
       modelCost: meter.createCounter("openwaka.model.cost_usd", { description: "Settled model cost in US dollars" }),
       modelFailed: meter.createCounter("openwaka.model.failed", { description: "Failed model attempts by reason" }),
       httpFailed: meter.createCounter("openwaka.http.failed", { description: "Server requests that threw" }),
+      starterGranted: meter.createCounter("openwaka.starter.granted_usd", { description: "Issued starter credit grants in US dollars" }),
     },
   };
 }
@@ -47,16 +50,48 @@ export function setMetricsSink(value: MetricsSink | undefined) {
   target = value && Promise.resolve(withInstruments(value));
 }
 
+const DEFAULT_EXPORT_RETRY_DELAY_MS = 1_000;
+
 /**
  * Export a gauge only in the collection after it was recorded. Cumulative gauges repeat their last value on every
  * collection, so a warm instance would keep reporting a stale `openwaka.channel.up` after the schedule stopped and hide
  * both a missing heartbeat and a newer 0 from another instance. Counters keep the exporter's temporality.
+ * Because a failed delta collection would otherwise drop the gauge until the next tick, a failed export retries once
+ * with the same collected snapshot.
  */
-export function freshGauges(exporter: PushMetricExporter): PushMetricExporter {
+export function freshGauges(exporter: PushMetricExporter, options: { retryDelayMs?: number } = {}): PushMetricExporter {
+  const retryDelayMs = options.retryDelayMs ?? DEFAULT_EXPORT_RETRY_DELAY_MS;
+  const pendingRetries = new Set<() => void>();
+  let closed = false;
+  const runExport = (metrics: Parameters<PushMetricExporter["export"]>[0], done: Parameters<PushMetricExporter["export"]>[1]) => {
+    try {
+      exporter.export(metrics, done);
+    } catch (error) {
+      done({ code: ExportResultCode.FAILED, error: error instanceof Error ? error : new Error(String(error)) });
+    }
+  };
   return {
-    export: (metrics, done) => exporter.export(metrics, done),
+    export(metrics, done) {
+      runExport(metrics, (result) => {
+        if (result.code === ExportResultCode.SUCCESS || closed) return done(result);
+        const cancel = () => {
+          clearTimeout(timer);
+          pendingRetries.delete(cancel);
+          done(result);
+        };
+        const timer = setTimeout(() => {
+          pendingRetries.delete(cancel);
+          runExport(metrics, done);
+        }, retryDelayMs);
+        pendingRetries.add(cancel);
+      });
+    },
     forceFlush: () => exporter.forceFlush(),
-    shutdown: () => exporter.shutdown(),
+    async shutdown() {
+      closed = true;
+      for (const cancel of Array.from(pendingRetries)) cancel();
+      await exporter.shutdown();
+    },
     selectAggregation: exporter.selectAggregation?.bind(exporter),
     selectAggregationTemporality: (type) => type === InstrumentType.GAUGE ? AggregationTemporality.DELTA
       : exporter.selectAggregationTemporality?.(type) ?? AggregationTemporality.CUMULATIVE,
@@ -127,6 +162,12 @@ export function recordModelCost(costUsd: number | undefined) {
 
 export function recordModelFailure(reason: ModelFailureReason) {
   recordModelPoint(({ modelFailed }) => modelFailed.add(1, { reason }));
+}
+
+export function recordStarterGrantedUsd(amountUsd: number, stage: string) {
+  if (typeof amountUsd === "number" && Number.isFinite(amountUsd) && amountUsd > 0) {
+    recordModelPoint(({ starterGranted }) => starterGranted.add(amountUsd, { stage }));
+  }
 }
 
 /** Count a server request that threw. Labels are bounded: no route path. Never throws. */

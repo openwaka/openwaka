@@ -35,12 +35,21 @@ function slackBody(text: string) {
   const bot = /\n<bot>\nid: ([A-Z0-9_]+)\n/.exec(text.slice(current, start))?.[1];
   const bodyStart = start + "\n<content>\n".length;
   const bodyEnd = text.length - "\n</content>\n</slack_message>".length;
-  const mention = /^<@([A-Z0-9_]+)(?:\|[^>\n]+)?>\s+/.exec(text.slice(bodyStart, bodyEnd));
-  if (!mention || mention[1] !== bot) return null;
+  // Slack may leave the "@Waka" that slackSkillText puts on the clipboard as plain text.
+  const mention = /^(?:<@([A-Z0-9_]+)(?:\|[^>\n]+)?>|@Waka)\s+/.exec(text.slice(bodyStart, bodyEnd));
+  if (!mention || (mention[1] && mention[1] !== bot)) return null;
   return { prefix: text.slice(0, bodyStart), body: text.slice(bodyStart + mention[0].length, bodyEnd), suffix: text.slice(bodyEnd) };
 }
 
 const loadInstruction = (name: string) => `First load the "${name}" skill with eve__skill and follow its instructions for this request.`;
+const usageInstruction = "Call usage_balance first. Summarize the workspace credit balance and recent usage in credits only. Never convert credits to money. If unmetered or unavailable, say so. Use the following text only to focus this summary.";
+
+/** What the person typed, from a message in which applySkillCommand replaced the command. */
+export function typedCommand(text: string) {
+  const name = text.startsWith(usageInstruction) ? "usage" : /^First load the "([^"]+)" skill /.exec(text)?.[1];
+  const instruction = name && (name === "usage" ? usageInstruction : loadInstruction(name));
+  return instruction && text.startsWith(instruction) ? `/${name} ${text.slice(instruction.length).trim()}`.trim() : text;
+}
 
 /** Match only the generated command instruction in the current delivery, including Slack's current content envelope. */
 export function hasSkillCommandInstruction(text: string, name: string) {
@@ -69,7 +78,7 @@ export async function applySkillCommand(
   if (!usage && !(await namesForOrg(orgId)).includes(name)) return message;
   const request = parts.body.slice(match[0].length);
   const instruction = usage
-    ? "Call usage_balance first. Summarize the workspace credit balance and recent usage in credits only. Never convert credits to money. If unmetered or unavailable, say so. Use the following text only to focus this summary."
+    ? usageInstruction
     : loadInstruction(name);
   const text = parts.prefix + instruction + (request ? "\n\n" + request : "") + parts.suffix;
   return typeof message === "string" ? text : [{ type: "text", text }, ...message.slice(1)];

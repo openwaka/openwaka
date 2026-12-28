@@ -1,4 +1,5 @@
-import { listReadyMcpServers } from "../../lib/mcp-oauth-lock";
+import { mcpServerPath, mcpServersByReadiness } from "../../lib/mcp-oauth-lock";
+import { chatLink } from "../../lib/org-link";
 import { oomolTeamConfigFromEnv } from "@waka/connector-client";
 import { billingEnabled, db, readyCustomApis, isCurrentImessageLink, isCurrentWhatsappLink, readImessageSettings, readWhatsappSettings, whatsappLinkedMemberOf } from "@waka/db";
 
@@ -37,6 +38,16 @@ export async function teamAdminsForOrg(orgId: string): Promise<TeamAdminSummary[
     .map((row) => (isPlaceholderEmail(row.user.email)
       ? { name: row.user.name }
       : { name: row.user.name, email: row.user.email }));
+}
+
+/** Up to three admin names, for a notice that says whom to ask. Empty when none is known. */
+export async function adminNames(orgId: string) {
+  return namesOf(await teamAdminsForOrg(orgId));
+}
+
+export function namesOf(admins: { name: string }[]) {
+  const names = admins.map(admin => admin.name.replace(/[<>\s]+/g, " ").trim()).filter(Boolean);
+  return names.slice(0, 3).join(", ") + (names.length > 3 ? ", …" : "");
 }
 
 export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal) {
@@ -90,7 +101,13 @@ export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal)
         .filter(account => !webOwner || account.scope === "team" || account.isOwner);
       return { accounts: accounts.map(({ provider, label, scope, status, sharedBy }) => ({ provider, ...(scope === "team" || audience === "direct" ? { name: label } : {}), scope, status, ...(sharedBy && { sharedBy }) })) };
     }),
-    snapshot(async () => ({ names: (await listReadyMcpServers(orgId)).map(({ name }) => name) })),
+    snapshot(async () => {
+      const { ready, waiting } = await mcpServersByReadiness(orgId);
+      return {
+        names: ready.map(({ name }) => name),
+        ...(waiting.length && { needAdminSignIn: waiting.map(({ id, name }) => ({ name, url: chatLink(mcpServerPath(id), orgId, auth.current?.authenticator) })) }),
+      };
+    }),
     snapshot(async () => ({ names: room.personalAccountsOnly ? [] : (await readyCustomApis(orgId)).map(api => api.name) })),
     snapshot(() => availableSkills(orgId)),
     snapshot(async () => {

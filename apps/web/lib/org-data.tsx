@@ -3,8 +3,12 @@
 import * as React from "react";
 import useSWR, { SWRConfig, useSWRConfig, type SWRConfiguration } from "swr";
 
+import type { ActivitySource } from "@/lib/activity";
 import {
+  docRequestUrl,
+  fetchActivityHistory,
   fetchBrowserSignIns,
+  fetchDocRequest,
   fetchEventDestinations,
   fetchEventHandlers,
   fetchOrgActivity,
@@ -15,7 +19,7 @@ import {
   fetchOrgGoals,
   fetchOrgMembers,
   fetchOrgReminder,
-  fetchReminderRoom,
+  fetchReminderRoom, fetchTaskApprovals,
   reminderDetailUrl,
   reminderRoomUrl,
   fetchOrgSetup,
@@ -26,7 +30,9 @@ import {
   fetchOrgSkills,
 } from "@/lib/api/real-client";
 import type { UsageRange } from "@/lib/billing-model";
+import type { DocRequestNames, DocRequestState } from "@/lib/doc-access-copy";
 import { fetchMembers, type MembersData } from "@/lib/members-data";
+import type { DocAccessRequest } from "@/lib/web-chat";
 
 /**
  * Client-side SWR cache for workbench pages. Show the last data immediately while refreshing it in the background.
@@ -84,7 +90,16 @@ export const orgResources = {
   setup: (orgId: string) => api(`${base(orgId)}/setup`, () => fetchOrgSetup(orgId)),
   /** The websites the member stays signed in to, for their profile. */
   browserSignIns: (orgId: string) => api(`${base(orgId)}/browser-sign-ins`, () => fetchBrowserSignIns(orgId)),
-  activity: (orgId: string) => api(`${base(orgId)}/activity`, () => fetchOrgActivity(orgId)),
+  activity: (orgId: string) => api(`${base(orgId)}/activity`, async () => {
+    const reply = await fetchOrgActivity(orgId);
+    // Counted in the menu of every page, like the goals below.
+    return reply.status === 200 && !reply.body.waiting ? { status: 0, body: { error: "NETWORK_ERROR" } } : reply;
+  }),
+  activityHistory: (orgId: string, source: ActivitySource | null, before: string | null) =>
+    api(`${base(orgId)}/activity/history?source=${source ?? ""}&before=${before ?? ""}`, async () => {
+      const reply = await fetchActivityHistory(orgId, source, before);
+      return reply.status === 200 && !reply.body.items ? { status: 0, body: { error: "NETWORK_ERROR" } } : reply;
+    }),
   eventHandlers: (orgId: string) => api(`${base(orgId)}/event-triggers`, () => fetchEventHandlers(orgId)),
   eventDestinations: (orgId: string) => api(`${base(orgId)}/event-triggers?view=destinations`, () => fetchEventDestinations(orgId)),
   goals: (orgId: string) => api(`${base(orgId)}/goals`, async () => {
@@ -99,6 +114,8 @@ export const orgResources = {
   goal: (orgId: string, goalId: string) => api(`${base(orgId)}/goals/${goalId}`, () => fetchOrgGoal(orgId, goalId)),
   members: (orgId: string) => api(`${base(orgId)}/members`, () => fetchOrgMembers(orgId)),
   reminder: (orgId: string, reminderId: string, runId?: string | null) => api(reminderDetailUrl(orgId, reminderId, runId), () => fetchOrgReminder(orgId, reminderId, runId)),
+  /** What a task's runs may do without asking. */
+  taskApprovals: (orgId: string, reminderId: string) => api(`${base(orgId)}/reminders/${reminderId}/approvals`, () => fetchTaskApprovals(orgId, reminderId)),
   reminderRoom: (orgId: string, reminderId: string) => api(reminderRoomUrl(orgId, reminderId), () => fetchReminderRoom(orgId, reminderId)),
   skills: (orgId: string) => api(`${base(orgId)}/skills`, () => fetchOrgSkills(orgId)),
   /** The slash commands of web chat. */
@@ -112,6 +129,11 @@ export const orgResources = {
 /** Members combines multiple Better Auth calls under its own key. Include the role because admins also fetch pending invitations. */
 export function membersResource(orgId: string, isAdmin: boolean): OrgResource<MembersData> {
   return { key: `${base(orgId)}/members#${isAdmin ? "admin" : "member"}`, load: () => fetchMembers(orgId, isAdmin) };
+}
+
+/** A teammate's request to open a Doc. It belongs to the Doc's team, whichever team is open. */
+export function docRequestResource(request: DocAccessRequest) {
+  return api(docRequestUrl(request), () => fetchDocRequest(request)) as OrgResource<DocRequestNames & { state: DocRequestState }>;
 }
 
 type Loader = () => Promise<unknown>;
@@ -168,7 +190,13 @@ export function useOrgResource<T>(resource: OrgResource<T> | null, options?: SWR
     bumpInvalidations();
     return mutate();
   }, [key, mutate]);
-  return { data: swr.data, error: swr.error, reload };
+  /** Change the cached answer at once. A read that began before is dropped. */
+  const update = React.useCallback((next: (data: T | undefined) => T | undefined) => {
+    if (key) inflight.delete(key);
+    bumpInvalidations();
+    return mutate(next, { revalidate: false });
+  }, [key, mutate]);
+  return { data: swr.data, error: swr.error, reload, update };
 }
 
 /** Refetch only the exact key. */

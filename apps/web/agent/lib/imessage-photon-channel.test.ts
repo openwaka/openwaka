@@ -9,6 +9,7 @@ import { after, before, describe, it } from "node:test";
 import { setImmediate as nextTick } from "node:timers/promises";
 
 import { captureEvents } from "../../lib/event-log-fixture";
+import { eveInteractions } from "./eve-interaction-fixture";
 import { linkedWelcome } from "./chat-link-copy";
 
 const PROJECT = "pho_prj_0000000000000000000000c0de";
@@ -101,7 +102,8 @@ const tag = randomUUID().slice(0, 8);
 const orgId = randomUUID();
 const userId = randomUUID();
 const memberId = randomUUID();
-const savedEnv = { ...process.env };
+// The welcome after linking depends on the connector keys, which a local .env may set.
+const savedEnv = { ...process.env, OOMOL_PROJECT_API_KEY: "" };
 const apiUrl = () => `http://127.0.0.1:${(photon.address() as AddressInfo).port}`;
 
 function photonEnv(over: Record<string, string> = {}) {
@@ -396,6 +398,20 @@ describe("imessage channel through Photon", { concurrency: 1 }, () => {
     assert.equal(scheduled.length, 1);
     const thread = (scheduled[0]!.options.state as { thread: { adapterName: string; id: string; isDM: boolean } }).thread;
     assert.deepEqual({ adapterName: thread.adapterName, id: thread.id, isDM: thread.isDM }, { adapterName: "photon", id: threadId, isDM: true });
+  });
+
+  it("leaves the card of an answered approval as it is, because Photon cannot edit a message", async () => {
+    photonEnv();
+    const active = (await (await import("../channels/imessage")).configuredImessage())!;
+    bridges.add(active);
+    const request = { kind: "approval", prompt: "Send an email?", options: [{ id: "approve", label: "Approve" }] };
+    const { view, run } = eveInteractions([{ interactionId: "i1", request }]);
+    const state = { editSupported: true, pendingInputCards: { [photonId("msg")]: { requests: [{ interactionId: "i1", request }], resolved: {} } } };
+    const start = requests.length;
+    await run(() => Reflect.get(active.channel, "adapter")["interaction.settled"](
+      { type: "interaction.settled", data: { interactionId: "i1", outcome: "accepted", response: { optionId: "approve" } } },
+      { state, view, session: { id: "s", auth: { current: null } }, thread: active.bot.thread(threadOf(newHandle())) }));
+    assert.deepEqual([requests.length - start, state.editSupported, state.pendingInputCards], [0, false, {}]);
   });
 
   it("keeps a scheduled result when Photon explicitly refuses its first post", async () => {

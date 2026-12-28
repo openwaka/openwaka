@@ -13,7 +13,7 @@ import { startFakePosthog } from "../fake-posthog.mjs";
 import { startFakeSlack } from "../fake-slack.mjs";
 import { test, waitFor } from "../harness.mjs";
 
-const model = "anthropic/claude-sonnet-5.5";
+const model = "anthropic/claude-sonnet-5.6";
 const catalog = { models: [{ slug: model, providers: [{ provider: "anthropic", providerModelId: model.split("/")[1], contextWindowTokens: 200_000 }] }], providerAliases: {} };
 const FAKE_BROWSER = resolve(import.meta.dirname, "../fake-browser.mjs");
 const BROWSER_TOOLS = ["click", "fill", "hand_over", "open", "press", "screenshot", "scroll", "select", "snapshot", "wait"].map(name => "browser_" + name);
@@ -176,7 +176,7 @@ test("web chat: only the listed team has the browser once an admin turns it on, 
     t.assert.ok(!fake.requests.some(request => request.names.includes("use_browser")), "a team outside the flag has no browser tool");
     fake.requests.length = 0;
 
-    t.assert.deepEqual(await t.api(other, `/api/orgs/${otherTeam.id}/team`), { coverOutOfOffice: false, canManage: true }, "and no switch");
+    t.assert.deepEqual(await t.api(other, `/api/orgs/${otherTeam.id}/team`), { coverOutOfOffice: false, nextStepSuggestions: true, canManage: true }, "and no switch");
     const page = await t.page(admin);
     await page.goto(web.url + "/members");
     await page.getByRole("tab", { name: "Settings", exact: true }).click();
@@ -317,6 +317,12 @@ test("web chat: the person signs in on the browser's page and stays signed in un
       await input.press("Enter");
     };
 
+    // The first visit compiles the browser's page, which can take most of the 30 seconds that Waka waits for the person here.
+    const warmUp = await t.page(person);
+    await warmUp.goto(`${web.url}/browser/${crypto.randomUUID()}`);
+    await warmUp.getByText("This browser is closed").waitFor({ timeout: 90_000 });
+    await warmUp.close();
+
     await say("#e2e signin");
     await page.getByText(REASON).waitFor({ timeout: 40_000 });
     const address = await page.getByRole("link", { name: "Open the browser" }).last().getAttribute("href");
@@ -358,8 +364,13 @@ test("web chat: the person signs in on the browser's page and stays signed in un
     t.assert.equal(await stay(phone).isChecked(), true);
     await t.screenshot(phone, "signed-in-phone", { caption: "Signed in. Nothing the person typed went to Waka. The person ticks the box to stay signed in to this website.", fullPage: false });
     await phone.getByRole("button", { name: "Done" }).click();
-    await phone.getByText("Waka is using the browser").waitFor();
-    t.assert.equal(await phone.getByRole("button", { name: "Skip" }).count(), 0);
+    await phone.getByRole("status").filter({ hasText: "The result goes to the chat where you started the task." }).waitFor();
+    for (const name of ["Skip", "Done"]) t.assert.equal(await phone.getByRole("button", { name }).count(), 0, name);
+    t.assert.equal(await stay(phone).count(), 0);
+    await t.screenshot(phone, "handed-back-phone", { caption: "Handed back. The page says that it can be closed and where the result goes.", fullPage: false });
+    await phone.setViewportSize({ width: 1280, height: 800 });
+    await t.screenshot(phone, "handed-back-desktop", { caption: "The same page at desktop width.", fullPage: false });
+    await phone.setViewportSize({ width: 390, height: 844 });
 
     // The chat was open all along. It shows what comes next by itself, well before its usual 30 seconds.
     await page.getByText(ORDERS).waitFor({ timeout: 20_000 });
@@ -373,6 +384,11 @@ test("web chat: the person signs in on the browser's page and stays signed in un
     t.assert.match(steps.at(-1), /Reference 4821/);
     t.assert.doesNotMatch(JSON.stringify(fake.requests), /hunter/, "the model never sees what the person typed");
     await phone.getByRole("heading", { name: "This browser is closed" }).waitFor({ timeout: 30_000 });
+    await phone.getByText("The result goes to the chat where the task started").waitFor();
+    await t.screenshot(phone, "closed-phone", { caption: "The browser has closed. The result is in the chat, and nothing here asks to be pressed.", fullPage: false });
+    await phone.setViewportSize({ width: 1280, height: 800 });
+    await t.screenshot(phone, "closed-desktop", { caption: "The same page at desktop width.", fullPage: false });
+    await phone.setViewportSize({ width: 390, height: 844 });
 
     const saved = async () => (await t.query('SELECT site, "stateSealed" FROM browser_sign_in WHERE "organizationId" = $1', [team.id]));
     const [{ site, stateSealed }] = await waitFor(async () => { const rows = await saved(); return rows.length && rows; }, { message: "the sign-in to be stored" });
@@ -420,8 +436,15 @@ test("web chat: the person signs in on the browser's page and stays signed in un
     await page.getByText("Finished skip.").waitFor({ timeout: 40_000 });
     t.assert.match(fake.of("skip", true).at(-1).results.at(-1), /"outcome":"skipped"/);
 
+    // The page asks for a suggested next message after the reply that follows the wait, not while the wait is on.
+    const suggestions = [], cards = await page.getByText(REASON).count();
+    page.on("request", request => { if (new URL(request.url()).pathname === "/eve/v1/web/next-step") suggestions.push(request.url()); });
     await say("#e2e late");
+    await waitFor(async () => await page.getByText(REASON).count() > cards, { message: "the last hand-over", timeout: 40_000 });
+    const before = suggestions.length;
     await page.getByText("Finished late.").waitFor({ timeout: 90_000 });
+    await waitFor(() => suggestions.length > before, { message: "the page to ask for a suggestion", timeout: 20_000 });
+    t.assert.equal(suggestions.length, before + 1);
     t.assert.match(fake.of("late", true).at(-1).results.at(-1), /"outcome":"expired"/);
 
     const events = name => posthog.events.filter(event => event.event === name && event.properties.org_id === team.id).map(event => event.properties);

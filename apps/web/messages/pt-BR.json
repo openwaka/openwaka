@@ -35,7 +35,10 @@
       "book": "Agendar demo ao vivo",
       "otherTimes": "Ver outros horários",
       "video": "Assistir ao vídeo",
-      "title": ["Veja a Waka em ação", "na sua rotina."],
+      "title": [
+        "Veja a Waka em ação",
+        "na sua rotina."
+      ],
       "body": "Escolha uma tarefa que sua equipe repete, como preparar o relatório semanal de vendas. Em uma videochamada de 30 minutos, mostramos o passo a passo com dados de exemplo e tiramos suas dúvidas.",
       "contact": "Falar com a equipe de vendas"
     },
@@ -165,7 +168,7 @@
           },
           {
             "chat": "produto",
-            "label": "No Slack, Leo aprova o agendamento do resumo semanal de produto. Toda segunda às 9h, a Waka publica o resumo na mesma conversa.",
+            "label": "No Slack, Leo pede um resumo semanal de produto. Toda segunda às 9h, a Waka publica o resumo na mesma conversa.",
             "messages": [
               {
                 "kind": "person",
@@ -177,16 +180,7 @@
               {
                 "kind": "waka",
                 "time": "16:05",
-                "text": "Toda segunda às 9h, vou enviar nesta conversa o resumo de produto da semana anterior: pull requests mesclados, issues fechadas e cadastros. Posso agendar?",
-                "buttons": [
-                  "Aprovar",
-                  "Recusar"
-                ]
-              },
-              {
-                "kind": "waka",
-                "time": "16:06",
-                "text": "Tarefa salva. O primeiro resumo chega aqui na segunda às 9h."
+                "text": "Tarefa salva. Toda segunda às 9h, vou enviar nesta conversa o resumo de produto da semana anterior: pull requests mesclados, issues fechadas e cadastros. O primeiro chega nesta segunda."
               },
               {
                 "kind": "waka",
@@ -509,7 +503,7 @@
           },
           {
             "chat": "Relatório de segunda",
-            "label": "No Telegram, a Waka pede autorização para enviar o relatório semanal da loja. Na segunda, envia o resumo com a planilha.",
+            "label": "No Telegram, a Waka agenda o relatório semanal da loja. Na segunda, envia o resumo com a planilha.",
             "messages": [
               {
                 "kind": "person",
@@ -520,16 +514,7 @@
               {
                 "kind": "waka",
                 "time": "17:02",
-                "text": "Vou mandar o relatório da semana anterior aqui toda segunda às 8h. Posso agendar?",
-                "buttons": [
-                  "Aprovar",
-                  "Recusar"
-                ]
-              },
-              {
-                "kind": "waka",
-                "time": "17:03",
-                "text": "Tarefa salva. Você recebe o primeiro relatório na segunda às 8h."
+                "text": "Tarefa salva. Vou mandar o relatório da semana anterior aqui toda segunda às 8h. O primeiro chega nesta segunda."
               },
               {
                 "kind": "divider",
@@ -710,7 +695,7 @@
       "title": "Você tem a palavra final.",
       "points": [
         "A Waka pode consultar dados e preparar relatórios por conta própria.",
-        "Antes de enviar um e-mail, solicitar um pagamento ou excluir dados, a Waka pede sua autorização.",
+        "Antes de enviar algo para fora da empresa, solicitar um pagamento ou excluir dados permanentemente, a Waka pede sua autorização.",
         "Seu espaço pessoal é separado do espaço da equipe. Só você pode usar suas conexões privadas.",
         "As chaves de acesso ficam armazenadas de forma criptografada."
       ],
@@ -901,7 +886,7 @@
     "overview": {
       "kicker": "Produto",
       "title": "Uma colega de IA para a equipe toda.",
-      "body": "Diga no chat o que precisa. A Waka consulta as ferramentas conectadas, organiza os dados e envia o relatório na mesma conversa. Antes de enviar um e-mail ou excluir dados, ela pede sua autorização.",
+      "body": "Diga no chat o que precisa. A Waka consulta as ferramentas conectadas, organiza os dados e envia o relatório na mesma conversa. Antes de enviar algo para fora da empresa, gastar dinheiro ou excluir registros permanentemente, ela pede sua autorização.",
       "card": {
         "label": "Perfil da Waka",
         "badge": "Integrante da equipe",
@@ -948,12 +933,12 @@
         "points": [
           "Escolha uma data, os dias da semana ou um dia do mês",
           "Receba o resultado na conversa original",
-          "Confirme as tarefas recorrentes antes de salvá-las"
+          "Veja o horário na resposta da Waka e altere ou cancele na mesma conversa"
         ]
       },
       "approvals": {
         "title": "Você autoriza as ações mais delicadas.",
-        "body": "Antes de enviar um e-mail, excluir dados, solicitar um pagamento ou criar uma tarefa recorrente, a Waka pede autorização a quem fez o pedido. Uma mensagem não pode desativar essas regras, e as automações não podem aprovar as próprias ações."
+        "body": "Antes de enviar mensagens para fora da empresa, publicar abertamente, gastar dinheiro ou excluir dados permanentemente, a Waka pede autorização a quem fez o pedido. Em mensagens internas, automações e alterações reversíveis, ela confirma antes se você pediu, e as automações não podem aprovar as próprias ações."
       },
       "team": {
         "title": "O que é da equipe e o que é só seu?",
@@ -989,7 +974,7 @@
         },
         {
           "q": "Qual a diferença entre a Waka e um chatbot?",
-          "a": "Além de responder, a Waka consulta as contas conectadas, gera planilhas, PDFs ou documentos e pode repetir a tarefa nos horários combinados. Ela segue as orientações da equipe e pede autorização antes de enviar e-mails ou excluir dados."
+          "a": "Além de responder, a Waka consulta as contas conectadas, gera planilhas, PDFs ou documentos e pode repetir a tarefa nos horários combinados. Ela segue as orientações da equipe e pede autorização antes de enviar mensagens para fora da empresa, gastar dinheiro ou excluir dados permanentemente."
         },
         {
           "q": "Preciso montar um fluxo de automação?",
@@ -1005,7 +990,7 @@
         },
         {
           "q": "Quanto custa?",
-          "a": "A primeira equipe que você criar recebe créditos grátis que nunca expiram, liberados em etapas quando a equipe conecta o Slack e convida alguém. O saldo é compartilhado. Em Cobrança, um administrador pode consultar preços e assinar o plano Team, que inclui créditos mensais e permite recargas."
+          "a": "Equipes elegíveis podem liberar créditos grátis que não expiram ao conectar o Slack e confirmar o e-mail de dois membros. Cada conta só recebe a oferta uma vez. O saldo é compartilhado. Em Cobrança, um administrador pode consultar preços e assinar o plano Team, que inclui créditos mensais e permite recargas."
         }
       ]
     },
@@ -1117,7 +1102,7 @@
             },
             {
               "h": "Nada chega ao cliente sem aprovação",
-              "b": "Por padrão, a Waka pergunta antes de enviar um e-mail, publicar ou excluir. Qualquer outra ferramenta, como a edição de campanhas, pode ser definida como Perguntar."
+              "b": "Por padrão, a Waka pergunta antes de enviar e-mails a clientes, publicar abertamente, gastar dinheiro ou excluir dados permanentemente. Qualquer outra ferramenta, como edição de campanhas ou envios internos, pode ser definida como Perguntar."
             }
           ]
         },
@@ -1132,7 +1117,7 @@
           },
           {
             "q": "A Waka envia e-mail a um cliente sem perguntar?",
-            "a": "Por padrão, não. A Waka mostra antes o destinatário, a mensagem e o anexo, e o e-mail só sai depois da sua aprovação. Isso só muda se a equipe deixar a ferramenta de envio em Auto."
+            "a": "Por padrão, não. Como clientes estão fora da empresa, a Waka mostra antes o destinatário, a mensagem e o anexo, e o e-mail só sai depois da sua aprovação. Isso só muda se a equipe deixar a ferramenta de envio em Auto."
           },
           {
             "q": "A equipe toda pode usar a Waka?",
@@ -1263,7 +1248,7 @@
           },
           {
             "q": "Posso receber o resumo toda manhã?",
-            "a": "Sim. Peça o resumo todo dia útil às 8h, por exemplo. Depois da sua confirmação, a Waka publica o resumo sempre na mesma conversa. O WhatsApp só permite respostas até 24 horas após sua última mensagem."
+            "a": "Sim. Peça o resumo todo dia útil às 8h, por exemplo. A Waka publica o resumo sempre na mesma conversa. O WhatsApp só permite respostas até 24 horas após sua última mensagem."
           }
         ]
       },
@@ -1370,7 +1355,7 @@
             },
             {
               "h": "Você decide o que ela pode alterar",
-              "b": "Defina cada ferramenta como Auto, Perguntar ou Desativar. Por padrão, a Waka pergunta antes de enviar, convidar ou excluir."
+              "b": "Defina cada ferramenta como Auto, Perguntar ou Desativar. Por padrão, a Waka pergunta antes de enviar mensagens para fora da empresa, convidar pessoas externas, gastar dinheiro ou excluir dados permanentemente."
             },
             {
               "h": "Código aberto, com o modelo que você escolher",
@@ -1381,7 +1366,7 @@
         "faq": [
           {
             "q": "A Waka altera nosso código ou faz deploy?",
-            "a": "Só se você conectar uma ferramenta que permita isso e pedir à Waka. Com o GitHub conectado, a Waka pode fazer commit de arquivos, mesclar pull requests e executar workflows. Por padrão, ela pergunta antes de fazer commit de um arquivo ou excluí-lo. Cada ferramenta pode ficar em Auto, Perguntar ou Desativar."
+            "a": "Só se você conectar uma ferramenta que permita isso e pedir à Waka. Com o GitHub conectado, ela pode fazer commit de arquivos, mesclar pull requests e rodar workflows. Por padrão, ela pode fazer direto um commit que você pediu e pergunta antes quando não tem certeza ou a mudança não pode ser desfeita. Você pode deixar cada ferramenta em Auto, Perguntar ou Desativar."
           },
           {
             "q": "Com quais ferramentas a Waka trabalha?",
@@ -1425,7 +1410,7 @@
           "signup": "{credits} créditos para começar",
           "slack": "mais {credits} ao adicionar o Waka ao Slack",
           "chat_app": "mais {credits} ao vincular um app de mensagem",
-          "team": "mais {credits} ao convidar alguém ou assinar o Team"
+          "team": "mais {credits} quando dois membros verificam o e-mail ou a equipe assina o Team"
         }
       },
       "team": {
@@ -1580,7 +1565,7 @@
   "Meta": {
     "home": {
       "title": "Waka · A colega de IA da sua equipe",
-      "description": "Peça à Waka relatórios de clientes, o resumo diário da loja ou o que entrou no ar na semana, no navegador, Slack, WhatsApp ou Telegram. Você aprova os e-mails."
+      "description": "Peça à Waka, pelo navegador, Slack, WhatsApp ou Telegram, relatórios de clientes, o resumo da loja ou a semana. Você aprova e-mails externos antes."
     },
     "product": {
       "overview": {
@@ -1684,8 +1669,8 @@
       }
     ],
     "permissions": {
-      "title": "O que o proprietário autoriza",
-      "body": "Ao instalar ou atualizar o app, o proprietário da equipe ou do chat em grupo autoriza a leitura de todas as novas mensagens nos canais daquela equipe ou naquele chat, inclusive as que não mencionam a Waka. Assim, a Waka tem contexto para responder a perguntas de acompanhamento. O acesso direto a arquivos compartilhados é opcional e exige uma permissão separada da Microsoft para ler arquivos em toda a organização."
+      "title": "O que é autorizado na instalação",
+      "body": "Quando o app é instalado ou atualizado em uma equipe ou chat em grupo, o Teams pede consentimento para a leitura de todas as novas mensagens nos canais daquela equipe ou naquele chat, inclusive as que não mencionam a Waka. Assim, a Waka tem contexto para responder a perguntas de acompanhamento. O acesso direto a arquivos compartilhados é opcional e exige uma permissão separada da Microsoft para ler arquivos em toda a organização."
     }
   },
   "Slack": {

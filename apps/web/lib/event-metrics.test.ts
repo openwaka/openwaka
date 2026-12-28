@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import { AggregationTemporality, InMemoryMetricExporter, MeterProvider, PeriodicExportingMetricReader } from "@opentelemetry/sdk-metrics";
+import { ExportResultCode } from "@opentelemetry/core";
+import { AggregationTemporality, InMemoryMetricExporter, MeterProvider, PeriodicExportingMetricReader, type PushMetricExporter } from "@opentelemetry/sdk-metrics";
 import type { HookContext } from "eve/hooks";
 
 import { alertHook } from "../agent/hooks/event-log";
 import { observeReminderTick } from "../agent/lib/reminder-cron";
 import { captureEvents } from "./event-log-fixture";
-import { freshGauges, flushMetrics, recordModelCost, setMetricsSink } from "./event-metrics";
+import { freshGauges, flushMetrics, recordChannelHealth, recordModelCost, recordStarterGrantedUsd, setMetricsSink } from "./event-metrics";
 
 function collect(t: TestContext) {
   t.mock.property(process, "env", { ...process.env, OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: "http://collector.test/v1/metrics" });
@@ -107,14 +108,49 @@ test("Vercel retains the model export until flush settles and a failed exporter 
     else globals[key] = previous;
   });
   recordModelCost(0.125);
+  recordStarterGrantedUsd(1, "signup");
+  recordStarterGrantedUsd(0, "slack");
   await Promise.all(pending);
-  assert.deepEqual(points(), [["openwaka.model.cost_usd", 0.125, {}]]);
-  assert.equal(pending.length, 1);
+  assert.deepEqual(points(), [
+    ["openwaka.model.cost_usd", 0.125, {}],
+    ["openwaka.starter.granted_usd", 1, { stage: "signup" }],
+  ]);
+  assert.equal(pending.length, 2);
   setMetricsSink({ meter: new MeterProvider().getMeter("broken"), flush: async () => { throw new Error("collector down"); } });
   recordModelCost(1);
   await Promise.all(pending);
-  assert.equal(pending.length, 2);
+  assert.equal(pending.length, 3);
   process.env.OTEL_METRICS_EXPORTER = "none";
   recordModelCost(1);
-  assert.equal(pending.length, 2);
+  assert.equal(pending.length, 3);
+});
+
+test("freshGauges retries a failed export once with the same delta gauge snapshot", async t => {
+  t.mock.property(process, "env", { ...process.env, OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: "http://collector.test/v1/metrics" });
+  const backing = new InMemoryMetricExporter(AggregationTemporality.CUMULATIVE);
+  let attempts = 0;
+  const flaky: PushMetricExporter = {
+    export(metrics, done) {
+      attempts++;
+      if (attempts === 1) return done({ code: ExportResultCode.FAILED, error: new Error("rate limited") });
+      backing.export(metrics, done);
+    },
+    forceFlush: () => backing.forceFlush(),
+    shutdown: () => backing.shutdown(),
+    selectAggregationTemporality: (type) => backing.selectAggregationTemporality(type),
+  };
+  const provider = new MeterProvider({
+    readers: [new PeriodicExportingMetricReader({ exporter: freshGauges(flaky, { retryDelayMs: 5 }), exportIntervalMillis: 3_600_000 })],
+  });
+  setMetricsSink({ meter: provider.getMeter("test"), flush: () => provider.forceFlush() });
+  t.after(async () => { setMetricsSink(undefined); await provider.shutdown(); });
+
+  await recordChannelHealth({ platform: "whatsapp", ok: true });
+  await flushMetrics();
+
+  assert.equal(attempts, 2);
+  const exported = backing.getMetrics().at(-1)!.scopeMetrics.flatMap((scope) => scope.metrics);
+  const points = (name: string) => exported.find((m) => m.descriptor.name === name)?.dataPoints.map((p) => [p.attributes, p.value]) ?? [];
+  assert.deepEqual(points("openwaka.channel.up"), [[{ platform: "whatsapp" }, 1]]);
+  assert.deepEqual(points("openwaka.channel.health_checks"), [[{ platform: "whatsapp", ok: true }, 1]]);
 });

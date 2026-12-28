@@ -1,4 +1,3 @@
-import type { ConnectionAccount } from "@waka/db";
 import { record } from "./tool-support";
 
 function fieldNames(names: unknown[]) {
@@ -39,9 +38,8 @@ export function connectorInputProblem(action: Record<string, unknown>, input: Re
   return hints.join(" ");
 }
 
-export function scopeGuidance(action: Record<string, unknown>, { scope, sharedBy }: Pick<ConnectionAccount, "scope" | "sharedBy">) {
+/** `next`: who can give the account that permission, and where. */
+export function scopeGuidance(action: Record<string, unknown>, next: string) {
   const required = Array.isArray(action.requiredScopes) && fieldNames(action.requiredScopes);
-  const reconnect = scope === "team" ? "Have the member who connected the team account or a team admin reconnect it"
-    : sharedBy ? `Ask ${sharedBy}, who shares this account, to reconnect it` : "Reconnect your private account";
-  return `The service denied permission.${required ? ` This action requires: ${required}.` : ""} Choose an account with access, or reconnect on Integrations. If your team uses its own OAuth app, first ask a team admin to enable the required permission in the service’s connection settings. ${reconnect} with that permission before trying again.`;
+  return `The service denied permission.${required ? ` This action requires: ${required}.` : ""} If another connected account has access, use that one. Otherwise: ${next}`;
 }

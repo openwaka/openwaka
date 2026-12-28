@@ -35,7 +35,10 @@
       "book": "Book a live demo",
       "otherTimes": "See other times",
       "video": "Watch the video",
-      "title": ["See Waka work on", "your task."],
+      "title": [
+        "See Waka work on",
+        "your task."
+      ],
       "body": "Bring a task your team repeats, like a weekly sales report. In a 30-minute video call, we’ll walk you through it with sample data and answer your questions.",
       "contact": "Contact sales"
     },
@@ -165,7 +168,7 @@
           },
           {
             "chat": "product",
-            "label": "Slack channel sample. Leo approves a weekly product brief. Waka posts it in the same thread every Monday at 9 AM.",
+            "label": "Slack channel sample. Leo asks for a weekly product brief. Waka posts it in the same thread every Monday at 9 AM.",
             "messages": [
               {
                 "kind": "person",
@@ -177,16 +180,7 @@
               {
                 "kind": "waka",
                 "time": "16:05",
-                "text": "Every Monday at 9 AM, I’ll post last week’s product brief in this thread: merged pull requests, closed issues and signups. Should I schedule it?",
-                "buttons": [
-                  "Approve",
-                  "Deny"
-                ]
-              },
-              {
-                "kind": "waka",
-                "time": "16:06",
-                "text": "Saved. I’ll post the first brief here on Monday at 9 AM."
+                "text": "Saved. Every Monday at 9 AM, I’ll post last week’s product brief in this thread: merged pull requests, closed issues and signups. The first one arrives this Monday."
               },
               {
                 "kind": "waka",
@@ -509,7 +503,7 @@
           },
           {
             "chat": "Monday report",
-            "label": "In Telegram, Waka asks for approval to send a weekly store report. On Monday, the summary arrives with a spreadsheet.",
+            "label": "In Telegram, Waka schedules a weekly store report. On Monday, the summary arrives with a spreadsheet.",
             "messages": [
               {
                 "kind": "person",
@@ -520,16 +514,7 @@
               {
                 "kind": "waka",
                 "time": "17:02",
-                "text": "I’ll send last week’s store report here every Monday at 8 AM. Should I schedule it?",
-                "buttons": [
-                  "Approve",
-                  "Deny"
-                ]
-              },
-              {
-                "kind": "waka",
-                "time": "17:03",
-                "text": "Saved. You’ll get the first report here on Monday at 8 AM."
+                "text": "Saved. I’ll send last week’s store report here every Monday at 8 AM. You’ll get the first one this Monday."
               },
               {
                 "kind": "divider",
@@ -710,7 +695,7 @@
       "title": "You decide what goes ahead.",
       "points": [
         "Waka can look up data and put together a report on its own.",
-        "Waka asks for approval before sending an email, requesting payment or deleting data.",
+        "Waka asks for approval before sending outside your company, requesting payment or permanently deleting data.",
         "Your personal space is separate from the team’s. Only you can use your private connections.",
         "Waka encrypts connection credentials in storage."
       ],
@@ -901,7 +886,7 @@
     "overview": {
       "kicker": "Product",
       "title": "One AI coworker for the whole team.",
-      "body": "Give Waka a task in chat. It uses the tools you’ve connected to find the data, put a report together and share it in the same conversation. You approve actions like sending emails or deleting records.",
+      "body": "Give Waka a task in chat. It uses the tools you’ve connected to find the data, put a report together and share it in the same conversation. You approve actions like messaging people outside your company, spending money or permanently deleting records.",
       "card": {
         "label": "Waka’s team profile",
         "badge": "Team member",
@@ -948,12 +933,12 @@
         "points": [
           "Run once, on selected days of the week or on a set date each month",
           "Get the results where you asked",
-          "Approve recurring tasks before Waka saves them"
+          "See the time in Waka’s reply, and change or cancel it in the same chat"
         ]
       },
       "approvals": {
         "title": "You approve sensitive actions.",
-        "body": "Waka asks the person who made the request before sending an email, deleting data, requesting payment or setting up a recurring task. A chat instruction can’t override those rules, and an automation can’t approve its own actions."
+        "body": "Waka asks the person who made the request before messaging people outside your company, publishing publicly, spending money or permanently deleting data. For internal messages, automations and recoverable changes, it checks that you asked for them first, and an automation can’t approve its own actions."
       },
       "team": {
         "title": "What’s shared and what stays private?",
@@ -989,7 +974,7 @@
         },
         {
           "q": "How is Waka different from a chatbot?",
-          "a": "Waka can act on your request. It can retrieve data from a connected account, create a spreadsheet, PDF or Doc, and repeat the task on a schedule using your team’s instructions. It asks before sending emails or deleting data."
+          "a": "Waka can act on your request. It can retrieve data from a connected account, create a spreadsheet, PDF or Doc, and repeat the task on a schedule using your team’s instructions. It asks before messaging outside your company, spending money or permanently deleting data."
         },
         {
           "q": "Do I need to build a workflow first?",
@@ -1005,7 +990,7 @@
         },
         {
           "q": "What does it cost?",
-          "a": "The first team you create gets free credits that never expire, unlocked in steps as the team connects Slack and invites a teammate. Everyone shares one balance. An admin can review prices in Billing and upgrade to Team for monthly credits. Active Team subscribers can also buy top-ups."
+          "a": "Eligible teams can earn free credits once per account. They never expire. Connecting Slack and having two members verify their emails each unlock a separate reward. Everyone shares one balance. An admin can review prices in Billing and upgrade to Team for monthly credits. Active Team subscribers can also buy top-ups."
         }
       ]
     },
@@ -1117,7 +1102,7 @@
             },
             {
               "h": "Nothing reaches a client unapproved",
-              "b": "By default, Waka asks before it sends an email, posts or deletes. You can set any other tool, such as campaign edits, to ask first."
+              "b": "By default, Waka asks before it emails clients, posts publicly, spends money or permanently deletes data. You can set any other tool, such as campaign edits or internal sends, to ask first."
             }
           ]
         },
@@ -1132,7 +1117,7 @@
           },
           {
             "q": "Will Waka email a client without asking?",
-            "a": "Not by default. Waka shows you the recipient, the message and the attachment first, and sends the email only after you approve. That changes only if your team sets the send tool to run automatically."
+            "a": "Not by default. Because clients are outside your company, Waka shows you the recipient, the message and the attachment first, and sends the email only after you approve. That changes only if your team sets the send tool to run automatically."
           },
           {
             "q": "Can the whole team use Waka?",
@@ -1263,7 +1248,7 @@
           },
           {
             "q": "Can I get the brief every morning?",
-            "a": "Yes. Ask for it every weekday at 8 AM, for example. Once you approve, Waka posts it in the same conversation each time. WhatsApp only allows replies within 24 hours of your last message."
+            "a": "Yes. Ask for it every weekday at 8 AM, for example. Waka then posts it in the same conversation each time. WhatsApp only allows replies within 24 hours of your last message."
           }
         ]
       },
@@ -1370,7 +1355,7 @@
             },
             {
               "h": "You decide what it can change",
-              "b": "Set each tool to run automatically, ask first or stay off. By default, Waka asks before it sends, invites or deletes."
+              "b": "Set each tool to run automatically, ask first or stay off. By default, Waka asks before it emails outside your company, invites external guests, spends money or permanently deletes data."
             },
             {
               "h": "Open source, with the model you choose",
@@ -1381,7 +1366,7 @@
         "faq": [
           {
             "q": "Does Waka change our code or deploy anything?",
-            "a": "Only if you connect a tool that allows it and ask Waka to. With GitHub connected, Waka can commit files, merge pull requests and run workflows. By default, it asks before it commits or deletes a file. You can set each tool to run automatically, ask first or off."
+            "a": "Only if you connect a tool that allows it and ask Waka to. With GitHub connected, Waka can commit files, merge pull requests and run workflows. By default, it can make a commit you ask for directly, and asks first when it isn’t sure or the change can’t be undone. You can set each tool to run automatically, ask first or off."
           },
           {
             "q": "Which tools does Waka work with?",
@@ -1425,7 +1410,7 @@
           "signup": "{credits} credits to start",
           "slack": "{credits} more when you add Waka to Slack",
           "chat_app": "{credits} more when you link a chat app",
-          "team": "{credits} more when you invite a teammate or start Team"
+          "team": "{credits} more when two members verify their emails or you start Team"
         }
       },
       "team": {
@@ -1580,7 +1565,7 @@
   "Meta": {
     "home": {
       "title": "Waka · Your team’s AI coworker",
-      "description": "Ask Waka for client reports, the morning store brief or what shipped this week in your browser, Slack, WhatsApp or Telegram. You approve emails before they go out."
+      "description": "Ask Waka for client reports, morning briefs or weekly updates in your browser, Slack, WhatsApp or Telegram. You approve external emails first."
     },
     "product": {
       "overview": {
@@ -1684,8 +1669,8 @@
       }
     ],
     "permissions": {
-      "title": "What the room owner approves",
-      "body": "When the app is installed or upgraded, the team or group chat owner grants access to all new messages in that scope, including those without a mention. This gives Waka context for follow-ups. Direct access to shared files is optional and requires separate Microsoft permission to read files across the organization."
+      "title": "What you agree to on installation",
+      "body": "When someone installs or upgrades the app in a team or group chat, Teams asks for consent to all new messages there, including those without a mention. This gives Waka context for follow-ups. Direct access to shared files is optional and requires separate Microsoft permission to read files across the organization."
     }
   },
   "Slack": {

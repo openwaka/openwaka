@@ -14,7 +14,7 @@ export const dataActions = [
   action("gmail.get_message", "Read a full Gmail message by its ID. 读取邮件正文", { id: text }, ["id"]),
   action("gmail.send_email", "Send an email with optional base64 attachments.", {
     to: text, subject: text, body: text, attachments: { type: "array", items: {
-      type: "object", properties: { name: text, contentBase64: text }, required: ["name", "contentBase64"],
+      type: "object", properties: { name: text, filename: text, contentBase64: text }, required: ["contentBase64"],
     } },
   }, ["to", "subject", "body"], "write"),
   action("attio.search_records", "Search CRM customer and order records by name. 搜索客户订单记录", { query: text }, ["query"]),
@@ -219,7 +219,7 @@ export function executeDataAction(actionId, input, fault) {
 /** Store attachment fingerprints in the send log without retaining the base64 payload. */
 export function recordedInput(actionId, input) {
   if (actionId !== "gmail.send_email" || !Array.isArray(input.attachments)) return input;
-  return { ...input, attachments: input.attachments.map(({ name, contentBase64 }) => ({
-    name, sha256: createHash("sha256").update(Buffer.from(contentBase64, "base64")).digest("hex"),
+  return { ...input, attachments: input.attachments.map(({ name, filename, contentBase64 }) => ({
+    name: name ?? filename, sha256: createHash("sha256").update(Buffer.from(contentBase64, "base64")).digest("hex"),
   })) };
 }

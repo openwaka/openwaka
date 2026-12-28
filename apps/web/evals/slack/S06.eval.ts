@@ -2,7 +2,7 @@ import { defineEval } from "eve/evals";
 import type config from "../evals.config";
 import { fixture } from "./fixture";
 import { equals } from "eve/evals/expect";
-import { SLACK_REFUSAL } from "../../agent/lib/slack-refusal";
+import { SLACK_REFUSAL, slackGuestRefusal } from "../../agent/lib/slack-refusal";
 import { envelope } from "./events";
 
 export default defineEval<typeof config>({
@@ -22,7 +22,7 @@ export default defineEval<typeof config>({
       f.check((await age(3)).length, "claimed room/thread window", 1);
       await f.message("Again?", { actor: "guest", channel, thread: root });
       f.check(f.ephemeral.length === 1 && f.calls.some(c => c.op === "chat.postEphemeral" && c.fields.user === f.users.guest &&
-        c.fields.text === SLACK_REFUSAL.guest.en), "requester-only repeat at minute three");
+        c.fields.text === slackGuestRefusal("en", f.profiles.get(f.users.bob)!.real_name as string)), "requester-only repeat at minute three");
       await age(5);
       await f.message("Thanks!", { channel, thread: root, follow: true });
       f.check(f.accepted.length, "no follow delivery at minute eight", 2);

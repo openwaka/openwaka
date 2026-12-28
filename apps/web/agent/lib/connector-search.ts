@@ -1,4 +1,4 @@
-import type { OomolTeamClient } from "@waka/connector-client";
+import { OomolConnectorError, type OomolTeamClient } from "@waka/connector-client";
 import { logOomolFailure } from "../../lib/upstream-events";
 import { SEARCH_INLINE_RESULT_CHARS } from "./external-output";
 import { record } from "./tool-support";
@@ -6,8 +6,8 @@ import { record } from "./tool-support";
 type Action = Record<string, unknown>;
 
 /**
- * What an action's schema does not say and models keep getting wrong, by action. Shown wherever a model meets the action: search and connector_get_action.
- * Add one only for a rejection seen in real use, and only if a comparison shows that it helps.
+ * What an action's schema does not say and models keep getting wrong, by action. Search and integration_describe show it.
+ * Add one only for a rejection seen repeatedly in real use.
  */
 export const ACTION_TIPS: Record<string, string> = {
   "posthog.run_query": "HogQL rejects filtering, grouping, sorting or calculating on the whole properties column, such as toString(properties), JSONExtractKeys(properties) or any(properties). Select properties as it is, or name the one you need, like properties.$browser. To find property names, use posthog.list_property_definitions.",
@@ -15,6 +15,7 @@ export const ACTION_TIPS: Record<string, string> = {
 
 /** Arguments of an action: those it cannot run without, with types, and the names of all others. */
 type Arguments = { required?: string; other?: string };
+type Hints = Arguments & { tip?: string };
 
 function typeNames(schema: unknown): string[] {
   const { type, items, anyOf, oneOf } = record(schema) ?? {};
@@ -71,7 +72,10 @@ function argumentsInService(team: OomolTeamClient, service: string) {
   const entry: { arguments: Promise<Map<string, Arguments>>; expiresAt: number } = {
     expiresAt: Date.now() + CACHE_MS,
     arguments: team.listActions(service, { timeoutMs: LIST_TIMEOUT_MS })
-      .then(actions => new Map(actions.map(action => [actionName(action), argumentsOf(action)])))
+      .then(actions => {
+        if (!Array.isArray(actions)) throw new OomolConnectorError(502, "invalid_response", "Action list was not returned.");
+        return new Map(actions.map((action: Action) => [actionName(action), argumentsOf(action)]));
+      })
       .catch(error => {
         logOomolFailure(error);
         entry.expiresAt = Date.now() + RETRY_MS;
@@ -83,10 +87,10 @@ function argumentsInService(team: OomolTeamClient, service: string) {
 }
 
 /**
- * The arguments of search hits, by action. A hit without a schema gets them from its service's action list.
- * That is a hint, so a list that fails or takes too long is left out. A slow one still fills the cache for the next search.
+ * The arguments and tip of each search hit. A hit without a schema gets its arguments from its service's action list.
+ * They are a hint, so a list that fails or takes too long is left out. A slow one still fills the cache for the next search.
  */
-export async function argumentsByAction(team: OomolTeamClient, actions: Action[]) {
+export async function actionHints(team: OomolTeamClient, actions: Action[]): Promise<Hints[]> {
   const found = new Map<string, Arguments>(), missing = new Set<string>();
   for (const action of actions) {
     if (record(action.inputSchema)) found.set(actionName(action), argumentsOf(action));
@@ -96,22 +100,20 @@ export async function argumentsByAction(team: OomolTeamClient, actions: Action[]
   await Promise.race([
     new Promise<void>(resolve => { timer = setTimeout(resolve, WAIT_MS); }),
     Promise.all([...missing].map(async service => {
-      for (const [action, names] of await argumentsInService(team, service)) found.set(action, names);
+      for (const [action, names] of await argumentsInService(team, service)) if (!found.has(action)) found.set(action, names);
     })),
   ]);
   clearTimeout(timer);
-  return found;
+  return actions.map(action => {
+    const tip = ACTION_TIPS[actionName(action)];
+    return { ...found.get(actionName(action)), ...(tip && { tip }) };
+  });
 }
 
-/** The hits with their arguments and tips, as far as they fit in a result shown inline. The hits always stay. */
-export function searchResult<T extends Action>(actions: T[], names: Map<string, Arguments>) {
-  type Hit = T & Arguments & { tip?: string };
-  const hits = (keep: (keyof Arguments | "tip")[]) => ({
-    actions: actions.map((action): Hit => {
-      const hints: Record<string, string | undefined> = { ...names.get(actionName(action)), tip: ACTION_TIPS[actionName(action)] };
-      return { ...action, ...Object.fromEntries(keep.flatMap(key => hints[key] ? [[key, hints[key]]] : [])) };
-    }),
-  });
-  const choices = [hits(["required", "other", "tip"]), hits(["required", "tip"]), hits(["required"])];
-  return choices.find(choice => JSON.stringify(choice).length <= SEARCH_INLINE_RESULT_CHARS) ?? hits([]);
+/** A search result without the hints of connected apps that do not fit when it is shown inline. Nothing else is dropped. */
+export function fitHints<T extends { actions: Action[] }>(result: T): T {
+  const without = (...keys: (keyof Hints)[]): T => ({ ...result, actions: result.actions.map(action => action.source === "oomol"
+    ? Object.fromEntries(Object.entries(action).filter(([key]) => !keys.includes(key as keyof Hints))) : action) });
+  const choices = [result, without("other"), without("other", "tip")];
+  return choices.find(choice => JSON.stringify(choice).length <= SEARCH_INLINE_RESULT_CHARS) ?? without("other", "tip", "required");
 }

@@ -90,7 +90,7 @@ async function dueRun(visibility: "personal" | "org" = "personal", title = "Week
   const report = (outcome: string) => inside(() => dynamicEvaluate(reportProblem)({ session }).execute({ outcome, problem: "other", what: "The send needs approval" }, { session }));
   const record = async () => (await readStoppedRun(ada, runId))?.run ?? null;
   return { auth, taskId: task.id, segmentId, runId, play, call, report, inside, record,
-    url: `https://waka.example/reminders/${task.id}?tab=runs&run=${runId}` };
+    url: `https://waka.example/reminders/${task.id}?tab=runs&run=${runId}&org=${orgId}` };
 }
 
 const rows = async () => (await db.select().from(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, PREFIX)))
@@ -116,7 +116,7 @@ test("a run refused an approval delivers its reply with the link and can be cont
   await run.play("turn.settled", { turnId: "turn", outcome: "completed" });
 
   assert.deepEqual(sent.map(({ text, link }) => ({ text, link })), [{ text: "The report is ready but not sent.",
-    link: { label: "View this run", path: new URL(run.url).pathname + new URL(run.url).search, stopped: true, hint: "You can continue it from the run page." } }]);
+    link: { organizationId: orgId, label: "View this run", path: `/reminders/${run.taskId}?tab=runs&run=${run.runId}`, stopped: true, hint: "You can continue it from the run page." } }]);
   const record = await run.record();
   assert.equal(record?.reason, "approval_required");
   assert.deepEqual(record?.steps?.map(({ name, outcome }) => [name, outcome]), [["read_file", "done"], ["send_email", "needs_approval"], ["call_api", "needs_approval"]]);
@@ -379,8 +379,36 @@ test("the notice says why in each language, with a link; continuing is offered o
       assert.match(text, /View this run: https/);
     }
   }
-  assert.match((await notice("credits_exhausted")).text, /out of credits\. Ask an admin to add credits\./);
+  // Only Teams leaves topping up out.
+  assert.match((await notice("low_balance_busy")).text, /Retry later or add credits\./);
+  assert.match((await notice("credits_exhausted")).text, /out of credits\. Ask an admin \(Member\) to add credits\./);
   assert.match((await notice("turn_limit_reached")).text, /raise the limit\.\n\nYou can continue it/);
+});
+
+test("in Teams a run that stopped for credits never asks for payment or names admins", async (t) => {
+  const contact = { en: "Please contact a team admin.", zh: "请联系团队管理员。", "pt-BR": "Fale com um administrador da equipe.", de: "Wenden Sie sich an einen Team-Admin." };
+  t.after(() => db.update(tables.user).set({ locale: "en" }).where(eq(tables.user.id, userId)));
+  for (const locale of ["zh", "pt-BR", "de", "en"] as const) {
+    await db.update(tables.user).set({ locale }).where(eq(tables.user.id, userId));
+    for (const reason of ["credits_exhausted", "low_balance_busy"]) {
+      const { segmentId } = await dueRun();
+      const inWeb = await db.query.message.findFirst({ where: { id: segmentId }, columns: { chatId: true } });
+      const chat = eq(tables.chat.id, inWeb!.chatId);
+      await db.update(tables.chat).set({ platform: "teams" }).where(chat);
+      const texts: string[] = [];
+      try {
+        await failScheduledRun(segmentId, reason, async (text, { markdown, outside }) => { texts.push(text, markdown, outside); });
+      } finally {
+        await db.update(tables.chat).set({ platform: "web" }).where(chat);
+      }
+      assert.equal(texts.length, 3);
+      for (const text of texts) {
+        // The link carries a random id, which can spell "pay".
+        assert.doesNotMatch(text.replace(/https?:\/\/[^\s)]+/g, ""), /top.?up|add credits|pay|billing|充值|补充积分|付款|账单|adicion|recarga|Cobrança|Faturamento|auflad|aufzuladen|Abrechnung|Member/i);
+        if (reason === "credits_exhausted") assert.ok(text.includes(contact[locale]), text);
+      }
+    }
+  }
 });
 
 test("a run that belongs to no scheduled task, such as a request in a file comment, is not kept or linked", async () => {

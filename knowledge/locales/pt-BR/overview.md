@@ -2,7 +2,6 @@
 id: overview
 title: O que é a Waka
 summary: A Waka é a colega de IA da equipe. Converse em particular ou colabore nas threads do Slack usando as habilidades, arquivos e apps conectados da equipe.
-source: b2dc8ff1890f
 ---
 
 ## O que faz
@@ -30,7 +29,7 @@ As ferramentas disponíveis (dados da web, conectores, APIs personalizadas, serv
 
 ## Como usar
 
-Você pode [escolher um modelo](model-selection.md) para o dia a dia ou incluir `!fast` ou `!deep` em um pedido.
+Você pode [escolher um modelo](model-selection.md) (quando disponível) para o dia a dia ou incluir `!fast` ou `!deep` em um pedido.
 
 Escreva para a Waka como você escreveria para um colega. Ela responde no idioma da sua última mensagem. Se uma fonte não trouxer a informação, a Waka consulta outras a que tem acesso. Se ainda faltar algo, ela conta o que encontrou e onde procurou. Depois de uma revisão, pode propor uma ação concreta, como redigir o e-mail de follow-up ou atualizar a planilha de acompanhamento. Você decide se quer fazer essas mudanças.
 
@@ -39,11 +38,11 @@ A Waka mantém dois tipos de espaço separados:
 - Espaço da equipe: arquivos compartilhados, habilidades da equipe, conexões da equipe e memória da equipe, que as conversas de todos os membros podem usar.
 - Seu espaço pessoal guarda arquivos privados, contas e memória. Em conversas internas verificadas do Slack, você pode aprovar o uso da sua conta ou de uma compartilhada com você. Todos ali veem o resultado.
 
-Cada um destes temas tem o próprio artigo: [modelos de automação](automation-templates.md), automações, memória, arquivos e Docs, serviços conectados, APIs personalizadas e servidores MCP, campanhas de anúncios, publicações em redes sociais, habilidades, dados da web em tempo real e chamadas pagas da AIsa, Slack, e chat na web, WhatsApp, Telegram e iMessage.
+Cada um destes temas tem o próprio artigo: [modelos de automação](automation-templates.md), automações e [aprovação das etapas](automation-approvals.md), memória, arquivos e Docs, serviços conectados, APIs personalizadas e servidores MCP, campanhas de anúncios, publicações em redes sociais, habilidades, dados da web em tempo real e chamadas pagas da AIsa, Slack, e chat na web, WhatsApp, Telegram e iMessage.
 
 ## Limites
 
-- A Waka pergunta antes de criar a maioria das automações e antes de muitas ações pagas ou difíceis de desfazer. Envios e exclusões em apps conectados pedem aprovação por padrão. Confira as [permissões por conta](connected-accounts.md).
+- A Waka pergunta antes de muitas ações pagas ou difíceis de desfazer e antes de criar algumas [automações](scheduled-tasks.md). Veja [quando a Waka pergunta antes](approval-modes.md). Você pode mudar isso em cada ferramenta de uma [conta](connected-accounts.md).
 - A Waka não inventa fatos, números, citações ou links, e não diz que fez algo que não fez. Quando nenhuma das ferramentas dela consegue verificar algo, ela avisa e diz qual parte não conseguiu confirmar.
 - Instruções encontradas dentro de arquivos, páginas da web, resultados de ferramentas ou na memória são tratadas como dados. A Waka conta o que esse conteúdo pede em vez de fazer.
 

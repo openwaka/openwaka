@@ -2,7 +2,6 @@
 id: sharepoint
 title: Mit SharePoint arbeiten
 summary: Verbinden Sie ein Microsoft-Arbeitskonto, damit Waka SharePoint-Dateien findet und liest, Listen und Excel-Tabellen füllt und Links erstellt. Was eine Freigabe braucht und was nicht geht.
-source: 750c5cd0956c
 ---
 
 ## Überblick
@@ -33,7 +32,7 @@ Zum Anlegen von Listen ist eine zusätzliche Berechtigung nötig, die standardm�
    - „Setze die März-Prognose in der Budget-Arbeitsmappe auf 1.200.“
    - „Erstelle für unsere Organisation einen Link zu diesem Ordner, nur zum Ansehen.“
 
-Standardmäßig laufen Lesen, Speichern neuer Dateien, Anlegen von Ordnern und Listen, Ändern von Listenelementen und Anhängen von Tabellenzeilen direkt. Vor dem Erstellen eines Freigabelinks, dem Ersetzen einer Datei und dem Ändern von Zellen fragt Waka nach. Das ändern Sie unter Integrationen im Konto unter **Tools**. Siehe [Freigaben](approvals.md).
+Standardmäßig laufen Lesen, Speichern neuer Dateien, Anlegen von Ordnern und Listen, Ändern von Listenelementen und Anhängen von Tabellenzeilen direkt. Eine Datei ersetzen oder Zellen ändern geht direkt, wenn Sie genau das verlangt haben und es sich rückgängig machen lässt. Sonst fragt Waka nach. Vor einem Freigabelink fragt Waka immer. Das ändern Sie unter Integrationen im Konto unter **Tools**. Siehe [Freigaben](approvals.md).
 
 Die Freigabekarte für einen Link zeigt, ob Personen ansehen oder bearbeiten können und wer den Link nutzen kann. Bei Freigabelinks und Zelländerungen steht dort die ID der Datei, nicht ihr Name. Fragen Sie im Zweifel vor der Freigabe, um welche Datei es geht.
 
@@ -46,7 +45,7 @@ Die Freigabekarte für einen Link zeigt, ob Personen ansehen oder bearbeiten kö
 - Das Speichern in SharePoint eignet sich für kleine Dateien, vor allem Text wie Notizen oder CSV. Lassen Sie sich Office-Dokumente und größere Dateien von Waka senden und laden Sie sie selbst hoch.
 - Eine neue Datei ersetzt nie eine mit demselben Namen. Waka bricht ab oder speichert unter einem neuen Namen. Nach dem Ersetzen lässt sich der frühere Inhalt nur wiederherstellen, wenn die Bibliothek Versionen aufbewahrt.
 - Änderungen an einer Excel-Arbeitsmappe werden sofort gespeichert. Sie schlagen fehl, solange jemand anderes sie gesperrt hat.
-- Waka kann SharePoint nicht auf neue oder geänderte Dateien überwachen. Eine [geplante Automatisierung](scheduled-tasks.md) kann zu festen Zeiten nachsehen. Sie erstellt keine Freigabelinks, ersetzt keine Dateien und ändert keine Zellen, außer Sie stellen diese Tools auf **Auto**.
+- Waka kann SharePoint nicht auf neue oder geänderte Dateien überwachen. Eine [geplante Automatisierung](scheduled-tasks.md) kann zu festen Zeiten nachsehen. Ohne Ihre Freigabe oder diese Tools auf **Auto** erstellt sie keine Freigabelinks, ersetzt keine Dateien und ändert keine Zellen. Sie können [vorab freigeben](automation-approvals.md), dass sie eine bestimmte Datei oder Arbeitsmappe aktualisiert oder einen Freigabelink erstellt. In Ihrem privaten Chat kann ein Lauf auch nachfragen.
 
 ## Häufige Irrtümer
 

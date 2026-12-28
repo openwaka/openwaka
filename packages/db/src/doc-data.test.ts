@@ -300,7 +300,7 @@ test("withdrawing access erases rows in the same transaction and drops a refresh
     ["orders", () => setConnectionToolPolicy({ connectionId, actionId: source.operation, mode: "ask", updatedByUserId: actor.userId })],
     ["orders", () => setConnectionToolPolicy({ connectionId, actionId: source.operation, mode: "off", updatedByUserId: actor.userId })],
     ["orders", () => db.transaction(tx => stopConnectionDocData(tx, connectionId, { ownerMemberId: "someone-else" }))],
-    ["stock", () => db.transaction(tx => saveCustomApiOverrides(tx, api!.id, actor.userId, [{ actionId: "GET", mode: "ask" }]))],
+    ["stock", () => db.transaction(tx => saveCustomApiOverrides(tx, api!, actor.userId, [{ actionId: "GET", mode: "ask" }]))],
     ["stock", () => db.transaction(tx => updateCustomApi(tx, api!, { allowedMethods: ["POST"] }))],
     ["stock", () => db.transaction(tx => updateCustomApi(tx, api!, { allowedMethods: ["GET"], enabled: false }))],
     ["tickets", () => updateMcpServer(actor.organizationId, server!.id, { enabled: false })],

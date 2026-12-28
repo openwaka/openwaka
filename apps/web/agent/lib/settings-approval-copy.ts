@@ -97,9 +97,12 @@ export const SETTINGS_LABELS = {
 } satisfies Record<Locale, Record<string, string>>;
 
 /** One card for every settings change: a fixed heading, then the exact values. Text is never shortened. */
+export const settingsTitle = (heading: Heading | "team", locale: Locale) =>
+  heading === "team" ? WORKSPACE_APPROVAL_COPY[locale].question : SETTINGS_APPROVAL_HEADINGS[locale][heading];
+
 function promptText(heading: Heading | "team", lines: Line[], locale: Locale, channel: string) {
   const render = (value: string) => cardText(value, channel);
-  const title = heading === "team" ? WORKSPACE_APPROVAL_COPY[locale].question : SETTINGS_APPROVAL_HEADINGS[locale][heading];
+  const title = settingsTitle(heading, locale);
   return [title, ...lines.map(line => {
     if (typeof line === "string") return line;
     if (line.item !== undefined) return `• ${render(line.item)}`;

@@ -13,7 +13,7 @@ ownerDoc: docs/scheduled-tasks.md
 
 ## What it does
 
-An automation is work Waka starts on its own, on a schedule or when something happens. [Event ones](event-triggers.md) work differently. Results go to the original chat by default.
+An automation is work Waka starts on its own, on schedule or when something happens. [Event ones](event-triggers.md) work differently. Results go to the original chat by default.
 
 Schedule once, daily, weekly, monthly (short months use the last day) or every N minutes. Times use your account zone at creation, then the team zone or UTC.
 
@@ -23,7 +23,7 @@ DMs default to personal ones, shared rooms to team ones. Personal ones can conti
 
 Internal Slack ones can [summarize channel messages and files](channel-slack.md). For another private or shared channel, start in a DM. Waka can schedule follow-ups while waiting for results.
 
-See also [System routines](proactive-updates.md).
+Also: [System routines](proactive-updates.md).
 
 ## Availability and prerequisites
 
@@ -31,38 +31,38 @@ Use web chat, linked WhatsApp, Telegram or iMessage, Slack, the [Teams pilot](ch
 
 ## How to use it
 
-- In Slack, try “Post our weekly report in #sales every Monday at 9.”
-- Ask Waka for a sample in the app where it runs. Use a direct chat for privacy.
-- Check the next run, time zone and destination on the card when you create, resume, move or reschedule. The form shows them before you save or copy. If you approve a repeating one too late, Waka tells you the next slot. Run now shows the destination.
-- List: “What automations do I have?” or “Show every team automation.” Shared rooms hide scheduled instructions.
-- Change, pause or resume one in chat. Approve a Slack move to keep it and its history. Its memory starts fresh. For private or shared channels, you must belong too.
-- Cancel permanently after approval, or pause to skip runs.
+- In Slack, try “Post our report in #sales every Monday at 9.”
+- Ask Waka for a sample in a direct chat in the app where it runs.
+- Check the next run, time zone and destination in the reply, card or form when you create, copy, resume, move or reschedule. If you approve a repeating one too late, Waka tells you the next slot. Run now shows the destination.
+- List: “What automations do I have?” or “Show every team automation.”
+- Edit, pause or resume in chat. Moving a Slack task keeps its history but starts fresh memory. You must belong to private or shared channels.
+- Cancel for good after approval, or pause to skip runs.
 - With [email](email-notifications.md) set up, web chat results and failures are emailed.
 - If nobody reacts to a repeating one for a week, Waka may privately ask its creator whether to keep it. With no answer in 7 days it runs weekly and says so. A reply, Slack emoji, opening its Doc, Run now, an edit or Keep restores the schedule. Waka never pauses it. Not on WhatsApp or in Teams rooms.
-- Choose Run now, or ask and confirm. A repeat within a minute reuses the run. Runs refreshes for up to two minutes. Only active ones you manage can run.
+- Choose Run now or ask in chat. Only active ones you manage can run. Repeats within a minute reuse the run. Runs refreshes for up to two minutes.
 - At the limit (usually 25 minutes), only the creator can [continue the run](approvals.md). Waiting leaves the next run on schedule.
-- If Waka could not deliver a result, fix the destination, then choose Send again on the run or ask in chat and confirm. This sends only the saved result to its current chat, with no new work or credits. If delivery is uncertain, check the chat. Waka won’t resend.
-- For Telegram, relink in Chat apps or ask an admin to set up the bot.
+- If delivery failed, fix the destination ([Slack sends a DM](slack-notices.md)). Choose Send again or ask in chat. Only the saved result goes to the current chat, at no extra cost. If delivery is uncertain, check the chat. Waka won’t resend.
+- Telegram: relink in Chat apps or ask an admin to set up the bot.
 - Stop notices link to the run and name missing approvals. Runs shows waiting and missing checks.
 - CSV includes the latest 50 runs and any older selection. Web history lists delivered filenames and PDFs. Other apps show status and reason.
 - A copied future one-off keeps its instant. Check the zone around clock changes.
 
 ## Limits and boundaries
 
-- Personal ones in Slack require a verified DM. Members can schedule team automations in verified internal channels, group DMs and enabled [Slack Connect channels](channel-slack.md). Slack Connect posts default to DM review by the creator. With external requests and automatic posts enabled, external participants can schedule and manage team ones only in that channel, in the workspace time zone. Switching to preview blocks these posts until a member creates one or automatic posting resumes. Paused or unverified external destinations block delivery.
-- Up to 30 active or paused schedules per member in a team when creating from chat.
-- Every N minutes: at least 10 (30 on some self-hosted ones), at most 31 days.
+- Personal ones in Slack require a verified DM. Members can schedule team automations in internal channels, group DMs and enabled [Slack Connect channels](channel-slack.md). Slack Connect posts default to DM review by the creator. With external requests and automatic posts enabled, external participants can schedule and manage team ones only in that channel, in the workspace time zone. Switching to preview blocks these posts until a member creates one or automatic posting resumes. Paused or unverified external destinations block delivery.
+- Up to 30 active or paused ones per member and team when created in chat.
+- Every N minutes: 10 (30 on some self-hosted ones) to 31 days.
 - Titles up to 60 characters, instructions 2,000.
-- A follow-up skips the card only if it is personal, one-off, for this chat, due within 7 days, has no custom AIsa data budget, and you have fewer than 5 active one-off personal ones.
-- Approve a per-run AIsa budget in chat or on the Automations page for automatic paid lookups up to that amount. Raising or enabling it, editing instructions, schedule or visibility, or resuming in chat needs approval. To switch one from team to personal, supply the full instruction for review.
-- Automations cannot create others or approve actions. Only Auto tools can run. A personal scheduled one can cancel itself. Without a positive AIsa budget, a one-off can move up to 3 times within 7 days of creation.
-- Only the creator manages a personal one. Any member can pause a scheduled team one; other changes need its creator or an admin.
-- Only creators can edit the instructions of those made in WhatsApp, Telegram, iMessage, Slack or Teams. They cannot be run manually, and the web app cannot move them. In Slack, creators can move team automations to new posts in joined channels. For a DM or another app, create one there and cancel the old one.
+- New tasks with default visibility and no custom budget or approved steps save directly in this DM or internal room. For one-offs beyond 7 days or new internal channel posts, Waka checks your request first. It asks if unsure, if a colleague joins or if you already have 5 active one-offs and add another.
+- Clear internal edits and resumes can go ahead directly. Changing visibility or enabling or raising a per-run AIsa budget for paid lookups needs approval. Switching to personal needs the full instruction. See [when Waka asks](approvals.md).
+- They cannot create others and run only Auto tools and [steps you approve](automation-approvals.md). A personal one can cancel itself. Without a positive AIsa budget, a one-off can move up to 3 times within 7 days of creation.
+- Only creators manage personal ones. Any member can pause a scheduled team one. Other changes need the creator or an admin.
+- Only creators can run those made in chat apps now, or edit their instructions. Admins can edit those of team ones in rooms they can open. The web app cannot move them. In Slack, creators can move team ones to new posts in joined channels. For DMs or other apps, make a new one and cancel the old.
 - Teams also delivers to [a room you name](teams-other-rooms.md). Personal ones run in DMs. Internal rooms allow only team ones. History shows no sent content. Members can follow up for seven days.
 
 ## Common misconceptions
 
-- Silence means nothing to report, not a failure.
+- Silence means nothing to report, not failure.
 - A run names missed checks even if nothing changed.
 - Waka does not "remember to check later" unless it scheduled a follow-up.
 - Replying to a separately-run result continues your normal chat, which did not see that run.

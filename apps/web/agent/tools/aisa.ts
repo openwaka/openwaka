@@ -2,21 +2,22 @@ import { captureProductEvent } from "../../lib/analytics/product-server";
 import { agentActor, agentDimensions, creditBlocked } from "../lib/product-events";
 import { waitUntil } from "@vercel/functions";
 import { createHash, randomUUID } from "node:crypto";
-import { billingEnabled, db, markedUpMicros, readAvailableCredits, readCreditMarkup, readCreditUsd, sniffContentType } from "@waka/db";
+import { billingEnabled, markedUpMicros, readAvailableCredits, readCreditMarkup, sniffContentType } from "@waka/db";
 import { defineState } from "eve/context";
 import { calls, type CallObservation } from "eve/events";
 import { defineDynamic, defineTool, toolOutput, type ToolContext } from "eve/tools";
 import { z } from "zod";
 
 import { AISA_MCP_URL, AisaResponseTooLarge, boundedText, rpcResult } from "../lib/aisa-router";
-import { formatCredits } from "../../lib/credits";
 import { eventLogsEnabled, logEvent } from "../../lib/event-log";
 import { upstreamStatusReason, type UpstreamFailureReason } from "../../lib/upstream-events";
 import { budgetOffer } from "../../lib/aisa-choices";
+import { aisaPrice } from "../../lib/aisa-price";
 import { aisaTurnLimitMicros } from "../../lib/aisa-limit";
 import type { Locale } from "../../lib/locale";
 import { approveAisaBatch, conversationKey, pinTier, readConversation, sameMember, setCap, suggestedBudgetMicros, updateConversation, type ConversationSpend } from "../lib/aisa-budget";
 import { workspaceDirectory } from "../lib/workspace";
+import { liveScheduledTask } from "../lib/scheduled-task-row";
 import { memberLocale } from "../lib/connector-sign-in";
 import { aisaLookupSummary } from "../lib/aisa-approval-copy";
 import { CALL_FAILED, memberScope, needsUserApproval, parseToolInput, record, requireMember, WRITE_UNKNOWN, type MemberAuth } from "../lib/tool-support";
@@ -25,6 +26,8 @@ import { logUnreconciledAisaJob, parseAisaSettlement, registerAisaAsyncJob, sett
 import {
   acquireOrRenewLowBalanceLease,
   aisaCreditHoldId,
+  creditHoldRefusal,
+  creditsShortMessage,
   LOW_BALANCE_BUSY_MESSAGE,
   LOW_BALANCE_LEASE_THRESHOLD_MICROS,
   MAX_CHARGE_MICROS,
@@ -34,15 +37,6 @@ import {
 } from "../lib/turn-credits";
 
 const usd = (micros: number) => micros / 1_000_000;
-/** Why a paid batch cannot start, with the numbers, so the model can say what is left and what is on hold. */
-function creditsShortMessage(needed: bigint, available: bigint, heldByJobs: bigint) {
-  const credits = (micros: bigint, rounding?: "ceil") => formatCredits(micros, "en", readCreditUsd(), { grouping: false, rounding });
-  // Rounded up, so it never reads as the same number the team can use.
-  const short = `The team does not have enough credits for this AIsa quote: it needs ${credits(needed, "ceil")} and the team can use ${credits(available)} now.`;
-  return heldByJobs > BigInt(0)
-    ? `${short} Another ${credits(heldByJobs)} are on hold for jobs still running, such as a video. Retry once they finish or add credits.`
-    : short;
-}
 const DEFAULT_ABORT_SETTLE_GRACE_MS = 3_000;
 const PAID_TIMEOUT_MS = 240_000;
 let abortSettleGraceMsForTests: number | null = null;
@@ -221,37 +215,8 @@ export function formatAisaUsd(microsValue: number): string {
 export async function readScheduledAisaBudget(auth: MemberAuth): Promise<ScheduledAisaBudget> {
   const attrs = auth.current?.attributes;
   if (!attrs?.scheduledOccurrenceId) return { scheduled: false };
-  const scope = memberScope(auth);
-  const { scheduledOccurrenceId: occurrenceId, scheduledReminderId: reminderId } = attrs;
-  if (!scope || typeof occurrenceId !== "string" || typeof reminderId !== "string") {
-    return { scheduled: true, valid: false, budgetMicros: null };
-  }
-  const occurrence = await db.query.reminderOccurrence.findFirst({
-    where: { id: occurrenceId, reminderId, status: "executed" },
-    columns: {},
-    with: {
-      reminder: {
-        columns: {
-          organizationId: true,
-          createdByUserId: true,
-          visibility: true,
-          executionMode: true,
-          status: true,
-          aisaBudgetMicros: true,
-        },
-      },
-    },
-  }).then((row) => row ?? null);
-  const task = occurrence?.reminder;
-  if (!task || task.organizationId !== scope.orgId || task.executionMode !== "turn" || task.status === "cancelled") {
-    return { scheduled: true, valid: false, budgetMicros: null };
-  }
-  const identityMatches =
-    (task.visibility === "personal" && scope.userId !== null && task.createdByUserId === scope.userId) ||
-    (task.visibility === "org" && scope.userId === null);
-  if (!identityMatches) {
-    return { scheduled: true, valid: false, budgetMicros: null };
-  }
+  const task = await liveScheduledTask(auth);
+  if (!task) return { scheduled: true, valid: false, budgetMicros: null };
   return { scheduled: true, valid: true, budgetMicros: task.aisaBudgetMicros ?? null };
 }
 
@@ -885,8 +850,8 @@ export function aisaTools(
         metadata: ({ ok, spentMicros, billedMicros, report }) => ({ ok, spentMicros, billedMicros, report }),
         summarize: ({ calls = [] }) => {
           const previewChars = Math.min(240, Math.floor(1_200 / Math.max(1, calls.length)));
-          return { calls: calls.map((call) => call.ok
-            ? { tool: call.tool, ok: true, ...summarizeResult(call.data, previewChars),
+          return { calls: calls.map((call, index) => call.ok
+            ? { tool: call.tool, ok: true, ...summarizeResult(call.data, `.calls[${index}].data`, previewChars),
               ...(call.images && { images: call.images }), ...(call.imageError && { imageError: call.imageError }) }
             : call) };
         },
@@ -922,11 +887,11 @@ export function aisaTools(
           const offer = prompts.get(callId);
           const locale = offer?.locale ?? "en";
           const entries = quotedEntries(input);
-          const total = formatAisaUsd(entries.reduce((sum, entry) => sum + entry.micros, 0));
+          const total = aisaPrice(entries.reduce((sum, entry) => sum + entry.micros, 0), locale);
           const count = input.calls.length;
           const subject = count === 1 ? "this paid request" : `${count} paid requests`;
           const lines = input.calls.slice(0, 5).map((call, i) => {
-            const price = count === 1 ? "" : ` · ${formatAisaUsd(entries[i].micros)}`;
+            const price = count === 1 ? "" : ` · ${aisaPrice(entries[i].micros, locale)}`;
             return `• ${aisaLookupSummary(call)}${price}`;
           });
           const more = count - lines.length;
@@ -948,7 +913,7 @@ export function aisaTools(
           if (offer) {
             const { state, tier } = offer;
             if (state.cap !== null) {
-              const amount = formatAisaUsd(state.spent) + " / " + formatAisaUsd(state.cap);
+              const amount = aisaPrice(state.spent, locale) + " / " + aisaPrice(state.cap, locale);
               lines.push({ en: `Conversation budget: ${amount} used`, zh: `本话题预算已用 ${amount}`, "pt-BR": `Orçamento da conversa: ${amount} usados`, de: `Budget der Unterhaltung: ${amount} verbraucht` }[locale]);
             }
             lines.push(budgetOffer(locale, tier));
@@ -989,10 +954,9 @@ export function aisaTools(
         if (billing && holdId) {
           const hold = await reserveAisaCredits({ orgId: scope.orgId, holdId, micros: needed });
           if (!hold.ok) {
-            creditBlocked(ctx.session.auth.current, creditKey, hold.held > BigInt(0) ? "low_balance_busy" : hold.jobHeld > BigInt(0) ? "held_by_pending_jobs" : "quote_exceeds_balance");
-            throw new Error(hold.held > BigInt(0)
-              ? "The team's remaining credits are reserved by other running data queries. Retry once they finish or add credits."
-              : creditsShortMessage(needed, hold.balance, hold.jobHeld));
+            const refusal = creditHoldRefusal(needed, hold);
+            creditBlocked(ctx.session.auth.current, creditKey, refusal.reason);
+            throw new Error(refusal.message);
           }
         }
         const releaseHold = () => billing && holdId ? releaseAisaCredits({ orgId: scope.orgId, holdId }) : undefined;
@@ -1211,13 +1175,14 @@ export function aisaTools(
           },
           response: sameMember,
           prompt({ input, callId }) {
-            const amount = formatAisaUsd(Math.round(input.budgetUsd * 1_000_000));
+            const locale = input.language ?? languages.get(callId) ?? "en";
+            const amount = aisaPrice(Math.round(input.budgetUsd * 1_000_000), locale);
             return {
-              en: `Set a ${amount} AIsa data budget for this conversation?\nIncludes prior spend. Valid for 7 days.`,
+              en: `Set an AIsa data budget of ${amount} for this conversation?\nIncludes prior spend. Valid for 7 days.`,
               zh: `为本对话设置 ${amount} 的 AIsa 数据预算？\n含已花费用，有效期 7 天。`,
               "pt-BR": `Definir um orçamento de dados AIsa de ${amount} para esta conversa?\nInclui gastos anteriores. Válido por 7 dias.`,
               de: `Ein AIsa-Datenbudget von ${amount} für diese Unterhaltung festlegen?\nEnthält bisherige Ausgaben. 7 Tage gültig.`,
-            }[input.language ?? languages.get(callId) ?? "en"];
+            }[locale];
           },
         },
         async execute(input, ctx) {

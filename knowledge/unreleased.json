@@ -1,7 +1,7 @@
 [
   {
-    "id": "slack-goals",
-    "reason": "Thread-based goals are awaiting release.",
-    "terms": ["ongoing goals in Slack", "Slack goals", "web goals", "goals in Teams", "goal from Teams", "pause this goal"]
+    "id": "goals-in-slack",
+    "reason": "Goals started in a Slack thread are awaiting release.",
+    "terms": ["ongoing goals in Slack", "start a goal in Slack"]
   }
 ]

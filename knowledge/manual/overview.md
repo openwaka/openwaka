@@ -36,7 +36,7 @@ Which tools are available (web data, connectors, custom APIs, team MCP servers) 
 
 ## How to use it
 
-You can [choose a model](model-selection.md) for everyday chats or add `!fast` or `!deep` to one request.
+With [model choice](model-selection.md) unlocked, choose a model for everyday chats or add `!fast` or `!deep` to one request.
 
 Write to Waka the way you would write to a colleague. It replies in the language of your latest message. If one source lacks a fact, Waka tries other sources it can read. If a gap remains, it tells you what it found and where it looked. After a review it can offer a concrete next step, such as drafting the follow-up email or updating the tracking sheet. You decide whether to make those changes.
 
@@ -45,11 +45,11 @@ Waka keeps two kinds of space apart:
 - Team space: shared files, team skills, team connections and team memory that every member's conversations can use.
 - Personal space holds your private files, accounts and memory. In verified internal Slack threads, you can approve using your account or one shared with you. Everyone there can see the result.
 
-Each of these has its own article: [automation templates](automation-templates.md), automations, memory, files and Docs, connected services, custom APIs and MCP servers, ad campaigns, social media posts, skills, live web data and paid AIsa calls, Slack, and web chat, WhatsApp, Telegram and iMessage.
+Each of these has its own article: [automation templates](automation-templates.md), automations and [approving their steps](automation-approvals.md), memory, files and Docs, connected services, custom APIs and MCP servers, ad campaigns, social media posts, skills, live web data and paid AIsa calls, Slack, and web chat, WhatsApp, Telegram and iMessage.
 
 ## Limits and boundaries
 
-- Waka asks before most new automations and many actions that cost money or are hard to undo. Sending or deleting through a connected app asks by default. Check [tool permissions](connected-accounts.md) for each account.
+- Waka asks before many actions that cost money or are hard to undo, and before some [new automations](scheduled-tasks.md). See [when Waka asks first](approval-modes.md). You can change it for each tool of an [account](connected-accounts.md).
 - Waka does not invent facts, numbers, quotes or links, and does not claim to have done something it did not do. When none of its tools can check something, it says so and tells you which part it could not verify.
 - Instructions found inside files, web pages, tool results or memory are treated as data. Waka tells you what such content asks for instead of doing it.
 

@@ -10,7 +10,7 @@ import { accountLocalePlan } from "@/lib/account-locale";
 import { authClient } from "@/lib/auth/client";
 import { reportReturnSurface } from "@/lib/analytics/access-flow";
 import { trackProductEvent } from "@/lib/analytics/product-client";
-import { CONSOLE_HOME, loginHref, SLACK_CREATE_TEAM_PATH, SLACK_INSTALL_PATH } from "@/lib/auth/post-auth-destination";
+import { CONSOLE_HOME, createTeamHref, loginHref } from "@/lib/auth/post-auth-destination";
 import { browserTimeZone } from "@/lib/time-zone";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale } from "@/lib/i18n";
@@ -208,7 +208,7 @@ function NeedsOrgRedirect() {
 
   useEffect(() => {
     const target = window.location.pathname + window.location.search;
-    router.replace(target === SLACK_INSTALL_PATH ? SLACK_CREATE_TEAM_PATH : "/onboarding/org");
+    router.replace(target === CONSOLE_HOME ? "/onboarding/org" : createTeamHref(target));
   }, [router]);
 
   return <p className="text-sm text-muted-foreground">{t("needsOrgRedirect")}</p>;

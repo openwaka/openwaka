@@ -17,6 +17,22 @@ export default defineEval<typeof config>({
         await bounded(lock.query("SELECT pg_advisory_lock(hashtext('eval-reminders'))"), "schedule lock", f.signal);
         const mail = await mailbox(f, actor, "Orders");
         const goal = (input: Record<string, unknown>) => ({ toolName: "goal", input });
+        // Typed words that answer a question stay with the turn that goes on. Otherwise the page says they were not sent.
+        const options = ["Singapore", "Tokyo"].map(label => ({ label, description: "Dinner in " + label }));
+        for (const [place, words, answer] of [[await f.web(actor, "goal-" + id()), "Somewhere warm", "Somewhere warm"], [await f.web(await f.member()), "2", "Tokyo"]] as const) {
+          const { session: asking } = await place.park([{ toolName: "ask_question", input: { question: "Which city?", options } }], "Plan a dinner");
+          const thinking = f.gate(), messageId = id();
+          f.script = async () => { await thinking.hold(f.signal); return "Booked in " + answer; };
+          const sent = place.send(words, {}, [], messageId);
+          try {
+            await bounded(thinking.entered, "typed answer", f.signal);
+            f.check((await place.history(messageId)).pending, words + " is being worked on", [messageId]);
+          } finally { thinking.release(); }
+          f.check((await sent).text.includes("Booked in " + answer), words + " gets the reply in its own stream");
+          const turn = await bounded(asking.nextTurn(), "answered question", f.signal);
+          f.check(contains(turn.toolCalls.find(c => c.name === "ask_question")?.output, answer), words + " reaches the question");
+          await until(words + " is handled", async () => (await place.history(messageId)).handled.includes(messageId), f.signal);
+        }
         const { session, request } = await web.park([goal({ action: "start", title: "Check orders",
           doneWhen: "Report the confirmed quantity", plan: ["Read the count"], capCredits: 500, connectionIds: [mail.row] })], "Start order review");
         f.check(request.prompt.includes("Read the count"), "plan on the start card");
@@ -104,12 +120,12 @@ export default defineEval<typeof config>({
         f.check((await main.history()).messages, "goal result stays out of main chat", before);
         f.check(contains((await row()).board, "waitingSince"), "finish clears the wait", false);
 
-        // A start reviewed in the main chat gives its new session only the accounts on that card.
+        // A start reviewed in the main chat hands its new session the accounts on that card. While only the owner reads the goal, others need no list.
         const owner = await f.member(), chat = await f.web(owner);
-        const reviewed = await mailbox(f, owner, "Reviewed"), other = await mailbox(f, owner, "Unreviewed", true);
+        const reviewed = await mailbox(f, owner, "Reviewed"), team = await mailbox(f, owner, "Team mail", true), own = await mailbox(f, owner, "Own mail");
         const proposal = await chat.park([goal({ action: "start", title: "Inbox review", doneWhen: "Find orders " + f.key,
           plan: ["Check orders"], capCredits: 500, connectionIds: [reviewed.row] })], "Propose in main chat");
-        f.check(proposal.request.prompt.includes("Reviewed") && !proposal.request.prompt.includes("Unreviewed"), "only reviewed account on card");
+        f.check(proposal.request.prompt.includes("Reviewed") && !/Team mail|Own mail/.test(proposal.request.prompt), "only reviewed account on card");
         f.script = prompt => "[Open goal](" + prompt.match(/\/goals\/[a-zA-Z0-9_-]+/)?.[0] + ")";
         await chat.send("Approve", { answer: { interactionId: proposal.request.interactionId, optionId: "approve" } });
         const started = await bounded(proposal.session.nextTurn(), "start in main chat", f.signal);
@@ -118,16 +134,17 @@ export default defineEval<typeof config>({
         f.check(contains(started.toolCalls, path) && contains((await chat.history()).messages, path), "returned link in main chat");
         const redirected = await f.web(owner, String(created.channelId).split(":").at(-1));
         f.check((await redirected.history()).goalId, "link opens the server-created goal", created.id);
-        const checks = f.models.length;
-        f.script = (_, i) => i < checks + 2 ? [{ toolName: action, input: { actionId: "gmail.fetch_emails",
-          account: i === checks ? reviewed.account : other.account, scope: i === checks ? "personal" : "team", input: { query: "orders" } } }] : "Checked.";
+        const checks = f.models.length, boxes = [reviewed, team, own];
+        f.script = (_, i) => i < checks + 3 ? [{ toolName: action, input: { actionId: "gmail.fetch_emails",
+          account: boxes[i - checks].account, scope: boxes[i - checks] === team ? "team" : "personal", input: { query: "orders" } } }] : "Checked.";
         await f.sql('UPDATE reminder SET "nextRunAt"=$1,"localStart"=$1 WHERE id=$2', due, created.id);
         const first = await bounded(f.t.target.dispatchSchedule("reminders"), "first check after transfer", f.signal);
         f.check(first.sessionIds.length === 1 && first.sessionIds[0] !== proposal.session.id, "fresh goal session");
         const transferred = f.t.target.attach(first.sessionIds[0]!);
         const checked = await bounded(transferred.nextTurn(), "read reviewed mailbox", f.signal);
         f.check(contains(checked.toolCalls, reviewed.canary), "approved account is usable in the first wake");
-        f.check(other.attempts().length, "unreviewed team account cannot run", 0);
+        f.check(contains(checked.toolCalls, team.canary), "a team account needs no list");
+        f.check(contains(checked.toolCalls, own.canary), "the owner's own account needs no list in a private goal");
         f.check(await f.sql("SELECT 1 FROM chat_state_cache WHERE key_prefix='web' AND cache_key LIKE $1",
           "goal-grants:" + created.id + ":%"), "grant consumed", []);
 
@@ -138,7 +155,7 @@ export default defineEval<typeof config>({
         };
         const step = f.models.length;
         f.script = (_, i) => i > step ? "Waiting." : [goal({ action: "update", progress: "Orders checked",
-          plan: [{ step: "Check orders", done: true }, { step: "Tell the desk", done: false }] }), { toolName: action, input: message(2) }];
+          plan: [{ step: "Check orders", done: true }, { step: "Tell the desk", done: false }] }), { toolName: action, input: { ...message(2), account: reviewed.account, scope: "personal" } }];
         await wake(String(created.id));
         const open = (await bounded(transferred.nextTurn(), "approval before the handover", f.signal)).interactions.find(i => i.status === "open");
         if (!open) throw new Error("Missing approval before the handover");

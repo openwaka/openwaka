@@ -1,3 +1,4 @@
+import { splitDetails } from "./approval-details";
 import type { Locale } from "./locale";
 import { shownPart } from "./shown-part";
 
@@ -45,7 +46,7 @@ export function batchCopy(heading: string, locale: Locale) {
 export const ROW_BREAK = "<br>";
 
 export function batchRows(prompt: string) {
-  const lines = prompt.trim().split(/\n+/);
+  const lines = splitDetails(prompt).card.trim().split(/\n+/);
   if (shownPart(prompt)) lines.pop();
   const heading = lines.shift() ?? "";
   const count = heading.match(/^(?:Send (\d+) emails|Proceed with these (\d+) actions|Enviar (\d+) e-mails|Realizar estas (\d+) ações)\b/) ??

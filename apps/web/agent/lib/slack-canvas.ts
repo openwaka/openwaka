@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import { callSlackApi } from "eve/channels/slack";
 
 import { slackThreadTarget } from "./slack-auth";
-import { RECONNECT, UNCONFIRMED } from "./slack-channel-manage";
+import { missingScope, UNCONFIRMED } from "./slack-channel-manage";
 import { sanitizedSlackError, verificationApi } from "./slack-channel-meta";
 import { accessibleFile, unavailableFile, verifiedFileChat, type Chat } from "./slack-file-access";
 import { record, type MemberAuth } from "./tool-support";
@@ -29,7 +29,7 @@ async function request(chat: Chat, operation: string, body: object, signal: Abor
   if (!response) throw new Error(writing ? UNCONFIRMED : UNAVAILABLE);
   if (response.ok === true) return response;
   const code = sanitizedSlackError(response.error);
-  if (code === "missing_scope") throw new Error(RECONNECT);
+  if (code === "missing_scope") throw await missingScope(chat.connection.botToken);
   if (code === "ratelimited") throw new Error("Slack is limiting requests. Try again in a minute.");
   if (operation === "files.info") throw new Error(UNAVAILABLE);
   if (code.startsWith("free_team")) throw new Error("This Slack plan does not allow standalone canvases. Offer a Waka Doc instead.");

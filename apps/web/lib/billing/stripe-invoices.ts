@@ -344,7 +344,7 @@ export async function endSubscription(stripe: Stripe, subscription: Stripe.Subsc
   }
   for (const id of purchasesToVoid) await stripe.invoices.voidInvoice(id, {}, stripeRequest);
   // Last, after every step whose failure makes Stripe retry the event, and once per subscription for repeated events.
-  if (ended && await claimEndedNotice(subscription.id)) await notifyTeamAdmins(org.id, (team) => ({ kind: "subscription_ended", team }));
+  if (ended && await claimEndedNotice(subscription.id)) await notifyTeamAdmins(org.id, (team) => ({ kind: "subscription_ended", organizationId: org.id, team }));
 }
 
 type ReclaimCreditsResult =

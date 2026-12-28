@@ -3,7 +3,7 @@
 
 [Architecture](architecture.md) · [npm advisories](#npm-advisories) · [Data sharing](privacy.md) · [Permissions](security.md) · [Report a vulnerability](../SECURITY.md)
 
-**114 direct third-party packages** and **2 local packages** across 4 manifests. The [lockfile](../pnpm-lock.yaml) also records 1,177 transitive package versions and 17 package manager entries. A single installation uses a subset of these platform variants.
+**116 direct third-party packages** and **2 local packages** across 4 manifests. The [lockfile](../pnpm-lock.yaml) also records 1,177 transitive package versions and 17 package manager entries. A single installation uses a subset of these platform variants.
 
 [Web and interface](#web-and-interface) · [Agent and chat](#agent-and-chat) · [Identity and billing](#identity-and-billing) · [Database and storage](#database-and-storage) · [APIs and integrations](#apis-and-integrations)
 
@@ -13,9 +13,9 @@
 
 ## npm advisories
 
-**npm registry** · 2026-12-24 17:33 UTC · Stale after 2026-12-25 17:33 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
+**npm registry** · 2026-12-27 16:58 UTC · Stale after 2026-12-28 16:58 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
 
-| Severity | Production (906) | All (1,308) |
+| Severity | Production (908) | All (1,310) |
 | --- | ---: | ---: |
 | 🔴 Critical | 0 | 0 |
 | 🟠 High | 0 | 0 |
@@ -128,9 +128,11 @@ Manifests · [Root](../package.json) · [apps/web](../apps/web/package.json) · 
 
 | Package | Version | What it does | Security | Patched range |
 | --- | --- | --- | --- | --- |
+| [disposable-email-domains](https://www.npmjs.com/package/disposable-email-domains/v/1.0.62) | 1.0.62 | Excludes known disposable email domains from the starter credit offer | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:disposable-email-domains+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=disposable-email-domains@1.0.62) | — |
+| [free-email-domains](https://www.npmjs.com/package/free-email-domains/v/1.16.46) | 1.16.46 | Excludes public mail providers from company email domain checks and the starter offer limit | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:free-email-domains+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=free-email-domains@1.16.46) | — |
 | [@modelcontextprotocol/sdk](https://www.npmjs.com/package/@modelcontextprotocol/sdk/v/1.32.1) | 1.32.1 | Connects to team-configured MCP servers | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@modelcontextprotocol/sdk+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=@modelcontextprotocol/sdk@1.32.1) | — |
 | [undici](https://www.npmjs.com/package/undici/v/7.30.2) | 7.30.2 | Sends HTTP requests for MCP connections | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:undici+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=undici@7.30.2) | — |
-| [tldts](https://www.npmjs.com/package/tldts/v/7.4.19) | 7.4.19 | Parses MCP server domains for icon lookup and OAuth issuer checks | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:tldts+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=tldts@7.4.19) | — |
+| [tldts](https://www.npmjs.com/package/tldts/v/7.4.19) | 7.4.19 | Parses MCP server domains for icon lookup and OAuth issuer checks, and email domains for the starter offer limit | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:tldts+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=tldts@7.4.19) | — |
 | [zod](https://www.npmjs.com/package/zod/v/4.6.7) | 4.6.7 | Validates API contracts and tool inputs | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:zod+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=zod@4.6.7) | — |
 | [@vercel/flags-core](https://www.npmjs.com/package/@vercel/flags-core/v/1.12.1) | 1.12.1 | Evaluates server-side feature flags for teams and users | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@vercel/flags-core+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=@vercel/flags-core@1.12.1) | — |
 | [@vercel/functions](https://www.npmjs.com/package/@vercel/functions/v/3.11.2) | 3.11.2 | Keeps functions alive while background work finishes | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@vercel/functions+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=@vercel/functions@3.11.2) | — |
@@ -303,6 +305,7 @@ The [workflows](../.github/workflows) reference tags that can move.
 | --- | --- | --- | --- | --- |
 | [actions/cache](https://github.com/actions/cache/tree/v4) | v4 | Caches build and test files across jobs | ⚪ Not scanned<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:actions+affects:actions/cache+sort:updated-desc) | — |
 | [actions/checkout](https://github.com/actions/checkout/tree/v4) | v4 | Checks out the repository | ⚪ Not scanned<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:actions+affects:actions/checkout+sort:updated-desc) | — |
+| [actions/download-artifact](https://github.com/actions/download-artifact/tree/v4) | v4 | Hands the one build of the browser tests to every part of the run | ⚪ Not scanned<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:actions+affects:actions/download-artifact+sort:updated-desc) | — |
 | [actions/setup-node](https://github.com/actions/setup-node/tree/v4) | v4 | Installs Node.js for CI | ⚪ Not scanned<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:actions+affects:actions/setup-node+sort:updated-desc) | — |
 | [actions/upload-artifact](https://github.com/actions/upload-artifact/tree/v4) | v4 | Stores test reports and artifacts | ⚪ Not scanned<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:actions+affects:actions/upload-artifact+sort:updated-desc) | — |
 | [pnpm/action-setup](https://github.com/pnpm/action-setup/tree/v4) | v4 | Provides the pnpm command | ⚪ Not scanned<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:actions+affects:pnpm/action-setup+sort:updated-desc) | — |

@@ -1,3 +1,5 @@
+import { aisaPrice, creditPricing } from "../../lib/aisa-price";
+import { ReviewTooLong } from "../../lib/approval-copy";
 import { localeTag, type Locale } from "../../lib/locale";
 import { cardFieldLines, cardValue, type CardField } from "./approval-card-fields";
 import { record } from "./tool-support";
@@ -87,14 +89,31 @@ const when = {
 
 export type SocialPrice = { kind: "per_post" | "fixed" | "removal"; micros: number | null };
 
-/** The same US$ form as the AIsa data lookup cards. */
-function amount(micros: number) {
-  const [dollars, cents = ""] = (micros / 1_000_000).toFixed(6).replace(/0+$/, "").split(".");
-  return `US$${dollars}.${cents.padEnd(2, "0")}`;
-}
+/** What a team with credits pays. The amount is AIsa's highest price, marked up and rounded up. */
+const inCredits: Record<SocialPrice["kind"], Record<Locale, (price: string | null) => string>> = {
+  per_post: {
+    en: (price) => `${price ? `up to ${price}, ` : ""}taken from your team's credits per platform once published`,
+    zh: (price) => `${price ? `最多 ${price}，` : ""}按平台在发布成功后从团队积分中扣除`,
+    "pt-BR": (price) => `${price ? `até ${price}, ` : ""}descontado dos créditos da equipe por plataforma após a publicação`,
+    de: (price) => `${price ? `bis zu ${price}, ` : ""}pro Plattform nach der Veröffentlichung vom Guthaben des Teams abgebucht`,
+  },
+  removal: {
+    en: (price) => `${price ? `up to ${price}, ` : ""}taken from your team's credits to remove the X post`,
+    zh: (price) => `${price ? `最多 ${price}，` : ""}删除 X 帖子时从团队积分中扣除`,
+    "pt-BR": (price) => `${price ? `até ${price}, ` : ""}descontado dos créditos da equipe para remover a postagem do X`,
+    de: (price) => `${price ? `bis zu ${price}, ` : ""}für das Entfernen des X-Beitrags vom Guthaben des Teams abgebucht`,
+  },
+  fixed: {
+    en: (price) => `${price}, taken from your team's credits when it succeeds`,
+    zh: (price) => `${price}，成功后从团队积分中扣除`,
+    "pt-BR": (price) => `${price}, descontado dos créditos da equipe quando der certo`,
+    de: (price) => `${price}, bei Erfolg vom Guthaben des Teams abgebucht`,
+  },
+};
 
 function priceText(price: SocialPrice, locale: Locale) {
-  const value = price.micros === null ? null : amount(price.micros);
+  const value = price.micros === null ? null : aisaPrice(price.micros, locale);
+  if (creditPricing()) return inCredits[price.kind][locale](value);
   if (price.kind === "per_post") {
     if (locale === "zh") return value ? `最多 ${value}，由 AIsa 按平台在发布成功后收取` : "由 AIsa 按平台在发布成功后收取";
     if (locale === "pt-BR") return value ? `até ${value}, cobrado pela AIsa por plataforma após a publicação` : "cobrado pela AIsa por plataforma após a publicação";
@@ -205,7 +224,7 @@ export function socialApprovalPrompt(input: SocialPromptInput, channel = "waka-w
     ? line(shown.length === 1 ? labels.account[locale] : labels.accounts[locale], [...new Set(shown.map(accountName))].join(", "))
     : null;
   const removed = input.removed.length ? line(labels.removed[locale], input.removed.map(accountName).join(", ")) : null;
-  const action = !post || post.kind === "delete" || post.kind === "retry" ? line(labels.action[locale], show(call.operation.summary)) : null;
+  const action = !post || post.kind === "delete" ? line(labels.action[locale], show(call.operation.summary)) : null;
   const kind = delivery(input);
   const facts = post ? null : socialCardFacts(call);
 
@@ -260,7 +279,7 @@ export function socialApprovalPrompt(input: SocialPromptInput, channel = "waka-w
       ]
       : [];
   const prompt = [heading(input, show), action, accounts, removed, ...texts, ...media, ...timing, price, ...details].filter(Boolean).join(web ? "\n\n" : "\n");
-  if (!fits(prompt, channel)) throw new Error("The approval details exceed this chat's limit. Ask the member to review it in Waka web chat.");
+  if (!fits(prompt, channel)) throw new ReviewTooLong("The approval details exceed this chat's limit.");
   return prompt;
 }
 
@@ -271,16 +290,4 @@ export function socialDisconnectPrompt(platform: string, account: string, locale
   if (locale === "pt-BR") return `Desconectar a conta "${shown}" do ${name} da equipe?\nA Waka perde o acesso a ela, e ela não pode mais ser usada em novas postagens. As postagens publicadas continuam no ${name}.`;
   if (locale === "de") return `${name}-Konto „${shown}“ des Teams trennen?\nWaka verliert den Zugriff darauf, und es kann nicht mehr für neue Beiträge verwendet werden. Veröffentlichte Beiträge bleiben auf ${name}.`;
   return `Disconnect the team's ${name} account "${shown}"?\nWaka loses access to it, and it can no longer be used for new posts. Published posts stay on ${name}.`;
-}
-
-const SIGN_IN_DM: Record<Locale, (platform: string, url: string) => string> = {
-  en: (platform, url) => `[Connect ${platform} for the team](${url})\n\nBefore you approve access, check which ${platform} account this browser is signed in to: that is the one that gets connected. Everyone on the team can then use it to post.\n\nThe link works only for a short time, so don't forward it. When you're done, tell me in the chat where you asked.`,
-  zh: (platform, url) => `[为团队连接 ${platform}](${url})\n\n授权前，请先看清这个浏览器当前登录的是哪个 ${platform} 账号：连上的就是它。连接后，团队里的每个人都可以用它发帖。\n\n链接很快会失效，请不要转发。完成后，回到刚才的聊天里告诉我一声。`,
-  "pt-BR": (platform, url) => `[Conectar ${platform} para a equipe](${url})\n\nAntes de autorizar, confira em qual conta do ${platform} este navegador está conectado: é essa que será vinculada. Depois disso, todos da equipe poderão usá-la para postar.\n\nO link vale por pouco tempo, então não o encaminhe. Quando terminar, me avise na conversa em que você pediu.`,
-  de: (platform, url) => `[${platform} für das Team verbinden](${url})\n\nPrüfen Sie vor der Freigabe, mit welchem ${platform}-Konto dieser Browser angemeldet ist: Genau dieses wird verbunden. Danach kann jeder im Team damit posten.\n\nDer Link gilt nur kurze Zeit, leiten Sie ihn also nicht weiter. Sagen Sie mir danach in dem Chat Bescheid, in dem Sie gefragt haben.`,
-};
-
-/** The private message that carries a sign-in link an admin asked for in a shared chat. */
-export function socialSignInDm(platform: string, url: string, locale: Locale) {
-  return SIGN_IN_DM[locale](socialPlatformName(platform), url.replace(/\(/g, "%28").replace(/\)/g, "%29"));
 }

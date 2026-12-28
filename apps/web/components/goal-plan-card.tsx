@@ -68,14 +68,10 @@ export function GoalPlanCard({ plan, resolved, surface, onSelect, className }: {
                   </li>
                 ))}
               </ul>
+              <p className="mt-2 text-2sm text-pretty text-muted-foreground">{plan.notice}</p>
             </dd>
           </div>
-        ) : (
-          <Term name={t("goalsPlanAccounts")}>
-            {t("goalsPlanNone")}
-            <span className="block text-2sm text-pretty text-muted-foreground">{t("goalsPlanNoneDesc")}</span>
-          </Term>
-        )}
+        ) : <Term name={t("goalsPlanAccounts")}><span className="block text-2sm text-pretty">{plan.notice}</span></Term>}
         {plan.cap === null ? null : (
           <>
             <Term name={fixed ? t("goalsCap") : <label htmlFor={`${id}-cap`}>{t("goalsCap")}</label>}>

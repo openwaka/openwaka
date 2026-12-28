@@ -70,9 +70,14 @@ export function skillChatHref(name: string, prompt?: string): string {
   return `/chat?${new URLSearchParams({ prompt: text }).toString()}`;
 }
 
-/** Command text to copy into Slack, WhatsApp, or Telegram. */
+/** Command text to copy into WhatsApp or Telegram. */
 export function skillCommandText(name: string, prompt?: string): string {
   return prompt?.trim() ? `/${name} ${prompt.trim()}` : `/${name}`;
+}
+
+/** The same for a Slack message. Slack takes a message that starts with a slash as one of its own commands and refuses to send it. */
+export function slackSkillText(name: string, prompt?: string): string {
+  return `@Waka ${skillCommandText(name, prompt)}`;
 }
 
 export type ConnectedSkillChannel = {
@@ -128,7 +133,6 @@ export function resolveConnectedSkillChannels(input: {
 
 /** Build a deep link that opens Waka in a connected external chat app, prefilling the skill command where supported. */
 export function skillChannelHref(channel: ConnectedSkillChannel, name: string, prompt?: string): string {
-  if (channel.id === "slack") return channel.openUrl;
   const command = skillCommandText(name, prompt);
   const url = new URL(channel.openUrl);
   url.searchParams.set("text", command);

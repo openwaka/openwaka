@@ -42,7 +42,8 @@ async function fixture(t: TestContext, scope: "channel" | "groupChat" = "channel
     { tenantId, aadObjectId: guest.aadObjectId, roles: ["guest"] },
   ]);
   const cards: { id: string; value?: { wakaDraft: string; decision: string }; preview: string }[] = [];
-  const statuses: string[] = [], publicPosts: string[] = [];
+  // What the room reads: an approved reply, or a note that says only where the requester should look.
+  const statuses: string[] = [], publicPosts: string[] = [], notes: string[] = [];
   const controls = { noDm: false, limit: false, failSecond: false };
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
     const { hostname, pathname } = new URL(url);
@@ -56,7 +57,10 @@ async function fixture(t: TestContext, scope: "channel" | "groupChat" = "channel
     if (pathname.endsWith("/v3/conversations")) return Response.json({ id: dm }, { status: controls.noDm ? 403 : 200 });
     const body = JSON.parse(String(init.body));
     if (pathname.includes("/" + dm + "/") && init.method === "PUT") {
-      statuses.push(body.text);
+      const { content } = body.attachments[0];
+      statuses.push(content.body[0].inlines[0].text);
+      assert.deepEqual(content.actions.map((action: { title: string }) => action.title), ["查看原会话"]);
+      assert.match(content.actions[0].url, /^https:\/\/teams\.microsoft\.com\/l\/message\/.+\/root\?/);
     } else if (pathname.endsWith("/" + dm + "/activities")) {
       const content = body.attachments[0].content;
       const link = content.actions.at(-1);
@@ -80,6 +84,10 @@ async function fixture(t: TestContext, scope: "channel" | "groupChat" = "channel
       assert.equal(pathname, "/emea/v3/conversations/" + encodeURIComponent(conversationId) + "/activities/root");
       assert.deepEqual(body.conversation, { id: conversationId });
       assert.equal(body.replyToId, "root");
+      if (/\[打开私聊\]/.test(body.text)) {
+        notes.push(body.text);
+        return Response.json({ id: randomUUID() });
+      }
       publicPosts.push(body.text);
       if (controls.limit) {
         controls.limit = false;
@@ -108,7 +116,7 @@ async function fixture(t: TestContext, scope: "channel" | "groupChat" = "channel
     const card = cards.at(-1)!;
     return submitTeamsDraft({ ...activity, value: card.value, replyToId: card.id, ...change }, direct);
   }
-  return { cards, statuses, publicPosts, controls, review, activity, direct, click, from, orgId };
+  return { cards, statuses, publicPosts, notes, controls, review, activity, direct, click, from, guest, orgId };
 }
 
 test("Only the requester's bound private card can post a draft, once", async t => {
@@ -127,6 +135,24 @@ test("Only the requester's bound private card can post a draft, once", async t =
   assert.deepEqual(f.publicPosts, ["未公开草稿"]);
   assert.equal(f.cards.length, 1);
   assert.deepEqual(f.statuses, ["回复已发布。"]);
+  assert.equal(await f.click(), "expired", "a decided draft can be told from a click that belongs to someone else");
+  assert.equal(await f.click({ from: { ...f.from, aadObjectId: "someone-else" } }), "expired");
+});
+
+test("a private draft leaves one neutral note in the external room", async t => {
+  const f = await fixture(t);
+  assert.equal(await f.review("confidential preview"), true);
+  assert.equal(f.cards.length, 1);
+  assert.equal(f.notes.length, 1);
+  assert.match(f.notes[0]!, /^我私下回复你了。 \[打开私聊\]\(https:\/\/teams\.microsoft\.com\/l\/chat\/0\/0\?users=28%3A[\w-]+\)$/);
+  assert.doesNotMatch(f.notes[0]!, /草稿|审核|confidential|wakaDraft/);
+});
+
+test("a room whose people changed while Waka was writing gets neither the draft nor a note", async t => {
+  const f = await fixture(t);
+  f.guest.id = "changed";
+  assert.equal(await f.review("confidential preview"), false, "the caller still owes the requester an answer");
+  assert.deepEqual([f.cards.length, f.notes.length, f.publicPosts.length], [0, 0, 0]);
 });
 
 test("approved replies preserve bare channel and group chat addresses", async t => {
@@ -161,14 +187,14 @@ test("A blocked DM leaves a content-free room hint and a personal message recove
   f.controls.noDm = true;
   await f.review("confidential preview");
   assert.equal(f.cards.length, 0);
-  assert.equal(f.publicPosts.length, 1);
-  assert.match(f.publicPosts[0]!, /打开私聊/);
-  assert.doesNotMatch(f.publicPosts[0]!, /confidential|wakaDraft/);
+  assert.equal(f.notes.length, 1);
+  assert.match(f.notes[0]!, /发一条消息来查看。 \[打开私聊\]/);
+  assert.doesNotMatch(f.notes[0]!, /草稿|confidential|wakaDraft/);
   await Promise.all([retryTeamsDraft(f.activity, f.direct), retryTeamsDraft(f.activity, f.direct)]);
   assert.equal(f.cards.length, 1);
   await f.click({ value: { ...f.cards[0]?.value, decision: "reject" } });
   await f.click();
-  assert.equal(f.publicPosts.length, 1);
+  assert.deepEqual([f.publicPosts.length, f.notes.length], [0, 1]);
   assert.deepEqual(f.statuses, ["草稿已放弃。"]);
 });
 

@@ -1,5 +1,6 @@
 import {
   db,
+  deleteConnections,
   transaction,
   nullable,
   tables,
@@ -22,7 +23,7 @@ export type DisconnectConnectorResult =
 
 /**
  * Pure Node/DB connector disconnect shared between Next.js API routes (`catalog-connection.ts`)
- * and Eve's agent runtime (`agent/tools/connectors.ts`). Kept free of `next/*` imports so Eve
+ * and Eve's agent runtime (`agent/integrations/connectors.ts`). Kept free of `next/*` imports so Eve
  * can load it directly.
  *
  * Enforces the exact same authorization rules as the Integrations page:
@@ -84,7 +85,7 @@ export async function disconnectConnectorAccount(
     const [current] = await tx.select({ id: tables.connection.id }).from(tables.connection).where(match).for("update");
     if (!current) return false;
     await detachAppSources(eq(tables.eventSource.connectionId, id), tx);
-    await tx.delete(tables.connection).where(match);
+    await deleteConnections(match, tx);
     return true;
   });
   if (!removed) return { ok: false, status: 409, error: "connection_changed" };

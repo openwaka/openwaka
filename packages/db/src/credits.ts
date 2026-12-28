@@ -2,7 +2,7 @@ export const MICROS_PER_USD = BigInt(1_000_000);
 export const MICROS_PER_CENT = BigInt(10_000);
 export const AUTO_TOP_UP_LIMITS = { maxThresholdUsd: BigInt(1_000), maxPeriodMoney: BigInt(10_000) } as const;
 
-export function billingEnabled(env = process.env): boolean {
+export function billingEnabled(env: Readonly<Record<string, string | undefined>> = process.env): boolean {
   return env.WAKA_BILLING === "1";
 }
 
@@ -86,4 +86,15 @@ export function readStarterStages(env: Record<string, string | undefined> = proc
     const { env: name, defaultUsd } = STARTER_STAGE_CONFIG[stage];
     return [stage, usdMicros(env[name] ?? defaultUsd, name)];
   })) as Record<StarterStage, bigint>;
+}
+
+/**
+ * Optional site-wide rolling 1-hour starter-credit issuance cap in micro-USD.
+ * Unset or `0` disables the circuit breaker.
+ */
+export function readStarterHourlyCapMicros(env: Record<string, string | undefined> = process.env): bigint | null {
+  const raw = env.WAKA_STARTER_HOURLY_CAP_USD?.trim();
+  if (!raw) return null;
+  const micros = usdMicros(raw, "WAKA_STARTER_HOURLY_CAP_USD");
+  return micros > BigInt(0) ? micros : null;
 }

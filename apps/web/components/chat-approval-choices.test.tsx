@@ -273,7 +273,7 @@ describe("ChatApprovalCard", () => {
 });
 
 describe("GoalPlanCard", () => {
-  const plan = { title: "Book ten interviews", steps: ["Pick cafés"], doneWhen: "Ten times are confirmed", accounts: [], cap: 3000, shared: false, locale: "en" as const };
+  const plan = { title: "Book ten interviews", steps: ["Pick cafés"], doneWhen: "Ten times are confirmed", accounts: [], cap: 3000, shared: false, locale: "en" as const, notice: "Automatic checks can use your own accounts and team accounts." };
   const card = (resolved: Partial<ResolvedMessagePrompt>, accounts: { provider: string; label: string }[] = []) => renderToStaticMarkup(
     <LocaleProvider initialLocale="en">
       <GoalPlanCard plan={{ ...plan, accounts }} surface="goal" onSelect={() => {}} resolved={{
@@ -481,4 +481,15 @@ it("restores the localized tool approval card and distinguishes automatic and on
     assert.ok(render(copy.deny).includes(copy.denied));
     assert.doesNotMatch(render(offer.label), /<button /);
   }
+});
+
+it("settles either approval of an automation's step as approved and only the last choice as denied", () => {
+  const answer = (optionId: string) => ({ interactionId: "run-" + "a".repeat(32), optionId });
+  const options: ChatPromptOption[] = [
+    { index: 1, label: "Only this time", tone: "primary", answer: answer("once") }, { index: 2, label: "Always for this task", tone: "default", answer: answer("always") },
+    { index: 3, label: "Don't allow", tone: "default", answer: answer("dont-allow") },
+  ];
+  const render = (selectedLabel?: string, closed = !!selectedLabel) => renderToStaticMarkup(<ChatApprovalCard heading="Report" details={[]} options={options} disabled={closed} selectedLabel={selectedLabel} groupLabel="Choices" onSelect={() => {}} />);
+  assert.equal(render().match(/<button /g)?.length, 3);
+  for (const { index, label } of options) assert.ok(render(label).includes(`data-outcome="${index === 3 ? "declined" : "approved"}"`), label);
 });

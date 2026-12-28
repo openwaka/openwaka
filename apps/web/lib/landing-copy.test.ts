@@ -105,8 +105,8 @@ describe("public page messages", () => {
 });
 
 const scenesOf = (locale: Locale, app: DemoApp): readonly DemoScene[] => LANDING_COPY[locale].demo[app].scenes;
-/** A message that reports something sent or saved outside the chat: an email, or a scheduled task. */
-const ACTED = /Gmail|已发出|任务已保存|Sent\.|Saved[.:]|Enviado\.|tarefa foi salva|Tarefa salva|Gesendet\.|Gespeichert\./;
+/** A message that reports something sent outside the chat, such as an email. A task for the same chat needs no approval. */
+const ACTED = /Gmail|已发出|Sent\.|Enviado\.|Gesendet\./;
 
 describe("homepage demo copy", () => {
   it("names every chat app Waka works in on the landing page, each with its own card", () => {
@@ -149,7 +149,7 @@ describe("homepage demo copy", () => {
             // On WhatsApp the person answers with an option's number.
             if (drawn === "options") assert.ok(scene.messages.slice(index + 1).some((m) => m.kind === "person" && /^\d$/.test(m.text)), `${locale}/whatsapp/${scene.chat} answers by number`);
           });
-          // Nothing goes out, and no task is saved, before an approval.
+          // Nothing goes out before an approval.
           const acted = scene.messages.findIndex((message) => message.kind === "waka" && ACTED.test(message.text));
           if (acted >= 0) assert.ok(scene.messages.slice(0, acted).some((message) => style(message)), `${locale}/${app}/${scene.chat} acts before an approval`);
         }
@@ -372,7 +372,7 @@ describe("Pricing page copy", () => {
     assert.equal(en.plans.free.cadence, "Up to 20,000 free credits worth $25");
     assert.equal(
       en.plans.free.features[0],
-      "For the first team you create: 2,000 credits to start, 8,000 more when you add Waka to Slack, 2,000 more when you link a chat app, and 8,000 more when you invite a teammate or start Team. They never expire.",
+      "For the first team you create: 2,000 credits to start, 8,000 more when you add Waka to Slack, 2,000 more when you link a chat app, and 8,000 more when two members verify their emails or you start Team. They never expire.",
     );
     assert.match(en.hero.body, /up to 20,000 free credits/);
     assert.match(en.cta.body, /up to 20,000 credits/);
@@ -384,7 +384,7 @@ describe("Pricing page copy", () => {
     assert.equal(changed.plans.free.cadence, "Up to 26,000 free credits worth $32.50");
     assert.equal(
       changed.plans.free.features[0],
-      "For the first team you create: 2,000 credits to start, 16,000 more when you add Waka to Slack, and 8,000 more when you invite a teammate or start Team. They never expire.",
+      "For the first team you create: 2,000 credits to start, 16,000 more when you add Waka to Slack, and 8,000 more when two members verify their emails or you start Team. They never expire.",
     );
 
     const filled = {

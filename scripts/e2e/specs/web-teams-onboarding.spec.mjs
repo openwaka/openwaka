@@ -75,11 +75,19 @@ test("Teams onboarding: connect, install, see it confirmed and get the first mes
     };
     const stepIn = (page, name) => page.getByRole("listitem").filter({ has: page.getByRole("heading", { name, exact: true }) });
 
-    // Someone found the app before their organization was connected.
-    await send("message", { text: "hello", locale: "en-US" });
-    const pointer = await waitFor(() => posts[0], { timeout: 60_000, message: "the unlinked organization reply" });
-    t.assert.ok(pointer.text.includes(origin + "/setup?app=teams"));
-    await send("message", { text: "hello again" });
+    // Someone installed the app before their organization was connected. Each message gets an answer, a retry gets none.
+    const install = { id: "unlinked-install", action: "add", locale: "en-US" };
+    await send("installationUpdate", install);
+    await waitFor(() => posts.length === 1, { timeout: 60_000, message: "the unlinked organization welcome" });
+    await send("installationUpdate", install);
+    for (const [index, text] of ["Hi", "help"].entries()) {
+      await send("message", { text, locale: "en-US" });
+      await waitFor(() => posts.length === index + 2, { timeout: 30_000, message: "the answer to " + text });
+    }
+    t.assert.match(posts[0].text, /^Hi, I’m Waka, your AI coworker\./);
+    t.assert.match(posts[1].text, /^Hi, I’m Waka\. Your Microsoft organization isn’t connected to Waka yet\./);
+    t.assert.equal(posts[2].text, posts[0].text);
+    t.assert.ok(posts.every(post => post.text.includes(origin + "/setup?app=teams")));
 
     const page = await signedIn(web.url, "en", 1280);
     await page.goto(web.url + "/onboarding/org");
@@ -137,9 +145,9 @@ test("Teams onboarding: connect, install, see it confirmed and get the first mes
     await send("installationUpdate", { action: "add" });
     await waitFor(() => posts.length > sent, { timeout: 30_000, message: "the welcome" });
     await new Promise(resolve => setTimeout(resolve, 1_000));
-    t.assert.equal(posts.length, sent + 1, "one welcome for repeated events, and one unlinked reply earlier");
-    t.assert.equal(sent, 1);
-    t.assert.match(posts[1].text, /^Hi, I’m Waka, your AI coworker\.[\s\S]*1\. [\s\S]*2\. [\s\S]*3\. /);
+    t.assert.equal(posts.length, sent + 1, "one welcome for repeated events");
+    t.assert.equal(sent, 3);
+    t.assert.match(posts[sent].text, /^Hi, I’m Waka, your AI coworker\.[\s\S]*1\. [\s\S]*2\. [\s\S]*3\. /);
     const open = step.getByRole("link", { name: "Open Waka in Teams" });
     t.assert.equal(await open.getAttribute("href"), "https://teams.microsoft.com/l/chat/0/0?users=" + encodeURIComponent(bot.id));
     await t.screenshot(page, "installed", { caption: "Teams reported the installation, and the step opens the chat with Waka." });

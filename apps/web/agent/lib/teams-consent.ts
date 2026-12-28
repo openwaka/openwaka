@@ -13,7 +13,7 @@ import { memberLocale } from "./connector-sign-in";
 import { teamsEnabled } from "../../lib/teams-config";
 import { teamsRetryCheck, validService } from "./teams-directory";
 import { teamsFileRequest } from "./teams-file-auth";
-import { currentTeamsSender } from "./teams-member";
+import { currentTeamsSender, noteExpiredCard } from "./teams-member";
 
 const owner = z.object({
   orgId: z.string().min(1), userId: z.string().min(1), memberId: z.string().min(1), teamsConnectionId: z.string().min(1),
@@ -70,7 +70,7 @@ export async function requestTeamsConsent(input: {
   const { filename } = await shareChatFile(orgId, userId, { filename: cleanUploadName(file.filename), data: file.data });
   const item = { owner: id, botId: link.botId, filename, size: file.data.length, hash: sha256Hex(file.data) };
   const fileId = randomUUID();
-  const expiresAt = new Date(Date.now() + 15 * 60_000);
+  const expiresAt = new Date(Date.now() + 24 * 60 * 60_000);
   await db.delete(cache).where(and(eq(cache.keyPrefix, prefix), lte(cache.expiresAt, new Date())));
   await db.insert(cache).values({ keyPrefix: prefix, cacheKey: fileId, value: sealChannelSecret(JSON.stringify(item)), expiresAt });
   try {
@@ -85,8 +85,8 @@ export async function requestTeamsConsent(input: {
   }
 }
 
-// Called only by the signed invoke hook. Invalid or already-spent callbacks
-// have no user-visible effects, including for someone who copied the card.
+// Called only by the signed invoke hook. Invalid callbacks have no user-visible
+// effects, including for someone who copied the card. A spent card says so.
 export async function handleTeamsConsent(activity: TeamsInvokeActivity, ctx: TeamsContext) {
   if (activity.name !== "fileConsent/invoke" || activity.scope !== "personal" ||
       activity.conversation.conversationType !== "personal" || activity.conversation.isGroup ||
@@ -98,7 +98,7 @@ export async function handleTeamsConsent(activity: TeamsInvokeActivity, ctx: Tea
   const { fileId } = value.context;
   const live = () => and(key(fileId), gt(cache.expiresAt, new Date()));
   const [row] = await db.select({ value: cache.value }).from(cache).where(live());
-  if (!row) return;
+  if (!row) return noteExpiredCard(activity, ctx.teams);
   const item = ticket.parse(JSON.parse(openChannelSecret(row.value)));
   const id = item.owner;
   if (activity.tenantId !== id.teamsTenantId || activity.conversation.id !== id.teamsConversationId ||

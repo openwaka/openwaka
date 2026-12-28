@@ -1,8 +1,9 @@
 import { waitUntil } from "@vercel/functions";
-import { CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, billingEnabled, transaction, db, deductCredits, type CreditDeduction, type Database, ensureChat, markedUpMicros, readAvailableCredits, readCreditMarkup, requireRow, tables, webThreadId } from "@waka/db";
+import { CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, billingEnabled, transaction, db, deductCredits, type CreditDeduction, type Database, ensureChat, markedUpMicros, readAvailableCredits, readCreditMarkup, readCreditUsd, requireRow, tables, webThreadId } from "@waka/db";
 import type { CreditUsageAlert } from "@waka/db/credits";
 import { and, eq, sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
+import { formatCredits } from "../../lib/credits";
 import { logEvent } from "../../lib/event-log";
 import { notifyCreditBalance } from "../../lib/api/billing-balance";
 import { claimBalanceAlert } from "../../lib/billing/low-credit-notice";
@@ -156,6 +157,23 @@ export async function reserveAisaCredits(input: { orgId: string; holdId: string;
   });
 }
 
+/** Why paid work cannot start, with the numbers, so the model can say what is left and what is on hold. */
+export function creditsShortMessage(needed: bigint, available: bigint, heldByJobs: bigint) {
+  const credits = (micros: bigint, rounding?: "ceil") => formatCredits(micros, "en", readCreditUsd(), { grouping: false, rounding });
+  // Rounded up, so it never reads as the same number the team can use.
+  const short = `The team does not have enough credits for this AIsa quote: it needs ${credits(needed, "ceil")} and the team can use ${credits(available)} now.`;
+  return heldByJobs > BigInt(0)
+    ? `${short} Another ${credits(heldByJobs)} are on hold for jobs still running, such as a video, or for scheduled posts. Retry once they finish or add credits.`
+    : short;
+}
+
+/** Why `reserveAisaCredits` refused, as the reason to record and the message for the model. */
+export function creditHoldRefusal(needed: bigint, hold: { balance: bigint; held: bigint; jobHeld: bigint }) {
+  return hold.held > BigInt(0)
+    ? { reason: "low_balance_busy" as const, message: "The team's remaining credits are reserved by other AIsa calls still running. Retry once they finish or add credits." }
+    : { reason: hold.jobHeld > BigInt(0) ? "held_by_pending_jobs" as const : "quote_exceeds_balance" as const, message: creditsShortMessage(needed, hold.balance, hold.jobHeld) };
+}
+
 export async function releaseAisaCredits(input: { orgId: string; holdId: string }) {
   await db.execute(sql`
     DELETE FROM chat_state_cache WHERE key_prefix = ${AISA_CREDIT_HOLD_KEY_PREFIX + ":" + input.orgId} AND cache_key = ${input.holdId}
@@ -216,12 +234,14 @@ export async function writeChargeRow(tx: Database, input: {
   markup: string;
   /** The model a model charge paid for, with its tokens. Absent for paid data. */
   model?: { id: string; inputTokens: number; cachedInputTokens: number; outputTokens: number };
+  /** The cost of a check that ran before any turn. Usage counts the spend, but no run. */
+  noTurn?: boolean;
 }): Promise<{ deduction: CreditDeduction; notification?: ChargeNotification } | undefined> {
   const { organizationId, anchorId, id, costMicrosUsd, model } = input;
   const anchor = await ensureChargeAnchor(tx, input);
   const inserted = await tx.insert(tables.message).values({
     id, turnId: anchorId, organizationId, chatId: anchor.chatId, role: "assistant", status: "done",
-    parts: [], costMicrosUsd, finishedAt: new Date(),
+    parts: [], costMicrosUsd, finishedAt: new Date(), ...(input.noTurn && { error: "no_turn" }),
     ...(model && {
       model: model.id, inputTokens: model.inputTokens, cachedInputTokens: model.cachedInputTokens, outputTokens: model.outputTokens,
     }),
@@ -296,8 +316,9 @@ export async function recordTurnCharge(input: {
   markup?: string;
   /** The model a model charge paid for, with its tokens. Absent for paid data. */
   model?: { id: string; inputTokens: number; cachedInputTokens: number; outputTokens: number };
+  noTurn?: boolean;
 }, notify = notifyCreditBalance) {
-  const { auth, sessionId, turnId, chargeId, costMicrosUsd, model } = input;
+  const { auth, sessionId, turnId, chargeId, costMicrosUsd, model, noTurn } = input;
   let orgId: string | undefined;
   try {
     const scope = memberScope(auth);
@@ -315,7 +336,7 @@ export async function recordTurnCharge(input: {
     }
 
     const result = await transaction(tx => writeChargeRow(tx, {
-      organizationId: scope.orgId, anchorId, chatId, userId: scope.userId, id, costMicrosUsd, markup, model,
+      organizationId: scope.orgId, anchorId, chatId, userId: scope.userId, id, costMicrosUsd, markup, model, noTurn,
     }));
     sendSpendNotification(scope.orgId, result?.notification, notify);
     return result?.deduction;

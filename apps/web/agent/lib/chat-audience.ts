@@ -3,7 +3,7 @@ import { db } from "@waka/db";
 import { cloudBrowserSwitch } from "../../lib/api/team-settings";
 import { resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
-import { patientTeamsCheck, teamsVerificationDeadline } from "./teams-channel-members";
+import { patientTeamsCheck, teamsChecked, teamsUnanswered, teamsVerificationDeadline } from "./teams-channel-members";
 import { verifiedTeamsConversation } from "./teams-directory";
 import { scheduledTeamsPrincipal, teamsRun } from "./teams-scheduled";
 import { hasSlackReview } from "./slack-external-review";
@@ -20,8 +20,8 @@ type ChatAudience = {
   canvas?: CanvasComment;
   isGroupDm?: boolean;
   teamAllowed: boolean;
-  /** Slack could not answer, so an unknown audience does not mean that access ended. */
-  unanswered?: true;
+  /** Who could not answer, so an unknown audience does not mean that access ended. */
+  unanswered?: "Slack" | "Teams";
   /** An external Teams room where only the connections an admin marked for external channels may be used. */
   connectionsAllowed?: true;
   personalAccountsOnly?: boolean;
@@ -122,7 +122,9 @@ async function teamsRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAud
   }
   let verified: { scope: string } | undefined;
   if (scheduledTeamsPrincipal(principal)) {
-    ({ value: verified } = await patientTeamsCheck(() => teamsRun(principal), signal));
+    const checked = await patientTeamsCheck(() => teamsRun(principal), signal);
+    if (checked.unanswered) teamsUnanswered();
+    verified = checked.value;
   } else {
     const { orgId, userId, memberId } = await requireMember(auth);
     if (!userId || !memberId) return unknown;
@@ -216,10 +218,12 @@ function readRoomOnce(auth: MemberAuth, principalKey: string, signal?: AbortSign
     // A scheduled run waits out a rate limit. Each of its checks still has the usual deadline.
     const deadline = scheduledTeamsPrincipal(auth.current) ? AbortSignal.timeout(5 * 60_000)
       : teams ? teamsVerificationDeadline() : AbortSignal.timeout(SLACK_VERIFICATION_MS);
-    pending = withAbortSignal((teams ? teamsRoom : slackRoom)(auth, deadline), deadline).catch(() => {
-      console.warn(`${teams ? "Teams" : "Slack"} audience lookup failed; falling back to restricted mode`);
+    const platform = teams ? "Teams" : "Slack";
+    pending = teamsChecked(() => withAbortSignal((teams ? teamsRoom : slackRoom)(auth, deadline), deadline).catch(() => {
+      console.warn(`${platform} audience lookup failed; falling back to restricted mode`);
       return unknown;
-    }).then((room): ChatAudience => !teams && room.audience === "unknown" && slackUnanswered(deadline) ? { ...room, unanswered: true } : room).finally(() => {
+    })).then(({ value: room, unanswered }): ChatAudience =>
+      room.audience === "unknown" && (teams ? unanswered || deadline.aborted : slackUnanswered(deadline)) ? { ...room, unanswered: platform } : room).finally(() => {
       if (inFlightReads.get(principalKey) === pending) inFlightReads.delete(principalKey);
     });
     inFlightReads.set(principalKey, pending);
@@ -252,7 +256,7 @@ export async function chatAudience(auth: MemberAuth, readScope?: AbortSignal | {
     writeTurnCache(turnKey, result);
     if (principal.authenticator === "waka-teams") void result.then((room) => {
       const entry = turnReads.get(turnKey);
-      if (room === unknown && entry?.promise === result) entry.expiresAt = Date.now() + TEAMS_FAILURE_TTL_MS;
+      if (room.audience === "unknown" && entry?.promise === result) entry.expiresAt = Date.now() + TEAMS_FAILURE_TTL_MS;
     });
     return result;
   }
@@ -265,30 +269,48 @@ type TurnAudienceContext = {
   memo?: <T>(key: unknown, read: () => Promise<T>) => Promise<T>;
 };
 
+const turnAudienceByMemo = new WeakMap<NonNullable<TurnAudienceContext["memo"]>, Map<string, Promise<ChatAudience>>>();
+
 /**
  * Resolve the Slack or Teams room audience once per turn for `defineDynamic` assembly.
- * Uses Eve's durable `ctx.memo` (surviving serverless step boundaries) plus string-keyed
- * single-flight deduplication in `chatAudience` so all dynamic tools, instructions, skills,
- * and MCP definitions share a single directory lookup and keep the prompt prefix stable.
+ * Uses Eve's durable `ctx.memo` (surviving serverless step boundaries) plus per-evaluation
+ * deduplication keyed on `ctx.memo` so composed definitions (such as `tools/integrations.ts`)
+ * never invoke `ctx.memo` twice with the same key in one evaluation, and string-keyed
+ * single-flight deduplication in `chatAudience` across concurrent definitions.
  */
 export async function turnChatAudience(ctx: TurnAudienceContext): Promise<ChatAudience> {
   const principal = ctx.session.auth.current;
-  if (!principal || (principal.authenticator !== "waka-slack" && principal.authenticator !== "waka-teams") || !ctx.turn?.id || !ctx.memo) {
+  const memo = ctx.memo;
+  if (!principal || (principal.authenticator !== "waka-slack" && principal.authenticator !== "waka-teams") || !ctx.turn?.id || !memo) {
     return chatAudience(ctx.session.auth, ctx.turn);
   }
   const turn = ctx.turn;
-  const key = ["chat-audience", principalCacheKey(principal), turn.id];
-  if (principal.authenticator === "waka-slack") return ctx.memo(key, () => chatAudience(ctx.session.auth, turn));
-  // Teams throttles roster reads. Eve saves no result when a memo throws, so one failure does not limit the whole turn.
-  const failed = new Error("Teams room unverified");
-  return ctx.memo(key, async () => {
-    const room = await chatAudience(ctx.session.auth, turn);
-    if (room === unknown) throw failed;
-    return room;
-  }).catch((error) => {
-    if (error === failed) return unknown;
-    throw error;
-  });
+  const principalKey = principalCacheKey(principal);
+  const dedupeKey = `${principalKey}\0${turn.id}`;
+  let byKey = turnAudienceByMemo.get(memo);
+  const existing = byKey?.get(dedupeKey);
+  if (existing) return existing;
+  if (!byKey) {
+    byKey = new Map();
+    turnAudienceByMemo.set(memo, byKey);
+  }
+  const key = ["chat-audience", principalKey, turn.id];
+  const pending = principal.authenticator === "waka-slack"
+    ? memo(key, () => chatAudience(ctx.session.auth, turn))
+    : (() => {
+        // Teams throttles roster reads. Eve saves no result when a memo throws, so one failure does not limit the whole turn.
+        const failed = new Error("Teams room unverified");
+        return memo(key, async () => {
+          const room = await chatAudience(ctx.session.auth, turn);
+          if (room.audience === "unknown") throw failed;
+          return room;
+        }).catch((error) => {
+          if (error === failed) return unknown;
+          throw error;
+        });
+      })();
+  byKey.set(dedupeKey, pending);
+  return pending;
 }
 
 export function teamAudience(audience: SlackAudience) {
@@ -420,19 +442,27 @@ export async function slackReadAccess(auth: MemberAuth, room: ChatAudience) {
   return { member: { orgId: scope.orgId, userId: recipient.userId, slackUserId: recipient.slackUserId, teamId: room.room[0] } };
 }
 
-export async function liveInternalSlackChat(auth: MemberAuth) {
-  const room = await chatAudience(auth);
+export async function liveInternalSlackChat(auth: MemberAuth, checked?: ChatAudience) {
+  const room = checked ?? await chatAudience(auth);
   const member = internalSlackMember(auth, room);
   if (!member || !room.room) return null;
   const connection = await slackConnectionForTeam(member.teamId, true);
   return connection?.organizationId === member.orgId
-    ? { ...member, connection, channelId: room.room[1], audience: room.audience, canvas: room.canvas } : null;
+    ? { ...member, connection, channelId: room.room[1], channelName: room.channelName, audience: room.audience, canvas: room.canvas } : null;
 }
 
-/** Why team resources are refused. A check that Slack did not answer says nothing about access. */
+/** The channel thread that an interactive request came from. Null for a direct message, a group DM or a comment on a canvas. */
+export function slackOriginThread(auth: MemberAuth, chat: NonNullable<Awaited<ReturnType<typeof liveInternalSlackChat>>>) {
+  const thread = auth.current?.attributes.slackThreadId;
+  const threadTs = typeof thread === "string" ? slackThreadTarget(thread).threadTs : undefined;
+  if (!threadTs || chat.canvas || (chat.audience !== "public" && chat.audience !== "private")) return null;
+  return { channelId: chat.channelId, threadTs };
+}
+
+/** Why team resources are refused. A check that Slack or Teams did not answer says nothing about access. */
 export function teamRefusal(room: Pick<ChatAudience, "unanswered">) {
   return room.unanswered
-    ? "Slack did not answer the check of who is in this chat, so this call did not run. Access has not changed. Wait a minute, then try again."
+    ? `${room.unanswered} did not answer the check of who is in this chat, so this call did not run. Access has not changed. Wait a minute, then try again.`
     : "Team resources are unavailable in this chat.";
 }
 
@@ -452,7 +482,7 @@ export async function requireScheduledSlackAudience(auth: MemberAuth, room?: Cha
   const { audience, policy, teamAllowed, recipient } = current;
   if (policy?.enabled && !policy.workspaceAllowExternal) throw new Error("slack_external_paused");
   if (!teamAllowed || (auth.current?.attributes.scheduledVisibility !== "org" && audience !== "direct")) {
-    throw new Error("slack_task_audience_unavailable");
+    throw new Error(current.unanswered ? "slack_unavailable" : "slack_task_audience_unavailable");
   }
   if (slackNeedsReview(current, true)) {
     if (!recipient) throw new Error("slack_preview_requires_member");
@@ -464,12 +494,6 @@ export async function requireScheduledSlackAudience(auth: MemberAuth, room?: Cha
 export async function connectionRoom(auth: MemberAuth, turn?: TurnAudienceContext): Promise<ChatAudience> {
   const room = turn ? await turnChatAudience(turn) : await chatAudience(auth);
   return room.connectionsAllowed ? { ...room, teamAllowed: true } : room;
-}
-
-export async function requireConnectionAudience(auth: MemberAuth) {
-  const room = await connectionRoom(auth);
-  if (!room.teamAllowed) throw new Error(teamRefusal(room));
-  return room.audience;
 }
 
 export function sharedTeamsChat(auth: MemberAuth) {

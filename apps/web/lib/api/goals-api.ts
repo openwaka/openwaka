@@ -7,7 +7,6 @@ import { handoverEntry, handoverRoom } from "../../agent/lib/goal-handover";
 import { slackThreadTarget } from "../../agent/lib/slack-auth";
 import { readSlackRoom, slackChannelMembers, SLACK_VERIFICATION_MS, verificationApi } from "../../agent/lib/slack-channel-meta";
 import { scheduledSlackMember } from "../../agent/lib/slack-member";
-import type { ActivityGoal } from "../activity";
 import { captureProductEvent } from "../analytics/product-server";
 import { creditsToMicros } from "../billing-model";
 import { wholeCredits } from "../credits";
@@ -194,10 +193,20 @@ export async function listTeamGoals(actor: OrgActor): Promise<TeamGoals> {
   })).sort((a, b) => b.waitingLong - a.waitingLong || b.open - a.open || a.name.localeCompare(b.name)) };
 }
 
+/** The names of these channels that Slack tells Waka. */
+export async function slackChannelNames(organizationId: string, channelIds: Iterable<string>) {
+  return channelNames(await slackOf(organizationId), channelIds);
+}
+
 /** The member's goals that wait for an answer. One that waits on a card is listed with the approvals. */
-export async function listGoalQuestions(actor: OrgActor): Promise<ActivityGoal[]> {
+export async function goalsWithQuestion(actor: OrgActor) {
   const creator = await creatorOf(actor);
-  const rows = creator ? (await listOwnGoals(creator)).filter((row) => row.status === "active" && row.board?.waitingFor && !row.board.approval) : [];
+  return creator ? (await listOwnGoals(creator)).filter((row) => row.status === "active" && row.board?.waitingFor && !row.board.approval) : [];
+}
+
+/** The same goals for Activity, with the place each one runs in. */
+export async function listGoalQuestions(actor: OrgActor) {
+  const rows = await goalsWithQuestion(actor);
   if (!rows.length) return [];
   const [slack, chats] = await Promise.all([slackOf(actor.organizationId), db.query.chat.findMany({
     where: { organizationId: actor.organizationId, id: { in: rows.flatMap((row) => row.chatId ?? []) } }, columns: { id: true, channelId: true },
@@ -206,8 +215,7 @@ export async function listGoalQuestions(actor: OrgActor): Promise<ActivityGoal[]
   const names = await channelNames(slack, channels.values());
   return rows.map((row) => {
     const channelId = channels.get(row.chatId!);
-    if (!channelId) return { app: "web" as const, id: row.id, title: row.title, question: row.board!.waitingFor!, direct: true, room: null };
-    return { id: row.id, title: row.title, question: row.board!.waitingFor!, direct: channelId.startsWith("D"), room: names.get(channelId) ?? null };
+    return { goal: row, direct: !channelId || channelId.startsWith("D"), room: channelId ? names.get(channelId) ?? null : null };
   });
 }
 

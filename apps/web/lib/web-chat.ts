@@ -2,6 +2,7 @@ import { offeredAlwaysApprove } from "./connector-always-approve";
 import { offeredBudget } from "./aisa-choices";
 import { APPROVAL_COPY, isApprovalOptionPair, localizeApprovalOptionLabel } from "./approval-copy";
 import { webBatchCard } from "./batch-selection";
+import { SERVICE_ID_RE } from "./connector-connect-mode";
 import { goalPlan, type GoalPlan } from "./goal-plan";
 import type { Locale } from "./locale";
 
@@ -51,7 +52,7 @@ export function commentCardForPage(text: string, waiting: (interactionId: string
 export const withoutPromptAnswers = (text: string) => text.trimEnd().replace(PROMPT_ANSWERS, "").trimEnd();
 
 /** What a prompt's marker names. The model can write a marker too, so anything unexpected counts as none. */
-function readPromptAnswers(text: string): string[] {
+export function readPromptAnswers(text: string): string[] {
   try {
     const ids: unknown = JSON.parse(decodeURIComponent(PROMPT_ANSWERS.exec(text)?.[2] ?? "[]"));
     return Array.isArray(ids) && ids.every(id => typeof id === "string") ? ids : [];
@@ -86,6 +87,24 @@ const GOAL_PLAN = /<!--waka-goal:[\w-]+\.([\w-]+)--> *\n/;
 /** Opens the message that holds a skill waiting for this admin. The page shows the live draft in its place. */
 export const skillReviewMarker = (submissionId: string) => `<!--waka-skill-review:${submissionId}-->`;
 export const skillReviewId = (text: string) => /^<!--waka-skill-review:([\w-]+)-->/.exec(text.trimStart())?.[1];
+
+/** A member who asked to open a Doc. */
+export type DocAccessRequest = { docId: string; memberId: string };
+const DOC_ACCESS = /^\s*<!--waka-doc-access(?::([\w-]+):([\w-]+))?-->\s*/;
+
+/** Opens the card of a request to open a Doc, or without one the message that tells the requester they can. */
+export const docAccessMarker = (request?: DocAccessRequest) => `<!--waka-doc-access${request ? `:${request.docId}:${request.memberId}` : ""}-->`;
+
+/** A message about access to a Doc without its marker, and the request if it is a card. Null for any other message. */
+export function docAccessMessage(text: string): { body: string; request?: DocAccessRequest } | null {
+  const found = DOC_ACCESS.exec(text);
+  if (!found) return null;
+  const [marker, docId, memberId] = found;
+  return { body: text.slice(marker.length), ...(docId && memberId && { request: { docId, memberId } }) };
+}
+
+/** A card or note that Waka puts into the chat by itself, not as a reply. It does not count as the start of a conversation. */
+export const isPostedCard = (text: string) => skillReviewId(text) !== undefined || docAccessMessage(text) !== null;
 
 /** The session of the browser that works right now, from a reply as it streams. */
 export const workingBrowser = (text: string) => /<!--waka-browser:([^>]*)-->$/.exec(text)?.[1];
@@ -370,10 +389,11 @@ export function parseChatPromptOptions(text: string): ChatPromptParts | null {
   const chosen = interactionId?.startsWith("run-") && optionIds.length === items.length + 1 ? optionIds.pop() : undefined;
   const settledLabel = chosen && items[optionIds.indexOf(chosen)]?.label;
   const answer = (i: number) => interactionId && optionIds.length === items.length ? { answer: { interactionId, optionId: optionIds[i]! } } : null;
-  const marker = /<!--waka-aisa:([\w-]+\.[\w-]+)--> *\n/.exec(body);
-  const offer = marker && offeredBudget(body);
-  const budget = marker && offer && labels.length === 3 && labels[1] === offer.label && isConfirmationPair([labels[0]!, labels[2]!])
-    ? { budgetInteraction: marker[1]!, budgetMicros: String(offer.micros) } : null;
+  // The page does not know what a credit is worth, so the marker names the amount. Cards from before that have US$ in the text.
+  const marker = /<!--waka-aisa:([\w-]+\.[\w-]+)(?:=([1-9]\d*))?--> *\n/.exec(body);
+  const old = marker && !marker[2] ? offeredBudget(body, null) : null;
+  const budget = marker && (marker[2] || labels[1] === old?.label) && labels.length === 3 && isConfirmationPair([labels[0]!, labels[2]!])
+    ? { budgetInteraction: marker[1]!, budgetMicros: marker[2] ?? String(old!.micros) } : null;
   const alwaysMarker = /<!--waka-always:([\w-]+\.[\w-]+)--> *\n/.exec(body);
   const always = alwaysMarker && labels.length === 3 && labels[1] === offeredAlwaysApprove(body)?.label && isConfirmationPair([labels[0]!, labels[2]!])
     ? { alwaysApprove: alwaysMarker[1]! } : null;
@@ -464,9 +484,8 @@ export function promptInteraction({ body, options }: ChatPromptParts) {
   return options[0]?.answer?.interactionId ?? batch?.slice(batch.indexOf(".") + 1);
 }
 
-/** Anyone in a goal's conversation may answer what one of its checks asks. Approvals, and what Waka asks its owner in their own turn, are the owner's. */
-export const asksEveryone = ({ id, text }: { id: string; text: string }) =>
-  id.startsWith(webReplyPrefix("")) && parseChatPromptOptions(text)?.kind === "choice";
+/** Waka reads anyone in a goal's conversation at once while a question is open there. Approvals are the owner's. */
+export const asksEveryone = ({ text }: { text: string }) => parseChatPromptOptions(text)?.kind === "choice";
 
 /** `aside`: written by a colleague who cannot answer what is open, so it leaves that as it is. */
 type PromptMessage = { role: string; text: string; aside?: boolean };
@@ -481,7 +500,7 @@ export function withAsides<T extends { id: string; text: string; colleague: bool
 }
 
 /** A result or card that Waka posts in the chat without being asked there. */
-const arrivesOnItsOwn = (text: string) => scheduledReply(text) !== null || skillReviewId(text) !== undefined;
+const arrivesOnItsOwn = (text: string) => scheduledReply(text) !== null || isPostedCard(text);
 
 /**
  * The last message of the conversation itself, which an open prompt waits under. A result or card that arrives on its own
@@ -614,6 +633,8 @@ export type ChatSignInSettled = {
   ending: ChatSignInEnding;
   account?: string;
   scope?: "personal" | "team";
+  /** The connector to try again, for a sign-in that ended without an account. */
+  service?: string;
 };
 
 function parseChatSignInSettled(raw: string): ChatSignInSettled | null {
@@ -623,7 +644,8 @@ function parseChatSignInSettled(raw: string): ChatSignInSettled | null {
     if (ending !== "connected" && ending !== "cancelled" && ending !== "expired" && ending !== "failed") return null;
     const account = typeof parsed.account === "string" && parsed.account.trim() ? parsed.account.trim() : undefined;
     const scope = parsed.scope === "personal" || parsed.scope === "team" ? parsed.scope : undefined;
-    return { ending, ...(account ? { account } : {}), ...(scope ? { scope } : {}) };
+    const service = typeof parsed.service === "string" && SERVICE_ID_RE.test(parsed.service) ? parsed.service : undefined;
+    return { ending, ...(account ? { account } : {}), ...(scope ? { scope } : {}), ...(service ? { service } : {}) };
   } catch {
     return null;
   }
@@ -691,4 +713,9 @@ export function answeredElsewhere(text: string, currentOrigin?: string): boolean
   const signIn = parseChatSignIn(text, currentOrigin);
   if (signIn) return !signIn.settled;
   return /\]\([^)\s]+\/browser\/[^)\s]+\)/.test(text) && parseChatPromptOptions(text) !== null;
+}
+
+/** Whether Waka still has something to say after this reply. It also does once the sign-in is settled. */
+export function continuesElsewhere(text: string, currentOrigin?: string): boolean {
+  return parseChatSignIn(text, currentOrigin) !== null || answeredElsewhere(text, currentOrigin);
 }

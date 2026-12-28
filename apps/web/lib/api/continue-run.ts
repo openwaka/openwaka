@@ -7,7 +7,7 @@ export async function continuableRun(actor: Pick<OrgActor, "organizationId" | "u
   const own = await ownRun(actor, runId);
   const record = own && await readStoppedRun({ orgId: actor.organizationId, userId: actor.userId }, own.id);
   if (!record) return null;
-  const { runs } = await loadReminderRuns([own.reminder], 1, own.id);
+  const { runs } = await loadReminderRuns([own.reminder], 1, [own.id]);
   const view = runs.get(own.reminder.id)?.find((run) => run.id === own.id);
   // Chat apps show their messages only in the chat, so `messages` can be empty although something was posted there.
   const posted = view?.status === "delivered" ? "yes" as const

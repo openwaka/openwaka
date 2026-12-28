@@ -52,9 +52,9 @@ export function GoalStopDialog({ title, onStop, ...props }: { open: boolean; tit
 }
 
 /** Says everything the team can read before they can read it. */
-export function GoalShareDialog({ onShare, ...props }: { open: boolean; onClose: () => void; onShare: () => void }) {
+export function GoalShareDialog({ ended, onShare, ...props }: { open: boolean; ended: boolean; onClose: () => void; onShare: () => void }) {
   const { t } = useLocale();
-  return <Confirm {...props} title={t("goalsShareTitle")} text={t("goalsShareDesc")} confirm={t("goalsShareConfirm")} onConfirm={onShare} />;
+  return <Confirm {...props} title={t("goalsShareTitle")} text={t(ended ? "goalsShareDescEnded" : "goalsShareDesc")} confirm={t("goalsShareConfirm")} onConfirm={onShare} />;
 }
 
 type People = NonNullable<GoalSummary["people"]>;

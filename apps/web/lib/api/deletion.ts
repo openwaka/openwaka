@@ -28,6 +28,7 @@ import { verifyPassword } from "better-auth/crypto";
 import { and, eq, lte, sql } from "drizzle-orm";
 import { createHash, createHmac, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 
+import { clearStoppedRequests } from "../stopped-requests";
 import { clearStoppedRuns } from "../stopped-runs";
 import { clearWaitingApprovals } from "../waiting-approvals";
 import { clearMemberSlackReviews, clearOrgSlackReviews } from "../../agent/lib/slack-external-review";
@@ -787,6 +788,7 @@ async function executeOrganizationDeletion(orgId: string): Promise<{ deleted: bo
   await clearOrgSlackReviews(orgId).catch(() => {});
   await clearWaitingApprovals({ orgId });
   await clearStoppedRuns({ orgId });
+  await clearStoppedRequests({ orgId });
   if (snapshot.slackConnection) {
     invalidateSlackConnections();
     await clearSlackThreadCache(snapshot.slackConnection.id).catch(() => {});
@@ -1109,6 +1111,7 @@ export async function deleteAccountForUser(input: {
 
       await clearWaitingApprovals({ userId: user.id });
       await clearStoppedRuns({ userId: user.id });
+      await clearStoppedRequests({ userId: user.id });
 
       // Step 4 & 5: Delete kept-org private DB rows, temp tables (verification, whatsapp_login), and user row.
       const waUserIds = [

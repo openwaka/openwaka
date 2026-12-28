@@ -80,6 +80,7 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     await t.screenshot(page, "Approved team chat with first task");
     await page.goto(link);
     await page.waitForURL(url => url.pathname === "/chat");
+    await page.getByText("Prepare our weekly report", { exact: true }).first().waitFor();
     t.assert.equal(await page.getByText("Prepare our weekly report", { exact: true }).count(), 1);
   }, { earlyAccess: true, billing: true, timeout: 180_000 });
 }

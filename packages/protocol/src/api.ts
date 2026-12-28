@@ -1,28 +1,6 @@
-/**
- * What the native client reads from the web app's API. Every route checks its answer against the type here, so a change
- * that would break the client fails the type check. An answer may hold more, which the web pages read: those are deployed
- * together with the server. An installed client is not, so a field stays here for as long as installed clients read it.
- */
-
+/** Shared responses for web conversations, scheduled tasks and Slack invitations. */
 import type { DocRequestAnswer, DocRequestNames, DocRequestState } from "./doc-access-copy";
 import type { News } from "./news";
-
-/** An answer on its way to becoming JSON, which writes dates as ISO text. */
-export type Sent<Answer> = string extends Answer ? Answer | Date : Answer extends object ? { [Key in keyof Answer]: Sent<Answer[Key]> } : Answer;
-
-/** `GET /api/auth/native-app/methods`: the ways to sign in that this server offers, and the pages the person agrees to. Needs no session. */
-export type SignInMethods = { methods: SignInMethod[]; legal: { terms: string | null; privacy: string | null } };
-/** What `/native-sign-in?method=` starts at once. */
-export type SignInMethod = "slack" | "google" | "microsoft" | "aisa" | "email";
-
-/** `GET /api/me/context?user`: the member, their teams, and the team this session works in. */
-export type MemberContext = {
-  orgId: string | null;
-  organizations: { id: string; name: string; role: string }[];
-  user?: { name: string; image: string | null };
-  /** The server can notify the app on an iPhone. */
-  push?: true;
-};
 
 /**
  * `GET /eve/v1/web`: the member's own conversation with Waka, or with `?conversation={jobId}` the one about a job. With
@@ -43,7 +21,7 @@ export type ChatHistory = {
 
 /**
  * `metadata.job` of a job's first message in `POST /eve/v1/web`, whose `id` is the job's. Without a title, the message's
- * first line names the job. A `quiet` message is the app's own instruction, and history leaves it out.
+ * first line names the job. A `quiet` message is the page's own instruction, and history leaves it out.
  */
 export type NewJob = { title?: string; service?: string; quiet?: boolean };
 
@@ -64,35 +42,83 @@ export type Job = {
   from: { name: string; image: string | null } | null;
   /** The scheduled task that runs it. */
   task: JobTask | null;
-  /**
-   * How Waka's latest reply in the member's conversation about it begins: one line of plain text, at most 80 characters.
-   * Null with a task, and when there is no such reply, the last one is a card, or the history has expired.
-   */
+  /** How Waka's latest reply in this conversation begins, or null for a task, a card or expired history. */
   reply: string | null;
-  /**
-   * What a notification says while the conversation waits for the member: what Waka last wrote there. Its title is the job's
-   * when Waka's words do not fit into one. Null when nothing waits there, or when Waka wrote nothing about it.
-   */
+  /** What Waka last wrote while the conversation waits for the member. */
   news: News | null;
-  /** Why the last run failed that was not in this conversation: a code, or empty when Waka does not know. Null unless `state` is about that. */
+  /** Why the last run failed outside this conversation. Null unless `state` is about that run. */
   problem: string | null;
 };
 export type JobTask = Pick<Task, "id" | "status" | "visibility" | "canManage" | "schedule"> & {
-  /** Where its results go. */
   channel: "web" | "slack" | "teams" | "whatsapp" | "telegram" | "imessage";
-  /** The name of the Slack or Teams channel they go to, without `#`, when Waka knows it. */
+  /** The name of the Slack or Teams channel, without `#`, when known and visible to the member. */
   room: string | null;
 };
 /** `GET /api/orgs/{orgId}/jobs/{jobId}` */
-export type JobDetail = Job & {
-  /** What its task lately sent somewhere other than this conversation, oldest first. The last run there is also here when it failed or asks its creator whether to go on. */
-  results: JobResult[];
-};
-/** `text` is Markdown, and empty when the run sent nothing. The `status` is `awaiting_continuation` while a run asks whether to go on. */
+export type JobDetail = Job & { results: JobResult[] };
+/** `text` is Markdown, and empty when the run sent nothing. */
 export type JobResult = {
   id: string; at: string; status: string; text: string; files: string[];
-  /** Why the last run failed, as a code or empty, and whether this member can have the result that it kept sent again. */
   problem?: { code: string; canResend: boolean };
+};
+type Task = {
+  id: string;
+  title: string;
+  status: string;
+  visibility: "personal" | "org";
+  canManage: boolean;
+  schedule: TaskSchedule | null;
+};
+/** Wall times in the task's own time zone: `at` is YYYY-MM-DDTHH:MM and `time` is HH:MM. Weekdays run from 1, Monday, to 7. */
+export type TaskSchedule = {
+  kind: "once" | "weekly" | "monthly" | "interval";
+  at?: string;
+  time?: string;
+  weekdays?: number[];
+  dayOfMonth?: number;
+  everyMinutes?: number;
+};
+
+/** `GET /api/orgs/{orgId}/channels/slack/join`: the workspace's public channels. */
+export type SlackChannels = { channels: SlackChannel[]; missingScope: boolean };
+export type SlackChannel = { id: string; name: string; isMember: boolean; isExternal: boolean; people: number | null };
+/** `POST /api/orgs/{orgId}/channels/slack/join`: what came of each channel, by its ID. */
+export type SlackJoin = { joined: string[]; alreadyIn: string[]; failed: { id: string }[]; missingScope: boolean };
+
+/** `GET /api/orgs/{orgId}/channels/slack/people`: the workspace's full members other than the admin who asks. */
+export type SlackPeople = {
+  people: SlackPerson[];
+  /** What Waka would write to the first new person. Null when nobody is new. */
+  message: string | null;
+  /** With `?groups`, smaller public channels and their members. */
+  groups?: { id: string; name: string; people: string[] }[];
+};
+/** A `remindable` person got an invitation at least a day ago, and no reminder since. */
+export type SlackPerson = { id: string; name: string; image: string | null; state: "joined" | "invited" | "new"; remindable?: boolean };
+/** `POST /api/orgs/{orgId}/channels/slack/people` with `{ "ids": [...] }`. */
+export type SlackInvitations = { sent: string[]; failed: string[] };
+
+/*
+ * What follows is read by the native client only. Every route checks its answer against the type here, so a change that would
+ * break the client fails the type check. An answer may hold more, which the web pages read: those are deployed together with
+ * the server. An installed client is not, so a field that it reads stays, here and above, for as long as installed clients read it.
+ */
+
+/** An answer on its way to becoming JSON, which writes dates as ISO text. */
+export type Sent<Answer> = string extends Answer ? Answer | Date : Answer extends object ? { [Key in keyof Answer]: Sent<Answer[Key]> } : Answer;
+
+/** `GET /api/auth/native-app/methods`: the ways to sign in that this server offers, and the pages the person agrees to. Needs no session. */
+export type SignInMethods = { methods: SignInMethod[]; legal: { terms: string | null; privacy: string | null } };
+/** What `/native-sign-in?method=` starts at once. */
+export type SignInMethod = "slack" | "google" | "microsoft" | "aisa" | "email";
+
+/** `GET /api/me/context?user`: the member, their teams, and the team this session works in. */
+export type MemberContext = {
+  orgId: string | null;
+  organizations: { id: string; name: string; role: string }[];
+  user?: { name: string; image: string | null };
+  /** The server can notify the app on an iPhone. */
+  push?: true;
 };
 
 /**
@@ -120,31 +146,11 @@ export type Transcript = { text: string };
 /** `POST /api/me/push-device`: where Apple reaches the app on this phone. */
 export type PushDevice = { platform: "ios"; token: string };
 
-/** `GET /api/orgs/{orgId}/reminders`: the scheduled tasks the member can see. */
-export type TaskList = { items: Task[] };
 /**
  * `POST /api/orgs/{orgId}/reminders`: the new task. With `platform: "slack"` it writes to the member's own Slack DM, and to a
  * channel with a `channelId`. A `firstResult` in Markdown goes to that DM at once, and `firstResultSent` says whether it did.
  */
 export type NewTask = { reminder: Task; firstResultSent?: boolean };
-type Task = {
-  id: string;
-  title: string;
-  status: string;
-  visibility: "personal" | "org";
-  /** A member can still pause a team task they do not manage. */
-  canManage: boolean;
-  schedule: TaskSchedule | null;
-};
-/** Wall times in the task's own time zone: `at` is YYYY-MM-DDTHH:MM and `time` is HH:MM. Weekdays run from 1, Monday, to 7. */
-export type TaskSchedule = {
-  kind: "once" | "weekly" | "monthly" | "interval";
-  at?: string;
-  time?: string;
-  weekdays?: number[];
-  dayOfMonth?: number;
-  everyMinutes?: number;
-};
 
 /** `GET /api/orgs/{orgId}/docs`: the docs the member can open. */
 export type DocList = { items: (Doc & { creatorName: string | null })[] };
@@ -174,24 +180,6 @@ export type SlackStatus = {
   installUrl: string | null;
   openUrl: string | null;
 };
-/** `GET /api/orgs/{orgId}/channels/slack/join`: the workspace's public channels. */
-export type SlackChannels = { channels: SlackChannel[]; missingScope: boolean };
-export type SlackChannel = { id: string; name: string; isMember: boolean; isExternal: boolean; people: number | null };
-/** `POST /api/orgs/{orgId}/channels/slack/join`: what came of each channel, by its ID. */
-export type SlackJoin = { joined: string[]; alreadyIn: string[]; failed: { id: string }[]; missingScope: boolean };
-
-/** `GET /api/orgs/{orgId}/channels/slack/people`: the workspace's full members other than the admin who asks. */
-export type SlackPeople = {
-  people: SlackPerson[];
-  /** What Waka would write to the first of them who is new. Null when nobody is. */
-  message: string | null;
-  /** With `?groups`, the smaller public channels with who is in them, to choose people by. */
-  groups?: { id: string; name: string; people: string[] }[];
-};
-/** `invited` got a message from Waka and has not joined the team yet. A `remindable` one got it a day ago or more, and nothing since. */
-export type SlackPerson = { id: string; name: string; image: string | null; state: "joined" | "invited" | "new"; remindable?: boolean };
-/** `POST /api/orgs/{orgId}/channels/slack/people` with `{ "ids": [...] }`: who got an invitation or a reminder now, and who did not. */
-export type SlackInvitations = { sent: string[]; failed: string[] };
 
 /** `GET /api/orgs/{orgId}/channels/teams`: the team's Microsoft Teams connection. */
 export type TeamsStatus = {

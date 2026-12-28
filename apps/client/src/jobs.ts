@@ -77,11 +77,11 @@ export function createJobs() {
     return change(job, { status });
   }
 
-  /** Whether it is gone. Its conversation and its task go together. */
-  async function remove(job: Job) {
+  /** Whether it is gone, its task and the member's conversation about it together. With `talk` only that conversation goes, and a teammate's job stays. */
+  async function remove(job: Job, talk: boolean) {
     const { action } = await AlertDialog.show({
-      title: t("job.delete_title", { title: job.title }), description: t(job.task ? "job.delete_task" : "job.delete_body"),
-      actions: [{ id: "keep", label: t("common.cancel"), role: "cancel" }, { id: "delete", label: t("job.delete"), role: "destructive" }],
+      title: t("job.delete_title", { title: job.title }), description: t(talk ? "job.delete_talk_body" : job.task ? "job.delete_task" : "job.delete_body"),
+      actions: [{ id: "keep", label: t("common.cancel"), role: "cancel" }, { id: "delete", label: t(talk ? "job.delete_talk" : "job.delete"), role: "destructive" }],
     });
     return action === "delete" && save(job, "DELETE", `jobs/${job.id}`);
   }

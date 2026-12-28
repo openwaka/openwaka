@@ -13,7 +13,7 @@
 
 ## npm advisories
 
-**npm registry** · 2026-12-28 02:16 UTC · Stale after 2026-12-29 02:16 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
+**npm registry** · 2026-12-28 12:00 UTC · Stale after 2026-12-29 12:00 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
 
 | Severity | Production (908) | All (1,310) |
 | --- | ---: | ---: |
@@ -212,8 +212,8 @@ Manifests · [Root](../package.json) · [apps/client](../apps/client/package.jso
 | Package | Version | What it does | Security | Patched range |
 | --- | --- | --- | --- | --- |
 | [@waka/db](../packages/db) | 0.1.0 | Shares database queries, migrations and file access across the app | ⚪ Not scanned<br>[Project policy](../SECURITY.md) | — |
+| [@waka/protocol](../packages/protocol) | 0.1.0 | Shares message parsing, approval texts and API answer types with other clients | ⚪ Not scanned<br>[Project policy](../SECURITY.md) | — |
 | [@waka/connector-client](../packages/connector-client) | 0.1.0 | Connects to OOMOL accounts and custom MCP servers | ⚪ Not scanned<br>[Project policy](../SECURITY.md) | — |
-| [@waka/protocol](../packages/protocol) | 0.1.0 | Shares message parsing, approval texts and API answer types with the native client | ⚪ Not scanned<br>[Project policy](../SECURITY.md) | — |
 
 ## Sandbox
 

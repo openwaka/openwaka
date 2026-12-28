@@ -19,7 +19,7 @@ export const events = {
   waka_voice_input_finished: { outcome: ["success", "empty", "failed", "no_credits"], fallback: "boolean", audio_ms: "duration", duration_ms: "duration" },
   waka_phone_notified: { about: ["message", "failure"], outcome: ["accepted", "gone", "failed"] },
   waka_artifact_created: { kind: ["doc"], visibility, source_format: ["markdown", "html", "app"] },
-  waka_result_action: { action: ["copy", "copy_link", "download", "export_pdf", "export_csv"], object_kind: ["reply", "file", "doc"], surface: ["chat", "docs", "share_dialog", "scheduled_tasks"], evidence: ["clipboard", "requested", "browser_handoff"], outcome: ["success", "failure"], row_count: "count" },
+  waka_result_action: { action: ["copy", "copy_link", "download", "export_pdf", "export_csv"], object_kind: ["reply", "file", "doc"], surface: ["chat", "docs", "files", "share_dialog", "scheduled_tasks"], evidence: ["clipboard", "requested", "browser_handoff"], outcome: ["success", "failure"], row_count: "count" },
   waka_doc_domain_requested: { action: ["add", "check", "remove"] },
   waka_doc_domain_finished: { action: ["add", "check", "remove"], outcome: ["pending", "issuing", "live", "disconnected", "rejected", "failed"] },
   waka_doc_opened: { visibility, viewer_relation: ["creator", "other_member", "visitor", "service_created"], live: "boolean" },

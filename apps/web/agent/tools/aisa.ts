@@ -736,7 +736,7 @@ export function aisaTools(
 
   return {
     aisa_search: defineTool({
-      description: "Find built-in AIsa tools by capability: web, finance, social media, company, SEO, e-commerce data, and image or video generation. Free.",
+      description: "Find built-in AIsa tools by capability: web, finance, social media, company, SEO, e-commerce data, and image or video generation. Free. Search before asking for a missing detail, because each tool decides which identifiers it accepts.",
       inputSchema: z.object({ query: z.string().trim().min(1).max(2_000), limit: z.number().int().min(1).max(20).default(10).describe("Number of tool candidates to return. Recommended 10; maximum 20.") }),
       toModelOutput: projectSearch,
       async execute(input, ctx) {

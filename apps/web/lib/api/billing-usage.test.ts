@@ -270,13 +270,6 @@ test("models, active days, recent activity and working hours, without other memb
   const activity = await readUsageBreakdown(actor(ana, "admin"), "7d", null, { now });
   const hidden = activity.recentActivity.filter(row => row.kind === "task" && row.private);
   assert.deepEqual(hidden.map(row => [row.turnCount, row.title, row.href]), [[1, null, null], [1, null, null]]);
-
-  // The conversation about a job opens there, for its member only.
-  const job = randomUUID().replaceAll("-", "").slice(0, 24);
-  await run(await chat("web", webThreadId(`m-${orgId}-${ben}`, job), "p2p"), ben, "2026-07-15T14:00:00Z");
-  const links = async (userId: string, self: boolean) => (await readUsageBreakdown(actor(userId, "admin"), "7d", null, { now, self })).recentActivity.map(row => row.href);
-  assert.ok((await links(ben, true)).includes(`/chat?job=${job}`));
-  assert.ok(!(await links(ana, false)).some(href => href?.includes(job)));
   assert.ok(!JSON.stringify(activity).includes(secondPrivate));
   assert.equal(activity.byTask.filter(row => !row.reminderId).length, 1);
 
@@ -301,10 +294,19 @@ test("models, active days, recent activity and working hours, without other memb
   const docs = await db.insert(tables.doc).values([1, 2, 3].map(() => ({ organizationId: orgId, title: "SECRET plan" }))).returning();
   await db.insert(tables.docVersion).values([["2026-07-14T11:00:00Z", 1], ["2026-07-15T11:00:00Z", 1], ["2026-07-15T12:00:00Z", 2]].map(([at, number], i) => (
     { docId: docs[Math.min(i, 1)].id, number: Number(number), size: 1, sha256: "", sourceSha256: "", createdAt: new Date(at) })));
-  assert.deepEqual(await readWorkSummary(orgId, now), { requests: 35, people: 2, docs: 1, automationRuns: 4 });
+  assert.deepEqual(await readWorkSummary(orgId, now), { requests: 34, people: 2, docs: 1, automationRuns: 4 });
   // Too little to mention.
   await added("2026-07-15T17:55:00Z");
   assert.equal(await readWorkSummary(orgId, now), null);
+
+  // A conversation about a job opens at its own address, for its member only.
+  const job = randomUUID().replaceAll("-", "").slice(0, 24);
+  for (const [who, at] of [[ana, "2026-07-15T17:59:59Z"], [ben, "2026-07-15T17:59:58Z"]] as const) {
+    await run(await chat("web", webThreadId(`m-${orgId}-${who}`, job), "p2p"), who, at);
+  }
+  const jobs = await readUsageBreakdown(actor(ana, "admin"), "7d", null, { now });
+  const theirs = jobs.recentActivity.filter(row => row.kind === "chat" && row.channel === "web" && row.at >= "2026-07-15T17:59:58");
+  assert.deepEqual(theirs.map(row => [row.private, row.href]), [[false, "/chat?job=" + job], [true, null]]);
 });
 
 test("event run charges count as automation runs under their handler, with the same privacy as scheduled tasks", async t => {

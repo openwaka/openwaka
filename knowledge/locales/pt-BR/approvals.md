@@ -28,6 +28,7 @@ Sempre pedem aprovação:
 - Editar, mover, retomar, executar agora ou reenviar uma automação agendada com orçamento AIsa positivo; ou executar agora, reenviar ou manter etapas aprovadas. Destinos externos sempre exigem aprovação.
 - Criar automações por evento que não sejam [acompanhamento de páginas](watch-pages.md), testá-las ao vivo ou excluí-las, e qualquer script nelas.
 - Convidar 10 pessoas ou mais ou alguém de fora da empresa, e publicar uma [habilidade enviada](skill-submissions.md).
+- Instalar uma [habilidade externa](skills.md) de um ZIP, pasta ou repositório público. Mesmo com aprovação automática, um admin precisa conferir a prévia e confirmar.
 - Atualizar um Doc público ou abrir um Doc ao público (o link exibe a nova versão na hora), restaurar uma versão ou excluir um Doc.
 - Adicionar ou mudar [dados ao vivo](sites.md). Confira os campos e quem pode ver.
 - Publicar ou mudar um [site com login](sites-with-sign-in.md), mudar seus dados e adicionar ou remover clientes.

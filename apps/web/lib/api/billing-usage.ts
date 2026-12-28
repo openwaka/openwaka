@@ -310,7 +310,7 @@ async function readRecentActivity(actor: OrgActor, charges: SQL, sharedRoom: boo
     }
     if (channelId === UNATTRIBUTED_CHARGE_CHANNEL) return { ...spend, kind: "other", private: false, title: null, href: null };
     const hidden = chatType === "p2p" && (!mine || sharedRoom);
-    // The main chat and a job's have an address of their own. A goal's page is found by its task.
+    // The main chat and those about jobs have an address. A goal is found by its task.
     const thread = platform === "web" && parseWebThreadId(channelId);
     const open = !hidden && thread && member && thread.memberId === member.id && !thread.conversation;
     return { ...spend, kind: "chat", private: hidden, title: null, href: open ? conversationPath(channelId) : null };

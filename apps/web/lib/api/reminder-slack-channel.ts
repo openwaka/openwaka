@@ -106,6 +106,7 @@ export async function prepareSlackMove(
   // Admins edit other people's tasks, but this one would post for its creator, whose own access to Slack counts.
   if (!existing || !isOwnedBy(actor, existing.createdByUserId)) return refuse("forbidden");
   if (!visibility) return refuse("visibility_invalid");
+  if (visibility === "personal" && existing.visibility === "org" && existing.chat?.platform === "slack" && existing.chat.chatType !== "p2p") return refuse("visibility_invalid");
   if (!contextModeFor(body.contextMode, "org").ok) return refuse("context_mode_invalid");
   if (!resolveTargetChat(body.chatId).ok) return refuse("target_invalid");
   const chat = await slackTaskChat(actor, body, prepared.patch.title ?? existing.title);

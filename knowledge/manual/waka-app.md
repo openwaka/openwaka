@@ -27,7 +27,7 @@ In the app and in web chat, Waka can also pick up a private chat that you had wi
 
 1. Open the app and choose how to sign in. Your browser opens. Confirm there that you opened the app yourself, and you are back in it. If nothing happens, type the six digits from the browser into the app.
 2. The home page lists **Ask Waka**, which is your own chat, then **Jobs from me** and **Jobs from my team**. A lock marks a job that only you can see. A finished job shows how Waka’s last answer begins. Until your team has a tool and everyone is invited, a card there says what is missing and which free credits the first teammate brings. You can close it.
-3. Choose **New job** and say what you need. Open a job to read its results, change when it runs, pause it or delete it. If its last result did not arrive, the page says why, and a saved result can be sent again there.
+3. Choose **New job** and say what you need. Open a job to read its results, change when it runs, pause it or delete it. Results that go to Slack, Teams or a private chat in another app are read there. If the last result did not arrive, the page says why, and a saved result can be sent again from the page.
 4. Answer Waka’s requests on their cards. Your own chat also shows approvals that wait in your private chats with Waka in Telegram, WhatsApp, iMessage, Slack and Teams. A step that [an automation asks about](automation-approvals.md) there is also on the page of its job. Waka then goes on in that app.
 5. Choose the microphone and speak for up to two minutes. Your words land in the message box, so you can check them before you send. The paperclip adds photos and files.
 6. To go on with a chat from another app, say “Continue the quote from Telegram” here or in web chat. Waka reads that chat and answers where you asked.
@@ -38,6 +38,7 @@ In the app and in web chat, Waka can also pick up a private chat that you had wi
 
 - Waka can pick up only your own one-to-one chats used in the last 30 days in linked apps, never groups or channels. Write there once after your team gets this preview, so that Waka finds the chat. Other apps cannot read web chat or each other. An approval given there does not count here.
 - Requests from groups and channels do not appear in the app. Neither does the question of an automation in another chat app that reached its time limit. Answer them where they arrived. If you last wrote to Waka on WhatsApp more than 23 hours ago, answer there too.
+- Deleting your own job stops it and deletes your conversation about it. Of a colleague’s job, you can delete only your own conversation. An admin who has none can delete the job itself.
 - A message carries up to 10 files of at most 100 MB each. A file that you drop or paste on a computer can have up to 64 MB.
 - Waka does not keep your recording. Turning it into text uses a small amount of [credits](credits-and-billing.md).
 - An Android phone gets no notifications. An iPhone gets them only if your Waka is set up for it, and otherwise the app does not ask you. Their text goes through Apple and can show on your lock screen. You still hear from Waka in your chat apps.

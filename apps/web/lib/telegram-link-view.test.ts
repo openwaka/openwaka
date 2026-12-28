@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import QRCode from "qrcode";
 
-import { parseTelegramLink, parseTelegramStatus } from "./telegram-link-view";
+import { parseTelegramLink, parseTelegramStatus } from "@waka/protocol/telegram-link-view";
 
 const link = "https://t.me/WakaBot?start=" + "A".repeat(31) + "_";
 

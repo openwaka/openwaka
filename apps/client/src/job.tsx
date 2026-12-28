@@ -96,6 +96,8 @@ export function JobPage(props: { job: OpenJob; jobs: Jobs; requests: Requests; k
 
   const when = () => asWhen(task()?.schedule);
   const mine = () => live() !== null && !live()!.from;
+  /** What the member and Waka said about a teammate's job. The server deletes that alone, and the job itself only once nothing of it is left. */
+  const talk = () => !mine() && chat.items().length > 0;
   const seen = () => live() && !isPrivate(live()!) ? t("job.team_sees", { team: myTeam()?.name ?? "" }) : t("job.only_you");
   const place = () => task() ? placeText(task()!) : "";
   /** Its results can still move to the member's own Slack chat. Those that a channel reads stay with the team. */
@@ -158,8 +160,8 @@ export function JobPage(props: { job: OpenJob; jobs: Jobs; requests: Requests; k
               </>
             )}
           </If>
-          <If when={live() && (mine() || task()?.canManage)}>
-            <Option look="danger" title={t("job.delete")} disabled={busy()} onPress={() => { const current = live(); if (current) void jobs.remove(current).then((gone) => { if (gone) { close(); props.onGone(); } }); }} />
+          <If when={live() && (mine() || chat.loaded() && (talk() || task()?.canManage))}>
+            <Option look="danger" title={t(talk() ? "job.delete_talk" : "job.delete")} disabled={busy()} onPress={() => { const current = live(); if (current) void jobs.remove(current, talk()).then((gone) => { if (gone) { props.kept.delete(job.id); close(); props.onGone(); } }); }} />
           </If>
         </Options>
         <Trouble class="px-6 pt-3" text={jobs.unsaved()?.id === job.id && jobs.unsaved()?.text} />

@@ -18,7 +18,7 @@ Experimente “O que decidimos sobre o lançamento na semana passada?”. Abra o
 
 ## Limites
 
-A pesquisa exclui canais privados e DMs. Não está disponível no Slack Connect, em conversas com convidados nem em automações. Se o acesso expirar, repita a pergunta por DM ou @menção. Se o Slack limitar as pesquisas, aguarde um minuto.
+A pesquisa exclui canais privados e DMs. Não está disponível no Slack Connect, em conversas com convidados nem em automações. Se o acesso expirar, repita a pergunta por DM ou @menção. Se o Slack limitar as pesquisas, aguarde um minuto. Enquanto isso, o Waka ainda pode ler os canais em que já está.
 
 ## Equívocos comuns
 

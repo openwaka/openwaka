@@ -3,6 +3,7 @@ import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, notExists, or, s
 import { db, transaction, type Database } from "./client";
 import { openChannelSecret, sealChannelSecret } from "./channel-secret";
 import { pauseGoal } from "./goals";
+import { memberPhotoUrl } from "./member-photo";
 import { GOOGLE_COMMENT_PREFIXES, GOOGLE_COMMENTS } from "./google-comments";
 import { scheduledTriggerParts, type ScheduledRunJob } from "./reminder-run";
 import { ensureChat, parseWebThreadId, webThreadId, type ChatType } from "./chat";
@@ -104,7 +105,7 @@ export async function eventTriggers(actor: Actor, tx: Database = db) {
       isNull(handler.reminderId), inArray(handler.sourceId, [...byId.keys()]), or(eq(handler.visibility, "org"), eq(handler.createdByUserId, actor.userId))))
     .orderBy(handler.title);
   const items = handlers.map(({ item: { createdByUserId, ...item }, platform, channelId, installation, status, output, createdBy }) => ({
-    isCreator: createdByUserId === actor.userId, createdBy,
+    isCreator: createdByUserId === actor.userId, createdBy: createdBy && { ...createdBy, image: memberPhotoUrl(createdBy.id, createdBy.image) },
     deliveryPlatform: item.deliveryChannel === "chat" ? platform : null,
     deliverySlackChannel: platform === "slack" && installation && createdByUserId === actor.userId ? channelId : null,
     ...item, status: byId.get(item.sourceId)?.missingSubscription ? "paused" as const : item.status, source: byId.get(item.sourceId)!, canManage: createdByUserId === actor.userId || member.role === "admin",
@@ -683,15 +684,16 @@ export async function startEventRun(id: string, sync?: SubscriptionAction) {
     }
     // Slack verifies the live destination outside this transaction.
     if (item.deliveryChannel !== "web") return { ...started, chat: null };
+    const threadId = webThreadId(recipient.id);
     const chat = item.targetChatId
       ? await tx.query.chat.findFirst({ where: { id: item.targetChatId, organizationId } })
-      : await ensureChat({ organizationId, platform: "web", chatType: "p2p", channelId: webThreadId(recipient.id), threadRootId: recipient.id }, tx);
-    if (!chat || chat.platform !== "web" || chat.threadRootId !== recipient.id || parseWebThreadId(chat.channelId)?.memberId !== recipient.id) {
+      : await ensureChat({ organizationId, platform: "web", chatType: "p2p", channelId: threadId, threadRootId: recipient.id }, tx);
+    if (!chat || chat.platform !== "web" || chat.threadRootId !== recipient.id || chat.channelId !== threadId) {
       await settleRun(tx, id, "failed", "Delivery chat unavailable.", undefined, { sync });
       return;
     }
     if (item.handlerType === "agent") await recordTurn(tx, id, started, chat.id);
-    return { ...started, chat: { id: chat.id, threadId: chat.channelId } };
+    return { ...started, chat: { id: chat.id, threadId } };
   });
 }
 

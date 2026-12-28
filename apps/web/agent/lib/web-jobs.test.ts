@@ -277,6 +277,20 @@ test("the first message starts a job, and a scheduled task the member can see is
   await events.none();
 });
 
+test("goal and job addresses never open each other's history", async () => {
+  const owner = await join(), job = newId(), goal = "goal-" + newId();
+  await talk(owner, job, "Private job", "Job reply.", { job: { title: "Job" } });
+  await talk(owner, goal, "Private goal", "Goal reply.");
+  assert.deepEqual(texts(await read(owner, job)), ["Private job", "Job reply."]);
+  assert.deepEqual(texts(await read(owner, goal)), ["Private goal", "Goal reply."]);
+  assert.equal((await post(owner, goal, "Replace with a job", { job: { title: "Wrong" } })).status, 404);
+  assert.deepEqual(await deleteJob(owner, goal), { ok: false, error: "not_found" });
+  assert.deepEqual(texts(await read(owner, goal)), ["Private goal", "Goal reply."]);
+  await db.delete(tables.member).where(eq(tables.member.id, owner.memberId));
+  assert.equal(await read(owner, job), 401);
+  assert.equal((await post(owner, job, "After leaving")).status, 401);
+});
+
 test("two jobs run at once, and a stop in one leaves the other alone", async () => {
   const [ana, ben] = [await join(), await join("admin")];
   const [first, second] = [newId(), newId()];

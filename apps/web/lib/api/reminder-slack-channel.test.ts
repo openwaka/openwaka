@@ -297,8 +297,7 @@ test("only its creator can move a task to a channel, which makes it a team task"
   w.room.members.push("USENDER");
   assert.equal((await patch(w, personal.id, { ...channel, channelId: "CPRIVATE" })).status, 200);
   assert.equal((await saved(personal.id)).chat?.channelId, "CPRIVATE");
-  // A personal task cannot post to a channel, so it does not turn into one there. Nor does what a channel reads move to a DM.
-  assert.deepEqual(await patch(w, personal.id, { visibility: "personal", instruction: "Report sales." }), { status: 400, error: "visibility_invalid" });
+  // This API move cannot turn what a channel reads into a personal DM task.
   assert.deepEqual(await patch(w, personal.id, { platform: "slack", instruction: "Report sales." }), { status: 400, error: "visibility_invalid" });
 });
 

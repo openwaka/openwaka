@@ -5,6 +5,7 @@ import { t } from "nsh/i18n";
 import type { Job, TemplateList } from "../../../packages/protocol/src/api";
 import slackLogo from "../assets/slack.svg";
 import type { ChatAppsState } from "./chat-apps";
+import { createPictures } from "./files";
 import { agoText, isPrivate, newJob, stateText, type Jobs, type OpenJob } from "./jobs";
 import { moreText, peopleText, type People } from "./people";
 import type { Room } from "./room";
@@ -170,12 +171,14 @@ export function Home(props: {
 }) {
   const { room, jobs, setup } = props;
   const mine = () => jobs.list()?.mine ?? [];
+  const pictures = createPictures();
+  const face = () => me()?.user?.image && pictures.at(me()!.user!.image!)?.src;
   const row = (job: () => Job) => <JobLine job={job()} selected={props.at === job().id} onPress={() => props.onJob(job())} />;
   return (
     <View testID="home" class={`flex-1 ${wide() ? "bg-sidebar" : "bg-background"}`} desktop={{ windowDrag: true }} style={{ paddingTop: wide() && !updateReady() ? 44 : wide() ? 8 : topSpace() }}>
       <View class={`flex-row items-center justify-between gap-3 pb-1 ${wide() ? "px-3" : "px-4"}`}>
         <TeamPill onOpen={() => props.onOpen("team")} />
-        <Button accessibilityLabel={t("account.title")} onPress={props.onAccount} class="rounded-full active:opacity-70 focus-visible:ring-2 focus-visible:ring-link"><Face round name={me()?.user?.name || "?"} image={me()?.user?.image} size={wide() ? 40 : 46} /></Button>
+        <Button accessibilityLabel={t("account.title")} onPress={props.onAccount} class="rounded-full active:opacity-70 focus-visible:ring-2 focus-visible:ring-link"><Face round name={me()?.user?.name || "?"} image={face()} size={wide() ? 40 : 46} /></Button>
       </View>
       <Scroll class="flex-1" contentClass={wide() ? "px-3 pt-3" : "px-2 pt-3"} contentStyle={{ paddingBottom: Math.max(safeArea().bottom, 16) + (android() ? 88 : 16) }}>
         <Line

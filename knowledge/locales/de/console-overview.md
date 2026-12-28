@@ -24,7 +24,7 @@ Einstellungen:
 - Abrechnung: falls aktiv, Guthaben, Tarif und [unterbrochene Anfragen](top-ups.md).
 - Profil: Name, E-Mail, Sprache (Deutsch, Englisch, vereinfachtes Chinesisch, brasilianisches Portugiesisch), Zeitzone, Teams, Verbinden des in Teams genutzten Microsoft-Kontos (sofern verfügbar), Entfernen von [Websites](use-websites.md), auf denen Sie angemeldet bleiben, Austritt, Kontolöschung und Abmeldung.
 
-Die Einrichtung zeigt Schritte und Prämien. Slack oder [Teams im Pilotprogramm](channel-teams.md) hinzufügen (sonst Chat-App), Tool verbinden und Kollegen einladen. Teils sind die ersten zwei Pflicht. Bis dahin führen Chat, Automatisierungen, Docs und Skills neue Admins zur Einrichtung, persönliche Apps fehlen. Einrichten unten in der Seitenleiste zeigt den Fortschritt. Ein Klick zeigt mögliches Guthaben und führt zurück zur Einrichtung. Bei freiwilliger Einrichtung mit × im Browser ausblenden. Siehe [Einstieg](getting-started.md).
+Die Einrichtung zeigt Schritte und Prämien. Slack oder [Teams im Pilotprogramm](channel-teams.md) hinzufügen (sonst Chat-App), Tool verbinden und Kollegen einladen. Teils sind die ersten zwei Pflicht. Bis dahin führen Chat, Automatisierungen, Docs, Dateien und Skills neue Admins zur Einrichtung, persönliche Apps fehlen. Einrichten unten in der Seitenleiste zeigt den Fortschritt. Ein Klick zeigt mögliches Guthaben und führt zurück zur Einrichtung. Bei freiwilliger Einrichtung mit × im Browser ausblenden. Siehe [Einstieg](getting-started.md).
 
 ## Verfügbarkeit und Voraussetzungen
 
@@ -34,6 +34,8 @@ Oben in der Seitenleiste Team wechseln, ggf. erstellen oder verwalten. Ihr Bild 
 
 ## Verwendung
 
+- Profil → Abteilung: Wählen Sie Ihre Abteilung in diesem Team; die Auswahl wird sofort gespeichert. Nicht festgelegt leert das Feld. Nur Sie können es lesen oder ändern, auch im Einzelchat mit Waka. Zugriff und Freigaben bleiben unverändert.
+- Profil → Avatar: eigenes Bild hochladen, ersetzen oder mit Entfernen zur Initiale zurückkehren. PNG, JPEG, WebP oder GIF bis 10 MB und 40 Millionen Pixel. Waka erstellt einen kleinen quadratischen Ausschnitt aus der Mitte; Animationen verwenden das erste Bild. Mitglieder aller Ihrer Teams sehen es in der angemeldeten Web-App. Siehe [Daten und Datenschutz](data-and-privacy.md).
 - Chat-Apps: Eigene Konten selbst verbinden oder trennen. Nur Admins verbinden das Slack des Teams. Einstellungen und Trennen stehen bei jeder App unter **Verwalten**.
 - Waka-Admins, die bei Microsoft Teams- oder globale Administratoren sind, verbinden eine Organisation und laden das [Teams-Paket](channel-teams.md). Bot einrichten. Installation oder Update fragt nach der Zustimmung zum Nachrichtenzugriff. Persönliche App für private Dateien installieren oder aktualisieren. Admins steuern gemeinsame Dateien, automatischen Beitritt (anfangs an, Abschalten behält Mitglieder), Teams-Zugriff und Kanalmodelle.
 - Eigene Automatisierungen verwalten und geplante Team-Automatisierungen pausieren. Andere Änderungen an Team-Automatisierungen nur durch Ersteller oder Admins.
@@ -55,5 +57,5 @@ Oben in der Seitenleiste Team wechseln, ggf. erstellen oder verwalten. Ihr Bild 
 ## Häufige Irrtümer
 
 - „Admins sehen eine andere Konsole.“ Admins sehen dieselben Seiten, mit zusätzlichen Bedienelementen wie Personen einladen, Team-Einstellungen und Tarifänderungen.
-- „Die Seite Docs enthält alle meine Dateien.“ Sie listet veröffentlichte Docs auf. Dateien, die Waka für Sie oder das Team aufbewahrt, erreichen Sie über Waka im Chat.
+- Docs listet veröffentlichte Docs. Unter [Dateien](files-and-code.md) finden und laden Sie gespeicherte Anhänge und fertige Dateien: **Teamdateien** für alle, **Nur Sie** für Ihre eigenen. Entwürfe und interne Dateien fehlen dort. Fragen Sie Waka nach Dateien an anderen Orten.
 - „Wenn ich die Sprache der Konsole ändere, ändern sich die Antworten von Waka.“ Das ändert die Sprache der Konsole. Im Chat antwortet Waka in der Sprache Ihrer letzten Nachricht. Erinnerungen, Folgeaufgaben und andere Automatisierungen, die einen Chat fortsetzen, verwenden die Sprache dieses Chats. Team-Automatisierungen und Automatisierungen, die jedes Mal separat laufen, verwenden die Antwortsprache des Teams oder, falls keine festgelegt ist, die Sprache der Automatisierung. Text aus Skripten wird unverändert gesendet. Bei Nachrichten ohne erkennbare Sprache, etwa nur einer Zahl, einem Link, einer Datei oder einem Emoji, bleibt Waka bei der Sprache des Chats. In einem neuen Chat gilt dafür, wie für die festen Slack-Nachrichten von Waka, die Antwortsprache des Teams oder sonst Ihre eigene Spracheinstellung.

@@ -79,3 +79,13 @@ export type ModelSettings = ModelPreferences & {
   slackConnected: boolean;
   channelModels: Record<string, string>;
 };
+
+/** What the web composer offers for the next message: the member's usual model, or the team's deep one. */
+export type ComposerTier = "balanced" | "smart";
+
+/** The model behind each tier. Null when there is nothing to choose, so the composer shows no picker. */
+export function composerTiers(settings: ModelSettings | null): Record<ComposerTier, string> | null {
+  if (!settings?.multiModelEnabled || settings.paidModelsLocked || settings.deepModel === MODEL_USE_DEFAULT) return null;
+  const balanced = settings.personalDefaultModel ?? settings.workspaceDefaultModel ?? settings.deployment.workspace;
+  return balanced === settings.effectiveDeepModel ? null : { balanced, smart: settings.effectiveDeepModel };
+}

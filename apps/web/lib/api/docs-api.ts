@@ -1,4 +1,5 @@
-import { publishSite, removeSite, syncSite } from "./sites";
+import { clearSitePreviewBlobs, discardSitePreview, promoteSitePreview, publishSite, readSitePreview, removeSite, syncSite } from "./sites";
+import { SiteError } from "./site-hosting";
 import { unpackSite } from "./site-source";
 import { captureProductEvent } from "@/lib/analytics/product-server";
 import { isOrgAdminRole } from "./org-role";
@@ -53,6 +54,7 @@ export const docConnectionAllowlist = (origin?: string) => origin ? `("${new URL
 export function docJson(body: unknown, status = 200) { return Response.json(body, { status, headers: HEADERS }); }
 export function docFailure(error: unknown) {
   if (error instanceof DocError) return docJson({ error: error.code }, ({ not_found: 404, forbidden: 403, missing_file: 410, version_conflict: 409, visibility_conflict: 409, invalid_doc: 400, unsupported_resources: 400, data_confirmation_required: 409, data_owner_required: 403, browser_outdated: 400, site_requires_sign_in: 400, site_pdf_unsupported: 400, site_data_unsupported: 400, site_publish_required: 400, site_removal_failed_retry: 503 })[error.code]);
+  if (error instanceof SiteError) return docJson({ error: "site_operation_failed", message: error.message }, 503);
   return docJson({ error: "doc_unavailable" }, 503);
 }
 export function docVersionParam(url: URL) {
@@ -77,21 +79,26 @@ export async function docDetailResponse(docId: string, userId: string | null, ve
   const f = await readDoc({ docId, userId, version });
   let attachments: DocAttachmentMeta[] = [];
   let attachmentsStatus: "available" | "unavailable" = "available";
+  let store: BlobStore | null | undefined;
   try {
-    const store = typeof blobs === "function" ? blobs() : blobs;
+    store = typeof blobs === "function" ? blobs() : blobs;
     if (!store) {
       attachmentsStatus = "unavailable";
     } else {
       attachments = await listDocVersionAttachments(store, { organizationId: f.doc.organizationId, docId: f.doc.id, versionId: f.version.id });
     }
   } catch {
+    store = null;
     attachmentsStatus = "unavailable";
   }
+  const preview = f.canManage && f.sourceFormat === "app" ? await readSitePreview(store, f.doc.organizationId, f.doc.id) : null;
   // Members see the team in the reader's toolbar; visitors get no organization identifiers.
   const organization = f.member ? await db.query.organization.findFirst({ where: { id: f.doc.organizationId }, columns: { name: true } }).then((row) => row ?? null) : null;
   const live = await liveDocVersions([f.version.id, f.currentVersionId]);
   const detail = { id: f.doc.id, title: f.doc.title, kind: docKind(live.has(f.currentVersionId), f.sourceFormat),
-    siteUrl: f.member && f.sourceFormat === "app" ? siteUrl(f.doc.id) : null, live: live.has(f.version.id), visibility: f.doc.visibility, organizationId: f.member ? f.doc.organizationId : undefined, organizationName: organization?.name,
+    siteUrl: f.member && f.sourceFormat === "app" ? siteUrl(f.doc.id) : null,
+    sitePreview: preview ? { previewUrl: preview.previewUrl, baseVersion: preview.baseVersion, changes: preview.changes, sourceSha256: preview.sourceSha256, createdAt: preview.createdAt } : null,
+    live: live.has(f.version.id), visibility: f.doc.visibility, organizationId: f.member ? f.doc.organizationId : undefined, organizationName: organization?.name,
     viewerRelation: !f.member ? "visitor" : !f.doc.createdByUserId ? "service_created" : f.doc.createdByUserId === userId ? "creator" : "other_member",
     member: f.member, canManage: f.canManage, currentVersion: f.currentVersion, attachments, attachmentsStatus,
     createdByUserId: f.canManage ? f.doc.createdByUserId : undefined,
@@ -157,7 +164,23 @@ export async function restoreDocVersion(actor: DocActor, docId: string, { versio
   await captureDocDataChange(restored, actor, surface);
   return restored;
 }
-export async function docDeleteResponse(actor: DocActor, docId: string, blobs: BlobStore) { return docJson(await deleteDoc(actor, docId, blobs, undefined, removeSite)); }
+export async function docSitePreviewPromoteResponse(actor: DocActor, docId: string, body: unknown, blobs: BlobStore) {
+  const b = body as { expectedVersion?: unknown; sourceSha256?: unknown } | null;
+  if (!b || !Number.isSafeInteger(b.expectedVersion) || (b.expectedVersion as number) < 1
+    || typeof b.sourceSha256 !== "string" || !DOC_SNAPSHOT_SHA256.test(b.sourceSha256)) throw new DocError("invalid_doc");
+  const promoted = await promoteSitePreview({
+    actor, docId, expectedVersion: b.expectedVersion as number, expectedSourceSha256: b.sourceSha256, blobs,
+  });
+  return docJson({ id: promoted.doc.id, version: promoted.version.number, siteUrl: siteUrl(promoted.doc.id) });
+}
+export async function docSitePreviewDiscardResponse(actor: DocActor, docId: string, blobs: BlobStore) {
+  return docJson(await discardSitePreview({ actor, docId, blobs }));
+}
+export async function docDeleteResponse(actor: DocActor, docId: string, blobs: BlobStore) {
+  const deleted = await deleteDoc(actor, docId, blobs, undefined, removeSite);
+  await clearSitePreviewBlobs(blobs, actor.organizationId, docId);
+  return docJson(deleted);
+}
 export function docInlineFailure(error: unknown, login?: { docId: string; version?: number }, locale: Locale = "en") {
   const next = login && docReaderPath(login.docId, login.version);
   const copy = {

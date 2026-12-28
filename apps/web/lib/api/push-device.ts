@@ -1,5 +1,5 @@
 import { and, eq, ne } from "drizzle-orm";
-import { db, tables, transaction } from "@waka/db";
+import { tables, transaction } from "@waka/db";
 import type { PushDevice } from "@waka/protocol/api";
 import { z } from "zod";
 

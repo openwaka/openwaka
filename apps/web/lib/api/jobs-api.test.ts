@@ -17,6 +17,7 @@ import { GET as list } from "../../app/api/orgs/[orgId]/jobs/route";
 import { DELETE as remove, GET as detail } from "../../app/api/orgs/[orgId]/jobs/[jobId]/route";
 import { POST as createTask } from "../../app/api/orgs/[orgId]/reminders/route";
 import { GET as readTask } from "../../app/api/orgs/[orgId]/reminders/[reminderId]/route";
+import { GET as readGoal } from "../../app/api/orgs/[orgId]/goals/[goalId]/route";
 import { setSessionResolverForTests } from "../auth/session-user";
 import { linkJobTask, markJobOpened, readJob, startJob, trackJob, trackReply } from "../jobs";
 import { workspaceBlobStore } from "./blob-runtime";
@@ -193,6 +194,25 @@ test("each thing is listed once: the member's own, and what teammates share", as
   assert.deepEqual([(await w.list(ana)).team, (await w.list(ana)).mine.length], [[], anas.mine.length + 1]);
 });
 
+test("jobs stay private across members, removal and goal identifiers", async (t) => {
+  const w = await team(t), owner = await w.join("Owner"), peer = await w.join("Peer"), admin = await w.join("Admin", "admin");
+  const job = await w.job(owner, "Private work");
+  const goal = await w.task(owner, { capMicros: BigInt(1_000), kind: "once", localStart: new Date(), minuteOfDay: null, weekdays: [], contextMode: "conversation" });
+  for (const who of [peer, admin]) {
+    assert.deepEqual(await w.detail(who, job), await w.detail(who, newId()));
+    assert.equal(await w.remove(who, job), 404);
+  }
+  for (const who of [owner, peer, admin]) {
+    assert.equal((await w.detail(who, goal.id)).status, 404);
+    assert.equal(await w.remove(who, goal.id), 404);
+    setSessionResolverForTests(async () => who.userId);
+    assert.equal((await readGoal(new Request("http://localhost"), { params: Promise.resolve({ orgId: w.orgId, goalId: job }) })).status, 404);
+  }
+  await db.delete(tables.member).where(eq(tables.member.id, owner.memberId));
+  assert.equal((await w.detail(owner, job)).status, 404);
+  assert.equal(await w.remove(owner, job), 404);
+});
+
 test("a task without a conversation shows how its last run went", async (t) => {
   const w = await team(t), ana = await w.join("Ana");
   const failed = { status: "failed", error: "model_failed" } as const;
@@ -228,11 +248,11 @@ test("a task without a conversation shows how its last run went", async (t) => {
   assert.equal(await state(), "paused");
 });
 
-test("the results are what a task sent elsewhere, and private text is for its creator only", async (t) => {
+test("results include other web runs but never private text from another chat app", async (t) => {
   const w = await team(t), ana = await w.join("Ana"), ben = await w.join("Ben", "admin");
   const job = await w.job(ana, "Digest"), threadId = webThreadId(ana.memberId, job);
   const long = "x".repeat(3_000);
-  const posted = await w.task(ana, { visibility: "org", to: slack("C1"), runs: [
+  const posted = await w.task(ana, { visibility: "org", runs: [
     ...Array.from({ length: 12 }, (_, i) => ({ ago: 100 - i, text: `Result ${i}` })), { ago: 3 }, { ago: 2, status: "failed" as const, error: "model_failed" }, { ago: 1, text: long, files: ["sales.csv"] }] });
   await linkJobTask(threadId, posted.id);
   const { results } = (await w.detail(ana, job)).body;
@@ -247,7 +267,7 @@ test("the results are what a task sent elsewhere, and private text is for its cr
 
   // A team task that writes to its creator's private chat.
   const direct = await w.task(ana, { visibility: "org", to: { platform: "telegram", channelId: "telegram:1" }, runs: [{ ago: 1, text: "Ana's salary", files: ["salary.pdf"] }] });
-  assert.deepEqual((await w.detail(ana, direct.id)).body.results.map(({ text, files }) => [text, files]), [["Ana's salary", ["salary.pdf"]]]);
+  assert.deepEqual((await w.detail(ana, direct.id)).body.results, []);
   const seen = await w.detail(ben, direct.id);
   assert.deepEqual([seen.status, seen.body.results], [200, []]);
   assert.doesNotMatch(JSON.stringify([seen, await w.list(ben)]), /salary/);
@@ -293,11 +313,10 @@ test("the last run says why it failed or that it asks its creator, and only who 
   };
   const shared = await w.task(ana, { visibility: "org", to: slack("C1"), runs: [{ ago: 60, text: "Fine." }, refused] });
   for (const [who, canResend] of [[ana, true], [ben, true], [lea, false]] as const) {
-    const sent = who === ana ? [["delivered", "Fine.", undefined]] : [];
-    assert.deepEqual(await found(who, shared.id), ["failed", [...sent, ["failed", "", { code: "slack_send_failed", canResend }]]]);
+    assert.deepEqual(await found(who, shared.id), ["failed", [["failed", "", { code: "slack_send_failed", canResend }]]]);
   }
   const back = await w.task(ana, { visibility: "org", to: slack("C1"), runs: [{ ...refused, ago: 5 }, { ago: 1, text: "Fine again." }] });
-  assert.deepEqual(await found(ana, back.id), ["idle", [["delivered", "Fine again.", undefined]]]);
+  assert.deepEqual(await found(ana, back.id), ["idle", []]);
   const offline = await w.task(ana, { visibility: "org", to: slack("C1") });
   await db.insert(tables.reminderOccurrence).values({ reminderId: offline.id, scheduledAt: new Date(), status: "missed" });
   assert.deepEqual(await found(ana, offline.id), ["failed", [["missed", "", { code: "missed", canResend: false }]]]);
@@ -368,11 +387,13 @@ test("deleting a job takes its conversation, its task and what that remembers, a
   assert.deepEqual([await objects.head(memory[0]!), Boolean(await objects.head(memory[1]!))], [null, true]);
   assert.equal(await w.remove(ana, job), 404);
 
-  // Deleting a question about a colleague's task leaves the task to them. An admin's deletion cancels it.
+  // Deleting a question about a colleague's task leaves the task to them, also for an admin. Without a question, an admin cancels it.
   const shared = await w.task(ana, { visibility: "org", contextMode: "task" });
-  await startJob(lea.memberId, shared.id, { title: "Task", service: null, taskId: shared.id });
-  assert.equal(await w.remove(lea, shared.id), 200);
-  assert.deepEqual([await readJob(lea.memberId, shared.id), (await taskOf(shared.id))?.status], [null, "active"]);
+  for (const who of [lea, ben]) {
+    await startJob(who.memberId, shared.id, { title: "Task", service: null, taskId: shared.id });
+    assert.equal(await w.remove(who, shared.id), 200);
+    assert.deepEqual([await readJob(who.memberId, shared.id), (await taskOf(shared.id))?.status], [null, "active"]);
+  }
   assert.equal(await w.remove(ben, shared.id), 200);
   assert.equal((await taskOf(shared.id))?.status, "cancelled");
 });

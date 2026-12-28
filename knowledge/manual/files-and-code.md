@@ -34,6 +34,8 @@ You can send attachments in web chat, WhatsApp, Telegram, iMessage, Slack and [p
 
 ## How to use it
 
+Open **Files** in the sidebar. **Team files** shows saved attachments and finished files that every current team member can download. **Only you** shows your own, never a colleague's, even if you are an admin. Open a folder, use the breadcrumbs to go back, and select a file to download it. Large folders have multiple pages; use **Next** when the list says more remains. If it is empty, ask Waka to save a file. If storage is unavailable, ask your deployment admin to enable it first.
+
 - "Find the contact email in the Markdown notes in my project folder."
 - "Turn this CSV into a chart and send it to me."
 - "Save the meeting template in the team folder."
@@ -43,6 +45,7 @@ You can send attachments in web chat, WhatsApp, Telegram, iMessage, Slack and [p
 
 ## Limits and boundaries
 
+- Files is read-only: no preview, search, upload, rename, delete or sharing links. It does not list drafts, automatic tool results, memory, profile notes or internal state. Skills and published Docs keep their own pages and access rules. For a draft or a file saved elsewhere, ask Waka in your private chat. Local installations do not automatically keep files made only in a temporary session.
 - On openwaka.com, removing a member immediately stops their open chats from opening files.
 - On openwaka.com, Waka can find files by name and search inside common text files of up to about 250 KB each. For a large folder, narrow the search by subfolder, filename or file type.
 - On openwaka.com, Waka can reopen a file you sent in a chat while you keep using that chat. After a week without messages there, send the file again when Waka needs it. Files in your private files and the team files stay, including web chat attachments.

@@ -23,6 +23,7 @@ import { GoalPlanCard } from "@/components/goal-plan-card";
 import { SkillSubmissionCard } from "@/components/skill-submission";
 import { ChatSignInCard } from "@/components/chat-sign-in-card";
 import { COMPOSER_FIELD_CLASSES, ComposerSkillMirror, UserMessageText } from "@/components/chat-skill-highlight";
+import { ComposerModelPicker } from "@/components/composer-model-picker";
 import { useModelSettings } from "@/components/model-picker";
 import { PageLoadError } from "@/components/page-header";
 import { WakaMark } from "@/components/waka-mark";
@@ -38,7 +39,7 @@ import { useWorkbenchOrg } from "@/components/workbench-state";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 import type { ChatAppId } from "@/lib/chat-apps";
 import { useLocale } from "@/lib/i18n";
-import { MODEL_USE_DEFAULT, modelDisplayName } from "@/lib/model-catalog";
+import { MODEL_USE_DEFAULT, composerTiers, modelDisplayName, type ComposerTier } from "@/lib/model-catalog";
 import { modelCommandPrefix, parseModelCommand, type ModelCommand } from "@/lib/model-command";
 import { orgResources, useOrgResource } from "@/lib/org-data";
 import type { Locale } from "@/lib/locale";
@@ -135,7 +136,7 @@ export type ChatParts = {
   writing?: string;
   /** The last message was not sent. */
   failed: boolean;
-  /** The address of the cloud browser Waka works in right now. */
+  /** The cloud browser Waka works in right now. */
   browser?: string;
   drop: Pick<React.ComponentProps<"div">, "onDragEnter" | "onDragOver" | "onDragLeave" | "onDrop">;
   dropping: React.ReactNode;
@@ -254,6 +255,8 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
   const [runId, setRunId] = React.useState(() =>
     typeof window !== "undefined" && !place ? new URLSearchParams(window.location.search).get("run") : null,
   );
+  /** The model of the next message. Each send puts it back. */
+  const [tier, setTier] = React.useState<ComposerTier>("balanced");
   const { state: skillsState } = useSkillsList();
   const [promptHistory, setPromptHistory] = React.useState<Record<string, PromptHistoryEntry>>({});
   const submittingOptionRef = React.useRef(false);
@@ -362,8 +365,9 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
     canRestore.current = false;
     setDraft(textOf(user));
     // An answer goes out without the run, which is still attached.
-    const run = (user.metadata as { run?: string } | undefined)?.run;
+    const { run, modelTier } = (user.metadata ?? {}) as Pick<QueuedMessage, "run" | "modelTier">;
     if (run) setRunId(run);
+    setTier(modelTier ?? "balanced");
     attachments.restore(fileParts(user));
     setRejected(current => current.filter(item => item.id !== user.id));
   }
@@ -385,6 +389,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
   const { settings } = useModelSettings(orgId, !!prefix);
   const commands: ModelCommand[] = !settings?.multiModelEnabled || settings.paidModelsLocked ? []
     : settings.deepModel === MODEL_USE_DEFAULT ? ["fast"] : ["fast", "deep"];
+  const tiers = composerTiers(settings);
   const modelMatches = prefix?.commands.filter(command => commands.includes(command)) ?? [];
   const completing = !dismissed && /^\/[a-z0-9-]*$/.test(draft);
   const { names, usage, reload: reloadCommands } = useSkillCommands(orgId);
@@ -657,12 +662,15 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
     }
     setDraft("");
     attachments.clear();
-    // A message that picks an option answers the prompt, so the run stays for the next one.
-    const run = activePromptId && !files.length && answersPrompt(text, resolvedPrompts[lastIndex]!.prompt.options) ? null : runId;
+    // A message that picks an option answers the prompt, so the run and the model stay for the next one.
+    const answers = activePromptId && !files.length && answersPrompt(text, resolvedPrompts[lastIndex]!.prompt.options);
+    const run = answers ? null : runId;
     if (run) setRunId(null);
+    const smart = !answers && tiers && tier === "smart";
+    if (smart) setTier("balanced");
     place?.onSend?.("message");
     // eslint-disable-next-line react-hooks/purity -- runs on send, never during render
-    const item = { id: generateId(), text: choice?.label ?? text, files, createdAt: Date.now(), ...(run && { run }) };
+    const item = { id: generateId(), text: choice?.label ?? text, files, createdAt: Date.now(), ...(run && { run }), ...(smart && { modelTier: "smart" as const }) };
     const queueThis = alternate ? mode === "steer" : mode === "queue";
     if (running && queueThis) {
       if (!queue.length) setPaused(false);
@@ -673,7 +681,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
     if (running) trackProductEvent("waka_composer_action", { org_id: orgId, action: "steer" });
     // Words can only answer the request this page shows, so the server has to know which one that is.
     const open = place && activePromptId ? promptInteraction(resolvedPrompts[lastIndex]!.prompt) : undefined;
-    submit({ ...queuedUser(item), ...((choice || open) && { metadata: { ...(choice?.budget ?? choice?.always), ...(open && { open }) } }) });
+    submit(queuedUser(item, { ...(choice?.budget ?? choice?.always), ...(open && { open }) }));
   }
 
   const selectPromptOption = React.useCallback((messageId: string, option: ChatPromptOption) => {
@@ -824,7 +832,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
         }} />
       <form
         className={cn(
-          "relative rounded-2xl border border-input bg-card transition-colors focus-within:border-input-hover dark:bg-input/30",
+          "@container relative rounded-2xl border border-input bg-card transition-colors focus-within:border-input-hover dark:bg-input/30",
           dragging && "border-primary ring-2 ring-primary/30",
         )}
         onSubmit={(event) => {
@@ -873,7 +881,8 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
             </div>
           </div>
         )}
-        <div className="flex items-end gap-1.5 py-2 pr-2 pl-2.5">
+        {/* With the model picker, a narrow box gives the text a line of its own above the controls. */}
+        <div className={cn("flex items-end gap-1.5 py-2 pr-2 pl-2.5", tiers && "@max-lg:flex-wrap")}>
           <input
             ref={filePicker}
             className="hidden"
@@ -895,7 +904,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
           >
             <Paperclip aria-hidden className="size-[18px]" />
           </button>
-          <div className="relative min-w-0 flex-1">
+          <div className={cn("relative min-w-0 flex-1", tiers && "@max-lg:order-first @max-lg:basis-full")}>
             {showMirror ? <ComposerSkillMirror mirrorRef={mirror} parts={skillCommand} text={draft} models={commands} /> : null}
             {/* There before its text, because screen readers announce only what changes in it. */}
             {main ? <span id={suggestionId} role="status" className="sr-only">{nextStep.text ? t("chatNextStep", { text: nextStep.text }) : null}</span> : null}
@@ -973,6 +982,12 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
               )}
             />
           </div>
+          <ComposerModelPicker settings={settings} value={tier} className="@max-lg:mr-auto"
+            steersCurrentReply={running && !activePromptId && mode === "steer"}
+            onChange={next => {
+              setTier(next);
+              if (next === "smart") trackProductEvent("waka_model_command", { org_id: orgId, command: "deep", stage: "selected" });
+            }} />
           {stoppable && (
             <button
               type="button"
@@ -1000,8 +1015,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
   );
 
   const parts = {
-    messages: visible, prompts: resolvedPrompts, waiting, pending: !!pending, failed: sendFailed,
-    browser: browser && `/browser/${browser}?starting${jobId ? `&job=${jobId}` : ""}`,
+    messages: visible, prompts: resolvedPrompts, waiting, pending: !!pending, failed: sendFailed, browser,
     writing: streaming && last?.role === "assistant" ? last.id : undefined, track, choose: selectPromptOption, bubble,
   };
   if (place) {
@@ -1123,7 +1137,7 @@ export function ChatMessages({ surface, label, messages, prompts, waiting, pendi
           </div>
         ) : null}
         {browser ? (
-          <a href={browser} target="_blank" rel="noreferrer" className="-mt-4 ml-[42px] self-start text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">
+          <a href={`/browser/${browser}?starting`} target="_blank" rel="noreferrer" className="-mt-4 ml-[42px] self-start text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">
             {t("browserWatch")}
           </a>
         ) : null}

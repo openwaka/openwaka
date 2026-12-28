@@ -20,6 +20,8 @@ Wakas eigene Prüfungen finden Sie unter [Systemroutinen](proactive-updates.md).
 
 ## Verfügbarkeit und Voraussetzungen
 
+Die Konsole bietet noch keine Slack-Zielauswahl. Eingerichtete Slack-Automatisierungen können Teamergebnisse in einen internen Kanal oder persönliche Ergebnisse nur in den Direktchat ihres Erstellers senden. Ein erster Bericht kann sofort ankommen; eine unbestätigte Zustellung wird nicht automatisch wiederholt.
+
 Verfügbar im angemeldeten Web-Chat, in verknüpften WhatsApp-, Telegram- und iMessage-Chats, in Slack, im [Microsoft-Teams-Pilotprojekt](channel-teams.md) und auf der Seite Automatisierungen der Web-App. Jeder Lauf zählt als normale Anfrage. In WhatsApp kann ein Ergebnis, das mehr als 24 Stunden nach Ihrer letzten Nachricht gesendet wird, warten, bis Sie wieder schreiben.
 
 ## Verwendung
@@ -48,7 +50,7 @@ Verfügbar im angemeldeten Web-Chat, in verknüpften WhatsApp-, Telegram- und iM
 - Wiederholung alle N Minuten: mindestens 10 Minuten (30 Minuten bei manchen selbst gehosteten Installationen), höchstens 31 Tage.
 - Titel bis zu 60 Zeichen, Anweisungen bis zu 2.000.
 - Neue Automatisierungen mit Standardsichtbarkeit ohne eigenes Budget oder vorab freigegebene Schritte werden in diesem privaten oder internen Chat direkt gespeichert. Bei einmaligen Terminen in mehr als 7 Tagen oder neuen Beiträgen in internen Kanälen prüft Waka Ihre Anfrage. Bei Unklarheiten, wenn jemand hinzukommt oder Sie bereits 5 aktive einmalige Termine haben und einen weiteren hinzufügen, fragt Waka nach.
-- Eindeutige interne Änderungen oder das Fortsetzen sind direkt möglich. Änderungen der Sichtbarkeit und das Aktivieren oder Erhöhen des AIsa-Budgets für kostenpflichtige Abfragen pro Lauf erfordern eine Freigabe. Für die Umstellung auf persönlich ist die vollständige Anweisung nötig. Eine Automatisierung in einem Kanal oder Gruppenchat bleibt eine Team-Automatisierung. Siehe [Freigaben](approvals.md).
+- Eindeutige interne Änderungen oder das Fortsetzen sind direkt möglich. Änderungen der Sichtbarkeit und das Aktivieren oder Erhöhen des AIsa-Budgets für kostenpflichtige Abfragen pro Lauf erfordern eine Freigabe. Für die Umstellung auf persönlich ist die vollständige Anweisung nötig. Siehe [Freigaben](approvals.md).
 - Eine Automatisierung kann keine Automatisierungen erstellen. Nur automatisch erlaubte Werkzeuge und [von Ihnen freigegebene Schritte](automation-approvals.md) können laufen. Eine nach Zeitplan kann sich selbst abbrechen, wenn sie persönlich ist, oder als einmalige Automatisierung nach hinten verschieben (bis zu 3 Mal innerhalb von 7 Tagen nach der Erstellung, wenn die Automatisierung kein ausdrückliches positives AIsa-Datenbudget hat).
 - In Chats mit Kontozugriff dürfen Tools mit **Auto** laufen. Tools mit **Fragen** laufen nur in vorab freigegebenen Schritten, Tools mit **Aus** nie.
 - Nur die Person, die sie erstellt hat, verwaltet eine persönliche Automatisierung. Jedes Mitglied kann eine geplante Team-Automatisierung pausieren. Andere Änderungen brauchen die Person, die sie erstellt hat, oder einen Admin.

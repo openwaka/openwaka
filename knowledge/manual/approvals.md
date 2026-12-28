@@ -23,7 +23,7 @@ Waka does [what you clearly ask for](approval-modes.md) without a card for rever
 - [Custom API](custom-integrations.md) changes and [MCP tools](custom-mcp-servers.md) that can change something.
 - Editing or resuming [event automations](event-triggers.md).
 - [Scheduled automations](scheduled-tasks.md), including edits, moves, resumes, running now and resending.
-- Renaming an [online Doc](online-docs.md) or changing who in the team can open it.
+- Renaming a [Doc](online-docs.md) or changing its team access.
 
 It always asks about:
 
@@ -35,22 +35,23 @@ It always asks about:
 - Editing, resuming, running or resending one with a positive AIsa budget or approved steps, and any external destination.
 - Creating event automations other than [page watches](watch-pages.md), live-testing or deleting them, and any script in one.
 - Inviting 10 or more people or anyone outside your company, and publishing a [submitted skill](skill-submissions.md).
+- Admin imports of [outside skills](skills.md), even in Auto.
 - Restoring a Doc version, updating a public Doc or opening one to the public. The link updates immediately.
 - Adding or changing [live data](sites.md). Check fields and viewers.
 - Publishing or changing a [site with sign-in](sites-with-sign-in.md), its data or its clients.
 - Paid data above US$0.30 per request by default or above your chat or run budget, and chat budget changes. Cards warn if the cost can be higher. Approve once, set a 7-day chat budget or deny.
 
-After 25 minutes, Waka usually asks you to **Approve** or **Stop**.
+After 25 minutes, Waka usually asks: **Approve** or **Stop**.
 
 An [automation](scheduled-tasks.md) continuing a private web, WhatsApp, Telegram or Slack chat reads new messages. Ask again after it runs.
 
 Only the creator can **Continue**. On **Stop here**, a new message, 24 hours of silence or no safe way to ask, Waka sends what is ready, lists gaps and answers new messages. Shared rooms and iMessage skip this card.
 
-Switching or reconnecting accounts voids pending approvals.
+Switching or reconnecting accounts voids approvals.
 
 ## Availability and prerequisites
 
-The requester decides. Any admin can review a submitted skill. Use the button, label or number.
+The requester decides; any admin can review submitted skills. Use a button, label or number.
 
 - Web buttons lock after a choice or new message. [Google comment](google-comments.md) cards stay open: click only.
 - WhatsApp has buttons or numbers. iMessage uses numbers.
@@ -61,9 +62,9 @@ The requester decides. Any admin can review a submitted skill. Use the button, l
 
 “Go ahead, send it” can approve once in the same chat. “Yes, but make it 3pm” gets a new card. Questions, doubts, refusals and topic changes never approve. Use buttons for browser steps, time limits, automatic approval and new budgets.
 
-Say “let me approve first” for a card on direct app actions.
+Say “let me approve first” for direct app actions.
 
-Gmail cards show the name and size of inline attachments. Approve again if a file changes.
+Gmail cards name inline attachments and their size. Changed files need approval again.
 
 Colleagues can read shared cards. Only you can answer. In followed Slack threads, edits need no mention. To approve, click or mention only @Waka. `!stop` and `!mute` never approve.
 
@@ -76,7 +77,7 @@ Internal [Teams](channel-teams.md) cards appear where you ask, even for [other r
 - Give recipients and text. Waka rejects encoded messages, headers and credentials. Use Slack’s **View all** or ask for the full text.
 - In WhatsApp, iMessage, Telegram and Teams DMs, long lists precede cards in up to six messages. Longer lists use web chat.
 - For 2–20 items on one account, select on web, Slack or pilot Teams, tap numbers on Telegram or reply with numbers, ALL or NONE on WhatsApp or iMessage. Waka reports skips and failures. Expired access stops the batch. Changes need approval.
-- Review GitHub files by repository. Check paths, branch, message, overwrites and deletions. Contents are hidden. One commit per file.
+- Review GitHub paths, branch, message, overwrites and deletions by repository. Contents are hidden. One commit per file.
 - Slack [check-ins and cover answers](proactive-updates.md) need no approval.
 
 ## Common misconceptions

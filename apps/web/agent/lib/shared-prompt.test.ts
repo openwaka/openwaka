@@ -159,28 +159,6 @@ test("a conversation keeps the same system prompt and tools with or without a me
   assert.deepEqual(await promptPrefix(dm), chat);
 });
 
-test("a member's web conversations have the same system prompt and tools, whatever happens to a job's task", async t => {
-  const f = await workspace(t);
-  const identity = { orgId: f.orgId, userId: f.userId, memberId: f.memberId };
-  const conversation = (jobId?: string) => {
-    const context = f.makeContext("");
-    const auth = memberAuth("waka-web", identity, { webThreadId: webThreadId(f.memberId, jobId) });
-    return { ...context, channel: { metadata: {} }, session: { ...context.session, auth: { current: auth, initiator: auth } } };
-  };
-  const own = await promptPrefix(conversation());
-  assert.ok(own["reminders.ts"] && own["reminders.ts:schedule_task"]);
-  const job = "a1b2c3d4e5f6a7b8c9d0e1f2";
-  await startJob(f.memberId, job, { title: "Stock", service: null, taskId: null });
-  assert.deepEqual(await promptPrefix(conversation(job)), own);
-  const task = await createReminder({ organizationId: f.orgId, createdByUserId: f.userId, chatId: null, title: "Stock", instruction: "Check stock.",
-    visibility: "personal", timeZone: "UTC", schedule: { kind: "weekly", minuteOfDay: 540, weekdays: [1] } });
-  await linkJobTask(webThreadId(f.memberId, job), task.id);
-  assert.match(JSON.stringify(await dynamicEvaluate(jobTask)(conversation(job))), /Check stock/);
-  assert.deepEqual(await promptPrefix(conversation(job)), own);
-  await db.update(tables.reminder).set({ status: "cancelled" }).where(eq(tables.reminder.id, task.id));
-  assert.deepEqual(await promptPrefix(conversation(job)), own);
-});
-
 test("private web goal prompt returns unchanged, shared speakers have the same tools and no private delivery shortcuts", async t => {
   const f = await workspace(t);
   const userId = await makeTestUser();
@@ -224,4 +202,26 @@ test("a scheduled run keeps the same system prompt and tools after it reports a 
   assert.deepEqual(await promptPrefix(run, reported), before);
   await db.update(tables.reminder).set({ status: "cancelled", nextRunAt: null }).where(eq(tables.reminder.id, task.id));
   assert.deepEqual(await promptPrefix(run, reported), before);
+});
+
+test("a member's web conversations have the same system prompt and tools, whatever happens to a job's task", async t => {
+  const f = await workspace(t);
+  const identity = { orgId: f.orgId, userId: f.userId, memberId: f.memberId };
+  const conversation = (jobId?: string) => {
+    const context = f.makeContext("");
+    const auth = memberAuth("waka-web", identity, { webThreadId: webThreadId(f.memberId, jobId) });
+    return { ...context, channel: { metadata: {} }, session: { ...context.session, auth: { current: auth, initiator: auth } } };
+  };
+  const own = await promptPrefix(conversation());
+  assert.ok(own["reminders.ts"] && own["reminders.ts:schedule_task"]);
+  const job = "a1b2c3d4e5f6a7b8c9d0e1f2";
+  await startJob(f.memberId, job, { title: "Stock", service: null, taskId: null });
+  assert.deepEqual(await promptPrefix(conversation(job)), own);
+  const task = await createReminder({ organizationId: f.orgId, createdByUserId: f.userId, chatId: null, title: "Stock", instruction: "Check stock.",
+    visibility: "personal", timeZone: "UTC", schedule: { kind: "weekly", minuteOfDay: 540, weekdays: [1] } });
+  await linkJobTask(webThreadId(f.memberId, job), task.id);
+  assert.match(JSON.stringify(await dynamicEvaluate(jobTask)(conversation(job))), /Check stock/);
+  assert.deepEqual(await promptPrefix(conversation(job)), own);
+  await db.update(tables.reminder).set({ status: "cancelled" }).where(eq(tables.reminder.id, task.id));
+  assert.deepEqual(await promptPrefix(conversation(job)), own);
 });

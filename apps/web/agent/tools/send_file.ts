@@ -33,7 +33,8 @@ export function fileSender(
     description: "Send a workspace file to the current chat (up to 100 MB in Slack and for Teams group and channel download cards, or 25 MB elsewhere). Wait for generation to complete successfully in a previous step. Save permitted deliverables in outputs/ and use the path relative to the working directory. In Web chat this delivers the private download link automatically. No additional publication is needed.",
     inputSchema: z.object({ path: z.string().min(1) }),
     outputSchema: z.object({ sent: z.string(), receipt: z.string().optional(), filename: z.string().optional(), url: z.url().optional() }),
-    toModelOutput: (output) => toolOutput.json({ sent: output.sent }),
+    toModelOutput: (output) => toolOutput.json({ sent: output.sent,
+      ...(output.url && { note: "The chat already shows its download link. Name the file in the reply without a link." }) }),
     async execute({ path }, ctx) {
       const metadata = ctx.channel?.metadata;
       const auth = ctx.session.auth.current;

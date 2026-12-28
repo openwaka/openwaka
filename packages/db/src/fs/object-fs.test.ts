@@ -43,6 +43,7 @@ function watched(inner: ObjectStore) {
     },
     list: (prefix, options) => (calls.list++, inner.list(prefix, options)),
     listDirectory: (prefix) => inner.listDirectory(prefix),
+    listDirectoryPage: (...args) => inner.listDirectoryPage(...args),
   };
   return { store, calls, onCopy: (hook: typeof beforeCopy) => (beforeCopy = hook) };
 }
@@ -570,6 +571,7 @@ describe("bounded reads across cold, cached, 304, and listed reads", () => {
       copy: (sourceKey, targetKey, options) => inner.copy(sourceKey, targetKey, options),
       list: (prefix, options) => inner.list(prefix, options),
       listDirectory: (prefix) => inner.listDirectory(prefix),
+      listDirectoryPage: (...args) => inner.listDirectoryPage(...args),
     };
     const scope = memberScope();
     const prefix = fileScopePrefix(scope);

@@ -38,7 +38,7 @@ const PROMPT_ANSWERS = /\n\s*<!--waka-(answers|comment-card|comment-waiting):([^
 const COMMENT_CARD = /<!--waka-comment-card:([^>]*)-->$/;
 
 /** True for the card of a request in a file comment, as stored. */
-const isCommentCard = (text: string) => COMMENT_CARD.test(text);
+export const isCommentCard = (text: string) => COMMENT_CARD.test(text);
 
 /** Prompts whose exact text the page needs after a reload. */
 export const isVerbatim = (text: string) => text.startsWith("<!--waka-batch:") || text.startsWith("<!--waka-aisa:") || text.startsWith("<!--waka-goal:") || isCommentCard(text);

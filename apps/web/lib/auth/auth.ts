@@ -1,5 +1,6 @@
 import { queueAfterTransactionHook } from "@better-auth/core/context";
 import { databaseSecret, db, deleteImessageBindings, isIanaTimeZone, tables } from "@waka/db";
+import { photoAdapter } from "./photo-adapter";
 
 import { and, eq, gt, inArray, lte } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
@@ -53,6 +54,15 @@ import { isPublicDestination, isPublicRegistration } from "../analytics/private-
 const ORG_ROLES = new Set(["admin", "member"]);
 const INVITATION_EMAIL_LIMIT = 50;
 const INVITATION_EMAIL_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/** Organization routes bypass Better Auth's returned:false for member extensions. Never expose department there. */
+function privateMemberFields(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(privateMemberFields);
+  if (!value || typeof value !== "object" || Object.getPrototypeOf(value) !== Object.prototype) return value;
+  return Object.fromEntries(Object.entries(value)
+    .filter(([key]) => key !== "department")
+    .map(([key, child]) => [key, privateMemberFields(child)]));
+}
 
 function assertOrgRole(role: string) {
   if (!ORG_ROLES.has(role)) {
@@ -265,7 +275,7 @@ function authDatabase(limitInvitations: boolean): ReturnType<typeof drizzleAdapt
 
     // Better Auth retains this adapter in both context and internalAdapter. Resolve methods at
     // call time, even when captured before a request, and keep metadata such as id and options intact.
-    return new Proxy(base, {
+    return photoAdapter(new Proxy(base, {
       get(target, key) {
         const value = Reflect.get(target, key);
         if (typeof value !== "function") return value;
@@ -274,7 +284,7 @@ function authDatabase(limitInvitations: boolean): ReturnType<typeof drizzleAdapt
           return Reflect.apply(Reflect.get(current, key), current, args);
         };
       },
-    });
+    }));
   };
 }
 
@@ -402,7 +412,7 @@ function buildAuth(passwordSignIn: boolean) {
     hooks: {
       before: beforeAuthHooks,
       after: createAuthMiddleware(async (ctx) => {
-        const result = ctx.context.returned;
+        const result = ctx.path.startsWith("/organization/") ? privateMemberFields(ctx.context.returned) : ctx.context.returned;
         if (ctx.path === "/organization/get-full-organization") {
           if (result && typeof result === "object" && "invitations" in result) {
             return ctx.json({ ...result, invitations: [] });
@@ -415,6 +425,7 @@ function buildAuth(passwordSignIn: boolean) {
             const session = await getSessionFromCtx(ctx);
             await notifyRemovedMember(session?.user.id, result);
           });
+          if (result !== ctx.context.returned) return ctx.json(result as Record<string, unknown>);
           return;
         }
         if (ctx.path === "/organization/get-invitation") {
@@ -453,6 +464,7 @@ function buildAuth(passwordSignIn: boolean) {
             return typeof row.organizationId === "string" && typeof row.inviterId === "string" && activeAdmins.has(`${row.organizationId}:${row.inviterId}`);
           }));
         }
+        if (result !== ctx.context.returned) return ctx.json(result as Record<string, unknown>);
       }),
     },
     // Trust only Vercel's x-vercel-forwarded-for for the session IP. It contains one address and clients cannot override it.
@@ -493,6 +505,7 @@ function buildAuth(passwordSignIn: boolean) {
           member: {
             additionalFields: {
               defaultModel: { type: "string", required: false, input: false, returned: false },
+              department: { type: "string", required: false, input: false, returned: false },
             },
           },
           organization: {

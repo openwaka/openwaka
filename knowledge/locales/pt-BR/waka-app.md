@@ -20,7 +20,7 @@ No app e no chat na web, a Waka também pode retomar uma conversa privada que vo
 
 1. Abra o app e escolha como entrar. O navegador abre. Confirme ali que foi você que abriu o app, e você volta para ele. Se nada acontecer, digite no app os seis números que o navegador mostra.
 2. A página inicial mostra **Falar com a Waka**, que é o seu próprio chat, e depois **Minhas tarefas** e **Tarefas da equipe**. Um cadeado marca a tarefa que só você vê. Uma tarefa concluída mostra o começo da última resposta da Waka. Enquanto faltar uma ferramenta ou alguém para convidar, um cartão ali diz o que falta e quantos créditos grátis a primeira pessoa a entrar traz. Você pode fechá-lo.
-3. Escolha **Nova tarefa** e diga o que precisa. Abra uma tarefa para ler os resultados, mudar o horário, pausar ou excluir. Se o último resultado não chegou, a página diz o motivo, e um resultado salvo pode ser enviado novamente ali.
+3. Escolha **Nova tarefa** e diga o que precisa. Abra uma tarefa para ler os resultados, mudar o horário, pausar ou excluir. Resultados enviados para o Slack, o Teams ou uma conversa privada em outro app são lidos lá. Se o último resultado não chegou, a página diz o motivo, e um resultado salvo pode ser enviado novamente por ela.
 4. Responda aos pedidos da Waka nos cartões. O seu próprio chat também mostra as aprovações que esperam nas suas conversas privadas com a Waka no Telegram, no WhatsApp, no iMessage, no Slack e no Teams. Uma etapa sobre a qual [uma automação pergunta](automation-approvals.md) lá também aparece na página da tarefa. Depois da sua resposta, a Waka continua naquele app.
 5. Toque no microfone e fale por até dois minutos. O texto aparece na caixa de mensagem para você conferir antes de enviar. O clipe adiciona fotos e arquivos.
 6. Para retomar uma conversa de outro app, diga "continue o orçamento do Telegram" aqui ou no chat na web. A Waka lê essa conversa e responde onde você pediu.
@@ -31,6 +31,7 @@ No app e no chat na web, a Waka também pode retomar uma conversa privada que vo
 
 - A Waka só retoma as suas próprias conversas individuais usadas nos últimos 30 dias em apps vinculados, nunca grupos nem canais. Escreva lá uma vez depois que a equipe tiver acesso à prévia, para a Waka encontrar a conversa. Os outros apps não leem o chat na web nem uns aos outros. Aprovações dadas lá não valem aqui.
 - Pedidos de grupos e canais não aparecem no app. A pergunta de uma automação que chegou ao limite de tempo em outro app de chat também não. Responda onde eles chegaram. Se a sua última mensagem para a Waka no WhatsApp tem mais de 23 horas, responda por lá também.
+- Excluir uma tarefa sua faz com que ela pare e apaga a sua conversa sobre ela. Da tarefa de um colega, você só pode excluir a sua própria conversa. Um administrador sem essa conversa pode excluir a tarefa em si.
 - Uma mensagem pode levar até 10 arquivos de até 100 MB cada. No computador, um arquivo arrastado ou colado pode ter até 64 MB.
 - A Waka não guarda a sua gravação. Transformá-la em texto gasta uma pequena quantidade de [créditos](credits-and-billing.md).
 - Celulares Android não recebem notificações. O iPhone só recebe se a sua Waka estiver configurada para isso; caso contrário, o app não pergunta. O texto delas passa pela Apple e pode aparecer na tela bloqueada. A Waka continua escrevendo para você nos seus apps de mensagens.

@@ -291,7 +291,7 @@ export function collectMemberMemoryKeys(
 export const SLACK_PURGE_PREFIX = "openwaka:slack-purge";
 /** `chat_state_cache` prefix of the credit usage alerts already sent, keyed by `organizationId:` and what the alert is about. */
 export const USAGE_ALERT_PREFIX = "openwaka:usage-alert";
-/** `chat_state_cache` prefix of the people Waka invited by Slack DM, keyed by `organizationId:slackTeamId:slackUserId`. */
+/** `chat_state_cache` prefix of Slack DM invitations, keyed by `organizationId:slackTeamId:slackUserId`. */
 export const SLACK_INVITATION_PREFIX = "openwaka:slack-invitation";
 /** `chat_state_cache` prefix of the question whether a recurring task is still needed, keyed by task ID. */
 export const QUIET_TASK_PREFIX = "openwaka:quiet-task";

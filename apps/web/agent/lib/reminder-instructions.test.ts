@@ -12,6 +12,7 @@ import { linkJobTask, startJob } from "../../lib/jobs";
 import jobTask from "../instructions/job-task";
 import localTime from "../instructions/local-time";
 import reminders from "../instructions/reminders";
+import workingDirectory from "../instructions/working-directory";
 import { slackWorkspace } from "./slack-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
 
@@ -36,7 +37,7 @@ after(async () => {
 });
 
 /** A web session whose memo keeps results per definition and canonical key, as Eve's does. */
-function session(attributes: Record<string, string> = {}, who: { orgId: string; userId: string; memberId: string } = { orgId, userId, memberId }) {
+function session(attributes: Record<string, unknown> = {}, who: { orgId: string; userId: string; memberId: string } = { orgId, userId, memberId }) {
   const memos = new Map<string, unknown>();
   const auth = memberAuth("waka-web", who, { webThreadId: webThreadId(who.memberId), ...attributes });
   return (definition: unknown, turnId: string, now: Date) => {
@@ -111,6 +112,22 @@ test("Slack channel and DM reminder instructions state exact delivery rules, cha
   assert.doesNotMatch(dmResult.content, /shared Slack channel/);
 });
 
+test("a direct chat without mounted storage is told where relative paths start", async t => {
+  const vercel = process.env.VERCEL;
+  delete process.env.VERCEL;
+  t.after(() => { if (vercel === undefined) delete process.env.VERCEL; else process.env.VERCEL = vercel; });
+  const f = await slackWorkspace(t);
+  const read = async (channel?: string) => channel
+    ? (await dynamicEvaluate(workingDirectory)(f.makeContext(channel)) as Result)?.content
+    : (await session()(workingDirectory, "turn-1", t0))?.content;
+  assert.match(await read() ?? "", /start from \/workspace,/);
+  assert.match(await read("DDM") ?? "", /start from \/workspace,/);
+  assert.equal(await read("CINTERNAL"), undefined, "a room works in /team/workspace");
+  process.env.VERCEL = "1";
+  assert.equal(await read(), undefined);
+  assert.equal(await read("DDM"), undefined);
+});
+
 test("the conversation about a job is told which task runs it, and again only when something about that task changed", async (t) => {
   const job = "a1b2c3d4e5f6a7b8c9d0e1f2", thread = webThreadId(memberId, job);
   const ben = { orgId, userId: await makeTestUser(), memberId: randomUUID() };
@@ -120,7 +137,7 @@ test("the conversation about a job is told which task runs it, and again only wh
   /** What a new turn is told. */
   const told = (webThread: string, attributes: Record<string, string> = {}, who?: typeof ben) =>
     session({ webThreadId: webThread, ...attributes }, who)(jobTask, `turn-${turns += 1}`, t0);
-  const chatIn = (platform: "slack" | "telegram", channelId: string) => ensureChat({
+  const chatIn = (platform: "web" | "slack" | "telegram", channelId: string) => ensureChat({
     organizationId: orgId, platform, channelId, threadRootId: platform === "slack" ? "" : memberId, chatType: platform === "slack" ? "group" : "p2p",
   });
   const teamTask = (chatId: string, title: string, instruction = "Do it.") => createReminder({
@@ -137,12 +154,12 @@ test("the conversation about a job is told which task runs it, and again only wh
   assert.equal(await told(thread), null, "there is no such job");
   await startJob(memberId, job, { title: "Sales", service: null, taskId: null });
   assert.equal(await told(thread), null, "no task runs it");
-  const sales = await chatIn("slack", "CSALES");
+  const sales = await chatIn("web", webThreadId(memberId));
   const digest = await teamTask(sales.id, "Sales digest", "Compare “orders” with last week.\nLeave out tests.");
   await linkJobTask(thread, digest.id);
   const first = await told(thread);
   assert.equal(first?.role, "user", "the system prompt must not change with the task");
-  for (const part of [`"id":"${digest.id}"`, '"title":"Sales digest"', '"schedule":{"kind":"weekly","time":"09:00","weekdays":[1]}', '"destination":"Slack · channel (new top-level channel post)"',
+  for (const part of [`"id":"${digest.id}"`, '"title":"Sales digest"', '"schedule":{"kind":"weekly","time":"09:00","weekdays":[1]}', 
     '"instruction":"Compare “orders” with last week.\\nLeave out tests."', "no result of it yet"]) assert.ok(first!.content.includes(part), `${part} in ${first!.content}`);
 
   await ran(digest.id, sales.id, 30, "Orders fell by 12%.");
@@ -172,7 +189,12 @@ test("the conversation about a job is told which task runs it, and again only wh
   assert.match(gone, /was cancelled.*Ignore every earlier description/);
   assert.doesNotMatch(gone, /Sales digest|Orders/);
 
-  // What a team's task writes to its creator's private chat stays theirs, also from a colleague who asks about the task.
+  // What a task writes to another chat app is told to nobody here, not even its creator.
+  const channel = await chatIn("slack", "CSALES"), posted = await teamTask(channel.id, "Posts");
+  await ran(posted.id, channel.id, 10, "Salaries rose by 4%.");
+  await startJob(memberId, posted.id, { title: "Posts", service: null, taskId: posted.id });
+  const elsewhere = (await told(webThreadId(memberId, posted.id)))!.content;
+  assert.match(elsewhere, /"destination":"Slack · channel \(new top-level channel post\)".*\n.*no result of it yet that this person can see/);
   const direct = await chatIn("telegram", "telegram:1");
   const payroll = await teamTask(direct.id, "Payroll");
   await ran(payroll.id, direct.id, 10, "Salaries rose by 4%.");
@@ -181,7 +203,7 @@ test("the conversation about a job is told which task runs it, and again only wh
   assert.match(seen, /"title":"Payroll"/);
   assert.match(seen, /no result of it yet that this person can see/);
   assert.doesNotMatch(seen, /Salaries/);
-  assert.match((await told(webThreadId(memberId, payroll.id)))!.content, /Salaries rose by 4%/);
+  assert.doesNotMatch((await told(webThreadId(memberId, payroll.id)))!.content, /Salaries/);
   await db.update(tables.reminder).set({ visibility: "personal" }).where(eq(tables.reminder.id, payroll.id));
   assert.match((await told(webThreadId(ben.memberId, payroll.id), {}, ben))!.content, /no longer see it. Ignore every earlier/);
 

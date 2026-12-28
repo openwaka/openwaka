@@ -56,18 +56,18 @@ test("only the requester's newest signed token in the thread can search, and exp
   const f = await setup(t);
   await f.save("other", "UOTHER");
   await f.save("old", "USENDER", "122.000");
-  await assert.rejects(f.search(), /new Slack message/);
+  await assert.rejects(f.search(), /new Slack message.*read_slack_channel_history/);
   assert.equal(f.requests.length, 0);
   await f.save("newest", "USENDER", "124.000");
   await f.save();
   await f.save("other", "UOTHER", "125.000");
   f.state.error = "invalid_action_token";
-  await assert.rejects(f.search(), /new Slack message/);
+  await assert.rejects(f.search(), /new Slack message.*read_slack_channel_history/);
   assert.equal(f.requests[0].action_token, "newest");
   const saved = await db.query.chatStateCache.findFirst({ where: { cacheKey: f.key } });
   assert.ok(saved && !saved.value.includes("newest"));
   await db.update(tables.chatStateCache).set({ expiresAt: new Date(0) }).where(eq(tables.chatStateCache.cacheKey, f.key));
-  await assert.rejects(f.search(), /new Slack message/);
+  await assert.rejects(f.search(), /new Slack message.*read_slack_channel_history/);
   assert.equal(f.requests.length, 1);
 });
 
@@ -93,7 +93,7 @@ test("only a paraphrase and indexed Slack metadata leave the untraced model call
   assert.match((await f.search()).answer, /^Alice/);
   for (const output of [content, JSON.stringify({ answer: content, sources: [0] }), JSON.stringify({ answer: "It says " + content.slice(7), sources: [0] })]) {
     f.state.output = output;
-    await assert.rejects(f.search(), /^Error: Slack search is unavailable/);
+    await assert.rejects(f.search(), /^Error: Slack search is unavailable.*read_slack_channel_history/);
   }
   // The SDK may warn that an endpoint has no JSON mode.
   assert.doesNotMatch(JSON.stringify(observed), /secret|private-file|Alice|Launch|release/);
@@ -108,15 +108,15 @@ test("pagination stops after five pages, ten requests per user per minute, and i
   assert.equal(f.requests[4].cursor, "cursor4");
   assert.equal(f.prompts.length, 1);
   f.state.error = "429";
-  await assert.rejects(f.search(), /Wait a minute/);
+  await assert.rejects(f.search(), /Wait a minute.*read_slack_channel_history/);
   assert.equal(f.requests.length, 6);
   f.state.error = "ratelimited";
-  await assert.rejects(f.search(), /Wait a minute/);
+  await assert.rejects(f.search(), /Wait a minute.*read_slack_channel_history/);
   assert.equal(f.requests.length, 7);
   f.state.error = "";
   assert.match((await f.search()).note!, /more results may exist/);
   assert.equal(f.requests.length, 10);
-  await assert.rejects(f.search(), /Wait a minute/);
+  await assert.rejects(f.search(), /Wait a minute.*read_slack_channel_history/);
   assert.equal(f.requests.length, 10);
 });
 
@@ -159,10 +159,10 @@ test("an app that is not in the Marketplace yet explains why Slack refuses the s
   await assert.rejects(f.search(), /listed in its Marketplace.*read_slack_channel_history/);
   assert.deepEqual(warned.mock.calls.map(call => call.arguments), [["Slack search refused (access_denied)"]]);
   f.state.error = "internal_error";
-  await assert.rejects(f.search(), /^Error: Slack search is unavailable/);
+  await assert.rejects(f.search(), /^Error: Slack search is unavailable.*read_slack_channel_history/);
   process.env.SLACK_MARKETPLACE_APPROVED = "1";
   f.state.error = "access_denied";
-  await assert.rejects(f.search(), /^Error: Slack search is unavailable/);
+  await assert.rejects(f.search(), /^Error: Slack search is unavailable.*read_slack_channel_history/);
 });
 
 test("search is interactive, internal, Slack-only and unavailable in subagents", async t => {

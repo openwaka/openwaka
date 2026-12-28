@@ -20,6 +20,8 @@ Para as verificações da própria Waka, veja [Rotinas do sistema](proactive-upd
 
 ## Disponibilidade e pré-requisitos
 
+O console ainda não oferece a escolha de destino no Slack. Automações já configuradas podem entregar resultados da equipe em um canal interno ou resultados pessoais apenas na DM de quem as criou. O primeiro relatório pode chegar imediatamente; uma entrega não confirmada não é reenviada automaticamente.
+
 Disponível no chat na web com login, nos chats vinculados do WhatsApp, do Telegram e do iMessage, no Slack, no [piloto do Microsoft Teams](channel-teams.md) e na página "Automações" do app web. Cada execução conta como um pedido normal. No WhatsApp, um resultado enviado mais de 24 horas depois da sua última mensagem pode ficar esperando até você escrever de novo.
 
 ## Como usar
@@ -48,7 +50,7 @@ Disponível no chat na web com login, nos chats vinculados do WhatsApp, do Teleg
 - Repetição a cada N minutos: no mínimo 10 minutos (30 minutos em algumas instalações próprias) e no máximo 31 dias.
 - Títulos de até 60 caracteres e instruções de até 2.000.
 - Novas automações com visibilidade padrão, sem orçamento próprio nem etapas pré-aprovadas, são salvas diretamente nesta conversa privada ou interna. Para execuções únicas após 7 dias ou novas mensagens em canais internos, a Waka verifica seu pedido. Ela pede confirmação em caso de dúvida, se um colega participar do pedido ou se você já tiver 5 automações únicas ativas e adicionar outra.
-- Edições e retomadas internas com pedidos claros podem ser feitas diretamente. Mudar a visibilidade ou ativar ou aumentar o orçamento AIsa por execução para consultas pagas exige aprovação. Para passar a pessoal, informe a instrução completa. Uma automação em um canal ou grupo continua sendo da equipe. Veja [quando a Waka pede aprovação](approvals.md).
+- Edições e retomadas internas com pedidos claros podem ser feitas diretamente. Mudar a visibilidade ou ativar ou aumentar o orçamento AIsa por execução para consultas pagas exige aprovação. Para passar a pessoal, informe a instrução completa. Veja [quando a Waka pede aprovação](approvals.md).
 - Uma automação não pode criar automações. Só rodam ferramentas em modo automático e [etapas que você aprova](automation-approvals.md). Uma automação pessoal por horário pode cancelar a si mesma ou, se for única, se adiar (até 3 vezes dentro de 7 dias após a criação, quando a automação não tem orçamento positivo explícito de dados AIsa).
 - Onde há acesso à conta, ferramentas em **Auto** podem rodar. **Perguntar** só roda em etapas aprovadas antes. **Desativar** impede a execução.
 - Só quem criou uma automação pessoal pode gerenciá-la. Qualquer membro pode pausar uma automação da equipe por horário; as outras alterações precisam de quem a criou ou de um admin.

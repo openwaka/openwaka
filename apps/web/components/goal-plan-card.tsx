@@ -17,7 +17,7 @@ import type { ChatPromptOption, ResolvedMessagePrompt } from "@waka/protocol/web
 
 /**
  * The card that starts a goal: its plan as the step line, and the terms. Everything on it comes from the text the
- * person approves (packages/protocol/src/goal-plan.ts), and the approval carries the cap that stands in the field.
+ * person approves (lib/goal-plan.ts), and the approval carries the cap that stands in the field.
  */
 export function GoalPlanCard({ plan, resolved, surface, onSelect, className }: {
   plan: GoalPlan; resolved: ResolvedMessagePrompt; surface: "goal" | "chat"; onSelect: (option: ChatPromptOption) => void; className?: string;

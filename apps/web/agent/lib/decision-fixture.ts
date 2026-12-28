@@ -8,7 +8,7 @@ import { heardState, replay, type Heard } from "./heard";
 export function scriptedDecisions(t: TestContext, userId: string) {
   process.env.AI_GATEWAY_API_KEY = "fixture";
   const states: string[] = [], questions: unknown[] = [], logs: Record<string, unknown>[] = [];
-  const model = { asked: 0.65, permanent: 0.5, outward: 0.5, error: false, timeout: false };
+  const model = { asked: 0.65, permanent: 0.5, outward: 0.5, readOnly: 0, error: false, timeout: false };
   const fetch = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     if (!String(input).endsWith("/decision-model")) return fetch(input, init);

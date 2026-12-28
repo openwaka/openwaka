@@ -1,5 +1,5 @@
 import { and, eq, isNotNull } from "drizzle-orm";
-import { db, tables } from "@waka/db";
+import { db, memberPhotoUrl, tables } from "@waka/db";
 
 import { canCreateTeam } from "../auth/team-limit";
 import { isDevHeaderAuthEnabled, resolveActiveOrganizationId, resolveRequestUserId } from "../auth/session-user";
@@ -42,9 +42,14 @@ export async function resolveMeContext(
       ...(chosen && new URL(request.url).searchParams.has("goals") && await hasGoals(chosen, userId) ? { goals: true } : {}),
       ...(chosen && new URL(request.url).searchParams.has("activity") && await isActivityEnabled(chosen.organizationId) ? { activity: true } : {}),
       ...(new URL(request.url).searchParams.has("user")
-        ? { user: await db.query.user.findFirst({ where: { id: userId }, columns: { name: true, image: true } }), ...(appleKey() && { push: true }) } : {}),
+        ? { user: await readUser(userId), ...(appleKey() && { push: true }) } : {}),
     }) satisfies MemberContext,
   };
+}
+
+async function readUser(id: string) {
+  const user = await db.query.user.findFirst({ where: { id }, columns: { name: true, image: true } });
+  return user && { name: user.name, image: memberPhotoUrl(id, user.image) };
 }
 
 async function hasGoals({ organizationId, id }: MembershipRow, userId: string): Promise<boolean> {

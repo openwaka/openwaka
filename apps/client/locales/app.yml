@@ -631,10 +631,22 @@ job.delete_body:
   de: "Der Chat dazu wird mit gelöscht. Das lässt sich nicht rückgängig machen."
 
 job.delete_task:
-  en: "It stops running, and its conversation is deleted too. This can't be undone."
-  zh: "它不会再执行，对话也会一并删除，无法恢复。"
-  pt-BR: "Ela deixa de ser feita, e a conversa também será excluída. Isso não pode ser desfeito."
-  de: "Er läuft nicht mehr, und der Chat dazu wird mit gelöscht. Das lässt sich nicht rückgängig machen."
+  en: "It stops running, and your conversation about it is deleted too. This can't be undone."
+  zh: "它不会再执行，你和 Waka 关于它的对话也会一并删除，无法恢复。"
+  pt-BR: "Ela deixa de ser feita, e a sua conversa sobre ela também será excluída. Isso não pode ser desfeito."
+  de: "Er läuft nicht mehr, und Ihr Chat dazu wird mit gelöscht. Das lässt sich nicht rückgängig machen."
+
+job.delete_talk:
+  en: "Delete conversation"
+  zh: "删除对话"
+  pt-BR: "Excluir conversa"
+  de: "Chat löschen"
+
+job.delete_talk_body:
+  en: "Only your conversation about it is deleted. The job itself stays. This can't be undone."
+  zh: "只删除你和 Waka 关于它的对话，这个活本身不受影响。对话无法恢复。"
+  pt-BR: "Só a sua conversa sobre ela será excluída. A tarefa em si permanece. Isso não pode ser desfeito."
+  de: "Nur Ihr Chat dazu wird gelöscht. Der Auftrag selbst bleibt. Das lässt sich nicht rückgängig machen."
 
 job.files:
   en: "Files"

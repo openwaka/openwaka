@@ -3,6 +3,7 @@ import {
   createMcpServer,
   deleteMcpServer,
   listMcpServers,
+  memberPhotoUrl,
   normalizeMcpServerName,
   openMcpHeaders,
   readMcpServer,
@@ -352,7 +353,7 @@ function view(row: McpServerRecord, canManage: boolean): McpServerView {
     allowExternalChannels: row.allowExternalChannels,
     auth,
     icons: mcpFaviconUrls(row.url),
-    addedBy: row.createdBy ? { name: row.createdBy.name, email: row.createdBy.email, image: row.createdBy.image } : null,
+    addedBy: row.createdBy ? { name: row.createdBy.name, email: row.createdBy.email, image: memberPhotoUrl(row.createdBy.id, row.createdBy.image) } : null,
     addedAt: row.createdAt.toISOString(),
   };
 }

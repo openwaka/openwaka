@@ -35,8 +35,8 @@ export function captureAnonymousConnection(
   if (props) sendAnalytics(event, id, { ...props, source: "web", $process_person_profile: false }, once);
 }
 
-/** Destructive account actions carry no stable user, team or session identifier. */
-export function captureAggregateEvent(event: "waka_deletion_flow_started", fields: ProductFields = {}) {
+/** Actions without an identified actor carry no stable user, team or session identifier. */
+export function captureAggregateEvent(event: "waka_deletion_flow_started" | "waka_early_access_applied" | "waka_early_access_reviewed" | "waka_early_access_email" | "waka_early_access_blocked", fields: ProductFields = {}) {
   const props = productProperties(event, fields);
   if (props) sendAnalytics(event, randomUUID(), { ...props, source: "web", $process_person_profile: false });
 }

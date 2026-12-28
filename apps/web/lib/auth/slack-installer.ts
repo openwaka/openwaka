@@ -85,7 +85,7 @@ export async function signInInstaller(
 /** Create a team named after the Slack workspace and make it the session's active team, as the console does. */
 export async function createInstallerTeam(
   session: InstallerSession, workspaceName: string, timeZone: string | null,
-): Promise<string | "team_limit"> {
+): Promise<string | "team_limit" | "early_access_required"> {
   const auth = await getAuth();
   const name = Array.from(workspaceName.replace(/\s+/g, " ").trim()).slice(0, TEAM_NAME_MAX).join("").trim() || "Default";
   const created = await createOrganizationRetryingSlugCollision(async (slug) => {
@@ -105,5 +105,6 @@ export async function createInstallerTeam(
   if (created.id) return created.id;
   const code = (created.error as { code?: unknown } | null)?.code;
   if (typeof code === "string" && TEAM_LIMIT_CODES.has(code)) return "team_limit";
+  if (code === "EARLY_ACCESS_REQUIRED") return "early_access_required";
   throw new Error("Slack installer team was not created");
 }

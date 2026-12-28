@@ -1,8 +1,8 @@
 import { afterResponse } from "../after-response";
-import { captureAnonymousConnection, captureProductEvent } from "../analytics/product-server";
+import { captureAggregateEvent, captureAnonymousConnection, captureProductEvent } from "../analytics/product-server";
 import { db, hasDatabaseError, isIanaTimeZone, openChannelSecret, requireRow, sealChannelSecret, tables } from "@waka/db";
 import type { OrgActor } from "./org-context";
-import { and, eq, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 
@@ -431,6 +431,7 @@ async function connectInstaller(
       : { email: installer.email, emailVerified: true, createdAt: new Date() };
     if (!user || !await hasEarlyAccess(user)) {
       if (account) captureProductEvent("waka_early_access_blocked", { userId: account.id }, { entry_point: "slack_install" });
+      else captureAggregateEvent("waka_early_access_blocked", { entry_point: "slack_install" });
       return { result: "early_access_required" };
     }
   }
@@ -442,10 +443,17 @@ async function connectInstaller(
   let result: DirectResult = "exchange_failed";
   try {
     const organizationId = teamId ?? await createInstallerTeam(session, installation.team.name, installer.timeZone);
-    result = organizationId === "team_limit" ? organizationId
+    result = organizationId === "team_limit" || organizationId === "early_access_required" ? organizationId
       : await saveSlackConnection(installation, { organizationId, userId: session.userId }, "direct_install");
   } finally {
     if (result !== "connected") await session.revoke();
+    // Approval can expire between the preview and the locked creation check. Remove only the account this install made,
+    // and only if no concurrent request has joined it to a team.
+    if (!account && result === "early_access_required") {
+      await db.delete(tables.user).where(sql`${tables.user.id} = ${session.userId} AND NOT EXISTS (
+        SELECT 1 FROM member WHERE "userId" = ${session.userId}
+      )`);
+    }
   }
   return result === "connected" ? { result, cookies: session.cookies } : { result };
 }

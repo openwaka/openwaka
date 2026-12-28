@@ -43,6 +43,7 @@ function isStandaloneAuthPath(pathname: string): boolean {
   return (
     pathname === "/" ||
     pathname === "/login" ||
+    pathname.startsWith("/welcome/") ||
     pathname === "/checkout" ||
     pathname === "/connector/callback" ||
     pathname.startsWith("/teams/upload/") ||

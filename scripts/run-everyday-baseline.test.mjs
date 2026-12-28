@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import baseline from "../apps/web/evals/everyday/baseline.json" with { type: "json" };
+import { evalModel } from "./eval-model.mjs";
 import { plan, freshRun, childIssues, inference, checkResults } from "./run-everyday-baseline.mjs";
 import { checkCeiling } from "./e2e/fake-everyday.mjs";
 
@@ -148,7 +149,7 @@ test("live subsets require complete assessment evidence matching the gate names 
   row.assertions = [...Array.from({ length: scenario.deterministic }, (_, i) =>
     ({ name: "check " + i, passed: true, severity: "gate" })), ...judges];
   const call = { usd: "0.010002", input: 15, output: 20, ms: 80 };
-  const usage = JSON.stringify({ model: "anthropic/claude-sonnet-5.5", requests: [call], judge: call });
+  const usage = JSON.stringify({ model: evalModel(), requests: [call], judge: call });
   const batch = (score = 0.90) => JSON.stringify({ evidence: "reply", assessments: {
     setup: { probability: score }, unsupported: { probability: 1 },
   } });

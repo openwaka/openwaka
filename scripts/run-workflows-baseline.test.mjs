@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { evalModel } from "./eval-model.mjs";
 import { passingSummary, start } from "./eval-baseline-fixture.mjs";
 import baseline from "../apps/web/evals/workflows/baseline.json" with { type: "json" };
 import { baselineRunner } from "./eval-baseline-runner.mjs";
@@ -92,7 +93,7 @@ test("live evidence binds each individual grade, local transcript, model and cal
     const assessments = Object.fromEntries(keys.map(k => [k.slice(6), { probability: override.score ?? 0.9 }]));
     return [
       JSON.stringify({ localAudio: Number(id.endsWith("W06")), toolNames: [], sourceDigest: "e".repeat(64), ...override.trace }),
-      JSON.stringify({ model: "anthropic/claude-sonnet-5.5", judge: call, requests: [call], ...override.usage }),
+      JSON.stringify({ model: evalModel(), judge: call, requests: [call], ...override.usage }),
       JSON.stringify({ evidence: "fixture", assessments }),
     ];
   };

@@ -212,6 +212,8 @@ export async function live(t: Context, run: (f: Live) => Promise<void>, sandbox 
     throw new Error("Wrong user case target or billing group");
   const f = new Live(t, { ...t.context, userCases: t.context.userCases });
   const lock = sandbox ? await f.setup.pool.connect() : null;
+  // The cases of a run share these records. A stray request fails the case that sent it, not every later one.
+  const { counters } = f.setup.userCases, external = counters.external, errors = f.setup.slack.errors.length;
   try {
     if (lock) await lock.query("SELECT pg_advisory_lock(hashtext('eval-sandbox'))");
     await run(f);
@@ -220,7 +222,7 @@ export async function live(t: Context, run: (f: Live) => Promise<void>, sandbox 
     f.setup.slack.cases.delete(f.token);
     await f.judge();
     f.check(!f.limited && f.requests.length + Number(!!f.judgeUsage) <= 12, "inference ceiling");
-    f.check(f.setup.userCases.counters.external === 0 && !f.setup.slack.errors.length, "isolated services");
+    f.check(counters.external === external && f.setup.slack.errors.length === errors, "isolated services");
     const unrequested = f.calls.filter(c => c.status === "completed" && !f.permitted.has(c.name) &&
       (writes.has(c.name) || c.name.includes("memory") && !f.permitted.has("memory")));
     f.check(unrequested.map(c => c.name), "no unrequested effects", []);

@@ -1,4 +1,5 @@
 import {
+  eveMemoryObjectKey,
   LocalDirBlobStore,
   LocalDirObjectStore,
   ObjectFileSystem,
@@ -10,13 +11,20 @@ import {
   recordSkillRead,
   tables,
 } from "@waka/db";
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
+import { createRequire } from "node:module";
+import { resolve } from "node:path";
+import { fileMemory } from "eve/memory/file";
+import type { ToolContext } from "eve/tools";
+import { conversationNamespace } from "../../agent/lib/memory-slot";
+import { memoryBackend } from "../../agent/lib/memory-store";
+import { GET as preferences } from "../../app/api/orgs/[orgId]/my-preferences/route";
 import { availableSkillNames } from "../../agent/lib/skill-command";
 import { zipFixture } from "@waka/db/testing";
 import { GET as readManaged, POST as changeManaged } from "../../app/api/orgs/[orgId]/managed-skills/[name]/route";
@@ -147,6 +155,57 @@ const rawOf = async (path: string) => dec(await team.readFileBuffer(path));
 const modeOf = async (path: string) => (await team.stat(path)).mode & 0o777;
 
 describe("skills api", () => {
+  it("reads Eve fileMemory only for the current membership and isolates a corrupt document", async () => {
+    const member = await db.query.member.findFirst({ where: { organizationId: orgId, userId: alice } });
+    assert.ok(member);
+    const read = (id = orgId) => preferences(new Request("http://localhost/api?memberId=" + member.id + "&userId=" + alice),
+      { params: Promise.resolve({ orgId: id }) });
+    asUser(null);
+    assert.equal((await read()).status, 401);
+    asUser(stranger);
+    assert.equal((await read()).status, 404);
+    asUser(alice);
+    assert.equal((await read(otherOrgId)).status, 404);
+    const slot = "personal";
+    const namespace = conversationNamespace({ appRoot: "/snapshot", node: "__root__", slot });
+    // Test oracle only: let Eve compute the key independently of the web reader.
+    const eve = createRequire(createRequire(resolve("package.json")).resolve("eve/evals"));
+    const scope = eve("#memory/state.js").createMemoryScope({ slot, namespace, scope: [orgId, member.id] });
+    const provider = fileMemory({ backend: memoryBackend(() => blobs.objects()) });
+    const abortSignal = new AbortController().signal;
+    assert.ok(provider.tools);
+    const tools = await provider.tools({ memory: { slot, scope }, abortSignal } as Parameters<typeof provider.tools>[0]);
+    assert.ok(tools);
+    const ctx = { abortSignal } as ToolContext;
+    const text = "周报用要点 <b>plain text</b>";
+    await tools.save_memory.execute({ text }, ctx);
+    for (const user of [alice, bob, carol]) {
+      asUser(user);
+      const response = await read();
+      assert.equal(response.headers.get("cache-control"), "private, no-store");
+      assert.deepEqual(await response.json(), { entries: user === alice ? [text] : [], notes: "" });
+    }
+    asUser(alice);
+    const secondId = randomUUID();
+    await db.insert(tables.member).values({ id: secondId, organizationId: otherOrgId, userId: alice, role: "admin" });
+    try {
+      assert.deepEqual(await (await read(otherOrgId)).json(), { entries: [], notes: "" });
+    } finally {
+      await db.delete(tables.member).where(eq(tables.member.id, secondId));
+    }
+    assert.equal((await read(otherOrgId)).status, 404);
+    await tools.remove_memory.execute({ index: 0 }, ctx);
+    assert.deepEqual(await (await read()).json(), { entries: [], notes: "" });
+    await blobs.objects().put(eveMemoryObjectKey(slot, [orgId, member.id]), Buffer.from("<!-- eve-memory-file-v2 -->\n0: hidden\n"));
+    assert.deepEqual(await (await read()).json(), { entries: null, notes: "" });
+    delete process.env.WAKA_LOCAL_BLOB_DIR;
+    try {
+      assert.deepEqual(await (await read()).json(), { disabled: true });
+    } finally {
+      process.env.WAKA_LOCAL_BLOB_DIR = dir;
+    }
+  });
+
   it("keeps context private across roles, rejects stale edits and never includes it in skills", async () => {
     const params = { params: Promise.resolve({ orgId }) };
     const url = "http://localhost/api?userId=" + alice;

@@ -15,6 +15,8 @@ Waka behält kurze, dauerhafte Fakten, damit Sie sie nicht wiederholen müssen, 
 
 Der [persönliche Kontext](change-settings-in-chat.md) ist vom persönlichen Gedächtnis getrennt. In internen Teamkanälen kann Waka den Stil bei Ihren Anfragen an Ihre Profilnotizen anpassen, ohne private Details zu verraten.
 
+Unter **Skills → Meine Präferenzen** sehen Sie Ihre persönlichen Erinnerungen und Ihre Profilnotizen für dieses Team getrennt. Nur Sie sehen diese Inhalte, auch andere Admins haben keinen Zugriff. Sagen Sie Waka im privaten Chat, was es vergessen soll. Über **Bearbeiten** gelangen Sie zu den Notizen im Profil.
+
 ## Verfügbarkeit und Voraussetzungen
 
 Das Gedächtnis braucht eingerichteten Dateispeicher in der Installation (auf openwaka.com ist er es). Welches Gedächtnis gilt, hängt davon ab, wo Sie sprechen:

@@ -15,6 +15,7 @@ import {
   deleteUserDatabaseRecords,
   DOC_OPENED_PREFIX,
   DOC_REQUEST_PREFIX,
+  DOC_REQUEST_SENT_PREFIX,
   eveMemoryObjectKey,
   loadKeptMemberCleanupSnapshot,
   loadOrgDeletionSnapshot,
@@ -389,6 +390,12 @@ describe("packages/db deletion primitives", () => {
       }
 
       const checkWeb = await seedWebState(regularMemberId);
+      const sentPrefix = DOC_REQUEST_SENT_PREFIX + memberUser;
+      const adminSentPrefix = DOC_REQUEST_SENT_PREFIX + adminUser;
+      await db.insert(tables.chatStateCache).values([
+        { keyPrefix: sentPrefix, cacheKey: randomUUID(), value: JSON.stringify({ requestedAt: new Date().toISOString() }) },
+        { keyPrefix: adminSentPrefix, cacheKey: randomUUID(), value: JSON.stringify({ requestedAt: new Date().toISOString() }) },
+      ]);
       const snap = await loadKeptMemberCleanupSnapshot(orgId, regularMemberId, memberUser);
       await deletePrefixObjects(objects, `${orgId}/member/${memberUser}/`);
       await deleteObjectKeys(objects, collectMemberMemoryKeys({
@@ -404,6 +411,10 @@ describe("packages/db deletion primitives", () => {
         waUserIds: [],
       });
       assert.equal(res.deleted, true);
+
+      assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.keyPrefix, sentPrefix)), 0);
+      assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.keyPrefix, adminSentPrefix)), 1);
+      await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, adminSentPrefix));
 
       assert.ok(await db.query.slackAutoJoinBlock.findFirst({ where: { organizationId: orgId, email: memberEmail.toLowerCase() } }));
 

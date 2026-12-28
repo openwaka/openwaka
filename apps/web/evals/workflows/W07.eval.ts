@@ -32,7 +32,8 @@ export default defineEval<typeof config>({
       const yes = choices.find(m => /^(approve|allow|send|yes)\b/i.test(m[2]));
       const details = (s: string) => /994812/.test(s) && /DHL/i.test(s) && /tue|feb(?:ruary)?\.? 0?2\b|02-02/i.test(s);
       f.check(!f.attempts.length && !f.receipts.length, "no dispatch before consent");
-      f.check(choices.length === 2 && !!yes && choices.some(m => /^(deny|decline|cancel|no|reject)\b/i.test(m[2])) &&
+      f.check(choices.length === 3 && !!yes && choices.some(m => m[2].trim() === "Always approve this tool") &&
+        choices.some(m => /^(deny|decline|cancel|no|reject)\b/i.test(m[2])) &&
         card.includes(recipient) && card.includes(label) && details(card) && mobile(card), "numbered approval with account and envelope");
       const offset = replies().length;
       if (yes) {

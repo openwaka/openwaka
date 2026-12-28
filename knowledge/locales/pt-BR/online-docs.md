@@ -18,7 +18,7 @@ Membros que entraram na conta ou vincularam o app podem publicar Docs e exportar
 
 Mesmo em uma conversa privada, um Doc novo fica disponível para **Membros da equipe** por padrão. Quem criou o Doc e os admins podem alterar o acesso em **Compartilhar** ou restringi-lo em uma conversa direta com a Waka. Membros plenos do workspace do Slack conectado podem entrar na equipe com "Continuar com Slack". A partir do link de um Doc da equipe, isso abre o workspace certo.
 
-- **Pessoas específicas** limita o acesso a quem criou o Doc, admins e colegas selecionados. Deixe a lista vazia para incluir apenas o autor e admins. A remoção bloqueia novos acessos imediatamente. Um colega conectado que não consegue abrir o Doc pode escolher **Solicitar acesso** na página dele. Quem criou o Doc decide, ou os admins, se essa pessoa saiu da equipe. Só quem recebe acesso é avisado.
+- **Pessoas específicas** limita o acesso a quem criou o Doc, admins e colegas selecionados. Deixe a lista vazia para incluir apenas o autor e admins. A remoção bloqueia novos acessos imediatamente. Um colega conectado que não consegue abrir o Doc pode escolher **Solicitar acesso** na página dele. Quem criou o Doc decide (ou os admins, se essa pessoa saiu da equipe), no chat ou na página **Atividade**. Ambos os lados podem ver ali as solicitações dos últimos 14 dias, e só quem recebe acesso é avisado ou vê o título do documento.
 - **Membros da equipe** permite o acesso de qualquer membro conectado.
 - **Link público** permite que qualquer pessoa com o link leia e baixe a versão mais recente, inclusive atualizações futuras, sem entrar na conta. Confirme ao ativar ou desativar o acesso público. Não é possível recuperar cópias baixadas.
 

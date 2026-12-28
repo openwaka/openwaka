@@ -3,7 +3,7 @@ import { defineChannel, GET, POST } from "eve/channels";
 import { z } from "zod";
 
 import { docRequestUserId } from "../../lib/api/doc-access";
-import { readDocRequest } from "../../lib/api/doc-access-requests";
+import { readDocRequest, recordSentDocRequest } from "../../lib/api/doc-access-requests";
 import { announceDocRequest, answerDocRequest, docRequestSchema } from "../lib/doc-access";
 
 const headers = { "cache-control": "no-store" };
@@ -35,6 +35,8 @@ export default defineChannel({
     POST("/eve/v1/doc-access/request", async (request: Request, { waitUntil }) => {
       const found = await signedIn(request, docRequestSchema.pick({ docId: true }));
       if (found instanceof Response) return found;
+      // Recorded before any Doc lookup so the requester's Sent list never reveals whether the Doc exists.
+      await recordSentDocRequest(found.userId, found.input.docId).catch(() => undefined);
       waitUntil(announceDocRequest(found.userId, found.input.docId));
       return reply({}, 202);
     }),

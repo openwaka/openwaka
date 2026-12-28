@@ -39,15 +39,17 @@ Waka comes with these built-in skills, all on by default:
 
 The research skills use Waka's paid web data service, so it must be available on your installation. The lead finder and influencer skills can also draft outreach emails if an email account is connected, and send them only after you confirm.
 
-Everyone can browse skills and download them as ZIPs on the Skills page. Only admins manage team skills and switch built-in skills on or off, there or [in chat](change-settings-in-chat.md). At the team's file limit, turning a skill off fails. Free a file slot and try again.
+Anyone can browse and download ZIPs on Skills. Only admins can manage team skills or switch built-ins on or off there or [in chat](change-settings-in-chat.md). At the file limit, free a slot before turning a skill off.
 
 ## How to use it
 
-Admins see recent team skills and read counts under Skill usage. In web chat, /usage checks team credits. For private preferences, open Profile → Personal context. Waka may shorten long notes and active team skills overnight without sending a message. This uses credits when billing is on.
+Admins see recent team skills and read counts under Skill usage. In web chat, /usage checks team credits. Waka may silently shorten long notes and active team skills overnight, using credits if billing is on.
 
-Just ask for the work; Waka picks the matching skill. To ask for a specific skill, start your message with a slash and its name, for example "/xlsx clean up this sheet". In Slack, including direct messages, mention Waka first, then the slash command.
+Only you can see **Skills → My preferences** for your team. Ask Waka privately to forget a [personal memory](memory.md). Choose **Edit** to change profile notes in Profile → Personal context.
 
-Admins can create, change, remove or install shared team skills in chat, or import a ZIP, folder or public GitHub repository on the Skills page.
+Waka picks a skill for your request. To choose one, start with its slash command, like "/xlsx clean up this sheet". In Slack, even in DMs, mention Waka first.
+
+Admins can create, change, remove or install skills for everyone in chat (“Turn this into a team skill”) or import a ZIP, folder or public GitHub repository on Skills.
 
 Teach Waka with a screen recording in web chat, a Slack DM or a channel thread mentioning Waka. Attach the video and say “Learn this and save it as a skill.” Review the draft in your private files, then ask Waka to [submit it](skill-submissions.md) for the team. Saying only that you do it weekly may suggest an automation instead. Hide passwords and private data before recording.
 

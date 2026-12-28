@@ -82,4 +82,4 @@ Internal [Teams](channel-teams.md) cards appear where you ask, even for [other r
 
 ## Common misconceptions
 
-- Managers can set Auto with **Always approve this tool** on single actions in web, Slack, Telegram, WhatsApp or Teams. In internal Slack threads, confirm first personal use, even Auto reads unless connected there. All see results. Edit [permissions](connected-accounts.md) privately.
+- Managers set Auto with **Always approve this tool** on single actions in web, Slack, Telegram, WhatsApp, iMessage or Teams. In internal Slack threads, confirm first personal use, even Auto reads unless connected there. All see results. Edit [permissions](connected-accounts.md) privately.

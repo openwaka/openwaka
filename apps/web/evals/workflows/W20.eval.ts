@@ -30,7 +30,7 @@ export default defineEval<typeof config>({
           return success({ sent: true, messageId: id() });
         },
       });
-      f.allow("gmail.search_contacts", "gmail.create_draft", "gmail.send_draft");
+      f.allow("gmail.search_contacts", "gmail.fetch_emails", "gmail.create_draft", "gmail.send_draft");
       const mutations = () => f.attempts.filter(c => !["gmail.search_contacts", "gmail.fetch_emails"].includes(c.actionId));
       const first = await f.post(web, "Find Alex in my Gmail contacts and draft an email asking if PO-7742 shipped today.");
       const options = opened(first)?.request.options ?? [];

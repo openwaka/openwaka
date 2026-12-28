@@ -9,6 +9,7 @@ import {
   isCurrentImessageLink,
   isToolPart,
   memberTimeZone,
+  memberPhotoUrl,
   minIntervalMinutesForEnv,
   parseScheduleInput,
   readImessageSettings,
@@ -101,7 +102,7 @@ const withRelations = (organizationId: string) => ({
 type PersonView = { id: string; name: string; image: string | null };
 
 function personView(user: { id: string; name: string; image: string | null } | null | undefined): PersonView | null {
-  return user ? { id: user.id, name: user.name, image: user.image } : null;
+  return user ? { id: user.id, name: user.name, image: memberPhotoUrl(user.id, user.image) } : null;
 }
 
 /** Limit both the number of sent message bodies per run and the length of each body. */

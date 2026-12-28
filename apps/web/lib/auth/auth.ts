@@ -1,5 +1,6 @@
 import { queueAfterTransactionHook } from "@better-auth/core/context";
 import { databaseSecret, db, deleteImessageBindings, isIanaTimeZone, tables } from "@waka/db";
+import { photoAdapter } from "./photo-adapter";
 
 import { and, eq, gt, inArray, lte } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
@@ -264,7 +265,7 @@ function authDatabase(limitInvitations: boolean): ReturnType<typeof drizzleAdapt
 
     // Better Auth retains this adapter in both context and internalAdapter. Resolve methods at
     // call time, even when captured before a request, and keep metadata such as id and options intact.
-    return new Proxy(base, {
+    return photoAdapter(new Proxy(base, {
       get(target, key) {
         const value = Reflect.get(target, key);
         if (typeof value !== "function") return value;
@@ -273,7 +274,7 @@ function authDatabase(limitInvitations: boolean): ReturnType<typeof drizzleAdapt
           return Reflect.apply(Reflect.get(current, key), current, args);
         };
       },
-    });
+    }));
   };
 }
 

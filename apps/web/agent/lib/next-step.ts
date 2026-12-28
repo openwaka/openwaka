@@ -34,6 +34,7 @@ import { costMicros, recordTurnCharge } from "./turn-credits";
 
 const TIMEOUT_MS = 6_000;
 const MAX_LENGTH = 120;
+const MAX_ACTION_MESSAGE_LENGTH = 300;
 /** How much of the conversation the model reads: this many messages, each cut to its start and its end. */
 const MESSAGES = 6;
 const MESSAGE_START = 500;
@@ -227,8 +228,8 @@ function excerpt(text: string) {
  * What the model wrote, if it can stand in the message box. The model addresses Waka by name, which keeps it from writing
  * Waka's own next line or a remark about the task. The name goes, because the chat is with Waka anyway.
  */
-export function validNextStep(output: string): string | null {
-  const text = normalizeMemberPrompt(output, MAX_LENGTH);
+export function validNextStep(output: string, maxLength = MAX_LENGTH): string | null {
+  const text = normalizeMemberPrompt(output, maxLength);
   if (!text || parseModelCommand(text)) return null;
   return text;
 }
@@ -284,7 +285,7 @@ export function parseNextStepOutput(rawText: string, opts: ParseOptions): { sugg
       if (!opts.allowSchedule || hasSchedule) continue;
       // Rule 1 (CodexReviewer): only emit schedule when user stated frequency or repeated 2+ times.
       if (raw.explicitSchedule !== true) continue;
-      const message = typeof raw.message === "string" ? validNextStep(raw.message) : null;
+      const message = typeof raw.message === "string" ? validNextStep(raw.message, MAX_ACTION_MESSAGE_LENGTH) : null;
       if (!message) continue;
 
       // Rule 3: if model echoed default timezone, treat as not explicitly overridden.
@@ -326,7 +327,7 @@ export function parseNextStepOutput(rawText: string, opts: ParseOptions): { sugg
       hasSchedule = true;
     } else if (raw.kind === "prompt") {
       const label = typeof raw.label === "string" ? normalizeActionLabel(raw.label) : null;
-      const message = typeof raw.message === "string" ? validNextStep(raw.message) : null;
+      const message = typeof raw.message === "string" ? validNextStep(raw.message, MAX_ACTION_MESSAGE_LENGTH) : null;
       if (!label || !message) continue;
       if (opts.conversationHasChinese && !/\p{Script=Han}/u.test(label)) continue;
       if (actions.some(existing => existing.label.toLowerCase() === label.toLowerCase())) continue;

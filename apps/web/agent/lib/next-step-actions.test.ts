@@ -188,6 +188,28 @@ test("parseNextStepOutput enforces explicitSchedule, discards hallucinated unsta
   }), { ...base, conversationHasChinese: true });
   assert.equal(zhFilter.actions.length, 1);
   assert.equal(zhFilter.actions[0]!.label, "查看 PR 详情");
+
+  // 7. Action button messages allow up to 300 chars (e.g., long API/report names) while web suggestion stays capped at 120 chars and >300 is dropped.
+  const longScheduleMsg = "Waka，每周一上午 9 点使用 AIsa 的 post_dataforseo_labs_google_keyword_overview_live 查询 US、en、saas 关键词的搜索量、CPC 和竞争度并汇总发到这里，请先确认花费上限后再保存定时任务。";
+  const longPromptMsg = "Waka，再帮我用 post_dataforseo_labs_google_keyword_overview_live 查一下 UK、DE、CA 三个地区的 b2b saas 和 enterprise saas 两组关键词搜索量、CPC 与竞争度并整理成对比分析表格。";
+  assert.ok([...longScheduleMsg.replace(/^Waka，/, "")].length > 120 && [...longScheduleMsg.replace(/^Waka，/, "")].length <= 300);
+  assert.ok([...longPromptMsg.replace(/^Waka，/, "")].length > 120 && [...longPromptMsg.replace(/^Waka，/, "")].length <= 300);
+  const over300Msg = "Waka，" + "查询竞品关键词数据并汇总".repeat(30);
+  assert.ok([...over300Msg].length > 300);
+
+  const lengthBounds = parseNextStepOutput(JSON.stringify({
+    suggestion: longPromptMsg,
+    actions: [
+      { kind: "schedule", cadence: "weekly", weekdays: [1], time: "09:00", timeZone: null, explicitSchedule: true, explicitClockTime: true, message: longScheduleMsg },
+      { kind: "prompt", label: "再查英国区关键词", message: longPromptMsg },
+      { kind: "prompt", label: "超长按钮会被丢弃", message: over300Msg },
+    ],
+  }), { ...base, usedPaidData: true });
+  assert.equal(lengthBounds.suggestion, null, "ghost input suggestion stays capped at 120 chars");
+  assert.equal(lengthBounds.actions.length, 2, "121..300 char schedule & prompt messages are kept, >300 dropped");
+  assert.equal(lengthBounds.actions[0]!.kind, "schedule");
+  assert.equal(lengthBounds.actions[0]!.label, "每周一 09:00 发到这里（需确认花费）");
+  assert.equal(lengthBounds.actions[1]!.label, "再查英国区关键词");
 });
 
 test("clicking a prompt button strips approval attributes so sensitive actions still require user approval", async () => {

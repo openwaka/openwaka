@@ -10,7 +10,7 @@ import { WEB_SERVICE_NAME } from "./telemetry";
 export type EventName =
   | "turn.completed" | "turn.failed" | "agent.report" | "channel.send_failed" | "webhook.failed" | "channel.health" | "http.failed"
   | "slack.inbound" | "slack.history_read"
-  | "billing.failed" | "email.send_failed" | "sandbox.failed" | "storage.failed" | "upstream.failed" | "model.failed";
+  | "billing.failed" | "email.send_failed" | "sandbox.failed" | "storage.failed" | "upstream.failed" | "model.failed" | "trace.export_failed";
 export type EventAttributes = Partial<Record<(typeof KEYS)[number], string | number | boolean | null | undefined>>;
 type Severity = "INFO" | "WARN" | "ERROR";
 type EventRecord = {
@@ -29,6 +29,7 @@ const KEYS = [
 const FAILURE_REASONS: Partial<Record<EventName, readonly string[]>> = {
   "billing.failed": ["stripe_invoice_failed", "stripe_dispute", "webhook_error", "auto_top_up_failed", "credit_charge_failed", "starter_hourly_cap_reached"],
   "email.send_failed": ["network", "timeout"],
+  "trace.export_failed": ["network", "timeout"],
   "sandbox.failed": ["prepare_failed", "open_failed", "mount_failed", "live_view_failed", "sign_in_not_kept"],
   "storage.failed": ["read_failed", "write_failed"],
   "upstream.failed": ["auth", "quota", "rate_limit", "timeout", "network", "server_error"],
@@ -54,8 +55,9 @@ export function eventAttributes(name: EventName, attributes: EventAttributes): R
   const reasons = FAILURE_REASONS[name];
   if (reasons) {
     const { reason, org_id, platform, provider, trigger } = attributes;
-    if (typeof reason === "string" && (reasons.includes(reason) || (name === "email.send_failed" && /^http_[1-5]\d{2}$/.test(reason)))) fields.reason = reason;
-    if (name !== "email.send_failed" && typeof org_id === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(org_id)) fields.org_id = org_id;
+    const httpReason = name === "email.send_failed" || name === "trace.export_failed";
+    if (typeof reason === "string" && (reasons.includes(reason) || (httpReason && /^http_[1-5]\d{2}$/.test(reason)))) fields.reason = reason;
+    if (!httpReason && typeof org_id === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(org_id)) fields.org_id = org_id;
     if (name === "upstream.failed" && (provider === "oomol" || provider === "aisa")) fields.provider = provider;
     if (name === "model.failed") {
       if (typeof platform === "string" && ["web", "whatsapp", "slack", "telegram", "imessage", "teams"].includes(platform)) fields.platform = platform;

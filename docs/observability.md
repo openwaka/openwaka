@@ -109,8 +109,9 @@ Each record's body and `eventName` are the event name. Attributes are an allowli
 | `storage.failed` | ERROR | An [S3 workspace store operation](../apps/web/lib/api/blob-runtime.ts) fails, including memory reads and writes | `reason` (`read_failed`, `write_failed`), internal `org_id` when supplied by the caller |
 | `upstream.failed` | ERROR | OOMOL action or catalog calls, AIsa HTTP requests, or individual items in an AIsa batch report provider failures | `provider` (`oomol`, `aisa`), `reason` (`auth`, `quota`, `rate_limit`, `timeout`, `network`, `server_error`), internal `org_id` when known |
 | `model.failed` | ERROR | Eve retries a failed attempt or settles a model run as failed | `reason` (`rate_limit`, `timeout`, `server_error`, `error`), `org_id`, `platform`, `trigger` when available |
+| `trace.export_failed` | ERROR | [Agent trace export](../apps/web/agent/instrumentation/traces.ts) receives a non-2xx response or throws while sending a batch to `WAKA_AGENT_TRACES_ENDPOINT` | `reason` (`http_<status>`, `network`, `timeout`) |
 
-These six events accept only their listed dimensions and reason codes. Missing objects, expected storage version conflicts, missing user connections and ordinary input validation errors do not generate provider alerts. A credit-balance cancellation emits only the existing turn failure.
+These seven events accept only their listed dimensions and reason codes. Missing objects, expected storage version conflicts, missing user connections and ordinary input validation errors do not generate provider alerts. A credit-balance cancellation emits only the existing turn failure.
 
 `platform` is `web`, `whatsapp`, `telegram`, `imessage`, `teams` or `slack`; `trigger` is `message` or `scheduled`. Teams trace dimensions use `p2p` for a personal conversation and `group` for a group chat or channel. An unknown scope omits the chat type. No Teams tenant, sender or conversation ID is added as a trace dimension. Other cancelled turns log nothing. Web chat replies stream in the HTTP response and have no separate send to fail. Failure ratio: `turn.failed / (turn.failed + turn.completed)`.
 

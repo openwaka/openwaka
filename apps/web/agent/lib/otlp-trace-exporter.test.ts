@@ -46,13 +46,40 @@ test("splits a batch over the body limit and reports receiver errors without the
   assert.ok(sizes.length > 1);
   assert.ok(sizes.every((size) => size <= 5_000));
 
+  const reasons: string[] = [];
   const failing = new OtlpJsonTraceExporter({
     url: "https://traces.example/v1/traces", headers: {},
     fetch: async () => new Response("echo private-canary", { status: 413 }),
+    onError: (reason) => reasons.push(reason),
   });
   const failed = await exportWith(failing, await spans(1));
   assert.equal(failed.code, ExportResultCode.FAILED);
   assert.equal(failed.error?.message, "OTLP export failed with HTTP 413");
+  assert.deepEqual(reasons, ["http_413"]);
   await failing.shutdown();
   assert.equal((await exportWith(failing, await spans(1))).code, ExportResultCode.FAILED);
+  // Shutting down is not a receiver error.
+  assert.deepEqual(reasons, ["http_413"]);
+});
+
+test("classifies HTTP status, timeout, network and split-batch failures once per export", async () => {
+  const seen: string[] = [];
+  const run = async (outcome: () => Response | Error, batchSize = 1, maxBodyBytes?: number) => {
+    const exporter = new OtlpJsonTraceExporter({
+      url: "https://traces.example/v1/traces", headers: {}, maxBodyBytes,
+      fetch: async () => {
+        const result = outcome();
+        if (result instanceof Response) return result;
+        throw result;
+      },
+      onError: (reason) => seen.push(reason),
+    });
+    const res = await exportWith(exporter, await spans(batchSize, maxBodyBytes ? 1_500 : 10));
+    assert.equal(res.code, ExportResultCode.FAILED);
+  };
+  await run(() => new Response("quota exceeded", { status: 400 }));
+  await run(() => new DOMException("timed out", "TimeoutError"));
+  await run(() => new Error("ECONNRESET"));
+  await run(() => new Response("bad gateway", { status: 502 }), 6, 5_000);
+  assert.deepEqual(seen, ["http_400", "timeout", "network", "http_502"]);
 });

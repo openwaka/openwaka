@@ -24,7 +24,7 @@ Einstellungen:
 - Abrechnung: falls aktiv, Guthaben, Tarif und [unterbrochene Anfragen](top-ups.md).
 - Profil: Name, Mail, Sprache (DE/EN/ZH/PT-BR), Zeitzone, Teams, ggf. Microsoft verbinden, [Website-Logins](use-websites.md) entfernen, austreten, Konto löschen, abmelden.
 
-Die [Einrichtung](getting-started.md) zeigt Fortschritt und mögliche Prämien: Slack oder [Teams](channel-teams.md), sonst eine Chat-App, ein Tool und Kollegen. Sind die ersten zwei Pflicht, öffnen Arbeitsseiten für neue Admins erst die Einrichtung; persönliche Apps fehlen. **Einrichten** in der Seitenleiste führt zurück; freiwillige Einrichtung lässt sich mit × ausblenden.
+Neue Teams beginnen bei der Einrichtung; genehmigte Bewerber starten im Chat. Bei verpflichtender Einrichtung müssen Admins erst eine Chat-App und ein Tool verbinden, um Arbeitsseiten freizuschalten. **Einrichten** in der Seitenleiste zeigt Fortschritt und Credits; freiwillige Einrichtung lässt sich mit × ausblenden. Siehe [Erste Schritte](getting-started.md).
 
 ## Verfügbarkeit und Voraussetzungen
 
@@ -49,6 +49,7 @@ Oben Teams wechseln oder erstellen, nach den Regeln für [Early Access](early-ac
 
 ## Grenzen
 
+- Falls angeboten, öffnet **Hilfe und Feedback** unten im Menü die offizielle Slack-Community für alle Mitglieder. Ist die Einladung abgelaufen, bitten Sie den Betreiber um eine neue.
 - Der Web-Chat nimmt Text und angehängte Dateien mit jeweils bis zu 100 MB an. Sprachaufnahmen werden nur in WhatsApp transkribiert.
 - Sie sehen nur das aktuelle Team.
 - Der Betreiber richtet Chat-Apps ein. Sonst steht dort „Noch nicht verfügbar. Fragen Sie Ihren Admin“.

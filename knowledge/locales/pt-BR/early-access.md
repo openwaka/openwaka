@@ -15,9 +15,10 @@ Use um e-mail que possa verificar. Só quem solicitou pode usar a aprovação; e
 ## Como usar
 
 1. Escolha solicitar acesso antecipado e preencha as duas etapas: empresa, função, apps, ferramentas e primeira tarefa. E-mails pessoais são aceitos.
-2. Se aprovado, você recebe um e-mail no idioma da solicitação. Não há prazo prometido de análise. O link abre a entrada sem mostrar seu e-mail nem fazer login.
-3. Ative sua conta entrando com o e-mail verificado usado na solicitação.
-4. Antes da data do e-mail, crie sua primeira equipe elegível. Depois de criada, ela recebe US$ 200 em créditos compartilhados, uma vez. Créditos já concedidos não expiram.
+2. Após a aprovação, abra o link do e-mail para comemorar. Abrir não altera nada; seu endereço fica parcialmente oculto até você entrar com ele. Clique ou pressione uma tecla para pular; toque no bilhete para repetir. Movimento reduzido e visitas seguintes pulam a animação.
+3. Escolha Continuar para receber um código no e-mail da solicitação e digite-o no mesmo cartão. Google, Slack e Teams também exigem esse endereço verificado. Outra conta não pode usar a aprovação.
+4. Antes do vencimento, a ativação cria sua primeira equipe elegível com o nome da empresa e depois adiciona US$ 200 em créditos compartilhados. Se já participa de uma equipe, você escolhe se quer criar outra dentro dos limites. Equipes existentes não mudam. Se a criação falhar, a aprovação fica disponível para tentar novamente.
+5. O chat abre com uma saudação gratuita da Waka, uma única vez, no idioma da solicitação, com sua primeira tarefa e um próximo passo. Os créditos só são confirmados após serem adicionados. A configuração continua no menu. Quando disponível, Ajuda e sugestões no menu e na saudação abre a comunidade oficial no Slack.
 
 Se a entrada disser que sua equipe ainda não está na Waka, solicite acesso ou peça um convite. Solicitações enviadas podem aparecer em análise. Enviar novamente só atualiza solicitações sem decisão, nunca recusadas, aprovadas ou utilizadas. Após a limpeza diária remover o registro, o mesmo e-mail pode solicitar de novo. Mudar o idioma mantém as respostas inacabadas na mesma aba do navegador.
 

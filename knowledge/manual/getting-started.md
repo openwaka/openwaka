@@ -13,7 +13,7 @@ ownerDoc: docs/auth-and-teams.md
 
 ## What it does
 
-Waka is an AI teammate you reach in the web console and, once set up, in WhatsApp, Telegram, iMessage and Slack. This article takes you from your first sign-in to your first result.
+Waka is an AI teammate in the web console and, once set up, in WhatsApp, Telegram, iMessage and Slack.
 
 ## Availability and prerequisites
 
@@ -24,6 +24,8 @@ Waka is an AI teammate you reach in the web console and, once set up, in WhatsAp
 ## How to use it
 
 Where [early access](early-access.md) is required, apply and wait for approval before creating a team, including from Slack. Invitations and eligible automatic joining are unchanged. Otherwise, choose Add to Slack to sign in with your confirmed Slack email, create a team and connect Slack. If you manage one team without Slack, it uses that team.
+
+From an approval email, verify your application email, create your company-named team, then receive credits. Existing members choose first. Chat opens with Waka's free greeting about your task; setup is optional. See [Early access](early-access.md).
 
 1. Sign in. On the sign-in page, either enter your email and a password (choose Create account the first time; passwords have at least 12 characters), or, where email sign-in is available, enter your email and type the 6-digit code it sends you. You may also see Continue with Google, Slack, Microsoft Teams or AIsa. Slack and Teams also add full members to their team.
 2. Get a team. If someone sent you an invitation or a team join link, open it and sign in there to join their team. Otherwise, name your team. On an installation without Slack, also choose where to talk to Waka: your own WhatsApp, Telegram or iMessage, or web chat. You become the team's admin. If you signed in from a link Waka sent you, such as the link in an unlinked Telegram chat, Waka creates a team named Default instead and opens that link. Where your installation allows several teams (openwaka.com does), you can create more later with Create team in the sidebar’s team menu. Your own installation defaults to one team. The first account creates it. Others join by invitation, invite link or eligible Slack or Teams sign-in.

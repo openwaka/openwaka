@@ -24,7 +24,7 @@ Configurações:
 - Cobrança: saldo, plano e [solicitações interrompidas](top-ups.md), se ativa.
 - Perfil: nome, e-mail, idioma (EN/ZH/PT-BR/DE), fuso, equipes, conectar Microsoft quando disponível, remover [logins em sites](use-websites.md), sair da equipe, excluir conta e sair.
 
-A [configuração](getting-started.md) mostra etapas e possíveis créditos: Slack ou [Teams](channel-teams.md), senão outro app, uma ferramenta e colegas. Onde as duas primeiras são obrigatórias, páginas de trabalho levam novos admins à configuração e ocultam apps pessoais. **Configurar** mostra progresso e volta às etapas; × oculta quando opcional.
+Novas equipes começam na configuração; quem teve a inscrição aprovada começa no Chat. Quando a configuração é obrigatória, admins precisam conectar um app de mensagens e uma ferramenta para liberar as páginas de trabalho. **Configurar** na barra lateral mostra progresso e créditos; × oculta quando opcional. Veja [Primeiros passos](getting-started.md).
 
 ## Disponibilidade e pré-requisitos
 
@@ -49,6 +49,7 @@ No topo troque ou crie equipes, sujeito ao [acesso antecipado](early-access.md).
 
 ## Limites
 
+- Quando disponível, **Ajuda e sugestões** no fim do menu abre a comunidade oficial no Slack para todos os membros. Se o convite venceu, peça ao operador que o renove.
 - O chat na web aceita texto e arquivos anexados de até 100 MB cada. Só o WhatsApp transcreve áudios.
 - Tudo o que você vê é da equipe atual.
 - O operador configura os apps de mensagens. Sem isso, aparece "Ainda não disponível — fale com seu administrador".

@@ -22,6 +22,8 @@ Waka keeps short, lasting facts so you do not have to repeat them, and recalls t
 
 [Personal context](change-settings-in-chat.md) is separate from personal memory. In internal team channels, Waka can use your profile notes to adapt its style when you ask, without revealing private details.
 
+Open **Skills → My preferences** to see your personal memories and your profile notes for this team in separate sections. Only you can see them here, even if someone else is an admin. To remove a memory, tell Waka what to forget in a private chat. To change your notes, choose **Edit** to open your profile.
+
 ## Availability and prerequisites
 
 Memory needs file storage to be set up on the installation (it is on openwaka.com). Which memory applies depends on where you talk:

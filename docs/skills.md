@@ -121,6 +121,8 @@ The frozen files are deleted with the decision. The row stays with the team so t
 
 Admins can approve `toggle_team_skill` in chat. It rechecks the skill’s modification time and uses the same [storage operation](../apps/web/lib/api/skills-api.ts) as the page. Built-in skills use `toggle_managed_skill` even when a team skill has the same name.
 
+On [My preferences](../apps/web/components/my-preferences.tsx) (`/skills?tab=preferences`), the [read-only route](../apps/web/app/api/orgs/[orgId]/my-preferences/route.ts) checks session membership and returns only the caller’s personal [memory](agent.md#conversation-memory) and profile notes in this team. Eve scopes memory by member ID, profile files by user ID. Missing files are empty, a failed source returns null, and disabled storage has its own state. The view shows memories as plain text and the notes as Markdown, as Profile does, without caching them in the team catalog. Profile edits and chat memory tools are unchanged.
+
 The Skills page (`/skills`, `apps/web/app/(app)/(workbench)/skills`) lists a team's skills in a tree with search over names and files, and opens one skill at a time. Everyone can browse the playbook gallery. Admins can upload skills, open a teaching draft in chat and see Skill usage. Only admins receive counts on skill details and the five most recently read team skills in `recent`, ordered by last use. The [successful load hook](../apps/web/agent/hooks/skill-usage.ts) counts a skill once per turn. The page's logic is in [skills-api.ts](../apps/web/lib/api/skills-api.ts) and [skill-upload.ts](../apps/web/lib/api/skill-upload.ts).
 
 | Action | Who |

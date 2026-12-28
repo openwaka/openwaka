@@ -18,8 +18,10 @@ export default defineDynamic(async (ctx) => {
   if (auth.authenticator === "waka-teams") {
     if (typeof connectionId !== "string" || typeof conversation !== "string" || auth.attributes.teamsExternalFingerprint !== undefined ||
         !(type === "personal" || (type === "channel" && typeof root === "string" && root))) return null;
-    const answered = await ctx.memo(["proactive-post", ctx.turn?.id ?? null], () =>
-      readTeamsProactivePost({ orgId, connectionId, room: conversation.split(";messageid=")[0]! }, type === "channel" ? String(root) : undefined).catch(() => null));
+    const answered = await ctx.memo(["proactive-post", ctx.turn?.id ?? null], async () => {
+      const post = await readTeamsProactivePost({ orgId, connectionId, room: conversation.split(";messageid=")[0]! }, type === "channel" ? String(root) : undefined).catch(() => null);
+      return post && { kind: post.kind, text: post.text }; // A memo holds JSON only, and the post has a Date.
+    });
     return answered && defineInstructions({ role: "user", content: proactiveReplyGuidance(answered) });
   }
   if (auth.authenticator !== "waka-slack" || typeof thread !== "string") return null;

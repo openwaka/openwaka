@@ -23,6 +23,7 @@ import { teamsRoutineChat, teamsRoutineLink } from "./teams-routine";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
 const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
+const { openMemos } = requireEve("#definitions/memos.js");
 
 after(() => db.$client.end());
 
@@ -171,7 +172,7 @@ test("a private check-in in Teams goes to an admin of that Teams team, and only 
   assert.doesNotMatch(w.prompts.at(-1)!.prompt, /The weekly task failed/);
 
   const answered = (scope: "personal" | "channel", extra: Record<string, unknown> = {}) => dynamicEvaluate(proactive)(
-    Object.assign(w.context(scope, extra), { turn: { id: "turn" }, memo: (_key: unknown, read: () => unknown) => read() }));
+    Object.assign(w.context(scope, extra), { turn: { id: "turn" }, memo: openMemos({ label: "proactive", sessionId: "session", scope: "turn" }).memo }));
   assert.match(JSON.stringify(await answered("personal")), /The weekly task failed/, "a reply in the private chat finds the message");
   assert.equal(await answered("channel"), null);
   await rememberTeamsProactivePost(w.room("channel"), "root", { kind: "heartbeat", text: "The import is stuck.", team: LAUNCH });

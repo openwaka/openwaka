@@ -5,12 +5,14 @@ import { z } from "zod";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { readModelSettings, saveModelSettings } from "../../lib/api/model-settings";
+import { readMemberDepartment, saveMemberDepartment } from "../../lib/api/member-department";
 import { rememberPreference } from "../../lib/api/personal-context";
 import { normalizeMemberPhoto, saveMemberPhoto } from "../../lib/api/member-photo";
 import { AVATAR_INPUT_MAX_BYTES } from "../../lib/avatar-upload";
 import { profilePatch, saveProfile } from "../../lib/api/user-settings";
 import { isTeamPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { listBrowserSignIns, removeBrowserSignIn } from "../../lib/browser-sign-in";
+import { DEPARTMENTS } from "../../lib/departments";
 import { LOCALES } from "../../lib/locale";
 import { PAID_MODEL_MESSAGE } from "../../lib/model-access";
 import { isAllowedModelId } from "../../lib/model-catalog";
@@ -28,6 +30,7 @@ const inputSchema = z.object({
   locale: z.enum(LOCALES).optional().describe("Language of the web console, emails and approval cards."),
   timeZone: z.string().optional().describe("IANA name, e.g. America/Sao_Paulo."),
   defaultModel: z.string().nullable().optional().describe("A model id from get. Null follows the team's default."),
+  department: z.enum(DEPARTMENTS).nullable().optional().describe("update only, in a one-to-one chat: your department in this team. Null clears it. Changes no access or sharing."),
   website: z.string().trim().min(1).optional().describe("Only for remove_signed_in_website. A website from signedInWebsites in get."),
 }).strict();
 
@@ -51,6 +54,7 @@ async function current(auth: MemberAuth) {
   const { multiModelEnabled, personalDefaultModel, workspaceDefaultModel, deployment } = models;
   return { actor, settings: {
     name, locale, timeZone, hasPicture: memberPhotoUrl(actor.userId, user.image) !== null,
+    ...(!actor.sharedRoom && await readMemberDepartment(actor)),
     ...(multiModelEnabled ? {
       defaultModel: personalDefaultModel, teamDefaultModel: workspaceDefaultModel ?? deployment.workspace,
       ...(models.paidModelsLocked && { modelRestriction: PAID_MODEL_MESSAGE }),
@@ -61,12 +65,13 @@ async function current(auth: MemberAuth) {
 }
 
 export const userSettings = defineTool({
-  description: "Read or change the requester's own settings: display name, profile picture, language, time zone and personal default model. Change only what they explicitly ask for; it applies right away to their account. Unlike the other settings tools, it takes no `language` field: locale is the interface language. For a model, use an id from get. Use remember_context to silently append a lasting preference to the sender's private profile. "
+  description: "Read or change the requester's own settings: display name, profile picture, language, time zone, personal default model and, in a one-to-one chat, department in this team. Change only what they explicitly ask for; it applies right away. Unlike the other settings tools, it takes no `language` field: locale is the interface language. For a model, use an id from get. Use remember_context to silently append a lasting preference to the sender's private profile. "
     + "Use remove_signed_in_website when they no longer want to stay signed in to a website in Waka's browser.",
   inputSchema,
   availableInSubagents: false,
   async execute(value, ctx) {
-    const { action, preference, defaultModel, website, picture, ...profile } = parseToolInput(inputSchema, value);
+    const { action, preference, defaultModel, website, picture, department, ...profile } = parseToolInput(inputSchema, value);
+    if (department !== undefined && action !== "update") throw new Error("Use update to change your department.");
     if (picture !== undefined && action !== "update") throw new Error("Use update to change your picture.");
     if (action === "remove_signed_in_website") {
       if (!website || preference !== undefined || defaultModel !== undefined || Object.keys(profile).length) throw new Error("Pass only one website to remove.");
@@ -95,12 +100,13 @@ export const userSettings = defineTool({
     }
     if (preference !== undefined) throw new Error("Use remember_context to save a preference.");
     const { actor, settings } = await current(ctx.session.auth);
+    if (department !== undefined && actor.sharedRoom) throw new Error("Change your department in a one-to-one chat or Profile.");
     const changesProfile = Object.keys(profile).length > 0;
     if (action === "get") {
       if (changesProfile || defaultModel !== undefined) throw new Error("Use update to change settings.");
       return settings;
     }
-    if (!changesProfile && defaultModel === undefined && picture === undefined) throw new Error("Pass at least one setting to change.");
+    if (!changesProfile && defaultModel === undefined && picture === undefined && department === undefined) throw new Error("Pass at least one setting to change.");
     const patch = profilePatch.safeParse(profile);
     if (!patch.success) throw new Error("The time zone must be an IANA name such as Europe/Berlin. Nothing changed.");
     // Check every field before the first write.
@@ -122,6 +128,10 @@ export const userSettings = defineTool({
     }
     if (changesProfile) await saveProfile(actor, patch.data);
     if (image !== undefined) await saveMemberPhoto(actor.userId, image, { orgId: actor.organizationId, source: "agent" });
+    if (department !== undefined) {
+      const saved = await saveMemberDepartment(actor, { department });
+      if (!saved.ok) throw new Error("Your department could not be saved. A current team membership is required.");
+    }
     return { ok: true, settings: (await current(ctx.session.auth)).settings };
   },
 });

@@ -53,6 +53,32 @@ test("a member reads and changes only their own settings, without an approval", 
   assert.equal((await db.query.organization.findFirst({ where: { id: f.orgId } }))?.defaultModel, null);
 });
 
+test("department changes need a private interactive chat and never appear in shared settings", async t => {
+  const f = await slackWorkspace(t);
+  const ctx = webChat(f);
+  const { user_settings: tool } = await evaluate(ctx);
+  const events = captureProductEvents(t);
+  assert.equal((await tool.execute({ action: "get" }, ctx)).department, null);
+  for (const department of ["operations", null]) {
+    const result = await tool.execute({ action: "update", department }, ctx);
+    assert.equal(result.settings.department, department);
+    assert.deepEqual(ownProperties(await events.next()), { product: "waka", source: "agent", org_id: f.orgId, scope: "member", setting_class: "department", action: department === null ? "remove" : "set" });
+  }
+  for (const input of [{ action: "update", department: "unknown" }, { action: "get", department: null }, { action: "update", department: "sales", userId: "someone-else" }]) {
+    await assert.rejects(tool.execute(input, ctx));
+  }
+  const shared = f.makeContext("CROOM");
+  assert.equal("department" in await tool.execute({ action: "get" }, shared), false);
+  await assert.rejects(tool.execute({ action: "update", department: "sales", name: "Changed" }, shared), /one-to-one/);
+  assert.equal((await db.query.user.findFirst({ where: { id: f.userId } }))!.name, "Member");
+  const { ctx: run } = await scheduledToolsContext(f, "web", "personal");
+  assert.equal(await evaluate(run), null);
+  await assert.rejects(tool.execute({ action: "update", department: "sales" }, run), /verified internal chat/);
+  await db.delete(tables.member).where(eq(tables.member.id, f.memberId));
+  await assert.rejects(tool.execute({ action: "update", department: "sales" }, ctx), /verified internal chat|current team member/);
+  await events.none();
+});
+
 test("a member uploads and removes only their own picture from a workspace file", async t => {
   const f = await slackWorkspace(t);
   const ctx = webChat(f);

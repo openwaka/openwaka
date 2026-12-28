@@ -93,7 +93,7 @@ Chat SDK keeps subscriptions, locks and thread history for the channels in `chat
 | `Account` | A Better Auth sign-in credential for a user (for example Google). |
 | `Verification` | Better Auth one-time tokens, including email sign-in codes. |
 | `Organization` | A team. Name, slug, logo, the agent's display name, its time zone, whether Waka [covers for absent teammates](channels.md#out-of-office-cover) and may [use websites](agent.md#cloud-browser), when a person last wrote, the shared invite-link token, the Stripe customer and auto top-up settings. |
-| `Member` | A user's membership in a team. Role is `admin` or `member`. |
+| `Member` | A user's membership in a team. Role is `admin` or `member`. Optional `department` is [self-reported in Profile or private chat](auth-and-teams.md#account-settings), grants no access and is deleted with the membership. |
 | `Invitation` | A pending email invitation to a team. |
 | `WhatsappBinding` | Links a member to one WhatsApp account: hash of a pending one-time code, the linked WhatsApp user id, and when it was linked. |
 | `TelegramBinding` | The same for a member's private Telegram chat. |

@@ -416,12 +416,17 @@ test("iMessage through Photon shows only a code on a shared line, links the memb
     t.assert.equal((await webhook(code, { signed: false })).status, 401);
     t.assert.equal((await webhook(code, { key: `whsec_${Buffer.from("forged").toString("base64")}` })).status, 401);
     t.assert.deepEqual(photonRequests, []);
+    t.assert.equal((await webhook("What is on today?")).status, 200);
+    await findReply("To chat with Waka, sign in");
+    t.assert.equal(modelCalls.length, 0);
     t.assert.equal((await webhook(code)).status, 200);
     // A code alone links nothing: Waka names the team and waits for YES.
     await findReply(`Link this number to Waka for ${team.name}? Reply YES to link it, or NO to cancel.`);
     t.assert.deepEqual(await t.query('SELECT handle FROM imessage_binding WHERE "memberId" = $1', [memberId]), [{ handle: null }]);
     t.assert.equal((await webhook("YES")).status, 200);
-    await findReply(`Linked to Waka for ${team.name}. I'm your team's AI assistant.`);
+    await findReply("Nothing is on the calendar today.");
+    t.assert.equal(modelCalls.length, 1);
+    t.assert.match(JSON.stringify(modelCalls[0].prompt), /just linked their iMessage chat/);
     t.assert.deepEqual(await t.query('SELECT handle, "threadId", line FROM imessage_binding WHERE "memberId" = $1', [memberId]),
       [{ handle, threadId: `photon:${space}:${agent}:direct`, line: project }]);
     await dialog.getByText("Text Waka from Messages to start chatting.").waitFor();
@@ -431,8 +436,6 @@ test("iMessage through Photon shows only a code on a shared line, links the memb
     t.assert.equal(await card.getByRole("link", { name: "Open chat", exact: true }).count(), 0);
     await t.screenshot(page, "photon-linked", { caption: "Once connected, the row shows the member's number and Manage, but no Open chat: Waka has no number of its own to open." });
 
-    t.assert.equal((await webhook("What is on today?")).status, 200);
-    await findReply("Nothing is on the calendar today.");
     t.assert.ok(modelCalls.some((call) => JSON.stringify(call.prompt).includes("What is on today?")), "the member's text reaches the model");
     t.assert.deepEqual(page.errors, []);
   } finally {

@@ -11,6 +11,7 @@ import whatsapp from "../channels/whatsapp";
 import { checkAisaSignIns } from "../lib/aisa-sign-in";
 import { continueStoppedRequests } from "../lib/continue-stopped-requests";
 import { noticePausedHandler } from "../lib/event-dispatch";
+import { expireFirstQuestions } from "../lib/first-question";
 import { checkPages } from "../lib/page-check";
 import { observeReminderTick, reminderCron } from "../lib/reminder-cron";
 import { expireWhatsappScheduledResults } from "../lib/scheduled-delivery";
@@ -28,6 +29,7 @@ export default defineSchedule({
   async run({ to }) {
     await observeReminderTick(async () => {
       await expireWhatsappScheduledResults();
+      await expireFirstQuestions().catch(() => console.warn("Pre-link message cleanup unavailable"));
       await expireScheduledBudgets().catch(() => console.warn("Scheduled continuation cleanup unavailable"));
       const paused = await expireEventRuns(syncSubscription).catch(() => console.warn("Event timeout cleanup unavailable"));
       try {

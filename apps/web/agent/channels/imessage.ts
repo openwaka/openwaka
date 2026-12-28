@@ -1,4 +1,5 @@
 import { eventRunLive, settleChatEventRun, silentEvent } from "../lib/event-dispatch";
+import { startLinkedTurn } from "../lib/first-question";
 import { postLinkReply } from "../lib/channel-welcome";
 import { agentActor } from "../lib/product-events";
 import { createPostgresState } from "@chat-adapter/state-pg";
@@ -142,7 +143,7 @@ async function createBridge(settings: ImessageSettings) {
     // Before intake, so an empty message does not use up a stranger's sign-in link.
     if (!message.text.trim() && message.attachments.length === 0) return;
     const isGroup = !provider.isDirect(thread, message);
-    const intake = await imessageIntake({ handle, threadId: thread.id, isGroup, text: message.text, line: settings.line, store: state });
+    const intake = await imessageIntake({ handle, threadId: thread.id, isGroup, text: message.text, hasFiles: message.attachments.length > 0, line: settings.line, store: state });
     // Also when nothing is said, so the sender can see that the message arrived.
     if (!isGroup) await connection.markRead(thread.id, message.id).catch(() => undefined);
     if (intake.kind === "ignore") return;
@@ -150,6 +151,17 @@ async function createBridge(settings: ImessageSettings) {
       // Logged, not thrown: on its shared lines Photon refuses to message a number the admin has not added, which an
       // unlinked sender may be.
       await postLinkReply("imessage", intake.welcome, () => thread.post(intake.text)).catch(() => console.warn(`Could not send the iMessage ${intake.reason} reply`));
+      return;
+    }
+    if (intake.kind === "linked_turn") {
+      await thread.startTyping().catch(() => undefined);
+      await startLinkedTurn("imessage", intake, async () => bridge.send(
+        await applySkillCommand(intake.text, intake.member.organizationId, "imessage"),
+        {
+          thread, idempotencyKey: message.id, context: [intake.context],
+          auth: imessageAuth(intake.member, { handle: intake.handle, threadId: thread.id }),
+        },
+      ), text => thread.post(text));
       return;
     }
     const attributes = await typedApprovalAttributes(state, {

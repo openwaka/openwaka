@@ -559,6 +559,8 @@ It prints `PASS` or `FAIL` and exits 1 on failure (2 when the key is missing). O
 
 Real-model output varies, so the assertions are loose. Turn anything the check finds into a deterministic test.
 
+Run `WAKA_E2E_BROWSER=firefox pnpm e2e web-telegram web-imessage web-whatsapp-deploy` to check that a private message sent before linking reaches the fake model and gets a reply as soon as linking succeeds.
+
 ## iMessage checks
 
 `pnpm e2e web-imessage` runs the channel against a fake Linq API and AI Gateway: linking with a code and YES, a second message that steers a pending reply, a photo, a sent file, a typed approval, a scheduled delivery and unlinking. It also links a member and answers on Photon shared lines, against a fake Photon API. There is no real-model script like the WhatsApp one. `pnpm test` covers the channel with these files:

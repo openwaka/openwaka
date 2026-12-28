@@ -1,15 +1,35 @@
 "use client";
 
 import * as React from "react";
-import { Check, Code, Copy, WrapText } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Code, Copy, WrapText } from "lucide-react";
 import { Highlight, type PrismTheme } from "prism-react-renderer";
 import { cn } from "cn";
 
 import { Markdown } from "@/components/markdown";
 import { Button } from "@/components/ui/button";
 import { useLocale } from "@/lib/i18n";
-import { countLines, highlightLanguage, languageLabel, textLines } from "@/lib/skills-model";
+import { countLines, formatBytes, highlightLanguage, languageLabel, textLines } from "@/lib/skills-model";
 import { useCopy } from "@/lib/use-copy";
+
+/** Expand a reviewed package file as source, including Markdown frontmatter and comments. */
+export function SkillReviewFile({ file, notText, initial = false, badge }: {
+  file: { path: string; size: number; text: string | null }; notText: string; initial?: boolean; badge?: string;
+}) {
+  const [open, setOpen] = React.useState(initial && file.text !== null);
+  const Chevron = open ? ChevronDown : ChevronRight;
+  return (
+    <div className="overflow-hidden rounded-lg border border-border">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(value => !value)}
+        className="flex min-h-10 w-full items-center gap-2 px-3 text-left text-2sm outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring max-md:min-h-11">
+        <Chevron aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+        <span className="min-w-0 font-mono break-all">{file.path}</span>
+        {badge ? <span className="shrink-0 text-xs font-medium">{badge}</span> : null}
+        <span className="ml-auto shrink-0 text-muted-foreground tabular-nums">{formatBytes(file.size)}</span>
+      </button>
+      {open ? <div className="border-t border-border">{file.text === null ? <p className="px-3 py-2 text-sm text-muted-foreground">{notText}</p> : <CodeBody path={file.path} text={file.text} wrap />}</div> : null}
+    </div>
+  );
+}
 
 /** A Markdown file as a reading column; `lead` (a skill's description) comes first, above a rule. */
 export function MarkdownArticle({ lead, source }: { lead?: string; source: string }) {

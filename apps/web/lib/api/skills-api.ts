@@ -296,10 +296,23 @@ export async function importSkillForOrg(
   }
   if (!read.ok) return read;
   const { upload } = read;
+  // Bound encoded text, including JSON escapes, below the response limit. Never truncate a file silently.
+  const previewTextBytes = 2 * 1024 * 1024;
+  let room = previewTextBytes;
   const result: SkillImportResult = {
     name: upload.name,
     description: upload.description,
-    files: upload.files.map((file) => ({ path: file.path, size: file.bytes.byteLength })),
+    files: upload.files.map(({ path, bytes }) => {
+      const entry = { path, size: bytes.byteLength };
+      if (!options.dryRun) return entry;
+      if (!isTextContent(bytes)) return { ...entry, text: null, notShown: "binary" as const };
+      const text = Buffer.from(bytes).toString("utf8");
+      const size = Buffer.byteLength(JSON.stringify(text));
+      if (size > room) return { ...entry, text: null, notShown: "limit" as const };
+      room -= size;
+      return { ...entry, text };
+    }),
+    ...(options.dryRun && { previewTextBytes }),
     ...(upload.ignoredFields.length ? { ignoredFields: upload.ignoredFields } : {}),
     ...(upload.connectors.length ? { connectors: upload.connectors } : {}),
     scripts: skillScripts(upload.files),

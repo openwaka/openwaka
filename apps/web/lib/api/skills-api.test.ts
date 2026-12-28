@@ -30,6 +30,7 @@ import { GET as listRoute } from "../../app/api/orgs/[orgId]/skills/route";
 import { setSessionResolverForTests } from "../auth/session-user";
 import { captureProductEvents } from "../analytics/capture-fixture";
 import { isTextContent } from "./skills-api";
+import type { SkillImportResult } from "./skill-types";
 
 /**
  * The Skills page's API over the team's `/team/skills/<name>/` folders: any member lists, reads and exports; an admin saves a
@@ -686,10 +687,13 @@ describe("importing a skill", () => {
     ];
     const dry = await importSkillWith(zipForm(entries), "?dryRun=1");
     assert.equal(dry.status, 200);
-    const checked = (await dry.json()) as Imported;
+    const checked = (await dry.json()) as SkillImportResult;
     assert.equal(await has("skills/dry-run"), false);
     const real = (await (await importSkillWith(zipForm(entries))).json()) as Imported;
-    assert.deepEqual(real, checked);
+    const { previewTextBytes, files, ...metadata } = checked;
+    assert.equal(previewTextBytes, 2 * 1024 * 1024);
+    assert.deepEqual(files.map(file => file.text), [md("dry-run"), "a"]);
+    assert.deepEqual(real, { ...metadata, files: files.map(({ path, size }) => ({ path, size })) });
     assert.equal(await has("skills/dry-run"), true);
     // A collision is shown in preview and requires explicit replacement at confirmation.
     const again = await importSkillWith(zipForm(entries), "?dryRun=1");
@@ -697,6 +701,27 @@ describe("importing a skill", () => {
     assert.equal((await again.json()).exists, true);
     const bad = await importSkillWith(zipForm([{ path: "SKILL.md", data: "# nope" }]), "?dryRun=1");
     assert.equal(bad.status, 400);
+  });
+
+  it("bounds JSON-encoded preview text, distinguishes binaries, and stores exactly the previewed source", async () => {
+    const source = md("bounded-preview") + "<!-- <script>alert('x')</script> -->\n";
+    const files = {
+      "SKILL.md": source, "a.txt": "\u0001".repeat(400_000), "b.txt": "字".repeat(300_000),
+      "c.txt": "x".repeat(1024 * 1024), "d.txt": "last", "image.bin": new Uint8Array([0, 255]),
+    };
+    const response = await importSkillWith(folderForm(files), "?dryRun=1");
+    assert.equal(response.status, 200);
+    const body = await response.text();
+    assert.ok(Buffer.byteLength(body) < 2 * 1024 * 1024 + 10_000);
+    const preview = JSON.parse(body) as SkillImportResult;
+    assert.equal(preview.files.find(file => file.path === "a.txt")?.notShown, "limit", "JSON escapes count against the bound");
+    assert.equal(preview.files.find(file => file.path === "image.bin")?.notShown, "binary");
+    assert.equal(preview.files.find(file => file.path === "SKILL.md")?.text, source);
+    assert.equal(preview.files.find(file => file.path === "d.txt")?.text, "last");
+    assert.equal(await has("skills/bounded-preview"), false);
+    assert.equal((await importSkillWith(folderForm(files))).status, 200);
+    team.forgetCached();
+    for (const file of preview.files) if (file.text !== null) assert.equal(await rawOf(`skills/bounded-preview/${file.path}`), file.text);
   });
 
   it("holds exactly one skill: SKILL.md at the top, or at the top of the one folder", async () => {
@@ -941,6 +966,7 @@ describe("importing a skill", () => {
     assert.equal((await importSkillWith(form(pinned, commit, "outside"), "?dryRun=1")).status, 400);
     const selected = await (await importSkillWith(form(pinned, commit, "packs"), "?dryRun=1")).json();
     assert.equal(selected.name, "from-github");
+    assert.equal(selected.files.find((file: { path: string }) => file.path === "run.sh").text, data["run.sh"]);
     assert.deepEqual(selected.scripts, ["run.sh"]);
     assert.equal(await has("skills/from-github"), false);
     assert.equal((await importSkillWith(form(selected.github, selected.commit, selected.directory))).status, 200);

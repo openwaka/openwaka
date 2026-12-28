@@ -21,7 +21,7 @@ const site = (url: URL) => url.hostname.replace(/^www\./, "");
 /** One spelling for the ways people write the same address. */
 const canonical = (url: URL) => site(url) + url.pathname.replace(/\/$/, "");
 
-/** The addresses, domains and words in what a run has read. A page the run opened never adds to them. */
+/** The addresses, domains and words in what other people wrote and a run has read. A page the run opened, or an earlier message by Waka, never adds to them. */
 export function readText() {
   const links = new Set<string>(), hosts = new Set<string>(), words = new Set<string>();
   return {
@@ -72,7 +72,9 @@ export function webLookup(read: ReadText) {
       inputSchema: z.object({ url: z.string().max(2_000) }),
       async execute({ url }, { messages, abortSignal }) {
         try {
-          const page = await fetchPage.execute({ url, timeout: PAGE_SECONDS }, { messages, abortSignal } as unknown as ToolContext) as { url: string; content: string };
+          // The prompt holds Waka's own earlier messages. An address the model once wrote is not one it was given.
+          const results = messages.filter(message => message.role !== "user");
+          const page = await fetchPage.execute({ url, timeout: PAGE_SECONDS }, { messages: results, abortSignal } as unknown as ToolContext) as { url: string; content: string };
           const text = page.content.trim();
           if (text.length < EMPTY_PAGE_CHARS || isBotWall(text) || /^Request failed/i.test(text)) return { error: "The page did not show its content. Treat it as not opened." };
           return { url: page.url, text: text.slice(0, PAGE_CHARS), truncated: text.length > PAGE_CHARS };

@@ -35,7 +35,7 @@ type Options = {
  * with guests or people from other companies, and connected accounts are not reachable from here.
  */
 export function teamLookup({ connection, currentChannelId, triggerTs }: Options) {
-  const { organizationId, botToken, botUserId, slackTeamId } = connection;
+  const { organizationId, appId, botToken, botUserId, slackTeamId } = connection;
   /** What the model has opened, by the ID it cites. A title in a list is not evidence. */
   const sources = new Map<string, LookupSource>();
   /** People whose messages the model has read. */
@@ -118,8 +118,8 @@ export function teamLookup({ connection, currentChannelId, triggerTs }: Options)
         if ("error" in history) return { error: "Slack did not return the messages (" + history.error + ")." };
         const root = threadTs && history.messages.find(message => message.ts === threadTs);
         if (root && !history.hasMore && (root.thread_ts ?? threadTs) === threadTs) threads.add(`${room.id}:${threadTs}`);
-        for (const { ts, user, bot_id: bot, text } of history.messages) {
-          read.add(text ?? "");
+        for (const { ts, user, bot_id: bot, app_id: app, text } of history.messages) {
+          if (user !== botUserId && app !== appId) read.add(text ?? "");
           sources.set(`msg:${room.id}:${ts}`, { kind: "message", channelId: room.id, ts });
           if (user && !bot && user !== botUserId) people.add(user);
         }

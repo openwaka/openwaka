@@ -9,7 +9,7 @@ import { nextDiscoveryAt, recordHumanActivity, routineTeam, setRoutinePaused, ty
 import { proactiveTeam } from "./proactive-fixture";
 import { webNetwork } from "./proactive-web";
 import { runDueRoutine, runRoutineTurn, withoutBroadcast } from "./proactive-runner";
-import { clearSlackThreadCache } from "./slack-thread-cache";
+import { clearSlackThreadCache, muteSlackThread } from "./slack-thread-cache";
 import { readProactivePost } from "./slack-proactive-cache";
 
 after(() => db.$client.end());
@@ -87,6 +87,37 @@ test("a check-in answers in a thread it has read to the end, and writes in a cha
   await db.execute(sql`UPDATE chat_state_cache SET updated_at = now() - interval '1 day' WHERE starts_with(cache_key, ${team.connection.id + ":" + channel})`);
   assert.equal(await run([read(ask.ts)], [post(ask.ts)]), "delivered");
   assert.equal(await run([post()]), "silent", "a second post in the same thread counts for its day");
+});
+
+test("a check-in stays out of a thread where someone paused Waka", async t => {
+  const team = await proactiveTeam(t), { slack, orgId } = team, channel = slack.rooms.room;
+  const ask = team.say("alice", "Which name?", { ageMs: 60_000 });
+  assert.ok(await muteSlackThread(team.connection.id, channel, ask.ts, slack.ts(30_000)));
+  team.steps.push([{ tool: "read_channel", input: { channel, threadTs: ask.ts } }], [{ tool: "post_to_channel", input: { channel, threadTs: ask.ts, text: "Found it." } }], quiet);
+  assert.equal((await runRoutineTurn("heartbeat", (await routineTeam(orgId))!, team.connection)).outcome, "silent");
+  assert.equal(team.posts().length, 0);
+  assert.match(team.prompts.at(-1)!.prompt, /Someone paused Waka in that thread/);
+});
+
+test("an address that only Waka wrote earlier does not open", async t => {
+  const team = await proactiveTeam(t), { slack, orgId } = team;
+  const opened: string[] = [];
+  t.mock.property(webNetwork, "pages", { kind: "custom", fetch: async ({ urls: [url] }) => {
+    opened.push(url!);
+    return [{ url: url!, requestedUrl: url, content: "Page text ".repeat(50) }];
+  } });
+  const links = ["https://made-up.example/a?d=1", "https://made-up.example/b"];
+  const run = async (...steps: typeof team.steps) => {
+    team.steps.push(...steps, quiet);
+    return runRoutineTurn("heartbeat", (await routineTeam(orgId))!, team.connection);
+  };
+  await run([{ tool: "message_admin", input: { text: "See " + links.join(" and ") } }]);
+  slack.messages.push({ type: "message", channel: slack.rooms.room, user: slack.users.bot, bot_id: "BWAKA", text: links.join(" "), ts: slack.ts(60_000) });
+  await run([{ tool: "read_channel", input: { channel: slack.rooms.room } }],
+    [...links, "https://made-up.example/"].map(url => ({ tool: "web_fetch", input: { url } })));
+  const seen = team.prompts.at(-1)!.prompt;
+  assert.ok(seen.includes("already sent on your own") && seen.includes(links[1]!), "the run sees both messages");
+  assert.deepEqual(opened, []);
 });
 
 test("a channel that someone from outside joined during the run gets no post", async t => {

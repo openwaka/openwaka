@@ -17,6 +17,7 @@ import { lastProactivePostAt, recentProactivePosts, rememberProactivePost } from
 import { SLACK_VERIFICATION_MS } from "./slack-channel-meta";
 import { postSlackChannelMessage } from "./slack-external-review";
 import { scheduledSlackMember, type SlackUser } from "./slack-member";
+import { slackThreadActivity } from "./slack-thread-cache";
 import { requestSlack, type SlackWebhookConnection } from "./slack-webhook";
 import { fetchSlackDirectory, slackContact } from "./team-directory";
 import { teamContext, teamLookup } from "./team-lookup";
@@ -25,7 +26,8 @@ import { teamContext, teamLookup } from "./team-lookup";
 const TICK_LIMIT = 20;
 const TICK_PARALLEL = 10;
 const MAX_DELAY_MS = 60 * 60 * 1_000;
-const TURN_TIMEOUT_MS = 140_000;
+/** Two waves of runs and the lookups around them have to fit in 300 seconds. */
+const TURN_TIMEOUT_MS = 120_000;
 const SEND_TIMEOUT_MS = 15_000;
 /** A check-in sends one message, to a channel or an admin. A discovery sends at most one channel post and five DMs. */
 const TURN_LIMITS = { heartbeat: { steps: 20, costUsd: 0.4 }, workflow_discovery: { steps: 24, costUsd: 0.8 } };
@@ -116,6 +118,9 @@ function deliveryTools(kind: RoutineKind, team: RoutineTeam, connection: SlackWe
       if (!known) return { ok: false, error: "That channel is not available. Use a channel from list_channels." };
       if (threadTs && !lookup.threads.has(`${known.id}:${threadTs}`)) {
         return { ok: false, error: "Read that thread first, with read_channel and the ts of its first message. A thread you cannot read to the end is not one to reply in." };
+      }
+      if (threadTs && await slackThreadActivity(connection, known.id, threadTs) === "muted") {
+        return { ok: false, error: "Someone paused Waka in that thread. Do not write about it, there or anywhere else." };
       }
       if (channelPosts + adminMessages >= 1) return { ok: false, error: "The channel message for this run is already used." };
       channelPosts++;

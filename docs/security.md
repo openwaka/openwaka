@@ -114,7 +114,7 @@ The webhook secret is generated from 32 random bytes and [sealed](../packages/db
 
 Only Heartbeat reaches the web ([`proactive-web.ts`](../apps/web/agent/lib/proactive-web.ts)), and an address it opens could carry data out. Code therefore limits the addresses:
 
-- A page opens only at an exact address from a search result, a message or a Doc of the same run, or at the home page of a domain written there. Addresses with a query string from messages are left out, because they can be one-time links. An address found on an opened page does not count. A redirect must meet the same rule or stay on the same site.
+- A page opens only at an exact address from a search result, a message or a Doc of the same run, or at the home page of a domain written there. Addresses with a query string from messages are left out, because they can be one-time links. An address found on an opened page, or in an earlier message by Waka, does not count. A redirect must meet the same rule or stay on the same site.
 - The domain check asks fixed registries, and only about a word that appears in what the run read.
 - Search terms go to the search service behind the AI Gateway. The instructions keep customers, people, internal projects and figures out of them. A name the team is choosing for public use may be searched by itself. This is an instruction, not a filter.
 

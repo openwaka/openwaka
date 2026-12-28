@@ -57,7 +57,7 @@ export async function expireFirstQuestions() {
   await db.delete(cache).where(and(eq(cache.keyPrefix, prefix), lte(cache.expiresAt, sql`now()`)));
 }
 
-export function buildLinkedWakeContext(channel: Channel, team: string, locale: Locale) {
+function buildLinkedWakeContext(channel: Channel, team: string, locale: Locale) {
   return `The user just linked their ${names[channel]} chat to team ${JSON.stringify(teamName(team))}. They sent this message right before linking. Briefly confirm the link by team name in the conversation's language (fallback: ${locale}). Handle a request right away, using normal approvals or connection sign-ins as needed. For a greeting, thanks or small talk, simply welcome them and offer to help.`;
 }
 

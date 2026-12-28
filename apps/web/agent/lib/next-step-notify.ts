@@ -1,6 +1,6 @@
 import { db, type NextStepMessageRef, type StoredNextStepActionSet } from "@waka/db";
 import type { Locale } from "@waka/protocol/locale";
-import { formatScheduleStateText, NEXT_STEP_COPY, type NextStepAction, type NextStepScheduleState } from "@waka/protocol/next-step-actions";
+import { formatScheduleStateText, NEXT_STEP_COPY, type NextStepAction } from "@waka/protocol/next-step-actions";
 import type { TeamsOutboundActivity } from "eve/channels/teams";
 
 import { appBaseURL } from "../../lib/auth/origin";
@@ -12,7 +12,7 @@ import { adaptiveCard, linkAction, runs } from "./teams-approval-card";
 import { installedTeamsHandle, validService } from "./teams-directory";
 
 export const SLACK_NEXT_STEP_ACTION_PREFIX = "waka_next_step:";
-export const TEAMS_NEXT_STEP_VERB = "waka.next_step";
+const TEAMS_NEXT_STEP_VERB = "waka.next_step";
 
 function taskUrl(orgId: string, taskId: string): string | null {
   const base = appBaseURL();

@@ -26,7 +26,7 @@ const { snapshotOf } = requireEve("#protocol/session-projection/session-view.js"
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
 import nextStepHook from "../hooks/next-step-actions";
-import { reminderTools } from "../tools/reminders";
+import { formatButtonConfirmedSummary, reminderTools } from "../tools/reminders";
 import { inspectTurnForNextStep, parseNextStepOutput } from "./next-step";
 import {
   dispatchNextStepClick,
@@ -622,6 +622,23 @@ test("follow-up question or time edit while waiting_confirmation keeps pointer/t
     assert.match(finalState.scheduleState.summaryLabel, /10:00/, "summary reflects actual edited time 10:00");
     assert.doesNotMatch(finalState.scheduleState.summaryLabel, /11:00/, "does not keep stale button time 11:00");
   }
+
+  // 2b. Another steered schedule in the SAME turn (e.g. "再加一个每周五的") creates a distinct 2nd task without overwriting button state!
+  const secondTaskInput = { title: "周五周报", instruction: "汇总本周进展", kind: "weekly", weekdays: [5], time: "17:00", aisaBudgetUsd: 0.5 };
+  const savedSecond = await scheduleTool.execute(secondTaskInput, { session, callId: "c-steered-second", approval: { approved: true } });
+  assert.equal(savedSecond.ok, true);
+  assert.notEqual(savedSecond.task!.id, saved.task!.id, "distinct steered schedule creates a second task instead of deduplicating into the first");
+  const afterSecond = await readNextStepActionSet(orgId, memberId, token);
+  assert.equal(afterSecond?.createdTaskId, saved.task!.id, "button keeps its first task status intact");
+
+  // 2c. When steered to a different destination (e.g. #sales), confirmed summary names the real channel instead of "发到这里".
+  const redirectedSummary = formatButtonConfirmedSummary(
+    { kind: "weekly", weekdays: [1, 2, 3, 4, 5], minuteOfDay: 10 * 60 },
+    "Asia/Shanghai", "zh", new Date("2026-12-29T02:00:00Z"), undefined, "#sales",
+  );
+  assert.match(redirectedSummary, /10:00/);
+  assert.match(redirectedSummary, /#sales/);
+  assert.doesNotMatch(redirectedSummary, /发到这里/);
 
   // 3. Teams disconnect cleans up Teams next-step rows without touching web rows.
   const teamsToken = generateNextStepToken();

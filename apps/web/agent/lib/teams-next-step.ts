@@ -29,7 +29,6 @@ import {
 import {
   retireChannelNextStepMessage,
   syncNextStepMessage,
-  TEAMS_NEXT_STEP_VERB,
   teamsNextStepOpenCard,
   teamsNextStepRetiredCard,
 } from "./next-step-notify";

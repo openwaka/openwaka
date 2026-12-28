@@ -27,7 +27,7 @@ import {
   type Database,
   type StoredNextStepActionSet,
 } from "@waka/db";
-import { formatMinuteOfDay, formatScheduleConfirmedSummary, type NextStepScheduleAction, type NextStepScheduleSpec } from "@waka/protocol/next-step-actions";
+import { formatMinuteOfDay, formatScheduleCadence, formatScheduleConfirmedSummary, type NextStepScheduleAction, type NextStepScheduleSpec } from "@waka/protocol/next-step-actions";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import {
@@ -925,6 +925,49 @@ export async function scheduledRunTools(ctx: DynamicContext): Promise<DynamicToo
   };
 }
 
+function sameReminderSchedule(a: Schedule | null, b: Schedule): boolean {
+  if (!a || a.kind !== b.kind) return false;
+  if (a.kind === "once" && b.kind === "once") return a.at === b.at;
+  if (a.kind === "weekly" && b.kind === "weekly") {
+    const aw = [...a.weekdays].sort((x, y) => x - y);
+    const bw = [...b.weekdays].sort((x, y) => x - y);
+    return a.minuteOfDay === b.minuteOfDay && aw.length === bw.length && aw.every((v, i) => v === bw[i]);
+  }
+  if (a.kind === "monthly" && b.kind === "monthly") {
+    return a.dayOfMonth === b.dayOfMonth && a.minuteOfDay === b.minuteOfDay;
+  }
+  if (a.kind === "interval" && b.kind === "interval") {
+    return a.everyMinutes === b.everyMinutes;
+  }
+  return false;
+}
+
+export function formatButtonConfirmedSummary(
+  schedule: Schedule,
+  timeZone: string,
+  locale: Locale,
+  nextRunAt: Date | null,
+  rawAt?: string,
+  otherDestinationLabel?: string | null,
+): string {
+  const actualSpec: NextStepScheduleSpec | null = schedule.kind === "weekly"
+    ? { kind: "weekly", weekdays: schedule.weekdays, minuteOfDay: schedule.minuteOfDay, timeZone, explicitTime: true, showTimeZone: true }
+    : schedule.kind === "monthly"
+      ? { kind: "monthly", dayOfMonth: schedule.dayOfMonth, minuteOfDay: schedule.minuteOfDay, timeZone, explicitTime: true, showTimeZone: true }
+      : schedule.kind === "interval"
+        ? { kind: "interval", everyMinutes: schedule.everyMinutes, timeZone, explicitTime: true, showTimeZone: true }
+        : null;
+  if (otherDestinationLabel) {
+    const cadence = actualSpec
+      ? formatScheduleCadence(actualSpec, locale, true)
+      : formatScheduleTiming(schedule, nextRunAt, timeZone, locale, rawAt);
+    return `${cadence} · ${otherDestinationLabel}`;
+  }
+  return actualSpec
+    ? formatScheduleConfirmedSummary(actualSpec, locale)
+    : formatScheduleTiming(schedule, nextRunAt, timeZone, locale, rawAt);
+}
+
 export async function reminderTools(ctx: DynamicContext) {
   const scope = memberScope(ctx.session.auth);
   const attrs = ctx.session.auth.current?.attributes;
@@ -1187,13 +1230,24 @@ export async function reminderTools(ctx: DynamicContext) {
         // A call that skipped approval was allowed on a count read before execution. Recheck it under a per-member lock,
         // so concurrent calls cannot all pass. A refused call saves nothing; the next call goes to the approval policy.
         const limited = !ctx.approval && task.schedule.kind === "once";
+        const redirectedDestination = post && buttonSchedule ? postLabel(post, buttonSchedule.record.locale) : null;
         const result = await transaction(async (tx) => {
           await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${actor.organizationId}), hashtext(${actor.userId ?? actor.installationId}))`);
+          let buttonAlreadyCreated = false;
           if (buttonSchedule) {
             const locked = await lockNextStepActionInTx(tx, buttonSchedule.orgId, buttonSchedule.memberId, buttonSchedule.token);
             if (locked?.createdTaskId) {
               const existing = await tx.query.reminder.findFirst({ where: { id: locked.createdTaskId, organizationId: actor.organizationId } });
-              if (existing) return { row: existing, deduplicated: true, updatedAction: locked };
+              if (existing) {
+                const sameTask = existing.title === task.title
+                  && existing.instruction === task.instruction
+                  && existing.chatId === actor.chatId
+                  && sameReminderSchedule(scheduleFromColumns(existing), task.schedule);
+                if (!userSteeredTurn || sameTask) {
+                  return { row: existing, deduplicated: true, updatedAction: locked };
+                }
+              }
+              buttonAlreadyCreated = true;
             }
           }
           const count = await tx.$count(
@@ -1213,17 +1267,15 @@ export async function reminderTools(ctx: DynamicContext) {
           }, tx);
           if (consents.length) await replaceTaskConsents(row, consents, tx);
           let updatedAction: StoredNextStepActionSet | null = null;
-          if (buttonSchedule) {
-            const actualSpec: NextStepScheduleSpec | null = task.schedule.kind === "weekly"
-              ? { kind: "weekly", weekdays: task.schedule.weekdays, minuteOfDay: task.schedule.minuteOfDay, timeZone: row.timeZone, explicitTime: true, showTimeZone: true }
-              : task.schedule.kind === "monthly"
-                ? { kind: "monthly", dayOfMonth: task.schedule.dayOfMonth, minuteOfDay: task.schedule.minuteOfDay, timeZone: row.timeZone, explicitTime: true, showTimeZone: true }
-                : task.schedule.kind === "interval"
-                  ? { kind: "interval", everyMinutes: task.schedule.everyMinutes, timeZone: row.timeZone, explicitTime: true, showTimeZone: true }
-                  : null;
-            const summaryLabel = actualSpec
-              ? formatScheduleConfirmedSummary(actualSpec, buttonSchedule.record.locale)
-              : formatScheduleTiming(task.schedule, row.nextRunAt, row.timeZone, buttonSchedule.record.locale, input.at);
+          if (buttonSchedule && !buttonAlreadyCreated) {
+            const summaryLabel = formatButtonConfirmedSummary(
+              task.schedule,
+              row.timeZone,
+              buttonSchedule.record.locale,
+              row.nextRunAt,
+              input.at,
+              redirectedDestination,
+            );
             const nextRunLabel = row.nextRunAt
               ? (() => {
                 const w = wallClock(row.nextRunAt, row.timeZone);
@@ -1243,7 +1295,7 @@ export async function reminderTools(ctx: DynamicContext) {
         const { row: created, deduplicated, updatedAction } = result;
         if (!deduplicated) {
           captureReminderCreated(created, reminderChatOf(ctx.session.auth.current)?.platform, "agent", "chat", consents.length);
-          if (buttonSchedule) trackNextStepScheduleCreated(buttonSchedule.record);
+          if (updatedAction && buttonSchedule) trackNextStepScheduleCreated(buttonSchedule.record);
         }
         if (updatedAction) await syncNextStepMessage(updatedAction).catch(() => undefined);
         await linkJobTask(ctx.session.auth.current?.attributes.webThreadId, created.id, { keep: true });

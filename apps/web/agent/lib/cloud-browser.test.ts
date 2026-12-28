@@ -10,7 +10,7 @@ import { db, tables, webThreadId } from "@waka/db";
 import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
 import { eq } from "drizzle-orm";
 
-import { inferApprovalLocale, SETTINGS_APPROVAL_HEADINGS } from "../../lib/approval-copy";
+import { inferApprovalLocale, SETTINGS_APPROVAL_HEADINGS } from "@waka/protocol/approval-copy";
 import { readLiveBrowser } from "../../lib/browser-live";
 import { REVIEWED_CHANGES } from "../../lib/connector-approval-target";
 import { LOCALES } from "../../lib/locale";

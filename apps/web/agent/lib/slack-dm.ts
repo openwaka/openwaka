@@ -4,7 +4,7 @@ import { db } from "@waka/db";
 
 import { isLocale, type Locale } from "../../lib/locale";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
-import { AUTOMATION_HEADING } from "../../lib/web-chat";
+import { AUTOMATION_HEADING } from "@waka/protocol/web-chat";
 import { automatedTurn, liveInternalSlackChat, slackOriginThread } from "./chat-audience";
 import { deliverFinalReply } from "./final-reply";
 import { agentActor } from "./product-events";
@@ -208,6 +208,39 @@ export async function sendSlackDm(auth: MemberAuth, input: Input, dm: SlackDm, s
 type EventRecipient = { organizationId: string; memberId: string; userId: string; title: string };
 
 /**
+ * The member's own DM with Waka. Null when Waka may not open one (without `im:write`, which it does not ask for) and none
+ * is known yet. `openSlackDm` then opens it.
+ */
+export async function ownSlackDm(
+  { botToken, slackUserId, organizationId, memberId }: { botToken: string; slackUserId: string; organizationId: string; memberId: string }, signal: AbortSignal,
+) {
+  const opened = await requestSlack({ botToken, signal }, "conversations.open", { users: slackUserId });
+  const openedId = (opened.channel as { id?: unknown } | undefined)?.id;
+  if (opened.ok && typeof openedId === "string" && /^D[A-Z0-9]+$/.test(openedId)) return openedId;
+  if (opened.error !== "missing_scope") throw new Error("slack_dm_unavailable");
+  const chat = await db.query.chat.findFirst({
+    where: { organizationId, platform: "slack", chatType: "p2p", threadRootId: memberId, channelId: { like: "D%" } },
+    columns: { channelId: true }, orderBy: { createdAt: "desc" },
+  });
+  const known = chat?.channelId.split(":")[0];
+  const room = known && await readSlackRoom(botToken, known, signal);
+  return room && room.audience === "direct" && room.peer === slackUserId ? known : null;
+}
+
+/** Open the member's DM with a first message. A post to their user ID does so even without `im:write`. */
+export async function openSlackDm(botToken: string, slackUserId: string, text: string) {
+  const { ok, channel } = await requestSlack({ botToken }, "chat.postMessage", { channel: slackUserId, markdown_text: text });
+  if (!ok || typeof channel !== "string" || !/^D[A-Z0-9]+$/.test(channel)) throw new Error("slack_dm_unavailable");
+  return channel;
+}
+
+/** The title of an automation, as a line above what it writes to a member. */
+export function automationLine(title: string, locale: string | null | undefined) {
+  const name = title.replace(/\s+/g, " ").replace(/[\\`*_~<>[\]]/g, "\\$&");
+  return "**" + AUTOMATION_HEADING[isLocale(locale) ? locale : "en"](name) + "**";
+}
+
+/**
  * Find an event handler's creator in the team's Slack again for every run: the installation, their membership and their
  * verified email. Guests, bots and deleted accounts never match. `channelId` is null when no DM is known yet.
  */
@@ -222,20 +255,10 @@ async function eventRecipient({ organizationId, memberId, userId, title }: Event
   const person = await scheduledSlackMember(botToken, slackTeamId, organizationId, user.email, undefined, signal);
   if (person?.id !== memberId) throw new Error("slack_member_unavailable");
   const { slackUserId } = person;
-  const name = title.replace(/\s+/g, " ").replace(/[\\`*_~<>[\]]/g, "\\$&");
-  const recipient = { botToken, slackTeamId, slackUserId, heading: "**" + AUTOMATION_HEADING[isLocale(user.locale) ? user.locale : "en"](name) + "**" };
-  const opened = await requestSlack({ botToken, signal }, "conversations.open", { users: slackUserId });
-  const openedId = (opened.channel as { id?: unknown } | undefined)?.id;
-  if (opened.ok && typeof openedId === "string" && /^D[A-Z0-9]+$/.test(openedId)) return { ...recipient, channelId: openedId };
-  if (opened.error !== "missing_scope") throw new Error("slack_dm_unavailable");
-  // Without im:write, use a DM this member already has with Waka. Otherwise the first post to their user ID opens it.
-  const chat = await db.query.chat.findFirst({
-    where: { organizationId, platform: "slack", chatType: "p2p", threadRootId: memberId, channelId: { like: "D%" } },
-    columns: { channelId: true }, orderBy: { createdAt: "desc" },
-  });
-  const known = chat?.channelId.split(":")[0];
-  const room = known && await readSlackRoom(botToken, known, signal);
-  return { ...recipient, channelId: room && room.audience === "direct" && room.peer === slackUserId ? known : null };
+  return {
+    botToken, slackTeamId, slackUserId, heading: automationLine(title, user.locale),
+    channelId: await ownSlackDm({ botToken, slackUserId, organizationId, memberId }, signal),
+  };
 }
 
 /** Send a script handler's output to its creator's own Slack DM. */
@@ -255,8 +278,5 @@ export async function postMemberDm(recipient: Omit<EventRecipient, "title">, not
 /** The DM an agent handler's session replies in. It stays quiet unless Slack needs a first message to open the DM. */
 export async function openEventDm(recipient: EventRecipient) {
   const { botToken, channelId, slackUserId, slackTeamId, heading } = await eventRecipient(recipient);
-  if (channelId) return { channelId, slackTeamId, heading };
-  const { ok, channel } = await requestSlack({ botToken }, "chat.postMessage", { channel: slackUserId, markdown_text: heading });
-  if (!ok || typeof channel !== "string" || !/^D[A-Z0-9]+$/.test(channel)) throw new Error("slack_dm_unavailable");
-  return { channelId: channel, slackTeamId, heading };
+  return { channelId: channelId ?? await openSlackDm(botToken, slackUserId, heading), slackTeamId, heading };
 }

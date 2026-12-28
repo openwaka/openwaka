@@ -24,7 +24,7 @@ Production deployments require Vercel. Local development uses Docker and a [loca
 ## Dependency security
 
 <!-- npm-audit:start -->
-**npm registry** · 2026-12-27 16:58 UTC · Stale after 2026-12-28 16:58 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
+**npm registry** · 2026-12-28 09:59 UTC · Stale after 2026-12-29 09:59 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
 
 | Severity | Production (908) | All (1,310) |
 | --- | ---: | ---: |
@@ -256,6 +256,7 @@ Workbench pages are under [`app/(app)/(workbench)/`](<../apps/web/app/(app)/(wor
 | `/connector`, `/connector/{service}`, `/connector/{service}/{accountId}`, `/connector/social/{id}`, `/connector/ads/{id}`, `/connector/mcp/{id}`, `/connector/api/{id}`, `/connect-api/{token}` | Integrations, custom REST APIs and MCP servers, and private credential entry. |
 | `/reminders`, `/reminders/{id}` | [Automations](scheduled-tasks.md), started by a schedule or an event, [automation templates](scheduled-tasks.md#automation-templates), run history and [System routines](scheduled-tasks.md#system-routines). |
 | `/pages` | Published Docs list. |
+| `/files` | Read-only [workspace files](agent.md#files-and-sandbox): Team files and the signed-in member's Only you list, with folders, pagination and attachment downloads. |
 | `/members` | Team members, roles, invitations, out-of-office cover and the cloud browser switch. |
 | `/team` | Team settings (name, logo, agent name, reply language, time zone, [personalization](agent.md#workspace-personalization), brand kit setup, invite link and models). `/settings` redirects here. [Model settings GET/PATCH](../apps/web/app/api/orgs/%5BorgId%5D/model-settings/route.ts) allows members to set their own default and admins to set workspace and command defaults. [Channel models](channels.md#slack-connect-permissions) are managed in Chat apps. |
 | `/billing` | Credits, [personal or team usage](billing.md#billing-page), plan, top-ups, invoices. Returns 404 unless billing is on. |

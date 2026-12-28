@@ -34,9 +34,11 @@ export type SlackUser = {
   is_primary_owner?: boolean;
   tz?: string;
   tz_label?: string;
+  /** Only when a request asks for `include_locale`, such as `en-US`. */
+  locale?: string;
   real_name?: string;
   profile?: {
-    email?: unknown; real_name?: string; display_name?: string;
+    email?: unknown; real_name?: string; display_name?: string; first_name?: string; image_72?: string; image_192?: string;
     status_text?: string; status_emoji?: string; status_expiration?: number; huddle_state?: string;
   };
 };

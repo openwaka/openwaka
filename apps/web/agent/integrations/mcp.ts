@@ -5,12 +5,12 @@ import { defineTool, toolOutput, type DynamicContext, type ToolContext } from "e
 import { z } from "zod";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
-import { ReviewTooLong } from "../../lib/approval-copy";
+import { ReviewTooLong } from "@waka/protocol/approval-copy";
 import type { Locale } from "../../lib/locale";
 import { listReadyMcpServers } from "../../lib/mcp-oauth-lock";
 import { redactDeep, withMcpServer } from "../../lib/mcp-session";
 import { defaultMcpToolMode, isMcpRead } from "../../lib/mcp-tool-policy";
-import { shownPartLine } from "../../lib/shown-part";
+import { shownPartLine } from "@waka/protocol/shown-part";
 import { sameMemberResponder } from "../lib/approval-ux";
 import { connectionRoom } from "../lib/chat-audience";
 import { cardText, reviewLimit, type ReviewReason } from "../lib/connector-approval-copy";

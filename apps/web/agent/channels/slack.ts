@@ -48,7 +48,7 @@ import {
 } from "../lib/approval-ux";
 import { slackBatchSelection, slackBudgetSelection, slackAlwaysSelection, slackViewSelection } from "../lib/batch-channel-controls";
 import { reviewText } from "../lib/connector-approval-copy";
-import { shownPart } from "../../lib/shown-part";
+import { shownPart } from "@waka/protocol/shown-part";
 import { noticeModal, reviewModal, reviewModalCopy } from "../lib/slack-review-modal";
 import { slackBrowserCard } from "../lib/browser-link";
 import {

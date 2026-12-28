@@ -6,7 +6,7 @@ import { createRequire, registerHooks } from "node:module";
 import { after, before, test } from "node:test";
 
 import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
-import { MAX_REPLY_WAIT_MS } from "../../lib/web-chat";
+import { MAX_REPLY_WAIT_MS } from "@waka/protocol/web-chat";
 import { memberAuth } from "./whatsapp-auth";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));

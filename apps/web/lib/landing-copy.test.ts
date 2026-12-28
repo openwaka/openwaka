@@ -6,7 +6,7 @@ import { fillStarterOffer } from "@/components/landing/starter-offer-copy";
 import type { ProductMessages } from "@/components/landing/product-copy";
 import { navMenus } from "@/components/landing/product-nav";
 import { SECURITY } from "@/components/landing/security-content";
-import { APPROVAL_COPY } from "@/lib/approval-copy";
+import { APPROVAL_COPY } from "@waka/protocol/approval-copy";
 import { CHAT_UPLOAD_MAX_BYTES, CHAT_UPLOAD_MAX_FILES } from "@/lib/chat-upload-limits";
 import { DOCS_LOCALES, SECURITY_PATH, SOLUTION_PAGES, solutionHref } from "@/lib/landing-path";
 import { LOCALES, type Locale } from "@/lib/locale";

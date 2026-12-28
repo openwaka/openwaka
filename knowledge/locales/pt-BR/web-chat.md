@@ -10,6 +10,7 @@ A página "Chat" do console na web da Waka é uma conversa privada, só entre vo
 
 ## Disponibilidade e pré-requisitos
 
+- Links de uma execução, de um card de Atividade ou de um email de um trabalho abrem sua conversa privada separada, com título e um caminho de volta ao Chat. Outros membros, inclusive admins, não podem lê-la. O console ainda não tem botão para iniciar um trabalho.
 - O chat na web não precisa de configuração. Ele funciona assim que você entra, a menos que a sua instalação peça que o admin de uma equipe nova [conclua dois passos de configuração](getting-started.md) primeiro, e a página "Chat" é onde o console abre depois do login.
 - Cada equipe tem seu chat principal. Trocar de equipe abre o chat dessa equipe. Ele mostra as últimas 100 mensagens e o histórico expira após sete dias sem mensagens.
 

@@ -46,7 +46,7 @@ import { unpackSite } from "../../lib/api/site-source";
 import { removeSite } from "../../lib/api/sites";
 import { docVersionParam, manageDoc, restoreDocVersion } from "../../lib/api/docs-api";
 import { isOrgAdminRole } from "../../lib/api/org-role";
-import { inferApprovalLocale } from "../../lib/approval-copy";
+import { inferApprovalLocale } from "@waka/protocol/approval-copy";
 import { docsPublicOrigin, docUrl } from "../../lib/docs-origin";
 import { authBaseURL } from "../../lib/auth/origin";
 import { isPlaceholderEmail, PLACEHOLDER_EMAIL_DOMAINS } from "../../lib/auth/placeholder-email";

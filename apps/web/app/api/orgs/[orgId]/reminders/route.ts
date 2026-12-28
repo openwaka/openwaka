@@ -25,5 +25,5 @@ export async function POST(request: Request, { params }: Params) {
   }
   const result = await createReminderForOrg(ctx.actor, body);
   if (!result.ok) return json({ error: result.error }, 400);
-  return json({ reminder: result.reminder }, 201);
+  return json({ reminder: result.reminder, firstResultSent: result.firstResultSent }, 201);
 }

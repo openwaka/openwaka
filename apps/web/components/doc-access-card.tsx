@@ -14,7 +14,7 @@ import { docReaderPath } from "@/lib/doc-path";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale } from "@/lib/i18n";
 import { docRequestResource, LoadError, loadErrorText, useOrgResource } from "@/lib/org-data";
-import type { DocAccessRequest } from "@/lib/web-chat";
+import type { DocAccessRequest } from "@waka/protocol/web-chat";
 
 /** A teammate's request to open a Doc, in the chat of whoever may share it. The state is read again on focus, because it can be answered in Slack or Teams. */
 export function DocAccessCard({ request }: { request: DocAccessRequest }) {

@@ -1,7 +1,7 @@
 import { type WorkflowStepToolContext } from "eve/tools";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
-import { inferApprovalLocale } from "../../lib/approval-copy";
+import { inferApprovalLocale } from "@waka/protocol/approval-copy";
 import { liveBrowserUrl } from "../../lib/browser-live";
 import type { Locale } from "../../lib/locale";
 import { browserMember, guard, keepSignIns, pageHost, shareBrowser } from "./cloud-browser";

@@ -1,9 +1,9 @@
 import type { TeamsOutboundActivity } from "eve/channels/teams";
 
-import { localizeApprovalOptionLabel } from "../../lib/approval-copy";
-import { splitDetails } from "../../lib/approval-details";
-import { batchCopy, batchRows, ROW_BREAK } from "../../lib/batch-selection";
-import { offeredAlwaysApprove } from "../../lib/connector-always-approve";
+import { localizeApprovalOptionLabel } from "@waka/protocol/approval-copy";
+import { splitDetails } from "@waka/protocol/approval-details";
+import { batchCopy, batchRows, ROW_BREAK } from "@waka/protocol/batch-selection";
+import { offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
 import type { Locale } from "../../lib/locale";
 import { SCRIPT_PROMPT_LIMITS, splitScript } from "../../lib/script-approval";
 import { browserLink } from "./browser-link";

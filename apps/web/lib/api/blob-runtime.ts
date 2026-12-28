@@ -51,6 +51,7 @@ export function observedBlobStore(store: BlobStore, orgId?: string): BlobStore {
         return opened ? { ...opened, body: observeStream(opened.body) } : null;
       },
       listDirectory: prefix => read(target.listDirectory(prefix)),
+      listDirectoryPage: (...args) => read(target.listDirectoryPage(...args)),
       async *list(...args) {
         try { yield* target.list(...args); } catch (error) { failed("read_failed", error); }
       },

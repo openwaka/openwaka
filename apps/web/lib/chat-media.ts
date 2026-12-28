@@ -1,4 +1,4 @@
-import { isSameOriginUrl } from "./web-chat";
+import { isSameOriginUrl } from "@waka/protocol/web-chat";
 
 /**
  * Files Waka sends to web chat that the browser may show in the page. Only raster images and common video

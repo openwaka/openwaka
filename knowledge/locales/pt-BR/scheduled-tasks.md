@@ -20,6 +20,8 @@ Para as verificações da própria Waka, veja [Rotinas do sistema](proactive-upd
 
 ## Disponibilidade e pré-requisitos
 
+O console ainda não oferece a escolha de destino no Slack. Automações já configuradas podem entregar resultados da equipe em um canal interno ou resultados pessoais apenas na DM de quem as criou. O primeiro relatório pode chegar imediatamente; uma entrega não confirmada não é reenviada automaticamente.
+
 Disponível no chat na web com login, nos chats vinculados do WhatsApp, do Telegram e do iMessage, no Slack, no [piloto do Microsoft Teams](channel-teams.md) e na página "Automações" do app web. Cada execução conta como um pedido normal. No WhatsApp, um resultado enviado mais de 24 horas depois da sua última mensagem pode ficar esperando até você escrever de novo.
 
 ## Como usar

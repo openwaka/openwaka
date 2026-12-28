@@ -11,13 +11,13 @@ import { and, eq, sql } from "drizzle-orm";
 import { sessions } from "eve/server";
 import type { ToolContext } from "eve/tools";
 import { creditsToMicros } from "../../lib/billing-model";
-import { goalAccountsNotice, goalPlan } from "../../lib/goal-plan";
+import { goalAccountsNotice, goalPlan } from "@waka/protocol/goal-plan";
 import { goalLinkPath } from "../../lib/goals";
 import { LOCALES } from "../../lib/locale";
 import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
 import { changeGoalForMember, listGoalQuestions } from "../../lib/api/goals-api";
 import { listWaitingApprovals, saveWaitingApproval } from "../../lib/waiting-approvals";
-import { chatSignInMarkdown, clickMessage, webReplyPrefix } from "../../lib/web-chat";
+import { chatSignInMarkdown, clickMessage, webReplyPrefix } from "@waka/protocol/web-chat";
 import goalsHook from "../hooks/goals";
 import { GET as download } from "../../app/api/orgs/[orgId]/files/[hash]/[filename]/route";
 import { GET as downloadUpload } from "../../app/api/orgs/[orgId]/uploads/[hash]/[filename]/route";
@@ -209,10 +209,12 @@ test("the page reads the plan card of the main chat in every language, and the g
     status: "active", connectedByUserId: userId,
   }).returning();
   const context = (thread: string, attributes = {}) => ({ session: { id: "session", auth: { current: memberAuth("waka-web", { orgId, memberId, userId }, { webThreadId: thread, ...attributes }) } } });
-  const main = webThreadId(memberId);
+  // A goal also starts from a conversation about a job.
+  const job = webThreadId(memberId, randomUUID().replaceAll("-", "").slice(0, 24));
   const proposal = { title: "Orders", doneWhen: "Both counts match", plan: ["Count", "Count again"], capCredits: 300 };
   const plan = { title: "Orders", doneWhen: proposal.doneWhen, steps: proposal.plan, cap: 300 };
-  for (const locale of LOCALES) {
+  for (const [i, locale] of LOCALES.entries()) {
+    const main = i % 2 ? job : webThreadId(memberId);
     await db.update(tables.user).set({ locale }).where(eq(tables.user.id, userId));
     const plain = approvalCard(goal, { action: "start", ...proposal }, context(main));
     assert.equal(await plain.request(), "user-approval");
@@ -233,6 +235,8 @@ test("the page reads the plan card of the main chat in every language, and the g
     const row = await db.query.reminder.findFirst({ where: { id: String(path).replace("/goals/", "") }, with: { chat: true } });
     assert.equal(row?.capMicros, BigInt(creditsToMicros(2500, "0.0025")));
     assert.match(parseWebThreadId(row!.chat!.channelId)?.conversation ?? "", /^goal-/);
+    const { goals } = await approvalCard(goal, { action: "read" }, context(main)).execute() as { goals: { path: string }[] };
+    assert.ok(goals.some((unfinished) => unfinished.path === path));
     // Only the card that starts a goal offers this.
     const change = approvalCard(goal, { action: "cap", capCredits: 3000 }, context(row!.chat!.channelId));
     assert.equal(await change.request(), "user-approval");

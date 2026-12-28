@@ -7,7 +7,7 @@ import { sessions } from "eve/server";
 import { db, tables, webThreadId } from "@waka/db";
 
 import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
-import { parseApprovalCardContent, parseChatPromptOptions, resolveChatMessagePrompt } from "../../lib/web-chat";
+import { parseApprovalCardContent, parseChatPromptOptions, resolveChatMessagePrompt } from "@waka/protocol/web-chat";
 import { closeScheduledBudget, scheduledBudgetId } from "./scheduled-budget";
 import { askedStep } from "./scheduled-step-fixture";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";

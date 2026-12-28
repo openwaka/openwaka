@@ -8,7 +8,7 @@ import { after, before, beforeEach, test, type TestContext } from "node:test";
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
 import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
 import { setNextStepSuggestions } from "../../lib/api/team-settings";
-import { WEB_CHAT_INTRO, clickMessage } from "../../lib/web-chat";
+import { WEB_CHAT_INTRO, clickMessage } from "@waka/protocol/web-chat";
 import { claimNextStep, offerNextStep, validNextStep } from "./next-step";
 import { loadWebChannel } from "./web-channel-fixture";
 import { memberAuth } from "./whatsapp-auth";

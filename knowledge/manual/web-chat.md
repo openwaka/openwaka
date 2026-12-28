@@ -13,11 +13,12 @@ ownerDoc: docs/channels.md
 
 ## What it does
 
-The Chat page of the Waka web console is a private one-to-one conversation between you and your team's Waka. It uses the same skills, files and connections as WhatsApp, Telegram, iMessage and Slack. Replies stream in as Waka writes them, and results of automations you created here appear in the same conversation.
+The console's Chat page is private between you and your team's Waka. It shares skills, files and connections with chat apps. Replies stream as Waka writes them; results of automations created here appear here too.
 
 ## Availability and prerequisites
 
-- Web chat needs no setup. It works as soon as you sign in, unless your installation has a new team's admin [finish two setup steps](getting-started.md) first, and the Chat page is where the console opens after sign-in.
+- A job's run, Activity card or email links to its private conversation, titled with a way back to Chat. Other members, including admins, cannot read it. The console cannot start jobs yet.
+- The console opens Chat after sign-in, with no setup unless your installation asks a new team's admin to [finish two steps](getting-started.md).
 - Each team has its own main chat. Switching teams opens that team’s chat. It shows the latest 100 messages and expires after seven days without a message.
 
 ## How to use it
@@ -37,7 +38,7 @@ If unlocked, pick **Balanced** or **Smart** in the message box for your next mes
 - You can close the page while Waka works. When you come back, on any device, or after a lost connection, it shows "Still working…" until the answer appears by itself, for up to 30 minutes. A later answer still appears. If Waka waits for you, you see its question or approval. Meanwhile, press **Stop** or send another message. A request that ran out of credits [continues here](top-ups.md) after a top-up if its notice says so.
 - Files Waka sends arrive as a download link that only you can open. Images (PNG, JPEG, GIF, WebP) and videos (MP4, WebM, MOV) also show in the reply: click an image, or the expand button on a video, to enlarge it. Other files, including SVG, show a type icon before the link, and get a card with the file name and type at the end of the reply; click either to download.
 - A [Doc](online-docs.md) Waka links shows a Doc icon and gets a card at the end of the reply; click either to open it in a new tab.
-- Each file or Doc gets one card, in the order first mentioned, once the reply has finished.
+- Each file or Doc gets one card after the reply, in first-mentioned order.
 - Click an email address in a reply to copy it.
 - Below each finished reply, Copy copies the whole reply as Markdown. Replies that ask for an approval or a sign-in have no Copy button.
 - A note above the message box can point to chat apps you have not linked yet. You can dismiss it.

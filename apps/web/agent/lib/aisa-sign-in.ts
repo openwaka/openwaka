@@ -1,5 +1,5 @@
 import { db, tables } from "@waka/db";
-import { and, eq, gt, lte } from "drizzle-orm";
+import { and, eq, gt, inArray, lte } from "drizzle-orm";
 import { createHash } from "node:crypto";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
@@ -14,13 +14,15 @@ import { aisaApiConfigFromEnv, aisaApiRequest, type AisaApiConfig } from "./aisa
 import { finishedLinkSignIn, linkSignIn, type GetToken } from "./connector-sign-in";
 import { socialPlatformName } from "./social-approval-copy";
 import { listTeamAccounts } from "./social-client";
+import { teamAccountAccess, type TeamAccountAccess, type TeamAccountActor } from "./team-account-access";
+import { admitAccount, noticeRow } from "./team-account-connect";
 import { record } from "./tool-support";
 
 /**
- * Connecting an ad platform or a social media account from chat. The admin signs in on AIsa's page, which cannot send
- * the browser back to a self-hosted Waka. So each open sign-in keeps a row, and Waka asks AIsa how it went: while the
- * link's request lasts (watchAisaSignIn) and then with the reminder schedule (checkAisaSignIns). The admin can close the
- * browser as soon as they approved access.
+ * Connecting an ad platform or a social media account, from chat or on the Integrations page. The person signs in on
+ * AIsa's page, which cannot send the browser back to a self-hosted Waka. So each open sign-in keeps a row, and Waka asks
+ * AIsa how it went: while the link's request lasts (watchAisaSignIn) or the page asks (consoleSignInState), and then with
+ * the reminder schedule (checkAisaSignIns). The person can close the browser as soon as they approved access.
  */
 export type AisaSignInTarget = {
   product: AisaProduct;
@@ -31,6 +33,16 @@ export type AisaSignInTarget = {
   locale: Locale;
   callId: string;
   session?: AskingSession;
+} & SignInFacts;
+
+/** What the end of the sign-in needs to know about its start. */
+type SignInFacts = {
+  /** The Slack account the person wrote from. */
+  slack?: TeamAccountActor["slack"];
+  /** The team's accounts before the sign-in. One of these is not new to the team. */
+  existing: string[];
+  /** Signs in again to an account of the team, which only admins do. */
+  reconnect?: boolean;
 };
 
 /** The sign-in as AIsa started it for the team's profile. */
@@ -61,16 +73,28 @@ export async function requestAisaSignIn(
   return record(body);
 }
 
-/** Callers check that the account or connection is the team's, and that an admin asked. */
+/** Callers check that the account or connection is the team's, and that an admin asked or nobody may keep it. */
 export async function disconnectAisaAccount(config: AisaApiConfig, { product, orgId, id }: { product: AisaProduct; orgId: string; id: string }, signal: AbortSignal) {
   const path = `/apis/v1/${product}/${product === "ads" ? "connections" : "accounts"}/${id}`;
   await aisaApiRequest(config, { service: SERVICE[product], method: "DELETE", path, change: true, orgId, signal });
 }
 
-type OpenSignIn = AisaSession & { product: AisaProduct; orgId: string; userId: string; callbackUrl: string };
+type OpenSignIn = AisaSession & Partial<SignInFacts> & {
+  product: AisaProduct;
+  orgId: string;
+  userId: string;
+  /** The chat that waits. A sign-in on the Integrations page has none. */
+  callbackUrl?: string;
+  /** The admins are being told. Only the chat still has to hear about it. */
+  announced?: boolean;
+  /** How it ended, for the page that asks. */
+  result?: Record<string, string>;
+};
 
 const cache = tables.chatStateCache;
 const PREFIX = "aisa-sign-in";
+/** A settled sign-in of the Integrations page, kept until the page has seen its result. */
+const SETTLED = "aisa-sign-in-settled";
 /** How long AIsa keeps a sign-in open when it does not say. */
 const SESSION_MS = 30 * 60_000;
 /** AIsa may settle a sign-in shortly after its page stopped taking new ones. */
@@ -78,10 +102,13 @@ const GRACE_MS = 5 * 60_000;
 /** Our own words for the reasons that say what the person did. */
 export const SIGN_IN_FAILURE: Record<string, string> = {
   expired: "expired", cancelled: "denied", canceled: "denied", denied: "denied", access_denied: "denied", not_found: "identity",
+  not_full_member: "forbidden",
 };
 const FAILED = new Set(["failed", "expired", "cancelled", "canceled", "error"]);
 
-const keyOf = (callbackUrl: string) => createHash("sha256").update(callbackUrl).digest("hex");
+const hash = (value: string) => createHash("sha256").update(value).digest("hex");
+const keyOf = (callbackUrl: string) => hash(callbackUrl);
+const consoleKey = ({ product, orgId, sessionId }: Pick<OpenSignIn, "product" | "orgId" | "sessionId">) => hash([product, orgId, sessionId].join("\n"));
 const row = (cacheKey: string) => and(eq(cache.keyPrefix, PREFIX), eq(cache.cacheKey, cacheKey));
 
 export function aisaPlatformName(product: AisaProduct, platform: string): string {
@@ -123,17 +150,18 @@ export function aisaAuthKey({ product, platform, callId }: Pick<AisaSignInTarget
 
 /** `start` runs only when the sign-in is not finished yet. Returns the connection or account that it made. */
 export function aisaSignIn(target: AisaSignInTarget, { sessionId, authUrl, profileId, expiresAt }: AisaSession, env?: Record<string, string | undefined>) {
-  const { product, platform, orgId, userId, memberId, locale, session } = target;
+  const { product, platform, orgId, userId, memberId, locale, session, slack, existing, reconnect } = target;
   return linkSignIn(aisaAuthKey(target), {
     userId, locale, session, displayName: aisaPlatformName(product, platform), instructions: aisaSignInText(product, platform, locale),
     link: { kind: product, orgId, userId, memberId, service: platform, scope: "team", expiresAt },
-    opened: (callbackUrl) => keep({ product, orgId, userId, profileId, sessionId, authUrl, callbackUrl, expiresAt }),
+    opened: (callbackUrl) => keepAisaSignIn({ product, orgId, userId, profileId, sessionId, authUrl, callbackUrl, expiresAt, slack, existing, reconnect }),
   }, env);
 }
 
-async function keep(open: OpenSignIn) {
+/** Before the person gets the sign-in page: without the row nobody would check or announce the account. */
+export async function keepAisaSignIn(open: OpenSignIn) {
   await db.insert(cache).values({
-    keyPrefix: PREFIX, cacheKey: keyOf(open.callbackUrl), value: JSON.stringify(open), expiresAt: new Date(open.expiresAt + 24 * 60 * 60_000),
+    keyPrefix: PREFIX, cacheKey: open.callbackUrl ? keyOf(open.callbackUrl) : consoleKey(open), value: JSON.stringify(open), expiresAt: new Date(open.expiresAt + 24 * 60 * 60_000),
   });
 }
 
@@ -141,15 +169,25 @@ export function finishedAisaSignIn(getToken: GetToken, target: Pick<AisaSignInTa
   return finishedLinkSignIn(getToken, aisaAuthKey(target));
 }
 
+async function openOf(callbackUrl: string): Promise<OpenSignIn | null> {
+  const found = await db.query.chatStateCache.findFirst({ where: { keyPrefix: PREFIX, cacheKey: keyOf(callbackUrl) }, columns: { value: true } });
+  return found ? JSON.parse(found.value) as OpenSignIn : null;
+}
+
 /** Where a link's sign-in goes on, or null once it is settled or too old. */
 export async function aisaSignInUrl(callbackUrl: string): Promise<string | null> {
-  const found = await db.query.chatStateCache.findFirst({ where: { keyPrefix: PREFIX, cacheKey: keyOf(callbackUrl) }, columns: { value: true } });
-  const open = found && JSON.parse(found.value) as OpenSignIn;
+  const open = await openOf(callbackUrl);
   return open && open.expiresAt > Date.now() ? open.authUrl : null;
 }
 
+/** Whether the person a link is for may still use it, read again each time. */
+export async function aisaSignInAccess(callbackUrl: string): Promise<TeamAccountAccess> {
+  const open = await openOf(callbackUrl);
+  return teamAccountAccess(open && { organizationId: open.orgId, userId: open.userId, slack: open.slack }, open?.reconnect ? "manage" : "connect");
+}
+
 /** How a sign-in ended, or null while it is open. */
-export async function aisaSignInResult(config: AisaApiConfig, open: Owner & { sessionId: string }, signal: AbortSignal): Promise<Record<string, string> | null> {
+async function aisaSignInResult(config: AisaApiConfig, open: Owner & { sessionId: string }, signal: AbortSignal): Promise<Record<string, string> | null> {
   const { product, orgId, profileId, sessionId } = open;
   const { body } = await aisaApiRequest(config, {
     service: SERVICE[product], method: "GET", path: `/apis/v1/${product}/connect/sessions/${sessionId}`, orgId, signal,
@@ -168,32 +206,62 @@ export async function aisaSignInResult(config: AisaApiConfig, open: Owner & { se
   return { outcome: "failed", error: typeof code === "string" && /^[a-z_]{1,60}$/.test(code) ? code : session.state };
 }
 
-/** Resume the chat once AIsa settled the sign-in. True when there is nothing left to wait for. */
+/** Admit the account and resume the chat once AIsa settled the sign-in. True when there is nothing left to wait for. */
 async function checkAisaSignIn(cacheKey: string, open: OpenSignIn, signal: AbortSignal): Promise<boolean> {
   const config = aisaApiConfigFromEnv();
   if (!config) return false;
-  const result = await aisaSignInResult(config, open, signal).catch(() => null) ??
-    (open.expiresAt + GRACE_MS < Date.now() ? { outcome: "failed", error: "expired" } : null);
+  const { callbackUrl } = open;
+  const over = open.expiresAt + GRACE_MS < Date.now();
+  let result = await aisaSignInResult(config, open, signal).catch(() => null) ?? (over ? { outcome: "failed", error: "expired" } : null);
   if (!result) return false;
-  // Two checks can see the same result. Whoever takes the row delivers it.
-  const taken = await db.delete(cache).where(row(cacheKey)).returning({ key: cache.cacheKey });
-  if (!taken.length) return true;
-  const delivery = await deliverChatConnectCallback(open.callbackUrl, result);
-  // The admin has no page that could say so, so the next check tries the chat again while the sign-in is recent.
-  if (delivery === "failed" && open.expiresAt + GRACE_MS > Date.now()) {
-    await keep(open);
-    return false;
+  if (result.outcome === "connected" && !open.announced) {
+    // Nobody hears about an account before it is clear that the person may add it. A check that keeps failing does not hide it for good.
+    const verdict = await admitAccount(config, { ...open, id: result.connection }, over, signal).catch(() => "unverified" as const);
+    if (verdict === "unverified") return false;
+    if (verdict === "refused") result = { outcome: "failed", error: "not_full_member" };
   }
-  if (result.outcome === "connected") {
+  const settled = result;
+  const connected = settled.outcome === "connected";
+  // Two checks can see the same result. Whoever takes the row delivers it.
+  const taken = await db.transaction(async (tx) => {
+    const rows = callbackUrl ? await tx.delete(cache).where(row(cacheKey)).returning({ key: cache.cacheKey })
+      : await tx.update(cache).set({ keyPrefix: SETTLED, value: JSON.stringify({ ...open, result: settled }) }).where(row(cacheKey)).returning({ key: cache.cacheKey });
+    if (rows.length && connected && !open.announced) await tx.insert(cache).values(noticeRow({ ...open, id: settled.connection })).onConflictDoNothing();
+    return rows.length > 0;
+  });
+  if (!taken) return true;
+  if (callbackUrl) {
+    const delivery = await deliverChatConnectCallback(callbackUrl, settled);
+    // The person has no page that could say so, so the next check tries the chat again while the sign-in is recent.
+    if (delivery === "failed" && !over) {
+      await keepAisaSignIn({ ...open, ...(connected && { announced: true }) });
+      return false;
+    }
+  }
+  if (connected) {
     captureConversion("waka_connector_connected", open.userId, undefined, {
-      org_id: open.orgId, connector: open.product === "ads" ? "aisa_ads" : "aisa_social", auth: "oauth", scope: "team", reconnect: false,
+      org_id: open.orgId, connector: open.product === "ads" ? "aisa_ads" : "aisa_social", auth: "oauth", scope: "team",
+      reconnect: open.existing?.includes(settled.connection) ?? false,
     });
   } else {
     captureProductEvent("waka_connection_failed", { userId: open.userId, orgId: open.orgId }, {
-      kind: "connector", provider_class: open.product, phase: "exchange", reason: SIGN_IN_FAILURE[result.error] ?? "provider", entry_point: "chat",
+      kind: "connector", provider_class: open.product, phase: "exchange", reason: SIGN_IN_FAILURE[settled.error] ?? "provider", entry_point: callbackUrl ? "chat" : "console",
     });
   }
   return true;
+}
+
+/** How a sign-in of the Integrations page went, for the person who started it: null while it is open, undefined for anyone else's. */
+export async function consoleSignInState(of: Pick<OpenSignIn, "product" | "orgId" | "userId" | "sessionId">, signal: AbortSignal): Promise<Record<string, string> | null | undefined> {
+  const cacheKey = consoleKey(of);
+  const read = async () => {
+    const found = await db.query.chatStateCache.findFirst({ where: { keyPrefix: { in: [PREFIX, SETTLED] }, cacheKey, expiresAt: { gt: new Date() } }, columns: { value: true } });
+    const open = found && JSON.parse(found.value) as OpenSignIn;
+    return open?.userId === of.userId ? open : undefined;
+  };
+  const open = await read();
+  if (!open || open.result) return open?.result;
+  return await checkAisaSignIn(cacheKey, open, signal) ? (await read())?.result : null;
 }
 
 /** Look for the result right after the link was opened, for as long as its request may run. */
@@ -201,14 +269,14 @@ export async function watchAisaSignIn(callbackUrl: string, { everyMs = 3000, for
   const until = Date.now() + forMs;
   while (Date.now() < until) {
     await new Promise((resolve) => setTimeout(resolve, everyMs));
-    const found = await db.query.chatStateCache.findFirst({ where: { keyPrefix: PREFIX, cacheKey: keyOf(callbackUrl) }, columns: { value: true } });
-    if (!found || await checkAisaSignIn(keyOf(callbackUrl), JSON.parse(found.value) as OpenSignIn, AbortSignal.timeout(20_000))) return;
+    const open = await openOf(callbackUrl);
+    if (!open || await checkAisaSignIn(keyOf(callbackUrl), open, AbortSignal.timeout(20_000))) return;
   }
 }
 
-/** Every open sign-in, for admins who took longer or whose link's request ended early. */
+/** Every open sign-in, for people who took longer, whose link's request ended early or who closed the Integrations page. */
 export async function checkAisaSignIns(limit = 50): Promise<void> {
-  await db.delete(cache).where(and(eq(cache.keyPrefix, PREFIX), lte(cache.expiresAt, new Date())));
+  await db.delete(cache).where(and(inArray(cache.keyPrefix, [PREFIX, SETTLED]), lte(cache.expiresAt, new Date())));
   const open = await db.select({ key: cache.cacheKey, value: cache.value }).from(cache)
     .where(and(eq(cache.keyPrefix, PREFIX), gt(cache.expiresAt, new Date()))).orderBy(cache.expiresAt).limit(limit);
   await Promise.allSettled(open.map(({ key, value }) => checkAisaSignIn(key, JSON.parse(value) as OpenSignIn, AbortSignal.timeout(20_000))));

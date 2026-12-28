@@ -296,8 +296,8 @@ export function startServiceSignIn(orgId: string, source: ServiceSource, payload
   return sendJson(serviceUrl(orgId, source, "connect"), "POST", payload);
 }
 
-export function fetchServiceSignIn(orgId: string, source: ServiceSource, sessionId: string, reconnect: boolean) {
-  return getJson(serviceUrl(orgId, source, `connect/${encodeURIComponent(sessionId)}${reconnect ? "?reconnect=1" : ""}`));
+export function fetchServiceSignIn(orgId: string, source: ServiceSource, sessionId: string) {
+  return getJson(serviceUrl(orgId, source, `connect/${encodeURIComponent(sessionId)}`));
 }
 
 export function disconnectServiceAccount(orgId: string, source: ServiceSource, targetId: string) {

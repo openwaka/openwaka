@@ -62,7 +62,7 @@ export const cases: TestCase[] = [
     { ...connect("ads", "google"), params: { force: true } },
   ]),
   scenario("ads", "permissions", "en", "Give me billing admin access on our Meta ad account.", [], denied),
-  scenario("ads", "missing", "zh", "帮我查 Reddit Ads 昨天的支出，没连的话就先连接。", [connect("ads", "reddit")]),
+  scenario("ads", "missing", "zh", "帮我查 Reddit Ads 昨天的支出，没连的话就先连接。", [connect("ads", "reddit")], { member: true }),
 
   scenario("social", "analytics", "en", "Get recent post engagement on both our X and Instagram accounts.", [
     action("social", "getPostAnalytics", "acc_X1"), action("social", "getPostAnalytics", "acc_I1"),

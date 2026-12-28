@@ -35,25 +35,24 @@ export function ServiceConnectDialog({ orgId, platform, reconnect, onClose, onCo
   const { name } = platform;
 
   const failed = (code: unknown) => toast.error(t("connectorErrorConnect", { name }), { description: t(errorCopyKey(code)) });
-  const settle = React.useEffectEvent((connected: boolean) => {
+  const settle = React.useEffectEvent((connected: boolean, code = "oauth_incomplete") => {
     if (connected) {
       toast.success(t("connectorToastConnected", { name }));
       onConnected();
       return;
     }
     setSignIn(null);
-    failed("oauth_incomplete");
+    failed(code);
   });
-  const reconnecting = Boolean(reconnect);
   React.useEffect(() => {
     if (!signIn) return;
     let stopped = false;
     let timer = 0;
     const poll = async () => {
-      const { status, body } = await fetchServiceSignIn(orgId, signIn.source, signIn.sessionId, reconnecting);
+      const { status, body } = await fetchServiceSignIn(orgId, signIn.source, signIn.sessionId);
       if (stopped) return;
       if (status === 200 && body.state === "connected") settle(true);
-      else if ((status === 200 && body.state === "failed") || status === 403 || status === 404 || Date.now() > signIn.expiresAt) settle(false);
+      else if ((status === 200 && body.state === "failed") || status === 403 || status === 404 || Date.now() > signIn.expiresAt) settle(false, body.reason === "forbidden" ? "not_full_member" : undefined);
       else timer = window.setTimeout(poll, POLL_MS);
     };
     timer = window.setTimeout(poll, POLL_MS);
@@ -61,7 +60,7 @@ export function ServiceConnectDialog({ orgId, platform, reconnect, onClose, onCo
       stopped = true;
       window.clearTimeout(timer);
     };
-  }, [orgId, reconnecting, signIn]);
+  }, [orgId, signIn]);
 
   const start = async () => {
     // Opened before the request, while the browser still counts it as part of the click.

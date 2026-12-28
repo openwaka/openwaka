@@ -167,8 +167,7 @@ test("web: one Integrations page for AIsa, platforms and custom integrations", a
     t.assert.equal(await self.getByRole("tab", { name: "Settings" }).count(), 0);
     await t.screenshot(self, "member-tools", { caption: "A member sees the permissions without changing them." });
     await self.goto(web.url + "/connector/instagram");
-    await self.getByText("Ask a team admin (Alex Chen) to connect an account.").waitFor();
-    t.assert.equal(await self.getByRole("button", { name: "Add account" }).count(), 0);
+    await self.getByRole("button", { name: "Add account" }).waitFor();
 
     await click(page.getByRole("button", { name: "All off" }));
     await selected("List posts", "Off");
@@ -209,19 +208,21 @@ test("web: one Integrations page for AIsa, platforms and custom integrations", a
     t.assert.deepEqual(await policies(), []);
     await t.query('UPDATE mcp_server SET url = $1 WHERE id = $2', [t.mcp.url, server.id]);
 
-    // Connect a YouTube account. The sign-in page never comes back, so the page asks how it went.
-    await page.context().route("https://connect.example.test/**", (route) => route.fulfill({ contentType: "text/html", body: "<h1>Allow access?</h1>" }));
-    await page.goto(web.url + "/connector/youtube");
-    await page.getByText("No accounts connected yet").waitFor();
-    await page.getByRole("button", { name: "Add account" }).click();
-    const opened = page.context().waitForEvent("page");
-    await page.getByRole("button", { name: "Continue to YouTube" }).click();
+    // A member connects a YouTube account, and an admin disconnects it. The sign-in page never comes back, so the page asks how it went.
+    await self.context().route("https://connect.example.test/**", (route) => route.fulfill({ contentType: "text/html", body: "<h1>Allow access?</h1>" }));
+    await self.goto(web.url + "/connector/youtube");
+    await self.getByText("No accounts connected yet").waitFor();
+    await self.getByRole("button", { name: "Add account" }).click();
+    const opened = self.context().waitForEvent("page");
+    await self.getByRole("button", { name: "Continue to YouTube" }).click();
     const platform = await opened;
     await platform.getByRole("heading", { name: "Allow access?" }).waitFor();
-    await page.getByText("Finish signing in in the new window.", { exact: false }).waitFor();
+    await self.getByText("Finish signing in in the new window.", { exact: false }).waitFor();
     await platform.close();
     accounts.push({ id: "acc_YT1", platform: "youtube", profileId: "prf_team", displayName: "Northwind Films", username: "northwindfilms", status: "active" });
     signIn = { id: "cs_e2e", state: "completed", accountId: "acc_YT1", profileId: "prf_team" };
+    await self.getByRole("link", { name: "Northwind Films" }).waitFor();
+    await page.goto(web.url + "/connector/youtube");
     await page.getByRole("link", { name: "Northwind Films" }).click();
     await page.getByRole("tab", { name: "Settings" }).click();
     await page.getByRole("button", { name: "Disconnect" }).click();

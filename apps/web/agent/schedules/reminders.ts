@@ -18,6 +18,7 @@ import { expireScheduledBudgets } from "../lib/scheduled-budget";
 import { dispatchDueReminders } from "../lib/scheduled-run";
 import { slackThreadTarget } from "../lib/slack-auth";
 import { expireAllSlackReviews } from "../lib/slack-external-review";
+import { sendAccountNotices } from "../lib/team-account-connect";
 import { teamsRun } from "../lib/teams-scheduled";
 import { checkWaitingApprovals } from "../lib/waiting-approvals";
 import { purgeDueSlackData } from "../../lib/slack-purge";
@@ -36,6 +37,7 @@ export default defineSchedule({
         // These call other services. They run last so a slow one cannot delay a due task.
         for (const run of paused ?? []) await noticePausedHandler(run);
         await checkAisaSignIns().catch(() => console.warn("Ad and social sign-in check unavailable"));
+        await sendAccountNotices().catch(() => console.warn("Connected account notices unavailable"));
         await checkPages(to).catch(() => console.warn("Page check unavailable"));
         await expireAllSlackReviews().catch(() => console.warn("Slack review expiry cleanup unavailable"));
         await checkWaitingApprovals().catch(() => console.warn("Waiting approval check unavailable"));

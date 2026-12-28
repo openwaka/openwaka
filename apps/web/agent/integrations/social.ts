@@ -9,6 +9,7 @@ import type { Locale } from "../../lib/locale";
 import { AisaApiError, aisaApiConfigFromEnv, findOrgProfileId, orgProfileId } from "../lib/aisa-api";
 import { aisaAuthKey, aisaSignIn, disconnectAisaAccount, finishedAisaSignIn, parseAisaSession, requestAisaSignIn } from "../lib/aisa-sign-in";
 import { chatAudience, liveInternalSlackChat, turnChatAudience } from "../lib/chat-audience";
+import { connectRefusal, teamAccountAccess, teamAccountActor } from "../lib/team-account-access";
 import { claimReview, reviewedApproval, reviewResponse } from "../lib/reviewed-change";
 import { memberLocale } from "../lib/connector-sign-in";
 import { externalOutput, SEARCH_INLINE_RESULT_CHARS, summarizeResult, type OutputSession } from "../lib/external-output";
@@ -62,7 +63,7 @@ const connectInput = z.object({
 }).strict();
 const disconnectInput = z.object({ accountId, language }).strict();
 
-const NOT_CONNECTED = "No social account is connected for this team yet. A team admin can connect one with integration_connect.";
+const NOT_CONNECTED = "No social account is connected for this team yet. Any full member of the company can connect one with integration_connect.";
 const ADMIN_ONLY = {
   identity: "Only a team admin can choose the Page, organization or location a connected account acts as.",
   default: "Only a team admin can set the default board, subreddit or playlist of a connected account.",
@@ -116,7 +117,7 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
     return scope;
   }
 
-  /** The team with its AIsa profile, or null before an admin connects the first account. */
+  /** The team with its AIsa profile, or null before the first account is connected. */
   async function findTeam(auth: MemberAuth, signal: AbortSignal): Promise<Team | null> {
     const scope = await member(auth);
     let profileId: string | null;
@@ -454,26 +455,29 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
     ...(!options?.scheduled ? {
       social_connect: defineTool({
         description: "Connect a social media account (X, Instagram, Facebook, Threads, LinkedIn, TikTok, YouTube, Pinterest or Google Business Profile) for the team. " +
-          "Team admins only. Shows the admin a private connect button in this chat and waits until they finished. Pass language (the language the person is writing in).",
+          "Any full member of the company can do this for themselves, not guests or people from other organizations. Only a team admin can pass reconnectAccountId. Shows the person a private connect button in this chat and waits until they finished. The team's other admins are told. Pass language (the language the person is writing in).",
         inputSchema: connectInput,
         toModelOutput: output,
         async execute(input, ctx) {
           const auth = ctx.session.auth;
           const scope = await requireMember(auth);
           const { userId, memberId } = scope;
-          if (auth.current?.principalType !== "user" || !userId || !memberId) throw new Error("Connecting a social account needs a team admin's own chat.");
-          if (!await isTeamAdmin(scope)) {
-            return { ok: false, status: "admin_required", error: "Only a team admin can connect the team's social accounts. Ask a team admin to do it, or offer to send one a message when slack_dm is available." };
+          if (auth.current?.principalType !== "user" || !userId || !memberId) throw new Error("Connecting a social account needs a team member's own chat.");
+          const actor = teamAccountActor(auth);
+          const refusal = connectRefusal(await teamAccountAccess(actor, "connect"), "social accounts");
+          if (refusal) return refusal;
+          if (input.reconnectAccountId && !await isTeamAdmin(scope)) {
+            return { ok: false, status: "admin_required", error: "Only a team admin can sign in again to an account that is already connected. Ask a team admin to do it, or offer to send one a message when slack_dm is available." };
           }
           const direct = (await chatAudience(auth)).audience === "direct";
-          // An internal Slack room shows only the button. Its link opens for the admin who asked.
+          // An internal Slack room shows only the button. Its link opens for the person who asked.
           if (!direct && !await liveInternalSlackChat(auth).catch(() => null)) {
-            return { ok: false, status: "direct_chat_required", error: "The sign-in link is private. Ask the admin to message Waka directly (web chat or a direct message) to connect the account." };
+            return { ok: false, status: "direct_chat_required", error: "The sign-in link is private. Ask them to message Waka directly (web chat or a direct message) to connect the account." };
           }
           const owner = await connectingTeam(auth, ctx.abortSignal);
           const target = {
             product: "social" as const, platform: input.platform, orgId: owner.orgId, userId, memberId,
-            locale: await approvalLocale(input.language, auth), callId: ctx.callId, session: ctx.session,
+            locale: await approvalLocale(input.language, auth), callId: ctx.callId, session: ctx.session, slack: actor?.slack, reconnect: Boolean(input.reconnectAccountId),
           };
           const connected = async (id: string) => {
             const account = (await teamAccounts(owner, ctx.abortSignal)).find((item) => item.id === id);
@@ -481,20 +485,22 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
             return {
               ok: true, status: "connected", account: accountView(account),
               hint: "Name the connected account and say everyone on the team can now post with it. If it is not the one they meant, " +
-                (direct ? "offer to disconnect it." : "they can ask you to disconnect it in a direct message; it cannot be done here."),
+                (!await isTeamAdmin(scope) ? "say that a team admin can disconnect it." : direct ? "offer to disconnect it." : "they can ask you to disconnect it in a direct message; it cannot be done here."),
             };
           };
           const finished = await finishedAisaSignIn(ctx.getToken.bind(ctx), target);
           if (finished) return connected(finished);
           try {
+            const accounts = await listTeamAccounts(config, owner.orgId, owner.profileId, ctx.abortSignal);
+            const existing = accounts.map(({ id }) => id);
             if (input.reconnectAccountId) {
-              const account = (await listTeamAccounts(config, owner.orgId, owner.profileId, ctx.abortSignal)).find((item) => item.id === input.reconnectAccountId);
+              const account = accounts.find((item) => item.id === input.reconnectAccountId);
               if (!account) throw new Error(`The account ${input.reconnectAccountId} ${NOT_TEAM_ACCOUNT}`);
               if (!samePlatform(account.platform, input.platform)) throw new Error(`That account is on ${socialPlatformName(account.platform)}. Pass platform ${account.platform} to reconnect it.`);
             }
             const started = parseAisaSession(await requestAisaSignIn(config, { product: "social", ...owner }, input, ctx.abortSignal), owner.profileId);
             if (!started) throw new Error(`AIsa Social did not return a sign-in link. ${CALL_FAILED}`);
-            const { token } = await ctx.getToken(aisaSignIn(target, started, env), { authKey: aisaAuthKey(target), displayName: socialPlatformName(input.platform) });
+            const { token } = await ctx.getToken(aisaSignIn({ ...target, existing }, started, env), { authKey: aisaAuthKey(target), displayName: socialPlatformName(input.platform) });
             return connected(token);
           } catch (error) {
             readFailure(error);
@@ -547,7 +553,7 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
           await toolPolicyStore({ organizationId: owner.orgId, source: "social", targetId: account.id }).save(owner.userId, "resetAll");
           return {
             ok: true, status: "disconnected", account: accountView(account),
-            note: "Posts already published stay on the platform. A team admin can connect the account again with integration_connect.",
+            note: "Posts already published stay on the platform. The account can be connected again with integration_connect.",
           };
         },
       }),

@@ -38,6 +38,8 @@ const NOTICES: Notice[] = [
   { kind: "doc_requested", organizationId: ORG, team: "Tea <Co>", member: "Ana <x>", title: "Stock <check>", created: false },
   { kind: "doc_shared", title: "Stock <check>", path: docReaderPath("d1") },
   { kind: "skill_submitted", organizationId: ORG, team: "Tea <Co>", member: "Ana <x>", skill: "weekly-report", path: "/skills/weekly-report?submission=s1" },
+  { kind: "account_connected", organizationId: ORG, accountKind: "ads", team: "Tea <Co>", member: "Ana <x>", service: "Meta Ads", account: "Work <inbox>", again: false },
+  { kind: "account_connected", organizationId: ORG, accountKind: "social", team: "Tea <Co>", member: "Ana <x>", service: "TikTok", account: "@acme", again: true },
   { kind: "skill_decided", organizationId: ORG, team: "Tea <Co>", admin: "Bob <x>", skill: "weekly-report", returnReason: null },
   { kind: "skill_decided", organizationId: ORG, team: "Tea <Co>", admin: "Bob <x>", skill: "weekly-report", returnReason: null, off: true },
   { kind: "skill_decided", organizationId: ORG, team: "Tea <Co>", admin: "Bob <x>", skill: "weekly-report", returnReason: "Add <an> example" },

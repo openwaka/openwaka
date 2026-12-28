@@ -20,6 +20,7 @@ import {
 import { AisaApiError, aisaApiConfigFromEnv, findOrgProfileId, orgProfileId } from "../lib/aisa-api";
 import { aisaAuthKey, aisaSignIn, disconnectAisaAccount, finishedAisaSignIn, parseAisaSession, requestAisaSignIn } from "../lib/aisa-sign-in";
 import { chatAudience, liveInternalSlackChat, turnChatAudience } from "../lib/chat-audience";
+import { connectRefusal, teamAccountAccess, teamAccountActor } from "../lib/team-account-access";
 import { claimReview, reviewedApproval, reviewResponse } from "../lib/reviewed-change";
 import { memberLocale } from "../lib/connector-sign-in";
 import { externalOutput, SEARCH_INLINE_RESULT_CHARS, summarizeResult, type OutputSession } from "../lib/external-output";
@@ -60,7 +61,7 @@ const connectInput = z.object({
 }).strict();
 const disconnectInput = z.object({ connectionId, language }).strict();
 
-const NOT_CONNECTED = "No ad account is connected for this team yet. A team admin can connect one with integration_connect.";
+const NOT_CONNECTED = "No ad account is connected for this team yet. Any full member of the company can connect one with integration_connect.";
 
 const ADMIN_ONLY = {
   access: "Only a team admin can change who has access to the team's ad accounts and Pages. Ask a team admin to do it.",
@@ -104,7 +105,7 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
     return scope;
   }
 
-  /** The team with its AIsa profile, or null before an admin connects the first ad account. */
+  /** The team with its AIsa profile, or null before the first ad account is connected. */
   async function findTeam(auth: MemberAuth, signal: AbortSignal): Promise<Team | null> {
     const scope = await member(auth);
     let profileId: string | null;
@@ -161,7 +162,7 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
       readFailure(error);
     }
     if (!connection) throw new Error("This ad connection is not one of this team's. Use a targetId from integration_search.");
-    if (connection.status === "disconnected") throw new Error("This ad connection is disconnected. A team admin can connect it again with integration_connect.");
+    if (connection.status === "disconnected") throw new Error("This ad connection is disconnected. A full member of the company can connect it again with integration_connect.");
     return connection;
   }
 
@@ -376,30 +377,31 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
     ...(!options?.scheduled ? {
       ads_connect: defineTool({
         description: "Connect an ad platform account (Meta, Google, TikTok, LinkedIn, Pinterest, Reddit or Microsoft) for the team. " +
-          "Team admins only. Shows the admin a private connect button in this chat and waits until they finished. Pass language (the language the person is writing in).",
+          "Any full member of the company can do this for themselves, not guests or people from other organizations. Shows the person a private connect button in this chat and waits until they finished. The team's other admins are told. Pass language (the language the person is writing in).",
         inputSchema: connectInput,
         toModelOutput: output,
         async execute(input, ctx) {
           const auth = ctx.session.auth;
           const scope = await requireMember(auth);
           const { userId, memberId } = scope;
-          if (auth.current?.principalType !== "user" || !userId || !memberId) throw new Error("Connecting an ad account needs a team admin's own chat.");
-          if (!await isTeamAdmin(scope)) {
-            return { ok: false, status: "admin_required", error: "Only a team admin can connect the team's ad accounts. Ask a team admin to do it." };
-          }
-          // An internal Slack room shows only the button. Its link opens for the admin who asked.
+          if (auth.current?.principalType !== "user" || !userId || !memberId) throw new Error("Connecting an ad account needs a team member's own chat.");
+          const actor = teamAccountActor(auth);
+          const refusal = connectRefusal(await teamAccountAccess(actor, "connect"), "ad accounts");
+          if (refusal) return refusal;
+          // An internal Slack room shows only the button. Its link opens for the person who asked.
           if ((await chatAudience(auth)).audience !== "direct" && !await liveInternalSlackChat(auth).catch(() => null)) {
-            return { ok: false, status: "direct_chat_required", error: "The sign-in link is private. Ask the admin to message Waka directly (web chat or a direct message) to connect the ad account." };
+            return { ok: false, status: "direct_chat_required", error: "The sign-in link is private. Ask them to message Waka directly (web chat or a direct message) to connect the ad account." };
           }
           const owner = await connectingTeam(auth, ctx.abortSignal);
           const target = {
             product: "ads" as const, platform: input.platform, orgId: owner.orgId, userId, memberId,
-            locale: await approvalLocale(input.language, auth), callId: ctx.callId, session: ctx.session,
+            locale: await approvalLocale(input.language, auth), callId: ctx.callId, session: ctx.session, slack: actor?.slack,
           };
           const connected = async (id: string) => ({ ok: true, status: "connected", connection: connectionView(await teamConnection(owner, id, ctx.abortSignal)) });
           const finished = await finishedAisaSignIn(ctx.getToken.bind(ctx), target);
           if (finished) return connected(finished);
           try {
+            const existing = (await listOrgConnections(config, owner.orgId, owner.profileId, ctx.abortSignal)).map(({ id }) => id);
             const result = await requestAisaSignIn(config, { product: "ads", ...owner }, input, ctx.abortSignal);
             if (result?.alreadyConnected === true) {
               const connection = parseConnection(result.connection);
@@ -408,7 +410,7 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
             }
             const started = parseAisaSession(result, owner.profileId);
             if (!started) throw new Error(`AIsa Ads did not return a sign-in link. ${CALL_FAILED}`);
-            const { token } = await ctx.getToken(aisaSignIn(target, started, env), { authKey: aisaAuthKey(target), displayName: adsPlatformName(input.platform) });
+            const { token } = await ctx.getToken(aisaSignIn({ ...target, existing }, started, env), { authKey: aisaAuthKey(target), displayName: adsPlatformName(input.platform) });
             return connected(token);
           } catch (error) {
             readFailure(error);

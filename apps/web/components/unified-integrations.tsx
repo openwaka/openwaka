@@ -6,7 +6,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronRight, Plus } from "lucide-react";
 import { toast } from "sonner";
 
-import { CopyAdminLink, useTeamAdmin } from "@/components/ask-admin";
 import {
   AccountGroup, AccountItem, Breadcrumb, ConnectorServiceView, PageSkeleton, PANEL, StatusBadge, useOauthReturn,
 } from "@/components/connector-accounts";
@@ -102,8 +101,7 @@ function PlatformView({ orgId, service, platform, body, error, reload }: {
   const router = useRouter();
   const add = useSearchParams().has("add");
   const accounts = platformAccounts(body, platform);
-  const [connecting, setConnecting] = React.useState(add && body.canManage && !accounts.length);
-  const admin = useTeamAdmin(body.canManage ? null : orgId);
+  const [connecting, setConnecting] = React.useState(add && !accounts.length);
   // An app account that signs in again on the full page comes back here.
   useOauthReturn(service, platform.name, reload);
   React.useEffect(() => {
@@ -127,20 +125,12 @@ function PlatformView({ orgId, service, platform, body, error, reload }: {
             <p className="max-w-2xl text-sm text-muted-foreground">{t(platformDescription(platform))}</p>
           </div>
         </div>
-        {body.canManage ? (
-          <Button type="button" className="shrink-0" onClick={() => setConnecting(true)}>
-            <Plus />
-            {t("connectorAddAccount")}
-          </Button>
-        ) : null}
+        <Button type="button" className="shrink-0" onClick={() => setConnecting(true)}>
+          <Plus />
+          {t("connectorAddAccount")}
+        </Button>
       </div>
       {error || missing ? <LoadError code={error ?? "connector_failed"} onRetry={reload} /> : null}
-      {body.canManage ? null : (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
-          <p className="text-sm">{t("integrationAskAdmin", { admin })}</p>
-          <CopyAdminLink orgId={orgId} path={`/connector/${platform.id}`} />
-        </div>
-      )}
       <div className="space-y-6">
         {accounts.length || missing ? null : (
           <p className="rounded-xl border border-dashed border-border px-5 py-8 text-sm text-muted-foreground">{t("connectorAccountsEmpty")}</p>

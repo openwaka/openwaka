@@ -25,6 +25,7 @@ test("approval introductions quote bounded plain tasks, use real grants and the 
   t.after(async () => { await db.delete(tables.earlyAccessApplication).where(eq(tables.earlyAccessApplication.id, application.id)); });
   const welcome = (await approvalIntroduction(member))!;
   assert.match(welcome, /Hi Camila,/);
+  assert.match((await approvalIntroduction({ ...member, name: userId }))!, /^Hi, I’m Waka/);
   assert.doesNotMatch(welcome, /received|community/);
   assert.equal(openCommunity().status, 404);
   const ast = parseMarkdown(welcome);

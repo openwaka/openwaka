@@ -27,7 +27,8 @@ export async function approvalIntroduction(member: Pick<WebMember, "orgId" | "us
   const c = approvalCopy[locale];
   const plain = (text: string, max: number) => Array.from(text.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").trim()).slice(0, max).join("").replace(/^\s+/gm, "")
     .replace(/[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]/g, "\\$&");
-  const firstName = plain(member.name.split(/\s+/)[0] ?? "", 60);
+  const name = member.name.trim();
+  const firstName = name.toLowerCase() === approval.email.split("@")[0].toLowerCase() ? "" : plain(name.split(/\s+/)[0] ?? "", 60);
   const grant = await db.query.creditGrant.findFirst({ where: { organizationId: member.orgId, source: "early_access" } });
   const task = plain(approval.firstTask, 1000);
   return [

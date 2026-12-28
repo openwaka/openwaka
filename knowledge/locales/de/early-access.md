@@ -19,11 +19,11 @@ Sie brauchen eine bestätigbare E-Mail-Adresse. Nur die antragstellende Person k
 3. Aktivieren Sie Ihr Konto durch Anmeldung mit der bestätigten E-Mail aus Ihrem Antrag.
 4. Erstellen Sie vor dem Datum in der E-Mail Ihr erstes berechtigtes Team. Nach der Erstellung erhält es einmalig 200 $ gemeinsames Guthaben. Bereits gewährtes Guthaben verfällt nicht.
 
-Meldet die Anmeldung, dass Ihr Team noch nicht bei Waka ist, beantragen Sie Zugang oder bitten Sie um eine Einladung. Anträge können als in Prüfung erscheinen. Erneutes Absenden ändert nur unentschiedene Anträge, nie abgelehnte, zugesagte oder genutzte. Nach der täglichen Löschung kann dieselbe E-Mail erneut einen Antrag stellen. Beim Sprachwechsel bleiben unfertige Antworten im selben Browser-Tab erhalten.
+Meldet die Anmeldung, dass Ihr Team noch nicht bei Waka ist, beantragen Sie Zugang oder bitten Sie um eine Einladung. Anträge können als in Prüfung erscheinen. Erneutes Absenden ändert nur unentschiedene Anträge, nie abgelehnte, zugesagte oder genutzte. 90 Tage nach einer Ablehnung können Sie mit derselben E-Mail-Adresse erneut einen Antrag stellen. Beim Sprachwechsel bleiben unfertige Antworten im selben Browser-Tab erhalten.
 
 ## Grenzen
 
-- Ungenutzte Zusage, Link, Recht zur Teamerstellung und Angebot enden gemeinsam 365 Tage nach Zusage. Erneutes Senden ersetzt den Link, verlängert aber nichts. Nach Entfernung des abgelaufenen Antrags durch die tägliche Bereinigung können Sie erneut beantragen.
+- Ungenutzte Zusage, Link, Recht zur Teamerstellung und Angebot enden gemeinsam 365 Tage nach Zusage. Erneutes Senden ersetzt den Link, verlängert aber nichts. Danach können Sie einen neuen Antrag stellen, der eine eigene Zusage braucht.
 - Nach Nutzung dürfen Sie innerhalb der üblichen Grenzen weitere Teams erstellen, auch nach 365 Tagen. Sie erhalten weder weitere 200 $ noch Startguthaben. Das erste Team schaltet später keine Startstufen frei. Die Berechtigung Ihrer Kollegen bleibt unverändert.
 - Früheres Guthaben schließt Anträge nicht automatisch aus; die Prüfung entscheidet. Waka-Chat und Teamadmins genehmigen keine Anträge.
 - Spätere Öffnung der Registrierung erhält ungenutzte gültige Zusagen. Ein Datum allein öffnet sie nie.

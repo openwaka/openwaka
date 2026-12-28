@@ -19,11 +19,11 @@ Use um e-mail que possa verificar. Só quem solicitou pode usar a aprovação; e
 3. Ative sua conta entrando com o e-mail verificado usado na solicitação.
 4. Antes da data do e-mail, crie sua primeira equipe elegível. Depois de criada, ela recebe US$ 200 em créditos compartilhados, uma vez. Créditos já concedidos não expiram.
 
-Se a entrada disser que sua equipe ainda não está na Waka, solicite acesso ou peça um convite. Solicitações enviadas podem aparecer em análise. Enviar novamente só atualiza solicitações sem decisão, nunca recusadas, aprovadas ou utilizadas. Após a limpeza diária remover o registro, o mesmo e-mail pode solicitar de novo. Mudar o idioma mantém as respostas inacabadas na mesma aba do navegador.
+Se a entrada disser que sua equipe ainda não está na Waka, solicite acesso ou peça um convite. Solicitações enviadas podem aparecer em análise. Enviar novamente só atualiza solicitações sem decisão, nunca recusadas, aprovadas ou utilizadas. Passados 90 dias de uma recusa, o mesmo e-mail pode fazer uma nova solicitação. Mudar o idioma mantém as respostas inacabadas na mesma aba do navegador.
 
 ## Limites
 
-- Aprovação não usada, link, permissão de criar equipe e oferta expiram juntos 365 dias após a aprovação. Reenviar troca o link sem prorrogar a data. Solicite novamente após a limpeza diária remover o registro expirado.
+- Aprovação não usada, link, permissão de criar equipe e oferta expiram juntos 365 dias após a aprovação. Reenviar troca o link sem prorrogar a data. Depois disso, você pode fazer uma nova solicitação, que precisa da própria aprovação.
 - Quem já usou a aprovação pode criar outras equipes dentro dos limites normais, mesmo após 365 dias. Elas não recebem outros US$ 200 nem oferta inicial. A primeira equipe também não libera etapas iniciais depois. Colegas mantêm sua própria elegibilidade.
 - Créditos anteriores não excluem automaticamente uma solicitação; a análise decide. O chat da Waka e admins de equipe não aprovam solicitações.
 - Abrir o cadastro depois preserva aprovações não usadas e ainda válidas. Nenhuma data abre o cadastro sozinha.

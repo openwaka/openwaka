@@ -1,0 +1,46 @@
+---
+id: pix-charges
+title: Pix charges with Asaas
+summary: Connect your company's Asaas account, create a Pix charge from chat, check whether it is paid and cancel it. What needs approval and what Waka cannot do.
+category: integrations
+visibility: public
+status: beta
+coversTools: [integration_search, integration_describe, integration_execute, integration_connect]
+coversSkills: []
+coversChannels: [web, slack, whatsapp, telegram, imessage]
+ownerDoc: docs/integrations.md
+---
+
+## What it does
+
+Waka creates Pix charges in your company's own Asaas account in Brazil. You get a QR code image and a copy-and-paste code to send to your customer. You can also ask whether a charge is paid, list recent charges and cancel one that is not paid yet. The money goes straight to your Asaas account. Waka never holds it.
+
+## Availability and prerequisites
+
+This is a limited trial. If you do not see Asaas in Integrations, your installation does not offer it to your team yet.
+
+- Your company needs its own approved Asaas account with a registered Pix key.
+- A team admin connects it once. Everyone in the team can then use it in web chat, WhatsApp, Telegram, iMessage and internal Slack chats. It is not available in Microsoft Teams or in Slack channels with people from outside.
+- Asaas requires each payer's name and CPF or CNPJ.
+
+## How to use it
+
+1. An admin creates an API key in Asaas for Waka alone. It may read and change customers and payments and read account information. It must not include transfers, bill payments or Pix transactions.
+2. The admin opens **Integrations → Asaas → Connect Asaas**, chooses the environment, enters the key and can set a maximum per charge. Never paste a key in chat.
+3. Ask in chat, for example “Charge Maria R$ 350 by Pix for order 1042, due Friday.” Give the CPF or CNPJ if she is a new payer.
+4. Check the card and approve it. It shows the receiving account, payer, amount, due date and purpose. Waka then gives you the QR code and the copy-and-paste code.
+5. Later, ask “Did Maria pay order 1042?” or “Cancel the charge for order 1042.”
+
+## Limits and boundaries
+
+- Adding a payer, creating a charge and cancelling a charge always need your approval. You cannot set them to run automatically, and automations can only look things up.
+- Asking again for the same payer, amount, due date and order number returns the first charge. For a second one, give another order number.
+- If Asaas does not answer, Waka says that the result is unknown and does not send the charge again. Ask it to check a few minutes later.
+- Everyone on the team who can use Asaas in chat can see payers' names and charges. Waka shows only the last digits of a CPF or CNPJ.
+- Waka does not tell you by itself when a payment arrives. Ask it to check.
+- Waka cannot refund a payment, send or withdraw money, create card or boleto charges, split payments into installments or set up Pix Automático. Use Asaas for these.
+- Disconnecting deletes the key from Waka. Charges you already created stay in Asaas and can still be paid. Delete the key in Asaas as well.
+
+## Common misconceptions
+
+A screenshot or a receipt is not proof of payment. Waka says that a charge is paid only when Asaas reports that the money was received. A payment that Asaas still holds for a check does not count yet. Cancelling a charge does not return money. It only stops an unpaid code from being paid.

@@ -1,12 +1,13 @@
 # Integrations
 
-OpenWaka reaches outside services in three ways, all managed on the console's **Integrations** page (`/connector`):
+OpenWaka reaches outside services in these ways, all managed on the console's **Integrations** page (`/connector`):
 
 | | What it is | Who configures it | Where the agent sees it |
 | --- | --- | --- | --- |
 | [Connectors](#connectors) | Accounts at third-party services (a catalog run by OOMOL), each connected once | Any member for the accounts they add, which they can share; an admin for any team account | [`integration_*` tools](#integration-tools), with the service's own action IDs |
 | [Custom REST APIs](#custom-rest-apis) | A team HTTPS endpoint with shared credentials | Admins | The same tools, one action per allowed HTTP method |
 | [Custom MCP servers](#custom-mcp-servers) | Remote MCP servers a team admin adds by URL | Admins | The same tools, one action per tool that the server lists |
+| [Asaas](#asaas) (flag, off by default) | The team's own Asaas account in Brazil, for Pix charges | Admins | The same tools, as `asaas:<action>` |
 
 The built-in AIsa data tools are independent. They need no connection and no account, only the deployment's `AISA_API_KEY`; see [agent.md](agent.md). [AIsa Ads](#aisa-ads) and [AIsa Social](#aisa-social) use the same key to manage the team's ad and social media accounts, which team admins connect on the Integrations page or from chat. The agent reaches them through the same `integration_*` tools.
 
@@ -334,6 +335,22 @@ The [organization endpoints](../apps/web/app/api/orgs/%5BorgId%5D/custom-apis/ro
 The [configuration schema](../apps/web/lib/api/custom-api-config.ts) accepts a public HTTPS base, allowed methods, optional documentation URL, name and auth type. The non-secret metadata is empty for bearer and Basic. Use `headerName` for header keys, `queryParam` for query keys and `hmacHeader` plus `hmacAlgorithm` (`sha256` or `sha512`) for a lowercase hex HMAC of the exact JSON body bytes or an empty string. The [transport](../apps/web/agent/lib/custom-api-request.ts) accepts a relative path, optional string query map and optional JSON body string except for GET. It refuses redirects, non-public addresses and paths outside the configured base. The timeout is 20 seconds and the response limit is 64 KiB. Errors after dispatch can have unknown outcomes and must not be replayed automatically.
 
 Enabled APIs with credentials offer one action per allowed method ([custom-api.ts](../apps/web/agent/integrations/custom-api.ts)). GET defaults to Auto and runs. DELETE defaults to Ask. A POST, PUT or PATCH with no setting runs without a card once the [same check](#when-a-tool-asks) as for connector actions passes: the person asked for it, nobody outside the company is reached, no money moves and nothing is lost for good. The check sees the path, the query and the body, so a request that does not show what it does asks. A path that names a payment or a publication, and an address outside the company, ask without the model. A method someone set to Auto, including DELETE, needs only the person's request. Off blocks calls even after approval. Scheduled runs cannot grant approval. Slack Connect requires both team access and explicit API access. Writes there require approval even with Auto. The agent rechecks audience, membership, API version, method and current policy before dispatch.
+
+## Asaas
+
+With the `asaas-pix` flag ([`WAKA_FLAG_ASAAS_PIX`](deploy/env.md#integrations)), a team can create Pix charges in its own [Asaas](https://docs.asaas.com) account. Payers pay that account. OpenWaka never holds the money and has no action that sends money out or refunds it. The flow has been tested only against a [local fake](../apps/web/lib/asaas/asaas-fixture.ts) built from the public documentation, not against the Asaas sandbox.
+
+**Connecting.** An admin enters an API key and its environment on `/connector/asaas`, never in chat. The [endpoint](../apps/web/app/api/orgs/%5BorgId%5D/asaas/route.ts) checks that the key can read the account, customers and payments, and refuses one that can also read transfers, bill payments or Pix transactions, because such a key could move money out ([`checkAsaasKey`](../apps/web/lib/asaas/connection.ts)). Reads cannot prove that the key may write. The key is sealed in a reserved, disabled `custom_api` row with the slug `waka:asaas`. Every list, tool and endpoint of [custom REST APIs](#custom-rest-apis) skips that row. Disconnecting deletes it and leaves the charges in Asaas. It also works while the flag is off.
+
+**Actions.** [asaas.ts](../apps/web/agent/integrations/asaas.ts) offers `find_payer`, `create_payer`, `create_charge`, `get_charge`, `get_pix_code`, `list_charges` and `cancel_charge`, for charges of the type `PIX` only. They work in internal chats except Microsoft Teams. Scheduled runs can only read. Any member can use them there, including reading payers' names and charges.
+
+**Approval.** Creating a payer, creating a charge and cancelling one always need a card. No setting, check or automation replaces it, and `integration_manage` has no permissions for Asaas. The card for a charge shows the receiving account, the payer, the amount, the due date and the purpose, and warns about unpaid charges for the same payer and amount. The approval is bound to a digest of all of it and of the connection, so a changed name, key, limit or amount needs a new card.
+
+**No second charge.** Asaas has no idempotency key. The external reference is a hash of the team, payer, amount, due date and order number. Before a charge is created, OpenWaka looks for one with this reference. A [15-minute record](../apps/web/lib/asaas/attempts.ts) of the attempt covers two approvals at the same time, and the time before a new charge can be found by a search. When Asaas does not answer, the charge is looked up once. If it is not found, the result is `outcome_unknown` and the same charge is refused until the record expires or the charge appears. After that, the lookup by reference is the only protection.
+
+**Paid.** `paid` is true only for the status `RECEIVED`. `CONFIRMED` can still be held for a risk check, and `RECEIVED_IN_CASH` was marked by a person.
+
+**Amounts and personal data.** Amounts are decimal strings, handled as whole cents. An admin can set a maximum per charge on the same page. Cards and results show only the last digits of a CPF or CNPJ. Exported [traces](observability.md#agent-traces) leave out CPF and CNPJ numbers and Pix codes. A number that someone types in a chat stays in that conversation.
 
 ## AIsa Ads
 

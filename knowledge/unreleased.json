@@ -8,5 +8,10 @@
     "id": "waka-app",
     "reason": "The app for phones and computers is awaiting release.",
     "terms": ["the Waka app", "Jobs from me", "a private chat from another app", "Continue the quote from Telegram"]
+  },
+  {
+    "id": "pix-charges",
+    "reason": "Pix charges with Asaas are behind a flag and not yet tested against the real service.",
+    "terms": ["Asaas", "Pix charge"]
   }
 ]

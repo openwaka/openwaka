@@ -13,7 +13,7 @@ import { namesConnection, rank } from "./match";
 
 const unavailable = "This API action is unavailable. Search again, or check the integration settings.";
 const searchInput = z.object({
-  query: z.string().optional(), service: z.string().optional(), effect: z.enum(["read", "change"]).optional(), limit: z.number(), only: z.boolean(),
+  query: z.string().optional(), service: z.string().optional(), limit: z.number(), only: z.boolean(),
 });
 const describeInput = z.object({ actionIds: z.array(integrationActionId) });
 const executeInput = callSchema.extend({
@@ -45,7 +45,7 @@ export function customApiTools(targets: ApiTarget[], session?: OutputSession, fe
   return {
     custom_api_search: defineTool({
       description: "Find the team's REST APIs", inputSchema: searchInput,
-      async execute({ query, service, effect, limit, only }, ctx: ToolContext) {
+      async execute({ query, service, limit, only }, ctx: ToolContext) {
         await requireRoom(ctx.session.auth);
         const apis = service ? targets.filter(({ id, name, slug }) => namesConnection(service, name, id, slug)) : targets;
         // An API says nothing about its endpoints, so its name, address and documentation are all there is to match.
@@ -53,7 +53,7 @@ export function customApiTools(targets: ApiTarget[], session?: OutputSession, fe
         const matchedActions = query || only || service ? (await Promise.all(matched.map(async target => {
           const overrides = await customApiOverrides(target.id);
           return target.allowedMethods.map(method => describe(target, method, overrides[method]));
-        }))).flat().filter(action => action.permission !== "off" && (!effect || action.effect === effect)) : [];
+        }))).flat().filter(action => action.permission !== "off") : [];
         const actions = matchedActions.slice(0, limit);
         return {
           accounts: apis.map(({ id, name, slug, baseUrl }) => ({ source: "custom_api", targetId: id, label: name, slug, baseUrl, scope: "team", status: "active" })),

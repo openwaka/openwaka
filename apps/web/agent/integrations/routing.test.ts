@@ -7,7 +7,7 @@ import { z } from "zod";
 import dynamic, { integrationTools } from "../tools/integrations";
 import { turnChatAudience } from "../lib/chat-audience";
 import { memberAuth } from "../lib/whatsapp-auth";
-import { connection, underlyingName } from "./routing";
+import { connection, searchInput, underlyingName } from "./routing";
 
 const eve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
 const { dynamicEvaluate } = eve("#dynamic/definition.js");
@@ -131,7 +131,8 @@ test("integration tools evaluation never calls ctx.memo twice with the same key 
   assert.equal(eval2.calls.filter(k => k.includes('"chat-audience"')).length, 1);
 });
 
-test("integration_search keeps OOMOL actions without operationType under effect filters while filtering typed ones", async t => {
+test("integration_search omits the effect parameter while keeping scheduled social/ads searches read-only", async t => {
+  assert.equal(searchInput.safeParse({ service: "googledrive", query: "list files", effect: "read" }).success, false);
   const org = await makeTestOrg();
   const user = await makeTestUser();
   t.after(async () => {
@@ -143,41 +144,38 @@ test("integration_search keeps OOMOL actions without operationType under effect 
     session: { auth: { current: memberAuth("waka-web", { orgId: org, userId: user, memberId: `m-${org}-${user}` }) } },
     abortSignal: AbortSignal.timeout(5_000),
   };
-  const untyped = [
-    { actionId: "googledrive.files.list", service: "googledrive", name: "files.list", description: "List files" },
-    { actionId: "googledrive.comments.list", service: "googledrive", name: "comments.list", description: "List comments" },
-  ];
-  const typed = [
-    { actionId: "gmail.messages.list", service: "gmail", name: "messages.list", operationType: "read" },
-    { actionId: "gmail.messages.send", service: "gmail", name: "messages.send", operationType: "write" },
-    { actionId: "gmail.messages.delete", service: "gmail", name: "messages.delete", operationType: "destructive" },
-  ];
-  const tools = integrationTools({ ...process.env, AISA_API_KEY: "" }, undefined, {
-    entries: {
-      connector_search_actions: {
-        inputSchema: z.object({ q: z.string(), service: z.string().optional(), limit: z.number().optional() }),
-        execute: async ({ service }: { service?: string }) => ({ actions: service === "gmail" ? typed : untyped }),
-      },
-      connector_list_actions: {
-        inputSchema: z.object({ service: z.string() }),
-        execute: async ({ service }: { service?: string }) => ({ actions: service === "gmail" ? typed : untyped }),
+  const socialCalls: Record<string, unknown>[] = [];
+  const entries = {
+    connector_search_actions: {
+      inputSchema: z.object({ q: z.string(), service: z.string().optional(), limit: z.number().optional() }),
+      execute: async () => ({
+        actions: [
+          { actionId: "googledrive.files.list", service: "googledrive", name: "files.list", description: "List files" },
+          { actionId: "googledrive.comments.list", service: "googledrive", name: "comments.list", description: "List comments" },
+        ],
+      }),
+    },
+    social_list_accounts: {
+      inputSchema: z.object({ platform: z.string().optional() }),
+      execute: async () => ({ accounts: [] }),
+    },
+    social_search_operations: {
+      inputSchema: z.object({ q: z.string(), platform: z.string().optional(), limit: z.number().optional(), effect: z.string().optional() }),
+      execute: async (input: Record<string, unknown>) => {
+        socialCalls.push(input);
+        return { operations: [{ operationId: "listPosts", effect: "read" }] };
       },
     },
-  })!;
-  const searchIds = async (input: Parameters<typeof tools.integration_search.execute>[0]) =>
-    ((await tools.integration_search.execute(input, ctx as never)) as { actions: Record<string, unknown>[] }).actions.map(a => a.actionId);
+  };
+  const interactive = integrationTools({ ...process.env, AISA_API_KEY: "fixture" }, undefined, { entries })!;
+  const scheduled = integrationTools({ ...process.env, AISA_API_KEY: "fixture" }, undefined, { scheduled: true, entries })!;
+  const searchIds = async (tool: typeof interactive, input: Parameters<typeof interactive.integration_search.execute>[0]) =>
+    ((await tool.integration_search.execute(input, ctx as never)) as { actions: Record<string, unknown>[] }).actions.map(a => a.actionId);
 
-  // Real OOMOL MCP search/list payloads omit operationType: neither effect="read" nor effect="change" drops them.
-  assert.deepEqual(await searchIds({ service: "googledrive", query: "list files comments", effect: "read" }),
+  assert.deepEqual(await searchIds(interactive, { service: "googledrive", query: "list files comments" }),
     ["googledrive.files.list", "googledrive.comments.list"]);
-  assert.deepEqual(await searchIds({ service: "googledrive", query: "list files comments", effect: "change" }),
-    ["googledrive.files.list", "googledrive.comments.list"]);
-  assert.deepEqual(await searchIds({ service: "googledrive", effect: "read" }),
-    ["googledrive.files.list", "googledrive.comments.list"]);
-
-  // When operationType is present, effect still filters strictly.
-  assert.deepEqual(await searchIds({ service: "gmail", query: "messages", effect: "read" }),
-    ["gmail.messages.list"]);
-  assert.deepEqual(await searchIds({ service: "gmail", query: "messages", effect: "change" }),
-    ["gmail.messages.send", "gmail.messages.delete"]);
+  assert.deepEqual(await searchIds(interactive, { source: "social", query: "posts" }), ["social:listPosts"]);
+  assert.equal(socialCalls.at(-1)?.effect, undefined);
+  assert.deepEqual(await searchIds(scheduled, { source: "social", query: "posts" }), ["social:listPosts"]);
+  assert.equal(socialCalls.at(-1)?.effect, "read");
 });

@@ -105,7 +105,9 @@ test("a search finds MCP tools and API methods, hides what is off and survives a
   assert.equal(ids(found.actions)[0], tool("add_note"));
   assert.deepEqual((await f.search({ query: "stock price" })).actions, []);
   assert.deepEqual(ids((await f.search({ source: "mcp" })).actions), ["find_contact", "add_note", "delete_contact", "fail_note"].map(tool));
-  assert.deepEqual(ids((await f.search({ service: "CRM", effect: "read" })).actions), [tool("find_contact")]);
+  assert.deepEqual((await f.search({ service: "CRM" })).actions.map(a => [a.actionId, a.effect]), [
+    [tool("find_contact"), "read"], [tool("add_note"), "change"], [tool("delete_contact"), "change"], [tool("fail_note"), "change"],
+  ]);
   assert.deepEqual(ids((await f.search({ service: "Order desk", query: "refund" })).actions), ["GET", "POST", "DELETE"].map(method => `api:${f.api.id}:${method}`));
   assert.deepEqual((await f.search({ source: "custom_api", limit: 1 })).actions.map(a => [a.apiName, a.effect, a.permission]), [["Order desk", "read", "auto"]]);
 

@@ -238,11 +238,12 @@ test("My preferences separates private chat memories from profile notes", async 
     await page.getByText(memory, { exact: true }).waitFor();
     await page.getByText(preference, { exact: false }).waitFor();
     await t.screenshot(page, "both", { caption: "Saved memory and profile notes appear under separate headings. Only Profile has an edit link." });
-    await page.route("**/my-preferences", route => route.fulfill({ json: { entries: null, notes: preference } }), { times: 1 });
+    await page.route("**/my-preferences", route => route.fulfill({ json: { entries: null, notes: preference } }));
     await page.reload();
     await page.getByText("Couldn’t load this section.").waitFor();
     await page.getByText(preference).waitFor();
     await t.screenshot(page, "retry", { caption: "A memory read failure leaves profile notes visible and offers a retry." });
+    await page.unroute("**/my-preferences");
     await page.getByRole("button", { name: "Retry", exact: true }).click();
     await page.getByText(memory, { exact: true }).waitFor();
     const events = () => t.posthog.events.filter(e => e.event === "waka_preferences_opened" && e.properties.org_id === team.id);

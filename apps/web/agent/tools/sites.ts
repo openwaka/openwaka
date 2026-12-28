@@ -7,7 +7,7 @@ import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { captureDocDataChange } from "../../lib/api/doc-data";
 import { createSitePreview, discardSitePreview, managedSite, promoteSitePreview, publishSite, readSitePreview, siteData } from "../../lib/api/sites";
 import { SiteError, sitesEnabled } from "../../lib/api/site-hosting";
-import { packSite, unpackSite } from "../../lib/api/site-source";
+import { packSite, requireSiteLiveDataNames, unpackSite } from "../../lib/api/site-source";
 import { inferApprovalLocale, SITE_APPROVAL_COPY } from "@waka/protocol/approval-copy";
 import { authBaseURL } from "../../lib/auth/origin";
 import { docUrl } from "../../lib/docs-origin";
@@ -129,6 +129,7 @@ async function publication(raw: unknown, ctx: Context) {
     ? await resolveDocData(input.data, auth, currentSources, { allowAccountField: true }).catch(err => { throw new SiteError(err instanceof Error ? err.message : "Invalid live data."); })
     : undefined;
   const effectiveSources = resolvedData ?? currentSources;
+  requireSiteLiveDataNames(files, effectiveSources);
   const dataChanged = docDataFingerprint(effectiveSources) !== docDataFingerprint(currentSources);
   const addedSources = dataChanged
     ? effectiveSources.filter(source => !currentSources.some(row => docDataFingerprint([row]) === docDataFingerprint([source])))
@@ -240,6 +241,7 @@ async function previewPlan(raw: unknown, ctx: Context) {
   if (input.action === "create") {
     if (found.currentVersion !== input.expectedVersion) throw new DocError("version_conflict");
     const files = await readSource(input.path, ctx);
+    requireSiteLiveDataNames(files, await docDataSources(found.currentVersionId));
     const copy = SITE_APPROVAL_COPY[inferApprovalLocale([found.doc.title, input.changes].join("\n"), await memberLocale(actor.userId))];
     const prompt = reviewPrompt([copy.preview, cardText(found.doc.title, channel), copy.changes + " · " + cardText(input.changes, channel)].join("\n"), channel);
     const pin = JSON.stringify([input, found.doc.title, sha256Hex(await packSite(files))]);

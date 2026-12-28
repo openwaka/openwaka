@@ -146,7 +146,8 @@ export async function docDataLines(sources: readonly DocDataSource[], { visibili
     ...sources.flatMap(({ operation, input, selection: { rows, fields, accountField }, refreshMinutes }, index): Line[] => [
       { item: `${described[index]!.name} · ${described[index]!.account} (${described[index]!.personal ? labels.personalAccount : labels.teamAccount})` },
       { label: labels.reads, to: Object.keys(input).length ? `${operation} ${JSON.stringify(input)}` : operation },
-      { label: labels.fields, to: (rows ? rows + ": " : "") + fields.join(", ") + (accountField ? ` [client account: ${accountField}]` : "") },
+      { label: labels.fields, to: (rows ? rows + ": " : "") + fields.join(", ") },
+      ...(accountField ? [{ label: labels.clientViewers, to: labels.clientScopePrefix + accountField }] : []),
       { label: labels.refresh, to: `${refreshMinutes} min` },
     ]),
     sources.length ? labels.liveNote : labels.noLiveData,

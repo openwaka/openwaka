@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { AsaasError } from "./client";
 import { maskDocument, maskNumbers, parseDocument } from "./document";
 import { FAKE_CNPJ, FAKE_CPF, FAKE_KEY, fakeAsaas } from "./asaas-fixture";
-import { brlCents, brlDecimal, brlNumber, formatBrl, parseBrl } from "./money";
+import { brlCents, brlDecimal, brlNumber, formatBrl, parseBrl, brlInput } from "./money";
 import { canCancel, chargeReference, createCharge, createPayer, findPayers, getCharge, isPaid, listCharges, pixCode, statusMeaning } from "./payments";
 
 test("amounts stay exact between text, cents and the JSON number", () => {
@@ -85,4 +85,9 @@ test("failures say whether a change may have happened and never repeat a key or 
   assert.deepEqual([missing.httpStatus, missing.outcome], [404, "failed"]);
   const denied = await failed(() => findPayers({ ...access, key: "$aact_hmlg_other" }, {}));
   assert.deepEqual([denied.httpStatus, denied.code], [401, "invalid_access_token"]);
+});
+
+test("a typed maximum takes a comma or a point and never guesses a thousands separator", () => {
+  assert.deepEqual(["1500", "1500,00", "R$ 1500.5"].map(brlInput), ["1500", "1500.00", "1500.5"]);
+  assert.deepEqual(["1.500", "1,500", "1.500,00", "1,500.00", "0", "-1", "abc"].map(brlInput), Array(7).fill(null));
 });

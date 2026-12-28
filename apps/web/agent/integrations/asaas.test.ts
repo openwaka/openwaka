@@ -18,6 +18,7 @@ import { asaasForTurn, asaasTools } from "./asaas";
 import { underlyingName } from "./routing";
 
 after(() => db.$client.end());
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- tool results are checked field by field
 type Data = Record<string, any>;
 
 async function shop(t: TestContext, options: { maxCents?: number } = {}) {

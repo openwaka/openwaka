@@ -11,6 +11,12 @@ export function parseBrl(value: string): number | null {
   return total > 0 ? total : null;
 }
 
+/** A typed amount with a decimal point or comma, as the decimal string above. A thousands separator is refused, not guessed. */
+export function brlInput(value: string): string | null {
+  const text = value.trim().replace(/^R\$\s*/i, "").replace(",", ".");
+  return parseBrl(text) === null ? null : text;
+}
+
 /** "1234.50". With at most 11 digits, the number read from it goes into JSON as exactly this amount. */
 export const brlDecimal = (cents: number) => `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, "0")}`;
 export const brlNumber = (cents: number) => Number(brlDecimal(cents));

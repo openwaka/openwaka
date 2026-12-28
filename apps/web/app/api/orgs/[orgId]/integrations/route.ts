@@ -5,6 +5,8 @@ import { creditPricing } from "@/lib/aisa-price";
 import { json, requireOrgMember } from "@/lib/api/org-context";
 import { isOrgAdminRole } from "@/lib/api/org-role";
 import { serviceAccounts } from "@/lib/api/service-tools";
+import { asaasConnection } from "@/lib/asaas/connection";
+import { isAsaasPixEnabled } from "@/lib/feature-flags";
 import { mcpReady } from "@/lib/mcp-oauth-lock";
 
 /** The page waits for this list, so a slow AIsa counts as unavailable instead of holding it. */
@@ -16,12 +18,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ orgI
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
   const where = { organizationId: orgId };
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(SERVICE_TIMEOUT_MS)]);
-  const [apps, servers, apis, social, ads] = await Promise.all([
+  const [apps, servers, apis, social, ads, asaas, asaasOffered] = await Promise.all([
     listConnectionAccounts(orgId, undefined, ctx.actor.userId),
     db.query.mcpServer.findMany({ where, columns: { id: true, name: true, enabled: true, oauthCiphertext: true } }),
     db.query.customApi.findMany({ where: { ...ownApis, ...where }, columns: { id: true, name: true, enabled: true, credentialsSealed: true } }),
     serviceAccounts(orgId, "social", signal).catch(() => null),
     serviceAccounts(orgId, "ads", signal).catch(() => null),
+    asaasConnection(orgId), isAsaasPixEnabled(orgId),
   ]);
   const accounts = [
     ...apps.filter(a => a.provider !== "aisa").map(a => ({
@@ -33,6 +36,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ orgI
       status: !a.enabled ? "disabled" : mcpReady(a) ? "active" : "sign_in_required" })),
     ...apis.map(a => ({ source: "custom_api", targetId: a.id, label: a.name, scope: "team",
       status: !a.enabled ? "disabled" : a.credentialsSealed ? "active" : "setup_required" })),
+    ...(asaas || asaasOffered ? [{ source: "asaas", targetId: "asaas", label: asaas?.account ?? "Asaas", scope: "team", status: asaas ? "active" : "available" }] : []),
     { source: "aisa_data", targetId: "aisa", label: "AIsa", scope: "team", status: aisaApiConfigFromEnv() ? "active" : "disabled" },
   ];
   return json({

@@ -8,6 +8,7 @@ import { syncBuiltinESMExports } from "node:module";
 // - codeload.github.com -> the fake GitHub archive download (fake-github.mjs, WAKA_E2E_GITHUB_ORIGIN)
 // - slack.com/api and files.slack.com -> the fake Slack Web API (WAKA_E2E_SLACK_ORIGIN)
 // - ai-gateway.vercel.sh -> the fake AI Gateway (WAKA_E2E_GATEWAY_ORIGIN)
+// - api-sandbox.asaas.com -> the fake Asaas of its spec (WAKA_E2E_ASAAS_ORIGIN). The production host is always refused.
 // The suggested next message in web chat is answered here with "no suggestion", so it neither reaches a model nor counts
 // as a model call in another spec. WAKA_E2E_NEXT_STEP=1 lets it through.
 // The product code keeps its https addresses. It is in no build output or image; NODE_ENV=production or a target that
@@ -41,6 +42,7 @@ const telegram = localOrigin("WAKA_E2E_TELEGRAM_ORIGIN");
 const teams = localOrigin("WAKA_E2E_TEAMS_ORIGIN");
 const slack = localOrigin("WAKA_E2E_SLACK_ORIGIN");
 const gateway = localOrigin("WAKA_E2E_GATEWAY_ORIGIN");
+const asaas = localOrigin("WAKA_E2E_ASAAS_ORIGIN");
 
 const nextStep = process.env.WAKA_E2E_NEXT_STEP === "1";
 const noNextStep = () => Response.json({
@@ -73,6 +75,10 @@ function targetFor(url) {
   if (["login.botframework.com", "login.microsoftonline.com", "graph.microsoft.com", "smba.trafficmanager.net", "pilot-my.sharepoint.com"].includes(host)) {
     if (!teams) throw new Error("e2e Teams requires a local fake");
     return teams;
+  }
+  if (host === "api.asaas.com" || host === "api-sandbox.asaas.com") {
+    if (!asaas || host === "api.asaas.com") throw new Error("e2e Asaas requires a local fake");
+    return asaas;
   }
   if (gateway && host === "ai-gateway.vercel.sh") return gateway;
   return null;

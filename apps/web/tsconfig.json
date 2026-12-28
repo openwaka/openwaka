@@ -120,7 +120,9 @@
     ".next-e2e-web-doc-access/types/**/*.ts",
     ".next-e2e-web-doc-access/dev/types/**/*.ts",
     ".next-e2e-web-unified/types/**/*.ts",
-    ".next-e2e-web-unified/dev/types/**/*.ts"
+    ".next-e2e-web-unified/dev/types/**/*.ts",
+    ".next-e2e-web-asaas/types/**/*.ts",
+    ".next-e2e-web-asaas/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

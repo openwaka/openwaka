@@ -106,11 +106,15 @@ export async function startFakePlaid() {
   const server = createServer(async (req, res) => {
     let text = "";
     for await (const chunk of req) text += chunk;
+    // The bank's page (secure.plaid.com/hl/… in production): the person signs in at once.
+    const page = /^\/hl\/([\w-]+)$/.exec(req.url);
+    if (page) return void res.writeHead(302, { location: plaid.finish(page[1]) }).end();
     const { status, body } = plaid.answer(req.url, new Headers(req.headers), JSON.parse(text || "{}"));
     res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   return Object.assign(plaid, {
+    origin: `http://127.0.0.1:${server.address().port}`,
     env: { ...FAKE_PLAID_ENV, WAKA_E2E_PLAID_ORIGIN: `http://127.0.0.1:${server.address().port}` },
     close: () => new Promise((resolve) => server.close(resolve)),
   });

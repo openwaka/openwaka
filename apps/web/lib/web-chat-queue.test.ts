@@ -40,6 +40,17 @@ test("optimistic steers keep attachments and never duplicate SDK or history mess
   assert.equal(withSteers(visible, [steer]), visible);
 });
 
+test("a queued message keeps its model and its run, and what only an immediate send carries joins them", () => {
+  assert.equal("metadata" in queuedUser(first), false);
+  assert.deepEqual(queuedUser({ ...first, modelTier: "smart" }), {
+    id: "1", role: "user", parts: [{ type: "text", text: "first" }], metadata: { modelTier: "smart" },
+  });
+  const both = { ...first, run: "run-1", modelTier: "smart" } as const;
+  assert.deepEqual(queuedUser(both).metadata, { run: "run-1", modelTier: "smart" });
+  assert.deepEqual(queuedUser(both, { open: "card" }).metadata, { run: "run-1", modelTier: "smart", open: "card" });
+  assert.equal(nextQueued([both], { busy: false, pending: false, paused: false, activePromptId: null })?.modelTier, "smart");
+});
+
 test("long paste counts CRLF lines once, avoids duplicate names and restores selected text inline", async () => {
   const text = "x".repeat(2000);
   assert.equal(longPasteFile(text.slice(1), []), undefined);

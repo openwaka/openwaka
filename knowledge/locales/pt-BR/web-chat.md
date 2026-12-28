@@ -15,7 +15,7 @@ A página "Chat" do console na web da Waka é uma conversa privada, só entre vo
 
 ## Como usar
 
-Com a escolha de modelos liberada, digite `!` para ver os [comandos de resposta](model-selection.md) e seus modelos. Clique em um comando ou use as setas e pressione Enter ou Tab. Esc fecha o menu. O comando reconhecido fica em destaque na digitação e na mensagem enviada.
+Com a escolha de modelos liberada, selecione **Equilibrado** ou **Inteligente** na caixa de mensagem para a próxima mensagem, ou digite `!` para ver os [comandos de resposta](model-selection.md) e seus modelos. Clique em um comando ou use as setas e pressione Enter ou Tab. Esc fecha o menu. O comando reconhecido fica em destaque na digitação e na mensagem enviada.
 
 - Abra "Chat" e digite o seu pedido. Numa conversa nova e vazia, a Waka começa com uma breve apresentação no seu idioma: algumas coisas que ela pode fazer com as habilidades e conexões que a sua equipe realmente tem, e quais apps de mensagem estão disponíveis. Essa primeira resposta conta como um pedido normal.
 - Depois de uma resposta, a caixa de mensagem vazia pode sugerir, em cinza, a sua próxima mensagem. Pressione Tab, ou toque na seta no celular, para colocá-la na caixa e depois edite ou envie. Esc ou começar a digitar dispensa a sugestão. Cada sugestão gasta uma pequena quantidade de créditos. Admins podem desativar as sugestões na aba "Configurações" de "Membros".

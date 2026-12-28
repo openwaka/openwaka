@@ -82,7 +82,7 @@ async function fixture(t: TestContext, { events = [] as Event[], gone = false, e
     id: "session-" + randomUUID(),
     auth: { current: {
       authenticator: "waka-web", principalId: userId, principalType: "user",
-      attributes: { orgId, userId, memberId, webThreadId: "web:thread", webMessageId: "message", continuedRun: "run", alwaysApprove: "card", webAnswers: "card" },
+      attributes: { orgId, userId, memberId, webThreadId: "web:thread", webMessageId: "message", continuedRun: "run", alwaysApprove: "card", webAnswers: "card", webModelCommand: "deep" },
     } },
   };
   const callbackUrl = "https://waka.test/eve/connections/" + randomUUID();
@@ -105,7 +105,7 @@ test("a sign-in that finishes after the person wrote something else is reported 
   assert.match(message.text, /^Note from Waka, not written by the person: Gmail is connected now\./);
   assert.match(message.text, /ask with ask_question whether to go on/);
   assert.match(message.text, /Do nothing else for it until they answer/);
-  // Its own message: the clicked card, the continued run and the message of the turn that asked are not repeated.
+  // Its own message: the clicked card, the continued run, the picked model and the message of the turn that asked are not repeated.
   assert.deepEqual(message.options.auth.attributes, { orgId: f.orgId, userId: f.userId, memberId: f.memberId, webThreadId: "web:thread" });
   assert.equal(await f.finish(), "ended");
   assert.equal((await f.replay(f.posted[0]!.body)).status, 404);

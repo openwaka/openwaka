@@ -8,7 +8,7 @@ import { captureProductEvent } from "../../lib/analytics/product-server";
 import { isLocale, type Locale } from "../../lib/locale";
 import { paidModelsLocked } from "../../lib/model-access";
 import { DEFAULT_WORKSPACE_MODEL_ID, deploymentModels, modelDisplayName, MODEL_USE_DEFAULT, resolveStoredModelId } from "../../lib/model-catalog";
-import { parseModelCommand, type ModelCommand } from "../../lib/model-command";
+import { hasModelCommand, parseModelCommand, type ModelCommand } from "../../lib/model-command";
 import { modelEndpoint, statedContextWindow, usesModelEndpoint } from "../../lib/model-endpoint";
 import { chatAudience, teamAudience } from "./chat-audience";
 import { memberScope } from "./tool-support";
@@ -52,6 +52,8 @@ async function latestCommand(ctx: ModelContext) {
   const content = latest?.content;
   const text = typeof content === "string" ? content : content?.map(part => part.type === "text" ? part.text : "").join("\n");
   if (auth?.authenticator === "waka-slack" && text?.includes("<slack_message")) return null;
+  // The composer's choice, signed by the web channel. What the person typed wins, also when two commands cancel each other.
+  if (auth?.authenticator === "waka-web" && !hasModelCommand(text ?? "")) return signedCommand(attrs?.webModelCommand);
   return parseModelCommand(text ?? "");
 }
 

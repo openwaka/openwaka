@@ -2,6 +2,12 @@
 
 What the agent can do, what stops it, and where your data and credentials live. Each point links to the code or page that enforces it. Rules that are only in the model's instructions are marked as such: the model follows them, but no code checks them. To report a vulnerability, see [SECURITY.md](../SECURITY.md).
 
+## Early access admission
+
+Optional [early-access admission](auth-and-teams.md#early-access-applications) runs in the team-creation transaction for every entry point. Approval belongs only to the applicant's verified email; a forwarded welcome link creates neither a session nor a credit claim. Unused approvals expire at 365 days even without cleanup. Invitations and automatic joining retain their existing checks.
+
+There is no review page or session-based review API. Every review request uses `WAKA_PLATFORM_API_TOKEN` and the shared platform version contract. Without that token setting or the early-access start setting, application review routes return 404. One conditional expected-status update prevents competing decisions; unchanged decision retries send no email. Only hashes of replaceable welcome tokens are stored. Welcome redirects disclose no email address. The form uses BotID, email/IP rate limits, control-character validation and uniform accepted responses. [Retention](privacy.md#early-access-applications) and [platform routes](billing.md#platform-api) describe the data and audit boundary.
+
 ## What the agent can do
 
 Every turn runs as one member of one team, or as the team for a team-wide scheduled task. Within that, the agent can ([full tool list](agent.md#tools)):
@@ -209,6 +215,7 @@ These policies isolate the app session and block resource loads. Links, popup na
 - [Waka runs migrations](../packages/db/src/site-database.ts) server-side. Each file commits with its hash in the Site's private schema and an applied file cannot change. After the trusted membership migration, a separate non-login role owns business tables. Allowed top-level statements create tables, indexes or enums, add columns, constraints or enum values, or insert or update rows. Restoring code never runs migrations backwards.
 - The `site_app` login owns no tables and has no `BYPASSRLS`. On all public tables, a row policy checks reads and writes against the transaction-local identity set by [`query`](../site-starter/lib/db.ts). `query` looks up the signed-in member itself and accepts no identity, so a server action cannot pass on one from a request. Team members have access to all rows. Clients need a matching `account`, so tables without that column are team-only. Unset identity gives no access. This protects against missing query filters. Site server code can still open its own connection and set PostgreSQL session variables. The source check cannot prove safe behavior of arbitrary code.
 - Only Doc managers can use `site_data`. Reads run in a read-only transaction with a five-second statement timeout and a 200-row limit. A write preview runs in a transaction that rolls back. PostgreSQL sequence numbers can still advance. At execution a different row count aborts the change. The [review pin](../apps/web/agent/lib/reviewed-change.ts) also covers the input and current version. Treat returned data as untrusted.
+- Optional [live read-only data](../apps/web/lib/api/site-data-api.ts) reaches a live Site through `POST /api/sites/<docId>/data`, authenticated with a per-Site HMAC-SHA256 signature (`WAKA_DATA_SECRET`) and a five-minute timestamp window. [`liveData`](../site-starter/lib/waka.ts) calls `requireMember()` itself and sends the signed-in member's role and account; Waka filters cached rows server-side so team members see all rows, clients see only rows matching the approved `select.accountField`, and sources without `accountField` return no rows to clients. Preview deployments do not receive `WAKA_DATA_URL` or `WAKA_DATA_SECRET` and return empty rows with `preview: true` without contacting Waka.
 
 ### Pages with live data
 

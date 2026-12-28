@@ -30,7 +30,7 @@ Die Einrichtung zeigt Schritte und Prämien. Slack oder [Teams im Pilotprogramm]
 
 Alle mit Konsolenzugang sehen alle Seiten. Bei reinem Teams-Zugang „Mit Microsoft Teams fortfahren“ wählen, sofern verfügbar. Bei reinem Slack-Zugang per Slack anmelden oder per Einladung oder Link beitreten. Chat-Apps und Abrechnung erfordern Einrichtung. Eigene APIs und MCP funktionieren ohne Katalog.
 
-Oben in der Seitenleiste Team wechseln, ggf. erstellen oder verwalten. Ihr Bild unten öffnet das Kontomenü mit ggf. Guthaben, Profil, Sprache und Abmeldung.
+Oben in der Seitenleiste Team wechseln, ggf. erstellen oder verwalten. Ihr Bild unten öffnet das Kontomenü mit ggf. Guthaben, Profil, Sprache und Abmeldung. Verlangt die Installation [Early Access](early-access.md), können Sie ein neues Team erst nach der Zusage erstellen.
 
 ## Verwendung
 

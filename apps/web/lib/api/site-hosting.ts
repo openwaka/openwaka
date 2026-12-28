@@ -1,4 +1,4 @@
-import { siteName, sitePreviewName, sitePreviewUrl, siteUrl, type DocAsset } from "@waka/db";
+import { billingEnabled, isPaidOrganization, siteName, sitePreviewName, sitePreviewUrl, siteUrl, type DocAsset } from "@waka/db";
 import { setTimeout as wait } from "node:timers/promises";
 import { z } from "zod";
 
@@ -12,10 +12,36 @@ export function siteSettings(env: Env = process.env) {
   return token && team && key && org ? { token, team, key, org } : null;
 }
 
-/** Whether a team can create and update Sites. */
+function siteOrgTokens(env: Env = process.env) {
+  return (env.WAKA_SITES_ORGS ?? "").split(",").map(id => id.trim()).filter(Boolean);
+}
+
+/** Synchronous fast-path check for static allowlists (`*` or explicit team IDs). */
 export function sitesEnabled(organizationId: string, env: Env = process.env) {
-  const teams = env.WAKA_SITES_ORGS?.split(",").map(id => id.trim());
-  return !!siteSettings(env) && !!(teams?.includes("*") || teams?.includes(organizationId));
+  if (!siteSettings(env)) return false;
+  const teams = siteOrgTokens(env);
+  return teams.includes("*") || teams.includes(organizationId);
+}
+
+/** Whether a team can create and update Sites, including `WAKA_SITES_ORGS=paid` for teams on a paid plan. */
+export async function sitesEnabledForOrg(
+  organizationId: string,
+  env: Env = process.env,
+  checkPaid: (orgId: string) => Promise<boolean> = isPaidOrganization,
+) {
+  if (!siteSettings(env)) return false;
+  const teams = siteOrgTokens(env);
+  if (teams.includes("*") || teams.includes(organizationId)) return true;
+  if (teams.includes("paid")) return !billingEnabled(env) || await checkPaid(organizationId);
+  return false;
+}
+
+/** Optional per-team limit on active Sites with sign-in (`WAKA_SITES_MAX_PER_ORG`). Unset or non-positive means unlimited. */
+export function sitesMaxPerOrg(env: Env = process.env): number | null {
+  const raw = env.WAKA_SITES_MAX_PER_ORG?.trim();
+  if (!raw || !/^\d+$/.test(raw)) return null;
+  const limit = Number(raw);
+  return Number.isSafeInteger(limit) && limit > 0 ? limit : null;
 }
 
 const project = z.object({ id: z.string().regex(/^[\w-]+$/), name: z.string() });
@@ -162,6 +188,20 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
         await neonApi(`${path}/branches/${preview.id}`, "DELETE");
       }
     },
+    async addDomain(docId: string, domain: string) {
+      const { path, branch } = await branchPath(docId);
+      const auth = `${path}/branches/${branch}/auth`;
+      const { domains } = z.object({ domains: z.array(z.object({ domain: z.string() })) }).parse(await neonApi(auth + "/domains"));
+      if (!domains.some(d => d.domain === domain)) await neonApi(auth + "/domains", "POST", { domain, auth_provider: "better_auth" });
+    },
+    async removeDomain(docId: string, domain: string) {
+      if (!await find(docId)) return;
+      const { path, branch } = await branchPath(docId);
+      const auth = `${path}/branches/${branch}/auth`;
+      const { domains } = z.object({ domains: z.array(z.object({ domain: z.string() })) }).parse(await neonApi(auth + "/domains"));
+      if (!domains.some(d => d.domain === domain)) return;
+      await neonApi(auth + "/domains", "DELETE", { auth_provider: "better_auth", domains: [{ domain }] }, true);
+    },
     async remove(docId: string) {
       const resource = await find(docId);
       if (resource) await neonApi("/projects/" + resource.id, "DELETE");
@@ -239,6 +279,9 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
     }
     throw new SiteError("Site deployment timed out. Check its status before retrying.");
   }
+  async function projectId(docId: string) {
+    return (await lookup(docId))?.id ?? null;
+  }
   async function buildError(build: string, env: Record<string, string>) {
     const events = await api("vercel", `/v3/deployments/${build}/events?direction=backward&limit=150&follow=0`);
     const lines = z.array(z.object({ payload: z.object({ text: z.string().optional() }).optional() })).parse(events)
@@ -299,5 +342,5 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
     if (resource) await api("vercel", "/v9/projects/" + resource.id, "DELETE");
     await neon.remove(docId);
   }
-  return { neon, deploy, deployPreview, removePreview, remove };
+  return { neon, projectId, deploy, deployPreview, removePreview, remove };
 }

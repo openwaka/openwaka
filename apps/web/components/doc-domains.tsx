@@ -32,8 +32,8 @@ function DnsField({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** `active` is false while the Doc is not public. Its addresses can then only be removed. */
-export function DocDomains({ organizationId, docId, active }: { organizationId: string; docId: string; active: boolean }) {
+/** `active` is false while a Doc is not public. Its addresses can then only be removed. */
+export function DocDomains({ organizationId, docId, active, isSite = false }: { organizationId: string; docId: string; active: boolean; isSite?: boolean }) {
   const { tr } = useDocsText();
   const endpoint = `/api/orgs/${organizationId}/docs/${docId}/domains`;
   const [items, setItems] = useState<DocDomain[]>();
@@ -95,7 +95,7 @@ export function DocDomains({ organizationId, docId, active }: { organizationId: 
         <label htmlFor="doc-domain" className={label}>{title}</label>
         <div className="flex gap-2">
           <Input id="doc-domain" className="flex-1" autoCapitalize="none" spellCheck={false} autoComplete="off"
-            value={input} onChange={e => setInput(e.target.value)} placeholder="status.example.com" />
+            value={input} onChange={e => setInput(e.target.value)} placeholder={isSite ? "portal.example.com" : "status.example.com"} />
           <Button type="submit" variant="outline" disabled={!input.trim()}>
             {busy === "add" && <Loader2 className="animate-spin" />}
             {tr("Add", "添加", "Adicionar", "Hinzufügen")}
@@ -123,7 +123,9 @@ export function DocDomains({ organizationId, docId, active }: { organizationId: 
             ))}
           </>}
           {confirm === domain.hostname &&
-            <p role="alert" className="text-2sm">{tr("Disconnect this domain? The doc’s own link will still work.", "确认移除此域名？文档自己的链接仍然有效。", "Desconectar este domínio? O link do documento continuará funcionando.", "Domain entfernen? Der Link des Dokuments bleibt gültig.")}</p>}
+            <p role="alert" className="text-2sm">{isSite
+              ? tr("Disconnect this domain? The site’s own address will still work.", "确认移除此域名？站点自己的地址仍然有效。", "Desconectar este domínio? O endereço do site continuará funcionando.", "Domain entfernen? Die eigene Adresse der Website bleibt gültig.")
+              : tr("Disconnect this domain? The doc’s own link will still work.", "确认移除此域名？文档自己的链接仍然有效。", "Desconectar este domínio? O link do documento continuará funcionando.", "Domain entfernen? Der Link des Dokuments bleibt gültig.")}</p>}
           <div className="flex flex-wrap items-center justify-end gap-2">
             {busy === domain.hostname && <Loader2 className="size-4 animate-spin" />}
             {confirm === domain.hostname ? <>

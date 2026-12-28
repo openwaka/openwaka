@@ -1,5 +1,6 @@
 import { once } from "node:events";
 import { createServer } from "node:http";
+import { randomUUID } from "node:crypto";
 
 import { visitorPage } from "../analytics-page.mjs";
 import { test, waitFor } from "../harness.mjs";
@@ -64,9 +65,9 @@ test("web chat suggests one next message that Tab or a tap puts in the box", asy
       WAKA_E2E_GATEWAY_ORIGIN: `http://127.0.0.1:${gateway.address().port}`,
       WAKA_MODEL: modelId, AI_GATEWAY_API_KEY: "test-gateway-key", AISA_API_KEY: "", RESEND_API_KEY: "", WAKA_BILLING: "1",
     }, { cleanEnv: true });
-    const open = async (options, name = "Message Waka") => {
+    const open = async (options, name = "Message Waka", job) => {
       const page = await visitorPage(t, owner, options);
-      await page.goto(web.url + "/chat");
+      await page.goto(web.url + "/chat" + (job ? `?job=${job}` : ""));
       const input = page.getByRole("textbox", { name });
       const suggestion = page.locator("[data-slot=next-step]");
       const replies = page.locator(".is-assistant");
@@ -163,6 +164,7 @@ test("web chat suggests one next message that Tab or a tap puts in the box", asy
       t.assert.equal(await input.inputValue(), LONG, name);
       t.assert.equal(await focused(input), true, name);
       t.assert.equal(await sent(), messages, name);
+      await input.fill(""); // Accepting and clearing never counts as sent.
     }
     // On a control reached with the keyboard, Tab goes to the next one.
     await send("The keyboard is elsewhere");
@@ -278,6 +280,33 @@ test("web chat suggests one next message that Tab or a tap puts in the box", asy
     await chinese.suggestion.waitFor({ timeout: 10_000 });
     await t.screenshot(chinese.page, "desktop-zh", { caption: "The same on desktop in Chinese." });
     await chinese.input.press("Tab");
+    await chinese.input.fill("");
+
+    // A job gets the same composer, but its own history, offer and event place.
+    const jobId = randomUUID().replaceAll("-", "");
+    const started = await fetch(web.url + "/eve/v1/web", {
+      method: "POST", headers: { cookie: owner.cookie, "content-type": "application/json" },
+      body: JSON.stringify({ id: jobId, messages: [{ id: randomUUID(), role: "user", parts: [{ type: "text", text: "#e2e job invoices" }], metadata: { job: { title: "Invoice review" } } }] }),
+    });
+    t.assert.equal(started.status, 200);
+    await started.text();
+    const job = await open({ locale: "zh" }, "给 Waka 发消息", jobId);
+    await job.replies.first().waitFor({ timeout: 60_000 });
+    answer = SHORT;
+    await job.send("#e2e compare job invoices");
+    await job.suggestion.getByText(SHORT).waitFor({ timeout: 10_000 });
+    await t.screenshot(job.page, "job", { caption: "The job's private conversation shows the same grey suggestion and Tab hint." });
+    await job.input.press("Tab");
+    const unedited = job.page.waitForResponse(response => response.url().includes("/next-step"));
+    await job.input.press("Enter");
+    await job.replies.filter({ hasText: `echo: ${SHORT}` }).waitFor({ timeout: 60_000 });
+    await unedited;
+    await job.suggestion.waitFor({ timeout: 10_000 });
+    await job.input.press("Tab");
+    await job.input.fill("");
+    await job.send("#e2e unrelated after clearing");
+    await job.suggestion.waitFor({ timeout: 10_000 });
+    await job.page.close();
 
     // The team pays for every answered call, and an admin can stop them.
     const paid = await t.query(`SELECT "costMicrosUsd" FROM message WHERE "organizationId" = $1 AND "costMicrosUsd" = 70`, [team.id]);
@@ -300,15 +329,25 @@ test("web chat suggests one next message that Tab or a tap puts in the box", asy
     // Product events name what happened and never carry the text.
     const events = await waitFor(() => {
       const found = t.posthog.events.filter((event) => event.event.startsWith("waka_next_step") && event.properties.org_id === team.id);
-      return found.filter((event) => event.properties.action === "accepted").length >= 7 && found;
+      return found.filter((event) => event.properties.action === "accepted").length >= 9 &&
+        found.filter((event) => event.properties.action === "sent").length >= 2 && found;
     }, { timeout: 30_000, message: "the product events" });
     const of = (event, name) => events.filter((item) => item.event === event).map((item) => item.properties[name]);
-    t.assert.deepEqual(of("waka_next_step", "method").filter(Boolean).sort(), ["keyboard", "keyboard", "keyboard", "keyboard", "keyboard", "touch", "touch"]);
+    t.assert.deepEqual(of("waka_next_step", "method").filter(Boolean).sort(), [...Array(7).fill("keyboard"), "touch", "touch"]);
     t.assert.equal(of("waka_next_step", "action").filter((action) => action === "dismissed").length, 1);
-    t.assert.equal(of("waka_next_step", "action").filter((action) => action === "shown").length, 12);
+    t.assert.equal(of("waka_next_step", "action").filter((action) => action === "shown").length, 15);
+    t.assert.deepEqual(events.filter(event => event.properties.action === "sent").map(event => ({ place: event.properties.place, edited: event.properties.edited })), [
+      { place: "chat", edited: true }, { place: "job", edited: false },
+    ]);
+    for (const event of events.filter(event => event.event !== "waka_next_step_toggled")) {
+      t.assert.equal(event.properties.client, "web");
+      t.assert.ok(["chat", "job"].includes(event.properties.place));
+    }
+    t.assert.equal(events.filter(event => event.event === "waka_next_step_generated" && event.properties.place === "job").length, 3);
     t.assert.equal(of("waka_next_step_generated", "outcome").filter((outcome) => outcome === "failed").length, 1);
     t.assert.equal(of("waka_next_step_generated", "outcome").filter((outcome) => outcome === "none").length, 1);
     t.assert.doesNotMatch(JSON.stringify(events), /overdue|发票/);
+    t.assert.ok(!JSON.stringify(events).includes(jobId));
   } finally {
     for (const release of released) release("NONE");
     holdStop?.();

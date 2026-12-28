@@ -10,8 +10,8 @@ export const BOT_PROTECTED_AUTH_PATHS = ["/email-otp/send-verification-otp"] as 
 export const BOT_CHECK_LEVEL = "basic" as const;
 
 /** Browser-side initBotId protect list, including Better Auth's /api/auth prefix. */
-export const BOT_PROTECTED_REQUESTS = BOT_PROTECTED_AUTH_PATHS.map((path) => ({
+export const BOT_PROTECTED_REQUESTS = [...BOT_PROTECTED_AUTH_PATHS.map((path) => ({
   path: `/api/auth${path}`,
   method: "POST",
   advancedOptions: { checkLevel: BOT_CHECK_LEVEL },
-}));
+})), { path: "/api/early-access/apply", method: "POST", advancedOptions: { checkLevel: BOT_CHECK_LEVEL } }];

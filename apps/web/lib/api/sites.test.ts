@@ -194,9 +194,11 @@ test("a Site keeps approved code and stored data across build failure, access ch
   calls.removalError = true;
   await assert.rejects(docDeleteResponse(actor, docId, blobs), /retry/);
   assert.equal((await readDoc({ ...actor, docId })).currentVersion, 3);
+  await db.insert(tables.docDomain).values({ hostname: "site-delete.example", organizationId: org, docId });
   calls.removalError = false;
   await docDeleteResponse(actor, docId, blobs);
   assert.deepEqual(calls.removed, ["api.vercel.com", "console.neon.tech"]);
+  assert.equal(await db.query.docDomain.findFirst({ where: { hostname: "site-delete.example" } }), undefined);
   await assert.rejects(docDeleteResponse(actor, docId, blobs), /not_found/);
   assert.equal(calls.removed.length, 2);
   assert.equal(await db.query.eventSource.findFirst({ where: { id: event.sourceId } }), undefined);
@@ -290,4 +292,41 @@ test("Site previews isolate database and manager-only access, and promote or dis
   assert.deepEqual((await siteDatabase(uri).data("SELECT value FROM records WHERE id=1", false)).rows, [{ value: "live-only" }]);
   assert.deepEqual((await siteDatabase(uri).data("SELECT body FROM notes WHERE id=1", false)).rows, [{ body: "preview-seed" }]);
   assert.equal((await member("client@example.com", false)).account, "A");
+});
+
+test("WAKA_SITES_ORGS=paid and WAKA_SITES_MAX_PER_ORG gate team access and Site count", async t => {
+  const org = await makeTestOrg(), owner = randomUUID();
+  t.after(async () => { await dropTestOrgs([org]); await dropTestUsers([owner]); });
+  await db.insert(tables.user).values({ id: owner, email: owner + "@example.com", emailVerified: true, name: "Owner" });
+  await db.insert(tables.member).values({ id: owner, organizationId: org, userId: owner, role: "admin" });
+  const { actor, blobs, calls, page, publish } = await testSite(t, org, owner);
+
+  // With billing on and WAKA_SITES_ORGS=paid, a free org is blocked until it has paid credits/subscription.
+  process.env.WAKA_BILLING = "1";
+  process.env.WAKA_SITES_ORGS = "paid";
+  await assert.rejects(publish([page]), /not enabled/);
+
+  await db.insert(tables.creditGrant).values({
+    id: randomUUID(), organizationId: org, source: "top_up", amountMicros: BigInt(10_000_000), remainingMicros: BigInt(10_000_000),
+    stripeInvoiceId: "in_" + randomUUID(),
+  });
+
+  // Cap at 1 Site per team: a failed first build does not burn the slot, a new publish succeeds, and retrying the failed Doc is refused.
+  process.env.WAKA_SITES_MAX_PER_ORG = "1";
+  calls.fail = true;
+  let failedDocId = "";
+  await assert.rejects(publish([page]), (err: Error) => {
+    failedDocId = /Retry with docId ([\w-]+)/.exec(err.message)?.[1] ?? "";
+    return Boolean(failedDocId);
+  });
+  calls.fail = false;
+
+  const first = await publish([page]);
+  assert.equal((await publishSite({ actor, docId: first.doc.id, expectedVersion: 1, files: [page], blobs })).version.number, 2);
+  await assert.rejects(publish([page]), /limit of 1 Sites with sign-in/);
+  await assert.rejects(publishSite({ actor, docId: failedDocId, expectedVersion: 0, files: [page], blobs }), /limit of 1 Sites with sign-in/);
+  await docDeleteResponse(actor, first.doc.id, blobs);
+  const replacement = await publish([page]);
+  assert.equal(replacement.version.number, 1);
+  delete process.env.WAKA_SITES_MAX_PER_ORG;
 });

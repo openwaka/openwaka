@@ -256,6 +256,7 @@ export {
   DOC_REQUEST_SENT_PREFIX,
   withDeletionLock,
   withDeletionLocks,
+  withSiteLock,
   type EveMemorySlot,
   type SlackPurgeJob,
 } from "./deletion";

@@ -26,7 +26,7 @@ Im Team sichtbar:
 
 ## Verfügbarkeit und Voraussetzungen
 
-Gilt in allen Chats. Dateien und Gedächtnis brauchen Speicher. Es gilt der Datenschutzhinweis von openwaka.com bzw. des eigenen Betreibers. Bei eigener Installation sind Analyse und Telemetrieexport standardmäßig aus.
+Gilt in allen Chats. Dateien und Gedächtnis brauchen Speicher. Es gilt der Datenschutzhinweis von openwaka.com bzw. des eigenen Betreibers. Bei eigener Installation sind Analyse und Telemetrieexport standardmäßig aus. Wie lange Early-Access-Anträge gespeichert werden, steht unter [Early Access](early-access.md).
 
 Produktanalyse erfasst Teamnutzung, Freigaben, Zustellung und Abrechnung getrennt von Ablaufprotokollen. Nur Kategorien, Zahlen und Zeiten, keine Chattexte, Dateinamen oder Zugangsdaten. Entscheidungen zählen auch bei Zustellfehlern. Speicherbestätigungen dürfen den Empfängerkreis ohne vertrauliche Inhalte nennen.
 

@@ -397,6 +397,8 @@ test("a scheduled run lands in the job that gets its results and counts there", 
   const before = { own: await read(ana), other: await read(ana, other) };
   await read(ana, job);
   const channelId = webThreadId(ana.memberId, job);
+  const offer = () => db.query.chatStateCache.findFirst({ where: { keyPrefix: "web", cacheKey: `next-step:${channelId}` } });
+  const offered = await offer();
 
   // A run in the conversation's own session, so a message there can join it.
   const shared = await run((await taskFor(ana, { channelId })).id);
@@ -404,6 +406,7 @@ test("a scheduled run lands in the job that gets its results and counts there", 
   assert.equal(await stateOf(ana, job), "working");
   await shared.settle("Stock is **low**.");
   assert.equal(await stateOf(ana, job), "ready");
+  assert.deepEqual(await offer(), offered, "a scheduled reply never offers a new suggestion");
 
   // A run in a session of its own, while the member's turn goes on here.
   const separate = await run((await taskFor(ana, { channelId, contextMode: "task" })).id);
@@ -411,6 +414,7 @@ test("a scheduled run lands in the job that gets its results and counts there", 
   const talking = await post(ana, job, "How low?");
   await separate.settle("Stock is lower.");
   assert.equal(await stateOf(ana, job), "working", "a run that ends does not end the member's turn");
+  assert.deepEqual(await offer(), offered, "a separate scheduled session offers no suggestion either");
   await talking.turn!.settle("Twelve left.");
   await talking.done;
 

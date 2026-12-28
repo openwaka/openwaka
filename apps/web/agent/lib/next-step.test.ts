@@ -1,4 +1,4 @@
-import { db, tables, webThreadId } from "@waka/db";
+import { db, startGoal, tables, webThreadId } from "@waka/db";
 import { eq, inArray, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -12,6 +12,7 @@ import { WEB_CHAT_INTRO, clickMessage } from "@waka/protocol/web-chat";
 import { claimNextStep, offerNextStep, validNextStep } from "./next-step";
 import { loadWebChannel } from "./web-channel-fixture";
 import { memberAuth } from "./whatsapp-auth";
+import { startJob } from "../../lib/jobs";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
 const { ContextContainer, contextStorage } = requireEve("#context/container.js");
@@ -103,9 +104,9 @@ const says = (text: string, finishReason = "stop") => () => Response.json({
   content: [{ type: "text", text }], finishReason: { unified: finishReason }, warnings: [], providerMetadata: { gateway: { cost: "0.0001" } },
   usage: { inputTokens: { total: 10 }, outputTokens: { total: 5 } },
 });
-const ask = async (message?: string) => {
+const ask = async (message?: string, query: Record<string, string> = {}) => {
   const route = web.routes.find(candidate => candidate.path.endsWith("/next-step"))!;
-  return await Reflect.get(route, "handler")(new Request("https://waka.example/eve/v1/web/next-step" + (message ? `?${new URLSearchParams({ message })}` : ""), { method: "POST" }), {} as never) as Response;
+  return await Reflect.get(route, "handler")(new Request("https://waka.example/eve/v1/web/next-step?" + new URLSearchParams({ ...query, ...(message && { message }) }), { method: "POST" }), {} as never) as Response;
 };
 const suggestion = async (message?: string) => (await (await ask(message)).json()).suggestion;
 const save = (key: string, value: unknown) => db.execute(sql`INSERT INTO chat_state_cache (key_prefix, cache_key, value) VALUES ('web', ${key}, ${JSON.stringify(value)})`);
@@ -149,8 +150,71 @@ test("a finished reply gets one suggestion, however often and from wherever it i
   const event = await events.next();
   assert.equal(event.event, "waka_next_step_generated");
   assert.equal(ownProperties(event).outcome, "suggested");
+  assert.equal(ownProperties(event).client, "web");
+  assert.equal(ownProperties(event).place, "chat");
   assert.doesNotMatch(JSON.stringify(event), /overdue|Invoices/);
   await events.none();
+});
+
+test("only the job's member gets one suggestion and one charge across clients", async (t) => {
+  const jobId = randomUUID().replaceAll("-", "");
+  threadId = webThreadId(member.memberId, jobId);
+  await startJob(member.memberId, jobId, { title: "Invoices", service: null, taskId: null });
+  const calls = gateway(t, says("Waka, Compare the invoices"));
+  const events = captureProductEvents(t);
+  await db.delete(tables.message).where(eq(tables.message.organizationId, orgId));
+  await db.insert(tables.creditGrant).values({ id: randomUUID(), organizationId: orgId, source: "manual", amountMicros: BigInt(1_000), remainingMicros: BigInt(1_000) });
+  process.env.WAKA_BILLING = "1";
+  t.after(async () => {
+    delete process.env.WAKA_BILLING;
+    await db.delete(tables.creditGrant).where(eq(tables.creditGrant.organizationId, orgId));
+    await db.update(tables.member).set({ role: "member" }).where(eq(tables.member.id, other.memberId));
+  });
+  const reply = await settle("job-message", "Invoices are open.");
+  signedIn = otherUserId;
+  for (const role of ["member", "admin"]) {
+    await db.update(tables.member).set({ role }).where(eq(tables.member.id, other.memberId));
+    for (const conversation of [jobId, threadId]) assert.equal((await ask(reply, { conversation })).status, 404);
+  }
+  signedIn = userId;
+  assert.equal((await ask(reply, { conversation: "a".repeat(24) })).status, 404);
+  assert.equal(calls.length, 0);
+  assert.deepEqual(await charges(), []);
+  await events.none();
+  const answers = await Promise.all(["app", "web"].map(async client => (await (await ask(reply, { conversation: jobId, client })).json()).suggestion));
+  assert.deepEqual(answers.filter(Boolean), ["Compare the invoices"]);
+  assert.equal(calls.length, 1);
+  assert.equal((await charges()).length, 1);
+  assert.equal((await db.query.creditGrant.findFirst({ where: { organizationId: orgId } }))!.remainingMicros, BigInt(900));
+  const event = ownProperties(await events.next());
+  assert.equal(event.place, "job");
+  assert.equal(event.client, answers[0] ? "app" : "web");
+  assert.doesNotMatch(JSON.stringify(event), new RegExp(`${jobId}|Compare|Invoices`));
+  await events.none();
+  const next = await settle("job-next", "More invoices.");
+  await ask(next, { conversation: jobId, client: "unknown" });
+  assert.equal(ownProperties(await events.next()).client, "web");
+});
+
+test("goal conversations get no offer and the route refuses them without generating", async (t) => {
+  const calls = gateway(t, says("Waka, Anything"));
+  const goal = "goal-" + randomUUID();
+  threadId = webThreadId(member.memberId, goal);
+  await settle("goal-message", "Done.");
+  const offers = await db.execute(sql`SELECT 1 FROM chat_state_cache WHERE key_prefix = 'web' AND cache_key = ${"next-step:" + threadId}`, "objects");
+  assert.deepEqual(offers, []);
+  for (const conversation of [goal, threadId, webThreadId(other.memberId, goal)]) {
+    assert.equal((await ask("goal-message", { conversation })).status, 404);
+  }
+  await startGoal({ app: "web", organizationId: orgId, userId, memberId: member.memberId, threadId }, {
+    title: "Invoices", instruction: "Count invoices", plan: ["Count"], capMicros: BigInt(1000), visibility: "org",
+  });
+  signedIn = otherUserId;
+  const history = web.routes.find(route => route.method === "GET")!;
+  const readable = await Reflect.get(history, "handler")(new Request("https://waka.example/eve/v1/web?" + new URLSearchParams({ conversation: threadId })), {} as never);
+  assert.equal(readable.status, 200, "the shared goal is readable by this member");
+  assert.equal((await ask("goal-message", { conversation: threadId })).status, 404);
+  assert.equal(calls.length, 0);
 });
 
 test("a page that asks before the reply is saved gets its suggestion once it is", async (t) => {

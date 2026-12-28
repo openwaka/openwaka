@@ -233,12 +233,12 @@ export const DOCS_UI_TRANSLATIONS: Record<DocsLocale, Record<string, string>> = 
 export type DocGroup = { category: DocCategory; title: string; articles: DocArticle[] };
 
 /** Read first in its group: what Waka is comes before how to start. */
-const LEADS = ["overview"];
+const LEADS = ["overview", "getting-started"];
 
-/** Public, shipped articles in group order; in a group, LEADS first, then by id (the manual's own order). */
+/** Public, shipped articles in group order; in a group, LEADS first in their order, then by id (the manual's own order). */
 export function publishedArticles(topics: readonly ManualTopic[] = productManual.topics): DocArticle[] {
   const rank = (category: string) => DOC_CATEGORIES.indexOf(category as DocCategory);
-  const lead = (id: string) => (LEADS.includes(id) ? 0 : 1);
+  const lead = (id: string) => (LEADS.includes(id) ? LEADS.indexOf(id) : LEADS.length);
   return topics
     .filter((topic) => topic.visibility === "public" && topic.status === "shipped" && rank(topic.category) >= 0)
     .map(({ id, title, summary, category, body }) => ({ id, title, summary, category, body }))

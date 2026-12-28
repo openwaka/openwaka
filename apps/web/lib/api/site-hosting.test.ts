@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { siteHosting, siteSettings, sitesEnabled } from "./site-hosting";
+import { siteHosting, siteSettings, sitesEnabled, sitesEnabledForOrg, sitesMaxPerOrg } from "./site-hosting";
 
 const settings = { key: "fake", token: "fake", team: "team", org: "org" };
 const doc = "test-id", name = "waka-site-test-id";
@@ -14,6 +14,35 @@ test("Site hosting is opt-in per team and requires all credentials", () => {
   assert.equal(sitesEnabled("c", env), false);
   assert.equal(sitesEnabled("a", { ...env, WAKA_SITES_NEON_API_KEY: "" }), false);
   assert.equal(sitesEnabled("c", { ...env, WAKA_SITES_ORGS: "*" }), true);
+});
+
+test("sitesEnabledForOrg supports paid rollout mode and sitesMaxPerOrg parses optional per-team cap", async () => {
+  const base = { WAKA_SITES_VERCEL_TOKEN: "fake", WAKA_SITES_VERCEL_TEAM_ID: "team", WAKA_SITES_NEON_API_KEY: "fake", WAKA_SITES_NEON_ORG_ID: "org" };
+  let checkedPaid = 0;
+  const checkPaid = async (orgId: string) => { checkedPaid += 1; return orgId === "paid-org"; };
+
+  // With billing on and WAKA_SITES_ORGS=paid, only paid teams (and any explicit allowlist entries) are enabled.
+  const paidEnv = { ...base, WAKA_BILLING: "1", WAKA_SITES_ORGS: "paid,allow-org" };
+  assert.equal(await sitesEnabledForOrg("allow-org", paidEnv, checkPaid), true);
+  assert.equal(checkedPaid, 0, "explicit allowlist skips DB paid check");
+  assert.equal(await sitesEnabledForOrg("paid-org", paidEnv, checkPaid), true);
+  assert.equal(await sitesEnabledForOrg("free-org", paidEnv, checkPaid), false);
+  assert.equal(checkedPaid, 2);
+
+  // With billing off, WAKA_SITES_ORGS=paid enables all teams without querying billing.
+  assert.equal(await sitesEnabledForOrg("free-org", { ...base, WAKA_SITES_ORGS: "paid" }, checkPaid), true);
+  assert.equal(checkedPaid, 2);
+
+  // Missing provider settings always disable Sites.
+  assert.equal(await sitesEnabledForOrg("paid-org", { ...paidEnv, WAKA_SITES_VERCEL_TOKEN: "" }, checkPaid), false);
+
+  // Per-team cap parsing.
+  assert.equal(sitesMaxPerOrg({}), null);
+  assert.equal(sitesMaxPerOrg({ WAKA_SITES_MAX_PER_ORG: "" }), null);
+  assert.equal(sitesMaxPerOrg({ WAKA_SITES_MAX_PER_ORG: "0" }), null);
+  assert.equal(sitesMaxPerOrg({ WAKA_SITES_MAX_PER_ORG: "-2" }), null);
+  assert.equal(sitesMaxPerOrg({ WAKA_SITES_MAX_PER_ORG: "abc" }), null);
+  assert.equal(sitesMaxPerOrg({ WAKA_SITES_MAX_PER_ORG: " 5 " }), 5);
 });
 
 test("a stale lookup can never write to or remove a differently named project", async () => {
@@ -141,6 +170,48 @@ test("a deployment after a rollback is promoted, and never reported while an old
     assert.deepEqual(promoted, ["/v10/projects/pid/promote/build"]);
     assert.equal(checks, 1);
   }
+});
+
+test("Site hosting resolves projectId and adds or removes Neon Auth trusted domains", async () => {
+  const domains: string[] = ["https://" + name + ".vercel.app"];
+  let deleteCalls = 0;
+  const host = siteHosting(settings, async (url, init) => {
+    const parsed = new URL(String(url));
+    const path = parsed.pathname;
+    if (parsed.hostname === "api.vercel.com") return reply(project);
+    if (path.endsWith("/projects")) return reply({ projects: [project] });
+    if (path.endsWith("/pid")) return reply({ project });
+    if (path.endsWith("/branches")) return reply({ branches: [{ id: "main-b", default: true }] });
+    if (path.endsWith("/auth/domains")) {
+      if (init?.method === "POST") {
+        const body = JSON.parse(String(init.body)) as { domain: string; auth_provider: string };
+        assert.equal(body.auth_provider, "better_auth");
+        domains.push(body.domain);
+        return reply({ domain: body.domain });
+      }
+      if (init?.method === "DELETE") {
+        deleteCalls++;
+        const body = JSON.parse(String(init.body)) as { auth_provider: string; domains: { domain: string }[] };
+        assert.equal(body.auth_provider, "better_auth");
+        for (const item of body.domains) {
+          const idx = domains.indexOf(item.domain);
+          if (idx >= 0) domains.splice(idx, 1);
+        }
+        return new Response(null, { status: 204 });
+      }
+      return reply({ domains: domains.map(domain => ({ domain })) });
+    }
+    return reply({});
+  });
+  assert.equal(await host.projectId(doc), "pid");
+  await host.neon.addDomain(doc, "https://portal.example.com");
+  await host.neon.addDomain(doc, "https://portal.example.com");
+  assert.deepEqual(domains, ["https://" + name + ".vercel.app", "https://portal.example.com"]);
+  await host.neon.removeDomain(doc, "https://never-added.example.com");
+  assert.equal(deleteCalls, 0, "skips DELETE when domain is absent from Neon Auth allowlist");
+  await host.neon.removeDomain(doc, "https://portal.example.com");
+  assert.equal(deleteCalls, 1);
+  assert.deepEqual(domains, ["https://" + name + ".vercel.app"]);
 });
 
 test("preview hosting forks a Neon preview branch, retries on 423 lock, deploys preview env and cleans up alias and branch", async () => {

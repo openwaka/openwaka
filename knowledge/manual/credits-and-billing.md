@@ -28,9 +28,13 @@ Disconnecting an app or losing a member leaves earned credits intact. Each works
 
 ## Availability and prerequisites
 
+Where offered, US$200 from [early access](early-access.md) replaces starter credits.
+
 Billing is on at openwaka.com. With billing off, usage is unmetered and Billing is hidden. Outside services may still charge. Plans, top-ups and invoices require Stripe. Without it, the operator adds credits.
 
 Free teams use Claude Sonnet 5.6. Upgrading to Team unlocks [model choice](model-selection.md), including `!fast` and `!deep`.
+
+Hosting for [sites with sign-in](sites-with-sign-in.md) (the site and its database) is covered by the operator and does not deduct credits—only the chat turns that build, update or query a site spend credits. Depending on the deployment, sites with sign-in may be open to all teams or to Team plans, and may have a per-team site limit.
 
 ## How to use it
 
@@ -54,4 +58,4 @@ Free teams use Claude Sonnet 5.6. Upgrading to Team unlocks [model choice](model
 
 ## Common misconceptions
 
-Only admins can buy credits. Members can request them, and Waka can notify admins. Everyone spends from the same balance.
+Only admins can buy credits. Members can request them, and Waka can notify admins.

@@ -1,20 +1,25 @@
 import { randomUUID } from "node:crypto";
 import { posix } from "node:path";
-import { db, DocError, DOC_SOURCE_MAX_BYTES, sha256Hex, SiteSqlError, sitePreviewUrl, siteUrl } from "@waka/db";
+import { db, docDataConfirmation, docDataFingerprint, docDataSources, DocError, DOC_SOURCE_MAX_BYTES, listDocAccessMembers, sha256Hex, SiteSqlError, sitePreviewUrl, siteUrl, type DocDataSource } from "@waka/db";
 import { defineDynamic, defineTool, type ToolContext } from "eve/tools";
 import { z } from "zod";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
-import { createSitePreview, discardSitePreview, managedSite, promoteSitePreview, publishSite, readSitePreview, siteData } from "../../lib/api/sites";
-import { SiteError, sitesEnabled } from "../../lib/api/site-hosting";
-import { packSite, unpackSite } from "../../lib/api/site-source";
+import { captureDocDataChange } from "../../lib/api/doc-data";
+import { listSiteDomains, manageSiteDomain } from "../../lib/api/doc-domains";
+import { docHostname } from "../../lib/api/doc-hostname";
+import { assertTeamSiteLimit, createSitePreview, discardSitePreview, managedSite, promoteSitePreview, publishSite, readSitePreview, siteData } from "../../lib/api/sites";
+import { SiteError, sitesEnabledForOrg } from "../../lib/api/site-hosting";
+import { packSite, requireSiteLiveDataNames, unpackSite } from "../../lib/api/site-source";
 import { inferApprovalLocale, SITE_APPROVAL_COPY } from "@waka/protocol/approval-copy";
 import { authBaseURL } from "../../lib/auth/origin";
 import { docUrl } from "../../lib/docs-origin";
 import { chatAudience, verifiedInteractiveChat } from "../lib/chat-audience";
 import { cardText, reviewPrompt } from "../lib/connector-approval-copy";
 import { memberLocale } from "../lib/connector-sign-in";
+import { checkDocData, docDataLines, docDataSchema, resolveDocData } from "../lib/doc-live-data";
 import { defaultDelivery, eventDestination } from "../lib/event-destination";
 import { claimReview, claimReviewTarget, reviewedApproval } from "../lib/reviewed-change";
+import { type Line } from "../lib/settings-approval-copy";
 import { siteAccess } from "../lib/site-access";
 import { sandboxFilePath } from "../lib/whatsapp-files";
 import { shellQuote, workspaceDirectory } from "../lib/workspace";
@@ -25,6 +30,7 @@ const people = z.array(z.object({ email, account: z.string().trim().min(1).max(1
 const publish = z.object({
   path: z.string().min(1), title: z.string().trim().min(1).max(200).optional(),
   docId: z.string().min(1).optional(), expectedVersion: z.number().int().nonnegative().optional(), people: people.optional(),
+  data: docDataSchema.optional().describe("Optional live connected-account data sources read via liveData(name) from @/lib/waka. Set select.accountField to scope rows to each client's account; omit for team-only data. Omit on updates to keep existing sources, or pass [] to remove them."),
   changes: z.string().trim().min(1).max(300).optional().describe("Updates only. One sentence for the approval card, in the language of the Site title: what people will see change."),
 }).strict();
 const docId = z.string().min(1);
@@ -34,6 +40,13 @@ const data = z.discriminatedUnion("action", [
   z.object({ docId, action: z.literal("change"), statement }).strict(),
   z.object({ docId, action: z.literal("add_people"), people }).strict(),
   z.object({ docId, action: z.literal("remove_people"), emails: z.array(email).min(1).max(100) }).strict(),
+]);
+const hostname = z.string().trim().min(1).max(255);
+const siteDomainInput = z.discriminatedUnion("action", [
+  z.object({ docId, action: z.literal("list") }).strict(),
+  z.object({ docId, action: z.literal("add"), hostname }).strict(),
+  z.object({ docId, action: z.literal("check"), hostname }).strict(),
+  z.object({ docId, action: z.literal("remove"), hostname }).strict(),
 ]);
 const previewAction = z.discriminatedUnion("action", [
   z.object({
@@ -46,7 +59,7 @@ const previewAction = z.discriminatedUnion("action", [
 type Context = Pick<ToolContext, "session" | "abortSignal" | "getSandbox">;
 async function actorFor({ session }: Context) {
   const actor = await verifiedInteractiveChat(session, session.turn?.id, () => chatAudience(session.auth));
-  if (!actor || session.auth.current?.attributes.webAudience || session.auth.current?.attributes.eventRunId || !sitesEnabled(actor.organizationId))
+  if (!actor || session.auth.current?.attributes.webAudience || session.auth.current?.attributes.eventRunId || !await sitesEnabledForOrg(actor.organizationId))
     throw new SiteError("A verified interactive internal chat with Sites enabled is required.");
   return { organizationId: actor.organizationId, userId: actor.userId, teamOnly: actor.sharedRoom };
 }
@@ -80,6 +93,13 @@ function safe(error: unknown): never {
 const clients = (list: z.infer<typeof people>, channel: string) =>
   list.map(person => cardText(person.email + " · " + person.account, channel));
 
+function formatDataLine(line: Line, channel: string) {
+  if (typeof line === "string") return line;
+  if (line.item !== undefined) return `• ${cardText(line.item, channel)}`;
+  const value = line.from === undefined ? cardText(line.to ?? "", channel) : `${cardText(line.from, channel)} → ${cardText(line.to ?? "", channel)}`;
+  return line.label ? `${line.label} · ${value}` : value;
+}
+
 async function publication(raw: unknown, ctx: Context) {
   // Parsing puts the fields in one order, so the pin is the same for the card and the call.
   const input = publish.parse(raw);
@@ -89,20 +109,53 @@ async function publication(raw: unknown, ctx: Context) {
     throw new SiteError("Provide a title for a new Site or docId and expectedVersion to update it.");
   if (expectedVersion && !input.changes) throw new SiteError("Say in changes what people will see change.");
   let title = input.title;
+  let currentVersionId: string | null = null;
+  let visibility: "team" | "specific" = "team";
+  let memberIds: string[] = [];
   if (docId && expectedVersion === 0) {
+    await assertTeamSiteLimit(actor.organizationId);
     const pending = await db.query.doc.findFirst({ where: { id: docId, organizationId: actor.organizationId, createdByUserId: actor.userId },
       with: { versions: { limit: 1 } } });
     if (!pending || pending.versions.length) throw new DocError("version_conflict");
     title = pending.title;
+    if (pending.visibility === "specific") {
+      visibility = "specific";
+      memberIds = (await listDocAccessMembers(actor, docId)).map(row => row.memberId).sort();
+    }
   } else if (docId) {
     const found = await managedSite(actor, docId);
     if (found.currentVersion !== expectedVersion) throw new DocError("version_conflict");
     title = found.doc.title;
+    currentVersionId = found.currentVersionId;
+    if (found.doc.visibility === "specific") {
+      visibility = "specific";
+      memberIds = (await listDocAccessMembers(actor, docId)).map(row => row.memberId).sort();
+    }
+  } else {
+    await assertTeamSiteLimit(actor.organizationId);
   }
   const files = await readSource(input.path, ctx);
   const { auth } = ctx.session;
+  const currentSources: DocDataSource[] = currentVersionId ? await docDataSources(currentVersionId) : [];
+  const resolvedData = input.data !== undefined
+    ? await resolveDocData(input.data, auth, currentSources, { allowAccountField: true }).catch(err => { throw new SiteError(err instanceof Error ? err.message : "Invalid live data."); })
+    : undefined;
+  const effectiveSources = resolvedData ?? currentSources;
+  requireSiteLiveDataNames(files, effectiveSources);
+  const dataChanged = docDataFingerprint(effectiveSources) !== docDataFingerprint(currentSources);
+  const addedSources = dataChanged
+    ? effectiveSources.filter(source => !currentSources.some(row => docDataFingerprint([row]) === docDataFingerprint([source])))
+    : [];
+  if (addedSources.length) {
+    await checkDocData(actor.organizationId, addedSources).catch(err => { throw new SiteError(err instanceof Error ? err.message : "Invalid live data."); });
+  }
+  const confirmData = dataChanged
+    ? await docDataConfirmation(currentVersionId, effectiveSources, visibility, memberIds)
+    : undefined;
+
   const channel = auth.current!.authenticator;
-  const copy = SITE_APPROVAL_COPY[inferApprovalLocale([title, input.changes].filter(Boolean).join("\n"), await memberLocale(actor.userId))];
+  const locale = inferApprovalLocale([title, input.changes].filter(Boolean).join("\n"), await memberLocale(actor.userId));
+  const copy = SITE_APPROVAL_COPY[locale];
   const existing = expectedVersion ? await db.query.eventHandler.findFirst({
     where: { organizationId: actor.organizationId, sourceId: "site_" + docId, handlerType: "script" },
     orderBy: { createdAt: "asc" }, columns: { id: true, deliveryChannel: true, targetChatId: true, createdByUserId: true },
@@ -122,14 +175,18 @@ async function publication(raw: unknown, ctx: Context) {
   const label = expectedVersion && !existing ? copy.none : chatLabel ? chatLabel
     : destination?.label ?? ((existing?.deliveryChannel ?? delivery.deliveryChannel) === "slack_dm" ? copy.slack_dm : copy.web)
       + (recipient ? " · " + recipient.name : "");
+  const dataPromptLines = dataChanged || effectiveSources.length
+    ? (await docDataLines(effectiveSources, { visibility, memberIds }, locale)).map(line => formatDataLine(line, channel))
+    : [];
   const prompt = reviewPrompt([expectedVersion ? copy.update : copy.create, cardText(title!, channel),
-    ...(expectedVersion ? [copy.changes + " · " + cardText(input.changes!, channel)] : []), copy.to + " · " + cardText(label, channel), ...clients(input.people ?? [], channel)].join("\n"), channel);
-  const pin = JSON.stringify([input, title, sha256Hex(await packSite(files)), existing ?? [delivery, destination]]);
-  return { actor, pin, prompt, files, delivery: { deliveryChannel: delivery.deliveryChannel, destination } };
+    ...(expectedVersion ? [copy.changes + " · " + cardText(input.changes!, channel)] : []),
+    copy.to + " · " + cardText(label, channel), ...clients(input.people ?? [], channel), ...dataPromptLines].join("\n"), channel);
+  const pin = JSON.stringify([input, title, sha256Hex(await packSite(files)), existing ?? [delivery, destination], confirmData ?? null]);
+  return { actor, pin, prompt, files, data: resolvedData, confirmData, delivery: { deliveryChannel: delivery.deliveryChannel, destination } };
 }
 
 export const publishSiteTool = defineTool({
-  description: "Publish a Site with sign-in and stored data after loading site-with-login. Give a clean sandbox directory path, title for first publish or docId, expectedVersion and changes for an update. people adds client emails with account labels. Requires requester approval every time.",
+  description: "Publish a Site with sign-in and stored data after loading site-with-login. Give a clean sandbox directory path, title for first publish or docId, expectedVersion and changes for an update. people adds client emails with account labels. data connects live read-only sources (use select.accountField to scope rows to each client). Requires requester approval every time.",
   inputSchema: publish,
   availableInSubagents: false,
   approval: reviewedApproval("site-publish-target", (input, ctx) => publication(input, ctx).catch(safe)),
@@ -137,7 +194,15 @@ export const publishSiteTool = defineTool({
     const plan = await publication(input, ctx).catch(safe);
     const check = await claimReview("site-publish-target", plan.actor, ctx);
     check(plan.pin);
-    const result = await publishSite({ ...input, files: plan.files, actor: plan.actor, delivery: plan.delivery }).catch(safe);
+    const result = await publishSite({
+      ...input,
+      files: plan.files,
+      actor: plan.actor,
+      delivery: plan.delivery,
+      data: plan.data,
+      confirmData: plan.confirmData,
+    }).catch(safe);
+    await captureDocDataChange(result, plan.actor, "chat");
     return { docId: result.doc.id, siteUrl: siteUrl(result.doc.id), version: result.version.number,
       readerUrl: docUrl(result.doc.id, { primaryOrigin: authBaseURL(), visibility: result.doc.visibility }) };
   },
@@ -179,6 +244,47 @@ export const siteDataTool = defineTool({
   },
 });
 
+export const siteDomainTool = defineTool({
+  description: "Manage custom domains for a Site with sign-in as its creator or a team admin. list shows connected domains and status, add reserves a domain and returns the DNS TXT and routing records to add within 2 hours, check verifies DNS and activates sign-in on that domain, and remove disconnects it (requires approval).",
+  inputSchema: siteDomainInput,
+  availableInSubagents: false,
+  approval: reviewedApproval("site-domain-target", async (raw, ctx) => {
+    const input = siteDomainInput.parse(raw);
+    if (input.action !== "remove") return null;
+    const actor = await actorFor(ctx).catch(safe);
+    const { doc } = await managedSite(actor, input.docId).catch(safe);
+    const normalized = docHostname(input.hostname);
+    if (!normalized) throw new SiteError("Enter your own domain without a protocol, port or path.");
+    const channel = ctx.session.auth.current!.authenticator;
+    const copy = SITE_APPROVAL_COPY[inferApprovalLocale(doc.title, await memberLocale(actor.userId))];
+    const pin = JSON.stringify({ docId: doc.id, hostname: normalized });
+    return { actor, pin, prompt: reviewPrompt([copy.removeDomain, cardText(doc.title, channel), cardText(normalized, channel)].join("\n"), channel) };
+  }),
+  async execute(input, ctx) {
+    const actor = await actorFor(ctx).catch(safe);
+    const { doc } = await managedSite(actor, input.docId).catch(safe);
+    if (input.action === "list") {
+      const items = await listSiteDomains(actor.organizationId, doc.id).catch(safe);
+      return { items };
+    }
+    if (input.action === "remove") {
+      const normalized = docHostname(input.hostname);
+      if (!normalized) throw new SiteError("Enter your own domain without a protocol, port or path.");
+      const check = await claimReview("site-domain-target", actor, ctx);
+      check(JSON.stringify({ docId: doc.id, hostname: normalized }));
+    }
+    const result = await manageSiteDomain({
+      orgId: actor.organizationId,
+      docId: doc.id,
+      userId: actor.userId,
+      action: input.action,
+      hostname: input.hostname,
+    }).catch(safe);
+    if (!result.ok) throw new SiteError(result.error);
+    return result.domain ? { domain: result.domain } : { ok: true };
+  },
+});
+
 async function previewPlan(raw: unknown, ctx: Context) {
   const input = previewAction.parse(raw);
   const actor = await actorFor(ctx);
@@ -188,6 +294,7 @@ async function previewPlan(raw: unknown, ctx: Context) {
   if (input.action === "create") {
     if (found.currentVersion !== input.expectedVersion) throw new DocError("version_conflict");
     const files = await readSource(input.path, ctx);
+    requireSiteLiveDataNames(files, await docDataSources(found.currentVersionId));
     const copy = SITE_APPROVAL_COPY[inferApprovalLocale([found.doc.title, input.changes].join("\n"), await memberLocale(actor.userId))];
     const prompt = reviewPrompt([copy.preview, cardText(found.doc.title, channel), copy.changes + " · " + cardText(input.changes, channel)].join("\n"), channel);
     const pin = JSON.stringify([input, found.doc.title, sha256Hex(await packSite(files))]);
@@ -237,4 +344,4 @@ export const sitePreviewTool = defineTool({
   },
 });
 
-export default defineDynamic(async ctx => await siteAccess(ctx) ? { publish_site: publishSiteTool, site_preview: sitePreviewTool, site_data: siteDataTool } : null);
+export default defineDynamic(async ctx => await siteAccess(ctx) ? { publish_site: publishSiteTool, site_preview: sitePreviewTool, site_data: siteDataTool, site_domain: siteDomainTool } : null);

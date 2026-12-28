@@ -18,6 +18,7 @@ When email is set up on the installation, Waka sends short emails about your acc
 Emails to you:
 
 - Sign-in codes and secondary verification codes.
+- Where [early access](early-access.md) is enabled, approval in your application's language, with its expiry date. Activate your account and create the eligible team before that date to receive US$200. A resend replaces the link without extending approval. Declining sends no email.
 - A welcome email when you create an account. Accounts created with Continue with Slack or Add to Slack do not get one.
 - A confirmation after your account is deleted.
 - An invitation when an admin invites you to a team.

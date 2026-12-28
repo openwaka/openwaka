@@ -21,9 +21,13 @@ Os créditos ficam mesmo se alguém sair ou desconectar um app. Cada workspace, 
 
 ## Disponibilidade e pré-requisitos
 
+Onde oferecido, o [acesso antecipado](early-access.md) dá US$ 200 em créditos após a aprovação, a ativação da conta e a criação da primeira equipe elegível. Eles substituem todas as etapas iniciais dessa equipe e futuras ofertas iniciais de quem a criou, mas não as dos colegas. Contas mais antigas mantêm o acesso, sem essa oferta.
+
 A cobrança está ativa em openwaka.com. Sem cobrança, o uso não é medido e a página Cobrança fica oculta. Serviços externos podem cobrar. Planos, recargas e faturas exigem Stripe. Sem ele, o operador adiciona créditos.
 
 Equipes no plano grátis usam Claude Sonnet 5.6. Fazer upgrade para o plano Team libera a [escolha de modelos](model-selection.md), inclusive `!fast` e `!deep`.
+
+A hospedagem de [sites com login](sites-with-sign-in.md) (o site e o banco de dados) é coberta pelo operador e não desconta créditos — apenas as conversas que criam, atualizam ou consultam o site consomem créditos. Conforme a instalação, o recurso pode estar liberado para todas as equipes ou para planos Team, com eventual limite de sites por equipe.
 
 ## Como usar
 

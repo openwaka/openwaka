@@ -16,7 +16,7 @@ import { MessageResponse } from "@/components/ai-elements/message";
 import { ChannelLogo } from "@/components/brand-icons";
 import { webBatchCard } from "@waka/protocol/batch-selection";
 import { BatchApprovalChoices, ChatApprovalCard, ChatApprovalChoices } from "@/components/chat-approval-choices";
-import { NextStepSuggestion, answeredMessage, useNextStep } from "@/components/chat-next-step";
+import { NextStepSend, NextStepSuggestion, answeredMessage, useNextStep } from "@/components/chat-next-step";
 import { ChatCopyReply } from "@/components/chat-reply-parts";
 import { DocAccessCard } from "@/components/doc-access-card";
 import { GoalPlanCard } from "@/components/goal-plan-card";
@@ -249,6 +249,12 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
   const thread = conversation ?? "chat";
   const main = !place;
   const { t, locale } = useLocale();
+  const { orgId } = useWorkbenchOrg();
+  const [nextStepSend] = React.useState(() => new NextStepSend());
+  function confirmNextStep(id: string) {
+    const edited = nextStepSend.confirm(id);
+    if (edited !== undefined) trackProductEvent("waka_next_step", { org_id: orgId, action: "sent", edited, client: "web", place: jobId ? "job" : "chat" });
+  }
   const [draft, setDraft] = React.useState(() =>
     typeof window !== "undefined" && !place ? new URLSearchParams(window.location.search).get("prompt") ?? "" : "",
   );
@@ -301,6 +307,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
       const index = sent.findLastIndex(message => message.role === "user");
       const user = sent[index];
       if (isAbort || isError || isDisconnect) setPaused(true);
+      if (user && sent.at(-1)?.role === "assistant" && textOf(sent.at(-1)!)) confirmNextStep(user.id);
       if (isAbort || !user) return;
       // A colleague can have written between the card and the click on it.
       const priorId = sent.slice(0, index).findLast(message => message.role === "assistant")?.id;
@@ -363,6 +370,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
   function restoreDraft(user: UIMessage) {
     // Reserve the composer synchronously when several interrupted sends settle together.
     canRestore.current = false;
+    nextStepSend.restore(user.id);
     setDraft(textOf(user));
     // An answer goes out without the run, which is still attached.
     const { run, modelTier } = (user.metadata ?? {}) as Pick<QueuedMessage, "run" | "modelTier">;
@@ -372,7 +380,6 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
     setRejected(current => current.filter(item => item.id !== user.id));
   }
 
-  const { orgId } = useWorkbenchOrg();
   const attachments = useChatAttachments(orgId);
   const emptyDraft = canRestoreDraft(draft, attachments.items.length, attachments.skipped);
   const canRestore = React.useRef(emptyDraft);
@@ -462,6 +469,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
       const active = history?.running?.messageId === id;
       // A card the turn showed before it went on is not its reply.
       const recovered = !active && !history?.pending?.includes(id) && history?.messages.some(message => message.role === "assistant" && message.id.startsWith(webReplyPrefix(id)) && textOf(message));
+      if (recovered || active || history?.pending?.includes(id) || history?.handled?.includes(id)) confirmNextStep(id);
       if (recovered) {
         if (!send.steer && !send.user.parts.some(isIntro)) trackProductEvent("waka_reply_stream_recovered", {
           // eslint-disable-next-line react-hooks/purity -- runs when history arrives, never during render
@@ -671,6 +679,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
     place?.onSend?.("message");
     // eslint-disable-next-line react-hooks/purity -- runs on send, never during render
     const item = { id: generateId(), text: choice?.label ?? text, files, createdAt: Date.now(), ...(run && { run }), ...(smart && { modelTier: "smart" as const }) };
+    nextStepSend.submit(item.id, item.text);
     const queueThis = alternate ? mode === "steer" : mode === "queue";
     if (running && queueThis) {
       if (!queue.length) setPaused(false);
@@ -780,17 +789,19 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
   const [loaded] = React.useState(() => new Set(initialMessages.map(message => message.id)));
   const suggestionId = React.useId();
   const nextStep = useNextStep({
-    orgId, answered: main ? answeredMessage(messages, loaded, request?.reply) : null, streaming: busy, empty: emptyDraft,
+    orgId, conversation: jobId, answered: main ? answeredMessage(messages, loaded, request?.reply) : null, streaming: busy, empty: emptyDraft,
     quiet: hasUserTurn && !running && !interrupted.length && !queue.length && !rejected.length && !sendFailed && !error &&
       !resolvedPrompts.some(item => item && !item.disabled) &&
       !continuesElsewhere(visibleItems.at(-1)?.text ?? ""),
     onAccept: text => {
+      nextStepSend.accept(text);
       setDraft(text);
       setCaret(null);
       input.current?.focus();
       requestAnimationFrame(() => input.current?.setSelectionRange(text.length, text.length));
     },
   });
+  React.useEffect(() => { nextStepSend.change(draft); }, [draft, nextStepSend]);
   const closed = place?.closed;
   const discard = (id: string) => setRejected(current => current.filter(item => item.id !== id));
   const placeholder = place ? place.placeholder(!!activePromptId && resolvedPrompts[lastIndex]!.prompt.kind === "approval") : t("chatPlaceholder");
@@ -940,6 +951,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
                 attachments.add(files, "paste");
               }}
               onChange={(event) => {
+                nextStepSend.change(event.currentTarget.value);
                 setDraft(event.currentTarget.value);
                 setCaret(event.currentTarget.selectionStart);
                 setSelected(-1);

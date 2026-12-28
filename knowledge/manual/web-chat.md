@@ -18,7 +18,7 @@ The console's Chat page is private between you and your team's Waka. It shares s
 ## Availability and prerequisites
 
 - A job's run, Activity card or email links to its private conversation, titled with a way back to Chat. Other members, including admins, cannot read it. The console cannot start jobs yet.
-- The console opens Chat after sign-in, with no setup unless your installation asks a new team's admin to [finish two steps](getting-started.md).
+- Team members open Chat after sign-in, subject to [setup](getting-started.md). Creating a team may need [early-access approval](early-access.md).
 - Each team has its own main chat. Switching teams opens that team’s chat. It shows the latest 100 messages and expires after seven days without a message.
 
 ## How to use it
@@ -26,7 +26,7 @@ The console's Chat page is private between you and your team's Waka. It shares s
 If unlocked, pick **Balanced** or **Smart** in the message box for your next message, or type `!` for [commands](model-selection.md). Click one or use arrows and Enter or Tab. Escape closes the menu. Commands are highlighted.
 
 - Open Chat and type your request. In a new, empty conversation, Waka briefly introduces itself in your language: a few things it can do with your team's skills and connections, and which chat apps are available. This reply counts as a normal request.
-- After a reply, the empty box may suggest your next message in grey. Press Tab, or tap the arrow, to put it in the box, then edit or send it. Escape or typing dismisses it. It uses credits; admins can turn it off in Members → Settings.
+- Main and private job chats may suggest a message in grey after a reply. Tab or the arrow inserts it without sending. Escape or typing dismisses it. Goals have none. Suggestions use credits; admins can turn them off in Members → Settings.
 - Until you send your first message, a few playbook cards sit above the message box. Click one to put its request in the box, then edit or send it. Browse all skills opens the Skills page.
 - Type / at the start of the message box to pick a skill by name; the skill name is highlighted in your message. On the Skills page, Try in chat opens Chat with a sample request to send. Use in Slack copies it for your direct message.
 - Approvals and questions appear as buttons under Waka's reply. Click one, type its number or label, or reply in your own words to a single action (see [Approvals](approvals.md)). Buttons lock once you choose or once the conversation moves on. Cards for [Google comments](google-comments.md) stay open and need a click. Requests to sign in to a connected service or connect WhatsApp, Telegram or Slack (for admins) appear as a link or button card in chat.

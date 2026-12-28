@@ -30,7 +30,7 @@ A configuração inicial mostra etapas e recompensas. Adicione Slack ou [Teams n
 
 Quem acessa o console vê todas as páginas. Membros só do Teams podem escolher "Continuar com Microsoft Teams", se a opção aparecer. Quem usa só Slack precisa entrar com Slack, convite ou link. Apps de mensagens e cobrança exigem configuração. APIs próprias e MCP funcionam sem catálogo.
 
-No topo da barra lateral troque ou gerencie equipes e crie outra se permitido. Sua foto embaixo abre o menu da conta. Nele veja créditos se ativos, perfil, idioma e saída.
+No topo da barra lateral troque ou gerencie equipes e crie outra se permitido. Sua foto embaixo abre o menu da conta. Nele veja créditos se ativos, perfil, idioma e saída. Se a instalação exigir [acesso antecipado](early-access.md), você só pode criar uma equipe após a aprovação.
 
 ## Como usar
 

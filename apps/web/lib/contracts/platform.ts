@@ -129,3 +129,41 @@ export const RevokePlatformGrantResponseSchema = GetPlatformGrantResponseSchema.
   revoked: z.boolean(), revokedMicros: micros, revokedCredits: wholeCredits,
 });
 export type RevokePlatformGrantResponse = z.infer<typeof RevokePlatformGrantResponseSchema>;
+
+const EarlyAccessStatusSchema = z.enum(["pending", "approved", "declined"]);
+export const ListPlatformEarlyAccessQuerySchema = z.object({
+  status: EarlyAccessStatusSchema.default("pending"),
+  q: z.string().trim().max(200).default(""),
+  cursor: z.string().max(1000).transform((value, ctx) => {
+    const cursor = decodeCursor(value);
+    if (cursor) return cursor;
+    ctx.addIssue({ code: "custom", message: "Invalid application cursor" });
+    return z.NEVER;
+  }).optional(),
+}).strict();
+const PlatformEarlyAccessApplicationSchema = z.object({
+  id: z.string(), email: z.string(), company: z.string(), role: z.string(), companySize: z.string(), companyKind: z.string(),
+  chatApps: z.array(z.string()), tools: z.array(z.string()), firstTask: z.string(), locale: z.string(), sourcePage: z.string(),
+  status: EarlyAccessStatusSchema, createdAt: timestamp, reviewedAt: timestamp.nullable(),
+  approvalEmailSentAt: timestamp.nullable(), expiresAt: timestamp.nullable(), deletesAt: timestamp.nullable(), claimedAt: timestamp.nullable(),
+  organization: z.object({ id: z.string(), name: z.string() }).strict().nullable(),
+  existingAccount: z.boolean(), hadCredits: z.boolean(),
+}).strict();
+export type PlatformEarlyAccessApplication = z.infer<typeof PlatformEarlyAccessApplicationSchema>;
+export const ListPlatformEarlyAccessResponseSchema = z.object({
+  applications: z.array(PlatformEarlyAccessApplicationSchema), nextCursor: z.string().nullable(), pendingCount: z.number().int().nonnegative(),
+}).strict();
+export type ListPlatformEarlyAccessResponse = z.infer<typeof ListPlatformEarlyAccessResponseSchema>;
+export const GetPlatformEarlyAccessResponseSchema = z.object({ application: PlatformEarlyAccessApplicationSchema }).strict();
+export type GetPlatformEarlyAccessResponse = z.infer<typeof GetPlatformEarlyAccessResponseSchema>;
+export const ReviewPlatformEarlyAccessBodySchema = z.object({
+  action: z.enum(["approve", "decline", "resend"]), expectedStatus: EarlyAccessStatusSchema,
+}).strict();
+export const ReviewPlatformEarlyAccessResponseSchema = z.object({
+  application: PlatformEarlyAccessApplicationSchema, emailSent: z.boolean(),
+}).strict();
+export type ReviewPlatformEarlyAccessResponse = z.infer<typeof ReviewPlatformEarlyAccessResponseSchema>;
+const PlatformEarlyAccessConflictSchema = z.object({
+  error: z.literal("conflict"), application: PlatformEarlyAccessApplicationSchema,
+}).strict();
+export type PlatformEarlyAccessConflict = z.infer<typeof PlatformEarlyAccessConflictSchema>;

@@ -8,6 +8,7 @@ import { and, eq } from "drizzle-orm";
 
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import { sealCredentials } from "../../lib/api/custom-api-config";
+import { connectorBatch } from "../lib/connector-batch";
 import { scriptedDecisions } from "../lib/decision-fixture";
 import { scheduledToolsContext } from "../lib/scheduled-tools-fixture";
 import { slackWorkspace } from "../lib/slack-room-fixture";
@@ -324,6 +325,8 @@ test("action IDs of MCP tools and REST methods route to their own handler", () =
   assert.throws(() => execution({ actionId: "mcp:srv:tool", query: { a: 1 } }), /in input/);
   assert.throws(() => execution({ actionId: "mcp:srv:to\nol" }), /Control characters/);
   assert.throws(() => execution({ items: [{ actionId: "mcp:srv:a", input: {} }, { actionId: "mcp:srv:b", input: {} }] }), /items only/);
+  const batch = { service: "gmail", scope: "personal", items: [{ actionId: "gmail.send_email", input: { to: "a@example.test" } }, { actionId: "gmail.send_email", input: { to: "b@example.test" } }] };
+  for (const askFirst of [true, false]) assert.deepEqual(connectorBatch.parse(execution({ ...batch, askFirst }).input), batch);
   assert.throws(() => connection({ action: "connect", source: "mcp" }), /team admin/);
   assert.throws(() => connection({ action: "connect", source: "custom_api" }), /draft/);
   assert.throws(() => management({ action: "rename_account", source: "mcp" }), /manage_mcp_server/);

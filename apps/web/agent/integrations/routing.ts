@@ -69,7 +69,9 @@ export function execution(raw: unknown) {
   const { actionId, items, targetId, ...args } = parsed;
   if (items) {
     if (actionId || targetId || items.some(item => actionSource(item.actionId) !== "oomol")) throw new Error("Use items only for an OOMOL batch.");
-    return { name: "connector_execute_batch", input: { ...args, items } };
+    // A batch always shows an approval card, so askFirst adds nothing and its schema has no such field.
+    const { askFirst: _, ...batch } = args;
+    return { name: "connector_execute_batch", input: { ...batch, items } };
   }
   if (!actionId) throw new Error("Provide actionId or items.");
   const source = actionSource(actionId);

@@ -1787,6 +1787,8 @@
   "modelBalanced": "Ausgewogen",
   "modelFast": "Schnell",
   "modelDeep": "Ausführlich",
+  "modelSmart": "Smart",
+  "modelSteersReply": "Gehört zur laufenden Antwort und behält deren Modell. Für Smart auf „Einreihen“ umstellen.",
   "teamSectionWaka": "Waka",
   "teamWakaName": "Name",
   "teamWakaNameHint": "Wie sich Waka in Chats nennt",

@@ -1787,6 +1787,8 @@
   "modelBalanced": "Equilibrado",
   "modelFast": "Rápido",
   "modelDeep": "Aprofundado",
+  "modelSmart": "Inteligente",
+  "modelSteersReply": "Entra na resposta em andamento e mantém o modelo dela. Para usar o Inteligente, mude para “Enfileirar”.",
   "teamSectionWaka": "Waka",
   "teamWakaName": "Nome",
   "teamWakaNameHint": "Como a Waka se apresenta nas conversas",

@@ -1,6 +1,13 @@
 import "server-only";
 import { createHmac } from "node:crypto";
 
+export type LiveDataResult<T = Record<string, unknown>> = {
+  rows: T[];
+  updatedAt: string | null;
+  stale: boolean;
+  stopped: boolean;
+};
+
 /** Tells Waka something happened in the Site. Waka posts it to the team's chat. Never throws. */
 export async function notifyWaka(event: { type: string; summary: string; link?: string }) {
   const url = process.env.WAKA_EVENT_URL, secret = process.env.WAKA_EVENT_SECRET;
@@ -16,5 +23,30 @@ export async function notifyWaka(event: { type: string; summary: string; link?: 
   } catch (error) {
     console.error("Waka event failed", error instanceof Error ? error.name : "unknown");
     return false;
+  }
+}
+
+/**
+ * Loads one live connected-account source for the signed-in person. Client rows are filtered on Waka's server using
+ * the signed-in member's account. Never throws; returns `stopped: true` when disconnected or unavailable.
+ */
+export async function liveData<T = Record<string, unknown>>(name: string): Promise<LiveDataResult<T>> {
+  const { requireMember } = await import("./member");
+  const member = await requireMember();
+  const url = process.env.WAKA_DATA_URL, secret = process.env.WAKA_DATA_SECRET;
+  if (!url || !secret) return { rows: [], updatedAt: null, stale: true, stopped: true };
+  const timestamp = String(Date.now());
+  const body = JSON.stringify({ role: member.role, account: member.account, names: [name] });
+  const signature = "sha256=" + createHmac("sha256", secret).update(timestamp + "." + body).digest("hex");
+  try {
+    const response = await fetch(url, {
+      method: "POST", body, cache: "no-store", signal: AbortSignal.timeout(10000),
+      headers: { "content-type": "application/json", "x-waka-timestamp": timestamp, "x-waka-signature": signature },
+    });
+    if (!response.ok) return { rows: [], updatedAt: null, stale: true, stopped: response.status === 404 };
+    const payload = await response.json() as { sources?: Record<string, LiveDataResult<T>> };
+    return payload.sources?.[name] ?? { rows: [], updatedAt: null, stale: true, stopped: true };
+  } catch {
+    return { rows: [], updatedAt: null, stale: true, stopped: false };
   }
 }

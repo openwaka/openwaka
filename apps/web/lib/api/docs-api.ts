@@ -147,8 +147,8 @@ export async function docRestoreResponse(actor: DocActor, docId: string, body: u
   return docJson({ id: r.doc.id, version: r.version.number, ...(r.version.sourceFormat === "app" && { storedDataRestored: false }) });
 }
 export async function restoreDocVersion(actor: DocActor, docId: string, { version, expectedVersion, confirmData }: { version: number; expectedVersion: number; confirmData?: string }, blobs: BlobStore, surface: "reader" | "chat") {
-  const restored = await restoreDoc(actor, docId, version, expectedVersion, blobs, confirmData, async source =>
-    publishSite({ actor, docId, expectedVersion, blobs, files: await unpackSite(source), restore: true }));
+  const restored = await restoreDoc(actor, docId, version, expectedVersion, blobs, confirmData, async (source, { data, restoredVersionId }) =>
+    publishSite({ actor, docId, expectedVersion, blobs, files: await unpackSite(source), restore: true, data, restoredVersionId, confirmData }));
   captureProductEvent("waka_doc_version_restored", {
     userId: actor.userId, orgId: actor.organizationId, key: restored.version.id, at: restored.version.createdAt, ...(surface === "chat" && { source: "agent" as const }),
   }, { source_surface: surface });

@@ -37,6 +37,8 @@ To show figures from a connected account without letting people enter anything, 
 
 **Choose teammates.** Use **Share** on the Docs page to open the site to the whole team or to specific people. Someone who leaves the team loses access.
 
+**Show live data from a connected account.** Tell Waka which connected account and fields to display, such as “Show each client their last 7 days of ad spend from our team account alongside the approval form.” Waka checks the read once and lists the account, fields and client scoping on the approval card. Clients see only rows matching their own account; team members see all rows. If a refresh fails, the page shows when the data was last updated; if the account is disconnected, the page shows that updates have stopped without erroring.
+
 **Change it.** “Add a due date to each delivery.” Waka changes the site, says on the card what changes and publishes after you approve. The stored data stays.
 
 **Use the data in chat.** “Which clients have not approved their delivery?” Waka looks it up. It asks for your approval before it changes any data.
@@ -51,7 +53,7 @@ To show figures from a connected account without letting people enter anything, 
 
 - Everyone signs in. These sites have no public link.
 - They have no [own domain](online-docs.md) and cannot be downloaded as PDF or HTML.
-- They cannot show live data from a connected account.
+- Live data from connected accounts is read-only inside the site; visitors cannot edit the connected account from the portal.
 - There is no test copy. An approved change is live for everyone. If publishing fails, the version before it stays live.
 - Earlier versions cannot be opened. The address always runs the latest one.
 - A teammate without a confirmed email address in Waka cannot sign in.

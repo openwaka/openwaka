@@ -1,11 +1,13 @@
 import { createHmac } from "node:crypto";
 import { createEventTrigger, openChannelSecret, type EventDelivery, db, DocError, SiteSqlError, publishDoc, readDoc, reserveSiteDoc, siteDatabase, siteUrl, tables, transaction, withDeletionLock,
-  type BlobStore, type Database, type DocActor, type DocAsset, type SitePerson } from "@waka/db";
+  type BlobStore, type Database, type DocActor, type DocAsset, type DocDataSource, type SitePerson } from "@waka/db";
 import { isPlaceholderEmail } from "@waka/db/placeholder-email";
 import { and, eq } from "drizzle-orm";
+import { appBaseURL } from "../auth/origin";
 import { inboundUrl } from "../event-links";
 import { captureProductEvent } from "../analytics/product-server";
 import { workspaceBlobStore } from "./blob-runtime";
+import { siteDataSecret } from "./site-data-api";
 import { SiteError, siteHosting, siteSettings, sitesEnabled } from "./site-hosting";
 import { packSite, siteFiles } from "./site-source";
 
@@ -103,6 +105,7 @@ async function siteWebhook(tx: Database, doc: Doc, actor: DocActor, delivery: Ev
 export async function publishSite(input: {
   actor: DocActor; docId?: string; expectedVersion?: number; title?: string;
   files: DocAsset[]; people?: SitePerson[]; blobs?: BlobStore; restore?: boolean; delivery?: EventDelivery;
+  data?: DocDataSource[]; confirmData?: string; restoredVersionId?: string;
 }) {
   const { actor, expectedVersion, people = [] } = input;
   if (!sitesEnabled(actor.organizationId)) throw new SiteError("Sites with sign-in are not enabled for this team.");
@@ -133,6 +136,7 @@ export async function publishSite(input: {
       const published = await publishDoc({
         actor, blobs: input.blobs ?? workspaceBlobStore(), docId: doc.id, expectedVersion: expectedVersion ?? 0,
         source, sourceFormat: "app", bytes, assets: [], forceVersion: true,
+        data: input.data, confirmData: input.confirmData, restoredVersionId: input.restoredVersionId,
         async deploySite(locked, tx) {
           if (locked.title !== doc.title) throw new DocError("version_conflict");
           const auth = await host.neon.create(locked.id);
@@ -140,10 +144,15 @@ export async function publishSite(input: {
           const database = siteDatabase(uri);
           if (!input.restore) await database.migrate(files);
           const webhook = await siteWebhook(tx, locked, actor, input.delivery ?? { deliveryChannel: "web" }, !expectedVersion);
+          const dataSecret = siteDataSecret(locked.id);
           await database.sync(await teamReaders(locked, tx), people, [], () => host.deploy(locked.id, files, {
             ...webhook, WAKA_SITE_TITLE: locked.title,
             DATABASE_URL: database.connection, NEON_AUTH_BASE_URL: auth,
             NEON_AUTH_COOKIE_SECRET: createHmac("sha256", uri).update("cookie:" + doc.id).digest("hex"),
+            ...(dataSecret && {
+              WAKA_DATA_URL: `${appBaseURL()}/api/sites/${locked.id}/data`,
+              WAKA_DATA_SECRET: dataSecret,
+            }),
           }));
         },
       });

@@ -30,6 +30,8 @@ Para mostrar números de uma conta conectada sem que ninguém registre nada, pe�
 
 **Escolha os colegas.** Use **Compartilhar** na página "Documentos" para abrir o site a toda a equipe ou a pessoas específicas. Quem sai da equipe perde o acesso.
 
+**Mostre dados ao vivo de uma conta conectada.** Diga à Waka qual conta conectada e quais campos mostrar, como “Mostre a cada cliente os gastos dos últimos 7 dias junto com o formulário de aprovação”. A Waka testa a leitura e lista a conta, os campos e o escopo por cliente no cartão de aprovação. Cada cliente vê apenas os dados da própria conta; colegas veem tudo. Se a atualização falhar, a página mostra o horário dos dados; se a conta for desconectada, avisa que as atualizações pararam, sem erro.
+
 **Mude o site.** “Inclua um prazo em cada entrega.” A Waka muda o site, diz no cartão o que muda e só publica depois da sua aprovação. Os dados guardados continuam lá.
 
 **Use os dados no chat.** “Quais clientes ainda não aprovaram a entrega?” A Waka consulta para você. Antes de mudar qualquer dado, ela pede a sua aprovação.
@@ -44,7 +46,7 @@ Para mostrar números de uma conta conectada sem que ninguém registre nada, pe�
 
 - Todos precisam entrar com e-mail. Esses sites não têm link público.
 - Eles não têm [domínio próprio](online-docs.md) e não podem ser baixados em PDF ou HTML.
-- Não podem mostrar dados ao vivo de uma conta conectada.
+- Os dados ao vivo de contas conectadas no site são somente leitura; visitantes não podem alterar a conta conectada pelo portal.
 - Não há uma cópia de teste. Uma mudança aprovada vale na hora para todos. Se a publicação falhar, a versão anterior continua no ar.
 - Não é possível abrir versões anteriores. O endereço sempre mostra a mais recente.
 - Um colega sem e-mail confirmado na Waka não consegue entrar.

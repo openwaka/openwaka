@@ -339,3 +339,38 @@ test("recordSentDocRequest preserves the first timestamp until expiry and caps a
   const extra = await Promise.all(Array.from({ length: 11 }, () => recordSentDocRequest(w.mia.userId, randomUUID())));
   assert.equal(extra.filter(Boolean).length, 9, "ten total per day including the first");
 });
+
+test("open received request timestamps stay accurate after live-data rollback and after revoke-and-re-request", async () => {
+  const w = await team();
+
+  // Case 1: Live-data rollback (open -> allowed -> open) must keep the original request time (expires_at - 14d), not jump to now.
+  const [account] = await db.insert(tables.connection).values({
+    organizationId: w.organizationId, provider: "crm", remoteUserId: randomUUID(), accountLabel: "live-ts", ownerMemberId: null,
+  }).returning();
+  const data: LiveData = [{
+    name: "orders", memberId: w.ada.memberId, connectionId: account!.id, customApiId: null, mcpServerId: null, operation: "crm.list", input: {},
+    selection: { rows: "", fields: ["id"] }, refreshMinutes: 60,
+  }];
+  const { docId: liveDocId } = await w.publish("Live Board", data);
+  const liveReq = { docId: liveDocId, memberId: w.mia.memberId };
+  await claimDocRequest(liveReq);
+  // Age the request by 2 days (expiresAt = now + 12d -> request time = now - 2d).
+  await age(w.mia.memberId, liveDocId, 12 * DAY);
+  const beforeLive = (await listReceivedDocRequests(w.ada)).find(item => item.docId === liveDocId)!;
+  assert.equal((await decideDocRequest(w.ada, liveReq, "allow", "web")).state, "live");
+  const afterLive = (await listReceivedDocRequests(w.ada)).find(item => item.docId === liveDocId)!;
+  assert.equal(afterLive.state, "open");
+  assert.equal(afterLive.at, beforeLive.at, "failed live-data allow keeps original request timestamp");
+
+  // Case 2: Previously allowed user loses access and asks again -> open row shows new request time, not old decision updatedAt.
+  const normalReq = { docId: w.docId, memberId: w.mia.memberId };
+  await claimDocRequest(normalReq);
+  assert.equal((await decideDocRequest(w.ada, normalReq, "allow", "web")).state, "allowed");
+  await updateDoc(w.ada, w.docId, { sharedMemberIds: [] });
+  await answeredAgo(w.mia.memberId, 2 * DAY);
+  const beforeReask = Date.now();
+  assert.equal(await claimDocRequest(normalReq), true);
+  const reasked = (await listReceivedDocRequests(w.ada)).find(item => item.docId === w.docId)!;
+  assert.equal(reasked.state, "open");
+  assert.ok(Date.parse(reasked.at) >= beforeReask - 5_000, "re-requested open row uses fresh request time instead of stale updatedAt");
+});

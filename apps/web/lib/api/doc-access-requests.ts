@@ -193,7 +193,7 @@ type RawReceivedRow = {
   requesterName: string | null;
   requesterEmail: string | null;
   value: string;
-  updatedAt: Date;
+  at: Date;
 };
 
 /**
@@ -219,7 +219,10 @@ async function queryReceivedDocRequestRows(actor: RequestListActor, onlyOpen: bo
       u.name AS "requesterName",
       u.email AS "requesterEmail",
       c.value AS "value",
-      c.updated_at AS "updatedAt"
+      CASE
+        WHEN c.value = 'open' AND c.expires_at IS NOT NULL THEN c.expires_at - interval '14 days'
+        ELSE c.updated_at
+      END AS "at"
     FROM doc d
     JOIN member m ON m."organizationId" = d."organizationId"
     JOIN "user" u ON u.id = m."userId"
@@ -228,7 +231,7 @@ async function queryReceivedDocRequestRows(actor: RequestListActor, onlyOpen: bo
       AND ${ownerFilter}
       AND c.expires_at > now()
       AND ${valueFilter}
-    ORDER BY c.updated_at DESC, d.id DESC
+    ORDER BY "at" DESC, d.id DESC
   `, "objects");
 }
 
@@ -253,7 +256,7 @@ export async function listReceivedDocRequests(actor: RequestListActor): Promise<
         ? "allowed"
         : row.value === "declined" ? "declined" : "ended";
     const names = docRequestNames(read.doc.title, { name: row.requesterName ?? "", email: row.requesterEmail ?? "" });
-    const at = row.updatedAt instanceof Date ? row.updatedAt.toISOString() : new Date(row.updatedAt).toISOString();
+    const at = row.at instanceof Date ? row.at.toISOString() : new Date(row.at).toISOString();
     return { docId: row.docId, memberId: row.memberId, ...names, state, at };
   }));
   return resolved.filter((entry): entry is ReceivedDocRequest => entry !== null);

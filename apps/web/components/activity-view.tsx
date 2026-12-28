@@ -378,10 +378,11 @@ function requestTime(at: string, now: number, locale: Locale, t: Translate) {
   return now - Date.parse(at) < 60_000 ? t("activityNow") : waited(at, now, locale);
 }
 
-function ReceivedOpenRow({ item, now, busy, notice, onDecide }: {
+function ReceivedOpenRow({ item, now, busy, disabled, notice, onDecide }: {
   item: ReceivedDocRequest;
   now: number;
   busy: "allow" | "decline" | null;
+  disabled: boolean;
   notice?: DocRequestAnswer;
   onDecide: (item: ReceivedDocRequest, decision: "allow" | "decline") => void;
 }) {
@@ -404,16 +405,16 @@ function ReceivedOpenRow({ item, now, busy, notice, onDecide }: {
             <span className="font-medium text-foreground">{requester}</span>
             {email ? <> <MetaDot /> {email}</> : null}
           </p>
-          {notice ? <p role="alert" className="mt-1.5 text-2sm leading-5 break-words text-foreground">{docAccessText(notice, item, locale)}</p> : null}
+          {notice ? <p role="alert" className="mt-1.5 text-2sm leading-5 break-words text-foreground">{docAccessText(notice, item, locale, "activity")}</p> : null}
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2 pl-8 sm:shrink-0 sm:pl-0">
         <span className="hidden text-2sm whitespace-nowrap tabular-nums sm:inline">{requestTime(item.at, now, locale, t)}</span>
-        <Button size="sm" disabled={busy !== null} focusableWhenDisabled className="max-sm:h-10" onClick={() => onDecide(item, "allow")}>
+        <Button size="sm" disabled={disabled} focusableWhenDisabled className="max-sm:h-10" onClick={() => onDecide(item, "allow")}>
           {busy === "allow" ? <LoaderCircle aria-hidden className="size-3.5 animate-spin motion-reduce:animate-none" /> : null}
           {copy.allow}
         </Button>
-        <Button size="sm" variant="outline" disabled={busy !== null} focusableWhenDisabled className="max-sm:h-10" onClick={() => onDecide(item, "decline")}>
+        <Button size="sm" variant="outline" disabled={disabled} focusableWhenDisabled className="max-sm:h-10" onClick={() => onDecide(item, "decline")}>
           {busy === "decline" ? <LoaderCircle aria-hidden className="size-3.5 animate-spin motion-reduce:animate-none" /> : null}
           {copy.decline}
         </Button>
@@ -489,7 +490,9 @@ export function ActivityRequestsContent({ requests, box, onBox, now, busyKey, no
 }) {
   const { t } = useLocale();
   const id = React.useId();
-  const receivedOpen = requests.received.filter((item) => item.state === "open");
+  const receivedOpen = requests.received
+    .filter((item) => item.state === "open")
+    .toSorted((a, b) => a.at.localeCompare(b.at) || a.docId.localeCompare(b.docId));
   const receivedHandled = requests.received.filter((item) => item.state !== "open");
   const sentPending = requests.sent.filter((item) => item.state === "sent");
   const sentHandled = requests.sent.filter((item) => item.state === "allowed");
@@ -522,7 +525,7 @@ export function ActivityRequestsContent({ requests, box, onBox, now, busyKey, no
                 <ul className="flex flex-col gap-0.5 rounded-xl border border-border bg-card p-1">
                   {receivedOpen.map((item) => {
                     const key = requestKey(item);
-                    return <ReceivedOpenRow key={key} item={item} now={now} busy={busyKey?.key === key ? busyKey.decision : null} notice={notices[key]} onDecide={onDecide} />;
+                    return <ReceivedOpenRow key={key} item={item} now={now} busy={busyKey?.key === key ? busyKey.decision : null} disabled={busyKey !== null} notice={notices[key]} onDecide={onDecide} />;
                   })}
                 </ul>
               </section>
@@ -679,7 +682,7 @@ export function ActivityView() {
         received: current.received.map((each) => requestKey(each) === key ? { ...each, state: nextState, at: settledAt } : each),
       });
       await updateFeed((feed) => feed && { ...feed, openRequests: Math.max(0, (feed.openRequests ?? 1) - 1) });
-      toast(docAccessText(answer, item, locale));
+      toast(docAccessText(answer, item, locale, "activity"));
       void requests.reload();
       void reload();
     } else {

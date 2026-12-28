@@ -18,7 +18,7 @@ Em **Aprovações e tarefas**, **Aguardando você** reúne:
 
 Em **Solicitações**, você vê as solicitações de acesso a documentos dos últimos 14 dias:
 
-- **Recebidas** lista colegas pedindo acesso a um documento restrito que você criou (ou cujo autor saiu da equipe, se você for admin). Você pode permitir ou recusar diretamente ali e ver as solicitações já tratadas.
+- **Recebidas** lista colegas pedindo acesso a um documento restrito que você criou (ou cujo autor saiu da equipe, se você for admin). Você pode permitir ou recusar diretamente ali e ver as solicitações já tratadas. Apenas quem recebe acesso é avisado.
 - **Enviadas** lista as solicitações de acesso que você fez. O título do documento aparece assim que você tiver acesso; caso contrário, o item continua como enviado, sem confirmar se o documento existe ou se foi recusado.
 
 ## Disponibilidade e pré-requisitos

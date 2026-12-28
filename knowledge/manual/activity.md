@@ -25,7 +25,7 @@ Under **Approvals & tasks**, **Waiting for you** has:
 
 Under **Requests**, you see document access requests from the last 14 days:
 
-- **Received** lists teammates asking to view a restricted document you created (or one whose creator left the team, if you are an admin). You can allow or decline directly there, and see requests you already handled.
+- **Received** lists teammates asking to view a restricted document you created (or one whose creator left the team, if you are an admin). You can allow or decline directly there, and see requests you already handled. Only someone who is allowed is told.
 - **Sent** lists document access requests you made. A request shows the document title once you have access; otherwise it stays listed as sent without confirming whether the document exists or was declined.
 
 ## Availability and prerequisites

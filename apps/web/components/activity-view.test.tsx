@@ -3,8 +3,9 @@ import { test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import type { ActivityFeed, ActivityItem, ActivityRequests, ActivitySource } from "@/lib/activity";
-import type { DocRequestAnswer } from "@/lib/doc-access-copy";
+import { docAccessText, type DocRequestAnswer } from "@/lib/doc-access-copy";
 import { LocaleProvider, type Locale } from "@/lib/i18n";
+import { LOCALES } from "@/lib/locale";
 import { ActivityContent, ActivityRequestsContent, type RequestsBox } from "./activity-view";
 
 const NOW = Date.parse("2026-12-24T12:00:00.000Z");
@@ -28,13 +29,14 @@ function render({ waiting = [], handled = [], source = null, status = "end", loc
   return { html, text: (part: string) => part.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), row: (title: string) => rows.find((row) => row.includes(title)) ?? "" };
 }
 
-function renderRequests({ requests, box = "received", locale = "en", notices = {} }: {
+function renderRequests({ requests, box = "received", locale = "en", notices = {}, busyKey = null }: {
   requests: ActivityRequests; box?: RequestsBox; locale?: Locale; notices?: Record<string, DocRequestAnswer>;
+  busyKey?: { key: string; decision: "allow" | "decline" } | null;
 }) {
   const none = () => {};
   const html = renderToStaticMarkup(
     <LocaleProvider initialLocale={locale}>
-      <ActivityRequestsContent requests={requests} box={box} onBox={none} now={NOW} busyKey={null} notices={notices} onDecide={none} />
+      <ActivityRequestsContent requests={requests} box={box} onBox={none} now={NOW} busyKey={busyKey} notices={notices} onDecide={none} />
     </LocaleProvider>,
   );
   return { html, text: html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() };
@@ -175,4 +177,30 @@ test("requests tab renders received actions, handled outcomes, and neutral vs al
   const emptyZh = renderRequests({ requests: { received: [], sent: [] }, box: "received", locale: "zh" });
   assert.match(emptyZh.html, /没有收到的协作请求/);
   assert.match(emptyZh.html, /14 天/);
+});
+
+test("open received requests sort longest-wait first, disable all rows while deciding, and omit chat-only phrasing on Activity", () => {
+  const requests: ActivityRequests = {
+    received: [
+      { docId: "doc-new", memberId: "m-1", title: "Newer Plan", name: "Mia", email: "mia@example.test", state: "open", at: "2026-12-24T11:50:00.000Z" },
+      { docId: "doc-old", memberId: "m-2", title: "Older Plan", name: "Ben", email: "ben@example.test", state: "open", at: "2026-12-24T09:00:00.000Z" },
+    ],
+    sent: [],
+  };
+  const rendered = renderRequests({ requests, box: "received", busyKey: { key: "doc-old:m-2", decision: "allow" } });
+  assert.ok(rendered.html.indexOf("Older Plan") < rendered.html.indexOf("Newer Plan"), "longest wait is listed first");
+  const buttons = [...rendered.html.matchAll(/<button\b[^>]*>/g)].map((m) => m[0]).filter((tag) => !tag.includes("aria-pressed"));
+  assert.equal(buttons.length, 4);
+  assert.ok(buttons.every((tag) => tag.includes("disabled")), "all decision buttons disable while one request is in flight");
+  assert.equal([...rendered.html.matchAll(/animate-spin/g)].length, 1, "only the active button shows a spinner");
+
+  const chatOnly: Record<Locale, string> = { en: "ask me here", zh: "在这里告诉我", "pt-BR": "aqui", de: "mich hier darum" };
+  for (const locale of LOCALES) {
+    for (const state of ["allowed", "ended", "live"] as const) {
+      const activityText = docAccessText(state, { title: "Q3 Plan", name: "Mia" }, locale, "activity");
+      const chatText = docAccessText(state, { title: "Q3 Plan", name: "Mia" }, locale, "chat");
+      assert.ok(chatText.includes(chatOnly[locale]), `chat keeps phrasing for ${locale} ${state}`);
+      assert.equal(activityText.includes(chatOnly[locale]), false, `activity omits chat-only phrasing for ${locale} ${state}`);
+    }
+  }
 });

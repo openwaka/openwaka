@@ -18,7 +18,7 @@ Unter **Freigaben & Aufgaben** stehen unter **Wartet auf Sie**:
 
 Unter **Anfragen** sehen Sie Dokument-Zugriffsanfragen der letzten 14 Tage:
 
-- **Erhalten** zeigt Teammitglieder, die Zugriff auf ein von Ihnen erstelltes eingeschränktes Dokument anfragen (oder auf ein Dokument, dessen Ersteller das Team verlassen hat, wenn Sie Admin sind). Sie können dort direkt zustimmen oder ablehnen und bereits entschiedene Anfragen sehen.
+- **Erhalten** zeigt Teammitglieder, die Zugriff auf ein von Ihnen erstelltes eingeschränktes Dokument anfragen (oder auf ein Dokument, dessen Ersteller das Team verlassen hat, wenn Sie Admin sind). Sie können dort direkt zustimmen oder ablehnen und bereits entschiedene Anfragen sehen. Nur wer Zugriff erhält, wird benachrichtigt.
 - **Gesendet** zeigt Ihre eigenen Zugriffsanfragen. Sobald Sie Zugriff haben, erscheint der Titel des Dokuments; andernfalls bleibt der Eintrag als gesendet stehen, ohne zu bestätigen, ob das Dokument existiert oder abgelehnt wurde.
 
 ## Verfügbarkeit und Voraussetzungen

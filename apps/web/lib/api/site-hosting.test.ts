@@ -142,3 +142,37 @@ test("a deployment after a rollback is promoted, and never reported while an old
     assert.equal(checks, 1);
   }
 });
+
+test("Site hosting resolves projectId and adds or removes Neon Auth trusted domains", async () => {
+  const domains: string[] = ["https://" + name + ".vercel.app"];
+  const host = siteHosting(settings, async (url, init) => {
+    const parsed = new URL(String(url));
+    const path = parsed.pathname;
+    if (parsed.hostname === "api.vercel.com") return reply(project);
+    if (path.endsWith("/projects")) return reply({ projects: [project] });
+    if (path.endsWith("/pid")) return reply({ project });
+    if (path.endsWith("/branches")) return reply({ branches: [{ id: "main-b", default: true }] });
+    if (path.endsWith("/auth/domains")) {
+      if (init?.method === "POST") {
+        const body = JSON.parse(String(init.body)) as { domain: string; auth_provider: string };
+        assert.equal(body.auth_provider, "better_auth");
+        domains.push(body.domain);
+        return reply({ domain: body.domain });
+      }
+      if (init?.method === "DELETE") {
+        const body = JSON.parse(String(init.body)) as { domain: string };
+        const idx = domains.indexOf(body.domain);
+        if (idx >= 0) domains.splice(idx, 1);
+        return new Response(null, { status: 204 });
+      }
+      return reply({ domains: domains.map(domain => ({ domain })) });
+    }
+    return reply({});
+  });
+  assert.equal(await host.projectId(doc), "pid");
+  await host.neon.addDomain(doc, "https://portal.example.com");
+  await host.neon.addDomain(doc, "https://portal.example.com");
+  assert.deepEqual(domains, ["https://" + name + ".vercel.app", "https://portal.example.com"]);
+  await host.neon.removeDomain(doc, "https://portal.example.com");
+  assert.deepEqual(domains, ["https://" + name + ".vercel.app"]);
+});

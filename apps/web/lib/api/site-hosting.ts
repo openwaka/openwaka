@@ -111,6 +111,17 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
       return z.object({ uri: z.string().min(1) }).parse(await api("neon",
         `${path}/connection_uri?branch_id=${branch}&database_name=neondb&role_name=neondb_owner&pooled=false`)).uri;
     },
+    async addDomain(docId: string, domain: string) {
+      const { path, branch } = await branchPath(docId);
+      const auth = `${path}/branches/${branch}/auth`;
+      const { domains } = z.object({ domains: z.array(z.object({ domain: z.string() })) }).parse(await api("neon", auth + "/domains"));
+      if (!domains.some(d => d.domain === domain)) await api("neon", auth + "/domains", "POST", { domain, auth_provider: "better_auth" });
+    },
+    async removeDomain(docId: string, domain: string) {
+      if (!await find(docId)) return;
+      const { path, branch } = await branchPath(docId);
+      await api("neon", `${path}/branches/${branch}/auth/domains`, "DELETE", { domain }, true);
+    },
     async remove(docId: string) {
       const resource = await find(docId);
       if (resource) await api("neon", "/projects/" + resource.id, "DELETE");
@@ -196,10 +207,13 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
     }
     throw new SiteError("Site deployment timed out. Check its status before retrying.");
   }
+  async function projectId(docId: string) {
+    return (await lookup(docId))?.id ?? null;
+  }
   async function remove(docId: string) {
     const resource = await lookup(docId);
     if (resource) await api("vercel", "/v9/projects/" + resource.id, "DELETE");
     await neon.remove(docId);
   }
-  return { neon, deploy, remove };
+  return { neon, projectId, deploy, remove };
 }

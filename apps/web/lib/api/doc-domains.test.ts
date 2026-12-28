@@ -232,3 +232,61 @@ test("server SDK sends only action and outcome with the acting user and team, in
   assert.equal((await call(admin, "remove")).status, 200);
   await events.none();
 });
+
+test("Sites with sign-in connect custom domains without public visibility, sync trusted origin and preserve docId on failed cleanup", async t => {
+  const { creator, member, primary, other, call, provider } = await fixture(t);
+  await db.update(doc).set({ visibility: "team" }).where(eq(doc.id, primary.docId));
+  await db.insert(tables.docVersion).values({
+    docId: primary.docId,
+    number: 1,
+    sourceFormat: "app",
+    size: 10,
+    sha256: "a".repeat(64),
+    sourceSha256: "a".repeat(64),
+  });
+  const verifiedOrigins: string[] = [];
+  const siteProvider = {
+    ...provider,
+    async onVerified(name: string) { verifiedOrigins.push("https://" + name); },
+  };
+  const callSite = (user: string, action?: string, name = hostname) =>
+    docDomainsResponse(new Request("https://app.example", {
+      method: action ? "POST" : "GET", headers: { "test-user": user },
+      body: action && JSON.stringify({ action, hostname: name }),
+    }), primary, siteProvider);
+
+  assert.equal((await callSite(member, "add")).status, 403);
+  assert.equal((await callSite(creator, "add")).status, 200);
+  assert.deepEqual(verifiedOrigins, [], "never trusts origin while DNS is pending");
+  assert.equal((await (await callSite(creator)).json()).items[0].status, "pending");
+
+  siteProvider.status = "live";
+  assert.equal((await callSite(creator, "check")).status, 200);
+  assert.deepEqual(verifiedOrigins, ["https://" + hostname]);
+  assert.equal((await (await callSite(creator)).json()).items[0].status, "live");
+  // The public Doc proxy still refuses a Site custom domain because Sites are never public.
+  assert.equal((await visit()).status, 404);
+
+  // If provider removal fails, Site domain keeps docId with epoch createdAt so cleanup knows which Site project to retry.
+  siteProvider.failDelete = true;
+  assert.equal((await callSite(creator, "remove")).status, 200);
+  const pendingCleanup = await lookupDocDomain(hostname);
+  assert.equal(pendingCleanup?.docId, primary.docId);
+  assert.equal(pendingCleanup?.verifiedAt, null);
+  assert.deepEqual((await (await callSite(creator)).json()).items, []);
+  // Double-remove returns 404 once already marked for cleanup.
+  assert.equal((await callSite(creator, "remove")).status, 404);
+
+  // Once provider recovers, pruneDocDomains receives the Site's docId and cleans it up cleanly.
+  siteProvider.failDelete = false;
+  const cleanedDocIds: (string | null)[] = [];
+  assert.equal(await pruneDocDomains(async docId => {
+    cleanedDocIds.push(docId);
+    return siteProvider;
+  }), 1);
+  assert.deepEqual(cleanedDocIds, [primary.docId]);
+  assert.equal(await lookupDocDomain(hostname), undefined);
+
+  // Another team's public Doc can immediately claim the hostname after cleanup.
+  assert.equal((await call(creator, "add", other)).status, 404);
+});

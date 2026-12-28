@@ -193,9 +193,11 @@ test("a Site keeps approved code and stored data across build failure, access ch
   calls.removalError = true;
   await assert.rejects(docDeleteResponse(actor, docId, blobs), /retry/);
   assert.equal((await readDoc({ ...actor, docId })).currentVersion, 3);
+  await db.insert(tables.docDomain).values({ hostname: "site-delete.example", organizationId: org, docId });
   calls.removalError = false;
   await docDeleteResponse(actor, docId, blobs);
   assert.deepEqual(calls.removed, ["api.vercel.com", "console.neon.tech"]);
+  assert.equal(await db.query.docDomain.findFirst({ where: { hostname: "site-delete.example" } }), undefined);
   await assert.rejects(docDeleteResponse(actor, docId, blobs), /not_found/);
   assert.equal(calls.removed.length, 2);
   assert.equal(await db.query.eventSource.findFirst({ where: { id: event.sourceId } }), undefined);

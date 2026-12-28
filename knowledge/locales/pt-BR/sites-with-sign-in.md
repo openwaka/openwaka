@@ -30,6 +30,8 @@ Para mostrar números de uma conta conectada sem que ninguém registre nada, pe�
 
 **Escolha os colegas.** Use **Compartilhar** na página "Documentos" para abrir o site a toda a equipe ou a pessoas específicas. Quem sai da equipe perde o acesso.
 
+**Conecte seu próprio domínio.** Use **Domínio personalizado** em **Compartilhar** na web ou peça à Waka no chat (“Conecte portal.example.com ao portal de clientes”). Copie os registros DNS para o provedor do domínio e clique em **Verificar novamente** (ou peça à Waka para verificar) em até duas horas. O certificado e o login funcionam automaticamente. Remover um domínio mantém o endereço próprio do site. Cada equipe compartilha o limite de 20 domínios entre documentos e sites.
+
 **Mude o site.** “Inclua um prazo em cada entrega.” A Waka muda o site, diz no cartão o que muda e só publica depois da sua aprovação. Os dados guardados continuam lá.
 
 **Use os dados no chat.** “Quais clientes ainda não aprovaram a entrega?” A Waka consulta para você. Antes de mudar qualquer dado, ela pede a sua aprovação.
@@ -42,8 +44,8 @@ Para mostrar números de uma conta conectada sem que ninguém registre nada, pe�
 
 ## Limites
 
-- Todos precisam entrar com e-mail. Esses sites não têm link público.
-- Eles não têm [domínio próprio](online-docs.md) e não podem ser baixados em PDF ou HTML.
+- Todos precisam entrar com e-mail, inclusive no domínio personalizado. Esses sites não têm link público.
+- Não podem ser baixados em PDF ou HTML.
 - Não podem mostrar dados ao vivo de uma conta conectada.
 - Não há uma cópia de teste. Uma mudança aprovada vale na hora para todos. Se a publicação falhar, a versão anterior continua no ar.
 - Não é possível abrir versões anteriores. O endereço sempre mostra a mais recente.

@@ -70,7 +70,7 @@ const BAND = "flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border
  * `/p/<id>/raw` in an iframe, so its content never runs with the viewer's session. A site with sign-in runs at its own
  * address instead, so the page links to it.
  */
-export function DocReader({ docId, publicOrigin, publicDocs, customDomains = false, slackSignIn = false }: { customDomains?: boolean; docId: string; publicOrigin: string | null; publicDocs: boolean; slackSignIn?: boolean }) {
+export function DocReader({ docId, publicOrigin, publicDocs, customDomains = false, siteCustomDomains = false, slackSignIn = false }: { customDomains?: boolean; siteCustomDomains?: boolean; docId: string; publicOrigin: string | null; publicDocs: boolean; slackSignIn?: boolean }) {
   const { locale, tr, docsTitle } = useDocsText();
   const mobile = useIsMobile();
   const observedOpen = useRef(false);
@@ -649,6 +649,7 @@ export function DocReader({ docId, publicOrigin, publicDocs, customDomains = fal
       {doc.canManage && doc.organizationId ? (
         <DocShareDialog
           customDomains={customDomains}
+          siteCustomDomains={siteCustomDomains}
           publicOrigin={publicOrigin}
           doc={{ ...doc, organizationId: doc.organizationId }}
           open={sharing}

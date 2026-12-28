@@ -63,6 +63,7 @@ export async function syncAllSites() {
 export async function removeSite(doc: Doc) {
   try { await hosting().remove(doc.id); }
   catch { throw new DocError("site_removal_failed_retry"); }
+  await db.delete(tables.docDomain).where(and(eq(tables.docDomain.organizationId, doc.organizationId), eq(tables.docDomain.docId, doc.id)));
 }
 
 export async function removeTeamSites(organizationId: string) {

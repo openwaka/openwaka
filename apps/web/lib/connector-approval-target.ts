@@ -24,6 +24,7 @@ export const REVIEWED_CHANGES = {
   publish_doc: "doc-data-target",
   publish_site: "site-publish-target",
   site_data: "site-data-target",
+  site_domain: "site-domain-target",
   run_scheduled_task: "task-run-target",
   schedule_task: "task-actions-target",
   update_scheduled_task: "task-actions-target",

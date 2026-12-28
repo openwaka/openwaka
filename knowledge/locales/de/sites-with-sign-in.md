@@ -30,6 +30,8 @@ Wenn Sie nur Zahlen aus einem verbundenen Konto zeigen möchten, ohne dass jeman
 
 **Teammitglieder auswählen.** Mit **Teilen** auf der Seite Docs öffnen Sie die Website für das ganze Team oder für einzelne Personen. Wer das Team verlässt, verliert den Zugriff.
 
+**Eigene Domain verbinden.** Nutzen Sie **Eigene Domain** unter **Teilen** im Web oder bitten Sie Waka im Chat („Verbinde portal.example.com mit dem Kundenportal“). Übertragen Sie die DNS-Einträge zu Ihrem Domain-Anbieter und klicken Sie innerhalb von zwei Stunden auf **Erneut prüfen** (oder bitten Sie Waka darum). Zertifikat und Anmeldung werden automatisch eingerichtet. Nach dem Entfernen bleibt die eigene Adresse der Website gültig. Jedes Team teilt sich ein Limit von 20 eigenen Domains für Docs und Websites.
+
 **Ändern.** „Ergänze bei jeder Lieferung ein Fälligkeitsdatum.“ Waka ändert die Website, nennt auf der Karte die Änderungen und veröffentlicht sie erst nach Ihrer Freigabe. Die gespeicherten Daten bleiben erhalten.
 
 **Daten im Chat nutzen.** „Welche Kunden haben ihre Lieferung noch nicht freigegeben?“ Waka sieht für Sie nach. Bevor es Daten ändert, bittet es um Ihre Freigabe.
@@ -42,8 +44,8 @@ Wenn Sie nur Zahlen aus einem verbundenen Konto zeigen möchten, ohne dass jeman
 
 ## Grenzen
 
-- Alle müssen sich anmelden. Für diese Websites gibt es keinen öffentlichen Link.
-- Sie haben keine [eigene Domain](online-docs.md) und lassen sich nicht als PDF oder HTML herunterladen.
+- Alle müssen sich anmelden, auch über eine eigene Domain. Für diese Websites gibt es keinen öffentlichen Link.
+- Sie lassen sich nicht als PDF oder HTML herunterladen.
 - Sie können keine Live-Daten aus einem verbundenen Konto zeigen.
 - Es gibt keine Testkopie. Eine freigegebene Änderung gilt sofort für alle. Schlägt die Veröffentlichung fehl, bleibt die vorherige Version online.
 - Frühere Versionen lassen sich nicht öffnen. Unter der Adresse läuft immer die neueste.

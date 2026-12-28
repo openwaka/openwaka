@@ -67,6 +67,14 @@ describe("unifyCatalog", () => {
     assert.equal(new Set(ids(list)).size, list.services.length);
   });
 
+  it("lists expired social and ad accounts after the expired apps, for an admin to reconnect", () => {
+    const gmail = { id: "c1", service: "gmail", displayName: "Gmail", iconUrl: null, label: "Work", scope: "personal" as const, canManage: true, manager: null };
+    const icon = platformOf("tiktok")!.icon;
+    const ad = { id: "adc_1", service: "ads", displayName: "TikTok", iconUrl: icon, label: "Acme Ads", scope: "team", canManage: true, manager: null };
+    assert.deepEqual(list.expired, [ad]);
+    assert.deepEqual(unifyCatalog({ ...catalog, expired: [gmail] }, { ...integrations, canManage: false }, t).expired, [gmail, { ...ad, canManage: false }]);
+  });
+
   it("adds up the accounts of every provider and keeps their scope", () => {
     const own = { active: 1, reconnecting: 0, expired: 0 };
     const services = catalog.services.map((item) => item.service === "tiktok_business" ? { ...item, accounts: { ...own, team: none, shared: none, personal: own } } : item);

@@ -2,6 +2,7 @@ import { db } from "@waka/db";
 // The .js entry also loads in the Eve agent (Node ESM needs the extension).
 import { after } from "next/server.js";
 
+import { captureProductEvent } from "./analytics/product-server";
 import { appBaseURL } from "./auth/origin";
 import { isPlaceholderEmail } from "./auth/placeholder-email";
 import { emailSenderFromEnv, type EmailMessage, type EmailSender } from "./email";
@@ -562,14 +563,19 @@ function de(notice: Notice): Content {
   }
 }
 
+type ExpiredNotice = Extract<Notice, { kind: "connector_expired" }>;
 const CONTENT: Record<Locale, (notice: Notice) => Content> = { en, zh, "pt-BR": pt, de };
+
+function noticeAction(notice: Notice, { action }: Content, origin: string | null) {
+  if (!action || !origin) return undefined;
+  return { label: action.label, url: origin + ("organizationId" in notice ? withOrg(action.path, notice.organizationId) : action.path) };
+}
 
 /** Build one notice email. Links point at the deployment's public origin; without one the email has no button. */
 export function noticeEmail(to: string, locale: Locale, notice: Notice, baseURL: string | null = appBaseURL() ?? null): EmailMessage {
   const content = CONTENT[locale](notice);
   const origin = baseURL?.replace(/\/+$/, "") ?? null;
-  const page = (path: string) => "organizationId" in notice ? withOrg(path, notice.organizationId) : path;
-  const action = content.action && origin ? { label: content.action.label, url: `${origin}${page(content.action.path)}` } : undefined;
+  const action = noticeAction(notice, content, origin);
   const text = [
     ...content.paragraphs,
     ...(content.note ? [content.note] : []),
@@ -589,6 +595,13 @@ export function noticeEmail(to: string, locale: Locale, notice: Notice, baseURL:
   return { to, subject: content.subject, text, html };
 }
 
+/** An expired account as a Slack message, with names escaped. It says no more than the email and links to the same page. */
+function expiredDm(locale: Locale, notice: ExpiredNotice, escape: (text: string) => string): string {
+  const content = CONTENT[locale]({ ...notice, team: escape(notice.team), service: escape(notice.service), account: escape(notice.account) });
+  const action = noticeAction(notice, content, appBaseURL()?.replace(/\/+$/, "") ?? null);
+  return [`**${content.subject}**`, ...content.paragraphs, ...(action ? [`[${action.label}](${action.url})`] : [])].join("\n\n");
+}
+
 export type NoticeRecipient = { email: string; locale?: unknown };
 
 /**
@@ -599,11 +612,15 @@ export type NoticeRecipient = { email: string; locale?: unknown };
 export async function sendNotice(recipients: NoticeRecipient | NoticeRecipient[], notice: Notice | ((locale: Locale) => Notice), sender?: EmailSender | null) {
   const list = (Array.isArray(recipients) ? recipients : [recipients]).filter((r) => r.email && !isPlaceholderEmail(r.email));
   if (!list.length) return;
-  const deliver = () => deliverNotice(list, notice, sender);
+  await afterRequest(() => deliverNotice(list, notice, sender));
+}
+
+/** After the response in a Next.js request; the Eve agent and scripts wait for the task. */
+async function afterRequest(task: () => Promise<void>) {
   try {
-    after(deliver);
+    after(task);
   } catch {
-    await deliver();
+    await task();
   }
 }
 
@@ -633,7 +650,7 @@ export async function teamAdminRecipients(organizationId: string) {
         members: {
           where: { role: "admin", user: { emailVerified: true } },
           orderBy: { createdAt: "asc", id: "asc" },
-          columns: {},
+          columns: { id: true },
           with: { user: { columns: { id: true, name: true, email: true, locale: true } } },
         },
       },
@@ -643,7 +660,7 @@ export async function teamAdminRecipients(organizationId: string) {
   const recipients = org.members
     .filter(({ user }) => !isPlaceholderEmail(user.email))
     .slice(0, MAX_ADMIN_RECIPIENTS)
-    .map(({ user }) => user);
+    .map(({ id, user }) => ({ ...user, memberId: id }));
   return { name: org.name, recipients };
 }
 
@@ -671,7 +688,9 @@ function serviceName(provider: string): string {
 }
 
 /**
- * A connected account's sign-in expired. A personal account's owner is told; for a team account, the team's admins.
+ * A connected account's sign-in expired. A private or shared account's owner is told, and nobody else; for a team account,
+ * the team's admins. Each gets a Slack DM, or the email when Slack cannot reach them or does not confirm the message.
+ * Call it only when markConnectionExpired returns true: that update is what keeps one failure to one notice.
  */
 export async function notifyConnectorExpired(connectionId: string) {
   try {
@@ -681,18 +700,41 @@ export async function notifyConnectorExpired(connectionId: string) {
         columns: { organizationId: true, provider: true, accountLabel: true },
         with: {
           organization: { columns: { name: true } },
-          owner: { columns: {}, with: { user: { columns: { email: true, locale: true } } } },
+          owner: { columns: { id: true }, with: { user: { columns: { id: true, email: true, locale: true } } } },
         },
       })
       .then((value) => value ?? null);
     if (!row?.organization) return;
-    const notice = (team: string): Notice => ({
-      kind: "connector_expired", organizationId: row.organizationId, team, provider: row.provider, service: serviceName(row.provider), account: row.accountLabel ?? serviceName(row.provider),
+    const { organizationId } = row;
+    const recipients = row.owner ? [{ ...row.owner.user, memberId: row.owner.id }] : (await teamAdminRecipients(organizationId))?.recipients ?? [];
+    if (!recipients.length) return;
+    const notice: ExpiredNotice = {
+      kind: "connector_expired", organizationId, team: row.organization.name, provider: row.provider, service: serviceName(row.provider), account: row.accountLabel ?? serviceName(row.provider),
+    };
+    await afterRequest(async () => {
+      const slack = await db.query.slackConnection.findFirst({ where: { organizationId }, columns: { id: true } }).catch(() => undefined);
+      const sent = await Promise.all(recipients.map((recipient) => slack ? sendExpiredDm(organizationId, recipient, notice) : false));
+      const reached = sent.filter(Boolean).length;
+      captureProductEvent("waka_connection_expired_dm_finished", { orgId: organizationId, source: "system" }, {
+        scope: row.owner ? "personal" : "team", outcome: !slack ? "disconnected" : !reached ? "none" : reached === sent.length ? "all" : "partial",
+      });
+      await sendNotice(recipients.filter((_, index) => !sent[index]), notice);
     });
-    if (row.owner?.user) await sendNotice(row.owner.user, notice(row.organization.name));
-    else await notifyTeamAdmins(row.organizationId, notice);
   } catch {
     console.warn("[email] Could not notify about an expired connection");
+  }
+}
+
+/** Whether Slack accepted the notice for this member's own DM. False too when the member is not in the workspace. */
+async function sendExpiredDm(organizationId: string, recipient: { id: string; memberId: string; locale: string | null }, notice: ExpiredNotice): Promise<boolean> {
+  try {
+    // Loaded on use: the agent's Slack code is large, and most notices never need it.
+    const { escapeSlackText, postMemberDm } = await import("../agent/lib/slack-dm");
+    await postMemberDm({ organizationId, memberId: recipient.memberId, userId: recipient.id }, expiredDm(emailLocale(recipient.locale), notice, escapeSlackText));
+    return true;
+  } catch {
+    console.warn("[slack] Could not send notice", notice.kind);
+    return false;
   }
 }
 

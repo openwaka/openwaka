@@ -238,7 +238,7 @@ async function openTime(options: { platform?: "android"; hourCycle: "h12" | "h23
   const stock: Job = {
     id: "stock", title: "Stock check", service: null, state: "idle", at: "2026-12-20T08:00:00Z", from: null,
     task: { id: "task", status: "active", visibility: "personal", canManage: true, schedule: { kind: "weekly", time: "18:00", weekdays: [1, 2, 3, 4, 5] }, channel: "web", room: null },
-    reply: null,
+    reply: null, news: null, problem: null,
   };
   // Not localhost, which the app on Android calls 127.0.0.1.
   const host = "https://waka.test";
@@ -288,7 +288,7 @@ test("says where a run of a job asks, until the member has answered it there", a
   const digest = (): Job => ({
     id: "digest", title: "Mail digest", service: null, state: asks ? "asks" : "working", at: "2026-12-20T08:00:00Z", from: null,
     task: { id: "task", status: "active", visibility: "personal", canManage: true, schedule: { kind: "weekly", time: "18:00", weekdays: [1] }, channel: "telegram", room: null },
-    reply: null,
+    reply: null, news: null, problem: null,
   });
   const app = await open("./App.tsx", { storage: { token: TOKEN }, network: {
     [CONTEXT]: context({ id: "org", name: "Green Foods" }),
@@ -311,7 +311,7 @@ test("answers on a job's page what its run asks in another app", async () => {
   const asking = (id: string, title: string, channel: "slack" | "web"): Job => ({
     id, title, service: null, state: "asks", at, from: null,
     task: { id: `task-${id}`, status: "active", visibility: "personal", canManage: true, schedule: { kind: "weekly", time: "18:00", weekdays: [1] }, channel, room: null },
-    reply: null,
+    reply: null, news: null, problem: null,
   });
   const numbers = asking("numbers", "Weekly numbers", "slack"), stock = asking("stock", "Stock check", "web");
   let waits = true, reads = 0;
@@ -455,7 +455,7 @@ test("takes files that are pasted or dropped on a computer, and leaves pasted te
 
 /** A computer whose person looks elsewhere now and then, with what the system was asked to tell them. */
 async function watched(platform: "macos" | "windows", permission: "default" | "granted") {
-  const stock: Job = { id: "stock", title: "Stock check", service: null, state: "working", at: "2026-12-20T08:00:00Z", from: null, task: null, reply: null };
+  const stock: Job = { id: "stock", title: "Stock check", service: null, state: "working", at: "2026-12-20T08:00:00Z", from: null, task: null, reply: null, news: null, problem: null };
   const server = { mine: null as Job[] | null, reply: "Hi, I'm Waka.", ended: false };
   const told = { shown: [] as unknown[], closed: [] as string[], badges: [] as number[] };
   const app = await open("./App.tsx", {
@@ -494,12 +494,13 @@ test("tells the person on a computer what waits for them, but only while they lo
   await read();
   expect(shown).toEqual([]);
 
-  server.mine = [{ ...stock, state: "ready", at: "2026-12-20T08:02:00Z" }];
+  const news = { title: "The grey throw runs out in 3 days", body: "Ask Mia to reorder it?" };
+  server.mine = [{ ...stock, state: "ready", at: "2026-12-20T08:02:00Z", news }];
   server.reply = "Ben answered your email.";
   await read();
   expect(shown.length).toBe(2);
-  expect(shown).toContainEqual({ id: "stock", title: "Stock check", body: "Ready for you to check" });
-  expect(shown).toContainEqual({ id: "chat", title: "Waka", body: "Ready for you to check" });
+  expect(shown).toContainEqual({ id: "stock", ...news });
+  expect(shown).toContainEqual({ id: "chat", title: "Ben answered your email", body: "" });
   // Read on the phone meanwhile.
   server.mine = [{ ...stock, state: "idle", at: "2026-12-20T08:02:00Z" }];
   await read();
@@ -508,8 +509,17 @@ test("tells the person on a computer what waits for them, but only while they lo
 
   server.reply = `${docAccessMarker({ docId: "plan", memberId: "ben" })}\n\nBen wants to see your document “Q3 plan”`;
   await read();
-  expect(shown.at(-1)).toEqual({ id: "chat", title: "Waka", body: "1 thing needs your OK" });
+  expect(shown.at(-1)).toEqual({ id: "chat", title: "Ben wants to see your document “Q3 plan”", body: "" });
   expect(badges).toEqual([]);
+
+  // What a run did in another app has no words of Waka's here.
+  const task: Job["task"] = { id: "stock", status: "active", visibility: "personal", canManage: true, schedule: null, channel: "slack", room: null };
+  server.mine = [{ ...stock, state: "asks", at: "2026-12-20T08:03:00Z", task }];
+  await read();
+  expect(shown.at(-1)).toEqual({ id: "stock", title: "Stock check", body: "Needs your answer" });
+  server.mine = [{ ...stock, state: "failed", at: "2026-12-20T08:04:00Z", task, problem: "channel_not_connected" }];
+  await read();
+  expect(shown.at(-1)).toEqual({ id: "stock", title: "Stock check", body: "Slack isn't connected to Waka any more. Connect it again in Chat apps." });
 
   // Nothing else would come once the server has ended the session.
   server.ended = true;
@@ -526,10 +536,10 @@ test("tells the person on Windows without asking first, and counts on the taskba
   expect(app.count("text:Know when Waka needs you")).toBe(0);
   await app.setLifecycle("background");
   server.mine = [{ ...stock, state: "asks" }];
-  server.reply = "Ben answered your email.";
+  server.reply = "Ben answered your email about the delivery of the grey throws.";
   await read();
   // Windows writes the app's name over each of them.
-  expect(shown).toContainEqual({ id: "chat", title: "Ready for you to check", body: "" });
+  expect(shown).toContainEqual({ id: "chat", title: "Ready for you to check", body: server.reply });
   expect(badges.at(-1)).toBe(2);
   // The same job again is one thing to look at, and one that was answered on the phone is none.
   server.mine = [{ ...stock, state: "ready", at: "2026-12-20T08:02:00Z" }];

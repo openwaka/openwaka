@@ -24,7 +24,7 @@ No app e no chat na web, a Waka também pode retomar uma conversa privada que vo
 4. Responda aos pedidos da Waka nos cartões. O seu próprio chat também mostra as aprovações que esperam nas suas conversas privadas com a Waka no Telegram, no WhatsApp, no iMessage, no Slack e no Teams. Uma etapa sobre a qual [uma automação pergunta](automation-approvals.md) lá também aparece na página da tarefa. Depois da sua resposta, a Waka continua naquele app.
 5. Toque no microfone e fale por até dois minutos. O texto aparece na caixa de mensagem para você conferir antes de enviar. O clipe adiciona fotos e arquivos.
 6. Para retomar uma conversa de outro app, diga "continue o orçamento do Telegram" aqui ou no chat na web. A Waka lê essa conversa e responde onde você pediu.
-7. No computador, as notificações avisam quando a Waka precisa do seu sim ou tem algo pronto. Se você sair da conta, elas param até você entrar de novo. Em **Este computador**, na sua conta, você as ativa ou desativa e escolhe se a Waka abre quando o computador liga.
+7. No computador, uma notificação diz o que a Waka descobriu ou quer saber, por exemplo: “A manta cinza acaba em 3 dias. Peço à Mia para repor?” Quem vê a sua tela também consegue ler. Se você sair da conta, elas param até você entrar de novo. Em **Este computador**, na sua conta, você as ativa ou desativa e escolhe se a Waka abre quando o computador liga.
 
 ## Limites
 

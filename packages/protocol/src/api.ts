@@ -5,6 +5,7 @@
  */
 
 import type { DocRequestAnswer, DocRequestNames, DocRequestState } from "./doc-access-copy";
+import type { News } from "./news";
 
 /** An answer on its way to becoming JSON, which writes dates as ISO text. */
 export type Sent<Answer> = string extends Answer ? Answer | Date : Answer extends object ? { [Key in keyof Answer]: Sent<Answer[Key]> } : Answer;
@@ -66,6 +67,13 @@ export type Job = {
    * Null with a task, and when there is no such reply, the last one is a card, or the history has expired.
    */
   reply: string | null;
+  /**
+   * What a notification says while the conversation waits for the member: what Waka last wrote there. Its title is the job's
+   * when Waka's words do not fit into one. Null when nothing waits there, or when Waka wrote nothing about it.
+   */
+  news: News | null;
+  /** Why the last run failed that was not in this conversation: a code, or empty when Waka does not know. Null unless `state` is about that. */
+  problem: string | null;
 };
 export type JobTask = Pick<Task, "id" | "status" | "visibility" | "canManage" | "schedule"> & {
   /** Where its results go. */

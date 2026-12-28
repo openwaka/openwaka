@@ -134,7 +134,8 @@ const MIN_DAYS = 5;
 /** A line that begins something other than a paragraph. */
 const BLOCK = /^ {0,3}(?:#{1,6}(?:\s|$)|[-*+]\s|\d{1,9}[.)]\s|>|\||```|~~~)/;
 
-const plainText = (markdown: string) => markdown
+/** One line of Markdown as plain text. */
+export const plainText = (markdown: string) => markdown
   .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
   .replace(/(?<!\\)(?:\*+(?=\S)|(?<=\S)\*+|`+|~~)|(?<![\w\\])_+(?=\S)|(?<=\S)(?<!\\)_+(?!\w)/g, "")
   .replace(/&#x20;/g, " ").replace(/\\([!-/:-@[-`{-~])/g, "$1").trim();

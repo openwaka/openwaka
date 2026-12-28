@@ -3,7 +3,7 @@ import { createNavStack, NavPage, NavStack } from "nsh/base";
 import { titleBar, Window } from "nsh/desktop";
 import { t } from "nsh/i18n";
 
-import { docAccessMessage } from "../../packages/protocol/src/web-chat";
+import { newsOf } from "../../packages/protocol/src/news";
 import { AccountPanel } from "./src/account";
 import { ChatAppsPage, createChatApps } from "./src/chat-apps";
 import { createChat, type Kept } from "./src/chat";
@@ -12,7 +12,7 @@ import { createConnectors, ServicePanel } from "./src/connectors";
 import { DocPage, DocsPage, type Doc } from "./src/docs";
 import { Home, NewJobPanel } from "./src/home";
 import { AskPage, JobPage } from "./src/job";
-import { createJobs, stateText, type OpenJob } from "./src/jobs";
+import { createJobs, newsText, type OpenJob } from "./src/jobs";
 import { tell } from "./src/notify";
 import { createPeople, InvitePage, TeamPage } from "./src/people";
 import { createRequests } from "./src/requests";
@@ -97,17 +97,15 @@ function Shell() {
 
   // What waits for the member, or is new to them, reaches them while they look elsewhere. What went to a chat app has its notification there.
   tell(() => jobs.list() && jobs.list()!.mine.filter(({ state }) => state === "asks" || state === "ready" || state === "failed")
-    .map((job) => ({ id: job.id, title: job.title, body: stateText(job).text, mark: `${job.state} ${job.at}` })));
+    .map((job) => ({ id: job.id, ...newsText(job), mark: `${job.state} ${job.at}` })));
   tell(() => {
     const { chat } = room;
     if (!chat.loaded()) return null;
     const last = chat.items().at(-1);
     if (chat.sending() || last?.role !== "assistant") return [];
-    const asks = chat.waiting().find(({ id }) => id === last.id);
-    const needs = asks || docAccessMessage(last.text)?.request;
-    const says = t(!needs ? "job.ready" : asks?.prompt.kind === "choice" ? "face.question" : "face.asks");
     // Windows itself writes the app's name over a notification.
-    return [{ id: "chat", ...(platform.os === "windows" ? { title: says, body: "" } : { title: "Waka", body: says }), mark: last.id }];
+    const [title, body] = platform.os === "windows" ? [t("job.ready"), ""] : ["Waka", t("job.ready")];
+    return [{ id: "chat", title, body, ...newsOf(last.text, title), mark: last.id }];
   });
   /** What the member's press on a notification leads to, once the app knows it. */
   const called = signal<string | null>(null);

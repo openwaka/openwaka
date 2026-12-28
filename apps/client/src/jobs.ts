@@ -4,6 +4,7 @@ import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
 
 import type { Job, JobDetail, JobList, JobResult, JobTask, NewJob, Resent, TaskSchedule } from "../../../packages/protocol/src/api";
+import type { News } from "../../../packages/protocol/src/news";
 import { notifies } from "./notify";
 import { api, get, language, randomId, teamPath, whileOpen } from "./session";
 
@@ -175,14 +176,13 @@ export function stateText(job: Job): { text: string; calls: boolean } {
   return { text: job.task ? taskText(job.task) : job.reply ?? t("job.done"), calls: false };
 }
 
-/** Why the job's last run brought no result, by the server's code (docs/scheduled-tasks.md), or where it asks the member. */
-export function runText({ status, problem }: JobResult, channel: JobTask["channel"]) {
-  if (!problem) return channel === "web" ? t("run.asks_chat") : t("decision.elsewhere", { app: APPS[channel] });
-  if (status === "missed") return t("run.missed");
+/** Why a run brought no result, by the server's code (docs/scheduled-tasks.md). */
+function problemText(code: string, channel: JobTask["channel"]) {
   // The code of a problem with an app starts with the app's name.
-  const named = appOf(problem.code.split("_")[0]!);
+  const named = appOf(code.split("_")[0]!);
   const app = named ?? appOf(channel) ?? "";
-  switch (problem.code) {
+  switch (code) {
+    case "missed": return t("run.missed");
     case "channel_not_connected": case "whatsapp_not_linked": case "telegram_not_linked": case "imessage_not_linked": return t("run.link", { app });
     case "slack_task_audience_unavailable": case "teams_recipient_unavailable": return t("run.room", { app });
     case "whatsapp_window_closed": return t("run.window");
@@ -191,6 +191,14 @@ export function runText({ status, problem }: JobResult, channel: JobTask["channe
     default: return named ? t("run.unsent", { app }) : t("run.failed");
   }
 }
+
+/** Why the job's last run brought no result, or where it asks the member. */
+export const runText = ({ problem }: JobResult, channel: JobTask["channel"]) =>
+  problem ? problemText(problem.code, channel) : channel === "web" ? t("run.asks_chat") : t("decision.elsewhere", { app: APPS[channel] });
+
+/** What a notification says about a job that waits for the member. */
+export const newsText = (job: Job): News =>
+  job.news ?? { title: job.title, body: job.task && job.problem !== null ? problemText(job.problem, job.task.channel) : stateText(job).text };
 
 /** What came of sending a result again, unless it arrived. */
 const RESENT = { awaiting_approval: "run.review", awaiting_reply: "run.reply", failed: "face.failed", unknown: "run.unsure" } as const;

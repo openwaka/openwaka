@@ -6,7 +6,7 @@ import type { Job, JobDetail, JobList } from "@waka/protocol/api";
 import { readableSlackSource } from "../../agent/lib/slack-event-access";
 import { readTeamsDestination } from "../../agent/lib/teams-scheduled";
 import { reasonParts } from "../channel-view";
-import { conversationPath, conversationState, mayStillWork, readJob, readJobs, readReplies, type JobRecord } from "../jobs";
+import { conversationPath, conversationState, mayStillWork, readJob, readJobs, readNews, readReplies, type JobRecord } from "../jobs";
 import { listStoppedRequests, removeStoppedRequest } from "../stopped-requests";
 import { clearWaitingApprovals } from "../waiting-approvals";
 import { workspaceBlobStore } from "./blob-runtime";
@@ -90,20 +90,35 @@ function runState(actor: OrgActor, task: Task, { status, runAt }: ReminderRunVie
   return runNotSent(status) ? "failed" : "idle";
 }
 
-function toJob(actor: OrgActor, { id, record, task }: Found, away: ReminderRunView | undefined, names: Map<string, string>, replies: Map<string, string>): Job {
+const titleOf = ({ id, record, task }: Found) => record && task?.id !== id ? record.title : task!.title;
+
+/** What the app says of Waka's words in these conversations: how a reply begins, for jobs without a task, and what is new where the member is needed. */
+async function readWords(memberId: string, found: Found[]) {
+  const waiting = found.flatMap((job) => job.record && ["asks", "ready", "failed"].includes(conversationState(job.record)) ? [{ id: job.id, title: titleOf(job), record: job.record }] : []);
+  const [replies, news] = await Promise.all([readReplies(memberId, found.flatMap(({ id, task }) => task ? [] : [id])), readNews(memberId, waiting)]);
+  return { replies, news };
+}
+
+/** Why a run failed, as a code that the app has words for. Empty when nothing is known. */
+const problemOf = ({ status, reason }: ReminderRunView) => status === "missed" ? status : reasonParts(reason).code;
+
+function toJob(actor: OrgActor, job: Found, away: ReminderRunView | undefined, names: Map<string, string>, { replies, news }: Awaited<ReturnType<typeof readWords>>): Job {
+  const { id, record, task } = job;
   const view = task && toReminderView(actor, task);
-  const news: { state: Job["state"]; at: string }[] = [
+  const ran = task && away ? runState(actor, task, away) : null;
+  const events: (Pick<Job, "state" | "at"> & Partial<Pick<Job, "news" | "problem">>)[] = [
     ...(task ? [{ state: "idle" as const, at: task.createdAt.toISOString() }] : []),
-    ...(record ? [{ state: conversationState(record), at: record.at }] : []),
-    ...(task && away ? [{ state: runState(actor, task, away), at: endOf(away) }] : []),
+    ...(record ? [{ state: conversationState(record), at: record.at, news: news.get(id) }] : []),
+    ...(away && ran ? [{ state: ran, at: endOf(away), ...(ran === "failed" && { problem: problemOf(away) }) }] : []),
   ].sort((a, b) => a.at.localeCompare(b.at));
-  const last = news.at(-1)!;
-  const urgent = (["asks", "working", "ready"] as const).find((state) => news.some((item) => item.state === state));
+  const last = events.at(-1)!;
+  const urgent = ["asks", "working", "ready"].flatMap((state) => events.find((event) => event.state === state) ?? [])[0];
+  const now: (typeof events)[number] = urgent ?? (task?.status === "paused" ? { ...last, state: "paused", news: null, problem: null } : last);
   return {
     id,
-    title: record && task?.id !== id ? record.title : task!.title,
+    title: titleOf(job),
     service: record?.service ?? null,
-    state: urgent ?? (task?.status === "paused" ? "paused" : last.state),
+    state: now.state,
     at: last.at,
     // The person who made a team's task may have left.
     from: task && !isOwnedBy(actor, task.createdByUserId) ? { name: task.createdBy?.name ?? "", image: task.createdBy?.image ?? null } : null,
@@ -112,6 +127,8 @@ function toJob(actor: OrgActor, { id, record, task }: Found, away: ReminderRunVi
       channel: view.channel, room: names.get(roomIdOf(task) ?? "") ?? null,
     },
     reply: replies.get(id) ?? null,
+    news: now.news ?? null,
+    problem: now.problem ?? null,
   };
 }
 
@@ -128,10 +145,8 @@ export async function listJobs(actor: OrgActor): Promise<JobList> {
   const named = [...records.values()].flatMap(({ taskId }) => taskId ?? []);
   const found = jobsOf(memberId, records, await visibleTasks(actor, { OR: [{ status: { in: UNFINISHED } }, { id: { in: named } }] }));
   const tasks = found.flatMap(({ task }) => task ?? []);
-  const [runs, names, replies] = await Promise.all([
-    loadReminderRuns(tasks, 1), roomNames(actor, memberId, tasks), readReplies(memberId, found.flatMap(({ id, task }) => task ? [] : [id])),
-  ]);
-  const jobs = found.map((job) => toJob(actor, job, runElsewhere(memberId, job, runs), names, replies)).sort((a, b) => b.at.localeCompare(a.at));
+  const [runs, names, words] = await Promise.all([loadReminderRuns(tasks, 1), roomNames(actor, memberId, tasks), readWords(memberId, found)]);
+  const jobs = found.map((job) => toJob(actor, job, runElsewhere(memberId, job, runs), names, words)).sort((a, b) => b.at.localeCompare(a.at));
   // A conversation about a teammate's task stays with that task for as long as the team has it.
   const shared = ({ from, task }: Job) => from !== null && task?.visibility === "org" && UNFINISHED.includes(task.status);
   return { mine: jobs.filter((job) => !job.from || (records.has(job.id) && !shared(job))), team: jobs.filter(shared) };
@@ -155,18 +170,16 @@ export async function getJob(actor: OrgActor, jobId: string): Promise<JobDetail 
   if (!job) return null;
   const { memberId, task } = job;
   const tasks = task ? [task] : [];
-  const [runs, names, replies] = await Promise.all([
-    loadReminderRuns(tasks, RUNS_READ, [], actor.userId), roomNames(actor, memberId, tasks), readReplies(memberId, task ? [] : [jobId]),
-  ]);
+  const [runs, names, words] = await Promise.all([loadReminderRuns(tasks, RUNS_READ, [], actor.userId), roomNames(actor, memberId, tasks), readWords(memberId, [job])]);
   const last = runElsewhere(memberId, job, runs);
   const state = task && last && runState(actor, task, last);
   const shown = (runs.runs.get(task?.id ?? "") ?? []).filter((run) => run === last && (state === "failed" || state === "asks") ||
     (run.messages.length || run.files.length) && runs.threads.get(run.id) !== webThreadId(memberId, jobId));
   return {
-    ...toJob(actor, job, last, names, replies),
+    ...toJob(actor, job, last, names, words),
     results: shown.slice(0, RESULTS_SHOWN).reverse().map((run) => ({
       id: run.id, at: endOf(run), status: run.status, text: run.messages.join("\n\n"), files: run.files,
-      ...(run === last && state === "failed" && { problem: { code: reasonParts(run.reason).code, canResend: Boolean(run.canResend) && canManageReminder(actor, task!) } }),
+      ...(run === last && state === "failed" && { problem: { code: problemOf(run), canResend: Boolean(run.canResend) && canManageReminder(actor, task!) } }),
     })),
   };
 }

@@ -1,5 +1,7 @@
 import { db, isJobId, jobOfThread, jobPrefix, tables, webThreadId } from "@waka/db";
-import { readPromptAnswers } from "@waka/protocol/web-chat";
+import { newsOf, type News } from "@waka/protocol/news";
+import { isVerbatim, readPromptAnswers } from "@waka/protocol/web-chat";
+import type { Message } from "chat";
 import { and, eq, inArray, notExists, sql, type SQL } from "drizzle-orm";
 
 const cache = tables.chatStateCache;
@@ -60,25 +62,42 @@ export async function readJobs(memberId: string): Promise<Map<string, JobRecord>
   return new Map(rows.map(({ id, value }) => [id, JSON.parse(value) as JobRecord]));
 }
 
-/**
- * How Waka's latest reply begins in each of these conversations of the member's, by job ID. A card only asks, so it tells
- * nothing, and an expired history is gone. Each conversation is read from its end.
- */
-export async function readReplies(memberId: string, jobIds: string[]): Promise<Map<string, string>> {
-  if (!jobIds.length) return new Map();
+/** Waka's latest message in each of these conversations of the member's, by job ID. An expired history is gone. Each conversation is read from its end. */
+async function latest<Columns extends Record<string, unknown>>(memberId: string, jobIds: string[], columns: SQL) {
+  if (!jobIds.length) return [];
   const keys = jobIds.map((id) => "msg-history:" + webThreadId(memberId, id));
-  const rows = await db.execute<{ id: string; text: string | null }>(sql`
-    SELECT job.id, last.text FROM unnest(${sql.param(jobIds)}::text[], ${sql.param(keys)}::text[]) AS job(id, key)
+  return db.execute<Columns & { id: string }>(sql`
+    SELECT job.id, last.* FROM unnest(${sql.param(jobIds)}::text[], ${sql.param(keys)}::text[]) AS job(id, key)
     CROSS JOIN LATERAL (
-      SELECT value::jsonb ->> 'text' AS text FROM chat_state_lists
+      SELECT ${columns} FROM chat_state_lists
       WHERE key_prefix = 'web' AND list_key = job.key AND (expires_at IS NULL OR expires_at > now())
         AND value::jsonb -> 'author' ->> 'isMe' = 'true'
       ORDER BY seq DESC LIMIT 1
     ) last
   `, "objects");
+}
+
+/** How Waka's latest reply begins in each of these conversations of the member's, by job ID. A card only asks, so it tells nothing. */
+export async function readReplies(memberId: string, jobIds: string[]): Promise<Map<string, string>> {
+  const rows = await latest<{ text: string | null }>(memberId, jobIds, sql`value::jsonb ->> 'text' AS text`);
   return new Map(rows.flatMap(({ id, text }) => {
     const line = text && !readPromptAnswers(text).length ? jobTitle(text.replace(/\s+/g, " ")) : "";
     return line ? [[id, line] as const] : [];
+  }));
+}
+
+/** What a notification says about Waka's latest message in each of these conversations of the member's, by job ID. */
+export async function readNews(memberId: string, jobs: { id: string; title: string; record: JobRecord }[]): Promise<Map<string, News>> {
+  const rows = await latest<{ value: string }>(memberId, jobs.map(({ id }) => id), sql`value`);
+  // Tests load this file with require, which does not take that package.
+  const { stringifyMarkdown } = await import("chat");
+  return new Map(rows.flatMap(({ id, value }) => {
+    const { title, record } = jobs.find((job) => job.id === id)!;
+    const { text, formatted, metadata: { dateSent } } = JSON.parse(value) as ReturnType<Message["toJSON"]>;
+    // Waka explains a failure after it is noted, and not always. What it wrote before is not about it.
+    const current = dateSent === record.repliedAt && (conversationState(record) !== "failed" || record.at === dateSent);
+    const news = current && newsOf(isVerbatim(text) ? text : stringifyMarkdown(formatted), title);
+    return news ? [[id, news] as const] : [];
   }));
 }
 

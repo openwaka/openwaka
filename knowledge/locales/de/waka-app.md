@@ -24,7 +24,7 @@ In der App und im Web-Chat kann Waka auch einen privaten Chat fortsetzen, den Si
 4. Beantworten Sie Anfragen von Waka auf der Karte. Ihr eigener Chat zeigt auch Freigaben, die in Ihren privaten Chats mit Waka in Telegram, WhatsApp, iMessage, Slack und Teams warten. Einen Schritt, nach dem dort [eine Automatisierung fragt](automation-approvals.md), finden Sie auch auf der Seite des Auftrags. Nach Ihrer Antwort macht Waka in dieser App weiter.
 5. Tippen Sie auf das Mikrofon und sprechen Sie bis zu zwei Minuten. Der Text landet im Nachrichtenfeld, damit Sie ihn vor dem Senden prüfen können. Mit der Büroklammer fügen Sie Fotos und Dateien hinzu.
 6. Um einen Chat aus einer anderen App fortzusetzen, sagen Sie hier oder im Web-Chat „Mach mit dem Angebot aus Telegram weiter“. Waka liest diesen Chat und antwortet dort, wo Sie gefragt haben.
-7. Am Computer sagen Ihnen Mitteilungen, wann Waka Ihr Ja braucht oder etwas fertig ist. Sind Sie abgemeldet, kommen keine mehr, bis Sie sich wieder anmelden. Unter **Dieser Computer** in Ihrem Konto schalten Sie sie ein oder aus und legen fest, ob sich Waka beim Start des Computers öffnet.
+7. Am Computer sagt Ihnen eine Mitteilung, was Waka herausgefunden hat oder wissen möchte, zum Beispiel „Die graue Decke ist in 3 Tagen ausverkauft. Soll ich Mia bitten, sie nachzubestellen?“ Wer Ihren Bildschirm sieht, kann das mitlesen. Sind Sie abgemeldet, kommen keine mehr, bis Sie sich wieder anmelden. Unter **Dieser Computer** in Ihrem Konto schalten Sie sie ein oder aus und legen fest, ob sich Waka beim Start des Computers öffnet.
 
 ## Grenzen
 

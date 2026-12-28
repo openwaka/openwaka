@@ -54,13 +54,13 @@ import {
   chatSignInSettledMarkdown,
   clickMessage,
   goalPlanMarker,
+  isVerbatim,
   narrationEnd,
   narrationStart,
   parseClickMessage,
   parseChatSignIn,
   commentCardForPage,
   docAccessMarker,
-  isCommentCard,
   promptAnswers,
   readPromptAnswers,
   skillReviewMarker,
@@ -1450,9 +1450,6 @@ async function history(request: Request, args: RouteHandlerArgs<ChannelState>) {
   const [goal] = await listGoals({ app: "web", organizationId: member.orgId, userId: member.userId, memberId: member.memberId, threadId });
   return Response.json({ ...result, goalId: goal?.id ?? null });
 }
-
-/** Prompts whose exact text the page needs after a reload. */
-const isVerbatim = (text: string) => text.startsWith("<!--waka-batch:") || text.startsWith("<!--waka-aisa:") || text.startsWith("<!--waka-goal:") || isCommentCard(text);
 
 /** `message.text` is plain text; the reply's markdown is kept in its formatted AST. */
 function replyMarkdown({ text, formatted }: Message) {

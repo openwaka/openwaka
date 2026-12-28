@@ -38,7 +38,10 @@ const PROMPT_ANSWERS = /\n\s*<!--waka-(answers|comment-card|comment-waiting):([^
 const COMMENT_CARD = /<!--waka-comment-card:([^>]*)-->$/;
 
 /** True for the card of a request in a file comment, as stored. */
-export const isCommentCard = (text: string) => COMMENT_CARD.test(text);
+const isCommentCard = (text: string) => COMMENT_CARD.test(text);
+
+/** Prompts whose exact text the page needs after a reload. */
+export const isVerbatim = (text: string) => text.startsWith("<!--waka-batch:") || text.startsWith("<!--waka-aisa:") || text.startsWith("<!--waka-goal:") || isCommentCard(text);
 
 /** A comment's card for the page. It is open exactly while its run waits, whatever is written in the chat after it. */
 export function commentCardForPage(text: string, waiting: (interactionId: string) => boolean) {

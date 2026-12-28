@@ -30,12 +30,12 @@ import { copyToConversation } from "../../lib/api/chat-file";
 import { isNextStepEnabled } from "../../lib/api/team-settings";
 import { authBaseURL } from "../../lib/auth/origin";
 import { chatFileLink } from "../../lib/chat-media";
-import { offeredAlwaysApprove } from "../../lib/connector-always-approve";
+import { offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
 import { offeredBudget } from "../../lib/aisa-choices";
-import { APPROVAL_COPY, inferApprovalLocale, localizeApprovalOptionLabel } from "../../lib/approval-copy";
+import { APPROVAL_COPY, inferApprovalLocale, localizeApprovalOptionLabel } from "@waka/protocol/approval-copy";
 import { recordAiReadiness } from "../../lib/ai-readiness";
-import { batchCopy, batchRows, selectedIndices } from "../../lib/batch-selection";
-import { goalPlan } from "../../lib/goal-plan";
+import { batchCopy, batchRows, selectedIndices } from "@waka/protocol/batch-selection";
+import { goalPlan } from "@waka/protocol/goal-plan";
 import { CHAT_UPLOAD_MAX_BYTES } from "../../lib/chat-upload-limits";
 import { isLocale, type Locale } from "../../lib/locale";
 import { usesModelEndpoint } from "../../lib/model-endpoint";
@@ -64,7 +64,7 @@ import {
   webReplyPrefix,
   type ChatSignInSettled,
   type DocAccessRequest,
-} from "../../lib/web-chat";
+} from "@waka/protocol/web-chat";
 import {
   clearTrackedInteractions,
   extractPlainMessageText,

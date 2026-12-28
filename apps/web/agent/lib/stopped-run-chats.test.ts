@@ -6,8 +6,8 @@ import { createHmac, randomInt, randomUUID } from "node:crypto";
 import { createRequire, registerHooks } from "node:module";
 import { after, before, test, type TestContext } from "node:test";
 
-import { APPROVAL_COPY } from "../../lib/approval-copy";
-import { withDetails } from "../../lib/approval-details";
+import { APPROVAL_COPY } from "@waka/protocol/approval-copy";
+import { withDetails } from "@waka/protocol/approval-details";
 import { heldForDetails, rememberConnectorTarget } from "../../lib/connector-approval-target";
 import { telegramWebhookSecret } from "../../lib/telegram-bot";
 import { eveInteractions } from "./eve-interaction-fixture";

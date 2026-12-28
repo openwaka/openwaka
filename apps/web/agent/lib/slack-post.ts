@@ -1,5 +1,5 @@
 import type { Locale } from "../../lib/locale";
-import { shownPartLine } from "../../lib/shown-part";
+import { shownPartLine } from "@waka/protocol/shown-part";
 import { resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { joinedSlackChannels } from "../../lib/slack-joined-channels";

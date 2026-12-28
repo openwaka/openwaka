@@ -8,7 +8,7 @@ import { renderEmailHtml } from "../../lib/email-layout";
 import { sendNotice } from "../../lib/notification-emails";
 import { withOrg } from "../../lib/org-link";
 import { isLocale, type Locale } from "../../lib/locale";
-import { AUTOMATION_HEADING } from "../../lib/web-chat";
+import { AUTOMATION_HEADING } from "@waka/protocol/web-chat";
 import { scheduledRecipient } from "./scheduled-recipient";
 import { sessionIdentity, type SessionIdentity } from "./identity";
 import { failScheduledRun, finishScheduledRun, recordScheduledOutcome, scheduledDeliveryParts, unfinishedRunLink, type DeliveredFile, type RunLink } from "./scheduled-result";

@@ -1,5 +1,5 @@
 import { integrationTools } from "../tools/integrations";
-import { batchRows } from "../../lib/batch-selection";
+import { batchRows } from "@waka/protocol/batch-selection";
 import adsApproval from "../hooks/ads-approval";
 import socialApproval from "../hooks/social-approval";
 import batchApproval from "../hooks/connector-batch";

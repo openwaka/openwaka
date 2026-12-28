@@ -1,14 +1,14 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { alwaysApproved } from "@/lib/connector-always-approve";
-import { answeredIndices, batchCopy, ROW_BREAK, type webBatchCard } from "@/lib/batch-selection";
-import { APPROVAL_COPY, inferApprovalLocale } from "@/lib/approval-copy";
+import { alwaysApproved } from "@waka/protocol/connector-always-approve";
+import { answeredIndices, batchCopy, ROW_BREAK, type webBatchCard } from "@waka/protocol/batch-selection";
+import { APPROVAL_COPY, inferApprovalLocale } from "@waka/protocol/approval-copy";
 import type { Locale } from "@/lib/locale";
 import { Check, X } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import type { ChatPromptOption } from "@/lib/web-chat";
+import type { ChatPromptOption } from "@waka/protocol/web-chat";
 
 export type ChatApprovalChoicesProps = {
   options: readonly ChatPromptOption[];

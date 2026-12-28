@@ -1,9 +1,9 @@
 import type { ConnectionAccount } from "@waka/db";
 
-import { ReviewTooLong } from "../../lib/approval-copy";
+import { ReviewTooLong } from "@waka/protocol/approval-copy";
 import type { Locale } from "../../lib/locale";
 import { serviceName } from "../../lib/service-name";
-import { shownPart } from "../../lib/shown-part";
+import { shownPart } from "@waka/protocol/shown-part";
 import { connectorToolName } from "./connector-approval";
 import { cardText, reviewText, singlePrompt } from "./connector-approval-copy";
 import type { ConsentFields } from "./scheduled-consent";

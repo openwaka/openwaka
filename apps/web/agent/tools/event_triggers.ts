@@ -14,7 +14,7 @@ import { claimReviewTarget, reviewedApproval } from "../lib/reviewed-change";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { isTeamsPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { teamsSignInSettings } from "../../lib/auth/teams-sign-in";
-import { EVENT_APPROVAL_COPY, ReviewTooLong } from "../../lib/approval-copy";
+import { EVENT_APPROVAL_COPY, ReviewTooLong } from "@waka/protocol/approval-copy";
 import { intervalText } from "../../lib/locale";
 import { inboundUrl, setupUrl, trackHandler } from "../../lib/event-links";
 import { consoleUrl } from "../../lib/org-link";

@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 
 import type { ActivityChannel } from "../../lib/activity";
 import { captureProductEvent } from "../../lib/analytics/product-server";
-import { approvalTitle } from "../../lib/approval-details";
+import { approvalTitle } from "@waka/protocol/approval-details";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import {
   cancelStoppedRequest, forgetStoppedTurn, saveStoppedRequest, stoppedRequestKey, supersedeStoppedRequests, type RequestText, type StoppedRequest, type StoppedRequestState,

@@ -9,13 +9,13 @@ import type { SessionReader } from "eve/sessions";
 import { z } from "zod";
 
 import { offeredBudget } from "../../lib/aisa-choices";
-import { APPROVAL_COPY, approvalWaitingStatus, inferApprovalLocale, localizeApprovalOutcome } from "../../lib/approval-copy";
-import { approvalTitle, splitDetails } from "../../lib/approval-details";
+import { APPROVAL_COPY, approvalWaitingStatus, inferApprovalLocale, localizeApprovalOutcome } from "@waka/protocol/approval-copy";
+import { approvalTitle, splitDetails } from "@waka/protocol/approval-details";
 import { appBaseURL } from "../../lib/auth/origin";
 import { isPlaceholderEmail } from "../../lib/auth/placeholder-email";
-import { batchRows, selectedIndices } from "../../lib/batch-selection";
+import { batchRows, selectedIndices } from "@waka/protocol/batch-selection";
 import { CONNECT_LINK_TTL_MS, openConnectLink } from "../../lib/connect-link";
-import { alwaysApproved, offeredAlwaysApprove } from "../../lib/connector-always-approve";
+import { alwaysApproved, offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
 import type { Locale } from "../../lib/locale";
 import { readTeamsSettings, teamsEnabled, teamsPrivateMessageUrl } from "../../lib/teams-config";
 import { saveWaitingApproval } from "../../lib/waiting-approvals";

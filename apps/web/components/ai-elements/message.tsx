@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import { isSameOriginUrl } from "@/lib/web-chat";
+import { isSameOriginUrl } from "@waka/protocol/web-chat";
 import { cjk } from "@streamdown/cjk";
 import { code } from "@streamdown/code";
 import { math } from "@streamdown/math";

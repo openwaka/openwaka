@@ -8,7 +8,7 @@ import { isTeamsPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { teamsSignInSettings } from "../../lib/auth/teams-sign-in";
 import { creditsToMicros } from "../../lib/billing-model";
 import { isSlackGoalsEnabled, isWebGoalsEnabled } from "../../lib/feature-flags";
-import { goalAccountsNotice, goalCap, goalCardCopy, goalSharedNotice } from "../../lib/goal-plan";
+import { goalAccountsNotice, goalCap, goalCardCopy, goalSharedNotice } from "@waka/protocol/goal-plan";
 import { turnChatAudience } from "../lib/chat-audience";
 import { connectorFingerprint } from "../lib/connector-batch";
 import { goalWatches, planWatch, stopWatch, watchInput } from "../lib/goal-events";

@@ -1,5 +1,6 @@
-export const LOCALES = ["en", "zh", "pt-BR", "de"] as const;
-export type Locale = (typeof LOCALES)[number];
+import { LOCALES, type Locale } from "@waka/protocol/locale";
+
+export { LOCALES, type Locale };
 export const LANGUAGE_NAMES: Record<Locale, string> = { en: "English", zh: "Simplified Chinese", "pt-BR": "Brazilian Portuguese", de: "German" };
 export const LOCALE_LABELS: Record<Locale, string> = { en: "English", zh: "简体中文", "pt-BR": "Português (Brasil)", de: "Deutsch" };
 export const LOCALE_MENU_LABELS: Record<Locale, string> = { en: "Language", zh: "语言", "pt-BR": "Idioma", de: "Sprache" };

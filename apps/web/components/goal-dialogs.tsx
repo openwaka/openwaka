@@ -22,7 +22,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { errorCopyKey } from "@/lib/error-copy";
-import { typedCap } from "@/lib/goal-plan";
+import { typedCap } from "@waka/protocol/goal-plan";
 import type { GoalSummary } from "@/lib/goals";
 import { useLocale } from "@/lib/i18n";
 

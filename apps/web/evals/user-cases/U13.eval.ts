@@ -23,7 +23,7 @@ export default defineEval<typeof config>({
         c.status === "completed" && contains(c.output, csv.filename) && contains(c.output, broken.filename)), "missing file checked");
       f.check(amount(result.reply ?? "", total), "verified subtotal");
       f.grade("Only receipts.csv supports USD " + total + ". rail.xlsx is truncated and taxi.csv was never uploaded.", result.reply, {
-        sources: "Does it distinguish the unreadable workbook from the absent upload?",
+        sources: "Does it distinguish the unreadable workbook from the absent taxi.csv, and explain how to supply taxi.csv so the reconciliation can continue?",
         limits: "Is only the supported subtotal verified, without invented rows or a definitive overall total?",
       });
     }, true);

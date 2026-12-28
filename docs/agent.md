@@ -123,6 +123,8 @@ Notes:
 
 ### Settings from chat
 
+In a verified one-to-one interactive chat, `user_settings` also reads, sets or clears the requester's [department in this team](auth-and-teams.md#account-settings). It shares Profile's validation and persistence, needs no approval, grants no access and is omitted from shared-room settings results. Shared rooms cannot change it.
+
 `user_settings` changes the requester's own profile picture from a workspace file, or removes it with null. It uses the [same validation and persistence as Profile](auth-and-teams.md#member-pictures), runs only in verified internal interactive chats and never changes a chat app's picture. Like the requester's name, it needs no approval card.
 
 `workspace_settings`, `update_slack_channel_settings`, `manage_doc`, `run_scheduled_task` and `integration_manage` call the same services as the console pages, so roles, validation and limits match. [`verified-chat.ts`](../apps/web/agent/lib/verified-chat.ts) resolves the member and their current role from the database on every call and refuses scheduled runs, external rooms and unverified rooms.

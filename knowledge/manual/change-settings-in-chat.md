@@ -13,7 +13,7 @@ ownerDoc: docs/agent.md
 
 ## What it does
 
-Ask Waka to read or change settings. The console's permissions apply.
+Read or change settings with the console's permissions.
 
 | Who | What you can ask for |
 | --- | --- |
@@ -30,11 +30,13 @@ Also see [connected accounts](connected-accounts.md), [Docs](online-docs.md), [a
 
 Use web chat, your linked WhatsApp, Telegram or iMessage, or a verified internal Slack or Microsoft Teams chat. In an internal Teams room, everyone can read the approval card, but only you can answer. This is unavailable in Slack Connect channels, chats with guests, unverified chats and automations.
 
-Personal settings need a Waka account you can sign in with. If you use Waka only through Slack or Teams, your name comes from that app.
+Personal settings need a console account. Slack-only or Teams-only names come from that app.
 
 ## How to use it
 
-Attach an image and ask to set your Waka picture, or ask to remove it. [Profile limits](console-overview.md) apply.
+In one-to-one chat: “Set my department to Finance” or “Clear my department.” Self-only, for this team, immediate, no access or sharing changes.
+
+Attach or remove your Waka picture; [Profile limits](console-overview.md) apply.
 
 Tell Waka a lasting preference, such as “Start my weekly reports with decisions.” Waka can save it without another confirmation. In Profile → Personal context, edit the Markdown, cancel to discard changes, or clear the text and save. Teammates and admins can’t view your notes. Waka uses them for your requests in this team. In internal channels and group chats, it adapts its style to whoever is speaking. Your notes then stay in what Waka remembers of that conversation, where it is told never to reveal them, so leave out anything sensitive. Your personal automations on a schedule follow them too. Team automations and those that start on an event never use them.
 

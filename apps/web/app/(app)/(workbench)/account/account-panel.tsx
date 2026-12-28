@@ -47,6 +47,8 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { authClient } from "@/lib/auth/client";
 import { CONSOLE_HOME } from "@/lib/auth/post-auth-destination";
 import { billingCopy } from "@/lib/billing-copy";
+import { DEPARTMENTS, DEPARTMENT_NAME, isDepartment } from "@/lib/departments";
+import { LoadError, useOrgResource } from "@/lib/org-data";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { isLocale, LOCALES, LOCALE_LABELS, type Locale } from "@/lib/locale";
 import { canonicalTimeZone, looksLikeIana, timeZoneOptions } from "@/lib/time-zone";
@@ -337,6 +339,7 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
           <SettingRow label={t("membersRoleLabel")}>
             <span className="block text-sm text-foreground/80">{workbench.role ? t(roleKey(workbench.role)) : "—"}</span>
           </SettingRow>
+          {workbench.orgId ? <DepartmentSetting key={workbench.orgId} orgId={workbench.orgId} /> : null}
           <SettingRow label={t("accountLanguage")}>
             <Select value={locale} onValueChange={(next) => (isLocale(next) ? void onSaveLocale(next) : undefined)}>
               <SelectTrigger className="w-full" aria-label={t("accountLanguage")}>
@@ -494,6 +497,56 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
         </AlertDialogContent>
       </AlertDialog>
     </div>
+  );
+}
+
+/** Keyed by team so an old team's read or save cannot replace the open team's selection. */
+function DepartmentSetting({ orgId }: { orgId: string }) {
+  const { t } = useLocale();
+  const [saving, setSaving] = useState(false);
+  const url = `/api/orgs/${orgId}/member-department`;
+  const { data, error, reload, update } = useOrgResource<{ department: string | null }>({
+    key: url,
+    load: async () => {
+      const response = await fetch(url);
+      if (!response.ok) throw new LoadError(response.status, "request_failed");
+      return response.json();
+    },
+  });
+  async function save(value: string | null) {
+    const department = value === "" ? null : value;
+    if (saving || !data || department === data.department || (department !== null && !isDepartment(department))) return;
+    setSaving(true);
+    try {
+      const response = await fetch(url, {
+        method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ department }),
+      });
+      if (!response.ok) throw new Error("request_failed");
+      const saved = await response.json() as { department: string | null };
+      await update(() => saved);
+      toast.success(t("accountDepartmentSaved"));
+    } catch {
+      toast.error(t("errorGeneric"));
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <SettingRow label={t("accountDepartment")}>
+      <Select value={data?.department ?? ""} disabled={!data || saving || !!error} onValueChange={(value) => void save(value)}>
+        <SelectTrigger className="w-full" aria-label={t("accountDepartment")} aria-busy={!data || saving}>
+          <SelectValue>{(value) => !data ? "—" : isDepartment(value) ? t(DEPARTMENT_NAME[value]) : t("accountDepartmentNotSet")}</SelectValue>
+        </SelectTrigger>
+        <SelectContent alignItemWithTrigger={false} align="start">
+          <SelectItem value="">{t("accountDepartmentNotSet")}</SelectItem>
+          {DEPARTMENTS.map((value) => <SelectItem key={value} value={value}>{t(DEPARTMENT_NAME[value])}</SelectItem>)}
+        </SelectContent>
+      </Select>
+      {error ? <div role="alert" className="mt-1.5 flex items-center gap-2 text-[13px] text-destructive">
+        {t("errorGeneric")}
+        <Button variant="link" size="xs" onClick={() => void reload()}>{t("loginRetry")}</Button>
+      </div> : null}
+    </SettingRow>
   );
 }
 

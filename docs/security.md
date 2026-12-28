@@ -127,6 +127,8 @@ An AIsa Social approval shows the action, the team's accounts with their platfor
 
 ## What the sandbox can reach
 
+The console's [Files API](../apps/web/lib/api/workspace-files.ts) checks current team membership on every listing and download. Its two spaces resolve to the team's `workspace/inbox/` and `workspace/outputs/`, or those same folders belonging to the session user. It accepts no user ID, including for admins. The [allowlist](agent.md#files-and-sandbox) excludes all other roots, drafts and dot-prefixed segments. Paths reject empty segments, parent traversal, backslashes, control and formatting characters. Missing, hidden and cross-team downloads return the same 404; removal from the team blocks subsequent requests. Responses are private and uncached. Every download uses `application/octet-stream`, attachment disposition and `nosniff`, including images and HTML, so files never render on the app origin. Published Docs and conversation files keep their separate access checks.
+
 On Vercel, each chat session runs its commands in its own [Vercel Sandbox](https://vercel.com/docs/vercel-sandbox), a separate machine from the app's functions. It does not receive the app's environment variables or database connection ([sandbox.ts](../apps/web/agent/sandbox.ts)). Its files are mounted from S3 with short-lived credentials whose session policy allows only that session's prefixes ([sandbox-credentials.ts](../packages/db/src/sandbox-credentials.ts), [workspace.ts](../apps/web/agent/lib/workspace.ts)):
 
 | Path | What it is | Access |

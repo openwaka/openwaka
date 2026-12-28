@@ -24,7 +24,7 @@ Einstellungen:
 - Abrechnung: falls aktiv, Guthaben, Tarif und [unterbrochene Anfragen](top-ups.md).
 - Profil: Name, E-Mail, Sprache (Deutsch, Englisch, vereinfachtes Chinesisch, brasilianisches Portugiesisch), Zeitzone, Teams, Verbinden des in Teams genutzten Microsoft-Kontos (sofern verfügbar), Entfernen von [Websites](use-websites.md), auf denen Sie angemeldet bleiben, Austritt, Kontolöschung und Abmeldung.
 
-Die Einrichtung zeigt Schritte und Prämien. Slack oder [Teams im Pilotprogramm](channel-teams.md) hinzufügen (sonst Chat-App), Tool verbinden und Kollegen einladen. Teils sind die ersten zwei Pflicht. Bis dahin führen Chat, Automatisierungen, Docs und Skills neue Admins zur Einrichtung, persönliche Apps fehlen. Einrichten unten in der Seitenleiste zeigt den Fortschritt. Ein Klick zeigt mögliches Guthaben und führt zurück zur Einrichtung. Bei freiwilliger Einrichtung mit × im Browser ausblenden. Siehe [Einstieg](getting-started.md).
+Die Einrichtung zeigt Schritte und Prämien. Slack oder [Teams im Pilotprogramm](channel-teams.md) hinzufügen (sonst Chat-App), Tool verbinden und Kollegen einladen. Teils sind die ersten zwei Pflicht. Bis dahin führen Chat, Automatisierungen, Docs, Dateien und Skills neue Admins zur Einrichtung, persönliche Apps fehlen. Einrichten unten in der Seitenleiste zeigt den Fortschritt. Ein Klick zeigt mögliches Guthaben und führt zurück zur Einrichtung. Bei freiwilliger Einrichtung mit × im Browser ausblenden. Siehe [Einstieg](getting-started.md).
 
 ## Verfügbarkeit und Voraussetzungen
 
@@ -55,5 +55,5 @@ Oben in der Seitenleiste Team wechseln, ggf. erstellen oder verwalten. Ihr Bild 
 ## Häufige Irrtümer
 
 - „Admins sehen eine andere Konsole.“ Admins sehen dieselben Seiten, mit zusätzlichen Bedienelementen wie Personen einladen, Team-Einstellungen und Tarifänderungen.
-- „Die Seite Docs enthält alle meine Dateien.“ Sie listet veröffentlichte Docs auf. Dateien, die Waka für Sie oder das Team aufbewahrt, erreichen Sie über Waka im Chat.
+- Docs listet veröffentlichte Docs. Unter [Dateien](files-and-code.md) finden und laden Sie gespeicherte Anhänge und fertige Dateien: **Teamdateien** für alle, **Nur Sie** für Ihre eigenen. Entwürfe und interne Dateien fehlen dort. Fragen Sie Waka nach Dateien an anderen Orten.
 - „Wenn ich die Sprache der Konsole ändere, ändern sich die Antworten von Waka.“ Das ändert die Sprache der Konsole. Im Chat antwortet Waka in der Sprache Ihrer letzten Nachricht. Erinnerungen, Folgeaufgaben und andere Automatisierungen, die einen Chat fortsetzen, verwenden die Sprache dieses Chats. Team-Automatisierungen und Automatisierungen, die jedes Mal separat laufen, verwenden die Antwortsprache des Teams oder, falls keine festgelegt ist, die Sprache der Automatisierung. Text aus Skripten wird unverändert gesendet. Bei Nachrichten ohne erkennbare Sprache, etwa nur einer Zahl, einem Link, einer Datei oder einem Emoji, bleibt Waka bei der Sprache des Chats. In einem neuen Chat gilt dafür, wie für die festen Slack-Nachrichten von Waka, die Antwortsprache des Teams oder sonst Ihre eigene Spracheinstellung.

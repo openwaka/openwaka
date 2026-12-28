@@ -56,13 +56,13 @@ export function shouldSendUnknownSenderNotice(senderEmail: string) {
 }
 
 const REPLY_CUTOFFS = [
-  /^On\s+[^\n]+(?:\n[^\n]+)?\bwrote\s*:\s*$/im,
-  /^(?:在\s+[^\n]+|[^\n]+于\s*[^\n]+)(?:\n[^\n]+)?写道\s*[:：]\s*$/im,
-  /^Am\s+[^\n]+(?:\n[^\n]+)?\bschrieb\b[^\n]*:\s*$/im,
+  /^On\s+[^\n]+(?:\n[^\n]*)?\bwrote\s*:\s*$/im,
+  /^(?:在\s+[^\n]+|[^\n]+于\s*[^\n]+)(?:\n[^\n]*)?写道\s*[:：]\s*$/im,
+  /^Am\s+[^\n]+(?:\n[^\n]*)?\bschrieb\b[^\n]*:\s*$/im,
   /^Am\s+[^\n]+\bschrieb\b[^\n]*\n[^\n]*:\s*$/im,
-  /^Em\s+[^\n]+(?:\n[^\n]+)?\bescreveu\s*:\s*$/im,
+  /^Em\s+[^\n]+(?:\n[^\n]*)?\bescreveu\s*:\s*$/im,
   /^_{5,}\s*$/m,
-  /^-{2,}\s*(?:Original Message|原始邮件|Ursprüngliche Nachricht|Mensagem original)\s*-{2,}\s*$/im,
+  /^-{2,}\s*(?:Original(?:\s+Message)?|原始邮件|Ursprüngliche Nachricht|Mensagem original)\s*-{2,}\s*$/im,
   /^(?:From|发件人|Von|De)\s*[:：]\s+\S/im,
   /^--[ \t]*$/m,
   /^(?:Sent from (?:my |Mail|Outlook|Yahoo Mail)|Get Outlook for |发自我的|从我的[^\n]+发送|Von meinem [^\n]+gesendet|Enviado do meu |Obter o Outlook para )/im,

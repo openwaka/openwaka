@@ -77,11 +77,14 @@ it("requires provider-computed DMARC pass and ignores forged authentication head
 it("isolates approval replies while leaving normal forwarded bodies intact", () => {
   assert.equal(extractTopReplyForApproval("1\n\nOn Tue Waka wrote:\n> ..."), "1");
   assert.equal(extractTopReplyForApproval("1\n\nOn Mon, Dec 28, 2026 at 10:00 AM Waka\n<waka@example.com> wrote:\n> ..."), "1");
+  assert.equal(extractTopReplyForApproval("1\n\nOn Mon, Dec 28, 2026 at 10:00 AM Waka <waka@example.com>\nwrote:\n> ..."), "1");
   assert.equal(extractTopReplyForApproval("2\r\n在 周二 写道：\r\n> ..."), "2");
   assert.equal(extractTopReplyForApproval("1\n\nWaka <waka@example.com> 于2026年12月28日周一 10:00写道：\n> ..."), "1");
   assert.equal(extractTopReplyForApproval("1\n\nAm Mo., 28. Dez. 2026 um 10:00 Uhr schrieb Waka <waka@example.com>:\n> ..."), "1");
   assert.equal(extractTopReplyForApproval("1\n\nAm Mo., 28. Dez. 2026 um 10:00 Uhr schrieb Waka\n<waka@example.com>:\n> ..."), "1");
   assert.equal(extractTopReplyForApproval("1\n\nEm seg., 28 de dez. de 2026 às 10:00, Waka <waka@example.com> escreveu:\n> ..."), "1");
+  assert.equal(extractTopReplyForApproval("1\n\nEm seg., 28 de dez. de 2026 às 10:00, Waka <waka@example.com>\nescreveu:\n> ..."), "1");
+  assert.equal(extractTopReplyForApproval("1\n\n---- Original ----\nFrom: Waka <waka@example.com>"), "1");
   assert.equal(extractTopReplyForApproval("1\n\nSent from my iPhone\n\nOn Tue Waka wrote:\n> ..."), "1");
   assert.equal(extractTopReplyForApproval("1\n\n发自我的 iPhone"), "1");
   assert.equal(extractTopReplyForApproval("1\n\nVon meinem iPhone gesendet"), "1");
@@ -468,9 +471,12 @@ describe("signed email webhooks through embedded Eve", { concurrency: 1 }, () =>
 
   it("approves replies from localized Gmail, iPhone, Outlook and inline-logo signatures without approving modified text", async () => {
     const cases: { name: string; body: string; logo?: boolean }[] = [
+      { name: "en-wrapped-wrote", body: "1\n\nOn Mon, Dec 28, 2026 at 10:00 AM Waka <waka@example.com>\nwrote:\n> " },
       { name: "zh-gmail", body: "1\n\nWaka <waka@example.com> 于2026年12月28日周一 10:00写道：\n> " },
       { name: "de-gmail", body: "1\n\nAm Mo., 28. Dez. 2026 um 10:00 Uhr schrieb Waka <waka@example.com>:\n> " },
       { name: "pt-gmail", body: "1\n\nEm seg., 28 de dez. de 2026 às 10:00, Waka <waka@example.com> escreveu:\n> " },
+      { name: "pt-wrapped-escreveu", body: "1\n\nEm seg., 28 de dez. de 2026 às 10:00, Waka <waka@example.com>\nescreveu:\n> " },
+      { name: "qq-original", body: "1\n\n---- Original ----\nFrom: Waka <waka@example.com>\n" },
       { name: "iphone", body: "1\n\nSent from my iPhone\n\nOn Tue Waka wrote:\n> " },
       { name: "outlook", body: "1\n\n________________________________\nFrom: Waka <waka@example.com>\n" },
       { name: "inline-logo", body: "1\n\n-- \nAna\n", logo: true },

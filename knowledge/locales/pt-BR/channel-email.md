@@ -30,7 +30,7 @@ Não é preciso vincular nada. A Waka reconhece você pelo e-mail com que você 
 
 **Aprovações.** Quando a Waka precisa da sua aprovação, você recebe um e-mail com opções numeradas e o link "Revisar na web". Responda de uma destas formas:
 
-- Responda com o número, como 1. Para uma lista de itens, responda com os números que quer aprovar, como 1,3, ou com ALL ou NONE.
+- Responda apenas com o número, como 1, sem assinatura (ou use o link). Para uma lista de itens, responda com os números que quer aprovar, como 1,3, ou com ALL ou NONE.
 - Abra o link e escolha "Aprovar" ou "Recusar". Em uma lista, o botão aprova todos os itens. Para aprovar só alguns, responda ao e-mail.
 
 Vale a primeira resposta. Os pedidos abertos também aparecem em [Atividade](activity.md). Veja em [Aprovações](approvals.md) o que a Waka pergunta.

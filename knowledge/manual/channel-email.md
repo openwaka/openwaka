@@ -37,7 +37,7 @@ There is nothing to link. Waka knows you by the email address you sign in with.
 
 **Approvals.** When Waka needs your approval, you get an email with numbered options and a **Review online** link. Answer in one of two ways:
 
-- Reply with the number, such as 1. For a list of items, reply with the numbers to approve, such as 1,3, or ALL or NONE.
+- Reply with just the number, such as 1, without a signature (or use the link instead). For a list of items, reply with the numbers to approve, such as 1,3, or ALL or NONE.
 - Open the link and choose **Approve** or **Deny**. For a list, the button approves all items. To approve only some, reply to the email.
 
 The first answer counts. Open requests are also listed in [Activity](activity.md). See [Approvals](approvals.md) for what Waka asks about.

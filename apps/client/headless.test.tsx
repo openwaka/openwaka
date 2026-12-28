@@ -89,8 +89,9 @@ test("keeps a member without a team signed in, and goes on once a colleague's li
   await app.waitFor("id:ask", { timeout: 2000 });
 });
 
-test("makes a team for a member whose company does not use Slack or Teams", async () => {
+test("makes a team for a member whose company does not use Slack or Teams, once they may have one", async () => {
   let team: { id: string; name: string } | undefined;
+  let approved = false;
   const app = await open("./App.tsx", {
     storage: { token: TOKEN },
     network: {
@@ -98,6 +99,7 @@ test("makes a team for a member whose company does not use Slack or Teams", asyn
       [`POST ${SERVER}/api/auth/organization/create`]: (request) => {
         const { name, slug } = JSON.parse(request.body!) as { name: string; slug: string };
         expect(slug).toMatch(/^[a-z0-9]{12}$/);
+        if (!approved) return { status: 403, body: { code: "EARLY_ACCESS_REQUIRED" } };
         team = { id: "org", name };
         return { body: { id: "org" } };
       },
@@ -107,6 +109,12 @@ test("makes a team for a member whose company does not use Slack or Teams", asyn
   });
   await app.press("text:Somewhere else");
   await app.type("label:Team name", "Green Foods");
+  await app.press("role:button[Create team]");
+  await app.press("role:button[Apply for early access]");
+  expect(app.openedUrls()).toEqual([`${SERVER}/onboarding/org`]);
+  approved = true;
+  await app.press("role:button[Back]");
+  await app.press("text:Somewhere else");
   await app.press("role:button[Create team]");
   await app.waitFor("id:team-pill >> text:Green Foods");
 });

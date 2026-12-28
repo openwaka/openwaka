@@ -276,6 +276,18 @@ team.create_failed:
   pt-BR: "Não foi possível criar a equipe. Tente de novo."
   de: "Das Team konnte nicht erstellt werden. Versuchen Sie es erneut."
 
+team.apply_about:
+  en: "Waka is in early access. Apply to create a team, or ask a colleague for an invitation."
+  zh: "Waka 正在内测。你可以申请内测来创建团队，或请同事邀请你。"
+  pt-BR: "A Waka está em acesso antecipado. Solicite acesso para criar uma equipe ou peça um convite a um colega."
+  de: "Waka bietet Early Access an. Beantragen Sie Zugang, um ein Team zu erstellen, oder bitten Sie einen Kollegen um eine Einladung."
+
+team.apply:
+  en: "Apply for early access"
+  zh: "申请内测"
+  pt-BR: "Solicitar acesso antecipado"
+  de: "Early Access beantragen"
+
 team.people:
   en: "People in this team"
   zh: "团队成员"

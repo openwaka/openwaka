@@ -325,7 +325,9 @@ export function NoTeam() {
   const naming = signal<"teams" | "app" | null>(null);
   const name = signal("");
   const busy = signal(false);
-  const failed = signal(false);
+  const failed = signal<string | null>(null);
+  /** New teams need an approved application. The page on the web says how theirs stands. */
+  const applies = () => failed() === "EARLY_ACCESS_REQUIRED";
   const offered = signal<SignInMethod[]>(["slack", "microsoft"]);
   void signInMethods().then(({ methods }) => offered.set(methods)).catch(() => null);
   whileOpen(5_000, () => void loadMe().catch(() => null));
@@ -333,9 +335,9 @@ export function NoTeam() {
   async function create() {
     if (!name().trim() || busy()) return;
     busy.set(true);
-    failed.set(false);
+    failed.set(null);
     const then = naming();
-    await createTeam(name().trim()).then(() => { if (then === "teams") openLink("/setup?app=teams"); }).catch(() => { failed.set(true); Haptics.notification("error"); });
+    await createTeam(name().trim()).then(() => { if (then === "teams") openLink("/setup?app=teams"); }).catch((error: Error) => { failed.set(error.message); Haptics.notification("error"); });
     busy.set(false);
   }
 
@@ -364,13 +366,17 @@ export function NoTeam() {
         >
           <Page
             narrow
-            back={{ label: t("common.back"), onPress: () => { naming.set(null); failed.set(false); } }}
+            back={{ label: t("common.back"), onPress: () => { naming.set(null); failed.set(null); } }}
             title={t("team.name")}
-            foot={<Cta label={t("team.create")} disabled={busy() || !name().trim()} onPress={() => void create()} />}
+            foot={
+              <If when={applies()} else={<Cta label={t("team.create")} disabled={busy() || !name().trim()} onPress={() => void create()} />}>
+                <Cta label={t("team.apply")} onPress={() => openLink("/onboarding/org")} />
+              </If>
+            }
           >
             <View class="gap-3 pt-5">
               <Field label={t("team.name_label")} value={name()} onChange={name.set} disabled={busy()} onSubmit={() => void create()} />
-              <Trouble text={failed() && t("team.create_failed")} />
+              <Trouble text={failed() && t(applies() ? "team.apply_about" : "team.create_failed")} />
             </View>
           </Page>
         </If>

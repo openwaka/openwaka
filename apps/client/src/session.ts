@@ -120,12 +120,12 @@ export async function saveDefaults() {
   if (user && Object.keys(missing).length) await api("/api/auth/update-user", { method: "POST", body: missing });
 }
 
-/** A new team of the member's, which this session then works in. */
+/** A new team of the member's, which this session then works in. An error's message is the server's code for it, if there is one. */
 export async function createTeam(name: string) {
   const { timeZone } = new Intl.DateTimeFormat().resolvedOptions();
   // Nobody sees the slug. It only has to be free.
   const response = await api("/api/auth/organization/create", { method: "POST", body: { name, slug: randomId(12), ...(timeZone ? { timeZone } : {}) } });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  if (!response.ok) throw new Error((await response.json().catch(() => null) as { code?: string } | null)?.code ?? `HTTP ${response.status}`);
   const active = await api("/api/auth/organization/set-active", { method: "POST", body: { organizationId: (await response.json() as { id: string }).id } });
   if (!active.ok) throw new Error(`HTTP ${active.status}`);
   await loadMe();

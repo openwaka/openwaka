@@ -13,7 +13,7 @@ ownerDoc: docs/channels.md
 
 ## What it does
 
-Waka does [what you clearly ask for](approval-modes.md) without a card for reversible work inside your company. When unsure, Waka asks about:
+Waka does [what you clearly ask for](approval-modes.md) without a card for reversible work inside your company. When unsure, it asks about:
 
 - Slack DMs, including groups and yourself, and your [answer](channel-slack.md) to a teammate’s DM question.
 - [Creating, joining, leaving or archiving Slack channels, topic changes, invites and removals](slack-channel-management.md).
@@ -44,7 +44,7 @@ After 25 minutes, Waka usually asks you to **Approve** or **Stop**.
 
 An [automation](scheduled-tasks.md) continuing a private web, WhatsApp, Telegram or Slack chat reads new messages. Ask again after it runs.
 
-The creator can **Continue**. On **Stop here**, a new message, 24 hours of silence or no safe way to ask, Waka sends what is ready, lists gaps and answers new messages. Shared rooms and iMessage skip this card.
+Only the creator can **Continue**. On **Stop here**, a new message, 24 hours of silence or no safe way to ask, Waka sends what is ready, lists gaps and answers new messages. Shared rooms and iMessage skip this card.
 
 Switching or reconnecting accounts voids pending approvals.
 
@@ -59,7 +59,7 @@ The requester decides. Any admin can review a submitted skill. Use the button, l
 
 ## How to use it
 
-In the same chat, “Go ahead, send it” can approve once. “Yes, but make it 3pm” gets a new card. Questions, doubts, refusals and topic changes never approve. Use buttons for browser steps, time limits, automatic approval and new budgets.
+“Go ahead, send it” can approve once in the same chat. “Yes, but make it 3pm” gets a new card. Questions, doubts, refusals and topic changes never approve. Use buttons for browser steps, time limits, automatic approval and new budgets.
 
 Say “let me approve first” for a card on direct app actions.
 
@@ -73,7 +73,7 @@ Internal [Teams](channel-teams.md) cards appear where you ask, even for [other r
 
 - Automations stop for sign-in and skip unapproved actions. Schedules can use [steps you approve ahead or when they ask](automation-approvals.md) and AIsa budgets.
 - Without approval, a scheduled run can cancel its own personal automation or postpone a one-off (up to 3 times in 7 days, without an explicit AIsa budget).
-- Give recipients and text. Waka rejects encoded messages, headers and credentials. For shortened text, use **View all** in Slack or ask for it.
+- Give recipients and text. Waka rejects encoded messages, headers and credentials. Use Slack’s **View all** or ask for the full text.
 - In WhatsApp, iMessage, Telegram and Teams DMs, long lists precede cards in up to six messages. Longer lists use web chat.
 - For 2–20 items on one account, select on web, Slack or pilot Teams, tap numbers on Telegram or reply with numbers, ALL or NONE on WhatsApp or iMessage. Waka reports skips and failures. Expired access stops the batch. Changes need approval.
 - Review GitHub files by repository. Check paths, branch, message, overwrites and deletions. Contents are hidden. One commit per file.

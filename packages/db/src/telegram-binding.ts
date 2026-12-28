@@ -54,10 +54,11 @@ function bindTelegram(telegramUserId: string, request: BindingRequest) {
     } else if (previous) {
       await tx.delete(tables.telegramBinding).where(eq(tables.telegramBinding.memberId, previous.memberId));
     }
-    await tx.update(tables.telegramBinding).set({ telegramUserId, boundAt: new Date(), codeHash: null, codeExpiresAt: null })
+    const boundAt = new Date();
+    await tx.update(tables.telegramBinding).set({ telegramUserId, boundAt, codeHash: null, codeExpiresAt: null })
       .where(eq(tables.telegramBinding.memberId, target.memberId));
     return {
-      status: "linked" as const, userId: target.userId, organizationId: target.organizationId,
+      status: "linked" as const, memberId: target.memberId, boundAt, userId: target.userId, organizationId: target.organizationId,
       organizationName: target.organizationName, codeHash,
       ...(previous || (target.sender && target.sender !== telegramUserId) ? { relinked: true as const } : {}),
     };

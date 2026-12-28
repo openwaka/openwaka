@@ -52,7 +52,7 @@ const hook = registerHooks({
   },
 });
 
-type Sent = { address: string; message: unknown; options: { idempotencyKey?: string; auth?: { authenticator: string; attributes: Record<string, unknown> } } };
+type Sent = { address: string; message: unknown; options: { context?: string[]; idempotencyKey?: string; auth?: { authenticator: string; attributes: Record<string, unknown> } } };
 const turns: Sent[] = [];
 let disconnect: (() => Promise<void>) | undefined;
 
@@ -86,7 +86,10 @@ async function deliver(request: Request) {
   assert.ok(route && route.transport !== "websocket");
   const tasks: Promise<unknown>[] = [];
   const from = (address: string) => ({
-    send: async (message: unknown, options: Sent["options"]) => { turns.push({ address, message, options }); },
+    send: async (message: unknown, options: Sent["options"]) => {
+      if (message === "simulate start failure") throw new Error("Eve unavailable");
+      turns.push({ address, message, options });
+    },
     respond: async () => undefined,
   });
   const response = await route.handler(request, { from, waitUntil: (task: Promise<unknown>) => { tasks.push(task); } } as never);
@@ -131,7 +134,7 @@ describe("imessage channel", { concurrency: 1 }, () => {
 
   it("rejects a webhook that Linq did not sign", async () => {
     process.env = {
-      ...savedEnv, BETTER_AUTH_URL: "https://waka.example", LINQ_API_KEY: "test", LINQ_WEBHOOK_SECRET: SECRET, LINQ_PHONE_NUMBER: LINE,
+      ...savedEnv, CHANNEL_SECRET_KEY: randomUUID(), BETTER_AUTH_URL: "https://waka.example", LINQ_API_KEY: "test", LINQ_WEBHOOK_SECRET: SECRET, LINQ_PHONE_NUMBER: LINE,
       LINQ_API_BASE_URL: `http://127.0.0.1:${(linq.address() as AddressInfo).port}`,
     };
     const { configuredImessage } = await import("../channels/imessage");
@@ -184,6 +187,35 @@ describe("imessage channel", { concurrency: 1 }, () => {
     assert.equal(turn.options.auth?.authenticator, "waka-imessage");
     assert.deepEqual(turn.options.auth?.attributes, { imessageHandle: handle, imessageThreadId: `linq:${chatId}`, orgId, userId, memberId });
     assert.equal(sent.length, 2);
+  });
+
+  it("resumes the latest silent message on link and asks for a resend on loss or failure", async () => {
+    for (const pending of ["What sold today?", "你好", "file", "x".repeat(4001), "simulate start failure"]) {
+      const handle = newHandle();
+      const start = turns.length;
+      const chatId = randomUUID();
+      const before = sent.length;
+      const say = (text: string) => deliver(signed(received(chatId, handle, text)));
+      await say("earlier");
+      if (pending === "file") {
+        const media = { type: "media", id: randomUUID(), url: "https://example.test/photo.jpg", filename: "photo.jpg", mime_type: "image/jpeg", size_bytes: 16 };
+        await deliver(signed(received(chatId, handle, "", { parts: [media] })));
+      } else await say(pending);
+      assert.equal(sent.length - before, 1);
+      assert.equal(turns.length, start);
+      await link(chatId, handle);
+      if (pending === "What sold today?" || pending === "你好") {
+        assert.equal(turns.length, start + 1);
+        assert.equal(turns.at(-1)?.message, pending);
+        assert.match(turns.at(-1)?.options.context?.[0] ?? "", /iMessage chat to team "Corner Shop"/);
+        assert.equal(turns.at(-1)?.options.auth?.attributes.memberId, memberId);
+      } else {
+        assert.equal(turns.length, start);
+        const reply = sent.at(-1)?.body.message?.parts?.[0]?.value ?? "";
+        assert.ok(reply.startsWith(linkedWelcome.en("Corner Shop")));
+        assert.match(reply, pending === "simulate start failure" ? /couldn't start working/ : /file or was too long/);
+      }
+    }
   });
 
   it("delivers both messages when two arrive at the same time", async () => {

@@ -14,8 +14,8 @@ import { captureConversion } from "../../lib/analytics/server";
 import { appBaseURL } from "../../lib/auth/origin";
 import { resumeAppLink } from "../../lib/chat-connect-callback";
 import type { Locale } from "../../lib/locale";
-import { linkedWelcome, memberLocale, teamName } from "./chat-link-copy";
-import { activeConnectedSummary, emptyConnectedSummary } from "./connected-summary";
+import { teamName } from "./chat-link-copy";
+import { afterLink, keepFirstQuestion, type LinkedTurn } from "./first-question";
 
 /**
  * Short-lived values kept beside the chat state: a pending link, failed attempts, the last notice to a stranger; and
@@ -35,13 +35,13 @@ export type ImessageIntakeStore = {
  * What the iMessage channel does with an inbound message, decided before any model call:
  * - a group chat, or a sender that is not a phone number or an email, gets nothing;
  * - a short message carrying a link code gets a question naming the team, and links nothing yet;
- * - YES after that question links the sender (moving the handle away from another team when it had one) and gets the
- *   fixed welcome in the language Waka speaks with that member;
+ * - YES after that question links the sender (moving the handle away from another team when it had one) and resumes any saved message;
  * - a sender with no linked member gets the sign-in link once an hour (nothing when the app's public origin is unknown);
  * - a linked member's message starts or continues an Eve turn as that member.
  */
 export type ImessageIntake =
   | { kind: "reply"; reason: "confirm_link" | "linked" | "link_invalid" | "link_cancelled" | "link_limited" | "email_verification_required" | "not_linked"; text: string; welcome?: WelcomeRecipient }
+  | (LinkedTurn & { member: ImessageMember; handle: string })
   | { kind: "turn"; member: ImessageMember; handle: string }
   | { kind: "ignore" };
 
@@ -108,6 +108,7 @@ export async function imessageIntake(input: {
   threadId: string;
   isGroup: boolean;
   text: string;
+  hasFiles?: boolean;
   line: string;
   store: ImessageIntakeStore;
   env?: NodeJS.ProcessEnv;
@@ -127,11 +128,8 @@ export async function imessageIntake(input: {
       captureConversion("waka_channel_connected", outcome.userId, undefined, { org_id: outcome.organizationId, channel: "imessage", source: "agent", ...(outcome.relinked && { change_kind: "relink" }) });
       await Promise.all([store.delete(confirmKey), store.delete(attemptsKey)]);
       await resumeAppLink("imessage", outcome.memberId);
-      const [locale, connected] = await Promise.all([
-        memberLocale(outcome),
-        activeConnectedSummary({ orgId: outcome.organizationId, userId: outcome.userId, env: input.env }).catch(() => emptyConnectedSummary()),
-      ]);
-      return { kind: "reply", reason: "linked", welcome: { orgId: outcome.organizationId, userId: outcome.userId }, text: linkedWelcome[locale ?? localeOf(handle)](outcome.organizationName, connected) };
+      const result = await afterLink("imessage", handle, outcome, localeOf(handle), input.env);
+      return result.kind === "reply" ? result : { ...result, member: outcome, handle };
     }
     if (outcome.status === "needs_confirmation") {
       await store.set(confirmKey, codeHash, CONFIRM_TTL_MS);
@@ -177,6 +175,7 @@ export async function imessageIntake(input: {
 
   const member = await imessageMemberOf(handle);
   if (!member) {
+    await keepFirstQuestion("imessage", handle, input.text, !!input.hasFiles);
     // Claimed in one step, so messages handled at the same time still get one notice an hour.
     if (!linkUrl || !await store.setIfNotExists(`imessage-unlinked:${handle}`, true, NOTICE_INTERVAL_MS)) return { kind: "ignore" };
     return { kind: "reply", reason: "not_linked", text: `${text.notLinked}\n${linkUrl}` };

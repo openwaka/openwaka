@@ -5,9 +5,12 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
 import { requireMember } from "./tool-support";
+import { keepFirstQuestion } from "./first-question";
 import { imessageAuth } from "./imessage-auth";
 import { IMESSAGE_LINK_ATTEMPTS, imessageIntake, type ImessageIntakeStore } from "./imessage-intake";
 import { linkedWelcome } from "./chat-link-copy";
+
+process.env.CHANNEL_SECRET_KEY = randomUUID();
 
 const tag = randomUUID().slice(0, 8);
 const ENV: NodeJS.ProcessEnv = { NODE_ENV: "test", BETTER_AUTH_URL: "https://waka.example" };
@@ -122,7 +125,9 @@ describe("imessage intake", { concurrency: 1 }, () => {
     await events.none();
 
     assert.equal((await sender.say(code)).kind, "reply");
-    assert.deepEqual(await sender.say(" Yes! "), { kind: "reply", reason: "linked", welcome: { orgId: first.orgId, userId: first.userId }, text: linkedWelcome.en("First Shop") });
+    const linked = await sender.say(" Yes! ");
+    assert.equal(linked.kind, "linked_turn");
+    assert.equal(linked.text, "yes");
     assert.equal((await imessageMemberOf(handle))?.memberId, first.memberId);
     assert.deepEqual(await sender.say("what's on today?"), {
       kind: "turn", handle, member: { memberId: first.memberId, organizationId: first.orgId, userId: first.userId },
@@ -165,6 +170,7 @@ describe("imessage intake", { concurrency: 1 }, () => {
     await sender.say((await startImessageBinding(first.memberId)).code);
     await sender.say("YES");
     const { code } = await startImessageBinding(second.memberId);
+    await keepFirstQuestion("imessage", handle, "Pending request", false);
     assert.deepEqual(await sender.say(code), {
       kind: "reply", reason: "confirm_link",
       text: "This number is linked to Waka for First Shop. Reply YES to move it to Second Shop, or NO to keep it.",
@@ -172,7 +178,12 @@ describe("imessage intake", { concurrency: 1 }, () => {
     // Anything but YES or NO is an ordinary message of the team the handle is still linked to.
     const turn = await sender.say("remind me at 5");
     assert.equal(turn.kind === "turn" && turn.member.memberId, first.memberId);
-    assert.equal((await sender.say("yes")).kind === "reply" && (await imessageMemberOf(handle))?.memberId, second.memberId);
+    const moved = await sender.say("yes");
+    assert.equal(moved.kind, "linked_turn");
+    assert.equal(moved.text, "Pending request");
+    assert.equal(moved.member.memberId, second.memberId);
+    assert.match(moved.context, /team "Second Shop"/);
+    assert.equal((await imessageMemberOf(handle))?.memberId, second.memberId);
   });
 
   it("links nothing for a member whose email is not verified yet", async () => {

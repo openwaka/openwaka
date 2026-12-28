@@ -1,4 +1,4 @@
-import { db, deleteOrganizationDatabaseRecords, grantManualCredits, readCreditBalance, refusedResultOf, requireRow, scheduledTriggerParts, tables, whatsappKeyPrefix, whatsappThreadId } from "@waka/db";
+import { db, deleteOrganizationDatabaseRecords, grantManualCredits, readCreditBalance, refusedResultOf, requireRow, scheduledTriggerParts, startWhatsappBinding, tables, whatsappKeyPrefix, whatsappThreadId } from "@waka/db";
 import { eq, inArray } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { createHmac, randomInt, randomUUID } from "node:crypto";
@@ -25,8 +25,8 @@ const appSecret = "test-app-secret";
 const organizationId = randomUUID();
 const userIds: string[] = [];
 // What the channel posts to the Graph API stand-in, and the messages it hands to Eve.
-const posted: { to?: string; type?: string; text?: { body: string } }[] = [];
-const turns: { address: string; key?: string; turnPolicy?: unknown }[] = [];
+const posted: { message_id?: string; to?: string; type?: string; text?: { body: string } }[] = [];
+const turns: { message: unknown; context?: string[]; address: string; key?: string; turnPolicy?: unknown }[] = [];
 let rejectNext = 0, rejectCode = 100;
 const graph = createServer(async (request, response) => {
   const chunks: Buffer[] = [];
@@ -139,8 +139,9 @@ async function deliver(request: Request, expectedStatus = 200) {
   const work: Promise<unknown>[] = [];
   const response = await route.handler(request, {
     from: (address: string) => ({
-      send: async (_message: unknown, options: { idempotencyKey?: string; turnPolicy?: unknown }) => {
-        turns.push({ address, key: options.idempotencyKey, turnPolicy: options.turnPolicy });
+      send: async (message: unknown, options: { context?: string[]; idempotencyKey?: string; turnPolicy?: unknown }) => {
+        if (message === "simulate start failure") throw new Error("Eve unavailable");
+        turns.push({ message, context: options.context, address, key: options.idempotencyKey, turnPolicy: options.turnPolicy });
       },
     }),
     waitUntil: (task: Promise<unknown>) => {
@@ -476,7 +477,11 @@ test("the reminder sweep removes expired fallback payloads even when no status a
   const cacheKey = "br-fallback:expired";
   await active.state.set(cacheKey, { text: "expired" }, -1_000);
   await active.state.set("br-fallback:live", { text: "live" }, 60_000);
+  await active.state.set("last-message:expired", "old", -1_000);
+  await db.insert(tables.chatStateLists).values({ keyPrefix, listKey: "old-copy", value: "old", expiresAt: new Date(0) });
   await expireWhatsappScheduledResults();
+  assert.equal(await db.query.chatStateLists.findFirst({ where: { keyPrefix, listKey: "old-copy" } }), undefined);
+  assert.equal(await db.query.chatStateCache.findFirst({ where: { keyPrefix, cacheKey: "last-message:expired" } }), undefined);
   assert.equal(await db.query.chatStateCache.findFirst({ where: { keyPrefix, cacheKey } }), undefined);
   assert.deepEqual(await active.state.get("br-fallback:live"), { text: "live" });
 });
@@ -552,4 +557,34 @@ test("save_attachment tool wires session billing into voice transcription", asyn
   );
   assert.equal("transcript" in out && out.transcript, "Tool wired");
   assert.equal(await readCreditBalance(organizationId), before - BigInt(1_000));
+});
+
+test("WhatsApp only saves the linked receipt ID and wakes once with the last private text", async t => {
+  t.mock.property(process, "env", { ...process.env, CHANNEL_SECRET_KEY: randomUUID(), BETTER_AUTH_URL: "https://waka.example" });
+  const keyPrefix = whatsappKeyPrefix(phoneNumberId);
+  for (const pending of ["What sold today?", "你好", "file", "x".repeat(4001), "simulate start failure", ""]) {
+    const member = await linkedMember();
+    await db.delete(tables.whatsappBinding).where(eq(tables.whatsappBinding.memberId, member.memberId));
+    await db.update(tables.user).set({ emailVerified: true, locale: "en" }).where(eq(tables.user.id, member.userId));
+    const receipt = () => db.query.chatStateCache.findFirst({ where: { keyPrefix, cacheKey: "last-message:" + member.threadId } });
+    if (pending) await deliver(webhook(inbound(member, pending === "file" ? photo("attachment") : text(pending))));
+    assert.deepEqual(turnsOf(member), []);
+    assert.equal(await receipt(), undefined);
+    assert.equal(await db.query.chatStateLists.findFirst({ where: { keyPrefix } }), undefined);
+    const link = inbound(member, text((await startWhatsappBinding(member.memberId)).code));
+    await deliver(webhook(link));
+    assert.equal(JSON.parse((await receipt())!.value), link.id);
+    if (pending === "What sold today?" || pending === "你好") {
+      await deliver(webhook(link));
+      assert.deepEqual(turnsOf(member), [link.id]);
+      assert.equal(turns.at(-1)?.message, pending);
+      assert.match(turns.at(-1)?.context?.[0] ?? "", /WhatsApp chat to team "Shop"/);
+      assert.ok(posted.some(post => post.message_id === link.id));
+    } else {
+      assert.deepEqual(turnsOf(member), []);
+      const body = posted.at(-1)?.text?.body ?? "";
+      assert.match(body, /^Linked to Waka for Shop/);
+      if (pending) assert.match(body, pending === "simulate start failure" ? /couldn't start working/ : /file or was too long/);
+    }
+  }
 });

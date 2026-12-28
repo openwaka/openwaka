@@ -151,6 +151,7 @@ One row per key prefix, in alphabetical order, so that branches adding entries r
 | `openwaka:doc-opened` | When a Doc was last opened, never by whom. |
 | `openwaka:doc-request:{memberId}` | [Who asked to open a Doc](#requests-to-open-a-doc) and the answer, for 14 days. |
 | `openwaka:doc-request-sent:{userId}` | Doc IDs a signed-in user asked to open and the initial request timestamp, for 14 days, for **Sent by you** on the [Activity page](channels.md#activity-page). |
+| `openwaka:first-question` | [Last private message before linking](channels.md), keyed by a hash of the channel and sender. Encrypted text or a resend marker, valid for one hour. |
 | `openwaka:quiet-task` | [Questions about unread tasks](scheduled-tasks.md#tasks-nobody-reacts-to). |
 | `openwaka:run-notice` | The [failures a task's creator was told about](scheduled-tasks.md#a-slack-destination-that-fails). |
 | `openwaka:slack-purge` | Pending [Slack purges](channels.md#slack). |

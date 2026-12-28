@@ -14,6 +14,8 @@ import { fileSender } from "../tools/send_file";
 import { telegramIntake } from "./telegram-intake";
 import { linkedWelcome } from "./chat-link-copy";
 
+process.env.CHANNEL_SECRET_KEY = randomUUID();
+
 const sendFile = fileSender();
 // The welcome after linking depends on the connector keys, which a local .env may set.
 process.env.OOMOL_PROJECT_API_KEY = "";
@@ -147,6 +149,9 @@ test("the welcome after linking speaks the language Waka uses with the member", 
   });
   const send = (text: string, languageCode = "en") =>
     telegramIntake({ ...message, text, chat: { type: "private", id: sender }, from: { id: sender, isBot: false, languageCode } });
+  await send("x".repeat(4001));
+  const lost = await send("/start " + (await startTelegramBinding(id)).code);
+  assert.ok(lost && "reply" in lost && lost.reply.startsWith(linkedWelcome.de("Acme Ops") + "\nIhre letzte Nachricht"));
   // The account language wins over the Telegram app's language.
   assert.deepEqual(await send("/start " + (await startTelegramBinding(id)).code), { reply: linkedWelcome.de("Acme Ops"), welcome: { orgId: id, userId: id } });
   assert.ok(linkedWelcome.de("Acme Ops").startsWith("Mit Waka im Team Acme Ops verknüpft."));

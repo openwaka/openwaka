@@ -335,7 +335,7 @@ One global address serves the whole deployment. Members write to `WAKA_EMAIL_ADD
 1. The webhook has a valid Svix signature, checked by the Resend adapter.
 2. One of the two addresses above is in To, Cc or Bcc.
 3. A person wrote it. Mail from Waka's own addresses, from senders such as `no-reply` and `mailer-daemon`, with an `Auto-Submitted` header other than `no`, with a `Precedence` of `bulk`, `list` or `junk`, or with a `List-Id` is ignored, so auto-replies and mailing lists cannot start a loop ([`email-intake.ts`](../apps/web/agent/lib/email-intake.ts)).
-4. DMARC is `pass` in the [result Resend computes](https://resend.com/docs/api-reference/emails/retrieve-received-email). Resend reports `gray` for a domain that has no DMARC policy or uses `p=none`, so members on such a domain get no answer. Header-only `Authentication-Results` are ignored. A rejection logs [`email.inbound_rejected`](observability.md#event-logs).
+4. DMARC is `pass` in the [result Resend computes](https://resend.com/docs/api-reference/emails/retrieve-received-email). Resend reports `gray` for a domain with no usable DMARC record, so members on such a domain get no answer. Header-only `Authentication-Results` are ignored. A rejection logs [`email.inbound_rejected`](observability.md#event-logs).
 5. It is new. Resend's email ID and a hash of the `Message-ID` are inserted together and kept for 7 days, so a redelivered webhook or a second copy of the same email runs nothing.
 
 The sender then has to be exactly one account whose verified login email matches the From address, ignoring case, with a membership in an enabled team ([`email-auth.ts`](../apps/web/agent/lib/email-auth.ts)). Anyone else gets a short note with a sign-in link, at most once every 24 hours, and no turn runs.

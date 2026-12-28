@@ -152,9 +152,9 @@ Members can email Waka from their login address and get the answer in the same t
 
 4. Open **Chat apps**. Email is listed under **Personal chat apps**. Select **Manage**, copy the address and write to it from your login email.
 
-**An address on Google Workspace.** Keep the domain's MX records. Create the mailbox or group, forward it to a Resend receiving address and set that one as `WAKA_EMAIL_INBOUND_ADDRESS`. Verify the domain in Resend for sending, so replies still come from `WAKA_EMAIL_ADDRESS`. Send a test email after setup: forwarding breaks SPF, so the original DKIM signature has to survive for DMARC to pass.
+**An address on Google Workspace.** Keep the domain's MX records. Create a regular mailbox (not a Google Group, which adds `List-ID` and `Precedence: list` headers that Waka ignores as mailing-list mail), forward it to a Resend receiving address and set that one as `WAKA_EMAIL_INBOUND_ADDRESS`. Verify the domain in Resend for sending, so replies still come from `WAKA_EMAIL_ADDRESS`. Send a test email after setup: forwarding breaks SPF, so the original DKIM signature has to survive for DMARC to pass.
 
-**Members' domains need a DMARC policy.** Waka ignores mail unless Resend reports DMARC `pass`. A domain without a DMARC record, or with `p=none`, counts as not passed. The member gets no reply, and [`email.inbound_rejected`](../observability.md#event-logs) is logged.
+**Members' domains need a DMARC record.** Waka ignores mail unless Resend reports DMARC `pass`. A domain without a usable DMARC record counts as not passed. The member gets no reply, and [`email.inbound_rejected`](../observability.md#event-logs) is logged.
 
 ## Microsoft Teams
 

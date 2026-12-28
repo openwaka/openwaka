@@ -22,7 +22,7 @@ There is nothing to link. Waka knows you by the email address you sign in with.
 - Email has to be set up for your installation and turned on for your team. If Chat apps does not list Email, it is not available to you yet. Ask your admin.
 - Write from the address you sign in to Waka with. Chat apps shows it as “Sending from”. Aliases and other addresses do not count.
 - That address must be verified. If it is not, sign out and sign in again with the code sent to it.
-- Your email domain must be protected against forged senders with a DMARC policy that is enforced. Large email providers and most companies have one. If your emails get no answer at all, ask whoever manages your company's email to check it.
+- Your email domain must have a DMARC record that passes authentication against forged senders. Large email providers and most companies have one. If your emails get no answer at all, ask whoever manages your company's email to check it.
 
 ## How to use it
 

@@ -15,7 +15,7 @@ Sie müssen nichts verknüpfen. Waka erkennt Sie an der E-Mail-Adresse, mit der 
 - E-Mail muss für Ihre Installation eingerichtet und für Ihr Team eingeschaltet sein. Steht „E-Mail“ nicht unter Chat-Apps, ist es für Sie noch nicht verfügbar. Fragen Sie Ihren Admin.
 - Schreiben Sie von der Adresse, mit der Sie sich bei Waka anmelden. Chat-Apps zeigt sie unter „Absender“. Aliasse und andere Adressen zählen nicht.
 - Diese Adresse muss bestätigt sein. Falls nicht, melden Sie sich ab und mit dem Code, der an sie gesendet wird, wieder an.
-- Ihre E-Mail-Domain muss mit einer wirksamen DMARC-Richtlinie gegen gefälschte Absender geschützt sein. Große Anbieter und die meisten Unternehmen haben das. Bleiben Ihre E-Mails ganz ohne Antwort, lassen Sie es von der Person prüfen, die die E-Mail Ihrer Firma verwaltet.
+- Ihre E-Mail-Domain benötigt einen DMARC-Eintrag, der die Prüfung gegen gefälschte Absender besteht. Große Anbieter und die meisten Unternehmen haben das. Bleiben Ihre E-Mails ganz ohne Antwort, lassen Sie es von der Person prüfen, die die E-Mail Ihrer Firma verwaltet.
 
 ## Verwendung
 

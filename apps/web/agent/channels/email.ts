@@ -14,7 +14,7 @@ import { clearTrackedInteractions, type ApprovalUxState } from "../lib/approval-
 import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
 import { WakaEmailAdapter } from "../lib/email-adapter";
 import { answersEmailApproval } from "../lib/email-approval";
-import { currentEmailLink, emailAuth, resolveEmailMember } from "../lib/email-auth";
+import { currentEmailLink, emailAuth, hasVerifiedEmailMember, resolveEmailMember } from "../lib/email-auth";
 import { extractTopReplyForApproval, formatInboundEmailPrompt, shouldSendUnknownSenderNotice } from "../lib/email-intake";
 import { deliverFinalReply } from "../lib/final-reply";
 import { installPlainSignIns } from "../lib/plain-sign-in";
@@ -70,12 +70,16 @@ async function receive(thread: Thread, message: Message) {
   if (!member) {
     const base = appBaseURL();
     if (base && await shouldSendUnknownSenderNotice(raw.from)) {
-      await thread.post("Please write from the verified email address on your OpenWaka account.\n" + new URL("/login", base).href);
+      const disabled = await hasVerifiedEmailMember(raw.from);
+      await thread.post(disabled
+        ? "Email is not turned on for your team yet. Ask your team admin or check Chat apps in OpenWaka.\n" + new URL("/channels", base).href
+        : "Please write from the verified email address on your OpenWaka account.\n" + new URL("/login", base).href);
     }
     return;
   }
   const top = extractTopReplyForApproval(message.text);
-  const typed = !message.attachments.length && await answersEmailApproval(member.memberId, thread.id, top);
+  const onlyImages = message.attachments.every(file => file.mimeType?.startsWith("image/"));
+  const typed = onlyImages && await answersEmailApproval(member.memberId, thread.id, top);
   const text = typed ? top : formatInboundEmailPrompt({
     ...raw, body: message.text, ownAddresses: [settings.fromAddress, settings.inboundAddress],
   });
@@ -83,7 +87,7 @@ async function receive(thread: Thread, message: Message) {
     threadId: thread.id, memberId: member.memberId, text, hasAttachments: false,
   }) : {};
   // The SDK serializes attachment references without their fetchData closures. Send the bounded bytes directly.
-  const files = await Promise.all(message.attachments.map(async file => ({
+  const files = typed ? [] : await Promise.all(message.attachments.map(async file => ({
     type: "file" as const, filename: file.name, mediaType: file.mimeType ?? "application/octet-stream", data: await file.fetchData!(),
   })));
   await bridge.send(files.length ? [{ type: "text", text }, ...files] : text, {

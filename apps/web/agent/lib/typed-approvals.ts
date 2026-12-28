@@ -219,8 +219,9 @@ export function installTypedApprovals(input: {
       const key = promptKey(ctx.thread.id, memberId);
       const prompt = shown && ctx.state.wakaPendingApprovals?.[shown]?.prompt;
       const offer = prompt && offeredBudget(prompt);
-      if (shown && offer) await state.set(key, { budgetInteraction: shown, budgetMicros: String(offer.micros) }, 2 * 60 * 60 * 1000);
-      else if (shown && prompt && offeredAlwaysApprove(prompt)) await state.set(key, { alwaysApprove: shown }, 2 * 60 * 60 * 1000);
+      const ttl = label === "Email" ? 24 * 60 * 60 * 1000 : 2 * 60 * 60 * 1000;
+      if (shown && offer) await state.set(key, { budgetInteraction: shown, budgetMicros: String(offer.micros) }, ttl);
+      else if (shown && prompt && offeredAlwaysApprove(prompt)) await state.set(key, { alwaysApprove: shown }, ttl);
       else if (shown && prompt && batchRows(prompt)) await state.set(key, shown, label === "Email" ? 24 * 60 * 60 * 1000 : undefined);
       else await state.delete(key);
     };

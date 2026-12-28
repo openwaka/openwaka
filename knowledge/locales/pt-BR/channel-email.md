@@ -15,7 +15,7 @@ Não é preciso vincular nada. A Waka reconhece você pelo e-mail com que você 
 - O e-mail precisa estar configurado na sua instalação e ativado para a sua equipe. Se "Apps de mensagens" não mostrar "E-mail", ele ainda não está disponível para você. Fale com seu admin.
 - Escreva do endereço com que você entra na Waka. "Apps de mensagens" o mostra em "Enviando de". Aliases e outros endereços não valem.
 - Esse endereço precisa estar verificado. Se não estiver, saia e entre de novo com o código enviado para ele.
-- O domínio do seu e-mail precisa ter proteção contra remetentes falsos, com uma política DMARC em vigor. Os grandes provedores e a maioria das empresas têm. Se seus e-mails ficarem sem nenhuma resposta, peça a quem administra o e-mail da empresa para verificar.
+- O domínio do seu e-mail precisa ter um registro DMARC que passe na verificação contra remetentes falsos. Os grandes provedores e a maioria das empresas têm. Se seus e-mails ficarem sem nenhuma resposta, peça a quem administra o e-mail da empresa para verificar.
 
 ## Como usar
 

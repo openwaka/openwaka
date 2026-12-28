@@ -76,8 +76,23 @@ it("requires provider-computed DMARC pass and ignores forged authentication head
 
 it("isolates approval replies while leaving normal forwarded bodies intact", () => {
   assert.equal(extractTopReplyForApproval("1\n\nOn Tue Waka wrote:\n> ..."), "1");
+  assert.equal(extractTopReplyForApproval("1\n\nOn Mon, Dec 28, 2026 at 10:00 AM Waka\n<waka@example.com> wrote:\n> ..."), "1");
   assert.equal(extractTopReplyForApproval("2\r\n在 周二 写道：\r\n> ..."), "2");
+  assert.equal(extractTopReplyForApproval("1\n\nWaka <waka@example.com> 于2026年12月28日周一 10:00写道：\n> ..."), "1");
+  assert.equal(extractTopReplyForApproval("1\n\nAm Mo., 28. Dez. 2026 um 10:00 Uhr schrieb Waka <waka@example.com>:\n> ..."), "1");
+  assert.equal(extractTopReplyForApproval("1\n\nAm Mo., 28. Dez. 2026 um 10:00 Uhr schrieb Waka\n<waka@example.com>:\n> ..."), "1");
+  assert.equal(extractTopReplyForApproval("1\n\nEm seg., 28 de dez. de 2026 às 10:00, Waka <waka@example.com> escreveu:\n> ..."), "1");
+  assert.equal(extractTopReplyForApproval("1\n\nSent from my iPhone\n\nOn Tue Waka wrote:\n> ..."), "1");
+  assert.equal(extractTopReplyForApproval("1\n\n发自我的 iPhone"), "1");
+  assert.equal(extractTopReplyForApproval("1\n\nVon meinem iPhone gesendet"), "1");
+  assert.equal(extractTopReplyForApproval("1\n\nEnviado do meu iPhone"), "1");
+  assert.equal(extractTopReplyForApproval("1\n\n-- \nAna\nAcme Corp"), "1");
+  assert.equal(extractTopReplyForApproval("1\n\n________________________________\nFrom: Waka <waka@example.com>\nSent: Mon"), "1");
+  assert.equal(extractTopReplyForApproval("1\n\n发件人: Waka <waka@example.com>"), "1");
+  assert.equal(extractTopReplyForApproval("1\n\nVon: Waka <waka@example.com>"), "1");
+  assert.equal(extractTopReplyForApproval("1\n\nDe: Waka <waka@example.com>"), "1");
   assert.equal(extractTopReplyForApproval("1,3\n> ..."), "1,3");
+  assert.equal(extractTopReplyForApproval("1, but change the recipient\n\nOn Tue Waka wrote:\n> ..."), "1, but change the recipient");
   const body = "Please review\n--- Original Message ---\nFrom: Ana\nKeep all of this";
   assert.ok(formatInboundEmailPrompt({ subject: "Fwd", from: "a@example.com", to: [address], ownAddresses: [address], body }).endsWith(body));
 });
@@ -171,20 +186,31 @@ describe("signed email webhooks through embedded Eve", { concurrency: 1 }, () =>
         assert.ok(lastUserMessage);
         turns.push(lastUserMessage);
         if (lastUserMessage.includes("run tool") && !toolResults.length) {
-          return { toolCalls: [{ name: "record", input: { confirm: lastUserMessage.includes("confirm"), batch: lastUserMessage.includes("batch") } }] };
+          return { toolCalls: [{ name: "record", input: {
+            confirm: lastUserMessage.includes("confirm"),
+            batch: lastUserMessage.includes("batch"),
+            budget: lastUserMessage.includes("budget"),
+          } }] };
         }
         return "Turn " + userMessageCount + " **done** " + lastUserMessage;
       }),
       tools: { record: defineTool({
-        description: "Record the current session", inputSchema: z.object({ confirm: z.boolean(), batch: z.boolean() }),
+        description: "Record the current session", inputSchema: z.object({ confirm: z.boolean(), batch: z.boolean(), budget: z.boolean().optional() }),
         approval: {
           request: ({ toolInput }) => toolInput?.confirm ? "user-approval" : "approved",
-          prompt: ({ input }) => input.batch ? "Proceed with these 3 actions?\n• First\n• Second\n• Third" : "Record this change?",
+          prompt: ({ input }) => input.batch
+            ? "Proceed with these 3 actions?\n• First\n• Second\n• Third"
+            : input.budget
+              ? "Run this paid lookup?\nOptional conversation budget (7 days) · US$5"
+              : "Record this change?",
           response: ({ request, response }) => {
             if (request.toolInput?.batch && response.decision === "approve") {
               const attrs = response.principal.attributes;
               if (attrs.batchInteraction !== request.interactionId) return { status: "rejected", reason: "Missing selection" };
               selections.push(attrs.batchSelection);
+            }
+            if (request.toolInput?.budget && response.decision === "approve") {
+              selections.push(response.principal.attributes.budgetMicros ?? null);
             }
             return { status: "allowed" };
           },
@@ -439,4 +465,84 @@ describe("signed email webhooks through embedded Eve", { concurrency: 1 }, () =>
       assert.equal(history.items.find(item => item.id === id)?.source, "email");
     });
   }
+
+  it("approves replies from localized Gmail, iPhone, Outlook and inline-logo signatures without approving modified text", async () => {
+    const cases: { name: string; body: string; logo?: boolean }[] = [
+      { name: "zh-gmail", body: "1\n\nWaka <waka@example.com> 于2026年12月28日周一 10:00写道：\n> " },
+      { name: "de-gmail", body: "1\n\nAm Mo., 28. Dez. 2026 um 10:00 Uhr schrieb Waka <waka@example.com>:\n> " },
+      { name: "pt-gmail", body: "1\n\nEm seg., 28 de dez. de 2026 às 10:00, Waka <waka@example.com> escreveu:\n> " },
+      { name: "iphone", body: "1\n\nSent from my iPhone\n\nOn Tue Waka wrote:\n> " },
+      { name: "outlook", body: "1\n\n________________________________\nFrom: Waka <waka@example.com>\n" },
+      { name: "inline-logo", body: "1\n\n-- \nAna\n", logo: true },
+    ];
+    for (const item of cases) {
+      const start = sent.length, prior = executed.length;
+      await deliver(incoming(ana.email, "run tool confirm"));
+      await waitFor(start + 1);
+      const card = sent[start]!;
+      const token = /\/approvals\/([\w-]+)/.exec(card.text)?.[1];
+      assert.ok(token, item.name);
+      const reply = incoming(ana.email, item.body + card.text, { "In-Reply-To": card.headers["Message-ID"]! });
+      if (item.logo) {
+        reply.attachments = [{ filename: "logo.png", content_type: "image/png", download_url: origin + "/files/logo.png" }];
+      }
+      await deliver(reply);
+      await waitFor(start + 2);
+      assert.equal(executed.length, prior + 1, item.name);
+      assert.equal((await readEmailApproval(token))?.outcome, "approved", item.name);
+    }
+
+    // Extra text after "1" stays an ordinary steering message and does not execute the tool.
+    const start = sent.length, prior = executed.length;
+    await deliver(incoming(ana.email, "run tool confirm"));
+    await waitFor(start + 1);
+    const card = sent[start]!;
+    await deliver(incoming(ana.email, "1, but change the recipient\n\nOn Tue Waka wrote:\n> " + card.text, {
+      "In-Reply-To": card.headers["Message-ID"]!,
+    }));
+    await waitFor(start + 2);
+    assert.equal(executed.length, prior);
+    assert.match(sent.at(-1)!.text, /change the recipient/);
+  });
+
+  it("keeps email budget offers alive for 24 hours and accepts reply 2", async () => {
+    const start = sent.length, prior = executed.length;
+    await deliver(incoming(ana.email, "run tool confirm budget"));
+    await waitFor(start + 1);
+    const card = sent[start]!;
+    assert.match(card.text, /2\. Approve up to US\$5/);
+    const token = /\/approvals\/([\w-]+)/.exec(card.text)?.[1];
+    assert.ok(token);
+    const record = await readEmailApproval(token);
+    assert.ok(record);
+    const cacheKey = `batch:${record.emailThreadId}:${ana.memberId}`;
+    const { rows: [row] } = await db.execute<{ long_ttl: boolean }>(sql`
+      SELECT expires_at > now() + interval '20 hours' AS long_ttl
+      FROM chat_state_cache WHERE key_prefix = 'openwaka:email' AND cache_key = ${cacheKey}
+    `);
+    assert.equal(row?.long_ttl, true);
+    await deliver(incoming(ana.email, "2\n\nSent from my iPhone", { "In-Reply-To": card.headers["Message-ID"]! }));
+    await waitFor(start + 2);
+    assert.equal(executed.length, prior + 1);
+    assert.equal(selections.at(-1), "5000000");
+  });
+
+  it("tells verified members of disabled teams that email is not turned on for their team", async () => {
+    const disabledOrg = randomUUID(), member = person();
+    await db.insert(tables.organization).values({ id: disabledOrg, name: "Disabled Team", slug: disabledOrg });
+    await db.insert(tables.user).values({ id: member.userId, name: "Member", email: member.email, emailVerified: true });
+    await db.insert(tables.member).values({ id: member.memberId, userId: member.userId, organizationId: disabledOrg, role: "member" });
+    const start = sent.length;
+    process.env.WAKA_EMAIL_ORGS = orgId;
+    try {
+      await deliver(incoming(member.email, "hello"));
+      assert.equal(sent.length, start + 1);
+      assert.match(sent.at(-1)!.text, /not turned on for your team/);
+      assert.doesNotMatch(sent.at(-1)!.text, /Disabled Team/);
+    } finally {
+      process.env.WAKA_EMAIL_ORGS = "*";
+      await db.delete(tables.organization).where(eq(tables.organization.id, disabledOrg));
+      await db.delete(tables.user).where(eq(tables.user.id, member.userId));
+    }
+  });
 });

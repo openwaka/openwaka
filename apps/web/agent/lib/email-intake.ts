@@ -55,8 +55,28 @@ export function shouldSendUnknownSenderNotice(senderEmail: string) {
   return claim("openwaka:email-unknown", [hash(mailbox(senderEmail))], 1);
 }
 
+const REPLY_CUTOFFS = [
+  /^On\s+[^\n]+(?:\n[^\n]+)?\bwrote\s*:\s*$/im,
+  /^(?:在\s+[^\n]+|[^\n]+于\s*[^\n]+)(?:\n[^\n]+)?写道\s*[:：]\s*$/im,
+  /^Am\s+[^\n]+(?:\n[^\n]+)?\bschrieb\b[^\n]*:\s*$/im,
+  /^Am\s+[^\n]+\bschrieb\b[^\n]*\n[^\n]*:\s*$/im,
+  /^Em\s+[^\n]+(?:\n[^\n]+)?\bescreveu\s*:\s*$/im,
+  /^_{5,}\s*$/m,
+  /^-{2,}\s*(?:Original Message|原始邮件|Ursprüngliche Nachricht|Mensagem original)\s*-{2,}\s*$/im,
+  /^(?:From|发件人|Von|De)\s*[:：]\s+\S/im,
+  /^--[ \t]*$/m,
+  /^(?:Sent from (?:my |Mail|Outlook|Yahoo Mail)|Get Outlook for |发自我的|从我的[^\n]+发送|Von meinem [^\n]+gesendet|Enviado do meu |Obter o Outlook para )/im,
+  /^>/m,
+];
+
 export function extractTopReplyForApproval(text: string) {
-  return text.split(/^(?:On .+ wrote:\s*$|在 .+ 写道[：:]\s*$|-{2,}\s*Original Message\s*-{2,}|From:\s+|>)/im, 1)[0]!.trim();
+  const normalized = text.replace(/\r\n?/g, "\n");
+  let end = normalized.length;
+  for (const pattern of REPLY_CUTOFFS) {
+    const match = pattern.exec(normalized);
+    if (match && match.index < end) end = match.index;
+  }
+  return normalized.slice(0, end).trim();
 }
 
 export function formatInboundEmailPrompt(input: {

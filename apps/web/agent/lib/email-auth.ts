@@ -51,6 +51,14 @@ export async function resolveEmailMember(senderEmail: string, env: Env = process
     email: account.email.toLowerCase(), name: account.name, locale: emailLocale(account.locale) };
 }
 
+export async function hasVerifiedEmailMember(senderEmail: string) {
+  const matches = await db.select({ id: user.id }).from(user)
+    .where(and(sql`lower(${user.email}) = lower(${senderEmail.trim()})`, eq(user.emailVerified, true))).limit(2);
+  if (matches.length !== 1) return false;
+  const [membership] = await db.select({ id: member.id }).from(member).where(eq(member.userId, matches[0]!.id)).limit(1);
+  return Boolean(membership);
+}
+
 type EmailMember = Pick<NonNullable<Awaited<ReturnType<typeof resolveEmailMember>>>, "userId" | "memberId" | "orgId" | "email">;
 
 export function emailAuth(identity: EmailMember, extra: Record<string, string> & { emailThreadId: string }) {

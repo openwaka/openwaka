@@ -150,7 +150,7 @@ Lets members [email Waka](../channels.md#email). It is separate from the [emails
 | --- | --- | --- |
 | `WAKA_EMAIL_ADDRESS` | For email | The address members write to and replies come from. Its domain must be verified in Resend for sending. |
 | `WAKA_EMAIL_WEBHOOK_SECRET` | For email | Signing secret of the Resend webhook (`whsec_…`). `RESEND_WEBHOOK_SECRET` is used when it is unset. |
-| `WAKA_EMAIL_INBOUND_ADDRESS` | Optional | The Resend receiving address that `WAKA_EMAIL_ADDRESS` forwards to, for example when that address is a Google Workspace mailbox or group. Defaults to `WAKA_EMAIL_ADDRESS`. |
+| `WAKA_EMAIL_INBOUND_ADDRESS` | Optional | The Resend receiving address that `WAKA_EMAIL_ADDRESS` forwards to, for example when that address is a Google Workspace mailbox (not a Google Group, which adds list headers Waka ignores). Defaults to `WAKA_EMAIL_ADDRESS`. |
 | `WAKA_EMAIL_ORGS` | For email | Which teams can use it: comma-separated team IDs, `*` for every team, or `paid` for teams that have paid (every team when billing is off). Empty keeps email off. |
 
 ### Telegram

@@ -28,6 +28,8 @@ Disconnecting an app or losing a member leaves earned credits intact. Each works
 
 ## Availability and prerequisites
 
+Where offered, [early access](early-access.md) grants US$200 after approval, account activation and the first eligible team creation. It replaces every starter stage for that team and later starter offers for its creator, not colleagues. Older accounts keep access without this offer.
+
 Billing is on at openwaka.com. With billing off, usage is unmetered and Billing is hidden. Outside services may still charge. Plans, top-ups and invoices require Stripe. Without it, the operator adds credits.
 
 Free teams use Claude Sonnet 5.6. Upgrading to Team unlocks [model choice](model-selection.md), including `!fast` and `!deep`.

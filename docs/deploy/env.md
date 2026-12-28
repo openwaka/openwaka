@@ -44,6 +44,8 @@ See [Self-host on Vercel](self-host-on-vercel.md) for the setup steps that use t
 | `AISA_OAUTH_CLIENT_ID`, `AISA_OAUTH_CLIENT_SECRET` | Optional | Both enable "Continue with AIsa account" sign-in. Redirect URI: `{BETTER_AUTH_URL}/api/auth/callback/aisa`. |
 | `AISA_OAUTH_ISSUER` | Optional | OIDC issuer for the AIsa sign-in. Default `https://clerk.aisa.one`. |
 | `WAKA_MULTI_TEAM` | Optional | Exactly `1` lets the deployment host more than one team, which [LICENSE](../../LICENSE) condition 1a allows only with a commercial license from AIPay, Inc. (dba AIsa). Anything else keeps one team: the first account creates it and later accounts join by invitation or join link. Read on each request ([team-limit.ts](../../apps/web/lib/auth/team-limit.ts)). |
+| `WAKA_EARLY_ACCESS_SINCE` | Optional | ISO timestamp enabling [applications](../auth-and-teams.md#early-access-applications). Older accounts retain access; newer accounts need a verified email with an unexpired or already-used approval to create teams. Blank disables the form, welcome links, review routes and gate. |
+| `WAKA_EARLY_ACCESS_OPEN` | Optional | Exactly `1` opens creation without approval. Keep the start setting: unexpired unused approvals still receive $200 on first eligible team creation. No date opens sign-up automatically. |
 | `WAKA_SETUP_REQUIRED_FROM` | Optional | A date such as `2027-01-15` or `2027-01-15T08:00:00Z` (UTC without an offset). Admins of teams created at or after it must add Waka to Slack or Microsoft Teams and connect a tool before the rest of the console opens; see [required steps](../auth-and-teams.md#creating-a-team-and-the-setup-page). Unset or not a date: setup is a guide that blocks no one. Has no effect on a team that is offered neither. On Vercel a changed value applies from the next deployment ([setup-required.ts](../../apps/web/lib/api/setup-required.ts)). |
 | `WAKA_TERMS_URL`, `WAKA_PRIVACY_URL` | Optional | Your Terms of Service and Privacy Policy pages. The email sign-in form (code or password) on `/login`, `/invite/{id}` and `/join/{token}` ends with "By continuing, you agree to …", linking only the pages that are set (opened in a new tab). With neither set the sentence is not shown. Read on each request ([legal-links.ts](../../apps/web/lib/auth/legal-links.ts)). |
 
@@ -230,7 +232,7 @@ The four `FILE_*` variables are numbers; an invalid or negative value falls back
 | `AISA_API_KEY` | Optional | Enables the agent's AIsa data tools, [AIsa Ads](../integrations.md#aisa-ads) and [AIsa Social](../integrations.md#aisa-social), which let teams manage their ad accounts and post to their social media accounts from chat. |
 | `AISA_MCP_URL` | Optional | AIsa tools endpoint. Default `https://tools.aisa.one/mcp`. |
 | `AISA_API_URL` | Optional | AIsa Ads and AIsa Social API origin. Default `https://api.aisa.one`. Must be HTTPS; plain HTTP is accepted only on a loopback host, for tests. An invalid value turns AIsa Ads and AIsa Social off. |
-| `WAKA_PLATFORM_API_TOKEN` | Optional | Bearer token for the operator API under `/api/platform/*` (organizations, credit grants). Unset makes those routes return 404. |
+| `WAKA_PLATFORM_API_TOKEN` | Optional | Bearer token for the operator API under `/api/platform/*` (organizations, credit grants and early-access applications). Unset makes those routes return 404. Application routes also require `WAKA_EARLY_ACCESS_SINCE`. |
 
 See [Integrations](../integrations.md) for how connectors, custom MCP servers, AIsa Ads and AIsa Social are used.
 

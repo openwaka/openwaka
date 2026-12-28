@@ -2,6 +2,12 @@
 
 Billing is optional. When it is on, each team spends from prepaid **credits**: the agent's model and paid-data costs are deducted from the team's balance, and a team with no balance gets a credit notice in chat until credits are added. Credits come from a staged starter offer, manual grants, Stripe subscription plans and Stripe top-ups. When it is off, workspace usage is unmetered, no top-up is needed and the Billing page does not exist. Third-party services can still charge separately.
 
+## Early access credits
+
+On deployments with [early access](auth-and-teams.md#early-access-applications) enabled, an approved applicant activates their account and creates their first eligible team to receive $200 (200,000,000 micro-USD), once per application. The grant has source `early_access` and no expiry. An unused approval expires 365 days after approval, including its link, creation permission and unclaimed offer; resending does not extend it. Opening sign-up preserves unexpired unused approvals. Accounts created before the configured start never receive this grant.
+
+The team, grant and application claim commit together. The team receives no starter stages, and the creator's identity claim prevents starter offers on later teams without blocking colleagues at the same domain. Earlier credit claims are shown to operators but do not automatically disqualify an application. This grant bypasses the starter hourly cap. Partner referral attribution still counts the first team. Billing includes it with free credits; operators can read and revoke it through the platform API. Already granted credits do not expire with the approval, and deleting the team does not renew its claim.
+
 ## Switching billing on
 
 | Setting | Effect |
@@ -164,8 +170,15 @@ Clients can pin a date with `Waka-Version: 2026-12-10`. Omitting the header or s
 | `GET /api/platform/organizations?q=…` or `?email=…`, `limit` (1 to 100, default 20), `cursor` | Find teams by name, slug, id, or by a member's email. Each row has plan, subscription status and balance. |
 | `GET /api/platform/organizations/{organizationId}` | Team summary, members and the 50 most recent grants. |
 | `PUT /api/platform/credit-grants/{grantId}` with `{ "organizationId", "credits", "expiresAt" }` | Create a manual grant. `grantId` is chosen by the caller (20 to 64 characters of `a-z 0-9 _ -`) and makes the call idempotent: an identical retry returns 200, a different body for the same id returns 409. `credits` is an integer from 1 to 1,000,000, converted with `WAKA_CREDIT_USD`. `expiresAt` is `null` or a future timestamp with a zone. Returns 201 when created. |
-| `GET /api/platform/credit-grants/{grantId}` | Read a manual grant (status `active`, `spent` or `expired`). |
-| `POST /api/platform/credit-grants/{grantId}/revoke` with `{}` | Revoke the unspent remainder of a manual grant, one-time top-up, or automatic top-up. Repeating the request returns zero newly revoked credits. Other sources return 409. |
+| `GET /api/platform/credit-grants/{grantId}` | Read a manual or early-access grant (status `active`, `spent` or `expired`). |
+| `POST /api/platform/credit-grants/{grantId}/revoke` with `{}` | Revoke the unspent remainder of a manual or early-access grant, one-time top-up, or automatic top-up. Repeating the request returns zero newly revoked credits. Other sources return 409. |
+| `GET /api/platform/early-access?status=pending&q=&cursor=` | Return `{ applications, nextCursor, pendingCount }`, up to 25 rows. The count covers all pending applications regardless of filters. Status is `pending` (default), `approved` or `declined`; pending sorts oldest first, others newest first, with ID as tie-breaker. Search matches part of email or company. Pass the opaque cursor unchanged with the same filter. |
+| `GET /api/platform/early-access/{id}` | Return `{ application }`, or 404 if missing. |
+| `POST /api/platform/early-access/{id}` with `{ action, expectedStatus }` | `approve` a pending or declined application, `decline` a pending one, or `resend` an approved, unused, unexpired one. Return `{ application, emailSent }`. Repeating approve on approved or decline on declined returns the unchanged item with `emailSent: false`, even if `expectedStatus` is stale. Used applications always return 409. Other stale statuses or incompatible actions return 409 with `{ error: "conflict", application }`. Missing applications return 404. |
+
+Application routes also return 404 without `WAKA_EARLY_ACCESS_SINCE`, including unauthenticated requests. They use the same versioning, token and no-store rules. The [shared contracts](../apps/web/lib/contracts/platform.ts) list every answer and date. Each item includes `organization: {id, name} | null`, `existingAccount` (registered before the start), `hadCredits` (email starter claim hashes), `approvalEmailSentAt`, `claimedAt`, `expiresAt` for approved unused applications, and `deletesAt` (pending: submission + 90 days; declined: decision + 90 days; otherwise null). The deletion date uses the cleanup expression. Related accounts, claims and teams are read once per page. Neither token hashes nor raw links are returned.
+
+One conditional update checks expected status and an unused row before deciding. Approve sends email automatically and starts the approval's 365-day clock, replacing an earlier decline's deletion clock. Decline sends nothing. Concurrent or repeated approvals send only one email; a retry may see the approved item before its send has finished. A failed or uncertain send is never retried automatically. Explicit resend replaces the link and clears `approvalEmailSentAt` before sending, without extending approval. If it fails, the operator sees `emailSent: false` and a null timestamp: the earlier link is already invalid, even if its email was delivered. A successful send sets the timestamp only after the mail service accepts it. Review log lines carry `x-waka-admin-actor`; an operator's service owns reviewer identity and audit history. Code: [platform-early-access.ts](../apps/web/lib/api/platform-early-access.ts).
 
 ### Team trials
 

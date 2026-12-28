@@ -32,6 +32,8 @@ Repository pages show the last committed snapshot. Treat results older than 24 h
 
 ## Unit and integration tests
 
+Early access uses real-Postgres regression suites in `lib/auth/early-access.test.ts`, `lib/api/early-access.test.ts`, `lib/api/platform-early-access.test.ts` and `lib/auth/account-flow.test.ts`. They cover default-off admission, atomic grants, expiry without cleanup, retention, deletion, public response privacy, retry-safe platform decisions, failed resend, nonlocking previews and activation without premature credits. `pnpm e2e early-access` exercises application → platform approval → captured email → sign-in → credited team, including a declined application approved later, blocked sign-in and a forwarded link opened by another account at desktop and phone widths. Its isolated stack enables the gate and a dummy platform token; other specs leave the switches unset. Mail and analytics go only to local fakes.
+
 Tests import connector fakes from `@waka/connector-client/testing` and in-memory stores and database fixtures from `@waka/db/testing`.
 
 `pnpm test` runs `pnpm -r --if-present test` through [`scripts/test-db.mjs`](../scripts/test-db.mjs), then `pnpm run test:scripts` checks migration SQL and runs the Python and Node script suites. Most tests under `apps/web`, `packages/db` and `packages/connector-client` use `node:test` with `tsx`; SQL behavior (locks, constraints, scheduling) is tested on a real Postgres.

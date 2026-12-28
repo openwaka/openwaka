@@ -2,6 +2,12 @@
 
 What the agent can do, what stops it, and where your data and credentials live. Each point links to the code or page that enforces it. Rules that are only in the model's instructions are marked as such: the model follows them, but no code checks them. To report a vulnerability, see [SECURITY.md](../SECURITY.md).
 
+## Early access admission
+
+Optional [early-access admission](auth-and-teams.md#early-access-applications) runs in the team-creation transaction for every entry point. Approval belongs only to the applicant's verified email; a forwarded welcome link creates neither a session nor a credit claim. Unused approvals expire at 365 days even without cleanup. Invitations and automatic joining retain their existing checks.
+
+There is no review page or session-based review API. Every review request uses `WAKA_PLATFORM_API_TOKEN` and the shared platform version contract. Without that token setting or the early-access start setting, application review routes return 404. One conditional expected-status update prevents competing decisions; unchanged decision retries send no email. Only hashes of replaceable welcome tokens are stored. Welcome redirects disclose no email address. The form uses BotID, email/IP rate limits, control-character validation and uniform accepted responses. [Retention](privacy.md#early-access-applications) and [platform routes](billing.md#platform-api) describe the data and audit boundary.
+
 ## What the agent can do
 
 Every turn runs as one member of one team, or as the team for a team-wide scheduled task. Within that, the agent can ([full tool list](agent.md#tools)):

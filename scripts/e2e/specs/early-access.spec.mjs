@@ -20,21 +20,49 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     await page.getByText("Watch your inbox.", { exact: true }).waitFor();
     await t.screenshot(page, "Application sent");
     const [application] = await t.query("select id from early_access_application where email = $1", [email]);
+    if (viewport.width === 390) {
+      const declined = await fetch(`${t.base}/api/platform/early-access/${application.id}`, {
+        method: "POST", headers: { authorization: `Bearer ${t.stack.env.WAKA_PLATFORM_API_TOKEN}`, "content-type": "application/json" },
+        body: JSON.stringify({ action: "decline", expectedStatus: "pending" }),
+      });
+      t.assert.equal(declined.status, 200);
+      t.assert.equal((await declined.json()).emailSent, false);
+    }
     const approval = await fetch(`${t.base}/api/platform/early-access/${application.id}`, {
       method: "POST", headers: { authorization: `Bearer ${t.stack.env.WAKA_PLATFORM_API_TOKEN}`, "content-type": "application/json" },
-      body: JSON.stringify({ action: "approve", expectedStatus: "pending" }),
+      body: JSON.stringify({ action: "approve", expectedStatus: viewport.width === 390 ? "declined" : "pending" }),
     });
     t.assert.equal(approval.status, 200);
     t.assert.equal((await approval.json()).emailSent, true);
     const mail = t.mail.messages.find(message => message.text?.includes("/welcome/") && message.to.includes(email));
     t.assert.ok(mail);
     const link = mail.text.match(/http[^\s]+\/welcome\/[A-Za-z0-9_-]+/)[0];
-    await page.goto(link);
-    t.assert.equal(await page.getByLabel("Work email").inputValue(), email);
+    const blocked = await t.page(null, { viewport });
+    const blockedEmail = `${t.uid("waiting-")}@example.test`;
+    await blocked.goto("/login");
+    await blocked.getByLabel("Work email").fill(blockedEmail);
     let after = t.mailCursor();
+    await blocked.getByRole("button", { name: "Continue with email" }).click();
+    await blocked.getByLabel("Code from your email", { exact: true }).fill(await t.latestSignInCode(blockedEmail, { after }));
+    await blocked.getByRole("heading", { name: "Your team isn’t on Waka yet." }).waitFor();
+    await t.screenshot(blocked, "Sign-in without access");
+    // The applicant has not claimed this approval. Forwarding still gives another account nothing.
+    await blocked.goto(link);
+    t.assert.ok(!blocked.url().includes(encodeURIComponent(email)));
+    await blocked.goto("/onboarding/org");
+    await blocked.getByRole("heading", { name: "Your team isn’t on Waka yet." }).waitFor();
+    await t.screenshot(blocked, "Forwarded approval stays blocked");
+    t.assert.equal((await t.query(`select m.id from member m join "user" u on u.id = m."userId" where u.email = $1`, [blockedEmail])).length, 0);
+    t.assert.equal((await t.query('select "claimedAt" from early_access_application where id = $1', [application.id]))[0].claimedAt, null);
+    await page.goto(link);
+    t.assert.equal(new URL(page.url()).search, "");
+    t.assert.equal(await page.getByLabel("Work email").inputValue(), "");
+    await page.getByLabel("Work email").fill(email);
+    after = t.mailCursor();
     await page.getByRole("button", { name: "Continue with email" }).click();
     await page.getByLabel("Code from your email", { exact: true }).fill(await t.latestSignInCode(email, { after }));
     await page.waitForURL(url => url.pathname === "/onboarding/org");
+    t.assert.equal((await t.query('select "claimedAt" from early_access_application where id = $1', [application.id]))[0].claimedAt, null);
     await page.getByLabel("Team name").fill("Approved team");
     await page.getByText("Web only for now", { exact: true }).click();
     await page.getByRole("button", { name: "Create and continue" }).click();
@@ -45,15 +73,5 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     t.assert.equal(grant.amountMicros, "200000000");
     t.assert.ok(grant.claimedAt);
     await t.screenshot(page, "Approved team created");
-    const blocked = await t.page(null, { viewport });
-    const blockedEmail = `${t.uid("waiting-")}@example.test`;
-    await blocked.goto("/login");
-    await blocked.getByLabel("Work email").fill(blockedEmail);
-    after = t.mailCursor();
-    await blocked.getByRole("button", { name: "Continue with email" }).click();
-    await blocked.getByLabel("Code from your email", { exact: true }).fill(await t.latestSignInCode(blockedEmail, { after }));
-    await blocked.getByRole("heading", { name: "Your team isn’t on Waka yet." }).waitFor();
-    await t.screenshot(blocked, "Sign-in without access");
-    t.assert.equal((await t.query(`select m.id from member m join "user" u on u.id = m."userId" where u.email = $1`, [blockedEmail])).length, 0);
   }, { earlyAccess: true, billing: true, timeout: 180_000 });
 }

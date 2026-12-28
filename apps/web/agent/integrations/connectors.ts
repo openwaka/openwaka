@@ -53,6 +53,7 @@ import { isGoalWake } from "../lib/goal-auth";
 import { webGoalRoom } from "../lib/web-conversation";
 import { chatConnectionAccounts } from "../lib/connector-accounts";
 import { accountTools, connectorToolCatalog, lockManagedAccount, policyMetric } from "../../lib/api/connector-tools";
+import { reviewAgain } from "../lib/approval-follow-up";
 import { judgeCall, ownChat, type DecisionContext } from "../lib/connector-judge";
 import { connectorNeedsApproval, defaultConnectorToolPolicy, outgoingConnectorAction } from "../lib/connector-approval";
 import { type ConsentFields, consentProblem, consentRule, notAheadOfTime } from "../lib/scheduled-consent";
@@ -1215,7 +1216,8 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
           try {
             const account = await resolveActionAccount(session.auth, input, provider, audience, action.operationType);
             const consent = roomConsent(session, audience, account);
-            const required = await needsActionApproval(session.auth, account, action, input, { external: audience === "external-team", consent, project, ctx: { session, abortSignal, callId } });
+            const verdict = await needsActionApproval(session.auth, account, action, input, { external: audience === "external-team", consent, project, ctx: { session, abortSignal, callId } });
+            const required = (!verdict || verdict === "approved") && reviewAgain(session.turn?.id, "integration_execute", input) ? "rule" : verdict;
             if (required === "approved") return "approved";
             const decision = needsUserApproval(session.auth);
             if (required && decision !== "user-approval" && await coveredByTask(session.auth, action, input, account, audience)) return "not-applicable";

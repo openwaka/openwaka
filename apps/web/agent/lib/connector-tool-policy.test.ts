@@ -2080,3 +2080,50 @@ test("account lookups match typographic quotes to ASCII labels while preferring 
     /Select a connected account by name and scope/,
   );
 });
+
+test("a renewed review prepares both MCP cards and change pins even when the next check would allow the call", async t => {
+  const { defineState } = await import("eve/context");
+  const { followUpPolicy } = await import("./approval-follow-up");
+  const { reviewedApproval, claimReviewTarget } = await import("./reviewed-change");
+  const { f, ctx, review } = await setup(t);
+  process.env.WAKA_MCP_ALLOW_PRIVATE = "1";
+  const fake = await startFakeMcpServer({ tools: [{ name: "archive_order", annotations: { idempotentHint: true } }] });
+  t.after(fake.close);
+  const server = await createMcpServer({ organizationId: f.orgId, createdByUserId: f.userId, name: "Orders", url: fake.url, headersCiphertext: null });
+  assert.ok(server.ok);
+  const turn = { ...ctx, session: { ...ctx.session, turn: { id: "turn", sequence: 1 } },
+    memo: async (_key: unknown, read: () => unknown) => read() } as unknown as ToolContext;
+  const mcp = mcpTools((await mcpServersForTurn(turn as never))!).mcp_execute;
+  const actor = { organizationId: f.orgId, userId: f.userId };
+  const approval = reviewedApproval("doc-change-target", async () => ({
+    actor, pin: "order-42", prompt: "Rename order 42?",
+    check: { action: "rename", description: "Rename a document", input: {}, reaches: "Inside the team", locale: "en" },
+  }));
+  const { say, model } = scriptedDecisions(t, f.userId);
+  model.asked = 1;
+  say("Archive the order and rename the document.");
+  for (const intent of ["ask", "approve"]) for (const toolName of ["integration_execute", "manage_doc"]) {
+    await contextStorage.run(new ContextContainer(), async () => {
+      const remote = toolName === "integration_execute";
+      const toolInput = { actionId: "mcp:" + server.id + ":archive_order", input: {} };
+      const card = review(remote ? mcp : { approval }, toolInput, turn);
+      defineState("waka.approval.followUp", () => ({})).update(() => ({ turn: "turn", tool: toolName, intent }));
+      const ask = intent === "ask";
+      assert.equal(followUpPolicy({ ...turn, callId: card.callId, toolName, toolInput } as never), ask ? "user-approval" : undefined);
+      assert.equal(await card.request(), ask ? "user-approval" : "approved");
+      if (ask) {
+        assert.match(card.prompt(), remote ? /Orders .*archive.*order/ : /Rename order 42/);
+        assert.equal((await card.respond()).status, "allowed");
+      }
+      const execution = ask ? card.approved : { ...turn, callId: card.callId };
+      if (remote) {
+        const before = fake.calls.length;
+        await mcp.execute!(toolInput, execution);
+        assert.equal(fake.calls.length, before + 1);
+      } else {
+        assert.equal(await claimReviewTarget("doc-change-target", actor, execution), "order-42");
+        await assert.rejects(claimReviewTarget("doc-change-target", actor, execution), /fresh approval/);
+      }
+    });
+  }
+});

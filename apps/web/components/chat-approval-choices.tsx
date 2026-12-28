@@ -20,6 +20,7 @@ export type ChatApprovalChoicesProps = {
 };
 
 export type ChatApprovalCardProps = ChatApprovalChoicesProps & {
+  superseded?: boolean;
   heading: string;
   details: readonly string[];
   /** Still open, with its buttons off until the current reply ends. */
@@ -132,6 +133,7 @@ function ApprovalStatus({ outcome, children }: { outcome: ApprovalOutcome; child
  */
 export function ChatApprovalCard({
   heading,
+  superseded,
   details,
   options,
   disabled,
@@ -160,7 +162,7 @@ export function ChatApprovalCard({
       ? options.some(option => option.always && option.label === selectedLabel) ? alwaysApproved(locale) : copy.approved
       : outcome === "declined"
         ? (isStopOption ? copy.stopped : copy.denied)
-        : copy.expired;
+        : superseded ? copy.superseded : copy.expired;
 
   return (
     <div

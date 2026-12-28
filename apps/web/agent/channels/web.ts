@@ -249,6 +249,8 @@ async function track(auth: { current?: SessionAuthContext | null }, state: JobRe
   await trackJob(attrs?.webThreadId, state, { only, run: isIsolatedScheduledAuth(auth.current) ? String(attrs?.scheduledOccurrenceId) : null });
 }
 
+type PostedAnswers = { postedAnswers?: { turnId: string; parts: string[] } };
+
 async function showPrompt(channelState: object, session: NonNullable<Parameters<typeof approvalShown>[1]> & { turn: { id: string } },
   prompt: { interactionId: string; request: InteractionRequest }, locale: Locale, comment?: { heading: string; note: string }) {
   const attrs = session.auth.current?.attributes;
@@ -356,6 +358,19 @@ const bridge = chatSdkChannel({
         if (goal && ux.wakaPromptOrder) ux.wakaPromptOrder = [prompt.interactionId, ...ux.wakaPromptOrder.filter(id => id !== prompt.interactionId)];
         const trackedLocale = ux.wakaPendingApprovals?.[prompt.interactionId]?.locale;
         const fallback = trackedLocale ?? await interactionLocale(prompt.request, attrs);
+        // A follow-up can have a final answer and another approval in the same turn.
+        // Store the answer before the card so a refresh preserves their order.
+        if (!goal && !comment && prompt.request.kind === "approval") {
+          const saved = ctx.channel.state as PostedAnswers;
+          const turnId = ctx.session.turn.id;
+          const parts = saved.postedAnswers?.turnId === turnId ? saved.postedAnswers.parts : [];
+          const fresh = reply(ctx.view, turnId).filter(p => p.kind === "text" && !p.interrupted &&
+            typeof p.value === "string" && !parts.includes(p.partId));
+          const text = fresh.map(p => p.value).join("\n\n");
+          if (text.trim() && await appendReply(attrs.webThreadId, replyId(attrs.webMessageId, ctx.session.id, "answer:" + prompt.interactionId), text)) {
+            saved.postedAnswers = { turnId, parts: parts.concat(fresh.map(p => p.partId)) };
+          }
+        }
         await showPrompt(ctx.channel.state, ctx.session, prompt, fallback, about ?? undefined);
         // The card is durable. Eve keeps the interaction open independently of the scheduler receipt.
         if (goal) await finishScheduledRun(String(attrs.scheduledSegmentId), null);
@@ -463,7 +478,8 @@ const bridge = chatSdkChannel({
         const scheduled = !isGoalWake(ctx.session.auth.current) && ctx.session.auth.current?.attributes.scheduledSegmentId &&
           await settledChoice(ctx, data.interactionId, data.response?.text);
         const id = scheduled ? scheduledBudgetId(data.interactionId) : data.interactionId;
-        await state.set(answeredKey(threadId, id), scheduled || true, await webHistoryTtl(threadId));
+        const superseded = data.reason === "superseded-by-message" && interaction(ctx.view, data.interactionId)?.request.kind === "approval";
+        await state.set(answeredKey(threadId, id), scheduled || (superseded ? "superseded" : true), await webHistoryTtl(threadId));
         // The turn may have ended with its question.
         await track(ctx.session.auth, "working", "asks");
       }
@@ -490,7 +506,9 @@ const bridge = chatSdkChannel({
         const file = downloadFile.safeParse(call.output);
         return file.success ? [{ callId: call.callId, filename: file.data.filename, url: file.data.url, link: downloadLink(file.data) }] : [];
       });
+      const posted = (ctx.channel.state as PostedAnswers).postedAnswers;
       const words = reply(ctx.view, data.turnId)
+        .filter(p => posted?.turnId !== data.turnId || !posted.parts.includes(p.partId))
         .flatMap((part) => part.kind === "text" && !part.interrupted && typeof part.value === "string" ? [part.value] : []);
       const text = words.concat(files.map(file => file.link)).join("\n\n");
       if (typeof auth.attributes.scheduledSegmentId === "string") {
@@ -1435,6 +1453,9 @@ async function history(request: Request, args: RouteHandlerArgs<ChannelState>) {
     // The page's hidden first message starts the introduction and is never shown.
     if (files?.length || (message.text && (message.author.isMe || message.text.trim() !== WEB_CHAT_INTRO))) {
       const item = uiMessage(message, message.author.isMe ? settledSignIns.get(message.id) : undefined, files, parseWebThreadId(threadId)?.conversation ? member.memberId : undefined);
+      if (message.author.isMe && answered.some(row => row.value === '"superseded"' && message.id.endsWith(":" + row.cache_key.slice("answered:".length, -threadId.length - 1)))) {
+        Object.assign(item.metadata, { superseded: true });
+      }
       if (room && message.author.isMe) {
         for (const part of item.parts) {
           if (part.type === "text" && parseChatSignIn(part.text, new URL(authBaseURL()).origin)) part.text = ownerOnly(room.owner, member.locale);

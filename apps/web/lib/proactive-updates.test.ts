@@ -89,6 +89,28 @@ test("an admin can pause Heartbeat before it ever ran", async t => {
   assert.equal((await change(false))!.status, "active");
 });
 
+test("Heartbeat starts only once a time zone is known: the team's, or that of the person who connected Slack", async t => {
+  const orgId = await makeTestOrg(), userId = await makeTestUser();
+  t.after(async () => {
+    await dropTestOrgs([orgId]);
+    await dropTestUsers([userId]);
+  });
+  const now = at("2026-12-22T08:00:00Z");
+  await db.insert(tables.slackConnection).values({
+    organizationId: orgId, slackTeamId: "T" + orgId, slackTeamName: "Paper Kite", appId: "A", botUserId: "U", botTokenSealed: "unused", createdById: userId,
+  });
+  await recordHumanActivity(orgId, now);
+  const next = async () => {
+    await planRoutines(now);
+    return (await routineTeam(orgId))!.proactiveRoutines[0]?.nextEligibleAt?.toISOString();
+  };
+  assert.equal(await next(), undefined);
+  await db.update(tables.user).set({ timeZone: "America/Los_Angeles" }).where(eq(tables.user.id, userId));
+  assert.equal(await next(), "2026-12-22T17:00:00.000Z", "9:00 in San Francisco, not 9:00 UTC");
+  await db.update(tables.organization).set({ timeZone: "Asia/Shanghai" }).where(eq(tables.organization.id, orgId));
+  assert.equal((await routineTeam(orgId))!.timeZone, "Asia/Shanghai", "the team's own setting wins");
+});
+
 test("planning, claiming, backoff and pauses in the database", async t => {
   const orgId = await makeTestOrg(), bare = await makeTestOrg(), userId = await makeTestUser();
   t.after(async () => {
@@ -104,6 +126,7 @@ test("planning, claiming, backoff and pauses in the database", async t => {
   const wrote = (id: string, days: number) => db.update(tables.organization).set({ lastHumanActivityAt: new Date(now.getTime() - days * DAY) }).where(eq(tables.organization.id, id));
   await planRoutines(now);
   await wrote(orgId, 1.1);
+  await db.update(tables.organization).set({ timeZone: "UTC" }).where(eq(tables.organization.id, orgId));
   await planRoutines(now);
   assert.deepEqual(await rows(), {}, "nothing starts for a team where nobody writes");
   await Promise.all([wrote(orgId, 0.9), wrote(bare, 0.9)]);

@@ -38,7 +38,7 @@ Waka reads scheduled team automations, team Docs and the public channels it has 
 5. Be covered: set a Slack status that shows you are away, such as “Vacation”, “Out of office” or 🌴. When a colleague mentions you in a channel, Waka can answer in the thread. The reply names you, links its source and says that Waka cannot approve or decide anything for you.
 6. Come back: clear the status. After your next message in a channel Waka has joined, Waka sends you one DM with links to up to five threads it answered in the last 30 days.
 
-When the checks run, in the team's time zone:
+When the checks run, in the team's time zone or, if none is set, that of the person who connected Slack:
 
 - Heartbeat checks Monday through Friday at about 9:00 and 15:00. It skips a check when nobody has written since the last one.
 - Workflow Discovery first runs within about two business days of being turned on. After each offer it waits longer: 5, 10, then 20 business days.

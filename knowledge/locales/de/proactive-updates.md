@@ -31,7 +31,7 @@ Waka liest geplante Team-Automatisierungen, Team-Docs und die öffentlichen Kan�
 5. Sich vertreten lassen: Setzen Sie einen Slack-Status, der Ihre Abwesenheit zeigt, etwa „Urlaub“, „Out of office“ oder 🌴. Erwähnt Sie jemand in einem Kanal, kann Waka im Thread antworten. Die Antwort nennt Ihren Namen, verlinkt die Quelle und weist darauf hin, dass Waka nichts für Sie freigeben oder entscheiden kann.
 6. Zurückkommen: Entfernen Sie den Status. Nach Ihrer nächsten Nachricht in einem Kanal, in dem Waka ist, erhalten Sie eine Direktnachricht mit Links zu bis zu fünf Threads, die Waka in den letzten 30 Tagen beantwortet hat.
 
-Wann geprüft wird, in der Zeitzone des Teams:
+Wann geprüft wird, in der Zeitzone des Teams oder, wenn keine festgelegt ist, in der Zeitzone der Person, die Slack verbunden hat:
 
 - Heartbeat prüft montags bis freitags gegen 9:00 und 15:00 Uhr. Hat seit der letzten Prüfung niemand geschrieben, fällt die nächste aus.
 - „Wiederkehrende Arbeit erkennen“ läuft zum ersten Mal innerhalb von etwa zwei Werktagen nach dem Einschalten. Nach jedem Angebot wartet Waka länger: 5, 10, dann 20 Werktage.

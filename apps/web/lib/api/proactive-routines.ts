@@ -46,7 +46,7 @@ export async function routinesView({ organizationId, role }: OrgActor, locale: L
     items: ROUTINE_KINDS.map(kind => {
       const row = team.proactiveRoutines.find(item => item.kind === kind);
       const { status, pauseReason } = routineStatus(kind, row);
-      const next = status === "active" && team.slackConnection ? row?.nextEligibleAt ?? plannedAt(kind, row, team, now) : null;
+      const next = status === "active" && team.slackConnection && (row || team.timeZoneKnown) ? row?.nextEligibleAt ?? plannedAt(kind, row, team, now) : null;
       return {
         kind, ...COPY[locale][kind], status, pauseReason,
         lastRunAt: row?.lastRunAt?.toISOString() ?? null, nextEligibleAt: next?.toISOString() ?? null,

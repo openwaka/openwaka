@@ -45,6 +45,8 @@ test("members read routines and team settings; only admins change them", async t
   await db.insert(tables.slackConnection).values({
     organizationId: orgId, slackTeamId: "T" + orgId, slackTeamName: "Paper Kite", appId: "A", botUserId: "U", botTokenSealed: "unused",
   });
+  assert.equal((await read(await routines(admin))).items[0]!.nextEligibleAt, null, "no time is promised before a time zone is known");
+  await db.update(tables.organization).set({ timeZone: "Europe/Berlin" }).where(eq(tables.organization.id, orgId));
   const connected = await routines(admin), text = await connected.clone().text();
   assert.deepEqual((await read(connected)).items.map(item => [item.status, item.pauseReason, !!item.nextEligibleAt]), [["active", null, true], ["paused", "not_enabled", false]],
     "connecting Slack starts Heartbeat only");

@@ -527,9 +527,9 @@ A team with Slack has two routines that Waka can run on its own: Heartbeat, a ch
 
 ### Schedule
 
-The [`proactive-updates`](../apps/web/agent/schedules/proactive-updates.ts) Eve schedule uses the same cron expression as scheduled tasks. Each tick creates the missing Heartbeat row of every team with Slack where a person wrote in the last 24 hours, so a team that stopped using Waka gets no message. It then plans active `proactive_routine_state` rows without a next time and runs up to 20 due rows, ten at once.
+The [`proactive-updates`](../apps/web/agent/schedules/proactive-updates.ts) Eve schedule uses the same cron expression as scheduled tasks. Each tick creates the missing Heartbeat row of every team with Slack where a person wrote in the last 24 hours, so a team that stopped using Waka gets no message. The team also needs a known time zone: its own, or else that of the person who connected Slack. It then plans active `proactive_routine_state` rows without a next time and runs up to 20 due rows, ten at once.
 
-| Routine | Time, in the team's time zone |
+| Routine | Time, in the time zone of the team, or else of the person who connected Slack |
 | --- | --- |
 | Heartbeat | Monday through Friday at 9:00 and 15:00. Skipped when no person has written since the last run (`organization.lastHumanActivityAt`). |
 | Workflow Discovery | 10:00, two business days after the Slack installation, or the next business day when it is turned on later. After one, two, and three or more delivered proposals it waits 5, 10 and 20 business days. A run without a proposal keeps the current gap. |

@@ -37,6 +37,7 @@ test("admins turn on, pause and resume system routines, members only read them",
   t.assert.equal(await list.getByText("An admin can turn it on.").count(), 1);
   t.assert.equal(await page.getByRole("button", { name: "New automation" }).count(), 0, "nothing to create here");
 
+  await t.query('UPDATE organization SET "timeZone"=$2 WHERE id=$1', [team.id, "Europe/Berlin"]);
   await t.query(`INSERT INTO slack_connection(id,"organizationId","slackTeamId","slackTeamName","appId","botUserId","botTokenSealed","updatedAt")
     VALUES ($1,$2,$1,'Paper Kite','A','U','unused',now())`, [randomUUID(), team.id]);
   list = await open(page);

@@ -31,7 +31,7 @@ A Waka lê as automações da equipe por horário, os Docs da equipe e os canais
 5. Ter cobertura: use um status do Slack que mostre sua ausência, como “Férias”, “Fora do escritório” ou 🌴. Quando um colega mencionar você em um canal, a Waka pode responder na thread. A resposta diz que é em seu lugar, traz o link da fonte e avisa que a Waka não pode aprovar nem decidir nada por você.
 6. Voltar: remova o status. Depois da sua próxima mensagem em um canal em que a Waka está, ela envia uma DM com links de até cinco threads que respondeu nos últimos 30 dias.
 
-Quando as verificações acontecem, no fuso horário da equipe:
+Quando as verificações acontecem, no fuso horário da equipe ou, se não houver um definido, no de quem conectou o Slack:
 
 - O Heartbeat faz verificações de segunda a sexta, por volta das 9h e das 15h. Ele pula a verificação se ninguém escreveu desde a anterior.
 - A Descoberta de rotinas roda pela primeira vez em até cerca de dois dias úteis depois de ativada. A cada oferta, ela espera mais: 5, 10 e depois 20 dias úteis.

@@ -1,6 +1,6 @@
 import { db, resolveTimeZone, tables } from "@waka/db";
 import { wallClock, wallToInstant } from "@waka/db/reminder-schedule";
-import { and, eq, gte, isNull, lt, or, sql } from "drizzle-orm";
+import { and, eq, gte, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 
 import { captureProductEvent } from "./analytics/product-server";
 import { currentSubscriptionWhere } from "./billing/stripe";
@@ -109,12 +109,14 @@ export async function routineTeam(organizationId: string) {
     where: { id: organizationId },
     columns: { id: true, name: true, timeZone: true, replyLanguage: true, workspaceInstructions: true, lastHumanActivityAt: true },
     with: {
-      slackConnection: { columns: { id: true, slackTeamId: true, createdAt: true, createdById: true } },
+      slackConnection: { columns: { id: true, slackTeamId: true, createdAt: true, createdById: true }, with: { createdBy: { columns: { timeZone: true } } } },
       subscriptions: { where: currentSubscriptionWhere, columns: { id: true }, limit: 1 },
       proactiveRoutines: true,
     },
   });
-  return team && { ...team, timeZone: resolveTimeZone(null, team.timeZone) };
+  // Many teams never set a time zone. The person who connected Slack is the best guess at where the team works.
+  const installerZone = team?.slackConnection?.createdBy?.timeZone;
+  return team && { ...team, timeZone: resolveTimeZone(team.timeZone, installerZone), timeZoneKnown: !!(team.timeZone ?? installerZone) };
 }
 
 export type RoutineTeam = NonNullable<Awaited<ReturnType<typeof routineTeam>>>;
@@ -160,14 +162,16 @@ export async function setRoutinePaused(input: { organizationId: string; userId: 
 
 /**
  * Start the routine that is on by default, then plan the active routines that have no next run. It starts only for a
- * team where someone wrote in the last day, so a team that left long ago gets no message out of nowhere.
+ * team where someone wrote in the last day, so a team that left long ago gets no message out of nowhere, and only when
+ * a time zone is known: 9:00 UTC is the middle of the night for some teams.
  */
 export async function planRoutines(now: Date, limit = 200): Promise<void> {
-  const { organization, proactiveRoutineState: state, slackConnection } = tables;
+  const { organization, proactiveRoutineState: state, slackConnection, user } = tables;
   const fresh = await db.select({ organizationId: slackConnection.organizationId }).from(slackConnection)
     .innerJoin(organization, and(eq(organization.id, slackConnection.organizationId), gte(organization.lastHumanActivityAt, new Date(now.getTime() - DAY_MS))))
     .leftJoin(state, and(eq(state.organizationId, slackConnection.organizationId), eq(state.kind, ON_BY_DEFAULT)))
-    .where(isNull(state.id)).limit(limit);
+    .leftJoin(user, eq(user.id, slackConnection.createdById))
+    .where(and(isNull(state.id), or(isNotNull(organization.timeZone), isNotNull(user.timeZone)))).limit(limit);
   if (fresh.length) await db.insert(state).values(fresh.map(team => ({ ...team, kind: ON_BY_DEFAULT }))).onConflictDoNothing();
   const unplanned = await db.select({ id: state.id, organizationId: state.organizationId, kind: state.kind }).from(state)
     .innerJoin(slackConnection, eq(slackConnection.organizationId, state.organizationId))

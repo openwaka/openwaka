@@ -44,6 +44,8 @@ import { SETTINGS_LABELS, settingsPrompt } from "../lib/settings-approval-copy";
 import { captureConversion } from "../../lib/analytics/server";
 import { notifyConnectorExpired } from "../../lib/notification-emails";
 import { disconnectConnectorAccount } from "../../lib/disconnect-connector";
+import { withPlaidCatalog, withPlaidProject } from "../../lib/plaid/connector";
+import { PLAID_SERVICE } from "../../lib/plaid/service";
 import { connectorInput, connectorInputProblem, scopeGuidance } from "../lib/connector-preflight";
 import { ACTION_TIPS, actionHints } from "../lib/connector-search";
 import { formatProviderName } from "../lib/connected-summary";
@@ -387,15 +389,15 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
   const config = oomolTeamConfigFromEnv(env);
   if (!config) return null;
   const projectOutput = externalOutput({ session, folder: "connectors" });
-  const team = new OomolTeamClient(config);
   const projectConfig = oomolProjectConfigFromEnv(env);
-  const project = projectConfig ? new OomolProjectClient(projectConfig) : null;
+  const orgId = session && memberScope(session.auth)?.orgId;
+  const team = withPlaidCatalog(new OomolTeamClient(config), orgId);
+  const project = projectConfig ? withPlaidProject(new OomolProjectClient(projectConfig), orgId) : null;
   const disconnectPreviews = new Map<string, DisconnectPreview>();
 
   // Eve's prompt hook is synchronous. Its request hook resolves the catalog and member locale first.
   const approvalPrompts = new Map<string, string>();
   const channel = session?.auth.current?.authenticator;
-  const orgId = session && memberScope(session.auth)?.orgId;
   async function approvalLocale(language: Locale | undefined, auth: MemberAuth) {
     const userId = auth.current?.attributes.userId;
     return language ?? (typeof userId === "string" ? await memberLocale(userId) : "en");
@@ -468,8 +470,13 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
     return isOrgAdminRole((await currentMember(auth))?.role);
   }
 
-  async function connectDefaults(auth: MemberAuth, audience: ConnectorAudience, scope?: "personal" | "team", existing: ConnectionAccount[] = []) {
+  async function connectDefaults(auth: MemberAuth, audience: ConnectorAudience, provider: string, scope?: "personal" | "team", existing: ConnectionAccount[] = []) {
     if (scope) return { scope };
+    // A bank is never the team's by default, whoever asks.
+    if (provider === PLAID_SERVICE && !existing.length) {
+      if (audience === "team") throw new Error("Only team accounts can be connected here, and everyone in the team could then read this bank account. Ask whether the person wants that. To keep it to themselves, they can connect it in their private chat with Waka or on Integrations.");
+      return { scope: "personal" as const, chooseScope: audience === "direct" || audience === "mixed" };
+    }
     if (audience === "mixed") {
       if (existing.some(account => account.scope === "team")) return { scope: "team" as const };
       if (existing.some(account => account.isOwner)) return { scope: "personal" as const };
@@ -1337,7 +1344,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
             throw new Error("Use integration_connect for a new social or advertising account.");
           }
           // No account yet: connect one in this chat, personal unless the user asked for the team's or picks it on the page.
-          const defaults = await connectDefaults(ctx.session.auth, audience, input.scope);
+          const defaults = await connectDefaults(ctx.session.auth, audience, provider, input.scope);
           account = await connectFromChat(ctx, { service: provider, ...defaults }, input.language);
           signedIn = true;
           added = true;
@@ -1500,7 +1507,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
           if (existing.status === "reconnecting") throw new Error("This account is being reconnected. Finish the sign-in already in progress.");
           account = await connectFromChat(ctx, { service: input.service, scope: existing.scope, connectionId: existing.id, missingAccess: input.missingPermission }, input.language);
         } else {
-          const { scope, chooseScope } = await connectDefaults(ctx.session.auth, audience, input.scope, input.another ? [] : visible);
+          const { scope, chooseScope } = await connectDefaults(ctx.session.auth, audience, input.service, input.scope, input.another ? [] : visible);
           // An account a teammate shares is not this person's own connection. With the scope left open, nor is a team account they don't manage.
           const member = chooseScope && await currentMember(ctx.session.auth);
           const scoped = visible.filter((item) => !isBorrowed(item) && (!chooseScope ? item.scope === scope

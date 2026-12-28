@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { connectsDirectly, directStartPath, isDirectNavigation, readChatConnect } from "@/lib/api/chat-connect";
 import { resolveRequestUserId } from "@/lib/auth/session-user";
 import { ACCOUNT_NAME_MAX } from "@/lib/connector-account-name";
+import { PLAID_SERVICE } from "@/lib/plaid/service";
 
 import { ConnectRequestView } from "../connect-view";
 
@@ -38,6 +39,7 @@ export default async function ConnectPage({
         scope: link.scope,
         chooseScope: Boolean(link.chooseScope),
         inRoom: Boolean(link.roomSession),
+        bank: link.service === PLAID_SERVICE,
         memberName: summary.memberName,
         orgName: summary.orgName,
         serviceName: summary.serviceName,

@@ -58,7 +58,7 @@ export function eventAttributes(name: EventName, attributes: EventAttributes): R
     const httpReason = name === "email.send_failed" || name === "trace.export_failed";
     if (typeof reason === "string" && (reasons.includes(reason) || (httpReason && /^http_[1-5]\d{2}$/.test(reason)))) fields.reason = reason;
     if (!httpReason && typeof org_id === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(org_id)) fields.org_id = org_id;
-    if (name === "upstream.failed" && (provider === "oomol" || provider === "aisa")) fields.provider = provider;
+    if (name === "upstream.failed" && (provider === "oomol" || provider === "aisa" || provider === "plaid")) fields.provider = provider;
     if (name === "model.failed") {
       if (typeof platform === "string" && ["web", "whatsapp", "slack", "telegram", "imessage", "teams"].includes(platform)) fields.platform = platform;
       if (trigger === "scheduled" || trigger === "message") fields.trigger = trigger;

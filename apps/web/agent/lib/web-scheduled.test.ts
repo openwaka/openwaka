@@ -271,6 +271,9 @@ test("a team scheduled task delivers its web file to the recipient's private wor
   } as unknown as ToolContext;
   const result = await sendFile.execute({ path: "outputs/inventory.txt" }, ctx);
   assert.ok("url" in result && result.url);
+  const seen = async (output: object) => (await sendFile.toModelOutput!(output as never, undefined as never)).value;
+  assert.match(JSON.stringify(await seen(result)), /"sent":"inventory\.txt","note":"The chat already shows its download link/);
+  assert.deepEqual(await seen({ sent: "inventory.txt" }), { sent: "inventory.txt" }, "other chats attach the file");
   const prefix = fileScopePrefix({ kind: "user", organizationId: orgId, userId });
   const saved = await workspaceBlobStore().objects().get(prefix + `workspace/outputs/shared/${sha256Hex(bytes)}/inventory.txt`);
   assert.deepEqual(saved?.bytes, bytes);

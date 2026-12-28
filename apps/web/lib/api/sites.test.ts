@@ -6,7 +6,8 @@ import { captureProductEvents } from "../analytics/capture-fixture";
 import { docDataResponse, docDetailResponse, docDeleteResponse, docManageResponse, docRestoreResponse, docSitePreviewDiscardResponse, docSitePreviewPromoteResponse } from "./docs-api";
 import { siteFiles, unpackSite } from "./site-source";
 import { createSitePreview, publishSite, syncAllSites, syncTeamSites } from "./sites";
-import { db, siteDatabase, siteMigrationStatements, tables, readDoc, readDocPdf, readDocSource, listDocs, withDeletionLock } from "@waka/db";
+import { lockOrganization } from "../auth/team-limit";
+import { db, siteDatabase, siteMigrationStatements, tables, transaction, readDoc, readDocPdf, readDocSource, listDocs, withDeletionLock } from "@waka/db";
 import { eq } from "drizzle-orm";
 import { TestClient, makeTestOrg, dropTestOrgs, dropTestUsers } from "@waka/db/testing";
 
@@ -329,4 +330,60 @@ test("WAKA_SITES_ORGS=paid and WAKA_SITES_MAX_PER_ORG gate team access and Site 
   const replacement = await publish([page]);
   assert.equal(replacement.version.number, 1);
   delete process.env.WAKA_SITES_MAX_PER_ORG;
+});
+
+test("membership changes and Site access sync do not block on an in-flight Site build", async t => {
+  const org = await makeTestOrg(), users = [randomUUID(), randomUUID()];
+  t.after(async () => { await dropTestOrgs([org]); await dropTestUsers(users); });
+  const [owner, teammate] = users;
+  const email = (id: string) => id + "@example.com";
+  for (const id of users) {
+    await db.insert(tables.user).values({ id, email: email(id), emailVerified: true, name: "Member" });
+    await db.insert(tables.member).values({ id, organizationId: org, userId: id, role: id === owner ? "admin" : "member" });
+  }
+  const { actor, blobs, member, page, publish } = await testSite(t, org, owner);
+  const first = await publish([page]);
+  const docId = first.doc.id;
+  assert.equal((await member(email(teammate))).role, "team");
+
+  // Intercept the second Vercel deployment call and pause mid-build.
+  let enteredBuild!: () => void;
+  let finishBuild!: () => void;
+  const inBuild = new Promise<void>(resolve => { enteredBuild = resolve; });
+  const resumeBuild = new Promise<void>(resolve => { finishBuild = resolve; });
+  const originalFetch = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (url: string | URL | Request, init?: RequestInit) => {
+    const u = String(url instanceof Request ? url.url : url);
+    if (u.includes("api.vercel.com/v13/deployments") && init?.method === "POST") {
+      enteredBuild();
+      await resumeBuild;
+    }
+    return originalFetch(url, init);
+  });
+
+  const buildPromise = publishSite({
+    actor, docId, expectedVersion: 1,
+    files: [file("app/page.tsx", "export default async function Page(){ await requireMember(); return 'v2'; }")],
+    people: [{ email: "client@example.com", account: "North" }],
+    blobs,
+  });
+  await inBuild;
+
+  // Deleting the Site mid-build is cleanly rejected by the per-Site lock.
+  await assert.rejects(docDeleteResponse(actor, docId, blobs), /in progress/);
+
+  // Removing a teammate under lockOrganization + syncTeamSites completes immediately during the build.
+  await transaction(async tx => {
+    await lockOrganization(tx, org);
+    await tx.delete(tables.member).where(eq(tables.member.id, teammate));
+    await syncTeamSites(org, tx);
+  }, { timeout: 5_000 });
+  assert.equal(await member(email(teammate)), undefined, "removed teammate loses Site access immediately during build");
+
+  // Finish the build: version 2 commits, new client is added, and the removed teammate stays removed.
+  finishBuild();
+  const updated = await buildPromise;
+  assert.equal(updated.version.number, 2);
+  assert.equal(await member(email(teammate)), undefined, "post-build sync keeps removed teammate out");
+  assert.equal((await member("client@example.com")).account, "North");
 });

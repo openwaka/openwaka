@@ -1,5 +1,5 @@
-import { createHmac } from "node:crypto";
-import { createEventTrigger, docDataSources, openChannelSecret, sha256Hex, type EventDelivery, db, DocError, SiteSqlError, publishDoc, readDoc, reserveSiteDoc, siteDatabase, sitePreviewUrl, siteUrl, tables, transaction, withSiteLock,
+import { createHmac, randomBytes } from "node:crypto";
+import { createEventTrigger, deleteDoc, docDataConfirmation, docDataFingerprint, docDataSources, listDocAccessMembers, openChannelSecret, sha256Hex, type EventDelivery, db, DocError, SiteSqlError, publishDoc, readDoc, reserveSiteDoc, siteDatabase, sitePreviewUrl, siteUrl, tables, transaction, withSiteLock,
   type BlobStore, type Database, type DocActor, type DocAsset, type DocDataSource, type SitePerson } from "@waka/db";
 import { isPlaceholderEmail } from "@waka/db/placeholder-email";
 import { and, eq } from "drizzle-orm";
@@ -92,10 +92,25 @@ export async function syncAllSites() {
   }
 }
 
-export async function removeSite(doc: Doc) {
+async function removeSite(doc: Doc) {
   try { await hosting().remove(doc.id); }
   catch { throw new DocError("site_removal_failed_retry"); }
   await db.delete(tables.docDomain).where(and(eq(tables.docDomain.organizationId, doc.organizationId), eq(tables.docDomain.docId, doc.id)));
+}
+
+/** Delete a Doc or Site, holding the per-Site lock for Sites so deletion never races an in-flight build or preview. */
+export async function deleteDocSafely(
+  actor: DocActor,
+  docId: string,
+  blobs: BlobStore,
+  confirmed?: { title: string; visibility: string },
+) {
+  const version = await db.query.docVersion.findFirst({ where: { docId }, columns: { sourceFormat: true } });
+  const run = () => deleteDoc(actor, docId, blobs, confirmed, removeSite);
+  if (version && version.sourceFormat !== "app") return run();
+  const locked = await withSiteLock(actor.organizationId, docId, run);
+  if (!locked.acquired) throw new SiteError("Another publication or team deletion is in progress. Try again later.");
+  return locked.value;
 }
 
 export async function removeTeamSites(organizationId: string) {
@@ -123,14 +138,26 @@ print(event["summary"])
 if event.get("link"):
     print(event["link"])`;
 
-async function siteWebhook(tx: Database, doc: Doc, actor: DocActor, delivery: EventDelivery, first: boolean) {
+async function siteWebhook(tx: Database, doc: Doc, actor: DocActor, delivery: EventDelivery, first: boolean, webhookSecret?: string) {
   const id = "site_" + doc.id;
-  if (first) await createEventTrigger(actor, { id, kind: "webhook", name: doc.title, authMode: "hmac_sha256" },
+  if (first) await createEventTrigger(actor, { id, kind: "webhook", name: doc.title, authMode: "hmac_sha256", webhookSecret },
     { ...delivery, title: doc.title, handlerType: "script", scriptSource: notify, instruction: "Share Site updates in chat." }, undefined, tx);
   const source = await tx.query.eventSource.findFirst({ where: { organizationId: doc.organizationId, id, kind: "webhook" },
     columns: { webhookSecretSealed: true } });
   if (!source?.webhookSecretSealed) throw new SiteError("Site message source unavailable.");
   return { WAKA_EVENT_URL: inboundUrl(id), WAKA_EVENT_SECRET: openChannelSecret(source.webhookSecretSealed) };
+}
+
+async function prepareSiteWebhook(doc: Doc, first: boolean) {
+  const id = "site_" + doc.id;
+  if (first) {
+    const secret = randomBytes(32).toString("hex");
+    return { env: { WAKA_EVENT_URL: inboundUrl(id), WAKA_EVENT_SECRET: secret }, pendingSecret: secret };
+  }
+  const source = await db.query.eventSource.findFirst({ where: { organizationId: doc.organizationId, id, kind: "webhook" },
+    columns: { webhookSecretSealed: true } });
+  if (!source?.webhookSecretSealed) throw new SiteError("Site message source unavailable.");
+  return { env: { WAKA_EVENT_URL: inboundUrl(id), WAKA_EVENT_SECRET: openChannelSecret(source.webhookSecretSealed) }, pendingSecret: undefined };
 }
 
 const sitePreviewMetaSchema = z.object({
@@ -299,34 +326,57 @@ export async function publishSite(input: {
       await assertTeamSiteLimit(actor.organizationId);
       doc = await reserveSiteDoc(actor, input.title);
     }
+    if (doc.visibility === "public") throw new DocError("site_requires_sign_in");
+    const currentSources = currentVersionId ? await docDataSources(currentVersionId) : [];
+    const effectiveSources = input.data ?? currentSources;
     if (!input.restore) {
-      requireSiteLiveDataNames(files, input.data ?? (currentVersionId ? await docDataSources(currentVersionId) : []));
+      requireSiteLiveDataNames(files, effectiveSources);
+    }
+    const dataChanged = docDataFingerprint(effectiveSources) !== docDataFingerprint(currentSources);
+    if (dataChanged && effectiveSources.length) {
+      const memberIds = doc.visibility === "specific" ? (await listDocAccessMembers(actor, doc.id)).map(row => row.memberId) : [];
+      if (input.confirmData !== await docDataConfirmation(input.restoredVersionId ?? currentVersionId, effectiveSources, doc.visibility, memberIds)) {
+        throw new DocError("data_confirmation_required");
+      }
     }
     const url = siteUrl(doc.id);
     const title = doc.title.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
     const bytes = Buffer.from(`<!doctype html><html><head><meta charset="utf-8"><title>${title}</title></head><body><a href="${url}">${title}</a></body></html>`);
     try {
+      const initialTeam = await teamReaders(doc, db);
+      if (people.length) {
+        const teamEmails = new Set(initialTeam.map(person => person.email.toLowerCase()));
+        if (people.some(person => teamEmails.has(person.email.toLowerCase()))) {
+          throw new SiteSqlError("A team member cannot also be a client.");
+        }
+      }
+      const { env: webhookEnv, pendingSecret } = await prepareSiteWebhook(doc, !expectedVersion);
+      const auth = await host.neon.create(doc.id);
+      const uri = await host.neon.connection(doc.id);
+      const database = siteDatabase(uri);
+      if (!input.restore) await database.migrate(files);
+      // Commit team access before building so neither OpenWaka's Doc row lock nor Neon's members table
+      // is held across the external Vercel build, letting membership changes run without waiting.
+      await database.sync(initialTeam);
+      const dataSecret = siteDataSecret(doc.id);
+      await host.deploy(doc.id, files, {
+        ...webhookEnv, WAKA_SITE_TITLE: doc.title,
+        DATABASE_URL: database.connection, NEON_AUTH_BASE_URL: auth,
+        NEON_AUTH_COOKIE_SECRET: createHmac("sha256", uri).update("cookie:" + doc.id).digest("hex"),
+        ...(dataSecret && {
+          WAKA_DATA_URL: `${appBaseURL()}/api/sites/${doc.id}/data`,
+          WAKA_DATA_SECRET: dataSecret,
+        }),
+      });
       const published = await publishDoc({
         actor, blobs, docId: doc.id, expectedVersion: expectedVersion ?? 0,
         source, sourceFormat: "app", bytes, assets: [], forceVersion: true,
         data: input.data, confirmData: input.confirmData, restoredVersionId: input.restoredVersionId,
         async deploySite(locked, tx) {
           if (locked.title !== doc.title) throw new DocError("version_conflict");
-          const auth = await host.neon.create(locked.id);
-          const uri = await host.neon.connection(locked.id);
-          const database = siteDatabase(uri);
-          if (!input.restore) await database.migrate(files);
-          const webhook = await siteWebhook(tx, locked, actor, input.delivery ?? { deliveryChannel: "web" }, !expectedVersion);
-          const dataSecret = siteDataSecret(locked.id);
-          await database.sync(await teamReaders(locked, tx), people, [], () => host.deploy(locked.id, files, {
-            ...webhook, WAKA_SITE_TITLE: locked.title,
-            DATABASE_URL: database.connection, NEON_AUTH_BASE_URL: auth,
-            NEON_AUTH_COOKIE_SECRET: createHmac("sha256", uri).update("cookie:" + doc.id).digest("hex"),
-            ...(dataSecret && {
-              WAKA_DATA_URL: `${appBaseURL()}/api/sites/${locked.id}/data`,
-              WAKA_DATA_SECRET: dataSecret,
-            }),
-          }));
+          if (!expectedVersion) await siteWebhook(tx, locked, actor, input.delivery ?? { deliveryChannel: "web" }, true, pendingSecret);
+          // Re-sync the latest team readers together with new client invitations after the build succeeds.
+          await database.sync(await teamReaders(locked, tx), people, []);
         },
       });
       await cleanupPreviewBestEffort(blobs, actor.organizationId, doc.id);

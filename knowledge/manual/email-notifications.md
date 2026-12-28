@@ -32,6 +32,7 @@ Emails to you:
 Emails to team admins:
 
 - When someone joins the team with the invite link.
+- When a member who is not an admin [shares a connected account with their department](department-accounts.md).
 - When a team connected account expires, or a custom MCP server needs a new sign-in.
 - Billing: payment received (plan credits or a top-up), a failed renewal, a reminder about a day before an unpaid renewal's grace period ends, a subscription that ended, top-up invoices and reminders, budget and usage alerts, and members' requests for more credits.
 

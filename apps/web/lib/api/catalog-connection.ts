@@ -82,6 +82,7 @@ import { disconnectConnectorAccount } from "../disconnect-connector";
 import { isGoogleCommentsEnabled } from "../feature-flags";
 import { externalChannelsOffered } from "../teams-config";
 import type { Locale } from "../locale";
+import { notifyDepartmentAccess, type SharedDepartment } from "../notification-emails";
 import { isOAuthScope, maskedOAuthSecret, OAUTH_SCOPE_LIMIT, readOAuthScopeOptions, validOAuthScopeSelection, type OAuthScopeOption } from "../connector-oauth-scopes";
 
 export { connectModes, readClientConfigFields };
@@ -924,6 +925,7 @@ function captureAccessChange(actor: OrgActor, previous: ConnectionAccessScope, s
  * their own account and take it back; admins can take back any team account. Whoever takes it back becomes its owner.
  * Saves local access only: the remote authorization subject and credentials stay unchanged.
  * `department` is the one the form showed. It has to be the caller's own at the moment of saving.
+ * Each change to a department is told to the team's admins, unless an admin made it.
  */
 export async function updateServiceAccountScope(
   actor: OrgActor, service: string, id: string, scope: unknown, expectedScope: unknown, department?: unknown,
@@ -936,13 +938,13 @@ export async function updateServiceAccountScope(
   if (!canManageAccount(actor, row)) return { ok: false, status: 403, error: "forbidden_role" };
   const saved = await db.transaction(async (tx) => {
     const locked = await lockAccess(tx, actor, id);
-    if (!locked || locked.access !== expectedScope) return false;
+    if (!locked || locked.access !== expectedScope) return null;
     const { account, access } = locked;
-    if (scope === "department" && await ownDepartment(actor, tx) !== department) return false;
-    const shared = scope === "department" ? department as Department : null;
+    if (scope === "department" && await ownDepartment(actor, tx) !== department) return null;
+    const shared = scope === "department" ? department as SharedDepartment : null;
     if ((account.ownerMemberId === null) !== (scope === "team")) {
       // A reconnect in progress writes the owner it started with.
-      if (account.status === "pending") return false;
+      if (account.status === "pending") return null;
       const member = scope !== "team" ? await tx.query.member.findFirst({ where: { organizationId: actor.organizationId, userId: actor.userId }, columns: { id: true } }) : null;
       await tx.update(tables.connection)
         .set({ ownerMemberId: member?.id ?? null, department: member ? shared : null, ...(member ? { allowExternalChannels: false } : {}) })
@@ -952,10 +954,13 @@ export async function updateServiceAccountScope(
       await tx.update(tables.connection).set({ department: shared }).where(eq(tables.connection.id, id));
     }
     if (access === "shared") await tx.delete(tables.connectionMemberAccess).where(eq(tables.connectionMemberAccess.connectionId, id));
-    return true;
+    return { newDepartment: account.department === shared ? null : shared };
   });
   if (!saved) return CHANGED;
   if (scope !== expectedScope) captureAccessChange(actor, expectedScope, scope, { shared_count: 0 });
+  if (saved.newDepartment && !isOrgAdminRole(actor.role)) {
+    await notifyDepartmentAccess({ organizationId: actor.organizationId, userId: actor.userId, provider: service, department: saved.newDepartment });
+  }
   return { ok: true, scope: scope === "team" ? "team" : "personal", accessScope: scope };
 }
 

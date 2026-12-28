@@ -9,10 +9,12 @@ import { after, describe, it } from "node:test";
 import { resultSummary } from "../agent/lib/web-scheduled";
 import type { EmailMessage } from "./email";
 import { remindUnpaidRenewals } from "./billing/grace-reminders";
+import { DEPARTMENT_NAME, DEPARTMENTS } from "./departments";
 import { docReaderPath } from "./doc-path";
 import { goalLinkPath } from "./goals";
+import { DICTIONARY } from "./i18n";
 import { LOCALES } from "./locale";
-import { noticeEmail, notifyConnectorExpired, notifyTeamAdmins, sendNotice, type Notice } from "./notification-emails";
+import { DEPARTMENT, noticeEmail, notifyConnectorExpired, notifyTeamAdmins, sendNotice, type Notice } from "./notification-emails";
 
 const ORG = "org-1";
 const NOTICES: Notice[] = [
@@ -34,6 +36,7 @@ const NOTICES: Notice[] = [
   ...(["waiting", "paused", "finished"] as const).map(state => ({ kind: "goal" as const, state, title: "Stock <check>", path: goalLinkPath(ORG, "g1") })),
   { kind: "task_failed", organizationId: ORG, task: "Stock <check>", detail: "The task could not run.", path: "/reminders/t1?tab=runs&run=r1" },
   { kind: "task_unread", organizationId: ORG, task: "Stock <check>", detail: "Should it stay as it is?", path: "/reminders/t1" },
+  { kind: "department_access", organizationId: ORG, team: "Tea <Co>", member: "Ana <x>", service: "Gmail", department: "finance" },
   { kind: "doc_requested", organizationId: ORG, team: "Tea <Co>", member: "Ana <x>", title: "Stock <check>", created: true },
   { kind: "doc_requested", organizationId: ORG, team: "Tea <Co>", member: "Ana <x>", title: "Stock <check>", created: false },
   { kind: "doc_shared", title: "Stock <check>", path: docReaderPath("d1") },
@@ -84,6 +87,13 @@ describe("notice emails", () => {
         assert.equal(url.searchParams.get("org"), ["welcome", "doc_shared"].includes(notice.kind) ? null : ORG, `${locale} ${notice.kind}`);
         if (notice.kind === "connector_expired") assert.equal(url.pathname, "/connector/gmail", locale);
       }
+    }
+  });
+
+  it("names a department as the console does", () => {
+    for (const locale of LOCALES) {
+      const names = DEPARTMENTS.filter(department => department !== "other").map(department => [department, DICTIONARY[locale][DEPARTMENT_NAME[department]]]);
+      assert.deepEqual(DEPARTMENT[locale], Object.fromEntries(names), locale);
     }
   });
 

@@ -8,8 +8,12 @@ import { emailSenderFromEnv, type EmailMessage, type EmailSender } from "./email
 import { renderEmailHtml } from "./email-layout";
 import { emailLocale, localeTag, type Locale } from "./locale";
 import { withOrg } from "./org-link";
+import type { Department } from "./departments";
 import { DOC_ACCESS_COPY } from "@waka/protocol/doc-access-copy";
 import { SKILL_REVIEW_COPY } from "./skill-review-copy";
+
+/** "other" stands for no department, so nothing is shared with it. */
+export type SharedDepartment = Exclude<Department, "other">;
 
 /** The button opens a page of this team, which the reader may not have open. A goal's path already names its team. */
 type InTeam = { organizationId: string };
@@ -34,6 +38,7 @@ export type Notice =
   | InTeam & { kind: "task_failed"; task: string; detail: string; path: string }
   | InTeam & { kind: "task_unread"; task: string; detail: string; path: string }
   | InTeam & { kind: "connector_expired"; provider: string; service: string; account: string; team: string }
+  | InTeam & { kind: "department_access"; team: string; member: string; service: string; department: SharedDepartment }
   | InTeam & { kind: "doc_requested"; team: string; member: string; title: string; /** The reader created the Doc. An admin is asked when nobody in the team did. */ created: boolean }
   | { kind: "doc_shared"; title: string; path: string }
   | InTeam & { kind: "mcp_sign_in_lost"; server: string; team: string; path: string }
@@ -55,6 +60,14 @@ const ROLE: Record<Locale, Record<"admin" | "member", string>> = {
   zh: { admin: "管理员", member: "成员" },
   "pt-BR": { admin: "administrador", member: "membro" },
   de: { admin: "Admin", member: "Mitglied" },
+};
+
+/** The names the console shows. Its dictionary is a client module, which server code cannot read. */
+export const DEPARTMENT: Record<Locale, Record<SharedDepartment, string>> = {
+  en: { marketing: "Marketing", sales: "Sales", engineering: "Engineering", finance: "Finance", operations: "Operations" },
+  zh: { marketing: "市场", sales: "销售", engineering: "研发", finance: "财务", operations: "运营" },
+  "pt-BR": { marketing: "Marketing", sales: "Vendas", engineering: "Engenharia", finance: "Financeiro", operations: "Operações" },
+  de: { marketing: "Marketing", sales: "Vertrieb", engineering: "Entwicklung", finance: "Finanzen", operations: "Betrieb" },
 };
 
 function deadlineText(deadline: Date, locale: Locale): string {
@@ -182,6 +195,12 @@ function en(notice: Notice): Content {
       action: { label: "Reconnect", path: servicePath(notice.provider) },
       reason: "You received this because you manage this connection.",
     };
+    case "department_access": return {
+      subject: `${notice.member} shared ${notice.service} with ${DEPARTMENT.en[notice.department]}`, title: [{ accent: notice.member }, " shared an account with their department"],
+      paragraphs: [`${notice.member} shared their ${notice.service} account with the ${DEPARTMENT.en[notice.department]} department of ${notice.team} on Waka. Everyone who chose this department can read data with it in their private chats, but change nothing.`],
+      note: `People choose their own department. Only ${notice.member} can change who can use the account.`,
+      action: { label: "View members", path: "/members" }, reason: admin(notice.team),
+    };
     case "mcp_sign_in_lost": return {
       subject: `Sign in to ${notice.server} again in Waka`, title: ["Sign in to ", { accent: notice.server }, " again"],
       paragraphs: [`The sign-in to the MCP server ${notice.server} in ${notice.team} stopped working. Waka cannot use its tools until an admin signs in again, and automations that need them will fail until then.`],
@@ -305,6 +324,12 @@ function zh(notice: Notice): Content {
       paragraphs: [`「${notice.team}」中 ${notice.service}（${notice.account}）的登录已过期，重新连接前 Waka 无法使用它，依赖它的自动任务也会失败。由它的事件触发的任务会一直暂停，直到有人手动恢复。`],
       action: { label: "重新连接", path: servicePath(notice.provider) },
       reason: "你收到这封邮件，是因为你管理这个连接。",
+    };
+    case "department_access": return {
+      subject: `${notice.member} 把 ${notice.service} 共享给了「${DEPARTMENT.zh[notice.department]}」部门`, title: [{ accent: notice.member }, " 把一个账号共享给了部门"],
+      paragraphs: [`${notice.member} 在 Waka 上把自己的 ${notice.service} 账号共享给了「${notice.team}」的「${DEPARTMENT.zh[notice.department]}」部门。选了这个部门的人都可以在自己的私聊里用它读取数据，但不能修改。`],
+      note: `部门由每个人自己选。只有 ${notice.member} 能更改谁可以使用这个账号。`,
+      action: { label: "查看成员", path: "/members" }, reason: admin(notice.team),
     };
     case "mcp_sign_in_lost": return {
       subject: `请在 Waka 中重新登录 ${notice.server}`, title: ["请重新登录 ", { accent: notice.server }],
@@ -430,6 +455,12 @@ function pt(notice: Notice): Content {
       action: { label: "Reconectar", path: servicePath(notice.provider) },
       reason: "Você recebeu este e-mail porque gerencia esta conexão.",
     };
+    case "department_access": return {
+      subject: `${notice.member} compartilhou ${notice.service} com ${DEPARTMENT["pt-BR"][notice.department]}`, title: [{ accent: notice.member }, " compartilhou uma conta com o departamento"],
+      paragraphs: [`${notice.member} compartilhou a própria conta de ${notice.service} com o departamento ${DEPARTMENT["pt-BR"][notice.department]} de ${notice.team} na Waka. Quem escolheu esse departamento pode ler dados com ela nas próprias conversas privadas, mas não altera nada.`],
+      note: `Cada pessoa escolhe o próprio departamento. Só ${notice.member} pode mudar quem usa a conta.`,
+      action: { label: "Ver membros", path: "/members" }, reason: admin(notice.team),
+    };
     case "mcp_sign_in_lost": return {
       subject: `Entre de novo em ${notice.server} na Waka`, title: ["Entre de novo em ", { accent: notice.server }],
       paragraphs: [`O acesso ao servidor MCP ${notice.server} em ${notice.team} deixou de funcionar. A Waka não pode usar as ferramentas dele até que um administrador entre de novo, e as automações que dependem delas vão falhar até lá.`],
@@ -553,6 +584,12 @@ function de(notice: Notice): Content {
       paragraphs: [`Die Anmeldung für ${notice.service} (${notice.account}) in ${notice.team} ist abgelaufen. Waka kann sie erst nach dem erneuten Verbinden nutzen, und Automatisierungen, die sie brauchen, schlagen bis dahin fehl. Durch Ereignisse dieses Kontos gestartete bleiben pausiert, bis jemand sie fortsetzt.`],
       action: { label: "Erneut verbinden", path: servicePath(notice.provider) },
       reason: "Sie erhalten diese E-Mail, weil Sie diese Verbindung verwalten.",
+    };
+    case "department_access": return {
+      subject: `${notice.member} hat ${notice.service} mit ${DEPARTMENT.de[notice.department]} geteilt`, title: [{ accent: notice.member }, " hat ein Konto mit der eigenen Abteilung geteilt"],
+      paragraphs: [`${notice.member} hat das eigene ${notice.service}-Konto bei Waka mit der Abteilung ${DEPARTMENT.de[notice.department]} von ${notice.team} geteilt. Alle, die diese Abteilung gewählt haben, können damit in ihren privaten Chats Daten lesen, aber nichts ändern.`],
+      note: `Alle wählen ihre Abteilung selbst. Nur ${notice.member} kann ändern, wer das Konto nutzen darf.`,
+      action: { label: "Mitglieder ansehen", path: "/members" }, reason: admin(notice.team),
     };
     case "mcp_sign_in_lost": return {
       subject: `Bei ${notice.server} in Waka erneut anmelden`, title: ["Bei ", { accent: notice.server }, " erneut anmelden"],
@@ -694,6 +731,19 @@ export async function notifyConnectorExpired(connectionId: string) {
   } catch {
     console.warn("[email] Could not notify about an expired connection");
   }
+}
+
+/**
+ * A member let their department read with an account of theirs. The team's admins hear of it, because the account itself stays
+ * hidden from those outside the department. For the same reason the notice leaves out the account's name.
+ */
+export async function notifyDepartmentAccess({ organizationId, userId, provider, department }: InTeam & { userId: string; provider: string; department: SharedDepartment }) {
+  await bestEffortNotice(async () => {
+    const user = await db.query.user.findFirst({ where: { id: userId }, columns: { name: true, email: true } });
+    if (user) await notifyTeamAdmins(organizationId, team => ({
+      kind: "department_access", organizationId, team, member: user.name.trim() || user.email, service: serviceName(provider), department,
+    }));
+  });
 }
 
 /** The sign-in to a team MCP server is gone. Only an admin can sign in again. */

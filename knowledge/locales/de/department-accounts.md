@@ -24,6 +24,7 @@ Sie können ein von Ihnen verbundenes Konto mit Ihrer eigenen Abteilung teilen, 
 - Ihre Abteilung kann nur lesen. Aktionen, die etwas ändern, senden oder löschen, sind gesperrt, ebenso Aktionen, die Waka nicht sicher als Lesen erkennt. Ein Tool, das Sie auf **Aus** oder **Fragen** gestellt haben, bleibt so.
 - Es funktioniert in Einzelchats und in den eigenen Webchats jeder Person. Kanäle, Gruppenchats, geteilte Ziele, Automatisierungen, Ereignisauslöser und Live-Daten in Docs können es nicht nutzen.
 - Nur Sie können das Konto umbenennen, neu verbinden oder trennen und seine Tool-Rechte ändern. Admins außerhalb der Abteilung sehen es nicht.
+- Wenn Sie ein Konto so teilen, erhalten die Admins Ihres Teams eine [E-Mail](email-notifications.md) mit Ihrem Namen, der App und der Abteilung. Der Name des Kontos und seine Daten stehen nicht darin. Sind Sie selbst Admin, wird keine E-Mail gesendet.
 - Alle wählen ihre Abteilung selbst, und Waka meldet Ihnen nicht, wenn jemand dazukommt. Wählen Sie für sensible Daten **Ausgewählte Personen**.
 - Wer die Abteilung wechselt, verliert den Zugriff mit der nächsten Anfrage. Wechseln Sie selbst, bleibt das Konto bei der bisherigen, bis Sie den Zugriff ändern.
 - Verlassen Sie das Team, wird Ihr Konto entfernt.

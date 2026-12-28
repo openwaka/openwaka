@@ -273,8 +273,12 @@ test("a member shares an account with their department, whose members only read 
   t.assert.equal(await options(page), 4);
   t.assert.deepEqual(await seenBy(mate), [], "choosing the department changes nothing until it is saved");
   await shot(t, page, "21-owner-department", "The owner chooses their department and reads who that covers before saving.");
+  const since = t.mail.cursor();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await t.waitFor(async () => (await seenBy(mate)).length === 1);
+  const notice = await t.mail.waitFor((mail) => mail.to === admin.email, { since, message: "the admin's email about the department" });
+  t.assert.equal(notice.subject, "Olivia Park shared Linear with Finance");
+  t.assert.doesNotMatch(notice.text, /Finance board/);
   t.assert.deepEqual([await seenBy(owner), await seenBy(peer), await seenBy(admin)], [[id], [], []]);
   await page.goto(service);
   await region(page, "Shared").getByText("Shared with Finance", { exact: true }).waitFor();

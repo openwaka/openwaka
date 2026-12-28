@@ -88,9 +88,15 @@ async function setup(t: TestContext) {
   const calls: { userId?: string }[] = [];
   /** What the connector service answers: an error for the next actions, and the team's own OAuth apps. */
   const remote: { errorCode?: string; configs: Record<string, unknown>[] } = { configs: [] };
+  /** Every email Waka sent. Tests that expect one set up the mail service first. */
+  const emails: { to: string[]; subject: string; text: string; html: string }[] = [];
   const fetch = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (url: string | URL | Request, options?: RequestInit) => {
     const target = String(url instanceof Request ? url.url : url);
+    if (target === "https://api.resend.com/emails") {
+      emails.push(JSON.parse(String(options?.body)));
+      return Response.json({ id: "email" });
+    }
     if (!target.startsWith("https://connector.example.test")) return fetch(url, options);
     if (target.includes("/v1/actions?")) return Response.json({ data: actions.map(({ actionId: id, ...action }) => ({ id, ...action })) });
     if (target.endsWith("/mcp")) {
@@ -147,7 +153,7 @@ async function setup(t: TestContext) {
   const visible = async (who: Person) => (await listConnectionAccounts(orgId, service, who.userId)).map((account) => account.id);
   const grants = () => db.query.connectionMemberAccess.findMany({ where: { connectionId: id } });
   const row = () => db.query.connection.findFirst({ where: { id } }).then(requireRow);
-  return { f, orgId, id, owner, mate, peer, admin, join, connect, calls, remote, patch, request, share, chat, tools, run, ask, visible, grants, row };
+  return { f, orgId, id, owner, mate, peer, admin, join, connect, calls, emails, remote, patch, request, share, chat, tools, run, ask, visible, grants, row };
 }
 
 test("an account that stopped working says who can fix it and where", async (t) => {
@@ -1294,6 +1300,64 @@ test("only the owner's own department at that moment can be chosen, and every ch
   assert.equal((await patch(admin, { scope: "department", expectedScope: "team", department: "sales" }, company)).status, 200);
   const taken = await db.query.connection.findFirst({ where: { id: company } }).then(requireRow);
   assert.deepEqual([taken.ownerMemberId, taken.department, taken.allowExternalChannels], [admin.memberId, "sales", false]);
+});
+
+test("the team's admins hear once of each change to a department, unless an admin made it", async (t) => {
+  const { orgId, id, owner, mate, peer, admin, join, connect, move, toDepartment, seen, visible, share, patch, emails, row } = await departmentSetup(t);
+  Object.assign(process.env, { RESEND_API_KEY: "re_test", RESEND_EMAIL_DOMAIN: "example.test", BETTER_AUTH_URL: "https://waka.example" });
+  const second = await join("Second", "admin");
+  const address = async (who: Person) => {
+    const email = `${who.userId}@example.org`;
+    await db.update(tables.user).set({ email, emailVerified: true, locale: "en" }).where(eq(tables.user.id, who.userId));
+    return email;
+  };
+  const admins = [await address(admin), await address(second)].sort();
+  for (const who of [owner, mate, peer]) await address(who);
+  /** Who got which email since the last look. */
+  const sent = () => emails.splice(0).map(({ to, subject }) => `${subject} -> ${to[0]}`).sort();
+  const told = (department: string) => admins.map((email) => `Olivia shared Github with ${department} -> ${email}`);
+  await move(peer, "marketing");
+
+  // Refused saves and the other choices tell nobody.
+  assert.equal((await toDepartment("personal", "sales")).status, 409);
+  await share(peer);
+  assert.deepEqual(sent(), []);
+
+  assert.equal((await toDepartment("shared")).status, 200);
+  const [email] = emails;
+  assert.deepEqual(sent(), told("Finance"));
+  // The account stays hidden from admins outside the department, so its name is not in the email, nor anything about the sign-in.
+  const { connectedAccountId } = await row();
+  for (const hidden of [label, id, connectedAccountId!, owner.memberId]) assert.ok(!`${email!.subject}${email!.text}${email!.html}`.includes(hidden), hidden);
+  assert.match(email!.text, new RegExp(`https://waka\\.example/members\\?org=${orgId}`));
+
+  // Saving the same again, and a second save at the same moment.
+  assert.equal((await toDepartment("department")).status, 200);
+  assert.deepEqual(sent(), []);
+  assert.equal((await patch(owner, { scope: "personal", expectedScope: "department" })).status, 200);
+  assert.deepEqual(sent(), []);
+  assert.deepEqual((await Promise.all([toDepartment(), toDepartment()])).map(({ status }) => status).sort(), [200, 409]);
+  assert.deepEqual(sent(), told("Finance"));
+
+  // Being told gives no access: only the department reads with it.
+  assert.deepEqual([await seen(mate), await seen(peer), await seen(admin), await seen(second)], [[id], [], [], []]);
+  assert.deepEqual([await visible(mate), await visible(peer), await visible(admin)], [[], [], []]);
+
+  // Another department is a change too, and so is coming back from the whole team.
+  await move(owner, "sales");
+  assert.equal((await toDepartment("department", "sales")).status, 200);
+  assert.deepEqual(sent(), told("Sales"));
+  assert.deepEqual([await seen(mate), await seen(peer)], [[], []]);
+  assert.equal((await patch(owner, { scope: "team", expectedScope: "department" })).status, 200);
+  assert.deepEqual(sent(), []);
+  assert.equal((await toDepartment("team", "sales")).status, 200);
+  assert.deepEqual(sent(), told("Sales"));
+
+  // An admin's own change is told to nobody, not to the other admin either.
+  await move(admin, "finance");
+  const own = await connect(admin.memberId, "Admin's own", admin.userId);
+  assert.equal((await patch(admin, { scope: "department", expectedScope: "personal", department: "finance" }, own)).status, 200);
+  assert.deepEqual([sent(), await seen(mate)], [[], [own]]);
 });
 
 test("the owner changes a department's account from chat without losing track of who has it", async (t) => {

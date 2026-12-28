@@ -68,7 +68,8 @@ jobs:
           version: ${{ env.NSH_RELEASE }}
           components: ios
       - run: nsh test App.test.tsx --target macos
-      # The iPhone app has nsh-extra in it, so nsh builds the app that runs the tests. It keeps the build for the next run.
+      # The iPhone app has nsh-extra in it, so nsh builds the app that runs the tests, which takes about 14 minutes. The next run
+      # uses the finished programs: nsh does so while its records in `builds` match them. Cargo's own files stay out, as they are large.
       - if: ${{ !cancelled() }}
         run: rustup target add aarch64-apple-ios-sim && echo "RUST=$(rustc --version | cut -d ' ' -f 2)" >> "$GITHUB_ENV"
       - if: ${{ !cancelled() }}
@@ -77,7 +78,9 @@ jobs:
           path: |
             ~/.nsh/builds
             ~/.nsh/nshms
-          key: nsh-extra-${{ env.NSH_RELEASE }}-${{ env.RUST }}-${{ hashFiles('apps/client/nsh.json', 'apps/client/nsh.lock') }}
+            ~/.nsh/target/debug/nsh-app-*
+            ~/.nsh/target/*/debug/nsh-app-*
+          key: nsh-app-${{ env.NSH_RELEASE }}-${{ env.RUST }}-${{ hashFiles('apps/client/nsh.json', 'apps/client/nsh.lock') }}
       # GitHub's simulator can stand still for over a minute, longer than nsh lets a step take. So a failed test runs once more by itself.
       - name: nsh test --target ios
         if: ${{ !cancelled() }}

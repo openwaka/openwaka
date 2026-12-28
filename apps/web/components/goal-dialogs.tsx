@@ -160,7 +160,7 @@ function HandoverForm({ people, busy, onClose, onAdd, onOffer }: { people: Peopl
               <label key={person.memberId} className="relative flex min-h-12 cursor-pointer items-center gap-3 px-4 py-2 text-sm transition-colors hover:bg-accent/50 has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring">
                 <input type="radio" name={name} checked={chosen === person.memberId} onChange={() => setChosen(person.memberId)}
                   className="size-3 shrink-0 appearance-none rounded-full border-2 border-input-hover outline-none checked:border-4 checked:border-foreground" />
-                <PersonAvatar id={person.name} label={person.name} className="size-7 text-xs" />
+                <PersonAvatar id={person.name} personId={person.memberId} label={person.name} className="size-7 text-xs" />
                 <span className="min-w-0 break-words">{person.name}</span>
               </label>
             ))}

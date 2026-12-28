@@ -1737,6 +1737,7 @@
   "teamAvatarUpdated": "Avatar atualizado",
   "teamAvatarRemoved": "Avatar removido",
   "teamAvatarInvalid": "Não foi possível ler a imagem. Tente um PNG, JPEG ou WebP.",
+  "memberPhotoInvalid": "Escolha uma imagem PNG, JPEG, WebP ou GIF válida de até 10 MB e 40 milhões de pixels.",
   "teamName": "Nome da equipe",
   "teamNameRequired": "Digite um nome para a equipe",
   "teamNameSaved": "Nome da equipe salvo",

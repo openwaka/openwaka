@@ -34,6 +34,8 @@ You can send attachments in web chat, WhatsApp, Telegram, iMessage, Slack and [p
 
 ## How to use it
 
+If a required file is missing, Waka tells you which file it needs, which part of the work depends on it, and how to send it. It finishes the parts it can with the files you already provided.
+
 - "Find the contact email in the Markdown notes in my project folder."
 - "Turn this CSV into a chart and send it to me."
 - "Save the meeting template in the team folder."

@@ -27,6 +27,8 @@ Anhänge können Sie im Web-Chat, in WhatsApp, Telegram, iMessage, Slack und in 
 
 ## Verwendung
 
+Fehlt eine benötigte Datei, nennt Waka die Datei, den betroffenen Teil der Aufgabe und den Weg zum Nachreichen. Mit den vorhandenen Dateien erledigt Waka die übrigen möglichen Teile.
+
 - „Finde die Kontakt-E-Mail in den Markdown-Notizen in meinem Projektordner.“
 - „Mach aus dieser CSV ein Diagramm und sende es mir.“
 - „Speichere die Meeting-Vorlage im Teamordner.“

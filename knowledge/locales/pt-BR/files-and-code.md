@@ -27,6 +27,8 @@ Você pode mandar anexos no chat na web, no WhatsApp, no Telegram, no iMessage, 
 
 ## Como usar
 
+Se faltar um arquivo necessário, a Waka diz qual é, que parte do trabalho depende dele e como enviá-lo. Ela conclui o que for possível com os arquivos já enviados.
+
 - "Encontre o e-mail de contato nas notas em Markdown da pasta do meu projeto."
 - "Transforme este CSV num gráfico e me mande."
 - "Salve o modelo de reunião na pasta da equipe."

@@ -21,6 +21,7 @@ test("a typed yes runs the action on the card, a change asks again and a questio
   const member = await t.user("Typed approval member");
   const team = await t.team(member, "Typed approvals");
   let calls = 0;
+  let missingFileInstructions;
   const gateway = createServer(async (req, res) => {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
@@ -33,6 +34,9 @@ test("a typed yes runs the action on the card, a change asks again and a questio
       return;
     }
     const { prompt } = JSON.parse(Buffer.concat(chunks).toString());
+    if (!missingFileInstructions) {
+      missingFileInstructions = JSON.stringify(prompt.filter(message => message.role === "system"));
+    }
     const last = prompt.at(-1);
     const said = JSON.stringify(prompt.filter(message => message.role === "user").at(-1));
     const answer = Object.entries(answers).find(([text]) => said.includes(text))?.[1] ?? "你好！";
@@ -74,6 +78,7 @@ test("a typed yes runs the action on the card, a change asks again and a questio
     await send("每30分钟提醒我休息");
     const deny = cards("休息提醒").getByRole("button", { name: "拒绝", exact: true });
     await deny.waitFor({ timeout: 60_000 });
+    t.assert.match(missingFileInstructions ?? "", /If a required file is missing, say which file is needed, what work it affects, and how to provide it/);
     t.assert.match(await cards("休息提醒").innerText(), /发送位置：Waka 网页私聊/);
     await deny.click();
     await replies.filter({ hasText: "没有安排休息提醒。" }).waitFor({ timeout: 60_000 });

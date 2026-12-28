@@ -24,6 +24,9 @@ test("analytics removes OAuth parameters, invite tokens, document names, and tit
 });
 
 test("unknown URLs are categorized without exporting arbitrary path segments", () => {
+  for (const prefix of ["", "/zh", "/pt-br", "/de"]) {
+    assert.equal(analyticsPath(`${prefix}/apply?from=solutions-agencies&email=private#token`), "/apply");
+  }
   assert.equal(analyticsPath("/zh/experts?ref=example"), "/zh/experts");
   assert.equal(analyticsPath("/overview?org=private"), "/overview");
   assert.equal(analyticsPath("/channels?slack=connected"), "/channels");

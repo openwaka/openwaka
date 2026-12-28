@@ -24,7 +24,7 @@ export const events = {
   waka_starter_impression: starter,
   waka_starter_selected: starter,
   waka_intro_rendered: { surface: ["chat"] },
-  waka_playbook_started: { category: [...PLAYBOOK_CATEGORIES, "team"], signed_in: "boolean", destination: ["chat", "login"] },
+  waka_playbook_started: { category: [...PLAYBOOK_CATEGORIES, "team"], signed_in: "boolean", destination: ["chat", "login", "apply"] },
   waka_invite_link_copied: { link_kind: ["link", "email"] },
   waka_invite_failed: { method: ["email", "resend"], reason: reasons, count: "count" },
   waka_deletion_flow_started: { target_kind: ["account", "team"], blocker_class: ["none", "team_admin", "billing", "confirmation", "other"] },

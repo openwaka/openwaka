@@ -350,7 +350,7 @@ describe("legal and support pages", () => {
     const nav = readFileSync(new URL("../components/landing/landing-nav.tsx", import.meta.url), "utf8");
     assert.match(nav, /legal \? \[\] : \[\{ href: PRICING_PATH/);
     // The button says "Sign in" there instead of offering a free start.
-    assert.match(nav, /legal \? copy\.signIn : copy\.start/);
+    assert.match(nav, /legal \? copy\.signIn : applying \? applying\.copy\.short : copy\.start/);
   });
 
   it("states in every language how Slack data is used, who processes it and when it is deleted", () => {

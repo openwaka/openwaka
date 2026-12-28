@@ -202,7 +202,7 @@ For [early access](auth-and-teams.md#early-access-applications), compare submitt
 
 | Event | Counting unit and allowed values |
 | --- | --- |
-| `waka_early_access_applied` | Accepted submission: `role` (founder, marketing, sales, operations, product, other), `size` (1-10, 11-50, 51-100, 101-500, over-500), `kind` (saas, ecommerce, agency, other-tech, other), `source_page` (home, pricing, product, solutions, integrations, templates, playbooks, slack, teams, docs, store, agency, saas, direct, other). Source uses the part before the first hyphen when allowlisted, otherwise `other`. Other answers stay the category `other`. |
+| `waka_early_access_applied` | Accepted submission: `role` (founder, marketing, sales, operations, product, other), `size` (1-10, 11-50, 51-100, 101-500, over-500), `kind` (saas, ecommerce, agency, other-tech, other), `source_page` (home, pricing, product, solutions, integrations, templates, playbooks, slack, teams, docs, store, agency, saas, console, direct, other). Source uses the part before the first hyphen when allowlisted, otherwise `other`. Other answers stay the category `other`. Applications [sent by a connected service](auth-and-teams.md#early-access-applications) have no `role` or `size`. |
 | `waka_early_access_reviewed` | Committed decision: `action` (approve, decline). Conflicts and unchanged retries count nothing. |
 | `waka_early_access_email` | Explicit send attempt: `outcome` (sent, failed). A resend is a new attempt, never an automatic retry. |
 | `waka_early_access_blocked` | Denied creation or blocked onboarding page request: `entry_point` (team_creation, slack_install, onboarding). Reloading the blocked page counts again; it is not a unique-person count. |

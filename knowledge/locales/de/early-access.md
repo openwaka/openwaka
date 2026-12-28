@@ -14,7 +14,7 @@ Sie brauchen eine bestätigbare E-Mail-Adresse. Nur die antragstellende Person k
 
 ## Verwendung
 
-1. Early Access beantragen wählen und beide Schritte ausfüllen: Unternehmen, Rolle, Chat-Apps, Tools und erste Aufgabe. Private E-Mail-Adressen sind erlaubt.
+1. Early Access beantragen wählen und beide Schritte ausfüllen: Unternehmen, Rolle, Chat-Apps, Tools und erste Aufgabe. Private E-Mail-Adressen sind erlaubt. Bietet ein anderer Dienst, bei dem Sie angemeldet sind, den Antrag an, etwa die AIsa-Konsole, können Sie ihn dort stellen. Er fragt nach einem Chat-Kontakt, damit Prüfende Ihnen schreiben können.
 2. Bei Zusage kommt eine E-Mail in der Antragssprache. Es gibt keine zugesagte Bearbeitungsfrist. Der Link öffnet die Anmeldung, ohne Ihre E-Mail anzuzeigen oder Sie anzumelden.
 3. Aktivieren Sie Ihr Konto durch Anmeldung mit der bestätigten E-Mail aus Ihrem Antrag.
 4. Erstellen Sie vor dem Datum in der E-Mail Ihr erstes berechtigtes Team. Nach der Erstellung erhält es einmalig 200 $ gemeinsames Guthaben. Bereits gewährtes Guthaben verfällt nicht.
@@ -27,7 +27,7 @@ Meldet die Anmeldung, dass Ihr Team noch nicht bei Waka ist, beantragen Sie Zuga
 - Nach Nutzung dürfen Sie innerhalb der üblichen Grenzen weitere Teams erstellen, auch nach 365 Tagen. Sie erhalten weder weitere 200 $ noch Startguthaben. Das erste Team schaltet später keine Startstufen frei. Die Berechtigung Ihrer Kollegen bleibt unverändert.
 - Früheres Guthaben schließt Anträge nicht automatisch aus; die Prüfung entscheidet. Waka-Chat und Teamadmins genehmigen keine Anträge.
 - Spätere Öffnung der Registrierung erhält ungenutzte gültige Zusagen. Ein Datum allein öffnet sie nie.
-- Prüfende sehen Antworten, ob das Konto älter als das Antragsverfahren ist und ob es früher Guthaben gab. Offene Anträge werden 90 Tage nach letztem Absenden gelöscht, abgelehnte 90 Tage nach Entscheidung und ungenutzte zugesagte 365 Tage nach Zusage. Genutzte bleiben bis zur Kontolöschung. Teamlöschung erneuert das Angebot nicht. Kontolöschung entfernt Anträge des Kontos oder seiner bestätigten E-Mail. Nutzungsanalyse erfasst Kategorien und Ergebnisse, nie eingegebene Antworten.
+- Prüfende sehen Antworten, die angegebene Website und den Chat-Kontakt, ob das Konto älter als das Antragsverfahren ist und ob es früher Guthaben gab. Offene Anträge werden 90 Tage nach letztem Absenden gelöscht, abgelehnte 90 Tage nach Entscheidung und ungenutzte zugesagte 365 Tage nach Zusage. Genutzte bleiben bis zur Kontolöschung. Teamlöschung erneuert das Angebot nicht. Kontolöschung entfernt Anträge des Kontos oder seiner bestätigten E-Mail. Nutzungsanalyse erfasst Kategorien und Ergebnisse, nie eingegebene Antworten.
 
 ## Häufige Irrtümer
 

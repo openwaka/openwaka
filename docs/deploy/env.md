@@ -234,6 +234,7 @@ The four `FILE_*` variables are numbers; an invalid or negative value falls back
 | `AISA_MCP_URL` | Optional | AIsa tools endpoint. Default `https://tools.aisa.one/mcp`. |
 | `AISA_API_URL` | Optional | AIsa Ads and AIsa Social API origin. Default `https://api.aisa.one`. Must be HTTPS; plain HTTP is accepted only on a loopback host, for tests. An invalid value turns AIsa Ads and AIsa Social off. |
 | `WAKA_PLATFORM_API_TOKEN` | Optional | Bearer token for the operator API under `/api/platform/*` (organizations, credit grants and early-access applications). Unset makes those routes return 404. Application routes also require `WAKA_EARLY_ACCESS_SINCE`. |
+| `WAKA_APPLICATIONS_TOKEN` | Optional | Bearer token for a connected service that [sends early-access applications](../auth-and-teams.md#early-access-applications). It opens only `/api/platform/early-access/requests`. Use a long random value other than the platform token. Unset, or without `WAKA_EARLY_ACCESS_SINCE`, that route returns 404. |
 
 See [Integrations](../integrations.md) for how connectors, custom MCP servers, AIsa Ads and AIsa Social are used.
 

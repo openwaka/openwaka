@@ -1,4 +1,4 @@
-import { db, listConnectionAccounts } from "@waka/db";
+import { db, listConnectionAccounts, ownApis } from "@waka/db";
 import { aisaApiConfigFromEnv } from "@/agent/lib/aisa-api";
 import { aisaTurnLimitMicros } from "@/lib/aisa-limit";
 import { creditPricing } from "@/lib/aisa-price";
@@ -19,7 +19,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ orgI
   const [apps, servers, apis, social, ads] = await Promise.all([
     listConnectionAccounts(orgId, undefined, ctx.actor.userId),
     db.query.mcpServer.findMany({ where, columns: { id: true, name: true, enabled: true, oauthCiphertext: true } }),
-    db.query.customApi.findMany({ where, columns: { id: true, name: true, enabled: true, credentialsSealed: true } }),
+    db.query.customApi.findMany({ where: { ...ownApis, ...where }, columns: { id: true, name: true, enabled: true, credentialsSealed: true } }),
     serviceAccounts(orgId, "social", signal).catch(() => null),
     serviceAccounts(orgId, "ads", signal).catch(() => null),
   ]);

@@ -6,6 +6,8 @@ import { ASAAS_ENVIRONMENTS } from "./client";
  * A local stand-in for the Asaas API, for tests only. Paths, fields, status names and error bodies are copied from
  * https://docs.asaas.com. It proves how Waka behaves, not how Asaas does.
  */
+// The key is sealed with this in tests.
+process.env.CHANNEL_SECRET_KEY ??= "asaas-tests-channel-secret";
 export const FAKE_KEY = "$aact_hmlg_fake-key-for-tests-only";
 /** Well-known example numbers with valid check digits, not real people or companies. */
 export const FAKE_CPF = "123.456.789-09";

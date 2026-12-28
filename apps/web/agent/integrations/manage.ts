@@ -1,4 +1,4 @@
-import { db, type ToolPolicyUpdate } from "@waka/db";
+import { db, ownApis, type ToolPolicyUpdate } from "@waka/db";
 import { defineTool, type ToolContext } from "eve/tools";
 import { policyMetric } from "../../lib/api/connector-tools";
 import { saveServiceTools, serviceTools, validChanges } from "../../lib/api/service-tools";
@@ -17,7 +17,7 @@ type Actor = { organizationId: string; userId: string };
 type Dimensions = ReturnType<typeof agentDimensions>;
 
 async function apiTools({ organizationId, targetId }: { organizationId: string; targetId: string }) {
-  const api = await db.query.customApi.findFirst({ where: { id: targetId, organizationId } });
+  const api = await db.query.customApi.findFirst({ where: { ...ownApis, id: targetId, organizationId } });
   if (!api) return null;
   const tools = await methodTools(api), revision = api.updatedAt.getTime();
   const overrides = new Map(tools.flatMap(tool => tool.overrideMode ? [[tool.actionId, tool.overrideMode] as const] : []));

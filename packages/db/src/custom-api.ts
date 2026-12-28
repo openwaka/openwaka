@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, gt, isNull, notInArray, or, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, notInArray, notLike, or, sql } from "drizzle-orm";
 
 import { db, type Database } from "./client";
 import { customApi as api, member, serviceToolPolicy as policy } from "./schema";
@@ -8,6 +8,12 @@ import type { ToolPolicyMode, ToolPolicyUpdate } from "./connector-tool-policy";
 import { deleteToolPolicies, toolPolicyStore } from "./service-tool-policy";
 
 export type CustomApi = typeof api.$inferSelect;
+
+/** Slugs that start with this hold a built-in integration's key (apps/web/lib/asaas). A team's own API never gets one. */
+export const BUILT_IN_API_PREFIX = "waka:";
+/** Filter for the APIs a team added itself. Everything that lists, edits or calls custom APIs uses it. */
+export const ownApis = { slug: { notLike: BUILT_IN_API_PREFIX + "%" } };
+const own = notLike(api.slug, BUILT_IN_API_PREFIX + "%");
 
 export function setupTokenHash(token: string) {
   return createHash("sha256").update(token).digest("hex");
@@ -24,7 +30,7 @@ export async function insertCustomApi(input: typeof api.$inferInsert) {
 
 export async function lockCustomApi(tx: Database, actor: { organizationId: string; userId: string }, id: string) {
   const [row] = await tx.select({ api }).from(api).innerJoin(member, eq(member.organizationId, api.organizationId))
-    .where(and(eq(api.id, id), eq(api.organizationId, actor.organizationId), eq(member.userId, actor.userId), eq(member.role, "admin")))
+    .where(and(own, eq(api.id, id), eq(api.organizationId, actor.organizationId), eq(member.userId, actor.userId), eq(member.role, "admin")))
     .for("update");
   return row?.api;
 }
@@ -70,7 +76,7 @@ export async function saveCustomApiOverrides(tx: Database, current: Pick<CustomA
 
 export async function deleteCustomApi(organizationId: string, id: string) {
   return db.transaction(async tx => {
-    const [row] = await tx.delete(api).where(and(eq(api.id, id), eq(api.organizationId, organizationId))).returning();
+    const [row] = await tx.delete(api).where(and(own, eq(api.id, id), eq(api.organizationId, organizationId))).returning();
     if (row) await deleteToolPolicies({ organizationId, source: "custom_api", targetIds: [id] }, tx);
     return row;
   });
@@ -79,7 +85,7 @@ export async function deleteCustomApi(organizationId: string, id: string) {
 /** Only public configuration may enter Eve's turn cache or the capability inventory. */
 export function readyCustomApis(organizationId: string, externalOnly = false) {
   return db.query.customApi.findMany({
-    where: { organizationId, enabled: true, credentialsSealed: { isNotNull: true }, ...(externalOnly && { allowExternalChannels: true }) },
+    where: { ...ownApis, organizationId, enabled: true, credentialsSealed: { isNotNull: true }, ...(externalOnly && { allowExternalChannels: true }) },
     columns: { id: true, organizationId: true, name: true, slug: true, baseUrl: true, docsUrl: true, allowedMethods: true, updatedAt: true },
     orderBy: { slug: "asc" },
   });

@@ -93,6 +93,11 @@ export function isNativeClientEnabled(organizationId?: string): Promise<boolean>
   return evaluateBooleanFlag("native-client", false, organizationId ? { team: { id: organizationId } } : undefined);
 }
 
+/** Offers the Asaas integration for Pix charges. While this is off its key is kept but not used, and an admin can still delete it. */
+export function isAsaasPixEnabled(organizationId: string): Promise<boolean> {
+  return evaluateBooleanFlag("asaas-pix", false, { team: { id: organizationId } });
+}
+
 const CLOUD_BROWSER_FLAG = "cloud-browser";
 
 /** The build installs the browser only with WAKA_FLAG_CLOUD_BROWSER, so FLAGS alone cannot turn on a browser that is not there. */

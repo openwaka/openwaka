@@ -34,6 +34,8 @@ Billing is on at openwaka.com. With billing off, usage is unmetered and Billing 
 
 Free teams use Claude Sonnet 5.6. Upgrading to Team unlocks [model choice](model-selection.md), including `!fast` and `!deep`.
 
+Hosting for [sites with sign-in](sites-with-sign-in.md) (the site and its database) is covered by the operator and does not deduct credits—only the chat turns that build, update or query a site spend credits. Depending on the deployment, sites with sign-in may be open to all teams or to Team plans, and may have a per-team site limit.
+
 ## How to use it
 
 - The account menu shows the balance. **Settings → Billing** shows credit types, expiry, the plan, renewal and an estimate based on the last 7 days. Admins manage plans, purchases, auto top-ups and invoices.

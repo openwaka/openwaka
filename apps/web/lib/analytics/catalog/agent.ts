@@ -5,8 +5,8 @@ const cost = ["free", "up_to_5c", "up_to_1usd", "over_1usd"] as const;
 
 export const events = {
   waka_composer_action: { action: ["steer", "queue", "flush", "edit", "remove", "send_now", "keep_inline"] },
-  waka_next_step: { action: ["shown", "accepted", "dismissed"], method: ["keyboard", "touch"] },
-  waka_next_step_generated: { outcome: ["suggested", "none", "failed"] },
+  waka_next_step: { action: ["shown", "accepted", "dismissed", "sent"], method: ["keyboard", "touch"], edited: "boolean", client: ["web", "app"], place: ["chat", "job"] },
+  waka_next_step_generated: { outcome: ["suggested", "none", "failed"], client: ["web", "app"], place: ["chat", "job"] },
   waka_next_step_toggled: { enabled: "boolean" },
   waka_model_command: { command: ["fast", "deep"], stage: ["selected", "applied", "ignored"] },
   waka_turn_finished: {

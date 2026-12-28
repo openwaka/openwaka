@@ -19,7 +19,7 @@ Chat ist Ihre private Unterhaltung mit Waka im Team, mit denselben Skills, Datei
 Bei freier Modellwahl wählen Sie **Ausgewogen** oder **Smart** für die nächste Nachricht. `!` zeigt [Antwortbefehle](model-selection.md): klicken oder mit Pfeilen und Enter/Tab wählen, Esc schließt. Erkannte Befehle bleiben hervorgehoben.
 
 - Neue Chats beginnen mit einer Vorstellung verfügbarer Skills, Verbindungen und Apps in Ihrer Sprache. Sie zählt als normale Anfrage.
-- Graue Vorschläge mit Tab oder dem Handypfeil übernehmen, bearbeiten und senden. Esc oder Tippen blendet sie aus. Sie kosten etwas Guthaben; Admins schalten sie unter Mitglieder → Einstellungen ab.
+- Graue Vorschläge im Hauptchat und im privaten Gespräch zu einer Aufgabe, nicht bei Zielen: mit Tab oder dem Handypfeil übernehmen, bearbeiten und senden. Esc oder Tippen blendet sie aus. Sie kosten etwas Guthaben; Admins schalten sie unter Mitglieder → Einstellungen ab.
 - Vor der ersten Nachricht füllen Playbook-Karten einen bearbeitbaren Entwurf aus. **Alle Skills durchsuchen** öffnet Skills.
 - `/` am Anfang wählt einen hervorgehobenen Skill. **Im Chat ausprobieren** füllt dessen Beispiel vor; **In Slack nutzen** kopiert es für Ihre DM.
 - [Freigaben](approvals.md) per Schaltfläche, Nummer oder Beschriftung beantworten, einzelne Aktionen auch frei. Nach Antwort oder Fortgang sperrt die Karte. [Google-Kommentare](google-comments.md) bleiben offen und brauchen einen Klick. Anmeldung und App-Verknüpfung erscheinen als Link/Karte; Slack-Verknüpfung nur für Admins.

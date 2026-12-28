@@ -177,7 +177,7 @@ Rules:
    - Every action's "message" MUST be written in the member's voice addressing Waka, starting with "Waka, " (or "Waka，"), max 120 chars. NEVER write in Waka's voice.
    - For "prompt" actions: "label" is short button text (<= 36 chars in EN, <= 18 chars in ZH) without "Waka, "; never invent names/numbers/URLs not in the conversation; never make a button that approves, sends, pays, or deletes directly.
    - For "schedule" action (at most ONE, only when allowSchedule=true):
-     - CRITICAL: Emit a "schedule" action ONLY IF (a) the member explicitly mentioned a schedule/cadence/frequency (e.g. "daily", "every weekday", "weekly", "every Monday", "monthly", "every 2 hours", "每天", "每个工作日", "每周一", "每月1号", "每2小时"), OR (b) the conversation explicitly shows the member is repeating the same check/report a second time or more (e.g. "check again today", "今天再查一遍昨天那个"). Do NOT emit a schedule action merely because a one-off task looks recurring.
+     - CRITICAL: Emit a "schedule" action ONLY IF (a) the member explicitly asked for a recurring schedule/cadence (e.g. "daily", "every weekday", "every week", "every Monday", "monthly", "every 2 hours", "每天", "每个工作日", "每周一", "每月1号", "每2小时"), OR (b) the conversation explicitly shows the member is repeating the same check/report a second time or more (e.g. "check again today", "今天再查一遍昨天那个"). Do NOT emit a schedule action merely because a one-off task looks recurring or uses a report name or trial wording (e.g. "早报", "日报", "周报", "试跑一次", "morning briefing", "weekly report", "trial run") without an explicit recurring cadence or a repeated request.
      - CRITICAL ZERO-RESULT RULE: NEVER emit a "schedule" action if Waka's reply reports 0 results, nothing found, no matching records, empty data, service unavailable, or missing permissions — EVEN IF the member asked for a trial run of a schedule!
      - IMPORTANT: When the task SUCCEEDED with real findings AND Waka ended by asking "满意就说 schedule it" / "Want me to schedule this?", DO emit the "schedule" action!
      - Set "explicitSchedule": true ONLY when condition (a) or (b) holds; otherwise do not emit a schedule action.
@@ -283,7 +283,7 @@ export function parseNextStepOutput(rawText: string, opts: ParseOptions): { sugg
 
     if (raw.kind === "schedule") {
       if (!opts.allowSchedule || hasSchedule) continue;
-      // Rule 1 (CodexReviewer): only emit schedule when user stated frequency or repeated 2+ times.
+      // Only emit schedule when user stated frequency or repeated 2+ times.
       if (raw.explicitSchedule !== true) continue;
       const message = typeof raw.message === "string" ? validNextStep(raw.message, MAX_ACTION_MESSAGE_LENGTH) : null;
       if (!message) continue;

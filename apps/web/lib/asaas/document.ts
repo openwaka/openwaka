@@ -31,5 +31,11 @@ export function maskDocument(input: string | null | undefined): string | null {
   return value ? "***" : null;
 }
 
+/** Takes tax numbers and Pix codes out of text that leaves the app. Other long numbers, such as IDs and times, stay readable. */
+export const redactPayerData = (text: string) => text
+  .replace(/\b000201\d{2}[^"\\\n]{10,600}?6304[0-9A-F]{4}\b/gi, "[pix code]")
+  .replace(/(?<![\w.-])(?:\d{3}\.\d{3}\.\d{3}-\d{2}|[0-9A-Z]{2}\.[0-9A-Z]{3}\.[0-9A-Z]{3}\/[0-9A-Z]{4}-\d{2})(?![\w-])/gi, "[tax number]")
+  .replace(/(?<![\w.-])(?:\d{11}|\d{14})(?![\w-])/g, number => parseDocument(number) ? "[tax number]" : number);
+
 /** Hides anything shaped like a CPF, CNPJ or phone number in text that Asaas wrote. */
 export const maskNumbers = (text: string) => text.replace(/\d(?:[\s./-]?\d){9,}/g, "***");

@@ -2,8 +2,11 @@ import { defineDynamic, defineInstructions, type DynamicContext } from "eve/inst
 
 import { oomolTeamConfigFromEnv } from "@waka/connector-client";
 
+import { asaasConnection } from "../../lib/asaas/connection";
+import { isAsaasPixEnabled } from "../../lib/feature-flags";
 import { mcpServerPath } from "../../lib/mcp-oauth-lock";
 import { chatLink } from "../../lib/org-link";
+import { asaasAudience } from "../integrations/asaas";
 import { interactiveSlackRoom, turnChatAudience } from "../lib/chat-audience";
 import { activeConnectedSummary, formatConnectedSummaryForPrompt } from "../lib/connected-summary";
 import { isExternalSlackSender, memberScope } from "../lib/tool-support";
@@ -41,9 +44,11 @@ export async function connectedContextInstruction(ctx: DynamicContext) {
     }),
   );
   const signIn = summary.mcpSignIn?.map(({ id, name }) => `${name}: ${chatLink(mcpServerPath(id), scope.orgId, principal.authenticator)}`);
+  const asaas = asaasAudience(ctx.session.auth, room) && await isAsaasPixEnabled(scope.orgId) ? await asaasConnection(scope.orgId).catch(() => null) : null;
   const content = [
     formatConnectedSummaryForPrompt(summary),
     signIn && `These team MCP servers have no working sign-in, so their tools are missing here: ${signIn.join("; ")}. When a request needs one, say that a team admin has to sign in on that page.`,
+    asaas && `The team's Asaas account is connected for Pix charges and payers${asaas.environment === "sandbox" ? " (test environment, no real money)" : ""}. Use integration_search with service asaas.`,
   ].filter(Boolean).join(" ");
   const ownAccounts = !personalOnly && interactiveSlackRoom(ctx.session.auth, room) && Boolean(oomolTeamConfigFromEnv(process.env));
   const context = ownAccounts ? `${content} ${OWN_ACCOUNTS}` : content;

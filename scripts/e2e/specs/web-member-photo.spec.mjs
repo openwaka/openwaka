@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 import { test } from "../harness.mjs";
 
@@ -39,6 +40,17 @@ for (const [locale, width] of [["en", 1440], ["zh", 375]]) {
       if (width < 400) await page.keyboard.press("Escape");
       t.assert.equal((await page.locator("#account-name").boundingBox()).y, baseline.y, "no layout shift");
     }
+    // The hosting platform refuses request bodies over 4.5 MB, so the browser shrinks a larger picture first.
+    const large = await sharp(randomBytes(1500 * 1500 * 3), { raw: { width: 1500, height: 1500, channels: 3 } }).png().toBuffer();
+    t.assert.ok(large.length > 5_000_000 && large.length < 10_000_000, "a picture between the two limits");
+    const before = await page.locator(`main ${selector}`).getAttribute("src");
+    const shrunk = page.waitForResponse(response => response.url().endsWith("/api/me/photo") && response.request().method() === "PUT");
+    await page.getByTestId("member-avatar-input").setInputFiles({ name: "large.png", mimeType: "image/png", buffer: large });
+    const response = await shrunk;
+    t.assert.equal(response.status(), 200);
+    const sent = Number((await response.request().allHeaders())["content-length"]);
+    t.assert.ok(sent > 0 && sent < 4 * 1024 * 1024, `sent ${sent} bytes`);
+    await t.waitFor(() => page.locator(`main ${selector}`).getAttribute("src").then(value => value !== before), { message: "large picture saved" });
     // A failed image keeps the original initial and the exact same layout.
     await page.route("**/api/members/*/photo?*", route => route.fulfill({ status: 404, body: "" }));
     const failedImage = page.waitForResponse(response => response.url().includes(`/api/members/${owner.userId}/photo?`) && response.status() === 404);

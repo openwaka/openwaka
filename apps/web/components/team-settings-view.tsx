@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { ModelSettingsSection } from "@/components/model-picker";
 import { OrgAvatar } from "@/components/org-avatar";
 import { AvatarPicker } from "@/components/avatar-picker";
+import { squareCanvas } from "@/lib/avatar-canvas";
 import { AVATAR_SIZE as LOGO_SIZE, AVATAR_INPUT_MAX_BYTES as LOGO_INPUT_MAX_BYTES } from "@/lib/avatar-upload";
 import { PageHeader, PageLoadError } from "@/components/page-header";
 import { SettingRow, SettingsSection, settingsPanel } from "@/components/settings-panel";
@@ -92,15 +93,7 @@ async function fetchTeam(organizationId: string): Promise<Loaded> {
 
 /** Center-crop the image to a square, resize to 128px and encode it as a WebP data URL with a PNG fallback. */
 async function logoDataUrl(file: File): Promise<string> {
-  const bitmap = await createImageBitmap(file);
-  const side = Math.min(bitmap.width, bitmap.height);
-  const canvas = document.createElement("canvas");
-  canvas.width = LOGO_SIZE;
-  canvas.height = LOGO_SIZE;
-  const context = canvas.getContext("2d");
-  if (!context) throw new Error("canvas_unavailable");
-  context.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, LOGO_SIZE, LOGO_SIZE);
-  bitmap.close();
+  const canvas = await squareCanvas(file, LOGO_SIZE);
   const webp = canvas.toDataURL("image/webp", 0.85);
   return webp.startsWith("data:image/webp") ? webp : canvas.toDataURL("image/png");
 }

@@ -18,7 +18,8 @@ import { OrgAvatar } from "@/components/org-avatar";
 import { PageHeader } from "@/components/page-header";
 import { PersonAvatar } from "@/components/person-avatar";
 import { AvatarPicker } from "@/components/avatar-picker";
-import { AVATAR_ACCEPT, AVATAR_INPUT_MAX_BYTES } from "@/lib/avatar-upload";
+import { squareCanvas } from "@/lib/avatar-canvas";
+import { AVATAR_ACCEPT, AVATAR_INPUT_MAX_BYTES, AVATAR_REQUEST_MAX_BYTES, AVATAR_SIZE } from "@/lib/avatar-upload";
 import { SettingRow, SettingsSection, settingsPanel } from "@/components/settings-panel";
 import { TimeZonePicker } from "@/components/time-zone-picker";
 import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
@@ -73,6 +74,15 @@ const Section = SettingsSection;
  * microsoft: this deployment offers sign-in with Microsoft Teams, so a Microsoft account can be connected.
  * creditUsd: the value of a credit, null when billing is off and there is no usage to show.
  */
+/** Four times the final size, so that the server's own resize still has detail to work with. */
+async function smallerPhoto(file: File): Promise<Blob> {
+  const canvas = await squareCanvas(file, AVATAR_SIZE * 4);
+  // A browser that cannot write WebP returns a PNG here.
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", 0.9));
+  if (!blob) throw new Error("photo_invalid");
+  return blob;
+}
+
 export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes: boolean; microsoft: boolean; creditUsd: string | null }) {
   const [requestedTab, changeTab] = useTabParam("profile");
   const { locale, t } = useLocale();
@@ -107,8 +117,9 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
     }
     setSavingPhoto(true);
     try {
-      // Send the original bytes: resizing first would hide an SVG or malformed source from server validation.
-      const result = await fetch("/api/me/photo", { method: file ? "PUT" : "DELETE", body: file });
+      // Send the original bytes, so the server validates the real source, unless they do not fit in one request.
+      const body = file && file.size > AVATAR_REQUEST_MAX_BYTES ? await smallerPhoto(file) : file;
+      const result = await fetch("/api/me/photo", { method: file ? "PUT" : "DELETE", body });
       if (!result.ok) throw new Error("photo_invalid");
       await refetch();
       toast.success(t(file ? "teamAvatarUpdated" : "teamAvatarRemoved"));

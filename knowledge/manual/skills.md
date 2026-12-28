@@ -39,7 +39,7 @@ Waka comes with these built-in skills, all on by default:
 
 The research skills use Waka's paid web data service, so it must be available on your installation. The lead finder and influencer skills can also draft outreach emails if an email account is connected, and send them only after you confirm.
 
-Everyone can browse and download skills as ZIPs. Only admins manage team skills and switch built-in skills on or off here or [in chat](change-settings-in-chat.md). At the team's file limit, turning a skill off fails. Free a file slot and try again.
+Everyone can browse skills and download them as ZIPs on the Skills page. Only admins manage team skills and switch built-in skills on or off, there or [in chat](change-settings-in-chat.md). At the team's file limit, turning a skill off fails. Free a file slot and try again.
 
 ## How to use it
 

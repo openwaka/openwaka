@@ -224,24 +224,24 @@ test("the composer sends one message with the deep model, and a Free team cannot
     await openChat(page);
     await tier("Balanced").click();
     const slider = popup.getByRole("slider", { name: "Reply model" }), track = popup.locator("[data-slot=model-slider]");
-    const shows = async (name, model, about, price) => {
-      await popup.getByText(about, { exact: true }).waitFor();
+    const shows = async (name, model, price) => {
       await popup.getByText(model, { exact: true }).waitFor();
       t.assert.equal(await slider.getAttribute("aria-valuetext"), `${name}, ${model}`);
       t.assert.equal(await popup.locator("[data-price]").getAttribute("data-price"), price);
     };
-    const balanced = () => shows("Balanced", "Claude Sonnet 5.6", "Fast, balanced for everyday work.", "2");
-    const smartest = () => shows("Smart", "Claude Opus 5.6", "Deeper reasoning for harder work.", "3");
+    const balanced = () => shows("Balanced", "Claude Sonnet 5.6", "2");
+    const smartest = () => shows("Smart", "Claude Opus 5.6", "3");
     await balanced();
-    await popup.getByText("Applies to your next message only.").waitFor();
-    t.assert.doesNotMatch(await popup.innerText(), /Ultra|Custom/i);
+    t.assert.equal((await popup.innerText()).replace(/\s+/g, " "), "Claude Sonnet 5.6 $$$ Balanced Smart");
+    const [panel, pill] = [await popup.boundingBox(), await tier("Balanced").boundingBox()];
+    t.assert.ok(Math.abs(panel.x + panel.width - pill.x - pill.width) <= 1, "the picker ends where the pill ends");
     await t.screenshot(page, "composer-slider-balanced", { caption: "A slider with two stops, and the model behind the current one." });
 
     // Drag to Smart, click the left end of the track, then use the keyboard.
     const { x, y, width, height } = await track.boundingBox();
-    await page.mouse.move(x + 28, y + height / 2);
+    await page.mouse.move(x + 8, y + height / 2);
     await page.mouse.down();
-    await page.mouse.move(x + width - 28, y + height / 2, { steps: 8 });
+    await page.mouse.move(x + width - 8, y + height / 2, { steps: 8 });
     await page.mouse.up();
     await smartest();
     await t.screenshot(page, "composer-slider-smart", { caption: "The slider on Smart shows the deep model and its higher price." });
@@ -312,7 +312,7 @@ test("a refused or queued message keeps the model picked for it, and the picker 
     await page.getByRole("button", { name: "Queue", exact: true }).click();
     await popup.waitFor({ state: "hidden" });
     await picker.click();
-    await popup.getByText("Applies to your next message only.").waitFor();
+    await popup.getByText("Claude Sonnet 5.6", { exact: true }).waitFor();
     t.assert.equal(await joins.count(), 0);
     await page.keyboard.press("Escape");
     await popup.waitFor({ state: "hidden" });

@@ -15,9 +15,6 @@ const TIERS = ["balanced", "smart"] as const satisfies readonly ComposerTier[];
 /** What a model costs next to the others, from its place in the catalog. A model outside it has no mark. */
 const PRICE = { fast: 1, balanced: 2, deep: 3 } as const;
 
-/** From an end of the track to the middle of a thumb resting there: half of its 48px and a gap of 4px. */
-const THUMB_INSET = "1.75rem";
-
 /**
  * Picks the model of the next message with a slider of two stops: the usual model, or the team's deep one. Renders
  * nothing when there is no choice to make (`composerTiers`). `onChange` follows the slider while it is dragged,
@@ -63,36 +60,34 @@ export function ComposerModelPicker({ settings, value, onChange, onCommit, steer
         <ChevronDown aria-hidden className="size-3.5" />
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Positioner side="top" align="start" sideOffset={steersCurrentReply ? aboveMessageBox : 8} collisionPadding={8} className="isolate z-50 outline-none">
+        {/* The two names differ in width. Without anchor tracking the popover stays under the pointer while the pill changes size. */}
+        <Popover.Positioner disableAnchorTracking side="top" align="end" sideOffset={steersCurrentReply ? aboveMessageBox : 8} collisionPadding={8} className="isolate z-50 outline-none">
           <Popover.Popup aria-label={t("modelCommands")}
-            className="w-80 max-w-(--available-width) origin-(--transform-origin) rounded-2xl border bg-popover p-4 text-popover-foreground shadow-overlay outline-none duration-100 motion-safe:data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 motion-safe:data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95">
-            <p className="text-sm font-medium">{t(value === "smart" ? "modelSmartHint" : "modelBalancedHint")}</p>
-            <p className="mt-0.5 flex items-center justify-between gap-3 text-2sm text-muted-foreground">
-              <span className="truncate">{model}</span>
+            className="w-56 max-w-(--available-width) origin-(--transform-origin) rounded-xl border bg-popover p-3 text-popover-foreground shadow-overlay outline-none duration-100 motion-safe:data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 motion-safe:data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95">
+            <p className="flex items-center justify-between gap-3 text-xs font-medium">
+              <span className="truncate text-foreground">{model}</span>
               {tier ? (
-                <span aria-hidden data-price={PRICE[tier]} className="font-medium tracking-wide text-foreground">
-                  {"$".repeat(PRICE[tier])}<span className="text-muted-foreground/40">{"$".repeat(3 - PRICE[tier])}</span>
+                <span aria-hidden data-price={PRICE[tier]} className="shrink-0 tracking-wide text-foreground">
+                  {"$".repeat(PRICE[tier])}<span className="text-muted-foreground/35">{"$".repeat(3 - PRICE[tier])}</span>
                 </span>
               ) : null}
             </p>
-            <Slider.Root className="mt-4" min={0} max={TIERS.length - 1} value={stop}
+            <Slider.Root className="mt-2" min={0} max={TIERS.length - 1} value={stop}
               onValueChange={next => onChange(TIERS[next]!)} onValueCommitted={next => onCommit?.(TIERS[next]!)}>
-              <Slider.Control data-slot="model-slider" style={{ paddingInline: THUMB_INSET }}
-                className="flex h-10 w-full cursor-pointer touch-none rounded-full bg-muted select-none has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring">
-                <Slider.Track className="relative h-full w-full">
-                  <Slider.Indicator className="rounded-full bg-primary transition-[width] duration-200 ease-out motion-reduce:transition-none"
-                    style={{ insetInlineStart: `-${THUMB_INSET}`, width: `calc(${(stop / (TIERS.length - 1)) * 100}% + 2 * ${THUMB_INSET})` }} />
-                  <span aria-hidden className="absolute top-1/2 left-0 size-1.5 -translate-1/2 rounded-full bg-primary-foreground/60" />
-                  <span aria-hidden className="absolute top-1/2 left-full size-1.5 -translate-1/2 rounded-full bg-muted-foreground/50" />
+              {/* The thumb's middle travels between the paddings, half a thumb each. The rail and its fill reach over them, so a resting thumb ends flush with the rail. */}
+              <Slider.Control data-slot="model-slider" className="flex h-6 w-full cursor-pointer touch-none items-center px-2 select-none">
+                <Slider.Track className="relative h-1.5 w-full before:absolute before:-inset-x-2 before:inset-y-0 before:rounded-full before:bg-muted">
+                  <Slider.Indicator className="h-full rounded-full bg-primary transition-[width] duration-150 ease-out motion-reduce:transition-none"
+                    style={{ insetInlineStart: "-0.5rem", width: `calc(${(stop / (TIERS.length - 1)) * 100}% + 0.5rem)` }} />
                   <Slider.Thumb data-slot="model-slider-thumb" aria-label={t("modelCommands")} getAriaValueText={() => `${names[value]}, ${model}`}
-                    className="h-8 w-12 cursor-grab rounded-full bg-white shadow-sm transition-[left,inset-inline-start] duration-200 ease-out data-dragging:cursor-grabbing motion-reduce:transition-none" />
+                    className="size-4 cursor-grab rounded-full bg-white shadow-sm ring-1 ring-black/15 transition-[left,inset-inline-start,scale] duration-150 ease-out hover:scale-105 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring data-dragging:scale-105 data-dragging:cursor-grabbing dark:ring-white/25 motion-reduce:transition-none" />
                 </Slider.Track>
               </Slider.Control>
             </Slider.Root>
-            <div className="mt-1 flex justify-between">
+            <div className="mt-1.5 flex items-center justify-between">
               {TIERS.map(name => (
                 <button key={name} type="button" aria-pressed={name === value}
-                  className="h-9 rounded-md px-2 text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-pressed:font-semibold aria-pressed:text-foreground"
+                  className="-mx-1 rounded px-1 py-0.5 text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-pressed:font-medium aria-pressed:text-foreground"
                   onClick={() => {
                     if (name === value) return;
                     onChange(name);
@@ -100,7 +95,9 @@ export function ComposerModelPicker({ settings, value, onChange, onCommit, steer
                   }}>{names[name]}</button>
               ))}
             </div>
-            <Popover.Description className="mt-2 text-xs text-muted-foreground">{t(steersCurrentReply ? "modelSteersReply" : "modelNextOnly")}</Popover.Description>
+            {steersCurrentReply ? (
+              <Popover.Description className="mt-2 border-t border-border/60 pt-2 text-xs leading-snug text-muted-foreground">{t("modelSteersReply")}</Popover.Description>
+            ) : null}
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>

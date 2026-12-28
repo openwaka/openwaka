@@ -6,7 +6,8 @@ import { compile } from "@tailwindcss/node";
 import { build } from "esbuild";
 import type { Browser } from "playwright-core";
 import { renderToStaticMarkup } from "react-dom/server";
-import { LocaleProvider } from "@/lib/i18n";
+import { DICTIONARY, LocaleProvider } from "@/lib/i18n";
+import { LOCALES, type Locale } from "@/lib/locale";
 import { composerTiers, deploymentModels, selectableModels, type ComposerTier, type ModelSettings } from "@/lib/model-catalog";
 import { openBrowser } from "../../../scripts/e2e/browser.mjs";
 import { ComposerModelPicker } from "./composer-model-picker";
@@ -52,14 +53,18 @@ async function pickerPage(browser: Browser) {
       resolveDir: directory, loader: "tsx", contents: `
         import * as React from "react";
         import { createRoot } from "react-dom/client";
-        import { LocaleProvider } from "@/lib/i18n";
+        import { LocaleProvider, useLocale } from "@/lib/i18n";
         import { ComposerModelPicker } from "./composer-model-picker";
         window.log = { change: [], commit: [] };
+        function Language() {
+          window.speak = useLocale().setLocale;
+          return null;
+        }
         function Page() {
           const [value, setValue] = React.useState("balanced");
           const [steers, setSteers] = React.useState(false);
           window.steer = setSteers;
-          return <LocaleProvider initialLocale="en"><div style={{ padding: "400px 40px 40px" }}>
+          return <LocaleProvider initialLocale="en"><Language /><div style={{ padding: "400px 40px 40px 400px" }}>
             <ComposerModelPicker settings={${JSON.stringify(settings)}} value={value} steersCurrentReply={steers}
               onChange={next => { window.log.change.push(next); setValue(next); }} onCommit={next => window.log.commit.push(next)} />
           </div></LocaleProvider>;
@@ -98,10 +103,7 @@ test("the slider moves by dragging, by a click on the track or a label, and with
   });
   const once = (tier: ComposerTier) => ({ change: [tier], commit: [tier] });
   const shows = async (tier: ComposerTier) => {
-    const [name, model, about, price] = tier === "smart"
-      ? ["Smart", "Claude Opus 5.6", "Deeper reasoning for harder work.", 3] as const
-      : ["Balanced", "Claude Sonnet 5.6", "Fast, balanced for everyday work.", 2] as const;
-    await popup.getByText(about, { exact: true }).waitFor();
+    const [name, model, price] = tier === "smart" ? ["Smart", "Claude Opus 5.6", 3] as const : ["Balanced", "Claude Sonnet 5.6", 2] as const;
     await popup.getByText(model, { exact: true }).waitFor();
     assert.equal(await slider.getAttribute("aria-valuetext"), `${name}, ${model}`);
     assert.equal(await popup.getByRole("button", { pressed: true }).innerText(), name);
@@ -111,14 +113,17 @@ test("the slider moves by dragging, by a click on the track or a label, and with
 
   await trigger.click();
   await shows("balanced");
+  assert.equal(await popup.innerText().then(text => text.replace(/\s+/g, " ")), "Claude Sonnet 5.6 $$$ Balanced Smart", "nothing but the model, its price and the stops");
+  const [panel, pill] = [(await popup.boundingBox())!, (await trigger.boundingBox())!];
+  assert.deepEqual([panel.width, Math.round(panel.x + panel.width)], [224, Math.round(pill.x + pill.width)], "the popover ends where the pill ends");
   const control = popup.locator("[data-slot=model-slider]");
   const { x, y, width, height } = (await control.boundingBox())!;
   const middle = y + height / 2;
   const thumb = async () => (await popup.locator("[data-slot=model-slider-thumb]").boundingBox())!;
-  assert.deepEqual([(await thumb()).x - x, height], [4, 40], "the thumb rests at the left end");
+  assert.deepEqual([Math.round((await thumb()).x - x), height], [0, 24], "the thumb rests flush with the left end");
 
   // One drag is one choice, however far the pointer goes.
-  await page.mouse.move(x + 28, middle);
+  await page.mouse.move(x + 8, middle);
   await page.mouse.down();
   await page.mouse.move(x + 60, middle, { steps: 4 });
   assert.deepEqual(await log(), { change: [], commit: [] }, "not over the middle yet");
@@ -127,7 +132,7 @@ test("the slider moves by dragging, by a click on the track or a label, and with
   assert.deepEqual(await log(), { change: ["smart"], commit: [] }, "nothing is final during the drag");
   await page.mouse.up();
   assert.deepEqual(await log(), { change: [], commit: ["smart"] });
-  assert.equal(Math.round(x + width - (await thumb()).x - (await thumb()).width), 4, "the thumb rests at the right end");
+  assert.equal(Math.round(x + width - (await thumb()).x - (await thumb()).width), 0, "the thumb rests flush with the right end");
 
   // The very ends of the track count too.
   await page.mouse.click(x + 2, middle);
@@ -149,13 +154,24 @@ test("the slider moves by dragging, by a click on the track or a label, and with
   await page.keyboard.press("ArrowLeft");
   assert.deepEqual(await log(), { change: [], commit: [] }, "nothing beyond the first stop");
 
-  // The last line follows the send mode.
-  const next = popup.getByText("Applies to your next message only."), joins = popup.getByText("Joins the current reply on its model. Switch to Queue to use Smart.");
-  await next.waitFor();
+  // Only Steer adds a line, in every language.
+  const steer = (on: boolean) => page.evaluate(value => (window as unknown as { steer(on: boolean): void }).steer(value), on);
+  const joins = popup.getByText("Joins the current reply on its model. Switch to Queue to use Smart.");
   assert.equal(await joins.count(), 0);
-  await page.evaluate(() => (window as unknown as { steer(on: boolean): void }).steer(true));
+  await steer(true);
   await joins.waitFor();
-  assert.equal(await next.count(), 0);
+  const gap = async () => Math.round((await trigger.boundingBox())!.y - (await popup.boundingBox())!.y - (await popup.boundingBox())!.height);
+  assert.equal(await gap(), 8, "the taller popover still stands above the pill");
+  for (const locale of [...LOCALES.filter(locale => locale !== "en"), "en"] as const) {
+    await page.evaluate(next => (window as unknown as { speak(locale: Locale): void }).speak(next), locale);
+    const words = DICTIONARY[locale], translated = page.getByRole("dialog", { name: words.modelCommands });
+    await translated.getByText(words.modelSteersReply, { exact: true }).waitFor();
+    assert.deepEqual(await translated.getByRole("button").allInnerTexts(), [words.modelBalanced, words.modelSmart], locale);
+    assert.equal(await translated.evaluate(element => element.scrollWidth <= element.clientWidth), true, `${locale} fits`);
+  }
+  await steer(false);
+  await joins.waitFor({ state: "detached" });
+  assert.equal(await gap(), 8);
 
   await page.keyboard.press("Escape");
   await popup.waitFor({ state: "hidden" });

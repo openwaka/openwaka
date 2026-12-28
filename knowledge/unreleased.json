@@ -8,5 +8,10 @@
     "id": "waka-app",
     "reason": "The app for phones and computers is awaiting release.",
     "terms": ["the Waka app", "Jobs from me", "a private chat from another app", "Continue the quote from Telegram"]
+  },
+  {
+    "id": "bank-accounts",
+    "reason": "Reading US bank accounts is offered to selected teams only.",
+    "terms": ["Plaid", "bank balance", "bank transactions"]
   }
 ]

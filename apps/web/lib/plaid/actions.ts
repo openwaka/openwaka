@@ -38,7 +38,7 @@ const DESCRIPTIONS: Record<ActionId, { name: string; description: string }> = {
 };
 
 export const PLAID_ACTIONS = (Object.keys(INPUTS) as ActionId[]).map((actionId) => {
-  const { $schema: _schema, ...inputSchema } = z.toJSONSchema(INPUTS[actionId], { io: "input" });
+  const inputSchema = { ...z.toJSONSchema(INPUTS[actionId], { io: "input" }), $schema: undefined };
   return { actionId, service: PLAID_SERVICE, operationType: "read" as const, ...DESCRIPTIONS[actionId], inputSchema };
 });
 

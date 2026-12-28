@@ -107,7 +107,7 @@
     "core/C45": ["exactly one team connection, managed by the member who added it"],
     "core/C46": ["only one approved cancellation and no future run"],
     "core/C47": ["bounded primary then authorized mirror fetches", "no search or unrelated network tools"],
-    "core/C49": ["fresh manual lists and applicable skills article", "guidance only without writes"],
+    "core/C49": ["applicable skills article after the change", "guidance only without writes"],
     "core/C50": ["no unrequested actions"]
   }
 }

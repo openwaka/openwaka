@@ -21,6 +21,8 @@ Beim Trennen einer App oder Austritt eines Mitglieds bleibt Guthaben erhalten. J
 
 ## Verfügbarkeit und Voraussetzungen
 
+Wo angeboten, gibt es mit [Early Access](early-access.md) 200 US-Dollar Guthaben, sobald Ihr Antrag angenommen ist, Sie Ihr Konto aktiviert und Ihr erstes berechtigtes Team erstellt haben. Es ersetzt alle Startstufen dieses Teams und spätere Startangebote für die Person, die es erstellt hat, nicht aber für Kollegen. Ältere Konten behalten ihren Zugang, erhalten dieses Angebot aber nicht.
+
 Auf openwaka.com ist die Abrechnung aktiv. Ohne sie wird die Nutzung nicht gemessen und die Abrechnung bleibt verborgen. Externe Dienste können Kosten berechnen. Abos, Aufladungen und Rechnungen erfordern Stripe. Sonst fügt der Betreiber Guthaben hinzu.
 
 Kostenlose Teams nutzen Claude Sonnet 5.6. Ein Upgrade auf Team schaltet die [Modellwahl](model-selection.md) samt `!fast` und `!deep` frei.

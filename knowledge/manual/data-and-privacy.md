@@ -34,7 +34,7 @@ Shared with your team:
 
 ## Availability and prerequisites
 
-Files and memory need storage. See openwaka.com’s Privacy Policy or your operator's notice. Self-hosted analytics and telemetry default to off.
+See the operator's privacy notice and [application retention](early-access.md). Files need storage. Self-hosted telemetry defaults to off.
 
 Analytics measures usage, approvals, delivery and billing with categories, counts and timings, never chat text, filenames or credentials.
 

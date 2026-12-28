@@ -34,7 +34,7 @@ Settings pages:
 - Billing: the team's credits, plan and [stopped requests](top-ups.md), if billing is on.
 - Profile: name, picture, email, department, language, time zone, teams, Microsoft linking (if shown), [website sign-ins](use-websites.md), team exit, account deletion and sign-out.
 
-New teams start on Setup: add Slack, [Teams](channel-teams.md) or another chat app, connect a tool, invite teammates. If the first two steps are required, admins see locks on Chat, Automations, Docs, Files and Skills and no personal chat apps until done. Sidebar → Set up Waka shows progress and credits; × hides it if optional. See [Getting started](getting-started.md).
+New teams start on Setup; approved applicants start in Chat. When setup is required, admins must connect a chat app and tool to unlock work pages. Sidebar → Set up Waka shows progress and credits; × hides it if optional. See [Getting started](getting-started.md).
 
 In New automation, choose When something happens for a [webhook](event-triggers.md). Ask in chat to watch apps, Slack or a [page](watch-pages.md). Filter by [System routines](proactive-updates.md) for Waka’s own checks.
 
@@ -42,7 +42,7 @@ In New automation, choose When something happens for a [webhook](event-triggers.
 
 Console members see all pages. Teams-only members can use Continue with Microsoft Teams, if shown; Slack-only members join with Continue with Slack or an invitation/link. Chat apps need setup, catalog services need the integration catalog, and Billing needs enabling.
 
-Switch or create teams (where allowed) from the top menu. Your picture below opens credits when enabled, Profile, language and Sign out.
+Switch or create teams from the top menu, subject to [early access](early-access.md). Your picture opens credits, Profile, language and Sign out.
 
 ## How to use it
 
@@ -61,12 +61,13 @@ Switch or create teams (where allowed) from the top menu. Your picture below ope
 
 ## Limits and boundaries
 
+- **Help and feedback**, when shown at the menu’s bottom, opens the official Slack community for everyone.
 - Web chat takes text and files up to 100 MB each. Voice recordings are transcribed only in WhatsApp.
-- You see only this team.
+- You see this team only.
 - Your operator sets up WhatsApp, Telegram, iMessage and the Slack app outside the console. Unconfigured apps say "Not available yet — ask your admin".
 - Deleting a team (in Team) or your account (in Profile) is immediate, permanent and needs verification; see [Data and privacy](data-and-privacy.md).
 
 ## Common misconceptions
 
-- Admins have the same pages with extra controls.
+- Admins see the same pages with more controls.
 - Waka replies in the language of your latest message. If it has none (like an emoji), Waka keeps the chat's. So do reminders and other automations that continue a chat. Team ones and those run separately (except scripts) use the team reply language, or their own if none is set. Fixed Slack messages and new chats with no clear language use the team's, then yours.

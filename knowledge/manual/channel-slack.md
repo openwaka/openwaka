@@ -34,7 +34,7 @@ Mention @Waka on new posts, or admins can enable no-mention replies internally (
 
 Admins set unlocked [models](model-selection.md): `!fast` or `!deep`.
 
-1. **Add to Slack** connects [without an account](who-can-use-waka.md). Admins can also use web chat or Chat apps. Approve in the same browser within 30 minutes.
+1. **Add to Slack** needs no account; [early access](early-access.md) may require approval. Or use Chat apps. Approve in the same browser within 30 minutes.
 2. Admins add public channels (shared ones singly) at setup or in **Chat apps → Slack → Manage → Add to channels**. Or [ask Waka to join](slack-channel-management.md). Private channels need `/invite @Waka`.
 3. Full members press **Stop** or send `!stop` for the latest thread reply (only yours in DMs). `!stop` also ends your request [waiting for credits](top-ups.md). Schedules continue.
 4. Reply without @Waka for 7 days after each Waka post, file or greeting. In channels, `!mute` pauses thread replies for 7 days but keeps context. @Waka resumes.

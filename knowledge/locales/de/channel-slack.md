@@ -26,7 +26,7 @@ Bei neuen Beiträgen ist @Waka standardmäßig nötig. Team-Admins können Waka 
 
 Admins wählen das [Kanalmodell](model-selection.md) (falls freigeschaltet). Einmalig gehen `!fast` und `!deep`.
 
-1. **Zu Slack hinzufügen** meldet Sie [ohne Konto](who-can-use-waka.md) an und verbindet das Team. Admins können Webchat oder Chat-Apps nutzen. Binnen 30 Minuten im selben Browser bestätigen.
+1. **Zu Slack hinzufügen** meldet Sie [ohne Konto](who-can-use-waka.md) an und verbindet das Team. Admins können Webchat oder Chat-Apps nutzen. Binnen 30 Minuten im selben Browser bestätigen. Verlangt die Installation [Early Access](early-access.md), brauchen Sie für ein neues Team vorher eine Zusage.
 2. Nach Einrichtung oder unter **Chat-Apps → Slack → Verwalten → Zu Channels hinzufügen** öffentliche Kanäle wählen (geteilte einzeln), [Waka bitten](slack-channel-management.md) oder privat per `/invite @Waka` einladen. DMs ohne Einladung.
 3. Vollmitglieder stoppen die letzte Thread-Antwort mit **Stopp** oder `!stop`, in DMs nur die eigene. Waka nennt die Person. `!stop` beendet auch Ihre Anfrage, die [auf Guthaben wartet](top-ups.md). Automatisierungen gehen weiter.
 4. Nach Beitrag, Datei oder Gruß folgt Waka dem Thread 7 Tage ohne neue Erwähnung. Im Kanal pausiert `!mute` Antworten für 7 Tage, behält den Kontext. @Waka setzt fort.

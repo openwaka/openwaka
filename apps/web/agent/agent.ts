@@ -2,6 +2,7 @@ import { defineAgent } from "eve";
 import { defineHarness } from "eve/experimental/harness";
 import { defineDynamic } from "eve/models";
 
+import { approvalFollowUp, followUpPolicy } from "./lib/approval-follow-up";
 import { approvalNote } from "./lib/approval-note";
 import { compactionCache, compactionThreshold } from "./lib/compaction";
 import { modelSelection, resolveTurnModel, statedContextWindow, turnModel } from "./lib/model-selection";
@@ -32,7 +33,8 @@ export default defineAgent({
     return modelSelection(process.env, decision, !!run?.scheduledOccurrenceId && !run.goalId);
   }),
   ...(compactionAt !== undefined && { compaction: { threshold: compactionAt } }),
-  experimental: { harness: defineHarness([approvalNote, scheduledWrapUp, researchGrounding, compactionCache]) },
+  approval: followUpPolicy,
+  experimental: { harness: defineHarness([approvalNote, approvalFollowUp, scheduledWrapUp, researchGrounding, compactionCache]) },
   limits: {
     sessionUsage: (usage) =>
       sessionUsageReached(sessionUsdLimit, usage) || turnMustStop(turnLimits, currentTurnMark(), usage, Date.now()),

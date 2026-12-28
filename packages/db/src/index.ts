@@ -140,6 +140,7 @@ export {
   DOC_MAX_BYTES,
   DocError,
   validateDocHtml,
+  requireDocDataConfirmed,
   reserveSiteDoc,
   publishDoc,
   listDocs,

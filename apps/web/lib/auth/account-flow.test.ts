@@ -1,5 +1,5 @@
 import { db, deleteUserDatabaseRecords, requireRow, starterClaimHashes, starterSubjectHashes, tables } from "@waka/db";
-import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
@@ -333,6 +333,7 @@ describe("email code sign-in", () => {
     const { socialProviders } = await auth.$context;
     for (const [provider, destination] of [
       ["google", "/login?done=1"], ["slack", "/login?done=1"], ["aisa", "/login?done=1"], ["google", "/join/private"], ["slack", "/join/private"],
+      ["google", "/welcome/private"], ["slack", "/welcome/private"],
     ]) {
       const email = newEmail(provider);
       const social = socialProviders.find(({ id }) => id === provider);
@@ -364,8 +365,9 @@ describe("email code sign-in", () => {
       const conversions = [await product.next(), await product.next()];
       const signup = conversions.find(e => e.event === "waka_signed_up")!;
       assert.equal(signup.properties.method, provider);
-      // Slack accounts get no welcome email, ad attribution or analytics profile. The other providers keep all of them.
-      const publicSignup = !destination.startsWith("/join");
+      // Private return URLs keep the existing attribution boundary; only Slack omits the profile email.
+      const approvalSignup = destination.startsWith("/welcome/");
+      const publicSignup = !destination.startsWith("/join") && !approvalSignup;
       const fromSlack = provider === "slack";
       assert.equal(signup.properties.gclid, publicSignup && !fromSlack ? `test-${provider}` : undefined);
       assert.deepEqual(signup.properties.$set, fromSlack ? undefined : { email });
@@ -495,7 +497,47 @@ describe("email code sign-in", () => {
     assert.equal((await post("/oauth2/link", { providerId: "aisa" }, { cookie })).status, 404);
   });
 
-  it("registers with an email invitation and joins only the inviting team with the invited role", async () => {
+  it("grants early access only after successful team creation, including automatic deep-link creation", async t => {
+    t.mock.property(process, "env", { ...process.env, WAKA_BILLING: "1", WAKA_EARLY_ACCESS_SINCE: "2020-01-01T00:00:00Z", WAKA_EARLY_ACCESS_OPEN: "" });
+    const email = newEmail("approved-activation");
+    const [application] = await db.insert(tables.earlyAccessApplication).values({
+      email, company: "Example", role: "operations", companySize: "1-10", companyKind: "agency", chatApps: ["Slack"],
+      tools: ["Notion"], firstTask: "Prepare a report", locale: "en", sourcePage: "direct", status: "approved", reviewedAt: new Date(),
+    }).returning();
+    const unused = async () => {
+      const row = await db.query.earlyAccessApplication.findFirst({ where: { id: application.id } }).then(requireRow);
+      assert.equal(row.claimedAt, null);
+      assert.equal(row.organizationId, null);
+      assert.deepEqual(await memberships(email), []);
+    };
+    try {
+      assert.notEqual((await post("/sign-in/email-otp", { email, otp: "invalid" })).status, 200);
+      await unused();
+      const signedIn = await post("/sign-in/email-otp", { email, otp: await mintSignInCode(email) });
+      assert.equal(signedIn.status, 200);
+      const cookie = cookieHeader(signedIn);
+      assert.deepEqual(await finishSignIn(cookie, null), { ok: true, path: "/onboarding/org" });
+      await unused();
+      const existing = await createInvitingTeam();
+      const team = await db.query.organization.findFirst({ where: { id: existing.id } }).then(requireRow);
+      assert.notEqual((await post("/organization/create", { name: "Duplicate", slug: team.slug }, { cookie })).status, 200);
+      await unused();
+      assert.deepEqual(await finishSignIn(cookie, "/channels"), { ok: true, path: "/channels" });
+      const [membership] = await memberships(email);
+      organizationIds.push(membership.organizationId);
+      const grants = await db.query.creditGrant.findMany({ where: { organizationId: membership.organizationId } });
+      assert.equal(grants.length, 1);
+      assert.equal(grants[0].source, "early_access");
+      assert.equal(grants[0].amountMicros, BigInt(200_000_000));
+      assert.deepEqual(await finishSignIn(cookie, "/channels"), { ok: true, path: "/channels" });
+      assert.equal((await db.query.creditGrant.findMany({ where: { organizationId: membership.organizationId } })).length, 1);
+    } finally {
+      await db.delete(tables.earlyAccessApplication).where(eq(tables.earlyAccessApplication.id, application.id));
+    }
+  });
+
+  it("registers with an email invitation and joins only the inviting team with the invited role", async t => {
+    t.mock.property(process, "env", { ...process.env, WAKA_EARLY_ACCESS_SINCE: "2020-01-01T00:00:00Z", WAKA_EARLY_ACCESS_OPEN: "" });
     const { id: organizationId, inviterId } = await createInvitingTeam();
     const email = newEmail("invited-admin");
     const invitation = await db.insert(tables.invitation).values({
@@ -1058,37 +1100,17 @@ describe("hosted team creation", () => {
   });
 
   it("pauses starter eligibility when the rolling hourly cap is reached without burning the user claim or IP slot", async (t) => {
-    const [baseline] = await db.execute<{ total: string }>(sql`
-      SELECT COALESCE(SUM("amountMicros"), 0)::bigint AS total
-      FROM credit_grant
-      WHERE source IN ('starter', 'starter_slack', 'starter_chat_app', 'starter_team')
-        AND "createdAt" >= now() - interval '1 hour'
-    `, "objects");
-    const [eligibleBaseline] = await db.execute<{ count: string }>(sql`
-      SELECT COUNT(*)::bigint AS count
-      FROM organization
-      WHERE "starterCreditsEligible" = true AND "createdAt" >= now() - interval '1 hour'
-    `, "objects");
-    const signupMicros = BigInt(2_500_000);
-    const baselineCommitted = BigInt(eligibleBaseline.count) * signupMicros;
-    const baseMicros = BigInt(baseline.total) > baselineCommitted ? BigInt(baseline.total) : baselineCommitted;
-    const oneUsd = BigInt(1_000_000);
-    const capUsd = ((baseMicros + signupMicros) / oneUsd).toString();
-    const headroomUsd = ((baseMicros + signupMicros + BigInt(999_999)) / oneUsd).toString();
-    t.mock.property(process, "env", {
-      ...process.env,
-      WAKA_BILLING: "1",
-      WAKA_STARTER_USD: "2.5",
-      WAKA_STARTER_HOURLY_CAP_USD: BigInt(headroomUsd) * oneUsd - baseMicros >= BigInt(5_000_000) ? capUsd : headroomUsd,
-    });
+    t.mock.property(process, "env", { ...process.env, WAKA_BILLING: "1", WAKA_STARTER_USD: "2.5", WAKA_STARTER_HOURLY_CAP_USD: "0" });
 
     const winner = await account();
     const paused = await account();
     await db.update(tables.user).set({ emailVerified: true }).where(inArray(tables.user.id, [winner.id, paused.id]));
     const ipHeaders = { "x-vercel-forwarded-for": "198.51.100.77" };
 
-    // First team consumes the remaining hourly headroom.
+    // Other test files grant and delete starter credits in the same database at the same time. The first team alone
+    // leaves no room for a second under this cap, whatever they do. packages/db tests the exact boundary.
     await checkBilling(winner.cookie, await created(await winner.create()), "2500000");
+    process.env.WAKA_STARTER_HOURLY_CAP_USD = "4";
 
     // Second team is created cleanly but without starter eligibility, and preserves both user claim and IP slot.
     assert.equal(await previewStarterRewards(paused.id, new Headers(ipHeaders)), null);

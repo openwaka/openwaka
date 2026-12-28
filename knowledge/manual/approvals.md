@@ -13,7 +13,7 @@ ownerDoc: docs/channels.md
 
 ## What it does
 
-Waka does [what you clearly ask for](approval-modes.md) without a card for reversible work inside your company. When unsure, it asks about:
+Waka can [skip cards](approval-modes.md) for clearly requested, reversible internal work. If unsure, it asks about:
 
 - Slack DMs, including groups and yourself, and your [answer](channel-slack.md) to a teammate’s DM question.
 - [Creating, joining, leaving or archiving Slack channels, topic changes, invites and removals](slack-channel-management.md).
@@ -41,17 +41,17 @@ It always asks about:
 - Publishing or changing a [site with sign-in](sites-with-sign-in.md), its data or its clients.
 - Paid data above US$0.30 per request by default or above your chat or run budget, and chat budget changes. Cards warn if the cost can be higher. Approve once, set a 7-day chat budget or deny.
 
-After 25 minutes, Waka usually asks: **Approve** or **Stop**.
+After about 25 minutes, choose **Approve** or **Stop**.
 
 An [automation](scheduled-tasks.md) continuing a private web, WhatsApp, Telegram or Slack chat reads new messages. Ask again after it runs.
 
 Only the creator can **Continue**. On **Stop here**, a new message, 24 hours of silence or no safe way to ask, Waka sends what is ready, lists gaps and answers new messages. Shared rooms and iMessage skip this card.
 
-Switching or reconnecting accounts voids approvals.
+Account switches or reconnections void approvals.
 
 ## Availability and prerequisites
 
-The requester decides; any admin can review submitted skills. Use a button, label or number.
+Only you decide. Any admin can review submitted skills. Click or type a label or number.
 
 - Web buttons lock after a choice or new message. [Google comment](google-comments.md) cards stay open: click only.
 - WhatsApp has buttons or numbers. iMessage uses numbers.
@@ -60,11 +60,13 @@ The requester decides; any admin can review submitted skills. Use a button, labe
 
 ## How to use it
 
-“Go ahead, send it” can approve once in the same chat. “Yes, but make it 3pm” gets a new card. Questions, doubts, refusals and topic changes never approve. Use buttons for browser steps, time limits, automatic approval and new budgets.
+Ask “Who gets this?” Waka answers first. For one pending action, use the new card or list. Old buttons expire.
+
+“Send it” can approve once. Edits need review. Questions, hesitation, refusals and topic changes never approve. Use buttons for browser steps, more time, Auto and budgets.
 
 Say “let me approve first” for direct app actions.
 
-Gmail cards name inline attachments and their size. Changed files need approval again.
+Gmail shows inline file names and sizes. Changes need approval.
 
 Colleagues can read shared cards. Only you can answer. In followed Slack threads, edits need no mention. To approve, click or mention only @Waka. `!stop` and `!mute` never approve.
 

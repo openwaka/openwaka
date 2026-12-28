@@ -26,7 +26,7 @@ Compartilhados na equipe:
 
 ## Disponibilidade e pré-requisitos
 
-Vale em todos os chats. Arquivos e memória dependem de armazenamento. Consulte a política de privacidade de openwaka.com ou do operador da instalação própria. Nesta, análise e exportação de telemetria vêm desligadas.
+Vale em todos os chats. Arquivos e memória dependem de armazenamento. Consulte a política de privacidade de openwaka.com ou do operador da instalação própria. Nesta, análise e exportação de telemetria vêm desligadas. O prazo de retenção das solicitações está em [Acesso antecipado](early-access.md).
 
 A análise do produto mede uso da equipe, aprovações, entrega e cobrança separadamente dos rastros técnicos. Eventos levam categorias, contagens e tempos, nunca conversas, nomes de arquivo ou credenciais. Decisões contam mesmo com falha de entrega. Confirmações podem indicar o público sem citar notas privadas.
 

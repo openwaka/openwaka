@@ -499,6 +499,43 @@ test("a signed-in account whose active team already has Slack gets a team for th
   assert.equal(await userByEmail(slackEmail), undefined);
 });
 
+test("early access refuses a new Slack installer without leaving an account or team", async t => {
+  t.mock.property(process, "env", { ...process.env, WAKA_EARLY_ACCESS_SINCE: "2020-01-01T00:00:00Z", WAKA_EARLY_ACCESS_OPEN: "" });
+  const email = newEmail("blocked-applicant");
+  const team = { id: workspace.id, name: `Blocked ${randomUUID()}` };
+  slackApi(t, { email, team });
+  const result = await finish(await start());
+  assert.equal(result.path, "/apply");
+  assert.equal(result.session, undefined);
+  assert.equal(await userByEmail(email), undefined);
+  assert.equal(await connection(), undefined);
+  assert.equal(await db.$count(tables.organization, eq(tables.organization.name, team.name)), 0);
+});
+
+test("an approval expiring during Slack sign-in leaves no new account or team", async t => {
+  t.mock.property(process, "env", { ...process.env, WAKA_EARLY_ACCESS_SINCE: "2020-01-01T00:00:00Z", WAKA_EARLY_ACCESS_OPEN: "" });
+  const email = newEmail("expiring-applicant");
+  await db.insert(tables.earlyAccessApplication).values({
+    email, company: "Example", role: "operations", companySize: "1-10", companyKind: "agency",
+    chatApps: ["slack"], tools: ["notion"], firstTask: "Reports", locale: "en", sourcePage: "direct",
+    status: "approved", reviewedAt: new Date(),
+  });
+  const auth = await getAuth();
+  const create = auth.api.createOrganization;
+  t.mock.method(auth.api, "createOrganization", async (...args: Parameters<typeof create>) => {
+    await db.update(tables.earlyAccessApplication).set({ reviewedAt: new Date(Date.now() - 366 * 86_400_000) })
+      .where(eq(tables.earlyAccessApplication.email, email));
+    return create(...args);
+  });
+  slackApi(t, { email });
+  const result = await finish(await start());
+  assert.equal(result.path, "/apply");
+  assert.equal(result.session, undefined);
+  assert.equal(await userByEmail(email), undefined);
+  assert.equal(await connection(), undefined);
+  await db.delete(tables.earlyAccessApplication).where(eq(tables.earlyAccessApplication.email, email));
+});
+
 test("the installer sign-in is not an HTTP endpoint", async () => {
   const auth = await getAuth();
   for (const path of ["sign-in-slack-installer", "slack-installer", "signInSlackInstaller", "slack-installer/sign-in-slack-installer"]) {

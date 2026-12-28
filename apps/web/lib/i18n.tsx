@@ -3865,13 +3865,16 @@ const LocaleContext = createContext<LocaleContextType | null>(null);
 export function LocaleProvider({
   children,
   initialLocale,
+  fixed = false,
 }: {
   children: React.ReactNode;
   /** Initial locale selected by the server from the cookie or Accept-Language. */
   initialLocale: Locale;
+  /** A public document's language must not change the visitor's saved preference. */
+  fixed?: boolean;
 }) {
   // Keep the server locale until the client resolves its preference to avoid a language change during hydration.
-  const getSnapshot = React.useCallback(() => currentLocale ?? initialLocale, [initialLocale]);
+  const getSnapshot = React.useCallback(() => fixed ? initialLocale : currentLocale ?? initialLocale, [fixed, initialLocale]);
   const getServerSnapshot = React.useCallback(() => initialLocale, [initialLocale]);
 
   const locale = useSyncExternalStore(
@@ -3886,6 +3889,7 @@ export function LocaleProvider({
   );
 
   useEffect(() => {
+    if (fixed) return;
     // Override the server's cookie or Accept-Language choice only if a local preference was saved.
     const initial = getStoredLocale() ?? initialLocale;
     // Backfill the cookie for users with only a localStorage preference so the next server render uses it.
@@ -3896,7 +3900,7 @@ export function LocaleProvider({
     } else {
       currentLocale = initial;
     }
-  }, [initialLocale]);
+  }, [fixed, initialLocale]);
 
   useEffect(() => {
     if (typeof document !== "undefined") {

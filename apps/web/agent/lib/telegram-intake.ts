@@ -7,13 +7,14 @@ import { resumeAppLink } from "../../lib/chat-connect-callback";
 import { telegramBotUsername } from "../../lib/telegram-bot";
 import { appBaseURL } from "../../lib/auth/origin";
 import { acceptLanguageLocale, type Locale } from "../../lib/locale";
-import { linkedWelcome, memberLocale, teamName } from "./chat-link-copy";
-import { activeConnectedSummary, emptyConnectedSummary } from "./connected-summary";
+import { memberLocale } from "./chat-link-copy";
+import { afterLink, keepFirstQuestion, type LinkedTurn } from "./first-question";
 import { claimNotice } from "./notice-limit";
 
 type Intake = { reply: string; welcome?: WelcomeRecipient } | {
   member: NonNullable<Awaited<ReturnType<typeof telegramMemberOf>>>;
   telegramUserId: string;
+  wake?: LinkedTurn;
 };
 
 const copy = {
@@ -112,15 +113,17 @@ export async function telegramIntake(message: TelegramMessage, env = process.env
     if (outcome?.status !== "linked") return { reply: say.invalid + linkUrl };
     captureConversion("waka_channel_connected", outcome.userId, undefined, { org_id: outcome.organizationId, channel: "telegram", source: "agent", ...(outcome.relinked && { change_kind: "relink" }) });
     await resumeAppLink("telegram", outcome.codeHash);
-    const [locale, connected] = await Promise.all([
-      memberLocale(outcome),
-      activeConnectedSummary({ orgId: outcome.organizationId, userId: outcome.userId, env }).catch(() => emptyConnectedSummary()),
-    ]);
-    return { welcome: { orgId: outcome.organizationId, userId: outcome.userId }, reply: linkedWelcome[locale ?? senderLocale](teamName(outcome.organizationName), connected) };
+    const result = await afterLink("telegram", userId, outcome, senderLocale, env);
+    if (result.kind === "reply") return { welcome: result.welcome, reply: result.text };
+    const { memberId, boundAt, organizationId: orgId, userId: linkedUserId } = outcome;
+    return { member: { memberId, boundAt, orgId, userId: linkedUserId }, telegramUserId: userId, wake: result };
   }
 
   const member = await telegramMemberOf(userId);
-  if (!member) return { reply: say.linkFirst + linkUrl };
+  if (!member) {
+    await keepFirstQuestion("telegram", userId, text || message.caption, message.attachments.length > 0);
+    return { reply: say.linkFirst + linkUrl };
+  }
   if (start) {
     const locale = await memberLocale({ userId: member.userId, organizationId: member.orgId }) ?? senderLocale;
     return { reply: copy[locale].alreadyLinked };

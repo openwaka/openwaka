@@ -32,6 +32,8 @@ Repository pages show the last committed snapshot. Treat results older than 24 h
 
 ## Unit and integration tests
 
+Early access uses real-Postgres regression suites in `lib/auth/early-access.test.ts`, `lib/api/early-access.test.ts`, `lib/api/platform-early-access.test.ts` and `lib/auth/account-flow.test.ts`. They cover default-off admission, atomic grants, expiry without cleanup, retention, deletion, public response privacy, retry-safe platform decisions, failed resend, nonlocking previews and activation without premature credits. Welcome checks also cover masked-email OTP, wrong accounts, explicit choice for existing members, failure then retry, and simultaneous claims. `agent/lib/web-introduction.test.ts` checks localized fixed greetings, actual grants, bounded plain task text and the optional community link. `pnpm e2e early-access` exercises application → platform approval → captured email → same-card code → credited team → first chat message, including a declined application approved later, blocked sign-in, forwarded links, keyboard skip and repeat visits at desktop and phone widths. Its isolated stack enables the gate and a dummy platform token; other specs leave the switches unset. Mail and analytics go only to local fakes.
+
 Tests import connector fakes from `@waka/connector-client/testing` and in-memory stores and database fixtures from `@waka/db/testing`.
 
 `pnpm test` runs `pnpm -r --if-present test` through [`scripts/test-db.mjs`](../scripts/test-db.mjs), then `pnpm run test:scripts` checks migration SQL and runs the Python and Node script suites. Most tests under `apps/web`, `packages/db` and `packages/connector-client` use `node:test` with `tsx`; SQL behavior (locks, constraints, scheduling) is tested on a real Postgres.
@@ -556,6 +558,8 @@ It creates a `waka_e2e_eve_*` database, starts a mock Meta Graph API and `next d
 It prints `PASS` or `FAIL` and exits 1 on failure (2 when the key is missing). On failure it keeps the temporary directory with `web.log` and `model-calls.jsonl`. Model calls are counted by [`count-model-calls.mjs`](../scripts/e2e/count-model-calls.mjs), a `node --import` preload for the web process.
 
 Real-model output varies, so the assertions are loose. Turn anything the check finds into a deterministic test.
+
+Run `WAKA_E2E_BROWSER=firefox pnpm e2e web-telegram web-imessage web-whatsapp-deploy` to check that a private message sent before linking reaches the fake model and gets a reply as soon as linking succeeds.
 
 ## iMessage checks
 

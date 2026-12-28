@@ -900,7 +900,7 @@ const slack = slackChannel({
   renderers: [{
     interactionCard(card, next) {
       const pending = renderingApprovals.getStore()?.[card.interaction.interactionId];
-      const parts = localizeSlackApprovalCard({ ...card, alwaysApproved: pending?.alwaysApproved, requester: pending?.requester }, next(card), pending?.locale) as ReturnType<typeof next>;
+      const parts = localizeSlackApprovalCard({ ...card, superseded: pending?.superseded, alwaysApproved: pending?.alwaysApproved, requester: pending?.requester }, next(card), pending?.locale) as ReturnType<typeof next>;
       return slackRelayCard(card.interaction, slackBrowserCard(card.interaction, parts));
     },
     events: {
@@ -1194,6 +1194,7 @@ const slack = slackChannel({
         }
         const pending = state.wakaPendingApprovals;
         const card = pending?.[event.data.interactionId];
+        if (card && event.data.outcome === "withdrawn" && event.data.reason === "superseded-by-message") card.superseded = true;
         if (card) card.alwaysApproved = await settledAlwaysApprove(ctx, card, event.data.outcome);
         trackSettledInteraction(state, event.data.interactionId);
         await renderingApprovals.run(pending, next);

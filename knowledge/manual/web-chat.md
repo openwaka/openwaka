@@ -18,7 +18,7 @@ The console's Chat page is private between you and your team's Waka. It shares s
 ## Availability and prerequisites
 
 - A job's run, Activity card or email links to its private conversation, titled with a way back to Chat. Other members, including admins, cannot read it. The console cannot start jobs yet.
-- The console opens Chat after sign-in, with no setup unless your installation asks a new team's admin to [finish two steps](getting-started.md).
+- Team members open Chat after sign-in, subject to [setup](getting-started.md). Creating a team may need [early-access approval](early-access.md).
 - Each team has its own main chat. Switching teams opens that team’s chat. It shows the latest 100 messages and expires after seven days without a message.
 
 ## How to use it

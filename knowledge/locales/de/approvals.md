@@ -51,6 +51,8 @@ Nur wer anfragt, entscheidet. Über [eingereichte Skills](skill-submissions.md) 
 
 ## Verwendung
 
+Wenn eine einzelne Aktion auf Ihre Freigabe wartet, können Sie zuerst fragen „Wer bekommt die Nachricht?“. Waka antwortet, ohne die Nachricht zu senden. Falls Ihre Entscheidung noch nötig ist, nutzen Sie die neue Karte oder die nummerierte Liste unter der Antwort. Die alten Schaltflächen sind nicht mehr aktiv.
+
 Für eine Aktion im selben Chat kann „Ja, so abschicken“ einmal gelten. „Ja, aber um 15 Uhr“ führt zu einer neuen Karte. Fragen, Zögern, Ablehnung und Themenwechsel geben nichts frei. Für Browserschritte, mehr Zeit, Auto und neue Budgets die Karte nutzen.
 
 Sagen Sie „Ich möchte das erst freigeben“, zeigt Waka auch für Aktionen verbundener Apps eine Karte, die sonst direkt laufen.

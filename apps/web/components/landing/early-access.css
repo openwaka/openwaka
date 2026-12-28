@@ -28,7 +28,7 @@
   color: white;
   text-align: left;
   overflow: hidden;
-  mask: radial-gradient(circle at 65% 0, transparent 9px, black 10px), radial-gradient(circle at 65% 100%, transparent 9px, black 10px);
+  mask: radial-gradient(circle at 60% 0, transparent 9px, black 10px), radial-gradient(circle at 60% 100%, transparent 9px, black 10px);
   mask-composite: intersect;
 }
 .editorial .access-ticket:hover { background: #081b9d; color: white; }
@@ -37,11 +37,12 @@
 .access-ticket-main { display: flex; flex: 1; min-width: 0; flex-direction: column; justify-content: center; padding: 16px 20px; }
 .access-ticket-main strong { font-size: 21px; line-height: 1.25; letter-spacing: -.025em; }
 .access-ticket-main > span { margin-top: 4px; font-size: 14px; line-height: 1.35; font-weight: 500; }
-.access-ticket-stub { display: flex; flex: 0 0 35%; min-width: 0; flex-direction: column; align-items: center; justify-content: center; padding: 12px 8px; border-left: 2px dashed #ffffff80; text-align: center; }
+.access-ticket-stub { display: flex; flex: 0 0 40%; min-width: 0; flex-direction: column; align-items: center; justify-content: center; padding: 12px 8px; border-left: 2px dashed #ffffff80; text-align: center; }
 .access-ticket-amount { font-family: var(--display); font-size: 52px; line-height: 1; white-space: nowrap; }
 .access-ticket-amount:lang(pt-BR) { font-size: 42px; }
 .access-ticket-stub > span + span { margin-top: 4px; font-size: 14px; line-height: 1.25; font-weight: 600; }
-.hero-actions:has(.access-ticket) { display: flex; width: 100%; gap: 16px; }
+.access-ticket-stub > span + span > span { white-space: nowrap; }
+.editorial .hero-actions:has(.access-ticket) { display: flex; width: 100%; gap: 16px; }
 .editorial .hero-actions .access-ticket { flex: 1 1 340px; height: auto; padding: 0; gap: 0; }
 @media (min-width: 1600px) {
   .hero-actions:has(.access-ticket) .demo-booking { height: 104px; }

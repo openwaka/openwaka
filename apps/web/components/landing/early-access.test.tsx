@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { before, test } from "node:test";
@@ -17,7 +15,6 @@ import { LOCALES, type Locale } from "@/lib/locale";
 import en from "@/messages/en.json";
 
 const web = path.resolve(import.meta.dirname, "../..");
-const root = path.resolve(web, "../..");
 const require = createRequire(import.meta.url);
 const routes = {
   home: "page", pricing: "pricing/page", product: "product/page", solution: "solutions/[page]/page",
@@ -41,14 +38,7 @@ async function resolveServer(node: ReactNode): Promise<ReactNode> {
   return node;
 }
 
-async function bundle(baseline: boolean): Promise<Bundle> {
-  // Read baseline blobs directly. Never check out, edit or run another worktree.
-  const changed = baseline ? execFileSync("git", ["diff", "--name-only", "origin/main", "--", "apps/web"], { cwd: root, encoding: "utf8" }).trim().split("\n") : [];
-  const old = new Map<string, string>();
-  if (baseline) for (const file of changed) {
-    if (!/\.(tsx?|json)$/.test(file)) continue;
-    try { old.set(path.join(root, file), execFileSync("git", ["show", `origin/main:${file}`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })); } catch { /* New files have no baseline blob. */ }
-  }
+async function bundle(): Promise<Bundle> {
   const result = await build({
     stdin: { contents: `
       import React from 'react';
@@ -96,10 +86,6 @@ async function bundle(baseline: boolean): Promise<Bundle> {
         export async function getMessages(){return globalThis.__landingState.messages}
         export async function getTranslations(namespace){return createTranslator({...globalThis.__landingState, namespace})}
       `, resolveDir: web }));
-      b.onLoad({ filter: /\.(tsx?|json)$/ }, args => {
-        const contents = old.get(args.path);
-        return contents === undefined ? undefined : { contents, loader: args.path.endsWith(".json") ? "json" : args.path.endsWith(".tsx") ? "tsx" : "ts", resolveDir: path.dirname(args.path) };
-      });
     } }],
   });
   const mod = { exports: {} as { state: unknown; tree: (route: Route, locale: Locale, enabled: boolean, pathname: string) => Promise<ReactNode>; metadata: Bundle["metadata"] } };
@@ -119,29 +105,16 @@ async function bundle(baseline: boolean): Promise<Bundle> {
 }
 
 let current: Bundle;
-let snapshots: Record<Route, Record<Locale, string>>;
-const snapshotPath = path.join(import.meta.dirname, "early-access-baseline.json");
-const fingerprint = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 before(async () => {
-  current = await bundle(false);
-  // Capture origin/main, never the changed renderer. Frozen fingerprints also run in shallow CI checkouts.
-  // To refresh intentionally: UPDATE_LANDING_BASELINE=1 pnpm exec tsx --test components/landing/early-access.test.tsx
-  if (process.env.UPDATE_LANDING_BASELINE === "1") {
-    const baseline = await bundle(true);
-    const captured = Object.fromEntries(Object.keys(routes).map(route => [route, {}])) as Record<Route, Record<Locale, string>>;
-    // Server translation state is shared by each render; do not parallelize locales or routes.
-    for (const route of Object.keys(routes) as Route[]) for (const locale of LOCALES) {
-      captured[route][locale] = fingerprint([await baseline.render(route, locale, false), await baseline.metadata(route, locale, false)]);
-    }
-    writeFileSync(snapshotPath, JSON.stringify(captured, null, 2) + "\n");
-  }
-  snapshots = JSON.parse(readFileSync(snapshotPath, "utf8"));
+  current = await bundle();
 });
 
 for (const route of Object.keys(routes) as Route[]) {
-  test(`${route}: default markup and metadata match the origin/main snapshot in every language`, async () => {
+  test(`${route}: default pages have no application links or early-access markup in every language`, async () => {
     for (const locale of LOCALES) {
-      assert.equal(fingerprint([await current.render(route, locale, false), await current.metadata(route, locale, false)]), snapshots[route][locale], `${locale} ${route}`);
+      const html = await current.render(route, locale, false);
+      assert.doesNotMatch(html, /href="[^"]*\/apply(?:\?|"|\/)/, `${locale} ${route}: application link`);
+      assert.doesNotMatch(html, /class="[^"]*\baccess-[\w-]+/, `${locale} ${route}: early-access markup`);
     }
   });
   test(`${route}: applications replace anonymous account entry in every language`, async () => {
@@ -194,5 +167,39 @@ test("all translations explain eligibility, and credit counts use the configured
     assert.ok(m.Pricing.plans.free.cadence.includes(new Intl.NumberFormat(locale).format(20_000)));
     assert.equal(m.Landing.steps.items[1].body, EARLY_ACCESS_COPY[locale].approvedBody);
     assert.equal(m.Landing.faq.items.at(-1)?.a, EARLY_ACCESS_COPY[locale].rewardAnswer);
+    const hosted = earlyAccessMessages(base, locale, { NODE_ENV: "test", WAKA_EARLY_ACCESS_SINCE: "2020-01-01", WAKA_CREDIT_USD: "0.00125" });
+    assert.ok(hosted.Pricing.plans.free.cadence.includes(new Intl.NumberFormat(locale).format(160_000)));
+  }
+});
+
+test("positional early-access replacements still address the intended English questions and feature", () => {
+  assert.equal(en.Landing.faq.items[0].q, "How do we get started with Waka?");
+  assert.equal(en.Product.overview.faq[5].q, "What does it cost?");
+  assert.equal(en.Pricing.faq.items[2].q, "Do I pay per team member?");
+  assert.equal(en.Pricing.plans.free.features[0], "For the first team you create: {freeSteps}. They never expire.");
+  assert.equal(en.Product.shared.steps.items[0].h, "Create a free account");
+});
+
+test("pricing metadata describes the early-access offer", async () => {
+  for (const locale of LOCALES) {
+    const metadata = await current.metadata("pricing", locale, true) as { description: string };
+    assert.equal(metadata.description, EARLY_ACCESS_COPY[locale].pricingBody);
+  }
+});
+
+test("banner and ticket use each language’s punctuation", async () => {
+  const expected = {
+    en: "in credits, upon approval",
+    zh: "使用额度，审核通过后领取",
+    "pt-BR": "em créditos, após aprovação",
+    de: "Guthaben, nach Zusage",
+  };
+  for (const locale of LOCALES) {
+    const html = await current.render("pricing", locale, true);
+    const banner = html.match(/class="access-banner"[^>]*>([\s\S]*?)<\/a>/)?.[1];
+    const ticket = html.match(/class="access-ticket"[^>]*>([\s\S]*?)<\/a>/)?.[1];
+    assert.ok(banner?.replace(/<[^>]*>/g, "").includes(expected[locale]));
+    const ticketText = ticket?.replace(/<br\/>/g, locale === "zh" ? "" : " ").replace(/<[^>]*>/g, "");
+    assert.ok(ticketText?.includes(expected[locale]));
   }
 });

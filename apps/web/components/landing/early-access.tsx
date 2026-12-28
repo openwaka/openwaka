@@ -31,7 +31,7 @@ export function useEarlyAccess() {
 export function AccessTicket({ copy }: { copy: EarlyAccessCopy }) {
   return <>
     <span className="access-ticket-main"><strong>{copy.apply}</strong><span>{copy.time}</span></span>
-    <span className="access-ticket-stub"><span className="access-ticket-amount">{copy.amount}</span><span>{copy.credits},<br />{copy.approval}</span></span>
+    <span className="access-ticket-stub"><span className="access-ticket-amount">{copy.amount}</span><span>{copy.credits}{copy.comma.trimEnd()}<br /><span>{copy.approval}</span></span></span>
   </>;
 }
 
@@ -40,6 +40,6 @@ export function EarlyAccessBanner() {
   const signedIn = useSignedIn();
   if (!access || access.source === "home") return null;
   return <a href={access.href} className="access-banner" onClick={() => captureEntryClick(signedIn, "navigation", access.href, access.href)}>
-    <span>{access.copy.apply}. </span><strong>{access.copy.amount} {access.copy.credits}, {access.copy.approval}</strong>
+    <span>{access.copy.apply}{access.copy.sentenceEnd}</span><strong>{access.copy.amount} {access.copy.credits}{access.copy.comma}{access.copy.approval}</strong>
   </a>;
 }

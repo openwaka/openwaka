@@ -23,10 +23,10 @@ export async function room(f: Case) {
 export async function memory(f: Case, session: Session, slot: "organization" | "personal" | "channel") {
   const { conversationMemory } = await import("../../agent/lib/memory-slot");
   const { memoryBackend } = await import("../../agent/lib/memory-store");
-  const { memoryGrant, recordOrgMemoryWritable } = await import("../../agent/lib/memory-scope");
+  const { memoryGrant, recordOrgMemoryAccess } = await import("../../agent/lib/memory-scope");
   const grant = await memoryGrant(slot, session.auth, f.signal, true);
   if (!grant?.writable) throw new Error("Missing writable memory grant for " + slot);
-  if (slot === "organization") await recordOrgMemoryWritable(session.id, session.auth, true);
+  if (slot === "organization") await recordOrgMemoryAccess(session.id, session.auth, grant);
   const eve = createRequire(createRequire(resolve("package.json")).resolve("eve/evals"));
   const namespace = defaultNamespace({ appRoot: "openwaka", node: "__root__", slot });
   const scope = eve("#memory/state.js").createMemoryScope({ slot, namespace, scope: grant.scope });

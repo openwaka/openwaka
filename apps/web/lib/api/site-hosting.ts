@@ -265,7 +265,9 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
           const response = await request(siteUrl(docId) + "/sign-in", {
             redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())),
           }).catch(() => null);
-          if (response?.status === 200) return;
+          if (response?.status === 200) {
+            return { projectId: id, deploymentId: build, previousDeploymentId: existing?.targets?.production?.id ?? null };
+          }
           await wait(1000);
         } while (Date.now() < deadline);
         const previous = existing?.targets?.production?.id;
@@ -278,6 +280,13 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
       state = exact(docId, deployment.parse(await api("vercel", "/v13/deployments/" + build)));
     }
     throw new SiteError("Site deployment timed out. Check its status before retrying.");
+  }
+  async function rollback(docId: string, deployed: { projectId: string; deploymentId: string; previousDeploymentId: string | null }) {
+    const { projectId: id, deploymentId: build, previousDeploymentId: previous } = deployed;
+    if (!previous || previous === build) return;
+    const current = await lookup(docId);
+    if (!current || current.id !== id || current.targets?.production?.id !== build) return;
+    await api("vercel", `/v1/projects/${id}/rollback/${encodeURIComponent(previous)}`, "POST");
   }
   async function projectId(docId: string) {
     return (await lookup(docId))?.id ?? null;
@@ -342,5 +351,5 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
     if (resource) await api("vercel", "/v9/projects/" + resource.id, "DELETE");
     await neon.remove(docId);
   }
-  return { neon, projectId, deploy, deployPreview, removePreview, remove };
+  return { neon, projectId, deploy, rollback, deployPreview, removePreview, remove };
 }

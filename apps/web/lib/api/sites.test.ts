@@ -7,7 +7,7 @@ import { docDataResponse, docDetailResponse, docDeleteResponse, docManageRespons
 import { siteFiles, unpackSite } from "./site-source";
 import { createSitePreview, publishSite, syncAllSites, syncTeamSites } from "./sites";
 import { lockOrganization } from "../auth/team-limit";
-import { db, siteDatabase, siteMigrationStatements, tables, transaction, readDoc, readDocPdf, readDocSource, listDocs, withDeletionLock } from "@waka/db";
+import { db, docDataConfirmation, docDataSources, siteDatabase, siteMigrationStatements, tables, transaction, readDoc, readDocPdf, readDocSource, listDocs, withDeletionLock } from "@waka/db";
 import { eq } from "drizzle-orm";
 import { TestClient, makeTestOrg, dropTestOrgs, dropTestUsers } from "@waka/db/testing";
 
@@ -386,4 +386,95 @@ test("membership changes and Site access sync do not block on an in-flight Site 
   assert.equal(updated.version.number, 2);
   assert.equal(await member(email(teammate)), undefined, "post-build sync keeps removed teammate out");
   assert.equal((await member("client@example.com")).account, "North");
+});
+
+test("pre-build sync never writes back a removed teammate, personal live-data restore checks owner before deploy, and mid-build rename rolls back", async t => {
+  const org = await makeTestOrg(), users = [randomUUID(), randomUUID()];
+  t.after(async () => { await dropTestOrgs([org]); await dropTestUsers(users); });
+  const [owner, admin] = users;
+  const email = (id: string) => id + "@example.com";
+  for (const id of users) {
+    await db.insert(tables.user).values({ id, email: email(id), emailVerified: true, name: "Member" });
+    await db.insert(tables.member).values({ id, organizationId: org, userId: id, role: id === admin ? "admin" : "member" });
+  }
+  const { actor, blobs, calls, member, page } = await testSite(t, org, owner);
+
+  // 1. Publish v1 with a personal live-data source owned by `owner`.
+  const [conn] = await db.insert(tables.connection).values({
+    organizationId: org, provider: "crm", ownerMemberId: owner, accountLabel: "Owner CRM", status: "active",
+    remoteUserId: "remote", connectedAccountId: "conn-personal-1", providerConfigId: "config", remoteProjectId: "project",
+  }).returning();
+  const personalSource = [{
+    name: "orders", memberId: owner, connectionId: conn!.id, customApiId: null, mcpServerId: null,
+    operation: "crm.list_orders", input: {}, selection: { rows: "items", fields: ["id"] }, refreshMinutes: 60,
+  }];
+  const livePage = file("app/page.tsx", `import { requireMember } from "@/lib/member";\nimport { liveData } from "@/lib/waka";\nexport default async function Page(){ await requireMember(); await liveData("orders"); return null; }`);
+  const confirmV1 = await docDataConfirmation(null, personalSource, "team", []);
+  const v1 = await publishSite({ actor, blobs, title: "Owner Portal", files: [livePage], data: personalSource, confirmData: confirmV1 });
+  const docId = v1.doc.id;
+  assert.equal(calls.liveDeployment, "build-1");
+
+  // Publish v2 without live data.
+  const v2 = await publishSite({ actor, docId, expectedVersion: 1, blobs, files: [page], data: [] });
+  assert.equal(v2.version.number, 2);
+  assert.equal(calls.liveDeployment, "build-2");
+
+  // 2. Another admin restoring v1 (with owner's personal live data) is refused with data_owner_required BEFORE any Vercel deploy.
+  const buildsBeforeRestore = calls.builds;
+  const v1Sources = await docDataSources(v1.version.id);
+  const restoreConfirm = await docDataConfirmation(v1.version.id, v1Sources, "team", []);
+  await assert.rejects(
+    docRestoreResponse({ organizationId: org, userId: admin }, docId, { confirmRestore: true, version: 1, expectedVersion: 2, confirmData: restoreConfirm }, blobs),
+    /data_owner_required/,
+  );
+  assert.equal(calls.builds, buildsBeforeRestore, "data_owner_required must fail before triggering any Vercel deployment");
+
+  // 3. Removing a teammate after publishSite starts (during Neon lookup) followed by a failed build never writes them back.
+  const third = randomUUID();
+  t.after(() => dropTestUsers([third]));
+  await db.insert(tables.user).values({ id: third, email: email(third), emailVerified: true, name: "Leaving" });
+  await db.insert(tables.member).values({ id: third, organizationId: org, userId: third, role: "member" });
+  await syncTeamSites(org, db);
+  assert.equal((await member(email(third))).role, "team");
+
+  let removedDuringNeon = false;
+  const baseFetch = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (url: string | URL | Request, init?: RequestInit) => {
+    const u = String(url instanceof Request ? url.url : url);
+    if (!removedDuringNeon && u.includes("console.neon.tech") && u.includes("/connection_uri")) {
+      removedDuringNeon = true;
+      await transaction(async tx => {
+        await lockOrganization(tx, org);
+        await tx.delete(tables.member).where(eq(tables.member.id, third));
+        await syncTeamSites(org, tx);
+      });
+    }
+    return baseFetch(url, init);
+  });
+  calls.fail = true;
+  await assert.rejects(publishSite({ actor, docId, expectedVersion: 2, blobs, files: [page] }), /compile failure/);
+  calls.fail = false;
+  assert.equal(removedDuringNeon, true);
+  assert.equal(await member(email(third)), undefined, "removed teammate must stay removed even after a failed build");
+
+  // 4. Renaming the Doc mid-build rejects with version_conflict AND rolls back Vercel to the previous deployment (build-2).
+  let enteredBuild!: () => void;
+  let finishBuild!: () => void;
+  const inBuild = new Promise<void>(resolve => { enteredBuild = resolve; });
+  const resumeBuild = new Promise<void>(resolve => { finishBuild = resolve; });
+  t.mock.method(globalThis, "fetch", async (url: string | URL | Request, init?: RequestInit) => {
+    const u = String(url instanceof Request ? url.url : url);
+    if (u.includes("api.vercel.com/v13/deployments") && init?.method === "POST") {
+      enteredBuild();
+      await resumeBuild;
+    }
+    return baseFetch(url, init);
+  });
+  const renameBuild = publishSite({ actor, docId, expectedVersion: 2, blobs, files: [page] });
+  await inBuild;
+  await docManageResponse(actor, docId, { title: "Renamed Portal" });
+  finishBuild();
+  await assert.rejects(renameBuild, /version_conflict/);
+  assert.equal(calls.liveDeployment, "build-2", "Vercel must roll back to build-2 when publishDoc rejects after deploy");
+  assert.ok(calls.rollbacks.includes("build-2"));
 });

@@ -32,6 +32,7 @@ export async function testSite(t: TestContext, organizationId: string, userId: s
   let name = "";
   const calls = {
     projects: true, builds: 0, previewBuilds: 0, fail: false, previewFail: false, removalError: false,
+    liveDeployment: "" as string, rollbacks: [] as string[],
     removed: [] as string[], previewBranch: false, previewAlias: "" as string, removedPreviewBranches: 0, removedAliases: [] as string[],
   };
   const fallback = globalThis.fetch;
@@ -41,7 +42,7 @@ export async function testSite(t: TestContext, organizationId: string, userId: s
     if (hostname !== "api.vercel.com" && hostname !== "console.neon.tech") return fallback(url, init);
     if (searchParams.has("search")) name = searchParams.get("search")!;
     const project = { id: "project", name, org_id: "org", oidcTokenConfig: { enabled: false }, ssoProtection: null,
-      targets: { production: { id: "build" } } };
+      targets: { production: calls.liveDeployment ? { id: calls.liveDeployment } : null } };
     if (init?.method === "DELETE") {
       if (calls.removalError) return new Response(null, { status: 503 });
       if (hostname === "console.neon.tech" && pathname.includes("/branches/preview-branch")) {
@@ -99,11 +100,24 @@ export async function testSite(t: TestContext, organizationId: string, userId: s
       calls.previewAlias = alias;
       return Response.json({ alias });
     }
+    if (pathname.includes("/rollback/") && init?.method === "POST") {
+      const target = decodeURIComponent(pathname.split("/rollback/").pop()!);
+      calls.rollbacks.push(target);
+      calls.liveDeployment = target;
+      return Response.json({});
+    }
+    if (pathname.includes("/promote/") && init?.method === "POST") {
+      const target = decodeURIComponent(pathname.split("/promote/").pop()!);
+      calls.liveDeployment = target;
+      return Response.json({});
+    }
     if (pathname.endsWith("/deployments")) {
       const body = JSON.parse(String(init?.body ?? "{}")) as { target?: string };
       if (body.target === "production") {
         calls.builds++;
-        return Response.json({ id: "build", name, projectId: "project", readyState: calls.fail ? "ERROR" : "READY" });
+        const id = "build-" + calls.builds;
+        if (!calls.fail) calls.liveDeployment = id;
+        return Response.json({ id, name, projectId: "project", readyState: calls.fail ? "ERROR" : "READY" });
       }
       calls.previewBuilds++;
       return Response.json({ id: "preview-build", name, projectId: "project", readyState: calls.previewFail ? "ERROR" : "READY" });

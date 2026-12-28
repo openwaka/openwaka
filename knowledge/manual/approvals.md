@@ -13,11 +13,11 @@ ownerDoc: docs/channels.md
 
 ## What it does
 
-Waka does [what you clearly ask for](approval-modes.md) without a card when it stays in your company and can be undone. If it is not sure, a card asks you about:
+Waka does [what you clearly ask for](approval-modes.md) without a card for reversible work inside your company. When unsure, it asks about:
 
 - Slack DMs, including groups and yourself, and your [answer](channel-slack.md) to a teammate’s DM question.
 - [Creating, joining, leaving or archiving Slack channels, topic changes, invites and removals](slack-channel-management.md).
-- Admin changes to style, instructions, invitations or [settings](change-settings-in-chat.md).
+- Admin changes to style, instructions, invites or [settings](change-settings-in-chat.md).
 - App sends, forwards, deletes, [SharePoint](sharepoint.md) overwrites and calendar changes with guests or notifications.
 - Renaming accounts or sharing them with named teammates.
 - [Custom API](custom-integrations.md) changes and [MCP tools](custom-mcp-servers.md) that can change something.
@@ -40,30 +40,32 @@ It always asks about:
 - Publishing or changing a [site with sign-in](sites-with-sign-in.md), its data or its clients.
 - Paid data above US$0.30 per request by default or above your chat or run budget, and chat budget changes. Cards warn if the cost can be higher. Approve once, set a 7-day chat budget or deny.
 
-After 25 minutes, Waka usually asks to continue. Choose **Approve** or **Stop**.
+After 25 minutes, Waka usually asks you to **Approve** or **Stop**.
 
-If an [automation](scheduled-tasks.md) continues a private web, WhatsApp, Telegram or Slack chat, Waka reads new messages. Ask again after the run for more.
+An [automation](scheduled-tasks.md) continuing a private web, WhatsApp, Telegram or Slack chat reads new messages. Ask again after it runs.
 
-Only the creator can **Continue**. Waka sends finished work and lists gaps on **Stop here**, a new message, 24 hours of silence or no safe way to ask. It then answers new messages. Shared rooms and iMessage skip this card.
+Only the creator can **Continue**. On **Stop here**, a new message, 24 hours of silence or no safe way to ask, Waka sends what is ready, lists gaps and answers new messages. Shared rooms and iMessage skip this card.
 
 Switching or reconnecting accounts voids pending approvals.
 
 ## Availability and prerequisites
 
-Only the requester decides, or any admin for a submitted skill. Use the card’s button, label or number.
+The requester decides. Any admin can review a submitted skill. Use the button, label or number.
 
 - Web buttons lock after a choice or new message. [Google comment](google-comments.md) cards stay open: click only.
-- WhatsApp has buttons or a numbered list, iMessage only numbers.
+- WhatsApp has buttons or numbers. iMessage uses numbers.
 - Telegram buttons apply to one request in your linked DM.
 - Authorized Slack guests approve their requests. Type only to Waka. [Slack Connect](channel-slack.md) defaults to review in the internal thread you asked in or [your DM](slack-notices.md) within 24 hours. Approval posts the draft and files and opens new Docs to anyone with the link. Edits need review. **Reject** discards drafts and unchanged new Docs.
 
 ## How to use it
 
-In the same chat, “Go ahead, send it” can approve once. “Yes, but make it 3pm” gets a new card. Questions, doubts, refusals and topic changes never approve. Use buttons for browser steps, time limits, automatic approval and new budgets.
+“Go ahead, send it” can approve once in the same chat. “Yes, but make it 3pm” gets a new card. Questions, doubts, refusals and topic changes never approve. Use buttons for browser steps, time limits, automatic approval and new budgets.
 
 Say “let me approve first” for a card on direct app actions.
 
-Colleagues can read shared cards but cannot answer. In followed Slack threads, edits need no mention. To approve, click or mention only @Waka. `!stop` and `!mute` never approve.
+Gmail cards show the name and size of inline attachments. Approve again if a file changes.
+
+Colleagues can read shared cards. Only you can answer. In followed Slack threads, edits need no mention. To approve, click or mention only @Waka. `!stop` and `!mute` never approve.
 
 Internal [Teams](channel-teams.md) cards appear where you ask, even for [other rooms](teams-other-rooms.md). Others arrive by DM. DM Waka for missing cards. Approve external drafts there within 24 hours.
 
@@ -71,9 +73,9 @@ Internal [Teams](channel-teams.md) cards appear where you ask, even for [other r
 
 - Automations stop for sign-in and skip unapproved actions. Schedules can use [steps you approve ahead or when they ask](automation-approvals.md) and AIsa budgets.
 - Without approval, a scheduled run can cancel its own personal automation or postpone a one-off (up to 3 times in 7 days, without an explicit AIsa budget).
-- Give recipients and text. Waka rejects encoded messages, headers and credentials. If shortened, choose **View all** in Slack or ask for all of it.
+- Give recipients and text. Waka rejects encoded messages, headers and credentials. Use Slack’s **View all** or ask for the full text.
 - In WhatsApp, iMessage, Telegram and Teams DMs, long lists precede cards in up to six messages. Longer lists use web chat.
-- For 2–20 items on one account, select on web, Slack or pilot Teams, tap numbers on Telegram or reply with numbers, ALL or NONE on WhatsApp or iMessage. Waka reports skips and failures. Expired access ends it. Changes need approval.
+- For 2–20 items on one account, select on web, Slack or pilot Teams, tap numbers on Telegram or reply with numbers, ALL or NONE on WhatsApp or iMessage. Waka reports skips and failures. Expired access stops the batch. Changes need approval.
 - Review GitHub files by repository. Check paths, branch, message, overwrites and deletions. Contents are hidden. One commit per file.
 - Slack [check-ins and cover answers](proactive-updates.md) need no approval.
 

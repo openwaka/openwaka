@@ -355,7 +355,7 @@ function handle(state, method, path, body, language, query) {
       const fault = account.sequence?.length ? account.sequence.shift() : account.fault;
       const invalid = fault === "invalid_input" || action.inputSchema.required.some((key) => typeof input[key] !== "string")
         || (input.attachments !== undefined && (!Array.isArray(input.attachments) || input.attachments.some(
-          (file) => !file || typeof file.name !== "string" || typeof file.contentBase64 !== "string")));
+          (file) => !file || typeof (file.name ?? file.filename) !== "string" || typeof file.contentBase64 !== "string")));
       const out = invalid
         ? { status: 400, payload: { success: false, errorCode: "invalid_input", errorMessage: "Check the action schema." } }
         : typeof account.outputs?.[actionId] === "function" ? account.outputs[actionId](input)

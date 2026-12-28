@@ -277,6 +277,12 @@ async function starterClaimed(database: Database, lookupHashes: string[]): Promi
 }
 
 const STARTER_IP_PREFIX = "starter-ip-24h";
+const STARTER_IP_LIMIT = 2;
+
+function parseStarterIpCount(value: string): number {
+  const parsed = Number.parseInt(value, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+}
 
 function starterIp(headers?: Headers | null) {
   if (headers) {
@@ -301,14 +307,22 @@ async function starterIpAvailable(tx?: Database, headers?: Headers | null) {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${"waka:starter-ip:" + hash}, 0))`);
     }
   }
-  const used = await (tx ?? db).$count(cache, and(
-    eq(cache.keyPrefix, STARTER_IP_PREFIX), inArray(cache.cacheKey, lookupHashes), sql`${cache.expiresAt} > now()`,
-  ));
-  if (used) return false;
+  const rows = await (tx ?? db).select({ cacheKey: cache.cacheKey, value: cache.value, expiresAt: cache.expiresAt })
+    .from(cache)
+    .where(and(
+      eq(cache.keyPrefix, STARTER_IP_PREFIX),
+      inArray(cache.cacheKey, lookupHashes),
+      sql`${cache.expiresAt} > now()`,
+    ));
+  const used = rows.reduce((sum, row) => sum + parseStarterIpCount(row.value), 0);
+  if (used >= STARTER_IP_LIMIT) return false;
   if (tx) {
-    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
-    await tx.insert(cache).values({ keyPrefix: STARTER_IP_PREFIX, cacheKey: primaryHashes[0]!, value: "1", expiresAt })
-      .onConflictDoUpdate({ target: [cache.keyPrefix, cache.cacheKey], set: { expiresAt } });
+    const primaryKey = primaryHashes[0]!;
+    const activePrimary = rows.find(row => row.cacheKey === primaryKey);
+    const nextValue = String(activePrimary ? parseStarterIpCount(activePrimary.value) + 1 : 1);
+    const expiresAt = activePrimary?.expiresAt ?? new Date(Date.now() + 24 * 60 * 60 * 1000);
+    await tx.insert(cache).values({ keyPrefix: STARTER_IP_PREFIX, cacheKey: primaryKey, value: nextValue, expiresAt })
+      .onConflictDoUpdate({ target: [cache.keyPrefix, cache.cacheKey], set: { value: nextValue, expiresAt } });
   }
   return true;
 }

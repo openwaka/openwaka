@@ -523,11 +523,11 @@ Creating a script or changing it in chat shows its full source in the approval. 
 
 ## System routines
 
-A team with Slack has two routines that Waka can run on its own, both off until an admin turns them on: Heartbeat, a check-in on stuck work, and Workflow Discovery, a search for repeated work Waka could take over. They are not `Reminder` rows: nobody creates them, and only their pause state can be changed. [`proactive-updates.ts`](../apps/web/lib/proactive-updates.ts) holds the schedule and the pause rules, [`proactive-runner.ts`](../apps/web/agent/lib/proactive-runner.ts) runs them.
+A team with Slack has two routines that Waka can run on its own: Heartbeat, a check-in on stuck work, on until an admin pauses it, and Workflow Discovery, a search for repeated work Waka could take over, off until an admin turns it on. They are not `Reminder` rows: nobody creates them, and only their pause state can be changed. [`proactive-updates.ts`](../apps/web/lib/proactive-updates.ts) holds the schedule and the pause rules, [`proactive-runner.ts`](../apps/web/agent/lib/proactive-runner.ts) runs them.
 
 ### Schedule
 
-The [`proactive-updates`](../apps/web/agent/schedules/proactive-updates.ts) Eve schedule uses the same cron expression as scheduled tasks. Each tick plans active `proactive_routine_state` rows without a next time and runs up to 20 due rows, ten at once.
+The [`proactive-updates`](../apps/web/agent/schedules/proactive-updates.ts) Eve schedule uses the same cron expression as scheduled tasks. Each tick creates the missing Heartbeat row of every team with Slack where a person wrote in the last 24 hours, so a team that stopped using Waka gets no message. It then plans active `proactive_routine_state` rows without a next time and runs up to 20 due rows, ten at once.
 
 | Routine | Time, in the team's time zone |
 | --- | --- |
@@ -542,13 +542,13 @@ A due row is claimed by moving `nextEligibleAt` before anything else happens. Fo
 
 | Trigger | Result | Ends |
 | --- | --- | --- |
-| No admin has turned the routine on | No row. The API reports `not_enabled` | An admin turns it on, which creates the row |
-| An admin pauses a routine | `manual`, for that routine | An admin resumes it |
+| Workflow Discovery, never turned on | No row. The API reports `not_enabled` | An admin turns it on, which creates the row |
+| An admin pauses a routine | `manual`, for that routine. Pausing Heartbeat before its first row exists creates the row | An admin resumes it |
 | At most two full Slack members, installed for four days, quiet for three | `quiet_small_workspace`, both routines | An admin resumes it |
 | Free plan, quiet for 21 days | Runs are skipped, the state stays active | The next message |
 | Free plan, quiet for 84 days | `quiet_free_84d`, both routines | The next message, or an admin |
 
-Paid plans and deployments without billing are exempt from the two free-plan rules. Quiet days count from the last message or from when the routine was turned on, whichever is later. An admin who resumes a routine during a quiet period overrides the pause for the rest of that period.
+Paid plans and deployments without billing are exempt from the two free-plan rules. Quiet days count from the last message or from when the routine's row was created, whichever is later. An admin who resumes a routine during a quiet period overrides the pause for the rest of that period.
 
 The runner rechecks the routine before each Slack post or DM, even during a run. If the row is paused or gone, the tool reports a pause and sends nothing.
 

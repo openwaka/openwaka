@@ -1,7 +1,7 @@
 ---
 id: proactive-updates
 title: Proaktive Updates und Abwesenheitsvertretung
-summary: Wann Waka in Slack von sich aus schreibt, wie Admins die Systemroutinen einschalten oder pausieren und wie Waka Sachfragen für abwesende Teammitglieder beantwortet.
+summary: Wann Waka in Slack von sich aus schreibt, wie Admins die Systemroutinen pausieren oder einschalten und wie Waka Sachfragen für abwesende Teammitglieder beantwortet.
 ---
 
 ## Überblick
@@ -18,7 +18,7 @@ Die meisten Prüfungen enden ohne Nachricht. Waka schreibt nur, wenn es etwas Ko
 
 Alle drei brauchen einen [verbundenen Slack-Workspace](channel-slack.md) und verbrauchen Teamguthaben, auch wenn eine Prüfung ohne Nachricht endet. Ist das Guthaben aufgebraucht, pausieren sie, bis wieder Guthaben da ist.
 
-Heartbeat und „Wiederkehrende Arbeit erkennen“ heißen zusammen Systemroutinen. Sie sind aus, bis ein Admin sie einzeln einschaltet. Die Verbindung mit Slack startet sie nicht. Alle im Team können sie sehen. Nur Admins können sie einschalten, pausieren, fortsetzen oder die Vertretung einschalten.
+Heartbeat und „Wiederkehrende Arbeit erkennen“ heißen zusammen Systemroutinen. Heartbeat ist in jedem Team mit Slack an, bis ein Admin die Routine pausiert. „Wiederkehrende Arbeit erkennen“ ist aus, bis ein Admin sie einschaltet. Alle im Team können sie sehen. Nur Admins können sie einschalten, pausieren, fortsetzen oder die Vertretung einschalten.
 
 Waka liest geplante Team-Automatisierungen, Team-Docs und die öffentlichen Kanäle, denen Waka beigetreten ist. Für die Vertretung kann Waka auch den privaten Kanal lesen, in dem die Frage gestellt wurde.
 

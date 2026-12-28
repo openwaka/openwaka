@@ -1,6 +1,6 @@
 import { db, resolveTimeZone, tables } from "@waka/db";
 import { wallClock, wallToInstant } from "@waka/db/reminder-schedule";
-import { and, eq, isNull, lt, or, sql } from "drizzle-orm";
+import { and, eq, gte, isNull, lt, or, sql } from "drizzle-orm";
 
 import { captureProductEvent } from "./analytics/product-server";
 import { currentSubscriptionWhere } from "./billing/stripe";
@@ -9,6 +9,8 @@ import { currentSubscriptionWhere } from "./billing/stripe";
 export const ROUTINE_KINDS = ["heartbeat", "workflow_discovery"] as const;
 export type RoutineKind = (typeof ROUTINE_KINDS)[number];
 export type RoutineState = typeof tables.proactiveRoutineState.$inferSelect;
+/** On for every team with Slack until an admin pauses it. The other routine is off until an admin turns it on. */
+const ON_BY_DEFAULT: RoutineKind = "heartbeat";
 type QuietPause = "quiet_small_workspace" | "quiet_free_84d";
 
 const DAY_MS = 86_400_000;
@@ -123,18 +125,26 @@ export function plannedAt(kind: RoutineKind, state: Pick<RoutineState, "lastRunA
   return nextDiscoveryAt(state?.lastRunAt ?? team.slackConnection.createdAt, state?.proposalCount ?? 0, now, team.timeZone);
 }
 
-/** Pause or resume by an admin. A routine is off until its first resume. Null when nothing changed. */
+/** The state a team sees. Without a row, the routine still has its default. */
+export function routineStatus(kind: RoutineKind, row: Pick<RoutineState, "status" | "pauseReason"> | undefined) {
+  if (row) return { status: row.status, pauseReason: row.pauseReason };
+  return kind === ON_BY_DEFAULT ? { status: "active" as const, pauseReason: null } : { status: "paused" as const, pauseReason: "not_enabled" as const };
+}
+
+/** Pause or resume by an admin. Null when nothing changed. */
 export async function setRoutinePaused(input: { organizationId: string; userId: string; source?: "agent"; kind: RoutineKind; paused: boolean; now?: Date }) {
   const { organizationId, userId, source, kind, paused, now = new Date() } = input;
   const { proactiveRoutineState: state } = tables;
   const team = await routineTeam(organizationId);
   if (!team) return null;
   const current = team.proactiveRoutines.find(row => row.kind === kind);
+  const before = routineStatus(kind, current);
+  if (!current && paused === (before.status === "paused")) return null;
   const change = paused
     ? { status: "paused" as const, pauseReason: "manual" as const, pausedByUserId: userId, pausedAt: now, nextEligibleAt: null }
     // Moving pausedAt to the resume keeps the same quiet period from pausing it again.
     : { status: "active" as const, pauseReason: null, pausedByUserId: null, pausedAt: now, nextEligibleAt: plannedAt(kind, current, team, now) };
-  const [created] = paused || current ? [] : await db.insert(state).values({ organizationId, kind, ...change, pausedAt: null }).onConflictDoNothing().returning();
+  const [created] = current ? [] : await db.insert(state).values({ organizationId, kind, ...change, pausedAt: paused ? now : null }).onConflictDoNothing().returning();
   const [row] = created ? [created] : await db.update(state).set(change).where(and(
     eq(state.organizationId, organizationId), eq(state.kind, kind),
     // Pausing a quietly paused routine makes the pause permanent.
@@ -142,15 +152,23 @@ export async function setRoutinePaused(input: { organizationId: string; userId: 
   )).returning();
   if (row) {
     captureProductEvent("waka_system_routine_toggled", { orgId: organizationId, userId, source }, {
-      routine: kind, action: paused ? "pause" : "resume", previous: current ? current.pauseReason ?? "none" : "not_enabled",
+      routine: kind, action: paused ? "pause" : "resume", previous: before.pauseReason ?? "none",
     });
   }
   return row ?? null;
 }
 
-/** Plan the active routines that have no next run. */
+/**
+ * Start the routine that is on by default, then plan the active routines that have no next run. It starts only for a
+ * team where someone wrote in the last day, so a team that left long ago gets no message out of nowhere.
+ */
 export async function planRoutines(now: Date, limit = 200): Promise<void> {
-  const { proactiveRoutineState: state, slackConnection } = tables;
+  const { organization, proactiveRoutineState: state, slackConnection } = tables;
+  const fresh = await db.select({ organizationId: slackConnection.organizationId }).from(slackConnection)
+    .innerJoin(organization, and(eq(organization.id, slackConnection.organizationId), gte(organization.lastHumanActivityAt, new Date(now.getTime() - DAY_MS))))
+    .leftJoin(state, and(eq(state.organizationId, slackConnection.organizationId), eq(state.kind, ON_BY_DEFAULT)))
+    .where(isNull(state.id)).limit(limit);
+  if (fresh.length) await db.insert(state).values(fresh.map(team => ({ ...team, kind: ON_BY_DEFAULT }))).onConflictDoNothing();
   const unplanned = await db.select({ id: state.id, organizationId: state.organizationId, kind: state.kind }).from(state)
     .innerJoin(slackConnection, eq(slackConnection.organizationId, state.organizationId))
     .where(and(eq(state.status, "active"), isNull(state.nextEligibleAt))).limit(limit);

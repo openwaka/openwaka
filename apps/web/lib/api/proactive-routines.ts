@@ -1,5 +1,5 @@
 import type { Locale } from "../locale";
-import { plannedAt, ROUTINE_KINDS, routineTeam, type RoutineKind, type RoutineState } from "../proactive-updates";
+import { plannedAt, ROUTINE_KINDS, routineStatus, routineTeam, type RoutineKind, type RoutineState } from "../proactive-updates";
 import type { OrgActor } from "./org-context";
 import { isOrgAdminRole } from "./org-role";
 
@@ -29,7 +29,7 @@ export type RoutineView = {
   title: string;
   description: string;
   status: RoutineState["status"];
-  /** `not_enabled`: no admin has turned this one on yet. */
+  /** `not_enabled`: off until an admin turns it on. */
   pauseReason: RoutineState["pauseReason"] | "not_enabled";
   lastRunAt: string | null;
   /** The planned check. A quiet team's run can still be skipped then. */
@@ -37,7 +37,7 @@ export type RoutineView = {
 };
 export type RoutinesView = { items: RoutineView[]; timeZone: string; slackConnected: boolean; canManage: boolean };
 
-/** Both routines, also those no admin has turned on. What Waka is told to do is never included. */
+/** Both routines, also those without a row. What Waka is told to do is never included. */
 export async function routinesView({ organizationId, role }: OrgActor, locale: Locale, now = new Date()): Promise<RoutinesView | null> {
   const team = await routineTeam(organizationId);
   if (!team) return null;
@@ -45,10 +45,10 @@ export async function routinesView({ organizationId, role }: OrgActor, locale: L
     timeZone: team.timeZone, slackConnected: !!team.slackConnection, canManage: isOrgAdminRole(role),
     items: ROUTINE_KINDS.map(kind => {
       const row = team.proactiveRoutines.find(item => item.kind === kind);
-      const status = row?.status ?? "paused";
+      const { status, pauseReason } = routineStatus(kind, row);
       const next = status === "active" && team.slackConnection ? row?.nextEligibleAt ?? plannedAt(kind, row, team, now) : null;
       return {
-        kind, ...COPY[locale][kind], status, pauseReason: row ? row.pauseReason : "not_enabled",
+        kind, ...COPY[locale][kind], status, pauseReason,
         lastRunAt: row?.lastRunAt?.toISOString() ?? null, nextEligibleAt: next?.toISOString() ?? null,
       };
     }),

@@ -1,7 +1,7 @@
 ---
 id: proactive-updates
 title: Proactive updates and out-of-office cover
-summary: When Waka writes in Slack without being asked, how admins turn on or pause its System routines, and how it answers factual questions for teammates who are away.
+summary: When Waka writes in Slack without being asked, how admins pause or turn on its System routines, and how it answers factual questions for teammates who are away.
 category: automations
 visibility: public
 status: shipped
@@ -25,7 +25,7 @@ Most checks end in silence. Waka writes only when it finds something concrete.
 
 All three need a [connected Slack workspace](channel-slack.md) and use the team's credits, even when a check ends in silence. When credits run out, they stop until there are credits again.
 
-Heartbeat and Workflow Discovery, together called System routines, are off until an admin turns each one on. Connecting Slack does not start them. Everyone on the team can see them. Only admins can turn them on, pause or resume them, or turn cover on.
+Heartbeat and Workflow Discovery, together called System routines, start differently. Heartbeat is on for every team with Slack until an admin pauses it. Workflow Discovery is off until an admin turns it on. Everyone on the team can see them. Only admins can turn them on, pause or resume them, or turn cover on.
 
 Waka reads scheduled team automations, team Docs and the public channels it has joined. Out-of-office cover can also read the private channel where the question was asked.
 

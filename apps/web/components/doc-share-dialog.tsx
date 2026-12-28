@@ -22,6 +22,7 @@ export function DocShareDialog({
   doc,
   publicOrigin,
   customDomains,
+  siteCustomDomains = false,
   open,
   onOpenChange,
   onSaved,
@@ -29,6 +30,7 @@ export function DocShareDialog({
   doc: { id: string; title: string; kind: DocKind; organizationId: string; visibility: Visibility; createdByUserId?: string | null; sharedMembers?: Grant[]; siteUrl?: string | null; version?: { number: number; sourceFormat?: string } | null };
   publicOrigin: string | null;
   customDomains: boolean;
+  siteCustomDomains?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSaved: (visibility: Visibility, members: Grant[]) => void;
@@ -245,8 +247,8 @@ export function DocShareDialog({
           ) : null}
         </div>
 
-        {open && customDomains && !signIn &&
-          <DocDomains key={doc.id + visibility} organizationId={doc.organizationId} docId={doc.id} active={shared && choice === "public"} />}
+        {open && (signIn ? siteCustomDomains : customDomains) &&
+          <DocDomains key={doc.id + (signIn ? "site" : visibility)} organizationId={doc.organizationId} docId={doc.id} active={signIn || (shared && choice === "public")} isSite={signIn} />}
 
         {loadFailed && <p role="alert" className="text-[13px] text-destructive">{tr("Could not load access. Reopen to retry.", "无法加载权限，请重新打开。", "Reabra para tentar carregar o acesso.", "Zugriff konnte nicht geladen werden. Bitte erneut öffnen.")}</p>}
         {error ? (

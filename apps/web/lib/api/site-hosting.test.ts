@@ -143,6 +143,48 @@ test("a deployment after a rollback is promoted, and never reported while an old
   }
 });
 
+test("Site hosting resolves projectId and adds or removes Neon Auth trusted domains", async () => {
+  const domains: string[] = ["https://" + name + ".vercel.app"];
+  let deleteCalls = 0;
+  const host = siteHosting(settings, async (url, init) => {
+    const parsed = new URL(String(url));
+    const path = parsed.pathname;
+    if (parsed.hostname === "api.vercel.com") return reply(project);
+    if (path.endsWith("/projects")) return reply({ projects: [project] });
+    if (path.endsWith("/pid")) return reply({ project });
+    if (path.endsWith("/branches")) return reply({ branches: [{ id: "main-b", default: true }] });
+    if (path.endsWith("/auth/domains")) {
+      if (init?.method === "POST") {
+        const body = JSON.parse(String(init.body)) as { domain: string; auth_provider: string };
+        assert.equal(body.auth_provider, "better_auth");
+        domains.push(body.domain);
+        return reply({ domain: body.domain });
+      }
+      if (init?.method === "DELETE") {
+        deleteCalls++;
+        const body = JSON.parse(String(init.body)) as { auth_provider: string; domains: { domain: string }[] };
+        assert.equal(body.auth_provider, "better_auth");
+        for (const item of body.domains) {
+          const idx = domains.indexOf(item.domain);
+          if (idx >= 0) domains.splice(idx, 1);
+        }
+        return new Response(null, { status: 204 });
+      }
+      return reply({ domains: domains.map(domain => ({ domain })) });
+    }
+    return reply({});
+  });
+  assert.equal(await host.projectId(doc), "pid");
+  await host.neon.addDomain(doc, "https://portal.example.com");
+  await host.neon.addDomain(doc, "https://portal.example.com");
+  assert.deepEqual(domains, ["https://" + name + ".vercel.app", "https://portal.example.com"]);
+  await host.neon.removeDomain(doc, "https://never-added.example.com");
+  assert.equal(deleteCalls, 0, "skips DELETE when domain is absent from Neon Auth allowlist");
+  await host.neon.removeDomain(doc, "https://portal.example.com");
+  assert.equal(deleteCalls, 1);
+  assert.deepEqual(domains, ["https://" + name + ".vercel.app"]);
+});
+
 test("preview hosting forks a Neon preview branch, retries on 423 lock, deploys preview env and cleans up alias and branch", async () => {
   let hasPreview = true, createAttempts = 0;
   const deleted: string[] = [];

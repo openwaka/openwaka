@@ -19,7 +19,7 @@ import { approvalCard } from "../lib/approval-fixture";
 import { slackWorkspace } from "../lib/slack-room-fixture";
 import { teamsWorkspace } from "../lib/teams-room-fixture";
 import skill, { siteSkill } from "../skills/site-with-login";
-import sites, { publishSiteTool, siteDataTool, sitePreviewTool } from "./sites";
+import sites, { publishSiteTool, siteDataTool, siteDomainTool, sitePreviewTool } from "./sites";
 import { manageDocTool, readDocTool } from "./docs";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
@@ -36,10 +36,11 @@ test("Site tools and skill are opt-in, interactive and internal only", async t =
   Object.assign(process.env, { WAKA_SITES_ORGS: orgId, WAKA_SITES_NEON_ORG_ID: "org", WAKA_SITES_NEON_API_KEY: "fake",
     WAKA_SITES_VERCEL_TOKEN: "fake", WAKA_SITES_VERCEL_TEAM_ID: "team" });
   assert.equal(await load(ctx), siteSkill);
-  assert.deepEqual(Object.keys(await tools(ctx)), ["publish_site", "site_preview", "site_data"]);
+  assert.deepEqual(Object.keys(await tools(ctx)), ["publish_site", "site_preview", "site_data", "site_domain"]);
   assert.equal(publishSiteTool.availableInSubagents, false);
   assert.equal(sitePreviewTool.availableInSubagents, false);
   assert.equal(siteDataTool.availableInSubagents, false);
+  assert.equal(siteDomainTool.availableInSubagents, false);
   const scheduled = { ...ctx, session: { ...ctx.session, schedule: {} } };
   assert.equal(await tools(scheduled), null);
   assert.equal(await load(scheduled), null);
@@ -157,6 +158,13 @@ test("a changed Site source invalidates approval and data changes pin both SQL a
   assert.ok("storedDataRestored" in restored && restored.storedDataRestored === false);
   assert.equal(site.calls.builds, 3);
   assert.deepEqual(await siteDataTool.execute(query, ctx), { untrusted: true, count: 1, rows: [{ id: 42 }] });
+  const domainPolicy = siteDomainTool.approval;
+  assert.ok(domainPolicy && typeof domainPolicy === "object");
+  assert.equal(await domainPolicy.request({ ...ctx, callId: "dom-list", toolInput: { docId: doc.id, action: "list" } } as never), "not-applicable");
+  assert.equal(await domainPolicy.request({ ...ctx, callId: "dom-add", toolInput: { docId: doc.id, action: "add", hostname: "portal.example.com" } } as never), "not-applicable");
+  const removePrompt = await approve(siteDomainTool as unknown as typeof siteDataTool, { docId: doc.id, action: "remove", hostname: "PORTAL.EXAMPLE.COM" }, "dom-rm");
+  assert.match(removePrompt, /Disconnect Site custom domain/);
+  assert.match(removePrompt, /portal\.example\.com/);
 });
 
 test("a Site published from Teams sends its messages to web chat", async t => {

@@ -32,6 +32,8 @@ Para mostrar números de uma conta conectada sem que ninguém registre nada, pe�
 
 **Mostre dados ao vivo de uma conta conectada.** Diga à Waka qual conta conectada e quais campos mostrar, como “Mostre a cada cliente os gastos dos últimos 7 dias junto com o formulário de aprovação”. A Waka testa a leitura e lista a conta, os campos e o escopo por cliente no cartão de aprovação. Cada cliente vê apenas os dados da própria conta; colegas veem tudo. Se a atualização falhar, a página mostra o horário dos dados; se a conta for desconectada, avisa que as atualizações pararam, sem erro.
 
+**Conecte seu próprio domínio.** Use **Domínio personalizado** em **Compartilhar** na web ou peça à Waka no chat (“Conecte portal.example.com ao portal de clientes”). Copie os registros DNS para o provedor do domínio e clique em **Verificar novamente** (ou peça à Waka para verificar) em até duas horas. O certificado e o login funcionam automaticamente. Remover um domínio mantém o endereço próprio do site. Cada equipe compartilha o limite de 20 domínios entre documentos e sites.
+
 **Mude o site (com prévia).** “Inclua um prazo em cada entrega.” A Waka implanta primeiro uma prévia em um endereço próprio com banco de dados separado. Só quem criou o site e os admins da equipe podem abrir a prévia; clientes e outros colegas continuam vendo a versão no ar e os dados reais ficam intactos. Depois de testar, publique a prévia no ar ou descarte pela página "Documentos" ou no chat. Você também pode pedir à Waka para publicar direto no ar. Os dados guardados continuam lá.
 
 **Use os dados no chat.** “Quais clientes ainda não aprovaram a entrega?” A Waka consulta para você. Antes de mudar qualquer dado, ela pede a sua aprovação.
@@ -44,8 +46,8 @@ Para mostrar números de uma conta conectada sem que ninguém registre nada, pe�
 
 ## Limites
 
-- Todos precisam entrar com e-mail. Esses sites não têm link público.
-- Eles não têm [domínio próprio](online-docs.md) e não podem ser baixados em PDF ou HTML.
+- Todos precisam entrar com e-mail, inclusive no domínio personalizado. Esses sites não têm link público.
+- Não podem ser baixados em PDF ou HTML.
 - Os dados ao vivo de contas conectadas no site são somente leitura; visitantes não podem alterar a conta conectada pelo portal.
 - Cada site mantém apenas uma prévia por vez. Uma nova prévia substitui a anterior, e publicar ou restaurar a versão no ar limpa qualquer prévia pendente. Se a publicação falhar, a versão anterior continua no ar.
 - Não é possível abrir versões anteriores. O endereço sempre mostra a mais recente.

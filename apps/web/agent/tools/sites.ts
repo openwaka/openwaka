@@ -5,6 +5,8 @@ import { defineDynamic, defineTool, type ToolContext } from "eve/tools";
 import { z } from "zod";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { captureDocDataChange } from "../../lib/api/doc-data";
+import { listSiteDomains, manageSiteDomain } from "../../lib/api/doc-domains";
+import { docHostname } from "../../lib/api/doc-hostname";
 import { createSitePreview, discardSitePreview, managedSite, promoteSitePreview, publishSite, readSitePreview, siteData } from "../../lib/api/sites";
 import { SiteError, sitesEnabled } from "../../lib/api/site-hosting";
 import { packSite, requireSiteLiveDataNames, unpackSite } from "../../lib/api/site-source";
@@ -38,6 +40,13 @@ const data = z.discriminatedUnion("action", [
   z.object({ docId, action: z.literal("change"), statement }).strict(),
   z.object({ docId, action: z.literal("add_people"), people }).strict(),
   z.object({ docId, action: z.literal("remove_people"), emails: z.array(email).min(1).max(100) }).strict(),
+]);
+const hostname = z.string().trim().min(1).max(255);
+const siteDomainInput = z.discriminatedUnion("action", [
+  z.object({ docId, action: z.literal("list") }).strict(),
+  z.object({ docId, action: z.literal("add"), hostname }).strict(),
+  z.object({ docId, action: z.literal("check"), hostname }).strict(),
+  z.object({ docId, action: z.literal("remove"), hostname }).strict(),
 ]);
 const previewAction = z.discriminatedUnion("action", [
   z.object({
@@ -232,6 +241,47 @@ export const siteDataTool = defineTool({
   },
 });
 
+export const siteDomainTool = defineTool({
+  description: "Manage custom domains for a Site with sign-in as its creator or a team admin. list shows connected domains and status, add reserves a domain and returns the DNS TXT and routing records to add within 2 hours, check verifies DNS and activates sign-in on that domain, and remove disconnects it (requires approval).",
+  inputSchema: siteDomainInput,
+  availableInSubagents: false,
+  approval: reviewedApproval("site-domain-target", async (raw, ctx) => {
+    const input = siteDomainInput.parse(raw);
+    if (input.action !== "remove") return null;
+    const actor = await actorFor(ctx).catch(safe);
+    const { doc } = await managedSite(actor, input.docId).catch(safe);
+    const normalized = docHostname(input.hostname);
+    if (!normalized) throw new SiteError("Enter your own domain without a protocol, port or path.");
+    const channel = ctx.session.auth.current!.authenticator;
+    const copy = SITE_APPROVAL_COPY[inferApprovalLocale(doc.title, await memberLocale(actor.userId))];
+    const pin = JSON.stringify({ docId: doc.id, hostname: normalized });
+    return { actor, pin, prompt: reviewPrompt([copy.removeDomain, cardText(doc.title, channel), cardText(normalized, channel)].join("\n"), channel) };
+  }),
+  async execute(input, ctx) {
+    const actor = await actorFor(ctx).catch(safe);
+    const { doc } = await managedSite(actor, input.docId).catch(safe);
+    if (input.action === "list") {
+      const items = await listSiteDomains(actor.organizationId, doc.id).catch(safe);
+      return { items };
+    }
+    if (input.action === "remove") {
+      const normalized = docHostname(input.hostname);
+      if (!normalized) throw new SiteError("Enter your own domain without a protocol, port or path.");
+      const check = await claimReview("site-domain-target", actor, ctx);
+      check(JSON.stringify({ docId: doc.id, hostname: normalized }));
+    }
+    const result = await manageSiteDomain({
+      orgId: actor.organizationId,
+      docId: doc.id,
+      userId: actor.userId,
+      action: input.action,
+      hostname: input.hostname,
+    }).catch(safe);
+    if (!result.ok) throw new SiteError(result.error);
+    return result.domain ? { domain: result.domain } : { ok: true };
+  },
+});
+
 async function previewPlan(raw: unknown, ctx: Context) {
   const input = previewAction.parse(raw);
   const actor = await actorFor(ctx);
@@ -291,4 +341,4 @@ export const sitePreviewTool = defineTool({
   },
 });
 
-export default defineDynamic(async ctx => await siteAccess(ctx) ? { publish_site: publishSiteTool, site_preview: sitePreviewTool, site_data: siteDataTool } : null);
+export default defineDynamic(async ctx => await siteAccess(ctx) ? { publish_site: publishSiteTool, site_preview: sitePreviewTool, site_data: siteDataTool, site_domain: siteDomainTool } : null);

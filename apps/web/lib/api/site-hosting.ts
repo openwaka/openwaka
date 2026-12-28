@@ -162,6 +162,20 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
         await neonApi(`${path}/branches/${preview.id}`, "DELETE");
       }
     },
+    async addDomain(docId: string, domain: string) {
+      const { path, branch } = await branchPath(docId);
+      const auth = `${path}/branches/${branch}/auth`;
+      const { domains } = z.object({ domains: z.array(z.object({ domain: z.string() })) }).parse(await neonApi(auth + "/domains"));
+      if (!domains.some(d => d.domain === domain)) await neonApi(auth + "/domains", "POST", { domain, auth_provider: "better_auth" });
+    },
+    async removeDomain(docId: string, domain: string) {
+      if (!await find(docId)) return;
+      const { path, branch } = await branchPath(docId);
+      const auth = `${path}/branches/${branch}/auth`;
+      const { domains } = z.object({ domains: z.array(z.object({ domain: z.string() })) }).parse(await neonApi(auth + "/domains"));
+      if (!domains.some(d => d.domain === domain)) return;
+      await neonApi(auth + "/domains", "DELETE", { auth_provider: "better_auth", domains: [{ domain }] }, true);
+    },
     async remove(docId: string) {
       const resource = await find(docId);
       if (resource) await neonApi("/projects/" + resource.id, "DELETE");
@@ -239,6 +253,9 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
     }
     throw new SiteError("Site deployment timed out. Check its status before retrying.");
   }
+  async function projectId(docId: string) {
+    return (await lookup(docId))?.id ?? null;
+  }
   async function buildError(build: string, env: Record<string, string>) {
     const events = await api("vercel", `/v3/deployments/${build}/events?direction=backward&limit=150&follow=0`);
     const lines = z.array(z.object({ payload: z.object({ text: z.string().optional() }).optional() })).parse(events)
@@ -299,5 +316,5 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
     if (resource) await api("vercel", "/v9/projects/" + resource.id, "DELETE");
     await neon.remove(docId);
   }
-  return { neon, deploy, deployPreview, removePreview, remove };
+  return { neon, projectId, deploy, deployPreview, removePreview, remove };
 }

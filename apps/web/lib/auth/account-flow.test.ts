@@ -333,6 +333,7 @@ describe("email code sign-in", () => {
     const { socialProviders } = await auth.$context;
     for (const [provider, destination] of [
       ["google", "/login?done=1"], ["slack", "/login?done=1"], ["aisa", "/login?done=1"], ["google", "/join/private"], ["slack", "/join/private"],
+      ["google", "/welcome/private"], ["slack", "/welcome/private"],
     ]) {
       const email = newEmail(provider);
       const social = socialProviders.find(({ id }) => id === provider);
@@ -364,14 +365,15 @@ describe("email code sign-in", () => {
       const conversions = [await product.next(), await product.next()];
       const signup = conversions.find(e => e.event === "waka_signed_up")!;
       assert.equal(signup.properties.method, provider);
-      // Slack accounts get no welcome email, ad attribution or analytics profile. The other providers keep all of them.
-      const publicSignup = !destination.startsWith("/join");
+      // Approval activation excludes the email and ad attribution, regardless of sign-in method.
+      const approvalSignup = destination.startsWith("/welcome/");
+      const publicSignup = !destination.startsWith("/join") && !approvalSignup;
       const fromSlack = provider === "slack";
       assert.equal(signup.properties.gclid, publicSignup && !fromSlack ? `test-${provider}` : undefined);
-      assert.deepEqual(signup.properties.$set, fromSlack ? undefined : { email });
+      assert.deepEqual(signup.properties.$set, fromSlack || approvalSignup ? undefined : { email });
       assert.deepEqual(welcomed.splice(0), fromSlack ? [] : [email]);
-      if (fromSlack) assert.ok(!JSON.stringify(conversions).includes(email));
-      assert.equal(cookies.some(line => line.startsWith("waka_meta_reg=1;")), !fromSlack);
+      if (fromSlack || approvalSignup) assert.ok(!JSON.stringify(conversions).includes(email));
+      assert.equal(cookies.some(line => line.startsWith("waka_meta_reg=1;")), !fromSlack && !approvalSignup);
       assert.equal(signup.distinct_id, user.id);
       assert.equal(signup.properties.event_id, signup.uuid);
       assert.equal(new Date(signup.timestamp!).getTime(), user.createdAt.getTime());

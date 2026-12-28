@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import { db, deleteUserDatabaseRecords, ensureStarterCredits, starterClaimHashes, tables, transaction } from "@waka/db";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -7,6 +7,9 @@ import { getAuth } from "./auth";
 import { canCreateTeam } from "./team-limit";
 import { grantEarlyAccess, pruneEarlyAccessApplications, unusedEarlyAccessApproval } from "./early-access";
 import { firstTeamCreator } from "../analytics/dub";
+import { earlyAccessWelcome, maskedApprovalEmail } from "../early-access-welcome";
+import { mintSignInCode } from "./sign-in-code";
+import { captureProductEvents } from "../analytics/capture-fixture";
 
 process.env.BETTER_AUTH_SECRET = "early-access-local-test-secret-at-least-32";
 process.env.BETTER_AUTH_URL = "http://localhost:3000";
@@ -41,6 +44,88 @@ async function create(userId: string) {
   teams.push(result.id);
   return result.id;
 }
+
+test("approval code registration never sends the address or token to analytics", async t => {
+  t.mock.property(process, "env", { ...process.env, WAKA_EARLY_ACCESS_SINCE: "2020-01-01T00:00:00Z" });
+  const email = `${randomUUID()}@example.test`, token = randomBytes(32).toString("base64url");
+  await db.insert(tables.earlyAccessApplication).values({ email, company: "Example", role: "operations", companySize: "2-10",
+    companyKind: "agency", chatApps: [], tools: [], firstTask: "Private task", locale: "en", sourcePage: "direct", status: "approved",
+    reviewedAt: new Date(), tokenHash: createHash("sha256").update(token).digest("hex") });
+  t.after(async () => { await db.delete(tables.earlyAccessApplication).where(eq(tables.earlyAccessApplication.email, email)); });
+  const product = captureProductEvents(t);
+  const result = await (await getAuth()).handler(new Request("http://localhost:3000/api/auth/sign-in/email-otp", {
+    method: "POST", headers: { "content-type": "application/json", origin: "http://localhost:3000", "x-waka-approval-token": token },
+    body: JSON.stringify({ email: maskedApprovalEmail(email), otp: await mintSignInCode(email) }),
+  }));
+  assert.equal(result.status, 200);
+  users.push((await result.json()).user.id);
+  const events = [await product.next(), await product.next()];
+  assert.ok(events.some(event => event.event === "waka_signed_up"));
+  for (const value of [email, token, "Private task", "Example"]) assert.ok(!JSON.stringify(events).includes(value));
+  await product.none();
+});
+
+test("approval activation is read-only until verified creation, serializes tabs, and preserves failed claims", async t => {
+  t.mock.property(process, "env", { ...process.env, WAKA_BILLING: "1", WAKA_EARLY_ACCESS_SINCE: "2030-01-01T00:00:00Z", WAKA_EARLY_ACCESS_OPEN: "" });
+  const id = await person({ approved: true });
+  const token = randomBytes(32).toString("base64url");
+  const email = `${id}@example.test`;
+  await db.update(tables.earlyAccessApplication).set({ tokenHash: createHash("sha256").update(token).digest("hex") }).where(eq(tables.earlyAccessApplication.email, email));
+  const before = await db.query.earlyAccessApplication.findFirst({ where: { email } });
+  assert.equal(maskedApprovalEmail("dan@northshore.com"), "d•••@northshore.com");
+  assert.equal(await earlyAccessWelcome("bad"), null);
+  assert.equal(await earlyAccessWelcome(randomBytes(32).toString("base64url")), null);
+  assert.equal((await earlyAccessWelcome(token))?.expired, false);
+  assert.deepEqual(await db.query.earlyAccessApplication.findFirst({ where: { email } }), before);
+  assert.equal(await db.$count(tables.member, eq(tables.member.userId, id)), 0);
+  const cookies = new Map<string, string>();
+  const activate = async (userId = id, confirmed = false, name = "Example") => {
+    if (!cookies.has(userId)) {
+      const address = `${userId}@example.test`;
+      const signedIn = await (await getAuth()).handler(new Request("http://localhost:3000/api/auth/sign-in/email-otp", {
+        method: "POST", headers: { "content-type": "application/json", origin: "http://localhost:3000",
+          ...(userId === id ? { "x-waka-approval-token": token } : {}) },
+        body: JSON.stringify({ email: userId === id ? maskedApprovalEmail(address) : address, otp: await mintSignInCode(address) }),
+      }));
+      assert.equal(signedIn.status, 200, await signedIn.text());
+      cookies.set(userId, signedIn.headers.getSetCookie().map(value => value.split(";")[0]).join("; "));
+    }
+    const result = await (await getAuth()).api.createOrganization({
+      body: { name, slug: randomUUID() },
+      headers: new Headers({ cookie: cookies.get(userId)!, "x-waka-approval-token": token, ...(confirmed ? { "x-waka-approval-new-team": "confirmed" } : {}) }),
+    });
+    teams.push(result.id);
+    return result.id;
+  };
+  const other = await person({ approved: true });
+  await assert.rejects(activate(other), /another account/);
+  // Establish the applicant's session before expiring the approval.
+  const signIn = await (await getAuth()).handler(new Request("http://localhost:3000/api/auth/sign-in/email-otp", {
+    method: "POST", headers: { "content-type": "application/json", origin: "http://localhost:3000", "x-waka-approval-token": token },
+    body: JSON.stringify({ email: maskedApprovalEmail(email), otp: await mintSignInCode(email) }),
+  }));
+  assert.equal(signIn.status, 200, await signIn.text());
+  cookies.set(id, signIn.headers.getSetCookie().map(value => value.split(";")[0]).join("; "));
+  await db.update(tables.earlyAccessApplication).set({ reviewedAt: new Date(Date.now() - 365 * 86_400_000) }).where(eq(tables.earlyAccessApplication.email, email));
+  assert.equal((await earlyAccessWelcome(token))?.expired, true);
+  await assert.rejects(activate(), /expired/);
+  await db.update(tables.earlyAccessApplication).set({ reviewedAt: new Date() }).where(eq(tables.earlyAccessApplication.email, email));
+  // Existing membership never silently becomes another team.
+  const existing = await create(other);
+  await db.insert(tables.member).values({ id: randomUUID(), organizationId: existing, userId: id, role: "member" });
+  await assert.rejects(activate(), /Choose whether/);
+  await assert.rejects(activate(id, true, "x".repeat(65)));
+  assert.equal((await earlyAccessWelcome(token))?.claimedAt, null);
+  const outcomes = await Promise.allSettled([activate(id, true), activate(id, true)]);
+  assert.equal(outcomes.filter(result => result.status === "fulfilled").length, 1);
+  const claimed = await earlyAccessWelcome(token);
+  assert.ok(claimed?.claimedAt);
+  assert.equal(claimed.claimedUserId, id);
+  assert.equal(await db.$count(tables.member, eq(tables.member.userId, id)), 2);
+  const grants = await db.query.creditGrant.findMany({ where: { organizationId: claimed.organizationId! } });
+  assert.equal(grants.length, 1);
+  assert.equal(grants[0].amountMicros, BigInt(200_000_000));
+});
 
 test("early access admission and atomic first-team credits", async t => {
   t.mock.property(process, "env", { ...process.env, WAKA_BILLING: "1", WAKA_EARLY_ACCESS_SINCE: "", WAKA_EARLY_ACCESS_OPEN: "" });

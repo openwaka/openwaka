@@ -49,6 +49,7 @@ import { CLICK_COOKIES, CLICK_PATH } from "../analytics/ad-click";
 import { bestEffortNotice, sendNotice } from "../notification-emails";
 import { META_PIXEL_REGISTRATION_COOKIE, metaPixelId } from "../analytics/meta-pixel";
 import { isPublicDestination, isPublicRegistration } from "../analytics/private-links";
+import { earlyAccessWelcome } from "../early-access-welcome";
 
 /** Accept only these two organization roles. Reject Better Auth's built-in owner role and comma-separated role lists. */
 const ORG_ROLES = new Set(["admin", "member"]);
@@ -167,6 +168,19 @@ const beforeAuthHooks = createAuthMiddleware(async (ctx) => {
     if (process.env.NODE_ENV === "production" && !(await emailSenderFromEnv())) {
       throw new APIError("SERVICE_UNAVAILABLE", { code: "SIGN_IN_CODE_NOT_SENT", message: "Sign-in code email is not configured" });
     }
+  }
+  // Keep the ordinary OTP endpoints, BotID and rate limits. The browser receives only a masked address.
+  const approvalToken = ctx.headers?.get("x-waka-approval-token");
+  if (approvalToken && (ctx.path === SEND_SIGN_IN_CODE_PATH || ctx.path === "/sign-in/email-otp")) {
+    const approval = await earlyAccessWelcome(approvalToken);
+    if (!approval || approval.claimedAt || approval.expired) {
+      throw new APIError("BAD_REQUEST", { code: "APPROVAL_INVALID", message: "This approval is no longer available" });
+    }
+    const session = await getAuthoritativeSessionFromCtx(ctx);
+    if (session && (!session.user.emailVerified || session.user.email.toLowerCase() !== approval.email)) {
+      throw new APIError("FORBIDDEN", { code: "APPROVAL_ACCOUNT", message: "Sign out before activating another account" });
+    }
+    return { context: { body: { ...ctx.body, email: approval.email, ...(ctx.path === "/sign-in/email-otp" ? { locale: approval.locale } : {}) } } };
   }
 });
 
@@ -357,17 +371,20 @@ function buildAuth(passwordSignIn: boolean) {
             // The provider's Referer cannot tell an invitation callback from a public sign-up.
             const google = ctx?.getCookie(CLICK_COOKIES.google);
             const meta = ctx?.getCookie(CLICK_COOKIES.meta);
-            const oauth = (google || meta) && (method === "google" || method === "aisa" || method === "microsoft") ? await getOAuthState() : null;
-            const publicReturn = !oauth || isPublicDestination(oauth.newUserURL || oauth.callbackURL, authBaseURL());
+            const oauth = method === "google" || method === "aisa" || method === "microsoft" ? await getOAuthState() : null;
+            const approvalRegistration = !!headers?.get("x-waka-approval-token")
+              || !!(oauth && URL.parse(oauth.callbackURL, authBaseURL())?.pathname.startsWith("/welcome/"));
+            const publicReturn = !approvalRegistration && (!oauth || isPublicDestination(oauth.newUserURL || oauth.callbackURL, authBaseURL()));
             const click = publicReturn && !isPlaceholderEmail(user.email) && isPublicRegistration(headers)
               && headers?.get("sec-gpc") !== "1" && headers?.get("dnt") !== "1"
               ? await signupAttribution(user.id, { google, meta }, user.createdAt) : undefined;
-            captureConversion("waka_signed_up", user.id, user.email, {
+            captureConversion("waka_signed_up", user.id, approvalRegistration ? undefined : user.email, {
               event_id: uuid, method, ...click,
             }, { uuid, timestamp: user.createdAt });
             await sendNotice({ email: user.email, locale: (user as { locale?: unknown }).locale ?? requestLocale(ctx?.headers ?? ctx?.request?.headers) }, { kind: "welcome" });
             if (
               ctx
+              && !approvalRegistration
               && metaPixelId(process.env.NEXT_PUBLIC_META_PIXEL_ID)
               && (process.env.WAKA_META_ADS_ATTRIBUTION === "1" ? click?.fbc : isPublicRegistration(headers))
             ) {
@@ -389,6 +406,8 @@ function buildAuth(passwordSignIn: boolean) {
           before: async (session, ctx) => {
             const provider = ctx?.params?.id;
             if (provider !== "slack" && provider !== "microsoft") return;
+            const oauth = await getOAuthState();
+            if (oauth && URL.parse(oauth.callbackURL, authBaseURL())?.pathname.startsWith("/welcome/")) return;
             try {
               const organizationId = await (provider === "slack" ? joinSlackWorkspaceTeam : joinTeamsOrganization)(session.userId);
               if (organizationId && !session.activeOrganizationId) return { data: { activeOrganizationId: organizationId } };

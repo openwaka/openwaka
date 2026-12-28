@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import toolChecks from "../apps/web/evals/tool-checks.json" with { type: "json" };
-import { aggregate, caseIds, caseRow, compareRuns, formatRange, formatScorecard, missingRow, scorecard, suites } from "./eval-scorecard.mjs";
+import comparison from "../apps/web/evals/model-comparison.json" with { type: "json" };
+import { aggregate, caseIds, caseRow, compareModels, compareRuns, formatModels, formatRange, formatScorecard, missingRow, scorecard, suites } from "./eval-scorecard.mjs";
 import { root } from "./root-env.mjs";
 import { plan, readRows } from "./run-eval-scorecard.mjs";
 
@@ -137,13 +138,44 @@ test("the range compares only cases that every run graded", () => {
     assert.throws(() => compareRuns([cards[0], { ...cards[1], ...change }]), JSON.stringify(change));
 });
 
+test("models are compared over all their runs of the same cases", () => {
+  const result = (id, model, ok, { ms = 60_000, usd = 0.05 } = {}) => ({ ...row(id, ok ? "passed" : "failed", [gate("no unrequested effects", ok)],
+    { logs: [usage({ model, requests: [{ ...call, usd }] }), answers] }), durationMs: ms });
+  const card = (...rows) => scorecard(run, rows);
+  const cards = [
+    card(result("slack/S02", "test/a", true, { ms: 10_000 }), result("core/C29", "test/a", true, { ms: 20_000 }), result("core/C30", "test/a", true, { ms: 30_000 })),
+    card(result("slack/S02", "test/a", true, { ms: 40_000 }), result("core/C29", "test/a", false, { ms: 50_000 }), result("core/C30", "test/a", true, { ms: 600_000 })),
+    card(result("slack/S02", "test/b", true, { usd: 0.01 }), result("core/C29", "test/b", false, { usd: 0.03 }), missingRow("core/C30")),
+  ];
+  const compared = compareModels(cards);
+  assert.deepEqual(compared.models.map(({ model, runs, total }) => [model, runs, total.passed, total.graded, total.cases, total.agentUsdPerCase, total.medianSeconds, total.p95Seconds, total.spentUsd]),
+    [["test/a", 2, 5, 6, 6, 0.05, 30, 600, 0.36], ["test/b", 1, 1, 2, 3, 0.02, 60, 60, 0.06]]);
+  assert.deepEqual(compared.models[0].suites.map(item => [item.suite, item.completionRate, item.medianSeconds]), [["slack", 1, 10], ["core", 0.75, 30]]);
+  assert.deepEqual(compared.different.map(item => [item.case, item.spread]), [["core/C30", 1], ["core/C29", 0.5]]);
+  const text = formatModels(compared);
+  for (const part of [/total +test\/a +83\.3% .* \$0\.0500 +30s +600s +\$0\.36 +6\/6/, /core +test\/b +0\.0% /, /core\/C30 +2\/2 +0\/1 \(1 no grade\)/, /test\/b: 1 results have no grade/])
+    assert.match(text, part);
+  assert.doesNotMatch(text, /test\/a: /);
+
+  const chosen = compareModels(cards, ["slack/S02"]);
+  assert.deepEqual([chosen.cases, chosen.models.map(item => item.total.cases), chosen.different], [1, [2, 1], []]);
+  assert.match(formatModels(chosen), /equally often/);
+  assert.throws(() => compareModels(cards, ["core/C31"]), /Not in the scorecards: core\/C31/);
+  for (const change of [{ commit: "b".repeat(40) }, { commit: null }, { mode: "offline" }, { models: ["test/a", "test/b"] }, { cases: cards[1].cases.slice(1) }, { schemaVersion: 2 }])
+    assert.throws(() => compareModels([cards[0], { ...cards[1], ...change }]), JSON.stringify(change));
+});
+
 test("a selection names suites or cases that their runner accepts", () => {
   assert.deepEqual(plan([], true).map(item => [item.suite, item.ids.length, item.expected.length]), [["slack", 0, 30], ["user-cases", 0, 34], ["everyday", 0, 24], ["workflows", 0, 24], ["core", 0, 24]]);
   assert.equal(plan([], false).flatMap(item => item.expected).length, 138);
   assert.deepEqual(plan(["core/C31", "core/C29"], true), [{ suite: "core", ids: ["C31", "C29"], expected: ["core/C31", "core/C29"] }]);
-  for (const names of [["other"], ["core/C01"], ["core/"], ["slack/S01"], ["core", "core"], ["core", "core/C29"], ["core/C29", "core"], ["core/C29", "core/C29"]])
+  for (const names of [["other"], ["core/C01"], ["core/"], ["slack/S03"], ["core", "core"], ["core", "core/C29"], ["core/C29", "core"], ["core/C29", "core/C29"]])
     assert.throws(() => plan(names, true), names.join(" "));
   assert.throws(() => plan(["user-cases/U01"], false));
+  assert.deepEqual(plan(["slack/S58", "slack/S02"], true), [{ suite: "slack", ids: ["S58", "S02"], expected: ["slack/S58", "slack/S02"] }]);
+  const listed = plan(Object.keys(comparison), true);
+  assert.deepEqual(listed.map(item => [item.suite, item.ids.length]), suites.map(suite => [suite, 10]));
+  assert.ok(Object.values(comparison).every(reason => reason.trim()));
   assert.equal(suites.length, 5);
 });
 
@@ -167,7 +199,15 @@ test("saved Eve folders give a scorecard, and nothing runs without a mode", () =
     const range = command("--range", ...cards);
     assert.equal(range.status, 0, range.stderr);
     assert.match(range.stdout, /same result in every run/);
-    for (const args of [[], ["core"], ["--live", "--offline"], ["--live", "--runs", "0"], ["--from"], ["--range"], ["--range", "--runs", "3", cards[0]], ["--offline", "--commit", "HEAD"]]) {
+    const list = join(folder, "list.json");
+    writeFileSync(list, JSON.stringify({ "core/C29": "a reason" }));
+    const models = command("--models", "--cases", list, ...cards);
+    assert.equal(models.status, 0, models.stderr);
+    assert.match(models.stdout, /Runs: test\/model 2/);
+    writeFileSync(list, "{}");
+    assert.match(command("--live", "--cases", list).stderr, /case list is empty/);
+    for (const args of [[], ["core"], ["--live", "--offline"], ["--live", "--runs", "0"], ["--from"], ["--range"], ["--range", "--runs", "3", cards[0]], ["--offline", "--commit", "HEAD"],
+      ["--models"], ["--live", "--model", " "], ["--offline", "--model", "test/a"], ["--live", "--max-usd", "0"], ["--live", "--max-usd", "x"], ["--offline", "--max-usd", "1"], ["--range", "--cases", "list.json", cards[0]]]) {
       const result = command(...args);
       assert.equal(result.status, 2, args.join(" "));
       assert.match(result.stderr, /Usage:/);

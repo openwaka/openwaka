@@ -18,8 +18,8 @@ import { slackRoutineChat } from "./slack-routine";
 import type { SlackWebhookConnection } from "./slack-webhook";
 import { fetchSlackDirectory } from "./team-directory";
 import { messageId, teamContext, teamLookup, type Person, type Room, type RoutineChat } from "./team-lookup";
-import { markTeamsPlaceChecked, nextTeamsPlace } from "./teams-history";
-import { teamsRoutineChat, teamsRoutineLink } from "./teams-routine";
+import { markTeamsPlaceChecked, nextTeamsPlaces, SLACK_PLACE } from "./teams-history";
+import { OPEN_MS, teamsRoutineChat, teamsRoutineLink, type TeamsLink } from "./teams-routine";
 
 /** Routines run per tick, and at once. A tick has to finish within one function invocation. */
 const TICK_LIMIT = 20;
@@ -204,6 +204,23 @@ async function slackMemberCount(connection: SlackWebhookConnection) {
   return directory?.status === "ok" ? directory.users.length : null;
 }
 
+/**
+ * The first place that can be opened. One that cannot, such as a Teams team Waka has left, counts as visited: otherwise
+ * it would stay the next one and block the others.
+ */
+async function openPlace(kind: RoutineKind, team: RoutineTeam, teams: TeamsLink, connection: SlackWebhookConnection | null) {
+  const signal = AbortSignal.timeout(OPEN_MS);
+  for (const place of await nextTeamsPlaces(teams, kind, !!connection)) {
+    if (place === SLACK_PLACE) return { chat: slackRoutineChat(team, connection!), place };
+    // Out of time: the teams not tried yet keep their turn.
+    if (signal.aborted) continue;
+    const chat = await teamsRoutineChat(team, teams, place, signal).catch(() => null);
+    if (chat) return { chat, place };
+    await markTeamsPlaceChecked(teams, place, kind);
+  }
+  return null;
+}
+
 export async function runDueRoutine(row: RoutineState, now = new Date()): Promise<RoutineOutcome | null> {
   const team = await routineTeam(row.organizationId);
   if (!team || !await claimRoutine(row, plannedAt(row.kind, row, team, now))) return null;
@@ -227,9 +244,9 @@ export async function runDueRoutine(row: RoutineState, now = new Date()): Promis
     }
     if (row.kind === "heartbeat" && (!lastActivityAt || (row.lastRunAt && lastActivityAt <= row.lastRunAt))) return "no_activity";
     // A team can use both apps, but a run stays in one place, and the next one goes to another.
-    const place = teams && await nextTeamsPlace(teams, row.kind, !!connection);
-    const chat = place && place !== "slack" ? await teamsRoutineChat(team, teams, place) : connection && slackRoutineChat(team, connection);
-    if (!chat) return "no_activity";
+    const opened = teams ? await openPlace(row.kind, team, teams, connection) : connection && { chat: slackRoutineChat(team, connection), place: null };
+    if (!opened) return "no_activity";
+    const { chat, place } = opened;
     app = chat.app;
     const run = await runRoutineTurn(row.kind, team, chat, async () => {
       await markRoutineStarted(row.id, now, plannedAt(row.kind, { ...row, lastRunAt: now }, team, now));

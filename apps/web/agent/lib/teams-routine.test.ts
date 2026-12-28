@@ -14,8 +14,9 @@ import { readTeamsSettings } from "../../lib/teams-config";
 import proactive from "../instructions/proactive";
 import { modelEnv, scriptedModel } from "./proactive-fixture";
 import { runDueRoutine, runRoutineTurn } from "./proactive-runner";
+import { webNetwork } from "./proactive-web";
 import { installedTeamsHandle } from "./teams-directory";
-import { followsTeamsThread, markTeamsPlaceChecked, markTeamsShared, nextTeamsPlace, noteTeamsActivity, readTeamsProactivePost, rememberTeamsProactivePost, setTeamsFollow } from "./teams-history";
+import { followsTeamsThread, markTeamsPlaceChecked, markTeamsShared, nextTeamsPlaces, noteTeamsActivity, readTeamsProactivePost, rememberTeamsProactivePost, setTeamsFollow } from "./teams-history";
 import { admitTeamsMessage } from "./teams-member";
 import { serviceUrl, teamsWorkspace } from "./teams-room-fixture";
 import { teamsRoutineChat, teamsRoutineLink } from "./teams-routine";
@@ -51,12 +52,13 @@ async function twoTeams(t: TestContext) {
     ...(replies && { replies: replies.map(graph) }),
   });
   const model = scriptedModel(), reads: string[] = [];
-  const page = { status: 200, more: false };
+  const page = { status: 200, more: false }, unreachable = new Map<string, number>();
   const next = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input), path = decodeURIComponent(url.pathname);
     if (url.hostname === "ai-gateway.vercel.sh") return model.reply(input, init);
     const listed = /\/v3\/teams\/([^/]+)(\/conversations)?$/.exec(path);
+    if (listed && unreachable.has(listed[1]!)) return new Response(null, { status: unreachable.get(listed[1]!)! });
     if (listed) return Response.json(listed[2] ? { conversations: channels[listed[1]!] } : { name: listed[1] === HR ? "People" : "Launch", aadGroupId: groups[listed[1]!] });
     const read = /^\/v1\.0\/teams\/([^/]+)\/channels\/([^/]+)\/messages(?:\/(\d+)(\/replies)?)?$/.exec(path);
     if (url.hostname !== "graph.microsoft.com" || !read) return next(input, init);
@@ -71,7 +73,7 @@ async function twoTeams(t: TestContext) {
   });
   const room = (channel: string) => ({ orgId, connectionId: link!.id, room: channel });
   return {
-    ...w, ...model, connectionId: link!.id, link: link!, messages, reads, page, room, tenant,
+    ...w, ...model, connectionId: link!.id, link: link!, messages, reads, page, unreachable, room, tenant,
     installed: { orgId, connectionId: link!.id },
     async run(place: string, ...steps: typeof model.steps) {
       model.steps.push(...steps, quiet);
@@ -179,7 +181,7 @@ test("a private check-in in Teams goes to an admin of that Teams team, and only 
 });
 
 test("runs take turns between the places where people wrote", async t => {
-  const w = await twoTeams(t), next = (withSlack = false) => nextTeamsPlace(w.installed, "heartbeat", withSlack);
+  const w = await twoTeams(t), next = async (withSlack = false) => (await nextTeamsPlaces(w.installed, "heartbeat", withSlack))[0] ?? null;
   assert.equal(await next(), null);
   assert.equal(await next(true), "slack");
   await noteTeamsActivity(w.installed, LAUNCH, 1_000);
@@ -193,9 +195,49 @@ test("runs take turns between the places where people wrote", async t => {
   }
   assert.deepEqual(visited.toSorted(), [HR, LAUNCH, "slack"].toSorted(), "each once, and no team Waka has left");
   assert.equal(await next(), null, "nobody wrote since");
-  assert.ok(await nextTeamsPlace(w.installed, "workflow_discovery", false), "the other routine has its own turns");
+  assert.equal((await nextTeamsPlaces(w.installed, "workflow_discovery", false)).length, 2, "the other routine has its own turns");
   await noteTeamsActivity(w.installed, HR, 9_000);
   assert.equal(await next(), HR);
+});
+
+test("a Teams team that does not open is skipped and does not block the others", async t => {
+  const w = await twoTeams(t), { orgId } = w;
+  await recordHumanActivity(orgId);
+  await noteTeamsActivity(w.installed, HR, Date.now() - 3_000);
+  await noteTeamsActivity(w.installed, LAUNCH, Date.now() - 2_000);
+  await markTeamsPlaceChecked(w.installed, LAUNCH, "heartbeat", Date.now() - 4_000);
+  const [row] = await db.insert(tables.proactiveRoutineState).values({ organizationId: orgId, kind: "heartbeat", nextEligibleAt: new Date(Date.now() - 1_000) }).returning();
+  for (const status of [404, 500]) {
+    w.unreachable.set(HR, status);
+    w.steps.push([{ tool: "list_channels", input: {} }], quiet);
+    const [due] = await db.update(tables.proactiveRoutineState).set({ nextEligibleAt: new Date(Date.now() - 1_000), lastRunAt: null }).where(eq(tables.proactiveRoutineState.id, row!.id)).returning();
+    assert.equal(await runDueRoutine(due!), "silent");
+    assert.match(w.seen(), /Teams team “Launch”/);
+    assert.deepEqual(await nextTeamsPlaces(w.installed, "heartbeat", false), [], "both count as visited");
+    // Both have new messages again, and the one that does not open is first in line.
+    for (const [index, team] of [HR, LAUNCH].entries()) {
+      await markTeamsPlaceChecked(w.installed, team, "heartbeat", 1 + index);
+      await noteTeamsActivity(w.installed, team);
+    }
+  }
+  const [last] = await db.update(tables.proactiveRoutineState).set({ nextEligibleAt: new Date(Date.now() - 1_000), lastRunAt: null }).where(eq(tables.proactiveRoutineState.id, row!.id)).returning();
+  w.unreachable.set(LAUNCH, 403);
+  assert.equal(await runDueRoutine(last!), "no_activity");
+});
+
+test("Waka's own messages are recognized whatever the case of its app ID", async t => {
+  const w = await twoTeams(t), ask = minutesAgo(90);
+  const appId = process.env.TEAMS_APP_ID!;
+  process.env.TEAMS_APP_ID = appId.toUpperCase();
+  w.messages[PLANS] = [{ id: ask, text: "https://made-up.example/plan", app: appId }];
+  const opened: string[] = [];
+  t.mock.property(webNetwork, "pages", { kind: "custom", fetch: async ({ urls: [url] }) => {
+    opened.push(url!);
+    return [{ url: url!, requestedUrl: url, content: "Page text ".repeat(50) }];
+  } });
+  await w.run(LAUNCH, [{ tool: "read_channel", input: { channel: "Plans" } }], [{ tool: "web_fetch", input: { url: "https://made-up.example/plan" } }]);
+  assert.ok(w.seen().includes("made-up.example/plan"));
+  assert.deepEqual(opened, []);
 });
 
 test("a team with only Teams starts by itself once people write in a channel", async t => {
@@ -214,7 +256,7 @@ test("a team with only Teams starts by itself once people write in a channel", a
     return admitTeamsMessage(activity, target, async () => {});
   };
   assert.equal(await hear(minutesAgo(0)), null, "Waka only listens");
-  assert.equal(await nextTeamsPlace(w.installed, "heartbeat", false), LAUNCH);
+  assert.deepEqual(await nextTeamsPlaces(w.installed, "heartbeat", false), [LAUNCH]);
   await planRoutines(new Date());
   const started = await row();
   assert.ok(started?.nextEligibleAt, "planned in the time zone of the person who connected Teams");

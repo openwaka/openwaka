@@ -16,6 +16,8 @@ import { renderTeamsMessage, teamsMessage, teamsMessageList, type TeamsGraphMess
 import { listTeams } from "./teams-rooms";
 
 const READ_MS = 30_000;
+/** Opening a place comes before the turn and its own time limit. */
+export const OPEN_MS = 10_000;
 const POSTS = 20;
 const THREAD_REPLIES = 50;
 
@@ -25,16 +27,16 @@ export async function teamsRoutineLink(team: RoutineTeam) {
   if (!link?.botId || !validService(link.serviceUrl) || !readTeamsSettings() || !await teamsEnabled(team.id)) return null;
   return { ...link, botId: link.botId, serviceUrl: link.serviceUrl, orgId: team.id, connectionId: link.id };
 }
-type Link = NonNullable<Awaited<ReturnType<typeof teamsRoutineLink>>>;
+export type TeamsLink = NonNullable<Awaited<ReturnType<typeof teamsRoutineLink>>>;
 
 /**
  * One Teams team, `place`. Only its members can open its channels, unlike a public Slack channel, so a run never reads
  * one Teams team and writes in another, or to someone who is not in it. Null when Teams no longer lists the team.
  */
-export async function teamsRoutineChat(team: RoutineTeam, link: Link, place: string): Promise<RoutineChat | null> {
+export async function teamsRoutineChat(team: RoutineTeam, link: TeamsLink, place: string, signal = AbortSignal.timeout(OPEN_MS)): Promise<RoutineChat | null> {
   const { orgId, connectionId, teamsTenantId: tenantId, botId, serviceUrl } = link;
   const settings = readTeamsSettings()!;
-  const [home] = (await listTeams(orgId, AbortSignal.timeout(READ_MS), place)).teams;
+  const [home] = (await listTeams(orgId, signal, place)).teams;
   if (!home?.groupId) return null;
   const groupId = home.groupId;
   const channels = home.conversations.filter(channel => !channel.type || channel.type === "standard").map(({ id, name }) => ({ id, name }));
@@ -58,7 +60,7 @@ export async function teamsRoutineChat(team: RoutineTeam, link: Link, place: str
   }
 
   function readMessage(message: TeamsGraphMessage) {
-    const own = message.from?.application?.id?.toLowerCase() === settings.appId;
+    const own = message.from?.application?.id?.toLowerCase() === settings.appId.toLowerCase();
     return { ts: message.id, text: renderTeamsMessage(message)?.text ?? "", own, ...(message.from?.user?.id && { person: message.from.user.id }) };
   }
 

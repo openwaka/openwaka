@@ -299,7 +299,7 @@ type Installation = Pick<TeamsRoom, "orgId" | "connectionId">;
 /** One Teams team, by the ID of its General channel, with the times (ms) people last wrote there and a routine last ran there. */
 type Place = { team: string; heardAt?: number; checkedAt?: Partial<Record<RoutineKind, number>> };
 /** Stands for the Slack workspace of a team that uses both apps. */
-const SLACK_PLACE = "slack";
+export const SLACK_PLACE = "slack";
 
 async function changePlace({ orgId, connectionId }: Installation, team: string, change: (place: Place) => Place) {
   const room = { orgId, connectionId, room: team };
@@ -323,10 +323,10 @@ export function markTeamsPlaceChecked(installed: Installation, team: string, kin
 }
 
 /**
- * Where the next run of a routine works: the Teams team it has not visited for longest, among those where people wrote
- * since. With Slack also connected, Slack takes its turn too. Null when nobody wrote in Teams since the last visits.
+ * Where the next run of a routine may work, best first: the Teams team it has not visited for longest, among those where
+ * people wrote since. With Slack also connected, Slack takes its turn too. Empty when nobody wrote since the last visits.
  */
-export async function nextTeamsPlace({ orgId, connectionId }: Installation, kind: RoutineKind, withSlack: boolean): Promise<string | null> {
+export async function nextTeamsPlaces({ orgId, connectionId }: Installation, kind: RoutineKind, withSlack: boolean): Promise<string[]> {
   const [rows, rooms] = await Promise.all([
     db.select({ value: cache.value }).from(cache).where(and(eq(cache.keyPrefix, prefix({ orgId, connectionId, room: "" })),
       like(cache.cacheKey, "place:%"), gt(cache.expiresAt, sql`now()`))),
@@ -337,7 +337,7 @@ export async function nextTeamsPlace({ orgId, connectionId }: Installation, kind
   const open = places.filter(place => (place.heardAt ?? 0) > checkedAt(place) && rooms.some(room => room.team === place.team))
     .map(place => ({ team: place.team, checkedAt: checkedAt(place) }));
   if (withSlack) open.unshift({ team: SLACK_PLACE, checkedAt: checkedAt(places.find(place => place.team === SLACK_PLACE)) });
-  return open.sort((a, b) => a.checkedAt - b.checkedAt)[0]?.team ?? null;
+  return open.sort((a, b) => a.checkedAt - b.checkedAt).map(place => place.team);
 }
 
 /** What Waka wrote on its own in a Teams team, or privately to someone about it. `to` is that person's name. */

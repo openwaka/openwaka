@@ -14,7 +14,7 @@ Waka 是整个团队共享的一位 AI 同事。每个团队有一个 Waka：成
 
 你可以[自定义 Waka](personalization-and-brand-kit.md) 的沟通风格，设置工作区指令，让报告和演示文稿使用团队共用的品牌资料。
 
-[由事件触发的自动任务](event-triggers.md)可以帮你留意新订单或 Slack 消息。在 Slack 里，Waka 还会[主动提醒](proactive-updates.md)卡住或重复的工作，并代答不在岗同事的问题。
+[由事件触发的自动任务](event-triggers.md)可以帮你留意新订单或 Slack 消息。在 Slack 和 Teams 里，Waka 还会[主动提醒](proactive-updates.md)卡住或重复的工作；在 Slack 里还能代答不在岗同事的问题。
 
 ## 适用范围和前提条件
 

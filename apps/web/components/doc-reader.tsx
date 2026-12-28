@@ -58,7 +58,8 @@ import { docReaderPath } from "@/lib/doc-path";
 import { visibleEmail } from "@/lib/utils";
 
 type Attachment = { name: string; size: number };
-type Detail = { viewerRelation: "creator" | "other_member" | "service_created" | "visitor"; id: string; title: string; kind: DocKind; siteUrl?: string | null; live: boolean; visibility: DocVisibility; createdByUserId?: string | null; sharedMembers?: { memberId: string }[]; organizationId?: string; organizationName?: string; member: boolean; canManage: boolean; currentVersion: number; attachments?: Attachment[]; attachmentsStatus?: "available" | "unavailable"; version: { number: number; createdAt: string; snapshot?: string; sourceFormat: DocSourceFormat } };
+type SitePreviewInfo = { previewUrl: string; baseVersion: number; changes: string; sourceSha256: string; createdAt: string };
+type Detail = { viewerRelation: "creator" | "other_member" | "service_created" | "visitor"; id: string; title: string; kind: DocKind; siteUrl?: string | null; sitePreview?: SitePreviewInfo | null; live: boolean; visibility: DocVisibility; createdByUserId?: string | null; sharedMembers?: { memberId: string }[]; organizationId?: string; organizationName?: string; member: boolean; canManage: boolean; currentVersion: number; attachments?: Attachment[]; attachmentsStatus?: "available" | "unavailable"; version: { number: number; createdAt: string; snapshot?: string; sourceFormat: DocSourceFormat } };
 type History = { number: number; createdAt: string; publisherName: string | null };
 type Action = "rename" | "restore" | "delete";
 
@@ -70,7 +71,7 @@ const BAND = "flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border
  * `/p/<id>/raw` in an iframe, so its content never runs with the viewer's session. A site with sign-in runs at its own
  * address instead, so the page links to it.
  */
-export function DocReader({ docId, publicOrigin, publicDocs, customDomains = false, slackSignIn = false }: { customDomains?: boolean; docId: string; publicOrigin: string | null; publicDocs: boolean; slackSignIn?: boolean }) {
+export function DocReader({ docId, publicOrigin, publicDocs, customDomains = false, siteCustomDomains = false, slackSignIn = false }: { customDomains?: boolean; siteCustomDomains?: boolean; docId: string; publicOrigin: string | null; publicDocs: boolean; slackSignIn?: boolean }) {
   const { locale, tr, docsTitle } = useDocsText();
   const mobile = useIsMobile();
   const observedOpen = useRef(false);
@@ -605,7 +606,20 @@ export function DocReader({ docId, publicOrigin, publicDocs, customDomains = fal
       </header>
 
       {signIn ? (
-        <SignInSite title={doc.title} url={doc.siteUrl} copied={copied} onCopy={() => void copyLink()} />
+        <SignInSite
+          docId={doc.id}
+          organizationId={doc.organizationId}
+          currentVersion={doc.currentVersion}
+          title={doc.title}
+          url={doc.siteUrl}
+          preview={doc.canManage ? doc.sitePreview : null}
+          copied={copied}
+          onCopy={() => void copyLink()}
+          onPreviewChanged={(message) => {
+            setNotice(message);
+            setReload((n) => n + 1);
+          }}
+        />
       ) : (
         // Live data must not leave the page, so it cannot open windows or start downloads. Links ask first.
         <iframe sandbox={doc.live ? "allow-scripts" : "allow-downloads allow-scripts allow-popups allow-popups-to-escape-sandbox"} ref={frame} key={frameSrc} title={doc.title} src={frameSrc} className="block min-h-0 w-full flex-1 border-0 bg-background" />
@@ -649,6 +663,7 @@ export function DocReader({ docId, publicOrigin, publicDocs, customDomains = fal
       {doc.canManage && doc.organizationId ? (
         <DocShareDialog
           customDomains={customDomains}
+          siteCustomDomains={siteCustomDomains}
           publicOrigin={publicOrigin}
           doc={{ ...doc, organizationId: doc.organizationId }}
           open={sharing}
@@ -678,37 +693,132 @@ export function DocReader({ docId, publicOrigin, publicDocs, customDomains = fal
 }
 
 /** What the reader shows for a site with sign-in, whichever version is selected: the address always runs the latest. */
-function SignInSite({ title, url, copied, onCopy }: { title: string; url?: string | null; copied: boolean; onCopy: () => void }) {
+function SignInSite({ docId, organizationId, currentVersion, title, url, preview, copied, onCopy, onPreviewChanged }: {
+  docId: string; organizationId?: string; currentVersion: number; title: string; url?: string | null;
+  preview?: SitePreviewInfo | null; copied: boolean; onCopy: () => void; onPreviewChanged: (message: string) => void;
+}) {
   const { tr } = useDocsText();
+  const [busy, setBusy] = useState<"promote" | "discard" | null>(null);
+  const [error, setError] = useState("");
+  const outdated = Boolean(preview && preview.baseVersion !== currentVersion);
+
+  async function promote() {
+    if (!organizationId || !preview || busy) return;
+    setBusy("promote");
+    setError("");
+    try {
+      const response = await fetch(`/api/orgs/${encodeURIComponent(organizationId)}/docs/${encodeURIComponent(docId)}/preview`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ expectedVersion: currentVersion, sourceSha256: preview.sourceSha256 }),
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => null) as { error?: string; message?: string } | null;
+        setError(body?.error === "version_conflict"
+          ? tr("A newer version was published. Refresh and preview again.", "站点已有更新版本，请刷新后重新生成预览。", "Uma versão mais recente foi publicada. Atualize e gere a prévia novamente.", "Eine neuere Version wurde veröffentlicht. Bitte aktualisieren und eine neue Vorschau erstellen.")
+          : body?.message || tr("Could not publish the preview. Please try again.", "发布预览失败，请重试。", "Não foi possível publicar a prévia. Tente novamente.", "Vorschau konnte nicht veröffentlicht werden. Bitte erneut versuchen."));
+        return;
+      }
+      onPreviewChanged(tr("Preview published to the live site.", "预览已正式发布上线。", "Prévia publicada no site ao vivo.", "Vorschau wurde live geschaltet."));
+    } catch {
+      setError(tr("Could not publish the preview. Please try again.", "发布预览失败，请重试。", "Não foi possível publicar a prévia. Tente novamente.", "Vorschau konnte nicht veröffentlicht werden. Bitte erneut versuchen."));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function discard() {
+    if (!organizationId || busy) return;
+    setBusy("discard");
+    setError("");
+    try {
+      const response = await fetch(`/api/orgs/${encodeURIComponent(organizationId)}/docs/${encodeURIComponent(docId)}/preview`, {
+        method: "DELETE",
+      });
+      if (!response.ok) {
+        setError(tr("Could not discard the preview. Please try again.", "放弃预览失败，请重试。", "Não foi possível descartar a prévia. Tente novamente.", "Vorschau konnte nicht verworfen werden. Bitte erneut versuchen."));
+        return;
+      }
+      onPreviewChanged(tr("Preview discarded. Live site unchanged.", "已放弃预览，正式站点保持不变。", "Prévia descartada. O site ao vivo não foi alterado.", "Vorschau verworfen. Die Live-Site bleibt unverändert."));
+    } catch {
+      setError(tr("Could not discard the preview. Please try again.", "放弃预览失败，请重试。", "Não foi possível descartar a prévia. Tente novamente.", "Vorschau konnte nicht verworfen werden. Bitte erneut versuchen."));
+    } finally {
+      setBusy(null);
+    }
+  }
+
   return (
     <div className="flex min-h-0 flex-1 overflow-y-auto p-4">
-      <section className="m-auto w-full max-w-[480px] space-y-5 rounded-xl border border-border bg-card p-6">
-        <div className="space-y-1.5">
-          <h2 className="text-lg leading-snug font-semibold break-words text-foreground">{title}</h2>
-          <p className="text-sm text-muted-foreground">{tr("People sign in with their email to use this site.", "访问者使用邮箱登录后即可使用此站点。", "As pessoas entram com o e-mail para usar este site.", "Personen melden sich mit ihrer E-Mail-Adresse an, um diese Website zu nutzen.")}</p>
-        </div>
-        {url ? (
-          <>
-            <a href={url} target="_blank" rel="noopener noreferrer" className={buttonVariants({ className: "max-sm:w-full" })}>
-              <ExternalLink />
-              {tr("Open site", "打开站点", "Abrir site", "Website öffnen")}
-            </a>
-            <div className="flex items-center gap-2">
-              <Input
-                readOnly
-                aria-label={tr("Site address", "站点地址", "Endereço do site", "Website-Adresse")}
-                value={url}
-                onFocus={(event) => event.target.select()}
-                className="min-w-0 flex-1 bg-muted/40 font-mono text-[12px] text-muted-foreground"
-              />
-              <Button variant="outline" className="shrink-0" onClick={onCopy}>
-                {copied ? <Check /> : <Copy />}
-                {copied ? tr("Copied", "已复制", "Copiado", "Kopiert") : tr("Copy link", "复制链接", "Copiar link", "Link kopieren")}
+      <div className="m-auto w-full max-w-[480px] space-y-4">
+        <section className="space-y-5 rounded-xl border border-border bg-card p-6">
+          <div className="space-y-1.5">
+            <h2 className="text-lg leading-snug font-semibold break-words text-foreground">{title}</h2>
+            <p className="text-sm text-muted-foreground">{tr("People sign in with their email to use this site.", "访问者使用邮箱登录后即可使用此站点。", "As pessoas entram com o e-mail para usar este site.", "Personen melden sich mit ihrer E-Mail-Adresse an, um diese Website zu nutzen.")}</p>
+          </div>
+          {url ? (
+            <>
+              <a href={url} target="_blank" rel="noopener noreferrer" className={buttonVariants({ className: "max-sm:w-full" })}>
+                <ExternalLink />
+                {tr("Open site", "打开站点", "Abrir site", "Website öffnen")}
+              </a>
+              <div className="flex items-center gap-2">
+                <Input
+                  readOnly
+                  aria-label={tr("Site address", "站点地址", "Endereço do site", "Website-Adresse")}
+                  value={url}
+                  onFocus={(event) => event.target.select()}
+                  className="min-w-0 flex-1 bg-muted/40 font-mono text-[12px] text-muted-foreground"
+                />
+                <Button variant="outline" className="shrink-0" onClick={onCopy}>
+                  {copied ? <Check /> : <Copy />}
+                  {copied ? tr("Copied", "已复制", "Copiado", "Kopiert") : tr("Copy link", "复制链接", "Copiar link", "Link kopieren")}
+                </Button>
+              </div>
+            </>
+          ) : null}
+        </section>
+
+        {preview ? (
+          <section className="space-y-4 rounded-xl border border-amber-300/70 bg-amber-50/40 p-5 dark:border-amber-700/60 dark:bg-amber-950/20">
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-foreground">
+                  {outdated
+                    ? tr("Outdated preview", "预览已过期", "Prévia desatualizada", "Veraltete Vorschau")
+                    : tr("Preview ready", "预览已就绪", "Prévia pronta", "Vorschau bereit")}
+                </h3>
+                <span className="text-xs text-muted-foreground tabular-nums">v{preview.baseVersion}</span>
+              </div>
+              <p className="text-sm text-foreground">{preview.changes}</p>
+              <p className="text-xs text-muted-foreground">
+                {tr(
+                  "Only the creator and team admins can open this preview. It uses a separate database so live data stays untouched.",
+                  "仅创建者和团队管理员可打开预览。预览使用独立数据库，不会影响正式站和客户数据。",
+                  "Somente o criador e os admins da equipe podem abrir esta prévia. Ela usa um banco de dados separado para manter os dados reais intactos.",
+                  "Nur Ersteller und Team-Admins können diese Vorschau öffnen. Sie nutzt eine getrennte Datenbank, sodass Live-Daten unberührt bleiben.",
+                )}
+              </p>
+            </div>
+            {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
+            <div className="flex flex-wrap items-center gap-2">
+              <a href={preview.previewUrl} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "outline", size: "sm" })}>
+                <ExternalLink />
+                {tr("Open preview", "打开预览", "Abrir prévia", "Vorschau öffnen")}
+              </a>
+              {!outdated ? (
+                <Button size="sm" disabled={busy !== null} onClick={() => void promote()}>
+                  {busy === "promote" ? <Loader2 className="animate-spin" /> : null}
+                  {tr("Publish to live", "发布上线", "Publicar no ar", "Live schalten")}
+                </Button>
+              ) : null}
+              <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => void discard()}>
+                {busy === "discard" ? <Loader2 className="animate-spin" /> : null}
+                {tr("Discard preview", "放弃预览", "Descartar prévia", "Verwerfen")}
               </Button>
             </div>
-          </>
+          </section>
         ) : null}
-      </section>
+      </div>
     </div>
   );
 }

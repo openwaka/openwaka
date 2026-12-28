@@ -21,8 +21,10 @@ import { organizationMailDomain } from "../public-mail";
 import { clearWaitingApprovals } from "../waiting-approvals";
 import { setSlackAccountBlock } from "../../agent/lib/slack-member";
 import { photoAdapter } from "./photo-adapter";
+import { grantEarlyAccess, hasEarlyAccess, unusedEarlyAccessApproval } from "./early-access";
+import { applicationRequired } from "../early-access-config";
 
-const authTransaction = new AsyncLocalStorage<{ tx: Database; adapter: DBAdapter }>();
+const authTransaction = new AsyncLocalStorage<{ tx: Database; adapter: DBAdapter; earlyAccessApplicationId?: string }>();
 const invalidInvitationStore = new AsyncLocalStorage<{ id: string | null }>();
 const MAX_TEAMS_PER_USER = 3;
 /** A team has at most this many members apart from Slack and Teams auto-members. */
@@ -31,6 +33,13 @@ const MEMBERSHIP_LIMIT = 100;
 /** Return the active auth endpoint transaction when inside a transactionalOrganization wrapper, else top-level db. */
 export function currentAuthTransaction(): Database {
   return authTransaction.getStore()?.tx ?? db;
+}
+
+/** Use the approval selected before creation, never one approved halfway through the transaction. */
+export async function grantEarlyAccessForNewTeam(userId: string, organizationId: string): Promise<boolean> {
+  const context = authTransaction.getStore();
+  if (!context?.earlyAccessApplicationId) return false;
+  return grantEarlyAccess(context.tx, userId, organizationId, context.earlyAccessApplicationId);
 }
 
 export function activeAuthAdapter() {
@@ -68,6 +77,10 @@ export async function cancelPendingInvitations(
 
 /** Multi-team hosting requires a commercial license (LICENSE condition 1a). */
 export async function canCreateTeam(userId?: string, database: Database = db): Promise<boolean> {
+  if (applicationRequired()) {
+    const user = userId ? await database.query.user.findFirst({ where: { id: userId } }) : null;
+    if (!user || !await hasEarlyAccess(user, database)) return false;
+  }
   if (process.env.WAKA_MULTI_TEAM !== "1") return (await database.$count(tables.organization)) === 0;
   if (!userId) return false;
   // Slack-only and Teams-only accounts cannot be admins, so they cannot create a team either.
@@ -365,9 +378,10 @@ async function starterHourlyCapAvailable(tx?: Database): Promise<{ available: bo
  */
 export async function canClaimStarterCredits(userId: string, headers?: Headers | null): Promise<boolean> {
   const user = await db.query.user.findFirst({
-    where: { id: userId }, columns: { id: true, email: true, emailVerified: true, starterCreditsGrantedAt: true },
+    where: { id: userId }, columns: { id: true, email: true, emailVerified: true, createdAt: true, starterCreditsGrantedAt: true },
   });
   if (!user || user.starterCreditsGrantedAt !== null || (billingEnabled() && isBlockedStarterEmailDomain(user.email))) return false;
+  if (await unusedEarlyAccessApproval(db, user)) return false;
   const { lookupHashes, unverified } = await starterIdentity(db, user);
   return !unverified && !(await starterClaimed(db, lookupHashes)) && (await starterDomain(user)).available
     && (await starterHourlyCapAvailable()).available
@@ -384,12 +398,17 @@ export async function claimStarterCreditsForNewTeam(userId: string): Promise<boo
       id: tables.user.id,
       email: tables.user.email,
       emailVerified: tables.user.emailVerified,
+      createdAt: tables.user.createdAt,
       starterCreditsGrantedAt: tables.user.starterCreditsGrantedAt,
     })
     .from(tables.user)
     .where(eq(tables.user.id, userId))
     .for("no key update");
   if (!user) throw new APIError("UNAUTHORIZED");
+  if (!await hasEarlyAccess(user, tx, true)) {
+    captureProductEvent("waka_early_access_blocked", { userId }, { entry_point: "team_creation" });
+    throw new APIError("FORBIDDEN", { code: "EARLY_ACCESS_REQUIRED", message: "Apply for early access or ask a colleague for an invitation" });
+  }
   if (!multiTeam) {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended('waka:single-team', 0))`);
   }
@@ -397,6 +416,11 @@ export async function claimStarterCreditsForNewTeam(userId: string): Promise<boo
     throw new APIError("FORBIDDEN", multiTeam
       ? { code: "USER_TEAM_LIMIT_REACHED", message: "You have reached your team creation limit" }
       : { code: "TEAM_LIMIT_REACHED", message: "This deployment hosts one team" });
+  }
+  const approval = await unusedEarlyAccessApproval(tx, user, true);
+  if (approval) {
+    authTransaction.getStore()!.earlyAccessApplicationId = approval.id;
+    return false;
   }
   if (user.starterCreditsGrantedAt !== null || (billingEnabled() && isBlockedStarterEmailDomain(user.email))) return false;
 

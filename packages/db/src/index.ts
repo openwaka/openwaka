@@ -162,7 +162,7 @@ export {
 } from "./docs";
 
 export {
-  siteName, siteUrl,
+  siteName, siteUrl, sitePreviewName, sitePreviewUrl,
   DOC_SOURCE_MAX_BYTES,
   DOC_ASSET_MAX_BYTES,
   DOC_MAX_ASSETS,

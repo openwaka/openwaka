@@ -14,27 +14,26 @@ Cada membro tem conversas separadas e pode usar contas pessoais em chats individ
 
 Quem pode falar com a Waka, em cada app:
 
-- Chat na web: qualquer pessoa com login no console que seja membro da equipe. Cada pessoa tem a própria conversa em cada equipe.
-- WhatsApp: membros da equipe que vincularam a conta do WhatsApp na página "Apps de mensagens". Um número não vinculado recebe uma resposta com um link para configurar, e nenhum pedido é executado.
-- Telegram: membros da equipe que vincularam a conta do Telegram em "Apps de mensagens". Uma conta não vinculada recebe o aviso para vincular primeiro em "Apps de mensagens".
-- iMessage: membros da equipe que vincularam o número de telefone em "Apps de mensagens" e confirmaram a equipe com SIM. Um número não vinculado recebe no máximo uma resposta por hora com um link para configurar, e nenhum pedido é executado. Quando o administrador passa o número do iMessage, um número que ele não adicionou não recebe resposta nenhuma.
-- Slack: pessoas do workspace do Slack que o admin da sua equipe conectou. Uma pessoa cujo e-mail verificado no Slack bate com uma conta que já está na equipe usa essa conta. Qualquer outro membro pleno do workspace vira membro só do Slack da equipe na primeira DM, resposta a um formulário, @menção ou [publicação elegível no canal](channel-slack.md).
+- Web: membros com login, uma conversa privada por pessoa/equipe.
+- WhatsApp/Telegram: membros vinculados em Apps de mensagens. Outros recebem instruções, não executam pedidos.
+- iMessage: número vinculado, equipe confirmada com SIM. Outros recebem no máximo um link de configuração por hora. Se o admin distribui o número, pessoas não adicionadas ficam sem resposta.
+- Slack: no workspace conectado, e-mail confirmado identifica a conta da equipe. Outros membros plenos ganham acesso só do Slack na primeira DM, resposta de formulário, menção ou [post elegível](channel-slack.md).
 
 O WhatsApp, o Telegram e o iMessage precisam estar configurados na sua instalação, e o Slack precisa ser conectado por um admin da equipe, antes que alguém possa usá-los.
 
-No [piloto do Microsoft Teams](channel-teams.md), funcionários elegíveis podem usar o chat privado e conversas internas verificadas. Se o e-mail do Teams e o nome de entrada na Microsoft coincidirem com o e-mail verificado de um único membro da equipe, ou se você tiver conectado essa conta Microsoft no seu perfil, a Waka usa esse cadastro, mesmo quando há várias identidades do Teams com essa correspondência. Nomes de exibição iguais não vinculam contas. Com a entrada automática ativada, funcionários elegíveis podem ingressar ao enviar uma mensagem privada ou mencionar a Waka em uma conversa interna. Com ela desativada, só membros atuais têm acesso, inclusive quem só usa o Teams. Membros removidos não podem voltar dessa forma. Em **Apps de mensagens → Microsoft Teams → Gerenciar**, administradores podem liberar o uso no Teams só para pessoas escolhidas ou bloquear algumas, por e-mail. Administradores sempre podem usar a Waka. Quem fica sem acesso é informado sobre a quem recorrer. Só membros existentes podem continuar sem menção após uma resposta interna ou um resultado agendado. Com a prévia para conversas externas habilitada, quem já é membro interno pode mencionar a Waka para fazer um pedido em uma conversa externa verificada. Convidados e pessoas de outras organizações não podem fazer pedidos. Outras mensagens sem menção não inscrevem ninguém nem geram aviso público de acesso.
+No [piloto do Teams](channel-teams.md), funcionários elegíveis usam chats privados e internos verificados. E-mail do Teams e login Microsoft devem corresponder a um único membro verificado, ou vale a conexão no Perfil. Várias identidades correspondentes são permitidas; nomes iguais não bastam. Entrada automática permite DM/menção interna; desligada, só membros atuais. Removidos não voltam assim. Admins controlam listas por e-mail em **Apps de mensagens → Microsoft Teams → Gerenciar** e mantêm acesso; recusados recebem um contato. Só membros continuam sem menção após respostas internas/resultados agendados. A prévia externa opcional permite pedidos com menção de membros internos em salas externas verificadas, nunca convidados ou outras organizações. Outras mensagens sem menção não causam entrada nem aviso público.
 
 ## Como usar
 
-- Para dar acesso a um colega, um admin da equipe convida a pessoa por e-mail ou compartilha o link de convite da equipe na página "Membros". Num workspace do Slack conectado, os membros plenos do workspace podem simplesmente mandar uma DM ou @mencionar a Waka. Para abrir também os Docs da equipe e o console web, eles escolhem "Continuar com Slack" na página de login e entram na equipe como membros.
-- Para levar a Waka a um novo workspace do Slack, clique em Adicionar ao Slack na página da Waka para o Slack. Não é preciso ter conta na Waka antes. Você vira admin da equipe criada.
+- Admins convidam por e-mail ou link em Membros. Membros plenos do Slack começam por DM/@Waka; **Continuar com Slack** dá console e Docs.
+- Adicionar ao Slack cria uma equipe sem conta prévia, sujeito ao [acesso antecipado](early-access.md) onde exigido. Você vira admin.
 - Se a Waka responder que você precisa vincular a sua conta, abra "Apps de mensagens" no console na web e vincule o WhatsApp, o Telegram ou o iMessage por lá.
-- Se você usa só o Slack e quer ter a sua memória pessoal e as suas contas privadas, escolha "Continuar com Slack" na página de login, se a opção aparecer. Ou faça login com o mesmo e-mail verificado do seu perfil do Slack e entre na equipe com um convite ou o link de convite. A partir daí, a Waka reconhece você como essa conta no Slack.
+- Para memória e contas pessoais, use **Continuar com Slack** ou entre com o e-mail confirmado correspondente e aceite um convite. A Waka reconhece essa conta.
 
 ## Limites
 
-- "Continuar com Microsoft Teams", quando disponível, abre o console e os arquivos das conversas do Teams com a sua conta de trabalho. Suas conversas e automações do Teams continuam com você. Se você conectou a conta no perfil, entre assim uma vez para trazer as conversas anteriores do Teams. Com a entrada automática ativada, funcionários também entram na equipe, a menos que as listas de acesso do Teams os impeçam. Convidados e membros removidos não entram.
-- Convidados do Slack (de um canal ou de vários canais) não podem usar a Waka, a menos que o e-mail verificado deles no Slack bata com uma conta que já está na equipe; nesse caso, usam essa conta. A Waka avisa aos demais que eles precisam de uma conta de equipe verificada na Waka com o mesmo e-mail. Entrar com o Slack não coloca um convidado do Slack na equipe; um admin precisa convidá-lo.
+- **Continuar com Microsoft Teams** abre console/arquivos com a conta de trabalho e mantém chats/automações. Após conexão no Perfil, entre assim uma vez para importar chats. Entrada automática respeita listas e exclui convidados/removidos.
+- Convidados do Slack precisam de convite de admin e conta da equipe com e-mail confirmado correspondente. Login com Slack sozinho não os inclui; a Waka explica a restrição.
 - Entrar com o Slack só coloca você numa equipe se o Slack tiver confirmado seu e-mail e a sua conta na Waka usar o mesmo. Isso não traz de volta quem saiu da equipe ou foi removido, nem adiciona ninguém a uma equipe que já tem 100 membros. Nesses casos, fale com um admin.
 - Para adicionar a Waka sem ter uma conta nela, é preciso ser membro pleno do workspace, não convidado, e ter o e-mail confirmado no Slack. A nova conta usa seu nome, e-mail e fuso horário do Slack. Se esse e-mail já tiver uma conta na Waka que nunca foi verificada, entre nela primeiro.
 - Um workspace do Slack pertence a uma só equipe da Waka. Só os admins dessa equipe podem adicionar a Waka de novo. Os outros membros plenos do workspace entram na equipe ao fazer login com o Slack.
@@ -42,14 +41,14 @@ No [piloto do Microsoft Teams](channel-teams.md), funcionários elegíveis podem
 - Por padrão, só quem enviou a mensagem vê o [aviso](slack-notices.md) de restrição de acesso. Se os avisos públicos estiverem ativos, todos na thread veem a primeira recusa. Nos 10 minutos seguintes, só quem fez cada nova menção na mesma thread vê o aviso.
 - Por padrão, canais compartilhados usam apenas a memória do canal. As [permissões do Slack Connect](channel-slack.md) também podem permitir ler e atualizar a memória da equipe.
 - A memória pessoal só é usada em conversas individuais: chat na web, WhatsApp, Telegram ou iMessage vinculados e DMs no Slack ou no piloto do Teams (para quem tem conta completa). Nos canais, a Waka usa a memória da equipe e do canal, conforme o canal permitir.
-- As respostas de IA no WhatsApp são limitadas por região. Por padrão, só números da UE, da Islândia, de Liechtenstein, da Noruega, do Brasil e da Turquia recebem respostas. Outros números podem ser vinculados, mas recebem um aviso "unavailable for this number". O admin da instalação pode desativar essa verificação ou liberar uma equipe para que seus membros vinculados conversem de qualquer região.
+- WhatsApp responde por padrão a números da UE, Islândia, Liechtenstein, Noruega, Brasil e Turquia. Outros podem vincular, mas veem "unavailable for this number". O operador pode desligar a verificação ou liberar equipes.
 - WhatsApp, Telegram e iMessage são só para conversas privadas. A Waka não funciona em grupos desses apps.
 - Uma conta do WhatsApp, uma conta do Telegram ou um número do iMessage pertence a um membro da equipe por vez. Para transferir o vínculo para outro membro, confirme no chat vinculado.
 
 ## Equívocos comuns
 
-- "Qualquer pessoa que encontrar o número do WhatsApp, o bot do Telegram ou o número do iMessage pode usar a nossa Waka." Não. Contas não vinculadas recebem instruções de configuração, não respostas.
+- Encontrar o número ou bot não dá acesso.
 - Entrar em um canal do Slack não dá aos convidados acesso automático à Waka.
-- "Membros só do Slack são iguais aos membros completos." Eles podem conversar no Slack e usar a memória da equipe e do canal, mas não têm acesso ao console nem memória pessoal e não podem ser admins até escolherem "Continuar com Slack" ou entrarem na equipe com uma conta verificada correspondente.
-- "Preciso de um convite para abrir um Doc da equipe compartilhado no Slack." Não se você é membro pleno do workspace conectado: escolha "Continuar com Slack". Se o seu workspace não está conectado a uma equipe, entrar com o Slack só cria uma conta na Waka.
+- Membros só do Slack têm memória da equipe/canal, sem console, memória pessoal ou administração. Login com Slack ou entrada com conta verificada correspondente muda isso.
+- Membros plenos abrem Docs via login com Slack, sem convite. Sem equipe conectada, esse login só cria uma conta.
 - Permitir pedidos externos deixa a Waka usar o conhecimento da equipe em respostas visíveis a pessoas de fora. Confira o público do canal antes.

@@ -366,7 +366,10 @@ export async function startStack(opts) {
       distDir: opts.distDir,
       // Point OOMOL only at the in-process fake connector with fixed dummy keys to keep the real catalog and project isolated.
       // Use a fake Resend key and redirect mail to the in-process inbox. Redirect GitHub archive downloads to fake GitHub too.
-      extra: { WAKA_ONE_TIME_TOP_UPS: opts.oneTimeTopUps ? "1" : "", ...stack.stripe?.env, ...stack.connector.env, ...stack.mail.env, ...stack.posthog.env, ...stack.dub.env, ...stack.github.env, ...stack.mcp.env },
+      extra: { WAKA_ONE_TIME_TOP_UPS: opts.oneTimeTopUps ? "1" : "",
+        WAKA_EARLY_ACCESS_SINCE: opts.earlyAccess ? "2020-01-01T00:00:00Z" : "", WAKA_EARLY_ACCESS_OPEN: "",
+        ...(opts.earlyAccess ? { WAKA_PLATFORM_API_TOKEN: "e2e-early-access-platform" } : {}),
+        ...stack.stripe?.env, ...stack.connector.env, ...stack.mail.env, ...stack.posthog.env, ...stack.dub.env, ...stack.github.env, ...stack.mcp.env },
     });
     stack.env = env;
     stack.webUrl = `http://localhost:${webPort}`;

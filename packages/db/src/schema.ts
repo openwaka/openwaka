@@ -196,6 +196,38 @@ const textArray = (values: readonly string[]) => sql.raw(`ARRAY[${values.map((va
 const STARTER_GRANT_SOURCES = STARTER_STAGES.map((stage) => STARTER_SOURCES[stage]);
 const STARTER_LATER_SOURCES = STARTER_GRANT_SOURCES.filter((source) => source !== STARTER_SOURCES.signup);
 
+// Applications precede accounts. Account deletion removes them by claimed user or verified email;
+// Daily retention removes pending/declined applications after 90 days and unused approvals 365 days after approval.
+// A team deletion clears only its reference: claimedAt permanently records use of this application.
+export const earlyAccessApplication = pgTable("early_access_application", {
+  id: text().primaryKey().$defaultFn(cuid),
+  email: text().notNull(),
+  company: text().notNull(),
+  role: text().notNull(),
+  companySize: text().notNull(),
+  companyKind: text().notNull(),
+  chatApps: text().array().notNull(),
+  tools: text().array().notNull(),
+  firstTask: text().notNull(),
+  locale: text().notNull(),
+  sourcePage: text().notNull(),
+  createdAt: timestamp({ withTimezone: true }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+  status: text({ enum: ["pending", "approved", "declined"] }).default("pending").notNull(),
+  reviewedAt: timestamp({ withTimezone: true }),
+  approvalEmailSentAt: timestamp({ withTimezone: true }),
+  tokenHash: text(),
+  claimedAt: timestamp({ withTimezone: true }),
+  claimedUserId: text().references(() => user.id, { onUpdate: "cascade", onDelete: "set null" }),
+  organizationId: text().references(() => organization.id, { onUpdate: "cascade", onDelete: "set null" }),
+}, (table) => [
+  uniqueIndex("early_access_application_email_key").on(table.email),
+  uniqueIndex("early_access_application_tokenHash_key").on(table.tokenHash),
+  uniqueIndex("early_access_application_organizationId_key").on(table.organizationId),
+  index("early_access_application_status_createdAt_idx").on(table.status, table.createdAt),
+  check("early_access_application_email_check", sql`${table.email} = lower(${table.email})`),
+  check("early_access_application_status_check", sql`${table.status} IN ('pending', 'approved', 'declined')`),
+]);
+
 export const creditGrant = pgTable("credit_grant", {
   id: text().primaryKey().$defaultFn(cuid),
   organizationId: text().notNull(),
@@ -214,13 +246,14 @@ export const creditGrant = pgTable("credit_grant", {
     name: "credit_grant_organizationId_fkey"
   }).onUpdate("cascade").onDelete("cascade"),
   uniqueIndex("credit_grant_one_starter_per_org").on(table.organizationId).where(sql`(source = 'starter'::text)`),
+  uniqueIndex("credit_grant_one_early_access_per_org").on(table.organizationId).where(sql`(source = 'early_access'::text)`),
   // The later starter stages are each granted at most once per team.
   uniqueIndex("credit_grant_one_starter_stage_per_org").on(table.organizationId, table.source).where(sql`(source = ANY (${textArray(STARTER_LATER_SOURCES)}))`),
   index("credit_grant_organizationId_idx").on(table.organizationId),
   uniqueIndex("credit_grant_stripeInvoiceId_key").on(table.stripeInvoiceId),
   check("credit_grant_amount_check", sql`("amountMicros" > 0)`),
   check("credit_grant_remaining_check", sql`(("remainingMicros" >= 0) AND ("remainingMicros" <= "amountMicros"))`),
-  check("credit_grant_source_check", sql`(source = ANY (${textArray([...STARTER_GRANT_SOURCES, "manual", "subscription", "top_up", "auto_top_up"])}))`),
+  check("credit_grant_source_check", sql`(source = ANY (${textArray([...STARTER_GRANT_SOURCES, "early_access", "manual", "subscription", "top_up", "auto_top_up"])}))`),
   check("credit_grant_subscription_check", sql`((source <> 'subscription'::text) OR (("stripeInvoiceId" IS NOT NULL) AND ("expiresAt" IS NOT NULL)))`),
   check("credit_grant_top_up_check", sql`((source <> ALL (ARRAY['top_up'::text, 'auto_top_up'::text])) OR (("stripeInvoiceId" IS NOT NULL) AND ("expiresAt" IS NULL OR "remainingMicros" = 0)))`),
 ]);

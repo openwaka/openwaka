@@ -27,7 +27,7 @@ Um servidor desativado mantém as configurações, mas a Waka não o usa até el
 
 Abra um servidor para ver as "Ferramentas" dele. Todos podem consultar. Um admin escolhe para cada ferramenta, ali ou no chat:
 
-- **Auto**: a Waka usa a ferramenta quando você pede e pergunta antes se não tiver certeza de que você pediu.
+- **Auto**: a Waka usa a ferramenta quando você pede ou quando uma chamada não destrutiva é considerada somente leitura sem efeitos externos; caso contrário, pergunta antes.
 - **Perguntar**: a Waka pergunta sempre, até para ler.
 - **Desativar**: ninguém pode usar a ferramenta.
 
@@ -37,7 +37,7 @@ Administradores podem permitir ou bloquear o uso em canais externos pelo chat. C
 
 ## Limites
 
-- As ferramentas marcadas como somente leitura são executadas diretamente. As marcadas como destrutivas sempre perguntam. Para as demais, nos seus chats e nas verificações de metas, a Waka confere se você pediu isso, quem será afetado e se algo pode ser perdido de vez. Na dúvida, ela [pergunta antes](approval-modes.md). As automações só podem usar as ferramentas de leitura e as que um admin colocou em Auto. Em canais externos, tudo que não for leitura pede aprovação, mesmo em Auto.
+- As ferramentas marcadas como somente leitura são executadas diretamente. As marcadas como destrutivas sempre perguntam. Para as demais, nos seus chats e nas verificações de metas, a Waka confere se você pediu isso (ou se a chamada é estritamente somente leitura), quem será afetado e se algo pode ser perdido de vez. Na dúvida, ela [pergunta antes](approval-modes.md). As automações só podem usar as ferramentas de leitura e as que um admin colocou em Auto. Em canais externos, tudo que não for leitura pede aprovação, mesmo em Auto.
 - Os [dados ao vivo](sites.md) de uma página param de ser atualizados quando um admin coloca a ferramenta em Perguntar ou Desativar.
 - Todos os membros usam o servidor com as mesmas credenciais que o admin informou ou autorizou. Não existem contas por membro num servidor MCP personalizado. Em [canais autorizados do Slack Connect](channel-slack.md) e em [conversas externas do Teams](channel-teams.md), só ficam disponíveis servidores ativados e marcados como **External** por um admin.
 - O endereço precisa ser seguro (https) e público. Endereços de rede privada e local são recusados, e redirecionamentos não são seguidos.

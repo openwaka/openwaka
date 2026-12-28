@@ -30,6 +30,7 @@ import {
   cancelPendingInvitations,
   claimStarterCreditsForNewTeam,
   currentAuthTransaction,
+  grantEarlyAccessForNewTeam,
   lockOrganization,
   membershipLimit,
   recordInvalidInvitationForCancellation,
@@ -533,6 +534,11 @@ function buildAuth(passwordSignIn: boolean) {
         },
         organizationHooks: {
           afterCreateOrganization: async ({ organization, user }) => {
+            if (await grantEarlyAccessForNewTeam(user.id, organization.id)) {
+              await queueAfterTransactionHook(async () => captureProductEvent("waka_early_access_granted", {
+                userId: user.id, orgId: organization.id, key: organization.id,
+              }));
+            }
             if (dub) await qualifyDubLead(dub, currentAuthTransaction(), user.id, organization.id);
             await queueAfterTransactionHook(async () => captureConversion("waka_team_created", user.id, undefined, { org_id: organization.id }));
           },

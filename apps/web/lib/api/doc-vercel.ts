@@ -25,11 +25,15 @@ function routingRecords(domain: z.infer<typeof projectDomain>, config: z.infer<t
   return ips.map(value => ({ name, type: "A", value }));
 }
 
+export function docDomainSecret(env = process.env) {
+  return env.BETTER_AUTH_SECRET?.trim() || databaseSecret("doc-domain", env) || null;
+}
+
 export function docDomainSettings(env = process.env) {
   const token = env.WAKA_DOCS_VERCEL_TOKEN?.trim();
   const projectId = env.WAKA_DOCS_VERCEL_PROJECT_ID?.trim();
   const teamId = env.WAKA_DOCS_VERCEL_TEAM_ID?.trim();
-  const secret = env.BETTER_AUTH_SECRET?.trim() || databaseSecret("doc-domain", env);
+  const secret = docDomainSecret(env);
   return token && projectId && teamId && secret ? { token, projectId, teamId, secret } : null;
 }
 
@@ -37,6 +41,7 @@ export function vercelDomains(
   settings: NonNullable<ReturnType<typeof docDomainSettings>>,
   request = fetch,
   lookup = resolveTxt,
+  healthPath = "/robots.txt",
 ) {
   const { token, projectId, teamId, secret } = settings;
   const project = `projects/${encodeURIComponent(projectId)}/domains`;
@@ -60,7 +65,7 @@ export function vercelDomains(
   // HTTPS proves the same thing. Routing is settled by now. A proxy in front answers with its own certificate and a 5xx
   // while Vercel's is still missing, so a server error does not count.
   async function answersOverHttps(hostname: string) {
-    const { status } = await request(`https://${hostname}/robots.txt`, { method: "HEAD", redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(8000) });
+    const { status } = await request(`https://${hostname}${healthPath}`, { method: "HEAD", redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(8000) });
     return status < 500;
   }
 

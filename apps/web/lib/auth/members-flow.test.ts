@@ -134,7 +134,7 @@ describe("organization members through Better Auth", () => {
     assert.equal(await count(otherId, person.userId), 1, "the person's card in another team stays");
   });
 
-  it("invites by email, accepts, changes roles, guards the last admin, and removes", async () => {
+  it("invites by email, accepts, changes roles, guards the last admin, and removes", async t => {
     const auth = await getAuth();
     const alice = await signUp("alice");
     const bob = await signUp("bob");
@@ -150,6 +150,9 @@ describe("organization members through Better Auth", () => {
     assert.equal(created.status, 200);
     const organizationId = created.body.id as string;
     organizationIds.push(organizationId);
+
+    // Creating a team requires approval now, but joining this existing team does not.
+    t.mock.property(process, "env", { ...process.env, WAKA_EARLY_ACCESS_SINCE: "2020-01-01T00:00:00Z", WAKA_EARLY_ACCESS_OPEN: "" });
 
     // A non-member cannot invite.
     const outsider = await call(() =>

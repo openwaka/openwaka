@@ -1,4 +1,5 @@
 import { PLAYBOOK_CATEGORIES } from "../../skill-categories";
+import { APPLICATION_KINDS, APPLICATION_ROLES, APPLICATION_SIZES, APPLICATION_SOURCES } from "../../early-access-form";
 
 const channels = ["slack", "teams", "telegram", "imessage", "whatsapp", "web", "any"] as const;
 const methods = ["password", "email_code", "google", "aisa", "slack", "microsoft"] as const;
@@ -8,6 +9,11 @@ export const starterCodes = ["account-tracker", "ad-library-spy", "ai-visibility
 const starter = { surface: ["chat"], slot: "count", template_code: [...starterCodes, "other"], source_kind: ["managed", "team"], category: [...PLAYBOOK_CATEGORIES, "team"] } as const;
 
 export const events = {
+  waka_early_access_applied: { role: APPLICATION_ROLES, size: APPLICATION_SIZES, kind: APPLICATION_KINDS, source_page: APPLICATION_SOURCES },
+  waka_early_access_blocked: { entry_point: ["team_creation", "slack_install", "onboarding"] },
+  waka_early_access_granted: {},
+  waka_early_access_reviewed: { action: ["approve", "decline"] },
+  waka_early_access_email: { outcome: ["sent", "failed"] },
   waka_demo_booking_clicked: { placement: ["hero", "after_plans", "other_times"] },
   waka_sign_in_started: { method: methods, entry_point: ["login", "invite", "join"], intent: ["sign_in", "sign_up"] },
   waka_sign_in_failed: { method: methods, stage: ["request_code", "verify_code", "submit", "callback"], reason: reasons },

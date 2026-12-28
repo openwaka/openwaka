@@ -198,6 +198,16 @@ Properties hold IDs, fixed names, amounts and the optional click data below. Acc
 
 ### Product event catalog
 
+For [early access](auth-and-teams.md#early-access-applications), compare submitted applications, decisions, email handoffs and credited teams. The server is the sole producer. Submissions, decisions and email attempts use a fresh personless identity without a team; repeated accepted submissions count again even when the application cannot change. Rejected or rate-limited submissions do not count. Blocked creation uses the signed-in actor where known and no team; grants use their creator and new team after commit, keyed by team. Email success means the provider accepted the message, not that the recipient read it. Leaving the form and interrupted email sends have no confirmed abandonment or delivery signal. Capture is best effort and never controls admission or credits.
+
+| Event | Counting unit and allowed values |
+| --- | --- |
+| `waka_early_access_applied` | Accepted submission: `role` (founder, marketing, sales, operations, product, other), `size` (1-10, 11-50, 51-100, 101-500, over-500), `kind` (saas, ecommerce, agency, other-tech, other), `source_page` (home, pricing, product, solutions, integrations, templates, playbooks, slack, teams, docs, store, agency, saas, direct, other). Source uses the part before the first hyphen when allowlisted, otherwise `other`. Other answers stay the category `other`. |
+| `waka_early_access_reviewed` | Committed decision: `action` (approve, decline). Conflicts and unchanged retries count nothing. |
+| `waka_early_access_email` | Explicit send attempt: `outcome` (sent, failed). A resend is a new attempt, never an automatic retry. |
+| `waka_early_access_blocked` | Denied creation or blocked onboarding page request: `entry_point` (team_creation, slack_install, onboarding). Reloading the blocked page counts again; it is not a unique-person count. |
+| `waka_early_access_granted` | Committed $200 grant, once per team, no custom properties. |
+
 For Files, the product question is whether members request saved downloads without going through chat. The page reuses `waka_result_action`, with `surface=files`, `action=download`, `object_kind=file` and `evidence=requested`. The browser alone counts each link activation, including repeated presses, for the signed-in account and the team on that page; SDK retries retain the event ID. There is no second custom event for opening the page. No filename, path, cursor, content or space label is sent. Native downloads do not report completion, cancellation or an HTTP refusal back to the page, so the event claims no successful save or failure outcome; leaving without a press is not a confirmed abandonment. With capture disabled or unavailable, downloads still work.
 
 For [custom APIs](integrations.md#custom-rest-apis), compare authorized setup attempts against first credential saves and subsequent method outcomes. Each submission counts separately. A draft can be abandoned without a failure event. Connected counts credential storage, not upstream acceptance. The provider class is `custom_api` and the auth category is `bearer`, `basic`, `api_key_header`, `api_key_query` or `hmac`. Permission saves use the existing team Tools event. Names, endpoints, keys, request data and setup links are excluded.

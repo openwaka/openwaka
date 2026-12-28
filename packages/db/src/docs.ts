@@ -359,7 +359,7 @@ type PublicationInput = {
   restoredVersionId?: string;
 };
 export async function publishDoc(input: PublicationInput) {
-  if (input.sourceFormat === "app" && (!input.deploySite || !input.docId || !input.actor.userId || input.data?.length || input.assets.length || input.attachments?.length))
+  if (input.sourceFormat === "app" && (!input.deploySite || !input.docId || !input.actor.userId || input.assets.length || input.attachments?.length))
     throw new DocError("site_publish_required");
   if (input.sourceFormat === "html") {
     if (input.assets.length || !Buffer.from(input.source).equals(input.bytes)) throw new DocError("invalid_doc");
@@ -370,8 +370,10 @@ export async function publishDoc(input: PublicationInput) {
     }
     const bytes = interactiveSnapshot(input.source, live);
     input = { ...input, bytes };
-  } else if (input.data?.length) throw new DocError("invalid_doc");
-  else input = { ...input, data: [] };
+  } else if (input.sourceFormat !== "app") {
+    if (input.data?.length) throw new DocError("invalid_doc");
+    input = { ...input, data: [] };
+  }
   let sourceSha256: string;
   try { sourceSha256 = docSourceFingerprint(input.source, input.assets, input.attachments ?? [], input.sourceFormat); } catch { throw new DocError("invalid_doc"); }
   const meta = input.sourceFormat === "html" ? { size: input.bytes.length, sha256: sha256Hex(input.bytes) }
@@ -772,12 +774,12 @@ export async function updateDocWithPreviousVisibility(actor: DocActor, docId: st
   }, syncSite ? { timeout: 60_000 } : undefined);
 }
 export async function restoreDoc(actor: DocActor, docId: string, version: number, expectedVersion: number, blobs: BlobStore, confirmData?: string,
-  redeploy?: (source: Uint8Array) => ReturnType<typeof publishDoc>) {
+  redeploy?: (source: Uint8Array, restored: { data: DocDataSource[]; restoredVersionId: string }) => ReturnType<typeof publishDoc>) {
   const source = await readDocSource({ ...actor, docId, version, blobs });
   if (!source.canManage) throw new DocError("forbidden");
   if (source.format === "app") {
     if (!redeploy) throw new DocError("site_publish_required");
-    return redeploy(source.source);
+    return redeploy(source.source, { data: await docDataSources(source.version.id), restoredVersionId: source.version.id });
   }
   const html = await readDocHtml({ ...actor, docId, version, blobs });
   // Restore the verified immutable snapshot even if publication preflight rules have since changed.

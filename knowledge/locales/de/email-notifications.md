@@ -11,6 +11,7 @@ Wenn E-Mail auf der Installation eingerichtet ist, schickt Waka kurze E-Mails zu
 E-Mails an Sie:
 
 - Anmeldecodes und Codes für die zusätzliche Bestätigung.
+- Bei [Early Access](early-access.md) eine Zusage in der Antragssprache mit Ablaufdatum. Danach Konto aktivieren. Wird das erste berechtigte Team vor Ablauf erstellt, erhält es 200 $. Erneuter Versand ersetzt den Link, verlängert aber keine Frist. Ablehnung sendet nichts.
 - Eine Willkommens-E-Mail, wenn Sie ein Konto erstellen. Konten, die über „Weiter mit Slack“ oder „Zu Slack hinzufügen“ entstehen, erhalten keine.
 - Eine Bestätigung, nachdem Ihr Konto gelöscht wurde.
 - Eine Einladung, wenn ein Admin Sie in ein Team einlädt.

@@ -88,11 +88,15 @@ Other commands must match a registered built-in, enabled team skill or enabled m
 An admin can ask Waka to make a skill from a conversation ("turn the way we just did this into a team skill", or "we all do it this way from now on"), change one, delete one, install one from a ZIP they sent or a public repository link, or send one back as a ZIP (WhatsApp only). The agent loads `skill-creator` and works on `/team/skills/<name>/` with its ordinary file tools. The rules it follows, from [skill-creator.ts](../apps/web/agent/skills/skill-creator.ts):
 
 - Keep how the team does a kind of work in the skill for that work and not in [memory](agent.md#conversation-memory). An admin sees the content and agrees before it is written. A member's version is submitted as a draft, and Waka says that it does not apply yet. An organization memory entry that contradicts the skill keeps applying until the skill is published. Then it is pointed out where Waka can change that memory, and deleted only after a yes.
-- Ask before overwriting a name during creation or installation. Put connector calls in the instructions via `connector_*` tools and declare their providers. To customize a managed skill, work on a newly named team copy.
-- Draft in the session workspace, test scripts on sample input, then publish by writing the folder.
+- Ask before overwriting a name during creation. Put connector calls in the instructions via `connector_*` tools and declare their providers. To customize a managed skill, work on a newly named team copy.
+- Draft skills written in chat in the session workspace, test scripts on sample input, then publish by writing the folder. Small edits keep using the file tools.
 - For research, audits, shortlists and reports, build the data files on disk and publish a structured Waka Doc by default, regardless of item count. Pass the workbook or CSV paths in the `attachments` of `publish_doc()` and link to the Doc in chat. Do not also call `send_file()` in chat by default. Use `send_file()` only for “no doc”, “file only”, an explicit request for the file in chat, or if `publish_doc()` fails, is unavailable, or returns `requesterCannotOpenTeamDoc: true`. For “no doc” or “file only”, skip the Doc and send the files in chat unless excluded. “No file” skips building and attaching files but keeps the Doc unless excluded. “Chat only” skips both.
 - For an archive or repository holding several skills, ask which one to install, and install only that one.
 - Share a skill by zipping its folder and sending it with `send_file`, which works only in WhatsApp; elsewhere the console's download does the same.
+
+For an outside ZIP, folder or repository, `skill-creator` directs the model to unpack and inspect it in the session workspace, then call `workspace_settings` with `install_team_skill` and `path`. This admin action always shows a native approval card, independent of approval mode. It reuses the submission draft reader, hidden-character handling and bounded listing. The card shows purpose, files with scripts marked, declared connectors, masked personal data, removed invisible characters and any replacement or Waka-provided name. Long lists say how many files are omitted. Approval pins the sanitized file digest, removed-character counts and current team-skill revision. Execution checks the role and plan again and calls `importSkillForOrg` with the reviewed revision, preserving overwrite backup and the on/off setting. A changed draft or target requires fresh approval; denial changes no team files. Non-admins are directed to draft submission. Only verified interactive internal chats offer the action.
+
+This is an enforced action contract, not a storage-level import lock: an admin's ordinary file tools can still write `/team/skills`. The skill's instructions select the reviewed path for outside packages. Cancelling does not install anything or create a submission; the unpacked session draft remains.
 
 Only an admin's chat can write `/team/skills`; reading it is open to every turn. For anyone else (a member, or a team-scoped run that acts for no member) a write is refused, and the model is told to tell the user to ask an admin, or to offer to save it in their private files under `/member`. Where the member can [submit a draft to the admins](#a-members-draft), the refusal says that first. The check is `canChangeTeamSkills` in [workspace.ts](../apps/web/agent/lib/workspace.ts), which looks up the member's current role on each call, and it is enforced in two places:
 
@@ -142,6 +146,8 @@ Markdown files render as documents, other text files as code, and binary files a
 
 Before confirmation the dialog shows the skill's name, description, files, ignored fields, declared connectors, and skipped files. It flags files under `scripts/`, files marked executable in the ZIP or Git tree, recognized script extensions, and files starting with a shebang (`#!`). This list helps admins inspect a package. Instructions in `SKILL.md` can also ask Waka to run commands.
 
+The separate [preview component](../apps/web/components/skill-import-preview.tsx) takes the parsed dry-run result and lists every file in a scrolling area. Each file opens as source through the same viewer as member drafts, including `SKILL.md` frontmatter, comments and HTML as text only. The dry run returns the exact bytes decoded as UTF-8, with a 2 MiB budget for JSON-encoded file text; binary files and files beyond that budget have explicit notices instead of partial content. Uploaded files stay in the browser until confirmation; GitHub previews and confirmation use the pinned commit. Preview and cancel write nothing to team storage.
+
 | Limit | Value |
 | --- | --- |
 | ZIP size | 4 MB |
@@ -155,7 +161,7 @@ Before confirmation the dialog shows the skill's name, description, files, ignor
 - Dot-files and dot-folders, `__MACOSX`, `.git`, `node_modules`, `__pycache__`, `.pyc` files and symlinks are skipped and reported. Files under `scripts/` and files marked executable in the ZIP or Git tree are stored as executable.
 - The server backs up an existing package in memory (up to 5 MB), writes the incoming files with `SKILL.md` last, and removes obsolete files and directories. If a path changes between file and directory, the old path must be cleared first. A failed write restores the original contents and modes. A successful replacement cannot be undone.
 - A simultaneous console change to the same skill returns a conflict. Each storage write is separate, so a reader can see an overwrite in progress.
-- An imported skill joins the team immediately, with no review.
+- An imported skill joins the team only after the admin reviews the preview and confirms. There is no separate platform review.
 
 **Edit.** An admin can edit any text file of a skill (up to 1 MB). The file is saved only if it has not changed since it was opened; otherwise the editor reports a conflict and offers to copy the edit and reload. Saving `SKILL.md` re-runs the format checks, including that `name` still matches the folder. The editor cannot add or remove files.
 

@@ -152,7 +152,7 @@ There is no open skill marketplace. A team's skills come from two places ([Skill
 
 A member who is not an admin can only [submit a draft](skills.md#a-members-draft). It stays out of the agent's reach until an admin publishes it, and the published files are exactly the frozen ones the admin was shown. The admin reads every file as source, frontmatter and scripts included. Waka removes [characters the admin could not see](skills.md#a-members-draft) and direction controls before the draft is frozen, and lists any email address or phone number it finds in the draft.
 
-Before an import is confirmed, the preview lists the files and flags scripts, executable files and files that start with `#!`. That list is for the admin to read; nothing else reviews a skill, and it joins the team as soon as the admin confirms.
+Before an import is confirmed, the web preview lists all files, marks scripts and opens text files as source, including frontmatter and comments. Binary files and text beyond the response budget have explicit notices. Chat installation uses `workspace_settings.install_team_skill`, which always asks an admin to approve the package summary and rejects changed files or a changed team skill. Declining changes no team files. See [import review](skills.md#in-chat) for the checks and limits. There is no separate platform review. An admin's file tools can still write team skills directly; the import card is not a storage-level lock.
 
 ## Where credentials live
 

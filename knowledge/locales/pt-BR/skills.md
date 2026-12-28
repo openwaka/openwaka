@@ -51,7 +51,8 @@ Admins podem copiar uma habilidade nativa com outro nome e editar a cópia. A da
 ## Limites
 
 - Membros que não são admins não podem alterar habilidades da equipe. Eles podem [enviar uma habilidade](skill-submissions.md), e um admin publica ou devolve com um motivo.
-- Uma habilidade importada entra na equipe na hora, sem revisão. Os admins devem conferir os arquivos antes de importar.
+- Uma habilidade externa só entra na equipe depois da prévia e da confirmação de um admin. No chat, o cartão marca scripts, substituições, conexões necessárias e dados pessoais ou caracteres invisíveis removidos, quando encontrados. Se o rascunho ou a habilidade existente mudar, aprove de novo. Cancelar mantém as habilidades da equipe como estão.
+- Na página Habilidades, abra qualquer arquivo da prévia para ler o texto original, inclusive o cabeçalho das instruções. Todos os arquivos aparecem na lista. Arquivos binários e textos além do limite de 2 MB da prévia mostram um aviso. É a sua revisão, não uma certificação de segurança.
 - As importações têm limite de uma habilidade por envio, ZIP de 4 MB, 100 arquivos, 1 MB por arquivo e 5 MB por habilidade.
 - As alterações valem a partir da próxima resposta da Waka.
 - A gravação de tela pode ter até 100 MB. A Waka acompanha o que acontece na tela, mas pode não ouvir o que você diz. Escreva na mensagem os detalhes importantes que você falou.

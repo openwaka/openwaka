@@ -11,7 +11,6 @@ import {
   applyDocReview,
   deletePrefixObjects,
   db,
-  deleteDoc,
   docDataConfirmation,
   docDataFingerprint,
   docDataSources,
@@ -43,7 +42,8 @@ import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { captureDocDataChange, docDataAccounts, docLiveData } from "../../lib/api/doc-data";
 import { exportDocPdf } from "../../lib/api/doc-pdf";
 import { unpackSite } from "../../lib/api/site-source";
-import { removeSite } from "../../lib/api/sites";
+import { deleteDocSafely } from "../../lib/api/sites";
+import { SiteError } from "../../lib/api/site-hosting";
 import { docVersionParam, manageDoc, restoreDocVersion } from "../../lib/api/docs-api";
 import { isOrgAdminRole } from "../../lib/api/org-role";
 import { inferApprovalLocale } from "@waka/protocol/approval-copy";
@@ -977,6 +977,7 @@ async function managingActor(session: ToolContext["session"], change = "Doc dele
 }
 
 function deletionError(error: unknown) {
+  if (error instanceof SiteError) return error;
   if (!(error instanceof DocError)) return null;
   if (error.code === "not_found") return new Error("The Doc could not be found in this team.");
   if (error.code === "site_removal_failed_retry") return new Error("Site removal failed. The Doc was kept. Retry deletion.");
@@ -1029,7 +1030,7 @@ export function deleteDocTool(blobs: () => BlobStore = workspaceBlobStore) {
       if (turnId !== ctx.session.turn.id || target?.docId !== docId) throw new Error("Doc deletion details are unavailable.");
       const store = blobs();
       try {
-        const result = await deleteDoc(actor, docId, store, target, removeSite);
+        const result = await deleteDocSafely(actor, docId, store, target);
         return { docId, title: target.title, visibility: target.visibility, ...result };
       } catch (error) {
         throw deletionError(error) ?? new Error(`Could not confirm Doc deletion. ${WRITE_UNKNOWN}`);

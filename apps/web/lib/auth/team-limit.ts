@@ -99,9 +99,11 @@ export async function membershipLimit(database: Database, organizationId: string
   }));
 }
 
-// Coordinate with the deletion service's session lock. Deletion uses its own SQL, never these endpoints.
+// Coordinate with org deletion (shared lock so Site builds do not block membership changes,
+// while exclusive org deletion still blocks both) and serialize concurrent membership mutations.
 export async function lockOrganization(tx: Database, organizationId: string) {
-  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`waka:delete-org:${organizationId}`}, 0))`);
+  await tx.execute(sql`SELECT pg_advisory_xact_lock_shared(hashtextextended(${`waka:delete-org:${organizationId}`}, 0))`);
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`waka:org-members:${organizationId}`}, 0))`);
 }
 
 type PendingTransactionHook = (() => Promise<void>) | { run: () => Promise<void> };

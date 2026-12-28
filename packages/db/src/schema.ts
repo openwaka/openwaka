@@ -176,18 +176,6 @@ export const connectionMemberAccess = pgTable("connection_member_access", {
   index("connection_member_access_organizationId_memberId_idx").on(table.organizationId, table.memberId),
 ]);
 
-// Missing rows inherit the input-dependent default. The last editor can leave without removing team settings.
-export const connectionToolPolicy = pgTable("connection_tool_policy", {
-  connectionId: text().notNull().references(() => connection.id, { onUpdate: "cascade", onDelete: "cascade" }),
-  actionId: text().notNull(),
-  mode: text({ enum: ["off", "auto", "ask"] }).notNull(),
-  updatedByUserId: text().references(() => user.id, { onUpdate: "cascade", onDelete: "set null" }),
-  updatedAt: timestamp({ precision: 3 }).default(sql`CURRENT_TIMESTAMP`).notNull().$onUpdate(() => new Date()),
-}, (table) => [
-  primaryKey({ columns: [table.connectionId, table.actionId] }),
-  check("connection_tool_policy_mode_check", sql`${table.mode} IN ('off', 'auto', 'ask')`),
-]);
-
 export const connectorRevocation = pgTable("connector_revocation", {
   id: text().primaryKey().$defaultFn(randomUUID),
   remoteProjectId: text().notNull(),
@@ -779,7 +767,7 @@ export const slackChannelPolicy = pgTable("slack_channel_policy", {
   check("slack_channel_policy_external_auto", sql`NOT ${table.allowExternalPrompt} OR ${table.threadReplyMode} = 'auto'`),
 ]);
 
-// Retains keyed HMAC-SHA256 digests of verified real identities (email / OAuth) that have claimed the
+// Retains keyed HMAC-SHA256 digests of verified real identities (email / OAuth) and company email domains that have claimed the
 // one-time starter credit grant, and of the workspaces and chat accounts that unlocked a stage of it, across user and
 // organization deletion, without storing plaintext identifiers.
 export const starterCreditClaim = pgTable("starter_credit_claim", {
@@ -1176,18 +1164,6 @@ export const customApi = pgTable("custom_api", {
     and ${t.allowedMethods} <@ '["GET","POST","PUT","PATCH","DELETE"]'::jsonb`),
 ]);
 
-export const customApiToolPolicy = pgTable("custom_api_tool_policy", {
-  customApiId: text().notNull().references(() => customApi.id, { onDelete: "cascade" }),
-  method: text().notNull(),
-  mode: text({ enum: ["off", "auto", "ask"] }).notNull(),
-  updatedByUserId: text().references(() => user.id, { onDelete: "set null" }),
-  updatedAt: timestamp({ precision: 3 }).defaultNow().notNull(),
-}, t => [
-  primaryKey({ columns: [t.customApiId, t.method] }),
-  check("custom_api_policy_method_check", sql`${t.method} in ('GET','POST','PUT','PATCH','DELETE')`),
-  check("custom_api_policy_mode_check", sql`${t.mode} in ('off','auto','ask')`),
-]);
-
 /**
  * A website the cloud browser stays signed in to for one person in one team. They chose it on the browser's page.
  * The key to `member` removes it when they leave the team, or when their account or the team is deleted.
@@ -1303,4 +1279,23 @@ export const docVersionSource = pgTable("doc_version_source", {
   check("doc_version_source_account_check", sql`num_nonnulls(${t.connectionId}, ${t.customApiId}, ${t.mcpServerId}) = 1`),
   check("doc_version_source_refresh_check", sql`${t.refreshMinutes} >= 5`),
   check("doc_version_source_data_check", sql`octet_length(${t.data}) <= 262144`),
+]);
+
+// Per-tool overrides for every external service. A missing row inherits the default, which can depend on the input. The last
+// editor can leave without removing the team's settings.
+// IDs are opaque and unique within a team's service; use provider operation IDs without source prefixes. For source "connector"
+// targetId is connection.id, for "custom_api" custom_api.id (actionId is the method) and for "mcp" mcp_server.id. No foreign key
+// covers targetId, so whatever deletes one of those rows deletes its overrides in the same transaction (deleteToolPolicies).
+export const serviceToolPolicy = pgTable("service_tool_policy", {
+  organizationId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
+  source: text({ enum: ["connector", "custom_api", "social", "ads", "aisa_data", "mcp"] }).notNull(),
+  targetId: text().notNull(),
+  actionId: text().notNull(),
+  mode: text({ enum: ["off", "auto", "ask"] }).notNull(),
+  updatedByUserId: text().references(() => user.id, { onDelete: "set null" }),
+  updatedAt: timestamp({ precision: 3 }).defaultNow().notNull(),
+}, t => [
+  primaryKey({ columns: [t.organizationId, t.source, t.targetId, t.actionId] }),
+  check("service_tool_policy_source_check", sql`${t.source} in ('connector','custom_api','social','ads','aisa_data','mcp')`),
+  check("service_tool_policy_mode_check", sql`${t.mode} in ('off','auto','ask')`),
 ]);

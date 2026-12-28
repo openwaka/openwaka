@@ -2,7 +2,6 @@
 id: aisa-web-data
 title: 实时网页数据和付费 AIsa 调用
 summary: Waka 可以自己搜索网页；查询公司、价格、社交媒体、金融等实时数据，以及生成图片或视频时，会使用付费的 AIsa 调用，并且会先报价。
-source: 9c0abc6699a7
 ---
 
 ## 功能说明

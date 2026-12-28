@@ -2,7 +2,6 @@
 id: waka-app
 title: Die Waka-App für Smartphone und Computer
 summary: Nutzen Sie Waka in einer eigenen App: anmelden, Aufträge geben, sprechen statt tippen, Anfragen aus anderen Chat-Apps beantworten und einen privaten Chat von dort fortsetzen.
-source: 69586fc62254
 ---
 
 ## Überblick

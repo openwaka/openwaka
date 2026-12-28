@@ -2,7 +2,6 @@
 id: link-imessage
 title: 关联 iMessage
 summary: 在「聊天应用」页面关联你的手机号，就能在「信息」里和 Waka 私聊，打字回应审批，并接收文件。
-source: f30070fb89e0
 ---
 
 ## 功能说明

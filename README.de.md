@@ -25,7 +25,7 @@ Wenn Sie mich nützlich finden, geben Sie mir bitte [**einen Stern ⭐**](https:
 
 - **Ein KI-Mitarbeiter pro Team, nicht ein Bot pro Person.** Skills, Docs, Dateien und verbundene Apps richten Sie einmal ein, und alle Unterhaltungen der Mitglieder nutzen sie.
 - **Private Chats und gemeinsame Threads.** Einzelchats bleiben privat. Teammitglieder können Anfragen im selben Slack-Thread standardmäßig ergänzen. Nur die anfragende Person kann eine Aktion freigeben.
-- **Fragt vorher, wenn sich etwas schwer rückgängig machen lässt.** Senden, Veröffentlichen, Löschen und Bezahlen warten im Chat auf die Freigabe eines Mitglieds ([was freigegeben werden muss](docs/security.md#actions-that-need-a-members-approval)).
+- **Fragt vorher, wenn sich etwas schwer rückgängig machen lässt.** Nachrichten nach außerhalb des Unternehmens, Veröffentlichungen, Zahlungen und endgültiges Löschen warten standardmäßig im Chat auf die Freigabe eines Mitglieds ([was freigegeben werden muss](docs/security.md#actions-that-need-a-members-approval)).
 
 Vom Agenten bis zur Team-Konsole können Sie den Code einsehen, die Arbeitsweise von Waka ändern und [Ihre eigene Kopie](#auf-vercel-bereitstellen) auf Vercel bereitstellen.
 
@@ -112,7 +112,7 @@ Admins können [Skills aus dem Chat heraus erstellen](docs/skills.md#creating-an
 
 ### Team-Funktionen
 
-- **[Freigaben](docs/security.md#actions-that-need-a-members-approval)**: Ausgehende und zerstörerische Konnektor-Aktionen, MCP-Tools, die nicht schreibgeschützt sind, bezahlte Abfragen über dem Budget, neue Automatisierungen, die außerhalb ihres eigenen Chats posten oder auf Konten zugreifen, und Ausgaben in einer Sitzung warten auf ein Mitglied. Ein geplanter Lauf kann nichts freigeben, deshalb werden solche Aktionen dort abgelehnt.
+- **[Freigaben](docs/security.md#actions-that-need-a-members-approval)**: Konnektor-Aktionen und MCP-Aufrufe, die das Unternehmen verlassen oder sich nicht rückgängig machen lassen, bezahlte Abfragen über dem Budget, neue Automatisierungen, die außerhalb ihres eigenen Chats posten oder auf Konten zugreifen, und Ausgaben in einer Sitzung warten standardmäßig auf ein Mitglied. Ein geplanter Lauf kann nichts freigeben, deshalb werden solche Aktionen dort abgelehnt.
 - **[Integrierte Skills](docs/skills.md#waka-provided-skills)**: Word, Excel, PowerPoint und PDF sowie Recherche zu Anzeigenbibliotheken, Amazon-Kategorien, B2B-Leads, Influencer-Ansprache, Konkurrenz-Websites, Keywords, Social-Media-Trends, Nachfragesignalen, Kundenbewertungen, Account-Tracking, chinesischen Social-Media-Inhalten und der Sichtbarkeit in KI-Suchen.
 - **[Gedächtnis](docs/agent.md#conversation-memory)**: Gedächtnis für Team, Person und Kanal: Was ein Mitglied Waka beibringt, hilft dem Team, ohne private Informationen preiszugeben.
 - **[Modelle](docs/deploy/env.md)**: Jedes Modell im Vercel AI Gateway, einstellbar mit `WAKA_MODEL`. Standard ist Claude Sonnet 5.6.

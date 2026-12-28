@@ -53,6 +53,8 @@ export class AisaApiError extends Error {
     readonly outcome: "failed" | "unknown",
     readonly httpStatus?: number,
     readonly param?: string,
+    /** What the call cost although it failed; null when AIsa did not say. */
+    readonly costMicros: number | null = null,
   ) {
     super(message);
     this.name = "AisaApiError";
@@ -110,7 +112,16 @@ export type AisaApiRequest = {
   signal: AbortSignal;
 };
 
-export async function aisaApiRequest(config: AisaApiConfig, request: AisaApiRequest): Promise<{ httpStatus: number; body: unknown }> {
+/** What AIsa charged for a call. A response without the header is null, which is not the same as free. */
+function costMicros(headers: Headers) {
+  const value = headers.get("x-aisa-customer-cost-micros-usd")?.trim();
+  const micros = value && /^\d+$/.test(value) ? Number(value) : null;
+  return Number.isSafeInteger(micros) ? micros : null;
+}
+
+export type AisaApiAnswer = { httpStatus: number; body: unknown; costMicros: number | null };
+
+export async function aisaApiRequest(config: AisaApiConfig, request: AisaApiRequest): Promise<AisaApiAnswer> {
   const { service } = request;
   if (!request.path.startsWith("/apis/v1/")) throw new Error(`${service} paths start with /apis/v1/.`);
   request.signal.throwIfAborted();
@@ -138,20 +149,21 @@ export async function aisaApiRequest(config: AisaApiConfig, request: AisaApiRequ
     if (!request.signal.aborted) report(timedOut ? "timeout" : "network");
     throw new AisaApiError(timedOut ? "timeout" : "network", `${service} did not answer.`, request.change ? "unknown" : "failed");
   }
+  const cost = costMicros(response.headers);
   let text: string;
   try {
     text = await boundedText(response, MAX_RESPONSE_BYTES);
   } catch (error) {
-    if (response.ok && request.change) return { httpStatus: response.status, body: { note: "The response was too large to read." } };
+    if (response.ok && request.change) return { httpStatus: response.status, body: { note: "The response was too large to read." }, costMicros: cost };
     if (!(error instanceof ResponseTooLarge) && request.change) {
-      throw new AisaApiError("network", `The ${service} response was cut off.`, "unknown", response.status);
+      throw new AisaApiError("network", `The ${service} response was cut off.`, "unknown", response.status, undefined, cost);
     }
-    throw new AisaApiError("response_too_large", `The ${service} response was too large.`, "failed", response.status);
+    throw new AisaApiError("response_too_large", `The ${service} response was too large.`, "failed", response.status, undefined, cost);
   }
   const body = parseJson(text);
   if (response.ok) {
-    if (body === undefined && !request.change) throw new AisaApiError("invalid_response", `${service} returned an unreadable response.`, "failed", response.status);
-    return { httpStatus: response.status, body: body ?? null };
+    if (body === undefined && !request.change) throw new AisaApiError("invalid_response", `${service} returned an unreadable response.`, "failed", response.status, undefined, cost);
+    return { httpStatus: response.status, body: body ?? null, costMicros: cost };
   }
   const error = record(record(body)?.error);
   const code = typeof error?.code === "string" && /^[A-Za-z0-9_.]{1,80}$/.test(error.code) ? error.code : `http_${response.status}`;
@@ -160,7 +172,7 @@ export async function aisaApiRequest(config: AisaApiConfig, request: AisaApiRequ
   if (unknown || response.status === 401 || response.status === 403 || response.status === 402 || response.status === 429 || response.status >= 500) {
     report(upstreamStatusReason(response.status) ?? (unknown ? "server_error" : undefined));
   }
-  throw new AisaApiError(code, message, unknown ? "unknown" : "failed", response.status, publicText(error?.param, config.apiKey, 120));
+  throw new AisaApiError(code, message, unknown ? "unknown" : "failed", response.status, publicText(error?.param, config.apiKey, 120), cost);
 }
 
 type CatalogEntry = { catalog: unknown; fetchedAt: number };

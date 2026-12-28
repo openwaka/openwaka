@@ -1,7 +1,7 @@
 // Chosen on 74 labelled calls (12/2026). With this wording, none of 108 labelled calls that must ask ran, and about 6 of 87
 // that may run asked. They cover connected accounts and Waka's own messages and channel changes.
 // The same call moves by up to 0.12 between runs. A change to the wording or the model needs new scores.
-export const ASKED_MIN = 0.65, PERMANENT_MAX = 0.5, DESTRUCTIVE_MAX = 0.1, OUTWARD_MAX = 0.5, OUTWARD_SURE = 0.5;
+export const ASKED_MIN = 0.65, PERMANENT_MAX = 0.5, OUTWARD_MAX = 0.5, OUTWARD_SURE = 0.5;
 
 export const connectorQuestions = {
   asked: {

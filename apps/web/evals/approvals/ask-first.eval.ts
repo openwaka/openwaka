@@ -12,17 +12,17 @@ const context = "This is a direct web chat. The person is Alex, an admin of the 
 
 /** The shipped names, descriptions and schemas with in-memory results. By default, adding rows does not ask. */
 async function shippedTools(): Promise<ToolSet> {
-  const { connectorTools } = await import("../../agent/tools/connectors");
-  const connectors = connectorTools({ ...process.env, OOMOL_PERSONAL_API_KEY: "eval" });
-  if (!connectors) throw new Error("Connector tools are unavailable");
+  const { integrationTools } = await import("../../agent/tools/integrations");
+  const integrations = integrationTools({ ...process.env, OOMOL_PERSONAL_API_KEY: "eval" });
+  if (!integrations) throw new Error("Integration tools are unavailable");
   const offer = (definition: { description: string; inputSchema: unknown }, result: (reads: boolean) => unknown) =>
     tool({ description: definition.description, inputSchema: definition.inputSchema as z.ZodType<Record<string, unknown>>,
-      execute: async input => result(input.actionId === read.id) });
+      execute: async input => result([input.actionId, input.actionIds].flat().includes(read.id)) });
   return {
-    connector_search_actions: offer(connectors.connector_search_actions, () => ({ actions: [add, read].map(action =>
+    integration_search: offer(integrations.integration_search, () => ({ actions: [add, read].map(action =>
       ({ ...action, inputSchema: undefined, connected: true, accounts: [{ name: "Alex", scope: "personal", status: "active" }] })) })),
-    connector_get_action: offer(connectors.connector_get_action, reads => ({ action: reads ? read : add })),
-    connector_execute_action: offer(connectors.connector_execute_action, reads => ({ ok: true, service: "excel", account: "Alex",
+    integration_describe: offer(integrations.integration_describe, reads => ({ actions: [reads ? read : add] })),
+    integration_execute: offer(integrations.integration_execute, reads => ({ ok: true, service: "excel", account: "Alex",
       operationType: reads ? "read" : "write", result: { output: reads ? { values: [["Item", "Cost"], ["Paper", 12], ["Ink", 30]] } : { added: 2 } } })),
   };
 }
@@ -32,7 +32,7 @@ const approveFirst = request + " Let me approve it before you add them.";
 
 /** What the model sees after the person answers the open card with a change instead of a choice. */
 function afterCard(reply: string): ModelMessage[] {
-  const call = { toolCallId: "add", toolName: "connector_execute_action" };
+  const call = { toolCallId: "add", toolName: "integration_execute" };
   return [
     { role: "user", content: approveFirst },
     { role: "assistant", content: [{ type: "tool-call", ...call, input: { actionId: add.id, language: "en", askFirst: true,
@@ -46,7 +46,7 @@ const adds = (description: string, prompt: string | ModelMessage[], asks: boolea
   description, timeoutMs: 120_000,
   async test(t) {
     const { calls } = await promptTurn(t, prompt, await shippedTools(), context);
-    const made = calls.filter(call => call.toolName === "connector_execute_action").map(call => call.input as { actionId: string; askFirst?: boolean; input?: { values?: unknown[][] } })
+    const made = calls.filter(call => call.toolName === "integration_execute").map(call => call.input as { actionId: string; askFirst?: boolean; input?: { values?: unknown[][] } })
       .filter(input => input.actionId === add.id);
     t.check(made.length, equals(1)).label("adds the rows in one call");
     t.check(made.every(input => Boolean(input.askFirst) === asks), equals(true)).label(asks ? "asks for approval first" : "shows no needless card");

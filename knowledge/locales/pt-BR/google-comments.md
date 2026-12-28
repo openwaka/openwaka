@@ -2,7 +2,6 @@
 id: google-comments
 title: Peça à Waka nos comentários de arquivos do Google
 summary: Escreva @Waka em um comentário do Google Docs, Planilhas ou Apresentações e receba a resposta na mesma conversa. Como ativar, aprovações e arquivos abertos a pessoas de fora.
-source: d4882d7e6f6d
 ---
 
 ## O que faz

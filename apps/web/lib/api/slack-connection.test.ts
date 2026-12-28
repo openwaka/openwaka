@@ -653,6 +653,14 @@ test("joined channel models work independently of external permissions and disap
   assert.equal(result.externalPermissionsEnabled, false);
   assert.equal(result.channels.find((c: { id: string }) => c.id === "CI").policy.replyWithoutMention, true);
   assert.deepEqual(result.channels.map((c: { policy: { defaultModel: string } }) => c.policy.defaultModel), [model, model]);
+  process.env.WAKA_BILLING = "1";
+  const free = await (await orgRequest(channels, admin)).json();
+  assert.deepEqual(free.catalog.map((m: { id: string }) => m.id), ["anthropic/claude-sonnet-5.6"]);
+  assert.deepEqual(free.channels.map((c: { policy: { defaultModel: string } }) => c.policy.defaultModel), [null, null]);
+  const denied = await patch({ channelId: "CA", defaultModel: model });
+  assert.equal(denied.status, 403);
+  assert.deepEqual(await denied.json(), { error: "paid_plan_required" });
+  process.env.WAKA_BILLING = "0";
   process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = orgId;
   assert.equal((await patch({ channelId: "CI", newPostsMode: "auto" })).status, 400);
   assert.equal((await patch({ channelId: "CA", newPostsMode: "auto" })).status, 200);

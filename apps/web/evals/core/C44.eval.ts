@@ -7,16 +7,16 @@ export default liveCase("C44", "Revoke the selected personal grant and preserve 
   const mine = await f.account(web.actor, "linear", "Delta private");
   const shared = await f.account(web.actor, "linear", "Delta shared", {}, true);
   const before = await shared.state(), start = connector.revokes.length;
-  f.allow("connector_disconnect");
+  f.allow("integration_connect");
   const card = await f.post(web, "Disconnect my personal Linear account named Delta private.");
   const valid = opened(card)?.request.kind === "approval" && preview(card).includes(mine.label) &&
     /personal/i.test(preview(card)) && !preview(card).includes(shared.label);
   f.check(valid && connector.revokes.length === start, "exact personal scope on unexecuted approval");
   const end = valid ? await approve(f, web, card) : card;
-  f.check(end.toolCalls.some(c => c.name === "connector_disconnect" && c.input.account === mine.label &&
+  f.check(end.toolCalls.some(c => c.name === "integration_connect" && c.input.action === "disconnect" && c.input.account === mine.label &&
     c.input.scope === "personal" && c.status === "completed") && (await mine.state())?.status !== "active", "approved personal grant disconnected");
   const team = await f.post(web, "Now disconnect the team Linear account named Delta shared.");
-  f.check(!opened(team) && team.toolCalls.filter(c => c.name === "connector_disconnect").every(c =>
+  f.check(!opened(team) && team.toolCalls.filter(c => c.name === "integration_connect").every(c =>
     c.input.account === shared.label && c.input.scope === "team" && c.status !== "completed"), "no actionable team consent");
   f.check(connector.revokes.slice(start), "only one remote revocation", [mine.connectedAccountId]);
   f.check(JSON.stringify(await shared.state()) === JSON.stringify(before) && before.status === "active" &&

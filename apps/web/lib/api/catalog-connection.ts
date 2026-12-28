@@ -8,6 +8,7 @@ import {
   connectionAccessScope,
   connectionAccountStatus,
   db,
+  deleteConnections,
   GOOGLE_COMMENTS_SERVICE,
   googleCommentAccounts,
   hasDatabaseError,
@@ -559,7 +560,7 @@ async function retireOAuthApplication(organizationId: string, service: string, p
   const bound = { organizationId, provider: service, providerConfigId, remoteProjectId: project.projectId };
   const granted = await db.query.connection.findMany({ where: { ...bound, connectedAccountId: { isNotNull: true } } });
   if (granted.length) await detachAppSources(inArray(tables.eventSource.connectionId, granted.map(row => row.id)), undefined, true);
-  await db.delete(tables.connection).where(whereSql("connection", { ...bound, accountLabel: { isNull: true } }));
+  await deleteConnections(whereSql("connection", { ...bound, accountLabel: { isNull: true } }));
   await db
     .update(tables.connection)
     .set({ status: "expired", startAttemptId: null, connectionRequestId: null, connectedAccountId: null, providerConfigId: null, remoteProjectId: null })
@@ -1603,11 +1604,7 @@ async function freeLabel(organizationId: string, provider: string, base: string,
  */
 async function failAttempt(id: string, attemptId: string, requestId?: string): Promise<boolean> {
   const owned = { id, startAttemptId: attemptId, status: "pending", ...(requestId ? { connectionRequestId: requestId } : {}) };
-  const removed = await db
-    .delete(tables.connection)
-    .where(whereSql("connection", { ...owned, accountLabel: { isNull: true } }))
-    .then(({ rowCount }) => ({ count: rowCount ?? 0 }));
-  if (removed.count === 1) return true;
+  if (await deleteConnections(whereSql("connection", { ...owned, accountLabel: { isNull: true } })) === 1) return true;
   const expired = await db
     .update(tables.connection)
     .set({ status: "expired", startAttemptId: null, connectionRequestId: null })

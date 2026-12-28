@@ -1,3 +1,4 @@
+import { integrationTools } from "../tools/integrations";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
@@ -6,9 +7,7 @@ import { eq } from "drizzle-orm";
 import type { DynamicContext, ToolContext } from "eve/tools";
 import { db, ensureChat, setConnectionToolPolicy, tables, transaction, webThreadId, type ToolPolicyMode } from "@waka/db";
 
-import type { ApprovalMode } from "../../lib/approval-mode";
-import { setApprovalMode } from "../../lib/api/team-settings";
-import { connectorTools } from "../tools/connectors";
+import { connectorTools } from "../integrations/connectors";
 import { reminderTools } from "../tools/reminders";
 import { approvalCard } from "./approval-fixture";
 import { releaseStep } from "./scheduled-budget";
@@ -19,7 +18,7 @@ import { slackWorkspace } from "./slack-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
 
 export const send = "gmail.send_email", list = "gmail.list_messages", add = "gmail.create_email_draft", trash = "gmail.trash_message", draft = "gmail.send_draft";
-export const append = "googlesheets.spreadsheets_values_append", sheet = "googlesheets.add_sheet";
+export const append = "googlesheets.spreadsheets_values_append";
 const object = (names: string[]) => ({ type: "object", properties: Object.fromEntries(names.map(name => [name, {}])), additionalProperties: false });
 export const catalog = [
   { actionId: send, service: "gmail", operationType: "write", displayName: "Send email", inputSchema: object(["to", "cc", "subject", "body"]) },
@@ -28,7 +27,6 @@ export const catalog = [
   { actionId: add, service: "gmail", operationType: "write", displayName: "Create email draft", inputSchema: object(["to", "body"]) },
   { actionId: trash, service: "gmail", operationType: "destructive", inputSchema: object(["id"]) },
   { actionId: append, service: "googlesheets", operationType: "write", displayName: "Append rows", inputSchema: object(["spreadsheetId", "range", "values"]) },
-  { actionId: sheet, service: "googlesheets", operationType: "write", displayName: "Add sheet", inputSchema: object(["spreadsheetId", "title"]) },
 ];
 export const report = { actionId: send, fixed: { to: "boss@example.test", subject: "Weekly report" }, variable: ["body"] };
 export const call = { actionId: send, input: { to: "boss@example.test", subject: "Weekly report", body: "All good" } };
@@ -87,7 +85,6 @@ export async function setup(t: TestContext) {
     return { id: task.id, text };
   };
   const policy = (connectionId: string, actionId: string, mode: ToolPolicyMode | null) => setConnectionToolPolicy({ connectionId, actionId, mode, updatedByUserId: userId });
-  const mode = (mode: ApprovalMode) => setApprovalMode({ organizationId: orgId, userId, role: "admin" }, mode);
   /** Saves a task from its card and takes the run that the scheduler starts for it. */
   async function fromCard(actions: unknown[]) {
     await db.update(tables.user).set({ timeZone: "UTC" }).where(eq(tables.user.id, userId));
@@ -107,9 +104,10 @@ export async function setup(t: TestContext) {
     return { ctx: { ...ctx, getToken: async () => ({}) } as unknown as ToolContext, task };
   }
   const connectors = connectorTools(process.env)!;
-  const action = connectors.connector_execute_action;
+  const unified = integrationTools(process.env, undefined, { scheduled: true })!.integration_execute;
   /** Ask for the call as Eve does, then run it. */
-  async function attempt(ctx: ToolContext, input: Record<string, unknown> = call) {
+  async function attempt(ctx: ToolContext, input: Record<string, unknown> = call, useUnified = false) {
+    const action = useUnified ? unified : connectors.connector_execute_action;
     const decision = await inEve(() => approvalCard(action, input, ctx).request()).catch((error: Error) => ({ type: "denied", reason: error.message }));
     // A run in its creator's private chat asks instead, and has one card at a time.
     if (decision === "user-approval") await releaseStep({ sessionId: ctx.session.id });
@@ -127,5 +125,5 @@ export async function setup(t: TestContext) {
   const covered = async (ctx: ToolContext, why: string, input: Record<string, unknown> = call) =>
     assert.deepEqual(await attempt(ctx, input), { decision: "not-applicable", ok: true, error: undefined, sent: 1 }, why);
   const role = (value: string) => db.update(tables.member).set({ role: value }).where(eq(tables.member.id, memberId));
-  return { f, held, hold, rows, sent, account, chat, create, update, saved, policy, mode, fromCard, run, attempt, refused, covered, role, connectors, weekly, tools };
+  return { f, held, hold, rows, sent, account, chat, create, update, saved, policy, fromCard, run, attempt, refused, covered, role, connectors, weekly, tools };
 }

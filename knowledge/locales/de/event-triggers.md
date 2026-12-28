@@ -2,7 +2,6 @@
 id: event-triggers
 title: Automatisierungen für Apps, Webhooks, Slack und Teams
 summary: Lassen Sie Waka auf Gmail-Nachrichten, neue Tabellenzeilen, Bestellungen, Slack-Beiträge oder Teams-Nachrichten reagieren. Prüfen und verwalten Sie jede Automatisierung.
-source: c6260b12ac7d
 ---
 
 ## Überblick

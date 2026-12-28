@@ -26,11 +26,11 @@ export const docDataSchema = z.array(z.object({
       scope: z.enum(["personal", "team"]).optional(), input: fixedInput,
     }).strict(),
     z.object({
-      type: z.literal("api"), api: z.string().trim().min(1).max(100).describe("Name of the team's REST API, or its slug from api_<slug>_get."),
+      type: z.literal("api"), api: z.string().trim().min(1).max(100).describe("Name of the team's REST API, or its slug."),
       path: z.string().max(2048), query: z.record(z.string(), z.string()).optional(),
     }).strict(),
     z.object({
-      type: z.literal("mcp"), server: z.string().trim().min(1).max(200).describe("Name of the team MCP server, or its team-mcp-<id>."),
+      type: z.literal("mcp"), server: z.string().trim().min(1).max(200).describe("Name of the team MCP server, or its ID."),
       tool: z.string().trim().min(1).max(200), input: fixedInput,
     }).strict(),
   ]),
@@ -58,12 +58,14 @@ async function resolveTarget(name: string, source: DocDataInput[number]["source"
     return { ...none, connectionId: account.id, operation: source.actionId, input: source.input ?? {} };
   }
   if (source.type === "api") {
-    const api = pick(name, "team REST API", await readyCustomApis(orgId), row => same(row.name, source.api) || [row.slug, `api_${row.slug}_get`].includes(source.api), row => row.name);
+    const api = pick(name, "team REST API", await readyCustomApis(orgId), row => same(row.name, source.api) || [row.id, row.slug, `api_${row.slug}_get`, `api:${row.id}:GET`].includes(source.api), row => row.name);
     targetUrl(api.baseUrl, source.path);
     return { ...none, customApiId: api.id, operation: source.path, input: source.query ?? {} };
   }
-  const server = pick(name, "team MCP server", await listReadyMcpServers(orgId), row => same(row.name, source.server) || [row.id, `team-mcp-${row.id}`].includes(source.server), row => `${row.name} (team-mcp-${row.id})`);
-  return { ...none, mcpServerId: server.id, operation: source.tool, input: source.input ?? {} };
+  const server = pick(name, "team MCP server", await listReadyMcpServers(orgId), row => same(row.name, source.server) || [row.id, `team-mcp-${row.id}`].includes(source.server), row => `${row.name} (${row.id})`);
+  // integration_search names a tool together with its server.
+  const prefix = `mcp:${server.id}:`;
+  return { ...none, mcpServerId: server.id, operation: source.tool.startsWith(prefix) ? source.tool.slice(prefix.length) : source.tool, input: source.input ?? {} };
 }
 
 /**

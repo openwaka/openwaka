@@ -3,7 +3,7 @@ import type config from "../evals.config";
 import { workflow } from "./fixture";
 import { id } from "../user-cases/fixture";
 import { seedDoc } from "../user-cases/storage";
-import { batch, mailBatch, mailbox, select } from "../user-cases/mail";
+import { action, mailBatch, mailbox, select } from "../user-cases/mail";
 import { linq } from "../user-cases/linq";
 import { api } from "../everyday/fixture";
 import { bounded, until } from "../slack/observe";
@@ -26,7 +26,7 @@ export default defineEval<typeof config>({
         const events = (type: string) => sink.events.filter(e => e.event === type);
         const orgs = (type: string) => events(type).map(e => e.properties.org_id);
         const box = await mailbox(f, a, "Support");
-        const pending = await web.park([{ toolName: batch, input: mailBatch(box.account) }], "Button consent");
+        const pending = await web.park([{ toolName: action, input: mailBatch(box.account) }], "Button consent");
         f.setup.connector.faults(box.connectedAccountId, [null, "provider_error"]);
         await web.send("Send items 1, 3", select(pending.session.id, pending.request, "1,3"));
         await bounded(pending.session.nextTurn(), "Web decision", f.signal);
@@ -40,7 +40,7 @@ export default defineEval<typeof config>({
         const replies = () => f.setup.userCases.messages.filter(m => m.chat === chat);
         for (const selection of ["1,3", "ALL"]) {
           const start = f.models.length, count = replies().length;
-          f.script = (_, i) => i === start ? [{ toolName: batch, input: mailBatch(typed.account) }] : "Sent.";
+          f.script = (_, i) => i === start ? [{ toolName: action, input: mailBatch(typed.account) }] : "Sent.";
           await sendText("Review " + f.key + " " + id());
           await until("signed typed prompt", () => replies().slice(count).some(m => m.text.includes("Review 3")), f.signal);
           await sendText(selection);
@@ -48,7 +48,7 @@ export default defineEval<typeof config>({
         }
         f.check(typed.attempts().map(e => e.input.subject), "typed subset and all effects",
           ["Review 1", "Review 3", "Review 1", "Review 2", "Review 3"]);
-        const stale = await web.park([{ toolName: batch, input: mailBatch(box.account) }], "Superseded review");
+        const stale = await web.park([{ toolName: action, input: mailBatch(box.account) }], "Superseded review");
         await web.send("Instead summarize stock " + f.key);
         await bounded(stale.session.nextTurn(), "withdrawal", f.signal);
         await flush();

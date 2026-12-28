@@ -2,7 +2,6 @@
 id: slack-charts
 title: Ver um gráfico em uma conversa do Slack
 summary: Peça à Waka um gráfico de barras, linhas, área ou pizza e veja-o direto na conversa do Slack ou em um relatório agendado.
-source: 6760c5345ed0
 ---
 
 ## O que faz

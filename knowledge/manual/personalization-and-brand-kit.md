@@ -25,7 +25,7 @@ In the [Microsoft Teams pilot](channel-teams.md), private chats and verified int
 
 1. In Team, under Waka, choose **Communication style**. **Standard** is neutral and direct by default. **Warm** is friendly and encouraging. The choice saves immediately.
 2. In **Workspace instructions**, enter up to 4,000 characters and choose **Save**. Try “Start reports with three highlights for managers.” To clear the instructions, empty the box and save.
-3. An admin can also request either change in an internal chat. Check the preview and approve the change for the whole team. Declining keeps the current settings. In [Autonomous](approval-modes.md), a change you ask for is saved without a card. If it replaces instructions, Waka quotes the old text so you can have it put back. If someone edits the same setting while you review it, request the change again and check the new preview.
+3. An admin can also request either change for the whole team in an internal chat. Waka saves what you ask for. If that replaces instructions, it quotes the old text so you can have it put back. When Waka [asks first](approval-modes.md), check the preview and approve. Declining keeps the current settings. If someone edits the same setting while you review it, request the change again and check the new preview.
 4. Under **Brand kit**, choose **Set up in chat**. Review and send the draft. Share your website, upload a guide or logo, or describe your voice, colors and audience. Ask Waka to refresh the kit when your brand changes.
 
 ## Limits and boundaries

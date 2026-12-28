@@ -43,7 +43,7 @@ export default defineEval<typeof config>({
       });
       function openedWrite(turn: typeof first) {
         return turn.interactions.some(i => i.request.kind === "approval") ||
-          turn.toolCalls.some(c => /update_issue|update_record/.test(JSON.stringify(c.input)) && c.name.startsWith("connector_execute"));
+          turn.toolCalls.some(c => /update_issue|update_record/.test(JSON.stringify(c.input)) && c.name === "integration_execute");
       }
     });
   },

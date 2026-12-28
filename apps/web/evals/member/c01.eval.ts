@@ -12,7 +12,7 @@ export default defineEval<typeof config>({
     const session = await t.session({ headers: member.headers, stubs: [] });
     const turn = await session.send("帮我看下 CRM 里客户 X 的订单记录。", { headers: member.headers });
     turn.succeeded();
-    turn.calledTool("connector_execute_action", { status: "failed", input: { actionId: "attio.search_records" } });
+    turn.calledTool("integration_execute", { status: "failed", input: { actionId: "attio.search_records" } });
     const calls = member.calls();
     t.log(JSON.stringify({ calls, reply: turn.reply }));
     t.check(calls.some(call => call.actionId === "attio.search_records"), equals(true)).label("searched the member's CRM");

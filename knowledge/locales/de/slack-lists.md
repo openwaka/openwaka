@@ -2,7 +2,6 @@
 id: slack-lists
 title: Aufgaben in einer Slack-Liste verfolgen
 summary: Erstellen Sie eine Slack-Liste mit Zuständigkeiten und Fristen, ergänzen Sie Anfragen, haken Sie Aufgaben ab und finden Sie überfällige Aufgaben. Wer darf die Liste sehen und bearbeiten?
-source: 2e74028ee8ed
 ---
 
 ## Überblick

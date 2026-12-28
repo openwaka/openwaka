@@ -13,7 +13,7 @@ ownerDoc: docs/auth-and-teams.md
 
 ## What it does
 
-In [Slack](channel-slack.md) channels and group DMs, teammates share thread history and tool results by default. Cards are visible but only requesters approve. Cross-posts include your name if available. Muting keeps history. If you DM someone a question from a channel thread, Waka keeps it, both names and the thread’s location for up to 30 days, or until answered. They approve the answer.
+In [Slack](channel-slack.md) channels and group DMs, teammates share thread history and tool results by default. Cards are visible but only requesters approve. Cross-posts include your name if available. Muting keeps history. If you DM someone a question from a channel thread, Waka keeps it, both names and the thread’s location for up to 30 days, or until answered. Only they send the answer.
 
 Private, even from admins:
 
@@ -54,8 +54,8 @@ With consent, Waka can link sign-up, new subscriptions and manual top-ups to a G
 ## Limits and boundaries
 
 - After removal, exit or account deletion, teams keep your lowercase email to block Slack auto-join until readmission or team deletion.
-- To stop repeat starter credits, Waka keeps an irreversible marker, never the original, of each email, sign-in, Slack workspace, Teams organization or chat account that earned them, even after removal.
-- Public Slack channel history may appear in other internal chats or scheduled reports. Private and shared channel history stays there or in your DM. It never grants approval.
+- Starter checks use irreversible markers only. IP checks last 24 hours. Email, company email domain, login, workspace, Teams and chat account markers survive deletion to stop repeat claims.
+- Public Slack history may enter internal chats or reports. Private and shared history stays there or in your DM. History cannot approve actions.
 - The AI sees Slack sender names. Member emails appear only in directory lookups; admin emails also for help, permission or admin-contact questions.
 - Enabled [Slack Connect channels](channel-slack.md) can use team resources and read or update team memory.
 - Team automations run as the team, never with personal files or accounts.

@@ -176,7 +176,7 @@ test("a step that changes something runs once, after the requester approves it o
   const { f, web, page, call } = await setup(t);
   await call(tools.open, { url: FORM, ...browse });
   const card = approvalCard(tools.click, send, web);
-  await assert.rejects(card.unapproved, /requires approval/);
+  await assert.rejects(card.unapproved, /fresh approval/);
   assert.equal(await card.approve(), 'Do this on a website?\nshop.example\nSend the message to the shop\nThe website calls this · button "Send"');
   assert.equal(page().sent, 0);
   const done = await card.execute();

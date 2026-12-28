@@ -11,9 +11,9 @@ export {
   readCreditMarkup,
   markedUpMicros,
 } from "./credits";
-export { creditBalanceSql, deductCredits, ensureStarterCredits, grantManualCredits, grantStripeCredits, listActiveCreditGrants, readCreditBalance, readCreditPeriod, readStarterOffer, readStarterRewards, restartUsageAlerts, revokePlatformCredits, type CreditDeduction, type TopUpSource } from "./credit-grants";
+export { creditBalanceSql, deductCredits, ensureStarterCredits, grantManualCredits, grantStripeCredits, isPaidOrganization, listActiveCreditGrants, readCreditBalance, readCreditPeriod, readStarterOffer, readStarterRewards, restartUsageAlerts, revokePlatformCredits, type CreditDeduction, type TopUpSource } from "./credit-grants";
 export * from "./aisa-async-jobs";
-export { starterClaimHashes } from "./starter-claim";
+export { isBlockedStarterEmailDomain, starterClaimHashes, starterSubjectHashes } from "./starter-claim";
 
 export {
   cancelReminder,
@@ -262,3 +262,4 @@ export * from "./activity";
 export * from "./event-triggers";
 export * from "./goals";
 export * from "./google-comments";
+export * from "./service-tool-policy";

@@ -79,7 +79,7 @@ test("admins turn on out-of-office cover, members see why they cannot", async t 
   const saved = page.waitForResponse(response => response.url().endsWith("/team") && response.request().method() === "PATCH");
   await cover.click();
   t.assert.equal((await saved).status(), 200);
-  await page.locator('[role="switch"][aria-checked="true"]').waitFor();
+  await page.getByRole("switch", { name: "Cover for out-of-office teammates", checked: true }).waitFor();
   await shot(t, page, "ooo-toggle", "An admin turns on cover for out-of-office teammates.");
   const reloaded = await open(page);
   t.assert.equal(await reloaded.getAttribute("aria-checked"), "true", "the choice is stored");

@@ -269,30 +269,48 @@ type TurnAudienceContext = {
   memo?: <T>(key: unknown, read: () => Promise<T>) => Promise<T>;
 };
 
+const turnAudienceByMemo = new WeakMap<NonNullable<TurnAudienceContext["memo"]>, Map<string, Promise<ChatAudience>>>();
+
 /**
  * Resolve the Slack or Teams room audience once per turn for `defineDynamic` assembly.
- * Uses Eve's durable `ctx.memo` (surviving serverless step boundaries) plus string-keyed
- * single-flight deduplication in `chatAudience` so all dynamic tools, instructions, skills,
- * and MCP definitions share a single directory lookup and keep the prompt prefix stable.
+ * Uses Eve's durable `ctx.memo` (surviving serverless step boundaries) plus per-evaluation
+ * deduplication keyed on `ctx.memo` so composed definitions (such as `tools/integrations.ts`)
+ * never invoke `ctx.memo` twice with the same key in one evaluation, and string-keyed
+ * single-flight deduplication in `chatAudience` across concurrent definitions.
  */
 export async function turnChatAudience(ctx: TurnAudienceContext): Promise<ChatAudience> {
   const principal = ctx.session.auth.current;
-  if (!principal || (principal.authenticator !== "waka-slack" && principal.authenticator !== "waka-teams") || !ctx.turn?.id || !ctx.memo) {
+  const memo = ctx.memo;
+  if (!principal || (principal.authenticator !== "waka-slack" && principal.authenticator !== "waka-teams") || !ctx.turn?.id || !memo) {
     return chatAudience(ctx.session.auth, ctx.turn);
   }
   const turn = ctx.turn;
-  const key = ["chat-audience", principalCacheKey(principal), turn.id];
-  if (principal.authenticator === "waka-slack") return ctx.memo(key, () => chatAudience(ctx.session.auth, turn));
-  // Teams throttles roster reads. Eve saves no result when a memo throws, so one failure does not limit the whole turn.
-  const failed = new Error("Teams room unverified");
-  return ctx.memo(key, async () => {
-    const room = await chatAudience(ctx.session.auth, turn);
-    if (room.audience === "unknown") throw failed;
-    return room;
-  }).catch((error) => {
-    if (error === failed) return unknown;
-    throw error;
-  });
+  const principalKey = principalCacheKey(principal);
+  const dedupeKey = `${principalKey}\0${turn.id}`;
+  let byKey = turnAudienceByMemo.get(memo);
+  const existing = byKey?.get(dedupeKey);
+  if (existing) return existing;
+  if (!byKey) {
+    byKey = new Map();
+    turnAudienceByMemo.set(memo, byKey);
+  }
+  const key = ["chat-audience", principalKey, turn.id];
+  const pending = principal.authenticator === "waka-slack"
+    ? memo(key, () => chatAudience(ctx.session.auth, turn))
+    : (() => {
+        // Teams throttles roster reads. Eve saves no result when a memo throws, so one failure does not limit the whole turn.
+        const failed = new Error("Teams room unverified");
+        return memo(key, async () => {
+          const room = await chatAudience(ctx.session.auth, turn);
+          if (room.audience === "unknown") throw failed;
+          return room;
+        }).catch((error) => {
+          if (error === failed) return unknown;
+          throw error;
+        });
+      })();
+  byKey.set(dedupeKey, pending);
+  return pending;
 }
 
 export function teamAudience(audience: SlackAudience) {
@@ -476,12 +494,6 @@ export async function requireScheduledSlackAudience(auth: MemberAuth, room?: Cha
 export async function connectionRoom(auth: MemberAuth, turn?: TurnAudienceContext): Promise<ChatAudience> {
   const room = turn ? await turnChatAudience(turn) : await chatAudience(auth);
   return room.connectionsAllowed ? { ...room, teamAllowed: true } : room;
-}
-
-export async function requireConnectionAudience(auth: MemberAuth) {
-  const room = await connectionRoom(auth);
-  if (!room.teamAllowed) throw new Error(teamRefusal(room));
-  return room.audience;
 }
 
 export function sharedTeamsChat(auth: MemberAuth) {

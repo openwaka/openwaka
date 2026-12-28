@@ -2,7 +2,6 @@
 id: slack-lists
 title: 用 Slack 清单跟进任务
 summary: 请 Waka 创建带负责人和截止日期的 Slack 清单，添加需求、勾选已完成的任务、找出逾期事项，并了解谁能查看和编辑清单。
-source: 2e74028ee8ed
 ---
 
 ## 功能说明

@@ -2,7 +2,6 @@
 id: files-and-code
 title: 文件、代码和媒体
 summary: Waka 在团队共享空间和你的私有空间里处理文件，运行代码，处理文档和媒体，读取公开网页，并把文件发到聊天里。
-source: 57dbbefdd560
 ---
 
 ## 功能说明

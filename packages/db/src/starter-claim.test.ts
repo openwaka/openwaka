@@ -1,7 +1,18 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { resolveStarterClaimSecrets, starterClaimHashes, starterClaimSubjects } from "./starter-claim";
+import { isBlockedStarterEmailDomain, resolveStarterClaimSecrets, starterClaimHashes, starterClaimSubjects } from "./starter-claim";
+
+it("matches alias and disposable domains and their subdomains without blocking lookalikes", () => {
+  const env = { WAKA_BLOCKED_STARTER_EMAIL_DOMAINS: " , More.Test, other.test " };
+  for (const domain of ["SimpleLogin.COM", "alias.aleeas.com", "dralias.com", "8alias.com", "slmail.me",
+    "passmail.net", "mailinator.com", "a.more.test", "other.test"]) {
+    assert.equal(isBlockedStarterEmailDomain(" user@" + domain + " ", env), true, domain);
+  }
+  for (const email of [undefined, null, "", "duck.com", "x@notduck.com", "x@duck.com.example", "x@example.com"]) {
+    assert.equal(isBlockedStarterEmailDomain(email, env), false);
+  }
+});
 
 describe("starterClaimSubjects and starterClaimHashes", () => {
   it("extracts only verified real emails and non-credential OAuth identities, excluding placeholders", () => {

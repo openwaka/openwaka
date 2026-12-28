@@ -8,7 +8,7 @@ import { toast } from "sonner";
 
 import { CopyAdminLink, useTeamAdmin } from "@/components/ask-admin";
 import { ConnectorAccessForm, SharedWithYou, teammateName } from "./connector-access";
-import { ConnectorAccountTools } from "./connector-account-tools";
+import { ToolPolicyTable } from "./tool-policy-table";
 import { ConnectorOAuthSettings } from "@/components/connector-oauth-settings";
 import { PageLoadError } from "@/components/page-header";
 import { PersonAvatar } from "@/components/person-avatar";
@@ -30,6 +30,7 @@ import {
   type ServiceAccountsBody,
 } from "@/components/connector-shared";
 import {
+  connectorToolsUrl,
   disconnectConnectorAccount,
   renameConnectorAccount,
   saveConnectorAccountExternalAccess,
@@ -41,7 +42,7 @@ import { useLocale } from "@/lib/i18n";
 import { useDemo } from "@/lib/state";
 import { visibleEmail } from "@/lib/utils";
 
-const PANEL = "divide-y divide-border overflow-hidden rounded-xl border border-border bg-card";
+export const PANEL = "divide-y divide-border overflow-hidden rounded-xl border border-border bg-card";
 
 /** Load accounts for a service and reload when revision changes. */
 function useServiceAccounts(service: string) {
@@ -67,7 +68,7 @@ function useServiceAccounts(service: string) {
 }
 
 /** Confirm the full-page authorization attempt on return to this service page, then refresh the list. `onAdded` runs for a new account only. */
-function useOauthReturn(service: string, name: string | null, reload: () => void, onAdded?: () => void) {
+export function useOauthReturn(service: string, name: string | null, reload: () => void, onAdded?: () => void) {
   const { t } = useLocale();
   const { organizationId } = useDemo();
   React.useEffect(() => {
@@ -82,7 +83,7 @@ function useOauthReturn(service: string, name: string | null, reload: () => void
   }, [name, onAdded, organizationId, reload, service, t]);
 }
 
-function Breadcrumb({ items }: { items: { href: string; label: string }[] }) {
+export function Breadcrumb({ items }: { items: { href: string; label: string }[] }) {
   const { t } = useLocale();
   return (
     <nav aria-label={t("skillsBreadcrumb")} className="flex min-w-0 items-center gap-1 text-[13px] text-muted-foreground">
@@ -98,7 +99,7 @@ function Breadcrumb({ items }: { items: { href: string; label: string }[] }) {
   );
 }
 
-function StatusBadge({ status }: { status: AccountRow["status"] }) {
+export function StatusBadge({ status }: { status: AccountRow["status"] }) {
   const { t } = useLocale();
   if (status === "active") return <Badge variant="success">{t("connectorAccountActive")}</Badge>;
   // A neutral in-progress badge, not Sign-in expired: that label invited a second sign-in, which failed the one in progress.
@@ -117,7 +118,7 @@ function formatDay(iso: string, locale: string): string {
   }).format(date);
 }
 
-function PageSkeleton() {
+export function PageSkeleton() {
   return (
     <div aria-busy="true" className="space-y-8">
       <div className="flex items-center gap-4">
@@ -317,52 +318,69 @@ export function AccountSections({
     { id: "connector-shared", title: t("connectorSectionShared"), rows: withAccess("shared") },
     { id: "connector-private", title: t("connectorSectionPrivate"), rows: withAccess("personal") },
   ];
-  return sections.map(({ id, title, rows }) => {
-    if (!rows.length) return null;
-    return (
-      <section key={id} aria-labelledby={id} className="space-y-3">
-        <div className="flex items-center gap-2">
-          <h2 id={id} className="text-base font-semibold text-foreground">{title}</h2>
-          <SectionCount count={rows.length} />
+  return sections.map(({ id, title, rows }) => (
+    <AccountGroup key={id} id={id} title={title} count={rows.length}>
+      {rows.map((account) => (
+        <AccountItem key={account.id} href={`/connector/${encodeURIComponent(service)}/${encodeURIComponent(account.id)}`} label={account.label} status={account.status}
+          // Restarting a reconnect would fail the sign-in in progress.
+          onReconnect={account.status === "expired" && account.canManage && connectable ? () => onReconnect(account) : undefined}>
+          <AccountPerson account={account} />
+          {externalPermissionsEnabled && account.scope === "team" && account.allowExternalChannels ? (
+            <Badge variant="outline">{t("externalChannelBadge")}</Badge>
+          ) : null}
+          <span>{formatDay(account.addedAt, locale)}</span>
+        </AccountItem>
+      ))}
+    </AccountGroup>
+  ));
+}
+
+/** The accounts with one kind of access. Nothing without accounts. */
+export function AccountGroup({ id, title, count, children }: { id: string; title: string; count: number; children: React.ReactNode }) {
+  if (!count) return null;
+  return (
+    <section aria-labelledby={id} className="space-y-3">
+      <div className="flex items-center gap-2">
+        <h2 id={id} className="text-base font-semibold text-foreground">{title}</h2>
+        <SectionCount count={count} />
+      </div>
+      <ul className={PANEL}>{children}</ul>
+    </section>
+  );
+}
+
+/** One account that opens its own page. The children are the grey line under its name. */
+export function AccountItem({ href, label, status, onReconnect, children }: {
+  href: string;
+  label: string;
+  status: AccountRow["status"];
+  onReconnect?: () => void;
+  children: React.ReactNode;
+}) {
+  const { t } = useLocale();
+  return (
+    <li className="relative flex flex-wrap items-center gap-3.5 px-5 py-4 hover:bg-accent/50 max-sm:gap-2 max-sm:px-4">
+      <div className="min-w-0 flex-1 space-y-2">
+        <Link href={href} className="block truncate text-sm font-medium text-foreground outline-none after:absolute after:inset-0 focus-visible:underline">
+          {label}
+        </Link>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] text-muted-foreground">{children}</div>
+      </div>
+      {status === "active" ? (
+        <span role="img" aria-label={t("connectorAccountActive")} className="size-2 shrink-0 rounded-full bg-success-dot" />
+      ) : (
+        <div className="flex flex-wrap items-center gap-3.5 max-lg:order-last max-lg:w-full max-lg:gap-2">
+          <StatusBadge status={status} />
+          {onReconnect ? (
+            <Button type="button" variant="outline" size="sm" className="relative z-10 shrink-0" onClick={onReconnect}>
+              {t("connectorReconnectAction")}
+            </Button>
+          ) : null}
         </div>
-        <ul className={PANEL}>
-          {rows.map((account) => (
-            <li key={account.id} className="relative flex flex-wrap items-center gap-3.5 px-5 py-4 hover:bg-accent/50 max-sm:gap-2 max-sm:px-4">
-              <div className="min-w-0 flex-1 space-y-2">
-                <Link
-                  href={`/connector/${encodeURIComponent(service)}/${encodeURIComponent(account.id)}`}
-                  className="block truncate text-sm font-medium text-foreground outline-none after:absolute after:inset-0 focus-visible:underline"
-                >
-                  {account.label}
-                </Link>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] text-muted-foreground">
-                  <AccountPerson account={account} />
-                  {externalPermissionsEnabled && account.scope === "team" && account.allowExternalChannels ? (
-                    <Badge variant="outline">{t("externalChannelBadge")}</Badge>
-                  ) : null}
-                  <span>{formatDay(account.addedAt, locale)}</span>
-                </div>
-              </div>
-              {account.status === "active" ? (
-                <span role="img" aria-label={t("connectorAccountActive")} className="size-2 shrink-0 rounded-full bg-success-dot" />
-              ) : (
-                <div className="flex flex-wrap items-center gap-3.5 max-lg:order-last max-lg:w-full max-lg:gap-2">
-                  <StatusBadge status={account.status} />
-                  {/* Restarting a reconnect would fail the sign-in in progress. */}
-                  {account.status === "expired" && account.canManage && connectable ? (
-                    <Button type="button" variant="outline" size="sm" className="relative z-10 shrink-0" onClick={() => onReconnect(account)}>
-                      {t("connectorReconnectAction")}
-                    </Button>
-                  ) : null}
-                </div>
-              )}
-              <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-            </li>
-          ))}
-        </ul>
-      </section>
-    );
-  });
+      )}
+      <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+    </li>
+  );
 }
 
 /** Who shares a shared account, or how many teammates have it; who added any other account. */
@@ -570,7 +588,8 @@ export function ConnectorAccountView({ service, accountId }: { service: string; 
         </TabsContent>
 
         <TabsContent value="tools">
-          {organizationId && <ConnectorAccountTools key={organizationId + account.id} orgId={organizationId} service={service} accountId={account.id} ownerName={sharedBy ? teammateName(sharedBy) : undefined} />}
+          {organizationId && <ToolPolicyTable key={organizationId + account.id} url={connectorToolsUrl(organizationId, service, account.id)} help={t("connectorToolHelp")}
+            readOnly={sharedBy ? t("connectorToolReadOnlyShared", { name: teammateName(sharedBy) }) : t("connectorToolReadOnly")} />}
         </TabsContent>
         {canManage ? <TabsContent value="settings">
           <div className={PANEL}>

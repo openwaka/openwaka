@@ -615,7 +615,7 @@ export function ConnectDialog({
   );
 }
 
-function DialogShell({
+export function DialogShell({
   narrow,
   title,
   description,
@@ -741,7 +741,7 @@ export function SecretField({
   );
 }
 
-function useNarrow() {
+export function useNarrow() {
   const [narrow, setNarrow] = React.useState(false);
   React.useEffect(() => {
     const query = window.matchMedia("(max-width: 640px)");

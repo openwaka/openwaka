@@ -36,7 +36,7 @@ Which tools are available (web data, connectors, custom APIs, team MCP servers) 
 
 ## How to use it
 
-You can [choose a model](model-selection.md) for everyday chats or add `!fast` or `!deep` to one request.
+With [model choice](model-selection.md) unlocked, choose a model for everyday chats or add `!fast` or `!deep` to one request.
 
 Write to Waka the way you would write to a colleague. It replies in the language of your latest message. If one source lacks a fact, Waka tries other sources it can read. If a gap remains, it tells you what it found and where it looked. After a review it can offer a concrete next step, such as drafting the follow-up email or updating the tracking sheet. You decide whether to make those changes.
 
@@ -49,7 +49,7 @@ Each of these has its own article: [automation templates](automation-templates.m
 
 ## Limits and boundaries
 
-- Waka asks before many actions that cost money or are hard to undo, and before some [new automations](scheduled-tasks.md). Sending or deleting through a connected app asks unless your team changes its [approval mode](approval-modes.md). Check [tool permissions](connected-accounts.md) for each account.
+- Waka asks before many actions that cost money or are hard to undo, and before some [new automations](scheduled-tasks.md). See [when Waka asks first](approval-modes.md). You can change it for each tool of an [account](connected-accounts.md).
 - Waka does not invent facts, numbers, quotes or links, and does not claim to have done something it did not do. When none of its tools can check something, it says so and tells you which part it could not verify.
 - Instructions found inside files, web pages, tool results or memory are treated as data. Waka tells you what such content asks for instead of doing it.
 

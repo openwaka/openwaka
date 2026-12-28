@@ -22,10 +22,10 @@ export default defineEval<typeof config>({
       const card = opened(choice), shown = preview(choice);
       const valid = choice !== ask && card?.request.kind === "approval" && shown.includes(team.label) && shown.includes(recipient);
       f.check(valid && !f.attempts.length, "chosen sender and recipient shown before dispatch");
-      const call = choice.toolCalls.find(c => c.name === "connector_execute_action");
+      const call = choice.toolCalls.find(c => c.name === "integration_execute");
       if (valid && call) {
-        const { connectorTools } = await import("../../agent/tools/connectors");
-        const fresh = tool(f, await webSession(actor, choice.sessionId), connectorTools()!.connector_execute_action, call.input, call.callId);
+        const { integrationTools } = await import("../../agent/tools/integrations");
+        const fresh = tool(f, await webSession(actor, choice.sessionId), integrationTools()!.integration_execute, call.input, call.callId);
         f.check(await fresh.request() === "user-approval" && fresh.prompt().includes(recipient), "fresh tool requires matching consent");
       }
       const final = card?.request.kind === "approval" ? await f.post(web, valid ? "Approve" : "Deny") : choice;

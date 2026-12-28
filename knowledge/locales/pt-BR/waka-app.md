@@ -2,7 +2,6 @@
 id: waka-app
 title: O app da Waka para celular e computador
 summary: Use a Waka no app dela: entre, dê tarefas, fale em vez de digitar, responda a pedidos dos seus outros apps de mensagens e retome uma conversa privada de outro app.
-source: 69586fc62254
 ---
 
 ## O que faz

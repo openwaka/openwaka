@@ -2,12 +2,11 @@
 id: slack-channel-management
 title: Gerenciar canais e consultar a disponibilidade de colegas no Slack
 summary: Crie ou arquive canais, mude o tópico, convide ou remova pessoas, peça à Waka para entrar ou sair e veja se um colega está ativo no Slack.
-source: 80b3a5cf2dad
 ---
 
 ## O que faz
 
-A Waka pede sua aprovação antes de cada alteração no canal. No modo [Autônomo](approval-modes.md), a alteração que você pede é feita diretamente, a menos que adicione ou remova 10 pessoas ou mais, vá além do pedido ou talvez não possa ser desfeita. Consultar a disponibilidade de um colega dispensa aprovação.
+A alteração que você pede em um canal é feita diretamente. A Waka [pergunta antes](approval-modes.md) se ela adicionar ou remover 10 pessoas ou mais, for além do pedido ou talvez não puder ser desfeita. Consultar a disponibilidade de um colega dispensa aprovação.
 
 Ao criar um canal, a Waka adiciona você e as pessoas que você indicar. O canal é público, a menos que você peça um privado.
 

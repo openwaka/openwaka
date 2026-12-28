@@ -22,14 +22,14 @@ import { detachAppSources, retrySubscriptionDeletions, syncSubscription } from "
 import goals from "../tools/goal";
 import { approvalCard } from "./approval-fixture";
 import { reasonCopy } from "./connector-approval-copy";
-import { chooseMode, scriptedDecisions } from "./decision-fixture";
+import { scriptedDecisions } from "./decision-fixture";
 import { goalActor } from "./goals";
 import { receiveAppEvent } from "./app-events";
 import { setSessionResolverForTests } from "../../lib/auth/session-user";
 import { eventDestination } from "./event-destination";
 import { memoryGrant } from "./memory-scope";
 import personalContext from "../instructions/personal-context";
-import connectors from "../tools/connectors";
+import { turnConnectors } from "../integrations/turn-fixture";
 import triggers from "../tools/event_triggers";
 import { dispatchEvents, noticePausedHandler, receiveSlackMessage, receiveWebhook } from "./event-dispatch";
 import type { runEventScript } from "./event-script";
@@ -301,7 +301,7 @@ test("interactive tools require approval, preview without tools or delivery, and
   const change = { action: "update", handlerId, deliveryChannel: "web" };
   assert.equal(await manage.approval.request({ ...ctx, callId: "change", toolInput: change }), "user-approval");
   assert.match(manage.approval.prompt({ callId: "change", input: change }), /private web chat/);
-  await assert.rejects(manage.execute(change, ctx), /requires approval/);
+  await assert.rejects(manage.execute(change, ctx), /fresh approval/);
   parseJsonValue(await manage.execute(change, approved));
   assert.equal((await list.execute({}, ctx)).items[0].deliveryChannel, "web");
   assert.equal(typeof listed.items[0].lastRunAt, "string");
@@ -768,7 +768,7 @@ for (const personal of [true, false]) test("Gmail metadata opens the message wit
   assert.equal(current.attributes.scheduledVisibility, personal ? "personal" : "org");
   assert.equal(current.attributes.userId ?? null, personal ? userId : null);
   const call = { session: { id: randomUUID(), auth: { current, initiator: current } }, callId: randomUUID(), abortSignal: AbortSignal.timeout(5000) };
-  const { connector_execute_action: action } = await dynamicEvaluate(connectors)(call);
+  const { connector_execute_action: action } = await turnConnectors(call);
   const query = { scope, account: "Renamed inbox", actionId: "gmail.get_message", input: { messageId: gmailEvent.messageId } };
   assert.equal(await action.approval.request({ ...call, toolInput: query }), "not-applicable");
   assert.equal((await action.execute(query, call)).result.output.body, "Content retrieved from Gmail");
@@ -969,7 +969,7 @@ test("only a source account can supply private reads to a channel, without perso
   assert.deepEqual(await sandboxSpace(call.session.auth as never), { kind: "org", organizationId: w.orgId });
   assert.equal(await memoryGrant("personal", call.session.auth as never, call.abortSignal), undefined);
   assert.ok(await memoryGrant("organization", call.session.auth as never, call.abortSignal));
-  const { connector_execute_action: action } = await dynamicEvaluate(connectors)(call);
+  const { connector_execute_action: action } = await turnConnectors(call);
   const query = { scope: "personal", account: "Support", actionId: "gmail.get_message", input: { messageId: gmailEvent.messageId } };
   assert.equal(await action.approval.request({ ...call, toolInput: query }), "not-applicable");
   assert.equal((await action.execute(query, call)).result.output.body, "Content retrieved from Gmail");
@@ -989,7 +989,7 @@ test("only a source account can supply private reads to a channel, without perso
     status: "active", connectedByUserId: w.userId,
   });
   await assert.rejects(action.execute({ ...query, account: "Other" }, call), /source account/);
-  await db.insert(tables.connectionToolPolicy).values({ connectionId: w.connection.id, actionId: query.actionId, mode: "ask" });
+  await db.insert(tables.serviceToolPolicy).values({ organizationId: w.orgId, source: "connector", targetId: w.connection.id, actionId: query.actionId, mode: "ask" });
   assert.equal((await action.approval.request({ ...call, toolInput: query })).type, "denied");
   await assert.rejects(action.execute(query, call), /needs approval/);
   await db.update(tables.connection).set({ status: "expired" }).where(eq(tables.connection.id, w.connection.id));
@@ -1012,7 +1012,7 @@ test("a channel with people from outside hears neither who can fix the source ac
   const ownApp = { id: "pc", service: "gmail", authType: "oauth2", slug: organizationOAuthConfigSlug(w.orgId, "gmail"), oauthConfig: { clientConfigSource: "custom" } };
   const read = async () => {
     await db.update(tables.connection).set({ status: "active" }).where(eq(tables.connection.id, w.connection.id));
-    const { connector_execute_action: action } = await dynamicEvaluate(connectors)(call);
+    const { connector_execute_action: action } = await turnConnectors(call);
     const query = { scope: "personal", account: "Support", actionId: "gmail.get_message", input: { messageId: gmailEvent.messageId } };
     return action.execute(query, call).then((result: { guidance?: string }) => String(result.guidance), String) as Promise<string>;
   };
@@ -1844,17 +1844,14 @@ async function watchFixture(t: TestContext) {
   };
   return { ...w, ctx, tools, input, page, create, sent, to, tick, makeDue, runs, change };
 }
-test("Autonomous sets up, resumes and changes a watch when asked, and asks for deletions and anything else", async t => {
-  const { ctx, tools, input, page, orgId, userId } = await watchFixture(t);
+test("a watch is set up, resumed and changed when asked for, and deletions and anything else show a card", async t => {
+  const { ctx, tools, input, page, userId } = await watchFixture(t);
   const { say, model, states } = scriptedDecisions(t, userId);
   say("Watch the pricing page and tell me when Standard changes");
   await contextStorage.run(new ContextContainer(), async () => {
     const turn = { session: { ...ctx.session, turn: { id: "turn", sequence: 0 } }, abortSignal: AbortSignal.timeout(60_000) };
     const watch = (more = {}) => approvalCard(tools.create_event_trigger, { ...input, ...more }, turn);
     const change = (more: Record<string, unknown>) => approvalCard(tools.manage_event_trigger, { handlerId, ...more }, turn);
-    assert.equal(await watch().request(), "user-approval");
-    assert.equal(states.length, 0, "no other mode asks the model");
-    await chooseMode({ orgId, userId }, "autonomous");
     const first = watch();
     await assert.rejects(first.unapproved, /fresh approval/, "nothing runs before it was reviewed");
     assert.equal(await first.request(), "approved");
@@ -1881,15 +1878,10 @@ test("Autonomous sets up, resumes and changes a watch when asked, and asks for d
     assert.equal(await extra.request(), "user-approval");
     assert.ok(extra.prompt().endsWith(reasonCopy.unrequested.en));
     await assert.rejects(extra.unapproved, /fresh approval/);
-    model.asked = 1;
-    const late = change({ action: "update", instruction: "Report nothing." });
-    assert.equal(await late.request(), "approved");
-    await chooseMode({ orgId, userId }, "standard");
-    await assert.rejects(late.unapproved, /requires approval/);
   });
 });
 
-test("Autonomous always asks before results reach outsiders, or a room sees a personal account", async t => {
+test("a watch always asks before results reach outsiders, or a room sees a personal account", async t => {
   const { ctx, orgId, userId, room, review, tools } = await appWorkspace(t, true);
   const { say, states } = scriptedDecisions(t, userId);
   say("Send the results to #public instead");
@@ -1898,7 +1890,6 @@ test("Autonomous always asks before results reach outsiders, or a room sees a pe
   const page = await localPage();
   t.after(page.close);
   page.body = "<title>Plans</title><p>Standard $30</p>";
-  await chooseMode({ orgId, userId }, "autonomous");
   await contextStorage.run(new ContextContainer(), async () => {
     const turn = { session: { ...ctx.session, id: randomUUID(), turn: { id: "turn", sequence: 0 } }, abortSignal: AbortSignal.timeout(60_000) };
     const toRoom = { deliveryChannel: "chat", deliverySlackChannel: "CPUBLIC" };

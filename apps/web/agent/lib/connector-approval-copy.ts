@@ -614,7 +614,7 @@ export function batchPrompt(input: ConnectorBatch & { channelService?: string; s
 export function permissionPrompt(
   input: { account: string; service: string; scope: "personal" | "team" },
   changes: { actionId: string; from: "off" | "ask" | "auto" | null; to: "off" | "ask" | "auto" | null }[],
-  locale: Locale, channel: string,
+  locale: Locale, channel: string, warning?: string,
 ) {
   const copy = {
     en: { heading: "Change tool permissions?", auto: "Auto", off: "Off", ask: "Ask", default: "Default" },
@@ -626,6 +626,7 @@ export function permissionPrompt(
   const prompt = [
     copy.heading, `${render(input.service)} · ${render(input.account)} (${scopeNames[input.scope][locale]})`,
     ...changes.map(({ actionId, from, to }) => `${render(actionId)} · ${copy[from ?? "default"]} → ${copy[to ?? "default"]}`),
+    ...(warning ? [warning] : []),
   ].join("\n");
   return reviewPrompt(prompt, channel);
 }

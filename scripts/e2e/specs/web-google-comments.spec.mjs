@@ -70,7 +70,7 @@ test("a member asks Waka in comments on a Google Doc", async (t) => {
       : said.includes(PRICE) ? "Contoso pays €900 a month until June." : "Hello!";
     res.setHeader("content-type", "text/event-stream");
     res.end((rename
-      ? [{ type: "tool-call", toolCallId: "rename-1", toolName: "connector_execute_action", input: JSON.stringify({ actionId: "googledrive.files.update",
+      ? [{ type: "tool-call", toolCallId: "rename-1", toolName: "integration_execute", input: JSON.stringify({ actionId: "googledrive.files.update",
           account: "Work files", scope: "personal", language: "en", input: target }) }]
       : [{ type: "text-start", id: "r" }, { type: "text-delta", id: "r", delta: reply }, { type: "text-end", id: "r" }]
     ).concat({

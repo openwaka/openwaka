@@ -2,7 +2,6 @@
 id: resume-runs
 title: Continuar uma automação que parou
 summary: Retome uma automação por horário que parou no meio, na página da execução ou respondendo à mensagem no seu app de chat. Veja quem pode fazer isso e por quanto tempo.
-source: 5b1c2bb148c0
 ---
 
 ## O que faz

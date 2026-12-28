@@ -6,6 +6,7 @@ import { isOrgAdminRole } from "../../lib/api/org-role";
 import { joinPublicSlackChannels, publicSlackChannels } from "../../lib/api/slack-channel-join";
 import { saveSlackSettings, slackSettingsError, slackSettingsRooms, slackSettingsWorkspace } from "../../lib/api/slack-channel-settings";
 import { SLACK_CHANNEL_COPY } from "@waka/protocol/approval-copy";
+import { PAID_MODEL_MESSAGE } from "../../lib/model-access";
 import { modelDisplayName, selectableModels } from "../../lib/model-catalog";
 import type { Locale } from "../../lib/locale";
 import { normalizeSlackChannelPolicy, slackChannelPatchSchema } from "../../lib/slack-channel-policy";
@@ -49,6 +50,7 @@ const NO_LIST = "Slack did not return the channel list. Try again shortly.";
 const DISCONNECTED = "Slack was disconnected. Nothing changed.";
 const errors = {
   not_found: "External settings are not available for this team.",
+  paid_plan_required: PAID_MODEL_MESSAGE,
   single_model_endpoint: "This deployment uses a single model.",
   slack_channels_unavailable: NO_LIST,
   internal_channel_required: "Replies without an @mention are only available in internal Slack channels. Nothing changed.",
@@ -170,7 +172,7 @@ async function adminWorkspace(auth: MemberAuth) {
   const visible = (room: Room) => !actor.sharedRoom || !room.isPrivate || room.id === current;
   return { actor, connection, externalPermissionsEnabled, current, visible };
 }
-/** How the check in Autonomous reads a change. The card's own words, such as "Reply", sound to it like sending something. */
+/** How the check reads a change. The card's own words, such as "Reply", sound to it like sending something. */
 const said = (now: string, next: string) => ({ now, new: next });
 const answers = (on: boolean) => on ? "also when nobody mentions it" : "only when someone mentions it";
 const accountsInUse = (team: boolean) => team ? "team accounts" : "only the personal account of whoever asks";
@@ -232,7 +234,7 @@ function target(all: Room[], workspace: Workspace, channel: string) {
 async function workspaceSwitch({ actor, connection, externalPermissionsEnabled }: Workspace, key: "teamAccountsInChannels" | "externalChannelsAllowed", enabled: boolean) {
   const accounts = key === "teamAccountsInChannels";
   if (!accounts) {
-    const error = await slackSettingsError({ allowExternalChannels: enabled }, externalPermissionsEnabled, connection.botToken);
+    const error = await slackSettingsError({ allowExternalChannels: enabled }, externalPermissionsEnabled, connection);
     if (error) throw new Error(errors[error]);
   }
   const before = accounts ? connection.allowTeamAccountsInChannels : connection.allowExternalChannels;
@@ -284,7 +286,7 @@ async function plan(input: Input, workspace: Workspace) {
     updates: room && [{ channelId: room.id, defaultModel, replyWithoutMention, threadReplyMode, newPostsMode, allowExternalPrompt: externalPeopleCanAsk }],
   });
   if (!parsed.success) throw new Error("Select an available model.");
-  const error = await slackSettingsError(parsed.data, externalPermissionsEnabled, connection.botToken, all);
+  const error = await slackSettingsError(parsed.data, externalPermissionsEnabled, connection, all);
   if (error) throw new Error(errors[error]);
   if (threadReplyMode === "preview" && externalPeopleCanAsk === undefined && room?.policy.allowExternalPrompt) {
     throw new Error("Outside people can ask Waka here, so thread replies post directly. Review requires turning off externalPeopleCanAsk. Nothing changed.");
@@ -362,7 +364,8 @@ export function slackChannelSettingsTools(canJoin = true) {
           ...(current && { currentChannelId: current }),
           ...(actor.sharedRoom && { omittedPrivateChannels: joined.filter(room => !visible(room) && room !== selected).length }),
           replyWithoutMentionInAllChannels: connection.replyWithoutMention,
-          models: selectableModels(process.env),
+          models: selectableModels(process.env, connection.paidModelsLocked),
+          ...(connection.paidModelsLocked && { modelRestriction: PAID_MODEL_MESSAGE }),
           ...(externalEnabled && { externalChannelsAllowed: connection.allowExternalChannels }),
           externalChannels: all.filter(room => room.isExternal).map(({ id, name, isPrivate, policy }) => ({
             id, name, isPrivate, defaultModel: policy.defaultModel,
@@ -374,7 +377,7 @@ export function slackChannelSettingsTools(canJoin = true) {
           note: "omittedPrivateChannels are not listed and may include external channels, so give their number and never conclude that no channel is external or open. Use only listed models. Replies without an @mention require a verified internal channel. replyWithoutMentionInAllChannels is the switch for all of them, " +
             "including channels Waka joins later. A channel whose replyWithoutMention differs is an exception. Posting modes apply only to external channels. In other channels Waka posts directly once it has verified everyone " +
             "is on the team. Channels with guests or unverified members always require review and skip unmentioned new posts. " +
-            "Email, scheduled tasks and paid lookups still need the requester's approval in every mode. " +
+            "Email, scheduled tasks and paid lookups still need the requester's approval. " +
             (externalEnabled ? "Outside people can ask only when both externalChannelsAllowed and externalPeopleCanAsk are true. When someone outside asks, Waka may also mention or DM admins with a Turn on button. Never propose opening access."
               : "External channel permissions are unavailable for this team."),
         };
@@ -396,7 +399,7 @@ export function slackChannelSettingsTools(canJoin = true) {
         const locale = input.language ?? await memberLocale(actor.userId), channel = session.auth.current!.authenticator;
         return {
           actor, pin: JSON.stringify(pin), prompt: reviewPrompt(card(locale, channel), channel),
-          ...(!asks && { autonomous: {
+          ...(!asks && { check: {
             action: input.join ? "join_slack_channel" : "change_slack_settings", locale, input: said,
             // Every change that gives people outside the company more is marked `asks`.
             reaches: "colleagues only: people outside the company get nothing new",

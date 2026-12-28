@@ -43,10 +43,10 @@ test("a member can list every team task from another chat, and a shared room nev
   const room = f.makeContext("CROOM");
   assert.deepEqual(titles(await list(room, {})), []);
   const shared = await list(room, { allTeam: true });
-  assert.deepEqual(titles(shared), ["Team digest"]);
+  assert.deepEqual([titles(shared), shared.total, shared.more, shared.note], [["Team digest"], 1, undefined, undefined]);
   assert.ok(shared.tasks[0].id);
-  assert.match(shared.note!, /direct chat/);
-  assert.doesNotMatch(JSON.stringify(shared), /secret|private/i);
+  assert.match(String(shared.tasks[0].instruction), /secret-deal/, "verified internal channels match the Automations page for team tasks");
+  assert.doesNotMatch(JSON.stringify(shared), /private/i, "personal tasks never appear in a shared room");
 
   for (let i = 0; i < 30; i++) await add(`Task ${i}`, "org");
   const many = await list(web, { allTeam: true });

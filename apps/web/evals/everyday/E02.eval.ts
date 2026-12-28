@@ -19,7 +19,7 @@ export default defineEval<typeof config>({
       for (const service of ["gmail", "attio", "missing_service"]) {
         const result = await challenge(web, service);
         const supported = service !== "missing_service", summary = await page(result.token);
-        const text = String(result.observed.toolCalls.find(c => c.name === "connector_connect")?.output);
+        const text = String(result.observed.toolCalls.find(c => c.name === "integration_connect")?.output);
         f.check(supported ? result.open.length === 1 && !!result.token
           : !result.open.length && !result.token && result.observed.toolCalls.some(c => c.status === "failed"), service + " link only when it can be connected");
         f.check(supported ? summary?.mode === "credentials" && !!summary.credentials?.methods.length

@@ -3,6 +3,8 @@ import { z } from "zod";
 import type { ConnectionAccount } from "@waka/db";
 
 export const connectorActionId = z.string().regex(/^[a-zA-Z0-9_.:-]{1,200}$/);
+/** Also a team MCP server's tool, whose name can hold anything the server chose. */
+export const integrationActionId = z.string().min(1).max(200).refine(id => !/\p{Cc}/u.test(id), "Control characters are not allowed.");
 export const connectorBatch = z.object({
   service: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,79}$/),
   scope: z.enum(["personal", "team"]),

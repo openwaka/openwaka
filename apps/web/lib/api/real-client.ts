@@ -5,6 +5,7 @@
 import type { CustomOAuthClient } from "@waka/connector-client";
 import type { ActivityChange, ActivitySource } from "../activity";
 import { MeContextResponseSchema, type MeContextBody } from "../contracts/me";
+import type { ServiceSource } from "../integration-platforms";
 import type { SlackChannelsPatchPayload } from "../slack-channels-view-model";
 import type { DocAccessRequest } from "@waka/protocol/web-chat";
 import type { UsageRange } from "../billing-model";
@@ -262,17 +263,45 @@ export async function renameConnectorAccount(orgId: string, service: string, id:
   return sendJson(`/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/accounts/${encodeURIComponent(id)}`, "PATCH", { label });
 }
 
-function toolsUrl(orgId: string, service: string | null, id: string) {
-  if (service === null) return `/api/orgs/${orgId}/custom-apis/${encodeURIComponent(id)}/tools`;
+/** Tool permissions of an app account. */
+export function connectorToolsUrl(orgId: string, service: string, id: string) {
   return `/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/accounts/${encodeURIComponent(id)}/tools`;
 }
 
-export function fetchConnectorAccountTools(orgId: string, service: string | null, id: string) {
-  return getJson(toolsUrl(orgId, service, id));
+/** Tool permissions of a custom API. */
+export function customApiToolsUrl(orgId: string, id: string) {
+  return `/api/orgs/${orgId}/custom-apis/${encodeURIComponent(id)}/tools`;
 }
 
-export function saveConnectorAccountTools(orgId: string, service: string | null, id: string, payload: unknown) {
-  return sendJson(toolsUrl(orgId, service, id), "PATCH", payload);
+/** Tool permissions of a custom MCP server. */
+export function mcpToolsUrl(orgId: string, id: string) {
+  return `/api/orgs/${orgId}/mcp-servers/${encodeURIComponent(id)}/tools`;
+}
+
+/** Everything connected or built in, across every source. */
+export function fetchIntegrations(orgId: string) {
+  return getJson(`/api/orgs/${orgId}/integrations`);
+}
+
+function serviceUrl(orgId: string, source: ServiceSource, path: string) {
+  return `/api/orgs/${orgId}/integrations/${source}/${path}`;
+}
+
+/** Tool permissions of a social or ad account. */
+export function serviceToolsUrl(orgId: string, source: ServiceSource, targetId: string) {
+  return serviceUrl(orgId, source, `${encodeURIComponent(targetId)}/tools`);
+}
+
+export function startServiceSignIn(orgId: string, source: ServiceSource, payload: { platform: string; reconnectId?: string }) {
+  return sendJson(serviceUrl(orgId, source, "connect"), "POST", payload);
+}
+
+export function fetchServiceSignIn(orgId: string, source: ServiceSource, sessionId: string, reconnect: boolean) {
+  return getJson(serviceUrl(orgId, source, `connect/${encodeURIComponent(sessionId)}${reconnect ? "?reconnect=1" : ""}`));
+}
+
+export function disconnectServiceAccount(orgId: string, source: ServiceSource, targetId: string) {
+  return sendJson(serviceUrl(orgId, source, encodeURIComponent(targetId)), "DELETE");
 }
 
 export async function saveConnectorAccountScope(orgId: string, service: string, id: string, scope: "personal" | "team", expectedScope: "personal" | "shared" | "team") {

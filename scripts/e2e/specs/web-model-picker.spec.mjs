@@ -49,11 +49,25 @@ test("model settings survive reload and commands route only the requested Web re
       WAKA_MODEL: models["Your personal default"][1], WAKA_MODEL_CONTEXT_TOKENS: "200000",
       WAKA_MODEL_FAST: models["!deep"][1], WAKA_MODEL_FAST_CONTEXT_TOKENS: "200000",
       WAKA_MODEL_DEEP: models["!fast"][1], WAKA_MODEL_DEEP_CONTEXT_TOKENS: "200000",
-      WAKA_MODEL_BASE_URL: "", AI_GATEWAY_API_KEY: "test-gateway-key",
+      WAKA_BILLING: "1", WAKA_MODEL_BASE_URL: "", AI_GATEWAY_API_KEY: "test-gateway-key",
     }, { cleanEnv: true });
     const page = await t.page(user);
     await page.goto(web.url + "/settings");
     const picker = name => page.getByRole("combobox", { name, exact: true });
+    const free = page.getByRole("region", { name: "Model", exact: true });
+    await free.getByText(/Free teams use Claude Sonnet 5.6/).waitFor({ timeout: 60_000 });
+    t.assert.equal(await free.getByRole("combobox").count(), 0);
+    t.assert.equal(await free.getByRole("link").getAttribute("href"), "/billing");
+    await t.screenshot(page, "free-settings", { caption: "Free teams see their model and a link to Billing." });
+    await page.goto(web.url + "/chat");
+    await page.locator(".is-assistant").filter({ hasText: "Received intro" }).waitFor({ timeout: 60_000 });
+    const draft = page.getByRole("textbox", { name: "Message Waka" });
+    await draft.fill("!");
+    t.assert.equal(await page.getByRole("listbox", { name: "Reply model" }).count(), 0);
+    await draft.fill("");
+    await t.query(`INSERT INTO credit_grant (id, "organizationId", source, "amountMicros", "remainingMicros", "stripeInvoiceId")
+      VALUES ($1, $1, 'top_up', 1000000, 1000000, $1)`, [team.id]);
+    await page.goto(web.url + "/settings");
     for (const [name, [model]] of Object.entries(models)) {
       await picker(name).click({ timeout: 60_000 });
       const [saved] = await Promise.all([

@@ -62,7 +62,7 @@ test("session lists every page of tools and calls one with the configured header
       assert.deepEqual(session.serverInfo(), { name: "fake-mcp", version: "1.2.3" });
       const tools = await session.listTools();
       assert.deepEqual(tools.map((tool) => tool.name), ["search", "echo"]);
-      assert.equal(tools[0]!.readOnly, true);
+      assert.equal(tools[0]!.annotations.readOnlyHint, true);
       assert.equal(tools[0]!.description, "Search docs");
       const result = await session.callTool("echo", { text: "hi" });
       assert.equal(result.isError, false);

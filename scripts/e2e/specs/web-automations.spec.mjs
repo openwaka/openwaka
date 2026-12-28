@@ -103,8 +103,9 @@ test("schedules and events share one list, its filters, search and sort", async 
   await pick("Sort", "Next run");
   t.assert.deepEqual((await titles(page)).slice(2), ["Customer email alert", "Refund mentions", "Ticket triage"]);
 
-  // Only schedules have planned times.
+  // Only schedules have planned times. Advance to next week so Sunday runs after 10:00 UTC still have upcoming slots.
   await tab("Calendar").click();
+  await page.getByRole("button", { name: "Next week" }).click();
   await page.getByText("Daily revenue report").first().waitFor();
   t.assert.equal(await page.getByText("Refund mentions").count(), 0);
   await tab("List").click();

@@ -4,6 +4,7 @@ import {
 } from "@waka/db";
 
 import { aisaBatchUse, type AisaBatchCall } from "./aisa-router";
+import { pollSocialPosts } from "./social-billing";
 import { logUnreconciledAisaJob, parseAisaSettlement, reportExpiredAisaJob, settleAisaAsyncJob } from "./aisa-async-charges";
 
 /** One `batch_use` carries at most this many calls. */
@@ -62,12 +63,8 @@ async function pollBatch(jobs: ClaimedAisaAsyncJob[], batchUse: BatchUse, now: (
   return { pending, settled };
 }
 
-/**
- * Settle the jobs whose turn never read them to the end: read every due job with the deployment's key, charge the
- * ones that settled, close the ones past the settlement window, and drop long-closed rows.
- */
-export async function pollAisaAsyncJobs(batchUse: BatchUse = aisaBatchUse, now = Date.now) {
-  if (!billingEnabled()) return { read: 0, settled: 0, expired: 0 };
+/** Read every due router job in batches with the deployment's key and charge the ones that settled. */
+async function pollRouterJobs(batchUse: BatchUse, now: () => number) {
   const started = now();
   let read = 0;
   let settled = 0;
@@ -81,13 +78,24 @@ export async function pollAisaAsyncJobs(batchUse: BatchUse = aisaBatchUse, now =
     pending.push(...result.pending);
     if (jobs.length < BATCH) break;
   }
+  return { read, settled, pending };
+}
+
+/**
+ * Settle the jobs and social posts whose turn never read them to the end, close the ones past the settlement window,
+ * and drop long-closed rows.
+ */
+export async function pollAisaAsyncJobs(batchUse: BatchUse = aisaBatchUse, now = Date.now) {
+  if (!billingEnabled()) return { read: 0, settled: 0, expired: 0 };
+  // Side by side, each with its own limits, so neither kind can hold up the other.
+  const [jobs, posts] = await Promise.all([pollRouterJobs(batchUse, now), pollSocialPosts()]);
   // Only jobs this run has just read can close on time, so the last read always comes before the close.
-  const expired = await expireAisaAsyncJobs(pending);
+  const expired = await expireAisaAsyncJobs([...jobs.pending, ...posts.pending]);
   for (const job of expired) reportExpiredAisaJob(job);
   await pruneAisaAsyncJobs();
   const overdue = await oldestOverdueAisaAsyncJobSeconds();
   if (overdue !== null && overdue > BACKLOG_ALERT_SECONDS) {
     console.warn(JSON.stringify({ event: "waka.billing.aisa_async_backlog", oldestOverdueSeconds: overdue }));
   }
-  return { read, settled, expired: expired.length };
+  return { read: jobs.read + posts.read, settled: jobs.settled + posts.settled, expired: expired.length };
 }

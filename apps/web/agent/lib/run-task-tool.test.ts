@@ -15,6 +15,8 @@ import { requireSlackDeliveryTarget } from "./slack-auth";
 import { inferApprovalLocale } from "@waka/protocol/approval-copy";
 import { LOCALES } from "../../lib/locale";
 import reminders from "../tools/reminders";
+import { reasonCopy } from "./connector-approval-copy";
+import { scriptedDecisions } from "./decision-fixture";
 import { approvalCard } from "./approval-fixture";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
 import { slackWorkspace } from "./slack-room-fixture";
@@ -59,7 +61,7 @@ test("run_scheduled_task queues one run after a card, and a second request withi
   const task = await add("Digest");
   const events = captureProductEvents(t);
   const first = card(task.id), second = card(task.id);
-  await assert.rejects(first.unapproved, /requires approval/);
+  await assert.rejects(first.unapproved, /fresh approval/);
   assert.equal(await first.approve(), "Run this automation now?\nAutomation · Digest\nDelivers to · Private Web chat with Waka\nCreator · Member");
   await second.approve();
   assert.equal((await runs(task.id)).length, 0);
@@ -75,6 +77,34 @@ test("run_scheduled_task queues one run after a card, and a second request withi
   assert.deepEqual([sent.event, sent.distinct_id, ownProperties(sent).source, ownProperties(sent).trigger], ["waka_scheduled_run_requested", f.userId, "agent", "manual"]);
   assert.doesNotMatch(JSON.stringify(ownProperties(sent)), /Digest|orders/);
   await events.none();
+});
+
+test("run now checks the request once and rechecks the saved audience before dispatch", async t => {
+  const { f, add, card, runs } = await setup(t);
+  const { say, states, logs, model } = scriptedDecisions(t, f.userId);
+  say("Run my weekly report now");
+  const task = await add("Weekly report");
+  model.asked = 0;
+  const ask = card(task.id);
+  assert.equal(await ask.request(), "user-approval");
+  assert.ok(ask.prompt().endsWith(reasonCopy.unrequested.en));
+  await assert.rejects(ask.unapproved, /fresh approval/);
+  model.asked = 1;
+  const run = card(task.id);
+  assert.equal(await run.request(), "approved");
+  assert.match(states[1], /Action: run_scheduled_task[^]*Weekly report/);
+  assert.equal((await run.unapproved()).ok, true);
+  await assert.rejects(run.unapproved, /fresh approval/);
+  assert.equal((await runs(task.id)).length, 1);
+
+  const room = await add("Room", { platform: "slack" });
+  const changed = card(room.id);
+  assert.equal(await changed.request(), "approved");
+  f.room.external = true;
+  await assert.rejects(changed.unapproved, /fresh approval/);
+  assert.equal(await card(room.id).request(), "user-approval");
+  assert.equal((await runs(room.id)).length, 0);
+  assert.equal(logs.length, 3);
 });
 
 test("only the creator or an admin can run a task, and only one that can run now", async t => {
@@ -160,7 +190,7 @@ test("Send again reviews one saved run and its current destination without rerun
   }
   const review = () => approvalCard(tool, { id: task.id, resendRunId: runId }, ctx);
   const card = review();
-  await assert.rejects(card.unapproved, /requires approval/);
+  await assert.rejects(card.unapproved, /fresh approval/);
   assert.match(await card.approve(), /Send this saved result again\?[\s\S]*Digest[\s\S]*Slack/);
   const next = await ensureChat({ organizationId: f.orgId, platform: "slack", channelId: "CNEW", threadRootId: f.memberId, chatType: "group" });
   await db.update(tables.reminder).set({ chatId: next.id }).where(eq(tables.reminder.id, task.id));
@@ -174,10 +204,19 @@ test("Send again reviews one saved run and its current destination without rerun
   assert.equal((await resendResult(actor, task.id, runId)).ok, false);
   assert.deepEqual(posts, []);
   f.room.external = false;
+  const { say, model, states } = scriptedDecisions(t, f.userId);
+  say("Resend that saved result");
+  model.asked = 0;
+  const ambiguous = review();
+  assert.equal(await ambiguous.request(), "user-approval");
+  assert.ok(ambiguous.prompt().endsWith(reasonCopy.unrequested.en));
+  model.asked = 1;
   const approved = review();
-  await approved.approve();
+  assert.equal(await approved.request(), "approved");
+  assert.match(states[1], /"resendSavedResult":/);
+  assert.ok(!states[1].includes(content));
   const events = captureProductEvents(t);
-  assert.equal((await approved.execute()).status, "delivered");
+  assert.equal((await approved.unapproved()).status, "delivered");
   const event = await events.next();
   const resent = event.event === "waka_scheduled_result_resent" ? event : await events.next();
   assert.deepEqual([resent.event, resent.distinct_id, ownProperties(resent).channel, ownProperties(resent).outcome],
@@ -288,7 +327,7 @@ test("scheduled, external and unverified contexts cannot run tasks, and the card
 // Eve fails the whole turn when one tool file reads the same memo key twice while it builds its tools.
 test("management tool files read each memo once in a Slack room", async t => {
   const { f } = await setup(t);
-  for (const file of ["connectors", "docs", "reminders", "usage_balance", "user_settings", "workspace_settings"]) {
+  for (const file of ["integrations", "docs", "reminders", "usage_balance", "user_settings", "workspace_settings"]) {
     const { default: definition } = await import(`../tools/${file}`);
     const keys = new Set<string>();
     const memo = async (key: unknown, read: () => unknown) => {
@@ -298,8 +337,7 @@ test("management tool files read each memo once in a Slack room", async t => {
       return read();
     };
     const tools = await dynamicEvaluate(definition)({ ...f.makeContext("CROOM"), view: emptySessionView(), memo });
-    // Connector tools need a configured catalog. Their audience is read before that check.
-    if (file !== "connectors") assert.ok(tools, file);
+    assert.ok(tools, file);
     if (file === "reminders") assert.ok(tools.run_scheduled_task);
   }
 });

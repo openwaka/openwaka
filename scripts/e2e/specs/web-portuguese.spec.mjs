@@ -77,4 +77,5 @@ test("locale: Portuguese browser suggestion, landing, sign-up email and saved pr
   await returning.getByRole("textbox", { name: "Mensagem para a Waka" }).waitFor();
   t.assert.equal((await t.query('SELECT locale FROM "user" WHERE email=$1', [email]))[0].locale, "pt-BR");
   t.assert.deepEqual([...page.errors, ...returning.errors].filter(e => !/\/api\/me\/context/.test(e)), []);
-}, { timeout: 150_000 });
+  // For the 404 page: see "root 404" in web-landing.spec.mjs.
+}, { timeout: 150_000, nextDev: true });

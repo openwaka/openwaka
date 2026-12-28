@@ -44,6 +44,29 @@ export function parseAisaSession(result: Record<string, unknown> | null, profile
   return { authUrl, profileId, sessionId: connectSessionId, expiresAt: Number.isNaN(ends) ? Date.now() + SESSION_MS : ends };
 }
 
+const SERVICE = { ads: "AIsa Ads", social: "AIsa Social" } as const;
+type Owner = { product: AisaProduct; orgId: string; profileId: string };
+
+/** Ask AIsa for a sign-in page under the team's profile. Callers check that `reconnectAccountId` is one of the team's. */
+export async function requestAisaSignIn(
+  config: AisaApiConfig, { product, orgId, profileId }: Owner,
+  { platform, reconnectAccountId, adAccountIds, force }: { platform: string; reconnectAccountId?: string; adAccountIds?: string[]; force?: boolean },
+  signal: AbortSignal,
+) {
+  const query = new URLSearchParams({ profileId });
+  if (reconnectAccountId) query.set("reconnectAccountId", reconnectAccountId);
+  if (adAccountIds) query.set("adAccountIds", adAccountIds.join(","));
+  if (force) query.set("force", "true");
+  const { body } = await aisaApiRequest(config, { service: SERVICE[product], method: "GET", path: `/apis/v1/${product}/connect/${platform}`, query, orgId, signal });
+  return record(body);
+}
+
+/** Callers check that the account or connection is the team's, and that an admin asked. */
+export async function disconnectAisaAccount(config: AisaApiConfig, { product, orgId, id }: { product: AisaProduct; orgId: string; id: string }, signal: AbortSignal) {
+  const path = `/apis/v1/${product}/${product === "ads" ? "connections" : "accounts"}/${id}`;
+  await aisaApiRequest(config, { service: SERVICE[product], method: "DELETE", path, change: true, orgId, signal });
+}
+
 type OpenSignIn = AisaSession & { product: AisaProduct; orgId: string; userId: string; callbackUrl: string };
 
 const cache = tables.chatStateCache;
@@ -53,7 +76,7 @@ const SESSION_MS = 30 * 60_000;
 /** AIsa may settle a sign-in shortly after its page stopped taking new ones. */
 const GRACE_MS = 5 * 60_000;
 /** Our own words for the reasons that say what the person did. */
-const FAILURE: Record<string, string> = {
+export const SIGN_IN_FAILURE: Record<string, string> = {
   expired: "expired", cancelled: "denied", canceled: "denied", denied: "denied", access_denied: "denied", not_found: "identity",
 };
 const FAILED = new Set(["failed", "expired", "cancelled", "canceled", "error"]);
@@ -125,10 +148,11 @@ export async function aisaSignInUrl(callbackUrl: string): Promise<string | null>
   return open && open.expiresAt > Date.now() ? open.authUrl : null;
 }
 
-async function resultOf(config: AisaApiConfig, open: OpenSignIn, signal: AbortSignal): Promise<Record<string, string> | null> {
+/** How a sign-in ended, or null while it is open. */
+export async function aisaSignInResult(config: AisaApiConfig, open: Owner & { sessionId: string }, signal: AbortSignal): Promise<Record<string, string> | null> {
   const { product, orgId, profileId, sessionId } = open;
   const { body } = await aisaApiRequest(config, {
-    service: product === "ads" ? "AIsa Ads" : "AIsa Social", method: "GET", path: `/apis/v1/${product}/connect/sessions/${sessionId}`, orgId, signal,
+    service: SERVICE[product], method: "GET", path: `/apis/v1/${product}/connect/sessions/${sessionId}`, orgId, signal,
   });
   const session = record(body);
   if (session?.state === "completed") {
@@ -148,7 +172,7 @@ async function resultOf(config: AisaApiConfig, open: OpenSignIn, signal: AbortSi
 async function checkAisaSignIn(cacheKey: string, open: OpenSignIn, signal: AbortSignal): Promise<boolean> {
   const config = aisaApiConfigFromEnv();
   if (!config) return false;
-  const result = await resultOf(config, open, signal).catch(() => null) ??
+  const result = await aisaSignInResult(config, open, signal).catch(() => null) ??
     (open.expiresAt + GRACE_MS < Date.now() ? { outcome: "failed", error: "expired" } : null);
   if (!result) return false;
   // Two checks can see the same result. Whoever takes the row delivers it.
@@ -166,7 +190,7 @@ async function checkAisaSignIn(cacheKey: string, open: OpenSignIn, signal: Abort
     });
   } else {
     captureProductEvent("waka_connection_failed", { userId: open.userId, orgId: open.orgId }, {
-      kind: "connector", provider_class: open.product, phase: "exchange", reason: FAILURE[result.error] ?? "provider", entry_point: "chat",
+      kind: "connector", provider_class: open.product, phase: "exchange", reason: SIGN_IN_FAILURE[result.error] ?? "provider", entry_point: "chat",
     });
   }
   return true;

@@ -20,18 +20,24 @@ export function whatsappMoveCommand(text: string) {
   return null;
 }
 
-export async function keepFirstQuestion(channel: Channel, sender: string, text: string, hasFiles: boolean) {
+export async function keepFirstQuestion(
+  channel: Channel, sender: string, text: string, hasFiles: boolean, options?: { keepExisting?: boolean },
+) {
   const trimmed = text.trim();
   if (!trimmed && !hasFiles) return;
   if (channel === "telegram" && /^\/(?:start|confirm_move|cancel_move)(?:@[a-z0-9_]+)?(?:\s|$)/i.test(trimmed)) return;
   if (channel === "whatsapp" && (whatsappBindCodeIn(trimmed) || whatsappMoveCommand(trimmed))) return;
   if (channel === "imessage" && imessageBindCodeIn(trimmed)) return;
   try {
-    // Even an unsavable message supersedes the previous request.
+    // Even an unsavable message supersedes the previous request, unless a link confirmation is already waiting.
     const value = JSON.stringify({ sealed: hasFiles || trimmed.length > 4000 ? null : sealChannelSecret(trimmed) });
     const expiresAt = sql`now() + interval '1 hour'`;
     await db.insert(cache).values({ keyPrefix: prefix, cacheKey: keyOf(channel, sender), value, expiresAt })
-      .onConflictDoUpdate({ target: [cache.keyPrefix, cache.cacheKey], set: { value, expiresAt } });
+      .onConflictDoUpdate({
+        target: [cache.keyPrefix, cache.cacheKey],
+        set: { value, expiresAt },
+        ...(options?.keepExisting && { setWhere: lte(cache.expiresAt, sql`now()`) }),
+      });
   } catch {
     console.warn("Could not keep a message before linking");
   }

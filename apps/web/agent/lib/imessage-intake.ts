@@ -175,7 +175,7 @@ export async function imessageIntake(input: {
 
   const member = await imessageMemberOf(handle);
   if (!member) {
-    await keepFirstQuestion("imessage", handle, input.text, !!input.hasFiles);
+    await keepFirstQuestion("imessage", handle, input.text, !!input.hasFiles, { keepExisting: Boolean(pending) });
     // Claimed in one step, so messages handled at the same time still get one notice an hour.
     if (!linkUrl || !await store.setIfNotExists(`imessage-unlinked:${handle}`, true, NOTICE_INTERVAL_MS)) return { kind: "ignore" };
     return { kind: "reply", reason: "not_linked", text: `${text.notLinked}\n${linkUrl}` };

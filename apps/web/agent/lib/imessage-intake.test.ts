@@ -268,4 +268,21 @@ describe("imessage intake", { concurrency: 1 }, () => {
     assert.match(confirmed.text, /Already connected and ready to use: Shopify \(First Shop Main\)/);
     assert.doesNotMatch(confirmed.text, /Connect your team's tools in Waka/);
   });
+
+  it("keeps an earlier saved message when a non-YES reply arrives during link confirmation, and still saves when none existed", async () => {
+    const withPrior = chat(phone());
+    await withPrior.say("Which orders are late?");
+    await withPrior.say((await startImessageBinding(first.memberId)).code);
+    await withPrior.say("ok");
+    const linked = await withPrior.say("YES");
+    assert.equal(linked.kind, "linked_turn");
+    assert.equal(linked.text, "Which orders are late?");
+
+    const withoutPrior = chat(phone());
+    await withoutPrior.say((await startImessageBinding(first.memberId)).code);
+    await withoutPrior.say("Which orders are late?");
+    const linkedAfter = await withoutPrior.say("YES");
+    assert.equal(linkedAfter.kind, "linked_turn");
+    assert.equal(linkedAfter.text, "Which orders are late?");
+  });
 });

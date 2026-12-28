@@ -1,0 +1,58 @@
+import type { Locale } from "./locale";
+
+const en = {
+  congratulations: "Congratulations!", accepted: "{company} is in.", approved: "Approved", replay: "Celebrate again",
+  activate: "Activate your account", create: "Create your team", working: "Creating your team…",
+  detail: "Your application is approved. Activate your account, then your first eligible team will be created and receive $200 in shared credits. No card needed.",
+  account: "Use the email you applied with: {email}. Your team will be named {company}.",
+  wrong: "This approval belongs to the address the application was sent from: {email}. Sign out and use that address. Nothing has been used.",
+  switchAccount: "Sign out and try again", failed: "We couldn’t confirm that your team was created. Try again: we’ll open it if it’s ready, or retry without adding a second team.",
+  choice: "You already belong to a team. Open your teams, or create a separate team for this approval. Existing teams won’t change.",
+  teams: "Open my teams", limit: "You can’t create another team right now. This deployment allows one team unless multi-team hosting is enabled; with it, you can administer up to three teams.",
+  other: "Or verify the same email with", hello: "Hi{name}, I’m Waka, your AI coworker.",
+  credits: "Your team received {credits} credits. Everyone on the team can use them.",
+  task: "Here’s the first task you shared:", next: "Connect the tool I’ll need, then tell me how you’d like to start.", connect: "Connect a tool",
+};
+type Copy = { [K in keyof typeof en]: string };
+export const approvalCopy: Record<Locale, Copy> = {
+  en,
+  zh: {
+    congratulations: "恭喜！", accepted: "{company} 通过了。", approved: "已通过", replay: "再庆祝一次",
+    activate: "激活账号", create: "创建团队", working: "正在创建团队…",
+    detail: "你的申请已通过。激活账号后，我们会创建首个符合条件的团队，再为团队加入 200 美元共享额度。无需信用卡。",
+    account: "请使用申请时的邮箱：{email}。团队将命名为 {company}。",
+    wrong: "这份批准属于提交申请的邮箱：{email}。请退出当前账号，使用该邮箱登录。批准尚未使用。",
+    switchAccount: "退出账号后重试", failed: "暂时无法确认团队是否创建成功。请重试：如果团队已就绪，我们会直接打开，不会重复创建。",
+    choice: "你已经加入了团队。可以打开现有团队，也可以使用这份批准另建团队。现有团队不会改变。",
+    teams: "打开我的团队", limit: "目前无法再创建团队。未启用多团队时，一个部署只能有一个团队；启用后，每个账号最多管理三个团队。",
+    other: "也可以通过以下方式验证同一邮箱", hello: "你好{name}！我是 Waka，你的 AI 同事。",
+    credits: "团队已获得 {credits} 积分，所有成员都可以使用。", task: "这是你在申请中提到的第一项工作：",
+    next: "先连接需要的工具，再告诉我你想从哪里开始。", connect: "连接工具",
+  },
+  "pt-BR": {
+    congratulations: "Parabéns!", accepted: "{company} foi aprovada.", approved: "Aprovado", replay: "Comemorar de novo",
+    activate: "Ative sua conta", create: "Criar sua equipe", working: "Criando sua equipe…",
+    detail: "Sua inscrição foi aprovada. Ative sua conta para criar sua primeira equipe elegível. Depois, ela receberá US$ 200 em créditos compartilhados. Sem cartão.",
+    account: "Use o e-mail da inscrição: {email}. Sua equipe se chamará {company}.",
+    wrong: "Esta aprovação pertence ao e-mail usado na inscrição: {email}. Saia e entre com esse endereço. A aprovação continua disponível.",
+    switchAccount: "Sair e tentar novamente", failed: "Não conseguimos confirmar a criação da equipe. Tente novamente: abriremos a equipe se ela estiver pronta, sem criar outra.",
+    choice: "Você já participa de uma equipe. Abra suas equipes ou crie uma equipe separada com esta aprovação. As equipes atuais não serão alteradas.",
+    teams: "Abrir minhas equipes", limit: "Você não pode criar outra equipe agora. Cada instalação permite uma equipe, a menos que o modo de várias equipes esteja ativo. Nesse modo, você pode administrar até três.",
+    other: "Ou verifique o mesmo e-mail com", hello: "Olá{name}! Sou Waka, seu colega de IA.",
+    credits: "Sua equipe recebeu {credits} créditos. Todos os integrantes podem usá-los.", task: "Esta foi a primeira tarefa que você compartilhou:",
+    next: "Conecte a ferramenta necessária e me diga como gostaria de começar.", connect: "Conectar uma ferramenta",
+  },
+  de: {
+    congratulations: "Glückwunsch!", accepted: "{company} ist dabei.", approved: "Genehmigt", replay: "Noch einmal feiern",
+    activate: "Konto aktivieren", create: "Team erstellen", working: "Ihr Team wird erstellt…",
+    detail: "Ihre Bewerbung wurde genehmigt. Aktivieren Sie Ihr Konto. Danach wird Ihr erstes berechtigtes Team erstellt und erhält 200 US-Dollar als gemeinsames Guthaben. Keine Kreditkarte nötig.",
+    account: "Nutzen Sie die E-Mail-Adresse Ihrer Bewerbung: {email}. Ihr Team wird {company} heißen.",
+    wrong: "Diese Genehmigung gehört zur E-Mail-Adresse der Bewerbung: {email}. Melden Sie sich ab und mit dieser Adresse an. Die Genehmigung bleibt ungenutzt.",
+    switchAccount: "Abmelden und erneut versuchen", failed: "Wir konnten die Teamerstellung nicht bestätigen. Versuchen Sie es erneut: Ist das Team bereits fertig, öffnen wir es, ohne ein zweites zu erstellen.",
+    choice: "Sie gehören bereits einem Team an. Öffnen Sie Ihre Teams oder erstellen Sie mit dieser Genehmigung ein separates Team. Bestehende Teams bleiben unverändert.",
+    teams: "Meine Teams öffnen", limit: "Sie können derzeit kein weiteres Team erstellen. Ohne Mehrteam-Betrieb erlaubt eine Installation ein Team. Mit Mehrteam-Betrieb können Sie bis zu drei Teams verwalten.",
+    other: "Oder dieselbe E-Mail-Adresse bestätigen mit", hello: "Hallo{name}, ich bin Waka, Ihr KI-Kollege.",
+    credits: "Ihr Team hat {credits} Credits erhalten. Alle Teammitglieder können sie nutzen.", task: "Diese erste Aufgabe haben Sie uns mitgeteilt:",
+    next: "Verbinden Sie das benötigte Tool und sagen Sie mir, womit Sie anfangen möchten.", connect: "Tool verbinden",
+  },
+};

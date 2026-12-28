@@ -49,6 +49,7 @@ export function EmailCodeSignIn({
   submitLabel,
   legal,
   onSignedIn,
+  approvalToken,
 }: {
   title: React.ReactNode;
   above?: React.ReactNode;
@@ -59,6 +60,8 @@ export function EmailCodeSignIn({
   /** The deployment's legal pages; without either the consent sentence is not shown. */
   legal?: LegalLinks;
   onSignedIn: () => void | Promise<void>;
+  /** Resolve the applicant's address on the server; initialEmail is only its masked display. */
+  approvalToken?: string;
 }) {
   const { locale, t } = useLocale();
   const emailId = useId();
@@ -89,7 +92,8 @@ export function EmailCodeSignIn({
 
   async function sendCode(resend: boolean): Promise<boolean> {
     const target = email.trim();
-    const result = await authClient.emailOtp.sendVerificationOtp({ email: target, type: "sign-in" });
+    const result = await authClient.emailOtp.sendVerificationOtp({ email: target, type: "sign-in" },
+      approvalToken ? { headers: { "x-waka-approval-token": approvalToken } } : undefined);
     trackProductEvent("waka_code_requested", { purpose: "sign_in", resend, outcome: result.error ? "rejected" : "accepted", ...(result.error && { reason: accessFailureReason(result.error) }) });
     if (result.error) {
       if (!resend) signInFailed("email_code", "request_code", result.error);
@@ -141,7 +145,7 @@ export function EmailCodeSignIn({
       // First sign-in also registers the user. Save the browser time zone and page language, deferring unrecognized time zones until the workbench opens.
       ...(zone ? { timeZone: zone } : {}),
       locale,
-    });
+    }, approvalToken ? { headers: { "x-waka-approval-token": approvalToken } } : undefined);
     if (result.error) {
       setPending(null);
       signInFailed("email_code", "verify_code", result.error);
@@ -156,6 +160,7 @@ export function EmailCodeSignIn({
     }
     // Keep the verifying state after success until the caller navigates away.
     await onSignedIn();
+    setPending(null);
   }
 
   function onSubmit(event: React.FormEvent<HTMLFormElement>) {

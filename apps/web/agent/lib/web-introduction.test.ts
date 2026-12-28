@@ -5,9 +5,50 @@ import { db, tables } from "@waka/db";
 import { eq } from "drizzle-orm";
 
 import type { Locale } from "../../lib/locale";
-import { webIntroduction, welcomeWithoutCredits } from "./web-introduction";
+import { approvalIntroduction, webIntroduction, welcomeWithoutCredits } from "./web-introduction";
+import { communitySlackUrl } from "../../lib/community";
+import { GET as openCommunity } from "../../app/api/community/route";
 
 after(() => db.$client.end());
+
+test("approval introductions quote bounded plain tasks, use real grants and the applicant language", async t => {
+  const { parseMarkdown, toPlainText } = await import("chat");
+  t.mock.property(process, "env", { ...process.env, WAKA_CREDIT_USD: "0.01", WAKA_COMMUNITY_SLACK_URL: "" });
+  const { orgId, userId } = await createTeam(t);
+  const member = { orgId, userId, name: "Camila Silva" };
+  assert.equal(await approvalIntroduction(member), null);
+  const [application] = await db.insert(tables.earlyAccessApplication).values({
+    email: `${userId}@example.com`, company: "Example", role: "operations", companySize: "2-10", companyKind: "agency",
+    chatApps: [], tools: [], firstTask: "<script>alert(1)</script> **bold** [link](https://example.test)\n    # heading", locale: "en", sourcePage: "direct",
+    status: "approved", reviewedAt: new Date(), claimedAt: new Date(), claimedUserId: userId, organizationId: orgId,
+  }).returning();
+  t.after(async () => { await db.delete(tables.earlyAccessApplication).where(eq(tables.earlyAccessApplication.id, application.id)); });
+  const welcome = (await approvalIntroduction(member))!;
+  assert.match(welcome, /Hi Camila,/);
+  assert.doesNotMatch(welcome, /received|community/);
+  assert.equal(openCommunity().status, 404);
+  const ast = parseMarkdown(welcome);
+  assert.ok(toPlainText(ast).includes("<script>alert(1)</script> **bold** [link](https://example.test)"));
+  assert.doesNotMatch(JSON.stringify(ast), /"type":"(?:html|strong|heading|code)"/);
+  assert.equal(await approvalIntroduction({ ...member, userId: "another-member" }), null);
+  await db.insert(tables.creditGrant).values({ organizationId: orgId, source: "early_access", amountMicros: BigInt(200_000_000), remainingMicros: BigInt(200_000_000) });
+  process.env.WAKA_COMMUNITY_SLACK_URL = "https://join.slack.com/example";
+  assert.match((await approvalIntroduction(member))!, /20,000 credits/);
+  assert.match((await approvalIntroduction(member))!, /\[Help and feedback\]\(\/api\/community\)/);
+  assert.equal(openCommunity().headers.get("location"), "https://join.slack.com/example");
+  process.env.WAKA_COMMUNITY_SLACK_URL = "https://join.slack.com/renewed";
+  assert.equal(openCommunity().headers.get("location"), "https://join.slack.com/renewed");
+  for (const [locale, expected] of [["zh", "你好"], ["pt-BR", "Olá"], ["de", "Hallo"]]) {
+    await db.update(tables.earlyAccessApplication).set({ locale, firstTask: "" }).where(eq(tables.earlyAccessApplication.id, application.id));
+    assert.ok((await approvalIntroduction({ ...member, name: "" }))!.startsWith(expected));
+  }
+  await db.update(tables.earlyAccessApplication).set({ firstTask: "界".repeat(1100) }).where(eq(tables.earlyAccessApplication.id, application.id));
+  assert.equal(((await approvalIntroduction(member))!.match(/界/g) ?? []).length, 1000);
+  for (const url of ["", "http://join.slack.com/test", "javascript:alert(1)", "https://name:secret@join.slack.com/test"]) {
+    assert.equal(communitySlackUrl({ NODE_ENV: "test", WAKA_COMMUNITY_SLACK_URL: url }), null);
+  }
+  assert.equal(communitySlackUrl({ NODE_ENV: "test", WAKA_COMMUNITY_SLACK_URL: "https://join.slack.com/new" }), "https://join.slack.com/new");
+});
 
 async function createTeam(t: test.TestContext, options: { orgName?: string; wakaName?: string } = {}) {
   const orgId = randomUUID();

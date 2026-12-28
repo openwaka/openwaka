@@ -56,22 +56,28 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     t.assert.equal((await t.query('select "claimedAt" from early_access_application where id = $1', [application.id]))[0].claimedAt, null);
     await page.goto(link);
     t.assert.equal(new URL(page.url()).search, "");
-    t.assert.equal(await page.getByLabel("Work email").inputValue(), "");
-    await page.getByLabel("Work email").fill(email);
+    t.assert.match(await page.getByLabel("Work email").inputValue(), /^[^@]•••@example\.test$/);
+    await page.keyboard.press("Escape");
+    await page.locator('[data-celebration="end"]').waitFor();
+    await t.screenshot(page, "Approval ready after keyboard skip");
+    await page.reload();
+    await page.locator('[data-celebration="end"]').waitFor();
+    t.assert.equal(await page.evaluate(() => document.getAnimations().length), 0);
     after = t.mailCursor();
     await page.getByRole("button", { name: "Continue with email" }).click();
     await page.getByLabel("Code from your email", { exact: true }).fill(await t.latestSignInCode(email, { after }));
-    await page.waitForURL(url => url.pathname === "/onboarding/org");
-    t.assert.equal((await t.query('select "claimedAt" from early_access_application where id = $1', [application.id]))[0].claimedAt, null);
-    await page.getByLabel("Team name").fill("Approved team");
-    await page.getByText("Web only for now", { exact: true }).click();
-    await page.getByRole("button", { name: "Create and continue" }).click();
-    await page.waitForURL(url => url.pathname === "/setup");
+    await page.waitForURL(url => url.pathname === "/chat");
     const [grant] = await t.query(`select g.source, g."amountMicros"::text, a."claimedAt" from credit_grant g
       join early_access_application a on a."organizationId" = g."organizationId" where a.id = $1`, [application.id]);
     t.assert.equal(grant.source, "early_access");
     t.assert.equal(grant.amountMicros, "200000000");
     t.assert.ok(grant.claimedAt);
-    await t.screenshot(page, "Approved team created");
+    await page.getByText("Your team received 80,000 credits. Everyone on the team can use them.", { exact: true }).waitFor();
+    await page.getByText("Prepare our weekly report", { exact: true }).waitFor();
+    t.assert.equal((await t.query(`select o.name from organization o join early_access_application a on a."organizationId"=o.id where a.id=$1`, [application.id]))[0].name, "Example Company");
+    await t.screenshot(page, "Approved team chat with first task");
+    await page.goto(link);
+    await page.waitForURL(url => url.pathname === "/chat");
+    t.assert.equal(await page.getByText("Prepare our weekly report", { exact: true }).count(), 1);
   }, { earlyAccess: true, billing: true, timeout: 180_000 });
 }

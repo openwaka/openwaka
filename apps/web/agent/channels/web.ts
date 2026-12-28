@@ -91,7 +91,7 @@ import { isIsolatedScheduledAuth, scheduledSessionAddress } from "../lib/schedul
 import { claimNextStep, offerNextStep, writeNextStep, type ChatTurn, type RepliedTurn } from "../lib/next-step";
 import { applySkillCommand } from "../lib/skill-command";
 import { turnFailureNotice, type TurnFailure } from "../lib/turn-failure";
-import { webIntroduction, welcomeWithoutCredits } from "../lib/web-introduction";
+import { approvalIntroduction, webIntroduction, welcomeWithoutCredits } from "../lib/web-introduction";
 import { goalClosed, ownerOnly, resolveWebConversation, sharedWebContext, webChatPage, webGoal, webGoalRoom, webTurnAllowed } from "../lib/web-conversation";
 import { webMemberById, webMemberOf, type WebMember } from "../lib/web-member";
 import { fetchWebUpload, webUploadContent, webUploadRefs, type WebUpload } from "../lib/web-uploads";
@@ -622,6 +622,13 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
   if (web?.conversation && !room?.participant) await state.set(`present:${thread.id}`, true, 120_000);
   const intro = !uploads.length && message.text.trim() === WEB_CHAT_INTRO;
   if (intro && (thread.id !== webThreadId(member.memberId) || !await claimIntroduction(thread.id))) return;
+  if (intro) {
+    const welcome = await approvalIntroduction(member);
+    if (welcome) {
+      await appendReply(thread.id, `approval-intro:${member.memberId}`, welcome);
+      return;
+    }
+  }
   const raw = message.raw as { metadata?: { alwaysApprove?: unknown; budgetInteraction?: unknown; budgetMicros?: unknown; batchInteraction?: unknown; batchSelection?: unknown; batchPreview?: unknown; goalCap?: unknown; run?: unknown; open?: unknown; modelTier?: unknown } };
   const meta = raw.metadata;
   const alwaysId = typeof meta?.alwaysApprove === "string" ? meta.alwaysApprove.split(".") : [];

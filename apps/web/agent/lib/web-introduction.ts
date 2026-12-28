@@ -11,6 +11,33 @@ import {
   sanitizeDisplayText,
 } from "./connected-summary";
 import type { WebMember } from "./web-member";
+import { readCreditUsd } from "@waka/db/credits";
+import { formatCredits } from "../../lib/credits";
+import { approvalCopy } from "../../lib/approval-copy";
+import { communityLabels, communitySlackUrl } from "../../lib/community";
+import { isLocale } from "../../lib/locale";
+
+/** An approval's task is quoted data, never a model prompt. Escape all Markdown punctuation, including autolinks. */
+export async function approvalIntroduction(member: Pick<WebMember, "orgId" | "userId" | "name">): Promise<string | null> {
+  const approval = await db.query.earlyAccessApplication.findFirst({
+    where: { organizationId: member.orgId, claimedUserId: member.userId, claimedAt: { isNotNull: true } },
+  });
+  if (!approval) return null;
+  const locale = isLocale(approval.locale) ? approval.locale : "en";
+  const c = approvalCopy[locale];
+  const plain = (text: string, max: number) => Array.from(text.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").trim()).slice(0, max).join("").replace(/^\s+/gm, "")
+    .replace(/[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]/g, "\\$&");
+  const firstName = plain(member.name.split(/\s+/)[0] ?? "", 60);
+  const grant = await db.query.creditGrant.findFirst({ where: { organizationId: member.orgId, source: "early_access" } });
+  const task = plain(approval.firstTask, 1000);
+  return [
+    c.hello.replace("{name}", firstName ? ` ${firstName}` : ""),
+    grant ? c.credits.replace("{credits}", formatCredits(grant.amountMicros, locale, readCreditUsd())) : "",
+    task ? `${c.task}\n\n${task}` : "",
+    `${c.next}\n\n[${c.connect}](/connector)`,
+    communitySlackUrl() ? `[${communityLabels[locale]}](/api/community)` : "",
+  ].filter(Boolean).join("\n\n");
+}
 
 const LOCALE_INTRO_COPY: Record<Locale, { role: string; chatAppsPage: string; languageGuidance: string }> = {
   en: {

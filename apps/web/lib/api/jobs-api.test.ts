@@ -387,11 +387,13 @@ test("deleting a job takes its conversation, its task and what that remembers, a
   assert.deepEqual([await objects.head(memory[0]!), Boolean(await objects.head(memory[1]!))], [null, true]);
   assert.equal(await w.remove(ana, job), 404);
 
-  // Deleting a question about a colleague's task leaves the task to them. An admin's deletion cancels it.
+  // Deleting a question about a colleague's task leaves the task to them, also for an admin. Without a question, an admin cancels it.
   const shared = await w.task(ana, { visibility: "org", contextMode: "task" });
-  await startJob(lea.memberId, shared.id, { title: "Task", service: null, taskId: shared.id });
-  assert.equal(await w.remove(lea, shared.id), 200);
-  assert.deepEqual([await readJob(lea.memberId, shared.id), (await taskOf(shared.id))?.status], [null, "active"]);
+  for (const who of [lea, ben]) {
+    await startJob(who.memberId, shared.id, { title: "Task", service: null, taskId: shared.id });
+    assert.equal(await w.remove(who, shared.id), 200);
+    assert.deepEqual([await readJob(who.memberId, shared.id), (await taskOf(shared.id))?.status], [null, "active"]);
+  }
   assert.equal(await w.remove(ben, shared.id), 200);
   assert.equal((await taskOf(shared.id))?.status, "cancelled");
 });

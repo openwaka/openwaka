@@ -16,6 +16,7 @@ import type { RouteHandlerArgs } from "eve/channels";
 
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import { triggerRequest } from "../../lib/api/event-triggers";
+import { startJob } from "../../lib/jobs";
 import { disconnectConnectorAccount } from "../../lib/disconnect-connector";
 import { scheduledReply } from "@waka/protocol/web-chat";
 import { detachAppSources, retrySubscriptionDeletions, syncSubscription } from "../../lib/app-subscriptions";
@@ -30,7 +31,7 @@ import { eventDestination } from "./event-destination";
 import { memoryGrant } from "./memory-scope";
 import personalContext from "../instructions/personal-context";
 import { turnConnectors } from "../integrations/turn-fixture";
-import triggers from "../tools/event_triggers";
+import triggers, { sendSetup } from "../tools/event_triggers";
 import { dispatchEvents, noticePausedHandler, receiveSlackMessage, receiveWebhook } from "./event-dispatch";
 import type { runEventScript } from "./event-script";
 import { dispatchDueReminders } from "./scheduled-run";
@@ -1518,6 +1519,19 @@ test("a webhook's setup link goes to the person's Slack DM, and to web chat only
   assert.match(String(created.setupLink), /main web chat/);
   assert.equal(new URL(String(created.openUrl)).pathname + new URL(String(created.openUrl)).search, "/chat?org=" + w.orgId);
   assert.match(JSON.stringify(await web()), /webhook-setup/);
+
+  // A job's conversation gets the link it asked for. Another member's address counts for nothing.
+  const job = randomUUID().replaceAll("-", "").slice(0, 24);
+  await startJob(w.memberId!, job, { title: "Orders", service: null, taskId: null });
+  const inThread = async (thread: string) => (await db.select({ value: tables.chatStateLists.value }).from(tables.chatStateLists).where(like(tables.chatStateLists.listKey, `%${thread}%`))).length;
+  const main = await inThread(webThreadId(w.memberId));
+  const { token, sourceId } = await createEventTrigger(w.actor, webhook, instruction);
+  const setup = (thread: string) => sendSetup({ ...w.actor, memberId: w.memberId!, privateChat: true, app: "web" }, sourceId, token!,
+    { current: memberAuth("waka-web", { orgId: w.orgId, userId: w.userId, memberId: w.memberId }, { webThreadId: thread }) });
+  assert.match(String((await setup(webThreadId(w.memberId, job))).setupLink), /in this chat/);
+  assert.deepEqual([await inThread(webThreadId(w.memberId, job)), await inThread(webThreadId(w.memberId))], [1, main]);
+  await setup(webThreadId("someone-else", job));
+  assert.deepEqual([await inThread(webThreadId("someone-else", job)), await inThread(webThreadId(w.memberId))], [0, main + 1]);
 });
 
 test("a goal's webhook setup link goes to its owner's Slack DM", async t => {

@@ -16,6 +16,24 @@ import { reviewModal } from "./slack-review-modal";
 const email = { actionId: "gmail.users.messages.send", input: { to: "reader@example.test", body: "Meeting notes" } };
 const raw = Buffer.from("To: reader@example.test\r\nSubject: Notes\r\n\r\nMeeting notes").toString("base64url");
 
+test("mail approval shows decoded attachment sizes on web, Slack and Teams", () => {
+  const contentBase64 = Buffer.alloc(16 * 1024, 42).toString("base64");
+  const attachments = [{ filename: "invoice.pdf", contentBase64 }, { name: "note.txt", contentBase64: "YQ==" }, { contentBase64: "" }];
+  const item = { actionId: "gmail.send_email", input: { ...email.input, attachments } };
+  const batch = { service: "gmail", account: "Sales", scope: "team" as const, items: [item, email] };
+  for (const prompt of [
+    ...["waka-web", "waka-slack", "waka-teams"].flatMap(channel => [singlePrompt(item, channel), batchPrompt(batch, channel)]),
+    reviewText(item), reviewText(batch),
+    reviewText({ input: { ...item.input, body: "Long body ".repeat(400) } }),
+  ]) {
+    assert.match(prompt, /invoice\.pdf \(16\.0 KB\)/);
+    assert.match(prompt, /note\.txt \(1 B\)/);
+    assert.match(prompt, /\b0 B\b/);
+    assert.doesNotMatch(prompt, /KioqKioq|YQ==/);
+  }
+  assert.equal(item.input.attachments[0]?.contentBase64, contentBase64);
+});
+
 for (const [field, input] of Object.entries({
   raw: { raw },
   headers: { ...email.input, headers: { Bcc: "copy@example.test" } },

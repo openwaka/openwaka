@@ -54,6 +54,8 @@ No chat original, “Pode enviar” pode aprovar a ação uma vez. “Sim, mas �
 
 Diga “quero aprovar antes” para receber um cartão em uma ação de app conectado que rodaria direto.
 
+Quando a Waka tem o conteúdo de um anexo do Gmail, o cartão mostra o nome e o tamanho do arquivo. Se o arquivo mudar, aprove novamente.
+
 No Slack, colegas não aprovam por você. Em threads acompanhadas, peça ajustes sem @Waka. Para aprovar, clique ou mencione só @Waka. Respostas sem menção, mensagens a colegas, `!stop` e `!mute` não aprovam.
 
 No [piloto do Teams](channel-teams.md), aprovações, até para [outros chats](teams-other-rooms.md), aparecem no grupo ou canal interno em que você pediu. Todos ali podem ler, mas só você responde. Nos demais casos, chegam por DM. Peça cartões ausentes ali. Aprove rascunhos externos na DM em até 24 horas.

@@ -52,6 +52,8 @@ export interface SimulationRecord {
   files: string[];
   /** The viewer created the task and can continue this stopped run in Web chat. */
   continuable?: boolean;
+  /** The viewer's job whose conversation the run was in. */
+  job?: string;
   canResend?: boolean;
   channelUsed: string;
   reminderId?: string;

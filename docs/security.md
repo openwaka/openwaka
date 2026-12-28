@@ -18,6 +18,8 @@ Accounts and team membership are checked on every tool call: a connector call re
 
 ## Goals of others
 
+Separate [web jobs](channels.md#jobs) remain private to their member, including from admins. Job routes resolve the caller from the session and check current membership; missing and foreign conversations return the same 404. Visible team-task metadata does not grant access to its creator's job history. Goal IDs and job conversation IDs remain separate, and the job API excludes goals. The goal access rules below are unchanged.
+
 An admin gets no access to private goals while their owner is in the team. After that, an admin can [read and take over](#handing-a-goal-over) the unfinished web goals. Whether a member sees a goal’s title and the report behind it is [one rule](scheduled-tasks.md#goals) for every role. The admin’s view of the team counts all other goals per person: how many are open, the credits they used and how many have waited longer than a day. A goal in a Slack channel follows that channel: Waka asks Slack on each read whether the channel is public or the member’s linked account is in it. Without an answer the goal stays hidden.
 
 A goal started in a Teams group chat or channel stays a private web goal, but its result is posted there for everyone to read. The start card says so, and checks need the owner's approval for each account of their own, as in a [shared goal](#shared-web-goals). While the goal waits for its owner, the room learns only that, and the request goes to the owner’s private chat. Waka [checks the owner and the room again](scheduled-tasks.md#goal-messages-in-teams) before it posts, and sends the result to the owner’s private chat when the room now has a guest or an outsider.

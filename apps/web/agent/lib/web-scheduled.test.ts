@@ -5,6 +5,7 @@ import {
   fileScopePrefix,
   readParts,
   refusedResultOf,
+  resolveScheduledTarget,
   scheduledTriggerOf,
   requireRow,
   sha256Hex,
@@ -27,6 +28,7 @@ import type { DynamicContext, ToolContext } from "eve/tools";
 
 import { turnSentContent } from "../../lib/api/reminders-api";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
+import { readJob, startJob } from "../../lib/jobs";
 import { languageInstruction } from "../instructions/language";
 import { reminderTools } from "../tools/reminders";
 import reportProblem from "../tools/report_problem";
@@ -143,8 +145,8 @@ test("a member without a time zone schedules in the team's time zone, then UTC",
   }
 });
 
-async function dueRun(visibility: "personal" | "org" = "personal") {
-  const chat = await ensureChat({ platform: "web", channelId: threadId, threadRootId: memberId, organizationId: orgId, chatType: "p2p" });
+async function dueRun(visibility: "personal" | "org" = "personal", channelId = threadId) {
+  const chat = await ensureChat({ platform: "web", channelId, threadRootId: memberId, organizationId: orgId, chatType: "p2p" });
   const at = new Date(Math.floor(Date.now() / 60_000) * 60_000 - 60_000);
   const reminder = await createReminder({
     organizationId: orgId, createdByUserId: userId, chatId: chat.id, title: "Stock <check>", instruction: "Check inventory.",
@@ -168,6 +170,48 @@ async function dueRun(visibility: "personal" | "org" = "personal") {
     row: () => db.query.message.findFirst({ where: { id } }).then(requireRow),
   };
 }
+
+test("a task made in the conversation about a job runs that job, and its results and emails open there", async (t) => {
+  const job = randomUUID().replaceAll("-", "").slice(0, 24), jobThread = webThreadId(memberId, job);
+  await startJob(memberId, job, { title: "Stock", service: null, taskId: null });
+  const session = { auth: { current: memberAuth("waka-web", identity, { webThreadId: jobThread }) } };
+  const tools = await reminderTools({ session, now: new Date(), memo: async (_key: unknown, run: () => unknown) => run() } as unknown as DynamicContext);
+  const approved = { session, approval: { responder: { type: "user", id: userId } } } as unknown as ToolContext;
+  const schedule = async (title: string) => {
+    const created = await tools!.schedule_task.execute({ title, instruction: "Check inventory.", kind: "weekly", time: "09:00", weekdays: [1] }, approved);
+    assert.ok("task" in created);
+    return db.query.reminder.findFirst({ where: { id: created.task.id }, with: { chat: true } }).then(requireRow);
+  };
+  const first = await schedule("Stock check");
+  assert.equal(first.chat?.channelId, jobThread);
+  assert.equal((await readJob(memberId, job))?.taskId, first.id);
+  await schedule("Also this");
+  assert.equal((await readJob(memberId, job))?.taskId, first.id, "the task that runs the job stays while it is not finished");
+  await tools!.cancel_scheduled_task.execute({ id: first.id }, { session } as unknown as ToolContext);
+  const instead = await schedule("Instead");
+  assert.equal((await readJob(memberId, job))?.taskId, instead.id);
+
+  t.mock.property(process, "env", {
+    ...process.env, RESEND_API_KEY: "test-key", RESEND_EMAIL_DOMAIN: "example.test", BETTER_AUTH_URL: "https://waka.example.test",
+  });
+  const emails: string[] = [];
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    emails.push(JSON.parse(String(init.body)).text);
+    return Response.json({ id: "test-email" });
+  });
+  for (const visibility of ["personal", "org"] as const) {
+    const { sent } = await dueRun(visibility, jobThread);
+    assert.ok(sent.target.platform === "web" && sent.target.threadId === jobThread);
+    const threads: string[] = [];
+    await settleWebScheduledRun(sent.auth, null, "Ready.", async (message) => { threads.push(message.threadId); });
+    assert.deepEqual(threads, [jobThread]);
+    assert.match(emails.at(-1) ?? "", new RegExp(`https://waka\\.example\\.test/chat\\?job=${job}&org=${orgId}$`));
+  }
+  // A chat that names another member's conversation is refused before the run starts.
+  const foreign = await ensureChat({ platform: "web", channelId: webThreadId("m-other", job), threadRootId: memberId, organizationId: orgId, chatType: "p2p" });
+  assert.deepEqual(await resolveScheduledTarget({ organizationId: orgId, chatId: foreign.id, createdByUserId: userId, visibility: "personal", executionMode: "turn" }),
+    { ok: false, reason: "web_member_unavailable" });
+});
 
 test("a due task runs with web-only configuration, appends an assistant reply and finishes", async (t) => {
   t.mock.property(process, "env", {

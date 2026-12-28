@@ -10,6 +10,7 @@ Die Seite Chat der Waka-Web-Konsole ist eine private Eins-zu-eins-Unterhaltung z
 
 ## Verfügbarkeit und Voraussetzungen
 
+- Links aus einem Auftragslauf, einer Aktivitätskarte oder einer E-Mail öffnen die separate private Unterhaltung des Auftrags, mit Titel und einem Weg zurück zum Chat. Andere Mitglieder, auch Admins, können sie nicht lesen. Die Konsole bietet noch keine Schaltfläche zum Starten eines Auftrags.
 - Der Web-Chat braucht keine Einrichtung. Er funktioniert, sobald Sie angemeldet sind, außer Ihre Installation verlangt, dass Admins eines neuen Teams zuerst [zwei Einrichtungsschritte](getting-started.md) erledigen, und die Seite Chat ist die Seite, auf der sich die Konsole nach der Anmeldung öffnet.
 - Jedes Team hat einen eigenen Hauptchat. Beim Teamwechsel öffnet sich der Hauptchat des jeweiligen Teams. Er zeigt die letzten 100 Nachrichten. Nach sieben Tagen ohne Nachricht verfällt der Verlauf.
 

@@ -1,4 +1,6 @@
-import { db, tables, webThreadId } from "@waka/db";
+import { approvalCard } from "./approval-fixture";
+import { integrationTools } from "../tools/integrations";
+import { toolPolicyStore, db, tables, webThreadId } from "@waka/db";
 import { sql, eq, inArray } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -8,13 +10,17 @@ import { createRequire } from "node:module";
 import { after, before, test, type TestContext } from "node:test";
 
 import { inferApprovalLocale } from "../../lib/approval-copy";
-import dynamicSocial, { socialTools } from "../tools/social";
+import { turnSocial } from "../integrations/turn-fixture";
+import { socialTools } from "../integrations/social";
 import { aisaApiConfigFromEnv, orgProfileId, resetAisaCachesForTests } from "./aisa-api";
 import { buildSocialCatalog, postPlan, prepareSocialCall, publicationMicros } from "./social-catalog";
-import { captureSlackDms, slackRoomFixture } from "./slack-room-fixture";
+import { scriptedDecisions } from "./decision-fixture";
+import { reasonCopy } from "./connector-approval-copy";
+import { slackRoomFixture } from "./slack-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
+const { ContextContainer, contextStorage } = requireEve("#context/container.js");
 const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
 
 const KEY = "fake-aisa-key";
@@ -158,7 +164,6 @@ const seen: Seen[] = [];
 const profiles: { id: string; name: string; isDefault: boolean; createdAt: string }[] = [];
 const accounts = new Map<string, Account>();
 const posts = new Map<string, Record<string, unknown>>();
-const sessions = new Map<string, Record<string, unknown>>();
 const state = { create: "ok" as "ok" | "unknown" | "price", profilePosts: 0 };
 
 const server = createServer(async (req, res) => {
@@ -193,10 +198,8 @@ const server = createServer(async (req, res) => {
     return send(200, found);
   }
   if (/^\/apis\/v1\/social\/accounts\/[^/]+\/linkedin-post-analytics$/.test(url.pathname)) return send(200, { impressions: 120 });
-  const session = url.pathname.match(/^\/apis\/v1\/social\/connect\/sessions\/([^/]+)$/)?.[1];
-  if (session) return sessions.has(session) ? send(200, sessions.get(session)) : fail(404, "not_found", "No such session.");
   if (/^\/apis\/v1\/social\/connect\/[a-z]+$/.test(url.pathname)) {
-    return send(200, { authUrl: "https://connect.example.test/s/cs_1", connectSessionId: "cs_1", expiresAt: "2026-12-17T12:00:00Z" });
+    return send(200, { authUrl: "https://connect.example.test/s/cs_1", connectSessionId: "cs_1", expiresAt: new Date(Date.now() + 60_000).toISOString() });
   }
   if (route === "GET /apis/v1/social/posts") return send(200, { data: [...posts.values()].filter((item) => item.profileId === url.searchParams.get("profileId")), nextCursor: null });
   if (route === "POST /apis/v1/social/posts") {
@@ -256,6 +259,8 @@ const run = async (tool: LooseTool, session: Session, input: unknown, callId: st
   if (approved) await respond(tool, session, callId);
   return tool.execute(input, {
     session, callId, abortSignal: signal,
+    // The chat has no finished sign-in, so a tool that needs one stops here with its key.
+    getToken: (provider: { getToken: () => Promise<unknown> }) => provider.getToken(),
     ...(approved && { approval: { responder: { type: "user", id: session.auth.current.principalId } } }),
   });
 };
@@ -305,7 +310,7 @@ test("the social catalog keeps account, post and profile operations, classifies 
   assert.equal(socialTools({} as NodeJS.ProcessEnv), null);
   const catalog = buildSocialCatalog(openapi);
   assert.deepEqual(catalog.operations.map((op) => op.operationId).sort(),
-    ["createBoard", "createPlaylist", "createPost", "deletePost", "getFacebookPages", "getLinkedInPostAnalytics", "getPost", "listPosts", "replaceServices", "replyToComment", "retryPost", "selectFacebookPage", "selectLocation", "selectOrganization", "setDefaultBoard", "setDefaultPlaylist", "setDefaultSubreddit", "unpublishXPost", "updateFoodMenus", "updateLocationDetails", "updatePost", "updatePostMetadata"]);
+    ["createBoard", "createPlaylist", "createPost", "deletePost", "getFacebookPages", "getLinkedInPostAnalytics", "getPost", "listPosts", "replaceServices", "replyToComment", "selectFacebookPage", "selectLocation", "selectOrganization", "setDefaultBoard", "setDefaultPlaylist", "setDefaultSubreddit", "unpublishXPost", "updateFoodMenus", "updateLocationDetails", "updatePost", "updatePostMetadata"]);
   // Everything else, from posts to boards and playlists themselves, stays with every member's own approval.
   assert.deepEqual(catalog.operations.filter((op) => op.adminOnly).map((op) => op.operationId).sort(),
     ["selectFacebookPage", "selectLocation", "selectOrganization", "setDefaultBoard", "setDefaultPlaylist", "setDefaultSubreddit"]);
@@ -414,7 +419,7 @@ test("publishing and scheduling wait for the requester's approval, and the card 
   ]) assert.ok(card.includes(line), `${line}\n---\n${card}`);
 
   assert.equal((await respond(tools.social_execute, member, "call-schedule", peer)).status, "rejected");
-  await assert.rejects(() => run(tools.social_execute, member, input, "call-schedule"), /needs the requesting member's approval/);
+  await assert.rejects(() => run(tools.social_execute, member, input, "call-schedule"), /approval is missing/);
   // An approval context without the requester's answer (a recheck on resume) cannot use the pin.
   await assert.rejects(() => runWithoutResponse(tools.social_execute, member, input, "call-schedule"), /approval is missing, was used/);
   assert.equal(await ask(tools.social_execute, member, input, "call-schedule"), "user-approval");
@@ -465,6 +470,37 @@ test("publishing and scheduling wait for the requester's approval, and the card 
   assert.match(await reason(tools.social_execute, member, mismatch, "call-mismatch"), /that account is on LinkedIn/);
   assert.equal(sent("POST", /^\/apis\/v1\/social\/posts$/).length, count);
 });
+
+test("a draft the person asked for is saved without a card, and everything that goes out still asks", t => contextStorage.run(new ContextContainer(), async () => {
+  const member = makeSession(memberUserId, memberMemberId);
+  const { say, model, states } = scriptedDecisions(t, memberUserId);
+  say("Draft a LinkedIn post about the summer sale");
+  const session = { ...member, turn: { id: "turn", sequence: 0 } };
+  const draft = { operationId: "createPost", language: "en", body: { content: "Summer sale starts Monday", platforms: [{ accountId: "acc_L1" }] } };
+  const posts = () => sent("POST", /^\/apis\/v1\/social\/posts$/), before = posts().length;
+  assert.equal(await ask(tools.social_execute, session, draft, "auto-draft"), "approved");
+  assert.match(states[0], /Action: save_social_draft\n[^]*Nothing is published or scheduled\.[^]*Input: \{"accounts":\["[^"]+ \(LinkedIn\)"\],"content":"Summer sale starts Monday"/);
+  assert.doesNotMatch(states[0], /prf_/);
+  await assert.rejects(() => run(tools.social_execute, session, { ...draft, body: { ...draft.body, publishNow: true } }, "auto-draft"), /no longer matches/);
+  assert.equal(await ask(tools.social_execute, session, draft, "auto-draft-2"), "approved");
+  assert.equal((await run(tools.social_execute, session, draft, "auto-draft-2")).ok, true);
+  await assert.rejects(() => run(tools.social_execute, session, draft, "auto-draft-2"), /approval is missing, was used/);
+  assert.equal(posts().length, before + 1);
+
+  const asked = states.length;
+  const out = [
+    { ...draft, body: { ...draft.body, publishNow: true } },
+    { ...draft, body: { ...draft.body, scheduledFor: "2027-01-04T09:00:00", timezone: "Europe/Berlin" } },
+    { operationId: "updatePost", language: "en", pathParams: { postId: "pst_S1" }, body: { content: "Winter sale" } },
+    { operationId: "deletePost", language: "en", pathParams: { postId: "pst_S1" } },
+  ];
+  for (const [i, input] of out.entries()) assert.equal(await ask(tools.social_execute, session, input, "auto-out-" + i), "user-approval");
+  assert.equal(states.length, asked, "what goes out, was scheduled or is deleted never reaches the model");
+
+  model.asked = 0.2;
+  assert.equal(await ask(tools.social_execute, session, { ...draft, body: { ...draft.body, content: "Something else" } }, "auto-other"), "user-approval");
+  assert.ok(prompt(draft, "auto-other").endsWith(reasonCopy.unrequested.en));
+}));
 
 test("edits, deletes and replies check that the post and account are the team's", async () => {
   const member = makeSession(memberUserId, memberMemberId);
@@ -581,16 +617,19 @@ test("a stored post's first comment and platform options are on the card and par
   });
   const publish = { operationId: "updatePost", language: "en", pathParams: { postId: "pst_C1" }, body: { publishNow: true } };
   const update = { ...publish, body: { content: "Spring menu, now with asparagus" } };
-  const retry = { operationId: "retryPost", language: "en", pathParams: { postId: "pst_C1" } };
-  for (const [name, input] of Object.entries({ publish, update, retry })) {
+  for (const input of [publish, update]) for (const surface of ["legacy", "unified"]) {
     stored("Book at acme.example");
-    const card = await openCard(member, input, `call-stored-${name}`);
+    const { operationId, ...fields } = input;
+    const ctx = { session: member, abortSignal: signal };
+    const review = surface === "legacy" ? approvalCard(tools.social_execute, input, ctx)
+      : approvalCard(integrationTools(testEnv)!.integration_execute, { actionId: "social:" + operationId, ...fields }, ctx);
+    const card = await review.approve();
     for (const line of ["Text on LinkedIn (firstComment): \"Book at acme.example\"", "Details on LinkedIn: disableLinkPreview true; geoRestriction.countries US / CA"]) assert.ok(card.includes(line), `${line}\n---\n${card}`);
     assert.doesNotMatch(card, /documentTitle|empty/);
     // Someone edits only the first comment while the card is open.
     stored("Book at evil.example");
     const before = seen.length;
-    await assert.rejects(() => run(tools.social_execute, member, input, `call-stored-${name}`, true), /no longer matches/);
+    await assert.rejects(review.execute(), /no longer matches/);
     assert.deepEqual(seen.slice(before).filter((item) => item.method !== "GET"), []);
   }
 
@@ -618,15 +657,15 @@ test("a stored post's first comment and platform options are on the card and par
   const withMedia = (mediaId: string, url: string) => stored("Book at acme.example", { customMedia: [{ mediaId, url, type: "image" }] });
   for (const [callId, mediaId, refused] of [["call-stored-link", "med_a1", false], ["call-stored-file", "med_b2", true]] as const) {
     withMedia("med_a1", "https://files.example.test/a.png?sig=1");
-    assert.ok((await openCard(member, retry, callId)).includes("Media on LinkedIn: 1 file: https://files.example.test/a.png?sig=1 (mediaId med\\_a1, type image)"));
+    assert.ok((await openCard(member, publish, callId)).includes("Media on LinkedIn: 1 file: https://files.example.test/a.png?sig=1 (mediaId med\\_a1, type image)"));
     withMedia(mediaId, "https://files.example.test/a.png?sig=2");
-    if (refused) await assert.rejects(() => run(tools.social_execute, member, retry, callId, true), /no longer matches/);
-    else await run(tools.social_execute, member, retry, callId, true);
+    if (refused) await assert.rejects(() => run(tools.social_execute, member, publish, callId, true), /no longer matches/);
+    else await run(tools.social_execute, member, publish, callId, true);
   }
   posts.delete("pst_C1");
 });
 
-test("only a team admin, in a direct chat, picks what an account acts as and where it posts by default", async (t) => {
+test("only a team admin picks what an account acts as and where it posts by default, also in a verified internal room", async (t) => {
   const admin = makeSession(adminUserId, adminMemberId);
   const member = makeSession(memberUserId, memberMemberId);
   const room = await adminRoom(t);
@@ -640,19 +679,25 @@ test("only a team admin, in a direct chat, picks what an account acts as and whe
   ] as const) {
     const input = { operationId, language: "en", pathParams: { accountId: "acc_L1" }, body };
     assert.match(await reason(tools.social_execute, member, input, `call-member-${operationId}`), refused);
-    assert.match(await reason(tools.social_execute, room, input, `call-room-${operationId}`), /direct chat with Waka/);
-    await openCard(admin, input, `call-admin-${operationId}`);
+    const unified = (session: Session) => approvalCard(integrationTools(testEnv)!.integration_execute, {
+      actionId: "social:" + operationId, body, pathParams: input.pathParams,
+    }, { session, abortSignal: signal });
+    assert.match(await unified(member).denial(), refused);
+    const reviewed = unified(room);
+    await reviewed.approve();
+    await openCard(room, input, `call-room-${operationId}`);
     // The role is read again when the approved change runs.
     await db.update(tables.member).set({ role: "member" }).where(eq(tables.member.id, adminMemberId));
     try {
       const before = seen.length;
-      await assert.rejects(() => run(tools.social_execute, admin, input, `call-admin-${operationId}`, true), refused);
+      await assert.rejects(() => run(tools.social_execute, room, input, `call-room-${operationId}`, true), refused);
+      await assert.rejects(reviewed.execute(), refused);
       assert.deepEqual(seen.slice(before).filter((item) => item.method === "PUT"), []);
     } finally {
       await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, adminMemberId));
     }
+    await run(tools.social_execute, room, input, `call-room-${operationId}`, true);
     await openCard(admin, input, `call-admin-ok-${operationId}`);
-    await run(tools.social_execute, admin, input, `call-admin-ok-${operationId}`, true);
   }
   assert.equal(seen.filter((item) => item.method === "PUT" && /acc_L1\/(facebook-page|linkedin-organization|gmb-locations|pinterest-boards|reddit-subreddits|youtube-playlists)$/.test(item.path)).length, 6);
   // Any member may still create a board or a playlist, and list the choices.
@@ -719,6 +764,82 @@ test("an unknown outcome is never retried, and a price above the approval needs 
   state.create = "ok";
 });
 
+test("unified Auto requires affirmative evidence and never falls through on a failed check", t => contextStorage.run(new ContextContainer(), async () => {
+  const { say, model, states } = scriptedDecisions(t, memberUserId);
+  const session = { ...makeSession(memberUserId, memberMemberId), turn: { id: "turn", sequence: 0 } };
+  const tool = integrationTools(testEnv)!.integration_execute as unknown as LooseTool;
+  const policies = toolPolicyStore({ organizationId: orgId, source: "social", targetId: "acc_L1" });
+  t.after(() => policies.save(adminUserId, "resetAll"));
+  const input = { actionId: "social:createPost", body: { content: "Flash sale", publishNow: true, platforms: [{ accountId: "acc_L1" }] } };
+  say("Publish Flash sale on LinkedIn now.");
+  assert.equal(await ask(tool, session, input, "default"), "user-approval");
+  assert.equal(states.length, 0);
+  await policies.save(adminUserId, [{ actionId: "createPost", mode: "auto" }]);
+  assert.equal(await ask(tool, session, input, "verified"), "approved");
+  assert.equal(states.length, 1);
+  // askFirst overrides Auto and is stripped before strict social schema parsing.
+  assert.equal(await ask(tool, session, { ...input, askFirst: true }, "ask-first"), "user-approval");
+  assert.equal(states.length, 1);
+  // A stored post with a target missing accountId must not auto-approve.
+  const partialPostId = "pst_PART1";
+  posts.set(partialPostId, {
+    id: partialPostId, profileId: teamProfile, content: "Partial", status: "failed",
+    platforms: [{ platform: "linkedin", accountId: "acc_L1" }, { platform: "twitter" }],
+  });
+  t.after(() => { posts.delete(partialPostId); });
+  await policies.save(adminUserId, [{ actionId: "updatePost", mode: "auto" }]);
+  assert.equal(await ask(tool, session, { actionId: "social:updatePost", pathParams: { postId: partialPostId }, body: { publishNow: true } }, "partial-target"), "user-approval");
+  // An Off policy for an account removed upstream must not block profile-wide reads.
+  const ghostPolicies = toolPolicyStore({ organizationId: orgId, source: "social", targetId: "acc_GONE1" });
+  t.after(() => ghostPolicies.save(adminUserId, "resetAll"));
+  await ghostPolicies.save(adminUserId, [{ actionId: "listPosts", mode: "off" }]);
+  assert.equal(await ask(tool, session, { actionId: "social:listPosts" }, "ghost-off"), "not-applicable");
+  model.asked = 0;
+  assert.equal(await ask(tool, session, input, "unclear"), "user-approval");
+  model.error = true;
+  assert.equal(await ask(tool, session, input, "unavailable"), "user-approval");
+}));
+
+test("unified social operations pin exact inputs, honor live permissions and refuse scheduled writes", async t => {
+  const member = makeSession(memberUserId, memberMemberId);
+  const unified = integrationTools(testEnv) as unknown as Record<string, LooseTool>;
+  const tool = unified.integration_execute;
+  const input = { actionId: "social:createPost", language: "en", body: { content: "Flash sale", publishNow: true, platforms: [{ accountId: "acc_X1" }, { accountId: "acc_L1" }] } };
+  const change = { ...input, body: { ...input.body, content: "Not approved" } };
+  const target = { organizationId: orgId, source: "social" as const, targetId: "acc_L1" };
+  const policies = toolPolicyStore(target);
+  t.after(() => policies.save(adminUserId, "resetAll"));
+  const save = (mode: "off" | "ask" | "auto" | null) => policies.save(adminUserId, [{ actionId: "createPost", mode }]);
+  const approve = async (callId: string) => {
+    assert.equal(await ask(tool, member, input, callId), "user-approval");
+    assert.match(tool.approval!.prompt({ input, callId }), /Flash sale/);
+    const principal = member.auth.current;
+    assert.equal((await tool.approval!.response({ session: member, request: { principal, callId, toolInput: input },
+      response: { principal, decision: "approve" } })).status, "allowed");
+  };
+  const scheduled = integrationTools(testEnv, undefined, { scheduled: true }) as unknown as Record<string, LooseTool>;
+  assert.match(JSON.stringify(await ask(scheduled.integration_execute, member, input, "scheduled")), /denied/);
+  await assert.rejects(run(scheduled.integration_execute, member, input, "scheduled"), /Scheduled/);
+  const result = await run(unified.integration_search, member, { source: "social", query: "post" }, "search");
+  assert.ok(JSON.stringify(result).includes(input.actionId));
+  assert.ok(!JSON.stringify(result).includes("Other Team"));
+  await save("auto");
+  await approve("unified-changed");
+  await assert.rejects(runWithoutResponse(tool, member, change, "unified-changed"), /no longer matches/);
+  await save("ask");
+  await approve("unified-off");
+  await save("off");
+  await assert.rejects(runWithoutResponse(tool, member, input, "unified-off"), /turned off/);
+  assert.match(JSON.stringify(await ask(tool, member, input, "off")), /turned off/);
+  const detail = await run(unified.integration_describe, member, { actionIds: [input.actionId], targetId: target.targetId }, "describe");
+  assert.match(JSON.stringify(detail), /"mode":"off"/);
+  await save(null);
+  await approve("unified-allowed");
+  assert.equal((await runWithoutResponse(tool, member, input, "unified-allowed")).ok, true);
+  assert.equal(sent("POST", /posts$/).at(-1)?.headers["x-aisa-max-price-usd"], "0.025");
+  await assert.rejects(runWithoutResponse(tool, member, input, "unified-allowed"), /approval/);
+});
+
 test("scheduled runs and Slack guests cannot change social accounts, and only admins connect, and disconnect from a direct chat", async (t) => {
   const scheduled = makeSession(null, null, "waka-web", { scheduledOccurrenceId: "occ_social", threadId: "thread", scheduledSegmentId: "seg" });
   const change = { operationId: "createPost", body: { content: "Night post", publishNow: true, platforms: [{ accountId: "acc_X1" }] } };
@@ -729,62 +850,39 @@ test("scheduled runs and Slack guests cannot change social accounts, and only ad
   await assert.rejects(() => run(tools.social_execute, scheduled, change, "call-scheduled", true), /needs approval/);
   const guest = makeSession(null, null, "waka-slack", { slackExternalSender: "true" });
   assert.match(await reason(tools.social_execute, guest, change, "call-guest"), /only by a team member/);
+  const external = approvalCard(integrationTools(testEnv)!.integration_execute,
+    { actionId: "social:createPost", body: change.body }, { session: guest, abortSignal: signal });
+  assert.match(await external.denial(), /only by a team member/);
   assert.equal(seen.length, before, "nothing reached AIsa Social");
 
   t.mock.property(process, "env", testEnv);
-  const scheduledSet = await dynamicEvaluate(dynamicSocial)({ session: scheduled });
+  const scheduledSet = await turnSocial({ session: scheduled });
   assert.deepEqual(Object.keys(scheduledSet).sort(), ["social_execute", "social_get_operation", "social_list_accounts", "social_search_operations"]);
   const admin = makeSession(adminUserId, adminMemberId);
-  assert.ok("social_connect" in await dynamicEvaluate(dynamicSocial)({ session: admin }));
+  assert.ok("social_connect" in await turnSocial({ session: admin }));
 
   const member = makeSession(memberUserId, memberMemberId);
   assert.equal((await run(tools.social_connect, member, { platform: "twitter" }, "call-connect-member")).status, "admin_required");
   const room = await adminRoom(t);
-  const dms = captureSlackDms(t);
-  const privately = await run(tools.social_connect, room, { platform: "twitter", language: "zh" }, "call-connect-room");
-  assert.deepEqual([privately.status, privately.sessionId, privately.platformName], ["link_sent_privately", "cs_1", "X"]);
-  assert.doesNotMatch(JSON.stringify(privately), /connect\.example\.test/, "the link never reaches the room");
-  assert.equal(dms.length, 1);
-  assert.deepEqual(dms[0].slice(0, 2), ["post", "USENDER"]);
-  assert.match(dms[0][2], /\[为团队连接 X\]\(https:\/\/connect\.example\.test\/s\/cs_1\)[^]*当前登录的是哪个 X 账号[^]*每个人都可以用它发帖/);
-  sessions.set("cs_1", { id: "cs_1", state: "pending" });
-  assert.equal((await run(tools.social_connect, room, { sessionId: "cs_1" }, "call-poll-room")).status, "pending");
-  assert.equal(dms.length, 1, "checking a sign-in sends nothing");
-
-  const link = await run(tools.social_connect, admin, { platform: "tiktok" }, "call-connect");
-  assert.deepEqual([link.status, link.signInUrl, link.sessionId, link.platformName], ["sign_in_required", "https://connect.example.test/s/cs_1", "cs_1", "TikTok"]);
-  assert.match(String(link.hint), /signed in to[^]*everyone on the team/);
+  // The room gets a button for the admin who asked: the turn waits for their sign-in.
+  await assert.rejects(() => run(tools.social_connect, room, { platform: "twitter", language: "zh" }, "call-connect-room"), /social:twitter:/);
+  await assert.rejects(() => run(tools.social_connect, admin, { platform: "tiktok" }, "call-connect"), /social:tiktok:/);
   const begin = sent("GET", /^\/apis\/v1\/social\/connect\/tiktok$/).at(-1)!;
   assert.equal(begin.query.get("profileId"), teamProfile);
   assert.equal(begin.query.has("redirectUrl"), false);
   await assert.rejects(() => run(tools.social_connect, admin, { platform: "twitter", reconnectAccountId: "acc_B1" }, "call-reconnect-foreign"), /not one of this team's/);
-  await run(tools.social_connect, admin, { platform: "twitter", reconnectAccountId: "acc_X1" }, "call-reconnect");
+  await assert.rejects(() => run(tools.social_connect, admin, { platform: "twitter", reconnectAccountId: "acc_X1" }, "call-reconnect"), /social:twitter:/);
   assert.equal(sent("GET", /^\/apis\/v1\/social\/connect\/twitter$/).at(-1)?.query.get("reconnectAccountId"), "acc_X1");
-
-  sessions.set("cs_1", { id: "cs_1", state: "pending" });
-  assert.equal((await run(tools.social_connect, admin, { sessionId: "cs_1" }, "call-poll")).status, "pending");
-  sessions.set("cs_1", { id: "cs_1", state: "completed", accountId: "acc_B1", profileId: "prf_other_team" });
-  assert.equal((await run(tools.social_connect, admin, { sessionId: "cs_1" }, "call-poll")).status, "not_found");
-  accounts.set("acc_T1", { id: "acc_T1", platform: "tiktok", displayName: "Acme TikTok", username: "acmetok", profileId: teamProfile, status: "active" });
-  sessions.set("cs_1", { id: "cs_1", state: "completed", accountId: "acc_T1", profileId: teamProfile });
-  const done = await run(tools.social_connect, admin, { sessionId: "cs_1" }, "call-poll");
-  assert.deepEqual([done.status, (done.account as { accountId: string }).accountId], ["connected", "acc_T1"]);
-  assert.match(String(done.hint), /offer to disconnect/);
-  assert.match(String((await run(tools.social_connect, room, { sessionId: "cs_1" }, "call-done-room")).hint), /in a direct message/);
-  sessions.set("cs_1", { id: "cs_1", state: "failed", error: { code: "denied", isUserFixable: true, message: "The admin declined access." } });
-  assert.deepEqual(await run(tools.social_connect, admin, { sessionId: "cs_1" }, "call-poll"), { ok: false, status: "failed", error: "The admin declined access.", userFixable: true });
 
   const disconnect = tools.social_disconnect;
   assert.match(await reason(disconnect, member, { accountId: "acc_L1" }, "call-disc-member"), /Only a team admin/);
-  assert.match(await reason(disconnect, room, { accountId: "acc_L1" }, "call-disc-room"), /direct chat/);
-  await assert.rejects(() => run(disconnect, room, { accountId: "acc_L1" }, "call-disc-room", true), /direct chat/);
-  assert.match(await reason(disconnect, admin, { accountId: "acc_B1" }, "call-disc-foreign"), /not one of this team's/);
-  assert.equal(await ask(disconnect, admin, { accountId: "acc_L1", language: "de" }, "call-disc"), "user-approval");
-  const de = disconnect.approval!.prompt({ input: { accountId: "acc_L1", language: "de" }, callId: "call-disc" });
+  assert.equal(await ask(disconnect, room, { accountId: "acc_L1", language: "de" }, "call-disc-room"), "user-approval");
+  const de = disconnect.approval!.prompt({ input: { accountId: "acc_L1", language: "de" }, callId: "call-disc-room" });
   assert.equal(de, "LinkedIn-Konto „Acme Inc“ des Teams trennen?\nWaka verliert den Zugriff darauf, und es kann nicht mehr für neue Beiträge verwendet werden. Veröffentlichte Beiträge bleiben auf LinkedIn.");
   assert.equal(inferApprovalLocale(de), "de");
-  await assert.rejects(() => run(disconnect, admin, { accountId: "acc_L1" }, "call-disc"), /confirmation/);
-  const gone = await run(disconnect, admin, { accountId: "acc_L1" }, "call-disc", true);
+  assert.match(await reason(disconnect, admin, { accountId: "acc_B1" }, "call-disc-foreign"), /not one of this team's/);
+  await assert.rejects(() => run(disconnect, room, { accountId: "acc_L1" }, "call-disc-room"), /confirmation/);
+  const gone = await run(disconnect, room, { accountId: "acc_L1" }, "call-disc-room", true);
   assert.equal(gone.status, "disconnected");
   assert.equal(accounts.get("acc_L1")?.status, "disconnected");
   assert.equal(accounts.get("acc_B1")?.status, "active");

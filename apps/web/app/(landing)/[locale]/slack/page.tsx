@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getMessages } from "next-intl/server";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
 import { SlackThreadStill } from "@/components/landing/demo-slack";
+import { keepWords } from "@/components/landing/keep-words";
 import { LANDING_FRAME, LandingPageShell } from "@/components/landing/landing-primitives";
 import { getLandingMessages } from "@/components/landing/messages";
 import { MUTED, PRIMARY_BUTTON } from "@/components/landing/palette";
@@ -44,13 +45,13 @@ export default async function SlackPage({ params }: Props) {
         <SlackThreadStill locale={locale} copy={demo.slack} scene={demo.slack.scenes[2]} sample={demo.sample} />
       </section>
       <section aria-labelledby="slack-setup" className={`${LANDING_FRAME} border-t border-[var(--rule)] py-10 sm:py-16`}>
-        <h2 id="slack-setup">{copy.how}</h2>
+        <h2 id="slack-setup">{keepWords(copy.how)}</h2>
         <ol className="mt-8 grid gap-7 md:grid-cols-3 md:gap-[5%]">
           {copy.steps.map(({ title, body }, index) => (
             <li key={title} className="flex items-baseline gap-3">
               <span aria-hidden className="min-w-[1em] text-[32px] leading-none text-[var(--blue)] [font-family:var(--display)]">0{index + 1}</span>
               <div>
-                <h3 className="text-xl font-semibold">{title}</h3>
+                <h3 className="text-xl font-semibold">{keepWords(title)}</h3>
                 <p className={`mt-2 leading-[1.65] text-pretty ${MUTED}`}>{body}</p>
               </div>
             </li>

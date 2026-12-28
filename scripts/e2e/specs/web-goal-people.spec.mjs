@@ -80,9 +80,21 @@ test("web goal: a colleague opens the owner's file, brings the one a check asks 
     const { url: link } = (await history(peer)).messages.flatMap(message => message.parts).find(part => part.type === "file");
     t.assert.equal(await download(peer, link), "site,total\nPort,11");
     t.assert.equal(await download(peer, contract.url), 404);
-    await t.query(`UPDATE reminder SET "nextRunAt"=date_trunc('minute', now()), "localStart"=date_trunc('minute', now()) WHERE id=$1`, [goalId]);
-    t.assert.equal((await fetch(eve.url + "/eve/v1/dev/schedules/reminders", { method: "POST" })).status, 200);
-    await waitFor(async () => (await history(peer)).messages.at(-1)?.parts[0].text.includes("Where is the missing list?"), { message: "question of the check" });
+    const check = async () => {
+      await t.query(`UPDATE reminder SET "nextRunAt"=date_trunc('minute', now()), "localStart"=date_trunc('minute', now()) WHERE id=$1`, [goalId]);
+      t.assert.equal((await fetch(eve.url + "/eve/v1/dev/schedules/reminders", { method: "POST" })).status, 200);
+      await waitFor(async () => (await history(peer)).messages.at(-1)?.parts[0].text.includes("Where is the missing list?"), { message: "question of the check" });
+    };
+    // An answer that lets the check finish the goal was worked on. Only here the goal goes on after it.
+    const [{ board }] = await t.query("SELECT board FROM reminder WHERE id=$1", [goalId]);
+    await check();
+    t.assert.match((await history(peer)).messages.at(-1).parts[0].text, /list\?\\\n• Port\\\n• Harbor/, "each line of the question stays a line");
+    const last = await send(peer, "#e2e goal-finish");
+    t.assert.deepEqual(await t.query("SELECT status, board->>'result' AS result FROM reminder WHERE id=$1", [goalId]), [{ status: "completed", result: "The list is complete." }]);
+    t.assert.doesNotMatch(last, /did not work on/);
+    await t.query(`DELETE FROM reminder_occurrence WHERE "reminderId"=$1`, [goalId]);
+    await t.query(`UPDATE reminder SET status='active', board=$2 WHERE id=$1`, [goalId, JSON.stringify(board)]);
+    await check();
     const brought = await send(peer, "#e2e missing list", undefined, 200, [await upload(peer, 19)]);
     t.assert.ok(brought.includes("The list says Port,19, from a colleague"), brought);
     await waitFor(async () => (await history(owner)).messages.at(-1)?.parts[0].text === "The list says Port,19, from a colleague", { message: "reply of the check" });

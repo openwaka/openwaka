@@ -9,17 +9,17 @@
 @import "fumadocs-ui/css/neutral.css";
 @import "fumadocs-ui/css/preset.css";
 
-/* Match the public paper palette while keeping the reader's theme controls. */
+/* Light: white page, top bar and cards, with the console's neutral border. */
 @theme {
-  --color-fd-background: #fdf8ee;
+  --color-fd-background: #ffffff;
   --color-fd-foreground: #111111;
   --color-fd-muted: #f4f4f4;
   --color-fd-muted-foreground: #5e5e5e;
   --color-fd-popover: #ffffff;
   --color-fd-popover-foreground: #111111;
-  --color-fd-card: #fffcf6;
+  --color-fd-card: #ffffff;
   --color-fd-card-foreground: #111111;
-  --color-fd-border: #e0d9cb;
+  --color-fd-border: #e5e5e5;
   --color-fd-primary: #1029d6;
   --color-fd-primary-foreground: #ffffff;
   --color-fd-secondary: #f7f7f7;
@@ -28,6 +28,9 @@
   --color-fd-accent-foreground: #111111;
   --color-fd-ring: #1029d6;
 }
+
+/* The page itself takes the console's background, which is a light grey. */
+:root:not(.dark) { --background: #ffffff; }
 
 /* Dark: the console's dark greys; the accent lightens to #8C9BFF so links and the current item stay readable (7:1 on #111). */
 .dark {

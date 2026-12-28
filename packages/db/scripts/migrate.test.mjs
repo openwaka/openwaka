@@ -119,3 +119,40 @@ test("the switch for Slack replies keeps channel opt-ins and external rows, and 
   await client.query("INSERT INTO slack_channel_policy(id, organization_id, slack_team_id, slack_channel_id) VALUES ('new', 'team', 'T1', 'C7')");
   assert.equal((await client.query("SELECT reply_without_mention AS replies FROM slack_channel_policy WHERE id = 'new'")).rows[0].replies, null);
 });
+
+test("runs dismissed from Activity before its table existed stay dismissed", async (t) => {
+  const name = "waka_test_activity_" + randomUUID().replaceAll("-", "");
+  const url = localDatabaseUrl(process.env.DATABASE_URL, name);
+  await withAdmin(url, (admin) => admin.query(`CREATE DATABASE "${name}"`));
+  const client = new pg.Client({ connectionString: url });
+  await client.connect();
+  t.after(async () => { await client.end(); await dropDatabase(url); });
+  const migrations = readMigrationFiles({ migrationsFolder: fileURLToPath(new URL("../drizzle", import.meta.url)) });
+  const index = migrations.findIndex((migration) => migration.name === "20261225092532_activity_item");
+  const apply = async (list) => { for (const statement of list.flatMap((migration) => migration.sql)) await client.query(statement); };
+  assert.ok(index > 0);
+  await apply(migrations.slice(0, index));
+  await client.query("INSERT INTO organization(id, name, slug) VALUES ('team', 'Team', 'team')");
+  await client.query(`INSERT INTO "user"(id, name, email, "updatedAt") VALUES ('ada', 'Ada', 'ada@example.test', now()), ('gone', 'Gone', 'gone@example.test', now())`);
+  await client.query(`INSERT INTO member(id, "userId", "organizationId", role) VALUES ('m', 'ada', 'team', 'member')`);
+  await client.query(`INSERT INTO chat(id, "organizationId", platform, "channelId", "chatType") VALUES ('chat', 'team', 'web', 'web:m', 'p2p')`);
+  for (const owner of ["ada", "gone"]) {
+    await client.query(`INSERT INTO reminder(id, "organizationId", "createdByUserId", "chatId", title, instruction, kind, "localStart", "timeZone", visibility, "updatedAt")
+      VALUES ($1, 'team', $1, 'chat', 'Report', 'Do it', 'once', now(), 'UTC', 'personal', now())`, [owner]);
+  }
+  for (const [id, owner] of [["dismissed", "ada"], ["expired", "ada"], ["left", "gone"], ["open", "ada"]]) {
+    await client.query(`INSERT INTO reminder_occurrence(id, "reminderId", "scheduledAt", status) VALUES ($1, $2, now() + random() * interval '1 day', 'missed')`, [id, owner]);
+  }
+  const cache = (key, expires) => client.query(`INSERT INTO chat_state_cache(key_prefix, cache_key, value, expires_at, updated_at)
+    VALUES ('openwaka:activity-dismissed', $1, '1', now() + $2::interval, '2026-12-20T03:04:05Z')`, [key, expires]);
+  await cache("ada/dismissed", "2 days");
+  await cache("ada/expired", "-1 minute");
+  await cache("gone/left", "2 days");
+  // Someone else's key for a run that is not theirs.
+  await cache("gone/open", "2 days");
+  await cache("ada/unknown", "2 days");
+  await apply([migrations[index]]);
+  const { rows } = await client.query(`SELECT "organizationId", "userId", kind, outcome, "occurrenceId", at::text FROM activity_item`);
+  assert.deepEqual(rows, [{ organizationId: "team", userId: "ada", kind: "run", outcome: "dismissed", occurrenceId: "dismissed", at: "2026-12-20 03:04:05" }]);
+  assert.equal((await client.query("SELECT count(*)::int AS count FROM chat_state_cache")).rows[0].count, 5, "the old rows stay");
+});

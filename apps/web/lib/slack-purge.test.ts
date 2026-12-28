@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, test, type TestContext } from "node:test";
-import { CHARGE_ROW_ID_PREFIX, db, ensureChat, eveMemoryObjectKey, requireRow, sealChannelSecret, SLACK_PURGE_PREFIX, tables, UNATTRIBUTED_CHARGE_CHANNEL } from "@waka/db";
+import { CHARGE_ROW_ID_PREFIX, db, ensureChat, eveMemoryObjectKey, requireRow, sealChannelSecret, setConnectionToolPolicy, SLACK_PURGE_PREFIX, tables, UNATTRIBUTED_CHARGE_CHANNEL } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser, MemoryBlobStore } from "@waka/db/testing";
 import { and, eq, like } from "drizzle-orm";
 
@@ -13,6 +13,7 @@ import { GET as callback } from "../app/api/slack/oauth/callback/route";
 import { setSessionResolverForTests } from "./auth/session-user";
 import { invalidateSlackConnections, removeRevokedSlackConnection, slackConnectionForTeam } from "./slack-connection";
 import { addBusinessDaysUtc, purgeDueSlackData, scheduleSlackDataPurge, SLACK_PURGE_BUSINESS_DAYS } from "./slack-purge";
+import { clearWaitingApprovals, listWaitingApprovals, saveWaitingApproval } from "./waiting-approvals";
 
 const base = "https://app.example.test";
 const orgs: string[] = [];
@@ -77,10 +78,11 @@ async function seedWorkspace({ orgId, admin, adminMember }: Awaited<ReturnType<t
   const shared = await reminder({ chatId: consoleChat.id, visibility: "org", createdByUserId: admin });
   await db.insert(tables.slackAutoJoinBlock).values({ organizationId: orgId, email });
   await db.insert(tables.chatStateCache).values({ keyPrefix: "event-slack-access", cacheKey: `${orgId}:${team}:${triggerRoom}:${adminMember}`, value: "1", expiresAt: null });
-  await db.insert(tables.connection).values({
+  const [account] = await db.insert(tables.connection).values({
     organizationId: orgId, provider: "linear", status: "active", ownerMemberId: memberId, connectedByUserId: userId, remoteUserId: memberId, connectedAccountId: "account-" + userId,
     remoteProjectId: "project", providerConfigId: "config",
-  });
+  }).returning();
+  await setConnectionToolPolicy({ connectionId: account!.id, actionId: "linear.create_issue", mode: "off", updatedByUserId: userId });
   const memory = {
     room: eveMemoryObjectKey("channel", [orgId, "slack", team, room]),
     triggerRoom: eveMemoryObjectKey("channel", [orgId, "slack", team, triggerRoom]),
@@ -148,6 +150,9 @@ for (const [name, disconnect] of [
     assert.equal((await inviter())?.value, "UINVITER");
     const reviews = `openwaka:slack-review-turn:${orgId}`;
     await db.insert(tables.chatStateCache).values({ keyPrefix: reviews, cacheKey: "turn", value: JSON.stringify({ userId: admin }), expiresAt: new Date(Date.now() + 60_000) });
+    t.after(() => clearWaitingApprovals({ orgId }));
+    for (const channel of ["slack", "web"] as const) await saveWaitingApproval({ orgId, userId: admin, sessionId: randomUUID(), interactionId: "card",
+      channel, title: "Send?", at: new Date().toISOString(), direct: true, room: null, url: null });
 
     const from = new Date();
     await disconnect(connection, admin);
@@ -156,6 +161,7 @@ for (const [name, disconnect] of [
     assert.equal(await db.$count(tables.slackChannelPolicy, eq(tables.slackChannelPolicy.organizationId, orgId)), 0);
     assert.equal(await readSlackThreadCache(connection.id, "CTHREAD", ts), null);
     assert.equal(await inviter(), undefined);
+    assert.deepEqual((await listWaitingApprovals(orgId, admin)).map(card => card.channel), ["web"], "only Slack cards go");
     assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.keyPrefix, reviews)), 0);
     const pending = requireRow(await marker(orgId, team));
     assert.ok(SLACK_PURGE_BUSINESS_DAYS <= 14);
@@ -203,6 +209,9 @@ test("a due purge deletes the workspace's data and keeps other chats, real accou
   const kept = [eveMemoryObjectKey("organization", [orgId]), eveMemoryObjectKey("personal", [orgId, adminMember]), `${orgId}/member/${admin}/notes.md`, `${orgId}/team/report.md`];
   for (const key of [outside, ...kept]) await blobs.objects().put(key, Buffer.from("note"));
   await db.insert(tables.chatStateCache).values({ keyPrefix: SLACK_REFUSAL_PREFIX + orgId, cacheKey: randomUUID(), value: "1", expiresAt: null });
+  await db.insert(tables.activityItem).values((["slack", "web"] as const).map(channel => ({
+    id: randomUUID(), organizationId: orgId, userId: admin, kind: "approval" as const, title: "Post to #sales?", channel, outcome: "approved" as const, at: past,
+  })));
   const [memoryTask] = await db.insert(tables.reminder).values({
     organizationId: orgId, chatId: seeded.consoleChat.id, title: "Memory", instruction: "Remember", kind: "interval", localStart: new Date("2030-01-01T10:00:00Z"), everyMinutes: 60,
     timeZone: "UTC", visibility: "org", executionMode: "memory",
@@ -211,6 +220,14 @@ test("a due purge deletes the workspace's data and keeps other chats, real accou
     organizationId: orgId, chatId: seeded.consoleChat.id, createdByUserId: admin, title: "Goal", instruction: "Done when booked", status,
     kind: "once" as const, localStart: new Date("2030-01-01T10:00:00Z"), timeZone: "UTC", visibility: "org" as const, contextMode: "conversation" as const, capMicros: BigInt(1000),
   }))).returning();
+  const { id: account } = requireRow((await db.insert(tables.connection).values({ organizationId: orgId, provider: "gmail", status: "active", connectedAccountId: "grant", remoteUserId: orgId }).returning())[0]);
+  const consents = (reminderId: string) => db.$count(tables.reminderToolConsent, eq(tables.reminderToolConsent.reminderId, reminderId));
+  const webTask = requireRow((await db.insert(tables.reminder).values({
+    organizationId: orgId, chatId: web.id, createdByUserId: admin, title: "Web", instruction: "Do it", kind: "once", localStart: new Date("2030-01-01T10:00:00Z"), timeZone: "UTC", visibility: "org",
+  }).returning())[0]).id;
+  await db.insert(tables.reminderToolConsent).values([seeded.shared.id, webTask].map(reminderId => ({
+    organizationId: orgId, reminderId, connectionId: account, connectedAccountId: "grant", actionId: "gmail.send_email", fixed: { to: "a@example.test" }, variable: ["body"], approvedByUserId: admin,
+  })));
   const dueAt = await scheduleSlackDataPurge(orgId, team, db, past, ["COUTSIDE"]);
 
   assert.equal(await purgeDueSlackData({ now: new Date(dueAt.getTime() - 1), blobStore: blobs }), 0);
@@ -233,12 +250,15 @@ test("a due purge deletes the workspace's data and keeps other chats, real accou
   assert.equal(await db.$count(tables.slackAutoJoinBlock, eq(tables.slackAutoJoinBlock.organizationId, orgId)), 0);
   assert.equal(await db.$count(tables.chatStateCache, like(tables.chatStateCache.cacheKey, `${orgId}:%`)), 0, "trigger access and the marker");
   assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.keyPrefix, SLACK_REFUSAL_PREFIX + orgId)), 0);
-  assert.equal(await db.$count(tables.connection, eq(tables.connection.organizationId, orgId)), 0, "personal connections go with their member");
+  assert.deepEqual((await db.select().from(tables.activityItem).where(eq(tables.activityItem.organizationId, orgId))).map(item => item.channel), ["web"], "answered Slack cards");
+  assert.equal(await db.$count(tables.connection, and(eq(tables.connection.organizationId, orgId), eq(tables.connection.provider, "linear"))), 0, "personal connections go with their member");
+  assert.equal(await db.$count(tables.serviceToolPolicy, eq(tables.serviceToolPolicy.organizationId, orgId)), 0, "and so do their tool settings");
   const [revocation] = await db.delete(tables.connectorRevocation).where(eq(tables.connectorRevocation.connectedAccountId, "account-" + seeded.userId)).returning();
   assert.ok(revocation, "the provider is told to revoke the member's personal connection");
   for (const { id } of [seeded.personal, requireRow(memoryTask), ...goals]) assert.equal(await row("reminder", id), undefined);
   const shared = await row("reminder", seeded.shared.id);
   assert.deepEqual([shared?.status, shared?.chatId, shared?.nextRunAt], ["cancelled", null, null]);
+  assert.deepEqual([await consents(seeded.shared.id), await consents(webTask)], [0, 1], "a cancelled task keeps no approved actions");
   for (const key of [...Object.values(seeded.memory), seeded.file, outside]) assert.equal(await stored(blobs, key), false, key);
 
   for (const key of kept) assert.equal(await stored(blobs, key), true, key);

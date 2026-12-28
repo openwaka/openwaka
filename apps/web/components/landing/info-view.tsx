@@ -4,6 +4,7 @@ import { HelpSearch } from "@/components/landing/help-search";
 import { docGroups, docUrl, shortSummary } from "@/lib/product-docs";
 import { LandingClosingCta } from "@/components/landing/landing-primitives";
 import { LandingFooter } from "@/components/landing/channel-links";
+import { keepWords } from "@/components/landing/keep-words";
 import { LandingNav } from "@/components/landing/landing-nav";
 import { AISA_CONTACT_URL, getInfoDocument, PRIVACY_EMAIL, SUPPORT_EMAIL, type InfoPageId } from "@/components/landing/legal-content";
 import { getLandingMessages } from "@/components/landing/messages";
@@ -62,7 +63,7 @@ export async function InfoDocumentView({ locale, page }: { locale: Locale; page:
         <header className="grid items-center gap-5 border-b border-[#dcd6c9] pb-10 md:grid-cols-[1fr_30%]">
           <div className="max-w-[780px]">
             <p className={`text-sm font-semibold ${ACCENT.text}`}>{doc.kicker}</p>
-            <h1 className="mt-3 text-[36px] leading-[1.08] font-bold tracking-[-0.04em] sm:text-[52px]">{doc.title}</h1>
+            <h1 className="mt-3 text-[36px] leading-[1.08] font-bold tracking-[-0.04em] sm:text-[52px]">{keepWords(doc.title)}</h1>
             <p className={`mt-5 text-pretty text-[17px] leading-[1.7] ${MUTED}`}>{doc.subtitle}</p>
             {doc.updated ? <p className={`mt-4 text-xs ${MUTED}`}>{doc.updated}</p> : null}
           </div>
@@ -90,7 +91,7 @@ export async function InfoDocumentView({ locale, page }: { locale: Locale; page:
             className="mt-10 grid gap-6 rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] p-6 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:p-8"
           >
             <div className="flex min-w-0 flex-col gap-2">
-              <h2 className="text-lg font-semibold tracking-[-0.015em]">{doc.contactCard.title}</h2>
+              <h2 className="text-lg font-semibold tracking-[-0.015em]">{keepWords(doc.contactCard.title)}</h2>
               <p className={`text-sm leading-[1.65] ${MUTED}`}>{doc.contactCard.body}</p>
               <div className="mt-1 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
                 <a href={`mailto:${SUPPORT_EMAIL}`} className="font-medium text-[#1029D6] underline underline-offset-4 hover:text-[#0C20B0]">
@@ -133,7 +134,7 @@ export async function InfoDocumentView({ locale, page }: { locale: Locale; page:
           <article className="flex min-w-0 max-w-[740px] flex-col gap-12">
             {doc.sections.map((section) => (
               <section key={section.id} id={section.id} className="scroll-mt-24 flex flex-col gap-4 border-b border-[#EFEFEF] pb-10 last:border-b-0 last:pb-0">
-                <h2 className="text-[22px] leading-[1.25] font-bold tracking-[-0.02em] sm:text-[26px]">{section.heading}</h2>
+                <h2 className="text-[22px] leading-[1.25] font-bold tracking-[-0.02em] sm:text-[26px]">{keepWords(section.heading)}</h2>
 
                 {page === "security" && section.id === "approvals" && (
                   <div className="grid items-center gap-6 rounded-2xl bg-[#f6efdf] p-6 sm:grid-cols-[30%_1fr]">
@@ -156,7 +157,7 @@ export async function InfoDocumentView({ locale, page }: { locale: Locale; page:
                       <li key={step.title} className="grid grid-cols-[28px_minmax(0,1fr)] gap-3 rounded-xl border border-[#E5E5E5] bg-white p-5">
                         <span className={`text-sm font-bold ${ACCENT.text}`}>0{index + 1}</span>
                         <div className="flex min-w-0 flex-col gap-1">
-                          <h3 className="text-[15.5px] font-semibold">{step.title}</h3>
+                          <h3 className="text-[15.5px] font-semibold">{keepWords(step.title)}</h3>
                           <p className={`text-[14.5px] leading-[1.65] ${MUTED}`}>{step.body}</p>
                         </div>
                       </li>

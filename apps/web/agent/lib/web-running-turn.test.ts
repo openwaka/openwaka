@@ -123,7 +123,16 @@ test("history names the message Waka is working on, until its turn waits, ends o
   await save(key, { ...mark, messageId, since });
   assert.equal((await read()).running?.messageId, "detail");
 
-  await emit("turn.settled", { turnId, outcome: "failed", error: { code: "model_failed", message: "The model failed." } }, { webMessageId: "detail" });
+  // Hold the write of the reply: a page that opens now still has to wait for it.
+  let settled!: Promise<unknown>;
+  await db.transaction(async tx => {
+    await tx.execute(sql`LOCK TABLE chat_state_lists IN SHARE ROW EXCLUSIVE MODE`);
+    settled = emit("turn.settled", { turnId, outcome: "failed", error: { code: "model_failed", message: "The model failed." } }, { webMessageId: "detail" });
+    await new Promise(resolve => setTimeout(resolve, 500));
+    const saving = await read();
+    assert.deepEqual([saving.messages.length, saving.running?.messageId], [0, "detail"], "the reply is not saved yet");
+  });
+  await settled;
   const ended = await read();
   assert.equal(ended.running, undefined, "the turn failed");
   assert.deepEqual(ended.messages.map(message => [message.role, message.id.startsWith("reply:detail:")]), [["assistant", true]], "and left its notice");

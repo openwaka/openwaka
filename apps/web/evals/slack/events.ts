@@ -21,7 +21,7 @@ export function action(api: SlackApi, message: Message, user: string, button: Fi
   api.callbacks.set(path, message);
   return { type: "block_actions", api_app_id: api.app, user: { id: user }, team: { id: api.team },
     channel: { id: message.channel }, message: structuredClone(message),
-    response_url: api.origin + path,
+    response_url: api.origin + path, trigger_id: randomUUID(),
     container: { type: "message", channel_id: message.channel, message_ts: message.ts, thread_ts: message.thread_ts },
     actions: [{ ...button, action_ts: api.ts() }], state: { values } };
 }

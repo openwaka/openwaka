@@ -176,18 +176,6 @@ export const connectionMemberAccess = pgTable("connection_member_access", {
   index("connection_member_access_organizationId_memberId_idx").on(table.organizationId, table.memberId),
 ]);
 
-// Missing rows inherit the input-dependent default. The last editor can leave without removing team settings.
-export const connectionToolPolicy = pgTable("connection_tool_policy", {
-  connectionId: text().notNull().references(() => connection.id, { onUpdate: "cascade", onDelete: "cascade" }),
-  actionId: text().notNull(),
-  mode: text({ enum: ["off", "auto", "ask"] }).notNull(),
-  updatedByUserId: text().references(() => user.id, { onUpdate: "cascade", onDelete: "set null" }),
-  updatedAt: timestamp({ precision: 3 }).default(sql`CURRENT_TIMESTAMP`).notNull().$onUpdate(() => new Date()),
-}, (table) => [
-  primaryKey({ columns: [table.connectionId, table.actionId] }),
-  check("connection_tool_policy_mode_check", sql`${table.mode} IN ('off', 'auto', 'ask')`),
-]);
-
 export const connectorRevocation = pgTable("connector_revocation", {
   id: text().primaryKey().$defaultFn(randomUUID),
   remoteProjectId: text().notNull(),
@@ -478,6 +466,9 @@ export const organization = pgTable("organization", {
   timeZone: text(),
   // Lets Waka answer factual Slack questions aimed at an out-of-office teammate. Admins turn it on.
   coverOutOfOffice: boolean().default(false).notNull(),
+  // Lets Waka use websites in the cloud browser. Admins turn it on, and it has an effect only where the operator's
+  // WAKA_FLAG_CLOUD_BROWSER offers the browser to the team.
+  cloudBrowserEnabled: boolean().default(false).notNull(),
   // Latest message a person sent, on any channel. The two system routines share it, so it lives here instead of on
   // each of their rows. message.createdAt cannot replace it: Slack messages Waka only hears are never stored.
   lastHumanActivityAt: timestamp({ precision: 3 }),
@@ -602,6 +593,48 @@ export const reminderOccurrence = pgTable("reminder_occurrence", {
   uniqueIndex("reminder_occurrence_reminderId_scheduledAt_key").on(table.reminderId, table.scheduledAt),
   index("reminder_occurrence_status_scheduledAt_idx").on(table.status, table.scheduledAt),
   check("reminder_occurrence_trigger_check", sql`((trigger = ANY (ARRAY['schedule'::text, 'manual'::text])) AND ((trigger = 'manual'::text) OR ("triggeredByUserId" IS NULL)))`),
+]);
+
+/**
+ * One connector action a person approved once for every run of one scheduled task. A run reads these rows for each call
+ * that would ask, so a task may hold several rows for one action. organizationId repeats the task's team, so the foreign
+ * keys keep the task, the account and the person who approved in the same team.
+ * Rows go with the task, the account, the membership of the person who approved, or the team. They are also deleted when
+ * the task is cancelled, or when an edit ends or replaces its approvals.
+ */
+export const reminderToolConsent = pgTable("reminder_tool_consent", {
+  id: text().primaryKey().$defaultFn(cuid),
+  organizationId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
+  reminderId: text().notNull(),
+  connectionId: text().notNull(),
+  /** The account's sign-in when it was approved. connection.connectedAccountId changes on a reconnect, and the approval then no longer counts. */
+  connectedAccountId: text().notNull(),
+  /** The connector catalog's own ID, never an alias. */
+  actionId: text().notNull(),
+  /** The inputs that every run must repeat exactly. Compared as a whole in code, never queried by field. */
+  fixed: jsonb().$type<Record<string, unknown>>().notNull(),
+  /** The names of the inputs a run fills in. */
+  variable: text().array().notNull(),
+  approvedByUserId: text().notNull(),
+  approvedAt: timestamp({ precision: 3 }).defaultNow().notNull(),
+}, (table) => [
+  foreignKey({
+    columns: [table.organizationId, table.reminderId],
+    foreignColumns: [reminder.organizationId, reminder.id],
+    name: "reminder_tool_consent_reminder_fkey",
+  }).onDelete("cascade"),
+  foreignKey({
+    columns: [table.organizationId, table.connectionId],
+    foreignColumns: [connection.organizationId, connection.id],
+    name: "reminder_tool_consent_connection_fkey",
+  }).onDelete("cascade"),
+  // An approval is worth no more than the membership it was given with. It follows when mergeMember moves that to another user.
+  foreignKey({
+    columns: [table.organizationId, table.approvedByUserId],
+    foreignColumns: [member.organizationId, member.userId],
+    name: "reminder_tool_consent_member_fkey",
+  }).onUpdate("cascade").onDelete("cascade"),
+  index("reminder_tool_consent_reminderId_idx").on(table.reminderId),
 ]);
 
 export const session = pgTable("session", {
@@ -734,7 +767,7 @@ export const slackChannelPolicy = pgTable("slack_channel_policy", {
   check("slack_channel_policy_external_auto", sql`NOT ${table.allowExternalPrompt} OR ${table.threadReplyMode} = 'auto'`),
 ]);
 
-// Retains keyed HMAC-SHA256 digests of verified real identities (email / OAuth) that have claimed the
+// Retains keyed HMAC-SHA256 digests of verified real identities (email / OAuth) and company email domains that have claimed the
 // one-time starter credit grant, and of the workspaces and chat accounts that unlocked a stage of it, across user and
 // organization deletion, without storing plaintext identifiers.
 export const starterCreditClaim = pgTable("starter_credit_claim", {
@@ -1131,18 +1164,6 @@ export const customApi = pgTable("custom_api", {
     and ${t.allowedMethods} <@ '["GET","POST","PUT","PATCH","DELETE"]'::jsonb`),
 ]);
 
-export const customApiToolPolicy = pgTable("custom_api_tool_policy", {
-  customApiId: text().notNull().references(() => customApi.id, { onDelete: "cascade" }),
-  method: text().notNull(),
-  mode: text({ enum: ["off", "auto", "ask"] }).notNull(),
-  updatedByUserId: text().references(() => user.id, { onDelete: "set null" }),
-  updatedAt: timestamp({ precision: 3 }).defaultNow().notNull(),
-}, t => [
-  primaryKey({ columns: [t.customApiId, t.method] }),
-  check("custom_api_policy_method_check", sql`${t.method} in ('GET','POST','PUT','PATCH','DELETE')`),
-  check("custom_api_policy_mode_check", sql`${t.mode} in ('off','auto','ask')`),
-]);
-
 /**
  * A website the cloud browser stays signed in to for one person in one team. They chose it on the browser's page.
  * The key to `member` removes it when they leave the team, or when their account or the team is deleted.
@@ -1168,6 +1189,63 @@ export const browserSignIn = pgTable("browser_sign_in", {
     name: "browser_sign_in_member_fkey",
   }).onDelete("cascade"),
   uniqueIndex("browser_sign_in_organizationId_userId_site_key").on(t.organizationId, t.userId, t.site),
+]);
+
+/**
+ * What the Activity page keeps about one thing that waited for a member: how it ended, and whether they opened, dismissed
+ * or removed it. Whatever still waits is read from its own place (the approval card, the goal's board, the run), so a row
+ * exists only once there is something to keep. Only that member reads it, on the page and in no other place.
+ * The key to `member` removes it when they leave the team, or when their account or the team is deleted. A daily job
+ * removes what is older than 12 months.
+ */
+export const activityItem = pgTable("activity_item", {
+  /** A run's row is found by `occurrenceId`. For the others this is a hash of what the request is, the same while it waits. */
+  id: text().primaryKey().$defaultFn(cuid),
+  organizationId: text().notNull(),
+  userId: text().notNull(),
+  kind: text({ enum: ["approval", "question", "run"] }).notNull(),
+  /** What Waka asked: the first line of the approval card, or the goal's question. A run is named by its task. */
+  title: text(),
+  /** Null while it waits, and for a run that was only opened or removed: how a run ended is read from the run. */
+  outcome: text({ enum: ["approved", "denied", "answered", "expired", "withdrawn", "dismissed"] }),
+  /** When it got its outcome. */
+  at: timestamp({ precision: 3 }),
+  /** The app that showed the approval card. */
+  channel: text({ enum: ["web", "slack", "teams", "telegram", "whatsapp", "imessage"] }),
+  /** The channel the approval is about, without "#", when the app named it. */
+  room: text(),
+  /** Opens the approval card: a link, or a path in the console. */
+  url: text(),
+  /** The goal that asked. */
+  reminderId: text(),
+  occurrenceId: text().references(() => reminderOccurrence.id, { onDelete: "cascade" }),
+  seenAt: timestamp({ precision: 3 }),
+  removedAt: timestamp({ precision: 3 }),
+}, t => [
+  foreignKey({
+    columns: [t.organizationId, t.userId],
+    foreignColumns: [member.organizationId, member.userId],
+    name: "activity_item_member_fkey",
+  }).onUpdate("cascade").onDelete("cascade"),
+  foreignKey({
+    columns: [t.organizationId, t.reminderId],
+    foreignColumns: [reminder.organizationId, reminder.id],
+    name: "activity_item_reminder_fkey",
+  }).onDelete("cascade"),
+  index("activity_item_organizationId_userId_at_idx").on(t.organizationId, t.userId, t.at),
+  uniqueIndex("activity_item_occurrenceId_key").on(t.occurrenceId),
+  check("activity_item_kind_check", sql`CASE ${t.kind}
+    WHEN 'approval' THEN ${t.title} IS NOT NULL AND ${t.channel} IS NOT NULL AND num_nonnulls(${t.reminderId}, ${t.occurrenceId}) = 0
+    WHEN 'question' THEN ${t.title} IS NOT NULL AND ${t.reminderId} IS NOT NULL AND num_nonnulls(${t.channel}, ${t.room}, ${t.url}, ${t.occurrenceId}) = 0
+    WHEN 'run' THEN ${t.occurrenceId} IS NOT NULL AND num_nonnulls(${t.title}, ${t.channel}, ${t.room}, ${t.url}, ${t.reminderId}) = 0
+    ELSE false END`),
+  check("activity_item_outcome_check", sql`${t.outcome} IS NULL OR ${t.outcome} = 'dismissed' OR CASE ${t.kind}
+    WHEN 'approval' THEN ${t.outcome} IN ('approved', 'denied', 'expired', 'withdrawn')
+    WHEN 'question' THEN ${t.outcome} IN ('answered', 'withdrawn')
+    ELSE false END`),
+  check("activity_item_channel_check", sql`${t.channel} IS NULL OR ${t.channel} IN ('web', 'slack', 'teams', 'telegram', 'whatsapp', 'imessage')`),
+  check("activity_item_at_check", sql`(${t.outcome} IS NULL) = (${t.at} IS NULL)`),
+  check("activity_item_kept_check", sql`num_nonnulls(${t.outcome}, ${t.seenAt}, ${t.removedAt}) > 0`),
 ]);
 
 /**
@@ -1201,4 +1279,23 @@ export const docVersionSource = pgTable("doc_version_source", {
   check("doc_version_source_account_check", sql`num_nonnulls(${t.connectionId}, ${t.customApiId}, ${t.mcpServerId}) = 1`),
   check("doc_version_source_refresh_check", sql`${t.refreshMinutes} >= 5`),
   check("doc_version_source_data_check", sql`octet_length(${t.data}) <= 262144`),
+]);
+
+// Per-tool overrides for every external service. A missing row inherits the default, which can depend on the input. The last
+// editor can leave without removing the team's settings.
+// IDs are opaque and unique within a team's service; use provider operation IDs without source prefixes. For source "connector"
+// targetId is connection.id, for "custom_api" custom_api.id (actionId is the method) and for "mcp" mcp_server.id. No foreign key
+// covers targetId, so whatever deletes one of those rows deletes its overrides in the same transaction (deleteToolPolicies).
+export const serviceToolPolicy = pgTable("service_tool_policy", {
+  organizationId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
+  source: text({ enum: ["connector", "custom_api", "social", "ads", "aisa_data", "mcp"] }).notNull(),
+  targetId: text().notNull(),
+  actionId: text().notNull(),
+  mode: text({ enum: ["off", "auto", "ask"] }).notNull(),
+  updatedByUserId: text().references(() => user.id, { onDelete: "set null" }),
+  updatedAt: timestamp({ precision: 3 }).defaultNow().notNull(),
+}, t => [
+  primaryKey({ columns: [t.organizationId, t.source, t.targetId, t.actionId] }),
+  check("service_tool_policy_source_check", sql`${t.source} in ('connector','custom_api','social','ads','aisa_data','mcp')`),
+  check("service_tool_policy_mode_check", sql`${t.mode} in ('off','auto','ask')`),
 ]);

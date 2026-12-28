@@ -52,7 +52,6 @@ async function withAllApps(t, team, run) {
       await t.query('UPDATE "user" SET locale = $1 WHERE id = $2', [locale, user.userId]);
       const page = await t.page(user, { locale, viewport: { width, height: 900 } });
       pages.push(page);
-      page.setDefaultTimeout(60_000);
       page.writes = [];
       await page.route("**/api/**", async (route) => {
         const request = route.request();
@@ -324,7 +323,6 @@ test("Chat apps: apps the deployment has not set up look the same", async (t) =>
       await t.query('UPDATE "user" SET locale = $1 WHERE id = $2', [locale, user.userId]);
       const page = await t.page(user, { locale, viewport: { width, height: 900 } });
       pages.push(page);
-      page.setDefaultTimeout(60_000);
       await openList(page, web.url, [...PERSONAL, "Slack"]);
       const list = await rows(page);
       // Microsoft Teams is listed only for a team that is offered it.

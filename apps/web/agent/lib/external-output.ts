@@ -19,21 +19,25 @@ type OutputOptions<T> = {
   summarize?: (output: T) => Record<string, unknown>;
 };
 
-function resultList(data: unknown): unknown[] | undefined {
-  if (Array.isArray(data)) return data;
+function jqKey(path: string, key: string) {
+  return /^[A-Za-z_]\w*$/.test(key) ? `${path}.${key}` : `${path || "."}[${JSON.stringify(key)}]`;
+}
+
+function resultList(data: unknown, path: string): { rows: unknown[]; path: string } | undefined {
+  if (Array.isArray(data)) return { rows: data, path };
   const object = record(data);
   if (!object) return;
   for (const key of ["items", "results", "local_results", "rows", "records", "list", "entries", "hits", "actions", "tools", "creators", "users", "posts", "videos", "data"]) {
-    if (Array.isArray(object[key])) return object[key];
+    if (Array.isArray(object[key])) return { rows: object[key], path: jqKey(path, key) };
   }
   for (const key of ["data", "result", "response", "output"]) {
-    const nested = resultList(object[key]);
+    const nested = resultList(object[key], jqKey(path, key));
     if (nested) return nested;
   }
   // A single-field wrapper can name its list after the resource. An array on a
   // detailed record (e.g. a profile's tags) is not the result list.
-  const values = Object.values(object);
-  if (values.length === 1 && Array.isArray(values[0])) return values[0];
+  const entries = Object.entries(object);
+  if (entries.length === 1 && Array.isArray(entries[0][1])) return { rows: entries[0][1], path: jqKey(path, entries[0][0]) };
 }
 
 function clipped(text: string, limit: number) {
@@ -56,16 +60,21 @@ function fieldNames(rows: unknown[], budget: number) {
   return [...fields];
 }
 
-export function summarizeResult(data: unknown, previewChars = 240) {
+/**
+ * `path` is the jq path of `data` in the saved file, which holds the whole tool output. The model writes its filter from
+ * this summary, so `dataPath` leads to exactly what the count, fields and samples describe.
+ */
+export function summarizeResult(data: unknown, path = "", previewChars = 240) {
   if (typeof data === "string") {
     const lines = data.split(/\r?\n/);
     if (lines.at(-1) === "") lines.pop();
     return { count: lines.length, fields: [], samples: lines.slice(0, 3).map((line) => clipped(line, previewChars)) };
   }
-  const list = resultList(data);
-  const rows = list ?? [data ?? null];
+  const list = resultList(data, path);
+  const rows = list?.rows ?? [data ?? null];
   return {
-    count: list?.length, fields: fieldNames(rows, previewChars),
+    dataPath: (list?.path ?? path) || ".",
+    count: list?.rows.length, fields: fieldNames(rows, previewChars),
     samples: rows.slice(0, 3).map((row) => {
       const json = JSON.stringify(row);
       return json.length <= previewChars ? row : clipped(json, previewChars);

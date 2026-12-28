@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { after, test, type TestContext } from "node:test";
-import { db } from "@waka/db";
+import { approvalItemId, db, tables } from "@waka/db";
+import { eq } from "drizzle-orm";
 import { sessions } from "eve/server";
 
-import { rememberConnectorTarget } from "../../lib/connector-approval-target";
+import { withDetails } from "../../lib/approval-details";
+import { approveConnectorTarget, heldForDetails, pinnedDigest, rememberConnectorTarget } from "../../lib/connector-approval-target";
 import { answering, approvalShown, installApprovalSteering } from "./approval-steer";
 import { memberAuth, MEMBER_AUTHENTICATORS } from "./whatsapp-auth";
 
@@ -13,8 +15,9 @@ const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/cha
 const { registerInProcessRuntime } = requireEve("#execution/hosts.js");
 after(() => db.$client.end());
 
-test("the installed Eve patch exposes fixed-session answers", () => {
+test("the installed Eve patch exposes fixed-session answers and replies", () => {
   assert.equal(typeof sessions.respond, "function", "Restore sessions.respond when upgrading Eve");
+  assert.equal(typeof sessions.reply, "function", "Restore sessions.reply when upgrading Eve");
 });
 
 // Raw channel view at interaction.opened, including the order in which Eve consumes a steer.
@@ -114,6 +117,8 @@ const blocked: Record<string, (f: Awaited<ReturnType<typeof fixture>>) => void> 
   "scheduled spending budget": f => { for (const c of [f.before, f.repeat]) Object.assign(c.input, { aisaBudgetUsd: 10 }); },
   "budget choice": f => { f.auth.attributes.budgetInteraction = "b"; },
   "always approve": f => { f.auth.attributes.alwaysApprove = "b"; },
+  "unified batch": f => { for (const c of [f.before, f.repeat]) { c.capability.name = "integration_execute"; Object.assign(c.input, { items: [] }); } },
+  "unified permissions": f => { for (const c of [f.before, f.repeat]) { c.capability.name = "integration_manage"; Object.assign(c.input, { action: "update_permissions" }); } },
   "batch": f => { f.prior.request.prompt = f.current.request.prompt = "Send 2 emails?\n• first\n• second"; },
   "second open card": f => { Object.assign(f.view.interactions, { other: { ...f.prior, interactionId: "other" } }); },
   "other parallel call": f => { Object.assign(f.view.calls, { other: { ...f.repeat, callId: "other" } }); },
@@ -164,6 +169,20 @@ for (const [target, answers] of [["same plan", 1], ["edited by a colleague", 0]]
   assert.deepEqual(f.cards, answers ? [] : ["b"]);
 });
 
+test("a typed yes to a list sent ahead of its card approves the identical repeat without the list again", async t => {
+  const f = await fixture(t);
+  f.prior.request.prompt = f.current.request.prompt = withDetails(["1. a", "2. b"], "Send an email?");
+  const pin = (callId: string) => ["connector-action-target", "team", "user", JSON.stringify([f.ctx.session.id, callId])] as const;
+  for (const callId of ["before", "after"]) await rememberConnectorTarget(...pin(callId), heldForDetails("{}"));
+  Object.assign(f.ctx.state, { wakaPinned: { interactionId: "a", digest: await pinnedDigest("team", "user", f.ctx.session.id, "before") } });
+  assert.equal(await approveConnectorTarget(...pin("after")), false);
+  await f.steer();
+  await f.open();
+  assert.equal(f.submitted.length, 1);
+  assert.deepEqual(f.cards, []);
+  assert.equal(await approveConnectorTarget(...pin("after")), true);
+});
+
 for (const reason of ["later message", "turn end", "different action"]) test(reason + " consumes the opportunity", async t => {
   const f = await fixture(t);
   await f.steer();
@@ -194,4 +213,23 @@ for (const reason of ["refused", "failed", "applied but still open", "restart", 
   assert.deepEqual(f.cards, ["b"]);
   assert.equal(f.submitted.length, 1);
   assert.equal(answering(f.ctx.state), undefined);
+});
+
+for (const [outcome, kept] of [["accepted", "approved"], ["withdrawn", "withdrawn"]] as const) test("Activity keeps a card answered in words as " + kept + " once its repeat is " + outcome, async t => {
+  const f = await fixture(t);
+  const [organizationId, userId, id] = [randomUUID(), randomUUID(), approvalItemId(f.ctx.session.id, "a")];
+  await db.insert(tables.organization).values({ id: organizationId, name: "Team", slug: organizationId, createdAt: new Date() });
+  await db.insert(tables.user).values({ id: userId, name: "Ada", email: userId + "@example.test" });
+  await db.insert(tables.member).values({ id: randomUUID(), organizationId, userId, role: "member", createdAt: new Date() });
+  t.after(async () => {
+    await db.delete(tables.organization).where(eq(tables.organization.id, organizationId));
+    await db.delete(tables.user).where(eq(tables.user.id, userId));
+  });
+  // The hook wrote this when the message withdrew the first card.
+  await db.insert(tables.activityItem).values({ id, organizationId, userId, kind: "approval", title: "Send it?", channel: "web", outcome: "withdrawn", at: new Date() });
+  await f.steer();
+  await f.open();
+  Object.assign(f.current, { status: "settled", outcome });
+  await f.commit("interaction.settled", { interactionId: "b" });
+  assert.equal((await db.query.activityItem.findFirst({ where: { id } }))!.outcome, kept);
 });

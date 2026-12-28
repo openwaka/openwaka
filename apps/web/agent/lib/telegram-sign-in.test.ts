@@ -6,7 +6,7 @@ import { after, before, beforeEach, describe, it } from "node:test";
 
 import telegram from "../channels/telegram";
 import { connectAuthKey, instructionsLocale, signInInstructions } from "./connector-sign-in";
-import { connectedAccount, parseConnectorSignIn, signInCard, signInEndedCard, signInEnding, signInMember } from "./telegram-sign-in";
+import { connectedAccount, parseConnectorSignIn, signInCard, signInEndedCard, signInEndedText, signInEnding, signInMember, signInRetryPage } from "./telegram-sign-in";
 
 describe("Telegram connector sign-in card", () => {
   it("recognizes only connector sign-in names", () => {
@@ -46,11 +46,33 @@ describe("Telegram connector sign-in card", () => {
   it("says why a sign-in ended without an account", () => {
     assert.equal(signInEnding("accepted"), "connected");
     assert.equal(signInEnding("expired"), "expired");
-    for (const outcome of ["declined", "withdrawn", "interrupted", "abandoned"]) assert.equal(signInEnding(outcome), "cancelled");
+    // A newer message does not end a sign-in: its link still works.
+    assert.equal(signInEnding("withdrawn"), "later");
+    for (const outcome of ["declined", "interrupted", "abandoned"]) assert.equal(signInEnding(outcome), "cancelled");
     assert.equal(signInEnding("failed"), "failed");
     assert.equal(signInEnding("invalid"), "failed");
     const failed = signInEndedCard({ locale: "pt-BR", scope: "personal", service: "GitHub", ending: "failed", account: { label: "ignored", scope: "personal" } });
-    assert.equal(failed.text, "⚠️ <b>Não foi possível conectar GitHub</b>\nTente de novo ou conecte pela página Integrações do app web.");
+    assert.equal(failed.text, "⚠️ <b>Não foi possível conectar GitHub</b>\nDiga “tentar de novo” e eu envio um novo link.");
+    assert.equal(signInEndedText({ locale: "zh", service: "Gmail", ending: "failed" }), "⚠️ 没能连上 Gmail\n跟我说「再试一次」，我就发新链接。");
+    assert.equal(signInEndedText({ locale: "zh", service: "Gmail", ending: "later" }), "⏳ Gmail 还没连上\n我先看你的新消息。链接还能用，连好后我会在这里告诉你。");
+  });
+
+  it("links an expired or failed sign-in to the service's page and no other", () => {
+    const member = { orgId: "org1", userId: "u" };
+    for (const ending of ["failed", "expired"] as const) {
+      const url = signInRetryPage(ending, "gmail", member);
+      assert.match(url!, /\/connector\/gmail\?org=org1$/);
+      const card = signInEndedCard({ locale: "en", scope: "personal", service: "Gmail", ending, url });
+      assert.match(card.text, /Say “try again” and I'll send a new link\./);
+      assert.deepEqual(card.reply_markup.inline_keyboard, [[{ text: "Open the Gmail page", url }]]);
+    }
+    for (const ending of ["connected", "cancelled", "later"] as const) assert.equal(signInRetryPage(ending, "gmail", member), null);
+    assert.equal(signInRetryPage("failed", undefined, member), null);
+  });
+
+  it("shows the steps for linking a chat app instead of the connector text", () => {
+    const card = signInCard({ locale: "de", scope: "choose", service: "WhatsApp", url: "u", instructions: "Scannen & senden" });
+    assert.equal(card.text, "🔗 <b>WhatsApp verbinden</b>\n\nScannen &amp; senden");
   });
 
   it("tells which language a sign-in's instructions were written in", () => {
@@ -146,6 +168,22 @@ describe("the account name on the connected card", () => {
     // An existing one of several was used again, or two changed meanwhile.
     assert.equal(await connectedAccount(member, choose, minutesAgo(0)), null);
     assert.equal(await connectedAccount(member, choose, minutesAgo(40)), null);
+  });
+
+  it("keeps the Telegram button when the person writes something else before signing in", async () => {
+    const adapter = Reflect.get(telegram, "adapter");
+    const shown: { text: string; reply_markup: unknown }[] = [];
+    const show = async (card: (typeof shown)[number]) => { shown.push(card); return { id: "7", ok: true }; };
+    const context = {
+      state: {}, session: { auth: { current: { attributes: { orgId, userId } } } },
+      telegram: { chatId: "42", chatType: "private", post: show, request: (_method: string, card: (typeof shown)[number]) => show(card), async startTyping() {} },
+    };
+    const asked = { service: "github", scope: "personal" as const, callId: "call_1" };
+    const signIn = { name: connectAuthKey(asked), displayName: "GitHub", url: "https://example.test/connect/t", instructions: signInInstructions({ ...asked, locale: "en", serviceName: "GitHub" }) };
+    await adapter["interaction.opened"]({ data: { interactionId: "i2", subject: {}, request: { kind: "sign-in", prompt: "", signIn } } }, context);
+    await adapter["interaction.settled"]({ data: { interactionId: "i2", outcome: "withdrawn" } }, context);
+    assert.match(shown[1]!.text, /^⏳ <b>GitHub isn't connected yet<\/b>\nI'm answering your new message first\. The link still works/);
+    assert.deepEqual(shown[1]!.reply_markup, shown[0]!.reply_markup);
   });
 
   it("shows the picked scope on the Telegram card from start to end", async () => {

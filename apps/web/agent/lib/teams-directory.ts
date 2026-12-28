@@ -59,6 +59,15 @@ const conversation = z.object({
 // a final reply. Retry only member GETs within the original verification deadline.
 export const verificationFetch: typeof fetch = async (input, init) => {
   const read = () => fetch(input, init);
+  // Without a token nobody can ask who is in the room. Any other status is Microsoft refusing the bot's own sign-in.
+  if (typeof input === "string" && new URL(input).hostname === "login.microsoftonline.com") {
+    const response = await read().catch(error => {
+      teamsUnanswered();
+      throw error;
+    });
+    if (response.status === 429 || response.status >= 500) teamsUnanswered();
+    return response;
+  }
   if (init?.method !== "GET" || typeof input !== "string" ||
       !/\/v3\/conversations\/[^/]+\/(?:members(?:\/[^/]+)?|pagedmembers)$/.test(new URL(input).pathname)) return read();
   const signal = init.signal ?? undefined;

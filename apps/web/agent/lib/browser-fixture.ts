@@ -2,7 +2,8 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { TestContext } from "node:test";
-import { webThreadId } from "@waka/db";
+import { db, tables, webThreadId } from "@waka/db";
+import { eq } from "drizzle-orm";
 
 import { BROWSER_BINARY } from "./browser-runtime";
 import { slackWorkspace } from "./slack-room-fixture";
@@ -15,6 +16,8 @@ export const FORM = "https://shop.example/contact";
 export async function browserSetup(t: TestContext, flag?: string) {
   const f = await slackWorkspace(t);
   process.env.WAKA_FLAG_CLOUD_BROWSER = flag ?? `someone-else, ${f.orgId}`;
+  const switchBrowser = (cloudBrowserEnabled: boolean) => db.update(tables.organization).set({ cloudBrowserEnabled }).where(eq(tables.organization.id, f.orgId));
+  await switchBrowser(true);
   const state = join(f.directory, "browser.json");
   const inMemory = (path: string) => path.replaceAll("/dev/shm", f.directory);
   /** Every command the tools ran in the sandbox. */
@@ -40,6 +43,6 @@ export async function browserSetup(t: TestContext, flag?: string) {
   const change = (next: object | null) => next ? writeFileSync(state, JSON.stringify({ ...page(), ...next })) : rmSync(state);
   const call = (tool: { execute?: unknown }, input: object, ctx: unknown = web) =>
     (tool.execute as (input: unknown, ctx: unknown) => Promise<Record<string, unknown>>)(input, { ...ctx as object, callId: "read" });
-  return { f, web, withBrowser, page, change, call, commands };
+  return { f, web, withBrowser, switchBrowser, page, change, call, commands };
 }
 export const browse = { effect: "browse", description: "Open the shop" };

@@ -150,7 +150,7 @@ function WaitingRow({ goal }: { goal: GoalSummary }) {
   const now = useNow();
   const href = `/goals/${goal.id}`;
   const warm = useWarmLink(href);
-  const lead = goal.waitingFor ? headline(goal.waitingFor, locale).lead : goal.title;
+  const lead = goal.waitingFor ? headline(goal.waitingFor, locale) : goal.title;
   return (
     <li>
       <Link

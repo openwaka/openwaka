@@ -6,6 +6,7 @@ import { eq, inArray } from "drizzle-orm";
 import { captureProductEvents, ownProperties } from "../analytics/capture-fixture";
 import { bindTeams, disconnectTeams, teamsStatus } from "./teams-connection";
 import { readTeamsAuthority } from "../teams-config";
+import { clearWaitingApprovals, listWaitingApprovals, saveWaitingApproval } from "../waiting-approvals";
 import { teamsInstallation, authorizedTeamsTenant } from "./teams-oauth";
 
 test("A verified Teams identity needs the matching tenant issuer, login nonce and directory role", () => {
@@ -100,7 +101,14 @@ test("Teams links are exclusive, survive a stale disconnect and require a curren
   process.env.WAKA_FLAG_TEAMS_CHANNEL = "0";
   const prefix = "openwaka:teams-notice:" + orgId;
   await db.insert(tables.chatStateCache).values({ keyPrefix: prefix, cacheKey: "room", value: initial.connectionId });
+  const other = randomUUID();
+  t.after(() => clearWaitingApprovals({ orgId: other }));
+  for (const [team, channel] of [[orgId, "teams"], [orgId, "web"], [other, "teams"]] as const) await saveWaitingApproval({
+    orgId: team, userId, sessionId: randomUUID(), interactionId: "card", channel, title: "Send?", at: new Date().toISOString(), direct: true, room: null, url: null });
+  const cards = async (team: string) => (await listWaitingApprovals(team, userId)).map(card => card.channel);
   assert.equal(await disconnectTeams(actor, initial.connectionId), "removed");
+  assert.deepEqual([await cards(orgId), await cards(other)], [["web"], ["teams"]], "only this team's Teams cards go");
+  await clearWaitingApprovals({ orgId });
   assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.keyPrefix, prefix)), 0);
   assert.equal(await bindTeams(actor), "forbidden");
   process.env.WAKA_FLAG_TEAMS_CHANNEL = orgId;

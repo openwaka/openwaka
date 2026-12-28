@@ -4,9 +4,10 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 
 import { test, waitFor } from "../harness.mjs";
+import { CONTINUES, continuesAfterTopUp } from "../top-up.mjs";
 import { visitorPage } from "../analytics-page.mjs";
 
-const model = "anthropic/claude-sonnet-5.5";
+const model = "anthropic/claude-sonnet-5.6";
 const token = "123456:e2e-telegram-token";
 const sender = 778899001;
 const unlinked = 778899002;
@@ -57,7 +58,7 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     if (req.url === "/v1/models/catalog") {
       res.setHeader("content-type", "application/json");
       res.end(JSON.stringify({
-        models: [{ slug: model, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.5", contextWindowTokens: 200_000 }] }],
+        models: [{ slug: model, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.6", contextWindowTokens: 200_000 }] }],
         providerAliases: {},
       }));
     } else if (req.url?.endsWith("/language-model")) {
@@ -67,7 +68,8 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
       // The typed yes withdraws the card, and the model asks for the same task again.
       const zhTask = prompt.includes("行，就这样") ? "telegram-zh-again" : "telegram-zh-task";
       const zhSchedule = prompt.includes("每30分钟提醒我一次喝水") && !prompt.includes(zhTask);
-      const reply = prompt.includes("你好") ? "你好！"
+      const reply = prompt.includes(CONTINUES) ? "接着做完了。"
+        : prompt.includes("你好") ? "你好！"
         : prompt.includes("telegram-zh-task") ? "喝水提醒已保存。"
         : prompt.includes("deliver-workspace-file") ? "Workspace file delivered."
         : prompt.includes("Run the Telegram test") && prompt.includes("[Scheduled task") ? scheduledReply
@@ -76,10 +78,12 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
       const greeting = !file && !schedule && !zhSchedule && reply === "Hello from Telegram.";
       const output = file ? [file] : schedule ? [{
         type: "tool-call", toolCallId: "telegram-task", toolName: "schedule_task",
-        input: JSON.stringify({ title: "Telegram test", instruction: "Run the Telegram test", kind: "interval", everyMinutes: 30 }),
+        // The data budget brings the approval card.
+        input: JSON.stringify({ title: "Telegram test", instruction: "Run the Telegram test", kind: "interval", everyMinutes: 30, aisaBudgetUsd: 1 }),
       }] : zhSchedule ? [{
         type: "tool-call", toolCallId: zhTask, toolName: "schedule_task",
-        input: JSON.stringify({ title: "喝水提醒", instruction: "提醒我喝水", kind: "interval", everyMinutes: 30 }),
+        // A team task from a private chat brings the card. A typed yes never approves a data budget.
+        input: JSON.stringify({ title: "喝水提醒", instruction: "提醒我喝水", kind: "interval", everyMinutes: 30, visibility: "org" }),
       }] : [
         { type: "text-start", id: "reply" },
         ...(greeting ? [{ type: "text-delta", id: "reply", delta: "Hello" }] : []),
@@ -232,10 +236,12 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     t.assert.ok(drafts[0].input.draft_id > 0);
     t.assert.ok(drafts.every(({ input }) => input.draft_id === drafts[0].input.draft_id));
     t.assert.ok(botCalls.some(({ method, input }) => method === "sendChatAction" && input.action === "typing"));
-    await waitFor(async () => {
+    /** Every fake model call costs 100 microcredits. A reply can arrive just before its call is charged. */
+    const charged = (calls) => waitFor(async () => {
       const [grant] = await t.query('SELECT "remainingMicros" FROM credit_grant WHERE "organizationId" = $1 AND source = $2', [team.id, "starter"]);
-      return grant?.remainingMicros === "2499900";
-    }, { message: "a 100-microcredit deduction" });
+      return grant?.remainingMicros === String(2_500_000 - 100 * calls);
+    }, { message: `${calls} model calls to be charged` });
+    await charged(1);
     const chats = await t.query('SELECT platform, "threadRootId" FROM chat WHERE "organizationId" = $1', [team.id]);
     const [expectedMember] = await t.query('SELECT id FROM member WHERE "organizationId" = $1 AND "userId" = $2', [team.id, member.userId]);
     t.assert.deepEqual(chats, [{ platform: "telegram", threadRootId: expectedMember.id }]);
@@ -294,6 +300,7 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     const runPage = `/reminders/${task.id}?tab=runs&run=${runId}`;
     t.assert.ok(failure.input.text.includes(runPage));
     const modelsBefore = modelCalls.length;
+    await charged(modelsBefore);
     const amounts = () => t.query(`SELECT "remainingMicros" FROM credit_grant WHERE "organizationId" = $1 ORDER BY id`, [team.id]);
     const creditsBefore = await amounts();
     await tasks.goto(web.url + runPage, { timeout: 90_000 });
@@ -378,14 +385,20 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     await t.query(`UPDATE reminder SET "nextRunAt" = date_trunc('minute', now()) - interval '10 minutes',
       "localStart" = date_trunc('minute', now()) - interval '10 minutes' WHERE id = $1`, [task.id]);
     t.assert.equal((await fetch(web.url + "/eve/v1/dev/schedules/reminders", { method: "POST" })).status, 200);
-    await findReply(sender, "「Telegram test」未能运行，因为团队积分已用完。请联系管理员充值。");
-    const notice = "你的团队积分已用完。请联系管理员充值。";
-    const notices = () => botCalls.filter(({ method, input }) => method === "sendMessage" && Number(input.chat_id) === sender && input.text === notice);
+    await findReply(sender, `「Telegram test」未能运行，因为团队积分已用完。请联系管理员（${admin.name}）充值。`);
+    const notice = `你的团队积分已用完。请联系管理员（${admin.name}）充值。24 小时内积分到账，我会自动开始。不需要了就发送 \`!stop\`。`;
+    const posts = () => botCalls.filter(({ method, input }) => method === "sendMessage" && Number(input.chat_id) === sender).map(({ input }) => input.text);
+    const notices = () => posts().filter((text) => text === notice);
     for (const count of [1, 2]) {
       t.assert.equal((await webhook(text(sender, "积分用完后请回复"))).status, 200);
       await waitFor(() => notices().length === count, { message: "one Telegram credit notice per message" });
     }
     t.assert.equal(modelCalls.length, beforeBlocked);
+    // The same request, sent again and again, continues once.
+    await continuesAfterTopUp(t, {
+      team, origin: web.url, posts, notice, line: "积分到账了，我继续处理「积分用完后请回复」。", answer: "接着做完了。",
+      ask: async () => t.assert.equal((await webhook(text(sender, "积分用完后请回复"))).status, 200),
+    });
 
     // The page was opened in English, before the member's language changed. Disconnect asks first.
     await telegramCard.getByRole("button", { name: "Manage", exact: true }).click();

@@ -27,7 +27,7 @@ const KEYS = [
 ] as const;
 // Failure records accept only these operational codes and the dimensions selected below.
 const FAILURE_REASONS: Partial<Record<EventName, readonly string[]>> = {
-  "billing.failed": ["stripe_invoice_failed", "stripe_dispute", "webhook_error", "auto_top_up_failed", "credit_charge_failed"],
+  "billing.failed": ["stripe_invoice_failed", "stripe_dispute", "webhook_error", "auto_top_up_failed", "credit_charge_failed", "starter_hourly_cap_reached"],
   "email.send_failed": ["network", "timeout"],
   "sandbox.failed": ["prepare_failed", "open_failed", "mount_failed", "live_view_failed", "sign_in_not_kept"],
   "storage.failed": ["read_failed", "write_failed"],
@@ -82,18 +82,46 @@ export function setEventSink(value: EventSink | undefined) {
 
 type LogExporter = InstanceType<typeof import("@opentelemetry/exporter-logs-otlp-proto").OTLPLogExporter>;
 type LogProcessor = import("@opentelemetry/sdk-logs").LogRecordProcessor;
+type LogRecord = import("@opentelemetry/sdk-logs").ReadableLogRecord;
 
-/** Exports each record as it is emitted; forceFlush resolves once every export started so far has settled. */
+const MAX_LOG_BATCH = 200;
+
+/**
+ * Exports records without dropping any before forceFlush settles, coalescing bursts while an export is in flight
+ * so a wave of events (such as channel health checks) never fans out into hundreds of concurrent OTLP requests.
+ */
 export function awaitingProcessor(exporter: Pick<LogExporter, "export" | "shutdown">): LogProcessor {
-  const pending = new Set<Promise<void>>();
+  const queue: LogRecord[] = [];
+  let inflight: Promise<void> | null = null;
+  const send = (batch: LogRecord[]) => new Promise<void>((resolve) => {
+    try {
+      exporter.export(batch, () => resolve());
+    } catch {
+      resolve();
+    }
+  });
+  const pump = () => {
+    if (inflight || queue.length === 0) return;
+    const run = (async () => {
+      while (queue.length > 0) {
+        await send(queue.splice(0, MAX_LOG_BATCH));
+      }
+    })().finally(() => {
+      if (inflight === run) inflight = null;
+      if (queue.length > 0) pump();
+    });
+    inflight = run;
+  };
   return {
     onEmit(record) {
-      const sent = new Promise<void>((resolve) => exporter.export([record], () => resolve())).catch(() => {});
-      pending.add(sent);
-      void sent.finally(() => pending.delete(sent));
+      queue.push(record);
+      pump();
     },
     async forceFlush() {
-      await Promise.all(Array.from(pending));
+      while (inflight || queue.length > 0) {
+        pump();
+        await inflight;
+      }
     },
     shutdown: () => exporter.shutdown(),
   };

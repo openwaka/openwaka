@@ -70,7 +70,7 @@ test("a member asks Waka in comments on a Google Doc", async (t) => {
       : said.includes(PRICE) ? "Contoso pays €900 a month until June." : "Hello!";
     res.setHeader("content-type", "text/event-stream");
     res.end((rename
-      ? [{ type: "tool-call", toolCallId: "rename-1", toolName: "connector_execute_action", input: JSON.stringify({ actionId: "googledrive.files.update",
+      ? [{ type: "tool-call", toolCallId: "rename-1", toolName: "integration_execute", input: JSON.stringify({ actionId: "googledrive.files.update",
           account: "Work files", scope: "personal", language: "en", input: target }) }]
       : [{ type: "text-start", id: "r" }, { type: "text-delta", id: "r", delta: reply }, { type: "text-end", id: "r" }]
     ).concat({
@@ -165,7 +165,7 @@ test("a member asks Waka in comments on a Google Doc", async (t) => {
 
     permissions.push({ type: "anyone", emailAddress: null, domain: null, displayName: null });
     const priced = await ask(PRICE);
-    await priced(/^Waka: I sent you the answer privately/);
+    await priced(/^Waka: I sent you the answer in web chat/);
     await page.reload();
     await replies.filter({ hasText: "now called “Budget 2027”" }).waitFor({ timeout: 60_000 });
     const link = page.getByRole("link", { name: "Review and post" });

@@ -153,7 +153,7 @@ export function GoalRoute({ steps, planned = false, ended = false, over = false,
         const now = index === current;
         return (
           <React.Fragment key={index}>
-            <li data-flip={`step-${index}`} className={STEP} aria-current={now ? "step" : undefined}>
+            <li data-flip={planned ? undefined : `step-${index}`} className={STEP} aria-current={now ? "step" : undefined}>
               <Rail past={past} />
               {now ? <Now /> : (
                 <span aria-hidden className={cn("relative z-1 mx-auto mt-1.5 size-2 rounded-full", past ? "bg-foreground" : "border-2 border-input-hover bg-(--surface,var(--background))")} />
@@ -174,7 +174,7 @@ export function GoalRoute({ steps, planned = false, ended = false, over = false,
         );
       })}
       {to < count ? fold("goalsFoldLeft", count - to) : null}
-      <li data-flip="end" className={STEP}>
+      <li data-flip={planned ? undefined : "end"} className={STEP}>
         {over ? <Now /> : <span aria-hidden className="relative z-1 mt-1 size-3 rounded-full border-2 border-foreground bg-(--surface,var(--background))" />}
         <div className="min-w-0 break-words">
           <p className="font-medium text-pretty">{end}</p>
@@ -230,13 +230,11 @@ export function GoalWatches({ watches }: { watches: readonly GoalWatch[] }) {
 /** Whether motion is off for this person. */
 const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-type Place = { rect: DOMRect; size: number };
-
 function measure(root: HTMLElement) {
-  const places = new Map<string, Place>();
+  const places = new Map<string, DOMRect>();
   for (const element of root.querySelectorAll<HTMLElement>("[data-flip]")) {
     const rect = element.getBoundingClientRect();
-    if (rect.width && !places.has(element.dataset.flip!)) places.set(element.dataset.flip!, { rect, size: parseFloat(getComputedStyle(element).fontSize) });
+    if (rect.width && !places.has(element.dataset.flip!)) places.set(element.dataset.flip!, rect);
   }
   return places;
 }
@@ -257,7 +255,7 @@ export class Glide extends React.Component<React.ComponentProps<"div"> & { scene
     return scene === this.props.scene || still() ? null : measure(this.root.current!);
   }
 
-  override componentDidUpdate(_props: unknown, _state: unknown, before: Map<string, Place> | null) {
+  override componentDidUpdate(_props: unknown, _state: unknown, before: Map<string, DOMRect> | null) {
     const root = this.root.current!;
     const quiet = still();
     for (const element of root.querySelectorAll<HTMLElement>("[data-enter]")) {
@@ -275,17 +273,13 @@ export class Glide extends React.Component<React.ComponentProps<"div"> & { scene
       const rect = element.getBoundingClientRect();
       if (!from || !rect.width || taken.has(id)) continue;
       taken.add(id);
-      // A chosen button lands in the middle of the bubble that repeats it.
-      const center = "flipCenter" in element.dataset ? (from.rect.width - rect.width) / 2 : 0;
-      const move = { x: from.rect.left - rect.left + center, y: from.rect.top - rect.top };
+      const move = { x: from.left - rect.left, y: from.top - rect.top };
       const parent = element.parentElement?.closest("[data-flip]");
       const carried = (parent && moved.get(parent)) ?? { x: 0, y: 0 };
       moved.set(element, move);
       const x = move.x - carried.x, y = move.y - carried.y;
-      const scale = "flipScale" in element.dataset ? from.size / parseFloat(getComputedStyle(element).fontSize) : 1;
-      if (Math.abs(x) + Math.abs(y) <= 1 && scale === 1) continue;
-      const transformOrigin = scale === 1 ? "50% 50%" : "0 0";
-      element.animate([{ transform: `translate(${x}px, ${y}px) scale(${scale})`, transformOrigin }, { transform: "none", transformOrigin }], { duration: 240, easing: "cubic-bezier(0.2, 0, 0, 1)" });
+      if (Math.abs(x) + Math.abs(y) <= 1) continue;
+      element.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: "none" }], { duration: 240, easing: "cubic-bezier(0.2, 0, 0, 1)" });
     }
   }
 

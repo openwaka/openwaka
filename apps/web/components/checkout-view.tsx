@@ -7,6 +7,7 @@ import type { BillingReport } from "@/lib/api/billing";
 import { isOrgAdminRole } from "@/lib/api/org-role";
 import { defaultUpgradePlan, stripeBilling } from "@/lib/billing-model";
 import { orgResources, useOrgResource } from "@/lib/org-data";
+import { CopyAdminLink, useTeamAdmin } from "./ask-admin";
 import { AuthShell, AuthTitle } from "./auth-shell";
 import { useBillingFormat } from "./billing-format";
 import { PlanSelection } from "./billing-plan";
@@ -28,6 +29,7 @@ export function CheckoutView({ creditUsd, offer, preferredValueMicros, returning
   const [target, setTarget] = useState<string>();
   const plan = stripe && defaultUpgradePlan(stripe.plans, preferredValueMicros);
   const eligibility = !isOrgAdminRole(role) ? "member" : report?.subscription ? "subscribed" : plan ? "admin" : "unavailable";
+  const teamAdmin = useTeamAdmin(eligibility === "member" ? orgId : null);
   const reported = useRef<string | null>(null);
 
   useEffect(() => {
@@ -57,9 +59,10 @@ export function CheckoutView({ creditUsd, offer, preferredValueMicros, returning
             {eligibility === "unavailable" ? <PageLoadError message={copy.loadError} onRetry={() => void reload()} /> : (
               <div role="status" className="space-y-2">
                 <AuthTitle>{eligibility === "member" ? copy.offerMemberTitle : copy.offerSubscribedTitle}</AuthTitle>
-                <p className="text-[15px] text-muted-foreground">{eligibility === "member" ? copy.offerMemberBody : copy.offerSubscribedBody}</p>
+                <p className="text-[15px] text-muted-foreground">{eligibility === "member" ? format.fill(copy.offerMemberBody, { admin: teamAdmin }) : copy.offerSubscribedBody}</p>
               </div>
             )}
+            {eligibility === "member" && <CopyAdminLink orgId={orgId} />}
             <OfferTeam />
             {eligibility === "subscribed" && <Link href="/billing" className={buttonVariants({ size: "lg", className: "h-11 max-sm:w-full" })}>{copy.viewBilling}</Link>}
           </div>

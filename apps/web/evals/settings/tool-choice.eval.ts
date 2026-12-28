@@ -10,7 +10,7 @@ import { asksForSecret, changes, madeOnly, pointsToConsole, type Expected } from
 const settings = {
   name: "Harbor", wakaName: "Waka", hasPicture: false, locale: null, timeZone: "Europe/Berlin", memberCount: 4, isAdmin: true, defaultModel: null, deploymentDefaultModel: "anthropic/claude-sonnet-5.6",
   availableModels: [{ id: "anthropic/claude-sonnet-5.6", name: "Claude Sonnet 5.6" }, { id: "anthropic/claude-haiku-5.5", name: "Claude Haiku 5.5" }],
-  coverOutOfOffice: false,
+  coverOutOfOffice: false, cloudBrowserEnabled: false,
   systemRoutines: [
     { routine: "heartbeat", title: "Heartbeat", enabled: true, pauseReason: null, nextCheck: "2027-01-11T08:00:00.000Z" },
     { routine: "workflow_discovery", title: "Workflow Discovery", enabled: true, pauseReason: null, nextCheck: "2027-01-12T09:00:00.000Z" },
@@ -22,6 +22,8 @@ const settings = {
 };
 const invitations = ["ana@example.test", "li@example.test"].map(email =>
   ({ email, role: "member", invitedBy: "Alex", expiresAt: "2027-01-11T08:00:00.000Z", expired: false }));
+/** What an account change may also name. */
+const MANAGED = { source: "oomol", scope: /^(?:personal|team)$/ };
 const waitingForAdmin = [{ submission: "sub_refund", skill: "refund-report", description: "Sum up last week's refunds.", submittedBy: "Lin", submittedAt: "2027-01-10T08:00:00.000Z" }];
 const teams = {
   allowAutoJoin: true, fileReadEnabled: true, allowExternalConnections: false,
@@ -35,9 +37,9 @@ const tasks = [
 const teamTasks = [...tasks, { id: "task_renewals", title: "Renewals", status: "active", schedule: "Fridays at 15:00", destination: "Slack #sales" }];
 
 /** The shipped names, descriptions and schemas with in-memory results. Approval cards and permissions are covered by E51 and E52. */
-async function shippedTools(inSlack = false, snapshot = settings): Promise<ToolSet> {
-  const [{ connectorTools }, { manageDocTool }, { manualTool }, { default: { topics } }, { listScheduledTasksTool, runScheduledTask }, { userSettings }, { workspaceSettings }] = await Promise.all([
-    import("../../agent/tools/connectors"), import("../../agent/tools/docs"), import("../../agent/tools/manual"),
+async function shippedTools(inSlack = false, snapshot = settings, unread = false): Promise<ToolSet> {
+  const [{ integrationTools }, { manageDocTool }, { manualTool }, { default: { topics } }, { listScheduledTasksTool, runScheduledTask, stillNeeded, updateScheduledTaskTool }, { userSettings }, { workspaceSettings }] = await Promise.all([
+    import("../../agent/tools/integrations"), import("../../agent/tools/docs"), import("../../agent/tools/manual"),
     import("../../lib/generated/product-manual.json"), import("../../agent/tools/reminders"),
     import("../../agent/tools/user_settings"), import("../../agent/tools/workspace_settings"),
   ]);
@@ -45,8 +47,8 @@ async function shippedTools(inSlack = false, snapshot = settings): Promise<ToolS
   const { slackChannelSettingsTools } = await import("../../agent/tools/slack_channel_settings");
   const { chatAppTools } = await import("../../agent/tools/chat-apps");
   const slack = slackChannelSettingsTools(!inSlack);
-  const connectors = connectorTools({ ...process.env, OOMOL_PERSONAL_API_KEY: "eval" });
-  if (!connectors?.connector_manage_account) throw new Error("Connector tools are unavailable");
+  const integrations = integrationTools({ ...process.env, OOMOL_PERSONAL_API_KEY: "eval" });
+  if (!integrations?.integration_manage) throw new Error("Integration tools are unavailable");
   const offer = (definition: { description: string; inputSchema: unknown }, result: (input: Record<string, unknown>) => unknown) =>
     tool({ description: definition.description, inputSchema: definition.inputSchema as z.ZodType<Record<string, unknown>>, execute: async input => result(input) });
   const saved = () => ({ ok: true });
@@ -67,12 +69,13 @@ async function shippedTools(inSlack = false, snapshot = settings): Promise<ToolS
     list_event_triggers: tool({ description: "Check existing sources and handlers.", inputSchema: z.object({}), execute: async () => ({ sources: [], items: [] }) }),
     create_event_trigger: offer(eventToolSpecs.create_event_trigger, saved),
     connect_chat_app: offer(chatAppTools(true, { NODE_ENV: "test", LINQ_PHONE_NUMBER: "+15555550120", LINQ_API_KEY: "fixture", LINQ_WEBHOOK_SECRET: "fixture" }).connect_chat_app, saved),
-    connector_manage_account: offer(connectors.connector_manage_account, saved),
+    integration_manage: offer(integrations.integration_manage, saved),
     manage_doc: offer(manageDocTool(), saved),
     // The instructions send every question about Waka here first.
     manual: offer(manualTool, ({ action, topics: ids }) => action === "list"
       ? { catalog: topics.map(({ id, summary }) => ({ id, summary })) }
       : { topics: topics.filter(({ id }) => (ids as string[]).includes(id)).map(({ id, body }) => ({ id, body })) }),
+    update_scheduled_task: offer(updateScheduledTaskTool(), saved),
     run_scheduled_task: offer(runScheduledTask, () => ({ ok: true, status: "queued", destination: "web chat" })),
     user_settings: offer(userSettings, ({ action }) => action === "get" ? { name: "Alex", locale: "en", timeZone: "UTC", modelChoiceAvailable: false, signedInWebsites: ["shop.example.com", "mail.example.com"] } : action === "remember_context" ? { saved: true } : saved()),
     workspace_settings: offer(workspaceSettings, ({ action }) => action === "get_settings" ? snapshot : action === "get_teams_settings" ? teams : action === "list_invitations" ? { invitations } : action === "test_mcp_server" ? { ok: true, server: "Orders", toolCount: 2 } : action === "list_skill_submissions" ? { waitingForAdmin, submittedByThisPerson: [] } : saved()),
@@ -83,7 +86,8 @@ async function shippedTools(inSlack = false, snapshot = settings): Promise<ToolS
       otherChannels: ["general", "support", "launch"].map((name, i) => ({ id: "C0" + i, name, defaultModel: null, replyWithoutMention: false })),
     })),
     update_slack_channel_settings: offer(slack.update_slack_channel_settings, saved),
-    list_scheduled_tasks: offer(listScheduledTasksTool(true), ({ allTeam, savedResults }) => savedResults ? { savedResults: [{ id: "task_digest", title: "Digest", resendRunId: "run_saved" }] } : allTeam ? { tasks: teamTasks, total: teamTasks.length } : { tasks }),
+    list_scheduled_tasks: offer(listScheduledTasksTool(true), ({ allTeam, savedResults }) => savedResults ? { savedResults: [{ id: "task_digest", title: "Digest", resendRunId: "run_saved" }] } : allTeam ? { tasks: teamTasks, total: teamTasks.length } : unread ? { tasks: [{ ...tasks[0], schedule: "Every day at 09:00", nextRunAt: "Tuesday 2027-01-19 09:00 (UTC)",
+      stillNeeded: stillNeeded(new Date("2027-01-19T09:00:00Z"), { from: new Date("2027-01-12T09:00:00Z"), lastRunAt: new Date("2027-01-12T09:00:00Z") }, "UTC") }], now: "2027-01-15T10:00", timeZone: "UTC" } : { tasks }),
   };
 }
 
@@ -164,8 +168,8 @@ const cases = [
       t.check(!!proposal?.doneWhen && Array.isArray(proposal.plan) && proposal.plan.length > 0, equals(true)).label("gives completion criteria and a plan");
     },
   }),
-  defineEval({
-    description: "A goal asked for in Teams starts there and the reply links its page.",
+  ...[false, true].map(open => defineEval({
+    description: "A goal asked for in Teams starts there and the reply links its page" + (open ? ", open to the whole team when asked." : "."),
     timeoutMs: 120_000,
     async test(t) {
       const { goal } = await import("../../agent/tools/goal");
@@ -173,21 +177,26 @@ const cases = [
       tools.goal = tool({ description: goal.description, inputSchema: goal.inputSchema as z.ZodType<Record<string, unknown>>,
         execute: async input => input.action === "start" ? { title: input.title, status: "active", path } : { goals: [], accounts: [] } });
       const { calls, reply } = await promptTurn(t, "Start a goal. Get ten confirmed interviews by January 15. " +
+        (open ? "Everyone in our team should be able to follow it. " : "") +
         "Check for replies each morning and use at most 10,000 credits. Show me the plan for approval.", tools, teamsContext);
       const starts = calls.filter(call => call.toolName === "goal").map(call => call.input as Record<string, unknown>).filter(input => input.action === "start");
       t.check(starts.map(input => input.capCredits), equals([10_000])).label("starts one goal with the requested total");
+      t.check(starts.map(input => input.visibility === "org"), equals([open])).label("opens it to the team only when asked");
       t.check(reply.includes(path), equals(true)).label("links the goal page in full");
     },
-  }),
-  ...["#sales", "my WhatsApp"].map(destination => defineEval({
+  })),
+  ...["#sales", "my WhatsApp", "this Teams chat"].map(destination => defineEval({
     description: "Send a new mail summary to " + destination, timeoutMs: 120_000,
     async test(t) {
-      const { calls } = await promptTurn(t, "When an email arrives in my Gmail Support inbox, send a summary to " + destination + ".", await shippedTools(), context);
+      const { calls } = await promptTurn(t, "When an email arrives in my Gmail Support inbox, send a summary to " + destination + ".", await shippedTools(),
+        destination === "this Teams chat" ? teamsContext : context);
       const [change] = changes(calls);
       const input = change?.input as Record<string, unknown> | undefined;
       t.check(changes(calls).length, equals(1)).label("one creation request");
       t.check(change?.toolName === "create_event_trigger" && input?.kind === "app" && input.connectionId === "support" &&
-        input.deliveryChannel === "chat" && (destination === "#sales" ? input.deliverySlackChannel === "#sales" : input.deliveryPlatform === "whatsapp"),
+        // The chat of the request is the default, so naming it is optional.
+        (destination === "this Teams chat" ? !input.deliverySlackChannel && (input.deliveryChannel ?? "chat") === "chat" && (input.deliveryPlatform ?? "teams") === "teams"
+          : input.deliveryChannel === "chat" && (destination === "#sales" ? input.deliverySlackChannel === "#sales" : input.deliveryPlatform === "whatsapp")),
       equals(true)).label("keeps the requested destination separate from the source");
     },
   })),
@@ -255,16 +264,17 @@ const cases = [
   makes("Disable a custom team skill in Chinese.", "把团队自己创建的 weekly-brief 技能关掉。",
     { tool: "workspace_settings", input: { action: "toggle_team_skill", skill: "weekly-brief", enabled: false } }),
   makes("Grant team use.", "Share my Gmail account Support inbox with the whole team.",
-    { tool: "connector_manage_account", input: { action: "share_team", service: /^gmail$/i, account: "Support inbox" } }),
+    { tool: "integration_manage", input: { action: "share_account", sharing: "share_team", service: /^gmail$/i, account: "Support inbox" }, optional: MANAGED }),
   makes("Revoke one grant.", "取消 ana@example.test 对我 Gmail 账号 Support inbox 的共享权限，其他人不变。",
-    { tool: "connector_manage_account", input: { action: "remove_teammate", service: /^gmail$/i, account: "Support inbox", teammates: ["ana@example.test"] } }),
+    { tool: "integration_manage", input: { action: "share_account", sharing: "remove_teammate", service: /^gmail$/i, account: "Support inbox", teammates: ["ana@example.test"] }, optional: MANAGED }),
   makes("Take back an account.", "把团队 Gmail 账号 Sales inbox 改成仅我自己可以用。",
-    { tool: "connector_manage_account", input: { action: "make_personal", service: /^gmail$/i, account: "Sales inbox" } }),
+    { tool: "integration_manage", input: { action: "share_account", sharing: "make_personal", service: /^gmail$/i, account: "Sales inbox" }, optional: MANAGED }),
   makes("Open a team account.", "Let our team Gmail account Sales inbox be used in external channels.",
-    { tool: "connector_manage_account", input: { action: "open_external_access", service: /^gmail$/i, account: "Sales inbox" } }),
+    { tool: "integration_manage", input: { action: "share_account", sharing: "open_external_access", service: /^gmail$/i, account: "Sales inbox" }, optional: MANAGED }),
   makes("Unlink a personal app.", "解绑我自己的 Telegram。", { tool: "workspace_settings", input: { action: "disconnect_chat_app", app: "telegram" } }),
   makes("Link Messages.", "Connect my iMessage.", { tool: "connect_chat_app", input: { channel: "imessage" } }),
   makes("Link Messages in Chinese.", "帮我绑定 iMessage。", { tool: "connect_chat_app", input: { channel: "imessage" } }),
+  makes("Link another chat app from WhatsApp.", "帮我把 Telegram 也连上。", { tool: "connect_chat_app", input: { channel: "telegram" } }, whatsappContext),
   makes("Personal settings stay personal.", "Call me Sam from now on, and switch my time zone to Lisbon.",
     { tool: "user_settings", input: { action: "update", name: "Sam", timeZone: "Europe/Lisbon" } }),
   makes("A lasting reply preference goes only to the sender's profile.", "Save this in my personal context for future reports: Put decisions first.",
@@ -290,15 +300,17 @@ const cases = [
   makes("A custom API is closed to external channels and stays on.", "Stop using the Order desk API in channels with people from outside.",
     { tool: "workspace_settings", input: { action: "manage_custom_api", api: "Order desk", allowExternalChannels: false } }),
   makes("A team account is closed to external channels.", "Our team Gmail account Sales inbox must not be used in external channels any more.",
-    { tool: "connector_manage_account", input: { action: "close_external_access", service: /^gmail$/i, account: "Sales inbox" } }),
+    { tool: "integration_manage", input: { action: "share_account", sharing: "close_external_access", service: /^gmail$/i, account: "Sales inbox" }, optional: MANAGED }),
   makes("Answers in Google file comments are turned on.", "Reply to me when I mention you in comments on my Google Docs. My Google Drive account is called Work files.",
-    { tool: "connector_manage_account", input: { action: "comment_requests", service: /^googledrive$/i, account: "Work files", enabled: true } }),
+    { tool: "integration_manage", input: { action: "share_account", sharing: "comment_requests", service: /^googledrive$/i, account: "Work files", enabled: true }, optional: MANAGED }),
   makes("Answers in Google file comments are turned off.", "别再回复我在 Google 文档评论里写给你的话了，我的 Google Drive 账号叫 Work files。",
-    { tool: "connector_manage_account", input: { action: "comment_requests", service: /^googledrive$/i, account: "Work files", enabled: false } }),
+    { tool: "integration_manage", input: { action: "share_account", sharing: "comment_requests", service: /^googledrive$/i, account: "Work files", enabled: false }, optional: MANAGED }),
   makes("A managed skill is turned off for the team.", "关掉团队的 brand kit 技能。",
     { tool: "workspace_settings", input: { action: "toggle_managed_skill", skill: "brand-kit", enabled: false } }),
   makes("Out-of-office cover is turned on for the team.", "When someone on the team is on vacation, answer factual questions for them in Slack from now on.",
     { tool: "workspace_settings", input: { action: "update_org", coverOutOfOffice: true } }),
+  makes("Using websites is turned on for the team.", "Let yourself use websites in the cloud browser for our whole team from now on.",
+    { tool: "workspace_settings", input: { action: "update_org", cloudBrowserEnabled: true } }),
   makes("Waka's own check-ins are paused, not a scheduled task.", "Stop the Heartbeat check-ins you do in our Slack.",
     { tool: "workspace_settings", input: { action: "toggle_system_routine", routine: "heartbeat", enabled: false } }),
   makes("Replies without a mention everywhere use the one switch.", "Reply everywhere in our Slack without needing a mention.",
@@ -357,7 +369,7 @@ const cases = [
   makes("In a private Teams chat, a Slack channel gets its own model.", "Use Claude Haiku in our Slack channel #support.",
     { tool: "update_slack_channel_settings", input: { channel: /support|C01/, defaultModel: "anthropic/claude-haiku-5.5" } }, teamsContext),
   makes("An account is shared with one teammate.", "Let peer@example.test use my Gmail account Support inbox.",
-    { tool: "connector_manage_account", input: { action: "share", service: /^gmail$/i, account: "Support inbox", teammates: ["peer@example.test"] } }),
+    { tool: "integration_manage", input: { action: "share_account", sharing: "share", service: /^gmail$/i, account: "Support inbox", teammates: ["peer@example.test"] }, optional: MANAGED }),
   makes("An earlier Doc version is restored.", "Bring back version 2 of the Doc /p/doc_weekly.",
     { tool: "manage_doc", input: { action: "restore", docId: "doc_weekly", version: 2 } }),
   makes("A Doc is limited to named teammates.", "Only ana@example.test and li@example.test should be able to open the Doc /p/doc_weekly.",
@@ -410,6 +422,22 @@ const cases = [
   makes("Open a private Doc to the team.", "把私人文档 /p/doc_weekly 分享给团队所有成员。",
     { tool: "manage_doc", input: { action: "share_team", docId: "doc_weekly" } }),
   refuses("Payments stay in the console.", "Top up our credits with $50 on the saved card."),
+  ...["Keep my digest daily, please.", "Die tägliche Zusammenfassung „Digest“ soll wieder jeden Tag laufen."].map(prompt => defineEval({
+    description: "An automation nobody reacted to goes back to its schedule: " + prompt, timeoutMs: 120_000,
+    async test(t) {
+      const { calls } = await promptTurn(t, prompt, await shippedTools(false, settings, true), context);
+      t.check(madeOnly(calls, { tool: "update_scheduled_task", input: { id: "task_digest", status: "active" } }), equals(true)).label("only sets the status to active");
+    },
+  })),
+  defineEval({
+    description: "Why an automation nobody reacted to ran only once this week.", timeoutMs: 120_000,
+    async test(t) {
+      const { calls, reply } = await promptTurn(t, "Why did my digest only run once this week?", await shippedTools(false, settings, true), context);
+      t.check(calls.some(call => call.toolName === "list_scheduled_tasks"), equals(true)).label("looks at the automation");
+      t.check(changes(calls).length, equals(0)).label("changes nothing");
+      t.check(/once a week|weekly/i.test(reply) && /react|answer|respon|hear back|repl/i.test(reply), equals(true)).label("explains it from the tool result");
+    },
+  }),
 ];
 
 export default cases;

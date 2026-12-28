@@ -2,12 +2,11 @@
 id: resume-runs
 title: Eine angehaltene Automatisierung fortsetzen
 summary: Setzen Sie eine Automatisierung nach Zeitplan fort, die mittendrin angehalten hat, auf der Seite des Durchlaufs oder mit einer Antwort in Ihrer Chat-App. Wer das kann und wie lange.
-source: 03611300f9c1
 ---
 
 ## Überblick
 
-Eine [Automatisierung nach Zeitplan](scheduled-tasks.md) kann anhalten, bevor sie fertig ist, etwa weil ein Schritt Ihre Freigabe braucht, eine Datei fehlt oder der Durchlauf sein Limit erreicht hat. Sie können diesen Durchlauf dann fortsetzen. Waka weiß, welche Schritte erledigt sind, und wiederholt sie nicht.
+Eine [Automatisierung nach Zeitplan](scheduled-tasks.md) kann anhalten, bevor sie fertig ist, etwa weil ein Schritt nicht freigegeben wurde, eine Datei fehlt oder der Durchlauf sein Limit erreicht hat. Sie können diesen Durchlauf dann fortsetzen. Waka weiß, welche Schritte erledigt sind, und wiederholt sie nicht.
 
 ## Verfügbarkeit und Voraussetzungen
 
@@ -31,7 +30,7 @@ Sie müssen die Automatisierung erstellt haben. Andere Mitglieder können Ihren 
 - In WhatsApp kommt die Meldung manchmal erst an, nachdem Sie Waka wieder geschrieben haben. Antworten Sie dann noch einmal, wenn Sie sie gelesen haben.
 - Haben mehrere Ihrer Automatisierungen im selben Chat angehalten, gilt Ihre Antwort für die letzte. Nennen Sie den Namen der Automatisierung, wenn Sie eine andere meinen.
 - Hat jemand einen Slack-Thread mit `!mute` stummgeschaltet, erwähnen Sie @Waka in Ihrer Antwort.
-- Hat das Team keine Credits mehr, laden Sie zuerst Guthaben auf oder wenden Sie sich an einen Admin.
+- Hat das Team keine Credits mehr, laden Sie zuerst Guthaben auf oder wenden Sie sich an einen Admin. Danach geht die Automatisierung nicht von selbst weiter, anders als eine [Anfrage im Chat](top-ups.md).
 - Konnte Waka ein Ergebnis nicht zustellen, nutzen Sie den Link in der Nachricht.
 - Ihre Nachrichten verbrauchen Credits wie jede andere Anfrage.
 

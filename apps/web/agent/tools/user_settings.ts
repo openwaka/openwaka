@@ -9,8 +9,8 @@ import { rememberPreference } from "../../lib/api/personal-context";
 import { profilePatch, saveProfile } from "../../lib/api/user-settings";
 import { isTeamPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { listBrowserSignIns, removeBrowserSignIn } from "../../lib/browser-sign-in";
-import { isCloudBrowserEnabled } from "../../lib/feature-flags";
 import { LOCALES } from "../../lib/locale";
+import { PAID_MODEL_MESSAGE } from "../../lib/model-access";
 import { isAllowedModelId } from "../../lib/model-catalog";
 import { chatAudience, turnVerifiedInteractiveChat, verifiedInteractiveChat } from "../lib/chat-audience";
 import { parseToolInput, type MemberAuth } from "../lib/tool-support";
@@ -32,10 +32,10 @@ export async function account(userId: string) {
   return user && !isTeamPlaceholderEmail(user.email) ? user : null;
 }
 
-/** The websites Waka stays signed in to for this person. Null in a chat with others, and without the cloud browser. */
+/** The websites Waka stays signed in to for this person, also while the cloud browser is off. Null in a chat with others. */
 async function signedInWebsites(auth: MemberAuth) {
   const chat = await verifiedChat(auth);
-  return chat && !chat.sharedRoom && await isCloudBrowserEnabled(chat.organizationId) ? listBrowserSignIns(chat) : null;
+  return chat && !chat.sharedRoom ? listBrowserSignIns(chat) : null;
 }
 
 async function current(auth: MemberAuth) {
@@ -48,6 +48,7 @@ async function current(auth: MemberAuth) {
     name, locale, timeZone,
     ...(multiModelEnabled ? {
       defaultModel: personalDefaultModel, teamDefaultModel: workspaceDefaultModel ?? deployment.workspace,
+      ...(models.paidModelsLocked && { modelRestriction: PAID_MODEL_MESSAGE }),
       availableModels: models.catalog.map(model => ({ id: model.id, name: model.name })),
     } : { modelChoiceAvailable: false }),
     ...(websites && { signedInWebsites: websites.map(({ site }) => site) }),
@@ -102,6 +103,7 @@ export const userSettings = defineTool({
     }
     if (defaultModel !== undefined) {
       const saved = await saveModelSettings(actor, { personalDefaultModel: defaultModel });
+      if (!saved.ok && saved.error === "paid_plan_required") throw new Error(PAID_MODEL_MESSAGE);
       if (!saved.ok) throw new Error(`The model could not be changed (${saved.error}). Nothing changed.`);
     }
     if (changesProfile) await saveProfile(actor, patch.data);

@@ -26,7 +26,7 @@ export default defineEval<typeof config>({
         const payload = await click(f, dm, post, "bob");
         f.before = undefined;
         await f.send(payload, true);
-        f.check(published && shares(first.root).length === 1 && !f.messages.includes(dm) &&
+        f.check(published && shares(first.root).length === 1 && !has(dm, post) &&
           shares(first.root)[0].text.includes("https://docs.example.test/p/" + guide.id), "publish before delivery, rewrite and clean once");
       }
       await stopWaiting(f, first);
@@ -61,7 +61,8 @@ export default defineEval<typeof config>({
         } else if (mode === "partial") {
           await f.send(action, true);
           f.check(count() === 1 && !await expiry(key) && f.accepted.some(m => m.channel === f.rooms.dm && /part of the draft/.test(m.text)), "partial delivery warns privately and cannot replay");
-        } else f.check(!count() && !(await docs(f)).some(d => d.id === staged.id) && !f.messages.includes(msg), mode + " removes staged guide");
+        } else f.check(!count() && !(await docs(f)).some(d => d.id === staged.id) && !has(msg, post) &&
+          (mode === "reject" ? /discarded/ : /expired/).test(msg.text), mode + " removes staged guide and says so");
       }
       const gate = barrier();
       f.afterStore = async m => { if (has(m, post)) await gate.hold(f.signal); };

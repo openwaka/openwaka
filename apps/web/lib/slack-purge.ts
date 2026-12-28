@@ -1,6 +1,6 @@
 import { detachMemberApps } from "./app-subscriptions";
 import {
-  collectScopedMemoryKeys, db, deleteObjectKeys, deletePrefixObjects, keepChargeRows, SLACK_PURGE_PREFIX, tables, transaction,
+  collectScopedMemoryKeys, db, deleteConnections, deleteObjectKeys, deletePrefixObjects, keepChargeRows, SLACK_PURGE_PREFIX, tables, transaction,
   withDeletionLock, type BlobStore, type Database, type SlackPurgeJob,
 } from "@waka/db";
 import { and, asc, eq, inArray, isNotNull, like, lte, ne, notExists, or, sql, type SQL } from "drizzle-orm";
@@ -8,6 +8,7 @@ import { and, asc, eq, inArray, isNotNull, like, lte, ne, notExists, or, sql, ty
 import { clearSlackThreadCache, SLACK_REFUSAL_PREFIX } from "../agent/lib/slack-thread-cache";
 import { workspaceBlobStore } from "./api/blob-runtime";
 import { SLACK_EMAIL_DOMAIN, slackPlaceholderPrefix } from "./auth/placeholder-email";
+import { clearWaitingApprovals } from "./waiting-approvals";
 
 // Schedule at 13 business days so deletion strictly finishes within the promised 14 business days even with retry margin.
 export const SLACK_PURGE_BUSINESS_DAYS = 13;
@@ -48,12 +49,13 @@ export async function cancelSlackDataPurge(organizationId: string, slackTeamId: 
 }
 
 /**
- * In the transaction that removes a connection: delete its channel policies and thread cache now and schedule the purge of
+ * In the transaction that removes a connection: delete its channel policies, thread cache and waiting approval cards now and schedule the purge of
  * the rest. Pending reviews need Slack and storage calls, so callers clear them after the commit.
  */
 export async function forgetSlackWorkspace(connection: { id: string; organizationId: string; slackTeamId: string }, tx: Database) {
   const policy = tables.slackChannelPolicy;
   const policies = await tx.delete(policy).where(eq(policy.organizationId, connection.organizationId)).returning({ channelId: policy.slackChannelId });
+  await clearWaitingApprovals({ orgId: connection.organizationId, channel: "slack" }, tx);
   const threads = await clearSlackThreadCache(connection.id, tx);
   // A channel that only outside people used has no chat row, so remember the rooms these rows named for its memory.
   const channelIds = [...new Set([...policies.map(row => row.channelId), ...threads])];
@@ -121,7 +123,7 @@ async function deleteSlackObjects(job: SlackPurgeJob, blobs: BlobStore, otherWor
 
 async function deleteSlackRows(tx: Database, job: SlackPurgeJob, otherWorkspace: boolean) {
   const { organizationId, slackTeamId } = job;
-  const { chat, chatStateCache, eventSource, member, reminder, slackAutoJoinBlock, slackChannelPolicy, user } = tables;
+  const { activityItem, chat, chatStateCache, eventSource, member, reminder, reminderToolConsent, slackAutoJoinBlock, slackChannelPolicy, user } = tables;
   const members = await placeholderMembers(tx, job);
   const memberIds = members.map(row => row.id);
   const userIds = members.map(row => row.userId);
@@ -140,6 +142,8 @@ async function deleteSlackRows(tx: Database, job: SlackPurgeJob, otherWorkspace:
       eq(slackChannelPolicy.organizationId, organizationId), eq(slackChannelPolicy.slackTeamId, slackTeamId),
     ));
     await tx.delete(chatStateCache).where(eq(chatStateCache.keyPrefix, SLACK_REFUSAL_PREFIX + organizationId));
+    // Answered cards name what was asked and link into the workspace. Those of goals and removed members go with them.
+    await tx.delete(activityItem).where(and(eq(activityItem.organizationId, organizationId), eq(activityItem.channel, "slack")));
   }
 
   const chats = purgedChats(organizationId, memberIds, otherWorkspace);
@@ -150,14 +154,17 @@ async function deleteSlackRows(tx: Database, job: SlackPurgeJob, otherWorkspace:
     and(eq(reminder.visibility, "personal"), inArray(reminder.createdByUserId, userIds)),
     and(or(eq(reminder.executionMode, "memory"), isNotNull(reminder.capMicros)), inArray(reminder.chatId, chatIds)),
   )));
+  const cancelled = tx.select({ id: reminder.id }).from(reminder).where(and(eq(reminder.organizationId, organizationId), inArray(reminder.chatId, chatIds)));
+  await tx.delete(reminderToolConsent).where(inArray(reminderToolConsent.reminderId, cancelled));
   await tx.update(reminder).set({ status: "cancelled", nextRunAt: null, chatId: null })
     .where(and(eq(reminder.organizationId, organizationId), inArray(reminder.chatId, chatIds)));
   await keepChargeRows(tx, organizationId, chats);
   await tx.delete(chat).where(chats);
 
   if (!members.length) return;
-  // Cascades to personal connections, whose trigger queues the provider's revocation.
   await detachMemberApps(organizationId, members, tx);
+  // A trigger queues the provider's revocation of each personal connection.
+  await deleteConnections(inArray(tables.connection.ownerMemberId, memberIds), tx);
   await tx.delete(member).where(inArray(member.id, memberIds));
   await tx.delete(user).where(and(
     inArray(user.id, userIds), placeholderEmail(user.email, slackTeamId),

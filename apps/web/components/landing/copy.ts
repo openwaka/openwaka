@@ -15,7 +15,7 @@ export type ChannelId = "whatsapp" | "slack";
 export const DEMO_APPS = ["slack", "whatsapp", "telegram"] as const;
 export type DemoApp = (typeof DEMO_APPS)[number];
 
-export type DemoFile = { name: string; size: string; type: "sheet" | "pdf" };
+export type DemoFile = { name: string; size: string; type: "sheet" | "doc" | "pdf" };
 export type DemoReaction = { emoji: string; count: number };
 
 /**

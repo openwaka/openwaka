@@ -1,8 +1,10 @@
+import { withOrg } from "./org-link";
+
 /** Set in the browser while its last page load showed Goals in the menu. Names no person or team. */
 export const GOALS_NAV_COOKIE = "waka_goals";
 
-/** The page of a goal for a link outside the console. It names the team, because the reader may have another one open. */
-export const goalLinkPath = (organizationId: string, id: string) => `/goals/${id}?org=${organizationId}`;
+/** The page of a goal for a link outside the console. */
+export const goalLinkPath = (organizationId: string, id: string) => withOrg(`/goals/${id}`, organizationId);
 
 export type GoalState = "active" | "waiting" | "paused" | "done" | "stopped";
 
@@ -11,13 +13,13 @@ export type GoalSummary = {
   app: "web" | "slack";
   mine: boolean;
   access: "owner" | "participant" | "team";
-  /** The owner left the team, so this admin may read everything here and take the goal over. */
+  /** The owner left the team, so this admin may take the goal over. */
   takeOver?: "left" | "returned";
   people?: { memberId: string; name: string }[];
   owner: { name: string };
   visibility: "personal" | "org";
   waitingSince: string | null;
-  /** What the goal waits for: a question, or the first line of a card that asks for approval. Left out for members who only see the overview. */
+  /** What the goal waits for: a question, or the first line of a card that asks for approval. Left out for whoever sees only the overview of a goal in Slack. */
   waitingFor?: string | null;
   /** The goal waits on a card, not a question. */
   approval?: true;
@@ -45,7 +47,7 @@ export const waitsLong = ({ state, waitingSince }: Pick<GoalSummary, "state" | "
 export type GoalWatch = { on: "email" | "reply" | "message" | "event"; name: string };
 
 export type GoalDetail = GoalSummary & {
-  /** Only the owner, participants and an admin who may take the goal over get this and the other private details. The owner's is a short ID, everyone else's the full address. */
+  /** For a web goal. The owner's is a short ID, everyone else's the full address. */
   conversation?: string;
   doneWhen?: string;
   plan: { step: string; done: boolean }[];

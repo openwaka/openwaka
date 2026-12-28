@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { ServiceDetail } from "@waka/connector-client";
 import { shopifyDetail } from "./api/shopify-oauth-fixture";
 import { twitterDetail } from "./api/twitter-oauth-fixture";
-import { appClientConfigFields, canConfigureOAuth, normalizeOAuthFields, oauthClientReady, resolveChatConnectMode } from "./connector-connect-mode";
+import { appClientConfigFields, canConfigureOAuth, connectModes, normalizeOAuthFields, oauthClientReady, resolveChatConnectMode } from "./connector-connect-mode";
 
 const environment = { key: "environment", location: "extra", inputType: "text", defaultValue: "production" };
 
@@ -19,7 +19,9 @@ test("OAuth apps without required per-connection inputs can be configured, indep
   const required = detail([{ ...environment, required: true }]);
   assert.equal(canConfigureOAuth(required), true);
   assert.equal(oauthClientReady(required.oauthClientConfig), false);
-  assert.equal(resolveChatConnectMode(required, false), "web_only");
+  assert.equal(resolveChatConnectMode(required, false), "setup_required");
+  // Whoever has an API key does not have to wait for an admin.
+  assert.equal(resolveChatConnectMode({ ...required, authTypes: ["oauth2", "api_key"] }, false), "credentials");
   assert.equal(resolveChatConnectMode(required, true), "oauth");
   assert.equal(canConfigureOAuth({ ...required, authTypes: ["api_key"] }), false);
   assert.equal(canConfigureOAuth(shopifyDetail(false)), false);
@@ -37,7 +39,7 @@ test("a required per-sign-in field with a default takes an app, while one withou
   const twitter = twitterDetail();
   assert.equal(canConfigureOAuth(twitter), true);
   assert.deepEqual(appClientConfigFields(twitter)?.map((field) => field.key), ["appBearerToken"]);
-  assert.equal(resolveChatConnectMode(twitter, false), "web_only");
+  assert.equal(resolveChatConnectMode(twitter, false), "setup_required");
   assert.equal(resolveChatConnectMode(twitter, true), "oauth");
   assert.equal(normalizeOAuthFields(appClientConfigFields(twitter)!, { extra: { requestedScopes: ["tweet.read"] } }).ok, false, "the app cannot set a per-sign-in value");
 
@@ -54,6 +56,23 @@ test("a required per-sign-in field with a default takes an app, while one withou
   ]) {
     assert.equal(canConfigureOAuth(detail([field])), false, JSON.stringify(field));
   }
+});
+
+test("a service that also accepts the team's own app still signs in through the hosted one", () => {
+  // What OOMOL returns for Gmail and the other Google services since 2026-12-25.
+  const google = (config: Record<string, unknown>): ServiceDetail => ({
+    ...detail(undefined),
+    oauthClientConfig: {
+      service: "gmail", configured: true, clientConfigPolicy: "user_optional", systemClientAvailable: true,
+      userClientConfigured: false, nextConnectSource: "default", ...config,
+    },
+  });
+  assert.deepEqual(connectModes(google({})), ["oauth"]);
+  assert.equal(resolveChatConnectMode(google({}), false), "oauth");
+  assert.equal(canConfigureOAuth(google({})), true, "a team can still register its own app");
+  const withoutHosted = google({ configured: false, systemClientAvailable: false, nextConnectSource: "unconfigured" });
+  assert.deepEqual(connectModes(withoutHosted), ["setup_required"]);
+  assert.deepEqual(connectModes(google({ clientConfigPolicy: "user_required", nextConnectSource: "user" })), ["setup_required"]);
 });
 
 test("malformed provider declarations cannot silently enable OAuth", () => {

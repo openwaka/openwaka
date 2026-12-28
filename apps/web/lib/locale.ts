@@ -4,6 +4,10 @@ export const LANGUAGE_NAMES: Record<Locale, string> = { en: "English", zh: "Simp
 export const LOCALE_LABELS: Record<Locale, string> = { en: "English", zh: "简体中文", "pt-BR": "Português (Brasil)", de: "Deutsch" };
 export const LOCALE_MENU_LABELS: Record<Locale, string> = { en: "Language", zh: "语言", "pt-BR": "Idioma", de: "Sprache" };
 export function localeTag(locale: Locale): string { return locale === "zh" ? "zh-CN" : locale; }
+/** A day without its year, such as "1 Jan". */
+export function shortDay(date: Date, timeZone: string, locale: Locale): string {
+  return new Intl.DateTimeFormat(locale === "en" ? "en-GB" : localeTag(locale), { day: "numeric", month: "short", timeZone }).format(date);
+}
 /** How often something repeats, in its largest whole unit: "10 minutes", "1 hour", "7 days". */
 export function intervalText(minutes: number, locale: Locale): string {
   const [value, unit] = minutes % 1440 === 0 ? [minutes / 1440, "day"] : minutes % 60 === 0 ? [minutes / 60, "hour"] : [minutes, "minute"];

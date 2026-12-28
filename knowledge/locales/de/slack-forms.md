@@ -2,7 +2,6 @@
 id: slack-forms
 title: Antworten in Slack sammeln
 summary: Bitten Sie Waka um ein Formular für sich oder Ihr Team. Alle im Thread sehen, wer welche Antworten gesendet hat.
-source: 4f03e4a77592
 ---
 
 ## Überblick

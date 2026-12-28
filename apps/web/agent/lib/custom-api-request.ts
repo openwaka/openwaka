@@ -9,7 +9,7 @@ export const callSchema = z.object({
   query: z.record(z.string(), z.string()).optional().describe("Non-secret query parameters."),
   body: z.string().max(65536).optional().describe("JSON request body, omitted for GET. Authentication is automatic."),
 }).strict();
-type Input = z.infer<typeof callSchema>;
+export type ApiCall = z.infer<typeof callSchema>;
 
 export function targetUrl(baseUrl: string, path: string) {
   const base = checkedBase(baseUrl);
@@ -28,7 +28,7 @@ function secretForms(value: string) {
 }
 
 // Never send response headers, transport errors, credentials or unredacted content to Eve.
-export async function sendApiRequest(api: CustomApi, method: string, input: Input, signal?: AbortSignal, fetchImpl?: typeof fetch) {
+export async function sendApiRequest(api: CustomApi, method: string, input: ApiCall, signal?: AbortSignal, fetchImpl?: typeof fetch) {
   const url = targetUrl(api.baseUrl, input.path);
   if (method === "GET" && input.body !== undefined) throw new Error("GET cannot include a body.");
   for (const [key, value] of Object.entries(input.query ?? {})) url.searchParams.set(key, value);

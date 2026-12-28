@@ -59,8 +59,8 @@ export async function recordScheduledReply(
   const identity = sessionIdentity({ current: auth });
   const eventTitle = typeof auth.attributes.eventTitle === "string" ? auth.attributes.eventTitle : undefined;
   // A result released from the WhatsApp window hold may already include the run link.
-  const runLine = await unfinishedRunLine(scheduledSegmentId, false, "chat");
-  const message = text.endsWith(runLine) ? text : text + runLine;
+  const { line, stopped } = await unfinishedRunLine(scheduledSegmentId, false, "chat");
+  const message = text.endsWith(line) ? text : text + line;
   let sent;
   try {
     sent = await deliver(message, async (recipient) => {
@@ -85,7 +85,7 @@ export async function recordScheduledReply(
   const parts = [sentPart(messageId, text)];
   if (delivery.templateName) parts.push(resultPart(message, { eventTitle }));
   await finishScheduledRun(scheduledSegmentId, null, parts);
-  await updateStopNotice(auth.attributes.scheduledOccurrenceId, threadId, !!runLine);
+  await updateStopNotice(auth.attributes.scheduledOccurrenceId, threadId, stopped);
   const ref = delivery.templateName ? { id: scheduledSegmentId, waUserId } : scheduledSegmentId;
   // A status webhook (window closed or Brazil retry) can arrive before Graph's successful response is recorded.
   await recordScheduledMessage(messageId, ref, delivery.state, delivery);
@@ -151,6 +151,7 @@ export async function recordWindowClosedStatuses(
           continue;
         }
         if (item.status !== "failed") continue;
+        await loseScheduledCard(item.id, state);
         const closed = items(item.errors).some((error) => record(error)?.code === REENGAGEMENT_CODE);
         if (closed) await state.set(`scheduled-window-closed:${item.id}`, true, RESULT_TTL);
         // Any failed status for a notice means the member can no longer be expected to reply to it.
@@ -165,6 +166,25 @@ export async function recordWindowClosedStatuses(
       }
     }
   }
+}
+
+type CardState = { get<T>(key: string): Promise<T | null>; set(key: string, value: unknown, ttlMs?: number): Promise<unknown> };
+const scheduledCardKey = (messageId: string) => "scheduled-card:" + messageId;
+const lostCardKey = (messageId: string) => "scheduled-card-lost:" + messageId;
+
+/** Meta can accept the card of a waiting run and refuse it in a later status. Then nobody sees it, so the run must not wait. Throws if it already did. */
+export async function followScheduledCard(messageId: string, card: string, state: CardState) {
+  await state.set(scheduledCardKey(messageId), card, RESULT_TTL);
+  if (await state.get(lostCardKey(messageId))) throw new Error(WINDOW_CLOSED);
+  // The message went out again under another ID, which can be refused as well.
+  const retry = await state.get<string>(`br-scheduled-retry:${messageId}`);
+  if (retry) await followScheduledCard(retry, card, state);
+}
+
+async function loseScheduledCard(messageId: string, state: CardState) {
+  await state.set(lostCardKey(messageId), true, RESULT_TTL);
+  const card = await state.get<string>(scheduledCardKey(messageId));
+  if (card) await (await import("./scheduled-budget")).dropScheduledCard(card);
 }
 
 /** Meta can accept a message and refuse it in a later status, when the member last wrote more than 24 hours ago. Throws if it already did. */
@@ -193,6 +213,8 @@ async function trackScheduledRetry(original: string, retry: string, delivery: De
   const { state } = delivery;
   // Record the retry before reading scheduled-message so a fast 131026 webhook never races the send path.
   await state.set(`br-scheduled-retry:${original}`, retry, RESULT_TTL);
+  const card = await state.get<string>(scheduledCardKey(original));
+  if (card) await followScheduledCard(retry, card, state).catch(() => loseScheduledCard(retry, state));
   const ref = await state.get<ScheduledSend>(`scheduled-message:${original}`);
   if (ref) await linkScheduledRetry(original, retry, ref, state, delivery);
 }

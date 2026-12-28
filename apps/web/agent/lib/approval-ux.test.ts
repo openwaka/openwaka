@@ -16,6 +16,7 @@ import { alwaysApproved, alwaysOffer, offeredAlwaysApprove } from "../../lib/con
 import { shownPart, shownPartLine } from "../../lib/shown-part";
 import { slackAlwaysSelection, slackViewSelection, telegramAlwaysSelection, whatsappAlwaysSelection, slackBatchSelection, telegramBatchControls, telegramBudgetSelection, whatsappBudgetSelection } from "./batch-channel-controls";
 import { batchPrompt, renamePrompt, singlePrompt } from "./connector-approval-copy";
+import { consentSection } from "./scheduled-consent-copy";
 import { formatScheduleSummary } from "../tools/reminders";
 import {
   buildLocalizedChatSdkApproval,
@@ -607,15 +608,38 @@ describe("approval-ux channel card rendering", () => {
     const parts = { controls: { text: "Approve", blocks: [
       { type: "container", child_blocks: [{ type: "rich_text" }, { type: "actions", elements: [] }] },
     ] } };
-    for (const status of ["open", "settled"]) {
+    for (const [status, name] of [["open", "send_slack_dm"], ["settled", "send_slack_dm"], ["open", "post_to_slack_channel"], ["settled", "post_to_slack_channel"]]) {
       const { controls } = localizeSlackApprovalCard({ interaction: {
-        status, call: { name: "send_slack_dm" }, request: { kind: "approval", prompt },
+        status, call: { name }, request: { kind: "approval", prompt },
       } }, parts);
       const blocks = JSON.stringify(controls.blocks);
       assert.match(blocks, /"type":"mrkdwn"/);
       assert.ok(blocks.includes("Recipient: Alice (@alex)") && blocks.includes("_From Kim via Waka_"));
       assert.ok(blocks.includes("*Weekly sales*") && blocks.includes("• <https://example.test/sales|Report>"));
       assert.doesNotMatch(blocks, /\*\*|<!here>|<@U123456789>|<@alex>/);
+    }
+  });
+
+  it("names a private channel on the card for a post, before and after the answer", () => {
+    for (const [title, line] of [
+      ["Review this request", "Post this in <#C0123456789>?"], ["请核对这项操作", "把这条消息发到 <#C0123456789> 吗？"],
+      ["Confira esta solicitação", "Publicar esta mensagem em <#C0123456789>?"], ["Anfrage prüfen", "Diesen Beitrag in <#C0123456789> veröffentlichen?"],
+    ]) {
+      const prompt = `${line}\nAsk an admin (<@U123456789>, <#C9876543210>).\n\n**Digest** <!here>`;
+      const parts = { controls: { text: prompt, blocks: [
+        { type: "container", title: { type: "plain_text", text: prompt }, child_blocks: [{ type: "rich_text" }, { type: "actions", elements: [] }] },
+      ] } };
+      const card = (status: string) => localizeSlackApprovalCard({ interaction: {
+        status, call: { name: "post_to_slack_channel" }, request: { kind: "approval", prompt },
+      } }, parts, inferApprovalLocale(prompt)).controls.blocks;
+      const [open] = card("open") as { title: { text: string }; child_blocks: { text: { type: string; text: string } }[] }[];
+      const [settled] = card("settled") as { text: { type: string; text: string } }[];
+      assert.equal(open!.title.text, title);
+      for (const { type, text } of [open!.child_blocks[0]!.text, settled!.text]) {
+        assert.equal(type, "mrkdwn");
+        assert.equal(text.split("\n")[0], line);
+        assert.ok(text.includes("(&lt;@U123456789&gt;, &lt;#C9876543210&gt;)") && !text.includes("<!here>"), text);
+      }
     }
   });
 
@@ -872,6 +896,21 @@ describe("approval-ux channel card rendering", () => {
     }
   });
 
+  it("shows the actions a scheduled task may take in full and as plain text", () => {
+    const actions = consentSection([{
+      action: {}, actionId: "gmail.send_email", account: { provider: "gmail", label: "work@example.test", scope: "personal", sharedBy: null },
+      fixed: { to: "boss@example.test", subject: "Report <!channel>" }, variable: ["body"],
+    }], "en", "waka-slack");
+    const prompt = ["Schedule Weekly report?", "Every Mon 09:00", "x".repeat(2000), "y".repeat(1500), ...actions].join("\n");
+    const card = localizeSlackApprovalCard({ interaction: { status: "open", call: { name: "schedule_task" }, request: { kind: "approval", prompt } } }, { controls: { text: "", blocks: [{
+      type: "container", title: { type: "plain_text", text: "" }, subtitle: { type: "mrkdwn", text: "" }, child_blocks: [{ type: "rich_text", elements: [] }],
+    }] } }, "en");
+    const text = JSON.stringify(card.controls.blocks);
+    for (const line of actions.slice(0, 3)) assert.ok(text.includes(line), line);
+    assert.match(text, /Waka fills in on each run: Message/);
+    assert.doesNotMatch(text, /"mrkdwn"[^}]*Report <!channel>/);
+  });
+
   it("builds localized WhatsApp Chat SDK approval cards with Eve action IDs", () => {
     const rendered = buildLocalizedChatSdkApproval(
       {
@@ -1078,13 +1117,22 @@ describe("approval-ux channel card rendering", () => {
   });
 });
 
-it("shows localized three-way AIsa choices and maps the extra button to the same native approval", () => {
-  for (const [locale, line, labels] of [
-    ["en", "Optional conversation budget (7 days)", ["Approve", "Approve up to US$1", "Deny"]],
-    ["zh", "可选话题预算（7 天）", ["批准", "本话题 $1 内放行", "拒绝"]],
-    ["pt-BR", "Orçamento opcional da conversa (7 dias)", ["Aprovar", "Aprovar até US$1", "Recusar"]],
+it("shows localized three-way AIsa choices and maps the extra button to the same native approval", t => {
+  const pricing = { WAKA_BILLING: "1", WAKA_CREDIT_USD: "0.0025", WAKA_CREDIT_MARKUP: "1.25" };
+  // Without billing, with billing, and a card from before cards showed credits.
+  for (const [env, locale, line, amount, labels, short] of [
+    [{ WAKA_BILLING: "" }, "en", "Optional conversation budget (7 days)", "US$1", ["Approve", "Approve up to US$1", "Deny"]],
+    [{ WAKA_BILLING: "" }, "zh", "可选话题预算（7 天）", "US$1", ["批准", "本话题 $1 内放行", "拒绝"]],
+    [{ WAKA_BILLING: "" }, "pt-BR", "Orçamento opcional da conversa (7 dias)", "US$1", ["Aprovar", "Aprovar até US$1", "Recusar"]],
+    [pricing, "en", "Optional conversation budget (7 days)", "500 credits", ["Approve", "Approve up to 500 credits", "Deny"], "Up to 500 credits"],
+    [pricing, "zh", "可选话题预算（7 天）", "500 积分", ["批准", "本话题 500 积分内放行", "拒绝"]],
+    [pricing, "pt-BR", "Orçamento opcional da conversa (7 dias)", "500 créditos", ["Aprovar", "Aprovar até 500 créditos", "Recusar"], "Até 500 créditos"],
+    [pricing, "de", "Optionales Budget für die Unterhaltung (7 Tage)", "500 Credits", ["Freigeben", "Bis 500 Credits freigeben", "Ablehnen"], "Bis 500 Credits"],
+    [pricing, "en", "Optional conversation budget (7 days)", "US$1", ["Approve", "Approve up to US$1", "Deny"]],
   ] as const) {
-    const prompt = "Run?\n• Lookup\n" + line + " · US$1";
+    t.mock.reset();
+    t.mock.property(process, "env", { ...process.env, ...env });
+    const prompt = "Run?\n• Lookup\n" + line + " · " + amount;
     const request = { kind: "approval", prompt, options: STD_OPTIONS };
     const interaction = { interactionId: "lookup", status: "open", call: { name: "aisa_run" }, request };
     const attrs = { budgetInteraction: "lookup", budgetMicros: "1000000" };
@@ -1094,7 +1142,7 @@ it("shows localized three-way AIsa choices and maps the extra button to the same
     assert.deepEqual(telegramBudgetSelection(buttons[1].callback_data), attrs);
     assert.equal(telegramBudgetSelection(buttons[0].callback_data), null);
     const whatsapp = buildLocalizedChatSdkApproval(interaction, "eve_input:", locale);
-    assert.deepEqual(whatsapp.buttons.map(button => button.label), labels);
+    assert.deepEqual(whatsapp.buttons.map(button => button.label), [labels[0], short ?? labels[1], labels[2]]);
     assert.deepEqual(whatsappBudgetSelection(whatsapp.buttons[1].id, whatsapp.buttons[1].value), attrs);
     assert.equal(whatsappBudgetSelection(whatsapp.buttons[0].id, whatsapp.buttons[0].value), null);
     const actions = { type: "actions", elements: STD_OPTIONS.map(({ label, id }, i) => ({
@@ -1113,17 +1161,21 @@ it("shows localized three-way AIsa choices and maps the extra button to the same
   }
 });
 
-it("keeps the Always approve button on prompts stored before scheduled tasks became automations", () => {
+it("keeps the Always approve button on prompts stored with an earlier offer", () => {
   const earlier = {
-    en: "Always approve runs this tool automatically on this account, including scheduled tasks.",
-    zh: "始终允许后，此工具将在这个账号上自动运行，包括定时任务。",
-    "pt-BR": "A aprovação automática vale para esta ferramenta nesta conta, inclusive em tarefas agendadas.",
-    de: "Immer genehmigen gilt für dieses Tool auf diesem Konto, auch bei geplanten Aufgaben.",
+    en: ["Always approve runs this tool automatically on this account, including automations.",
+      "Always approve runs this tool automatically on this account, including scheduled tasks."],
+    zh: ["始终允许后，此工具将在这个账号上自动运行，包括自动任务。", "始终允许后，此工具将在这个账号上自动运行，包括定时任务。"],
+    "pt-BR": ["A aprovação automática vale para esta ferramenta nesta conta, inclusive em automações.",
+      "A aprovação automática vale para esta ferramenta nesta conta, inclusive em tarefas agendadas."],
+    de: ["Immer genehmigen gilt für dieses Tool auf diesem Konto, auch bei Automatisierungen.",
+      "Immer genehmigen gilt für dieses Tool auf diesem Konto, auch bei geplanten Aufgaben."],
   };
-  for (const locale of ["en", "zh", "pt-BR", "de"] as const) {
+  for (const locale of ["en", "zh", "pt-BR", "de"] as const) for (const offer of earlier[locale]) {
     const prompt = singlePrompt({ actionId: "shop.send_email", input: { to: "shop@example.test" }, language: locale, canAlwaysApprove: true }, "waka-slack");
-    const stored = prompt.replace(alwaysOffer[locale], earlier[locale]);
+    const stored = prompt.replace(alwaysOffer[locale], offer);
     assert.notEqual(stored, prompt);
+    assert.ok(offeredAlwaysApprove(stored), offer);
     assert.deepEqual(offeredAlwaysApprove(stored), offeredAlwaysApprove(prompt));
   }
 });

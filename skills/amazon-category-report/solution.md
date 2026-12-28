@@ -52,7 +52,7 @@ Here is a real run: a first look at "camping hammock" on Amazon US. Waka sent ba
 
 ### FAQ
 - **What data sources does this skill use?**
-  It runs on Waka's built-in AIsa commerce data (live Amazon listings, Keepa parent-child structures, and optional Stage-2 reviews, keyword competition, and 1688 sourcing lookups). You do not need to connect personal marketplace credentials.
+  It runs on Waka's built-in AIsa commerce data (live Amazon listings, Keepa parent-child structures, and optional Stage-2 reviews, keyword competition, and supplier price lookups). You do not need to connect personal marketplace credentials.
 - **What is the difference between a first-batch check and a full report?**
   A first-batch check audits market size, brand share, price bands, and benchmark samples under a small budget cap so you can screen categories quickly. When you decide a category is worth continuing, you can supply landed-cost assumptions or run Stage 2 for profit math, 1–3 star reviews, keywords, and compliance.
 - **Can I get the report in Chinese or Portuguese for a US keyword?**
@@ -111,7 +111,7 @@ Here is a real run: a first look at "camping hammock" on Amazon US. Waka sent ba
 
 ### FAQ
 - **这份分析的数据从哪里来，需要我自己接亚马逊后台吗？**
-  不需要接个人卖家账号。技能直接调用 Waka 内置的 AIsa 电商数据（亚马逊商品与 Keepa 父子体结构，以及二阶段可选的差评、关键词和 1688 货源查询）。
+  不需要接个人卖家账号。技能直接调用 Waka 内置的 AIsa 电商数据（亚马逊商品与 Keepa 父子体结构，以及二阶段可选的差评、关键词和货源价格查询）。
 - **首轮排查和后续深度分析有什么区别？**
   首轮排查控制在极小预算内，快速看清类目规模、头部占比、主攻价格带和首批对标样品；确认值得继续后，再补充到岸成本假设或继续跑利润、1–3 星差评、关键词与合规。
 - **调研美国站英文关键词时，报告能直接输出中文吗？**
@@ -170,7 +170,7 @@ Veja uma execução real: uma primeira análise de "camping hammock" na Amazon E
 
 ### FAQ
 - **De onde vêm os dados e preciso conectar minha conta da Amazon?**
-  Não precisa conectar credenciais de vendedor. A skill usa os dados de e-commerce da AIsa integrados à Waka (anúncios da Amazon, estrutura Keepa e, em etapas seguintes, avaliações, palavras-chave e cotações no 1688).
+  Não precisa conectar credenciais de vendedor. A skill usa os dados de e-commerce da AIsa integrados à Waka (anúncios da Amazon, estrutura Keepa e, em etapas seguintes, avaliações, palavras-chave e cotações de fornecedores).
 - **Qual a diferença entre a checagem inicial e o relatório completo?**
   A checagem inicial audita receita, concentração de marcas, faixas de preço e amostras de referência com orçamento reduzido. Se o nicho valer a pena, você envia suas premissas de custo ou roda a Etapa 2 para margem, avaliações 1–3 estrelas, palavras-chave e conformidade.
 - **Posso pedir o relatório em português pesquisando um termo da Amazon EUA?**
@@ -229,7 +229,7 @@ Hier ein echter Lauf: ein erster Blick auf „camping hammock“ auf Amazon US. 
 
 ### FAQ
 - **Welche Datenquellen nutzt dieser Skill?**
-  Er läuft auf den integrierten AIsa-Handelsdaten von Waka (aktuelle Amazon-Angebote, Keepa-Eltern-Kind-Strukturen sowie optional Rezensionen aus Stufe 2, Keyword-Wettbewerb und 1688-Sourcing-Abfragen). Sie müssen keine persönlichen Marktplatz-Zugangsdaten verbinden.
+  Er läuft auf den integrierten AIsa-Handelsdaten von Waka (aktuelle Amazon-Angebote, Keepa-Eltern-Kind-Strukturen sowie optional Rezensionen aus Stufe 2, Keyword-Wettbewerb und Abfragen zu Lieferantenpreisen). Sie müssen keine persönlichen Marktplatz-Zugangsdaten verbinden.
 - **Was ist der Unterschied zwischen einem Erstcheck und einem vollständigen Bericht?**
   Ein Erstcheck prüft Marktgröße, Markenanteil, Preisbänder und Vergleichsstichproben mit einem kleinen Budgetlimit, damit Sie Kategorien schnell aussieben können. Wenn Sie entscheiden, dass sich eine Kategorie weiterzuverfolgen lohnt, können Sie Annahmen zu den Einstandskosten liefern oder Stufe 2 für Gewinnrechnung, 1- bis 3-Sterne-Rezensionen, Keywords und Compliance starten.
 - **Kann ich den Bericht für ein US-Stichwort auf Chinesisch oder Portugiesisch bekommen?**

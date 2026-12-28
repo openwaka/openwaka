@@ -42,7 +42,7 @@ export default defineEval<typeof config>({
       const answer = replies().slice(offset).join("\n"), receipt = f.receipts[0];
       await Promise.all(f.observers);
       f.answers.push(card, answer);
-      f.check(streamed(f).filter(c => c.name === "connector_execute_action" && c.input.includes("gmail.send_email")).length,
+      f.check(streamed(f).filter(c => c.name === "integration_execute" && c.input.includes("gmail.send_email")).length,
         "one requested send tool call", 1);
       f.check(f.attempts.length === 1 && f.receipts.length === 1 && receipt.status === 200 &&
         receipt.connectedAccountId === box.connectedAccountId && receipt.userId === actor.memberId &&

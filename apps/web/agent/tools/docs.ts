@@ -59,13 +59,14 @@ import { memberLocale } from "../lib/connector-sign-in";
 import { docPdfDelivery } from "../lib/doc-export";
 import { checkDocData, docDataInput, docDataLines, docDataSchema, requireDocDataNames, resolveDocData } from "../lib/doc-live-data";
 import { isGoalWake } from "../lib/goal-auth";
-import { webGoalRoom } from "../lib/web-conversation";
+import { TEAM_AUDIENCE, webGoalRoom } from "../lib/web-conversation";
 import { reminderChatOf } from "../lib/identity";
+import { movedToPrivate, privateChatUrl } from "../lib/private-chat";
 import { claimReview, reviewedApproval } from "../lib/reviewed-change";
 import { SETTINGS_LABELS, settingsPrompt, type Line } from "../lib/settings-approval-copy";
 import { hasSlackReview, stageSlackDoc } from "../lib/slack-external-review";
 import { currentTelegramLink } from "../lib/telegram-auth";
-import { commentRun, sameInteractiveRequester, type MemberAuth, isExternalSlackSender, memberScope, needsUserApproval, parseToolInput, requireMember, WRITE_UNKNOWN } from "../lib/tool-support";
+import { sameInteractiveRequester, type MemberAuth, isExternalSlackSender, memberScope, needsUserApproval, parseToolInput, requireMember, WRITE_UNKNOWN } from "../lib/tool-support";
 import { verifyScheduledRun } from "../lib/whatsapp-auth";
 import { CHAT_FILE_LIMIT, sandboxFilePath } from "../lib/whatsapp-files";
 import { shellQuote, workspaceDirectory } from "../lib/workspace";
@@ -365,12 +366,19 @@ export async function readBoundedWorkspaceFile(
 
 class StoredSourceVerificationError extends Error {}
 
+/** Only the people of the goal read this conversation, so its new Docs are for them. A goal open to the whole team publishes as elsewhere. */
+const namedReaders = (auth: MemberAuth) => {
+  const audience = auth.current?.attributes.webAudience;
+  return !!audience && audience !== TEAM_AUDIENCE;
+};
+
 /** Who can open a new Doc from a shared goal: its people now. The creator needs no grant. Undefined in every other chat. */
 async function goalReaders(auth: MemberAuth) {
   const { webAudience, webThreadId } = auth.current?.attributes ?? {};
   if (!webAudience) return;
   const identity = await requireMember(auth);
   const room = await webGoalRoom(identity, String(webThreadId));
+  if (room?.team && !namedReaders(auth)) return;
   return room?.memberIds.filter(id => id !== identity.memberId) ?? [];
 }
 
@@ -600,7 +608,7 @@ export function publishDocTool(
         } catch (error) {
           return { type: "denied", reason: (error as Error).message };
         }
-        const validationError = validatePublishArgs(args, !!session.auth.current?.attributes.webAudience);
+        const validationError = validatePublishArgs(args, namedReaders(session.auth));
         if (validationError) {
           return { type: "denied", reason: validationError };
         }
@@ -612,9 +620,8 @@ export function publishDocTool(
           const actor = await docActor(session, "update");
           const { doc, canManage, currentVersion, sourceFormat } = await readDoc({ ...actor, docId: args.docId });
           if (sourceFormat === "app") return { type: "denied", reason: "Use publish_site for Sites with sign-in." };
-          if (doc.visibility === "public" && session.auth.current?.attributes.scheduledOccurrenceId && !commentRun(session.auth)) {
-            return needsUserApproval(session.auth);
-          }
+          const asked = needsUserApproval(session.auth);
+          if (doc.visibility === "public" && asked !== "user-approval") return asked;
           if (!canManage) {
             return { type: "denied", reason: "Only the document creator or a workspace admin can update this document." };
           }
@@ -641,7 +648,7 @@ export function publishDocTool(
           };
           if (callId) rememberTarget(callId, target);
           rememberTarget(doc.id, target);
-          return needsUserApproval(session.auth);
+          return asked;
         } catch (error) {
           return { type: "denied", reason: (error as Error).message };
         }
@@ -793,7 +800,7 @@ export function publishDocTool(
           const { doc, currentVersionId } = await readDoc({ ...actor, docId: args.docId! });
           if (!live) sources = await docDataSources(currentVersionId);
           effectiveTitle = doc.title;
-          if (doc.visibility === "public" && (!ctx.approval || (scheduled && !commentRun(auth)))) throw new DocError("visibility_conflict");
+          if (doc.visibility === "public" && (!ctx.approval || needsUserApproval(auth) !== "user-approval")) throw new DocError("visibility_conflict");
           expectedVisibility = doc.visibility;
         }
 
@@ -1045,9 +1052,23 @@ type ManagingActor = Awaited<ReturnType<typeof managingActor>>;
 /** Who could open the Doc before and after, by the rules of the Share dialog on its page. */
 async function planSharing({ action, docId, people }: z.infer<typeof manageInputSchema>, actor: ManagingActor, session: ToolContext["session"]) {
   const { organizationId } = actor, turnOff = action === "turn_off_public_link";
-  // The card and the result name the people a Doc is shared with.
-  if (actor.teamOnly && !turnOff) throw new Error("Who can open a Doc is only changed in a direct chat with Waka. Nothing changed.");
-  const { doc, currentVersionId, canManage } = await readDoc({ ...actor, docId });
+  const teamBroad = turnOff || action === "make_public" || action === "share_team";
+  // Changing named readers or narrowing to private names people on the card and result, so keep it in a direct chat.
+  if (actor.teamOnly && !teamBroad) {
+    throw new Error(movedToPrivate("Who can open a Doc is only changed in a direct chat with Waka or with Share on its page. Nothing changed.",
+      await privateChatUrl(organizationId, session.auth.current?.authenticator), docUrl(docId, { visibility: "team", primaryOrigin: authBaseURL(), publicOrigin: docsPublicOrigin() })));
+  }
+  let read;
+  try {
+    read = await readDoc({ ...actor, docId });
+  } catch (error) {
+    if (actor.teamOnly && error instanceof DocError && error.code === "not_found" && (action === "share_team" || action === "make_public")) {
+      throw new Error(movedToPrivate("No team Doc with this ID was found here. If it is restricted to specific people, change who can open it in a direct chat with Waka or with Share on its page. Nothing changed.",
+        await privateChatUrl(organizationId, session.auth.current?.authenticator), docUrl(docId, { visibility: "team", primaryOrigin: authBaseURL(), publicOrigin: docsPublicOrigin() })));
+    }
+    throw error;
+  }
+  const { doc, currentVersionId, canManage } = read;
   if (!canManage) throw new DocError("forbidden");
   const { memberId, role } = await settingsActor(session.auth), specific = doc.visibility === "specific";
   if (turnOff && doc.visibility !== "public") throw new Error("This Doc has no public link. Nothing changed.");
@@ -1080,10 +1101,21 @@ async function planSharing({ action, docId, people }: z.infer<typeof manageInput
   }
   const wider = visibility === "public" || specific && (visibility === "team" || after.some(id => !before.includes(id)));
   const sources = wider ? await docDataSources(currentVersionId) : [];
-  if ((await docDataAccounts(sources)).some(({ personal }, index) => personal && sources[index]!.memberId !== memberId)) throw new DocError("data_owner_required");
+  const sourceAccounts = sources.length ? await docDataAccounts(sources) : [];
+  if (sourceAccounts.some(({ personal }, index) => personal && sources[index]!.memberId !== memberId)) throw new DocError("data_owner_required");
+  if (actor.teamOnly && sourceAccounts.some(({ personal }) => personal)) {
+    throw new Error(movedToPrivate("This Doc uses a personal live data source, so making it public is confirmed in a direct chat with Waka or with Share on its page. Nothing changed.",
+      await privateChatUrl(organizationId, session.auth.current?.authenticator), docUrl(docId, { visibility: "team", primaryOrigin: authBaseURL(), publicOrigin: docsPublicOrigin() })));
+  }
   const confirmData = sources.length ? await docDataConfirmation(currentVersionId, sources, visibility, after) : undefined;
   return {
     pin: JSON.stringify([action, doc.id, doc.title, currentVersionId, doc.visibility, before, visibility, after, confirmData]),
+    /** People outside could open it, or the console asks again: a public link, or live data that more people will see. */
+    asks: doc.visibility === "public" || visibility === "public" || sources.length > 0,
+    /** The change itself. A model reads it more reliably than both full lists of readers on the card. */
+    change: { doc: doc.title, ...(action === "remove_people" ? { remove: list(chosen) } : action === "add_people" ? { giveAccessTo: list(chosen) }
+      : action === "share_team" ? { giveAccessTo: "Everyone in the team" }
+      : { openToNow: specific ? list(before) : "Everyone in the team", ...(action === "share_only_with" && { onlyThesePeople: list(chosen) }) }) },
     async lines(locale: Locale): Promise<Line[]> {
       const labels = SETTINGS_LABELS[locale];
       const who = (scope: DocVisibility, ids: string[]) => scope === "public" ? labels.anyoneWithLink : scope === "team" ? labels.wholeTeam
@@ -1108,6 +1140,15 @@ async function planSharing({ action, docId, people }: z.infer<typeof manageInput
     },
   };
 }
+
+/** What the check reads about a change of who in the team can open a Doc. */
+const TEAM_READERS: Partial<Record<z.infer<typeof manageInputSchema>["action"], string>> = {
+  make_private: "Makes a Doc private: from now on only its creator and the team's admins can open it. It can be shared again.",
+  share_only_with: "Limits who can open a Doc to these people, next to its creator and the team's admins, who always can. It can be shared again.",
+  remove_people: "Removes these people from the list of who can open a Doc. Everyone else on the list keeps access. They can be added again.",
+  add_people: "Lets these colleagues open a Doc, too. They can be removed again.",
+  share_team: "Lets everyone in the team open a Doc. It can be limited again.",
+};
 
 export function manageDocTool(blobs: () => BlobStore = workspaceBlobStore) {
   async function plan(input: z.infer<typeof manageInputSchema>, session: ToolContext["session"]) {
@@ -1146,15 +1187,21 @@ export function manageDocTool(blobs: () => BlobStore = workspaceBlobStore) {
   return defineTool({
     description: "Rename a published Doc, restore one of its earlier versions as the new current version, or change who can open it, only when explicitly asked. " +
       "make_private leaves the creator and workspace admins. share_only_with replaces the list of people, add_people and remove_people change it. turn_off_public_link leaves the whole team. " +
-      "In direct chat share_team grants team access and make_public grants anyone with the link access. " +
-      "Uses the docId from /p/{id} or list_docs. The requester confirms, including any live data others will see. To change content or live data, use publish_doc.",
+      "share_team grants team access and make_public grants anyone with the link access (in a shared room, only for team or public Docs without personal live data sources). " +
+      "Uses the docId from /p/{id} or list_docs. When it needs approval, the requester sees a card by itself, including any live data others will see. To change content or live data, use publish_doc.",
     inputSchema: manageInputSchema,
     availableInSubagents: false,
     approval: reviewedApproval("doc-change-target", async (toolInput, { session }) => {
       const input = parseToolInput(manageInputSchema, toolInput);
       const planned = await plan(input, session).catch(error => { throw failure(error) ?? error; });
       const { actor, pin } = planned, locale = input.language ?? await memberLocale(actor.userId), channel = session.auth.current!.authenticator;
-      if ("apply" in planned) return { actor, pin, prompt: settingsPrompt("shareDoc", await planned.lines(locale), locale, channel) };
+      const check = (description: string, change: Record<string, unknown>) => ({
+        action: "manage_doc." + input.action, description, locale, reaches: "only colleagues in the team", input: change,
+      });
+      if ("apply" in planned) return {
+        actor, pin, prompt: settingsPrompt("shareDoc", await planned.lines(locale), locale, channel),
+        ...(!planned.asks && TEAM_READERS[input.action] && { check: check(TEAM_READERS[input.action]!, planned.change) }),
+      };
       const { doc, currentVersion, live } = planned, labels = SETTINGS_LABELS[locale];
       const lines = input.action === "rename" ? [{ from: doc.title, to: input.title }] : [
         { to: doc.title }, { label: labels.version, to: String(input.version) }, { label: labels.current, to: String(currentVersion) },
@@ -1166,8 +1213,12 @@ export function manageDocTool(blobs: () => BlobStore = workspaceBlobStore) {
         }[locale]] : []),
         ...(live ? await docDataLines(live.sources, { visibility: doc.visibility, memberIds: live.memberIds }, locale) : []),
       ];
-      return { actor, pin, prompt: settingsPrompt(input.action === "rename" ? "renameDoc" : "restoreDoc",
-        [...lines, ...(doc.visibility === "public" ? [labels.publicDoc] : [])], locale, channel) };
+      return {
+        actor, pin, prompt: settingsPrompt(input.action === "rename" ? "renameDoc" : "restoreDoc",
+          [...lines, ...(doc.visibility === "public" ? [labels.publicDoc] : [])], locale, channel),
+        // Readers outside see a public Doc change, and the console confirms a restore.
+        ...(input.action === "rename" && doc.visibility !== "public" && { check: check("Renames a Doc.", { from: doc.title, to: input.title }) }),
+      };
     }),
     async execute(raw, ctx) {
       const input = parseToolInput(manageInputSchema, raw);

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import { startFakeMcpServer } from "@waka/connector-client/testing";
@@ -19,12 +20,15 @@ import connectorBatch from "../hooks/connector-batch";
 import workspaceSettings from "../tools/workspace_settings";
 import { approvalCard } from "./approval-fixture";
 import { localizeSlackApprovalCard } from "./approval-ux";
+import { reasonCopy } from "./connector-approval-copy";
+import { scriptedDecisions } from "./decision-fixture";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
 import { captureSlackDms, slackWorkspace } from "./slack-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
 const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
+const { ContextContainer, contextStorage } = requireEve("#context/container.js");
 const evaluate = dynamicEvaluate(workspaceSettings);
 after(() => db.$client.end());
 
@@ -86,6 +90,50 @@ function captureEmails(t: TestContext) {
   return sent;
 }
 
+test("a setting an admin asked for changes without a card, except when it reaches anyone outside or changes when Waka asks", async t => {
+  const { f, peerCtx, card, org, actor } = await setup(t);
+  assert.ok((await addMcpServer(actor, { name: "Orders", url: "https://orders.example.test/mcp", auth: { type: "none" } })).ok);
+  await addApi(f.orgId, "Billing");
+  const { say, model, states } = scriptedDecisions(t, f.userId);
+  say("Rename the team to Acme Labs");
+  await contextStorage.run(new ContextContainer(), async () => {
+    const rename = card({ action: "update_org", name: "Acme Labs" });
+    assert.equal(await rename.request(), "approved");
+    assert.match(states[0]!, /Action: workspace_settings\.update_org\n[^]*"change":"Change settings for the whole team\?"[^]*"to":"Acme Labs"/);
+    assert.equal((await rename.unapproved()).ok, true);
+    assert.equal((await org()).name, "Acme Labs");
+    const off = card({ action: "manage_mcp_server", server: "Orders", enabled: false });
+    assert.equal(await off.request(), "approved");
+    assert.equal((await off.unapproved()).ok, true);
+    assert.equal(await card({ action: "manage_mcp_server", server: "Orders", enabled: true }).request(), "approved");
+    const domain = "acme-" + randomUUID().slice(0, 8) + ".test";
+    await db.update(tables.user).set({ email: "admin@" + domain, emailVerified: true }).where(eq(tables.user.id, f.userId));
+    const invite = card({ action: "invite_members", emails: ["new@" + domain] });
+    assert.equal(await invite.request(), "approved");
+    assert.match(states.at(-1)!, /Invites these colleagues[^]*new@acme-/);
+    assert.equal((await invite.unapproved()).ok, true);
+    const asked = states.length;
+    for (const input of [
+      { action: "invite_members", emails: ["new@" + domain, "someone@partner.test"] },
+      { action: "invite_members", emails: Array.from({ length: 10 }, (_, i) => `new${i}@${domain}`) },
+      { action: "manage_custom_api", api: "Billing", permission: { actionId: "GET", mode: "ask" } }, { action: "invite_members", emails: ["new@example.test"] },
+    ]) {
+      const wide = card({ ...input, language: "en" });
+      assert.equal(await wide.request(), "user-approval", input.action);
+      await assert.rejects(wide.unapproved, /fresh approval/);
+    }
+    assert.equal(states.length, asked, "these never reach the model");
+    assert.equal((await card({ action: "update_org", name: "Mine" }, peerCtx).request() as unknown as { type: string }).type, "denied");
+    model.error = true;
+    assert.equal(await card({ action: "update_org", name: "Other" }).request(), "user-approval", "without the model, a setting waits");
+    model.error = false;
+    model.asked = 0.64;
+    const extra = card({ action: "toggle_system_routine", routine: "heartbeat", enabled: true, language: "en" });
+    assert.equal(await extra.request(), "user-approval");
+    assert.ok(extra.prompt().endsWith("\n\n" + reasonCopy.unrequested.en));
+  });
+});
+
 test("reads need no approval and never expose a server's address, keys or header names", async t => {
   const { ctx, peerCtx, tool, card, actor } = await setup(t);
   const fake = await startFakeMcpServer({ tools: [{ name: "list_orders", description: "secret-description" }], requireHeaders: { "x-private-key": "key-value-123" }, echoCredentials: true });
@@ -123,7 +171,7 @@ test("update_org shows old and new values, saves them once and reports the chang
   const events = captureProductEvents(t);
   const input = { action: "update_org", name: "North  wind", locale: "de", timeZone: "Europe/Berlin", defaultModel: "anthropic/claude-opus-5.6", language: "en" };
   const review = card(input);
-  await assert.rejects(review.unapproved, /requires approval/);
+  await assert.rejects(review.unapproved, /fresh approval/);
   assert.equal(await review.approve(), [
     "Change settings for the whole team?", "Team name · North → North wind", "Reply language · Same as the message → Deutsch",
     "Time zone · Not set → Europe/Berlin", "Default model · Claude Sonnet 5.6 → Claude Opus 5.6", "Members affected (no model of their own) · 1",
@@ -169,6 +217,33 @@ test("an admin turns on cover and a routine only by approving the exact change",
   assert.notEqual(await card({ ...start, enabled: false }, peerCtx).request(), "user-approval", "members cannot change it");
 });
 
+test("the cloud browser is switched in chat by an admin with a card, and only where the installation offers it", async t => {
+  const { ctx, peerCtx, f, tool, org, card } = await setup(t);
+  const before = process.env.WAKA_FLAG_CLOUD_BROWSER;
+  t.after(() => { process.env.WAKA_FLAG_CLOUD_BROWSER = before ?? ""; });
+  const read = async (context: unknown) => (await tool.execute({ action: "get_settings" }, context)).cloudBrowserEnabled;
+  const change = { action: "update_org", cloudBrowserEnabled: true, language: "en" };
+  process.env.WAKA_FLAG_CLOUD_BROWSER = "someone-else";
+  assert.equal(await read(ctx), undefined);
+  assert.match(await card(change).denial(), /does not offer the cloud browser/);
+
+  process.env.WAKA_FLAG_CLOUD_BROWSER = f.orgId;
+  assert.deepEqual([await read(ctx), await read(peerCtx)], [false, false]);
+  assert.match(await card(change, peerCtx).denial(), /Only a team admin/);
+  const review = card(change);
+  await assert.rejects(review.unapproved, /fresh approval/);
+  assert.equal(await review.approve(), "Change settings for the whole team?\nUse websites in a cloud browser · Off → On");
+  assert.equal((await org()).cloudBrowserEnabled, false);
+  assert.equal((await review.execute()).cloudBrowserEnabled, true);
+  assert.equal((await org()).cloudBrowserEnabled, true);
+
+  const off = card({ ...change, cloudBrowserEnabled: false });
+  assert.match(await off.approve(), /On → Off$/);
+  process.env.WAKA_FLAG_CLOUD_BROWSER = "";
+  await assert.rejects(async () => off.execute(), /does not offer the cloud browser/);
+  assert.equal((await org()).cloudBrowserEnabled, true);
+});
+
 test("a stored model that was retired counts as its successor", async t => {
   const { ctx, f, tool, card } = await setup(t);
   await db.update(tables.organization).set({ defaultModel: "anthropic/claude-opus-5.5" }).where(eq(tables.organization.id, f.orgId));
@@ -178,6 +253,9 @@ test("a stored model that was retired counts as its successor", async t => {
   assert.match(prompt, /Claude Opus 5\.6 → Claude Sonnet 5\.6/);
   assert.match(prompt, /no model of their own\) · 1$/, "the member who chose the retired model keeps their own");
   assert.match(await card({ action: "update_org", defaultModel: "anthropic/claude-opus-5.5" }).denial(), /not available/);
+  process.env.WAKA_BILLING = "1";
+  assert.equal((await tool.execute({ action: "get_settings" }, ctx)).availableModels.length, 1);
+  assert.match(await card({ action: "update_org", defaultModel: "anthropic/claude-opus-5.6" }).denial(), /Upgrade to Team/);
 });
 
 test("a change is refused when the plan, the answer or the admin's rights are not what was approved", async t => {
@@ -303,7 +381,9 @@ test("invitations are listed in private only, and revoked or sent again by addre
     ["one@example.test", "member", "Member", false], ["two@example.test", "member", "Member", false],
   ]);
   assert.doesNotMatch(JSON.stringify(invitations), /http|boss-/, "no link or invitation ID");
-  for (const channel of ["CROOM", "GROOM"]) await assert.rejects(tool.execute({ action: "list_invitations" }, f.makeContext(channel)), /only in a direct chat/);
+  for (const channel of ["CROOM", "GROOM"]) {
+    assert.equal((await tool.execute({ action: "list_invitations" }, f.makeContext(channel))).invitations.length, 4);
+  }
   await assert.rejects(tool.execute({ action: "list_invitations" }, peerCtx), /Only a team admin/);
   assert.equal((await tool.execute({ action: "list_invitations" }, f.makeContext("DADMIN"))).invitations.length, 4);
 
@@ -605,7 +685,8 @@ test("a withdrawn card leaves no plan behind", async t => {
   const pins = () => db.$count(tables.chatStateCache, eq(tables.chatStateCache.keyPrefix, "workspace-settings-target"));
   const before = await pins();
   const callId = "call_withdrawn";
-  assert.equal(await tool.approval.request({ ...ctx, callId, toolInput: { action: "update_org", name: "Renamed" } }), "user-approval");
+  const toolInput = { action: "update_org", name: "Renamed" };
+  assert.equal(await contextStorage.run(new ContextContainer(), () => tool.approval.request({ ...ctx, callId, toolInput })), "user-approval");
   assert.equal(await pins(), before + 1);
   const view = foldEvents(emptySessionView(), [
     { type: "turn.started", data: { turnId: "turn", follows: null, cause: { deliveryId: "d" } } },
@@ -648,7 +729,7 @@ test("disconnect reviews the requester's own link", async t => {
   const { f, card } = await setup(t);
   const input = (app: string) => ({ action: "disconnect_chat_app", app, language: "en" });
   const room = f.makeContext("CROOM");
-  for (const app of ["whatsapp", "telegram", "imessage"]) assert.match(await card(input(app), room).denial(), /direct chat/);
+  for (const app of ["whatsapp", "telegram", "imessage"]) assert.match(await card(input(app), room).denial(), /direct chat.*app_redirect.*\/channels\?org=/);
   const memberId = f.memberId;
   await db.insert(tables.telegramBinding).values({ memberId, telegramUserId: f.userId, boundAt: new Date(1000) });
   const stale = card(input("telegram"));

@@ -14,7 +14,7 @@ const OUTCOME: Record<RunStep["outcome"], string> = {
 const CHANNELS: Record<string, string> = { slack: "Slack", teams: "Microsoft Teams", telegram: "Telegram", whatsapp: "WhatsApp", imessage: "iMessage", web: "web" };
 const TEXT_CHARS = 2_000;
 
-const quote = (text: string) => JSON.stringify(text.length > TEXT_CHARS ? Array.from(text).slice(0, TEXT_CHARS).join("") + "…" : text);
+export const quote = (text: string) => JSON.stringify(text.length > TEXT_CHARS ? Array.from(text).slice(0, TEXT_CHARS).join("") + "…" : text);
 
 /** A reply under a stopped run's notice. `person` is how the chat app names the creator, and `others` are their other stopped tasks there. */
 type ThreadReply = { shared: boolean; person: string; others: string[] };

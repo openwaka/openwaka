@@ -3,12 +3,15 @@ import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
 import { db, tables } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
+import { GET as readTeam, PATCH as writeTeam } from "../../app/api/orgs/[orgId]/team/route";
+import { captureProductEvents, ownProperties } from "../analytics/capture-fixture";
 import { setSessionResolverForTests } from "../auth/session-user";
 import { liveBrowserTicket, liveBrowserUrl, readLiveBrowser, removeLiveBrowser, saveLiveBrowser } from "../browser-live";
 import { setConnectCallbackDeliveryForTests } from "../chat-connect-callback";
 import { answerLiveBrowser } from "./browser";
+import { isCloudBrowserEnabled } from "./team-settings";
 
 const key = randomBytes(32).toString("hex"), address = "wss://sandbox.example", callback = "https://waka.test/resume/secret";
 let orgId: string, otherOrg: string, requester: string, admin: string, stranger: string;
@@ -21,6 +24,7 @@ before(async () => {
   for (const [org, user] of [[orgId, requester], [orgId, admin], [otherOrg, stranger]]) await makeTestMember(org, user);
   await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.userId, admin));
   process.env.WAKA_FLAG_CLOUD_BROWSER = `${orgId},${otherOrg}`;
+  await switchBrowser(true);
   setSessionResolverForTests(async () => signedIn);
   setConnectCallbackDeliveryForTests(async (...call) => { delivered.push(call); return delivery; });
 });
@@ -32,6 +36,7 @@ after(async () => {
   await db.$client.end();
 });
 
+const switchBrowser = (cloudBrowserEnabled: boolean) => db.update(tables.organization).set({ cloudBrowserEnabled }).where(eq(tables.organization.id, orgId));
 async function ask(user: string | null, sessionId: string, body: unknown = { action: "watch" }) {
   signedIn = user;
   const response = await answerLiveBrowser(new Request("http://waka.test/api/browser/x", { method: "POST", body: JSON.stringify(body) }), sessionId);
@@ -60,12 +65,59 @@ test("only the requester gets a ticket; for everyone else the browser does not e
   process.env.WAKA_FLAG_CLOUD_BROWSER = otherOrg;
   assert.equal((await ask(requester, sessionId)).status, 404, "the team no longer has the feature");
   process.env.WAKA_FLAG_CLOUD_BROWSER = flag;
+  await switchBrowser(false);
+  assert.equal((await ask(requester, sessionId)).status, 404, "the team switched it off");
+  await switchBrowser(true);
   await db.delete(tables.member).where(eq(tables.member.userId, requester));
   assert.equal((await ask(requester, sessionId)).status, 404, "they left the team");
   await makeTestMember(orgId, requester);
   assert.equal((await ask(requester, sessionId)).status, 200);
   await removeLiveBrowser(sessionId);
   assert.equal((await ask(requester, sessionId)).status, 404, "the browser closed");
+});
+
+test("an admin switches the browser for their own team, and only where the installation offers it", async t => {
+  const listed = process.env.WAKA_FLAG_CLOUD_BROWSER;
+  t.after(async () => { process.env.WAKA_FLAG_CLOUD_BROWSER = listed; await switchBrowser(true); });
+  const [team, next] = [await makeTestOrg(), await makeTestOrg()];
+  t.after(() => dropTestOrgs([team, next]));
+  for (const [org, user, role] of [[team, admin, "admin"], [team, requester, "member"], [next, stranger, "admin"]]) {
+    await makeTestMember(org, user);
+    await db.update(tables.member).set({ role }).where(and(eq(tables.member.organizationId, org), eq(tables.member.userId, user)));
+  }
+  const events = captureProductEvents(t);
+  const settings = async (user: string | null, org: string, body?: unknown) => {
+    signedIn = user;
+    const params = { params: Promise.resolve({ orgId: org }) };
+    const response = await (body === undefined ? readTeam(new Request("http://waka.test"), params)
+      : writeTeam(new Request("http://waka.test", { method: "PATCH", body: JSON.stringify(body) }), params));
+    return [response.status, (await response.json() as { cloudBrowserEnabled?: boolean }).cloudBrowserEnabled];
+  };
+  const on = { cloudBrowserEnabled: true };
+
+  process.env.WAKA_FLAG_CLOUD_BROWSER = "1";
+  for (const [user, org] of [[admin, team], [requester, team], [stranger, next]]) assert.deepEqual(await settings(user, org), [200, false], "1 offers it to every team, and it starts off");
+  assert.deepEqual([await isCloudBrowserEnabled(team), await isCloudBrowserEnabled(next)], [false, false]);
+  assert.deepEqual([(await settings(requester, team, on))[0], (await settings(stranger, team, on))[0], (await settings(null, team, on))[0]], [403, 404, 401]);
+  assert.equal((await settings(admin, team, { ...on, coverOutOfOffice: true }))[0], 400);
+  await events.none();
+  assert.equal(await isCloudBrowserEnabled(team), false);
+
+  assert.deepEqual(await settings(admin, team, on), [200, true]);
+  assert.deepEqual(ownProperties(await events.next()), { product: "waka", org_id: team, source: "web", enabled: true });
+  await settings(admin, team, on);
+  await events.none();
+  assert.deepEqual(await settings(requester, team), [200, true]);
+  assert.deepEqual([await isCloudBrowserEnabled(team), await isCloudBrowserEnabled(next)], [true, false], "another team is not affected");
+
+  for (const flag of ["", "0", next]) {
+    process.env.WAKA_FLAG_CLOUD_BROWSER = flag;
+    assert.equal(await isCloudBrowserEnabled(team), false, "the operator's flag wins over the team's switch");
+    assert.deepEqual(await settings(admin, team), [200, undefined], "and the switch is not shown");
+    assert.equal((await settings(admin, team, { cloudBrowserEnabled: false }))[0], 404);
+  }
+  process.env.WAKA_FLAG_CLOUD_BROWSER = team;
+  assert.equal(await isCloudBrowserEnabled(team), true, "the team's choice is kept meanwhile");
 });
 
 test("a ticket is signed for one browser and lasts 30 seconds", () => {

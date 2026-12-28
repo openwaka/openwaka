@@ -19,7 +19,7 @@ import {
   createInstallerTeam, findInstallerAccount, installerCanCreateTeam, isTeamAdmin, signInInstaller, soleTeamWithoutSlack,
   type SlackInstaller,
 } from "../auth/slack-installer";
-import { deliverConnectCallback } from "../connect-link";
+import { deliverChatConnectCallback } from "../chat-connect-callback";
 import { LOCALES, requestLocale } from "../locale";
 import { SLACK_BOT_SCOPES } from "../slack-app-manifest";
 import { readSlackSettings } from "../slack-config";
@@ -33,10 +33,10 @@ const COOKIE_NAME = "waka_slack_oauth";
 const PENDING_SECONDS = 1800;
 const SLACK_CONNECT_CB_PREFIX = "slack-connect-cb";
 
-let slackCallbackDeliverOverride: typeof deliverConnectCallback | null = null;
+let slackCallbackDeliverOverride: typeof deliverChatConnectCallback | null = null;
 
 /** Test hook: replace the callback call that resumes a Web chat Slack connect turn. */
-export function setSlackConnectCallbackDeliveryForTests(deliver: typeof deliverConnectCallback | null) {
+export function setSlackConnectCallbackDeliveryForTests(deliver: typeof deliverChatConnectCallback | null) {
   slackCallbackDeliverOverride = deliver;
 }
 
@@ -173,6 +173,9 @@ function redirectToSlack(
   return response;
 }
 
+/** The page that shows the outcome: the one the admin started on. */
+const resultPath = (result: string, fromSetup?: boolean) => `${fromSetup ? "/setup" : "/channels"}?slack=${result}`;
+
 export async function startSlackOAuth(
   request: Request,
   orgId: string,
@@ -187,7 +190,7 @@ export async function startSlackOAuth(
       const state = result === "forbidden" ? "admin_required" : "error";
       return redirect(new URL(`/connect/done?state=${state}&service=Slack&svc=slack&code=${result}`, base).href);
     }
-    return redirect(new URL(`/channels?slack=${result}`, base).href);
+    return redirect(new URL(resultPath(result, options?.fromSetup), base).href);
   };
   try {
     const ctx = await requireOrgAdmin(request, orgId);
@@ -500,7 +503,7 @@ export async function completeSlackOAuth(request: Request) {
         : new URLSearchParams({ state: "processing", service: "Slack", svc: "slack" });
       return redirect(new URL(`/connect/done?${params.toString()}`, base).href, clearCookie);
     }
-    const deliver = slackCallbackDeliverOverride ?? deliverConnectCallback;
+    const deliver = slackCallbackDeliverOverride ?? deliverChatConnectCallback;
     if (result === "connected") {
       const delivery = await deliver(pending.connectCallbackUrl, { outcome: "connected", connection: pending.organizationId }).catch(() => "failed" as const);
       const params = new URLSearchParams({ state: "connected", service: "Slack", svc: "slack", delivery });
@@ -518,9 +521,7 @@ export async function completeSlackOAuth(request: Request) {
   if (!pending && result === "invalid_state") {
     return redirect(directResultUrl(base, result, Boolean(await resolveRequestUserId(request))), clearCookie);
   }
-  // Setup shows the step done and what it brought. Chat apps explains anything that went wrong.
-  const path = `${result === "connected" && pending?.fromSetup ? "/setup" : "/channels"}?slack=${result}`;
-  return redirect(new URL(path, base).href, clearCookie);
+  return redirect(new URL(resultPath(result, pending?.fromSetup), base).href, clearCookie);
 }
 
 export async function disconnectSlack(actor: OrgActor) {

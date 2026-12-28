@@ -160,9 +160,10 @@ test("Profile edits private context and only admins see skill usage and the cred
       if (route.request().method() === "GET") await held;
       await route.continue();
     });
-    const commands = owner.waitForResponse((response) => response.url().endsWith("/skill-commands"), { timeout: 30_000 });
-    await owner.reload();
-    await (await commands).finished();
+    // Listen only after the old page is gone: typing "/" above asked for the commands too, and that answer can be late.
+    await owner.reload({ waitUntil: "commit" });
+    const commands = await owner.waitForResponse((response) => response.url().endsWith("/skill-commands"), { timeout: 30_000 });
+    await commands.finished();
     t.assert.equal(await owner.getByText("/usage", { exact: true }).count(), 0, "the history is still loading");
     await owner.evaluate(() => {
       new MutationObserver((_, observer) => {

@@ -42,10 +42,14 @@ export async function ensurePostgres(databaseUrl) {
   }
 }
 
-/** Creates an empty database and migrates it to the current Drizzle baseline. */
+/** Creates an empty database in UTC, as in production, and migrates it to the current Drizzle baseline. */
 export async function createMigratedDatabase(databaseUrl) {
   const database = new URL(databaseUrl).pathname.slice(1);
-  await withAdmin(databaseUrl, (c) => c.query(`CREATE DATABASE "${database}"`));
+  await withAdmin(databaseUrl, async (c) => {
+    await c.query(`CREATE DATABASE "${database}"`);
+    // Some columns have no time zone, and a local server often runs in the zone of its machine.
+    await c.query(`ALTER DATABASE "${database}" SET timezone TO 'UTC'`);
+  });
   await migrateDatabase(databaseUrl);
 }
 

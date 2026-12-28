@@ -48,6 +48,8 @@
   font-size: clamp(30px,3.3vw,56px);
 }
 .editorial:lang(zh) main h1 { font-size: clamp(40px,4.6vw,76px); }
+/* A Chinese page title breaks after punctuation or a space, not inside a word; a phrase wider than the line still breaks. */
+.editorial:lang(zh) #page-hero { word-break: keep-all; overflow-wrap: anywhere; }
 .editorial .ink-button {
   border-radius: 10px;
   background: var(--blue);

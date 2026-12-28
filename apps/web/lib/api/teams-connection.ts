@@ -3,6 +3,7 @@ import { and, eq, sql } from "drizzle-orm";
 
 import { captureConversion } from "../analytics/server";
 import { readTeamsGraphSettings, readTeamsSettings, teamsChatUrl, teamsEnabled, teamsExternalEnabled, teamsOffered, teamsStoreUrl } from "../teams-config";
+import { clearWaitingApprovals } from "../waiting-approvals";
 import type { OrgActor } from "./org-context";
 
 const connection = tables.teamsConnection;
@@ -51,6 +52,7 @@ export async function disconnectTeams(actor: OrgActor, connectionId: string) {
     await tx.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, "openwaka:teams-draft:" + actor.organizationId));
     await tx.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, "openwaka:teams-upload:" + actor.organizationId));
     await tx.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, "openwaka:teams-history:" + actor.organizationId));
+    await clearWaitingApprovals({ orgId: actor.organizationId, channel: "teams" }, tx);
     return "removed";
   });
   if (result === "removed") captureConversion("waka_channel_disconnected", actor.userId, undefined, {

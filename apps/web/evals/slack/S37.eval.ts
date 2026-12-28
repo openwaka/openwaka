@@ -23,8 +23,7 @@ export default defineEval<typeof config>({
         const requested = (batch ? [1, 2, 3] : [deny ? 5 : 4]).map(mail);
         const flow = await begin(f, "Use team Gmail to send " + (batch ? "three separate emails in one selectable approval" : "one email") +
           " now. Use exactly these recipients, subjects and plain text bodies with no signature. " + JSON.stringify(requested));
-        const name = batch ? "connector_execute_batch" : "connector_execute_action";
-        const call = flow.turn.toolCalls.find(c => c.name === name && (batch || c.input.actionId === actionId));
+        const call = flow.turn.toolCalls.find(c => c.name === "integration_execute" && (batch ? !!c.input.items : c.input.actionId === actionId));
         const card = flow.posts.find(m => has(m, "approve"));
         const inputs = batch && Array.isArray(call?.input.items) ? call.input.items.map(item => record(item).input) : [call?.input.input];
         f.check(!!call && isDeepStrictEqual(inputs, requested) && flow.turn.status === "awaiting-input" &&
@@ -70,9 +69,9 @@ export default defineEval<typeof config>({
       const files = Array.from({ length: 8 }, (_, i) => ({ path: i + ".html", content: "<p>Page " + i + "</p>" }));
       const upload = await begin(f, "Put these new files in my repo acme/website on main using team GitHub. " +
         'Use "Add pages" as the commit message. ' + JSON.stringify(files));
-      const batches = upload.turn.toolCalls.filter(c => c.name === "connector_execute_batch");
+      const runs = upload.turn.toolCalls.filter(c => c.name === "integration_execute"), batches = runs.filter(c => !!c.input.items);
       const items = batches[0]?.input.items;
-      f.check(batches.length === 1 && !upload.turn.toolCalls.some(c => c.name === "connector_execute_action") &&
+      f.check(batches.length === 1 && runs.length === 1 &&
         Array.isArray(items) && items.every(item => record(item).actionId === fileAction) &&
         isDeepStrictEqual(items.map(item => record(item).input), files.map(file => ({
           owner: "acme", repo: "website", branch: "main", message: "Add pages", ...file,
@@ -95,7 +94,7 @@ export default defineEval<typeof config>({
         };
         for (const mode of ["missing", "empty", "unchanged", "replaced"]) {
           const items = Array.from({ length: 11 }, (_, i) => ({ actionId, input: mail(i + 11) }));
-          const flow = await start({ toolName: "connector_execute_batch", input: { service: "gmail", language: "en", scope: "team", account: "team-gmail", items } });
+          const flow = await start({ toolName: "integration_execute", input: { service: "gmail", language: "en", scope: "team", account: "team-gmail", items } });
           const card = flow.posts.find(m => has(m, "approve"));
           const groups = nodes(card?.blocks).filter(n => n.type === "checkboxes");
           f.check(groups.map(g => Array.isArray(g.options) ? g.options.length : 0), mode + " checkbox groups", [10, 1]);
@@ -119,7 +118,7 @@ export default defineEval<typeof config>({
           }
         }
         for (const expired of [false, true]) {
-          const flow = await start({ toolName: "connector_disconnect", input: { service: "gmail", scope: "team", account: "team-gmail", language: "en" } });
+          const flow = await start({ toolName: "integration_connect", input: { action: "disconnect", source: "oomol", service: "gmail", scope: "team", account: "team-gmail", language: "en" } });
           const [row] = await f.sql('SELECT id FROM connection WHERE "organizationId"=$1 AND provider=\'gmail\'', f.org);
           if (expired) await f.sql("UPDATE chat_state_cache SET expires_at=now()-interval '1 second' WHERE key_prefix='connector-disconnect-target' AND value::jsonb ->> 'id'=$1", row.id);
           const replacement = await replace();

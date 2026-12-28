@@ -13,7 +13,7 @@ ownerDoc: docs/scheduled-tasks.md
 
 ## What it does
 
-An [automation on a schedule](scheduled-tasks.md) can stop before it is done, for example because a step needs your approval, a file is missing or the run reached its limit. You can then continue that run. Waka knows which steps it finished and does not repeat them.
+An [automation on a schedule](scheduled-tasks.md) can stop before it is done, for example because a step was not approved, a file is missing or the run reached its limit. You can then continue that run. Waka knows which steps it finished and does not repeat them.
 
 ## Availability and prerequisites
 
@@ -37,7 +37,7 @@ You need to have created the automation. Other members cannot continue your run,
 - On WhatsApp, a notice may arrive only after you write to Waka again. Reply once more after you have read it.
 - If several of your automations stopped in one conversation, your reply counts for the latest. Name the automation if you mean another one.
 - If someone muted a Slack thread with `!mute`, mention @Waka in your reply.
-- If the team is out of credits, add credits or ask an admin first.
+- If the team is out of credits, add credits or ask an admin first. A run does not continue by itself after that, unlike a [request in chat](top-ups.md).
 - If Waka could not deliver a result, use the link in the message.
 - Your messages cost credits like any other request.
 

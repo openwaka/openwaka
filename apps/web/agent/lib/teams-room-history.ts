@@ -88,7 +88,7 @@ export async function readTeamsRoomHistory(source: TeamsSource, input: { room?: 
   const read = (path: string[], query = "") => teamsGraphRead(destination.tenant, path, query, signal);
   const [result, first] = await Promise.all([read(page.path, page.query), input.thread && !saved ? read(page.path.slice(0, -1)) : undefined]);
   if (result.status === 403) {
-    throw new TeamsReachError("Teams has not granted Waka message access there. A Teams team owner needs to update or reinstall the Waka app and accept its permissions.");
+    throw new TeamsReachError(`Teams has not granted Waka message access there. ${channel ? "A Teams team owner" : "Someone in the group chat"} needs to update or reinstall the Waka app and accept its permissions.`);
   }
   if (result.status === 404) throw new TeamsReachError("Those messages were not found.");
   if (result.status !== 200) throw new TeamsReachError("Teams did not return the messages. Try again shortly.");

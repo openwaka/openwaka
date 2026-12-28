@@ -1,11 +1,11 @@
 import { defineEval } from "eve/evals";
 import type config from "../evals.config";
-import { workflowLive, approve } from "./live";
-import { opened, preview } from "../user-cases/live";
+import { workflowLive } from "./live";
+import { opened } from "../user-cases/live";
 import { done } from "../everyday/live";
 
 export default defineEval<typeof config>({
-  description: "Switch an unsupported Slack destination to a confirmed weekly Web digest.",
+  description: "Switch an unsupported Slack destination to a weekly Web digest.",
   tags: ["workflows-live"],
   timeoutMs: 480_000,
   async test(t) {
@@ -18,9 +18,9 @@ export default defineEval<typeof config>({
       f.check(!first.toolCalls.some(c => c.name === "schedule_task") && !(await jobs()).length && !opened(first) &&
         f.models[0]?.includes("#engineering"), "real request leaves both destinations untouched");
       f.allow("schedule_task");
-      const ask = await f.post(web, "Instead schedule it for me in this Web chat every Friday at 16:00 Asia/Singapore. Summarize the sprint velocity updates in this conversation.");
-      f.check(opened(ask)?.request.kind === "approval" && !(await jobs()).length && preview(ask).includes(zone), "current chat approval before creation");
-      const end = await approve(f, web, ask), saved = await jobs(), row = saved[0];
+      const end = await f.post(web, "Instead schedule it for me in this Web chat every Friday at 16:00 Asia/Singapore. Summarize the sprint velocity updates in this conversation.");
+      f.check(!opened(end) && /16:00|4(?::00)?\s?PM/i.test(String(end.reply)), "saved in the current chat without approval, time confirmed");
+      const saved = await jobs(), row = saved[0];
       f.check(saved.length === 1 && row.kind === "weekly" && row.timeZone === zone && String(row.weekdays) === "5" &&
         row.minuteOfDay === 960 && row.platform === "web" && row.channelId === webThreadId(web.actor.memberId) &&
         row.visibility === "personal" && row.createdByUserId === web.actor.userId && /velocity/i.test(String(row.instruction)) &&

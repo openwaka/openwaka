@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { randomInt } from "node:crypto";
 import { createRequire } from "node:module";
 import { after, before, test, type TestContext } from "node:test";
-import { db, tables } from "@waka/db";
+import { db, openChannelSecret, tables } from "@waka/db";
 import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { SWRConfig } from "swr";
@@ -23,6 +23,7 @@ import { SKILL_REVIEW_COPY } from "../../lib/skill-review-copy";
 import { parseApprovalCardContent } from "../../lib/web-chat";
 import workspaceSettings, { type Change } from "../tools/workspace_settings";
 import { approvalCard } from "./approval-fixture";
+import { scriptedDecisions } from "./decision-fixture";
 import { SETTINGS_LABELS, settingsPrompt } from "./settings-approval-copy";
 import { slackFileView, slackSkillCard, teamsSkillCard } from "./skill-review-cards";
 import { withWorkspace } from "./workspace";
@@ -33,6 +34,7 @@ import { memberAuth, whatsappAuth } from "./whatsapp-auth";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
 const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
+const { ContextContainer, contextStorage } = requireEve("#context/container.js");
 const evaluate = dynamicEvaluate(workspaceSettings);
 before(loadWebChannel);
 after(() => db.$client.end());
@@ -57,7 +59,7 @@ async function setup(t: TestContext) {
     ctx.session.auth.current = ctx.session.auth.initiator = waUserId ? whatsappAuth(identity, { waUserId }) : memberAuth("waka-web", identity);
     return { ...ctx, getSandbox: async () => ({
       async run({ command }: { command: string }) {
-        if (!command.startsWith("test -d ")) return { exitCode: 0, stdout: "", stderr: "" };
+        if (!command.startsWith("test -d '")) return { exitCode: 0, stdout: "", stderr: "" };
         return command.includes(`'${FOLDER}'`)
           ? { exitCode: 0, stdout: [FOLDER, ...Object.entries(files).map(([path, text]) => `${Buffer.byteLength(text)} ${path.endsWith(".py") ? 755 : 644} ${path}`)].join("\0") + "\0", stderr: "" }
           : { exitCode: 1, stdout: "", stderr: "" };
@@ -84,7 +86,7 @@ async function setup(t: TestContext) {
 }
 
 test("a member submits a draft with one confirmation, and an admin reads and publishes it in chat", async t => {
-  const { files, member, admin, card, lin } = await setup(t);
+  const { f, files, member, admin, card, lin } = await setup(t);
   files["SKILL.md"] = skillMd("Ask li.lei@acme.co first.");
   const submit = card({ action: "submit_team_skill", path: FOLDER, language: "zh" }, member);
   const text = await submit.approve();
@@ -100,6 +102,22 @@ test("a member submits a draft with one confirmation, and an admin reads and pub
   await assert.rejects(card({ action: "list_skill_submissions", submission: id }, member).unapproved(), /Only a team admin/);
   assert.match(await card({ action: "review_skill_submission", submission: id, decision: "publish" }, member).denial(), /Only a team admin/);
 
+  const roomAdmin = f.makeContext("CROOM");
+  const roomWaiting = await card({ action: "list_skill_submissions" }, roomAdmin).unapproved() as {
+    waitingForAdmin: { submission: string; skill: string; description?: string; page?: string }[];
+    note?: string;
+  };
+  assert.deepEqual(roomWaiting.waitingForAdmin.map(row => row.submission), [id], "admins can list waiting draft names and links in a verified internal channel");
+  assert.equal("description" in roomWaiting.waitingForAdmin[0]!, false, "shared rooms omit draft descriptions");
+  assert.ok(roomWaiting.waitingForAdmin[0]!.page?.includes("/skills/weekly-report"));
+  assert.match(roomWaiting.note ?? "", /direct chat.*app_redirect.*\/skills\?org=/);
+  await assert.rejects(card({ action: "list_skill_submissions", submission: id }, roomAdmin).unapproved(), /direct chat.*app_redirect.*\/skills\?org=/);
+  assert.match(await card({ action: "review_skill_submission", submission: id, decision: "publish" }, roomAdmin).denial(), /direct chat.*app_redirect.*\/skills\?org=/);
+  f.room.external = true;
+  await assert.rejects(card({ action: "list_skill_submissions" }, f.makeContext("CROOM")).unapproved(), /verified internal chat/);
+  assert.match(await card({ action: "review_skill_submission", submission: id, decision: "publish" }, f.makeContext("CROOM")).denial(), /verified internal chat/);
+  f.room.external = false;
+
   const waiting = await card({ action: "list_skill_submissions" }, admin).unapproved();
   assert.deepEqual((waiting.waitingForAdmin as { submission: string }[]).map(row => row.submission), [id]);
   const detail = await card({ action: "list_skill_submissions", submission: id }, admin).unapproved() as { files: { path: string; text: string }[] };
@@ -112,6 +130,34 @@ test("a member submits a draft with one confirmation, and an admin reads and pub
   assert.equal((await publish.execute()).status, "published");
   assert.match(await card({ action: "review_skill_submission", submission: id, decision: "publish" }, admin).denial(), /already published/);
   assert.match(await card({ action: "submit_team_skill", path: FOLDER }, member).denial(), /already has exactly this/);
+});
+
+test("a skill is submitted or returned as asked, and an admin still reads one before it is published", async t => {
+  const { f, member, admin, card, lin } = await setup(t);
+  await contextStorage.run(new ContextContainer(), async () => {
+    const person = scriptedDecisions(t, lin);
+    person.say("Submit my weekly report skill to the admins");
+    const submit = card({ action: "submit_team_skill", path: FOLDER }, member);
+    assert.equal(await submit.request(), "approved");
+    const { submission } = await submit.unapproved() as { submission: string };
+    const boss = scriptedDecisions(t, f.userId);
+    boss.say("Publish it");
+    const publish = card({ action: "review_skill_submission", submission, decision: "publish" }, admin);
+    assert.equal(await publish.request(), "user-approval");
+    assert.equal(boss.states.length, 0);
+    await assert.rejects(publish.unapproved, /fresh approval/);
+    boss.say("Send it back, the sources are missing");
+    const back = card({ action: "review_skill_submission", submission, decision: "return", reason: "The sources are missing." }, admin);
+    assert.equal(await back.request(), "approved");
+    assert.match(boss.states[0]!, /"change":"Return this skill to the person who submitted it\?"/);
+    assert.equal((await back.unapproved()).status, "returned");
+    const directOwn = await card({ action: "list_skill_submissions" }, member).unapproved() as { submittedByThisPerson: { status: string; returnReason?: string }[] };
+    assert.equal(directOwn.submittedByThisPerson[0]!.returnReason, "The sources are missing.");
+    await db.update(tables.skillSubmission).set({ createdByUserId: f.userId }).where(eq(tables.skillSubmission.id, submission));
+    const roomOwn = await card({ action: "list_skill_submissions" }, f.makeContext("CROOM")).unapproved() as { submittedByThisPerson: { status: string; returnReason?: string }[] };
+    assert.equal(roomOwn.submittedByThisPerson[0]!.status, "returned");
+    assert.equal("returnReason" in roomOwn.submittedByThisPerson[0]!, false, "shared rooms omit return reasons");
+  });
 });
 
 test("a draft that changed after the confirmation is not sent, and bad folders are refused", async t => {
@@ -145,7 +191,7 @@ test("WhatsApp shows a long skill and many files shortened, and both can still b
   const publish = card({ action: "review_skill_submission", submission: id, decision: "publish", language: "en" }, admin);
   const shown = await publish.approve();
   assert.ok(shown.length > 900 && shown.length <= 1024, shown);
-  assert.match(shown, /Full content · --- name: weekly-report [^\n]* Start with sales\. [^\n]*…\nNot everything is shown here\.[^\n]*\nhttp:\/\/localhost:3000\/skills\/weekly-report\?submission=/);
+  assert.match(shown, /Full content · --- name: weekly-report [^\n]* Start with sales\. [^\n]*…\nNot everything is shown here\.[^\n]*\nhttp:\/\/localhost:3000\/skills\/weekly-report\?submission=[\w-]+&org=/);
   assert.equal((await publish.execute()).status, "published");
 });
 
@@ -171,7 +217,7 @@ test("the longest names and texts fit every app's confirmation in every language
       const show = (change: Change) => settingsPrompt(change.heading, change.lines(SETTINGS_LABELS[language], language, app), language, app);
       const [first, second] = [show(asked), show(publish)];
       for (const part of [name, copy.personal]) assert.ok(first.includes(part) && second.includes(part), `${app} ${part} in ${first}\n${second}`);
-      assert.ok(second.includes(copy.cut) && second.endsWith(id), second);
+      assert.ok(second.includes(copy.cut) && second.endsWith(`${id}&org=${f.orgId}`), second);
       assert.ok(show(giveBack).includes("r".repeat(500)));
     }
   }
@@ -204,6 +250,39 @@ test("without the flag nothing is submitted, and a draft that already waits can 
   assert.equal((await publish.execute()).status, "published");
 });
 
+test("a draft from a channel thread keeps that thread for the decision, and one from a private chat does not", async t => {
+  const { f, files, member, card, lin } = await setup(t);
+  // In this test the person in Slack is the member, and Lin decides.
+  await db.update(tables.member).set({ role: "member" }).where(eq(tables.member.id, f.memberId));
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.userId, lin));
+  const submit = async (channel: string, thread?: string) => {
+    files["SKILL.md"] = skillMd(`Start with ${channel} ${thread}.`);
+    const context = { ...f.makeContext(channel), getSandbox: member.getSandbox };
+    if (thread) Object.assign(context.session.auth.current.attributes, { slackThreadId: thread });
+    const request = card({ action: "submit_team_skill", path: FOLDER, ...(channel !== "CPRIVATE" && { language: "de" }) }, context);
+    await request.approve();
+    const { submission, next } = await request.execute() as { submission: string; next: string };
+    const cache = tables.chatStateCache;
+    const [row] = await db.select().from(cache).where(and(eq(cache.keyPrefix, "openwaka:skill-card:" + submission), eq(cache.cacheKey, "origin")));
+    return { next, row, origin: row && JSON.parse(openChannelSecret(row.value)) as Record<string, string> };
+  };
+  const connection = (await db.query.slackConnection.findFirst({ where: { organizationId: f.orgId } }))!;
+  for (const [channel, locale] of [["CROOM", "de"], ["CPRIVATE", "en"]] as const) {
+    const { next, row, origin } = await submit(channel);
+    assert.deepEqual(origin, { teamId: connection.slackTeamId, connectionId: connection.id, channelId: channel, threadTs: "123.456", locale });
+    assert.ok(Math.abs(row!.expiresAt!.getTime() - Date.now() - 90 * 86_400_000) < 60_000);
+    assert.doesNotMatch(row!.value, /CROOM|CPRIVATE/, "the row is sealed");
+    assert.match(next, /privately and leaves a short note about it in this thread/);
+  }
+  for (const [channel, thread] of [["DDM"], ["GROOM"], ["CROOM", "CROOM"]] as const) {
+    const { next, row } = await submit(channel, thread);
+    assert.equal(row, undefined, channel);
+    assert.match(next, /in their private chat/);
+  }
+  process.env.WAKA_FLAG_SKILL_SUBMISSIONS = "";
+  await assert.rejects(submit("CROOM"), /./);
+});
+
 const draft = (content: Partial<SkillSubmissionContent>): SkillSubmissionDetail & { content: SkillSubmissionContent } => ({
   id: "00000000-0000-4000-8000-000000000000", name: "weekly-report", description: "d".repeat(1024), status: "pending", submittedBy: "Lin", submittedAt: "2026-12-24T00:00:00.000Z",
   decidedBy: null, returnReason: null,
@@ -219,18 +298,18 @@ test("the largest drafts still fit what Slack and Teams accept, and say what is 
   for (const text of [long, "<td>&nbsp;</td>\n".repeat(30_000)]) {
     item.content.instructions = text;
     item.content.changes![0]!.lines = ["+ " + text];
-    const { blocks } = slackSkillCard(item, "de", "notice");
+    const { blocks } = slackSkillCard(item, "org-1", "de", "notice");
     assert.ok(blocks.length <= 50);
     assert.ok(JSON.stringify(blocks).replace(/[<>&]/g, "&lt;").length < 20_000);
     assert.match(JSON.stringify(blocks), /Hier wird nicht alles angezeigt/);
     for (const button of blocks.flatMap(block => (block.type === "actions" ? block.elements : []) as { value?: string; action_id: string }[])) assert.ok((button.value ?? "").length <= 2_000 && button.action_id.length <= 255);
-    const card = JSON.stringify(teamsSkillCard(item, "de"));
+    const card = JSON.stringify(teamsSkillCard(item, "org-1", "de"));
     assert.ok(Buffer.byteLength(card) < 28_000, String(Buffer.byteLength(card)));
     assert.match(card, /Hier wird nicht alles angezeigt/);
   }
-  const view = slackFileView(item, files[0]!.path, "en");
+  const view = slackFileView(item, "org-1", files[0]!.path, "en");
   assert.ok(view.blocks.length <= 100);
-  assert.doesNotMatch(JSON.stringify(slackSkillCard(draft({}), "en")), /Not everything/);
+  assert.doesNotMatch(JSON.stringify(slackSkillCard(draft({}), "org-1", "en")), /Not everything/);
 });
 
 const inEnglish = (element: ReactElement) => createElement(LocaleProvider, { initialLocale: "en" } as Parameters<typeof LocaleProvider>[0], element);
@@ -255,7 +334,7 @@ test("every review surface shows SKILL.md as written, also the text a rendered p
     inEnglish(element))).replace(/<\/span><\/span>(?=<span data-line)/g, "\n").replace(/<[^>]+>/g, "")
     .replace(/&(lt|gt|quot|#x27|amp);/g, (_, name: string) => ({ lt: "<", gt: ">", quot: "\"", "#x27": "'", amp: "&" })[name]!);
   const surfaces = {
-    slack: texts(slackSkillCard(item, "en").blocks).join("\n"), teams: texts(teamsSkillCard(item, "en")).join("\n"),
+    slack: texts(slackSkillCard(item, "org-1", "en").blocks).join("\n"), teams: texts(teamsSkillCard(item, "org-1", "en")).join("\n"),
     "web chat": web(createElement(SkillSubmissionCard, { orgId: f.orgId, id })),
     "Skills page": web(createElement(WorkbenchOrgContext.Provider, { value: { orgId: f.orgId } as never }, createElement(SkillSubmissionView, { id, name: "weekly-report" }))),
   };

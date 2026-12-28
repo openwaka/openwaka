@@ -83,7 +83,11 @@ function fakeModelResponse({ prompt }) {
     chunks = [step("tool-call", { toolCallId: "new-app-trigger", toolName: "create_event_trigger", input: JSON.stringify(input) })];
     reason = "tool-calls";
   } else if (text.includes("[Shared goal check") && !calls.length) {
-    chunks = [step("tool-call", { toolCallId: "goal-check", toolName: "ask_question", input: JSON.stringify({ question: "Where is the missing list?" }) })];
+    chunks = [step("tool-call", { toolCallId: "goal-check", toolName: "ask_question", input: JSON.stringify({ question: "Where is the missing list?\n• Port\n• Harbor" }) })];
+    reason = "tool-calls";
+  } else if (text.includes("[Shared goal check") && calls.length === 1 && JSON.stringify(prompt.slice(userIndex + 1)).includes("#e2e goal-finish")) {
+    const input = { action: "finish", result: "The list is complete.", plan: [{ step: "Check orders", done: true }] };
+    chunks = [step("tool-call", { toolCallId: "goal-finish", toolName: "goal", input: JSON.stringify(input) })];
     reason = "tool-calls";
   } else if (text.includes("#e2e missing list") && !calls.length) {
     const path = text.match(/\/workspace\/\.eve\/attachments\/\S+\.csv/)?.[0];

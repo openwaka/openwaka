@@ -29,22 +29,20 @@ export async function lockManagedAccount(tx: Database, actor: OrgActor, id: stri
   return manages ? account : null;
 }
 
-const catalogResult = z.object({ actions: z.array(z.object({
-  actionId: connectorActionId, service: z.string(), displayName: z.string().nullish(), name: z.string().nullish(),
-  description: z.string().nullish(), operationType: z.string().optional(),
-})) });
+// Without its type an action would look like a read, and its default like Auto. So a list without types is an error.
+const catalogActions = z.array(z.object({
+  id: connectorActionId, service: z.string(), name: z.string().nullish(),
+  description: z.string().nullish(), operationType: z.enum(["read", "write", "destructive"]),
+}));
 
 export async function connectorToolCatalog(service: string, signal: AbortSignal, env: NodeJS.ProcessEnv = process.env) {
   const config = oomolTeamConfigFromEnv(env);
   if (!config) throw new Error("Connector catalog is unavailable.");
-  const result = await new OomolTeamClient(config).mcp("tools/call", {
-    name: "connector_list_actions", arguments: { service },
-  }, { signal });
-  const data = z.object({ structuredContent: z.unknown().optional() }).parse(result);
-  const { actions } = catalogResult.parse(data.structuredContent ?? result);
-  return new Map(actions.filter(action => action.service === service).map(action => [action.actionId, action]));
+  const actions = catalogActions.parse(await new OomolTeamClient(config).listActions(service, { signal }));
+  return new Map(actions.filter(action => action.service === service).map(({ id, ...action }) => [id, { actionId: id, ...action }]));
 }
 
+/** Defaults are those of a request in a person's chat. */
 export async function accountTools(connectionId: string, catalog: Awaited<ReturnType<typeof connectorToolCatalog>>) {
   const overrides = await listConnectionToolPolicies(connectionId);
   return Array.from(new Set([...catalog.keys(), ...overrides.keys()]), (actionId): ConnectorTool => {

@@ -153,7 +153,9 @@ test("a member publishes and exports a Doc in chat, and anonymous readers reuse 
     t.assert.equal(await outsider.getByRole("link", { name: "Back to Docs" }).getAttribute("href"), "/pages");
     t.assert.equal(await outsider.getByRole("link", { name: "Sign in" }).count(), 0);
     await outsider.getByRole("button", { name: "Use another account" }).waitFor();
-    await t.screenshot(outsider, "doc-unavailable-outsider", { caption: "已登录但没有权限：顶栏和说明里写出当前账号，「Back to Docs」和「Use another account」。" });
+    // Someone from another team sees the same button. Whether it reaches anyone is not said here.
+    await outsider.getByRole("button", { name: "Request access" }).waitFor();
+    await t.screenshot(outsider, "doc-unavailable-outsider", { caption: "已登录但没有权限：顶栏和说明里写出当前账号，「Request access」、「Back to Docs」和「Use another account」。" });
     let failLoad = true;
     await outsider.route(`**/api/docs/${doc.id}`, (route) => (failLoad ? route.fulfill({ status: 503, contentType: "application/json", body: '{"error":"doc_unavailable"}' }) : route.continue()));
     await outsider.reload();
@@ -300,8 +302,7 @@ test("a site with sign-in opens at its own address, keeps its data on restore an
     const page = await visitorPage(t, user, options), context = page.context();
     const asSite = (doc) => doc.id === id ? { ...doc, kind: "site", siteUrl, version: { ...doc.version, sourceFormat: "app" } } : doc;
     await context.route((url) => url.pathname === `/api/docs/${id}` || url.pathname === api, async (route) => {
-      // The server may close an idle connection just as this reuses it.
-      const response = await route.fetch({ maxRetries: 2 }), body = await response.json();
+      const response = await route.fetch(), body = await response.json();
       await route.fulfill({ response, json: body.items ? { ...body, items: body.items.map((doc) => { const { siteUrl: _, ...row } = asSite(doc); return row; }) } : asSite(body) });
     });
     await context.route((url) => url.pathname.startsWith(`${api}/${id}`), async (route) => {

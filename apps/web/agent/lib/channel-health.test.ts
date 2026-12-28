@@ -5,7 +5,7 @@ import {
   AggregationTemporality, InMemoryMetricExporter, MeterProvider, PeriodicExportingMetricReader,
 } from "@opentelemetry/sdk-metrics";
 
-import { eventAttributes, type EventAttributes } from "../../lib/event-log";
+import { awaitingProcessor, eventAttributes, setEventSink, type EventAttributes } from "../../lib/event-log";
 import { flushMetrics, freshGauges, recordHttpFailed, setMetricsSink } from "../../lib/event-metrics";
 import { checkChannelHealth, WHATSAPP_GRAPH_VERSION } from "./channel-health";
 
@@ -274,4 +274,119 @@ test("Teams checks the shared credential once for active pilots without logging 
   }
   const failed = await run(env, () => { throw new Error(env.TEAMS_APP_PASSWORD); });
   assert.deepEqual(failed.events, [{ attributes: { platform: "teams", ok: false, reason: "exception", detail: "Error" }, failed: true }]);
+});
+
+test("checking 120 Slack connections caps Slack concurrency and batches OTLP log exports", async (t) => {
+  const batches: number[] = [];
+  let maxLogInFlight = 0;
+  let logInFlight = 0;
+  const processor = awaitingProcessor({
+    export(records: unknown[], callback: (result: { code: number }) => void) {
+      logInFlight++;
+      maxLogInFlight = Math.max(maxLogInFlight, logInFlight);
+      batches.push(records.length);
+      setTimeout(() => { logInFlight--; callback({ code: 0 }); }, 20);
+    },
+    shutdown: async () => {},
+  } as never);
+  t.mock.property(process, "env", {
+    ...process.env, OTEL_EXPORTER_OTLP_ENDPOINT: "http://collector.test", OTEL_METRICS_EXPORTER: "none", VERCEL: "1",
+  });
+  const pending: Promise<void>[] = [];
+  const key = Symbol.for("@vercel/request-context");
+  const globals = globalThis as Record<symbol, unknown>;
+  const previous = globals[key];
+  globals[key] = { get: () => ({ waitUntil: (work: Promise<void>) => pending.push(work) }) };
+  setEventSink({ emit: (record) => processor.onEmit(record as never), flush: () => processor.forceFlush() });
+  t.after(() => {
+    setEventSink(undefined);
+    if (previous === undefined) delete globals[key];
+    else globals[key] = previous;
+  });
+
+  let slackInFlight = 0;
+  let maxSlackInFlight = 0;
+  const slack = Array.from({ length: 120 }, (_, i) => ({
+    id: `conn_${i}`, organizationId: `org_${i}`, botToken: () => SLACK_TOKEN,
+  }));
+  await checkChannelHealth({
+    env: { ...whatsappEnv, ...telegramEnv } as Record<string, string> as NodeJS.ProcessEnv,
+    now: () => NOW,
+    slackConcurrency: 10,
+    slackConnections: async () => slack,
+    fetch: (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url.startsWith("https://slack.com/")) {
+        slackInFlight++;
+        maxSlackInFlight = Math.max(maxSlackInFlight, slackInFlight);
+        await new Promise((resolve) => setTimeout(resolve, 2));
+        slackInFlight--;
+        return json({ ok: true });
+      }
+      if (url.startsWith("https://graph.facebook.com/")) return json({ status: "CONNECTED", quality_rating: "GREEN" });
+      return telegramOk(url, init);
+    }) as typeof fetch,
+  });
+  await Promise.all(pending);
+  await processor.forceFlush();
+
+  assert.ok(maxSlackInFlight <= 10, `expected Slack concurrency <= 10, got ${maxSlackInFlight}`);
+  assert.equal(maxLogInFlight, 1);
+  assert.equal(batches.reduce((sum, n) => sum + n, 0), 122);
+  assert.ok(batches.length <= 10, `expected batched OTLP log exports, got ${batches.length} calls: ${batches.join(",")}`);
+});
+
+test("when all Slack checks stall, other channels still flush on time and budget-cut Slack checks are not logged as failures", async (t) => {
+  const exporter = new InMemoryMetricExporter(AggregationTemporality.CUMULATIVE);
+  const provider = new MeterProvider({
+    readers: [new PeriodicExportingMetricReader({ exporter: freshGauges(exporter, { retryDelayMs: 5 }), exportIntervalMillis: 3_600_000 })],
+  });
+  const flushSnapshots: string[][] = [];
+  const flushTimes: number[] = [];
+  const started = Date.now();
+  setMetricsSink({
+    meter: provider.getMeter("test"),
+    flush: async () => {
+      await provider.forceFlush();
+      flushTimes.push(Date.now() - started);
+      const latest = exporter.getMetrics().at(-1)?.scopeMetrics.flatMap((s) => s.metrics) ?? [];
+      const up = latest.find((m) => m.descriptor.name === "openwaka.channel.up")?.dataPoints ?? [];
+      flushSnapshots.push(up.map((p) => String(p.attributes.platform)).sort());
+    },
+  });
+  t.mock.property(process, "env", { ...process.env, OTEL_EXPORTER_OTLP_ENDPOINT: "http://collector.test" });
+  t.after(async () => {
+    setMetricsSink(undefined);
+    await provider.shutdown();
+  });
+
+  const events: { attributes: EventAttributes; failed: boolean }[] = [];
+  const slack = Array.from({ length: 20 }, (_, i) => ({
+    id: `conn_${i}`, organizationId: `org_${i}`, botToken: () => SLACK_TOKEN,
+  }));
+  await checkChannelHealth({
+    env: { ...whatsappEnv, ...telegramEnv } as Record<string, string> as NodeJS.ProcessEnv,
+    now: () => NOW,
+    slackConcurrency: 5,
+    fastFlushGraceMs: 25,
+    slackBudgetMs: 120,
+    slackConnections: async () => slack,
+    log: (attributes, failed) => events.push({ attributes, failed }),
+    fetch: (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url.startsWith("https://slack.com/")) {
+        return new Promise<Response>((_, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(init.signal?.reason ?? new DOMException("Aborted", "AbortError")), { once: true });
+        });
+      }
+      if (url.startsWith("https://graph.facebook.com/")) return json({ status: "CONNECTED", quality_rating: "GREEN" });
+      return telegramOk(url, init);
+    }) as typeof fetch,
+  });
+
+  assert.equal(flushSnapshots.length, 2);
+  assert.deepEqual(flushSnapshots[0], ["telegram", "whatsapp"]);
+  assert.ok(flushTimes[0] < 100, `expected fast channels to flush before Slack budget expired, got ${flushTimes[0]}ms`);
+  assert.deepEqual(events.filter((e) => e.attributes.platform === "slack"), []);
+  assert.deepEqual(events.map((e) => [e.attributes.platform, e.attributes.ok]).sort(), [["telegram", true], ["whatsapp", true]]);
 });

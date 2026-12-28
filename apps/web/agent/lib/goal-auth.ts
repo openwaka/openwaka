@@ -25,3 +25,6 @@ export function isGoalWake(auth: MemberAuth["current"]) {
 
 /** Answers a request of a check when a message crossed it. The message gets its own reply, so the check may end silently. */
 export const MESSAGE_FIRST = "A new message arrived. You read it next. The next check is already set. End this check now, without a reply and without asking again.";
+
+/** The same for a question that the owner's own turn asks. That turn always ends with a reply. */
+export const COLLEAGUE_FIRST = "This is not an answer. An added colleague wrote, and you read their message next. End this turn now with one short sentence that says so, without asking again.";

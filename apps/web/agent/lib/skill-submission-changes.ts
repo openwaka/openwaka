@@ -10,9 +10,12 @@ import {
 import { readSkillUpload, type SkillUpload, type UploadFile } from "../../lib/api/skill-upload";
 import { appBaseURL } from "../../lib/auth/origin";
 import type { Locale } from "../../lib/locale";
+import { consoleUrl, withOrg } from "../../lib/org-link";
 import { decisionProblem, personalDataLine, replacedSkill, RETURN_REASON_MAX, SKILL_REVIEW_COPY, skillSubmissionPath, submitterName } from "../../lib/skill-review-copy";
 import { isSkillSubmissionsEnabled } from "../../lib/feature-flags";
 import type { Actor, Change, Input, PlanContext } from "../tools/workspace_settings";
+import { memberLocale } from "./connector-sign-in";
+import { movedToPrivate } from "./private-chat";
 import { fitSettingsLines } from "./settings-approval-copy";
 import { cut } from "./skill-review-cards";
 import { sandboxFilePath } from "./whatsapp-files";
@@ -82,7 +85,7 @@ function replacedLine(content: SkillSubmissionContent, name: string, locale: Loc
   return line ? [line] : [];
 }
 
-export async function submitSkill(actor: Actor, { path }: Input, ctx: PlanContext): Promise<Change> {
+export async function submitSkill(actor: Actor, { path, language }: Input, ctx: PlanContext): Promise<Change> {
   if (isOrgAdminRole(actor.role)) {
     throw new Error("This person is an admin, so nobody has to review it. Show them the skill and, once they agree, write it to /team/skills/<name>/. Nothing was submitted.");
   }
@@ -126,7 +129,13 @@ export async function submitSkill(actor: Actor, { path }: Input, ctx: PlanContex
     pin: [digest(upload), content.revision, admins.map(admin => admin.id)],
     async apply() {
       const { id, replaced } = await submitSkillDraft(actor, channel, upload, blobs);
-      const { announceSkillSubmission } = await skillReview();
+      const { announceSkillSubmission, saveSkillOrigin } = await skillReview();
+      // Before the admins hear of it, so that a quick decision finds the thread.
+      const inThread = channel === "slack" && actor.sharedRoom && !actor.groupDm
+        && await saveSkillOrigin(ctx.session.auth, id, language ?? await memberLocale(actor.userId)).catch(() => {
+          console.warn("[skills] Could not save the thread a skill was submitted from");
+          return false;
+        });
       const sentTo = await announceSkillSubmission(actor, id, replaced).catch(() => {
         console.warn("[skills] Could not tell the admins about a submitted skill");
         return null;
@@ -136,28 +145,30 @@ export async function submitSkill(actor: Actor, { path }: Input, ctx: PlanContex
         ...(sentTo ? { sentTo } : { note: "The admins could not be told. They find it on the Skills page." }),
         ...(upload.skipped.length && { leftOut: upload.skipped }),
         ...(removed.size && { invisibleCharactersRemoved: Object.fromEntries(removed) }),
-        next: "Waka tells this person the decision in their private chat. The team cannot use the skill before that.",
+        next: `Waka tells this person the decision ${inThread ? "privately and leaves a short note about it in this thread" : "in their private chat"}. The team cannot use the skill before that.`,
       };
     },
   };
 }
 
 function requirePrivate(actor: Actor) {
-  if (actor.sharedRoom) throw new Error("Submitted skills are listed and decided in a direct chat with Waka or on the Skills page.");
+  if (actor.sharedRoom) throw new Error(movedToPrivate("Submitted skills are read in full and decided in a direct chat with Waka or on the Skills page.",
+    actor.privateChatUrl, consoleUrl("/skills", actor.organizationId)));
 }
 
-const page = (submission: { id: string; name: string }) => {
+const page = (submission: { id: string; name: string }, organizationId: string) => {
   const base = appBaseURL()?.replace(/\/+$/, "");
-  return base && { page: base + skillSubmissionPath(submission) };
+  return base && { page: base + withOrg(skillSubmissionPath(submission), organizationId) };
 };
 
-/** An admin's waiting drafts and everyone's own recent ones, or one draft in full. */
+/** An admin's waiting drafts and everyone's own recent ones, or one draft in full.
+ *  Shared rooms omit draft descriptions and return reasons so unpublished text and private feedback stay out of the room. */
 export async function listSkillSubmissions(actor: Actor, { submission }: Input) {
-  requirePrivate(actor);
-  const { organizationId, userId } = actor;
+  const { organizationId, userId, sharedRoom } = actor;
   const isAdmin = isOrgAdminRole(actor.role);
   if (submission) {
     requireAdmin(actor);
+    requirePrivate(actor);
     const draft = await skillSubmissionDetail(actor, submission, workspaceBlobStore());
     if (!draft) throw new Error("No submitted skill has that ID. Check list_skill_submissions.");
     let room = READ_CHARS;
@@ -167,7 +178,7 @@ export async function listSkillSubmissions(actor: Actor, { submission }: Input) 
       return { path, size, text };
     });
     const { content, ...rest } = draft;
-    return { ...rest, ...page(draft), ...(content && { files, scripts: content.scripts, connectors: content.connectors, personalData: content.personalData, changes: content.changes }) };
+    return { ...rest, ...page(draft, organizationId), ...(content && { files, scripts: content.scripts, connectors: content.connectors, personalData: content.personalData, changes: content.changes }) };
   }
   const [waiting, mine] = await Promise.all([
     isAdmin ? pendingSkillSubmissions(organizationId) : null,
@@ -176,8 +187,19 @@ export async function listSkillSubmissions(actor: Actor, { submission }: Input) 
     }),
   ]);
   return {
-    ...(waiting && { waitingForAdmin: waiting.map(item => ({ submission: item.id, skill: item.name, description: item.description, submittedBy: item.submittedBy, submittedAt: item.submittedAt, ...page(item) })) }),
-    submittedByThisPerson: mine.map(({ id, name, createdAt, ...rest }) => ({ submission: id, skill: name, submittedAt: createdAt.toISOString(), ...rest })),
+    ...(waiting && {
+      waitingForAdmin: waiting.map(item => ({
+        submission: item.id, skill: item.name, ...(!sharedRoom && { description: item.description }),
+        submittedBy: item.submittedBy, submittedAt: item.submittedAt, ...page(item, organizationId),
+      })),
+    }),
+    submittedByThisPerson: mine.map(({ id, name, createdAt, returnReason, status }) => ({
+      submission: id, skill: name, status, ...(!sharedRoom && { returnReason }), submittedAt: createdAt.toISOString(),
+    })),
+    ...(sharedRoom && {
+      note: movedToPrivate("Shared rooms show only submission names, status and links. Read full drafts, return reasons or decide in a direct chat with Waka or on the Skills page.",
+        actor.privateChatUrl, consoleUrl("/skills", organizationId)),
+    }),
   };
 }
 
@@ -194,6 +216,8 @@ export async function reviewSkill(actor: Actor, { submission, decision, reason }
   const publish = decision === "publish";
   return {
     heading: publish ? "publishSkill" : "returnSkill",
+    // A colleague wrote it, and the card is where the admin reads it.
+    asks: publish,
     lines: (labels, locale, app) => {
       const copy = SKILL_REVIEW_COPY[locale];
       const title = [{ label: labels.name, to: draft.name }, { to: copy.settledTitle(submitterName(draft, locale)) }];
@@ -209,7 +233,7 @@ export async function reviewSkill(actor: Actor, { submission, decision, reason }
           ...personalLines(personal, locale),
           { label: copy.files, to: files.shown.join(", ") },
           { label: copy.content, to: body.text },
-          ...([purpose, personal, files, body].some(part => part.cut) || content.files.length > 1 ? [copy.cut, ...Object.values(page(draft) || {})] : []),
+          ...([purpose, personal, files, body].some(part => part.cut) || content.files.length > 1 ? [copy.cut, ...Object.values(page(draft, actor.organizationId) || {})] : []),
         ];
       });
     },
@@ -220,7 +244,7 @@ export async function reviewSkill(actor: Actor, { submission, decision, reason }
       const result = await decideSkill(actor, draft.id, publish ? { action: "publish", revision: content.revision } : { action: "return", reason: text }, "chat", task => tasks.push(task));
       await Promise.all(tasks);
       if (!result.ok) throw new Error(result.error === "already_decided" ? `Another admin already ${result.submission?.status} it. Nothing changed.` : `${decisionProblem(result.error, "en")} The skill was not ${publish ? "published" : "returned"}.`);
-      return { skill: draft.name, status: result.submission.status, note: "Waka told the person who submitted it." };
+      return { skill: draft.name, status: result.submission.status, note: `Waka told the person who submitted it.${publish ? " If an \`organization\` memory entry says otherwise than this skill and you have the tool to remove it, point it out and ask whether to delete it." : ""}` };
     },
   };
 }

@@ -70,6 +70,22 @@ export async function claimBalanceAlert(tx: Database, organizationId: string, { 
   if (alert && level) return { level, remainingMicros: after.toString(), baselineMicros: micros.toString() };
 }
 
+/** Every admin got the DM about the empty balance. The next grant starts the team's row over, as for the levels before it. */
+export async function recordAdminsTold(organizationId: string) {
+  if (await readCreditBalance(organizationId) > BigInt(0)) return;
+  const { granted, micros } = await readCreditBaseline(organizationId, BigInt(0));
+  const value: Baseline = { granted, micros: micros.toString(), level: 100 };
+  await db.execute(sql`
+    INSERT INTO chat_state_cache (key_prefix, cache_key, value) VALUES (${USAGE_ALERT_PREFIX}, ${organizationId + ":balance"}, ${JSON.stringify(value)})
+    ON CONFLICT (key_prefix, cache_key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()
+  `);
+}
+
+export async function adminsTold(organizationId: string) {
+  const { saved, level } = await readCreditBaseline(organizationId, BigInt(0));
+  return saved && level === 100;
+}
+
 /**
  * `low`: usage crossed 70% or 90% and no automatic top-up refills the balance. `capped`: automatic top-up stopped at
  * its billing-period limit.

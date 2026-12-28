@@ -209,6 +209,7 @@ export class SlackApi {
         return ok();
       }
       case "agents.sessions.rename": case "agents.sessions.setStatus": case "assistant.threads.setStatus":
+      case "views.open": case "views.update": return ok({ view: { id: fields.view_id ?? "V" + this.calls.length } });
       case "assistant.threads.setTitle": case "reactions.add": case "reactions.remove": return ok();
       case "chat.delete": case "chat.postMessage": case "chat.postEphemeral": case "chat.update":
       case "chat.startStream": case "chat.appendStream": case "chat.stopStream": {

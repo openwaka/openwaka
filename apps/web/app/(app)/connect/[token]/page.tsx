@@ -2,7 +2,6 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { connectsDirectly, directStartPath, isDirectNavigation, readChatConnect } from "@/lib/api/chat-connect";
-import { isOrgAdminRole } from "@/lib/api/org-role";
 import { resolveRequestUserId } from "@/lib/auth/session-user";
 import { ACCOUNT_NAME_MAX } from "@/lib/connector-account-name";
 
@@ -26,31 +25,35 @@ export default async function ConnectPage({
   const { stay, taken, scope, name } = await searchParams;
   const requestHeaders = await headers();
   const sessionUserId = await resolveRequestUserId(new Request("http://connect.local", { headers: requestHeaders }));
-  const read = await readChatConnect(token, sessionUserId);
+  const read = await readChatConnect(token, sessionUserId, scope === "team" ? "team" : undefined);
   if (!read.ok) return <ConnectRequestView request={null} />;
   // A page render is a GET; a prefetch or prerender of it says so in its headers.
   if (!stay && isDirectNavigation(requestHeaders, "GET") && connectsDirectly(read, sessionUserId)) redirect(directStartPath(token));
-  const { link, summary, adminRequired, signInRequired, signedInAsOther } = read;
+  const { link, summary, adminRequired, notForAdmin, signInRequired, signedInAsOther } = read;
   return (
     <ConnectRequestView
       request={{
         token,
         kind: link.kind ?? "connector",
         scope: link.scope,
-        chooseScope: Boolean(link.chooseScope) && isOrgAdminRole(summary.actor.role),
-        pickedScope: scope === "team" ? "team" : link.scope,
+        chooseScope: Boolean(link.chooseScope),
+        inRoom: Boolean(link.roomSession),
         memberName: summary.memberName,
         orgName: summary.orgName,
         serviceName: summary.serviceName,
         iconUrl: summary.iconUrl,
         account: summary.account?.label ?? null,
+        missingAccess: link.missingAccess,
         usable: summary.usable,
         takenNames: summary.takenNames,
         givenName: typeof name === "string" ? name.slice(0, ACCOUNT_NAME_MAX) : null,
         takenName: typeof taken === "string" ? taken.slice(0, ACCOUNT_NAME_MAX) : null,
         mode: summary.mode,
+        credentials: summary.credentials,
+        teamNeedsSignIn: !summary.chatOnly && sessionUserId !== link.userId,
         adminApproval: summary.adminApproval,
         adminRequired,
+        notForAdmin,
         signInRequired,
         signedInAsOther,
       }}

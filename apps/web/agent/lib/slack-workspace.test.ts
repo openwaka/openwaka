@@ -10,8 +10,11 @@ import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import historyTools from "../tools/slack_channel_history";
 import channelTools from "../tools/slack_channels";
 import dmTools from "../tools/slack_dm";
+import { reasonCopy } from "./connector-approval-copy";
+import { scriptedDecisions } from "./decision-fixture";
 import { readSlackChannelFile } from "./slack-channel-history";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
+import { openSlackRelays } from "./slack-proactive-cache";
 import { slackWorkspace } from "./slack-room-fixture";
 import { readWakaSlackPost } from "./slack-thread-cache";
 import { memberAuth } from "./whatsapp-auth";
@@ -76,6 +79,8 @@ async function setup(t: TestContext, source = "CROOM") {
   const tools = async () => ({
     ...await dynamicEvaluate(historyTools)(ctx), ...await dynamicEvaluate(channelTools)(ctx), ...await dynamicEvaluate(dmTools)(ctx),
   });
+  // The person asked for nothing yet, so every message shows a card.
+  scriptedDecisions(t, workspace.userId);
   return { ...workspace, ctx, team, tools, all, ts, directoryStatus: directory, channels, joined, recipient, users, file };
 }
 
@@ -430,7 +435,7 @@ function proposal(tool: Awaited<ReturnType<Workspace["tools"]>>["send_slack_dm"]
   const run = <T>(fn: () => T): T => contextStorage.run(context, fn);
   const callId = randomUUID(), input = { recipient, text };
   return {
-    request: (id = callId) => run(() => tool.approval.request({ session: ctx.session, callId: id, toolInput: input })),
+    request: (id = callId) => run(() => tool.approval.request({ ...ctx, callId: id, toolInput: input })),
     prompt: () => run(() => tool.approval.prompt({ input, callId })),
     execute: (extra = {}, approved = true) => run(() => tool.execute({ ...input, ...extra }, { ...ctx, callId, approval: approved ? {} : undefined })),
   };
@@ -446,7 +451,7 @@ test("only the requester can approve a pinned, attributed Slack DM, including a 
   const actor = f.ctx.session.auth.current;
   assert.equal(await draft.request(), "user-approval");
   assert.equal(tool.approval.response({ request: { principal: actor }, response: { principal: actor } }).status, "allowed");
-  assert.equal(draft.prompt(), "Send a Slack DM to Alice?\nRecipient: Alice (@alex)\n_From Member via Waka_\n\n" + text);
+  assert.equal(draft.prompt(), "Send a Slack DM to Alice?\nRecipient: Alice (@alex)\n_From Member via Waka_\n_From a thread in #partners_\n\n" + text);
   await assert.rejects(draft.execute({}, false), /approval/);
   await assert.rejects(draft.execute({ text: "Changed" }), /changed/);
   await assert.rejects(draft.execute({ recipient: "USENDER" }), /changed/);
@@ -457,7 +462,7 @@ test("only the requester can approve a pinned, attributed Slack DM, including a 
   assert.equal(await draft.request(), "user-approval");
   assert.equal(f.all("users.list").length, lookups + 1); // Only the source room roster is rechecked.
   const result = await draft.execute();
-  assert.deepEqual(result, { ok: true, status: "sent", recipient: "Alice", ts: f.ts });
+  assert.deepEqual(result, { ok: true, status: "sent", recipient: "Alice", ts: f.ts, waiting: true });
   const [message] = f.all("chat.postMessage");
   assert.equal(message.channel, "UTARGET");
   assert.equal(message.thread_ts, undefined);
@@ -472,6 +477,37 @@ test("only the requester can approve a pinned, attributed Slack DM, including a 
   assert.doesNotMatch(JSON.stringify(event), /UTARGET|Weekly sales|alice/i);
   assert.equal(tool.approval.response({ request: { principal: actor }, response: { principal: { ...actor, principalId: "other" } } }).status, "rejected");
   assert.equal((await events.next()).event, "waka_approval_action_failed");
+});
+
+test("a DM the person asked for is sent without a card, and anything else shows one", async t => {
+  const f = await setup(t);
+  const tool = (await f.tools()).send_slack_dm;
+  const { say, model, states, logs } = scriptedDecisions(t, f.userId);
+  say("<slack_message>\n<bot>\nid: UBOT\nmentioned: true\n</bot>\n<content>\n<@UBOT|waka> tell <@UTARGET> the report is ready\n</content>\n</slack_message>");
+  const sent = () => f.all("chat.postMessage").length;
+  const asked = proposal(tool, f.ctx, "@alex", "The report is ready");
+  assert.equal(await asked.request(), "approved");
+  assert.match(states[0], /\nPerson: @Waka tell <@UTARGET> the report is ready\n/, "the check reads Waka's own mention as Waka");
+  assert.match(states[0], /Action: send_slack_dm\n[^]*Reaches: 1 colleague\nInput: \{"to":\["Alice \(@alex, <@UTARGET>\)"\],"text":"The report is ready"\}/);
+  await assert.rejects(asked.execute({ text: "Changed" }, false), /changed/);
+  assert.equal(sent(), 0);
+  assert.equal((await asked.execute({}, false)).ok, true);
+  assert.equal(sent(), 1);
+  assert.equal(states.length, 1, "the run uses the same decision");
+  await assert.rejects(proposal(tool, f.ctx, "@alex", "Never reviewed").execute({}, false), /approval/);
+
+  model.asked = 0.64;
+  const extra = proposal(tool, f.ctx, "@alex", "Also cancel lunch");
+  assert.equal(await extra.request(), "user-approval");
+  assert.ok(extra.prompt().endsWith("\n\n" + reasonCopy.unrequested.en));
+  await assert.rejects(extra.execute({}, false), /approval/);
+  assert.equal(sent(), 1);
+  assert.equal((await extra.execute()).ok, true, "the person's own approval still sends it");
+  assert.deepEqual([logs.at(-1)?.service, logs.at(-1)?.action, logs.at(-1)?.reason], ["waka", "send_slack_dm", "unrequested"]);
+
+  // A message to a colleague does not depend on the model being up, as with a connected Slack account.
+  model.error = true;
+  assert.equal(await proposal(tool, f.ctx, "@alex", "Third").request(), "approved");
 });
 
 test("DM approval resolves exact identifiers and refuses ambiguous names or ineligible users", async t => {
@@ -523,9 +559,9 @@ test("localized previews match attributed delivery and self-DMs omit attribution
   const f = await setup(t);
   const tool = (await f.tools()).send_slack_dm;
   for (const [locale, question, attribution] of [
-    ["zh", "给 Alice 发送 Slack 私信吗？", "_由 Member 通过 Waka 发送_"],
-    ["de", "Nachricht an Alice über Slack senden?", "_Von Member über Waka_"],
-    ["pt-BR", "Enviar uma mensagem direta para Alice no Slack?", "_De Member via Waka_"],
+    ["zh", "给 Alice 发送 Slack 私信吗？", "_由 Member 通过 Waka 发送_\n_来自 #partners 的话题_"],
+    ["de", "Nachricht an Alice über Slack senden?", "_Von Member über Waka_\n_Aus einem Thread in #partners_"],
+    ["pt-BR", "Enviar uma mensagem direta para Alice no Slack?", "_De Member via Waka_\n_De uma conversa em #partners_"],
   ]) {
     await db.update(tables.user).set({ locale }).where(eq(tables.user.id, f.userId));
     const draft = proposal(tool, f.ctx, "UTARGET", "42");
@@ -543,6 +579,96 @@ test("localized previews match attributed delivery and self-DMs omit attribution
   assert.doesNotMatch(own.prompt(), /via Waka|über Waka|通过 Waka/);
   await own.execute();
   assert.equal(f.all("chat.postMessage").at(-1)?.markdown_text, "My notes");
+});
+
+/** A DM asked for in `source`, with the two calls that only these tests need. */
+async function originFixture(t: TestContext, source: string) {
+  const f = await setup(t, source);
+  const previous = globalThis.fetch;
+  const state = { rosterReads: Infinity, uninstall: false };
+  const permalinks: string[] = [];
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const op = String(input).split("/").at(-1);
+    if (op === "chat.getPermalink") {
+      permalinks.push(new URLSearchParams(String(init?.body)).get("channel")!);
+      return Response.json({ ok: true, permalink: `https://example.slack.com/archives/${source}/p123456` });
+    }
+    if (op === "chat.postMessage" && state.uninstall) {
+      await db.delete(tables.slackConnection).where(eq(tables.slackConnection.slackTeamId, f.team));
+    }
+    if (op === "conversations.members" && state.rosterReads-- <= 0) return Response.json({ ok: false, error: "internal_error" });
+    return previous(input, init);
+  });
+  f.room.members = ["UBOT", "USENDER"];
+  const tool = (await f.tools()).send_slack_dm;
+  const connection = (await db.query.slackConnection.findFirst({ where: { slackTeamId: f.team } }))!;
+  return { ...f, state, permalinks, connection, draft: (recipient = "UTARGET", text?: string) => proposal(tool, f.ctx, recipient, text) };
+}
+
+test("a DM asked for in a thread links the channel only for a teammate who can open it", async t => {
+  const link = (source: string) => `_From a thread in [#partners](https://example.slack.com/archives/${source}/p123456)_`;
+  const open = await originFixture(t, "CROOM");
+  const dm = open.draft();
+  assert.equal(await dm.request(), "user-approval");
+  assert.ok(dm.prompt().endsWith(`_From Member via Waka_\n${link("CROOM")}\n\nUpdate`));
+  await dm.execute();
+  assert.equal(open.all("chat.postMessage")[0].markdown_text, `_From Member via Waka_\n${link("CROOM")}\n\nUpdate`);
+});
+
+test("a DM asked for in a private channel names it only to its members", async t => {
+  const f = await originFixture(t, "CPRIVATE");
+  const outside = f.draft();
+  assert.equal(await outside.request(), "user-approval");
+  assert.ok(outside.prompt().endsWith("_From Member via Waka_\n_From a channel thread_\n\nUpdate"));
+  await outside.execute();
+  f.room.members.push("UTARGET");
+  f.state.rosterReads = 1; // The room itself. Slack does not answer for the recipient.
+  const unknown = f.draft("UTARGET", "Second");
+  assert.equal(await unknown.request(), "user-approval");
+  f.state.rosterReads = Infinity;
+  await unknown.execute();
+  for (const message of f.all("chat.postMessage")) assert.doesNotMatch(JSON.stringify(message), /partners|CPRIVATE|123\.?456/);
+  assert.deepEqual(f.permalinks, []);
+
+  const member = f.draft("UTARGET", "Third");
+  assert.equal(await member.request(), "user-approval");
+  assert.match(member.prompt(), /_From a thread in \[#partners\]\(https:\/\/example\.slack\.com\/archives\/CPRIVATE\/p123456\)_/);
+  f.room.members.pop();
+  await assert.rejects(member.execute(), /changed/, "they left before it was sent");
+  assert.equal(f.all("chat.postMessage").length, 2);
+});
+
+test("only a question to one other person from a channel thread waits for an answer", async t => {
+  const f = await originFixture(t, "CPRIVATE");
+  const open = () => openSlackRelays(f.connection.id, "UTARGET");
+  const send = async (draft: ReturnType<typeof f.draft>, extra = {}) => {
+    assert.equal(await draft.request(), "user-approval");
+    return draft.execute(extra);
+  };
+  assert.equal("waiting" in await send(f.draft("UTARGET", "FYI only"), { expectsAnswer: false }), false);
+  assert.equal("waiting" in await send(f.draft("USENDER", "My notes")), false);
+  assert.deepEqual(await open(), []);
+  const question = "Does Friday work? " + "x".repeat(1_200);
+  assert.equal((await send(f.draft("UTARGET", question))).waiting, true);
+  assert.equal((await send(f.draft("UTARGET", "And Monday?"), { expectsAnswer: true })).waiting, true);
+  const [, { id, relay }] = await open();
+  assert.match(id, /^[0-9a-f-]{36}$/);
+  assert.deepEqual(relay, {
+    orgId: f.orgId, dmTs: f.ts, question: question.slice(0, 1_000), locale: "en", recipientName: "Alice",
+    asker: { memberId: f.memberId, slackUserId: "USENDER", name: "Member" }, origin: { channelId: "CPRIVATE", threadTs: "123.456" },
+  });
+  f.state.uninstall = true;
+  const lost = await send(f.draft("UTARGET", "Sent, but Slack was just disconnected"));
+  assert.deepEqual([lost.ok, "waiting" in lost], [true, false]);
+});
+
+test("a DM asked for in a DM names no channel and waits for nothing", async t => {
+  const f = await originFixture(t, "DDM");
+  const draft = f.draft();
+  assert.equal(await draft.request(), "user-approval");
+  assert.ok(draft.prompt().endsWith("_From Member via Waka_\n\nUpdate"));
+  assert.equal("waiting" in await draft.execute(), false);
+  assert.deepEqual(await openSlackRelays(f.connection.id, "UTARGET"), []);
 });
 
 test("one message uses the linked reply and authorized channel without falling back to history", async t => {

@@ -2,7 +2,6 @@
 id: slack-lists
 title: Acompanhe tarefas em uma lista do Slack
 summary: Crie uma lista do Slack com responsáveis e prazos, adicione pedidos, marque tarefas concluídas e veja o que está em atraso. Saiba quem pode ver e editar a lista.
-source: 2e74028ee8ed
 ---
 
 ## O que faz

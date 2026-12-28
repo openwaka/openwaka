@@ -10,7 +10,7 @@ import { memberAuth } from "./whatsapp-auth";
 
 export async function slackRoomFixture(t: TestContext, organizationId: string, profiles: Record<string, string>) {
   const team = "T" + randomUUID().replaceAll("-", "").toUpperCase();
-  const room = { joined: true, archived: false, members: ["UBOT", "ULISTENER"], guest: false, senderGuest: false, external: false, unavailable: false, peer: "USENDER", name: "partners" };
+  const room = { joined: true, archived: false, members: ["UBOT", "ULISTENER"], guest: false, senderGuest: false, external: false, unavailable: false as boolean | string, peer: "USENDER", name: "partners" };
   process.env.CHANNEL_SECRET_KEY ||= "slack-room-tests-only";
   await db.insert(tables.slackConnection).values({
     organizationId, slackTeamId: team, slackTeamName: "Workspace", appId: "AAPP", botUserId: "UBOT",
@@ -30,7 +30,7 @@ export async function slackRoomFixture(t: TestContext, organizationId: string, p
       ] });
       case "conversations.info":
         if (channel === "COTHERTEAM") return Response.json({ ok: false, error: "channel_not_found" });
-        return Response.json(room.unavailable ? { ok: false, error: "missing_scope" } : { ok: true, channel: {
+        return Response.json(room.unavailable ? { ok: false, error: room.unavailable === true ? "missing_scope" : room.unavailable } : { ok: true, channel: {
           id: channel, name: room.name, is_member: room.joined, is_archived: room.archived, is_shared: room.external, is_channel: channel.startsWith("C"), is_private: channel === "CPRIVATE",
           is_mpim: channel.startsWith("G"), is_im: channel.startsWith("D"), user: room.peer,
         } });

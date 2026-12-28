@@ -5,17 +5,10 @@ import { LanguageLinks } from "@/components/landing/language-links";
 import { LEGAL_ADDRESS, LEGAL_ENTITY } from "@/components/landing/legal-content";
 import { getLandingMessages } from "@/components/landing/messages";
 import { LANDING_FRAME as FRAME, MUTED } from "@/components/landing/palette";
-import { PRODUCT_SECTIONS } from "@/components/landing/product-copy";
+import { footerColumns } from "@/components/landing/product-nav";
 import { localePath, type PublicPath } from "@/i18n/metadata";
-import { showPartnerProgram } from "@/lib/partner-program";
-import { EXPERTS_PATH, DOCS_LOCALES, DOCS_PATH, PLAYBOOKS_PATH, PRICING_PATH, PRIVACY_PATH, PRODUCT_OVERVIEW, SECURITY_PATH, SOLUTION_PAGES, solutionHref, SUPPORT_PATH, TERMS_PATH } from "@/lib/landing-path";
+import { AISA_URL } from "@/lib/landing-path";
 import { LOCALES, type Locale } from "@/lib/locale";
-import { OPENWAKA_SOCIAL_PROFILES } from "@/lib/site";
-import { SKILL_SOLUTIONS, skillSolutionHref } from "@/lib/skill-solutions";
-
-/** The public catalog the "more services" link opens. */
-export const CONNECTOR_CATALOG_URL = "https://aisa.one/catalog/connectors";
-const AISA_URL = "https://aisa.one";
 
 /**
  * Service icons for the integrations wall: the OOMOL catalog's own files from https://static.oomol.com/logo/third-party/,
@@ -44,62 +37,15 @@ export const INTEGRATION_ROWS: readonly (readonly (readonly [string, string])[])
 ];
 
 /**
- * Footer shared by every public page: link columns (product sections, solutions, resources, company), then the
+ * Footer shared by every public page: link columns (footerColumns), then the
  * large Waka wordmark with "Made by AIsa", the legal entity copyright notice, links to this page (`path`) in every
  * language it exists in (`locales`, default all), and sign-in. Every link to a public page stays in the page's language.
  */
 export async function LandingFooter({ locale, path, locales = LOCALES }: { locale: Locale; path: PublicPath; locales?: readonly Locale[] }) {
   const { landing: home, product } = await getLandingMessages();
   const homePath = localePath("/", locale);
-  // On the homepage the section links stay on the page; elsewhere they go back to it.
-  const base = path === "/" ? "" : homePath;
   const link = `transition-colors hover:text-[#111111] ${MUTED}`;
-  const columns: { title: string; showArrow?: boolean; links: { href: string; label: string; external?: boolean }[] }[] = [
-    {
-      title: product.shared.menu.product,
-      links: [
-        { href: localePath(PRODUCT_OVERVIEW, locale), label: product.shared.menu.overview.menu },
-        ...PRODUCT_SECTIONS.map((id) => ({ href: `${localePath(PRODUCT_OVERVIEW, locale)}#${id}`, label: product.shared.menu.sections[id].menu })),
-        { href: localePath(SECURITY_PATH, locale), label: product.shared.menu.trust.menu },
-        { href: `${base}#compare`, label: home.compare.title },
-        { href: `${base}#open-source`, label: home.source.deploy },
-        { href: localePath(PRICING_PATH, locale), label: home.nav.pricing },
-      ],
-    },
-    {
-      title: product.shared.menu.solutions,
-      links: [
-        ...SOLUTION_PAGES.map((page) => ({ href: localePath(solutionHref(page), locale), label: product.solutions[page].menu })),
-        { href: localePath(PLAYBOOKS_PATH, locale), label: product.shared.playbooks.library.title },
-        ...SKILL_SOLUTIONS.map((solution) => ({ href: localePath(skillSolutionHref(solution.slug), locale), label: solution.locales[locale].title })),
-      ],
-    },
-    {
-      title: home.footer.resources,
-      links: [
-        { href: (DOCS_LOCALES as readonly Locale[]).includes(locale) ? localePath(DOCS_PATH, locale) : DOCS_PATH, label: product.shared.menu.resources.docs.menu },
-        { href: localePath("/integrations", locale), label: home.nav.integrations },
-        { href: `${base}#faq`, label: home.nav.faq },
-        { href: localePath(SUPPORT_PATH, locale), label: home.footer.support },
-        { href: CONNECTOR_CATALOG_URL, label: home.footer.catalog, external: true },
-        { href: "/login", label: home.footer.console },
-      ],
-    },
-    {
-      title: home.footer.company,
-      links: [
-        { href: AISA_URL, label: "AIsa", external: true },
-        ...(showPartnerProgram ? [{ href: localePath(EXPERTS_PATH, locale), label: product.shared.menu.resources.partners.menu }] : []),
-        { href: localePath(PRIVACY_PATH, locale), label: home.footer.privacy },
-        { href: localePath(TERMS_PATH, locale), label: home.footer.terms },
-      ],
-    },
-    {
-      title: home.footer.followUs,
-      showArrow: true,
-      links: OPENWAKA_SOCIAL_PROFILES.map((profile) => ({ ...profile, external: true })),
-    },
-  ];
+  const columns = footerColumns({ landing: home, product }, locale, path);
   return (
     <footer className={`${FRAME} flex flex-col gap-14 pt-[72px] pb-10 text-sm`}>
       <div className="grid grid-cols-2 gap-8 sm:grid-cols-4 lg:grid-cols-[1fr_1.4fr_1fr_1fr_1fr] lg:gap-6">

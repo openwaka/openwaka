@@ -13,15 +13,20 @@ import {
   deleteOrganizationDatabaseRecords,
   deletePrefixObjects,
   deleteUserDatabaseRecords,
+  DOC_OPENED_PREFIX,
+  DOC_REQUEST_PREFIX,
   eveMemoryObjectKey,
   loadKeptMemberCleanupSnapshot,
   loadOrgDeletionSnapshot,
+  GOAL_PLAN_PREFIX,
+  QUIET_TASK_PREFIX,
+  RUN_NOTICE_PREFIX,
   USAGE_ALERT_PREFIX,
   withDeletionLock,
 } from "./deletion";
 import * as tables from "./schema";
 import { starterClaimHashes } from "./starter-claim";
-import { dropTestOrgs, dropTestUsers, makeTestOrg, MemoryBlobStore } from "./testing";
+import { dropTestOrgs, dropTestUsers, makeTestOrg, MemoryBlobStore, behindTransactionPooler } from "./testing";
 
 async function seedUser(email: string, name: string): Promise<string> {
   const id = `u_${randomUUID()}`;
@@ -38,16 +43,19 @@ async function seedMember(organizationId: string, userId: string, role: "admin" 
 async function seedWebState(memberId: string) {
   const threads = [webThreadId(memberId), webConversationThreadId(memberId, "goal-" + randomUUID())];
   const keys = threads.flatMap(thread => [`active:${thread}`, `receipt:${thread}:message`, `answered:card:${thread}`,
-    `present:${thread}`, `goal-grants:id:owner:${thread}`, `uploads:file:${thread}`, `prompt:${thread}`]);
+    `present:${thread}`, `goal-grants:id:owner:${thread}`, `uploads:file:${thread}`, `prompt:${thread}`, `question:${thread}`]);
   const receipt = "session:" + randomUUID(), offer = "goal-offer:" + randomUUID();
   keys.push("settled:" + receipt, offer);
   await db.insert(tables.chatStateCache).values(keys.map(cacheKey => ({ keyPrefix: "web", cacheKey,
     value: cacheKey === offer ? memberId : cacheKey.startsWith("receipt:") ? JSON.stringify(receipt) : "{}" })));
   const lists = threads.map(thread => "msg-history:" + thread);
   await db.insert(tables.chatStateLists).values(lists.map(listKey => ({ keyPrefix: "web", listKey, value: "{}" })));
+  const requests = DOC_REQUEST_PREFIX + memberId;
+  await db.insert(tables.chatStateCache).values({ keyPrefix: requests, cacheKey: randomUUID(), value: "open" });
   return async () => {
     assert.deepEqual(await db.query.chatStateCache.findMany({ where: { keyPrefix: "web", cacheKey: { in: keys } } }), []);
     assert.deepEqual(await db.query.chatStateLists.findMany({ where: { keyPrefix: "web", listKey: { in: lists } } }), []);
+    assert.deepEqual(await db.query.chatStateCache.findMany({ where: { keyPrefix: requests } }), []);
   };
 }
 
@@ -133,6 +141,18 @@ describe("packages/db deletion primitives", () => {
       }).returning();
       await db.insert(tables.connectionMemberAccess).values({ connectionId: sharedAccount!.id, organizationId: orgA, memberId: memberSlackExclusive });
       const checkWeb = await seedWebState(memberAdmin);
+      const quiet = [];
+      for (const [organizationId, userId] of [[orgA, adminUser], [orgB, sharedSlackUser]] as const) {
+        const [task] = await db.insert(tables.reminder).values({
+          organizationId, createdByUserId: userId, title: "Digest", instruction: "Report", timeZone: "UTC", visibility: "org",
+          kind: "weekly", minuteOfDay: 540, weekdays: [1, 2], status: "active", nextRunAt: new Date(),
+        }).returning({ id: tables.reminder.id });
+        const doc = randomUUID();
+        const told = task!.id + ":archived";
+        await db.insert(tables.doc).values({ id: doc, organizationId, createdByUserId: userId, title: "Report" });
+        await db.insert(tables.chatStateCache).values([[QUIET_TASK_PREFIX, task!.id], [GOAL_PLAN_PREFIX, task!.id], [DOC_OPENED_PREFIX, doc], [RUN_NOTICE_PREFIX, told]].map(([keyPrefix, cacheKey]) => ({ keyPrefix: keyPrefix!, cacheKey: cacheKey!, value: "" })));
+        quiet.push(task!.id, doc, told);
+      }
 
       // Seed org files, keep-org files, and Eve memory objects across all 4 slots.
       await putText(`${orgA}/team/workspace/report.txt`, "org file");
@@ -187,6 +207,8 @@ describe("packages/db deletion primitives", () => {
       assert.deepEqual(routines, [{ organizationId: orgB }]);
       const alerts = await db.query.chatStateCache.findMany({ where: { keyPrefix: USAGE_ALERT_PREFIX }, columns: { cacheKey: true } });
       assert.deepEqual(alerts, [{ cacheKey: orgB + ":period:70" }]);
+      const left = await db.query.chatStateCache.findMany({ where: { cacheKey: { in: quiet } }, columns: { cacheKey: true } });
+      assert.deepEqual(new Set(left.map(row => row.cacheKey)), new Set(quiet.slice(3)));
       assert.equal(await db.$count(tables.chat, eq(tables.chat.id, webChat!.id)), 0);
       assert.equal(await db.$count(tables.user, eq(tables.user.id, exclusiveSlackUser)), 0);
       assert.equal(await db.$count(tables.user, eq(tables.user.id, sharedSlackUser)), 1);
@@ -285,6 +307,8 @@ describe("packages/db deletion primitives", () => {
         visibility: "personal",
         chatId: p2pChat!.id,
       }).returning();
+      const plan = { keyPrefix: GOAL_PLAN_PREFIX, cacheKey: personalRem!.id };
+      await db.insert(tables.chatStateCache).values({ ...plan, value: '["Call the customer"]' });
       const [teamRem] = await db.insert(tables.reminder).values({
         organizationId: orgId,
         createdByUserId: memberUser,
@@ -325,12 +349,15 @@ describe("packages/db deletion primitives", () => {
       ]).returning();
       // Each person shares an account with the other.
       const [memberAccount, , adminAccount] = connections;
+      await db.insert(tables.serviceToolPolicy).values({
+        organizationId: orgId, source: "ads", targetId: "example", actionId: "report", mode: "ask", updatedByUserId: memberUser,
+      });
       await db.insert(tables.connectionMemberAccess).values([
         { connectionId: memberAccount!.id, organizationId: orgId, memberId: adminMemberId, grantedByUserId: memberUser },
         { connectionId: adminAccount!.id, organizationId: orgId, memberId: regularMemberId, grantedByUserId: adminUser },
       ]);
-      await db.insert(tables.connectionToolPolicy).values(connections.slice(0, 2).map(({ id }) => ({
-        connectionId: id, actionId: "linear.list_issues", mode: "ask" as const, updatedByUserId: memberUser,
+      await db.insert(tables.serviceToolPolicy).values(connections.slice(0, 2).map(({ id }) => ({
+        organizationId: orgId, source: "connector" as const, targetId: id, actionId: "linear.list_issues", mode: "ask" as const, updatedByUserId: memberUser,
       })));
       await db.insert(tables.proactiveRoutineState).values({
         organizationId: orgId, kind: "heartbeat", status: "paused", pauseReason: "manual", pausedAt: new Date(), pausedByUserId: memberUser,
@@ -390,6 +417,7 @@ describe("packages/db deletion primitives", () => {
       assert.equal(await db.$count(tables.user, eq(tables.user.id, memberUser)), 0);
       assert.equal(await db.$count(tables.chat, eq(tables.chat.id, p2pChat!.id)), 0);
       assert.equal(await db.$count(tables.reminder, eq(tables.reminder.id, personalRem!.id)), 0);
+      assert.equal(await db.query.chatStateCache.findFirst({ where: plan }), undefined);
       assert.equal(await db.$count(tables.verification, eq(tables.verification.identifier, `sign-in-otp-${memberEmail}`)), 0);
       const invAfterDelete = await db.query.invitation.findFirst({ where: { id: pendingInviteId } });
       assert.equal(invAfterDelete?.status, "canceled");
@@ -417,8 +445,11 @@ describe("packages/db deletion primitives", () => {
       const teamConn = await db.query.connection.findFirst({ where: { connectedAccountId: "ca_team_shared" } });
       assert.ok(teamConn);
       assert.equal(teamConn.connectedByUserId, null);
-      const retained = await db.query.connectionToolPolicy.findMany({ where: { connectionId: { in: connections.map(row => row.id) } } });
-      assert.deepEqual(retained.map(row => [row.connectionId, row.updatedByUserId]), [[teamConn.id, null]]);
+      const policy = await db.query.serviceToolPolicy.findFirst({ where: { organizationId: orgId, source: "ads" } });
+      assert.equal(policy?.updatedByUserId, null);
+      assert.equal(policy?.mode, "ask");
+      const retained = await db.query.serviceToolPolicy.findMany({ where: { organizationId: orgId, source: "connector" } });
+      assert.deepEqual(retained.map(row => [row.targetId, row.updatedByUserId]), [[teamConn.id, null]]);
 
       // Shared team chat, message (anonymized), team reminder (anonymized), team files & org memory preserved
       const keptMsg = await db.query.message.findFirst({ where: { id: groupMsgId } });
@@ -437,6 +468,16 @@ describe("packages/db deletion primitives", () => {
       await dropTestOrgs([orgId]);
       await dropTestUsers([adminUser, memberUser]);
     }
+  });
+
+  it("releases deletion locks behind a transaction pooler", async (t) => {
+    const heldLocks = await behindTransactionPooler(t);
+    const key = `waka:delete-org:${randomUUID()}`;
+    for (const run of [1, 2, 3]) {
+      assert.deepEqual(await withDeletionLock(key, async () => run), { acquired: true, value: run });
+    }
+    await assert.rejects(withDeletionLock(key, async () => { throw new Error("cleanup failed"); }), /cleanup failed/);
+    assert.equal(await heldLocks(), 0);
   });
 
   it("serializes concurrent deletions with withDeletionLock", async () => {

@@ -126,7 +126,7 @@ test("web: ads changes stay inside the team's ad connections and wait for the re
 
     if (said.includes("#e2e ads foreign")) {
       if (!hasToolResult(body.prompt, "ads-foreign")) {
-        return void res.end(toolCall("ads-foreign", "ads_execute", { operationId: "listCampaigns", connectionId: "adc_OTHER1", language: "en" }));
+        return void res.end(toolCall("ads-foreign", "integration_execute", { actionId: "ads:listCampaigns", targetId: "adc_OTHER1", language: "en" }));
       }
       const out = toolResultText(body.prompt, "ads-foreign");
       return void res.end(reply("foreign-done", out.includes("not one of this team's") ? "That ad account is not connected to this team." : `Unexpected: ${out}`));
@@ -134,7 +134,7 @@ test("web: ads changes stay inside the team's ad connections and wait for the re
 
     if (said.includes("#e2e ads create")) {
       if (!hasToolResult(body.prompt, "ads-create")) {
-        return void res.end(toolCall("ads-create", "ads_execute", { operationId: "createCampaign", connectionId: "adc_TEAM1", language: "en", body: CREATE }));
+        return void res.end(toolCall("ads-create", "integration_execute", { actionId: "ads:createCampaign", targetId: "adc_TEAM1", language: "en", body: CREATE }));
       }
       const out = toolResultText(body.prompt, "ads-create");
       return void res.end(reply("create-done", /delivery\\*"\s*:\s*\\*"paused/.test(out) ? "Winter Sale was created paused." : `Unexpected: ${out}`));
@@ -170,7 +170,8 @@ test("web: ads changes stay inside the team's ad connections and wait for the re
     // 1. Another team's connection is refused before any card or campaign request.
     await input.fill("#e2e ads foreign: list the campaigns on that account");
     await input.press("Enter");
-    await replies.filter({ hasText: "That ad account is not connected to this team." }).waitFor({ timeout: 60_000 });
+    // Eve holds a new session's second message until its sandbox is ready, and the first sandbox of a run builds its image.
+    await replies.filter({ hasText: "That ad account is not connected to this team." }).waitFor({ timeout: 150_000 });
     t.assert.equal(await page.locator('[data-slot="chat-approval-choices"]').count(), 0);
     t.assert.equal(adsCalls.filter((call) => call.path === "/apis/v1/ads/campaigns").length, 0);
 

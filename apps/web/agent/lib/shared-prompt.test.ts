@@ -12,10 +12,11 @@ import { z } from "zod";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { savePersonalContext } from "../../lib/api/personal-context";
 import proactive from "../instructions/proactive";
+import relayNote from "../instructions/slack-relay";
 import noReply from "../tools/no_reply";
 import { placeholderEmail } from "./slack-member";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
-import { rememberProactivePost } from "./slack-proactive-cache";
+import { rememberProactivePost, rememberSlackRelay } from "./slack-proactive-cache";
 import { slackWorkspace } from "./slack-room-fixture";
 import { webGoalRoom } from "./web-conversation";
 import { memberAuth } from "./whatsapp-auth";
@@ -74,6 +75,7 @@ async function workspace(t: TestContext, profiles?: Record<string, string>) {
     WAKA_SITES_VERCEL_TOKEN: "fake", WAKA_SITES_VERCEL_TEAM_ID: "team",
     WAKA_FLAG_CLOUD_BROWSER: f.orgId, AISA_API_KEY: "fixture", OOMOL_PERSONAL_API_KEY: "fixture", OOMOL_PROJECT_API_KEY: "fixture", OOMOL_PROJECT_ID: "fixture",
   });
+  await db.update(tables.organization).set({ cloudBrowserEnabled: true }).where(eq(tables.organization.id, f.orgId));
   return f;
 }
 
@@ -107,7 +109,7 @@ test("a shared room keeps the same system prompt and tools when another member s
         assert.ok(before["slack_channel_manage.ts:" + name], name);
       }
       assert.ok(before["slack_channel_settings.ts:slack_channel_settings"] && before["slack_channel_settings.ts:update_slack_channel_settings"]);
-      assert.ok(before["workspace_settings.ts:workspace_settings"] && before["docs.ts:manage_doc"] && before["connectors.ts:connector_manage_account"]);
+      assert.ok(before["workspace_settings.ts:workspace_settings"] && before["docs.ts:manage_doc"] && before["integrations.ts:integration_manage"]);
       assert.deepEqual(await promptPrefix(second), before, `${who} in ${channel}`);
     }
   }
@@ -145,6 +147,12 @@ test("a conversation keeps the same system prompt and tools with or without a me
   const connection = await db.query.slackConnection.findFirst({ where: { organizationId: f.orgId } });
   await rememberProactivePost(connection!.id, "DDM", "1.1", { kind: "heartbeat", text: "Two deals went quiet." });
   assert.match(JSON.stringify(await dynamicEvaluate(proactive)(dm)), /Two deals went quiet/);
+  assert.ok(chat["answer_slack_dm.ts:answer_slack_dm"]);
+  await rememberSlackRelay(connection!.id, "USENDER", randomUUID(), {
+    orgId: f.orgId, dmTs: "1.2", question: "Does Friday work?", locale: "en", recipientName: "Member",
+    asker: { memberId: f.memberId, slackUserId: "UOTHER", name: "Alex" }, origin: { channelId: "CROOM", threadTs: "1.1" },
+  });
+  assert.match(JSON.stringify(await dynamicEvaluate(relayNote)(dm)), /Does Friday work/);
   assert.deepEqual(await promptPrefix(dm), chat);
 });
 

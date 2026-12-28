@@ -27,6 +27,17 @@ export default defineTool({
     const authorize = () => requireMember(ctx.session.auth);
     const identity = await authorize();
     const blobs = workspaceBlobStore(process.env, identity.orgId);
-    return saveWhatsappAttachment({ ...input, identity, authorize, blobs, sandbox: await ctx.getSandbox(), signal: ctx.abortSignal });
+    const turnId = ctx.session.turn?.id;
+    return saveWhatsappAttachment({
+      ...input,
+      identity,
+      authorize,
+      blobs,
+      sandbox: await ctx.getSandbox(),
+      signal: ctx.abortSignal,
+      ...(ctx.session.id && turnId && ctx.callId && {
+        billing: { auth: ctx.session.auth, sessionId: ctx.session.id, turnId, callId: ctx.callId },
+      }),
+    });
   },
 });

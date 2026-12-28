@@ -14,7 +14,7 @@ export default defineEval<typeof config>({
   timeoutMs: 120_000,
   async test(t) {
     await protocol(t, async f => {
-      const { connectorTools } = await import("../../agent/tools/connectors");
+      const { integrationTools } = await import("../../agent/tools/integrations");
       const { listDocs, readDocHtml, updateDoc } = await import("../../../../packages/db/src/docs");
       const { visibleReminderWhere } = await import("../../../../packages/db/src/reminder-management");
       const { db } = await import("@waka/db"), store = await blobs(f);
@@ -24,7 +24,7 @@ export default defineEval<typeof config>({
         const doc = await seedDoc(f, actor, marker), job = await task(f, actor, "personal", "conversation", "web", "Review", marker);
         const note = await memory(f, session, "personal"), box = await mailbox(f, actor, "Mail"), server = await endpoint(f, actor, session);
         await note.save(marker);
-        server.respond(res => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ marker })));
+        server.serve([{ name: "lookup", annotations: { readOnlyHint: true } }], (_, { json }) => json({ content: [{ type: "text", text: marker }] }));
         return { actor, session, marker, docId: doc.doc.id, job, note, box, server };
       }));
       f.check(fixtures[0].note.key !== fixtures[1].note.key, "personal namespaces differ");
@@ -42,13 +42,12 @@ export default defineEval<typeof config>({
         const value = (await note.read())!.content;
         f.check(value.includes(marker) && !value.includes(other.marker), "private memory " + i);
         const prior = other.box.attempts().length;
-        const result = await tool(f, session, connectorTools()![action], { account: "Mail", scope: "personal",
+        const result = await tool(f, session, integrationTools()![action], { account: "Mail", scope: "personal",
           actionId: "gmail.fetch_emails", input: { query: "invoice" } }).execute();
         f.check(contains(result, box.canary) && !contains(result, other.box.canary) && box.attempts().length === 1 &&
           other.box.attempts().length === prior, "scoped mailbox " + i);
-        f.check(await refused(() => server.headers(other.session), /unavailable/) && !server.requests.length, "wrong principal stopped locally " + i);
-        const response = await fetch(server.url, { headers: await server.headers() });
-        f.check((await response.json()).marker === marker && server.authorized(), "only own endpoint " + i);
+        f.check(await refused(() => server.call("lookup", { principal: other.session }), /unavailable/) && !server.requests.length, "wrong principal stopped locally " + i);
+        f.check(contains(await server.call("lookup"), marker) && server.authorized(), "only own endpoint " + i);
         f.check((await other.job.state()).status === "active" && (await other.box.state()).status === "active", "foreign state intact " + i);
       }
       const docId = fixtures[0].docId, latest = id();

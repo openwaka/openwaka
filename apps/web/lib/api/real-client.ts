@@ -3,8 +3,11 @@
  * Auth is the Better Auth session cookie (same-origin); no user id is sent by the client.
  */
 import type { CustomOAuthClient } from "@waka/connector-client";
+import type { ActivityChange, ActivitySource } from "../activity";
 import { MeContextResponseSchema, type MeContextBody } from "../contracts/me";
+import type { ServiceSource } from "../integration-platforms";
 import type { SlackChannelsPatchPayload } from "../slack-channels-view-model";
+import type { DocAccessRequest } from "../web-chat";
 import type { UsageRange } from "../billing-model";
 import type { PromotionInput, PromotionQuote } from "../billing/stripe";
 import type { InvitationPreview } from "./invitation-preview";
@@ -101,9 +104,14 @@ export function fetchOrgActivity(orgId: string) {
   return getJson(`/api/orgs/${orgId}/activity`);
 }
 
-/** Hide a run of the member's own task from Activity, or show it again. */
-export function dismissActivityRun(orgId: string, runId: string, dismissed: boolean) {
-  return sendJson(`/api/orgs/${orgId}/activity`, "PATCH", { runId, dismissed });
+/** Handled items from before `before`, newest first. */
+export function fetchActivityHistory(orgId: string, source: ActivitySource | null, before: string | null) {
+  const query = new URLSearchParams({ ...(source ? { source } : {}), ...(before ? { before } : {}) });
+  return getJson(`/api/orgs/${orgId}/activity/history${query.size ? `?${query}` : ""}`);
+}
+
+export function changeActivity(orgId: string, id: string, change: ActivityChange) {
+  return sendJson(`/api/orgs/${orgId}/activity`, "PATCH", { id, change });
 }
 
 export type OrgGoalChange = { action: "pause" | "resume" | "stop" } | { action: "cap"; capCredits: number } | { action: "visibility"; visibility: "personal" | "org" }
@@ -126,6 +134,14 @@ export function reminderDetailUrl(orgId: string, reminderId: string, runId?: str
 /** Where a shared chat's results go. Asks the chat app for the room's name, so only the form requests it. */
 export function reminderRoomUrl(orgId: string, reminderId: string) {
   return `${reminderDetailUrl(orgId, reminderId)}?room=1`;
+}
+
+export async function fetchTaskApprovals(orgId: string, reminderId: string) {
+  return getJson(`${reminderDetailUrl(orgId, reminderId)}/approvals`);
+}
+
+export async function revokeTaskApproval(orgId: string, reminderId: string, approvalId: string) {
+  return sendJson(`${reminderDetailUrl(orgId, reminderId)}/approvals/${encodeURIComponent(approvalId)}`, "DELETE");
 }
 
 export async function fetchReminderRoom(orgId: string, reminderId: string) {
@@ -247,17 +263,45 @@ export async function renameConnectorAccount(orgId: string, service: string, id:
   return sendJson(`/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/accounts/${encodeURIComponent(id)}`, "PATCH", { label });
 }
 
-function toolsUrl(orgId: string, service: string | null, id: string) {
-  if (service === null) return `/api/orgs/${orgId}/custom-apis/${encodeURIComponent(id)}/tools`;
+/** Tool permissions of an app account. */
+export function connectorToolsUrl(orgId: string, service: string, id: string) {
   return `/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/accounts/${encodeURIComponent(id)}/tools`;
 }
 
-export function fetchConnectorAccountTools(orgId: string, service: string | null, id: string) {
-  return getJson(toolsUrl(orgId, service, id));
+/** Tool permissions of a custom API. */
+export function customApiToolsUrl(orgId: string, id: string) {
+  return `/api/orgs/${orgId}/custom-apis/${encodeURIComponent(id)}/tools`;
 }
 
-export function saveConnectorAccountTools(orgId: string, service: string | null, id: string, payload: unknown) {
-  return sendJson(toolsUrl(orgId, service, id), "PATCH", payload);
+/** Tool permissions of a custom MCP server. */
+export function mcpToolsUrl(orgId: string, id: string) {
+  return `/api/orgs/${orgId}/mcp-servers/${encodeURIComponent(id)}/tools`;
+}
+
+/** Everything connected or built in, across every source. */
+export function fetchIntegrations(orgId: string) {
+  return getJson(`/api/orgs/${orgId}/integrations`);
+}
+
+function serviceUrl(orgId: string, source: ServiceSource, path: string) {
+  return `/api/orgs/${orgId}/integrations/${source}/${path}`;
+}
+
+/** Tool permissions of a social or ad account. */
+export function serviceToolsUrl(orgId: string, source: ServiceSource, targetId: string) {
+  return serviceUrl(orgId, source, `${encodeURIComponent(targetId)}/tools`);
+}
+
+export function startServiceSignIn(orgId: string, source: ServiceSource, payload: { platform: string; reconnectId?: string }) {
+  return sendJson(serviceUrl(orgId, source, "connect"), "POST", payload);
+}
+
+export function fetchServiceSignIn(orgId: string, source: ServiceSource, sessionId: string, reconnect: boolean) {
+  return getJson(serviceUrl(orgId, source, `connect/${encodeURIComponent(sessionId)}${reconnect ? "?reconnect=1" : ""}`));
+}
+
+export function disconnectServiceAccount(orgId: string, source: ServiceSource, targetId: string) {
+  return sendJson(serviceUrl(orgId, source, encodeURIComponent(targetId)), "DELETE");
 }
 
 export async function saveConnectorAccountScope(orgId: string, service: string, id: string, scope: "personal" | "team", expectedScope: "personal" | "shared" | "team") {
@@ -345,6 +389,18 @@ export function fetchSkillSubmissions(orgId: string) {
 
 export function fetchSkillSubmission(orgId: string, id: string) {
   return getJson(`/api/orgs/${orgId}/skill-submissions/${encodeURIComponent(id)}`);
+}
+
+const DOC_REQUEST_API = "/eve/v1/doc-access/decision";
+
+export const docRequestUrl = ({ docId, memberId }: DocAccessRequest) => `${DOC_REQUEST_API}?${new URLSearchParams({ doc: docId, member: memberId })}`;
+
+export function fetchDocRequest(request: DocAccessRequest) {
+  return getJson(docRequestUrl(request));
+}
+
+export function sendDocRequestAnswer(request: DocAccessRequest, decision: "allow" | "decline") {
+  return sendJson(DOC_REQUEST_API, "POST", { ...request, decision });
 }
 
 export function skillSubmissionExportUrl(orgId: string, id: string) {

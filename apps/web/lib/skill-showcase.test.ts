@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 
 import { managedSkillNames } from "@/lib/api/managed-skills";
 import { LOCALES } from "@/lib/locale";
-import { skillSolutionLocalePath, skillSolutionOf } from "@/lib/skill-solutions";
+import { compiledSolutionOf, isSkillSolutionPage, skillSolutionLocalePath } from "@/lib/skill-solutions";
 import {
   CURATED_MANAGED_SKILL_NAMES,
   HIDDEN_UTILITY_MANAGED_SKILLS,
@@ -15,6 +15,7 @@ import {
   skillChannelHref,
   skillChatHref,
   skillCommandText,
+  slackSkillText,
   sortShowcaseCards,
 } from "@/lib/skill-showcase";
 
@@ -40,7 +41,7 @@ describe("skill-showcase", () => {
 
   it("reads showcase card fields from compiled solution.md for all curated managed skills", () => {
     for (const name of ["influencer-outreach", "ad-library-spy", "b2b-lead-finder", "amazon-category-report", "keyword-niche-research", "competitor-site-intel", "ai-visibility-check", "social-trend-radar", "demand-signal-finder", "voice-of-customer-miner", "account-tracker", "cn-content-research"] as const) {
-      const compiled = skillSolutionOf(name);
+      const compiled = compiledSolutionOf(name);
       assert.ok(compiled, `${name} has a compiled solution.md`);
       for (const locale of LOCALES) {
         const card = showcaseForSkill(
@@ -51,7 +52,8 @@ describe("skill-showcase", () => {
         assert.equal(card.tagline, compiled.locales[locale].tagline);
         assert.equal(card.deliverable, compiled.locales[locale].deliverable);
         assert.deepEqual(card.prompts, compiled.locales[locale].prompts);
-        assert.equal(card.solutionHref, skillSolutionLocalePath(name, locale));
+        // A skill whose article is unpublished keeps its card and has no article link.
+        assert.equal(card.solutionHref, isSkillSolutionPage(name) ? skillSolutionLocalePath(name, locale) : undefined);
         assert.equal(card.cover?.src, `/solutions/${name}/cover.png`);
         assert.ok(card.cover && card.cover.alt.trim().length > 10, `${name}.${locale} cover alt`);
       }
@@ -142,10 +144,9 @@ describe("skill-showcase", () => {
       skillChannelHref(channels[1]!, "ad-library-spy", "Audit Allbirds ads"),
       "https://t.me/waka_bot?text=%2Fad-library-spy+Audit+Allbirds+ads",
     );
-    assert.equal(
-      skillChannelHref(channels[2]!, "ad-library-spy", "Audit Allbirds ads"),
-      "https://slack.com/app_redirect?app=A0CP76MTHLH&team=T0AN0BWKK09",
-    );
+    // A Slack link cannot carry a message, and Slack refuses to send one that starts with a slash.
+    assert.equal(channels[2]!.openUrl, "https://slack.com/app_redirect?app=A0CP76MTHLH&team=T0AN0BWKK09");
+    assert.equal(slackSkillText("ad-library-spy", "Audit Allbirds ads"), "@Waka /ad-library-spy Audit Allbirds ads");
 
     // Rejects invalid/untrusted URLs even when marked connected.
     assert.deepEqual(

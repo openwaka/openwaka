@@ -6,7 +6,7 @@ import { plan, freshRun, childIssues, inference, checkResults } from "./run-ever
 import { checkCeiling } from "./e2e/fake-everyday.mjs";
 
 const floors = Object.fromEntries(baseline.scenarios.filter(s => s.mode === "protocol").map(s => [s.id, s.deterministic]));
-const core = "E01 E02 E03 E04 E09 E10 E11 E16 E17 E18 E23 E24 E25 E29 E30 E31 E35 E36 E37 E41 E44 E46 E47 E51 E52 E53 E54 E55".split(" ");
+const core = "E01 E02 E03 E04 E09 E10 E11 E16 E17 E18 E23 E24 E25 E29 E30 E31 E35 E36 E37 E41 E44 E46 E47 E51 E52 E53 E54 E55 E56".split(" ");
 const credit = ["E12", "E42", "E43"];
 const offline = () => [JSON.stringify({ everyday: { external: 0, liveModels: 0, transcriptions: 0 } })];
 
@@ -31,7 +31,7 @@ test("only explicit live selections enter the live lane", () => {
   const pilot = ["E05", "E19", "E08"];
   assert.deepEqual(plan(["--live", ...pilot]), [{ group: "live", ids: pilot }]);
   assert.deepEqual(plan(["--live"]), [{ group: "live", ids: [] }]);
-  for (const flags of [["--other"], ["E00"], ["E56"], ["E1"], ["E01", "E01"], ["E01", "E05"], ["--live", "E01"],
+  for (const flags of [["--other"], ["E00"], ["E57"], ["E1"], ["E01", "E01"], ["E01", "E05"], ["--live", "E01"],
     ["--live", "E08", "E08"], ["--allow-prefix-failures"]]) assert.throws(() => plan(flags));
 });
 

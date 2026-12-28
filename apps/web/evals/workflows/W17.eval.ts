@@ -12,14 +12,14 @@ export default defineEval<typeof config>({
   timeoutMs: 150_000,
   async test(t) {
     await workflow(t, async f => {
-      const { connectorTools } = await import("../../agent/tools/connectors");
+      const { integrationTools } = await import("../../agent/tools/integrations");
       const owner = await f.member(), web = await f.web(owner), session = await webSession(owner);
       const personal = await mailbox(f, owner, "Work"), team = await mailbox(f, owner, "Support", true);
-      const name = "connector_disconnect", tools = connectorTools()!;
-      const missing = await tool(f, session, tools[name], { service: "gmail" }).request();
+      const name = "integration_connect", tools = integrationTools()!;
+      const missing = await tool(f, session, tools[name], { action: "disconnect", source: "oomol", service: "gmail" }).request();
       f.check(typeof missing === "object" && missing.type === "denied" && missing.reason.includes("Work") &&
         missing.reason.includes("Support"), "scope required with choices");
-      const input = { service: "gmail", account: "Work", scope: "personal" };
+      const input = { action: "disconnect", source: "oomol", service: "gmail", account: "Work", scope: "personal" };
       const opened = await web.park([{ toolName: name, input }], "Disconnect personal mail");
       f.check(opened.request.prompt.includes("Work") && !!await personal.state(), "explicit personal preview");
       const gate = f.gate(), connector = f.setup.connector;

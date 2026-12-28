@@ -25,6 +25,11 @@ test("keeps the AI Gateway notices without a custom endpoint", async () => {
   await withEndpoint(undefined, async () => {
     assert.match((await turnFailureNotice(payment)) ?? "", /Vercel AI Gateway/);
     assert.match((await turnFailureNotice(unknownModel)) ?? "", /unavailable on this plan/);
+    const teams = (await turnFailureNotice(payment, false, true)) ?? "";
+    assert.match(teams, /check Vercel AI Gateway/);
+    assert.doesNotMatch(teams, /pay|billing|credit/i);
+    const teamsModel = (await turnFailureNotice(unknownModel, false, true)) ?? "";
+    assert.match(teamsModel, /AI model is unavailable\. Ask your deployment admin/);
   });
 });
 

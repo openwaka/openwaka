@@ -8,14 +8,16 @@ import {
   CONNECTION_SHARE_LIMIT, db, listConnectionAccounts, markConnectionExpired, requireRow, setConnectionToolPolicy, tables,
 } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
+import { organizationOAuthConfigSlug } from "@waka/connector-client";
 
 import { activeConnectedSummary, formatConnectedSummaryForPrompt } from "../../agent/lib/connected-summary";
 import { approvalCard } from "../../agent/lib/approval-fixture";
+import { scriptedDecisions } from "../../agent/lib/decision-fixture";
 import { chatConnectionAccounts } from "../../agent/lib/connector-accounts";
 import { scheduledToolsContext } from "../../agent/lib/scheduled-tools-fixture";
 import { slackWorkspace } from "../../agent/lib/slack-room-fixture";
 import { memberAuth } from "../../agent/lib/whatsapp-auth";
-import { connectorTools } from "../../agent/tools/connectors";
+import { connectorTools } from "../../agent/integrations/connectors";
 import { inferApprovalLocale } from "../approval-copy";
 import { DICTIONARY } from "../i18n";
 import { LOCALES } from "../locale";
@@ -27,6 +29,8 @@ import { GET as readTools, PATCH as saveTools } from "../../app/api/orgs/[orgId]
 import { chatConnectSummary, listConnectorCatalog, listServiceAccounts, setOomolProjectClientForTests, setOomolTeamClientForTests, startCatalogOAuth } from "./catalog-connection";
 import { CatalogTeamFixture } from "./catalog-team-fixture";
 
+const { ContextContainer, contextStorage } = createRequire(createRequire(import.meta.url).resolve("eve/tools"))("#context/container.js");
+
 const service = "github", label = "Support inbox";
 const send = "github.send_email", read = "github.list_issues";
 const actions = [
@@ -34,6 +38,8 @@ const actions = [
   { actionId: read, service, operationType: "read", description: "Find recent issues" },
 ];
 const message = { actionId: send, input: { to: "buyer@example.test", text: "Order received" } };
+/** Always shows a card when nobody set the tool. */
+const outside = { actionId: send, input: { to: "customer@outside.example", text: "Order received" } };
 const env: NodeJS.ProcessEnv = { NODE_ENV: "test", OOMOL_PERSONAL_API_KEY: "fixture", OOMOL_PROJECT_API_KEY: "fixture",
   OOMOL_PROJECT_ID: "fixture", OOMOL_CONNECTOR_BASE_URL: "https://connector.example.test" };
 
@@ -78,17 +84,23 @@ async function setup(t: TestContext) {
 
   Object.assign(process.env, env);
   const calls: { userId?: string }[] = [];
+  /** What the connector service answers: an error for the next actions, and the team's own OAuth apps. */
+  const remote: { errorCode?: string; configs: Record<string, unknown>[] } = { configs: [] };
   const fetch = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (url: string | URL | Request, options?: RequestInit) => {
     const target = String(url instanceof Request ? url.url : url);
     if (!target.startsWith("https://connector.example.test")) return fetch(url, options);
+    if (target.includes("/v1/actions?")) return Response.json({ data: actions.map(({ actionId: id, ...action }) => ({ id, ...action })) });
     if (target.endsWith("/mcp")) {
       const rpc = JSON.parse(String(options?.body));
       const actionId = rpc.params.arguments.actionId;
       const result = actionId ? { action: actions.find((a) => a.actionId === actionId) } : { actions };
       return Response.json({ jsonrpc: "2.0", id: rpc.id, result: { structuredContent: result } });
     }
-    calls.push(JSON.parse(String(options?.body)));
+    if (target.includes("/provider-configs")) return Response.json({ success: true, data: remote.configs });
+    if (typeof options?.body !== "string") throw new TypeError("Not served here: " + target);
+    if (remote.errorCode) return Response.json({ success: false, errorCode: remote.errorCode }, { status: 403 });
+    calls.push(JSON.parse(options.body));
     return Response.json({ data: { output: { ok: true } } });
   });
 
@@ -133,8 +145,132 @@ async function setup(t: TestContext) {
   const visible = async (who: Person) => (await listConnectionAccounts(orgId, service, who.userId)).map((account) => account.id);
   const grants = () => db.query.connectionMemberAccess.findMany({ where: { connectionId: id } });
   const row = () => db.query.connection.findFirst({ where: { id } }).then(requireRow);
-  return { f, orgId, id, owner, mate, peer, admin, join, connect, calls, patch, request, share, chat, tools, run, ask, visible, grants, row };
+  return { f, orgId, id, owner, mate, peer, admin, join, connect, calls, remote, patch, request, share, chat, tools, run, ask, visible, grants, row };
 }
+
+test("an account that stopped working says who can fix it and where", async (t) => {
+  const { f, orgId, admin, mate, join, connect, share, chat, tools, remote } = await setup(t);
+  Object.assign(process.env, { BETTER_AUTH_URL: "https://waka.test", WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS: orgId });
+  const page = "https://waka.test/connector/github";
+  const nora = await join("Nora");
+  const team = await connect(null, "Company", nora.userId);
+  const mine = await connect(mate.memberId, "My own", mate.userId);
+  const status = (id: string, value: string) => db.update(tables.connection).set({ status: value }).where(eq(tables.connection.id, id));
+  const act = async (context: unknown, scope?: string) => {
+    const result = await tools.connector_execute_action.execute({ actionId: read, scope } as never,
+      { callId: randomUUID(), getToken, ...context as object } as unknown as ToolContext) as { ok: boolean; guidance?: string };
+    return result.guidance ?? "";
+  };
+  const failing = async (context: unknown, scope?: string) => {
+    try { return await act(context, scope); } catch (error) { return String(error); }
+  };
+  const task = (await scheduledToolsContext(f, "web", "personal")).ctx;
+
+  // Someone who does not manage a team account hears who connected it. Whoever does gets the link right away.
+  await status(team, "expired");
+  assert.match(await failing(chat(mate), "team"), new RegExp(`Tell the person to ask Nora to reconnect it at ${page} and then try again`));
+  assert.match(await failing(chat(nora), "team"), /requires authorization/);
+  assert.match(await failing(chat(admin), "team"), /requires authorization/);
+  await assert.rejects(async () => tools.connector_connect.execute({ service, scope: "team", account: "Company" }, chat(mate)), /ask Nora/);
+  // The same answer when the sign-in turns out to be gone in the middle of a call.
+  await status(team, "active");
+  remote.errorCode = "credential_expired";
+  assert.match(await failing(chat(mate), "team"), /sign-in expired.*ask Nora/);
+  await status(team, "active");
+  assert.match(await failing(chat(nora), "team"), /Retry once to send the user a link/);
+  // Nobody is told to ask a person who left.
+  await db.delete(tables.member).where(eq(tables.member.id, nora.memberId));
+  const left = await failing(chat(mate), "team");
+  assert.match(left, /ask Admin to reconnect it/);
+  assert.doesNotMatch(left, /Nora/);
+  // An external channel names nobody.
+  await db.update(tables.connection).set({ status: "active", allowExternalChannels: true }).where(eq(tables.connection.id, team));
+  f.room.external = true;
+  const partners = await failing(f.makeContext("CPARTNER"), "team");
+  assert.match(partners, /Ask a team admin or the member who connected it/);
+  assert.doesNotMatch(partners, /Admin to|Nora|\/connector\//);
+  f.room.external = false;
+
+  // A scheduled run tells a missing account from an expired one, links to where it is fixed, and never names it.
+  await db.delete(tables.connection).where(eq(tables.connection.id, team));
+  remote.errorCode = undefined;
+  await status(mine, "expired");
+  const expired = await failing(task);
+  assert.match(expired, new RegExp(`GitHub account's sign-in has expired.*reconnect it: ${page} .*run the task again`));
+  assert.doesNotMatch(expired, /My own/);
+  assert.match(await failing(task, "team"), new RegExp(`GitHub is not connected.*connect it: ${page} .*run the task again`));
+
+  // A missing permission: the tool to call where the person can sign in at once, and otherwise whom to ask. Whoever reads
+  // it also hears what to approve, and what else can be wrong once a new sign-in did not help.
+  await status(mine, "active");
+  remote.errorCode = "scope_missing";
+  await connect(null, "Company", admin.userId);
+  const goal = chat(admin);
+  Object.assign(goal.session.auth.current!.attributes, { webAudience: "team" });
+  const ways: [unknown, string, string][] = [
+    [chat(mate), "personal", 'integration_connect now with action reconnect, source oomol, service "github", scope "personal", account "My own" and missingPermission true.*approve every permission there'],
+    [chat(admin), "team", 'integration_connect now with action reconnect, source oomol, service "github", scope "team", account "Company" and missingPermission true.*approve every permission there'],
+    [chat(mate), "team", `ask Admin to reconnect it and approve that permission at ${page}`],
+    [goal, "team", `Tell the person to reconnect it and approve that permission at ${page}`],
+    [task, "personal", `Tell the person to reconnect it and approve that permission at ${page}`],
+  ];
+  const app = { service, authType: "oauth2", oauthConfig: { clientConfigSource: "custom" } };
+  const own = { ...app, id: "config", slug: organizationOAuthConfigSlug(orgId, service) };
+  const useless = "If it still fails with scope_missing after a new sign-in, do not ask for another one: ";
+  const tried: [typeof remote.configs, string][] = [
+    // A reconnect would keep the app that lacks the permission.
+    [[], `${useless}.*register the team's own OAuth app with it at ${page}, or whoever runs this deployment.*added again as a new one`],
+    [[own], `${useless}the team's own OAuth app does not request.* must enable it at ${page}, which signs out every account on that app, and then the account must be reconnected`],
+  ];
+  for (const [configs, after] of tried) {
+    remote.configs = configs;
+    for (const [context, scope, way] of ways) assert.match(await act(context, scope), new RegExp(`${way}.*${after}`));
+  }
+  assert.match(await act(chat(admin), "team"), /This person, a team admin, must enable it/);
+  assert.match(await act(chat(mate), "personal"), /Admin must enable it/);
+
+  // The team has its own app, and the account signed in with another one. Only a new account uses the team's.
+  remote.configs = [{ ...app, id: "config", slug: "hosted", oauthConfig: { clientConfigSource: "system" } }, { ...own, id: "team-app" }];
+  for (const [context, scope, way] of [
+    [chat(mate), "personal", 'integration_connect now with action connect, source oomol, service "github", scope "personal" and another true.*with the new account'],
+    [chat(mate), "team", `ask Admin to add the account again as a new one at ${page}`],
+    [task, "personal", `Tell the person to add the account again as a new one at ${page}`],
+  ] as [unknown, string, string][]) {
+    const said = await act(context, scope);
+    assert.match(said, new RegExp(way + ".*Do not suggest a reconnect.*only a new account uses the team's own OAuth app"));
+    assert.doesNotMatch(said, /missingPermission|register|must enable/);
+  }
+
+  // A key has no app and nothing to approve.
+  remote.configs = [{ id: "config", service, authType: "api_key", slug: "key" }, { ...own, id: "team-app" }];
+  for (const [context, scope, way] of [
+    [chat(mate), "personal", 'account "My own" and missingPermission true.*enter a key there that has this permission, created at GitHub'],
+    [chat(mate), "team", `ask Admin to create a key with that permission at GitHub and reconnect it with that key at ${page}`],
+    [task, "personal", `Tell the person to create a key with that permission at GitHub and reconnect it with that key at ${page}`],
+  ] as [unknown, string, string][]) {
+    const said = await act(context, scope);
+    assert.match(said, new RegExp(way));
+    assert.doesNotMatch(said, /OAuth app|approve|sign-in/);
+  }
+
+  // Only its owner can fix an account that a teammate shares.
+  await db.delete(tables.connection).where(eq(tables.connection.id, mine));
+  await share(mate);
+  remote.configs = [];
+  assert.match(await act(chat(mate), "personal"), new RegExp(`Only Olivia.*ask them to reconnect it and approve that permission\\..*${useless}`));
+});
+
+test("an account that lacks a permission can be signed in to again without its name", async (t) => {
+  const { f, mate, connect, tools } = await setup(t);
+  const id = await connect(mate.memberId, "My own", mate.userId);
+  const started: string[] = [];
+  const context = { ...f.makeContext("CROOM"), callId: randomUUID(), abortSignal: AbortSignal.timeout(30_000),
+    getToken: async (_: unknown, options: { authKey: string }) => { started.push(options.authKey); return { token: id }; } } as unknown as ToolContext;
+  const reconnect = (fields: object) => tools.connector_connect.execute({ service, scope: "personal", ...fields }, context) as Promise<{ status: string }>;
+  assert.equal((await reconnect({ missingPermission: true })).status, "connected");
+  assert.equal(started.length, 1);
+  assert.ok(started[0]!.startsWith(`connector:github:personal:${id}:`), "it reconnects that account");
+});
 
 /** The catalog reads need the service list, which the plain fetch mock above does not serve. */
 async function withCatalog(t: TestContext) {
@@ -190,7 +326,6 @@ test("internal Slack rooms require consent for shared accounts, while external r
   f.room.members = ["UBOT", "USENDER"];
   assert.deepEqual(await search(f.makeContext("DDIRECT")), [{ ...grant, name: label }]);
   f.room.members = ["UBOT", "ULISTENER"];
-  const { ContextContainer, contextStorage } = createRequire(createRequire(import.meta.url).resolve("eve/tools"))("#context/container.js");
   for (const channel of Object.values(rooms)) {
     const context = f.makeContext(channel);
     assert.deepEqual(await search(context), [grant]);
@@ -202,7 +337,7 @@ test("internal Slack rooms require consent for shared accounts, while external r
       await assert.rejects(run(context), /requires approval/);
       await assert.rejects(run(context, { actionId: read, account: label, scope: "personal" }), /requires approval/);
     });
-    await assert.rejects(run(context, { actionId: read, account: label, scope: "team" }), /Only a team admin/);
+    await assert.rejects(run(context, { actionId: read, account: label, scope: "team" }), SIGN_IN);
   }
   assert.deepEqual(await search(teamTask), []);
   for (const scope of ["team", "personal", undefined]) {
@@ -230,7 +365,7 @@ test("a teammate's personal task checks the share again at each run", async (t) 
   await share(mate);
   const task = (await scheduledToolsContext(f, "web", "personal")).ctx;
   assert.equal((await run(task))?.userId, owner.memberId);
-  const pending = ask(tools.connector_execute_action, message, chat(mate));
+  const pending = ask(tools.connector_execute_action, outside, chat(mate));
   assert.equal(await pending.request(), "user-approval");
   await pending.respond();
   const before = calls.length;
@@ -239,7 +374,7 @@ test("a teammate's personal task checks the share again at each run", async (t) 
   assert.deepEqual(await visible(mate), []);
   await assert.rejects(run(task), /No account is available for this scheduled task/);
   await assert.rejects(run(chat(mate), { actionId: read, scope: "personal" }), SIGN_IN);
-  await assert.rejects(run(pending.approved, message), /approval is no longer available/);
+  await assert.rejects(run(pending.approved, outside), /approval is no longer available/);
   assert.equal(calls.length, before);
   await share(mate);
   await run(task);
@@ -329,7 +464,7 @@ test("the owner adds teammates to an account from chat, and the card names every
   await share(mate);
   const events = captureProductEvents(t);
   const review = manage({ teammates: ["peer", "Member", (await email(peer)).toUpperCase()] });
-  await assert.rejects(review.unapproved, /requires approval/);
+  await assert.rejects(review.unapproved, /fresh approval/);
   const text = await review.approve();
   assert.match(text, /^Share this account with teammates\?\n/);
   assert.ok(text.includes("Support inbox") && text.replaceAll("\\", "").includes(await email(peer)), text);
@@ -393,13 +528,62 @@ test("sharing from chat is refused for anyone but the owner, unclear teammates a
   assert.match(await manage({ teammates: ["Peer"] }, (await scheduledToolsContext(f, "web", "personal")).ctx).denial(), /interactive internal chat/);
 });
 
+test("account changes that the Integrations page saves at once run when asked for, and the rest shows a card", async (t) => {
+  const { f, owner, mate, admin, peer, share, tools, connect, grants, row } = await setup(t);
+  await withCatalog(t);
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = f.orgId;
+  const team = await connect(null, "Team account", admin.userId);
+  const { say, model, states } = scriptedDecisions(t, owner.userId);
+  for (const who of [mate, admin]) say("Change this account", who.userId);
+  say("Share my Support inbox with Peer");
+  await contextStorage.run(new ContextContainer(), async () => {
+    const manage = (input: Record<string, unknown>, who = owner) => approvalCard(tools.connector_manage_account!, { service, account: label, language: "en", ...input }, {
+      session: { id: randomUUID(), turn: { id: "turn", sequence: 0 }, auth: { current: memberAuth("waka-web", { ...who, orgId: f.orgId }) } }, abortSignal: AbortSignal.timeout(60_000),
+    });
+    const toPeer = { action: "share", teammates: ["Peer"] };
+    const run = async (input: Record<string, unknown>, who = owner) => {
+      const change = manage(input, who);
+      await assert.rejects(change.unapproved, /fresh approval/, "nothing runs before it was reviewed");
+      assert.equal(await change.request(), "approved", JSON.stringify(input));
+      const result = await change.unapproved();
+      await assert.rejects(change.unapproved, /fresh approval/, "a decision is used once");
+      return result;
+    };
+    await run(toPeer);
+    assert.match(states[0]!, /Action: share_account\n[^]*Support inbox[^]*Peer/);
+    assert.deepEqual((await grants()).map((grant) => grant.memberId), [peer.memberId]);
+    await run({ action: "remove_teammate", teammates: ["Peer"] });
+    assert.deepEqual(await grants(), []);
+    await run({ action: "rename", account: undefined, renames: [{ account: label, scope: "personal", newName: "Help desk" }] });
+    assert.equal((await row()).accountLabel, "Help desk");
+    await db.update(tables.connection).set({ allowExternalChannels: true }).where(eq(tables.connection.id, team));
+    await run({ action: "close_external_access", account: "Team account" }, admin);
+    await run({ action: "make_personal", account: "Team account" }, admin);
+    assert.equal((await db.query.connection.findFirst({ where: { id: team } }))!.ownerMemberId, admin.memberId);
+    await connect(null, "Shop account", admin.userId);
+
+    const asked = states.length;
+    await share(mate);
+    for (const [input, who] of [
+      [{ action: "share_team", account: "Help desk" }, owner], [{ action: "open_external_access", account: "Shop account" }, admin], [{ action: "leave_shared", account: "Help desk" }, mate],
+    ] as const) {
+      const change = manage(input, who);
+      assert.equal(await change.request(), "user-approval", input.action);
+      await assert.rejects(change.unapproved, /fresh approval/);
+    }
+    assert.equal(states.length, asked, "code decides these without the model");
+    model.asked = 0.3;
+    assert.equal(await manage({ ...toPeer, account: "Help desk" }).request(), "user-approval");
+  });
+});
+
 test("a teammate leaves a shared account from chat, and nobody else loses it", async (t) => {
   const { owner, mate, peer, id, share, chat, tools, visible, connect } = await setup(t);
   await withCatalog(t);
   await share(mate, peer);
   await connect(null, "Team account");
   const manage = (who: Person, input: Record<string, unknown> = {}) => approvalCard(tools.connector_manage_account!, { action: "leave_shared", service, account: label, language: "en", ...input }, chat(who));
-  assert.match(await manage(owner).denial(), /connector_disconnect/);
+  assert.match(await manage(owner).denial(), /integration_connect with action disconnect/);
   assert.match(await manage(mate, { account: "Team account" }).denial(), /team account/);
   const stale = manage(mate);
   await stale.approve();
@@ -646,12 +830,12 @@ test("the member who connected a team account manages it from chat, and other me
   for (const [who, manages] of [[owner, true], [admin, true], [mate, false]] as const) {
     const listed = await tools.connector_list_tool_permissions!.execute(target, chat(who)) as { canManage: boolean };
     assert.equal(listed.canManage, manages);
-    const card = ask(tools.connector_execute_action, message, chat(who));
+    const card = ask(tools.connector_execute_action, outside, chat(who));
     assert.equal(await card.request(), "user-approval");
     assert.equal(offeredAlwaysApprove(card.prompt()) !== null, manages);
     if (!manages) assert.equal((await card.respond({ alwaysApprove: card.interactionId })).status, "rejected");
   }
-  const always = ask(tools.connector_execute_action, message, chat(owner));
+  const always = ask(tools.connector_execute_action, outside, chat(owner));
   await always.request();
   assert.equal((await always.respond({ alwaysApprove: always.interactionId })).status, "allowed");
   assert.equal((await run(chat(mate), message))?.userId, owner.memberId, "now automatic for the whole team");
@@ -663,7 +847,7 @@ test("the member who connected a team account manages it from chat, and other me
     await assert.rejects(async () => call(), managersOnly);
   }
   for (const who of [owner, admin]) await assert.rejects(async () => tools.connector_connect.execute(target, chat(who)), SIGN_IN);
-  await assert.rejects(async () => tools.connector_connect.execute({ service, scope: "team", another: true }, chat(owner)), /Only a team admin can authorize a team account/);
+  await assert.rejects(async () => tools.connector_connect.execute({ service, scope: "team", another: true }, chat(mate)), SIGN_IN, "any member can add one");
   const actor = (who: Person) => ({ organizationId: orgId, userId: who.userId, role: "member" });
   assert.equal((await chatConnectSummary({ orgId, ...owner, service, scope: "team", connectionId: id }))?.account?.connectedByRequester, true);
   assert.equal((await chatConnectSummary({ orgId, ...mate, service, scope: "team", connectionId: id }))?.account?.connectedByRequester, false);
@@ -673,7 +857,6 @@ test("the member who connected a team account manages it from chat, and other me
   assert.equal((await startCatalogOAuth(actor(owner), service, { connectionId: id, scope: "team" })).ok, true);
   const reconnecting = await row();
   assert.deepEqual([reconnecting.status, reconnecting.ownerMemberId, reconnecting.connectedByUserId], ["pending", null, owner.userId]);
-  assert.deepEqual(await startCatalogOAuth(actor(owner), service, { scope: "team" }), { ok: false, status: 403, error: "forbidden_role" }, "adding a team account stays with admins");
 
   // Disconnect, from a direct chat and from a room, where only team accounts are listed.
   await db.update(tables.connection).set({ status: "active", connectedAccountId, providerConfigId: "config", remoteProjectId: "fixture" }).where(eq(tables.connection.id, id));

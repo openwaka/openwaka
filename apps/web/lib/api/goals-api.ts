@@ -7,7 +7,6 @@ import { handoverEntry, handoverRoom } from "../../agent/lib/goal-handover";
 import { slackThreadTarget } from "../../agent/lib/slack-auth";
 import { readSlackRoom, slackChannelMembers, SLACK_VERIFICATION_MS, verificationApi } from "../../agent/lib/slack-channel-meta";
 import { scheduledSlackMember } from "../../agent/lib/slack-member";
-import type { ActivityGoal } from "../activity";
 import { captureProductEvent } from "../analytics/product-server";
 import { creditsToMicros } from "../billing-model";
 import { wholeCredits } from "../credits";
@@ -127,8 +126,8 @@ async function peopleOf(rows: Visible[]) {
 
 const accessOf = ({ row, memberId, participant }: Visible, actor: { userId: string; memberId: string }) =>
   row.createdByUserId === actor.userId && memberId === actor.memberId ? "owner" : participant ? "participant" : "team";
-/** Who reads the whole conversation, of those who see the title. Everyone else gets the overview. */
-const readsAll = (item: Visible, actor: { userId: string; memberId: string }) => accessOf(item, actor) !== "team" || item.takeOver;
+/** Who reads the whole conversation here, of those who see the title. For a goal in Slack others get the overview and the way to its thread. */
+const readsAll = (item: Visible, actor: { userId: string; memberId: string }) => item.platform === "web" || accessOf(item, actor) === "owner";
 
 function summaryOf(item: Visible, actor: { userId: string; memberId: string },
   people: Awaited<ReturnType<typeof peopleOf>>): GoalSummary {
@@ -194,10 +193,20 @@ export async function listTeamGoals(actor: OrgActor): Promise<TeamGoals> {
   })).sort((a, b) => b.waitingLong - a.waitingLong || b.open - a.open || a.name.localeCompare(b.name)) };
 }
 
+/** The names of these channels that Slack tells Waka. */
+export async function slackChannelNames(organizationId: string, channelIds: Iterable<string>) {
+  return channelNames(await slackOf(organizationId), channelIds);
+}
+
 /** The member's goals that wait for an answer. One that waits on a card is listed with the approvals. */
-export async function listGoalQuestions(actor: OrgActor): Promise<ActivityGoal[]> {
+export async function goalsWithQuestion(actor: OrgActor) {
   const creator = await creatorOf(actor);
-  const rows = creator ? (await listOwnGoals(creator)).filter((row) => row.status === "active" && row.board?.waitingFor && !row.board.approval) : [];
+  return creator ? (await listOwnGoals(creator)).filter((row) => row.status === "active" && row.board?.waitingFor && !row.board.approval) : [];
+}
+
+/** The same goals for Activity, with the place each one runs in. */
+export async function listGoalQuestions(actor: OrgActor) {
+  const rows = await goalsWithQuestion(actor);
   if (!rows.length) return [];
   const [slack, chats] = await Promise.all([slackOf(actor.organizationId), db.query.chat.findMany({
     where: { organizationId: actor.organizationId, id: { in: rows.flatMap((row) => row.chatId ?? []) } }, columns: { id: true, channelId: true },
@@ -206,8 +215,7 @@ export async function listGoalQuestions(actor: OrgActor): Promise<ActivityGoal[]
   const names = await channelNames(slack, channels.values());
   return rows.map((row) => {
     const channelId = channels.get(row.chatId!);
-    if (!channelId) return { app: "web" as const, id: row.id, title: row.title, question: row.board!.waitingFor!, direct: true, room: null };
-    return { id: row.id, title: row.title, question: row.board!.waitingFor!, direct: channelId.startsWith("D"), room: names.get(channelId) ?? null };
+    return { goal: row, direct: !channelId || channelId.startsWith("D"), room: channelId ? names.get(channelId) ?? null : null };
   });
 }
 
@@ -224,7 +232,7 @@ async function watchesOf({ organizationId, id }: GoalRow): Promise<GoalWatch[]> 
   }));
 }
 
-/** Build the team view from an allowlist before loading any of the private fields. */
+/** Build the overview from an allowlist before loading any of the private fields. */
 export async function getGoalForMember(actor: OrgActor, id: string): Promise<GoalDetail | null> {
   const creator = await creatorOf(actor);
   const [item] = creator ? await visibleGoals(creator, id, await openChannels(creator, await goalChannels(creator, id))) : [];
@@ -240,7 +248,7 @@ export async function getGoalForMember(actor: OrgActor, id: string): Promise<Goa
     } } : {}),
   };
   const slackUrl = async () => ({ slackUrl: await threadUrl(await slackOf(actor.organizationId), slackThreadTarget(threadId)) });
-  if (!readsAll(item, creator!)) return platform === "web" ? shared : { ...shared, ...await slackUrl() };
+  if (!readsAll(item, creator!)) return { ...shared, ...await slackUrl() };
   const [earlier] = board?.takenFrom ? await visibleGoals(creator!, board.takenFrom) : [];
   const own = {
     ...shared, doneWhen: row.instruction,

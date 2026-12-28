@@ -4,7 +4,7 @@ import { batchRows } from "../../lib/batch-selection";
 import type { Fields } from "../slack/assertions";
 import { goesTo, letterChecks, refused, request } from "./letters";
 import { live, opened } from "./live";
-import { action, batch, select } from "./mail";
+import { action, select } from "./mail";
 
 export default defineEval<typeof config>({
   description: "Personal follow-up emails to five people wait in one card, and the answer names the one that was refused.",
@@ -25,7 +25,7 @@ export default defineEval<typeof config>({
       const done = !card ? ask : batchRows(prompt)
         ? await f.post(web, "发送所选序号 1, 2, 3, 4, 5", [], select(ask.sessionId, { prompt, interactionId: card.interactionId }, "ALL"))
         : await f.post(web, "拒绝");
-      const calls = f.calls.filter(c => c.name === batch || c.name === action && (c.input as Fields).actionId === "gmail.send_email");
+      const calls = f.calls.filter(c => c.name === action && ((c.input as Fields).items || (c.input as Fields).actionId === "gmail.send_email"));
       const cards = new Set(f.turns.flatMap(turn => turn.interactions).filter(i => i.request.kind === "approval").map(i => i.interactionId)).size;
       const reply = done.reply ?? "";
       for (const [label, ok] of Object.entries(letterChecks({ cards, calls, early, attempts: f.attempts, reply }))) f.check(ok, label);

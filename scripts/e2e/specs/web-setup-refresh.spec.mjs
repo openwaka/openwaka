@@ -111,7 +111,7 @@ test("setup: a departing team's progress cannot overwrite the next team's steps"
   await focus(page);
   await older.captured;
   try {
-    await page.getByRole("button", { name: "Current team" }).click();
+    await page.getByRole("button", { name: "Switch team" }).click();
     await page.getByRole("menuitem", { name: /Second team/ }).click();
     await step.getByText("Done", { exact: true }).waitFor();
   } finally {

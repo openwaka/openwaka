@@ -2,6 +2,7 @@ import "./pricing.css";
 import { Illustration } from "@/components/landing/illustration";
 import { ArrowRight, ArrowUpRight, Check } from "lucide-react";
 import { EntryLink } from "@/components/landing/entry-link";
+import { keepWords } from "@/components/landing/keep-words";
 import {
   LANDING_BODY,
   LANDING_FRAME,
@@ -49,10 +50,10 @@ export async function PlanGrid({ locale }: { locale: Locale }) {
 
   return (
     <>
-      <h2 className="sr-only">{pricing.plans.sectionLabel}</h2>
+      <h2 className="sr-only">{keepWords(pricing.plans.sectionLabel)}</h2>
       <div className="plan-grid">
         <article>
-          <h3>{pricing.plans.free.name}</h3>
+          <h3>{keepWords(pricing.plans.free.name)}</h3>
           <p>{pricing.plans.free.subtitle}</p>
           <div className="plan-actions">
             <p className="plan-price">{pricing.plans.free.price}</p>
@@ -63,13 +64,13 @@ export async function PlanGrid({ locale }: { locale: Locale }) {
           <PlanFeatureList items={pricing.plans.free.features} />
         </article>
         <article className="team-plan">
-          <h3>{pricing.plans.team.name}</h3>
+          <h3>{keepWords(pricing.plans.team.name)}</h3>
           <p>{pricing.plans.team.subtitle}</p>
           <PricingTierPicker label={pricing.plans.team.tierLabel} options={tierOptions} />
           <PlanFeatureList items={pricing.plans.team.features} accent />
         </article>
         <article>
-          <h3>{pricing.plans.selfHosted.name}</h3>
+          <h3>{keepWords(pricing.plans.selfHosted.name)}</h3>
           <p>{pricing.plans.selfHosted.subtitle}</p>
           <div className="plan-actions">
             <p className="plan-price">{pricing.plans.selfHosted.price}</p>
@@ -102,7 +103,7 @@ export async function PricingView({ locale }: { locale: Locale }) {
         <div className={LANDING_FRAME}>
           <div className="pricing-intro">
             <Illustration scene="pricing" eager />
-            <h1 id="pricing-hero">{pricing.hero.title}</h1>
+            <h1 id="pricing-hero">{keepWords(pricing.hero.title)}</h1>
             <p>{pricing.hero.body}</p>
             <EntryLink placement="pricing" className={`${PRIMARY_BUTTON} h-12 px-7`}
               start={landing.start} openConsole={landing.openConsole} />
@@ -115,13 +116,13 @@ export async function PricingView({ locale }: { locale: Locale }) {
       </section>
 
       <section className={`${LANDING_FRAME} ${LANDING_SECTION}`} aria-labelledby="usage-title">
-        <h2 className="text-center" id="usage-title">{pricing.usage.title}</h2>
+        <h2 className="text-center" id="usage-title">{keepWords(pricing.usage.title)}</h2>
         <p className="mx-auto mt-4 mb-10 max-w-[64ch] text-center text-lg text-balance">{pricing.usage.body}</p>
         <div className="grid gap-5 md:grid-cols-3">
           {pricing.usage.examples.map((example, index) => (
             <article key={example.title} className="usage-example">
               <Illustration scene={index === 0 ? "product" : index === 1 ? "seo" : "schedule"} />
-              <h3>{example.title}</h3>
+              <h3>{keepWords(example.title)}</h3>
               <blockquote>“{example.prompt}”</blockquote>
               <p>{example.detail}</p>
             </article>
@@ -135,7 +136,7 @@ export async function PricingView({ locale }: { locale: Locale }) {
           <div className="flex flex-wrap items-end justify-between gap-6">
             <div className="flex max-w-[660px] flex-col gap-4">
               <h2 id="pricing-top-ups" className={LANDING_H2}>
-                {pricing.topUps.title}
+                {keepWords(pricing.topUps.title)}
               </h2>
               <p className={`max-w-[62ch] ${LANDING_BODY}`}>{pricing.topUps.body}</p>
             </div>
@@ -154,7 +155,7 @@ export async function PricingView({ locale }: { locale: Locale }) {
             <div className="flex flex-col overflow-hidden rounded-xl border border-[#E5E5E5] bg-white">
               <div className="border-b border-[#E5E5E5] px-6 py-5 sm:px-8">
                 <h3 className="text-[15.5px] font-bold tracking-[-0.01em] text-[#111111]">
-                  {pricing.topUps.packs.title}
+                  {keepWords(pricing.topUps.packs.title)}
                 </h3>
               </div>
               <div className="overflow-x-auto">
@@ -194,7 +195,7 @@ export async function PricingView({ locale }: { locale: Locale }) {
             {/* Auto top-up */}
             <div className="flex flex-col gap-5 rounded-xl border border-[#E5E5E5] bg-white p-6 sm:p-8">
               <div className="flex flex-col gap-2">
-                <h3 className="text-[15.5px] font-bold tracking-[-0.01em] text-[#111111]">{pricing.topUps.auto.title}</h3>
+                <h3 className="text-[15.5px] font-bold tracking-[-0.01em] text-[#111111]">{keepWords(pricing.topUps.auto.title)}</h3>
                 <p className={`text-[15.5px] leading-[1.65] ${MUTED}`}>{pricing.topUps.auto.body}</p>
               </div>
               <dl className="m-0 flex flex-col border-t border-[#E5E5E5]">
@@ -219,7 +220,7 @@ export async function PricingView({ locale }: { locale: Locale }) {
           <div className="flex flex-wrap items-end justify-between gap-6">
             <div className="flex max-w-[660px] flex-col gap-4">
               <h2 id="pricing-how" className={LANDING_H2}>
-                {pricing.howItWorks.title}
+                {keepWords(pricing.howItWorks.title)}
               </h2>
               <p className={`max-w-[60ch] ${LANDING_BODY}`}>{pricing.howItWorks.body}</p>
             </div>
@@ -240,7 +241,7 @@ export async function PricingView({ locale }: { locale: Locale }) {
             {pricing.howItWorks.items.map((item, index) => (
               <div key={item.title} className="flex flex-col gap-3 border-t-2 border-[#111111] pt-5">
                 <Illustration scene={index === 0 ? "pricing" : index === 1 ? "team" : "approval"} className="mx-auto max-w-52" />
-                <h3 className="text-xl font-semibold">{item.title}</h3>
+                <h3 className="text-xl font-semibold">{keepWords(item.title)}</h3>
                 <p className={LANDING_BODY}>{item.body}</p>
               </div>
             ))}

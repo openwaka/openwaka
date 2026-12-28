@@ -141,7 +141,7 @@ async function checkSettings(t, origin, prompts) {
   await approve.click();
   await page.locator(".is-assistant").filter({ hasText: "Style updated." }).waitFor();
   t.assert.deepEqual(await row(), [{ personality: null, workspaceInstructions: text }]);
-  const switcher = page.getByRole("button", { name: "Current team" });
+  const switcher = page.getByRole("button", { name: "Switch team" });
   await switcher.click();
   await page.getByTestId("org-switcher-list").getByText(other.name, { exact: true }).click();
   await switcher.filter({ hasText: other.name }).waitFor();

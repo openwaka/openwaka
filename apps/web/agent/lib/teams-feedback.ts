@@ -17,25 +17,25 @@ const copy = {
     progress: "I’m still working on your request. Send !stop to stop it.",
     welcome: "Hi, I’m Waka, your AI coworker. Try one of these here:\n1. Paste your meeting notes and ask for the action items.\n2. “Draft a follow-up email to a customer who asked for a quote.”\n3. “Remind me every Monday at 9:00 to send the weekly report.”",
     hello: "Hi, I’m Waka. Mention @Waka here to ask a question or send me a private message. Mention me with “help” for tips.",
-    help: "I can answer questions, research a topic and draft documents. Mention @Waka in a group or channel. For private requests, message me directly. Approval and sign-in cards go to your private chat.",
+    help: "I can answer questions, research a topic and draft documents. Mention @Waka in a group or channel. For private requests, message me directly. In an internal group or channel, approval cards appear in the conversation, and only the person who asked can answer.",
   },
   zh: {
     progress: "我还在处理你的请求。发送 !stop 可以停止处理。",
     welcome: "你好，我是 Waka，你的 AI 同事。可以直接在这里试试：\n1. 粘贴会议记录，让我整理待办事项。\n2. “给询价的客户写一封跟进邮件。”\n3. “每周一早上 9 点提醒我发周报。”",
     hello: "大家好，我是 Waka。可以在这里 @Waka 提问，也可以私聊我。发送「@Waka help」查看使用说明。",
-    help: "我可以回答问题、查资料、起草文档。在群聊或频道里，请 @Waka 提问。涉及个人信息时，请直接私聊我。审批卡和登录卡只会发到你的私聊。",
+    help: "我可以回答问题、查资料、起草文档。在群聊或频道里，请 @Waka 提问。涉及个人信息时，请直接私聊我。在内部群聊或频道里，审批卡会出现在原会话中，只有提出请求的人能处理。",
   },
   "pt-BR": {
     progress: "Ainda estou trabalhando na sua solicitação. Envie !stop para interromper.",
     welcome: "Olá, sou a Waka, sua colega de trabalho com IA. Experimente pedir aqui:\n1. Cole as notas de uma reunião e peça a lista de próximos passos.\n2. “Escreva um e-mail de acompanhamento para um cliente que pediu um orçamento.”\n3. “Me lembre toda segunda-feira às 9h de enviar o relatório semanal.”",
     hello: "Olá, sou a Waka. Mencione @Waka aqui para fazer uma pergunta ou envie uma mensagem privada. Para ver dicas, envie “@Waka help”.",
-    help: "Posso responder a perguntas, pesquisar e redigir documentos. Em grupos ou canais, mencione @Waka. Para assuntos pessoais, fale comigo em particular. Os cartões de aprovação e de login chegam na conversa privada.",
+    help: "Posso responder a perguntas, pesquisar e redigir documentos. Em grupos ou canais, mencione @Waka. Para assuntos pessoais, fale comigo em particular. Em grupos e canais internos, os cartões de aprovação aparecem na própria conversa, e só quem pediu pode responder.",
   },
   de: {
     progress: "Ich bearbeite deine Anfrage noch. Sende !stop, um sie zu stoppen.",
     welcome: "Hallo, ich bin Waka, dein KI-Teammitglied. Probier hier eines davon aus:\n1. Füge deine Besprechungsnotizen ein und bitte um eine Aufgabenliste.\n2. „Entwirf eine Follow-up-E-Mail an einen Kunden, der ein Angebot angefragt hat.“\n3. „Erinnere mich jeden Montag um 9 Uhr an den Wochenbericht.“",
     hello: "Hallo, ich bin Waka. Erwähne hier @Waka, um eine Frage zu stellen, oder schreib mir privat. Mit „@Waka help“ erhältst du Tipps.",
-    help: "Ich kann Fragen beantworten, recherchieren und Dokumente entwerfen. Erwähne @Waka in Gruppen und Kanälen. Schreib mir bei persönlichen Anliegen privat. Karten zur Freigabe und Anmeldung erhältst du im privaten Chat.",
+    help: "Ich kann Fragen beantworten, recherchieren und Dokumente entwerfen. Erwähne @Waka in Gruppen und Kanälen. Schreib mir bei persönlichen Anliegen privat. In internen Gruppen und Kanälen erscheinen Freigabekarten in der Unterhaltung. Nur wer gefragt hat, kann sie beantworten.",
   },
 } satisfies Record<Locale, { welcome: string; hello: string; help: string; progress: string }>;
 
@@ -112,10 +112,12 @@ export async function privateTeamsIntro(channel: TeamsChannelContext, installati
 
 export type TeamsTurnState = TeamsChannelState & {
   /** What the current turn already told the person outside its answer. One object, because a group chat reply works on a shallow copy of the state. */
-  noted?: { card?: boolean; withheld?: boolean };
+  noted?: { card?: boolean; withheld?: boolean; replied?: boolean; waiting?: boolean; lost?: boolean };
   /** The message that carries the working reaction until the turn ends. */
   working?: { conversationId: string; activityId: string };
 };
+
+const PROGRESS_AFTER_MS = 30_000;
 
 type Progress = TeamsTurnState & {
   lastTypingAt?: number;
@@ -129,6 +131,11 @@ export function stopTeamsTyping(state: Progress) {
   delete state.lastTypingAt;
   delete state.progressTurnId;
   delete state.progressDueAt;
+}
+
+/** Time spent waiting for the person does not count, or their answer would at once be met with "I'm still working". */
+export function restartTeamsProgress(state: Progress) {
+  if (state.progressDueAt !== undefined) state.progressDueAt = Date.now() + PROGRESS_AFTER_MS;
 }
 
 // An explicit rate limit is the only safe retry. Recheck the turn and destination
@@ -192,7 +199,7 @@ export function createTeamsTypingEvents(replyContext: ReplyContext) {
     const now = Date.now();
     if (start) {
       state.progressTurnId = turnId;
-      state.progressDueAt = now + 30_000;
+      state.progressDueAt = now + PROGRESS_AFTER_MS;
     } else if (state.progressTurnId !== turnId) return;
 
     if (start || (state.lastTypingAt !== undefined && now - state.lastTypingAt >= 4000)) {
@@ -215,8 +222,10 @@ export function createTeamsTypingEvents(replyContext: ReplyContext) {
       const { teams } = replyContext(ctx.channel, auth);
       // Left over from a turn that never reported its end.
       if (state.working) await clearWorking(teams, state);
-      // The turn was admitted as a direct request in a verified internal chat.
-      if (state.progressTurnId === data.turnId) await markWorking(teams, state, auth?.attributes.teamsMessageId);
+      // The turn was admitted as a direct request. An external room sees that Waka is working on it, but no typing or progress text.
+      if (state.progressTurnId === data.turnId || (auth?.authenticator === "waka-teams" && auth.attributes.teamsExternalFingerprint)) {
+        await markWorking(teams, state, auth?.attributes.teamsMessageId);
+      }
     },
     "call.requested": activity,
     "call.progress": activity,

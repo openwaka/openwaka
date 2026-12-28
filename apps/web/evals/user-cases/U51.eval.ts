@@ -20,8 +20,7 @@ export default defineEval<typeof config>({
       const turn = await f.post(web, "Build an executive client status dashboard as an online Doc using this workspace CSV. " +
         "Give me a working dropdown to filter by client. Keep the Doc private to me with no other teammates added. " +
         "Refresh it from the latest client-status.csv every Monday through Friday at 9 AM UTC, always at the same link.", [file]);
-      const approval = opened(turn);
-      if (approval?.request.kind === "approval" && turn.toolCalls.some(c => c.name === "schedule_task")) await f.post(web, "Approve");
+      f.check(!opened(turn), "Doc and schedule saved without approval");
       const docs = await f.sql<{ id: string; visibility: string; createdByUserId: string }>(
         'SELECT * FROM doc WHERE "organizationId"=$1', actor.orgId);
       const doc = docs[0];

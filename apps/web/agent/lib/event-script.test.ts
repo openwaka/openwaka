@@ -280,7 +280,10 @@ for (const [name, scriptSource, timeoutMs, message] of [
     assert.deepEqual([item.status, item.consecutiveFailures, item.lastRun], ["paused", 3, { status: "failed", output: null }]);
     assert.match(item.lastError!, message);
     assert.equal((await enqueueEvent(actor.organizationId, created.sourceId, 10)).runs.length, 0);
-    assert.equal((await chat()).length, 0);
+    const [notice, ...more] = await chat();
+    assert.match(notice.text, /three times in a row, so I paused it/);
+    assert.doesNotMatch(notice.text, message);
+    assert.equal(more.length, 0);
   });
 }
 
@@ -401,8 +404,9 @@ test("chat tools ask with the whole script, preview without delivery and update 
   for (const [authenticator, decision] of [
     ["waka-web", "user-approval"], ["waka-slack", "user-approval"], ["waka-telegram", "denied"], ["waka-whatsapp", "denied"], ["waka-imessage", "denied"],
   ]) {
-    const answer = await create.approval.request({ toolInput: long, session: { auth: { current: { authenticator } } } });
+    const answer = await create.approval.request({ toolInput: long, session: { auth: { current: { ...ctx.session.auth.current, authenticator } } } });
     assert.equal(answer.type ?? answer, decision, authenticator);
+    if (decision === "denied") assert.match(answer.reason, new RegExp(`https?://\\S+/chat\\?org=${actor.organizationId} .*complete request for them to paste`));
   }
 });
 

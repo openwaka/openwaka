@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,7 +7,8 @@ import { after, test } from "node:test";
 import { db, tables } from "@waka/db";
 import { eq, inArray } from "drizzle-orm";
 
-import { receiveChatUploadPart } from "../../lib/api/chat-upload";
+import { workspaceBlobStore } from "../../lib/api/blob-runtime";
+import { chatUploadKey, chatUploadUrl, receiveChatUploadPart } from "../../lib/api/chat-upload";
 import { setSessionResolverForTests } from "../../lib/auth/session-user";
 import { reserveTeamsUpload, teamsUpload } from "./teams-upload";
 
@@ -101,6 +102,14 @@ test("Only the original Teams sender can resume a live request once, with their 
   assert.equal((await post([foreign])).status, 400);
   assert.equal((await post([url, url])).status, 400);
   assert.equal((await post([url.replace(orgId, outsider.id)])).status, 400);
+  // Web chat accepts larger files, but one Teams message still carries at most 25 MiB in total.
+  const saved = async (size: number) => {
+    const bytes = Buffer.alloc(size), hash = createHash("sha256").update(bytes).digest("hex").slice(0, 24);
+    await workspaceBlobStore().objects().put(chatUploadKey(orgId, sender.id, hash, "stock.bin")!, bytes);
+    return chatUploadUrl(orgId, hash, "stock.bin");
+  };
+  assert.equal((await post([await saved(25 * 1024 * 1024 + 1)])).status, 400);
+  assert.equal((await post([await saved(25 * 1024 * 1024 - 7), url])).status, 400);
   unavailable = true;
   assert.equal((await post([url])).status, 404);
   unavailable = false;

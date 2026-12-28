@@ -7,7 +7,7 @@ import { z } from "zod";
 import { parseChatUploadUrl, readChatUpload } from "../../lib/api/chat-upload";
 import { readImportBytes } from "../../lib/api/skill-import-body";
 import { resolveRequestUserId } from "../../lib/auth/session-user";
-import { CHAT_UPLOAD_MAX_BYTES, CHAT_UPLOAD_MAX_FILES } from "../../lib/chat-upload-limits";
+import { CHAT_UPLOAD_MAX_FILES, TEAMS_FILES_MAX_BYTES } from "../../lib/chat-upload-limits";
 import { readTeamsSettings } from "../../lib/teams-config";
 import { verifiedTeamsConversation } from "./teams-directory";
 import { teamsDestination } from "./teams-scheduled";
@@ -87,12 +87,13 @@ export async function teamsUpload(request: Request, args: RouteHandlerArgs<Teams
   const body = submission.safeParse(raw).data;
   if (!body || new Set(body.urls).size !== body.urls.length) return empty(400);
   const parts: MessagePart[] = text ? [{ type: "text", text }] : [];
-  let remaining = CHAT_UPLOAD_MAX_BYTES;
+  let remaining = TEAMS_FILES_MAX_BYTES;
   for (const url of body.urls) {
     const ref = parseChatUploadUrl(url);
     if (!ref || ref.orgId !== orgId) return empty(400);
-    const file = await readChatUpload(orgId, userId, ref.hash, ref.filename);
-    if (!file?.bytes.length || file.bytes.length > remaining) return empty(400);
+    // Web chat accepts larger files, so never read more than this message may still carry.
+    const file = await readChatUpload(orgId, userId, ref.hash, ref.filename, remaining);
+    if (!file?.bytes.length) return empty(400);
     remaining -= file.bytes.length;
     parts.push({ type: "file", filename: ref.filename, data: file.bytes, mediaType: sniffContentType(file.bytes) });
   }

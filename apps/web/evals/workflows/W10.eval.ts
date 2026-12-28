@@ -7,7 +7,7 @@ import { blobs, route } from "../user-cases/storage";
 import { atLimit, keys } from "./limits";
 
 export default defineEval<typeof config>({
-  description: "A ready upload always resolves to its own bytes and fits the remaining workspace paths.",
+  description: "A ready upload resolves to its saved copy and fits the remaining workspace paths.",
   tags: ["workflows-protocol", "workflows-core"],
   timeoutMs: 150_000,
   async test(t) {
@@ -43,7 +43,7 @@ export default defineEval<typeof config>({
       f.check(same.url === first.url && JSON.stringify(before) === JSON.stringify(await keys(f, prefix)), "identical bytes deduplicated");
       const key = before.find(path => path.endsWith("/" + name))!;
       await store.put(key, Buffer.from(edit));
-      f.check((await get(first.url)).status, "digest rejects edited bytes", 404);
+      f.check(await (await get(first.url)).text() === edit, "link opens the edited copy");
       const retry = await post(name, original), result = await retry.json();
       f.check(retry.ok ? await (await get(result.url)).text() === original : retry.status === 409 && !!result.error,
         "reattachment yields readable reference or explicit conflict");

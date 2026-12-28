@@ -4,21 +4,22 @@ import { and, eq, gt, like, sql } from "drizzle-orm";
 import type { TeamsChannelContext, TeamsHandle, TeamsInvokeActivity, TeamsMessageActivity } from "eve/channels/teams";
 import { z } from "zod";
 
-import { readTeamsSettings, teamsChatUrl } from "../../lib/teams-config";
+import { readTeamsSettings } from "../../lib/teams-config";
 import { memberLocale } from "./connector-sign-in";
+import { adaptiveCard, linkAction, outcomeMessage } from "./teams-approval-card";
 import { installedTeamsHandle, teamsRetryCheck, validService } from "./teams-directory";
-import { teamsChannelHost } from "./teams-history";
 import { externalRoom } from "./teams-external";
 import { currentTeamsSender } from "./teams-member";
 import { connectorFetch } from "./teams-messaging";
+import { conversationLink, notePrivateReply } from "./teams-private-chat";
 import { teamsDestination } from "./teams-scheduled";
 import type { MemberAuth } from "./tool-support";
 
 const labels = {
-  en: ["Review before posting to this external conversation:", "Post reply", "Discard", "Open your private chat with Waka and send a message to review your draft.", "Open private chat", "Reply posted.", "Draft discarded.", "Delivery could not be confirmed. Check the original thread before sending again."],
-  zh: ["发布到以下外部会话前，请先审核回复", "发布回复", "放弃草稿", "请打开与 Waka 的私聊，发一条消息以审核草稿。", "打开私聊", "回复已发布。", "草稿已放弃。", "无法确认投递结果。再次发送前请查看原消息串。"],
-  de: ["Antwort vor dem Senden an diese externe Unterhaltung prüfen:", "Antwort senden", "Verwerfen", "Öffnen Sie den privaten Chat mit Waka und senden Sie eine Nachricht, um Ihren Entwurf zu prüfen.", "Privaten Chat öffnen", "Antwort gesendet.", "Entwurf verworfen.", "Die Zustellung konnte nicht bestätigt werden. Prüfen Sie den ursprünglichen Thread vor dem erneuten Senden."],
-  "pt-BR": ["Revise antes de publicar nesta conversa externa:", "Publicar resposta", "Descartar", "Abra a conversa privada com a Waka e envie uma mensagem para revisar seu rascunho.", "Abrir conversa privada", "Resposta publicada.", "Rascunho descartado.", "Não foi possível confirmar a entrega. Confira a conversa original antes de reenviar."],
+  en: ["Review before posting to this external conversation:", "Post reply", "Discard", "Reply posted.", "Draft discarded.", "Delivery could not be confirmed. Check the original thread before sending again."],
+  zh: ["发布到以下外部会话前，请先审核回复", "发布回复", "放弃草稿", "回复已发布。", "草稿已放弃。", "无法确认投递结果。再次发送前请查看原消息串。"],
+  de: ["Antwort vor dem Senden an diese externe Unterhaltung prüfen:", "Antwort senden", "Verwerfen", "Antwort gesendet.", "Entwurf verworfen.", "Die Zustellung konnte nicht bestätigt werden. Prüfen Sie den ursprünglichen Thread vor dem erneuten Senden."],
+  "pt-BR": ["Revise antes de publicar nesta conversa externa:", "Publicar resposta", "Descartar", "Resposta publicada.", "Rascunho descartado.", "Não foi possível confirmar a entrega. Confira a conversa original antes de reenviar."],
 } as const;
 const id = z.string().min(1);
 const attrsSchema = z.looseObject({
@@ -75,23 +76,6 @@ async function privateOwner(item: Draft, activity: Input, target: TeamsHandle) {
     await currentTeamsSender(activity, target, a);
 }
 
-const openThread = { en: "View conversation", zh: "查看原会话", de: "Unterhaltung öffnen", "pt-BR": "Ver conversa" };
-
-async function conversationLink({ attrs, room }: Draft) {
-  const message = attrs.teamsReplyToId;
-  const url = new URL("https://teams.microsoft.com/l/message/" + encodeURIComponent(room) + "/" + encodeURIComponent(message));
-  if (attrs.teamsConversationType === "channel") {
-    const group = await teamsChannelHost({ orgId: attrs.orgId, connectionId: attrs.teamsConnectionId, room });
-    if (!group) return;
-    url.searchParams.set("tenantId", attrs.teamsTenantId);
-    url.searchParams.set("groupId", group);
-    url.searchParams.set("parentMessageId", message);
-  } else {
-    url.searchParams.set("context", JSON.stringify({ contextType: "chat" }));
-  }
-  return url.href;
-}
-
 const receipt = z.object({ id });
 
 async function preview(item: Draft, target: TeamsHandle, lease: string, until: number, activity?: Input) {
@@ -110,8 +94,8 @@ async function preview(item: Draft, target: TeamsHandle, lease: string, until: n
 
   const copy = labels[item.locale];
   const literal = (text: string) => ({ type: "RichTextBlock", inlines: [{ type: "TextRun", text }] });
-  const url = await conversationLink(item);
-  if (!url) return false;
+  const link = await conversationLink(item.attrs, item.locale);
+  if (!link) return false;
   const parts = item.text.match(/[\s\S]{1,3000}/gu)!;
   for (const [i, part] of parts.entries()) {
     if (!await allowed()) return false;
@@ -119,14 +103,11 @@ async function preview(item: Draft, target: TeamsHandle, lease: string, until: n
     const actions = final ? (["post", "reject"] as const).map((decision, index) => ({
       type: "Action.Submit", title: index === 0 ? copy[1] : copy[2], data: { wakaDraft: item.token, decision },
     })) : [];
-    const content = { type: "AdaptiveCard", version: "1.5",
-      actions: [...actions, { type: "Action.OpenUrl", title: openThread[item.locale], url }], body: [
+    const message = adaptiveCard({ actions: [...actions, ...linkAction(link)], body: [
       literal(copy[0] + (parts.length > 1 ? " (" + (i + 1) + "/" + parts.length + ")" : "")), literal(part),
-    ] };
+    ] });
     const path = "/v3/conversations/" + encodeURIComponent(dm) + "/activities";
-    const result = await teamsRetryCheck.run(allowed, () => target.request(path, { type: "message",
-      attachments: [{ contentType: "application/vnd.microsoft.card.adaptive", content }],
-    }));
+    const result = await teamsRetryCheck.run(allowed, () => target.request(path, message));
     const card = result.ok && receipt.safeParse(result.body).data?.id;
     if (!card) return false;
     if (final) return replace(item, lease, encode({ ...item, dm, card, lease: 0 }));
@@ -134,31 +115,33 @@ async function preview(item: Draft, target: TeamsHandle, lease: string, until: n
   return false;
 }
 
+/** Returns false when the conversation changed or could not be checked, so the text cannot become a draft for it. */
 export async function reviewTeamsDraft(auth: NonNullable<MemberAuth["current"]>, channel: TeamsChannelContext, text: string, key: string) {
   const attrs = attrsSchema.safeParse(auth.attributes).data;
   if (!attrs || auth.authenticator !== "waka-teams" || auth.principalType !== "user" || auth.principalId !== attrs.userId ||
-      attrs.scheduledOccurrenceId || attrs.scheduledSegmentId || !key || !text.trim()) return;
+      attrs.scheduledOccurrenceId || attrs.scheduledSegmentId || !key || !text.trim()) return true;
   const dest = teamsDestination(attrs);
   const { teams } = channel;
   if (!dest || teams.conversationId !== dest.fields.teamsConversationId ||
       teams.tenantId !== attrs.teamsTenantId || teams.conversationType !== attrs.teamsConversationType ||
-      teams.replyToActivityId !== attrs.teamsReplyToId || !channel.state.bot?.id) return;
+      teams.replyToActivityId !== attrs.teamsReplyToId || !channel.state.bot?.id) return true;
   const item: Draft = {
     attrs, bot: channel.state.bot.id, room: dest.room, service: teams.serviceUrl, text,
     token: digest(attrs.teamsAddress, key), locale: await memberLocale(attrs.userId), lease: Date.now() + 60_000,
   };
-  if (!await live(item)) return;
+  const allowed = () => live(item);
+  if (!await allowed()) return false;
   await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix LIKE 'openwaka:teams-draft:%' AND expires_at <= now()`);
   const lease = encode(item);
   const expiresAt = new Date(Date.now() + 24 * 60 * 60_000);
   const [inserted] = await db.insert(cache).values({ ...record(item), value: lease, expiresAt })
     .onConflictDoNothing().returning({ key: cache.cacheKey });
-  if (!inserted || await preview(item, teams, lease, Math.min(item.lease, +expiresAt)).catch(() => false)) return;
-  if (!await replace(item, lease, encode({ ...item, lease: 0 })) || !await live(item)) return;
-  const copy = labels[item.locale];
-  const appId = readTeamsSettings()?.appId;
-  const hint = appId ? copy[3] + " [" + copy[4] + "](" + teamsChatUrl(appId) + ")" : copy[3];
-  await teamsRetryCheck.run(() => live(item), () => channel.thread.post({ text: hint, textFormat: "markdown" }));
+  if (!inserted) return true;
+  const sent = await preview(item, teams, lease, Math.min(item.lease, +expiresAt)).catch(() => false);
+  if (!sent && !await replace(item, lease, encode({ ...item, lease: 0 }))) return true;
+  if (!sent && !await allowed()) return false;
+  await notePrivateReply(channel, item.locale, allowed, sent ? "replied" : "waiting");
+  return true;
 }
 
 async function lookup(activity: Input) {
@@ -168,27 +151,27 @@ async function lookup(activity: Input) {
   if (link) return and(eq(cache.keyPrefix, namespace(link.organizationId)), gt(cache.expiresAt, new Date()));
 }
 
-export async function retryTeamsDraft(activity: TeamsMessageActivity, target: TeamsHandle): Promise<boolean> {
+export async function retryTeamsDraft(activity: TeamsMessageActivity, target: TeamsHandle) {
   const where = await lookup(activity);
-  if (!where) return false;
+  if (!where) return;
   const prefix = sender(activity.tenantId!, activity.from.id);
   const rows = await db.select().from(cache).where(and(where, like(cache.cacheKey, prefix + "%")));
-  let delivered = false;
   for (const row of rows) {
     const item = decode(row.value);
     if (!item || item.card || item.lease > Date.now() || !await privateOwner(item, activity, target) || !await live(item)) continue;
     item.lease = Date.now() + 60_000;
     const lease = encode(item);
     if (!await replace(item, row.value, lease)) continue;
-    if (await preview(item, target, lease, Math.min(item.lease, +row.expiresAt!), activity).catch(() => false)) delivered = true;
-    else await replace(item, lease, encode({ ...item, lease: 0 }));
+    if (!await preview(item, target, lease, Math.min(item.lease, +row.expiresAt!), activity).catch(() => false)) {
+      await replace(item, lease, encode({ ...item, lease: 0 }));
+    }
   }
-  return delivered;
 }
 
 const submission = z.object({ wakaDraft: z.string().regex(/^[a-f0-9]{64}$/), decision: z.enum(["post", "reject"]) });
 
-export async function submitTeamsDraft(activity: Input, target: TeamsHandle): Promise<boolean> {
+/** False when the click is not about a draft. */
+export async function submitTeamsDraft(activity: Input, target: TeamsHandle): Promise<boolean | "expired"> {
   const wrapped = z.object({ action: z.object({ data: submission }) }).safeParse(activity.value).data;
   const data = wrapped?.action.data ?? submission.safeParse(activity.value).data;
   if (!data) return false;
@@ -197,14 +180,15 @@ export async function submitTeamsDraft(activity: Input, target: TeamsHandle): Pr
   const key = sender(activity.tenantId!, activity.from.id) + data.wakaDraft;
   const [row] = await db.select().from(cache).where(and(where, eq(cache.cacheKey, key)));
   const item = row && decode(row.value);
-  if (!item || item.token !== data.wakaDraft || item.dm !== activity.conversation.id || item.card !== activity.replyToId ||
+  if (!item) return "expired";
+  if (item.token !== data.wakaDraft || item.dm !== activity.conversation.id || item.card !== activity.replyToId ||
       !await privateOwner(item, activity, target)) return true;
   // Keep a receipt until expiry so replaying the original output event cannot recreate a consumed draft.
   if (!await replace(item, row.value, sealChannelSecret("closed"))) return true;
   const copy = labels[item.locale];
-  let status: string = copy[6];
+  let status: string = copy[4];
   if (data.decision === "post") {
-    status = copy[7];
+    status = copy[5];
     const settings = readTeamsSettings();
     const allowed = async () => await live(item) && await privateOwner(item, activity, target) && Date.now() < +row.expiresAt!;
     if (settings && await allowed()) {
@@ -217,12 +201,12 @@ export async function submitTeamsDraft(activity: Input, target: TeamsHandle): Pr
             throw new Error("Unconfirmed Teams reply");
           }
         }
-        status = copy[5];
+        status = copy[3];
       } catch { /* Delivery may be partial. Never post the draft again. */ }
     }
   }
   // Replace only the clicked private card. An outdated or ambiguous send stays consumed.
   const path = "/v3/conversations/" + encodeURIComponent(activity.conversation.id) + "/activities/" + encodeURIComponent(activity.replyToId);
-  await target.request(path, { type: "message", text: status, attachments: [] }, { method: "PUT" }).catch(() => undefined);
+  await target.request(path, outcomeMessage(status, await conversationLink(item.attrs, item.locale)), { method: "PUT" }).catch(() => undefined);
   return true;
 }

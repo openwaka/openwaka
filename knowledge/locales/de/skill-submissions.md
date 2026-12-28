@@ -2,7 +2,6 @@
 id: skill-submissions
 title: Einen Skill für das ganze Team einreichen
 summary: Auch ohne Admin-Rolle können Sie aus Ihrer Arbeit einen Skill machen und einreichen. Jeder Admin kann ihn veröffentlichen oder mit Grund zurückgeben. Was Admins sehen und wie Sie davon erfahren.
-source: 14578e688f3e
 ---
 
 ## Überblick
@@ -13,15 +12,15 @@ Nur Admins können [Team-Skills](skills.md) hinzufügen. Wenn Sie kein Admin sin
 
 Alle Mitglieder können einen Skill in einem Chat mit Waka einreichen, den nur das Team lesen kann. Admins müssen nichts einreichen. Waka fügt den Skill für sie hinzu, sobald sie zustimmen. Verweist Waka Sie an einen Admin, statt den Skill einzureichen, bietet Ihre Installation die Funktion noch nicht an.
 
-Admins entscheiden auf der Karte, die Waka ihnen sendet, in einem direkten Chat mit Waka oder auf der Seite „Skills“ unter **Wartet auf Veröffentlichung**.
+Admins entscheiden auf der Karte, die Waka ihnen sendet, in einem direkten Chat mit Waka oder auf der Seite „Skills“ unter **Wartet auf Veröffentlichung**. In internen Kanälen kann Waka Namen, Status und Links eingereichter Skills auflisten, ohne Entwurfsinhalte oder Rückgabegründe zu zeigen.
 
 ## Verwendung
 
-1. Bitten Sie Waka zum Beispiel: „Mach aus diesem Erstattungsbericht einen Skill und reiche ihn für das Team ein.“
-2. Prüfen Sie die Karte: Name, Zweck, Dateien, die empfangenden Admins und E-Mail-Adressen oder Telefonnummern, die Waka im Text gefunden hat. Geben Sie dann frei. Vorher wird nichts gesendet.
+1. Bitten Sie Waka zum Beispiel: „Mach aus diesem Erstattungsbericht einen Skill und reiche ihn für das Team ein.“ Oder sagen Sie, wie es ab jetzt alle machen sollen, etwa: „Lass die Steuer im Verkaufsbericht immer weg. Speichere das für das Team.“ Hat das Team schon einen Skill für diese Arbeit, reicht Waka eine neue Version davon ein.
+2. Wenn Sie eindeutig um das Einreichen gebeten haben, sendet Waka den Skill. Sonst [fragt es zuerst](approval-modes.md). Die Karte zeigt Name, Zweck, Dateien, die empfangenden Admins und E-Mail-Adressen oder Telefonnummern, die Waka im Text gefunden hat. Vor Ihrer Freigabe wird nichts gesendet. Vor dem Veröffentlichen sieht der Admin immer eine Karte.
 3. Jeder Admin erhält eine Karte im Web-Chat und zusätzlich in Slack oder Teams, sofern Waka ihn dort erreicht. Wen Waka dort nicht erreicht, der bekommt eine E-Mail.
 4. Ein Admin liest den Skill genau so, wie Waka ihn liest, auch die Einstellungen am Anfang der Datei, und wählt **Veröffentlichen** oder **Zurückgeben**. Für die Rückgabe ist ein Grund nötig. Hat das Team schon einen Skill mit diesem Namen, sieht der Admin die Änderungen und kann ihn ersetzen.
-5. Waka teilt Ihnen das Ergebnis privat in der App mit, in der Sie gefragt haben. Nach einer Rückgabe sagen Sie, was sich ändern soll, und reichen den Skill erneut ein.
+5. Waka teilt Ihnen das Ergebnis privat in der App mit, in der Sie gefragt haben. Haben Sie in einem Slack-Kanal gefragt, steht auch im Thread kurz, dass der Skill veröffentlicht oder zurückgegeben wurde, aber ohne den Grund. Nach einer Rückgabe sagen Sie, was sich ändern soll, und reichen den Skill erneut ein.
 
 ## Grenzen
 

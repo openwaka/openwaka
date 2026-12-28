@@ -45,6 +45,7 @@ export function LiveBrowserView({ sessionId }: { sessionId: string }) {
   /** The site the box was ticked for. On any other site it is not ticked. */
   const [stay, setStay] = React.useState("");
   const [taking, setTaking] = React.useState(false);
+  const [handedBack, setHandedBack] = React.useState(false);
   const height = useVisibleHeight();
 
   const send = React.useCallback((message: object) => {
@@ -87,7 +88,10 @@ export function LiveBrowserView({ sessionId }: { sessionId: string }) {
           send({ type: "dialog", ok: value !== null, value });
         } else {
           setMine(message.you);
-          if (message.you) setTaking(false);
+          if (message.you) {
+            setTaking(false);
+            setHandedBack(false);
+          }
           if (!message.person) givenBack.current();
         }
       };
@@ -126,6 +130,8 @@ export function LiveBrowserView({ sessionId }: { sessionId: string }) {
     if (keep) await back;
     const answer = await post(action).then(response => response.json() as Promise<{ waited?: boolean }>).catch(() => null);
     if (asked && !answer?.waited) toast.error(t("browserLate"));
+    // Only now can the page be closed: closing it earlier could lose the answer.
+    else setHandedBack(true);
   }
 
   const point = (event: { clientX: number; clientY: number }) => {
@@ -181,7 +187,7 @@ export function LiveBrowserView({ sessionId }: { sessionId: string }) {
         title={t("browserClosed")}
         description={t("browserClosedHint")}
       >
-        <Link href="/chat" className={cn(buttonVariants(), STATUS_ACTION_CLASS)}>{t("navChat")}</Link>
+        <Link href="/chat" className={cn(buttonVariants({ variant: "outline" }), STATUS_ACTION_CLASS)}>{t("navChat")}</Link>
       </StatusPage>
     );
   }
@@ -192,7 +198,7 @@ export function LiveBrowserView({ sessionId }: { sessionId: string }) {
         <div className="min-w-0 flex-1 max-sm:contents">
           <h1 className="min-w-0 truncate text-sm font-semibold max-sm:flex-1">{site || t("browserTitle")}</h1>
           <p role="status" className="text-xs text-muted-foreground max-sm:order-1 max-sm:mt-1.5 max-sm:basis-full max-sm:text-sm">
-            {state === "connecting" ? t("browserConnecting") : mine ? reason ?? t("browserYours") : t("browserWatching")}
+            {handedBack && !mine ? t("browserHandedBack") : state === "connecting" ? t("browserConnecting") : mine ? reason ?? t("browserYours") : t("browserWatching")}
           </p>
         </div>
         {mine ? (
@@ -214,7 +220,7 @@ export function LiveBrowserView({ sessionId }: { sessionId: string }) {
             ) : null}
           </>
         ) : (
-          <Button disabled={state !== "live"} onClick={() => { setTaking(true); send({ type: "take", ...room() }); }}>
+          <Button variant={handedBack ? "outline" : "default"} disabled={state !== "live"} onClick={() => { setTaking(true); send({ type: "take", ...room() }); }}>
             {taking ? <LoaderCircle className="animate-spin" /> : null}{t("browserTake")}
           </Button>
         )}

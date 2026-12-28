@@ -70,16 +70,10 @@ export function GoalPaneSkeleton({ draft = false, inline = false }: { draft?: bo
         </div>
       ) : (
         <div className="mx-auto grid w-full max-w-[1104px] grid-cols-[minmax(0,688px)_280px] justify-between gap-12 px-8 @max-[900px]/pane:grid-cols-1 @max-[900px]/pane:px-6 @max-[640px]/pane:px-4">
-          <div className="space-y-5 pt-5">
-            {["w-3/5", "w-2/5", "w-1/2"].map((width) => (
-              <div key={width} className="grid grid-cols-[64px_minmax(0,1fr)] gap-x-5 @max-[640px]/pane:gap-x-3">
-                <Skeleton className="h-3.5 w-10 justify-self-end" />
-                <Skeleton className={cn("h-3.5", width)} />
-              </div>
-            ))}
-            <div className="grid grid-cols-[64px_minmax(0,1fr)] gap-x-5 pt-6 @max-[640px]/pane:grid-cols-1">
-              <span className="@max-[640px]/pane:hidden" />
-              <Skeleton className="h-[26px] w-4/5" />
+          <div className="flex gap-3.5 pt-4 md:px-2">
+            <Skeleton className="size-7 shrink-0 rounded-full" />
+            <div className="flex-1 space-y-2.5 pt-1.5">
+              {["w-3/5", "w-4/5", "w-2/5"].map((width) => <Skeleton key={width} className={cn("h-3.5", width)} />)}
             </div>
           </div>
           <div className="space-y-5 px-1 pt-6 @max-[900px]/pane:hidden">

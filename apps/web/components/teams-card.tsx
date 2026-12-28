@@ -2,6 +2,7 @@
 
 import { X } from "lucide-react";
 
+import { CopyAdminLink, useTeamAdmin } from "@/components/ask-admin";
 import { ChannelLogo } from "@/components/brand-icons";
 import { ChannelConnectButton, ChannelRow } from "@/components/channel-card";
 import { Button } from "@/components/ui/button";
@@ -36,6 +37,7 @@ export function TeamsCard({ orgId, connection, loadError, retry }: {
   orgId: string; connection?: TeamsConnection; loadError?: TranslationKey; retry(): void;
 }) {
   const { t, locale } = useLocale();
+  const admin = useTeamAdmin(connection && !connection.connected && !connection.canManage ? orgId : null);
   if (!connection) return <ChannelRow id="teams" state={{ is: "error", error: loadError ?? "errorGeneric", onRetry: retry }} />;
   const { configured, connected, installed, canManage, chatUrl, connectedAt } = connection;
   if (connected) return (
@@ -49,12 +51,12 @@ export function TeamsCard({ orgId, connection, loadError, retry }: {
   return (
     <ChannelRow id="teams" state={{
       is: "disconnected",
-      note: canManage ? undefined : t("teamsAskAdmin"),
+      note: canManage ? undefined : t("teamsAskAdmin", { admin }),
       connect: canManage ? (
         <form method="post" action={"/api/orgs/" + encodeURIComponent(orgId) + "/channels/teams/install"}>
           <ChannelConnectButton />
         </form>
-      ) : null,
+      ) : <CopyAdminLink orgId={orgId} path="/channels" />,
     }} />
   );
 }

@@ -36,6 +36,11 @@ const en = {
     returned: (name: string, who: string) => `${who} returned ${name}. The reason:`,
     next: "Tell me what to change and I will submit it again.",
   },
+  toThread: {
+    published: (name: string) => `${name} is published. Everyone in the team can use it from the next conversation.`,
+    publishedOff: (name: string) => `${name} is published but switched off. An admin has to turn it on first.`,
+    returned: (name: string) => `An admin returned ${name}. The reason was sent to the submitter privately.`,
+  },
 };
 type Copy = typeof en;
 
@@ -74,6 +79,11 @@ export const SKILL_REVIEW_COPY: Record<Locale, Copy> = {
       returned: (name, who) => `${who}退回了 ${name}，原因是：`,
       next: "告诉我怎么改，我改好后再帮你提交。",
     },
+    toThread: {
+      published: name => `${name} 已发布，团队里的每个人从下一次对话起都可以用。`,
+      publishedOff: name => `${name} 已发布，但目前是关闭的，需要管理员先开启。`,
+      returned: name => `管理员退回了 ${name}，原因已私下发给提交人。`,
+    },
   },
   "pt-BR": {
     someone: "Uma pessoa que saiu da equipe",
@@ -108,6 +118,11 @@ export const SKILL_REVIEW_COPY: Record<Locale, Copy> = {
       returned: (name, who) => `${who} devolveu ${name}. O motivo:`,
       next: "Diga o que mudar e eu envio de novo.",
     },
+    toThread: {
+      published: name => `${name} foi publicada. Toda a equipe pode usar a partir da próxima conversa.`,
+      publishedOff: name => `${name} foi publicada, mas está desativada. Um administrador precisa ativá-la.`,
+      returned: name => `Um administrador devolveu ${name}. O motivo foi enviado em particular a quem enviou.`,
+    },
   },
   de: {
     someone: "Ein ehemaliges Mitglied",
@@ -141,6 +156,11 @@ export const SKILL_REVIEW_COPY: Record<Locale, Copy> = {
       publishedOff: (name, who) => `${who} hat ${name} veröffentlicht. Der Skill ist deaktiviert. Niemand kann ihn nutzen, bis ein Admin ihn aktiviert.`,
       returned: (name, who) => `${who} hat ${name} zurückgegeben. Der Grund:`,
       next: "Sagen Sie mir, was ich ändern soll, dann reiche ich den Skill erneut ein.",
+    },
+    toThread: {
+      published: name => `${name} ist veröffentlicht. Das ganze Team kann den Skill ab der nächsten Unterhaltung nutzen.`,
+      publishedOff: name => `${name} ist veröffentlicht, aber deaktiviert. Ein Admin muss den Skill erst aktivieren.`,
+      returned: name => `Ein Admin hat ${name} zurückgegeben. Der Grund wurde der einreichenden Person privat mitgeteilt.`,
     },
   },
 };

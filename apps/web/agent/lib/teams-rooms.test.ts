@@ -6,6 +6,8 @@ import { db, tables } from "@waka/db";
 import { eq, inArray } from "drizzle-orm";
 import type { TeamsHandle, TeamsMessageActivity } from "eve/channels/teams";
 
+import { GET, PATCH } from "../../app/api/orgs/[orgId]/channels/teams/settings/route";
+import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
 import { disconnectTeams } from "../../lib/api/teams-connection";
 import { readTeamsAccess, saveTeamsAccess, teamsAccess } from "../../lib/teams-access";
@@ -19,6 +21,7 @@ import { memberAuth } from "./whatsapp-auth";
 after(async () => { await db.$client.end(); });
 
 const FAST = "anthropic/claude-haiku-5.5", DEEP = "anthropic/claude-opus-5.6";
+const refused = (orgId: string) => `Your Waka admin limits who can use Waka in Teams. To get access, ask Dana Admin. [Admins can add people here](https://example.test/channels/teams?org=${orgId})`;
 const sales = "19:sales@thread.tacv2", deals = "19:deals@thread.tacv2", ops = "19:ops@thread.tacv2", secret = "19:secret@thread.tacv2";
 
 async function workspace(t: TestContext) {
@@ -68,7 +71,7 @@ test("access lists decide who can use Waka in Teams, and refused people learn wh
   const saved = await events.next();
   assert.deepEqual(ownProperties(saved), { product: "waka", source: "web", org_id: w.orgId, channel: "teams", policy_kind: "access_list", enabled: true });
   assert.equal(await ask(sam), null);
-  assert.deepEqual(notices.splice(0), ["Your Waka admin limits who can use Waka in Teams. To get access, ask Dana Admin."]);
+  assert.deepEqual(notices.splice(0), [refused(w.orgId)]);
   assert.deepEqual(ownProperties(await events.next()), { product: "waka", source: "agent", org_id: w.orgId,
     channel: "teams", reason: "not_listed", audience_class: "direct" });
   assert.equal(await reply(), false, "an answer still being written is not delivered either");
@@ -103,6 +106,53 @@ test("access lists decide who can use Waka in Teams, and refused people learn wh
   assert.equal(await teamsAccess(w.connectionId, { email: "alias@example.test", userPrincipalName: sam.email.toUpperCase() }), "blocked");
   await set(null, sam.email, newcomer.email, w.users[0]!.email);
   assert.equal(await teamsAccess(w.connectionId, sam), "open");
+});
+
+test("each refused colleague in a room gets an answer, and only an internal room says why", async t => {
+  const w = await workspace(t);
+  const person = (name: string, userRole = "user") => ({ id: name, aadObjectId: randomUUID(), userRole, tenantId: w.tenant, name,
+    email: name + "@example.test", userPrincipalName: name + "@example.test" });
+  const ana = person("ana"), ben = person("ben"), guest = person("guest", "guest");
+  let roster = [ana, ben];
+  const target = { conversationType: "groupChat", replyToActivityId: "root", request: async (path: string) => ({ ok: true,
+    body: path.endsWith("/members") ? roster : roster.find(one => path.endsWith("/members/" + one.id)) }) } as unknown as TeamsHandle;
+  const notices: string[] = [];
+  const ask = (from: typeof ana, room = "group") => admitTeamsMessage({ id: randomUUID(), scope: "groupChat", type: "message", text: "hello",
+    tenantId: w.tenant, conversation: { id: room }, from, recipient: { id: "bot" }, serviceUrl: w.serviceUrl, raw: { from }, channelData: {},
+    isBotMentioned: true, mentions: [], attachments: [] } as TeamsMessageActivity, target, async notice => { notices.push(notice); });
+  await saveTeamsAccess(w.admin, { connectionId: w.connectionId, emails: [w.users[0]!.email], access: "allow" });
+
+  for (const from of [ana, ben, ana, ben]) assert.equal(await ask(from), null);
+  assert.deepEqual(notices.splice(0), [refused(w.orgId), refused(w.orgId)], "once per person in 10 minutes");
+
+  roster = [ana, ben, guest];
+  const other = person("other", "guest");
+  roster.push(other);
+  for (const from of [guest, other, guest]) assert.equal(await ask(from, "with-guest"), null);
+  assert.equal(notices.length, 1, "outsiders share one answer");
+  for (const from of [ana, ben, ana, ben]) assert.equal(await ask(from, "with-guest"), null);
+  assert.equal(notices.length, 3, "an outsider does not use up a colleague's answer");
+  assert.equal(new Set(notices).size, 1);
+  assert.doesNotMatch(notices[0]!, /Dana|channels\/teams/);
+});
+
+test("Teams settings on Free expose only Sonnet and reject paid choices before looking up channels", async t => {
+  const w = await workspace(t);
+  process.env.WAKA_BILLING = "1";
+  setSessionResolverForTests(async () => w.admin.userId);
+  setActiveOrgResolverForTests(async () => w.orgId);
+  t.after(() => { setSessionResolverForTests(); setActiveOrgResolverForTests(); });
+  const params = { params: Promise.resolve({ orgId: w.orgId }) };
+  const origin = "https://example.test";
+  const settings = await GET(new Request(origin), params);
+  assert.equal(settings.status, 200);
+  assert.deepEqual((await settings.json()).catalog.map((m: { id: string }) => m.id), ["anthropic/claude-sonnet-5.6"]);
+  const denied = await PATCH(new Request(origin, {
+    method: "PATCH", headers: { origin },
+    body: JSON.stringify({ connectionId: w.connectionId, channelId: deals, defaultModel: DEEP }),
+  }), params);
+  assert.equal(denied.status, 403);
+  assert.deepEqual(await denied.json(), { error: "paid_plan_required" });
 });
 
 test("a channel model applies in that Teams channel only, and follows Waka and the connection", async t => {
@@ -155,6 +205,12 @@ test("a channel model applies in that Teams channel only, and follows Waka and t
     { ...shared, id: deals, name: "deals", defaultModel: FAST },
     { ...shared, id: sales, name: "General", defaultModel: null },
   ]);
+  process.env.WAKA_BILLING = "1";
+  assert.equal(await save(deals, DEEP), "paid_plan_required");
+  assert.equal(await model("channel", deals), "anthropic/claude-sonnet-5.6");
+  assert.equal((await list())[0]?.defaultModel, null);
+  process.env.WAKA_BILLING = "0";
+  assert.equal(await model("channel", deals), FAST);
   teams = 500;
   await assert.rejects(list(), /teams_channels_unavailable/);
 
@@ -209,10 +265,13 @@ test("an admin reads Teams settings and changes a channel's model in chat after 
   assert.match(await card(pick({ channel: "deals" })).denial(), /name and a model/);
   assert.match(await card(pick({ channel: "deals", teamsTeam: "Sales", defaultModel: null })).denial(), /already uses/);
 
+  process.env.WAKA_BILLING = "1";
+  assert.match(await card(pick({ channel: "deals", teamsTeam: "Sales", defaultModel: FAST })).denial(), /Upgrade to Team/);
+  process.env.WAKA_BILLING = "0";
   const input = pick({ channel: "#Deals", teamsTeam: "sales", defaultModel: FAST });
   const events = captureProductEvents(t);
   const review = card(input);
-  await assert.rejects(review.unapproved, /requires approval/);
+  await assert.rejects(review.unapproved, /fresh approval/);
   assert.equal(await review.approve(), "Change the default model of this Teams channel?\nChannel · Sales › deals\nDefault model · Inherit default → Claude Haiku 5.5");
   assert.equal((await review.execute()).channel, "deals");
   assert.deepEqual(ownProperties(await events.next()), { product: "waka", source: "agent", org_id: w.orgId, scope: "channel", setting_class: "channelModel" });

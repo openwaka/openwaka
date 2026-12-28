@@ -152,7 +152,7 @@ export async function resolveTeamsPlace(source: TeamsSource, requested: string |
   if (!ref || ref.toLowerCase() === "current" || (ref === source.room && source.scope !== "personal")) {
     if (source.scope === "personal") throw new TeamsReachError("Say which channel or group chat. Call list_teams_rooms to see them.");
     place = { id: source.room, scope: source.scope };
-    // The card appears in a private chat, where "this channel" says nothing.
+    // The card can go to a private chat, where "this channel" says nothing.
     if (posting) {
       const { places, complete } = await reach(source, signal, source.room);
       place = places.find(item => item.id === source.room);
@@ -228,6 +228,16 @@ export function teamsDraftPrompt(draft: TeamsDraft) {
   const text = delivered(draft), labels = copy[draft.locale];
   return [labels[draft.kind](draft.label), ...(draft.detail ? [labels.to + draft.detail] : []),
     ...(text.length > SHOWN ? [text.slice(0, SHOWN).replace(/[\uD800-\uDBFF]$/, "") + "…", labels.cut(String(text.length))] : [text])].join("\n");
+}
+
+/** The message as the check reads it. Places with outside participants never get this far. */
+export function teamsDraftCall({ kind, label, detail, body }: TeamsDraft) {
+  const room = kind === "room";
+  return {
+    action: room ? "post_to_teams_room" : "send_teams_dm", send: true,
+    description: room ? "Posts a new message in the person's name in a Microsoft Teams channel or group chat." : "Sends a private Microsoft Teams message in the person's name.",
+    reaches: room ? "colleagues in 1 internal Teams conversation" : "1 colleague", input: { to: detail ?? label, text: body },
+  };
 }
 
 type Input = { kind: TeamsDraft["kind"]; requested: string; body: string };

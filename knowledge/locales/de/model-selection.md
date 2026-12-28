@@ -2,7 +2,6 @@
 id: model-selection
 title: Das Antwortmodell wählen
 summary: Wählen Sie Ihr Modell, legen Sie Standards für das Team und Slack-Kanäle fest oder nutzen Sie !fast und !deep für eine einzelne Antwort oder eine geplante Automatisierung.
-source: 5f954bbc859a
 ---
 
 ## Überblick
@@ -11,6 +10,8 @@ Sie können ein Modell für den Alltag wählen und für einzelne Anfragen oder g
 
 ## Verfügbarkeit und Voraussetzungen
 
+Bei aktiver Abrechnung nutzen kostenlose Teams Claude Sonnet 5.6, bis ein Admin unter **Abrechnung** auf Team upgradet. Bis dahin bleiben gespeicherte Einstellungen sowie `!fast` und `!deep` auch bei geplanten Aufgaben wirkungslos. Nach dem Upgrade auf Team gelten die Einstellungen wieder und alle Modelle bleiben auch bei aufgebrauchtem Guthaben wählbar.
+
 Die Befehle funktionieren im Webchat, in WhatsApp, Telegram, iMessage, Slack und Microsoft Teams. Bei nur einem Modell ist der Bereich Modell schreibgeschützt. Die Befehle ändern dann nichts.
 
 ## Verwendung
@@ -18,7 +19,7 @@ Die Befehle funktionieren im Webchat, in WhatsApp, Telegram, iMessage, Slack und
 - Öffnen Sie **Einstellungen → Team → Modell**. Wählen Sie **Ihr persönlicher Standard** oder übernehmen Sie mit **Arbeitsbereichsstandard** die Einstellung des Teams. Ihre Wahl gilt nur für Sie in diesem Team. Sie können Waka auch [im Chat](change-settings-in-chat.md) um die Änderung bitten.
 - Probieren Sie „!fast Fasse diese E-Mail zusammen“ oder „!deep Vergleiche beide Angebote“. Der Befehl kann überall als einzelnes Wort stehen. Im Webchat zeigt `!` die Modelle an.
 - Soll eine [geplante Automatisierung](scheduled-tasks.md) eines dieser Modelle verwenden, nehmen Sie `!fast` oder `!deep` in ihre Anweisung auf. Jeder Lauf nutzt das Modell, das dann für den Befehl festgelegt ist.
-- Admins können für jeden Befehl **Standardmodell verwenden** wählen, um das übliche Modell beizubehalten. Unter **Chat-Apps → Slack → Verwalten** können sie für jeden Kanal, dem Waka beigetreten ist, ein Modell festlegen, auch in Slack Connect. Das geht auch mit Freigabe in jedem verifizierten internen Chat. Geben Sie außerhalb des Kanals seinen Namen an.
+- Admins können für jeden Befehl **Standardmodell verwenden** wählen, um das übliche Modell beizubehalten. Unter **Chat-Apps → Slack → Verwalten** können sie für jeden Kanal, dem Waka beigetreten ist, ein Modell festlegen, auch in Slack Connect. Das geht auch auf Zuruf in jedem verifizierten internen Chat. Geben Sie außerhalb des Kanals seinen Namen an.
 - Für Kanäle in Microsoft Teams wählen Admins das Modell unter **Chat-Apps → Microsoft Teams → Verwalten**. Alternativ bitten sie Waka [im Chat](change-settings-in-chat.md) darum. Private Kanäle haben kein eigenes Modell.
 
 In einem geprüften internen Slack-Chat zeigt eine vorübergehende Reaktion 👀 auf Ihrer DM oder @Erwähnung, dass Waka daran arbeitet. Bei einem aktiven Befehl erscheint stattdessen ⚡ oder 🧠. Die fertige Antwort nennt das Modell. In externen oder ungeprüften Chats bleiben diese Hinweise verborgen.

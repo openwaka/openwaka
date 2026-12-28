@@ -19,7 +19,7 @@ import {
   AutomationRow,
   ReminderCancelDialog,
   ReminderStatusPill,
-  isPrivateChat,
+  isCreatorOnly,
   privateChatNoteKey,
   useChannelReady,
   useReminderActions,
@@ -448,7 +448,7 @@ function ReminderRowActions({
   const isCancelled = item.status === "cancelled";
   const isActive = item.status === "active";
   const isCompleted = item.status === "completed";
-  const privateChat = isPrivateChat(item);
+  const creatorOnly = isCreatorOnly(item);
   const manage = item.canManage;
 
   return (
@@ -457,10 +457,10 @@ function ReminderRowActions({
         <Button
           variant="ghost"
           size="icon-sm"
-          disabled={!isActive || !ready || privateChat || submitting}
+          disabled={!isActive || !ready || creatorOnly || submitting}
           onClick={onRun}
           aria-label={t("remindersRunAria", { title: item.title })}
-          title={privateChat ? t(privateChatNoteKey(item)) : !ready ? t("remindersRunRejectedChannel") : t("remindersActionSimulate")}
+          title={creatorOnly ? t(privateChatNoteKey(item)) : !ready ? t("remindersRunRejectedChannel") : t("remindersActionSimulate")}
           className="text-foreground/80 hover:text-foreground"
         >
           <Play strokeWidth={1.7} />

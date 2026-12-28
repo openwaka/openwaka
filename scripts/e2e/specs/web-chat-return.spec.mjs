@@ -248,8 +248,11 @@ test("web chat still says Waka is working after a reload, on another device and 
 
     // A failed turn leaves its notice.
     await send("Break this #fail");
-    await t.waitFor(async () => (await history()).messages.at(-1).role === "assistant", { timeout: 60_000, message: "the failure notice" });
-    const notice = (await history()).messages.at(-1).parts[0].text;
+    // Until the message itself is saved, the last reply in the history is the previous one.
+    const notice = await t.waitFor(async () => {
+      const [message, answer] = (await history()).messages.slice(-2);
+      return message.parts[0].text === "Break this #fail" && answer.role === "assistant" && answer.parts[0].text;
+    }, { timeout: 60_000, message: "the failure notice" });
     await page.reload();
     await reply(notice.slice(0, 20)).waitFor({ timeout: 30_000 });
     await quiet("the turn failed");

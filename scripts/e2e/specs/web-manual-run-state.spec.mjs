@@ -60,4 +60,6 @@ test("web: repeat Run now shows the existing manual run and stops polling after 
   await new Promise((resolve) => setTimeout(resolve, 11_000));
   t.assert.ok(reads <= 1, `terminal manual run caused ${reads} detail requests`);
   t.assert.deepEqual(page.errors, []);
+  // Tests in one part share a database, and the next scheduler tick there would start this pending run.
+  await t.query("delete from reminder where id = $1", [reminder.id]);
 }, { timeout: 120_000 });

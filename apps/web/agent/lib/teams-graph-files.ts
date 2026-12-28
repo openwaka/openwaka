@@ -4,7 +4,7 @@ import type { TeamsAttachment } from "eve/channels/teams";
 import { z } from "zod";
 
 import { cleanUploadName } from "../../lib/api/chat-upload";
-import { CHAT_UPLOAD_MAX_BYTES, CHAT_UPLOAD_MAX_FILES } from "../../lib/chat-upload-limits";
+import { CHAT_UPLOAD_MAX_FILES, TEAMS_FILES_MAX_BYTES } from "../../lib/chat-upload-limits";
 import { readTeamsGraphSettings } from "../../lib/teams-config";
 import { readTeamsFile } from "./teams-files";
 import { graphThrottled, graphToken } from "./teams-graph-auth";
@@ -72,7 +72,7 @@ export async function graphRoomFiles(installation: string, tenant: string, files
   };
 
   const parts: MessagePart[] = text ? [{ type: "text", text }] : [];
-  let remaining = CHAT_UPLOAD_MAX_BYTES;
+  let remaining = TEAMS_FILES_MAX_BYTES;
   for (const file of files) {
     const url = file.contentUrl!;
     const share = "u!" + Buffer.from(url).toString("base64url");

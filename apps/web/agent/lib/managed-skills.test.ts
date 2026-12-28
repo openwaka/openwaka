@@ -7,7 +7,7 @@ import { validateSkillFile, webThreadId } from "@waka/db";
 import type { DynamicContext } from "eve/tools";
 
 import { aisaTools } from "../tools/aisa";
-import { connectorTools } from "../tools/connectors";
+import { connectorTools } from "../integrations/connectors";
 import { docTools } from "../tools/docs";
 import { reminderTools } from "../tools/reminders";
 import { workspaceInstructionTools } from "../tools/workspace_instructions";

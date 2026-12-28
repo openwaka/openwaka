@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "a2646cc2-fe5c-462d-9fe2-05d33744ffba",
+  "prevIds": [
+    "184e56d8-5cc0-4ef7-b3e9-1bfca25e2e29"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "organization",
+        "cloudBrowserEnabled"
+      ],
+      "writes": [
+        "s|col|public.organization.cloudBrowserEnabled",
+        "n|col|public.organization.cloudBrowserEnabled",
+        "e|col|public.organization.cloudBrowserEnabled"
+      ],
+      "reads": [
+        "n|tbl|public.organization",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "organization",
+        "name": "cloudBrowserEnabled",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

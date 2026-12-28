@@ -1,7 +1,7 @@
 import { randomInt } from "node:crypto";
 import { bounded, until } from "../slack/observe";
 import { id, type Actor, type Case } from "./fixture";
-import { batch, mailBatch, mailbox } from "./mail";
+import { action, mailBatch, mailbox } from "./mail";
 import { blobs, seedDoc } from "./storage";
 import { tool, refused } from "./tools";
 
@@ -29,7 +29,7 @@ export async function telegram(f: Case, actor: Actor) {
       message: { message_id, chat, text: "Select", date: Math.floor(Date.now() / 1000) } } });
   async function keyboard(marker: string) {
     const box = await mailbox(f, actor, "Orders"), start = f.models.length;
-    f.script = (_, i) => i === start ? [{ toolName: batch, input: mailBatch(box.account) }] : "Done.";
+    f.script = (_, i) => i === start ? [{ toolName: action, input: mailBatch(box.account) }] : "Done.";
     await send(f.key + " " + marker);
     const card = () => calls("sendMessage").find(c => c.input.reply_markup?.inline_keyboard);
     await until("real Telegram keyboard", async () => !!card(), f.signal);

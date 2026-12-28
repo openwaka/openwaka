@@ -52,18 +52,18 @@ export function GoalStopDialog({ title, onStop, ...props }: { open: boolean; tit
 }
 
 /** Says everything the team can read before they can read it. */
-export function GoalShareDialog({ onShare, ...props }: { open: boolean; onClose: () => void; onShare: () => void }) {
+export function GoalShareDialog({ ended, onShare, ...props }: { open: boolean; ended: boolean; onClose: () => void; onShare: () => void }) {
   const { t } = useLocale();
-  return <Confirm {...props} title={t("goalsShareTitle")} text={t("goalsShareDesc")} confirm={t("goalsShareConfirm")} onConfirm={onShare} />;
+  return <Confirm {...props} title={t("goalsShareTitle")} text={t(ended ? "goalsShareDescEnded" : "goalsShareDesc")} confirm={t("goalsShareConfirm")} onConfirm={onShare} />;
 }
 
 type People = NonNullable<GoalSummary["people"]>;
 
-/** Asks once, by name, before anyone loses the conversation. */
-export function GoalPeopleRemoveDialog({ people, onRemove, ...props }: { open: boolean; people: People; onClose: () => void; onRemove: () => void }) {
+/** Asks once, by name, before anyone loses the conversation, or only the right to write while the whole team still reads it. */
+export function GoalPeopleRemoveDialog({ people, stays, onRemove, ...props }: { open: boolean; people: People; stays: boolean; onClose: () => void; onRemove: () => void }) {
   const { t, locale } = useLocale();
   const names = new Intl.ListFormat(locale).format(people.map(({ name }) => name));
-  return <Confirm {...props} title={t("goalsPeopleRemoveTitle")} text={t("goalsPeopleRemoveDesc", { names })} confirm={t("goalsPeopleRemoveConfirm")} onConfirm={onRemove} />;
+  return <Confirm {...props} title={t("goalsPeopleRemoveTitle")} text={t(stays ? "goalsPeopleRemoveTeamDesc" : "goalsPeopleRemoveDesc", { names })} confirm={t("goalsPeopleRemoveConfirm")} onConfirm={onRemove} />;
 }
 
 /** Who can open the conversation, besides the owner. */

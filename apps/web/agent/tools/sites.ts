@@ -98,7 +98,9 @@ async function publication(raw: unknown, ctx: Context) {
     where: { organizationId: actor.organizationId, sourceId: "site_" + docId, handlerType: "script" },
     orderBy: { createdAt: "asc" }, columns: { id: true, deliveryChannel: true, targetChatId: true, createdByUserId: true },
   }) : null;
-  const delivery = defaultDelivery(auth);
+  const requested = defaultDelivery(auth);
+  // Sites do not report to Teams yet. One published there reports to web chat.
+  const delivery = requested.deliveryPlatform === "teams" ? { deliveryChannel: "web" as const } : requested;
   const destination = !existing && delivery.deliveryChannel === "chat" ? await eventDestination(actor, delivery) : undefined;
   const chat = existing?.targetChatId && await db.query.chat.findFirst({ where: {
     id: existing.targetChatId, organizationId: actor.organizationId }, columns: { platform: true, channelId: true } });

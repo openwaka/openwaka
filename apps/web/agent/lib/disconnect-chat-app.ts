@@ -3,7 +3,9 @@ import type { ToolContext } from "eve/tools";
 
 import type { Actor, Change, Input } from "../tools/workspace_settings";
 import { DICTIONARY } from "../../lib/i18n";
+import { consoleUrl } from "../../lib/org-link";
 import { memberLocale } from "./connector-sign-in";
+import { movedToPrivate } from "./private-chat";
 
 type Principal = NonNullable<ToolContext["session"]["auth"]["current"]>;
 
@@ -43,7 +45,8 @@ const copy = {
 /** Only a member's own account. Disconnecting the team's Slack or Teams deletes shared data and stays in the web console. */
 export async function disconnectChatApp(actor: Actor, { app, language }: Input, current: Principal): Promise<Change> {
   if (!app) throw new Error("Specify the chat app.");
-  if (actor.sharedRoom) throw new Error("Disconnect your own account in a direct chat.");
+  if (actor.sharedRoom) throw new Error(movedToPrivate("People disconnect their own account in a direct chat with Waka or in Chat apps on the web.",
+    actor.privateChatUrl, consoleUrl("/channels", actor.organizationId)));
   const { memberId } = actor;
   const binding = { where: { memberId }, columns: { boundAt: true } } as const;
   const link = app === "imessage" ? await db.query.imessageBinding.findFirst(binding)

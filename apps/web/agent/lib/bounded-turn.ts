@@ -2,7 +2,8 @@ import { billingEnabled, db } from "@waka/db";
 import { generateText, hasToolCall, isStepCount, type ToolSet } from "ai";
 import { randomUUID } from "node:crypto";
 
-import { deploymentModels, modelDisplayName, resolveStoredModelId } from "../../lib/model-catalog";
+import { paidModelsLocked } from "../../lib/model-access";
+import { DEFAULT_WORKSPACE_MODEL_ID, deploymentModels, modelDisplayName, resolveStoredModelId } from "../../lib/model-catalog";
 import { modelSelection } from "./model-selection";
 import { record, type MemberAuth } from "./tool-support";
 import { acquireOrRenewLowBalanceLease, costMicros, recordTurnCharge, releaseLowBalanceLease } from "./turn-credits";
@@ -47,7 +48,8 @@ export async function runBoundedTurn(input: BoundedTurn): Promise<BoundedTurnRes
     return status === "exhausted" || status === "busy" ? status : null;
   };
   const org = await db.query.organization.findFirst({ where: { id: organizationId }, columns: { defaultModel: true } });
-  const modelId = resolveStoredModelId(org?.defaultModel, process.env) ?? deploymentModels(process.env).workspace;
+  const modelId = await paidModelsLocked(organizationId) ? DEFAULT_WORKSPACE_MODEL_ID
+    : resolveStoredModelId(org?.defaultModel, process.env) ?? deploymentModels(process.env).workspace;
   const selection = modelSelection(process.env, {
     modelId, displayName: modelDisplayName(modelId), command: null, commandApplied: false, locale: "en", internal: true,
   });

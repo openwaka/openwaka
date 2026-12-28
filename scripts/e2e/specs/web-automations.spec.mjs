@@ -103,8 +103,9 @@ test("schedules and events share one list, its filters, search and sort", async 
   await pick("Sort", "Next run");
   t.assert.deepEqual((await titles(page)).slice(2), ["Customer email alert", "Refund mentions", "Ticket triage"]);
 
-  // Only schedules have planned times.
+  // Only schedules have planned times. Advance to next week so Sunday runs after 10:00 UTC still have upcoming slots.
   await tab("Calendar").click();
+  await page.getByRole("button", { name: "Next week" }).click();
   await page.getByText("Daily revenue report").first().waitFor();
   t.assert.equal(await page.getByText("Refund mentions").count(), 0);
   await tab("List").click();
@@ -303,6 +304,33 @@ test("a channel that is still loading or gone is never shown by its ID or saved"
   await shot(t, page, "channel-gone", "A channel Waka can no longer use has to be chosen again.");
   await channel.click();
   await page.getByRole("option", { name: "#deals" }).click();
+  t.assert.ok(await save.isEnabled());
+}, { timeout: 120_000 });
+
+test("results that go to Microsoft Teams are shown, and only Teams can choose it", async t => {
+  const { team, open } = await seed(t);
+  const page = await open();
+  await page.route(`**/api/orgs/${team.id}/event-triggers`, async route => {
+    const response = await route.fetch();
+    const body = await response.json();
+    const items = body.items.map(item => item.title === "Refund mentions" ? { ...item, isCreator: true, deliveryChannel: "chat", deliveryPlatform: "teams", deliverySlackChannel: null } : item);
+    await route.fulfill({ response, json: { ...body, items } });
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Open Refund mentions", exact: true }).click();
+  await page.getByText("Send results to · Microsoft Teams").waitFor();
+  await shot(t, page, "teams-destination", "The automation says that its results go to Microsoft Teams.");
+  await page.keyboard.press("Escape");
+  await menu(page, "Refund mentions").click();
+  await page.getByRole("menuitem", { name: "Change destination", exact: true }).click();
+  const target = page.getByRole("combobox", { name: "Send results to" });
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  await target.filter({ hasText: "Microsoft Teams" }).waitFor();
+  t.assert.ok(await save.isDisabled());
+  await target.click();
+  await page.getByRole("option", { name: "Slack DM" }).waitFor();
+  t.assert.equal(await page.getByRole("option", { name: "Microsoft Teams" }).count(), 0);
+  await page.getByRole("option", { name: "Web chat" }).click();
   t.assert.ok(await save.isEnabled());
 }, { timeout: 120_000 });
 

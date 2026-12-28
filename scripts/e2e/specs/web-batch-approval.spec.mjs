@@ -54,7 +54,7 @@ test("web: each email in a shared approval keeps its paragraphs, and only the ti
     res.setHeader("content-type", "text/event-stream");
     if (!said.includes("Write to the five customers")) return void res.end(reply(INTRO));
     const sent = prompt.some((m) => m.role === "tool" && m.content.some((part) => part.toolCallId === "letters"));
-    res.end(sent ? reply("Four emails are out. Chen's was not sent.") : sse({ type: "tool-call", toolCallId: "letters", toolName: "connector_execute_batch",
+    res.end(sent ? reply("Four emails are out. Chen's was not sent.") : sse({ type: "tool-call", toolCallId: "letters", toolName: "integration_execute",
       input: JSON.stringify({ service: "gmail", scope: "personal", account: "Tom", language: "en", items: emails }) }) + finish("tool-calls"));
   }).listen(0, "127.0.0.1");
   await once(gateway, "listening");
@@ -100,12 +100,25 @@ test("web: each email in a shared approval keeps its paragraphs, and only the ti
     await replies.filter({ hasText: "Four emails are out. Chen's was not sent." }).waitFor({ timeout: 60_000 });
     t.assert.deepEqual(connector.attempts.map((call) => call.input), emails.filter((_, i) => i !== 2).map((email) => email.input));
 
-    await page.reload();
-    const history = replies.filter({ hasText: "Send 5 emails" });
-    await history.getByText("Following up on the spring price list").waitFor({ timeout: 60_000 });
-    t.assert.equal(await card.count(), 0, "an answered card is not offered again");
-    t.assert.equal((await history.innerText()).split("<br>").length, 2, "only the email that contains the tag shows it");
-    await t.screenshot(page, "batch-emails-history", { fullPage: false, caption: "After a reload the answered card stays in the chat as text, with the same paragraphs." });
+    // The answered card stays, with marks for what was sent instead of the boxes and buttons. A reload does not change it.
+    const status = card.locator('[data-slot="chat-approval-status"]');
+    for (const when of ["answered", "reloaded"]) {
+      if (when === "reloaded") await page.reload();
+      await status.waitFor({ timeout: 60_000 });
+      t.assert.equal(await status.innerText(), "Approved (4/5)");
+      t.assert.equal(await card.locator("button, input").count(), 0, "an answered card is not offered again");
+      t.assert.deepEqual(await card.getByRole("img").evaluateAll((marks) => marks.map((mark) => mark.getAttribute("aria-label"))),
+        ["Approved", "Approved", "Denied", "Approved", "Approved"]);
+      for (const [i, { input: { to, subject, body } }] of emails.entries()) {
+        t.assert.equal(await rows.nth(i).innerText(), `${i + 1}. ${to} — ${subject}\n${body.replaceAll("\n\n", "\n")}`);
+      }
+      t.assert.equal(await page.getByText("Send items 1, 2, 4, 5").count(), 0, "the card shows the choice, so no line repeats it");
+    }
+    for (const [name, width] of [["desktop", 1280], ["phone", 390]]) for (const theme of ["light", "dark"]) {
+      await page.setViewportSize({ width, height: 4000 });
+      await page.evaluate((dark) => document.documentElement.classList.toggle("dark", dark), theme === "dark");
+      await t.screenshot(page, `batch-emails-answered-${name}-${theme}`, { locator: card, caption: `After a reload on a ${name}, ${theme}: the answered card marks the four emails that were sent and the one that was not.` });
+    }
     t.assert.deepEqual(page.errors, []);
   } finally {
     await web?.stop();

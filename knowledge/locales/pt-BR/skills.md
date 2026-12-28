@@ -36,7 +36,9 @@ Todos podem ver e baixar habilidades em ZIP. Só admins gerenciam as da equipe e
 
 ## Como usar
 
-Em Uso de habilidades, admins veem as habilidades recentes da equipe e o número de leituras. No chat web, /usage consulta os créditos da equipe. Preferências privadas ficam em Perfil → Contexto pessoal. À noite, a Waka pode resumir textos longos do perfil e de habilidades ativas da equipe sem enviar mensagens. Isso consome créditos se a cobrança estiver ativa.
+Em Uso de habilidades, admins veem as habilidades recentes da equipe e o número de leituras. No chat web, /usage consulta os créditos da equipe. Edite suas notas em Perfil → Contexto pessoal. À noite, a Waka pode resumir textos longos do perfil e de habilidades ativas da equipe sem enviar mensagens. Isso consome créditos se a cobrança estiver ativa.
+
+Abra **Habilidades → Minhas preferências** para ver suas [memórias pessoais](memory.md) e as notas do perfil nesta equipe em seções separadas. Só você vê esse conteúdo aqui. Nem os administradores têm acesso. Diga à Waka em uma conversa privada o que deve esquecer. Para mudar as notas, selecione **Editar** para abrir seu perfil.
 
 A Waka escolhe a habilidade. Você também pode começar com “/xlsx limpe esta planilha”. No Slack, mencione a Waka primeiro, mesmo em mensagens diretas.
 

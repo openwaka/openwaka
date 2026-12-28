@@ -43,7 +43,9 @@ Everyone can browse skills and download them as ZIP files on the Skills page. On
 
 ## How to use it
 
-Admins see recent team skills and read counts under Skill usage. In web chat, /usage checks team credits. For private preferences, open Profile → Personal context. Waka may shorten long notes and active team skills overnight without sending a message. This uses credits when billing is on.
+Admins see recent team skills and read counts under Skill usage. In web chat, /usage checks team credits. Edit profile notes in Profile → Personal context. Waka may shorten long notes and active team skills overnight without sending a message. This uses credits when billing is on.
+
+Open **Skills → My preferences** to see your [personal memories](memory.md) and your profile notes for this team in separate sections. Only you can see them here, even if someone else is an admin. To remove a memory, tell Waka what to forget in a private chat. To change your notes, choose **Edit** to open your profile.
 
 Just ask for the work; Waka picks the matching skill. To ask for a specific skill, start your message with a slash and its name, for example "/xlsx clean up this sheet". In Slack, including direct messages, mention Waka first, then the slash command.
 

@@ -92,7 +92,7 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
         if (running) wait(running.messageId, Date.now() - running.elapsedMs);
       });
       if (running) void settle(running.messageId, false);
-      else if (greets) greet();
+      else if (greets && untouched()) void send(WEB_CHAT_INTRO);
     } catch {
       if (!closed && !loaded()) failed.set(true);
     }
@@ -107,10 +107,10 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
   /** Nobody has said anything yet. Skills that wait for an admin and requests to open a doc come by themselves. */
   const untouched = () => messages().every(({ text }) => isPostedCard(text));
 
-  /** Waka speaks first in the member's own conversation, once somebody looks at it. */
+  /** Waka speaks first in the member's own conversation, once somebody looks at it. What has come since it was last read speaks for itself. */
   function greet() {
     greets = true;
-    if (!job && loaded() && !sending() && untouched()) void send(WEB_CHAT_INTRO);
+    if (untouched()) void refresh();
   }
 
   /** Begins to wait for the reply to a message, which was sent at `from`. */
@@ -212,6 +212,8 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
           if (sending() === id) streamed.set(withoutNarration(raw));
         }
         if (sending() === id) whole = true;
+        // Waka introduces itself once. When it has done so before, the server answers with nothing.
+        if (text === WEB_CHAT_INTRO) { greets = false; refused = !raw; }
       }
     } catch {
       // A dropped connection says nothing about the turn. History does.

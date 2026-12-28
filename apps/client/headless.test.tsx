@@ -141,6 +141,34 @@ test("reads the conversation again as soon as the person comes back or the compu
   await app.waitFor("text:While asleep.", { timeout: 2000 });
 });
 
+test("asks Waka once to introduce itself, and not after something else has come to the conversation", async () => {
+  let messages: ChatHistory["messages"] = [];
+  let asked = 0;
+  const app = await open("./App.tsx", {
+    storage: { token: TOKEN, "welcomed:org": "1" }, clock: {},
+    network: {
+      [CONTEXT]: context({ id: "org", name: "Green Foods" }),
+      [`GET ${SERVER}/eve/v1/web*`]: () => ({ body: { messages } }),
+      // It did so long ago, and what it said has expired.
+      [`POST ${SERVER}/eve/v1/web`]: () => { asked += 1; return { headers: { "content-type": "text/event-stream" }, body: "data: [DONE]\n\n" }; },
+      [`GET ${SERVER}/api/orgs/org/jobs`]: { body: { mine: [], team: [] } satisfies JobList },
+    },
+  });
+  await app.press("id:ask");
+  await app.waitUntil(() => asked > 0);
+  await app.clock!.runFor(1_000);
+  expect(app.count("text:One moment")).toBe(0);
+  await app.clock!.runFor(60_000);
+  expect(asked).toBe(1);
+
+  await app.press("role:button[Back]");
+  await app.waitFor("id:ask");
+  messages = hello("Ben answered your email.").body.messages;
+  await app.press("id:ask");
+  await app.waitFor("text:Ben answered your email.");
+  expect(asked).toBe(1);
+});
+
 test("goes on waiting for what Waka began before the app was opened, past the card it showed", async () => {
   const card = `Update the price?\n\n1. Approve\n2. Deny\n\n${promptAnswers("ask", ["approve", "deny"])}`;
   const messages: ChatHistory["messages"] = [

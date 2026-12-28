@@ -335,13 +335,24 @@ export async function publishSite(input: {
     const url = siteUrl(doc.id);
     const title = doc.title.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
     const bytes = Buffer.from(`<!doctype html><html><head><meta charset="utf-8"><title>${title}</title></head><body><a href="${url}">${title}</a></body></html>`);
+    async function verifyLiveDataApproval(tx: Database, target: Doc, latestVersionId: string | null) {
+      const lockedCurrent = latestVersionId ? await docDataSources(latestVersionId, tx) : [];
+      const lockedData = input.data ?? lockedCurrent;
+      if (docDataFingerprint(lockedData) === docDataFingerprint(lockedCurrent)) return;
+      const memberIds = target.visibility === "specific"
+        ? (await tx.query.docMemberAccess.findMany({ where: { organizationId: actor.organizationId, docId: target.id }, columns: { memberId: true } })).map(row => row.memberId)
+        : [];
+      await requireDocDataConfirmed(tx, actor, input.restoredVersionId ?? latestVersionId, lockedData, target.visibility, memberIds, input.confirmData);
+    }
     try {
+      // Fail fast on missing/unauthorized live-data confirmation before creating Neon resources or running migrations.
+      await verifyLiveDataApproval(db, doc, currentVersionId);
       const { env: webhookEnv, pendingSecret } = await prepareSiteWebhook(doc, !expectedVersion);
       const auth = await host.neon.create(doc.id);
       const uri = await host.neon.connection(doc.id);
       const database = siteDatabase(uri);
       if (!input.restore) await database.migrate(files);
-      // Validate live-data approval/ownership and sync the current team list inside one short Doc FOR UPDATE
+      // Validate live-data approval/ownership and sync the current team list inside one Doc FOR UPDATE
       // transaction right before the build so concurrent member removals or sharing changes serialize cleanly
       // and never get overwritten by a stale list, while keeping the slow external build outside the lock.
       await transaction(async tx => {
@@ -352,14 +363,7 @@ export async function publishSite(input: {
         if (locked.visibility === "public") throw new DocError("site_requires_sign_in");
         const latest = await tx.query.docVersion.findFirst({ where: { docId: doc.id }, orderBy: { number: "desc" } });
         if ((latest?.number ?? 0) !== (expectedVersion ?? 0)) throw new DocError("version_conflict");
-        const lockedCurrent = latest ? await docDataSources(latest.id, tx) : [];
-        const lockedData = input.data ?? lockedCurrent;
-        if (docDataFingerprint(lockedData) !== docDataFingerprint(lockedCurrent)) {
-          const memberIds = locked.visibility === "specific"
-            ? (await tx.query.docMemberAccess.findMany({ where: { organizationId: actor.organizationId, docId: doc.id }, columns: { memberId: true } })).map(row => row.memberId)
-            : [];
-          await requireDocDataConfirmed(tx, actor, input.restoredVersionId ?? latest?.id ?? null, lockedData, locked.visibility, memberIds, input.confirmData);
-        }
+        await verifyLiveDataApproval(tx, locked, latest?.id ?? null);
         const currentTeam = await teamReaders(locked, tx);
         if (people.length) {
           const teamEmails = new Set(currentTeam.map(person => person.email.toLowerCase()));
@@ -368,7 +372,7 @@ export async function publishSite(input: {
           }
         }
         await database.sync(currentTeam);
-      });
+      }, { timeout: 240_000 });
       const dataSecret = siteDataSecret(doc.id);
       const deployed = await host.deploy(doc.id, files, {
         ...webhookEnv, WAKA_SITE_TITLE: doc.title,
@@ -393,7 +397,12 @@ export async function publishSite(input: {
           },
         });
       } catch (commitError) {
-        await host.rollback(doc.id, deployed).catch(() => {});
+        // Only roll back when we confirm the new version did not commit (a lost COMMIT response may have saved it).
+        const after = await db.query.docVersion.findFirst({ where: { docId: doc.id }, orderBy: { number: "desc" }, columns: { number: true } })
+          .then(row => row?.number ?? 0, () => null);
+        if (after === (expectedVersion ?? 0)) {
+          await host.rollback(doc.id, deployed).catch(() => {});
+        }
         throw commitError;
       }
       await cleanupPreviewBestEffort(blobs, actor.organizationId, doc.id);

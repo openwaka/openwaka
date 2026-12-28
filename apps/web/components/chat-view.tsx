@@ -959,9 +959,9 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
               )}
             />
           </div>
-          <ComposerModelPicker settings={settings} value={tier} finalFocus={input} className="@max-lg:mr-auto"
-            onChange={next => {
-              setTier(next);
+          <ComposerModelPicker settings={settings} value={tier} onChange={setTier} className="@max-lg:mr-auto"
+            steersCurrentReply={running && !activePromptId && mode === "steer"}
+            onCommit={next => {
               if (next === "smart") trackProductEvent("waka_model_command", { org_id: orgId, command: "deep", stage: "selected" });
             }} />
           {stoppable && (

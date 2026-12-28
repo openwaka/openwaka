@@ -1,8 +1,14 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import { test } from "node:test";
+import { compile } from "@tailwindcss/node";
+import { build } from "esbuild";
+import type { Browser } from "playwright-core";
 import { renderToStaticMarkup } from "react-dom/server";
 import { LocaleProvider } from "@/lib/i18n";
 import { composerTiers, deploymentModels, selectableModels, type ComposerTier, type ModelSettings } from "@/lib/model-catalog";
+import { openBrowser } from "../../../scripts/e2e/browser.mjs";
 import { ComposerModelPicker } from "./composer-model-picker";
 
 const deployment = deploymentModels({});
@@ -36,4 +42,129 @@ test("no picker without a real choice", () => {
     assert.equal(composerTiers(none), null, name);
     assert.doesNotMatch(render(none, "smart"), /<button/, name);
   }
+});
+
+/** The picker with its real styles on an empty page, which keeps every value it reports in `window.log`. */
+async function pickerPage(browser: Browser) {
+  const directory = fileURLToPath(new URL(".", import.meta.url));
+  const { outputFiles } = await build({
+    stdin: {
+      resolveDir: directory, loader: "tsx", contents: `
+        import * as React from "react";
+        import { createRoot } from "react-dom/client";
+        import { LocaleProvider } from "@/lib/i18n";
+        import { ComposerModelPicker } from "./composer-model-picker";
+        window.log = { change: [], commit: [] };
+        function Page() {
+          const [value, setValue] = React.useState("balanced");
+          const [steers, setSteers] = React.useState(false);
+          window.steer = setSteers;
+          return <LocaleProvider initialLocale="en"><div style={{ padding: "400px 40px 40px" }}>
+            <ComposerModelPicker settings={${JSON.stringify(settings)}} value={value} steersCurrentReply={steers}
+              onChange={next => { window.log.change.push(next); setValue(next); }} onCommit={next => window.log.commit.push(next)} />
+          </div></LocaleProvider>;
+        }
+        createRoot(document.getElementById("root")).render(<Page />);`,
+    },
+    bundle: true, write: false, platform: "browser", jsx: "automatic", logLevel: "silent",
+    define: { "process.env.NODE_ENV": '"production"', "process.env": "{}" },
+  });
+  const styles = fileURLToPath(new URL("../app/globals.css", import.meta.url));
+  const compiler = await compile(await readFile(styles, "utf8"), { base: fileURLToPath(new URL("../app", import.meta.url)), onDependency() {} });
+  const css = compiler.build((await readFile(new URL("composer-model-picker.tsx", import.meta.url), "utf8")).split(/[\s"]+/));
+  const page = await browser.newPage({ viewport: { width: 800, height: 600 }, reducedMotion: "reduce" });
+  page.setDefaultTimeout(10_000);
+  await page.setContent(`<!doctype html><style>${css}</style><div id="root"></div>`);
+  await page.addScriptTag({ content: outputFiles[0]!.text });
+  return page;
+}
+
+test("the slider moves by dragging, by a click on the track or a label, and with the keyboard", async t => {
+  let browser: Browser;
+  try {
+    browser = await openBrowser();
+  } catch (error) {
+    // The unit test runners have no browser of their own. `pnpm e2e web-model-picker` covers the same steps there.
+    return t.skip(String(error));
+  }
+  t.after(() => browser.close());
+  const page = await pickerPage(browser);
+  const popup = page.getByRole("dialog", { name: "Reply model" }), slider = popup.getByRole("slider", { name: "Reply model" });
+  const trigger = page.getByRole("button", { name: /^Reply model: / });
+  const focused = () => trigger.evaluate(element => element === document.activeElement);
+  const log = () => page.evaluate(() => {
+    const { log } = window as unknown as { log: { change: string[]; commit: string[] } };
+    return { change: log.change.splice(0), commit: log.commit.splice(0) };
+  });
+  const once = (tier: ComposerTier) => ({ change: [tier], commit: [tier] });
+  const shows = async (tier: ComposerTier) => {
+    const [name, model, about, price] = tier === "smart"
+      ? ["Smart", "Claude Opus 5.6", "Deeper reasoning for harder work.", 3] as const
+      : ["Balanced", "Claude Sonnet 5.6", "Fast, balanced for everyday work.", 2] as const;
+    await popup.getByText(about, { exact: true }).waitFor();
+    await popup.getByText(model, { exact: true }).waitFor();
+    assert.equal(await slider.getAttribute("aria-valuetext"), `${name}, ${model}`);
+    assert.equal(await popup.getByRole("button", { pressed: true }).innerText(), name);
+    assert.equal(await popup.locator("[data-price]").getAttribute("data-price"), String(price));
+    assert.equal(await trigger.getAttribute("data-tier"), tier);
+  };
+
+  await trigger.click();
+  await shows("balanced");
+  const control = popup.locator("[data-slot=model-slider]");
+  const { x, y, width, height } = (await control.boundingBox())!;
+  const middle = y + height / 2;
+  const thumb = async () => (await popup.locator("[data-slot=model-slider-thumb]").boundingBox())!;
+  assert.deepEqual([(await thumb()).x - x, height], [4, 40], "the thumb rests at the left end");
+
+  // One drag is one choice, however far the pointer goes.
+  await page.mouse.move(x + 28, middle);
+  await page.mouse.down();
+  await page.mouse.move(x + 60, middle, { steps: 4 });
+  assert.deepEqual(await log(), { change: [], commit: [] }, "not over the middle yet");
+  await page.mouse.move(x + width + 30, middle, { steps: 8 });
+  await shows("smart");
+  assert.deepEqual(await log(), { change: ["smart"], commit: [] }, "nothing is final during the drag");
+  await page.mouse.up();
+  assert.deepEqual(await log(), { change: [], commit: ["smart"] });
+  assert.equal(Math.round(x + width - (await thumb()).x - (await thumb()).width), 4, "the thumb rests at the right end");
+
+  // The very ends of the track count too.
+  await page.mouse.click(x + 2, middle);
+  await shows("balanced");
+  assert.deepEqual(await log(), once("balanced"));
+  await page.mouse.click(x + width - 2, middle);
+  assert.deepEqual(await log(), once("smart"));
+  await popup.getByRole("button", { name: "Balanced" }).click();
+  await popup.getByRole("button", { name: "Balanced" }).click();
+  await shows("balanced");
+  assert.deepEqual(await log(), once("balanced"), "a click on the current label changes nothing");
+
+  await slider.focus();
+  for (const [key, tier] of [["ArrowRight", "smart"], ["ArrowLeft", "balanced"], ["End", "smart"], ["Home", "balanced"]] as const) {
+    await page.keyboard.press(key);
+    await shows(tier);
+    assert.deepEqual(await log(), once(tier), key);
+  }
+  await page.keyboard.press("ArrowLeft");
+  assert.deepEqual(await log(), { change: [], commit: [] }, "nothing beyond the first stop");
+
+  // The last line follows the send mode.
+  const next = popup.getByText("Applies to your next message only."), joins = popup.getByText("Joins the current reply on its model. Switch to Queue to use Smart.");
+  await next.waitFor();
+  assert.equal(await joins.count(), 0);
+  await page.evaluate(() => (window as unknown as { steer(on: boolean): void }).steer(true));
+  await joins.waitFor();
+  assert.equal(await next.count(), 0);
+
+  await page.keyboard.press("Escape");
+  await popup.waitFor({ state: "hidden" });
+  assert.equal(await focused(), true, "Escape gives the focus back");
+  await page.keyboard.press("Enter");
+  await popup.locator("input[type=range]:focus").waitFor({ state: "attached" });
+  await page.keyboard.press("ArrowRight");
+  await shows("smart");
+  await page.mouse.click(700, 20);
+  await popup.waitFor({ state: "hidden" });
+  assert.equal(await trigger.getAttribute("data-tier"), "smart", "a click outside closes it and keeps the choice");
 });

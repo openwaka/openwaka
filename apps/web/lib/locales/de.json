@@ -1770,6 +1770,7 @@
   "modelBalancedHint": "Schnell und ausgewogen für den Alltag.",
   "modelSmartHint": "Denkt gründlicher nach, für schwierige Aufgaben.",
   "modelNextOnly": "Gilt nur für Ihre nächste Nachricht.",
+  "modelSteersReply": "Gehört zur laufenden Antwort und behält deren Modell. Für Smart auf „Einreihen“ umstellen.",
   "teamSectionWaka": "Waka",
   "teamWakaName": "Name",
   "teamWakaNameHint": "Wie sich Waka in Chats nennt",

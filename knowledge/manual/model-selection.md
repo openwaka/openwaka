@@ -25,7 +25,7 @@ The commands work in web chat, WhatsApp, Telegram, iMessage, Slack and Microsoft
 
 - Open **Settings → Team → Model**. Choose **Your personal default** or select **Workspace default** to follow your team. This choice applies only to you in this team. You can also ask Waka [in chat](change-settings-in-chat.md) to change it.
 - Try “!fast Summarize this email” or “!deep Compare these two proposals.” Use a separate word anywhere in the message. In web chat, type `!` to see the models.
-- In web chat, the button in the message box switches one message between **Balanced**, your usual model, and **Smart**, the model behind `!deep`. After you send, it returns to **Balanced**. A command you type in the message comes first.
+- In web chat, the button in the message box opens a slider. It switches one message between **Balanced**, your usual model, and **Smart**, the model behind `!deep`. After you send, it returns to **Balanced**. A command you type in the message comes first.
 - To run a [scheduled automation](scheduled-tasks.md) on one of these models, include `!fast` or `!deep` in its instruction. Each run uses the model that is set for the command at that time.
 - Admins can set either command to **Use default model** to keep the usual choice. In **Chat apps → Slack → Manage**, admins can choose a model for any channel Waka has joined, including Slack Connect. Admins can also ask in any verified internal chat. Name the Slack channel unless you are in it.
 - For Microsoft Teams channels, admins choose models in **Chat apps → Microsoft Teams → Manage**, or ask Waka [in chat](change-settings-in-chat.md). Private channels have no model of their own.

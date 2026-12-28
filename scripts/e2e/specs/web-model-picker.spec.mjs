@@ -165,10 +165,10 @@ async function composer(t, run) {
       WAKA_BILLING: "1", WAKA_MODEL_BASE_URL: "", AI_GATEWAY_API_KEY: "test-gateway-key",
     }, { cleanEnv: true });
     const page = await visitorPage(t, user, { viewport: { width: 1280, height: 800 } });
-    const menu = page.getByRole("menu"), picker = page.getByRole("button", { name: /^Reply model: / });
+    const popup = page.getByRole("dialog", { name: "Reply model" }), picker = page.getByRole("button", { name: /^Reply model: / });
     const tier = name => page.getByRole("button", { name: "Reply model: " + name, exact: true });
     await run({
-      user, team, page, menu, picker, tier, release,
+      user, team, page, popup, picker, tier, release,
       input: page.getByRole("textbox", { name: "Message Waka" }), replies: page.locator(".is-assistant"),
       modelOf: marker => t.waitFor(() => calls.find(call => call.marker === marker)?.model, { timeout: 60_000, message: `a model call for ${marker}` }),
       upgrade: () => t.query(`INSERT INTO credit_grant (id, "organizationId", source, "amountMicros", "remainingMicros", "stripeInvoiceId")
@@ -181,8 +181,10 @@ async function composer(t, run) {
       },
       pickSmart: async () => {
         await picker.click();
-        await menu.getByRole("menuitemradio", { name: "Smart" }).click();
+        await popup.getByRole("button", { name: "Smart" }).click();
         await tier("Smart").waitFor();
+        await page.keyboard.press("Escape");
+        await popup.waitFor({ state: "hidden" });
       },
       /** Sends what `act` submits and returns the message as the server got it. */
       sent: async act => {
@@ -201,7 +203,7 @@ async function composer(t, run) {
 }
 
 test("the composer sends one message with the deep model, and a Free team cannot", t => composer(t,
-  async ({ team, page, menu, picker, tier, input, replies, modelOf, upgrade, openChat, sent }) => {
+  async ({ team, page, popup, picker, tier, input, replies, modelOf, upgrade, openChat, sent }) => {
     // Free team: no picker, and a request that claims the deep model gets the usual one.
     await openChat(page);
     await input.fill("Hello");
@@ -221,27 +223,45 @@ test("the composer sends one message with the deep model, and a Free team cannot
     await upgrade();
     await openChat(page);
     await tier("Balanced").click();
-    await menu.waitFor();
-    const choices = menu.getByRole("menuitemradio");
-    t.assert.deepEqual((await choices.allInnerTexts()).map(text => text.split(/\n+/)), [
-      ["Balanced", "Fast, balanced for everyday work.", "Claude Sonnet 5.6", "$$"],
-      ["Smart", "Deeper reasoning for harder work.", "Claude Opus 5.6", "$$$"],
-    ]);
-    t.assert.equal(await choices.first().getAttribute("aria-checked"), "true");
-    await menu.getByText("Applies to your next message only.").waitFor();
-    t.assert.doesNotMatch(await menu.innerText(), /Ultra|Custom/i);
-    await t.screenshot(page, "composer-menu", { caption: "The message box offers two choices, with the model behind each." });
+    const slider = popup.getByRole("slider", { name: "Reply model" }), track = popup.locator("[data-slot=model-slider]");
+    const shows = async (name, model, about, price) => {
+      await popup.getByText(about, { exact: true }).waitFor();
+      await popup.getByText(model, { exact: true }).waitFor();
+      t.assert.equal(await slider.getAttribute("aria-valuetext"), `${name}, ${model}`);
+      t.assert.equal(await popup.locator("[data-price]").getAttribute("data-price"), price);
+    };
+    const balanced = () => shows("Balanced", "Claude Sonnet 5.6", "Fast, balanced for everyday work.", "2");
+    const smartest = () => shows("Smart", "Claude Opus 5.6", "Deeper reasoning for harder work.", "3");
+    await balanced();
+    await popup.getByText("Applies to your next message only.").waitFor();
+    t.assert.doesNotMatch(await popup.innerText(), /Ultra|Custom/i);
+    await t.screenshot(page, "composer-slider-balanced", { caption: "A slider with two stops, and the model behind the current one." });
 
-    // Escape changes nothing and gives the focus back. A choice made with the keyboard leads back to the text.
+    // Drag to Smart, click the left end of the track, then use the keyboard.
+    const { x, y, width, height } = await track.boundingBox();
+    await page.mouse.move(x + 28, y + height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x + width - 28, y + height / 2, { steps: 8 });
+    await page.mouse.up();
+    await smartest();
+    await t.screenshot(page, "composer-slider-smart", { caption: "The slider on Smart shows the deep model and its higher price." });
+    await page.evaluate(() => document.documentElement.classList.add("dark"));
+    await t.screenshot(page, "composer-slider-dark", { caption: "The slider in the dark theme." });
+    await page.evaluate(() => document.documentElement.classList.remove("dark"));
+    await track.click({ position: { x: 4, y: height / 2 } });
+    await balanced();
+
+    // Escape keeps the stop and gives the focus back.
     await page.keyboard.press("Escape");
-    await menu.waitFor({ state: "hidden" });
+    await popup.waitFor({ state: "hidden" });
     t.assert.equal(await tier("Balanced").evaluate(element => element === document.activeElement), true);
     await page.keyboard.press("Enter");
-    await menu.waitFor();
-    await page.keyboard.press("ArrowDown");
-    await page.keyboard.press("Enter");
+    await popup.locator("input[type=range]:focus").waitFor({ state: "attached" });
+    await page.keyboard.press("ArrowRight");
+    await smartest();
+    await input.click();
+    await popup.waitFor({ state: "hidden" });
     await tier("Smart").waitFor();
-    await t.waitFor(() => input.evaluate(element => element === document.activeElement), { message: "the focus in the message box" });
     await page.keyboard.type("Compare the two offers #e2e smart");
     await t.screenshot(page, "composer-smart", { caption: "Smart stands out until the message is sent." });
     const smart = await sent(() => page.keyboard.press("Enter"));
@@ -251,8 +271,8 @@ test("the composer sends one message with the deep model, and a Free team cannot
     await replies.filter({ hasText: "Received smart" }).waitFor({ timeout: 60_000 });
     await page.locator(".is-user").getByText("Compare the two offers #e2e smart", { exact: true }).waitFor();
     const selections = () => t.posthog.events.filter(e => e.event === "waka_model_command" && e.properties.org_id === team.id && e.properties.stage === "selected");
-    await t.waitFor(() => selections().length, { message: "the choice in product analytics" });
-    t.assert.deepEqual(selections().map(e => e.properties.command), ["deep"]);
+    await t.waitFor(() => selections().length >= 2, { message: "the choices in product analytics" });
+    t.assert.deepEqual(selections().map(e => e.properties.command), ["deep", "deep"], "one per drag and one per key press");
 
     await input.fill("#e2e plain");
     t.assert.equal((await sent(() => input.press("Enter"))).metadata, undefined);
@@ -262,7 +282,7 @@ test("the composer sends one message with the deep model, and a Free team cannot
   }), { timeout: 240_000 });
 
 test("a refused or queued message keeps the model picked for it, and the picker fits a phone", t => composer(t,
-  async ({ user, page, picker, tier, input, replies, release, modelOf, upgrade, openChat, pickSmart, sent }) => {
+  async ({ user, page, popup, picker, tier, input, replies, release, modelOf, upgrade, openChat, pickSmart, sent }) => {
     await upgrade();
     await openChat(page);
     await picker.waitFor();
@@ -284,7 +304,18 @@ test("a refused or queued message keeps the model picked for it, and the picker 
     await input.fill("#e2e slow");
     await input.press("Enter");
     await modelOf("slow");
+    // A steered message joins the running reply, so the picker says that the choice needs Queue.
+    const joins = popup.getByText("Joins the current reply on its model. Switch to Queue to use Smart.");
+    await picker.click();
+    await joins.waitFor();
+    await t.screenshot(page, "composer-slider-steer", { caption: "While Steer is on, the picker says that a message joins the current reply." });
     await page.getByRole("button", { name: "Queue", exact: true }).click();
+    await popup.waitFor({ state: "hidden" });
+    await picker.click();
+    await popup.getByText("Applies to your next message only.").waitFor();
+    t.assert.equal(await joins.count(), 0);
+    await page.keyboard.press("Escape");
+    await popup.waitFor({ state: "hidden" });
     await pickSmart();
     await input.fill("#e2e queued");
     await input.press("Enter");
@@ -313,12 +344,19 @@ test("a refused or queued message keeps the model picked for it, and the picker 
     const fits = () => phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
     t.assert.ok(await fits());
     await button.tap();
-    const popup = await phone.getByRole("menu").boundingBox();
-    t.assert.ok(popup.x >= 0 && popup.x + popup.width <= 375 && popup.y >= 0, "the menu is on the screen");
+    const panel = phone.getByRole("dialog", { name: "Reply model" });
+    const track = panel.locator("[data-slot=model-slider]");
+    const { x, y, width, height } = await track.boundingBox();
+    const area = await panel.boundingBox();
+    t.assert.ok(area.x >= 0 && area.x + area.width <= 375 && area.y >= 0, "the picker is on the screen");
     t.assert.ok(await fits());
-    await t.screenshot(phone, "composer-phone", { caption: "The same choice on a phone.", fullPage: false });
-    await phone.getByRole("menuitemradio").last().tap();
+    await t.screenshot(phone, "composer-phone-slider", { caption: "The same slider on a phone.", fullPage: false });
+    await phone.touchscreen.tap(x + width - 10, y + height / 2);
     await phone.locator("[data-tier=smart]").waitFor();
+    t.assert.ok(await fits());
+    await t.screenshot(phone, "composer-phone-slider-smart", { caption: "Smart, picked with a tap on the track.", fullPage: false });
+    await phone.keyboard.press("Escape");
+    await panel.waitFor({ state: "hidden" });
     await t.screenshot(phone, "composer-phone-smart", { caption: "Smart on a phone.", fullPage: false });
     t.assert.deepEqual(phone.errors, []);
   }), { timeout: 240_000 });

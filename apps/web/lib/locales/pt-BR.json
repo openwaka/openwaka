@@ -1770,6 +1770,7 @@
   "modelBalancedHint": "Rápido e equilibrado para o dia a dia.",
   "modelSmartHint": "Raciocínio mais profundo para tarefas difíceis.",
   "modelNextOnly": "Vale só para a sua próxima mensagem.",
+  "modelSteersReply": "Entra na resposta em andamento e mantém o modelo dela. Para usar o Inteligente, mude para “Enfileirar”.",
   "teamSectionWaka": "Waka",
   "teamWakaName": "Nome",
   "teamWakaNameHint": "Como a Waka se apresenta nas conversas",

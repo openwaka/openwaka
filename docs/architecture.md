@@ -143,7 +143,8 @@ One row per key prefix, in alphabetical order, so that branches adding entries r
 
 | Key prefix | Content |
 | --- | --- |
-| `aisa-sign-in` | Open [ad and social sign-ins](integrations.md#connecting-and-disconnecting). |
+| `aisa-account-notice` | Notices about [newly connected ad and social accounts](integrations.md#following-a-sign-in-and-telling-the-admins) that the admins have not had yet. |
+| `aisa-sign-in`, `aisa-sign-in-settled` | Open [ad and social sign-ins](integrations.md#connecting-and-disconnecting), and the outcome of those from the Integrations page. |
 | `browser-live` | Running [cloud browsers](agent.md#live-view-and-take-over) (encrypted). |
 | `connect-origin` | The chat behind each open [connect link](integrations.md#connecting-an-account). |
 | `connector-room-sign-in` | The Slack threads where a member's [sign-in covers reads](integrations.md#how-the-agent-uses-connectors) (hashed, 30 days). |

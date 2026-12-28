@@ -19,6 +19,7 @@ E-Mails an Sie:
 - Für Ihre Automatisierungen nach Zeitplan, die in den Web-Chat liefern: den Anfang jedes neuen Ergebnisses, einen Hinweis mit Link zum Lauf, wenn einer fehlschlägt, und die Frage, ob Sie sie noch brauchen, wenn anscheinend niemand die Ergebnisse liest.
 - Wenn eines Ihrer eigenen verbundenen Konten abläuft und neu verbunden werden muss.
 - Wenn ein Teammitglied ein von Ihnen erstelltes Doc sehen möchte und Waka Sie in Slack, Teams, Telegram und iMessage nicht erreicht. Ist die erstellende Person nicht mehr im Team, erhalten stattdessen bis zu fünf Admins diese E-Mail.
+- Wenn jemand ein [Werbekonto](ad-campaigns.md) oder ein [Social-Media-Konto](social-media.md) für ein Team verbindet, in dem Sie Admin sind, und Waka Ihnen das nicht per Slack-DM mitteilen kann.
 - Wenn Sie Zugriff auf ein angefragtes Doc bekommen und Waka Sie in diesen Apps nicht erreicht.
 
 E-Mails an die Admins des Teams:

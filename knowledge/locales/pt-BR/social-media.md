@@ -1,7 +1,7 @@
 ---
 id: social-media
 title: Publicações em redes sociais
-summary: Admins da equipe conectam X, Instagram, LinkedIn, TikTok e outras em Integrações ou no chat; membros veem resultados e criam, agendam ou publicam posts.
+summary: Membros conectam X, Instagram, LinkedIn, TikTok e outras em Integrações ou no chat, veem resultados e criam, agendam ou publicam posts. Admins desconectam contas.
 ---
 
 ## O que faz
@@ -16,11 +16,11 @@ Para ver as configurações das ferramentas de uma conta, abra-a em Integraçõe
 
 O AIsa Social só funciona se a sua instalação tiver uma chave da AIsa configurada.
 
-Um admin da equipe conecta cada conta uma vez, na página Integrações, em um chat direto com a Waka (chat na web, uma DM no Slack, Telegram, WhatsApp ou iMessage) ou em um canal interno do Slack. Depois disso, todos os membros da equipe podem usá-la em chats com acesso à equipe, incluindo canais do Slack onde contas da equipe são permitidas. As contas de redes sociais pertencem à equipe, e uma equipe nunca vê nem publica com as contas de outra.
+Qualquer membro pleno da empresa pode conectar uma conta, seja qual for sua função: na página Integrações, em um chat direto com a Waka (chat na web, uma DM no Slack, Telegram, WhatsApp ou iMessage) ou em um canal interno do Slack. Convidados do Slack e pessoas de outras empresas não podem. Depois disso, todos os membros da equipe podem usá-la em chats com acesso à equipe, incluindo canais do Slack onde contas da equipe são permitidas. As contas de redes sociais pertencem à equipe, e uma equipe nunca vê nem publica com as contas de outra.
 
 ## Como usar
 
-- Conectar: como admin da equipe, abra a plataforma em Integrações e escolha Adicionar conta, ou peça "conecte nossa conta do Instagram". No chat, a Waka mostra um botão para conectar que só funciona para você, também em um canal do Slack. Primeiro confira em qual conta seu navegador está conectado nessa plataforma, porque é ela que será conectada. Autorize o acesso e pode fechar a página: normalmente em até um minuto, a Waka diz qual conta foi conectada e continua seu pedido. Se uma conta parar de funcionar, reconecte-a nas configurações dela em Integrações ou peça à Waka.
+- Conectar: abra a plataforma em Integrações e escolha Adicionar conta, ou peça "conecte nossa conta do Instagram". No chat, a Waka mostra um botão para conectar que só funciona para você, também em um canal do Slack. Primeiro confira em qual conta seu navegador está conectado nessa plataforma, porque é ela que será conectada. Autorize o acesso e pode fechar a página: normalmente em até um minuto, a Waka diz qual conta foi conectada e continua seu pedido. A equipe já pode usá-la. A Waka avisa os outros admins quem a conectou, e eles podem desconectá-la com um clique. Se uma conta parar de funcionar, um admin pode reconectá-la nas configurações dela em Integrações ou pedir à Waka.
 - Ver o que está conectado: "quais contas de redes sociais temos conectadas?"
 - Ler: "como foram nossos posts no LinkedIn este mês?" ou "mostre os últimos comentários do nosso último post no Instagram". Leituras rodam na hora por padrão.
 - Postar: descreva o post em palavras simples, com o texto, imagens ou vídeos como links, as contas e o horário. Por padrão, a Waka mostra uma aprovação com as contas, o texto, um link para cada imagem ou vídeo, o primeiro comentário e as opções da plataforma, se houver, quando ele sai com o fuso horário e o máximo que pode custar. Aprove para executar, ou recuse.
@@ -35,7 +35,7 @@ Um admin da equipe conecta cada conta uma vez, na página Integrações, em um c
 - Publicar usa os [créditos](credits-and-billing.md) da equipe, um valor pequeno por plataforma. Um post no X com link custa mais. A aprovação mostra o máximo que pode custar, e rascunhos são gratuitos. Um post publicado ou agendado reserva esse valor até sair. Depois, você paga só pelas plataformas que o publicaram; cancelar o post ou voltá-lo para rascunho libera os créditos. Excluir um post já publicado no X também custa créditos. Algumas leituras de métricas custam muito pouco cada e rodam sem aprovação por padrão.
 - Sem créditos suficientes, a Waka não publica nem agenda o post.
 - Automações podem ler posts e métricas e enviar relatórios, mas não podem postar nem mudar nada. As que usam um [script](event-triggers.md) não leem esse conteúdo. Peça as mudanças no chat.
-- Só admins da equipe conectam ou desconectam contas: na página Integrações, em um chat direto ou em um canal interno do Slack. No chat, o link de login vai só para o admin que pediu.
+- No chat, o link de login vai só para quem pediu. Só admins da equipe desconectam ou reconectam contas: na página Integrações, em um chat direto ou em um canal interno do Slack. A mensagem sobre uma conta nova também tem um botão para desconectá-la.
 - Mudar a Página do Facebook, a organização do LinkedIn ou o local do Perfil da Empresa no Google com que uma conta conectada publica, ou o board do Pinterest, o subreddit ou a playlist do YouTube padrão dela, afeta todos os posts seguintes; por isso, só um admin da equipe pode fazer isso.
 - A Waka não trabalha com contas de redes sociais em canais do Slack Connect, nem para membros da sua equipe. Use um chat direto ou um canal interno. As contas de redes sociais não estão disponíveis no Microsoft Teams.
 - Imagens e vídeos precisam ser links públicos para o próprio arquivo. A Waka não consegue anexar um arquivo que você envia no chat.
@@ -48,6 +48,6 @@ Um admin da equipe conecta cada conta uma vez, na página Integrações, em um c
 
 - "A Waka publica assim que falo do assunto." A Waka só publica na hora quando você pede isso.
 - "Eu passo para a Waka a senha da rede social." Você entra na plataforma por um link privado; a Waka nunca vê a senha.
-- "Qualquer membro pode conectar uma conta." Só admins da equipe podem; os membros usam as contas que a equipe conectou.
+- "Só admins podem conectar uma conta." Qualquer membro pleno pode. Só admins podem desconectá-la.
 - "Um colega pode aprovar meu post." Só quem fez o pedido pode aprovar.
 - "Desconectar apaga nossos posts." Só remove o acesso da Waka. Posts já publicados continuam na plataforma.

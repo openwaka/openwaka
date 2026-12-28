@@ -19,6 +19,7 @@ E-mails para você:
 - Para uma automação sua que roda por horário e entrega no chat web: o início de cada novo resultado, um aviso com o link da execução quando ela falha e uma pergunta se você ainda precisa dela quando parece que ninguém lê os resultados.
 - Quando uma das suas próprias contas conectadas expira e precisa ser reconectada.
 - Quando um colega pede para ver um Doc que você criou e a Waka não consegue falar com você no Slack, Teams, Telegram ou iMessage. Se quem criou o Doc saiu da equipe, até cinco admins recebem este e-mail.
+- Quando alguém conecta uma conta de [anúncios](ad-campaigns.md) ou de [redes sociais](social-media.md) para uma equipe em que você é admin e a Waka não consegue avisar você por DM no Slack.
 - Quando você recebe acesso a um Doc que pediu para ver e a Waka não consegue falar com você nesses apps.
 
 E-mails para os admins da equipe:

@@ -13,7 +13,7 @@ ownerDoc: docs/integrations.md
 
 ## What it does
 
-Once an account is connected, Waka can work inside outside services such as shops, ad networks and business apps. When you ask for something, it finds the right action, checks its inputs, and runs it with an account you can use. For most social media and ad platforms, a team admin signs in for the whole team; app accounts connected earlier still work.
+Once an account is connected, Waka can work inside outside services such as shops, ad networks and business apps. When you ask for something, it finds the right action, checks its inputs, and runs it with an account you can use. For most social media and ad platforms, one member signs in for the whole team; app accounts connected earlier still work.
 
 ## Availability and prerequisites
 

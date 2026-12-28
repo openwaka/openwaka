@@ -14,9 +14,15 @@ import { installedTeamsHandle, validService } from "./teams-directory";
 export const SLACK_NEXT_STEP_ACTION_PREFIX = "waka_next_step:";
 const TEAMS_NEXT_STEP_VERB = "waka.next_step";
 
-function taskUrl(orgId: string, taskId: string): string | null {
-  const base = appBaseURL();
-  return base ? withOrg(`${base.replace(/\/$/, "")}/reminders/${taskId}`, orgId) : null;
+export function nextStepTaskUrl(orgId: string, taskId: string, env: Record<string, string | undefined> = process.env): string | null {
+  const base = appBaseURL(env);
+  if (!base || !/^https?:\/\//i.test(base)) return null;
+  try {
+    const resolved = new URL(withOrg(`/reminders/${taskId}`, orgId), base).href;
+    return /^https?:\/\//i.test(resolved) ? resolved : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Build Slack Block Kit blocks for an open set of next-step buttons. */
@@ -40,7 +46,7 @@ export function slackNextStepOpenMessage(token: string, actions: readonly NextSt
 }
 
 /** Build Slack Block Kit message after a button is clicked or updated with schedule state. */
-function slackNextStepSettledMessage(record: StoredNextStepActionSet, isRoom: boolean): { text: string; blocks: Record<string, unknown>[] } {
+export function slackNextStepSettledMessage(record: StoredNextStepActionSet, isRoom: boolean): { text: string; blocks: Record<string, unknown>[] } {
   const locale = record.locale;
   const copy = NEXT_STEP_COPY[locale];
   const chosen = typeof record.chosenIndex === "number" ? record.actions[record.chosenIndex] : undefined;
@@ -49,7 +55,7 @@ function slackNextStepSettledMessage(record: StoredNextStepActionSet, isRoom: bo
   if (record.scheduleState) {
     let line = formatScheduleStateText(record.scheduleState, locale);
     if (record.scheduleState.status === "scheduled") {
-      const url = taskUrl(record.orgId, record.scheduleState.taskId);
+      const url = nextStepTaskUrl(record.orgId, record.scheduleState.taskId);
       if (url) line += ` <${url}|${copy.viewOrCancel}>`;
     }
     lines.push(line);
@@ -84,7 +90,7 @@ export function teamsNextStepOpenCard(token: string, actions: readonly NextStepA
 }
 
 /** Build Teams Adaptive Card after a button is clicked or schedule state updates. */
-function teamsNextStepSettledCard(record: StoredNextStepActionSet, isRoom: boolean): TeamsOutboundActivity {
+export function teamsNextStepSettledCard(record: StoredNextStepActionSet, isRoom: boolean): TeamsOutboundActivity {
   const locale = record.locale;
   const copy = NEXT_STEP_COPY[locale];
   const chosen = typeof record.chosenIndex === "number" ? record.actions[record.chosenIndex] : undefined;
@@ -94,7 +100,7 @@ function teamsNextStepSettledCard(record: StoredNextStepActionSet, isRoom: boole
   if (record.scheduleState) {
     body.push(runs({ text: formatScheduleStateText(record.scheduleState, locale) }));
     if (record.scheduleState.status === "scheduled") {
-      const url = taskUrl(record.orgId, record.scheduleState.taskId);
+      const url = nextStepTaskUrl(record.orgId, record.scheduleState.taskId);
       if (url) actions = linkAction({ title: copy.viewOrCancel, url });
     }
   } else if (chosen && !isRoom) {

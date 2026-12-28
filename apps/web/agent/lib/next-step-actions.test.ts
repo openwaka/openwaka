@@ -35,6 +35,7 @@ import {
   NEXT_STEP_ACTION_TOKEN_ATTR,
 } from "./next-step-dispatch";
 import { handleSlackNextStepAction } from "./slack-next-step";
+import { nextStepTaskUrl, slackNextStepSettledMessage, teamsNextStepSettledCard } from "./next-step-notify";
 import { handleTeamsNextStepInvoke } from "./teams-next-step";
 import { loadWebChannel } from "./web-channel-fixture";
 import { memberAuth } from "./whatsapp-auth";
@@ -651,4 +652,48 @@ test("follow-up question or time edit while waiting_confirmation keeps pointer/t
   await deleteNextStepActionsForTeamsOrg(orgId);
   assert.equal(await readNextStepActionSet(orgId, memberId, teamsToken), null, "Teams next-step rows deleted on disconnect");
   assert.ok(await readNextStepActionSet(orgId, memberId, token), "web next-step rows untouched");
+
+  // 4. Slack/Teams taskUrl and rendered settled messages always produce absolute https:// URLs (never relative /reminders/...).
+  const expectedUrl = `https://openwaka.com/reminders/rem-1?org=${orgId}`;
+  assert.equal(nextStepTaskUrl(orgId, "rem-1", { BETTER_AUTH_URL: "https://openwaka.com/" }), expectedUrl);
+  assert.equal(nextStepTaskUrl(orgId, "rem-1", {}), null);
+  assert.equal(nextStepTaskUrl(orgId, "rem-1", { BETTER_AUTH_URL: "/relative" }), null);
+
+  const prevBaseUrl = process.env.BETTER_AUTH_URL;
+  process.env.BETTER_AUTH_URL = "https://openwaka.com";
+  try {
+    const settledRecord = {
+      token: "tok-url-check",
+      orgId,
+      memberId,
+      userId,
+      requesterName: "Ada",
+      locale: "zh" as const,
+      channel: "slack" as const,
+      conversationKey: "T1:D1",
+      replyId: "r-url",
+      sessionId: "s-url",
+      auth,
+      actions: [{
+        kind: "schedule" as const,
+        label: "每天 10:00 发到这里",
+        message: "每天 10:00",
+        schedule: { kind: "weekly" as const, weekdays: [1, 2, 3, 4, 5, 6, 7], minuteOfDay: 600, timeZone: "Asia/Shanghai", explicitTime: true, showTimeZone: false },
+        requiresSpendConfirm: false,
+      }],
+      status: "claimed" as const,
+      chosenIndex: 0,
+      scheduleState: { status: "scheduled" as const, taskId: "rem-1", summaryLabel: "每天 10:00（北京时间）发到这里", nextRunLabel: "2026-12-29 10:00" },
+      createdTaskId: "rem-1",
+      createdAt: "2026-12-28T00:00:00Z",
+    };
+    const slackMsg = slackNextStepSettledMessage(settledRecord, false);
+    assert.ok(slackMsg.text.includes(`<${expectedUrl}|查看或取消>`), `Slack link must be absolute: ${slackMsg.text}`);
+    const teamsCard = teamsNextStepSettledCard({ ...settledRecord, channel: "teams" }, false);
+    const cardJson = JSON.stringify(teamsCard);
+    assert.ok(cardJson.includes(`"url":"${expectedUrl}"`), `Teams Action.OpenUrl must be absolute: ${cardJson}`);
+  } finally {
+    if (prevBaseUrl === undefined) delete process.env.BETTER_AUTH_URL;
+    else process.env.BETTER_AUTH_URL = prevBaseUrl;
+  }
 });

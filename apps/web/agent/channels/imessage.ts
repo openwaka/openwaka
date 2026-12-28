@@ -17,6 +17,7 @@ import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-not
 import { deliverFinalReply } from "../lib/final-reply";
 import { currentImessageLink, imessageAuth, verifyImessageScheduledRun } from "../lib/imessage-auth";
 import { imessageIntake } from "../lib/imessage-intake";
+import { expandImessageMarkdownLinks } from "../lib/imessage-markdown";
 import { imessageProvider } from "../lib/imessage-provider";
 import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, unfinishedRunLine, withholdScheduledRun } from "../lib/scheduled-result";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
@@ -208,7 +209,10 @@ export function imessageAdapterName() {
 export async function deliverImessage(threadId: string, message: string | PostableMarkdown) {
   const active = await configuredImessage();
   if (!active) throw new Error("imessage_not_configured");
-  const sent = await active.post(threadId, message);
+  const formatted = typeof message === "object" && "markdown" in message
+    ? { ...message, markdown: expandImessageMarkdownLinks(message.markdown) }
+    : message;
+  const sent = await active.post(threadId, formatted);
   return { messageId: sent.id, state: active.state };
 }
 

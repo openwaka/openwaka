@@ -2,6 +2,8 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { JUDGE_MODEL } from "../apps/web/evals/shared/judge.ts";
+import { checkEvalModels, evalModel } from "./eval-model.mjs";
 import { loadRootEnv, root } from "./root-env.mjs";
 import { localDatabaseUrl } from "./local-db.mjs";
 import baseline from "../apps/web/evals/user-cases/baseline.json" with { type: "json" };
@@ -72,7 +74,7 @@ function lane(group) {
     WAKA_MEMBER_EVALS: "1", WAKA_USER_CASE_EVALS: "1", WAKA_USER_CASE_MODE: live ? "live" : "protocol",
     WAKA_USER_CASE_GROUP: group, AI_GATEWAY_API_KEY: live ? apiKey || "" : "",
     ...(oidc && { VERCEL_OIDC_TOKEN: oidc }),
-    WAKA_MODEL: live ? process.env.WAKA_MODEL || dev.WAKA_MODEL || "" : "",
+    WAKA_MODEL: live ? evalModel() : "",
   });
   mkdirSync(runs, { recursive: true });
   const before = new Set(readdirSync(runs));
@@ -113,6 +115,7 @@ function lane(group) {
 if (import.meta.main) {
   if (args.length && (!liveRun || !(apiKey || oidc)?.trim()))
     throw new Error("--live requires a development AI_GATEWAY_API_KEY or development Vercel OIDC");
+  if (liveRun) await checkEvalModels(evalModel(), JUDGE_MODEL);
   for (const group of args.length ? ["live"] : ["core", "credit"]) {
     try { lane(group); }
     catch (error) { console.error(error.message); process.exitCode = 1; }

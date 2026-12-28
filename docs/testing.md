@@ -207,7 +207,7 @@ Every management action in chat needs both kinds of coverage. Add a case here wh
 The Wave 4 [workflow manifest](../apps/web/evals/workflows/baseline.json) covers 50 cases in order. The [composition check](../apps/web/evals/workflows/baseline.test.ts) checks files, tags, 44 everyday workflows, six safeguards and named gates per case. The 26 offline cases have 568 deterministic gates. The other 24 require 490 deterministic gates and 30 individual semantic scores.
 
 - Prepare the Office image as described under [Everyday evals](#everyday-evals) without Gateway credentials. Run `node apps/web/scripts/build-docs-runtime.mjs` for the pinned reader scripts. The chart case uses local Firefox and sends the rendered image to the same judge batch as the report text. It saves the PNG by digest under `apps/web/.eve/workflow-charts/`.
-- Run `vercel env run --environment development --project openwaka -- pnpm evals:workflows:live W07 W34 W41` for the paid pilot. Each case uses 1–11 agent calls and one judge batch with `anthropic/claude-sonnet-5.5`. Every named deterministic gate and every individual judge probability of at least 0.90 must pass. Verify actual usage, duration, cleanup and budget before expanding. Append distinct remaining IDs to avoid paying twice. Omitting IDs runs all 24. Combine only disjoint receipts from the same revision and model.
+- Run `vercel env run --environment development --project openwaka -- pnpm evals:workflows:live W07 W34 W41` for the paid pilot. Each case uses 1–11 agent calls and one judge batch. The [scorecard](#model-and-judge) section names both models. Every named deterministic gate and every individual judge probability of at least 0.90 must pass. Verify actual usage, duration, cleanup and budget before expanding. Append distinct remaining IDs to avoid paying twice. Omitting IDs runs all 24. Combine only disjoint receipts from the same revision and model.
 - All external services except development inference use local fixtures. W06 accepts exactly one byte-matched local transcript and does not measure speech recognition. Other cases allow zero transcriptions. For file continuity the harness stages only the selected member and team prefixes in disposable Docker directories and copies the resulting files back at observed turn boundaries. These checks do not verify hosted S3 mounts.
 
 - Run `CI=true pnpm evals:workflows:baseline` for the complete offline suite. For a small pilot, use `pnpm evals:workflows:baseline W01 W43`. Select distinct protocol IDs. The [runner](../scripts/run-workflows-baseline.mjs) runs the 23 core cases together and the three billing cases with local Stripe in a second process.
@@ -228,8 +228,9 @@ One command runs the Slack, user case, everyday, workflow and core suites and pr
 ```bash
 pnpm evals:scorecard --offline                  # 138 scripted cases, free
 pnpm evals:scorecard --offline core/C01         # one case
-WAKA_MODEL=anthropic/claude-sonnet-5.5 pnpm evals:scorecard --live           # 136 real-model cases, costs money
-WAKA_MODEL=anthropic/claude-sonnet-5.5 pnpm evals:scorecard --live --runs 3  # the same three times, then the range
+pnpm evals:scorecard --live                     # 136 real-model cases with the product default, costs money
+pnpm evals:scorecard --live --runs 3            # the same three times, then the range
+WAKA_MODEL=<provider/model> pnpm evals:scorecard --live   # the same cases with another model
 pnpm evals:scorecard --live core everyday/E05   # some suites or cases
 pnpm evals:scorecard --range <scorecard.json> <scorecard.json> <scorecard.json>
 pnpm evals:scorecard --from --commit <sha> apps/web/.eve/evals/<run> ...     # score saved results again
@@ -243,9 +244,21 @@ Before a live run:
 2. Prepare the Office image as for the [everyday evals](#everyday-evals) and run `node apps/web/scripts/build-docs-runtime.mjs`.
 3. Set a development `AI_GATEWAY_API_KEY` in the shell. The Slack suite does not accept `VERCEL_OIDC_TOKEN`.
 4. Commit your changes. The scorecard records the commit and marks uncommitted changes.
-5. Set `WAKA_MODEL=anthropic/claude-sonnet-5.5`. The user case suite otherwise uses the product default, while the other four always use this model. The scorecard warns when it mixes models.
+5. To test another model than the product default, set [`WAKA_MODEL`](#model-and-judge).
 
 Do not run another eval command in the same checkout at the same time. Slack and user cases run as whole suites, except that `--live` accepts single user cases. If one suite could not run, run it again and join its Eve folders with the saved ones through `--from`.
+
+#### Model and judge
+
+`WAKA_MODEL` is the only setting that changes the tested model, for the scorecard and for each suite's own live command. It comes from the shell, then from the root `.env`. Without it, the suites test the product default, [`DEFAULT_WORKSPACE_MODEL_ID`](../apps/web/lib/default-model.ts). Offline runs ignore it.
+
+Before the first paid call, the command [looks up](../scripts/eval-model.mjs) the model in the AI Gateway's public list. It stops if the ID is not there, or if the model is not a language model with tool use and a context window of at least 200,000 tokens. The suites state that window for every model.
+
+The judge does not follow `WAKA_MODEL`, so scores of different models stay comparable. User cases, everyday, workflows and core use [`JUDGE_MODEL`](../apps/web/evals/shared/judge.ts), and the Slack cases with a judge name theirs in the case files. After a change of judge, measure every model again.
+
+Time limits, call limits and the pass rules are the same for every model. A slower model can therefore end in more `timeout` results, and one that takes more steps in more `failed` ones. Costs are the amounts that the AI Gateway reports, so no price needs an update.
+
+Each case records the model that its requests asked for. The scorecard warns when it mixes models.
 
 #### Metrics
 

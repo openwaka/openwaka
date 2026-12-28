@@ -253,6 +253,16 @@ export type CustomApiList = { canManage: boolean; apis: { id: string; name: stri
  */
 export type SignedInSites = { offered: boolean; available: boolean; signIns: { id: string; site: string; lastUsedAt: string }[] };
 
+/** `GET /api/orgs/{orgId}/setup`: what the team has done to get Waka working. Reading it adds the free credits that a step has just earned. */
+export type SetupState = {
+  /** The member can use a connected account, a custom API or an MCP server. */
+  tools: boolean;
+  /** The team has another member. */
+  teammates: boolean;
+  /** What brings the team free credits, in whole credits: `team` a teammate who joins. `unlockedAt` is null until it has. Null without the offer. */
+  rewards: { stage: string; credits: number; unlockedAt: string | null }[] | null;
+};
+
 /** `GET /api/orgs/{orgId}/automation-templates`: work to give Waka, in the request's language. `setupPrompt` starts one. */
 export type TemplateList = { items: { id: string; title: string; summary: string; suggestedCadence: string; setupPrompt: string; recommendedTools: string[] }[] };
 

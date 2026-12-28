@@ -324,6 +324,138 @@ home.slack_approved:
   pt-BR: "Conecte o Slack quando aprovarem"
   de: "Nach der Freigabe Slack verbinden"
 
+setup.both:
+  en: "Waka can't help your team yet"
+  zh: "Waka 还帮不上你的团队"
+  pt-BR: "A Waka ainda não consegue ajudar sua equipe"
+  de: "Waka kann Ihrem Team noch nicht helfen"
+
+setup.both_about:
+  en: "It needs tools to work with and people to help."
+  zh: "它要有工具可用，也要有同事来用。"
+  pt-BR: "Ela precisa de ferramentas para trabalhar e de pessoas para ajudar."
+  de: "Es braucht Tools zum Arbeiten und Menschen, denen es hilft."
+
+setup.tool:
+  en: "Waka needs a tool to work with"
+  zh: "Waka 要接上工具才能干活"
+  pt-BR: "A Waka precisa de uma ferramenta para trabalhar"
+  de: "Waka braucht ein Tool zum Arbeiten"
+
+setup.tool_about:
+  en: "Without one, it can't see your numbers or do any work for your team."
+  zh: "没有工具，它看不到你们的数据，也没法替团队做事。"
+  pt-BR: "Sem uma, ela não vê seus números nem trabalha para sua equipe."
+  de: "Ohne Tool sieht es Ihre Zahlen nicht und kann Ihrem Team nichts abnehmen."
+
+setup.people:
+  en: "%{count} people don't have Waka yet"
+  zh: "还有 %{count} 人没用上 Waka"
+  pt-BR: "%{count} pessoas ainda não têm a Waka"
+  de: "%{count} Personen haben Waka noch nicht"
+
+setup.people_one:
+  en: "1 person doesn't have Waka yet"
+  zh: "还有 1 人没用上 Waka"
+  pt-BR: "1 pessoa ainda não tem a Waka"
+  de: "1 Person hat Waka noch nicht"
+
+setup.people_about:
+  en: "It helps most when everyone on your team can use it."
+  zh: "团队里人人都能用，它才最有用。"
+  pt-BR: "Ela ajuda mais quando toda a equipe pode usá-la."
+  de: "Es hilft am meisten, wenn alle im Team es nutzen können."
+
+setup.done:
+  en: "Waka is ready for your whole team"
+  zh: "整个团队都能用上 Waka 了"
+  pt-BR: "A Waka está pronta para toda a equipe"
+  de: "Waka ist bereit für Ihr ganzes Team"
+
+setup.bonus:
+  en: "When the first teammate joins, your team gets %{credits} free credits."
+  zh: "第一位同事加入后，团队得 %{credits} 免费积分。"
+  pt-BR: "Quando a primeira pessoa entrar, sua equipe ganha %{credits} créditos grátis."
+  de: "Sobald die erste Person beitritt, bekommt Ihr Team %{credits} kostenlose Credits."
+
+setup.earned:
+  en: "%{credits} free credits added."
+  zh: "已到账 %{credits} 免费积分。"
+  pt-BR: "%{credits} créditos grátis adicionados."
+  de: "%{credits} kostenlose Credits gutgeschrieben."
+
+setup.credits:
+  en: "%{credits} free credits"
+  zh: "%{credits} 免费积分"
+  pt-BR: "%{credits} créditos grátis"
+  de: "%{credits} kostenlose Credits"
+
+setup.connect:
+  en: "Connect a tool"
+  zh: "连接一个工具"
+  pt-BR: "Conectar uma ferramenta"
+  de: "Tool verbinden"
+
+setup.connect_about:
+  en: "Sales, ads, email and more"
+  zh: "销售、广告、邮件等"
+  pt-BR: "Vendas, anúncios, e-mail e mais"
+  de: "Vertrieb, Anzeigen, E-Mail und mehr"
+
+setup.in_slack:
+  en: "%{people} in Slack"
+  zh: "Slack 里有 %{people}"
+  pt-BR: "%{people} no Slack"
+  de: "%{people} in Slack"
+
+setup.more:
+  en: "Invite %{count} more"
+  zh: "再邀请 %{count} 人"
+  pt-BR: "Convidar mais %{count}"
+  de: "%{count} weitere einladen"
+
+setup.invited:
+  en: "%{count} invited so far"
+  zh: "已邀请 %{count} 人"
+  pt-BR: "Já convidadas:\u00a0%{count}"
+  de: "Bisher eingeladen:\u00a0%{count}"
+
+setup.connected:
+  en: "%{name} is connected"
+  zh: "已连接 %{name}"
+  pt-BR: "%{name} já está conectado"
+  de: "%{name} ist verbunden"
+
+setup.connected_any:
+  en: "A tool is connected"
+  zh: "已连接工具"
+  pt-BR: "Uma ferramenta já está conectada"
+  de: "Ein Tool ist verbunden"
+
+setup.everyone:
+  en: "Everyone is invited"
+  zh: "已邀请所有人"
+  pt-BR: "Todos já foram convidados"
+  de: "Alle sind eingeladen"
+
+setup.ask:
+  en: "Ask a teammate to connect one"
+  zh: "请同事来连接"
+  pt-BR: "Pedir a um colega para conectar"
+  de: "Jemanden im Team darum bitten"
+
+setup.asked:
+  en: "Copied. Send it to a teammate."
+  zh: "已复制，发给同事就行。"
+  pt-BR: "Copiado. Envie a um colega."
+  de: "Kopiert. Schicken Sie es jemandem im Team."
+
+setup.ask_message:
+  en: "Could you connect a tool you use to Waka and share it with the whole team? Then Waka can work with our numbers."
+  zh: "能把你在用的工具连到 Waka，并共享给全团队吗？这样它就能用我们的数据干活了。"
+  pt-BR: "Você pode conectar à Waka uma ferramenta que usa e compartilhar com toda a equipe? Assim ela trabalha com nossos números."
+  de: "Können Sie ein Tool, das Sie nutzen, mit Waka verbinden und für das ganze Team freigeben? Dann kann Waka mit unseren Zahlen arbeiten."
+
 ago.now:
   en: "Now"
   zh: "刚刚"

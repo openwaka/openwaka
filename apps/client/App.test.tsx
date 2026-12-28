@@ -1,7 +1,7 @@
 import { expect, open, test, type App } from "nsh/test";
 
 import type {
-  AccountDeletion, ConnectorAccount, ConnectorService, DocRequest, DocRequestReply, Job, JobDetail, JobList, JobTask, McpServerList, MemberContext, NewTask, Resent, SlackPeople, SlackPerson, SlackStatus, TeamsStatus,
+  AccountDeletion, ConnectorAccount, ConnectorService, DocRequest, DocRequestReply, Job, JobDetail, JobList, JobTask, McpServerList, MemberContext, NewTask, Resent, SetupState, SlackPeople, SlackPerson, SlackStatus, TeamsStatus,
   TemplateList, WaitingRequests,
 } from "../../packages/protocol/src/api";
 import type { ChatUpload } from "../../packages/protocol/src/chat-upload-limits";
@@ -825,6 +825,48 @@ test("invites whom the admin chooses, and reminds once those who have not come",
   await app.waitFor("text:Reminded");
   expect(app.count("role:button[Remind]")).toBe(0);
   expect(asked.map((ids) => [...ids].sort())).toEqual([["U0", "U4", "U5"], ["U4"], ["U0", "U4", "U5"]]);
+});
+
+test("says what the team still has to do and what a teammate brings it, until all of that is done", async () => {
+  let tools = false, joined = false;
+  let people = [person(0, "new"), person(1, "new")];
+  const app = await openHome({
+    ...hello().network,
+    [`GET ${SLACK}`]: connected,
+    [`GET ${SLACK}/people`]: () => ({ body: { people, message: "Hi Person, I'm Waka." } satisfies SlackPeople }),
+    [`POST ${SLACK}/people`]: (request: Request) => {
+      const ids = bodyOf(request).ids as string[];
+      people = people.map((one) => ({ ...one, state: "invited" }));
+      return { body: { sent: ids, failed: [] } };
+    },
+    [`GET ${ORG}/setup`]: () => ({ body: { tools, teammates: joined, rewards: [
+      { stage: "signup", credits: 1000, unlockedAt: "2026-12-20T08:00:00Z" },
+      { stage: "slack", credits: 4000, unlockedAt: null },
+      { stage: "team", credits: 2500, unlockedAt: joined ? "2026-12-20T08:00:00Z" : null },
+    ] } satisfies SetupState }),
+  });
+  await app.waitFor("id:setup >> text:Waka can't help your team yet");
+  await app.waitFor("id:setup >> text:When the first teammate joins, your team gets 2,500 free credits.");
+  // The invitations are in one place.
+  expect(app.count("text:Invite your team")).toBe(1);
+
+  tools = true;
+  await app.press("text:Connect a tool");
+  await app.waitFor("id:tools");
+  if (app.count("role:button[Back]")) await app.press("role:button[Back]");
+  await app.waitFor("id:setup >> text:2 people don't have Waka yet");
+  await app.press("text:Invite your team");
+  await app.press("role:button[Invite all 2 people]");
+  await app.waitFor("id:setup >> text:Waka is ready for your whole team");
+  await app.waitFor("id:setup >> text:When the first teammate joins, your team gets 2,500 free credits.");
+
+  joined = true;
+  await app.press("id:team-pill");
+  await app.waitFor("id:team");
+  if (app.count("role:button[Home]")) await app.press("role:button[Home]");
+  else await app.press("id:ask");
+  await app.waitFor("id:setup >> text:2,500 free credits added.");
+  expect(app.count("text:When the first teammate joins, your team gets 2,500 free credits.")).toBe(0);
 });
 
 test("moves to another team and starts over with its jobs", async () => {

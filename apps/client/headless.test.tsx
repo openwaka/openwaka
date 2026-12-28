@@ -1,7 +1,7 @@
 import { createHash } from "crypto";
 import { expect, open, test, type App } from "nsh/test";
 
-import type { ChatHistory, Job, JobDetail, JobList, MemberContext, SignInMethods, WaitingRequests } from "../../packages/protocol/src/api";
+import type { ChatHistory, Job, JobDetail, JobList, MemberContext, MemberList, SetupState, SignInMethods, SlackPeople, SlackPerson, SlackStatus, WaitingRequests } from "../../packages/protocol/src/api";
 import type { ChatUpload } from "../../packages/protocol/src/chat-upload-limits";
 import { alwaysOffer } from "../../packages/protocol/src/connector-always-approve";
 import { clickMessage, docAccessMarker, promptAnswers } from "../../packages/protocol/src/web-chat";
@@ -349,6 +349,50 @@ test("answers on a job's page what its run asks in another app", async () => {
   // The home page knows at once.
   await app.press("role:button[Back]");
   await app.waitFor("id:job-numbers >> text:Needs your answer", { state: "gone", timeout: 3000 });
+});
+
+test("asks a team only for what is missing and for what the member can do, and never again once they close it", async () => {
+  const org = `${SERVER}/api/orgs/org`;
+  let reads = 0;
+  const home = (role: "admin" | "member", tools: boolean, people: SlackPerson["state"][], storage: Record<string, string> = {}) => open("./App.tsx", {
+    storage: { token: TOKEN, "welcomed:org": "1", ...storage },
+    network: {
+      [CONTEXT]: { body: { orgId: "org", organizations: [{ id: "org", name: "Green Foods", role }], user: { name: "Ann Lee", image: null } } satisfies MemberContext },
+      [`GET ${SERVER}/eve/v1/web*`]: hello(),
+      [`GET ${org}/jobs`]: { body: { mine: [], team: [] } satisfies JobList },
+      [`GET ${org}/setup`]: () => { reads++; return { body: { tools, teammates: false, rewards: null } satisfies SetupState }; },
+      [`GET ${org}/members`]: { body: { members: [{ id: "ann", role, user: { name: "Ann Lee" } }] } satisfies MemberList },
+      [`GET ${org}/channels/slack`]: { body: { configured: true, connected: true, workspaceName: "Green Foods", canManage: role === "admin", installUrl: null, openUrl: null } satisfies SlackStatus },
+      [`GET ${org}/channels/slack/people`]: { body: { people: people.map((state, index) => ({ id: `U${index}`, name: `Person ${index}`, image: null, state })), message: null } satisfies SlackPeople },
+    },
+  });
+
+  // A member cannot invite anyone, but can ask for a tool.
+  const member = await home("member", false, []);
+  await member.waitFor("id:setup >> text:Waka needs a tool to work with");
+  await member.press("role:button[Ask a teammate to connect one]");
+  await member.waitFor("text:Copied. Send it to a teammate.");
+  expect(member.clipboard()).toContain(`${SERVER}/connector`);
+  expect(member.texts().filter((text) => /invite/i.test(text))).toEqual([]);
+
+  // Whoever has not been invited waits below for as long as the card asks for a tool.
+  const app = await home("admin", false, ["invited", "new"]);
+  await app.waitFor("id:setup >> text:Waka needs a tool to work with");
+  await app.waitFor("text:Invite 1 more person");
+  await app.press("id:setup >> role:button[Close]");
+  await app.waitFor("id:setup", { state: "gone" });
+  reads = 0;
+  const again = await home("admin", false, ["invited", "new"], app.storage());
+  await again.waitFor("text:Invite 1 more person");
+  expect([again.count("id:setup"), reads]).toEqual([0, 0]);
+
+  // A team that had all of it before gets no card. Invitations that Waka has forgotten do not bring back a card that was done.
+  for (const [people, storage, below] of [[["invited"], {}, "Sent to 1 person"], [["joined", "new"], { "setup:org": "done" }, "Invite 1 more person"]] as const) {
+    const ready = await home("admin", true, [...people], storage);
+    await ready.waitFor(`text:${below}`);
+    await ready.wait(100);
+    expect(ready.count("id:setup")).toBe(0);
+  }
 });
 
 /** A Mac or a Windows computer, whose window has room for the home page beside another one. */

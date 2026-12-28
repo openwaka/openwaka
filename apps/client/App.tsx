@@ -1,4 +1,4 @@
-import { cleanup, colorScheme, effect, mount, Notifications, platform, signal, Storage, untracked, View, type JSX } from "nsh";
+import { cleanup, colorScheme, effect, mount, Notifications, platform, signal, Storage, untracked, View, wakeCount, type JSX } from "nsh";
 import { createNavStack, NavPage, NavStack } from "nsh/base";
 import { titleBar, Window } from "nsh/desktop";
 import { t } from "nsh/i18n";
@@ -18,6 +18,7 @@ import { createPeople, InvitePage, TeamPage } from "./src/people";
 import { createRequests } from "./src/requests";
 import { createRoom, SIDEBAR } from "./src/room";
 import { isAdmin, me, moves, online, restoreSession, saveTimeZone, signedOut, token } from "./src/session";
+import { createSetup } from "./src/setup";
 import { NoTeam, SignIn } from "./src/sign-in";
 import { AskAdmin, SlackTrouble } from "./src/slack";
 import { ToolsPage } from "./src/tools";
@@ -47,6 +48,7 @@ function Shell() {
   const connectors = createConnectors();
   const apps = createChatApps();
   const people = createPeople(() => Boolean(apps.slack()?.connected));
+  const setup = createSetup(apps, connectors, people);
   const requests = createRequests(() => void jobs.load());
   const room = createRoom(createChat(null, kept, () => void jobs.load()), requests);
   const nav = createNavStack<Route>([HOME]);
@@ -67,6 +69,8 @@ function Shell() {
   const pop = () => deep() ? () => nav.pop() : undefined;
   const ask = (text: string) => { nav.setRoutes([HOME, ASK]); room.write(text); };
   room.bindReader((doc) => nav.push({ name: "doc", doc }));
+  // The member may have done a step on the page they come from, or outside the app.
+  effect(() => { beside(); wakeCount(); untracked(() => void setup.load()); });
 
   const inSlack = () => Boolean(apps.slack()?.connected);
   const canPost = () => inSlack() && isAdmin();
@@ -128,7 +132,7 @@ function Shell() {
     switch (route.name) {
       case "home": return (
         <Home
-          room={room} jobs={jobs} apps={apps} people={people}
+          room={room} jobs={jobs} apps={apps} people={people} setup={setup}
           at={wide() ? sideOf(beside()) : undefined}
           onOpen={(name) => name !== "chat" ? open({ name }) : wide() && beside() === ASK ? room.follow() : open(ASK)}
           onJob={(job) => open({ name: "job", job })}

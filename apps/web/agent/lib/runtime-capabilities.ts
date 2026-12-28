@@ -1,3 +1,4 @@
+import { hasMemoryStorage } from "../../lib/api/blob-runtime";
 import { mcpServerPath, mcpServersByReadiness } from "../../lib/mcp-oauth-lock";
 import { chatLink } from "../../lib/org-link";
 import { oomolTeamConfigFromEnv } from "@waka/connector-client";
@@ -11,7 +12,7 @@ import { readTeamsSettings, teamsEnabled } from "../../lib/teams-config";
 import { chatAudience, interactiveSlackRoom } from "./chat-audience";
 import { telegramBotToken } from "../../lib/telegram-bot";
 import { reminderChatOf } from "./identity";
-import { hasMemoryStorage, memoryGrant, type MemorySlot } from "./memory-scope";
+import { memoryGrant, type MemorySlot } from "./memory-scope";
 import { availableSkills } from "./skill-command";
 import { requireMember, type MemberAuth } from "./tool-support";
 

@@ -83,7 +83,15 @@ export function integrationTools(env = process.env, session?: OutputSession, opt
         session, folder: "connectors", inlineLimit: SEARCH_INLINE_RESULT_CHARS,
         metadata: ({ remaining }) => (remaining ? { remaining } : {}),
       }) }),
-    integration_describe: defineTool({ ...definitions.describe, execute: describe, toModelOutput: output }),
+    integration_describe: defineTool({ ...definitions.describe, execute: describe,
+      toModelOutput: externalOutput<Awaited<ReturnType<typeof describe>>>({
+        session, folder: "connectors",
+        // A large schema is saved to a file. The tips stay in view.
+        metadata: ({ actions }) => {
+          const tips = actions.flatMap(({ actionId, tip }) => tip ? [[String(actionId), tip]] : []);
+          return tips.length ? { tips: Object.fromEntries(tips) } : {};
+        },
+      }) }),
     integration_execute: defineTool({
       ...definitions.execute, execute: d.execute(execution), approval: d.approval(execution),
       // Keep native offload paths, metadata and per-item outcomes after a durable resume.

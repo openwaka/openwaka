@@ -20,11 +20,11 @@ Main pages:
 - Chat: your private web conversation with Waka in this team.
 - [Activity](activity.md): your approvals, failed scheduled automations and more.
 - [Goals](slack-goals.md): ongoing work toward a result.
-- Chat apps: connect your own WhatsApp, Telegram or iMessage, and open the team's Slack or Teams chat.
-- [Automations](scheduled-tasks.md): your and team automations in a list, and scheduled ones in a calendar. Filter by schedule or event. New automation offers [templates](automation-templates.md) or your own. Edit, duplicate, pause, resume or cancel scheduled ones; pause, resume or delete event ones.
-- Integrations: connect outside services, choose who can use each account, and see custom APIs and MCP servers. Admins connect ad and social media accounts there or in chat; see [Ad campaigns](ad-campaigns.md) and [Social media posts](social-media.md).
+- Chat apps: connect your own WhatsApp, Telegram or iMessage, and open the team's Slack or Teams.
+- [Automations](scheduled-tasks.md): your and team automations in a list, scheduled ones in a calendar. Filter by schedule or event. New automation offers [templates](automation-templates.md) or your own. Edit, duplicate, pause, resume or cancel scheduled ones; pause, resume or delete event ones.
+- Integrations: connect services, choose who can use each account, and see custom APIs and MCP servers. Admins connect ad and social media accounts there or in chat; see [Ad campaigns](ad-campaigns.md) and [Social media posts](social-media.md).
 - Docs: search, open, download or share published Docs, [sites](sites.md) and [sites with sign-in](sites-with-sign-in.md).
-- Skills: browse and download built-in and team skills. Admins see recent usage.
+- Skills: browse and download skills. Admins see recent usage. My preferences: your memories and profile notes.
 
 Settings pages:
 
@@ -45,7 +45,7 @@ Switch or create teams (where allowed) from the top menu. Your picture below ope
 
 ## How to use it
 
-- Profile → Avatar: upload or replace a PNG, JPEG, WebP or GIF up to 10 MB and 40 million pixels. Waka makes a small centered square from the first frame. Remove restores your initial. All your teammates see it in the signed-in web app. See [Data and privacy](data-and-privacy.md).
+- Profile → Avatar: upload or replace a PNG, JPEG, WebP or GIF up to 10 MB and 40 million pixels. Waka makes a small centered square from the first frame. Remove restores your initial. Teammates see it in the signed-in web app. See [Data and privacy](data-and-privacy.md).
 - Chat apps: everyone connects and disconnects only their own accounts. Only admins connect Slack. **Manage** has settings and Disconnect.
 - In Chat apps, a Waka admin who is a Microsoft Teams or Global admin can connect one organization and download the [Teams pilot](channel-teams.md) package. Configure the bot. Install or update asks consent for message access. Install or update the personal app for private files. Admins manage shared files, auto-join (on by default), Teams access and channel models.
 - Automations: everyone manages their own personal ones and can pause a scheduled team one. Other changes to a team automation need its creator or an admin.

@@ -1,7 +1,8 @@
+import { DEFAULT_WORKSPACE_MODEL_ID } from "./default-model";
 import { usesModelEndpoint } from "./model-endpoint";
 
 type Env = Readonly<Record<string, string | undefined>>;
-export const DEFAULT_WORKSPACE_MODEL_ID = "anthropic/claude-sonnet-5.6";
+export { DEFAULT_WORKSPACE_MODEL_ID };
 export const DEFAULT_FAST_MODEL_ID = "anthropic/claude-haiku-5.5";
 export const DEFAULT_DEEP_MODEL_ID = "anthropic/claude-opus-5.6";
 export const MODEL_USE_DEFAULT = "default";

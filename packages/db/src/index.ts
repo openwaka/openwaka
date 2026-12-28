@@ -248,6 +248,7 @@ export {
   RUN_NOTICE_PREFIX,
   DOC_OPENED_PREFIX,
   DOC_REQUEST_PREFIX,
+  DOC_REQUEST_SENT_PREFIX,
   withDeletionLock,
   withDeletionLocks,
   type EveMemorySlot,

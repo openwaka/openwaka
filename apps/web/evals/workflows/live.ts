@@ -8,8 +8,7 @@ import { clearWorkspace } from "./workspace";
 export async function workflowLive(t: Parameters<typeof everydayLive>[0], run: (f: Live) => Promise<void>,
   options: { core?: boolean; audio?: boolean; toolFree?: boolean } = {}) {
   await everydayLive(t, async f => {
-    if (!/^\/waka_test_eval_[a-f0-9]+$/.test(new URL(process.env.DATABASE_URL!).pathname) ||
-        process.env.WAKA_MODEL !== "anthropic/claude-sonnet-5.5") throw new Error("Wrong workflow target");
+    if (!/^\/waka_test_eval_[a-f0-9]+$/.test(new URL(process.env.DATABASE_URL!).pathname)) throw new Error("Wrong workflow target");
     const { counters, recordings } = f.setup.userCases;
     const before = { ...counters };
     const grants = f.grants;

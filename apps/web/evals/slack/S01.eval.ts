@@ -26,7 +26,8 @@ export default defineEval<typeof config>({
       const { call, posts, observed, reply, root } = await f.turn(question, { channel });
       const grant = await memoryGrant("personal", await f.roomAuth(channel, root), f.signal, true);
       f.check(grant?.scope, "verified DM has the member's personal grant", [f.org, f.alice.member]);
-      f.check(call.input.includes(preference) && call.latest.includes(f.email("alice")), "private preference and verified profile");
+      f.check(call.input.includes(preference) && call.latest.includes("Alice") && !call.latest.toLowerCase().includes(f.email("alice")),
+        "private preference and sender name without email");
       f.check(observed.events.some(e => e.type === "delivery.admitted" && e.data.principal?.id === f.alice.user), "resolved existing verified member");
       f.check(f.receipts.some(r => r.actionId === "gmail.get_message" && r.connectedAccountId === account && r.status === 200), "read Alice's inbox");
       f.check(observed.toolCalls.some(c => ["read_file", "bash"].includes(c.name) && c.status === "completed" &&

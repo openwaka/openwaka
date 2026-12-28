@@ -327,13 +327,10 @@ function SidebarNavItem({ item, isActive }: { item: NavItemConfig; isActive: boo
         render={
           <Link
             href={href}
-            onClick={(event) => {
+            onClick={() => {
               setOpenMobile(false);
-              // On a Skills page the item only brings the skills list back; the page stays as it is.
-              if (item.key === "skills" && isSkillsPath(window.location.pathname)) {
-                event.preventDefault();
-                showSkillsNav();
-              }
+              // From one Skills page to another the drawer does not reset by itself: bring the skills list back.
+              if (item.key === "skills") showSkillsNav();
             }}
             {...warm}
           />

@@ -91,8 +91,8 @@ export interface ObjectStore {
   deleteMany(keys: string[]): Promise<void>;
   /** Copies inside the store, without the bytes passing through this process. Overwrites the target. */
   copy(sourceKey: string, targetKey: string, options?: ObjectCopyOptions): Promise<ObjectCopyResult>;
-  /** Every object whose key starts with the prefix, in key order. `limit` stops early. */
-  list(prefix: string, options?: { limit?: number; signal?: AbortSignal }): AsyncIterable<ObjectInfo>;
+  /** Every object whose key starts with the prefix, in key order. `limit` stops early, `after` starts past that key. */
+  list(prefix: string, options?: { limit?: number; after?: string; signal?: AbortSignal }): AsyncIterable<ObjectInfo>;
   /** The objects and prefixes one level under `prefix`, which is empty or ends with `/`. Both in key order. */
   listDirectory(prefix: string): Promise<ObjectDirectory>;
   /** One bounded page in key order. The cursor is an exclusive key, scoped to this prefix. No snapshot across pages. */
@@ -375,13 +375,13 @@ export class S3ObjectStore implements ObjectStore {
     }
   }
 
-  async *list(prefix: string, options: { limit?: number; signal?: AbortSignal } = {}): AsyncIterable<ObjectInfo> {
+  async *list(prefix: string, options: { limit?: number; after?: string; signal?: AbortSignal } = {}): AsyncIterable<ObjectInfo> {
     let token: string | undefined;
     let left = options.limit ?? Number.POSITIVE_INFINITY;
     do {
       if (left <= 0) return;
       const page = await this.client.send(
-        new ListObjectsV2Command({ Bucket: this.bucket, Prefix: prefix, ContinuationToken: token, MaxKeys: Math.min(left, 1000) }),
+        new ListObjectsV2Command({ Bucket: this.bucket, Prefix: prefix, ContinuationToken: token, StartAfter: token ? undefined : options.after, MaxKeys: Math.min(left, 1000) }),
         { abortSignal: options.signal },
       );
       for (const item of page.Contents ?? []) {
@@ -632,8 +632,9 @@ export class LocalDirObjectStore implements ObjectStore {
     return { status: "copied", etag: source.header.etag };
   }
 
-  async *list(prefix: string, options: { limit?: number } = {}): AsyncIterable<ObjectInfo> {
-    const items = (await this.#all()).filter((item) => item.key.startsWith(prefix)).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  async *list(prefix: string, options: { limit?: number; after?: string } = {}): AsyncIterable<ObjectInfo> {
+    const { after } = options;
+    const items = (await this.#all()).filter((item) => item.key.startsWith(prefix) && (after === undefined || item.key > after)).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
     yield* items.slice(0, options.limit ?? items.length);
   }
 

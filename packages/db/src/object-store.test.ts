@@ -167,6 +167,9 @@ function contract(name: string, makeStore: () => ObjectStore, options: { skip?: 
       } while (after);
       assert.deepEqual(seen.sort(), [...names, "nested/", "目录/", "报价 #1.txt"].map(name => prefix + name).sort());
       assert.deepEqual(await store.listDirectoryPage(prefix + "missing/"), { objects: [], prefixes: [], next: null });
+      const rest: string[] = [];
+      for await (const item of store.list(prefix, { after: `${prefix}203.txt`, limit: 2 })) rest.push(item.key);
+      assert.deepEqual(rest, [`${prefix}204.txt`, `${prefix}nested/a`]);
       await store.deleteMany(await keysUnder(store, prefix));
     });
 
@@ -245,6 +248,20 @@ describe("S3ObjectStore streaming range and bounded reads", () => {
     assert.equal(page.next, "team/😀");
     assert.equal(page.objects[0].size, 7);
     assert.deepEqual(page.prefixes, ["team/\uffff/"]);
+  });
+
+  it("starts a listing after a key and continues it with the token alone", async () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const store = new S3ObjectStore("test-bucket", {
+      async send(command: { input: Record<string, unknown> }) {
+        sent.push(command.input);
+        return sent.length === 1 ? { Contents: [{ Key: "team/b" }], IsTruncated: true, NextContinuationToken: "more" } : { Contents: [{ Key: "team/c" }] };
+      },
+    });
+    const keys: string[] = [];
+    for await (const item of store.list("team/", { after: "team/a" })) keys.push(item.key);
+    assert.deepEqual(keys, ["team/b", "team/c"]);
+    assert.deepEqual(sent.map(({ StartAfter, ContinuationToken }) => [StartAfter, ContinuationToken]), [["team/a", undefined], [undefined, "more"]]);
   });
 
   it("passes Range and IfMatch to GetObjectCommand and aborts oversized streams before buffering", async () => {

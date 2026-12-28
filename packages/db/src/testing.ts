@@ -126,8 +126,8 @@ export class MemoryObjectStore implements ObjectStore {
     return { status: "copied", etag: source.etag };
   }
 
-  async *list(prefix: string, options: { limit?: number } = {}): AsyncIterable<ObjectInfo> {
-    const keys = [...this.#objects.keys()].filter((key) => key.startsWith(prefix)).sort();
+  async *list(prefix: string, options: { limit?: number; after?: string } = {}): AsyncIterable<ObjectInfo> {
+    const keys = [...this.#objects.keys()].filter((key) => key.startsWith(prefix) && (options.after === undefined || key > options.after)).sort();
     let count = 0;
     for (const key of keys) {
       if (options.limit !== undefined && count >= options.limit) return;

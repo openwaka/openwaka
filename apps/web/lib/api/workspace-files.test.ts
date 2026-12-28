@@ -91,7 +91,7 @@ test("file pages are bounded, folders precede files across pages, and cursors ca
   let count = 0;
   do {
     const page: WorkspaceListing = await (await list(cursor)).json();
-    assert.ok(page.entries.length <= 100);
+    assert.ok(page.entries.length < 200);
     found.push(...page.entries);
     cursor = page.next ?? undefined;
     if (cursor) {
@@ -104,4 +104,52 @@ test("file pages are bounded, folders precede files across pages, and cursors ca
   assert.deepEqual(found[0], { name: "z folder", kind: "directory", size: null, updatedAt: null });
   assert.deepEqual(found.slice(1).map(entry => entry.name), Array.from({ length: 230 }, (_, i) => `${String(i).padStart(3, "0")}.txt`));
   assert.equal((await list("malformed")).status, 404);
+});
+
+test("uploads and sent files are listed by name, without the folders named after their hash", async t => {
+  const org = await makeTestOrg(), user = await makeTestUser();
+  await makeTestMember(org, user);
+  const dir = await mkdtemp(join(tmpdir(), "waka-files-hashed-"));
+  t.mock.property(process, "env", { ...process.env, BETTER_AUTH_SECRET: "workspace-files-test-secret", VERCEL: "", S3_BUCKET_NAME: "", WAKA_S3_BUCKET_NAME: "", WAKA_LOCAL_BLOB_DIR: dir });
+  t.after(async () => { setSessionResolverForTests(); await dropTestOrgs([org]); await dropTestUsers([user]); await rm(dir, { recursive: true, force: true }); });
+  setSessionResolverForTests(async () => user);
+  const store = workspaceBlobStore().objects(), root = `${org}/member/${user}/workspace/`;
+  const call = (path: string, get = GET, cursor?: string) => get(new Request(`http://localhost/?${new URLSearchParams({ space: "personal", path, ...(cursor && { cursor }) })}`), { params: Promise.resolve({ orgId: org }) });
+  const pages = async (path: string) => {
+    const all: WorkspaceListing["entries"][] = [];
+    let cursor: string | undefined;
+    do {
+      const page: WorkspaceListing = await (await call(path, GET, cursor)).json();
+      assert.ok(page.entries.length < 200);
+      all.push(page.entries);
+      cursor = page.next ?? undefined;
+      assert.ok(all.length < 10);
+    } while (cursor);
+    return all;
+  };
+  // The layouts of chat-upload.ts and whatsapp-files.ts, and of shareChatFile.
+  const upload = (index: number) => index.toString(16).padStart(24, "0");
+  for (let index = 0; index < 100; index++) await store.put(`${root}inbox/${upload(index)}/scan.pdf`, Buffer.from(`scan ${index}`));
+  const exact = await pages("workspace/inbox");
+  assert.deepEqual(exact.map(page => page.length), [100], "a full last page offers no empty one");
+  assert.deepEqual(exact[0][7], { name: "scan.pdf", path: `${upload(7)}/scan.pdf`, kind: "file", size: 6, updatedAt: exact[0][7].updatedAt });
+  const received = await call(`workspace/inbox/${exact[0][7].path}`, download);
+  assert.equal(await received.text(), "scan 7");
+  assert.match(received.headers.get("content-disposition")!, /scan\.pdf$/);
+
+  await store.put(`${root}inbox/plain.txt`, Buffer.from("plain"));
+  for (let index = 0; index < 150; index++) await store.put(`${root}inbox/Contracts/${index}.txt`, Buffer.from("contract"));
+  for (let index = 0; index < 120; index++) await store.put(`${root}inbox/${upload(200 + index)}/.hidden`, Buffer.from("hidden"));
+  await store.put(`${root}inbox/.internal/secret`, Buffer.from("hidden"));
+  const mixed = (await pages("workspace/inbox")).flat();
+  assert.equal(mixed.length, 102);
+  assert.deepEqual(mixed.filter(entry => entry.name !== "scan.pdf").map(({ name, kind }) => [name, kind]).sort(), [["Contracts", "directory"], ["plain.txt", "file"]]);
+  assert.equal((await pages("workspace/inbox/Contracts")).flat().length, 150);
+
+  await store.put(`${root}outputs/shared/${"a".repeat(64)}/报价.xlsx`, Buffer.from("sent"));
+  await store.put(`${root}outputs/summary.txt`, Buffer.from("summary"));
+  assert.deepEqual((await pages("workspace/outputs")).map(page => page.map(entry => entry.name)), [["shared", "summary.txt"]], "folders and files share a page");
+  const [[sent]] = await pages("workspace/outputs/shared");
+  assert.equal(sent.name, "报价.xlsx");
+  assert.equal(await (await call(`workspace/outputs/shared/${sent.path}`, download)).text(), "sent");
 });

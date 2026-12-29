@@ -938,8 +938,10 @@ test("offers a new member without tools or colleagues something to try, and what
   }, {});
   await app.press("role:button[Skip for now]");
   await app.waitFor("id:ask");
-  // The card loads by itself and moves the list below it, so a tap before that can land on the card.
+  // On a small phone the card, which loads by itself, moves the list below it out of sight. The member scrolls to it: a press
+  // that has to scroll first can land on the card on Android.
   await app.waitFor("id:setup >> text:Invite your team");
+  if (app.layout("text:Compare 2 competitors")!.clipped) await app.scroll("id:home", 300);
   await app.press("text:Compare 2 competitors");
   await app.waitFor("id:job");
   await app.waitFor("text:What do you sell?");

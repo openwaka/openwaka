@@ -198,6 +198,26 @@ test("early access admission and atomic first-team credits", async t => {
   assert.equal(await db.$count(tables.creditGrant, and(eq(tables.creditGrant.organizationId, openTeam), eq(tables.creditGrant.source, "early_access"))), 1);
 });
 
+test("accounts from before sign-up closed create teams without an application, and approved ones keep their credits", async t => {
+  // `person` registers on 2030-01-02: after applications started, before sign-up closed.
+  t.mock.property(process, "env", { ...process.env, WAKA_BILLING: "1", WAKA_EARLY_ACCESS_OPEN: "",
+    WAKA_EARLY_ACCESS_SINCE: "2030-01-01T00:00:00Z", WAKA_EARLY_ACCESS_GATE_SINCE: "2030-01-03T00:00:00Z" });
+  const credits = (id: string) => db.$count(tables.creditGrant, and(eq(tables.creditGrant.organizationId, id), eq(tables.creditGrant.source, "early_access")));
+  const between = await person();
+  assert.equal(await canCreateTeam(between), true);
+  assert.equal(await credits(await create(between)), 0);
+  assert.equal(await credits(await create(await person({ approved: true }))), 1);
+
+  // The last moment before the gate, the gate itself and the first moment after it.
+  for (const [createdAt, free] of [["2030-01-02T23:59:59.999Z", true], ["2030-01-03T00:00:00.000Z", false], ["2030-01-03T00:00:00.001Z", false]] as const) {
+    const id = await person();
+    await db.update(tables.user).set({ createdAt: new Date(createdAt) }).where(eq(tables.user.id, id));
+    assert.equal(await canCreateTeam(id), free, createdAt);
+    if (free) assert.equal(await credits(await create(id)), 0);
+    else await assert.rejects(create(id), /Apply for early access/);
+  }
+});
+
 test("expiry is enforced without cleanup, used approvals retain access, and retention uses the correct clock", async t => {
   t.mock.property(process, "env", { ...process.env, WAKA_BILLING: "1", WAKA_EARLY_ACCESS_SINCE: "2030-01-01T00:00:00Z", WAKA_EARLY_ACCESS_OPEN: "" });
   for (const days of [364, 365, 366]) {

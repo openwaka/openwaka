@@ -236,10 +236,8 @@ function readRoomOnce(auth: MemberAuth, principalKey: string, signal?: AbortSign
 export async function chatAudience(auth: MemberAuth, readScope?: AbortSignal | { id: string } | null): Promise<ChatAudience> {
   const principal = auth.current;
   if (!principal) return unknown;
-  // Set at admission when the goal has colleagues or reports to a shared destination (such as a Teams room).
-  if (principal.authenticator === "waka-web" && (principal.attributes.webAudience || (isGoalWake(principal) && !principal.attributes.goalReportsPrivately))) {
-    return { audience: "private", teamAllowed: true };
-  }
+  // Set at admission when the goal has colleagues. The turn keeps it, whoever is added or removed meanwhile.
+  if (principal.authenticator === "waka-web" && principal.attributes.webAudience) return { audience: "private", teamAllowed: true };
   if (principal.authenticator !== "waka-slack" && principal.authenticator !== "waka-teams") {
     return ["waka-web", "waka-telegram", "waka-whatsapp", "waka-imessage", "waka-email"].includes(principal.authenticator) ? { audience: "direct", teamAllowed: true } : unknown;
   }

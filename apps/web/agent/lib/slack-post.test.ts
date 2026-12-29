@@ -24,6 +24,7 @@ import { slackWorkspace } from "./slack-room-fixture";
 import { readWakaSlackPost } from "./slack-thread-cache";
 import { slackWebhookContext } from "./slack-webhook";
 import { memberAuth } from "./whatsapp-auth";
+import { sandboxSpace } from "./workspace";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
 const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
@@ -881,8 +882,10 @@ test("web chat and web goal wakes expose built-in Slack list, history and post t
   assert.equal(goalReply.ok, true);
   assert.equal(goalReply.status, "posted");
 
-  // 3b. A web goal without goalReportsPrivately (e.g. reporting to a Teams room) isolates private/shared Slack channels.
+  // 3b. A web goal without goalReportsPrivately (e.g. reporting to a Teams room) isolates private/shared Slack channels
+  // without changing its global workspace sandboxSpace from "user".
   const nonPrivateGoalCtx = makeWebCtx(baseGoalAttrs, prefix + occ);
+  assert.equal((await sandboxSpace(nonPrivateGoalCtx.session.auth)).kind, "user");
   const nonPrivateTools = await evalTools(nonPrivateGoalCtx);
   const nonPrivateListed = await nonPrivateTools.list_slack_channels.execute({}, nonPrivateGoalCtx) as { channels: { name: string }[] };
   assert.ok(nonPrivateListed.channels.some(c => c.name === "sales"));

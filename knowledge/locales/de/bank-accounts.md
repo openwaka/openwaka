@@ -45,7 +45,7 @@ Zum Beenden öffnen Sie das Konto unter **Integrationen** und wählen Trennen. D
 - Kontostände lassen sich pro Bank nur wenige Male pro Stunde lesen. Ist das Limit erreicht, versuchen Sie es später erneut.
 - Eine vorgemerkte Zahlung kann sich noch ändern oder verschwinden.
 - Waka überwacht Ihre Bank nicht. Eine [geplante Automatisierung](scheduled-tasks.md) kann zu festen Zeiten nachsehen.
-- Bankdaten lassen sich nicht als Live-Daten in einem Dokument anzeigen.
+- Bankdaten lassen sich nicht als Live-Daten in einem Dokument oder einer Site anzeigen.
 
 ## Häufige Irrtümer
 

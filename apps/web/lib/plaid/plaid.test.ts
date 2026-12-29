@@ -18,7 +18,7 @@ import {
 import { connectorToolCatalog } from "../api/connector-tools";
 import { docDataAccess } from "../api/doc-data";
 import { PLAID_ACTIONS } from "./actions";
-import { retryPlaidRemovals, withPlaidCatalog, withPlaidProject } from "./connector";
+import { plaidService, retryPlaidRemovals, withPlaidCatalog, withPlaidProject } from "./connector";
 
 const ENV = {
   ...FAKE_PLAID_ENV, WAKA_FLAG_BANK_ACCOUNTS: "1", CHANNEL_SECRET_KEY: "test-channel-secret-key-32chars!!", BETTER_AUTH_URL: "http://localhost:3000",
@@ -334,6 +334,11 @@ test("without the Plaid variables the feature is absent", async (t) => {
   assert.equal(plaid.calls.length, 0);
 });
 
+test("the native app, which shows only the description, says where bank data goes", () => {
+  assert.match(plaidService(true).description ?? "", /AI model provider/);
+  assert.match(plaidService(true, "zh").description ?? "", /AI 模型提供商/);
+});
+
 test("search finds banks by what people call them and leaves other searches alone", async (t) => {
   const { orgId } = await setup(t);
   const catalog = withPlaidCatalog(new OomolTeamClient({ baseUrl: "https://connector.example.test", apiKey: "k" }), orgId);
@@ -353,7 +358,7 @@ test("every action is a read that needs no card, and members can change that per
   assert.equal((await connectorToolCatalog("plaid", AbortSignal.timeout(5_000))).size, 3);
 });
 
-test("bank data cannot become live data in a Doc", async (t) => {
+test("bank data cannot become live data in a Doc or Site", async (t) => {
   const { connect, member, orgId } = await setup(t);
   const { id } = await connect();
   assert.equal(await docDataAccess(orgId, { memberId: member.memberId, connectionId: id, customApiId: null, mcpServerId: null, operation: "plaid.get_balances" }), null);

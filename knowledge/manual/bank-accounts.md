@@ -52,7 +52,7 @@ To stop, open the account in **Integrations** and choose Disconnect. This also e
 - Balances can be read only a few times an hour for each bank. If the limit is reached, try again later.
 - A pending payment can still change or disappear.
 - Waka does not watch your bank. A [scheduled automation](scheduled-tasks.md) can check at set times.
-- Bank data cannot be shown as live data in a Doc.
+- Bank data cannot be shown as live data in a Doc or Site.
 
 ## Common misconceptions
 

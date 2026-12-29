@@ -29,10 +29,11 @@ export async function plaidOffered(organizationId: string | null | undefined): P
   return Boolean(organizationId && plaidConfigFromEnv()) && isBankAccountsEnabled(organizationId!);
 }
 
+/** The description carries the privacy notice too, because the native app shows it and nothing else before the sign-in. */
 export function plaidService(offered: boolean, locale: TeamCallOptions["locale"] = "en"): ServiceDetail {
   return {
     service: PLAID_SERVICE, displayName: "Plaid", iconUrl: null, homepageUrl: "https://plaid.com",
-    description: locale === "zh" ? "读取美国银行账户的余额和交易记录。只读，不能转账。" : "Read the balances and transactions of US bank accounts. Read-only: it cannot move money.",
+    description: locale === "zh" ? "读取美国银行账户的余额和交易记录。只读，不能转账。你问到的银行数据会发送给 AI 模型提供商。" : "Read the balances and transactions of US bank accounts. Read-only: it cannot move money. Bank data you ask about goes to the AI model provider.",
     searchAliases: ["bank", "bank account", "balance", "transactions", "银行", "余额", "流水", "banco", "saldo", "extrato", "Bankkonto", "Kontostand"],
     categories: [{ id: "finance", displayName: locale === "zh" ? "金融" : "Finance" }],
     // Without a way to sign in, the service page shows existing accounts only.

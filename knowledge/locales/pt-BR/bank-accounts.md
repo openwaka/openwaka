@@ -45,7 +45,7 @@ Para parar, abra a conta em **Integrações** e escolha Desconectar. Isso també
 - Os saldos só podem ser lidos algumas vezes por hora em cada banco. Se o limite for atingido, tente mais tarde.
 - Um pagamento pendente ainda pode mudar ou desaparecer.
 - A Waka não acompanha seu banco. Uma [automação agendada](scheduled-tasks.md) pode verificar em horários definidos.
-- Dados bancários não podem aparecer como dados ao vivo em um documento.
+- Dados bancários não podem aparecer como dados ao vivo em um documento ou Site.
 
 ## Equívocos comuns
 

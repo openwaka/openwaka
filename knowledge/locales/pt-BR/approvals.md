@@ -72,7 +72,7 @@ No [piloto do Teams](channel-teams.md), aprovações, até para [outros chats](t
 - Para 2–20 itens por conta, selecione na web, Slack ou Teams, toque nos números no Telegram ou envie números, ALL ou NONE no WhatsApp ou iMessage. A Waka relata falhas e itens pulados. Acesso vencido interrompe a execução. Mudanças exigem nova aprovação.
 - Por repositório GitHub, confira caminhos, branch, mensagem, substituições e exclusões. Conteúdo oculto. Um commit por arquivo escolhido.
 - Aprovar não dá novos acessos.
-- [Verificações e respostas de cobertura](proactive-updates.md) no Slack dispensam aprovação.
+- [Verificações e respostas de cobertura](proactive-updates.md) dispensam aprovação.
 
 ## Equívocos comuns
 

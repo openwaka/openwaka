@@ -522,7 +522,7 @@ When an admin turns on `organization.coverOutOfOffice` ([Members page](auth-and-
 - **The answer.** A [bounded turn](scheduled-tasks.md#the-turn) reads team Docs, public channels and the current channel. It posts a documented fact, or calls `no_cover` for approvals, decisions, opinions, promises, confidential matters and anything without a source. Code, not the model, adds the label, the links to sources the turn has opened and the disclaimer. Waka checks the setting and the thread again before it posts, and answers a thread once in 30 days.
 - **The recap.** Waka keeps links to the latest five threads it answered for each absent teammate, for 30 days. Their first channel message after the away status clears takes the links and sends one DM. An unconfirmed DM is not sent again.
 
-Covers, recaps and [System routine](scheduled-tasks.md#system-routines) posts are stored in `chat_state_cache` under keys that start with the installation ID, so disconnecting Slack removes them.
+Covers, recaps and [System routine](scheduled-tasks.md#system-routines) posts in Slack are stored in `chat_state_cache` under keys that start with the installation ID, so disconnecting Slack removes them.
 
 ## Chat apps page
 

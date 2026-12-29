@@ -18,17 +18,29 @@ const RECENT_POSTS = 30;
 /** `to` is the Slack user a DM went to. */
 export type ProactivePost = { kind: "heartbeat" | "workflow_discovery"; text: string; to?: string };
 
-/** Remember a check-in or proposal, so a later reply can be understood and a later run does not say it again. */
-export async function rememberProactivePost(connectionId: string, channelId: string, ts: string, post: ProactivePost): Promise<void> {
+/**
+ * Remember a check-in or proposal, so a later reply can be understood and a later run does not say it again. `threadTs`
+ * is the thread it went to, or the post itself. The newest post in a thread replaces an earlier one.
+ */
+export async function rememberProactivePost(connectionId: string, channelId: string, threadTs: string, post: ProactivePost): Promise<void> {
   await db.execute(sql`
     INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at)
-    SELECT ${POST_PREFIX}, ${[connectionId, channelId, ts].join(":")}, ${JSON.stringify(post)}, now() + interval '30 days'
+    SELECT ${POST_PREFIX}, ${[connectionId, channelId, threadTs].join(":")}, ${JSON.stringify(post)}, now() + interval '30 days'
     FROM slack_connection WHERE id = ${connectionId} FOR KEY SHARE
-    ON CONFLICT (key_prefix, cache_key) DO NOTHING
+    ON CONFLICT (key_prefix, cache_key) DO UPDATE SET value = EXCLUDED.value, expires_at = EXCLUDED.expires_at, updated_at = now()
   `);
 }
 
-/** The post a reply answers: the one that started the thread or, in a DM, the newest one there. */
+/** When a routine last wrote in this channel, in a thread or not. */
+export async function lastProactivePostAt(connectionId: string, channelId: string): Promise<Date | null> {
+  const [row] = await db.execute<{ at: Date | string | null }>(sql`
+    SELECT max(updated_at) AS at FROM chat_state_cache
+    WHERE key_prefix = ${POST_PREFIX} AND starts_with(cache_key, ${`${connectionId}:${channelId}:`}) AND expires_at > now()
+  `, "objects");
+  return row?.at ? new Date(row.at) : null;
+}
+
+/** The post a reply answers: the one in its thread or, in a DM, the newest one there. */
 export async function readProactivePost(connectionId: string, channelId: string, threadTs: string): Promise<ProactivePost | null> {
   const key = [connectionId, channelId, channelId.startsWith("D") ? "" : threadTs].join(":");
   const [row] = await db.execute<{ value: string }>(sql`

@@ -1,5 +1,6 @@
 /** Shared responses for web conversations, scheduled tasks and Slack invitations. */
 import type { DocRequestAnswer, DocRequestNames, DocRequestState } from "./doc-access-copy";
+import type { NextStepActionSetView } from "./next-step-actions";
 import type { News } from "./news";
 
 /**
@@ -152,6 +153,24 @@ export type NextStepUse =
   | { action: "accepted"; method: "keyboard" | "touch" }
   /** `edited`: the member changed it first. */
   | { action: "sent"; edited: boolean };
+
+/** Which surface displayed or clicked a next-step button on a shared web conversation. */
+export type NextStepClient = "web" | "app";
+
+/** `POST /eve/v1/web/next-step`: a suggested next message and 0–3 clickable follow-up buttons. */
+export type NextStepReply = { suggestion: string | null; actionSet?: NextStepActionSetView | null };
+
+/** `GET /eve/v1/web/next-step`: the active or settled-schedule action buttons for a conversation. */
+export type NextStepStateReply = { actionSet: NextStepActionSetView | null };
+
+/** `POST /eve/v1/web/next-step/shown`: records the first visible render of an open button set. */
+export type NextStepShownRequest = { token: string; conversation?: string; client?: NextStepClient };
+
+/** `POST /eve/v1/web/next-step/action`: claims and dispatches one clicked button. */
+export type NextStepActionRequest = { token: string; index: number; conversation?: string; client?: NextStepClient };
+
+/** `POST /eve/v1/web/next-step/action` (202): the dispatched message and updated button state. */
+export type NextStepActionReply = { status: "dispatched"; messageId: string; text: string; actionSet: NextStepActionSetView | null };
 
 /**
  * `POST /api/orgs/{orgId}/reminders`: the new task. With `platform: "slack"` it writes to the member's own Slack DM, and to a

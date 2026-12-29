@@ -1,6 +1,7 @@
 import { db, resolveTimeZone, tables } from "@waka/db";
 import { wallClock, wallToInstant } from "@waka/db/reminder-schedule";
-import { and, eq, isNull, lt, or, sql } from "drizzle-orm";
+import { and, eq, gte, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 
 import { captureProductEvent } from "./analytics/product-server";
 import { currentSubscriptionWhere } from "./billing/stripe";
@@ -9,6 +10,8 @@ import { currentSubscriptionWhere } from "./billing/stripe";
 export const ROUTINE_KINDS = ["heartbeat", "workflow_discovery"] as const;
 export type RoutineKind = (typeof ROUTINE_KINDS)[number];
 export type RoutineState = typeof tables.proactiveRoutineState.$inferSelect;
+/** On for every team with Slack or Teams until an admin pauses it. The other routine is off until an admin turns it on. */
+const ON_BY_DEFAULT: RoutineKind = "heartbeat";
 type QuietPause = "quiet_small_workspace" | "quiet_free_84d";
 
 const DAY_MS = 86_400_000;
@@ -48,7 +51,7 @@ function discoveryAfter(from: Date, businessDays: number, timeZone: string): Dat
   return wallToInstant({ year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate(), hour: DISCOVERY_HOUR, minute: 0 }, timeZone);
 }
 
-/** Counted from the last run, or from the Slack installation. A date that has passed moves to the next business day. */
+/** Counted from the last run, or from the installation of the chat app. A date that has passed moves to the next business day. */
 export function nextDiscoveryAt(since: Date, proposalCount: number, now: Date, timeZone: string): Date {
   const at = discoveryAfter(since, DISCOVERY_GAPS[Math.min(proposalCount, DISCOVERY_GAPS.length - 1)]!, timeZone);
   return at > now ? at : discoveryAfter(now, 1, timeZone);
@@ -62,7 +65,7 @@ export type QuietFacts = {
   /** Null before the first recorded message. The state row's age then stands in for it. */
   lastActivityAt: Date | null;
   state: Pick<RoutineState, "createdAt" | "pausedAt">;
-  /** Full members of the Slack workspace. Called only when the small-workspace rule could apply; null when unknown. */
+  /** Full members of the Slack workspace. Called only when the small-workspace rule could apply; null when unknown or when the team also uses Teams. */
   slackMembers: () => Promise<number | null>;
 };
 
@@ -84,7 +87,7 @@ export async function quietDecision({ now, paid, installedAt, lastActivityAt, st
   return quietDays >= 21 ? "wait" : "run";
 }
 
-/** A person wrote to Waka, or in a Slack channel Waka is in. Never call this for scheduled runs, events or billing rows. */
+/** A person wrote to Waka, or in a Slack or Teams channel Waka is in. Never call this for scheduled runs, events or billing rows. */
 export async function recordHumanActivity(organizationId: string, at = new Date()): Promise<void> {
   const { organization, proactiveRoutineState: state } = tables;
   await db.update(organization).set({ lastHumanActivityAt: at }).where(and(
@@ -107,34 +110,51 @@ export async function routineTeam(organizationId: string) {
     where: { id: organizationId },
     columns: { id: true, name: true, timeZone: true, replyLanguage: true, workspaceInstructions: true, lastHumanActivityAt: true },
     with: {
-      slackConnection: { columns: { id: true, slackTeamId: true, createdAt: true, createdById: true } },
+      slackConnection: { columns: { id: true, slackTeamId: true, createdAt: true, createdById: true }, with: { createdBy: { columns: { timeZone: true } } } },
+      teamsConnection: { columns: { id: true, createdAt: true }, with: { createdBy: { columns: { timeZone: true } } } },
       subscriptions: { where: currentSubscriptionWhere, columns: { id: true }, limit: 1 },
       proactiveRoutines: true,
     },
   });
-  return team && { ...team, timeZone: resolveTimeZone(null, team.timeZone) };
+  // Many teams never set a time zone. The person who connected the chat app is the best guess at where the team works.
+  const installerZone = team?.slackConnection?.createdBy?.timeZone ?? team?.teamsConnection?.createdBy?.timeZone;
+  return team && { ...team, timeZone: resolveTimeZone(team.timeZone, installerZone), timeZoneKnown: !!(team.timeZone ?? installerZone) };
 }
 
 export type RoutineTeam = NonNullable<Awaited<ReturnType<typeof routineTeam>>>;
 
-export function plannedAt(kind: RoutineKind, state: Pick<RoutineState, "lastRunAt" | "proposalCount"> | undefined, team: Pick<RoutineTeam, "timeZone" | "slackConnection">, now: Date): Date | null {
-  if (!team.slackConnection) return null;
-  if (kind === "heartbeat") return nextHeartbeatAt(now, team.timeZone);
-  return nextDiscoveryAt(state?.lastRunAt ?? team.slackConnection.createdAt, state?.proposalCount ?? 0, now, team.timeZone);
+/** When the team connected its first chat app, or null without one. */
+export function chatInstalledAt({ slackConnection: slack, teamsConnection: teams }: Pick<RoutineTeam, "slackConnection" | "teamsConnection">): Date | null {
+  return slack && teams ? new Date(Math.min(slack.createdAt.getTime(), teams.createdAt.getTime())) : slack?.createdAt ?? teams?.createdAt ?? null;
 }
 
-/** Pause or resume by an admin. A routine is off until its first resume. Null when nothing changed. */
+export function plannedAt(kind: RoutineKind, state: Pick<RoutineState, "lastRunAt" | "proposalCount"> | undefined, team: Pick<RoutineTeam, "timeZone" | "slackConnection" | "teamsConnection">, now: Date): Date | null {
+  const installedAt = chatInstalledAt(team);
+  if (!installedAt) return null;
+  if (kind === "heartbeat") return nextHeartbeatAt(now, team.timeZone);
+  return nextDiscoveryAt(state?.lastRunAt ?? installedAt, state?.proposalCount ?? 0, now, team.timeZone);
+}
+
+/** The state a team sees. Without a row, the routine still has its default. */
+export function routineStatus(kind: RoutineKind, row: Pick<RoutineState, "status" | "pauseReason"> | undefined) {
+  if (row) return { status: row.status, pauseReason: row.pauseReason };
+  return kind === ON_BY_DEFAULT ? { status: "active" as const, pauseReason: null } : { status: "paused" as const, pauseReason: "not_enabled" as const };
+}
+
+/** Pause or resume by an admin. Null when nothing changed. */
 export async function setRoutinePaused(input: { organizationId: string; userId: string; source?: "agent"; kind: RoutineKind; paused: boolean; now?: Date }) {
   const { organizationId, userId, source, kind, paused, now = new Date() } = input;
   const { proactiveRoutineState: state } = tables;
   const team = await routineTeam(organizationId);
   if (!team) return null;
   const current = team.proactiveRoutines.find(row => row.kind === kind);
+  const before = routineStatus(kind, current);
+  if (!current && paused === (before.status === "paused")) return null;
   const change = paused
     ? { status: "paused" as const, pauseReason: "manual" as const, pausedByUserId: userId, pausedAt: now, nextEligibleAt: null }
     // Moving pausedAt to the resume keeps the same quiet period from pausing it again.
     : { status: "active" as const, pauseReason: null, pausedByUserId: null, pausedAt: now, nextEligibleAt: plannedAt(kind, current, team, now) };
-  const [created] = paused || current ? [] : await db.insert(state).values({ organizationId, kind, ...change, pausedAt: null }).onConflictDoNothing().returning();
+  const [created] = current ? [] : await db.insert(state).values({ organizationId, kind, ...change, pausedAt: paused ? now : null }).onConflictDoNothing().returning();
   const [row] = created ? [created] : await db.update(state).set(change).where(and(
     eq(state.organizationId, organizationId), eq(state.kind, kind),
     // Pausing a quietly paused routine makes the pause permanent.
@@ -142,18 +162,33 @@ export async function setRoutinePaused(input: { organizationId: string; userId: 
   )).returning();
   if (row) {
     captureProductEvent("waka_system_routine_toggled", { orgId: organizationId, userId, source }, {
-      routine: kind, action: paused ? "pause" : "resume", previous: current ? current.pauseReason ?? "none" : "not_enabled",
+      routine: kind, action: paused ? "pause" : "resume", previous: before.pauseReason ?? "none",
     });
   }
   return row ?? null;
 }
 
-/** Plan the active routines that have no next run. */
+/**
+ * Start the routine that is on by default, then plan the active routines that have no next run. It starts only for a
+ * team where someone wrote in the last day, so a team that left long ago gets no message out of nowhere, and only when
+ * a time zone is known: 9:00 UTC is the middle of the night for some teams.
+ */
 export async function planRoutines(now: Date, limit = 200): Promise<void> {
-  const { proactiveRoutineState: state, slackConnection } = tables;
+  const { organization, proactiveRoutineState: state, slackConnection: slack, teamsConnection: teams, user } = tables;
+  const teamsInstaller = alias(user, "teams_installer");
+  const connected = or(isNotNull(slack.id), isNotNull(teams.id));
+  const fresh = await db.select({ organizationId: organization.id }).from(organization)
+    .leftJoin(slack, eq(slack.organizationId, organization.id)).leftJoin(teams, eq(teams.organizationId, organization.id))
+    .leftJoin(state, and(eq(state.organizationId, organization.id), eq(state.kind, ON_BY_DEFAULT)))
+    .leftJoin(user, eq(user.id, slack.createdById)).leftJoin(teamsInstaller, eq(teamsInstaller.id, teams.createdById))
+    .where(and(
+      gte(organization.lastHumanActivityAt, new Date(now.getTime() - DAY_MS)), connected, isNull(state.id),
+      or(isNotNull(organization.timeZone), isNotNull(user.timeZone), isNotNull(teamsInstaller.timeZone)),
+    )).limit(limit);
+  if (fresh.length) await db.insert(state).values(fresh.map(team => ({ ...team, kind: ON_BY_DEFAULT }))).onConflictDoNothing();
   const unplanned = await db.select({ id: state.id, organizationId: state.organizationId, kind: state.kind }).from(state)
-    .innerJoin(slackConnection, eq(slackConnection.organizationId, state.organizationId))
-    .where(and(eq(state.status, "active"), isNull(state.nextEligibleAt))).limit(limit);
+    .leftJoin(slack, eq(slack.organizationId, state.organizationId)).leftJoin(teams, eq(teams.organizationId, state.organizationId))
+    .where(and(eq(state.status, "active"), isNull(state.nextEligibleAt), connected)).limit(limit);
   for (const { id, organizationId, kind } of unplanned) {
     const team = await routineTeam(organizationId);
     const row = team?.proactiveRoutines.find(item => item.id === id);

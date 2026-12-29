@@ -34,18 +34,19 @@ test("admins turn on, pause and resume system routines, members only read them",
   const page = await t.page(admin);
   let list = await open(page);
   t.assert.equal(await list.getByRole("listitem").count(), 2);
-  t.assert.equal(await list.getByText("An admin can turn it on.").count(), 2);
+  t.assert.equal(await list.getByText("An admin can turn it on.").count(), 1);
   t.assert.equal(await page.getByRole("button", { name: "New automation" }).count(), 0, "nothing to create here");
 
+  await t.query('UPDATE organization SET "timeZone"=$2 WHERE id=$1', [team.id, "Europe/Berlin"]);
   await t.query(`INSERT INTO slack_connection(id,"organizationId","slackTeamId","slackTeamName","appId","botUserId","botTokenSealed","updatedAt")
     VALUES ($1,$2,$1,'Paper Kite','A','U','unused',now())`, [randomUUID(), team.id]);
   list = await open(page);
-  t.assert.equal(await list.getByText("An admin can turn it on.").count(), 2, "connecting Slack starts nothing");
-  t.assert.equal(await list.getByText("Off", { exact: true }).count(), 2);
-  await shot(t, page, "system-routines-off", "Both routines are off until an admin turns them on.");
-  await list.getByRole("button", { name: "Turn on Heartbeat" }).click();
+  t.assert.equal(await list.getByText(/^Next check /).count(), 1, "Heartbeat is on once Slack is connected");
+  t.assert.equal(await list.getByText("Off", { exact: true }).count(), 1);
+  await shot(t, page, "system-routines-default", "Heartbeat is on by default. Workflow Discovery is off until an admin turns it on.");
+  await list.getByRole("button", { name: "Turn on Workflow Discovery" }).click();
   await page.getByText("System routine turned on", { exact: true }).waitFor();
-  t.assert.equal(await list.getByText(/^Next check /).count(), 1, "each routine is turned on by itself");
+  t.assert.equal(await list.getByText(/^Next check /).count(), 2);
   await shot(t, page, "system-routines", "System routines show what Waka checks, when it checks next, and Pause.");
   await list.getByRole("button", { name: "Pause Heartbeat" }).click();
   await page.getByText("System routine paused", { exact: true }).waitFor();
@@ -62,7 +63,7 @@ test("admins turn on, pause and resume system routines, members only read them",
 
   await list.getByRole("button", { name: "Resume Heartbeat" }).click();
   await page.getByText("System routine resumed", { exact: true }).waitFor();
-  await list.getByText(/^Next check /).waitFor();
+  await list.getByText(/^Next check /).nth(1).waitFor();
 });
 
 test("admins turn on out-of-office cover, members see why they cannot", async t => {

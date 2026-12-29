@@ -1,8 +1,9 @@
-import { batch, cleanup, computed, lifecycle, signal, type Signal } from "nsh";
+import { batch, cleanup, computed, effect, lifecycle, signal, untracked, type Signal } from "nsh";
 import { Haptics } from "nsh/mobile";
 
 import type { ChatHistory, JobResult, NewJob } from "../../../packages/protocol/src/api";
 import { webBatchCard } from "../../../packages/protocol/src/batch-selection";
+import type { NextStepActionSetView } from "../../../packages/protocol/src/next-step-actions";
 import {
   clickMessage, isPostedCard, MAX_REPLY_WAIT_MS, parseApprovalCardContent, parseClickMessage, resolveChatMessagePrompt, scheduledReply, stopWebSend, WEB_CHAT_INTRO,
   webReplyPrefix, withoutNarration,
@@ -35,11 +36,24 @@ export type OpenPrompt = NonNullable<ReturnType<Chat["open"]>>;
  */
 type Unsettled = { id: string; text: string; files: Upload[]; at: number; shown: ChatMessage | null; own: boolean; posting: boolean; known: boolean; suggested: string | null };
 
+/** A button click that the server already accepted, handed off across page recreations. */
+export type PendingFollow = { id: string; text: string; at: number };
+
 /**
  * What outlives the page of each conversation: what was last read of it, to show while the server answers, the IDs of what was written here,
- * what Waka suggested to write next, and what is on its way. The page is made again when the window becomes wide or narrow.
+ * what Waka suggested to write next, active follow-up buttons, and what is on its way. The page is made again when the window becomes wide or narrow.
  */
-export type Kept = Map<string, { messages: ChatMessage[] | null; written: Set<string>; step: Signal<NextStep | null>; unsettled: Unsettled[] }>;
+export type Kept = Map<string, {
+  messages: ChatMessage[] | null;
+  written: Set<string>;
+  step: Signal<NextStep | null>;
+  actions: Signal<NextStepActionSetView | null>;
+  actionError: Signal<"expired" | "failed" | null>;
+  submittingAction: Signal<number | null>;
+  shownActionTokens: Set<string>;
+  pendingFollow: Signal<PendingFollow | null>;
+  unsettled: Unsettled[];
+}>;
 
 /**
  * The member's own conversation with Waka, which is the web chat page's too, or the one about a job. `onChange` is called when the server took
@@ -47,7 +61,17 @@ export type Kept = Map<string, { messages: ChatMessage[] | null; written: Set<st
  */
 export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void) {
   const place = job?.id ?? "chat";
-  const record = kept.get(place) ?? { messages: null, written: new Set<string>(), step: signal<NextStep | null>(null), unsettled: [] };
+  const record = kept.get(place) ?? {
+    messages: null,
+    written: new Set<string>(),
+    step: signal<NextStep | null>(null),
+    actions: signal<NextStepActionSetView | null>(null),
+    actionError: signal<"expired" | "failed" | null>(null),
+    submittingAction: signal<number | null>(null),
+    shownActionTokens: new Set<string>(),
+    pendingFollow: signal<PendingFollow | null>(null),
+    unsettled: [],
+  };
   kept.set(place, record);
   const messages = signal<ChatMessage[]>(record.messages ?? []);
   const loaded = signal(record.messages !== null);
@@ -205,6 +229,11 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
     const shown: ChatMessage | null = hidden ? null : { id, role: "user", text, at: new Date(at).toISOString(), files: stored.map(({ url, filename }) => asFile(url, filename)) };
     const sent: Unsettled = { id, text, files, at, shown, own: !hidden && (!metadata || Boolean(metadata.job)), posting: true, known: false, suggested };
     record.unsettled.push(sent);
+    if (sent.own) {
+      record.actionError.set(null);
+      const scheduleStatus = record.actions()?.scheduleState?.status;
+      if (scheduleStatus !== "setting" && scheduleStatus !== "waiting_confirmation") record.actions.set(null);
+    }
     batch(() => {
       caughtUp.set(true);
       wait(id, at);
@@ -279,13 +308,32 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
     void send(text, { job: start });
   }
 
+  /** Follows a next-step button click already accepted by the server. `own: false` keeps button text out of the composer on failure. */
+  function followDispatched(id: string, text: string, at = Date.now()) {
+    if (closed || sending() === id) return;
+    const shown: ChatMessage = { id, role: "user", text, at: new Date(at).toISOString(), files: [] };
+    const sent: Unsettled = { id, text, files: [], at, shown, own: false, posting: false, known: true, suggested: null };
+    if (!record.unsettled.some((item) => item.id === id)) record.unsettled.push(sent);
+    batch(() => {
+      loaded.set(true);
+      caughtUp.set(true);
+      wait(id, at);
+      messages.update((current) => current.some((message) => message.id === id) ? current : [...current, shown]);
+    });
+    onChange();
+    void settle(id, false);
+  }
+
   /** Goes on waiting for what an earlier page of this conversation sent. */
   function follow({ id, at }: Unsettled) {
     batch(() => {
       loaded.set(true);
       caughtUp.set(true);
       wait(id, at);
-      messages.update((current) => [...current, ...record.unsettled.flatMap(({ shown }) => shown ?? [])]);
+      messages.update((current) => {
+        const seen = new Set(current.map((message) => message.id));
+        return [...current, ...record.unsettled.flatMap(({ shown }) => shown && !seen.has(shown.id) ? [shown] : [])];
+      });
     });
     void settle(id, false);
   }
@@ -338,9 +386,22 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
   const last = record.unsettled.at(-1);
   if (last) follow(last);
   else if (job?.start) begin();
+  effect(() => {
+    const next = record.pendingFollow();
+    if (!next || closed) return;
+    untracked(() => {
+      record.pendingFollow.set(null);
+      followDispatched(next.id, next.text, next.at);
+    });
+  });
   // How a job stands comes with the list of jobs, so out of sight only the member's own conversation is read.
   whileOpen(IDLE_REFRESH_MS, () => { if (!sending() && (!job?.start || messages().length)) void refresh(); }, () => !job && notifies());
   cleanup(() => { closed = true; });
 
-  return { place, step: record.step, caughtUp, wrote: (id: string) => record.written.has(id), items, shown, results, loaded, failed, sending, greeting, streamed, since, stopped, stopFailed, returned, waiting, picked, open, untouched, greet, begin, refresh, send, stop, answer, promptOf };
+  return {
+    place, step: record.step, actions: record.actions, actionError: record.actionError, submittingAction: record.submittingAction,
+    shownActionTokens: record.shownActionTokens, pendingFollow: record.pendingFollow, notifyJobs: onChange,
+    caughtUp, wrote: (id: string) => record.written.has(id), items, shown, results, loaded, failed, sending, greeting, streamed,
+    since, stopped, stopFailed, returned, waiting, picked, open, untouched, greet, begin, refresh, send, stop, answer, promptOf, followDispatched,
+  };
 }

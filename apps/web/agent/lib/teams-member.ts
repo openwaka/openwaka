@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { isPlaceholderEmail } from "../../lib/auth/placeholder-email";
+import { recordHumanActivity } from "../../lib/proactive-updates";
 import { acceptLanguageLocale, isLocale, type Locale } from "../../lib/locale";
 import { withOrg } from "../../lib/org-link";
 import { teamAdminNames, teamsAccess } from "../../lib/teams-access";
@@ -16,7 +17,7 @@ import { claimNotice } from "./notice-limit";
 import { goalCopy } from "./teams-approval-card";
 import { teamsRetryCheck } from "./teams-directory";
 import { withPrivateChatLink } from "./teams-private-chat";
-import { teamsChannelHost, followsTeamsThread, isTeamsShared, markTeamsShared, rememberTeamsMessage, reviseTeamsMessage, setTeamsFollow, teamsFollowEnabled, teamsChannelContext, teamsSharedChannel, type TeamsRoom } from "./teams-history";
+import { teamsChannelHost, followsTeamsThread, isTeamsShared, markTeamsShared, noteTeamsActivity, rememberTeamsMessage, reviseTeamsMessage, setTeamsFollow, teamsFollowEnabled, teamsChannelContext, teamsSharedChannel, type TeamsRoom } from "./teams-history";
 
 const identifier = z.string().min(1).refine(value => value.trim() === value);
 const profile = z.object({
@@ -538,8 +539,14 @@ export async function admitTeamsMessage(activity: TeamsMessageActivity, target: 
   const ambient = follow && (topLevel || !await followsTeamsThread(room, root!) ||
     (activity.scope === "channel" && !await teamsFollowEnabled(room)));
   const ambientKey = JSON.stringify([link.id, room.room, activity.from.id, activity.from.aadObjectId]);
+  /** A person wrote in a channel or group chat with only colleagues. Routines look only at teams where that happened. */
+  const active = async () => {
+    const team = activity.scope === "channel" && z.object({ channelData: z.object({ team: z.object({ id: z.string().min(1) }) }) }).safeParse(activity.raw).data?.channelData.team.id;
+    await Promise.all([team && noteTeamsActivity(room, team), ambient && recordHumanActivity(link.organizationId)])
+      .catch(() => console.warn("Could not record team activity"));
+  };
   if (ambient && (ambientSenders.get(ambientKey) ?? 0) > Date.now()) {
-    await remember();
+    await Promise.all([remember(), active()]);
     return null;
   }
   const command = activity.scope === "channel" && activity.isBotMentioned &&
@@ -553,6 +560,7 @@ export async function admitTeamsMessage(activity: TeamsMessageActivity, target: 
     activity.attachments.some(file => file.contentType !== "text/html" || file.name || file.contentUrl));
   if (unsupported && !activity.isBotMentioned) return null;
   if (follow && person) await remember();
+  if (person && !fingerprint && !stopping) await active();
   if (ambient) {
     if (person) {
       if (ambientSenders.size >= 5000) ambientSenders.clear();

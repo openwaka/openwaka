@@ -1,14 +1,14 @@
 ---
 id: proactive-updates
 title: Proaktive Updates und Abwesenheitsvertretung
-summary: Wann Waka in Slack von sich aus schreibt, wie Admins die Systemroutinen einschalten oder pausieren und wie Waka Sachfragen für abwesende Teammitglieder beantwortet.
+summary: Wann Waka in Slack oder Teams von sich aus schreibt, wie Admins die Systemroutinen pausieren oder einschalten und wie Waka Sachfragen für abwesende Teammitglieder beantwortet.
 ---
 
 ## Überblick
 
 Diese drei Funktionen sind unabhängig von [Antworten ohne @Erwähnung](channel-slack.md). Die Vertretung hat Vorrang.
 
-- **Heartbeat** sucht nach blockierter Arbeit: eine geplante Team-Automatisierung, die immer wieder fehlschlägt, eine Frage, die niemand beantwortet hat, oder ein Doc, das laut neueren Nachrichten veraltet ist. Waka sagt, was feststeckt, und bietet einen nächsten Schritt an.
+- **Heartbeat** sucht nach blockierter Arbeit: eine geplante Team-Automatisierung, die immer wieder fehlschlägt, eine Frage, die niemand beantwortet hat, oder ein Doc, das laut neueren Nachrichten veraltet ist. Bevor Waka schreibt, schlägt Waka nach, was sich klären lässt, etwa eine fehlende Tatsache im Web, und nennt das Ergebnis.
 - **Wiederkehrende Arbeit erkennen** (Workflow Discovery) sucht nach Arbeit, die jemand immer wieder von Hand erledigt, etwa einen Bericht an jedem Freitag. Waka teilt dieser Person mit, was aufgefallen ist, und bietet an, das zu übernehmen.
 - **Abwesenheitsvertretung** beantwortet eine Sachfrage im Thread, wenn das erwähnte Teammitglied abwesend ist. Sie ist aus, bis ein Admin sie einschaltet.
 
@@ -16,11 +16,11 @@ Die meisten Prüfungen enden ohne Nachricht. Waka schreibt nur, wenn es etwas Ko
 
 ## Verfügbarkeit und Voraussetzungen
 
-Alle drei brauchen einen [verbundenen Slack-Workspace](channel-slack.md) und verbrauchen Teamguthaben, auch wenn eine Prüfung ohne Nachricht endet. Ist das Guthaben aufgebraucht, pausieren sie, bis wieder Guthaben da ist.
+Heartbeat und „Wiederkehrende Arbeit erkennen“ gibt es in [Slack](channel-slack.md) und [Teams](channel-teams.md), die Vertretung nur in Slack. Alle drei verbrauchen Teamguthaben, auch wenn eine Prüfung ohne Nachricht endet. Ist das Guthaben aufgebraucht, pausieren sie, bis wieder Guthaben da ist.
 
-Heartbeat und „Wiederkehrende Arbeit erkennen“ heißen zusammen Systemroutinen. Sie sind aus, bis ein Admin sie einzeln einschaltet. Die Verbindung mit Slack startet sie nicht. Alle im Team können sie sehen. Nur Admins können sie einschalten, pausieren, fortsetzen oder die Vertretung einschalten.
+Heartbeat und „Wiederkehrende Arbeit erkennen“ heißen zusammen Systemroutinen. Heartbeat ist in jedem Team mit Slack oder Teams an, bis ein Admin die Routine pausiert. „Wiederkehrende Arbeit erkennen“ ist aus, bis ein Admin sie einschaltet. Alle im Team können sie sehen. Nur Admins können sie einschalten, pausieren, fortsetzen oder die Vertretung einschalten.
 
-Waka liest geplante Team-Automatisierungen, Team-Docs und die öffentlichen Kanäle, denen Waka beigetreten ist. Für die Vertretung kann Waka auch den privaten Kanal lesen, in dem die Frage gestellt wurde.
+Waka liest geplante Team-Automatisierungen, Team-Docs und die öffentlichen Slack-Kanäle, denen Waka beigetreten ist. In Teams bleibt jede Prüfung in einem einzigen Teams-Team: Sie liest dessen Standardkanäle und schreibt nur dort oder an dessen Mitglieder. Die nächste geht in ein anderes Team, in dem jemand geschrieben hat. Für die Vertretung kann Waka auch den privaten Kanal lesen, in dem die Frage gestellt wurde.
 
 ## Verwendung
 
@@ -31,7 +31,7 @@ Waka liest geplante Team-Automatisierungen, Team-Docs und die öffentlichen Kan�
 5. Sich vertreten lassen: Setzen Sie einen Slack-Status, der Ihre Abwesenheit zeigt, etwa „Urlaub“, „Out of office“ oder 🌴. Erwähnt Sie jemand in einem Kanal, kann Waka im Thread antworten. Die Antwort nennt Ihren Namen, verlinkt die Quelle und weist darauf hin, dass Waka nichts für Sie freigeben oder entscheiden kann.
 6. Zurückkommen: Entfernen Sie den Status. Nach Ihrer nächsten Nachricht in einem Kanal, in dem Waka ist, erhalten Sie eine Direktnachricht mit Links zu bis zu fünf Threads, die Waka in den letzten 30 Tagen beantwortet hat.
 
-Wann geprüft wird, in der Zeitzone des Teams:
+Wann geprüft wird, in der Zeitzone des Teams oder, wenn keine festgelegt ist, in der Zeitzone der Person, die Slack oder Teams verbunden hat:
 
 - Heartbeat prüft montags bis freitags gegen 9:00 und 15:00 Uhr. Hat seit der letzten Prüfung niemand geschrieben, fällt die nächste aus.
 - „Wiederkehrende Arbeit erkennen“ läuft zum ersten Mal innerhalb von etwa zwei Werktagen nach dem Einschalten. Nach jedem Angebot wartet Waka länger: 5, 10, dann 20 Werktage.
@@ -44,8 +44,9 @@ Wenn es im Team ruhig wird:
 
 ## Grenzen
 
-- Eine Prüfung sendet höchstens eine Kanalnachricht und fünf Direktnachrichten. Jede Direktnachricht betrifft nur die eigene Arbeit der Person.
-- Systemroutinen lesen nie private Kanäle, Direktnachrichten, mit anderen Unternehmen geteilte Kanäle, persönliche Automatisierungen, private Dateien oder das persönliche Gedächtnis.
+- Eine Prüfung sendet höchstens eine Kanalnachricht und fünf Direktnachrichten. Jede Direktnachricht betrifft nur die eigene Arbeit der Person. Ein Kanal erhält durch diese Prüfungen höchstens eine Nachricht am Tag. Geht es um etwas, das jemand geschrieben hat, antwortet Waka in diesem Thread.
+- Heartbeat kann im Web suchen, öffentliche Seiten öffnen und prüfen, ob eine Domain registriert ist. Suchbegriffe gehen an einen Suchdienst. Waka ist angewiesen, Kunden, Personen, interne Projekte und Zahlen wegzulassen. Ein Name, den Sie öffentlich verwenden möchten, kann für sich allein gesucht werden. Waka öffnet nur Seiten aus Suchergebnissen oder solche, die in Ihren Nachrichten und Docs stehen.
+- Systemroutinen lesen nie private Kanäle, Direktnachrichten, Kanäle mit Gästen oder anderen Unternehmen, Teams-Kanäle mit `follow-ups off`, persönliche Automatisierungen, private Dateien oder das persönliche Gedächtnis.
 - Bei einer Prüfung oder Vertretung erstellt Waka keine Automatisierungen, bearbeitet keine Docs und ändert nichts in anderen Apps. Endet die Arbeit mit etwas Sensiblem, etwa E-Mails an Kunden oder Zahlungen, bietet Waka einen Entwurf an, den eine Person prüft.
 - Die Vertretung nennt nur Fakten aus Team-Docs oder Kanalnachrichten. Bei Freigaben, Entscheidungen, Meinungen, Zusagen und vertraulichen Themen oder ohne Quelle schweigt Waka.
 - Waka antwortet pro Thread einmal und nur, wenn die Nachricht genau ein abwesendes Teammitglied und sonst niemanden erwähnt. In Direktnachrichten, Gruppennachrichten und Kanälen mit Gästen oder anderen Unternehmen gibt es keine Vertretung. Hat die abwesende Person schon geantwortet, hält Waka sich heraus.

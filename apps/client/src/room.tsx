@@ -10,14 +10,16 @@ import type { JobResult } from "../../../packages/protocol/src/api";
 import { APPROVAL_COPY, inferApprovalLocale } from "../../../packages/protocol/src/approval-copy";
 import { answeredIndices, batchCopy, ROW_BREAK, webBatchCard } from "../../../packages/protocol/src/batch-selection";
 import { CHAT_UPLOAD_MAX_BYTES } from "../../../packages/protocol/src/chat-upload-limits";
+import type { Locale } from "../../../packages/protocol/src/locale";
 import { readReport } from "../../../packages/protocol/src/morning-updates";
+import { formatScheduleStateText, NEXT_STEP_COPY } from "../../../packages/protocol/src/next-step-actions";
 import { docAccessMessage, parseApprovalCardContent, parseChatSignIn, scheduledReply, settledApproval, withoutPromptAnswers, type ChatPromptOption, type ChatSignInSettled } from "../../../packages/protocol/src/web-chat";
 import type { Chat, ChatMessage, OpenPrompt } from "./chat";
 import { Attachments, createPictures, isPicture, readReply } from "./files";
-import { createNextStep } from "./next-step";
+import { createNextStep, type NextStepController } from "./next-step";
 import type { AwayRequest, Requests } from "./requests";
 import { openLink, serverUrl } from "./session";
-import { android, barItem, Card, Cta, divided, Icon, IconButton, Idea, RIPPLE, RoundBack, Row, tickBox, topSpace, wide, type Mood } from "./ui";
+import { android, barItem, Card, Cta, divided, Icon, IconButton, Idea, RIPPLE, RoundBack, Row, TextButton, tickBox, topSpace, wide, type Mood } from "./ui";
 import { Headline, Parts, partsOf, PROSE, PROSE_PARTS } from "./update";
 import { AttachButton, createUploads, Tray } from "./uploads";
 import { createVoice, VoiceBar } from "./voice";
@@ -416,8 +418,79 @@ export function Conversation(props: { room: Room; testID: string; children: JSX.
   );
 }
 
+/** Clickable follow-up buttons below Waka's latest reply, plus live schedule status feedback. */
+function NextStepActions(props: { next: NextStepController; onOpenTask?: (taskId: string) => void }) {
+  const { actionSet, actionError, submittingAction, clickAction } = props.next;
+  const locale = () => t("common.language") as Locale;
+  const copy = () => NEXT_STEP_COPY[locale()];
+  return (
+    <If
+      when={actionError() !== "expired"}
+      else={<Text testID="next-step-actions" role="status" class="text-sm leading-5 text-muted-foreground">{copy().expired}</Text>}
+    >
+      <If when={actionSet()}>
+        {(set) => (
+          <If
+            when={set().status === "claimed" ? set().scheduleState : undefined}
+            else={
+              <If when={set().status === "open" && set().actions.length}>
+                <View testID="next-step-actions" class="w-full gap-2">
+                  <View accessibilityLabel={copy().cardPrompt} class="flex-row flex-wrap gap-2">
+                    <Each of={set().actions} key="index">
+                      {(action, index) => {
+                        const busy = () => submittingAction() === index();
+                        return (
+                          <Button
+                            testID={`next-step-action-${index()}`}
+                            disabled={submittingAction() !== null}
+                            onPress={() => void clickAction(index())}
+                            android={RIPPLE}
+                            class="min-h-11 flex-row items-center gap-2 rounded-[18px] border border-border bg-card px-3.5 py-2 active:bg-muted disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-link"
+                          >
+                            <Icon
+                              name={busy() ? "loader" : action().kind === "schedule" ? "clock" : "messageCircle"}
+                              size={16}
+                              class={action().kind === "schedule" && !busy() ? "tint-link" : "tint-muted-foreground"}
+                            />
+                            <Text class="shrink text-[15px] font-medium leading-5 text-foreground">{action().label}</Text>
+                          </Button>
+                        );
+                      }}
+                    </Each>
+                  </View>
+                  <If when={actionError() === "failed"}>
+                    <Text role="alert" class="text-sm leading-5 text-destructive">{copy().actionFailed}</Text>
+                  </If>
+                </View>
+              </If>
+            }
+          >
+            {(state) => (
+              <View
+                testID="next-step-schedule-status"
+                accessibilityLiveRegion="polite"
+                class="flex-row flex-wrap items-center gap-2 self-start rounded-2xl border border-border bg-muted px-3.5 py-2.5"
+              >
+                <Icon
+                  name={state().status === "setting" ? "loader" : state().status === "waiting_confirmation" ? "clock" : state().status === "scheduled" ? "check" : "x"}
+                  size={16}
+                  class={state().status === "scheduled" ? "tint-success" : state().status === "waiting_confirmation" ? "tint-link" : "tint-muted-foreground"}
+                />
+                <Text class="shrink text-sm leading-5 text-foreground">{formatScheduleStateText(state(), locale())}</Text>
+                <If when={state().status === "scheduled" && props.onOpenTask}>
+                  <TextButton label={copy().viewOrCancel} onPress={() => { const st = state(); if (st.status === "scheduled") props.onOpenTask?.(st.taskId); }} />
+                </If>
+              </View>
+            )}
+          </If>
+        )}
+      </If>
+    </If>
+  );
+}
+
 /** The conversation under its bar. `foot` belongs to the job's latest report, or follows the last message while there is none. `run` shows a run that brought no result. */
-export function Stream(props: { room: Room; foot?: JSX.Element; run?: (run: () => JobResult) => JSX.Element }) {
+export function Stream(props: { room: Room; next?: NextStepController; onOpenTask?: (taskId: string) => void; foot?: JSX.Element; run?: (run: () => JobResult) => JSX.Element }) {
   const { chat, card } = props.room;
   /** The request to decide on, under the message that asks. One from another app waits for a running reply, which comes above it. */
   const asked = () => chat.sending() ? null : card();
@@ -439,10 +512,14 @@ export function Stream(props: { room: Room; foot?: JSX.Element; run?: (run: () =
         class="flex-1"
         contentStyle={{ gap: 18, paddingTop: barSpace() + (android() ? 14 : 0), paddingBottom: 16, paddingHorizontal: side(20) }}
         // What waits stands at the end. Unlike a row, the footer is never reused, so what was unticked stays so when it scrolls away.
+        // Next-step schedule status stays visible outside `!chat.sending()` and `asked()` so "setting" and "waiting_confirmation" are never hidden.
         footer={
-          <If when={asked()} else={<If when={!chat.sending() && !report()}>{props.foot}</If>}>
-            {(open) => <Decision room={props.room} open={open()} />}
-          </If>
+          <View class="gap-3">
+            <If when={props.next}>{(next) => <NextStepActions next={next()} onOpenTask={props.onOpenTask} />}</If>
+            <If when={asked()} else={<If when={!chat.sending() && !report()}>{props.foot}</If>}>
+              {(open) => <Decision room={props.room} open={open()} />}
+            </If>
+          </View>
         }
       >
         {(message) => <Message message={message()} room={props.room} foot={<><If when={message().run}>{(run) => props.run?.(run)}</If><If when={message().id === report()}>{props.foot}</If></>} />}
@@ -552,14 +629,14 @@ function Decision(props: { room: Room; open: OpenPrompt | AwayRequest }) {
   );
 }
 
-function Composer(props: { room: Room }) {
+function Composer(props: { room: Room; next?: NextStepController }) {
   const { chat, draft, uploads, voice, ready, send } = props.room;
   /** What the person writes now says what should change about the request. Some take only their buttons. */
   const revising = () => {
     const open = chat.sending() ? null : chat.open();
     return open?.prompt.kind === "approval" && !open.apart;
   };
-  const step = createNextStep(props.room);
+  const step = props.next ?? createNextStep(props.room);
   return (
     <View class="rounded-[29px] border border-border bg-card shadow-lg shadow-black/5">
       <Tray uploads={uploads} />
@@ -613,7 +690,7 @@ function Composer(props: { room: Room }) {
 }
 
 /** The foot of a conversation: what went wrong, words to begin with, and the composer. */
-export function Dock(props: { room: Room; ideas?: string[] }) {
+export function Dock(props: { room: Room; next?: NextStepController; ideas?: string[] }) {
   const { chat, send } = props.room;
   const rest = () => keyboardFrame().height ? 10 : wide() ? 20 : Math.max(safeArea().bottom + (android() ? 10 : 0), 14);
   const trouble = () => chat.sending() ? chat.stopFailed() && t("chat.stop_failed") : chat.failed() && chat.loaded() && t("chat.failed");
@@ -625,7 +702,7 @@ export function Dock(props: { room: Room; ideas?: string[] }) {
           <Each of={props.ideas}>{(idea) => <Idea text={idea()} onPress={() => send(idea())} />}</Each>
         </View>
       </If>
-      <Composer room={props.room} />
+      <Composer room={props.room} next={props.next} />
     </View>
   );
 }

@@ -53,16 +53,24 @@ export async function teamsChannelReaders(link: Connection, channelId: string, r
   }, signal, verificationFetch);
   const roster = await teamsRoster(handle, channelId, teamsTenantId, botId, signal).catch(() => null);
   if (!roster) return;
+  /** The person on the roster who is this member, when they may use Waka in Teams. */
+  async function memberPerson(memberId: string) {
+    const member = await db.query.member.findFirst({
+      where: { id: memberId, organizationId }, columns: {}, with: { user: teamsUserColumns },
+    });
+    const person = member && roster!.find(entry => teamsProfileMatchesUser(entry, member.user));
+    return person && await teamsPersonAllowed(link.id, person) ? person : undefined;
+  }
   return {
+    memberPerson,
+    /** Someone on the roster by their directory ID, when they may use Waka in Teams. */
+    async directoryPerson(id: string) {
+      const person = roster.find(entry => entry.aadObjectId.toLowerCase() === id.toLowerCase());
+      return person && await teamsPersonAllowed(link.id, person) ? person : undefined;
+    },
     includesPerson: (sender: { id: string; aadObjectId: string }) =>
       roster.some(person => person.id === sender.id && person.aadObjectId === sender.aadObjectId),
-    async includesMember(memberId: string) {
-      const member = await db.query.member.findFirst({
-        where: { id: memberId, organizationId }, columns: {}, with: { user: teamsUserColumns },
-      });
-      const person = member && roster.find(entry => teamsProfileMatchesUser(entry, member.user));
-      return !!person && teamsPersonAllowed(link.id, person);
-    },
+    includesMember: async (memberId: string) => !!await memberPerson(memberId),
   };
 }
 

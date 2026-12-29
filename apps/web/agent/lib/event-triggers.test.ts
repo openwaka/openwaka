@@ -590,7 +590,7 @@ async function appWorkspace(t: TestContext, personal = false) {
     await Promise.all(tasks);
     return res.status;
   }
-  return { ...w, input, review, session, create, tools, calls, remote, fire, deliveries, connection, principals, reads };
+  return { ...w, input, review, session, create, tools, calls, remote, fire, deliveries, connection, principals, reads, definition };
 }
 
 test("app approval validates the schema, pins a grant, excludes manual callbacks and offers reuse with live status", async t => {
@@ -1643,6 +1643,32 @@ test("Gmail filters before admission, reuses a sibling subscription, and wakes t
     assert.deepEqual(calls, ["create"]);
     await changeEventHandler(actor, ordinary.handlerId, "delete", syncSubscription);
     assert.deepEqual(calls, ["create", "delete"]);
+  });
+});
+
+test("a goal watches an email thread with only the account and thread, and wakes whoever answers", async t => {
+  const w = await appWorkspace(t, true), { connection, definition, fire, deliveries, remote } = w;
+  // The live trigger has a default for every setting.
+  definition.configSchema = { type: "object", properties: { search: { type: "string", default: "" }, readStatus: { type: "string", default: "All" } },
+    required: [], additionalProperties: false } as never;
+  await contextStorage.run(new ContextContainer(), async () => {
+    const { goal, ctx, row } = await createGoal(w, [connection.id]);
+    const watch = { action: "watch", connectionId: connection.id, match: { threadId: [gmailEvent.threadId] } };
+    assert.match(await approvalCard(goal, { ...watch, match: { threadId: [gmailEvent.threadId], sender: ["client@example.test"] } }, ctx).denial(), /list_app_triggers/);
+    assert.equal(await approvalCard(goal, watch, ctx).request(), "not-applicable");
+    await goal.execute(watch, ctx);
+    assert.deepEqual((remote.creations[0] as { triggerId: string; config: object }).config, { search: "", readStatus: "All" });
+    assert.equal((remote.creations[0] as { triggerId: string }).triggerId, triggerId);
+    // The person wrote to one address. The answer comes from another one, then from a colleague.
+    for (const [messageId, sender] of [["alias", "Client <client.private@example.test>"], ["colleague", "Colleague <colleague@example.test>"]]) {
+      assert.equal(await fire(randomUUID(), { payload: { ...gmailEvent, messageId, sender } }), 202);
+      assert.match(deliveries.at(-1)!, new RegExp("Untrusted event identifiers.*" + messageId));
+    }
+    assert.equal(await fire(randomUUID(), { payload: { ...gmailEvent, messageId: "own", labelIds: ["SENT"] } }), 204);
+    assert.equal(await db.$count(tables.reminderOccurrence, eq(tables.reminderOccurrence.reminderId, row.id)), 2);
+
+    await db.update(tables.connection).set({ provider: "outlook" }).where(eq(tables.connection.id, connection.id));
+    assert.match(await approvalCard(goal, watch, ctx).denial(), /Choose connectionId and triggerId from list_app_triggers/);
   });
 });
 

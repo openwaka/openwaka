@@ -23,29 +23,35 @@ const SAMPLE_EVENT = `{"id": "A-1042", "total": 480}`;
 
 export type CreatedEvent = { id: string; setupUrl: string };
 export const appNames = { whatsapp: "WhatsApp", telegram: "Telegram", imessage: "iMessage", teams: "Microsoft Teams" };
-type EventChoices = { apps: (keyof typeof appNames)[]; slackConnected: boolean; channels: { id: string; name: string }[] };
+type TeamsChoices = { options: { id: string; name: string; personal: boolean }[]; partial: boolean };
+type EventChoices = { teamsConnected?: boolean; teams?: TeamsChoices; apps: (keyof typeof appNames)[]; slackConnected: boolean; channels: { id: string; name: string }[] };
 
 type EventTarget = "web" | "slack_dm" | "slack" | keyof typeof appNames;
 export type Selection = { target: EventTarget; channel?: string };
 
 export function deliveryFields({ target, channel }: Selection) {
+  if (target === "teams") return { deliveryChannel: "chat", deliveryPlatform: "teams", deliveryTeamsTarget: channel };
   return target === "web" || target === "slack_dm" ? { deliveryChannel: target }
     : { deliveryChannel: "chat", deliveryPlatform: target, deliverySlackChannel: channel };
 }
 
 /** Where the current member can send results. Names every Slack channel, so ask only when something shows them. */
-export function useEventChoices(needed = true) {
+export function useEventChoices(needed = true, loadTeams = false) {
   const { organizationId } = useDemo();
   const { data, error, reload } = useOrgResource(needed && organizationId ? orgResources.eventDestinations(organizationId) : null);
-  return { choices: data as EventChoices | undefined, error, reload };
+  const destinations = data as EventChoices | undefined;
+  const teams = useOrgResource(needed && loadTeams && destinations?.teamsConnected && organizationId ? orgResources.eventTeams(organizationId) : null);
+  return { choices: destinations && { ...destinations, teams: teams.error ? undefined : teams.data as TeamsChoices | undefined },
+    error, reload, teamsError: teams.error, retryTeams: teams.reload };
 }
 
 /**
  * Whether this form can choose it. A saved channel may be gone, or not be known yet while the channels load.
- * A Teams conversation is chosen by asking Waka there, as for scheduled tasks.
+ * Only creation in the web form loads verified Teams choices.
  */
 export const canDeliver = ({ target, channel }: Selection, choices?: EventChoices) =>
-  target === "slack" ? Boolean(choices?.channels.some(c => c.id === channel)) : target === "web" || (target === "slack_dm" ? !!choices?.slackConnected : target !== "teams" && !!choices?.apps.includes(target));
+  target === "teams" ? !!choices?.teamsConnected && !!choices.teams?.options.some(option => option.id === channel) :
+  target === "slack" ? Boolean(choices?.channels.some(c => c.id === channel)) : target === "web" || (target === "slack_dm" ? !!choices?.slackConnected : !!choices?.apps.includes(target));
 
 export function EventDestination({ value, onChange, personal, error }: {
   value: Selection; onChange: (next: Selection) => void; personal?: boolean; error?: string;
@@ -195,12 +201,18 @@ export function EventFields({ value, onChange, errors }: {
   );
 }
 
-/** Show the available apps first. Only Slack needs a second choice. */
+/** Show the available apps first. Load the Teams directory only after selecting Teams. */
 export function WebhookDestination({ value, onChange, error }: {
   value: Selection; onChange: (next: Selection) => void; error?: string;
 }) {
   const { t } = useReminderCopy();
-  const { choices, error: failure, reload } = useEventChoices();
+  const isTeams = value.target === "teams";
+  const { choices, error: failure, reload, teamsError, retryTeams } = useEventChoices(true, isTeams);
+  const teams = choices?.teams;
+  const selected = teams?.options.find(option => option.id === value.channel);
+  const [teamsSearch, setTeamsSearch] = useState("");
+  const filtered = teams?.options.filter(option => !option.personal && option.name.toLowerCase().includes(teamsSearch.trim().toLowerCase())) ?? [];
+  const personal = teams?.options.find(option => option.personal);
   const [search, setSearch] = useState("");
   const slack = value.target === "slack_dm" || value.target === "slack";
   const channels = choices?.channels ?? [];
@@ -210,6 +222,7 @@ export function WebhookDestination({ value, onChange, error }: {
   const targets: EventTarget[] = ["web"];
   if (choices?.slackConnected) targets.push("slack_dm");
   if (choices) targets.push(...choices.apps);
+  if (choices?.teamsConnected) targets.push("teams");
   const name = (target: EventTarget) => target === "web" ? t("eventDeliveryWeb")
     : target === "slack_dm" ? t("eventDeliverySlack") : target === "slack" ? t("eventDeliveryChannel") : appNames[target];
   const unavailable = choices && !canDeliver(value, choices);
@@ -219,7 +232,7 @@ export function WebhookDestination({ value, onChange, error }: {
       {targets.map(target => <button key={target} type="button"
         aria-pressed={target === "slack_dm" ? slack : value.target === target}
         className="relative flex min-w-0 flex-col items-center gap-2 rounded-xl border border-border px-1 py-3 text-xs font-medium hover:bg-muted aria-pressed:border-primary aria-pressed:bg-primary/5 aria-pressed:text-primary"
-        onClick={() => { if (!(target === "slack_dm" && slack)) onChange({ target }); }}>
+        onClick={() => { if (value.target !== target && !(target === "slack_dm" && slack)) onChange({ target }); }}>
         <TaskChannelLogo channel={target === "slack_dm" ? "slack" : target} className="size-6" />
         <span className="max-w-full [overflow-wrap:anywhere]">{target === "slack_dm" ? "Slack" : name(target)}</span>
       </button>)}
@@ -241,10 +254,28 @@ export function WebhookDestination({ value, onChange, error }: {
       </div>
       <p className="text-2sm text-muted-foreground">{t("eventSharedChannel")}</p>
     </>}
+    {isTeams && choices?.teamsConnected && <div className="space-y-2 text-sm">
+      {teamsError || teams?.partial ? <div role="status">{t("eventTeamsPartial")} <Button size="sm" variant="outline" type="button" onClick={() => void retryTeams()}>{t("retry")}</Button></div>
+        : !teams && <p role="status">{t("eventTeamsLoading")}</p>}
+      {teams && <>
+        {personal ? <button type="button" className="w-full rounded-lg border p-2 text-left aria-pressed:border-primary aria-pressed:text-primary"
+          aria-pressed={selected?.id === personal.id} onClick={() => onChange({ target: "teams", channel: personal.id })}>{t("eventTeamsPrivate")}</button>
+          : !teams.partial && <p className="text-muted-foreground">{t("eventTeamsStart")}</p>}
+        <input type="search" className="w-full rounded-lg border border-input px-3 py-2" value={teamsSearch}
+          aria-label={t("eventTeamsSearch")} placeholder={t("eventTeamsSearch")} onChange={e => setTeamsSearch(e.target.value)} />
+        <div className="max-h-36 overflow-auto">
+          {filtered.map(option => <button type="button" key={option.id} aria-pressed={selected?.id === option.id}
+            className="block w-full rounded-md px-2 py-1.5 text-left [overflow-wrap:anywhere] hover:bg-muted aria-pressed:bg-primary/5 aria-pressed:text-primary"
+            onClick={() => onChange({ target: "teams", channel: option.id })}>{option.name}</button>)}
+          {!filtered.length && !teams.partial && <p>{t("eventNoMatches")}</p>}
+        </div>
+        <p className="text-2sm text-muted-foreground">{t("eventTeamsPost")}</p>
+      </>}
+    </div>}
     {failure ? <p role="alert">{t("eventTargetsFailed")} <Button type="button" size="sm" variant="outline" onClick={() => void reload()}>{t("retry")}</Button></p>
       : !choices ? <p className="text-xs text-muted-foreground">{t("eventChannelsLoading")}</p>
-        : !choices.slackConnected && <Link className="block text-2sm text-primary underline" href="/channels">{t("eventConnectSlack")}</Link>}
-    <p className="text-sm font-medium [overflow-wrap:anywhere]">Webhook → {unavailable ? t(value.target === "slack" && !value.channel ? "eventChooseChannel" : "eventTargetUnavailable") : picked ? "#" + picked.name : name(value.target)}</p>
+        : !isTeams && !choices.slackConnected && <Link className="block text-2sm text-primary underline" href="/channels">{t("eventConnectSlack")}</Link>}
+    <p className="text-sm font-medium [overflow-wrap:anywhere]">Webhook → {isTeams && choices?.teamsConnected ? (selected ? selected.personal ? t("eventTeamsPrivate") : selected.name : t("eventTeamsChoose")) : unavailable ? t(value.target === "slack" && !value.channel ? "eventChooseChannel" : "eventTargetUnavailable") : picked ? "#" + picked.name : name(value.target)}</p>
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     <p className="text-2sm text-muted-foreground">{t("eventTeamCanSee")}</p>
   </div>;

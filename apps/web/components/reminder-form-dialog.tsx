@@ -170,8 +170,8 @@ function ReminderFormBody({
   const [typedInstruction, setInstruction] = React.useState(initial.instruction);
   const [trigger, setTrigger] = React.useState<"schedule" | "event">((mode.kind === "create" && mode.trigger) || "schedule");
   const onEvent = trigger === "event";
-  const { choices: destinations } = useEventChoices(onEvent);
   const [eventDraft, setEventDraft] = React.useState(NEW_EVENT_DRAFT);
+  const { choices: destinations } = useEventChoices(onEvent, eventDraft.delivery.target === "teams");
   // A script reads the event itself, so its instruction only says what the script does.
   const onScript = onEvent && eventDraft.script;
   const [cadence, setCadence] = React.useState<ScheduleCadence>(initial.cadence);
@@ -236,7 +236,7 @@ function ReminderFormBody({
     if (!instruction.trim() || Array.from(instruction.trim()).length > 2000) next.instruction = t(onScript ? "eventErrorPurpose" : "remindersErrorInstructionRequired");
     if (onEvent) {
       if (eventDraft.script && !eventDraft.scriptSource.trim()) next.script = t("eventErrorScript");
-      if (!canDeliver(eventDraft.delivery, destinations)) next.target = t(eventDraft.delivery.target === "slack" && !eventDraft.delivery.channel ? "eventChooseChannel" : "eventTargetUnavailable");
+      if (!canDeliver(eventDraft.delivery, destinations)) next.target = t(eventDraft.delivery.target === "teams" ? "eventTeamsChoose" : eventDraft.delivery.target === "slack" && !eventDraft.delivery.channel ? "eventChooseChannel" : "eventTargetUnavailable");
       setErrors(next);
       if (Object.keys(next).length || saving || !organizationId) return;
       setSaving(true);

@@ -307,7 +307,7 @@ test("a channel that is still loading or gone is never shown by its ID or saved"
   t.assert.ok(await save.isEnabled());
 }, { timeout: 120_000 });
 
-test("results that go to Microsoft Teams are shown, and only Teams can choose it", async t => {
+test("existing Teams results remain visible when editing without an available destination", async t => {
   const { team, open } = await seed(t);
   const page = await open();
   await page.route(`**/api/orgs/${team.id}/event-triggers`, async route => {
@@ -376,3 +376,47 @@ test("a site that supplies its own webhook needs no setup guide", async t => {
   t.assert.equal(await page.getByRole("button", { name: "Refresh status" }).count(), 0);
   t.assert.equal(await page.getByText("Waiting for the first request").count(), 0);
 });
+
+test("new webhook Teams choices load on demand, retry partial results and keep the chosen channel", async t => {
+  const { owner } = await seed(t);
+  const page = await t.page(owner);
+  let reads = 0;
+  const channel = { id: "a".repeat(64), name: "Sales › Deals", personal: false };
+  await page.route("**/event-triggers?view=destinations", route => route.fulfill({ json: {
+    teamsConnected: true, slackConnected: false, channels: [], apps: [],
+  } }));
+  await page.route("**/event-triggers?view=teams", route => {
+    reads++;
+    return route.fulfill({ json: { partial: reads === 1, options: reads === 1 ? [] :
+      [channel, { id: "b".repeat(64), name: "", personal: true }] } });
+  });
+  await page.goto("/reminders");
+  await page.getByRole("button", { name: "New automation" }).click();
+  const form = page.getByRole("dialog");
+  await form.getByRole("tab", { name: "Webhook" }).click();
+  await form.getByRole("button", { name: "Use example" }).click();
+  const teams = form.getByRole("button", { name: "Microsoft Teams", exact: true });
+  await teams.waitFor();
+  t.assert.equal(reads, 0);
+  await teams.click();
+  t.assert.equal(await form.getByRole("link", { name: "Connect Slack first" }).count(), 0);
+  await form.getByText("Some Teams destinations could not be checked.").waitFor();
+  await shot(t, page, "teams-incomplete", "A partial directory can be checked again.");
+  await form.getByRole("button", { name: "Retry" }).click();
+  await form.getByRole("button", { name: "Teams private chat" }).click();
+  await form.getByRole("searchbox", { name: "Search Teams channels" }).fill("deals");
+  await form.getByRole("button", { name: channel.name }).click();
+  await form.getByText("Webhook → Sales › Deals").waitFor();
+  await shot(t, page, "teams-new-post", "Results go to a new channel post. No old posts are listed.");
+  await page.setViewportSize(PHONE);
+  await form.getByRole("button", { name: channel.name }).scrollIntoViewIfNeeded();
+  await shot(t, page, "teams-phone", "The channel and its audience remain visible on a phone.");
+  const submitted = page.waitForRequest(req => req.method() === "POST" && req.url().endsWith("/event-triggers"));
+  await form.getByRole("button", { name: "Create automation" }).click();
+  const body = (await submitted).postDataJSON();
+  t.assert.deepEqual([body.deliveryChannel, body.deliveryPlatform, body.deliveryTeamsTarget], ["chat", "teams", channel.id]);
+  // The real API has no installation in this test team. It must reject the fabricated target.
+  await form.getByRole("button", { name: "Create automation" }).waitFor();
+  await t.waitFor(async () => await form.getByRole("button", { name: "Create automation" }).isEnabled());
+  t.assert.equal(await form.getByLabel("Title").inputValue(), "Order notifications");
+}, { timeout: 120_000 });

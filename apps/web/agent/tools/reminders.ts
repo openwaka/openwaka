@@ -336,6 +336,10 @@ const TITLE_LIMIT = `Up to ${TITLE_MAX} characters.`;
 const INSTRUCTION_GUIDE = `Up to ${INSTRUCTION_MAX} characters. Put longer reference material in a workspace file or Doc and name it here. ` +
   "Name an output language only if the person asked for one. Each run already knows which language to write in.";
 
+const WITHOUT_ADVANCE_APPROVAL =
+  "For a single connector step that needs approval, a run in the creator's private chat can show an approval card. " +
+  "Runs in channels, groups and iMessage skip that step.";
+
 const taskActions = (more = "") => z.array(taskAction).max(MAX_TASK_ACTIONS).optional().describe(
   "List only connector actions to approve in advance for this task. Never list forwarding, deleting or paying. " +
   "Take names from the action's schema. fixed: exact inputs that stay the same, always including who receives or can open something. " +
@@ -448,7 +452,7 @@ function actionsPin(task: unknown[], reviewed: ReviewedTaskAction[]) {
 function requireWholeCard(prompt: string, channel: string) {
   const limit = reviewLimit(channel);
   if (prompt.length > limit) {
-    throw new Error(`This card has ${prompt.length} characters and this chat shows at most ${limit}, so nothing was saved. Offer the person a choice: ask for this task in the web chat, where the whole card fits, or save it here without actions, and then its runs skip the steps that need approval.`);
+    throw new Error(`This card has ${prompt.length} characters and this chat shows at most ${limit}, so nothing was saved. Offer the person a choice: ask for this task in the web chat, where the whole card fits, or save it here without actions. ${WITHOUT_ADVANCE_APPROVAL}`);
   }
 }
 
@@ -1492,8 +1496,8 @@ export async function reminderTools(ctx: DynamicContext) {
           ? movedNote(scheduleFromColumns(saved), saved.timeZone, reviewedAt, saved.nextRunAt) : undefined;
         const switched = update.patch.visibility === "org" && row.visibility !== "org" && effectiveContextMode(row) !== "task";
         const note = [moved, switched && "A team task runs separately each time, so its contextMode is now task.",
-          next?.ended && !next.shown && "This change ended approvals its runs had, so those steps are skipped now. Tell the person that they can approve them again in an internal chat. Do not name the steps here.",
-          next?.ended && next.shown && `This change ended approvals its runs had, so those steps are skipped now: ${JSON.stringify(next.held.filter(consent => !next.reviewed.some(item => item.consent === consent)).map(({ actionId, fixed, variable }) => ({ actionId, fixed, variable })))}. Tell the person. To approve them again, call update_scheduled_task with actions.`,
+          next?.ended && !next.shown && `This change ended approvals its runs had. ${WITHOUT_ADVANCE_APPROVAL} Tell the person that they can approve them again in an internal chat. Do not name the steps here.`,
+          next?.ended && next.shown && `This change ended approvals for these steps: ${JSON.stringify(next.held.filter(consent => !next.reviewed.some(item => item.consent === consent)).map(({ actionId, fixed, variable }) => ({ actionId, fixed, variable })))}. ${WITHOUT_ADVANCE_APPROVAL} Tell the person. To approve them again, call update_scheduled_task with actions.`,
         ].filter(Boolean).join(" ");
         return { ok: true, task, ...(note && { note }) };
       },

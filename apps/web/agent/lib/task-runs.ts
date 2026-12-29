@@ -11,6 +11,7 @@ import { recentRunsText } from "./scheduled-run";
  */
 export async function taskRunRecall(ctx: MemoryTurnStartedContext): Promise<MemoryRecallMessage[]> {
   const scope = ctx.memory.scope.value;
+  if (ctx.session.auth.current?.attributes.eventRunId !== undefined) return [];
   const occurrenceId = ctx.session.auth.current?.attributes.scheduledOccurrenceId;
   if (!Array.isArray(scope) || scope.length !== 6 || typeof occurrenceId !== "string") return [];
   const [orgId, reminderId, visibility, platform, audience, chatId] = scope as string[];

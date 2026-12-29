@@ -1,6 +1,6 @@
 import { detachMemberApps } from "./app-subscriptions";
 import {
-  collectScopedMemoryKeys, db, deleteConnections, deleteNextStepActionsForSlackOrg, deleteObjectKeys, deletePrefixObjects, keepChargeRows, SLACK_INVITATION_PREFIX, SLACK_PURGE_PREFIX, tables, transaction,
+  webhookTargets, collectScopedMemoryKeys, db, deleteConnections, deleteNextStepActionsForSlackOrg, deleteObjectKeys, deletePrefixObjects, keepChargeRows, SLACK_INVITATION_PREFIX, SLACK_PURGE_PREFIX, tables, transaction,
   withDeletionLock, type BlobStore, type Database, type SlackPurgeJob,
 } from "@waka/db";
 import { and, asc, eq, inArray, isNotNull, like, lte, ne, notExists, or, sql, type SQL } from "drizzle-orm";
@@ -113,6 +113,7 @@ async function deleteSlackObjects(job: SlackPurgeJob, blobs: BlobStore, otherWor
   const objects = blobs.objects();
   // Channel memory is keyed by workspace, so naming another workspace's channel here cannot reach its memory.
   await deleteObjectKeys(objects, collectScopedMemoryKeys({
+    webhooks: await webhookTargets(organizationId, db, inArray(tables.chat.id, purged)),
     orgId: organizationId, memberIds, slackTeamIds: [slackTeamId], chats, reminders,
     slackChannelIds: [...job.channelIds ?? [], ...sources.flatMap(source => source.slackChannelId ?? [])],
   }));

@@ -13,6 +13,8 @@ Escolha um de dois tipos:
 - **Agente**: a Waka lê cada evento e decide o que dizer. Use quando for preciso avaliar a situação, como perceber um cliente insatisfeito. Execuções e prévias consomem créditos como um pedido normal.
 - **Script**: um pequeno programa em Python confere cada evento, e só o texto gerado é enviado. Use para eventos frequentes com regras fixas, como pedidos acima de US$ 500. A Waka pode escrever o script para você. Nenhum modelo de IA é usado, por isso não há consumo de créditos.
 
+Todos os remetentes de uma automação de webhook compartilham a [memória da tarefa](memory.md) do agente por destino. Defina regras nas instruções. A memória serve para formatos e unidades dos campos, nunca para dados de clientes.
+
 ## Disponibilidade e pré-requisitos
 
 Conecte a conta em **Integrações**. Para apps como Gmail ou Notion, a página então sugere pedidos para abrir no chat na web. Ou peça no chat “Quando um cliente enviar um e-mail para meu Gmail, resuma a mensagem para mim”. Você também pode acompanhar novas linhas no Google Sheets ou alterações no Linear ou GitHub. As opções dependem do app e das suas permissões. Confira conta, evento, filtros e instruções antes de aprovar. Se a origem já existir, adicione outra automação a ela.

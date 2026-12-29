@@ -812,6 +812,7 @@ async function executeOrganizationDeletion(orgId: string): Promise<{ deleted: bo
         slackTeamIds: snapshot.slackTeamIds,
         slackChannelIds: snapshot.slackCacheChannelIds,
         reminders: snapshot.reminders,
+        webhooks: snapshot.webhooks,
         chats: snapshot.chats,
       }, resolveMemoryKey);
       await deleteObjectKeys(objects, memKeys);
@@ -1092,6 +1093,7 @@ export async function deleteAccountForUser(input: {
               orgId: snap.organizationId,
               memberId: snap.memberId,
               personalReminders: snap.personalReminders,
+              webhooks: snap.webhooks,
               chats: snap.chats,
             }, resolveMemoryKey);
             await deleteObjectKeys(objects, memKeys);

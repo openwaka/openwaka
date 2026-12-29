@@ -13,12 +13,12 @@ ownerDoc: docs/scheduled-tasks.md
 
 ## What it does
 
-An [automation](scheduled-tasks.md) can start when something happens: an app update, a webhook, a [page change](watch-pages.md) or a Slack or Teams channel message. The source tells Waka where to listen, and your instructions say what to do. Try “When a deal is won, post a summary in #sales.”
+Trigger an [automation](scheduled-tasks.md) on app updates, webhooks, [page changes](watch-pages.md) or Slack or Teams messages. Try “When a deal is won, post a summary in #sales.”
 
-Choose a type:
-
-- **Agent**: Waka reads each event and decides what to say, suited for judgment like spotting an upset customer. Runs and previews use credits like normal requests.
+- **Agent**: Waka interprets events, like spotting upset customers. Runs and previews use credits.
 - **Script** runs Python rules, such as flagging orders over $500. Only the text it prints is sent. Waka can write it for you. It uses no AI credits.
+
+Webhook agents share [task memory](memory.md) across senders per automation and destination. Save rules in the instructions. Memory is for field formats and units, never customer records.
 
 ## Availability and prerequisites
 

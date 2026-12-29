@@ -13,6 +13,8 @@ Es gibt zwei Arten:
 - **Agent**: Waka liest jedes Ereignis und entscheidet, was zu sagen ist. Das passt, wenn eine Einschätzung nötig ist, etwa bei verärgerten Kunden. Läufe und Vorschauen verbrauchen Guthaben wie normale Anfragen.
 - **Skript**: Ein kleines Python-Programm prüft jedes Ereignis. Nur der ausgegebene Text wird gesendet. Das passt bei häufigen Ereignissen mit festen Regeln, etwa Bestellungen über 500 US-Dollar. Waka kann das Skript für Sie schreiben. Dabei läuft kein KI-Modell, deshalb wird kein Guthaben verbraucht.
 
+Für alle Absender einer Webhook-Automatisierung nutzt der Agent dasselbe [Aufgaben-Gedächtnis](memory.md) je Ziel. Hinterlegen Sie Regeln in den Anweisungen. Das Gedächtnis dient nur für Feldformate und Einheiten, nicht für Kundendaten.
+
 ## Verfügbarkeit und Voraussetzungen
 
 Verbinden Sie Ihr Konto unter **Integrationen**. Bei Apps wie Gmail oder Notion schlägt die Seite danach Aufträge vor, die Sie im Webchat öffnen können. Oder bitten Sie Waka im Chat: „Fasse jede neue Kundenmail in meinem Gmail-Konto für mich zusammen.“ Auch neue Zeilen in Google Sheets oder Änderungen in Linear oder GitHub sind möglich. Die Auswahl hängt von der App und Ihren Rechten ab. Prüfen Sie Konto, Ereignis, Filter und Auftrag vor der Freigabe. Einer vorhandenen Quelle können Sie weitere Automatisierungen hinzufügen.

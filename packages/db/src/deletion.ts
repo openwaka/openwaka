@@ -227,7 +227,30 @@ function slackChannelFromChat(channelId: string): string | null {
   return match?.[1] ?? null;
 }
 
+type WebhookTarget = { id: string; chatId: string; platform: string };
+
+/** Unlike scheduled tasks, implicit Web and Slack DM destinations have no saved chat ID. */
+export function webhookTargets(orgId: string, db: Database = database, filter?: SQL) {
+  const { eventHandler: h, eventSource: s, chat: c, member: m } = tables;
+  return db.select({ id: h.id, chatId: c.id, platform: c.platform }).from(h)
+    .innerJoin(s, eq(s.id, h.sourceId))
+    .leftJoin(m, and(eq(m.organizationId, orgId), eq(m.userId, h.createdByUserId)))
+    .innerJoin(c, and(eq(c.organizationId, orgId), or(eq(c.id, h.targetChatId),
+      and(isNull(h.targetChatId), eq(c.threadRootId, m.id), eq(c.chatType, "p2p"),
+        or(and(eq(h.deliveryChannel, "web"), eq(c.platform, "web")),
+          and(eq(h.deliveryChannel, "slack_dm"), eq(c.platform, "slack")))))))
+    .where(and(eq(h.organizationId, orgId), eq(s.kind, "webhook"), eq(h.handlerType, "agent"), isNull(h.reminderId), filter));
+}
+
+export function webhookMemoryKeys(orgId: string, targets: readonly WebhookTarget[], resolveKey = defaultResolver()) {
+  return targets.flatMap(({ id, platform, chatId }) => {
+    const audiences = platform === "slack" || platform === "teams" ? TASK_AUDIENCES : ["direct"];
+    return audiences.map(audience => resolveKey("task", [orgId, id, "org", platform, audience, chatId]));
+  });
+}
+
 type MemoryOwners = {
+  webhooks?: readonly WebhookTarget[];
   orgId: string;
   memberIds: readonly string[];
   slackTeamIds: readonly string[];
@@ -245,6 +268,7 @@ export function collectOrgMemoryKeys(input: MemoryOwners, resolveKey: MemoryKeyR
 export function collectScopedMemoryKeys(input: MemoryOwners, resolveKey: MemoryKeyResolver = defaultResolver()): string[] {
   const keys = new Set<string>();
   const { orgId } = input;
+  for (const key of webhookMemoryKeys(orgId, input.webhooks ?? [], resolveKey)) keys.add(key);
   for (const memberId of input.memberIds) {
     keys.add(resolveKey("personal", [orgId, memberId]));
   }
@@ -289,6 +313,7 @@ export function collectMemberMemoryKeys(
   input: {
     orgId: string;
     memberId: string;
+    webhooks?: readonly WebhookTarget[];
     personalReminders: readonly { id: string; chatId: string | null }[];
     chats: readonly { id: string; platform: string }[];
   },
@@ -296,6 +321,7 @@ export function collectMemberMemoryKeys(
 ): string[] {
   const keys = new Set<string>();
   keys.add(resolveKey("personal", [input.orgId, input.memberId]));
+  for (const key of webhookMemoryKeys(input.orgId, input.webhooks ?? [], resolveKey)) keys.add(key);
   const chatById = new Map(input.chats.map((c) => [c.id, c]));
   const whatsappChats = input.chats.filter((c) => c.platform === "whatsapp");
   for (const reminder of input.personalReminders) {
@@ -349,6 +375,7 @@ type OrgDeletionSnapshot = {
   slackTeamIds: string[];
   slackCacheChannelIds: string[];
   chats: Array<{ id: string; platform: string; channelId: string; chatType: string; threadRootId: string }>;
+  webhooks?: WebhookTarget[];
   reminders: Array<{ id: string; visibility: string; chatId: string | null }>;
   waUserIds: string[];
   slackPlaceholderUserIds: string[];
@@ -430,6 +457,7 @@ export async function loadOrgDeletionSnapshot(
     slackCacheChannelIds: [...new Set(slackCacheChannelIds)],
     chats,
     reminders,
+    webhooks: await webhookTargets(orgId, db),
     waUserIds: [...new Set(waBindings.map((b) => b.waUserId).filter((id): id is string => Boolean(id)))],
     slackPlaceholderUserIds: [...new Set(slackPlaceholderUserIds)],
   };
@@ -827,6 +855,7 @@ type KeptMemberCleanupSnapshot = {
   organizationId: string;
   memberId: string;
   waUserId: string | null;
+  webhooks?: WebhookTarget[];
   personalReminders: Array<{ id: string; chatId: string | null }>;
   chats: Array<{ id: string; platform: string; threadRootId: string }>;
 };
@@ -856,6 +885,7 @@ export async function loadKeptMemberCleanupSnapshot(
     memberId,
     waUserId: waBinding?.waUserId ?? null,
     personalReminders,
+    webhooks: await webhookTargets(organizationId, db, eq(tables.eventHandler.createdByUserId, userId)),
     chats,
   };
 }

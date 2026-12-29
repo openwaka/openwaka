@@ -9,7 +9,7 @@ import { openAsaas, asaasConnection, type AsaasConnection } from "../../lib/asaa
 import { maskDocument, parseDocument } from "../../lib/asaas/document";
 import { BRL_AMOUNT, brlCents, brlDecimal, formatBrl, parseBrl } from "../../lib/asaas/money";
 import {
-  asaasNotifies, canCancel, CHARGE_ID, chargeReference, createCharge, createPayer, deleteCharge, findPayers, getCharge, getPayer, isPaid, listCharges,
+  asaasNotifies, canCancel, CHARGE_ID, chargeReference, createCharge, createPayer, deleteCharge, findPayers, getCharge, getPayer, isPaid, lacksPixKey, listCharges,
   matchesPlan, PAYER_ID, pixCode, receivingAccount, statusMeaning, type AsaasCharge, type AsaasPayer,
 } from "../../lib/asaas/payments";
 import { isAsaasPixEnabled } from "../../lib/feature-flags";
@@ -95,6 +95,9 @@ const TOPIC = /asaas|pix|charge|payer|invoice|billing|collect|payment|cobran|pag
 
 const NOT_CONNECTED = "Asaas is not connected. A team admin connects it with an API key on its page in the web console, never in chat.";
 const APPROVAL_GONE = "The approval is missing, was used, or no longer matches this change. Nothing was sent. Ask the member to review it again.";
+const NO_PIX_KEY = "The charge exists in Asaas and is not paid, but it has no code to pay yet. Asaas says that this account has no Pix key for receiving charges. "
+  + "Tell the person that someone with access to the Asaas account has to register a Pix key there, or ask Asaas why a registered one does not work yet. "
+  + "Then get the code with asaas:get_pix_code. Do not create the charge again. Offer to cancel it if it is not needed.";
 const UNKNOWN = "Asaas did not answer, so it is unknown whether this took effect. Do not repeat it now. Check with asaas:list_charges in a few minutes, and tell the person.";
 
 type Result = Record<string, unknown> & { ok: boolean };
@@ -181,7 +184,8 @@ export function asaasTools(session?: OutputSession, options: { scheduled?: boole
 
   async function withCode(owner: Team, charge: AsaasCharge, ctx: ToolContext | null, extra: Record<string, unknown>): Promise<Result> {
     const code = !ctx || !["PENDING", "OVERDUE"].includes(charge.status) ? {}
-      : { pix: await pix(owner, charge.id, ctx).catch(() => ({ error: "The charge exists, but its code could not be read. Get it with asaas:get_pix_code. Do not create the charge again." })) };
+      : { pix: await pix(owner, charge.id, ctx).catch(error => lacksPixKey(error) ? { status: "no_pix_key", error: NO_PIX_KEY }
+        : { error: "The charge exists, but its code could not be read. Get it with asaas:get_pix_code. Do not create the charge again." }) };
     return { ok: true, ...extra, charge: chargeView(charge), ...code };
   }
 
@@ -306,10 +310,9 @@ export function asaasTools(session?: OutputSession, options: { scheduled?: boole
     if (charge.deleted) return { answer: cancelled };
     if (!canCancel(charge)) throw new Error(`This charge cannot be cancelled. ${statusMeaning(charge)} Waka cannot refund a payment. That is done in Asaas.`);
     const [account, payer] = await Promise.all([receivingAccount(access, signal), getPayer(access, charge.customer, signal)]);
-    const cents = brlCents(charge.value);
     const person = { name: payerName(payer), document: payer.cpfCnpj ?? null };
     return {
-      card: { kind: "cancel", account, environment: connection.environment, payer: person, amount: cents === null ? `BRL ${charge.value}` : brlDecimal(cents), dueDate: charge.dueDate, purpose: charge.description ?? null },
+      card: { kind: "cancel", account, environment: connection.environment, payer: person, cents: brlCents(charge.value) ?? charge.value * 100, dueDate: charge.dueDate, purpose: charge.description ?? null },
       pin: [account, person, charge.id, charge.value, charge.dueDate, charge.description ?? null],
       run: () => change(async () => {
         await deleteCharge(access, id);
@@ -344,11 +347,16 @@ export function asaasTools(session?: OutputSession, options: { scheduled?: boole
           const charge = await pixCharge(owner, ACTIONS.get_charge.input.parse(input).chargeId, signal);
           return { charge: chargeView(charge, payerName(await getPayer(access, charge.customer, signal))) };
         });
-        case "get_pix_code": return read(async () => {
+        case "get_pix_code": return { answer: async () => {
           const charge = await pixCharge(owner, ACTIONS.get_pix_code.input.parse(input).chargeId, signal);
           if (!canCancel(charge)) throw new Error(`This charge has no code to pay. ${statusMeaning(charge)}`);
-          return { charge: chargeView(charge), pix: await pix(owner, charge.id, ctx!) };
-        });
+          try {
+            return { ok: true, charge: chargeView(charge), pix: await pix(owner, charge.id, ctx!) };
+          } catch (error) {
+            if (!lacksPixKey(error)) throw error;
+            return { ok: false, status: "no_pix_key", charge: chargeView(charge), error: NO_PIX_KEY };
+          }
+        } };
         case "list_charges": return read(async () => {
           const filter = ACTIONS.list_charges.input.parse(input);
           const { charges, hasMore } = await listCharges(access, {

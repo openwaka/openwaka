@@ -11,7 +11,7 @@
   },
   {
     "id": "pix-charges",
-    "reason": "Pix charges with Asaas are behind a flag and not yet tested against the real service.",
+    "reason": "Pix charges with Asaas are behind a flag and tested only in the Asaas sandbox, not in production.",
     "terms": ["Asaas", "Pix charge"]
   }
 ]

@@ -85,6 +85,12 @@ export const pixCode = (access: AsaasAccess, id: string, signal?: AbortSignal) =
   asaasRequest(access, qrSchema, { path: `/payments/${id}/pixQrCode`, signal });
 
 /**
+ * The charge exists, but Asaas cannot make its code. It says so also while a registered key is ACTIVE in its list of keys,
+ * and its docs allow some codes without a key, so a look at the keys before creating would not tell.
+ */
+export const lacksPixKey = (error: unknown) => error instanceof AsaasError && error.code === "invalid_action" && /chave pix/i.test(error.message);
+
+/**
  * The same payer, amount, due date and order number are the same charge. The description is left out, because a retry
  * can word it differently. Two charges that agree on all of it need different order numbers.
  */

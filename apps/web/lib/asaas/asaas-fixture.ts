@@ -22,7 +22,7 @@ export async function fakeAsaas({ key = FAKE_KEY, forbidden = ["/transfers", "/p
   const payments: Row[] = [];
   const requests: { method: string; path: string; query: URLSearchParams; body?: Record<string, unknown> }[] = [];
   const faults = new Map<string, Fault>();
-  const state = { forbidden, key, account: { status: "APPROVED", personType: "JURIDICA", cpfCnpj: FAKE_CNPJ, name: "Loja Teste", companyName: "Loja Teste Ltda", tradingName: null as string | null } };
+  const state = { forbidden, key, pixKey: true, account: { status: "APPROVED", personType: "JURIDICA", cpfCnpj: FAKE_CNPJ, name: "Loja Teste", companyName: "Loja Teste Ltda", tradingName: null as string | null } };
   let count = 0;
 
   const read = async (request: IncomingMessage) => {
@@ -79,10 +79,12 @@ export async function fakeAsaas({ key = FAKE_KEY, forbidden = ["/transfers", "/p
       const row = payments.find(item => item.id === id);
       if (!row) return { status: 404, body: undefined };
       if (method === "DELETE") {
-        if (row.status !== "PENDING" && row.status !== "OVERDUE") return failure(400, "invalid_action", "Só é possível remover cobranças pendentes ou vencidas.");
+        if (row.status !== "PENDING" && row.status !== "OVERDUE") return failure(400, "invalid_action", `A cobrança [${row.id}] não pode ser removida: Só é possível remover cobranças pendentes ou vencidas.`);
+        // As in the sandbox: the charge keeps its status and can still be read by ID, but a search no longer finds it.
         row.deleted = true;
         return { status: 200, body: { deleted: true, id: row.id } };
       }
+      if (action === "pixQrCode" && !state.pixKey) return failure(400, "invalid_action", "Você não possui uma chave Pix cadastrada para recebimentos de cobranças via Pix.");
       if (action === "pixQrCode") return { status: 200, body: { encodedImage: PNG, payload: `00020101021226FAKE-PIX-${row.id}`, expirationDate: `${row.dueDate} 23:59:59`, description: row.description } };
       return { status: 200, body: row };
     }

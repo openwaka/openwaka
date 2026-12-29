@@ -238,6 +238,48 @@ test("an unknown result is looked up and never sent twice", async t => {
   assert.equal(await card("create_charge", sale(id, { reference: "C" })).request(), "user-approval", "a refused charge can be tried again");
 });
 
+test("a charge without a code is reported as it is, and asking again never makes a second one", async t => {
+  const { fake, card, run, payer } = await shop(t);
+  const id = payer();
+  fake.state.pixKey = false;
+  const call = card("create_charge", sale(id));
+  await call.approve();
+  const created = await call.execute() as Data;
+  assert.deepEqual([created.ok, created.status, created.charge.status, created.pix.status], [true, "created", "PENDING", "no_pix_key"]);
+  assert.match(created.pix.error, /charge exists in Asaas.*register a Pix key.*Do not create the charge again/);
+  assert.equal(created.pix.copyAndPaste, undefined);
+
+  const { chargeId } = created.charge;
+  const again = await run("create_charge", sale(id));
+  assert.deepEqual([again.status, again.charge.chargeId, again.pix.status], ["exists", chargeId, "no_pix_key"]);
+  const code = await run("get_pix_code", { chargeId });
+  assert.deepEqual([code.ok, code.status, code.charge.chargeId], [false, "no_pix_key", chargeId]);
+
+  fake.state.pixKey = true;
+  assert.match((await run("get_pix_code", { chargeId })).pix.copyAndPaste, /^000201/);
+  assert.match((await run("create_charge", sale(id))).pix.copyAndPaste, /^000201/);
+  assert.equal(fake.payments.length, 1);
+});
+
+test("a charge deleted in Asaas is never called unpaid, although Asaas keeps its status", async t => {
+  const { fake, card, run, payer } = await shop(t);
+  const id = payer();
+  const call = card("create_charge", sale(id));
+  await call.approve();
+  const { charge: { chargeId } } = await call.execute() as Data;
+  fake.payments[0].deleted = true;
+  assert.equal(fake.payments[0].status, "PENDING");
+  const { charge } = await run("get_charge", { chargeId });
+  assert.deepEqual([charge.status, charge.paid], ["CANCELLED", false]);
+  assert.match(charge.meaning, /^Cancelled/);
+  assert.equal((await run("list_charges")).charges.length, 0);
+  await assert.rejects(run("get_pix_code", { chargeId }), /no code to pay. Cancelled/);
+
+  const next = card("create_charge", sale(id));
+  assert.doesNotMatch(await next.approve(), /already has/, "a deleted charge is neither returned nor counted as unpaid");
+  assert.notEqual((await next.execute() as Data).charge.chargeId, chargeId);
+});
+
 test("only Asaas says that a charge is paid", async t => {
   const { fake, card, run, payer } = await shop(t);
   const call = card("create_charge", sale(payer()));
@@ -260,7 +302,7 @@ test("cancelling needs a card, stops the code, and lets the same charge be made 
   const make = async () => { const call = card("create_charge", sale(id)); await call.approve(); return (await call.execute() as Data).charge.chargeId as string; };
   const chargeId = await make();
   const cancel = card("cancel_charge", { chargeId });
-  assert.match(await cancel.approve(), /^Cancel this Pix charge\?[\s\S]*Maria Teste[\s\S]*350[\s\S]*does not return any money/);
+  assert.match(await cancel.approve(), /^Cancel this Pix charge\?[\s\S]*Maria Teste[\s\S]*Amount: R\$\s?350\.00[\s\S]*does not return any money/);
   fake.fail("DELETE /payments/:id", "drop_after");
   const result = await cancel.execute() as Data;
   assert.deepEqual([result.status, result.charge.status, result.charge.paid], ["cancelled", "CANCELLED", false]);

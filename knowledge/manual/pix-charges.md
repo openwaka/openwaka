@@ -25,7 +25,7 @@ This is a limited trial. If you do not see Asaas in Integrations, your installat
 
 ## How to use it
 
-1. An admin creates an API key in Asaas for Waka alone. It may read and change customers and payments and read account information. It must not include transfers, bill payments or Pix transactions.
+1. An admin creates an API key in Asaas for Waka alone, with withdrawals through the API off. If Asaas lists permissions, the key needs to read and change customers and payments and read account information, without transfers, bill payments or Pix transactions.
 2. The admin opens **Integrations → Asaas → Connect Asaas**, chooses the environment and enters the key. Never paste a key in chat.
 3. Ask in chat, for example “Charge Maria R$ 350 by Pix for order 1042, due Friday.” Give the CPF or CNPJ if she is a new payer.
 4. Check the card and approve it. It shows the receiving account, payer, amount, due date and purpose. Waka then gives you the QR code and the copy-and-paste code.
@@ -36,6 +36,7 @@ This is a limited trial. If you do not see Asaas in Integrations, your installat
 - One charge can be at most R$ 5,000. An admin can raise or lower this maximum on the Asaas page, which always shows the one that applies. Waka refuses a larger charge and names the maximum.
 - Adding a payer, creating a charge and cancelling a charge always need your approval. You cannot set them to run automatically, and automations can only look things up.
 - Asking again for the same payer, amount, due date and order number returns the first charge. For a second one, give another order number.
+- If Asaas has no usable Pix key for your account, it can create the charge but not its code. Waka tells you so. Register a Pix key in Asaas, then ask Waka for the code of the same charge.
 - If Asaas does not answer, Waka says that the result is unknown and does not send the charge again. Ask it to check a few minutes later.
 - Everyone on the team who can use Asaas in chat can see payers' names and charges. Waka shows only the last digits of a CPF or CNPJ.
 - Waka does not tell you by itself when a payment arrives. Ask it to check.

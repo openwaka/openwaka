@@ -51,7 +51,7 @@ export type AsaasCard = {
 } & (
   | { kind: "payer" }
   | { kind: "charge"; cents: number; dueDate: string; purpose: string; similar: number; notifies: boolean }
-  | { kind: "cancel"; amount: string; dueDate: string; purpose: string | null }
+  | { kind: "cancel"; cents: number; dueDate: string; purpose: string | null }
 );
 
 const limits: Record<string, number> = { "waka-web": Infinity, "waka-telegram": 3900, "waka-slack": 2800, "waka-whatsapp": 1024, "waka-imessage": 3000 };
@@ -80,7 +80,7 @@ export function asaasPrompt(card: AsaasCard, locale: Locale, channel = "waka-wha
   ];
   if (card.kind === "payer") lines.push(notes.payer[locale]);
   else {
-    lines.push(line("amount", card.kind === "charge" ? formatBrl(card.cents, locale) : show(card.amount)), line("due", show(day(card.dueDate, locale))));
+    lines.push(line("amount", formatBrl(card.cents, locale)), line("due", show(day(card.dueDate, locale))));
     if (card.purpose) lines.push(line("purpose", quote(card.purpose)));
     if (card.kind === "cancel") lines.push(notes.cancel[locale]);
     else {

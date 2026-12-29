@@ -11,7 +11,7 @@ type Params = { params: Promise<{ orgId: string }> };
 
 /** Null means the default limit. */
 const maxCharge = z.string().refine(value => parseBrl(value) !== null).transform(value => parseBrl(value)!).nullable();
-const connectBody = z.object({ environment: z.enum(["sandbox", "production"]), key: z.string().trim().regex(/^\S{20,500}$/), maxCharge }).strict();
+const connectBody = z.object({ environment: z.enum(["sandbox", "production"]), key: z.string().trim().min(1).max(500), maxCharge }).strict();
 const limitBody = z.object({ maxCharge }).strict();
 
 /** The key never leaves the server again. */
@@ -43,6 +43,8 @@ export async function PUT(request: Request, { params }: Params) {
   const parsed = connectBody.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return fail("invalid_input", "configuration");
   const { environment, key, maxCharge: maxCents } = parsed.data;
+  // It goes into a header, which takes no other characters.
+  if (!/^[\x21-\x7e]{20,}$/.test(key)) return fail("asaas_invalid_key", "credential");
   const checked = await checkAsaasKey({ environment, key }, request.signal);
   if ("problem" in checked) return fail(checked.problem, checked.problem === "asaas_unavailable" ? "provider" : "credential");
   const before = await asaasConnection(orgId);

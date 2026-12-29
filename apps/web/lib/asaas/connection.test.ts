@@ -91,7 +91,7 @@ test("a key that is wrong, too weak or able to move money out is refused and not
   const refused = async (change: object = {}) => (await call("PUT", { ...body, ...change })).body.error;
   assert.equal(await refused({ environment: "production" }), "asaas_wrong_environment");
   assert.equal(await refused({ key: "$aact_prod_" + randomUUID() }), "asaas_wrong_environment");
-  assert.equal(await refused({ key: "x".repeat(40) }), "asaas_invalid_key");
+  for (const key of ["not-a-key", "chave ç".repeat(5), "x".repeat(40)]) assert.equal(await refused({ key }), "asaas_invalid_key");
   assert.equal(fake.requests.length, 0);
   assert.equal(await refused({ key: "$aact_hmlg_" + randomUUID() }), "asaas_invalid_key");
   for (const path of ["/transfers", "/pix/transactions", "/bill"]) {

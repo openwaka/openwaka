@@ -326,34 +326,40 @@ async function mutateChannel(
   connectionId: string,
   channelId: string,
   update: (current: CachedSlackChannel | null) => CachedSlackChannel | null,
+  nowMs = Date.now(),
 ) {
   const key = channelCacheKey(connectionId, channelId);
+  const cutoff = nowMs - CHANNEL_TTL_MS;
   await db.transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`${CHANNEL_PREFIX}:${key}`}))`);
     const [row] = await tx.execute<{ value: string }>(sql`
       SELECT value FROM chat_state_cache
       WHERE key_prefix = ${CHANNEL_PREFIX} AND cache_key = ${key}
-        AND (expires_at IS NULL OR expires_at > now())
+        AND (expires_at IS NULL OR expires_at > ${new Date(nowMs)})
     `, "objects");
-    const current = parseCachedChannel(row?.value);
+    const parsed = parseCachedChannel(row?.value);
+    const current = parsed
+      ? { ...parsed, messages: parsed.messages.filter((msg) => slackTsMs(msg.ts) > cutoff) }
+      : null;
     const next = update(current);
     if (!next) return;
+    next.messages = next.messages.filter((msg) => slackTsMs(msg.ts) > cutoff);
+    if (next.messages.length > MAX_CHANNEL_MESSAGES) {
+      next.messages = next.messages.slice(-MAX_CHANNEL_MESSAGES);
+    }
+    if (next.messages.length === 0 && !next.hydrated) {
+      await tx.execute(sql`
+        DELETE FROM chat_state_cache WHERE key_prefix = ${CHANNEL_PREFIX} AND cache_key = ${key}
+      `);
+      return;
+    }
     let latestMs = 0;
     for (const msg of next.messages) {
       const ms = slackTsMs(msg.ts);
       if (ms > latestMs) latestMs = ms;
     }
-    if (latestMs > CHANNEL_TTL_MS) {
-      const cutoff = latestMs - CHANNEL_TTL_MS;
-      next.messages = next.messages.filter((msg) => {
-        const ms = slackTsMs(msg.ts);
-        return ms === 0 || ms >= cutoff;
-      });
-    }
-    if (next.messages.length > MAX_CHANNEL_MESSAGES) {
-      next.messages = next.messages.slice(-MAX_CHANNEL_MESSAGES);
-    }
-    const expiresAt = new Date(Date.now() + CHANNEL_TTL_MS);
+    const anchorMs = latestMs > 0 ? Math.min(latestMs, nowMs) : nowMs;
+    const expiresAt = new Date(anchorMs + CHANNEL_TTL_MS);
     const sealed = sealChannelSecret(JSON.stringify(next));
     // Serialize with installation deletion. A late Slack event or hydration must not recreate a purged cache.
     await tx.execute(sql`
@@ -366,14 +372,21 @@ async function mutateChannel(
   });
 }
 
-export async function readSlackChannelCache(connectionId: string, channelId: string): Promise<CachedSlackChannel | null> {
+export async function readSlackChannelCache(
+  connectionId: string,
+  channelId: string,
+  nowMs = Date.now(),
+): Promise<CachedSlackChannel | null> {
   const key = channelCacheKey(connectionId, channelId);
   const [row] = await db.execute<{ value: string }>(sql`
     SELECT value FROM chat_state_cache
     WHERE key_prefix = ${CHANNEL_PREFIX} AND cache_key = ${key}
-      AND (expires_at IS NULL OR expires_at > now())
+      AND (expires_at IS NULL OR expires_at > ${new Date(nowMs)})
   `, "objects");
-  return parseCachedChannel(row?.value);
+  const parsed = parseCachedChannel(row?.value);
+  if (!parsed) return null;
+  const cutoff = nowMs - CHANNEL_TTL_MS;
+  return { ...parsed, messages: parsed.messages.filter((msg) => slackTsMs(msg.ts) > cutoff) };
 }
 
 export async function clearSlackChannelCache(connectionId: string, channelId: string): Promise<void> {
@@ -387,6 +400,7 @@ export async function hydrateSlackChannelCache(
   channelId: string,
   messages: unknown[],
   complete: boolean,
+  nowMs = Date.now(),
 ): Promise<void> {
   if (!channelId || channelId.startsWith("D")) return;
   const compacted = messages
@@ -396,7 +410,7 @@ export async function hydrateSlackChannelCache(
     hydrated: (current?.hydrated ?? false) || complete,
     messages: mergeChannelMessages(current?.messages ?? [], compacted, current?.deleted),
     ...(current?.deleted?.length ? { deleted: current.deleted } : {}),
-  }));
+  }), nowMs);
 }
 
 export async function readSlackThreadCache(connectionId: string, channelId: string, threadTs: string): Promise<CachedSlackThread | null> {

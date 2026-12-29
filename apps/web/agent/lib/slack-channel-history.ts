@@ -194,12 +194,13 @@ type HistoryOptions = {
 };
 
 const PARTIAL_CACHE_NOTE = "Slack rate limited full channel history, so only recent messages observed directly by Waka are shown. Earlier messages may be missing.";
+const WINDOW_CACHE_NOTE = "Slack rate limited full channel history, so only cached messages from the last 24 hours are shown. Older channel history could not be loaded.";
 
 async function formatHistoryResult(
   source: Source,
   fetched: unknown[],
   options: HistoryOptions,
-  extra: { hasMoreUpstream: boolean; newerMessagesUnread: boolean; partialCache?: boolean },
+  extra: { hasMoreUpstream: boolean; newerMessagesUnread: boolean; cacheNote?: string; cacheHasMore?: boolean },
 ) {
   const { triggerTs, beforeTs, oldest, threadTs, reactionsTs, limit, budget } = options;
   const wholeThread = source.direct && !!threadTs;
@@ -228,8 +229,8 @@ async function formatHistoryResult(
   const labels = await senderNames(source, newest);
   const tag = threadTs ? "slack_thread_context" : "slack_channel_context";
   const origin = source.label ? `Source: ${plain(source.label, 100)}\n` : "";
-  const partialLine = extra.partialCache ? `${PARTIAL_CACHE_NOTE}\n` : "";
-  const header = `<${tag}>\n${WARNING}\n${origin}${partialLine}`;
+  const cacheNoteLine = extra.cacheNote ? `${extra.cacheNote}\n` : "";
+  const header = `<${tag}>\n${WARNING}\n${origin}${cacheNoteLine}`;
   const footer = `</${tag}>`;
   let text = "";
   let count = 0;
@@ -242,11 +243,11 @@ async function formatHistoryResult(
   const notes = [
     extra.newerMessagesUnread
       ? "This thread continues after newestTs. Read on with afterTs before treating any version here as the last one." : undefined,
-    extra.partialCache ? PARTIAL_CACHE_NOTE : undefined,
+    extra.cacheNote,
   ].filter(Boolean);
   return {
     context: header + text + footer, count,
-    hasMore: count < messages.length || extra.hasMoreUpstream || !!extra.partialCache,
+    hasMore: count < messages.length || extra.hasMoreUpstream || !!extra.cacheHasMore,
     oldestTs: newest[count - 1]?.ts ?? null, newestTs: count ? newest[0].ts : null,
     newerMessagesUnread: extra.newerMessagesUnread || undefined,
     note: notes.length ? notes.join(" ") : undefined,
@@ -260,11 +261,15 @@ function cachedChannelFallback(
   options: HistoryOptions,
 ) {
   if (!cached) return null;
+  const toolRead = !options.useHydratedCache;
+  const cacheNote = !cached.hydrated ? PARTIAL_CACHE_NOTE : toolRead ? WINDOW_CACHE_NOTE : undefined;
+  const cacheHasMore = !cached.hydrated || toolRead;
   return formatHistoryResult(source, cached.messages, options, {
     hasMoreUpstream: false,
     newerMessagesUnread: false,
-    partialCache: !cached.hydrated,
-  }).then(result => (cached.hydrated || result.count > 0 ? result : null));
+    cacheNote,
+    cacheHasMore,
+  }).then(result => (result.count > 0 || (!toolRead && cached.hydrated) ? result : null));
 }
 
 /** The newest messages that fit the budget: the escaped text for the model, and the messages in it. */
@@ -285,7 +290,7 @@ export async function readHistory(source: Source, options: HistoryOptions) {
   };
 
   if (canUseChannelCache && historyLimits.unlisted && useHydratedCache && !options.reactions) {
-    const cached = await readSlackChannelCache(source.connectionId!, channel).catch(() => null);
+    const cached = await readSlackChannelCache(source.connectionId!, channel, source.nowMs).catch(() => null);
     if (cached?.hydrated) {
       logSlackHistoryRead({ orgId: source.orgId, kind: "channel", source: "cache", started });
       return formatHistoryResult(source, cached.messages, options, { hasMoreUpstream: false, newerMessagesUnread: false });
@@ -304,7 +309,7 @@ export async function readHistory(source: Source, options: HistoryOptions) {
     } else {
       if (historyLimits.unlisted && !await claimSlackHistoryRead(source.slackTeamId)) {
         if (canUseChannelCache) {
-          const cached = await readSlackChannelCache(source.connectionId!, channel).catch(() => null);
+          const cached = await readSlackChannelCache(source.connectionId!, channel, source.nowMs).catch(() => null);
           const fallback = await cachedChannelFallback(source, cached, options);
           if (fallback) {
             if (options.reactions) source.onCachedThread?.();
@@ -325,7 +330,7 @@ export async function readHistory(source: Source, options: HistoryOptions) {
   if (response?.ok !== true || !Array.isArray(response.messages)) {
     const error = response?.error && HISTORY_ERRORS.has(response.error) ? response.error : "invalid_response";
     if (error === "ratelimited" && canUseChannelCache) {
-      const cached = await readSlackChannelCache(source.connectionId!, channel).catch(() => null);
+      const cached = await readSlackChannelCache(source.connectionId!, channel, source.nowMs).catch(() => null);
       const fallback = await cachedChannelFallback(source, cached, options);
       if (fallback) {
         if (options.reactions) source.onCachedThread?.();
@@ -338,7 +343,7 @@ export async function readHistory(source: Source, options: HistoryOptions) {
   const fetched: unknown[] = [...response.messages];
   if (canUseChannelCache) {
     const complete = limit >= historyLimits.defaultLimit || (response.has_more !== true && !response.response_metadata?.next_cursor);
-    await hydrateSlackChannelCache(source.connectionId!, channel, fetched, complete).catch(() => {});
+    await hydrateSlackChannelCache(source.connectionId!, channel, fetched, complete, source.nowMs).catch(() => {});
   }
   if (wholeThread) {
     let cursor = response.response_metadata?.next_cursor;

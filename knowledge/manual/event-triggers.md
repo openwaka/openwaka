@@ -18,6 +18,8 @@ Start an [automation](scheduled-tasks.md) on app updates, webhooks, [page change
 - **Agent**: Waka interprets events, like spotting upset customers. Runs and previews use credits.
 - **Script** runs Python rules, such as flagging orders over $500. Only the text it prints is sent. Waka can write it for you. It uses no AI credits.
 
+Webhook agents share [task memory](memory.md) across senders per automation and destination. Save rules in the instructions. Memory is for field formats and units, never customer records.
+
 ## Availability and prerequisites
 
 Connect your account in **Integrations**. Ask “When a customer emails my Gmail, summarize it for me.” Or watch spreadsheet rows or GitHub. Check the account, event, filters and instructions before approving. If the event is already watched, add an automation to its source.

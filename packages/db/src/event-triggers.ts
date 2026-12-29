@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, notExists, or, sql } from "drizzle-orm";
 import { db, transaction, type Database } from "./client";
 import { openChannelSecret, sealChannelSecret } from "./channel-secret";
+import { webhookTargets, webhookMemoryKeys } from "./deletion";
 import { pauseGoal } from "./goals";
 import { memberPhotoUrl } from "./member-photo";
 import { GOOGLE_COMMENT_PREFIXES, GOOGLE_COMMENTS } from "./google-comments";
@@ -274,9 +275,12 @@ export async function removeGoalWatch(actor: Actor, reminderId: string, sourceId
 }
 
 type Change = "delete" | { status: Handler["status"] } | (EventDelivery & { instruction?: string; scriptSource?: string | null });
-export async function changeEventHandler(actor: Actor, id: string, change: Change, sync?: SubscriptionAction) {
+export async function changeEventHandler(actor: Actor, id: string, change: Change, sync?: SubscriptionAction,
+  removeMemory?: (keys: string[]) => Promise<void>) {
+  let keys: string[] = [];
   let replacement: SubscriptionCreation | undefined;
-  return transaction(async tx => {
+  const result = await transaction(async tx => {
+    await tx.select({ id: handler.id }).from(handler).where(and(eq(handler.id, id), eq(handler.organizationId, actor.organizationId))).for("update");
     const current = (await eventTriggers(actor, tx)).items.find(item => item.id === id && item.canManage);
     if (!current) return null;
     const resume = change !== "delete" && "status" in change && change.status === "active";
@@ -286,7 +290,10 @@ export async function changeEventHandler(actor: Actor, id: string, change: Chang
     }
     const app = current.source.kind === "app" && await lockApp(tx, current.sourceId);
     const where = and(eq(handler.id, id), eq(handler.organizationId, actor.organizationId));
+    const previousKeys = async () => current.source.kind === "webhook" && removeMemory
+      ? webhookMemoryKeys(actor.organizationId, await webhookTargets(actor.organizationId, tx, where)) : [];
     if (change === "delete") {
+      keys = await previousKeys();
       const [deleted] = await tx.delete(handler).where(where).returning({ id: handler.id });
       if (deleted && app) await syncApp(tx, app, sync);
       return deleted ? current : null;
@@ -298,6 +305,8 @@ export async function changeEventHandler(actor: Actor, id: string, change: Chang
       instruction: change.instruction, scriptSource: change.scriptSource, deliveryChannel: change.deliveryChannel,
       targetChatId: await checkDelivery(tx, actor, change),
     };
+    if ("deliveryChannel" in patch && patch.deliveryChannel && (patch.deliveryChannel !== current.deliveryChannel ||
+        patch.targetChatId !== current.targetChatId)) keys = await previousKeys();
     const [next] = await tx.update(handler).set({
       ...patch,
       ...("scriptSource" in change && change.scriptSource !== undefined && { scriptSource: validScript(current.handlerType, change.scriptSource) }),
@@ -334,6 +343,12 @@ export async function changeEventHandler(actor: Actor, id: string, change: Chang
     if (replacement) await sync!.undo(replacement);
     throw error;
   });
+  // A live writer must see the removed binding before storage cleanup.
+  if (result && keys.length) {
+    try { await removeMemory?.(keys); }
+    catch { console.warn("Webhook task memory cleanup failed after handler change.", { count: keys.length }); }
+  }
+  return result;
 }
 
 export async function issueWebhookSetup(actor: Actor, sourceId: string) {

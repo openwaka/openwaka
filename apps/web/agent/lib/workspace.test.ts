@@ -8,6 +8,7 @@ import { defineTool, type ToolContext } from "eve/tools";
 import { z } from "zod";
 
 import { captureEvents } from "../../lib/event-log-fixture";
+import { extractRecording, resolveRecording } from "./recording-media";
 import selectSandbox, { environment, prepareWorkspaceSandbox, VERCEL_SESSION_SNAPSHOTS } from "../sandbox";
 import { ensureWorkspaceMounts, mountWorkspace, sanitizeMountStderr, sandboxSpace, SCRATCH_WORKSPACE, withWorkspace, workspaceDirectory, workspacePath, workspacePolicy } from "./workspace";
 
@@ -273,10 +274,16 @@ test("a mounted workspace requires the original member on every call", async (t)
   });
   const ctx = { session: { auth: { current: member, initiator: member } }, getSandbox: t.mock.fn(async () => ({ run })) };
 
-  assert.equal(await workspaceDirectory(ctx), "/member/workspace");
+  const video = "inbox/" + "a".repeat(24) + "/my recording.webm";
+  await assert.rejects(resolveRecording(ctx, video, [], []), /attached/);
+  await assert.rejects(resolveRecording(ctx, video + ".mp4", [], [video]), /attached/);
+  assert.equal(run.mock.callCount(), 0);
+  const path = await resolveRecording(ctx, video, [], [video]);
+  assert.equal(path, "/member/workspace/" + video);
+  assert.ok(extractRecording(path, "/tmp/lesson").includes(path));
   assert.equal(run.mock.calls[0]?.arguments[0].env?.WAKA_SKILLS, "rw");
   row.role = "member";
-  assert.equal(await workspaceDirectory(ctx), "/member/workspace");
+  assert.equal(await resolveRecording(ctx, path, [], [video]), path);
   assert.equal(run.mock.calls[1]?.arguments[0].env?.WAKA_SKILLS, "ro");
 
   row = undefined;

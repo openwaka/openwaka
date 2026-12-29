@@ -8,7 +8,7 @@ import { saveLesson } from "../../lib/api/lesson-draft";
 import { hearSpeech } from "../../lib/api/transcription";
 import { consoleUrl } from "../../lib/org-link";
 import { automatedTurn, requireTeamAudience } from "../lib/chat-audience";
-import { attachedRecording, hasRecording, timedSpeech, withRecording } from "../lib/recording-media";
+import { hasRecording, resolveRecording, timedSpeech, withRecording } from "../lib/recording-media";
 import { isExternalSlackSender, requireMember } from "../lib/tool-support";
 import { costMicros, recordTurnCharge } from "../lib/turn-credits";
 
@@ -35,8 +35,6 @@ export default defineDynamic(context => {
       guidance: z.string().max(1500).describe("Only the sender's explicit instructions about this lesson, including their language."),
     }),
     async execute({ path: input, guidance }, ctx) {
-      const path = input.startsWith("inbox/") ? "/workspace/" + input : input;
-      if (!attachedRecording(parts, path, mounted)) throw new Error("Choose the recording attached to this message.");
       const { auth, id: sessionId, turn } = ctx.session;
       const turnId = turn?.id;
       if (!sessionId || !turnId || !ctx.callId || !auth.current ||
@@ -67,6 +65,7 @@ export default defineDynamic(context => {
           model: { id, inputTokens, outputTokens, cachedInputTokens } });
       };
       await check();
+      const path = await resolveRecording(ctx, input, parts, mounted);
       return withRecording(await ctx.getSandbox(), path, signal, async ({ frames, parts, audio }) => {
         const notes: string[] = [];
         let incomplete = false;

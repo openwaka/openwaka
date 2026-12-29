@@ -59,7 +59,7 @@ With consent, Waka links sign-up, new subscriptions and manual top-ups to Google
 - The AI sees Slack sender names. Member emails appear only in directory lookups; admin emails also for help, permission or admin-contact questions.
 - Enabled [Slack Connect channels](channel-slack.md) can use team resources and read or update team memory.
 - Team automations run as the team, never with personal files or accounts.
-- [System routines](proactive-updates.md) read only scheduled team automations, team Docs and joined public Slack channels. Cover also reads the private channel it answers in. Heartbeat uses a web search service.
+- [System routines](proactive-updates.md) read only scheduled team automations, team Docs and joined public Slack or Teams channels. Cover also reads the private channel it answers in. Heartbeat uses a web search service.
 - Internal chats read team memory. Keep private details out.
 - Disconnecting or moving WhatsApp or iMessage deletes its chat history. Disconnecting Slack deletes access now, [its data](channel-slack.md) within 14 business days.
 - [Teams](channel-teams.md) records org, installer and date. Waka checks channel members in its team. Direct file reads need org-wide consent. DM files aren’t auto-saved. Uploads go to your inbox, accepted files to OneDrive. Downloads need sign-in; external drafts need private review. Disconnecting or deleting clears links, access lists, excerpts and follow-ups. Uninstall in Teams.

@@ -37,7 +37,7 @@ test("members read routines and team settings; only admins change them", async t
 
   assert.deepEqual([(await routines(null)).status, (await routines(outsider)).status], [401, 404]);
   const before = await read(await routines(member));
-  assert.deepEqual([before.canManage, before.slackConnected, before.items.map(item => [item.kind, item.status, item.pauseReason, item.nextEligibleAt])],
+  assert.deepEqual([before.canManage, before.chatConnected, before.items.map(item => [item.kind, item.status, item.pauseReason, item.nextEligibleAt])],
     [false, false, [["heartbeat", "active", null, null], ["workflow_discovery", "paused", "not_enabled", null]]]);
   assert.equal(await db.$count(tables.proactiveRoutineState, eq(tables.proactiveRoutineState.organizationId, orgId)), 0, "reading creates nothing");
   assert.match((await read(await routines(member, "zh"))).items[0]!.title, /\p{Script=Han}/u);

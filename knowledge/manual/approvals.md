@@ -80,7 +80,7 @@ Internal [Teams](channel-teams.md) cards appear where you ask, even for [other r
 - In WhatsApp, iMessage, Telegram and Teams DMs, long lists precede cards in up to six messages. Longer lists use web chat.
 - For 2–20 items on one account, select on web, Slack or pilot Teams, tap numbers on Telegram or reply with numbers, ALL or NONE on WhatsApp or iMessage. Waka reports skips and failures. Expired access stops the batch. Changes need approval.
 - Review GitHub paths, branch, message, overwrites and deletions by repository. Contents are hidden. One commit per file.
-- Slack [check-ins and cover answers](proactive-updates.md) need no approval.
+- [Check-ins and cover answers](proactive-updates.md) need no approval.
 
 ## Common misconceptions
 

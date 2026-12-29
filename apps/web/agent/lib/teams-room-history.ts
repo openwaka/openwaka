@@ -12,7 +12,7 @@ type Page = { room: string; path: string[]; query: string; since: number };
 const pages = defineState<{ next: number; items: Record<string, Page> }>("waka.teams.historyPages", () => ({ next: 1, items: {} }));
 
 const user = z.object({ id: z.string().nullish(), displayName: z.string().nullish() });
-const base = z.object({
+export const teamsMessage = z.object({
   id: z.string(), messageType: z.string(), createdDateTime: z.string(), deletedDateTime: z.string().nullish(), lastEditedDateTime: z.string().nullish(),
   subject: z.string().nullish(),
   from: z.object({ user: user.nullish(), application: user.nullish() }).nullish(),
@@ -23,8 +23,9 @@ const base = z.object({
     members: z.array(z.object({ id: z.string().nullish() })).nullish(),
   }).nullish(),
 });
-type Message = z.infer<typeof base>;
-const listing = z.object({ value: z.array(base.extend({ replies: z.array(base).nullish() })), "@odata.nextLink": z.string().nullish() });
+export type TeamsGraphMessage = z.infer<typeof teamsMessage>;
+type Message = TeamsGraphMessage;
+export const teamsMessageList = z.object({ value: z.array(teamsMessage.extend({ replies: z.array(teamsMessage).nullish() })), "@odata.nextLink": z.string().nullish() });
 
 const entities: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: " " };
 
@@ -39,7 +40,7 @@ export function teamsMessageText(html: string) {
     }).replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
-function render(message: Message) {
+export function renderTeamsMessage(message: Message) {
   if (message.messageType !== "message" || message.deletedDateTime) return;
   const content = message.body?.content ?? "";
   let text = message.body?.contentType === "html" ? teamsMessageText(content) : content.trim();
@@ -92,12 +93,12 @@ export async function readTeamsRoomHistory(source: TeamsSource, input: { room?: 
   }
   if (result.status === 404) throw new TeamsReachError("Those messages were not found.");
   if (result.status !== 200) throw new TeamsReachError("Teams did not return the messages. Try again shortly.");
-  const data = listing.parse(result.body);
-  const root = first?.status === 200 ? base.safeParse(first.body).data : undefined;
+  const data = teamsMessageList.parse(result.body);
+  const root = first?.status === 200 ? teamsMessage.safeParse(first.body).data : undefined;
   let since = page.since, budget = TOTAL_CHARS;
   const reader = source.scope === "personal" ? source.ids.teamsAadObjectId : undefined;
   const take = (message: Message) => {
-    const item = render(message);
+    const item = renderTeamsMessage(message);
     if (!item) return;
     budget -= item.text.length;
     if (budget >= 0) return item;

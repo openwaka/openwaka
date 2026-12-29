@@ -112,9 +112,13 @@ export class ProactiveCase extends Fixture {
   async routine(kind: RoutineKind) {
     await this.localWeb();
     const { runRoutineTurn } = await import("../../agent/lib/proactive-runner");
+    const { slackRoutineChat } = await import("../../agent/lib/slack-routine");
     const { routineTeam } = await import("../../lib/proactive-updates");
     const connection = await this.connection();
-    const { outcome, posts } = await this.run(async () => (await runRoutineTurn(kind, (await routineTeam(this.org))!, connection)).outcome);
+    const { outcome, posts } = await this.run(async () => {
+      const team = (await routineTeam(this.org))!;
+      return (await runRoutineTurn(kind, team, slackRoutineChat(team, connection))).outcome;
+    });
     return { outcome, posts, text: posts.map(visibleText).join("\n---\n") };
   }
 

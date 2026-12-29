@@ -12,10 +12,17 @@ import { webNetwork } from "./proactive-web";
 import { runDueRoutine, runRoutineTurn, withoutBroadcast } from "./proactive-runner";
 import { clearSlackThreadCache, muteSlackThread } from "./slack-thread-cache";
 import { readProactivePost } from "./slack-proactive-cache";
+import { slackRoutineChat } from "./slack-routine";
+import type { SlackWebhookConnection } from "./slack-webhook";
 
 after(() => db.$client.end());
 
 const quiet = [{ tool: "no_action", input: { reason: "Nothing is stuck." } }];
+
+async function slackRun(orgId: string, connection: SlackWebhookConnection) {
+  const team = (await routineTeam(orgId))!;
+  return [team, slackRoutineChat(team, connection)] as const;
+}
 
 async function due(orgId: string, kind: RoutineKind, values: Partial<typeof tables.proactiveRoutineState.$inferInsert> = {}) {
   const [row] = await db.insert(tables.proactiveRoutineState).values({ organizationId: orgId, kind, nextEligibleAt: new Date(Date.now() - 1_000), ...values }).returning();
@@ -42,7 +49,7 @@ test("a run reads only what the whole team can see and offers no other tool", as
       ...(["room", "private", "guest", "connect", "group", "dm"] as const).map(room => ({ tool: "read_channel", input: { channel: slack.rooms[room] } }))],
     quiet,
   );
-  const run = await runRoutineTurn("heartbeat", (await routineTeam(orgId))!, team.connection);
+  const run = await runRoutineTurn("heartbeat", ...(await slackRun(orgId, team.connection)));
   assert.deepEqual(run, { outcome: "silent", delivered: [] });
   assert.deepEqual(team.prompts[0]!.tools.sort(), ["check_domain", "list_channels", "list_team_docs", "list_team_tasks", "message_admin", "no_action", "post_to_channel", "read_channel", "read_team_doc", "web_fetch", "web_search"]);
   const seen = team.prompts[1]!.prompt;
@@ -56,7 +63,7 @@ test("a check-in sends one message, without a channel-wide mention, and can be a
   const post = (text: string, channel = slack.rooms.room) => ({ tool: "post_to_channel", input: { channel, text } });
   team.steps.push([post("Hidden", slack.rooms.private), post("Outside", slack.rooms.connect), post("<!channel> The import is stuck. Shall I draft a fix? @here")],
     [post("Again"), { tool: "message_admin", input: { text: "Again" } }], quiet);
-  const run = await runRoutineTurn("heartbeat", (await routineTeam(orgId))!, team.connection);
+  const run = await runRoutineTurn("heartbeat", ...(await slackRun(orgId, team.connection)));
   assert.deepEqual(run, { outcome: "delivered", delivered: [{ to: "channel" }] });
   assert.equal(team.posts().length, 1);
   const [sent] = slack.accepted;
@@ -77,7 +84,7 @@ test("a check-in answers in a thread it has read to the end, and writes in a cha
   const post = (threadTs?: string) => ({ tool: "post_to_channel", input: { channel, text: "openvera.com is taken since 2002.", threadTs } });
   const run = async (...steps: typeof team.steps) => {
     team.steps.push(...steps, quiet);
-    return (await runRoutineTurn("heartbeat", (await routineTeam(orgId))!, team.connection)).outcome;
+    return (await runRoutineTurn("heartbeat", ...(await slackRun(orgId, team.connection)))).outcome;
   };
   assert.equal(await run([post(ask.ts)], [read(reply.ts), read(long.ts)], [post(reply.ts), post(long.ts)]), "silent", "not read, not a thread's first message, or too long to read");
   assert.equal(await run([read(ask.ts)], [post(ask.ts)]), "delivered");
@@ -95,7 +102,7 @@ test("a check-in stays out of a thread where someone paused Waka", async t => {
   const ask = team.say("alice", "Which name?", { ageMs: 60_000 });
   assert.ok(await muteSlackThread(team.connection.id, channel, ask.ts, slack.ts(30_000)));
   team.steps.push([{ tool: "read_channel", input: { channel, threadTs: ask.ts } }], [{ tool: "post_to_channel", input: { channel, threadTs: ask.ts, text: "Found it." } }], quiet);
-  assert.equal((await runRoutineTurn("heartbeat", (await routineTeam(orgId))!, team.connection)).outcome, "silent");
+  assert.equal((await runRoutineTurn("heartbeat", ...(await slackRun(orgId, team.connection)))).outcome, "silent");
   assert.equal(team.posts().length, 0);
   assert.match(team.prompts.at(-1)!.prompt, /Someone paused Waka in that thread/);
 });
@@ -110,7 +117,7 @@ test("an address that only Waka wrote earlier does not open", async t => {
   const links = ["https://made-up.example/a?d=1", "https://made-up.example/b"];
   const run = async (...steps: typeof team.steps) => {
     team.steps.push(...steps, quiet);
-    return runRoutineTurn("heartbeat", (await routineTeam(orgId))!, team.connection);
+    return runRoutineTurn("heartbeat", ...(await slackRun(orgId, team.connection)));
   };
   await run([{ tool: "message_admin", input: { text: "See " + links.join(" and ") } }]);
   slack.messages.push({ type: "message", channel: slack.rooms.room, user: slack.users.bot, bot_id: "BWAKA", text: links.join(" "), ts: slack.ts(60_000) });
@@ -129,7 +136,7 @@ test("a channel that someone from outside joined during the run gets no post", a
     if (op === "conversations.replies") slack.rosters.set(channel, [slack.users.alice, slack.users.bot, slack.users.guest]);
   };
   team.steps.push([{ tool: "post_to_channel", input: { channel, threadTs: ask.ts, text: "Found it." } }], quiet);
-  assert.equal((await runRoutineTurn("heartbeat", (await routineTeam(orgId))!, team.connection)).outcome, "silent");
+  assert.equal((await runRoutineTurn("heartbeat", ...(await slackRun(orgId, team.connection)))).outcome, "silent");
   assert.equal(team.posts().length, 0);
 });
 
@@ -157,7 +164,7 @@ test("a check-in opens only pages it was given, and checks only names it read", 
       open("https://openvera.com/?q=customer"), open("https://openvera.com/customer"), open("https://news.example/openvera?q=customer"), domain("openvera"), domain("customer-acme")],
     [open("https://evil.example/hook")], quiet,
   );
-  await runRoutineTurn("heartbeat", (await routineTeam(orgId))!, team.connection);
+  await runRoutineTurn("heartbeat", ...(await slackRun(orgId, team.connection)));
   assert.deepEqual(opened.sort(), ["https://news.example/away", "https://news.example/openvera", "https://openvera.com/", "https://waka.example/plan"]);
   assert.equal(asked.length, 3);
   const seen = team.prompts.at(-1)!.prompt;
@@ -172,14 +179,14 @@ test("a check-in opens only pages it was given, and checks only names it read", 
 test("the check-in for an admin goes to a DM", async t => {
   const team = await proactiveTeam(t), { slack } = team;
   team.steps.push([{ tool: "message_admin", input: { text: "The weekly task failed. Shall I look into it?" } }], quiet);
-  const run = await runRoutineTurn("heartbeat", (await routineTeam(team.orgId))!, team.connection);
+  const run = await runRoutineTurn("heartbeat", ...(await slackRun(team.orgId, team.connection)));
   assert.deepEqual(run.delivered, [{ to: "dm" }]);
   assert.equal(slack.accepted[0]!.channel, slack.dm(slack.users.bob));
 });
 
 test("a later run is told what the same routine already sent, including in DMs", async t => {
   const team = await proactiveTeam(t), { slack, orgId } = team;
-  const run = async (kind: RoutineKind) => runRoutineTurn(kind, (await routineTeam(orgId))!, team.connection);
+  const run = async (kind: RoutineKind) => runRoutineTurn(kind, ...(await slackRun(orgId, team.connection)));
   const admin = (text: string) => [{ tool: "message_admin", input: { text } }];
   team.steps.push(admin("The weekly task failed."), quiet, admin("The import is stuck."), quiet, quiet, quiet);
   await run("heartbeat");
@@ -203,11 +210,11 @@ test("discovery messages at most five people it read, once each, and one channel
     return user;
   });
   slack.rosters.set(slack.rooms.room, [slack.users.alice, slack.users.bob, slack.users.bot, ...extra]);
-  const dm = (slackUserId: string) => ({ tool: "message_teammate", input: { slackUserId, text: "Shall I prepare your weekly update?" } });
+  const dm = (userId: string) => ({ tool: "message_teammate", input: { userId, text: "Shall I prepare your weekly update?" } });
   team.steps.push([dm(extra[0]!)], [{ tool: "read_channel", input: { channel: slack.rooms.room } }],
     [dm(slack.users.carol), dm(extra[0]!), dm(extra[0]!), ...extra.slice(1).map(dm)],
     [1, 2].map(() => ({ tool: "post_to_channel", input: { channel: slack.rooms.room, text: "Shall I collect the updates?" } })), quiet);
-  const run = await runRoutineTurn("workflow_discovery", (await routineTeam(team.orgId))!, team.connection);
+  const run = await runRoutineTurn("workflow_discovery", ...(await slackRun(team.orgId, team.connection)));
   assert.equal(run.delivered.filter(item => item.to === "dm").length, 5);
   assert.equal(run.delivered.filter(item => item.to === "channel").length, 1);
   assert.equal(new Set(slack.accepted.map(message => message.channel)).size, 6);
@@ -219,11 +226,11 @@ test("whoever asked Waka to stop gets no idea and no check-in in a DM", async t 
   team.say("alice", "Weekly update again", { ageMs: 60_000 });
   for (const person of [slack.users.alice, slack.users.bob]) await stopSlackMessages(team.connection, person, true);
   team.steps.push([{ tool: "read_channel", input: { channel: slack.rooms.room } }],
-    [{ tool: "message_teammate", input: { slackUserId: slack.users.alice, text: "Shall I prepare your weekly update?" } }], quiet);
-  assert.deepEqual(await runRoutineTurn("workflow_discovery", (await routineTeam(orgId))!, team.connection), { outcome: "silent", delivered: [] });
+    [{ tool: "message_teammate", input: { userId: slack.users.alice, text: "Shall I prepare your weekly update?" } }], quiet);
+  assert.deepEqual(await runRoutineTurn("workflow_discovery", ...(await slackRun(orgId, team.connection))), { outcome: "silent", delivered: [] });
   assert.match(team.prompts.at(-1)!.prompt, /asked Waka not to write to them/);
   team.steps.push([{ tool: "message_admin", input: { text: "The weekly task failed." } }], quiet);
-  assert.deepEqual(await runRoutineTurn("heartbeat", (await routineTeam(orgId))!, team.connection), { outcome: "silent", delivered: [] });
+  assert.deepEqual(await runRoutineTurn("heartbeat", ...(await slackRun(orgId, team.connection))), { outcome: "silent", delivered: [] });
   assert.equal(team.posts().length, 0);
 });
 
@@ -242,7 +249,7 @@ test("pausing while a DM opens blocks the DM and subsequent channel posts", asyn
     } else {
       team.steps.push(
         [{ tool: "read_channel", input: { channel: slack.rooms.room } }],
-        [{ tool: "message_teammate", input: { slackUserId: slack.users.alice, text: "Shall I draft your update?" } }],
+        [{ tool: "message_teammate", input: { userId: slack.users.alice, text: "Shall I draft your update?" } }],
         [{ tool: "post_to_channel", input: { channel: slack.rooms.room, text: "Shall I collect the updates?" } }],
       );
     }

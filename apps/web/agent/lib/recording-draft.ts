@@ -41,7 +41,7 @@ export async function generateRecordingDraft(content: UserContent, signal: Abort
   const invalid = () => new Error("Recording draft fields were missing or invalid. Do not retry automatically.");
   const draft = await generateText({
     model, instructions, output: Output.object({ schema: recordingDraft }), messages: [{ role: "user", content }],
-    providerOptions: { google: { thinkingConfig: { thinkingLevel: "medium" } } },
+    providerOptions: { google: { thinkingConfig: { thinkingLevel: "low" } } },
     maxRetries: 0, maxOutputTokens: 16_000, abortSignal: signal,
     // Gateway usage is available before structured parsing, even for a truncated or malformed answer.
     async onEnd({ finishReason, providerMetadata, usage }) {

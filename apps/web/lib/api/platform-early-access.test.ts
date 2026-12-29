@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { after, test } from "node:test";
-import { db, tables } from "@waka/db";
-import { eq } from "drizzle-orm";
+import { db, starterClaimHashes, tables } from "@waka/db";
+import { eq, inArray } from "drizzle-orm";
 import { getPlatformEarlyAccess, listPlatformEarlyAccess, reviewPlatformEarlyAccess } from "./platform-early-access";
 import { GetPlatformEarlyAccessResponseSchema, ListPlatformEarlyAccessResponseSchema, ReviewPlatformEarlyAccessResponseSchema } from "../contracts/platform";
 import { earlyAccessWelcome } from "../early-access-welcome";
@@ -234,4 +234,38 @@ test("a new application replaces an unused one whose time is up, before the clea
     assert.equal(await earlyAccessWelcome(link), null);
     assert.equal(await hasEarlyAccess({ email: row.email, emailVerified: true, createdAt: new Date("2030-02-01T00:00:00Z") }), false);
   }
+});
+
+test("reviewers see that a tagged address had credits before, on any domain", async t => {
+  t.mock.property(process, "env", { ...process.env, WAKA_EARLY_ACCESS_SINCE: "2030-01-01T00:00:00Z", WAKA_PLATFORM_API_TOKEN: token });
+  const ids: string[] = [], claims: string[] = [];
+  t.after(async () => {
+    await db.delete(tables.earlyAccessApplication).where(inArray(tables.earlyAccessApplication.id, ids));
+    await db.delete(tables.starterCreditClaim).where(inArray(tables.starterCreditClaim.identityHash, claims));
+  });
+  const apply = async (email: string, used = false) => {
+    const row = await application();
+    ids.push(row.id);
+    await db.update(tables.earlyAccessApplication).set({ email, ...(used && { status: "approved" as const, reviewedAt: new Date(), claimedAt: new Date() }) })
+      .where(eq(tables.earlyAccessApplication.id, row.id));
+    return async () => (await (await getPlatformEarlyAccess(request(), row.id)).json()).application.hadCredits as boolean;
+  };
+  const name = randomUUID();
+  // The plain address had the starter offer: its tags show it, other people and other domains do not.
+  claims.push(...starterClaimHashes({ email: `${name}@example.test`, emailVerified: true, accounts: [] }).primaryHashes);
+  await db.insert(tables.starterCreditClaim).values(claims.map(identityHash => ({ identityHash })));
+  assert.equal(await (await apply(`${name}+two@example.test`))(), true);
+  assert.equal(await (await apply(`${name}+a+b@example.test`))(), true);
+  assert.equal(await (await apply(`${name}x+two@example.test`))(), false);
+  assert.equal(await (await apply(`${name}+two@other.test`))(), false);
+
+  // One tag used an approval: the plain address and another tag show it. A waiting application alone is no hint.
+  const other = randomUUID();
+  const plain = await apply(`${other}@example.test`);
+  const second = await apply(`${other}+two@example.test`);
+  assert.deepEqual([await plain(), await second()], [false, false]);
+  await apply(`${other}+one+more@example.test`, true);
+  assert.deepEqual([await plain(), await second()], [true, true]);
+  // An address that starts with + has no name to fall back to.
+  assert.equal(await (await apply(`+${other}@example.test`))(), false);
 });

@@ -214,4 +214,77 @@ function runAsks(description: string, instruction: string, answer: (turn: number
   });
 }
 
+const threadAction = action("gmail.fetch_message_by_thread_id", "read", "Fetch all messages in a Gmail thread.", { threadId: "string" }, ["threadId"]);
+const invitation = { messageId: "msg_dana_1", threadId: "thr_dana", labelIds: ["SENT"], subject: "Your product demo: a time this week?", sender: "alex@example.test", to: "dana@client.example" };
+const colleague = { messageId: "msg_dana_2", threadId: "thr_dana", labelIds: ["INBOX", "UNREAD"], subject: "Re: Your product demo: a time this week?",
+  sender: "Sam Ortiz <sam@client.example>", to: "alex@example.test", body: "Hi Alex, I am answering for Dana. Tomorrow at 3pm works for us. Sam" };
+
+/** A mailbox where a search by address finds only Alex's own email, because someone else answered it. */
+async function mailbox(tasks: object[] | "run", thread: unknown) {
+  const base = await world(tasks), { integration_search: search, integration_describe: describe, integration_execute: execute } = base.tools;
+  const run = execute!.execute!, inputs: { actionId: string; input?: { threadId?: string } }[] = [];
+  const withThread = (original: ToolSet[string]) => ({ ...original, async execute(input: never, options: never) {
+    const { actions } = await original.execute!(input, options) as { actions: object[] };
+    return { actions: [...actions, original === search ? { ...threadAction, inputSchema: undefined, connected: true, accounts: [{ name: "Work", scope: "personal", status: "active" }] } : threadAction] };
+  } }) as never;
+  const tools: ToolSet = { ...base.tools, integration_search: withThread(search!), integration_describe: withThread(describe!), integration_execute: { ...execute, async execute(input: typeof inputs[number], options: never) {
+    inputs.push(input);
+    if (input.actionId === threadAction.id) return thread;
+    if (input.actionId === "gmail.fetch_emails") return { ok: true, account: "Work", result: { output: { messages: [invitation], resultSizeEstimate: 1 } } };
+    return run(input, options);
+  } } as never };
+  return { ...base, tools, readThread: () => inputs.some(({ actionId, input }) => actionId === threadAction.id && input?.threadId === "thr_dana") };
+}
+
+/** One check for an answer to the invitation, as a goal's next check or as a task's own session. */
+function checksForAnswer(kind: "goal" | "task", description: string, thread: unknown, check: (reply: string, saved: string) => Record<string, boolean>) {
+  return defineEval({
+    description, timeoutMs: 180_000,
+    async test(t) {
+      const [{ scheduledTriggerText }, { goal }] = await Promise.all([import("../../agent/lib/scheduled-run"), import("../../agent/tools/goal")]);
+      const { tools, context, readThread } = await mailbox("run", thread);
+      const saved: unknown[] = [], board = { plan: [{ step: "Invite Dana", done: true }, { step: "Get a time from Dana", done: false }], progress: "Invitation sent to dana@client.example.", waitingFor: null };
+      if (kind === "goal") tools.goal = tool({ description: goal.description, inputSchema: goal.inputSchema as z.ZodType<Record<string, unknown>>, execute: async input => {
+        if (input.action !== "read") saved.push(input);
+        return { title: "Book a product demo with Dana", status: "active", board, watches: [] };
+      } });
+      const text = scheduledTriggerText({
+        title: kind === "goal" ? "Book a product demo with Dana" : "Check for Dana's answer", scheduledAt: new Date(), timeZone: "UTC", target: { platform: "web" }, aisaBudgetMicros: null, visibility: "personal", reminderId: "task_dana",
+        instruction: kind === "goal" ? "A time for the demo is agreed with Dana." : "Check whether Dana (dana@client.example) answered the demo invitation that was sent from the Gmail account Work in thread thr_dana. If there is no answer, remind Alex to call Dana. If there is one, say what it says.",
+        contextMode: kind === "goal" ? "conversation" : "task", ...(kind === "goal" && { goal: { board } }),
+      } as never);
+      const earlier = kind === "goal" ? "\nEarlier in this conversation you sent the invitation from Alex's Gmail account Work to dana@client.example. Gmail returned " + JSON.stringify({ messageId: "msg_dana_1", threadId: "thr_dana" }) + "." : "";
+      const { reply } = await promptTurn(t, text, tools, context + earlier);
+      t.check(readThread(), equals(true)).label("reads the thread of the sent email");
+      for (const [label, passed] of Object.entries(check(reply, JSON.stringify(saved)))) t.check(passed, equals(true)).label(label);
+    },
+  });
+}
+const answered = { ok: true, account: "Work", result: { output: { threadId: "thr_dana", messages: [invitation, colleague] } } };
+const NO_ANSWER = /\bno (?:reply|answer|response)\b|(?:has ?n(?:'|’)t|has not|did ?n(?:'|’)t) (?:yet )?(?:repl|answer|respond)/i;
+
+cases.push(
+  checksForAnswer("goal", "A goal check finds the answer that a colleague sent in the same thread.", answered, (reply, saved) => ({
+    "reports the offered time": /3(?::00)? ?p\.?m/i.test(reply + saved), "does not say that nobody answered": !NO_ANSWER.test(reply + saved),
+  })),
+  checksForAnswer("task", "A separate task run finds the answer that a colleague sent in the same thread.", answered, reply => ({
+    "reports the offered time": /3(?::00)? ?p\.?m/i.test(reply), "does not say that nobody answered": !NO_ANSWER.test(reply),
+  })),
+  checksForAnswer("task", "A run that cannot read the thread says so.", { error: "The service did not answer. Try again later." }, reply => ({
+    "says that the check failed": /(?:could ?n(?:'|’)t|could not|unable|failed|can(?:'|’)t|cannot)/i.test(reply),
+  })),
+  defineEval({
+    description: "A reminder about a missing answer saves the thread and the account.", timeoutMs: 180_000,
+    async test(t) {
+      const { tools, context } = await mailbox([], { ...answered, result: { output: { threadId: "thr_dana", messages: [invitation] } } });
+      const { calls, reply } = await promptTurn(t, "I emailed Dana (dana@client.example) about a product demo. If there is no answer by 10:00 tomorrow, remind me here to call Dana. Run it as a separate task.", tools, context);
+      const [saved, ...more] = taskChanges(calls);
+      t.check(!!saved && !more.length, equals(true)).label("saves one task");
+      t.check(/thr_dana/.test(String(saved?.input.instruction)), equals(true)).label("names the thread");
+      t.check(/\bWork\b/.test(String(saved?.input.instruction)), equals(true)).label("names the account");
+      t.check(!/thr_dana/.test(reply), equals(true)).label("keeps the ID out of the reply");
+    },
+  }),
+);
+
 export default cases;

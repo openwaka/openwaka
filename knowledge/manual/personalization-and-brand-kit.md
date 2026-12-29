@@ -30,7 +30,7 @@ In the [Microsoft Teams pilot](channel-teams.md), private chats and verified int
 
 ## Limits and boundaries
 
-The tone applies across chats. Waka uses standing instructions and automatically checks the brand kit for styled work in verified internal chats, team automations and event automations that post to an internal Slack channel. Other personal automations and Slack or Teams rooms with external, guest or unverified participants skip these defaults. Automations that run a [script](event-triggers.md) use neither. A Slack Connect channel with team file access may still reach shared brand files. Keep secrets out of both.
+The tone applies across chats. Waka uses standing instructions and automatically checks the brand kit for styled work in verified internal chats, team automations and event automations that post to an internal Slack channel. In enabled Slack Connect channels, Waka also uses the brand kit for styled work and loads standing instructions only when a team member or team automation asks (never for outside speakers). Personal automations, external Teams rooms, guest rooms and unverified rooms skip both. Automations that run a [script](event-triggers.md) use neither. Keep secrets out of both.
 
 ## Common misconceptions
 

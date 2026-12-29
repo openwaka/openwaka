@@ -39,7 +39,7 @@ Admins desconectam em **Apps de mensagens → Slack → Gerenciar → Conexão**
 
 ## Limites
 
-- @Nome único pode notificar no canal interno. Em DMs, prévias e Slack Connect fica em texto.
+- @Nome único pode notificar colegas em canais internos; no Slack Connect habilitado, apenas colegas internos que já estejam nesse canal (ao publicar, nunca na prévia). Em DMs, prévias e salas com convidados ou sem verificação fica em texto.
 - DMs usam recursos pessoais e da equipe. Salas internas verificadas usam arquivos, automações, Docs, MCP e habilidades da equipe. A Waka prefere contas da equipe. Confirme o primeiro uso de [cada conta pessoal ou compartilhada](connected-accounts.md) por conversa, até para ler. Conectá-la ali já libera a leitura. Todos veem o resultado. Sem **Contas da equipe nos canais do Slack** (em Apps de mensagens ou no chat), só suas contas privadas, sem contas da equipe externas.
 - Slack Connect, salas com convidados ou sem verificação usam arquivos temporários por padrão. Revise texto, arquivos e novos Docs por DM em 24 horas. Publicar abre os novos Docs a quem tiver o link. Mudanças exigem nova revisão. Recusar descarta rascunho e Docs novos intactos.
 - Desconecte a equipe anterior antes. Tente de novo ou use o chat web.

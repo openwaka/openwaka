@@ -400,11 +400,30 @@ export async function turnNotesReader(ctx: TurnInteractiveContext) {
   return { organizationId: scope.orgId, userId: scope.userId, id: scope.memberId, sharedRoom: false };
 }
 
-/** Shared files can be enabled in Slack Connect. Standing instructions and automatic branding stay internal. */
+/** Standing instructions apply in verified internal rooms and internal-member turns in enabled Slack Connect rooms; never for external speakers, personal tasks, guest rooms or unverified rooms. */
 export function workspaceGuidanceAllowed(auth: MemberAuth, room: ChatAudience) {
   const attrs = auth.current?.attributes;
-  if (!room.teamAllowed || !teamAudience(room.audience)) return false;
-  return attrs?.scheduledOccurrenceId ? attrs.scheduledVisibility === "org" : Boolean(memberScope(auth)?.memberId);
+  if (!room.teamAllowed) return false;
+  if (teamAudience(room.audience)) {
+    return attrs?.scheduledOccurrenceId ? attrs.scheduledVisibility === "org" : Boolean(memberScope(auth)?.memberId);
+  }
+  if (room.audience === "external" && !isExternalSlackSender(auth)) {
+    return attrs?.scheduledOccurrenceId ? attrs.scheduledVisibility === "org" : Boolean(memberScope(auth)?.memberId);
+  }
+  return false;
+}
+
+/** Brand styling applies anywhere team files are available, except personal scheduled runs. */
+export function brandGuidanceAllowed(auth: MemberAuth, room: ChatAudience) {
+  const attrs = auth.current?.attributes;
+  if (!room.teamAllowed) return false;
+  if (teamAudience(room.audience)) {
+    return attrs?.scheduledOccurrenceId ? attrs.scheduledVisibility === "org" : Boolean(memberScope(auth)?.memberId);
+  }
+  if (room.audience === "external") {
+    return attrs?.scheduledOccurrenceId ? attrs.scheduledVisibility === "org" : Boolean(memberScope(auth)?.memberId || isExternalSlackSender(auth));
+  }
+  return false;
 }
 
 // Team resources can also be enabled in Slack Connect. Workspace discovery and DMs cannot.

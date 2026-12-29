@@ -47,7 +47,7 @@ Admins disconnect in **Chat apps → Slack → Manage → Connection**, not chat
 
 ## Limits and boundaries
 
-- A unique `@Name` can notify a teammate in internal channels. Names stay plain in DMs, previews and Slack Connect.
+- A unique `@Name` can notify a teammate in internal channels, and in enabled Slack Connect channels only for internal teammates who belong to that channel (after approval if reviewed). Names stay plain in DMs, previews, guest and unverified rooms.
 - DMs use personal and team resources. Verified internal rooms use team files, automations, Docs, MCP and skills. Waka prefers team accounts. Ask for [your own](connected-accounts.md) or one shared with you, and approve it per thread, even for reads unless connected there. All see results. Turning off **Team accounts in Slack channels** there or in chat leaves only your unshared accounts, no external team ones.
 - Slack Connect, guest and unverified rooms use temporary files; review drafts, files and new/changed Docs in DM within 24h (posting makes new Docs public by link; **Reject** discards unchanged ones).
 - Only full members can follow up without @Waka, also for edits to an open card. Only requesters approve: click or address @Waka alone. Bots are ignored. [Away cover](proactive-updates.md) takes priority.

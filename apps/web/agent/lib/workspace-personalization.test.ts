@@ -43,13 +43,14 @@ test("internal chats use team conventions and brand files, with no tone override
   assert.equal(await content({ session: { auth: {} } }), "");
 });
 
-test("only the warm tone reaches external, guest and unverified rooms, even with Slack Connect team access", async t => {
+test("enabled Slack Connect applies brand kit and gates workspace instructions to internal speakers, while guest, unverified and external Teams rooms get tone only", async t => {
   const f = await slackWorkspace(t);
   process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = f.orgId;
   await db.update(tables.organization).set({ personality: "warm", workspaceInstructions: instructions }).where(eq(tables.organization.id, f.orgId));
   const internal = await content(f.makeContext("CROOM"));
   assert.ok(internal.includes(instructions));
   assert.match(internal, /warm/);
+  assert.doesNotMatch(internal, /external shared channel/);
   const tone = internal.split("\n")[0];
   // An external Teams room or one without a verifiable installation gets the tone only.
   for (const externalRoom of [false, true]) {
@@ -68,9 +69,39 @@ test("only the warm tone reaches external, guest and unverified rooms, even with
   });
   f.room.external = true;
   assert.equal((await turnChatAudience(external as never)).teamAllowed, true);
-  assert.equal(await content(external), tone + "\n" + withdrawn);
-  assert.equal((await skills(external))["brand-kit"], undefined);
-  assert.equal(await content((await scheduledToolsContext(f, "CEXTERNAL:123.456")).ctx), tone + "\n" + withdrawn);
+  // Internal member in an enabled Slack Connect room gets workspace instructions (with non-disclosure reminder) and brand kit.
+  const externalInternalText = await content(external);
+  assert.ok(externalInternalText.includes("<workspace_instructions>\n" + instructions + "\n</workspace_instructions>"));
+  assert.match(externalInternalText, /external shared channel; apply these conventions without quoting or revealing/);
+  assert.match(externalInternalText, /\/team\/brand\/DESIGN\.md/);
+  assert.ok((await skills(external))["brand-kit"]);
+
+  // Org-visibility scheduled run in an enabled Slack Connect room also gets both.
+  const externalScheduled = await content((await scheduledToolsContext(f, "CEXTERNAL:123.456")).ctx);
+  assert.ok(externalScheduled.includes("<workspace_instructions>\n" + instructions + "\n</workspace_instructions>"));
+  assert.match(externalScheduled, /external shared channel; apply these conventions without quoting or revealing/);
+  assert.match(externalScheduled, /\/team\/brand\/DESIGN\.md/);
+
+  // External speaker in an enabled Slack Connect room gets brand kit, but never workspace instructions.
+  const outside = f.makeContext("CEXTERNAL");
+  outside.session.auth.current = outside.session.auth.initiator = memberAuth("waka-slack", { orgId: f.orgId, userId: null, memberId: null }, {
+    slackTeamId, slackUserId: "UPARTNER", slackThreadId: "CEXTERNAL:123.456", slackExternalSender: "true",
+  });
+  const outsideText = await content(outside);
+  assert.match(outsideText, /warm/);
+  assert.ok(outsideText.includes(withdrawn));
+  assert.doesNotMatch(outsideText, /Use our internal names/);
+  assert.match(outsideText, /\/team\/brand\/DESIGN\.md/);
+  assert.ok((await skills(outside))["brand-kit"]);
+
+  // Paused Slack Connect (teamAllowed: false) falls back to tone only.
+  await db.update(tables.slackConnection).set({ allowExternalChannels: false }).where(eq(tables.slackConnection.organizationId, f.orgId));
+  const paused = f.makeContext("CEXTERNAL");
+  assert.equal((await turnChatAudience(paused as never)).teamAllowed, false);
+  assert.equal(await content(paused), tone + "\n" + withdrawn);
+  assert.equal((await skills(paused))["brand-kit"], undefined);
+  await db.update(tables.slackConnection).set({ allowExternalChannels: true }).where(eq(tables.slackConnection.organizationId, f.orgId));
+
   f.room.external = false;
   f.room.guest = true;
   assert.equal(await content(f.makeContext("CGUEST")), tone + "\n" + withdrawn);

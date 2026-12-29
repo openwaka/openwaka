@@ -1262,11 +1262,51 @@ test("automatic Slack Connect replies use the original thread without a review",
   });
   await f.emit("turn.started");
   await f.reply("Direct reply for @Maya Lin");
-  assert.equal(f.all("users.list").length, 0);
+  assert.equal(f.all("users.list").length, 1);
   assert.match(JSON.stringify([f.posts, f.writes()]), /@Maya Lin/);
   assert.equal(f.buttons().length, 0);
   assert.equal(f.posts.length + f.writes().length, 1);
 });
+
+for (const mode of ["preview", "auto"] as const) {
+  test(`Slack Connect mentions resolve only internal members in this channel, and only after DM review approval (${mode})`, async t => {
+    const f = await fixture(t, "en", true, "CROOM", false, true);
+    process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = f.orgId;
+    const teamId = f.ctx.slack.teamId;
+    const previous = globalThis.fetch;
+    t.mock.method(globalThis, "fetch", async (input: Request | URL | string, init?: RequestInit) => {
+      const op = new URL(input instanceof Request ? input.url : input).pathname.split("/").at(-1);
+      if (op === "users.list") {
+        return Response.json({
+          ok: true,
+          members: [
+            { id: "UBOT", team_id: teamId, is_bot: true },
+            { id: "ULISTENER", team_id: teamId, is_restricted: false, profile: { display_name: "Sam InRoom" } },
+            { id: "UOTHER", team_id: teamId, is_restricted: false, profile: { display_name: "Maya OutRoom" } },
+            { id: "USENDER", team_id: teamId, is_restricted: false },
+          ],
+        });
+      }
+      return previous(input, init);
+    });
+    await db.insert(tables.slackChannelPolicy).values({
+      organizationId: f.orgId, slackTeamId: teamId, slackChannelId: "CROOM", threadReplyMode: mode,
+    });
+    await f.emit("turn.started");
+    await f.reply("Update for @Sam InRoom and @Maya OutRoom");
+    if (mode === "preview") {
+      // DM preview must stay plain text so reviewing never pings teammates.
+      assert.match(JSON.stringify(f.all("chat.postMessage")), /@Sam InRoom and @Maya OutRoom/);
+      assert.doesNotMatch(JSON.stringify(f.all("chat.postMessage")), /<@ULISTENER>/);
+      await (await f.click(post)).finished;
+      const published = f.writes().at(-1)?.fields.markdown_text ?? "";
+      assert.equal(published, "Update for <@ULISTENER> and @Maya OutRoom");
+    } else {
+      const posted = JSON.stringify([f.posts, f.writes()]);
+      assert.match(posted, /Update for <@ULISTENER> and @Maya OutRoom/);
+    }
+  });
+}
 
 for (const role of ["member", "admin"]) {
   test(`where Slack Connect replies need no review, only the ${role} who asked learns that credits ran out`, async t => {
@@ -1314,7 +1354,7 @@ for (const mode of ["auto", "preview", "paused"]) {
     if (mode === "preview") await f.stage();
     await f.reply("Team digest for @Maya Lin");
     await f.settle();
-    assert.equal(f.all("users.list").length, 0);
+    assert.equal(f.all("users.list").length, mode === "auto" ? 1 : 0);
     const row = await db.query.message.findFirst({ where: { id: scheduledSegmentId } });
     assert.equal(row?.error, mode === "paused" ? "slack_external_paused" : null);
     assert.equal(row?.status, mode === "paused" ? "failed" : "done");

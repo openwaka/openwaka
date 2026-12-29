@@ -1,4 +1,5 @@
-import { acceptGoal, billingEnabled, changeVisibleGoal, db, endGoalOffer, goalChannels, goalOffer, goalSpend, goalSpends, listOwnGoals, offerGoal, parseWebThreadId, readCreditUsd, setGoalPeople, tables, untitledGoals, visibleGoals, type GoalRow } from "@waka/db";
+import { acceptGoal, billingEnabled, changeVisibleGoal, db, endGoalOffer, goalChannels, goalCheckCost, goalOffer, goalSpend, goalSpends, goalTalkSpend, listOwnGoals, offerGoal, parseWebThreadId, readCreditUsd, setGoalPeople, tables, untitledGoals, visibleGoals, type GoalRow } from "@waka/db";
+import { GOAL_CHECK_CREDITS } from "@waka/protocol/goal-plan";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { callSlackApi } from "eve/channels/slack";
 import { z } from "zod";
@@ -232,6 +233,19 @@ async function watchesOf({ organizationId, id }: GoalRow): Promise<GoalWatch[]> 
   }));
 }
 
+async function creditsOf({ organizationId, id, status, capMicros }: GoalRow, owner: boolean): Promise<NonNullable<GoalDetail["credits"]>> {
+  const usd = readCreditUsd(), open = status === "active" || status === "paused";
+  const [spent, check, talk] = await Promise.all([
+    goalSpend(organizationId, id), open ? goalCheckCost(organizationId, id) : null, owner ? goalTalkSpend(organizationId, id) : null,
+  ]);
+  const left = capMicros! - spent;
+  return {
+    used: wholeCredits(spent, usd), cap: wholeCredits(capMicros!, usd),
+    ...(open && left > 0 && { checksLeft: Number(left / (check || BigInt(creditsToMicros(GOAL_CHECK_CREDITS, usd)))) }),
+    ...(talk && { talk: wholeCredits(talk, usd) }),
+  };
+}
+
 /** Build the overview from an allowlist before loading any of the private fields. */
 export async function getGoalForMember(actor: OrgActor, id: string): Promise<GoalDetail | null> {
   const creator = await creatorOf(actor);
@@ -240,12 +254,10 @@ export async function getGoalForMember(actor: OrgActor, id: string): Promise<Goa
   const { row, threadId, platform } = item;
   const board: GoalRow["board"] = row.board;
   const offer = platform === "web" ? await goalOffer(id) : null;
-  const creditUsd = readCreditUsd();
+  const summary = summaryOf(item, creator!, await peopleOf([item]));
   const shared = {
-    ...summaryOf(item, creator!, await peopleOf([item])), plan: board?.plan.map(({ step, done }) => ({ step, done })) ?? [], result: board?.result ?? null,
-    ...(billingEnabled() ? { credits: {
-      used: wholeCredits(await goalSpend(actor.organizationId, id), creditUsd), cap: wholeCredits(row.capMicros!, creditUsd),
-    } } : {}),
+    ...summary, plan: board?.plan.map(({ step, done }) => ({ step, done })) ?? [], result: board?.result ?? null,
+    ...(billingEnabled() ? { credits: await creditsOf(row, summary.mine && platform === "web") } : {}),
   };
   const slackUrl = async () => ({ slackUrl: await threadUrl(await slackOf(actor.organizationId), slackThreadTarget(threadId)) });
   if (!readsAll(item, creator!)) return { ...shared, ...await slackUrl() };

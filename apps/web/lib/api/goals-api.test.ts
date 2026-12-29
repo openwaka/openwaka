@@ -209,12 +209,12 @@ test("the creator pauses, resumes, stops and changes the cap", async (t) => {
   assert.equal(await state(), "active");
 
   await w.spend(row, 40);
-  assert.deepEqual((await w.read(row.id)).goal.credits, { used: 40, cap: 100 });
+  assert.deepEqual((await w.read(row.id)).goal.credits, { used: 40, cap: 100, checksLeft: 0 });
   assert.deepEqual(await w.change(row.id, { action: "cap", capCredits: 40 }), [400, "goal_cap_too_low"]);
-  assert.deepEqual((await w.read(row.id)).goal.credits, { used: 40, cap: 100 });
+  assert.deepEqual((await w.read(row.id)).goal.credits, { used: 40, cap: 100, checksLeft: 0 });
   assert.deepEqual(await w.change(row.id, { action: "cap", capCredits: 41 }), [200, undefined]);
   await changed("cap");
-  assert.deepEqual((await w.read(row.id)).goal.credits, { used: 40, cap: 41 });
+  assert.deepEqual((await w.read(row.id)).goal.credits, { used: 40, cap: 41, checksLeft: 0 });
   for (const body of [null, {}, { action: "finish" }, { action: "cap" }, { action: "cap", capCredits: 41.5 }, { action: "cap", capCredits: "500" }, { action: "stop", capCredits: 5 }]) {
     assert.deepEqual(await w.change(row.id, body), [400, "invalid_input"]);
   }
@@ -600,7 +600,7 @@ test("accepting ends the old goal and starts one goal of the new owner, with the
     assert.equal(goal.credits!.used + 40, goal.credits!.cap);
   }
   const taken = await w.seen(w.bob, next.id);
-  assert.deepEqual([taken.access, taken.people, taken.log![0], taken.credits], ["owner", [], entry, { used: 0, cap: 40 }]);
+  assert.deepEqual([taken.access, taken.people, taken.log![0], taken.credits], ["owner", [], entry, { used: 0, cap: 40, checksLeft: 0 }]);
   for (const user of [w.ada, w.cleo]) {
     w.as(user);
     assert.equal((await w.read(next.id)).status, 404, "nobody else, until the new owner adds them");
@@ -657,7 +657,7 @@ test("without credits left, taking over needs a new cap and changes nothing befo
     { params: Promise.resolve({ orgId: w.orgId, goalId: row.id }) });
   const { goalId } = await response.json() as { goalId: string };
   assert.equal((await events.next()).properties.action, "accept");
-  assert.deepEqual((await w.seen(w.bob, goalId)).credits, { used: 0, cap: 50 });
+  assert.deepEqual((await w.seen(w.bob, goalId)).credits, { used: 0, cap: 50, checksLeft: 0 });
   assert.equal((await w.stored(row.id)).status, "cancelled");
 });
 
@@ -923,4 +923,24 @@ test("while Slack does not answer in time, the lists load and channel goals of o
   await db.delete(tables.slackConnection).where(eq(tables.slackConnection.organizationId, w.orgId));
   invalidateSlackConnections();
   await hidden();
+});
+
+test("the page estimates the checks that are left from the goal's own latest ones, and only its owner sees what the talk cost", async t => {
+  const w = await shared(t), { row } = await w.begin();
+  await db.update(tables.reminder).set({ capMicros: BigInt(2400 * credit) }).where(eq(tables.reminder.id, row.id));
+  const credits = async (user = w.ada) => (await w.seen(user, row.id)).credits;
+  assert.deepEqual(await credits(), { used: 0, cap: 2400, checksLeft: 4 });
+  for (const cost of [900, 100, 200]) await w.spend(row, cost);
+  // None of them has ended yet.
+  assert.deepEqual(await credits(), { used: 1200, cap: 2400, checksLeft: 2 });
+  const runs = await db.query.reminderOccurrence.findMany({ where: { reminderId: row.id }, orderBy: { scheduledAt: "asc" } });
+  await db.insert(tables.message).values(runs.map(({ messageId }) => ({ id: randomUUID(), turnId: messageId!, organizationId: w.orgId, chatId: row.chatId!, parts: [], role: "assistant" as const, status: "done", finishedAt: new Date() })));
+  assert.deepEqual(await credits(), { used: 1200, cap: 2400, checksLeft: 3 });
+  await w.spend(row, 300);
+  const [last] = await db.query.reminderOccurrence.findMany({ where: { reminderId: row.id }, orderBy: { scheduledAt: "desc" }, limit: 1 });
+  await db.insert(tables.message).values({ id: randomUUID(), turnId: last!.messageId!, organizationId: w.orgId, chatId: row.chatId!, parts: [], role: "assistant", status: "done", finishedAt: new Date() });
+  assert.deepEqual(await credits(), { used: 1500, cap: 2400, checksLeft: 4 }, "the average of 100, 200 and 300");
+  await db.insert(tables.message).values({ id: randomUUID(), turnId: last!.messageId!, organizationId: w.orgId, chatId: row.chatId!, parts: [], role: "assistant", status: "done", costMicrosUsd: 30 * credit });
+  assert.deepEqual(await credits(), { used: 1500, cap: 2400, checksLeft: 4, talk: 30 });
+  assert.deepEqual(await credits(w.bob), { used: 1500, cap: 2400, checksLeft: 4 });
 });

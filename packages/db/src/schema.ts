@@ -520,7 +520,7 @@ export const organization = pgTable("organization", {
 ]);
 
 export const reminder = pgTable("reminder", {
-  // A non-null cap identifies a goal. Sum its automatic turns in marked-up micro-USD.
+  // A non-null cap identifies a goal. It covers what goalSpends in goals.ts sums, in marked-up micro-USD.
   // DM goals are personal, channel goals are org-visible. Both run as the creator in conversation mode.
   capMicros: bigint({ mode: "bigint" }),
   // Model-authored steps and progress. The writer timestamps the latest 50 distinct

@@ -350,11 +350,16 @@ test("goals: from the first sentence to the result", async (t) => {
     // The cap on the card is the cap that is approved. The goal gets its page without a reload.
     const cap = card.getByRole("textbox", { name: "Credit cap" });
     t.assert.equal(await cap.inputValue(), "3,000");
+    await card.getByText("Checks this covers: about 6, more if they are simple. The work right after approval counts too.").waitFor();
+    await cap.fill("400");
+    await card.getByText("This may not cover one check.").waitFor();
     await cap.fill("2.5");
+    t.assert.equal(await card.getByText(/cover/).count(), 0);
     await card.getByRole("button", { name: "Approve and start" }).click();
     await card.getByRole("alert").waitFor();
     t.assert.equal(await cap.evaluate((element) => element === document.activeElement), true, "a wrong cap keeps the focus");
     await cap.fill("2,500");
+    await card.getByText("Checks this covers: about 5, more if they are simple.").waitFor();
     const before = sent.length;
     await cap.press("Enter");
     t.assert.deepEqual([sent.length, await card.getByRole("button", { name: "Approve and start" }).count()], [before, 1], "only the button approves");
@@ -371,6 +376,8 @@ test("goals: from the first sentence to the result", async (t) => {
     t.assert.deepEqual(sent.at(-1).metadata, { goalCap: "2500", answer: { interactionId: "plan-2", optionId: "o0" } });
     await plans.filter({ hasText: "You approved the plan" }).getByText("2,500", { exact: true }).waitFor();
     t.assert.equal(await facts.getByText("0 / 2,500").count(), 1);
+    await facts.getByText("Checks left: about 5").waitFor();
+    t.assert.equal(await facts.getByText("Your chat with Waka, outside the cap").count(), 0);
     t.assert.equal(await page.evaluate(() => Object.keys(localStorage).some((key) => key.startsWith("waka:new-goal:"))), false, "the next new goal is another talk");
     await phone.goto(link);
     await phone.waitForURL(`**/goals/${goalId}`, { timeout: 30_000 });
@@ -571,6 +578,11 @@ test("goals: from the first sentence to the result", async (t) => {
     // At its cap the goal stops, says so where the conversation ends, and goes on with a higher one.
     const capOut = chat.locator("[data-chat-end]").getByText("2,500 credits used, so it stops here");
     await spend(goalId, 2_500);
+    // The start of this goal is on record, so its page also says what the member's own messages cost.
+    await t.query("INSERT INTO chat_state_cache (key_prefix,cache_key,value) VALUES ('openwaka:goal-start',$1,'{\"turns\":[],\"earlier\":[]}')", [goalId]);
+    const own = randomUUID();
+    await t.query(`INSERT INTO message (id,"organizationId","chatId",role,parts,status,"turnId","costMicrosUsd") SELECT x.id,r."organizationId",r."chatId",x.role,'[]',x.status,$1,x.cost
+      FROM reminder r, (VALUES ($1,'user',NULL,NULL::int), ($2,'assistant','done',$3::int)) AS x(id,role,status,cost) WHERE r.id=$4`, ["eve-" + own, "eve-charge-" + own, 47 * CREDIT, goalId]);
     await t.query("UPDATE reminder SET status='paused', \"nextRunAt\"=NULL WHERE id=$1", [goalId]);
     await page.reload();
     await capOut.waitFor({ timeout: 30_000 });
@@ -594,6 +606,9 @@ test("goals: from the first sentence to the result", async (t) => {
     await raise.fill("4000");
     await raise.press("Enter");
     await facts.getByText("2,500 / 4,000").waitFor();
+    await facts.getByText("Checks left: about 3").waitFor();
+    await facts.getByText(/^Your chat with Waka, outside the cap\s*47$/).waitFor();
+    await t.screenshot(page, "goal-credits", { caption: "What the cap covers, the checks that still fit, and the talk beside it." });
     await capOut.waitFor({ state: "detached" });
     t.assert.deepEqual(await t.query('SELECT status,"capMicros"::int8::text AS cap FROM reminder WHERE id=$1', [goalId]), [{ status: "active", cap: String(4000 * CREDIT) }]);
 

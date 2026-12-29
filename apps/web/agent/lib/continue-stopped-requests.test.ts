@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test, type TestContext } from "node:test";
-import { db, setGoalPeople, startGoal, tables, webConversationThreadId } from "@waka/db";
+import { db, goalSpend, setGoalPeople, startGoal, tables, webConversationThreadId } from "@waka/db";
 import { makeTestOrg, dropTestOrgs } from "@waka/db/testing";
 import { eq, sql } from "drizzle-orm";
 import { slackModelTurn } from "eve/channels/slack";
@@ -11,6 +11,7 @@ import { captureProductEvents, ownProperties } from "../../lib/analytics/capture
 import { captureEvents } from "../../lib/event-log-fixture";
 import { clearSlackThreadCache, muteSlackThread, recordSlackInboundEvent } from "./slack-thread-cache";
 import { stoppedRequestFixture } from "./stopped-request-fixture";
+import { chargeAnchorId, recordTurnCharge } from "./turn-credits";
 import { sharedWebContext, webGoalRoom } from "./web-conversation";
 
 after(() => db.$client.end());
@@ -68,6 +69,30 @@ test("one request at a time continues once the team has more than half a dollar"
   assert.equal(await phone.row(), null, "an answer can take long");
   await f.sweep();
   assert.equal(f.lines.at(-1)?.sessionId, slack.id);
+});
+
+test("the first work of a goal still counts for its cap when it goes on after credits returned", async (t) => {
+  const f = await fixture(t), threadId = webConversationThreadId(f.memberId, "goal-" + randomUUID());
+  const owner = f.auth.web(f, { webThreadId: threadId }), goalChat = f.chat(owner);
+  await f.fund(FUNDED);
+  const first = await goalChat.start("Count my orders");
+  const charge = (turnId: string, costMicrosUsd: number) => recordTurnCharge({ auth: { current: owner }, sessionId: goalChat.id, turnId, chargeId: "model:" + costMicrosUsd, costMicrosUsd, markup: "1" });
+  await charge(first.turnId, 100);
+  const goal = await startGoal({ app: "web", organizationId: f.orgId, userId: f.userId, memberId: f.memberId, threadId },
+    { title: "Orders", instruction: "Count", plan: ["Count"], capMicros: BigInt(1_000_000), turn: chargeAnchorId({ current: owner }, goalChat.id, first.turnId)! });
+  await charge(first.turnId, 200);
+  await goalChat.runDry(first);
+  await goalChat.settle(first, "cancelled");
+  await f.fund(FUNDED);
+  await f.sweep();
+  await goalChat.line();
+  const work = await goalChat.work();
+  assert.equal(work.cancelled, false);
+  await charge(work.turnId, 400);
+  await goalChat.settle(work);
+  await charge((await goalChat.say("Thanks")).turnId, 800);
+  process.env.WAKA_CREDIT_MARKUP = "1";
+  assert.equal(await goalSpend(f.orgId, goal.id), BigInt(600));
 });
 
 test("several requests of one conversation continue together, each language has its line, and a file has no title", async (t) => {

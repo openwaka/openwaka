@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { goalAccountsNotice, goalCap, goalCardCopy, goalPlan, goalSharedNotice, planAnswer, typedCap } from "./goal-plan";
+import { goalAccountsNotice, goalCap, goalCapNote, goalCardCopy, goalPlan, goalSharedNotice, planAnswer, typedCap } from "./goal-plan";
 import { LOCALES, type Locale } from "./locale";
 import { clickMessage, goalPlanMarker, parseChatPromptOptions, promptAnswers, resolveChatMessagePrompt } from "./web-chat";
 
@@ -23,6 +23,16 @@ test("a plan card reads back in every language, with and without a cap, a team n
     });
   }
   assert.equal(goalPlan(card("en", { doneWhen: "Ten booked\n\nby January 15" }))?.doneWhen, "Ten booked\nby January 15");
+});
+
+test("a card in a chat app says what its cap covers, and reads back like one from before it did", () => {
+  assert.equal(goalCapNote("zh", 2400, true), "大约够检查 4 次，简单的检查能多跑几次。批准后马上做的第一轮也算在内。这一轮会做完，所以可能超出上限。");
+  assert.equal(goalCapNote("en", 499, false), "This may not cover one check.");
+  for (const locale of LOCALES) for (const first of [true, false]) {
+    const lines = card(locale).split("\n"), noted = (note: string) => goalPlan([...lines.slice(0, 3), note, ...lines.slice(3)].join("\n"));
+    assert.deepEqual(noted(goalCapNote(locale, 3000, first)), goalPlan(card(locale)));
+    assert.equal(noted(goalCapNote(locale, 9000, first)), null, "the note of another cap");
+  }
 });
 
 test("a card from before checks could use accounts that are not listed still reads back", () => {

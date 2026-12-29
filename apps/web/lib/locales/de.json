@@ -342,6 +342,7 @@
   "navActivity": "Aktivität",
   "activityCount": "{count} warten auf Sie",
   "activitySourceRequests": "Anfragen",
+  "activitySourceWeb": "DMs",
   "activitySentHeading": "Von Ihnen gesendet",
   "activityRequestsLoading": "Anfragen werden geladen…",
   "activityRequestsLoadFailed": "Anfragen konnten nicht geladen werden: {error}",

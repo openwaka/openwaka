@@ -54,6 +54,20 @@ test("a filter keeps its own items and says how many wait elsewhere", () => {
   assert.match(render({ source: "goal", locale: "zh" }).html, /目标里没有等你处理的事/);
 });
 
+test("web chat is named in the reader's language, in the filter and on each row", () => {
+  const web = { source: "web", href: "/chat", url: null, room: null } as const;
+  for (const [locale, name] of [["zh", "私聊"], ["en", "DMs"], ["de", "DMs"], ["pt-BR", "DMs"]] as const) {
+    const page = render({ locale, sources: ["slack", "web"], waiting: [item("Meeting", web)], handled: [item("Start goal", { ...web, outcome: "approved" })] });
+    const filters = [...page.html.matchAll(/<button[^>]*aria-pressed[^>]*>(.*?)<\/button>/g)].map((match) => page.text(match[1]));
+    assert.ok(filters.some((filter) => filter.startsWith(name)), `${locale}: ${filters}`);
+    for (const title of ["Meeting", "Start goal"]) assert.ok(page.text(`<li${page.row(title)}`).includes(name), `${locale}: ${title}`);
+    if (locale === "zh") assert.doesNotMatch(page.html, /DMs/);
+  }
+  const only = render({ locale: "zh", source: "web", waiting: [item("Meeting", web), item("Card")] });
+  assert.ok(only.row("Meeting"));
+  assert.equal(only.row("Card"), "");
+});
+
 test("a row is one link with its button outside it", () => {
   const { row } = render({ waiting: [item("Card", { unread: true }), item("Report", { kind: "run", source: "task", url: null, href: "/reminders/1", room: null, run: run({ status: "failed", reason: "approval_required", taskOutcome: null }) })] });
   assert.match(row("Card"), /<a href="https:\/\/x\.slack\.com\/1" target="_blank" rel="noreferrer"[^>]*title="Open Slack #sales"[^>]*>Card<\/a>/);

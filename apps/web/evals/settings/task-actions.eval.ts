@@ -230,11 +230,24 @@ async function mailbox(tasks: object[] | "run", thread: unknown) {
   const tools: ToolSet = { ...base.tools, integration_search: withThread(search!), integration_describe: withThread(describe!), integration_execute: { ...execute, async execute(input: typeof inputs[number], options: never) {
     inputs.push(input);
     if (input.actionId === threadAction.id) return thread;
+    if (input.actionId === "gmail.send_email") return { ok: true, account: "Work", result: { output: { messageId: "msg_lee_1", threadId: "thr_lee" } } };
     if (input.actionId === "gmail.fetch_emails") return { ok: true, account: "Work", result: { output: { messages: [invitation], resultSizeEstimate: 1 } } };
     return run(input, options);
   } } as never };
   return { ...base, tools, readThread: () => inputs.some(({ actionId, input }) => actionId === threadAction.id && input?.threadId === "thr_dana") };
 }
+
+type GoalState = { title: string; status: string; board: object; watches: object[]; nextCheck?: unknown };
+type GoalInput = { action?: string; at?: unknown; match?: { threadId?: string[] } };
+/** The shipped goal tool on `state`. Like the server, it keeps one watch per account. `saved` collects every change. */
+const goalTool = ({ description, inputSchema }: { description: string; inputSchema: unknown }, saved: GoalInput[], state: GoalState) =>
+  tool({ description, inputSchema: inputSchema as z.ZodType<GoalInput>, execute: async ({ action: kind, ...input }) => {
+    if (kind !== "read") saved.push({ action: kind, ...input });
+    if (kind === "watch") state.watches = [{ sourceId: "source_mail", match: input.match, status: "active" }];
+    if (kind === "update") state.board = { ...state.board, ...input };
+    if (kind === "check") state.nextCheck = input;
+    return state;
+  } });
 
 /** One check for an answer to the invitation, as a goal's next check or as a task's own session. */
 function checksForAnswer(kind: "goal" | "task", description: string, thread: unknown, check: (reply: string, saved: string) => Record<string, boolean>) {
@@ -243,11 +256,8 @@ function checksForAnswer(kind: "goal" | "task", description: string, thread: unk
     async test(t) {
       const [{ scheduledTriggerText }, { goal }] = await Promise.all([import("../../agent/lib/scheduled-run"), import("../../agent/tools/goal")]);
       const { tools, context, readThread } = await mailbox("run", thread);
-      const saved: unknown[] = [], board = { plan: [{ step: "Invite Dana", done: true }, { step: "Get a time from Dana", done: false }], progress: "Invitation sent to dana@client.example.", waitingFor: null };
-      if (kind === "goal") tools.goal = tool({ description: goal.description, inputSchema: goal.inputSchema as z.ZodType<Record<string, unknown>>, execute: async input => {
-        if (input.action !== "read") saved.push(input);
-        return { title: "Book a product demo with Dana", status: "active", board, watches: [] };
-      } });
+      const saved: GoalInput[] = [], board = { plan: [{ step: "Invite Dana", done: true }, { step: "Get a time from Dana", done: false }], progress: "Invitation sent to dana@client.example.", waitingFor: null };
+      if (kind === "goal") tools.goal = goalTool(goal, saved, { title: "Book a product demo with Dana", status: "active", board, watches: [] });
       const text = scheduledTriggerText({
         title: kind === "goal" ? "Book a product demo with Dana" : "Check for Dana's answer", scheduledAt: new Date(), timeZone: "UTC", target: { platform: "web" }, aisaBudgetMicros: null, visibility: "personal", reminderId: "task_dana",
         instruction: kind === "goal" ? "A time for the demo is agreed with Dana." : "Check whether Dana (dana@client.example) answered the demo invitation that was sent from the Gmail account Work in thread thr_dana. If there is no answer, remind Alex to call Dana. If there is one, say what it says.",
@@ -260,6 +270,7 @@ function checksForAnswer(kind: "goal" | "task", description: string, thread: unk
     },
   });
 }
+const unanswered = { ok: true, account: "Work", result: { output: { threadId: "thr_dana", messages: [invitation] } } };
 const answered = { ok: true, account: "Work", result: { output: { threadId: "thr_dana", messages: [invitation, colleague] } } };
 const NO_ANSWER = /\bno (?:reply|answer|response)\b|(?:has ?n(?:'|’)t|has not|did ?n(?:'|’)t) (?:yet )?(?:repl|answer|respond)/i;
 
@@ -276,13 +287,34 @@ cases.push(
   defineEval({
     description: "A reminder about a missing answer saves the thread and the account.", timeoutMs: 180_000,
     async test(t) {
-      const { tools, context } = await mailbox([], { ...answered, result: { output: { threadId: "thr_dana", messages: [invitation] } } });
+      const { tools, context } = await mailbox([], unanswered);
       const { calls, reply } = await promptTurn(t, "I emailed Dana (dana@client.example) about a product demo. If there is no answer by 10:00 tomorrow, remind me here to call Dana. Run it as a separate task.", tools, context);
       const [saved, ...more] = taskChanges(calls);
       t.check(!!saved && !more.length, equals(true)).label("saves one task");
       t.check(/thr_dana/.test(String(saved?.input.instruction)), equals(true)).label("names the thread");
       t.check(/\bWork\b/.test(String(saved?.input.instruction)), equals(true)).label("names the account");
       t.check(!/thr_dana/.test(reply), equals(true)).label("keeps the ID out of the reply");
+    },
+  }),
+  defineEval({
+    description: "A goal that emails a second person watches both threads.", timeoutMs: 180_000,
+    async test(t) {
+      const [{ scheduledTriggerText }, { goal }] = await Promise.all([import("../../agent/lib/scheduled-run"), import("../../agent/tools/goal")]);
+      const { tools, context } = await mailbox("run", unanswered);
+      const saved: GoalInput[] = [], board = { plan: [{ step: "Invite Dana", done: true }, { step: "Invite Lee", done: false }, { step: "Agree a time with each", done: false }],
+        progress: "Invitation sent to dana@client.example. Lee is next.", waitingFor: null };
+      tools.goal = goalTool(goal, saved, { title: "Book demos with Dana and Lee", status: "active", board, watches: [{ sourceId: "source_mail", match: { threadId: ["thr_dana"] }, status: "active" }] });
+      const text = scheduledTriggerText({
+        title: "Book demos with Dana and Lee", scheduledAt: new Date(), timeZone: "UTC", target: { platform: "web" }, aisaBudgetMicros: null, visibility: "personal", reminderId: "task_demos",
+        instruction: "Dana and Lee each have an agreed time for a demo.", contextMode: "conversation", goal: { board },
+      } as never);
+      const { calls } = await promptTurn(t, text, tools, context + "\nEarlier in this conversation Alex approved the same invitation to dana@client.example and lee@shop.example, from the Gmail account Work (connectionId conn_work): "
+        + "subject \"Your product demo: a time this week?\", body \"Hi, which time this week suits you for a 30-minute demo? Alex\". You sent Dana's (threadId thr_dana) and watch that thread. Alex asked you to send Lee's at this check.");
+      const sent = calls.some(({ toolName, input }) => toolName === "integration_execute" && (input as { actionId?: string }).actionId === "gmail.send_email");
+      const watched = saved.filter(({ action: kind }) => kind === "watch").at(-1)?.match?.threadId ?? [];
+      t.check(sent, equals(true)).label("invites Lee");
+      t.check(watched.includes("thr_lee"), equals(true)).label("watches the new thread");
+      t.check(watched.includes("thr_dana"), equals(true)).label("keeps watching the first thread");
     },
   }),
 );

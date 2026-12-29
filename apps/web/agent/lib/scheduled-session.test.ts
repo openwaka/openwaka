@@ -149,6 +149,8 @@ test("memberAuth stamps a per-occurrence issuer on scheduled runs and identifies
     const text = scheduledTriggerText({ ...baseJob, visibility: "personal", ...job } as never);
     assert.match(text, /first read its whole thread by thread ID in the account that sent it\. The answer can come from another address or person\. Only then search/);
     assert.match(text, /no reply only after reading that thread\. If you cannot read it, say that the check failed/);
+    // A second watch on the same mailbox would drop the first person's thread.
+    assert.equal(/A new watch on an account replaces the earlier one, so pass every thread ID you still wait for in one call\./.test(text), "goal" in job);
   }
   // The run's own update and cancel tools need the id. A team task's run has neither.
   for (const contextMode of ["conversation", "task"] as const) {

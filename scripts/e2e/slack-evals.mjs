@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { Socket } from "node:net";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { DEFAULT_WORKSPACE_MODEL_ID } from "../../apps/web/lib/default-model.ts";
 import { startFakeSlack } from "./fake-slack.mjs";
 import { startMemberEvals } from "./member-evals.mjs";
 
@@ -140,7 +141,7 @@ export async function startLocalEvals(mode, { services = {} } = {}) {
       SLACK_API_URL: origin + "/api/", CHANNEL_SECRET_KEY: randomUUID(), WAKA_AGENT_TELEMETRY: "1",
       WAKA_FLAG_SLACK_EXTERNAL_UX: "1", WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS: "1", WAKA_E2E_BASE_SANDBOX: "1",
       WAKA_MODEL_BASE_URL: "", WAKA_MODEL_API_KEY: "", WAKA_MODEL_CONTEXT_TOKENS: process.env.WAKA_MODEL_CONTEXT_TOKENS || "200000",
-      WAKA_MODEL: live && process.env.WAKA_MODEL || "anthropic/claude-sonnet-5.6",
+      WAKA_MODEL: live && process.env.WAKA_MODEL || DEFAULT_WORKSPACE_MODEL_ID,
       // The fake catalog lists only WAKA_MODEL, and Eve fails a turn on a model without a known window.
       WAKA_MODEL_FAST_CONTEXT_TOKENS: "200000", WAKA_MODEL_DEEP_CONTEXT_TOKENS: "200000",
       WAKA_E2E_GATEWAY_ORIGIN: live ? "" : origin, AI_GATEWAY_API_KEY: live ? process.env.AI_GATEWAY_API_KEY : randomUUID(),
@@ -167,6 +168,9 @@ export async function startLocalEvals(mode, { services = {} } = {}) {
       if (url.hostname === "ai-gateway.vercel.sh" && url.pathname.endsWith("/language-model")) {
         const request = new Request(input, init);
         const data = await request.clone().json();
+        if (data.providerOptions?.gateway?.tags?.includes("next-step") && process.env.WAKA_E2E_NEXT_STEP !== "1") {
+          return redirected(input, init);
+        }
         const prompt = JSON.stringify(data.prompt);
         const matches = [...cases.values()].filter(item => item.ownsPrompt(prompt));
         if (matches.length === 1) {

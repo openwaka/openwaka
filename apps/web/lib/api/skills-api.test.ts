@@ -1,4 +1,5 @@
 import {
+  eveMemoryObjectKey,
   LocalDirBlobStore,
   LocalDirObjectStore,
   ObjectFileSystem,
@@ -10,13 +11,20 @@ import {
   recordSkillRead,
   tables,
 } from "@waka/db";
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
+import { createRequire } from "node:module";
+import { resolve } from "node:path";
+import { fileMemory } from "eve/memory/file";
+import type { ToolContext } from "eve/tools";
+import { conversationNamespace } from "../../agent/lib/memory-slot";
+import { memoryBackend } from "../../agent/lib/memory-store";
+import { GET as preferences } from "../../app/api/orgs/[orgId]/my-preferences/route";
 import { availableSkillNames } from "../../agent/lib/skill-command";
 import { zipFixture } from "@waka/db/testing";
 import { GET as readManaged, POST as changeManaged } from "../../app/api/orgs/[orgId]/managed-skills/[name]/route";
@@ -30,6 +38,7 @@ import { GET as listRoute } from "../../app/api/orgs/[orgId]/skills/route";
 import { setSessionResolverForTests } from "../auth/session-user";
 import { captureProductEvents } from "../analytics/capture-fixture";
 import { isTextContent } from "./skills-api";
+import type { SkillImportResult } from "./skill-types";
 
 /**
  * The Skills page's API over the team's `/team/skills/<name>/` folders: any member lists, reads and exports; an admin saves a
@@ -146,6 +155,57 @@ const rawOf = async (path: string) => dec(await team.readFileBuffer(path));
 const modeOf = async (path: string) => (await team.stat(path)).mode & 0o777;
 
 describe("skills api", () => {
+  it("reads Eve fileMemory only for the current membership and isolates a corrupt document", async () => {
+    const member = await db.query.member.findFirst({ where: { organizationId: orgId, userId: alice } });
+    assert.ok(member);
+    const read = (id = orgId) => preferences(new Request("http://localhost/api?memberId=" + member.id + "&userId=" + alice),
+      { params: Promise.resolve({ orgId: id }) });
+    asUser(null);
+    assert.equal((await read()).status, 401);
+    asUser(stranger);
+    assert.equal((await read()).status, 404);
+    asUser(alice);
+    assert.equal((await read(otherOrgId)).status, 404);
+    const slot = "personal";
+    const namespace = conversationNamespace({ appRoot: "/snapshot", node: "__root__", slot });
+    // Test oracle only: let Eve compute the key independently of the web reader.
+    const eve = createRequire(createRequire(resolve("package.json")).resolve("eve/evals"));
+    const scope = eve("#memory/state.js").createMemoryScope({ slot, namespace, scope: [orgId, member.id] });
+    const provider = fileMemory({ backend: memoryBackend(() => blobs.objects()) });
+    const abortSignal = new AbortController().signal;
+    assert.ok(provider.tools);
+    const tools = await provider.tools({ memory: { slot, scope }, abortSignal } as Parameters<typeof provider.tools>[0]);
+    assert.ok(tools);
+    const ctx = { abortSignal } as ToolContext;
+    const text = "周报用要点 <b>plain text</b>";
+    await tools.save_memory.execute({ text }, ctx);
+    for (const user of [alice, bob, carol]) {
+      asUser(user);
+      const response = await read();
+      assert.equal(response.headers.get("cache-control"), "private, no-store");
+      assert.deepEqual(await response.json(), { entries: user === alice ? [text] : [], notes: "" });
+    }
+    asUser(alice);
+    const secondId = randomUUID();
+    await db.insert(tables.member).values({ id: secondId, organizationId: otherOrgId, userId: alice, role: "admin" });
+    try {
+      assert.deepEqual(await (await read(otherOrgId)).json(), { entries: [], notes: "" });
+    } finally {
+      await db.delete(tables.member).where(eq(tables.member.id, secondId));
+    }
+    assert.equal((await read(otherOrgId)).status, 404);
+    await tools.remove_memory.execute({ index: 0 }, ctx);
+    assert.deepEqual(await (await read()).json(), { entries: [], notes: "" });
+    await blobs.objects().put(eveMemoryObjectKey(slot, [orgId, member.id]), Buffer.from("<!-- eve-memory-file-v2 -->\n0: hidden\n"));
+    assert.deepEqual(await (await read()).json(), { entries: null, notes: "" });
+    delete process.env.WAKA_LOCAL_BLOB_DIR;
+    try {
+      assert.deepEqual(await (await read()).json(), { disabled: true });
+    } finally {
+      process.env.WAKA_LOCAL_BLOB_DIR = dir;
+    }
+  });
+
   it("keeps context private across roles, rejects stale edits and never includes it in skills", async () => {
     const params = { params: Promise.resolve({ orgId }) };
     const url = "http://localhost/api?userId=" + alice;
@@ -686,10 +746,13 @@ describe("importing a skill", () => {
     ];
     const dry = await importSkillWith(zipForm(entries), "?dryRun=1");
     assert.equal(dry.status, 200);
-    const checked = (await dry.json()) as Imported;
+    const checked = (await dry.json()) as SkillImportResult;
     assert.equal(await has("skills/dry-run"), false);
     const real = (await (await importSkillWith(zipForm(entries))).json()) as Imported;
-    assert.deepEqual(real, checked);
+    const { previewTextBytes, files, ...metadata } = checked;
+    assert.equal(previewTextBytes, 2 * 1024 * 1024);
+    assert.deepEqual(files.map(file => file.text), [md("dry-run"), "a"]);
+    assert.deepEqual(real, { ...metadata, files: files.map(({ path, size }) => ({ path, size })) });
     assert.equal(await has("skills/dry-run"), true);
     // A collision is shown in preview and requires explicit replacement at confirmation.
     const again = await importSkillWith(zipForm(entries), "?dryRun=1");
@@ -697,6 +760,37 @@ describe("importing a skill", () => {
     assert.equal((await again.json()).exists, true);
     const bad = await importSkillWith(zipForm([{ path: "SKILL.md", data: "# nope" }]), "?dryRun=1");
     assert.equal(bad.status, 400);
+  });
+
+  it("shows SKILL.md and scripts first when large files use up the preview", async () => {
+    const files = { "0.txt": "x".repeat(1024 * 1024), "1.txt": "x".repeat(1024 * 1024 - 100), "SKILL.md": md("crowded-preview"), "scripts/run.py": "print('run')\n" };
+    const response = await importSkillWith(folderForm(files), "?dryRun=1");
+    assert.equal(response.status, 200);
+    const shown = Object.fromEntries(((await response.json()) as SkillImportResult).files.map(file => [file.path, file.notShown ?? file.text]));
+    assert.equal(shown["SKILL.md"], files["SKILL.md"]);
+    assert.equal(shown["scripts/run.py"], files["scripts/run.py"]);
+    assert.deepEqual([shown["0.txt"] === files["0.txt"], shown["1.txt"]], [true, "limit"]);
+  });
+
+  it("bounds JSON-encoded preview text, distinguishes binaries, and stores exactly the previewed source", async () => {
+    const source = md("bounded-preview") + "<!-- <script>alert('x')</script> -->\n";
+    const files = {
+      "SKILL.md": source, "a.txt": "\u0001".repeat(400_000), "b.txt": "字".repeat(300_000),
+      "c.txt": "x".repeat(1024 * 1024), "d.txt": "last", "image.bin": new Uint8Array([0, 255]),
+    };
+    const response = await importSkillWith(folderForm(files), "?dryRun=1");
+    assert.equal(response.status, 200);
+    const body = await response.text();
+    assert.ok(Buffer.byteLength(body) < 2 * 1024 * 1024 + 10_000);
+    const preview = JSON.parse(body) as SkillImportResult;
+    assert.equal(preview.files.find(file => file.path === "a.txt")?.notShown, "limit", "JSON escapes count against the bound");
+    assert.equal(preview.files.find(file => file.path === "image.bin")?.notShown, "binary");
+    assert.equal(preview.files.find(file => file.path === "SKILL.md")?.text, source);
+    assert.equal(preview.files.find(file => file.path === "d.txt")?.text, "last");
+    assert.equal(await has("skills/bounded-preview"), false);
+    assert.equal((await importSkillWith(folderForm(files))).status, 200);
+    team.forgetCached();
+    for (const file of preview.files) if (file.text !== null) assert.equal(await rawOf(`skills/bounded-preview/${file.path}`), file.text);
   });
 
   it("holds exactly one skill: SKILL.md at the top, or at the top of the one folder", async () => {
@@ -941,6 +1035,7 @@ describe("importing a skill", () => {
     assert.equal((await importSkillWith(form(pinned, commit, "outside"), "?dryRun=1")).status, 400);
     const selected = await (await importSkillWith(form(pinned, commit, "packs"), "?dryRun=1")).json();
     assert.equal(selected.name, "from-github");
+    assert.equal(selected.files.find((file: { path: string }) => file.path === "run.sh").text, data["run.sh"]);
     assert.deepEqual(selected.scripts, ["run.sh"]);
     assert.equal(await has("skills/from-github"), false);
     assert.equal((await importSkillWith(form(selected.github, selected.commit, selected.directory))).status, 200);

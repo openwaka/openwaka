@@ -4,13 +4,13 @@ import { test } from "node:test";
 import { slackBatchControls, telegramBatchControls } from "./batch-channel-controls";
 import { approvalCard } from "./teams-approval-card";
 import { connectorNeedsApproval } from "./connector-approval";
-import { batchCopy, batchRows, whatsappBatchText } from "../../lib/batch-selection";
-import { inferApprovalLocale } from "../../lib/approval-copy";
-import { splitDetails } from "../../lib/approval-details";
-import { alwaysOffer, offeredAlwaysApprove } from "../../lib/connector-always-approve";
+import { batchCopy, batchRows, whatsappBatchText } from "@waka/protocol/batch-selection";
+import { inferApprovalLocale } from "@waka/protocol/approval-copy";
+import { splitDetails } from "@waka/protocol/approval-details";
+import { alwaysOffer, offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
 import { LOCALES } from "../../lib/locale";
-import { shownPart, shownPartLine } from "../../lib/shown-part";
-import { batchPrompt, reasonCopy, reviewText, singlePrompt } from "./connector-approval-copy";
+import { shownPart, shownPartLine } from "@waka/protocol/shown-part";
+import { batchPrompt, reasonCopy, reviewableConnectorInput, reviewText, singlePrompt } from "./connector-approval-copy";
 import { reviewModal } from "./slack-review-modal";
 
 const email = { actionId: "gmail.users.messages.send", input: { to: "reader@example.test", body: "Meeting notes" } };
@@ -70,6 +70,47 @@ test("Feishu and Lark document tokens are IDs on the card, and credentials are s
     ["feishu.create_meeting", { password: "123456" }],
     ["pushover.send_message", { appToken: "private", message: "Hi" }],
   ] as const) assert.throws(() => card(actionId, input), /credentials/);
+});
+
+test("non-credential top-level tokens are allowed across services, while nested and credential tokens stay refused", () => {
+  const card = (actionId: string, input: Record<string, unknown>) => singlePrompt({ actionId, input, account: "Finance" }, "waka-web");
+  for (const [actionId, input, shown] of [
+    ["quickbooks.void_invoice", { id: "145", sync_token: "0" }, "sync token: 0"],
+    ["quickbooks.update_invoice", { id: "145", SyncToken: "2", due_date: "2027-01-27" }, "sync token: 2"],
+    ["gmail.fetch_emails", { query: "from:billing@example.test", pageToken: "pg2" }, "page token: pg2"],
+    ["googledrive.files.list", { next_page_token: "cur9" }, "next page token: cur9"],
+    ["calendar.events.list", { params: { syncToken: "calsync1" } }, "sync token: calsync1"],
+    ["s3.list_objects", { continuation_token: "cont1" }, "continuation token: cont1"],
+    ["notion.query_database", { cursor_token: "cur1" }, "cursor token: cur1"],
+    ["stripe.create_invoice", { idempotency_token: "idem1" }, "idempotency token: idem1"],
+    ["feishu.list_records", { appToken: "bascn1", page_token: "pg3" }, "page token: pg3"],
+  ] as const) {
+    assert.equal(reviewableConnectorInput({ actionId, input }), true);
+    assert.match(card(actionId, input), new RegExp(shown));
+  }
+  const items = ["145", "146"].map(id => ({ actionId: "quickbooks.void_invoice", input: { id, sync_token: "0" } }));
+  assert.match(batchPrompt({ service: "quickbooks", account: "Finance", scope: "personal", items }, "waka-web"), /sync token: 0[\s\S]*145[\s\S]*146/);
+
+  for (const [actionId, input] of [
+    ["quickbooks.void_invoice", { id: "145", token: "bare-secret" }],
+    ["quickbooks.void_invoice", { id: "145", sync_token: "0", accessToken: "secret" }],
+    ["quickbooks.void_invoice", { id: "145", sync_token: { accessToken: "secret" } }],
+    ["quickbooks.void_invoice", { id: "145", secret_sync_token: "secret" }],
+    ["quickbooks.update_invoice", { id: "145", additional_fields: { sync_token: "secret" } }],
+    ["lark.update_base_record", { appToken: "bascn1", fields: { "Sync Token": "private" } }],
+    ["lark.update_base_record", { appToken: "bascn1", fields: { "Page Token": "private" } }],
+    ["saas_custom_domains.create_upstream", { host: "example.test", auth_token: "private" }],
+    ["google_ads.list_campaigns", { developerToken: "private" }],
+    ["slack.post_message", { bot_token: "xoxb-private", text: "Hi" }],
+    ["github.create_issue", { personalAccessToken: "ghp-private", title: "Bug" }],
+    ["webhook.register", { signing_token: "whsec-private", url: "https://example.test" }],
+    ["auth.verify", { sessionToken: "sess-private" }],
+    ["auth.verify", { id_token: "jwt-private" }],
+    ["cartes.update_map", { mapToken: "map-secret", title: "Routes" }],
+  ] as const) {
+    assert.equal(reviewableConnectorInput({ actionId, input }), false);
+    assert.throws(() => card(actionId, input), /credentials/);
+  }
 });
 
 test("a SharePoint sharing link says that it shares access, and names the link type and who can use it", () => {

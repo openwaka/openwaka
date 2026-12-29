@@ -6,7 +6,7 @@ import { syncBuiltinESMExports } from "node:module";
 // - api.dub.co -> the fake Dub collector (fake-dub.mjs, WAKA_E2E_DUB_ORIGIN)
 // - api.resend.com -> the fake Resend inbox (fake-email.mjs, WAKA_E2E_RESEND_ORIGIN)
 // - codeload.github.com -> the fake GitHub archive download (fake-github.mjs, WAKA_E2E_GITHUB_ORIGIN)
-// - slack.com/api and files.slack.com -> the fake Slack Web API (WAKA_E2E_SLACK_ORIGIN)
+// - slack.com/api, files.slack.com and hooks.slack.com -> the fake Slack Web API (WAKA_E2E_SLACK_ORIGIN)
 // - ai-gateway.vercel.sh -> the fake AI Gateway (WAKA_E2E_GATEWAY_ORIGIN)
 // The suggested next message in web chat is answered here with "no suggestion", so it neither reaches a model nor counts
 // as a model call in another spec. WAKA_E2E_NEXT_STEP=1 lets it through.
@@ -66,7 +66,7 @@ function targetFor(url) {
     if (!telegram) throw new Error("e2e Telegram requires a local fake");
     return telegram;
   }
-  if ((host === "slack.com" && url.pathname.startsWith("/api/")) || host === "files.slack.com") {
+  if ((host === "slack.com" && url.pathname.startsWith("/api/")) || host === "files.slack.com" || host === "hooks.slack.com") {
     if (!slack) throw new Error("e2e Slack requires a local fake");
     return slack;
   }

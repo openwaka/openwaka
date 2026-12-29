@@ -1,13 +1,16 @@
-import { createHmac } from "node:crypto";
-import { createEventTrigger, openChannelSecret, type EventDelivery, db, DocError, SiteSqlError, publishDoc, readDoc, reserveSiteDoc, siteDatabase, siteUrl, tables, transaction, withDeletionLock,
-  type BlobStore, type Database, type DocActor, type DocAsset, type SitePerson } from "@waka/db";
+import { createHmac, randomBytes } from "node:crypto";
+import { createEventTrigger, deleteDoc, docDataFingerprint, docDataSources, openChannelSecret, requireDocDataConfirmed, sha256Hex, type EventDelivery, db, DocError, SiteSqlError, publishDoc, readDoc, reserveSiteDoc, siteDatabase, sitePreviewUrl, siteUrl, tables, transaction, withSiteLock,
+  type BlobStore, type Database, type DocActor, type DocAsset, type DocDataSource, type SitePerson } from "@waka/db";
 import { isPlaceholderEmail } from "@waka/db/placeholder-email";
 import { and, eq } from "drizzle-orm";
+import { z } from "zod";
+import { appBaseURL } from "../auth/origin";
 import { inboundUrl } from "../event-links";
 import { captureProductEvent } from "../analytics/product-server";
 import { workspaceBlobStore } from "./blob-runtime";
-import { SiteError, siteHosting, siteSettings, sitesEnabled } from "./site-hosting";
-import { packSite, siteFiles } from "./site-source";
+import { siteDataSecret } from "./site-data-api";
+import { SiteError, siteHosting, siteSettings, sitesEnabledForOrg, sitesMaxPerOrg } from "./site-hosting";
+import { packSite, requireSiteLiveDataNames, siteFiles, unpackSite } from "./site-source";
 
 type Doc = typeof tables.doc.$inferSelect;
 
@@ -29,15 +32,44 @@ async function teamReaders(doc: Doc, tx: Database, excludeUser?: string) {
     .map(m => ({ email: m.user.email.toLowerCase(), name: m.user.name }));
 }
 
+async function managerReaders(doc: Doc, tx: Database, excludeUser?: string) {
+  const members = await tx.query.member.findMany({ where: { organizationId: doc.organizationId }, with: { user: {
+    columns: { name: true, email: true, emailVerified: true },
+  } } });
+  return members.filter(m => m.userId !== excludeUser && m.user.emailVerified && !isPlaceholderEmail(m.user.email)
+    && (m.role === "admin" || m.userId === doc.createdByUserId))
+    .map(m => ({ email: m.user.email.toLowerCase(), name: m.user.name }));
+}
+
 export async function syncSite(doc: Doc, tx: Database, excludeUser?: string) {
-  const uri = await hosting().neon.connection(doc.id);
+  const host = hosting();
+  const uri = await host.neon.connection(doc.id);
   await siteDatabase(uri).sync(await teamReaders(doc, tx, excludeUser));
+  const previewUri = await host.neon.previewConnection(doc.id);
+  if (previewUri) await siteDatabase(previewUri).sync(await managerReaders(doc, tx, excludeUser), [], [], undefined, { clearClients: true });
 }
 
 async function sites(tx: Database, organizationId?: string) {
   // A first publication can go live and then fail to save its version. Its Doc has none, but people may already sign in.
   return tx.query.doc.findMany({ where: { ...(organizationId && { organizationId }), OR: [{ versions: { sourceFormat: "app" } }, { NOT: { versions: true } }] },
     with: { versions: { limit: 1, columns: { id: true } } }, orderBy: { id: "asc" } });
+}
+
+async function publishedSitesCount(organizationId: string, tx: Database = db) {
+  const rows = await tx.query.doc.findMany({
+    where: { organizationId, versions: { sourceFormat: "app" } },
+    columns: { id: true },
+  });
+  return rows.length;
+}
+
+export async function assertTeamSiteLimit(organizationId: string, tx: Database = db) {
+  const limit = sitesMaxPerOrg();
+  if (limit === null) return;
+  const count = await publishedSitesCount(organizationId, tx);
+  if (count >= limit) {
+    throw new SiteError(`This team has reached its limit of ${limit} Sites with sign-in. Delete an unused Site before creating another.`);
+  }
 }
 
 export async function syncTeamSites(organizationId: string, tx: Database, excludeUser?: string) {
@@ -60,9 +92,25 @@ export async function syncAllSites() {
   }
 }
 
-export async function removeSite(doc: Doc) {
+async function removeSite(doc: Doc) {
   try { await hosting().remove(doc.id); }
   catch { throw new DocError("site_removal_failed_retry"); }
+  await db.delete(tables.docDomain).where(and(eq(tables.docDomain.organizationId, doc.organizationId), eq(tables.docDomain.docId, doc.id)));
+}
+
+/** Delete a Doc or Site, holding the per-Site lock for Sites so deletion never races an in-flight build or preview. */
+export async function deleteDocSafely(
+  actor: DocActor,
+  docId: string,
+  blobs: BlobStore,
+  confirmed?: { title: string; visibility: string },
+) {
+  const version = await db.query.docVersion.findFirst({ where: { docId }, columns: { sourceFormat: true } });
+  const run = () => deleteDoc(actor, docId, blobs, confirmed, removeSite);
+  if (version && version.sourceFormat !== "app") return run();
+  const locked = await withSiteLock(actor.organizationId, docId, run);
+  if (!locked.acquired) throw new SiteError("Another publication or team deletion is in progress. Try again later.");
+  return locked.value;
 }
 
 export async function removeTeamSites(organizationId: string) {
@@ -90,9 +138,9 @@ print(event["summary"])
 if event.get("link"):
     print(event["link"])`;
 
-async function siteWebhook(tx: Database, doc: Doc, actor: DocActor, delivery: EventDelivery, first: boolean) {
+async function siteWebhook(tx: Database, doc: Doc, actor: DocActor, delivery: EventDelivery, first: boolean, webhookSecret?: string) {
   const id = "site_" + doc.id;
-  if (first) await createEventTrigger(actor, { id, kind: "webhook", name: doc.title, authMode: "hmac_sha256" },
+  if (first) await createEventTrigger(actor, { id, kind: "webhook", name: doc.title, authMode: "hmac_sha256", webhookSecret },
     { ...delivery, title: doc.title, handlerType: "script", scriptSource: notify, instruction: "Share Site updates in chat." }, undefined, tx);
   const source = await tx.query.eventSource.findFirst({ where: { organizationId: doc.organizationId, id, kind: "webhook" },
     columns: { webhookSecretSealed: true } });
@@ -100,20 +148,170 @@ async function siteWebhook(tx: Database, doc: Doc, actor: DocActor, delivery: Ev
   return { WAKA_EVENT_URL: inboundUrl(id), WAKA_EVENT_SECRET: openChannelSecret(source.webhookSecretSealed) };
 }
 
-export async function publishSite(input: {
-  actor: DocActor; docId?: string; expectedVersion?: number; title?: string;
-  files: DocAsset[]; people?: SitePerson[]; blobs?: BlobStore; restore?: boolean; delivery?: EventDelivery;
+async function prepareSiteWebhook(doc: Doc, first: boolean) {
+  const id = "site_" + doc.id;
+  if (first) {
+    const secret = randomBytes(32).toString("hex");
+    return { env: { WAKA_EVENT_URL: inboundUrl(id), WAKA_EVENT_SECRET: secret }, pendingSecret: secret };
+  }
+  const source = await db.query.eventSource.findFirst({ where: { organizationId: doc.organizationId, id, kind: "webhook" },
+    columns: { webhookSecretSealed: true } });
+  if (!source?.webhookSecretSealed) throw new SiteError("Site message source unavailable.");
+  return { env: { WAKA_EVENT_URL: inboundUrl(id), WAKA_EVENT_SECRET: openChannelSecret(source.webhookSecretSealed) }, pendingSecret: undefined };
+}
+
+const sitePreviewMetaSchema = z.object({
+  baseVersion: z.number().int().positive(),
+  changes: z.string().min(1).max(300),
+  sourceSha256: z.string().regex(/^[0-9a-f]{64}$/),
+  deploymentId: z.string().regex(/^[\w-]+$/),
+  previewUrl: z.url(),
+  createdByUserId: z.string().min(1),
+  createdAt: z.string().min(1),
+});
+type SitePreviewMeta = z.infer<typeof sitePreviewMetaSchema>;
+
+const previewMetaKey = (organizationId: string, docId: string) => `${organizationId}/docs/${docId}/preview.json`;
+const previewSourceKey = (organizationId: string, docId: string) => `${organizationId}/docs/${docId}/preview.tgz`;
+
+export async function readSitePreview(blobs: BlobStore | null | undefined, organizationId: string, docId: string): Promise<SitePreviewMeta | null> {
+  if (!blobs) return null;
+  const raw = await blobs.get(previewMetaKey(organizationId, docId)).catch(() => null);
+  if (!raw) return null;
+  try {
+    const parsed = sitePreviewMetaSchema.safeParse(JSON.parse(new TextDecoder().decode(raw)));
+    if (!parsed.success || parsed.data.previewUrl !== sitePreviewUrl(docId)) return null;
+    return parsed.data;
+  } catch {
+    return null;
+  }
+}
+
+export async function clearSitePreviewBlobs(blobs: BlobStore | null | undefined, organizationId: string, docId: string) {
+  if (!blobs) return;
+  await Promise.all([
+    blobs.delete(previewMetaKey(organizationId, docId)).catch(() => {}),
+    blobs.delete(previewSourceKey(organizationId, docId)).catch(() => {}),
+  ]);
+}
+
+async function cleanupPreviewBestEffort(blobs: BlobStore, organizationId: string, docId: string) {
+  const existing = await readSitePreview(blobs, organizationId, docId);
+  await clearSitePreviewBlobs(blobs, organizationId, docId);
+  await hosting().removePreview(docId, existing?.deploymentId).catch(() => {});
+}
+
+export async function createSitePreview(input: {
+  actor: DocActor; docId: string; expectedVersion: number; changes: string;
+  files: DocAsset[]; blobs?: BlobStore;
 }) {
-  const { actor, expectedVersion, people = [] } = input;
-  if (!sitesEnabled(actor.organizationId)) throw new SiteError("Sites with sign-in are not enabled for this team.");
+  const { actor, docId, expectedVersion, changes } = input;
+  if (!await sitesEnabledForOrg(actor.organizationId)) throw new SiteError("Sites with sign-in are not enabled for this team.");
+  if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1) throw new DocError("invalid_doc");
+  const blobs = input.blobs ?? workspaceBlobStore();
   const host = hosting();
   const files = siteFiles(input.files);
   const source = await packSite(files);
-  const result = await withDeletionLock(`waka:delete-org:${actor.organizationId}`, async () => {
+  const sourceSha256 = sha256Hex(source);
+  const result = await withSiteLock(actor.organizationId, docId, async () => {
+    const found = await managedSite(actor, docId);
+    if (found.currentVersion !== expectedVersion) throw new DocError("version_conflict");
+    requireSiteLiveDataNames(files, await docDataSources(found.currentVersionId));
+    const doc = found.doc;
+    const stale = await readSitePreview(blobs, actor.organizationId, doc.id);
+    // Clear any prior preview metadata before deleting its branch so a failed rebuild never leaves a stale card.
+    await clearSitePreviewBlobs(blobs, actor.organizationId, doc.id);
+    if (stale) await host.removePreview(doc.id, stale.deploymentId).catch(() => {});
+    let deployment: { deploymentId: string; url: string } | undefined;
+    try {
+      const { auth, uri } = await host.neon.createPreview(doc.id);
+      const database = siteDatabase(uri);
+      await database.migrate(files);
+      // Commit the manager-only sign-in list before the build so team membership changes never block on build time.
+      await database.sync(await managerReaders(doc, db), [], [], undefined, { clearClients: true });
+      deployment = await host.deployPreview(doc.id, files, {
+        WAKA_SITE_TITLE: doc.title,
+        WAKA_SITE_PREVIEW: "1",
+        DATABASE_URL: database.connection,
+        NEON_AUTH_BASE_URL: auth,
+        NEON_AUTH_COOKIE_SECRET: createHmac("sha256", uri).update("preview-cookie:" + doc.id).digest("hex"),
+      });
+      // Re-sync managers after the build so any admin demoted or removed during the build loses preview access.
+      await database.sync(await managerReaders(doc, db), [], [], undefined, { clearClients: true });
+    } catch (error) {
+      await host.removePreview(doc.id, deployment?.deploymentId).catch(() => {});
+      throw error;
+    }
+    const meta: SitePreviewMeta = {
+      baseVersion: expectedVersion,
+      changes,
+      sourceSha256,
+      deploymentId: deployment.deploymentId,
+      previewUrl: deployment.url,
+      createdByUserId: actor.userId,
+      createdAt: new Date().toISOString(),
+    };
+    await blobs.put(previewSourceKey(actor.organizationId, doc.id), source);
+    await blobs.put(previewMetaKey(actor.organizationId, doc.id), Buffer.from(JSON.stringify(meta)));
+    return meta;
+  });
+  if (!result.acquired) throw new SiteError("Another publication or team deletion is in progress. Try again later.");
+  return result.value;
+}
+
+export async function promoteSitePreview(input: {
+  actor: DocActor; docId: string; expectedVersion?: number; expectedSourceSha256?: string; blobs?: BlobStore;
+}) {
+  const { actor, docId, expectedVersion, expectedSourceSha256 } = input;
+  if (!await sitesEnabledForOrg(actor.organizationId)) throw new SiteError("Sites with sign-in are not enabled for this team.");
+  const blobs = input.blobs ?? workspaceBlobStore();
+  const found = await managedSite(actor, docId);
+  if (expectedVersion !== undefined && found.currentVersion !== expectedVersion) throw new DocError("version_conflict");
+  const meta = await readSitePreview(blobs, actor.organizationId, docId);
+  if (!meta) throw new DocError("not_found");
+  if (meta.baseVersion !== found.currentVersion) throw new DocError("version_conflict");
+  if (expectedSourceSha256 !== undefined && meta.sourceSha256 !== expectedSourceSha256) throw new DocError("version_conflict");
+  const source = await blobs.get(previewSourceKey(actor.organizationId, docId));
+  if (!source || sha256Hex(source) !== meta.sourceSha256) throw new DocError("missing_file");
+  const files = await unpackSite(source);
+  const published = await publishSite({ actor, docId, expectedVersion: meta.baseVersion, files, blobs });
+  return { ...published, changes: meta.changes };
+}
+
+export async function discardSitePreview(input: { actor: DocActor; docId: string; blobs?: BlobStore }) {
+  const { actor, docId } = input;
+  const blobs = input.blobs ?? workspaceBlobStore();
+  const result = await withSiteLock(actor.organizationId, docId, async () => {
+    await managedSite(actor, docId);
+    const meta = await readSitePreview(blobs, actor.organizationId, docId);
+    await hosting().removePreview(docId, meta?.deploymentId);
+    await clearSitePreviewBlobs(blobs, actor.organizationId, docId);
+    return { discarded: Boolean(meta) };
+  });
+  if (!result.acquired) throw new SiteError("Another publication or team deletion is in progress. Try again later.");
+  return result.value;
+}
+
+export async function publishSite(input: {
+  actor: DocActor; docId?: string; expectedVersion?: number; title?: string;
+  files: DocAsset[]; people?: SitePerson[]; blobs?: BlobStore; restore?: boolean; delivery?: EventDelivery;
+  data?: DocDataSource[]; confirmData?: string; restoredVersionId?: string;
+}) {
+  const { actor, expectedVersion, people = [] } = input;
+  if (!await sitesEnabledForOrg(actor.organizationId)) throw new SiteError("Sites with sign-in are not enabled for this team.");
+  const host = hosting();
+  const blobs = input.blobs ?? workspaceBlobStore();
+  const files = siteFiles(input.files);
+  const source = await packSite(files);
+  const needsQuota = sitesMaxPerOrg() !== null && (!input.docId || expectedVersion === 0);
+  const lockId = needsQuota ? `quota:${actor.organizationId}` : (input.docId ?? null);
+  const result = await withSiteLock(actor.organizationId, lockId, async () => {
     let doc: Doc;
+    let currentVersionId: string | null = null;
     if (input.docId) {
       if (input.title !== undefined || expectedVersion === undefined) throw new DocError("invalid_doc");
       if (expectedVersion === 0) {
+        await assertTeamSiteLimit(actor.organizationId);
         const pending = await db.query.doc.findFirst({ where: { id: input.docId, organizationId: actor.organizationId, createdByUserId: actor.userId } });
         if (!pending) throw new DocError("not_found");
         doc = pending;
@@ -121,32 +319,93 @@ export async function publishSite(input: {
         const found = await managedSite(actor, input.docId);
         if (found.currentVersion !== expectedVersion) throw new DocError("version_conflict");
         doc = found.doc;
+        currentVersionId = found.currentVersionId;
       }
     } else {
       if (!input.title || expectedVersion !== undefined) throw new DocError("invalid_doc");
+      await assertTeamSiteLimit(actor.organizationId);
       doc = await reserveSiteDoc(actor, input.title);
+    }
+    if (doc.visibility === "public") throw new DocError("site_requires_sign_in");
+    const currentSources = currentVersionId ? await docDataSources(currentVersionId) : [];
+    const effectiveSources = input.data ?? currentSources;
+    if (!input.restore) {
+      requireSiteLiveDataNames(files, effectiveSources);
     }
     const url = siteUrl(doc.id);
     const title = doc.title.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
     const bytes = Buffer.from(`<!doctype html><html><head><meta charset="utf-8"><title>${title}</title></head><body><a href="${url}">${title}</a></body></html>`);
+    async function verifyLiveDataApproval(tx: Database, target: Doc, latestVersionId: string | null) {
+      const lockedCurrent = latestVersionId ? await docDataSources(latestVersionId, tx) : [];
+      const lockedData = input.data ?? lockedCurrent;
+      if (docDataFingerprint(lockedData) === docDataFingerprint(lockedCurrent)) return;
+      const memberIds = target.visibility === "specific"
+        ? (await tx.query.docMemberAccess.findMany({ where: { organizationId: actor.organizationId, docId: target.id }, columns: { memberId: true } })).map(row => row.memberId)
+        : [];
+      await requireDocDataConfirmed(tx, actor, input.restoredVersionId ?? latestVersionId, lockedData, target.visibility, memberIds, input.confirmData);
+    }
     try {
-      const published = await publishDoc({
-        actor, blobs: input.blobs ?? workspaceBlobStore(), docId: doc.id, expectedVersion: expectedVersion ?? 0,
-        source, sourceFormat: "app", bytes, assets: [], forceVersion: true,
-        async deploySite(locked, tx) {
-          if (locked.title !== doc.title) throw new DocError("version_conflict");
-          const auth = await host.neon.create(locked.id);
-          const uri = await host.neon.connection(locked.id);
-          const database = siteDatabase(uri);
-          if (!input.restore) await database.migrate(files);
-          const webhook = await siteWebhook(tx, locked, actor, input.delivery ?? { deliveryChannel: "web" }, !expectedVersion);
-          await database.sync(await teamReaders(locked, tx), people, [], () => host.deploy(locked.id, files, {
-            ...webhook, WAKA_SITE_TITLE: locked.title,
-            DATABASE_URL: database.connection, NEON_AUTH_BASE_URL: auth,
-            NEON_AUTH_COOKIE_SECRET: createHmac("sha256", uri).update("cookie:" + doc.id).digest("hex"),
-          }));
-        },
+      // Fail fast on missing/unauthorized live-data confirmation before creating Neon resources or running migrations.
+      await verifyLiveDataApproval(db, doc, currentVersionId);
+      const { env: webhookEnv, pendingSecret } = await prepareSiteWebhook(doc, !expectedVersion);
+      const auth = await host.neon.create(doc.id);
+      const uri = await host.neon.connection(doc.id);
+      const database = siteDatabase(uri);
+      if (!input.restore) await database.migrate(files);
+      // Validate live-data approval/ownership and sync the current team list inside one Doc FOR UPDATE
+      // transaction right before the build so concurrent member removals or sharing changes serialize cleanly
+      // and never get overwritten by a stale list, while keeping the slow external build outside the lock.
+      await transaction(async tx => {
+        const [locked] = await tx.select().from(tables.doc)
+          .where(and(eq(tables.doc.id, doc.id), eq(tables.doc.organizationId, actor.organizationId))).for("update");
+        if (!locked) throw new DocError("not_found");
+        if (locked.title !== doc.title) throw new DocError("version_conflict");
+        if (locked.visibility === "public") throw new DocError("site_requires_sign_in");
+        const latest = await tx.query.docVersion.findFirst({ where: { docId: doc.id }, orderBy: { number: "desc" } });
+        if ((latest?.number ?? 0) !== (expectedVersion ?? 0)) throw new DocError("version_conflict");
+        await verifyLiveDataApproval(tx, locked, latest?.id ?? null);
+        const currentTeam = await teamReaders(locked, tx);
+        if (people.length) {
+          const teamEmails = new Set(currentTeam.map(person => person.email.toLowerCase()));
+          if (people.some(person => teamEmails.has(person.email.toLowerCase()))) {
+            throw new SiteSqlError("A team member cannot also be a client.");
+          }
+        }
+        await database.sync(currentTeam);
+      }, { timeout: 240_000 });
+      const dataSecret = siteDataSecret(doc.id);
+      const deployed = await host.deploy(doc.id, files, {
+        ...webhookEnv, WAKA_SITE_TITLE: doc.title,
+        DATABASE_URL: database.connection, NEON_AUTH_BASE_URL: auth,
+        NEON_AUTH_COOKIE_SECRET: createHmac("sha256", uri).update("cookie:" + doc.id).digest("hex"),
+        ...(dataSecret && {
+          WAKA_DATA_URL: `${appBaseURL()}/api/sites/${doc.id}/data`,
+          WAKA_DATA_SECRET: dataSecret,
+        }),
       });
+      let published;
+      try {
+        published = await publishDoc({
+          actor, blobs, docId: doc.id, expectedVersion: expectedVersion ?? 0,
+          source, sourceFormat: "app", bytes, assets: [], forceVersion: true,
+          data: input.data, confirmData: input.confirmData, restoredVersionId: input.restoredVersionId,
+          async deploySite(locked, tx) {
+            if (locked.title !== doc.title) throw new DocError("version_conflict");
+            if (!expectedVersion) await siteWebhook(tx, locked, actor, input.delivery ?? { deliveryChannel: "web" }, true, pendingSecret);
+            // Re-sync the latest team readers together with new client invitations after the build succeeds.
+            await database.sync(await teamReaders(locked, tx), people, []);
+          },
+        });
+      } catch (commitError) {
+        // Only roll back when we confirm the new version did not commit (a lost COMMIT response may have saved it).
+        const after = await db.query.docVersion.findFirst({ where: { docId: doc.id }, orderBy: { number: "desc" }, columns: { number: true } })
+          .then(row => row?.number ?? 0, () => null);
+        if (after === (expectedVersion ?? 0)) {
+          await host.rollback(doc.id, deployed).catch(() => {});
+        }
+        throw commitError;
+      }
+      await cleanupPreviewBestEffort(blobs, actor.organizationId, doc.id);
       if (published.version.number === 1) captureProductEvent("waka_artifact_created", {
         userId: actor.userId, orgId: actor.organizationId, source: "agent", key: published.doc.id, at: published.version.createdAt,
       }, { kind: "doc", visibility: published.doc.visibility, source_format: "app" });

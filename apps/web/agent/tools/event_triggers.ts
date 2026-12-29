@@ -14,12 +14,12 @@ import { claimReviewTarget, reviewedApproval } from "../lib/reviewed-change";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { isTeamsPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { teamsSignInSettings } from "../../lib/auth/teams-sign-in";
-import { EVENT_APPROVAL_COPY, ReviewTooLong } from "../../lib/approval-copy";
+import { EVENT_APPROVAL_COPY, ReviewTooLong } from "@waka/protocol/approval-copy";
 import { intervalText } from "../../lib/locale";
 import { inboundUrl, setupUrl, trackHandler } from "../../lib/event-links";
 import { consoleUrl } from "../../lib/org-link";
 import { reminderDestination } from "../../lib/reminder-destination";
-import { SCRIPT_PROMPT_LIMITS, withScript } from "../../lib/script-approval";
+import { SCRIPT_PROMPT_LIMITS, withScript } from "@waka/protocol/script-approval";
 import { chatAudience, teamAudience, turnChatAudience } from "../lib/chat-audience";
 import { memberLocale } from "../lib/connector-sign-in";
 import { defaultDelivery, eventDestination, privateApps } from "../lib/event-destination";
@@ -108,6 +108,7 @@ async function manageable(actor: Actor, id: string) {
 }
 
 const SETUP_APPS = { slack: "Slack", teams: "Microsoft Teams", whatsapp: "WhatsApp", telegram: "Telegram", imessage: "iMessage" };
+const SENT_HERE = "Sent as its own message in this chat. It works once, within 30 minutes.";
 
 /** For someone who cannot open the setup page. */
 const adminSetup = (organizationId: string, sourceId: string) => ({
@@ -115,8 +116,11 @@ const adminSetup = (organizationId: string, sourceId: string) => ({
   recovery: "The setup link opens a page that needs a web sign-in, which this person does not have. Ask them to give openUrl to a team admin, who opens this automation there and chooses New setup link.",
 });
 
-/** The link goes to the person's own chat in the app they asked in, or else to their web chat. It never enters the result, which the model and a shared room can read. */
-export async function sendSetup(actor: Pick<Actor, "organizationId" | "userId" | "memberId" | "privateChat"> & Partial<Pick<Actor, "app" | "noWebSignIn">>, sourceId: string, token: string) {
+/**
+ * The link goes to the person's own chat in the app they asked in, or else to their web chat: the job that asked for it, or
+ * the main one. It never enters the result, which the model and a shared room can read.
+ */
+export async function sendSetup(actor: Pick<Actor, "organizationId" | "userId" | "memberId" | "privateChat"> & Partial<Pick<Actor, "app" | "noWebSignIn">>, sourceId: string, token: string, askedIn?: MemberAuth) {
   if (actor.noWebSignIn) return adminSetup(actor.organizationId, sourceId);
   const result = { inboundUrl: inboundUrl(sourceId) };
   const { link } = copy[await memberLocale(actor.userId)];
@@ -127,12 +131,13 @@ export async function sendSetup(actor: Pick<Actor, "organizationId" | "userId" |
     // iMessage drops the address of a Markdown link.
     const sent = await deliverPrivately(app, actor, `${link}\n${url}`).then(() => true, () => false);
     const openUrl = sent && !actor.privateChat && await privateChatUrl(actor.organizationId, "waka-" + app);
-    if (sent) return { ...result, setupLink: actor.privateChat ? "Sent as its own message in this chat. It works once, within 30 minutes."
+    if (sent) return { ...result, setupLink: actor.privateChat ? SENT_HERE
       : `Sent to this person's own ${SETUP_APPS[app]} chat with Waka. Say so, and give them openUrl to open that chat. It works once, within 30 minutes.`, ...(openUrl && { openUrl }) };
   }
   try {
     const { deliverSetupLink } = await import("../channels/web");
-    await deliverSetupLink(actor.memberId, randomUUID(), link, url);
+    const inJob = await deliverSetupLink(actor.memberId, randomUUID(), link, url, askedIn?.current?.attributes.webThreadId);
+    if (inJob) return { ...result, setupLink: SENT_HERE };
     return { ...result, setupLink: "Sent to this person's main web chat. Say so, and give them openUrl to open it. It works once, within 30 minutes.", openUrl: consoleUrl("/chat", actor.organizationId) };
   } catch {
     // Creation has already committed. A delivery failure must not prompt a duplicate creation.
@@ -143,7 +148,7 @@ export async function sendSetup(actor: Pick<Actor, "organizationId" | "userId" |
 
 const scriptSource = z.string().trim().min(1).max(MAX_SCRIPT_SOURCE).optional()
   .describe("Complete Python 3 source for a script handler. Standard library only.");
-const deliveryChannel = z.enum(["web", "slack_dm", "chat"]).describe("Defaults to this chat. For a linked private chat use chat and deliveryPlatform. For a Slack channel use chat and deliverySlackChannel.");
+const deliveryChannel = z.enum(["web", "slack_dm", "chat"]).describe("Defaults to this chat, or to the member's main web chat from a conversation about one job. For a linked private chat use chat and deliveryPlatform. For a Slack channel use chat and deliverySlackChannel.");
 const deliverySlackChannel = z.string().trim().min(1).max(120).optional().describe("Destination Slack channel ID, mention or #name. Separate from the source slackChannel.");
 const deliveryFields = { deliveryChannel: deliveryChannel.optional(), deliveryPlatform: z.enum(["slack", ...privateApps, "teams"]).optional().describe("teams is the Microsoft Teams chat or thread you are in, and works only from there."), deliverySlackChannel };
 function validDestination(input: { deliveryChannel?: string; deliveryPlatform?: string; deliverySlackChannel?: string }) {
@@ -458,7 +463,7 @@ export default defineDynamic(async ctx => {
         }
         const { token, ...created } = await createEventTrigger(actor, target, { ...input, destination });
         trackHandler(actor, "agent", { ...input, source: created }, "create", created.handlerId);
-        return { ...created, ...token && await sendSetup(actor, created.sourceId, token) };
+        return { ...created, ...token && await sendSetup(actor, created.sourceId, token, call.session.auth) };
       },
     }),
     test_event_trigger: defineTool({
@@ -581,7 +586,7 @@ export default defineDynamic(async ctx => {
           const token = await issueWebhookSetup(actor, item.sourceId);
           if (!token) throw new Error("Webhook unavailable.");
           trackHandler(actor, "agent", item, "setup");
-          return sendSetup(actor, item.sourceId, token);
+          return sendSetup(actor, item.sourceId, token, call.session.auth);
         }
         if (alwaysCard(input) && !call.approval) throw new Error("Approval required.");
         let destination;

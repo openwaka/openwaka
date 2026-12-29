@@ -1,5 +1,5 @@
 import {
-  billingEnabled, CHARGE_ROW_ID_PREFIX, db, DOC_OPENED_PREFIX, DOC_REQUEST_PREFIX, isToolPart, localNow, POST_MESSAGE_TOOL, QUIET_TASK_PREFIX, readParts, replyTextOf,
+  billingEnabled, CHARGE_ROW_ID_PREFIX, db, DOC_OPENED_PREFIX, DOC_REQUEST_PREFIX, DOC_REQUEST_SENT_PREFIX, isToolPart, localNow, POST_MESSAGE_TOOL, QUIET_TASK_PREFIX, readParts, replyTextOf,
   runOf, scheduledTriggerOf, scheduleFromColumns, summarizeTurn, tables, toolNameOf, type RunStatus,
 } from "@waka/db";
 import { runsMoreThanWeekly, type WeeklyPace } from "@waka/db/reminder-schedule";
@@ -183,7 +183,12 @@ export async function recordDocOpened(docId: string, now = new Date()) {
 /** Removes what expired, requests to open a Doc included, and the questions about tasks that ended or are gone. */
 export async function pruneQuietTasks(now = new Date()) {
   await db.delete(cache).where(and(
-    or(inArray(cache.keyPrefix, [QUIET_TASK_PREFIX, DOC_OPENED_PREFIX]), like(cache.keyPrefix, DOC_REQUEST_PREFIX + "%")), lt(cache.expiresAt, now),
+    or(
+      inArray(cache.keyPrefix, [QUIET_TASK_PREFIX, DOC_OPENED_PREFIX]),
+      like(cache.keyPrefix, DOC_REQUEST_PREFIX + "%"),
+      like(cache.keyPrefix, DOC_REQUEST_SENT_PREFIX + "%"),
+    ),
+    lt(cache.expiresAt, now),
   ));
   await db.execute(sql`
     DELETE FROM chat_state_cache WHERE key_prefix = ${QUIET_TASK_PREFIX}

@@ -27,6 +27,8 @@ Anhänge können Sie im Web-Chat, in WhatsApp, Telegram, iMessage, Slack und in 
 
 ## Verwendung
 
+Öffnen Sie **Dateien** in der Seitenleiste. **Teamdateien** zeigt gespeicherte Anhänge und fertige Dateien für alle aktuellen Teammitglieder. **Nur Sie** zeigt Ihre eigenen Dateien, niemals die von Kollegen, auch nicht für Admins. Öffnen Sie einen Ordner, gehen Sie über die Navigation oben zurück und wählen Sie eine Datei zum Herunterladen. Große Ordner haben mehrere Seiten; wählen Sie **Weiter**, wenn weitere Einträge angekündigt werden. Bei einem leeren Bereich bitten Sie Waka, eine Datei zu speichern. Ohne Dateispeicher muss die Administration ihn zuerst einrichten.
+
 - „Finde die Kontakt-E-Mail in den Markdown-Notizen in meinem Projektordner.“
 - „Mach aus dieser CSV ein Diagramm und sende es mir.“
 - „Speichere die Meeting-Vorlage im Teamordner.“
@@ -36,6 +38,7 @@ Anhänge können Sie im Web-Chat, in WhatsApp, Telegram, iMessage, Slack und in 
 
 ## Grenzen
 
+- Dateien erlaubt nur Lesen und Herunterladen: keine Vorschau, Suche, Uploads, Umbenennung, Löschung oder Freigabelinks. Entwürfe, automatische Tool-Ergebnisse, Erinnerungen, Profilnotizen und interner Zustand werden nicht angezeigt. Skills und veröffentlichte Docs behalten ihre eigenen Seiten und Zugriffsregeln. Fragen Sie Waka im privaten Chat nach Entwürfen oder anderswo gespeicherten Dateien. Lokale Installationen behalten Dateien aus temporären Sitzungen nicht automatisch.
 - Auf openwaka.com können die offenen Chats eines entfernten Mitglieds sofort keine Dateien mehr öffnen.
 - Auf openwaka.com kann Waka Dateien nach Namen finden und in gängigen Textdateien bis etwa 250 KB pro Datei suchen. Grenzen Sie bei einem großen Ordner die Suche nach Unterordner, Dateiname oder Dateityp ein.
 - Auf openwaka.com kann Waka eine Datei, die Sie in einem Chat gesendet haben, erneut öffnen, solange Sie diesen Chat weiter nutzen. Nach einer Woche ohne Nachrichten in diesem Chat senden Sie die Datei bitte noch einmal, wenn Waka sie braucht. Dateien in Ihren privaten Dateien und in den Teamdateien bleiben erhalten, auch Anhänge aus dem Web-Chat.

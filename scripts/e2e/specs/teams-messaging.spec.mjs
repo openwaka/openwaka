@@ -186,6 +186,14 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       models: [{ slug: model, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.6", contextWindowTokens: 200000 }] }],
       providerAliases: {},
     });
+    if (path.endsWith("/decision-model")) {
+      const consent = JSON.stringify(JSON.parse(body).stateParts).includes(typedYes);
+      return json({ answers: {
+        consent: { type: "boolean", probability: consent ? 1 : 0 },
+        cancel: { type: "boolean", probability: 0 },
+        unrelated: { type: "boolean", probability: 0 },
+      } });
+    }
     if (path.endsWith("/language-model")) {
       const { prompt, tools = [] } = JSON.parse(body);
       const input = JSON.stringify(prompt.filter(m => m.role === "user").at(-1));

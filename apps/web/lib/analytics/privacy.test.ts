@@ -24,6 +24,9 @@ test("analytics removes OAuth parameters, invite tokens, document names, and tit
 });
 
 test("unknown URLs are categorized without exporting arbitrary path segments", () => {
+  for (const prefix of ["", "/zh", "/pt-br", "/de"]) {
+    assert.equal(analyticsPath(`${prefix}/apply?from=solutions-agencies&email=private#token`), "/apply");
+  }
   assert.equal(analyticsPath("/zh/experts?ref=example"), "/zh/experts");
   assert.equal(analyticsPath("/overview?org=private"), "/overview");
   assert.equal(analyticsPath("/channels?slack=connected"), "/channels");
@@ -112,6 +115,7 @@ test("Meta preserves click time and case only on consented server events, never 
 
 test("analytics keeps chat and setup categories without prompts, fragments or unrecognized subpaths", () => {
   assert.equal(analyticsPath("/chat?prompt=confidential#secret"), "/chat");
+  assert.equal(analyticsPath("/chat?job=private-conversation"), "/chat");
   assert.equal(analyticsPath("/setup/?from=private"), "/setup");
   assert.equal(analyticsPath("/chat/private"), "/other");
   assert.equal(analyticsPath("/login?next=%2Fchat%3Fprompt%3Dsecret"), "/login");
@@ -156,8 +160,18 @@ test("product analytics strips unregistered data and uses event-local team group
   assert.ok(!JSON.stringify(aggregate).includes("team-b"));
   captureProductEvent("unregistered" as never, actor);
   captureProductEvent("waka_turn_finished", {});
+  for (const [client, place, orgId] of [["web", "chat", "team-a"], ["app", "job", "team-b"]]) {
+    const fields = { client, place, action: "sent", edited: false, text: "private-message", suggestion: "private-suggestion", conversation: "private-conversation" };
+    captureProductEvent("waka_next_step", { ...actor, orgId }, fields);
+    const sent = await sink.next();
+    assert.deepEqual(ownProperties(sent), { product: "waka", source: "agent", org_id: orgId, client, place, action: "sent", edited: false });
+    assert.deepEqual(sent.properties.$groups, { team: orgId });
+    assert.ok(!JSON.stringify(sent).includes("private-"));
+  }
+  assert.deepEqual(productProperties("waka_next_step", { action: "sent", client: "unknown", place: "goal", edited: "yes" }), { action: "sent" });
   process.env.POSTHOG_KEY = "";
   captureProductEvent("waka_turn_finished", actor, props);
+  captureProductEvent("waka_next_step", actor, { action: "sent", client: "web", place: "job", edited: true });
   await sink.none();
 });
 
@@ -205,7 +219,7 @@ test("Slack OAuth and onboarding accept only closed categories and bounded durat
     "waka_connection_started", "waka_connection_failed", "waka_admin_approval_interacted", "waka_slack_notice_interacted",
     "waka_slack_oauth_abandoned_return", "waka_slack_onboarding_channels", "waka_channel_opened",
   ] as const) assert.deepEqual(productProperties(name, untrusted), {});
-  for (const entry_point of ["console", "channels", "setup", "direct_install", "chat"]) {
+  for (const entry_point of ["console", "channels", "setup", "direct_install", "chat", "app"]) {
     assert.deepEqual(productProperties("waka_connection_started", { entry_point }), { entry_point });
   }
   for (const reason of ["denied", "expired", "invalid_state", "forbidden", "configuration", "identity", "conflict", "provider"]) {

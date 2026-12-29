@@ -58,7 +58,9 @@ export async function firstTeamCreator(database: Database, organizationId: strin
   const team = await database.query.organization.findFirst({
     where: { id: organizationId }, columns: { starterCreditsEligible: true },
   });
-  if (!team?.starterCreditsEligible) return;
+  if (!team || (!team.starterCreditsEligible && !await database.$count(tables.creditGrant, and(
+    eq(tables.creditGrant.organizationId, organizationId), eq(tables.creditGrant.source, "early_access"),
+  )))) return;
   const [creator] = await database.select({ userId: tables.member.userId, joinedAt: tables.member.createdAt })
     .from(tables.member).where(eq(tables.member.organizationId, organizationId))
     .orderBy(asc(tables.member.createdAt)).limit(1);

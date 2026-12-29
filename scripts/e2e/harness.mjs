@@ -16,7 +16,7 @@ const registry = [];
  * Cases share one stack and create their own data with t.user() and t.team() so they can run in any order.
  */
 export function test(name, fn, opts = {}) {
-  registry.push({ name, fn, timeout: opts.timeout ?? 90_000, billing: Boolean(opts.billing), stripe: Boolean(opts.stripe), oneTimeTopUps: Boolean(opts.oneTimeTopUps), nextDev: Boolean(opts.nextDev), file: currentFile });
+  registry.push({ name, fn, timeout: opts.timeout ?? 90_000, billing: Boolean(opts.billing), stripe: Boolean(opts.stripe), oneTimeTopUps: Boolean(opts.oneTimeTopUps), nextDev: Boolean(opts.nextDev), earlyAccess: Boolean(opts.earlyAccess), file: currentFile });
 }
 
 let currentFile = null;

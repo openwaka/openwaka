@@ -10,10 +10,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { trackProductEvent } from "@/lib/analytics/product-client";
-import { planAnswer, typedCap, type GoalPlan } from "@/lib/goal-plan";
+import { planAnswer, typedCap, type GoalPlan } from "@waka/protocol/goal-plan";
 import { useLocale } from "@/lib/i18n";
 import { namesService, serviceName } from "@/lib/service-name";
-import type { ChatPromptOption, ResolvedMessagePrompt } from "@/lib/web-chat";
+import type { ChatPromptOption, ResolvedMessagePrompt } from "@waka/protocol/web-chat";
 
 /**
  * The card that starts a goal: its plan as the step line, and the terms. Everything on it comes from the text the

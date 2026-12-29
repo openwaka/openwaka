@@ -10,6 +10,7 @@ import { SocialSignIn, anySocialProvider, useSocialCallbackError } from "@/compo
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useSignInSession } from "@/hooks/use-sign-in-session";
 import { continueAfterSignIn } from "@/lib/auth/after-sign-in";
+import { chosenMethod } from "@/lib/auth/native-sign-in";
 import { CONSOLE_HOME, sanitizeNextPath } from "@/lib/auth/post-auth-destination";
 import type { LegalLinks } from "@/lib/auth/legal-links";
 import type { SocialProviders } from "@/lib/auth/social-providers";
@@ -43,6 +44,8 @@ export function LoginForm({
   const connectParam = searchParams.get("connect");
   const connect = connectParam === "microsoft" || connectParam === "another" ? connectParam : null;
   const offered = connect === "microsoft" ? { ...providers, microsoft: false } : providers;
+  // Whoever chose email in the Waka app sees only the email form. SocialSignIn starts a provider chosen there.
+  const emailOnly = chosenMethod(searchParams) === "email";
   const accountDeleted = searchParams.get("deleted") === "1";
   const slackResult = searchParams.get("slack");
   const slackNotice = slackLoginNotice(slackResult);
@@ -73,6 +76,8 @@ export function LoginForm({
         window.location.assign(result.path);
         return;
       }
+      // A route that redirects to another site, such as the Slack install the native client opens, needs a real navigation.
+      if (result.path.startsWith("/api/")) return window.location.assign(result.path);
       router.replace(result.path);
       router.refresh();
     });
@@ -156,15 +161,15 @@ export function LoginForm({
         passwordSignIn={passwordSignIn}
         title={t("loginTitle")}
         legal={legal}
-        autoFocusEmail={!anySocialProvider(offered)}
-        above={
+        autoFocusEmail={emailOnly || !anySocialProvider(offered)}
+        above={emailOnly ? null : (
           <SocialSignIn
             providers={offered}
             callbackURL={socialCallbackURL(nextParam, connect)}
             errorKey={socialErrorKey}
             onError={setSocialErrorKey}
           />
-        }
+        )}
         onSignedIn={onSignedIn}
       />
     </AuthShell>

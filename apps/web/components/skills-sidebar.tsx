@@ -2,11 +2,12 @@
 
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { openCatalogItem, useCatalogSearch } from "@/lib/analytics/catalog-interactions";
+import { trackProductEvent } from "@/lib/analytics/product-client";
 
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { ChevronDown, ChevronLeft, ChevronRight, House, Upload } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Upload, UserRound } from "lucide-react";
 import { cn } from "cn";
 
 import { SearchInput } from "@/components/page-header";
@@ -25,7 +26,7 @@ import { skillHref, skillNameFromPath, useSkillsList, useSkillSubmissions } from
 /**
  * What the shell shows beside the sidebar on the Skills pages, and in the drawer on a narrow screen: the title (in the drawer
  * it is the way back to the main navigation), a search box, the upload row (admins),
- * the Skills home row and the tree of the team's skills with their files (one flat list of paths per skill).
+ * the member's own preferences and the tree of the team's skills with their files (one flat list of paths per skill).
  * Reads `?file=` from the URL, so it must sit inside a Suspense boundary.
  */
 export function SkillsSidebarContent() {
@@ -49,7 +50,7 @@ export function SkillsSidebarContent() {
   const teamEntries = filterSkillTree(skills, query);
   const managedEntries = filterSkillTree(managedSkills, query);
   useCatalogSearch("skills", orgId, query.trim(), null, state.status === "ready" ? teamEntries.length + managedEntries.length : null);
-  const onHome = pathname === "/skills";
+  const onPreferences = pathname === "/skills" && searchParams?.get("tab") === "preferences";
   const submissions = useSkillSubmissions(workspace.isAdmin);
   const openSubmission = searchParams?.get("submission");
 
@@ -92,12 +93,20 @@ export function SkillsSidebarContent() {
         <SidebarMenuItem>
           <SidebarMenuButton
             className="gap-2 px-2 max-md:h-11"
-            render={<Link href="/skills" onClick={() => setOpenMobile(false)} />}
-            isActive={onHome}
-            aria-current={onHome ? "page" : undefined}
+            render={
+              <Link
+                href="/skills?tab=preferences"
+                onClick={() => setOpenMobile(false)}
+                onNavigate={() => {
+                  if (!onPreferences) trackProductEvent("waka_preferences_opened", { origin: "skills", org_id: orgId });
+                }}
+              />
+            }
+            isActive={onPreferences}
+            aria-current={onPreferences ? "page" : undefined}
           >
-            <House />
-            <span>{t("skillsHome")}</span>
+            <UserRound />
+            <span>{t("prefTab")}</span>
           </SidebarMenuButton>
         </SidebarMenuItem>
       </SidebarMenu>

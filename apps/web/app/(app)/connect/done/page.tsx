@@ -1,4 +1,4 @@
-import { chatConnectServiceIcon } from "@/lib/api/catalog-connection";
+import { connectServiceLook } from "@/lib/api/catalog-connection";
 import { isChatAppChannel } from "@/lib/connect-link";
 
 import { ConnectDoneView } from "../connect-view";
@@ -17,7 +17,7 @@ export default async function ConnectDonePage({ searchParams }: { searchParams: 
   const query = await searchParams;
   const svc = param(query.svc, /^[a-z0-9][a-z0-9_.-]{0,80}$/i);
   const channelIcon = isChatAppChannel(svc) ? svc : null;
-  const iconUrl = svc && !channelIcon ? await chatConnectServiceIcon(svc) : null;
+  const iconUrl = svc && !channelIcon ? (await connectServiceLook(svc))?.iconUrl ?? null : null;
   return (
     <ConnectDoneView
       state={param(query.state, /^[a-z_]{1,20}$/)}
@@ -26,6 +26,7 @@ export default async function ConnectDonePage({ searchParams }: { searchParams: 
       channelIcon={channelIcon}
       delivery={param(query.delivery, /^[a-z]{1,12}$/)}
       code={param(query.code, /^[a-z_]{1,60}$/)}
+      fromApp={query.from === "app"}
     />
   );
 }

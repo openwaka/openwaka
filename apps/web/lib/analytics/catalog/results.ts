@@ -5,6 +5,7 @@ const visibility = ["team", "specific", "public"] as const;
 const searchBand = ["none", "one", "few", "many"] as const;
 
 export const events = {
+  waka_preferences_opened: { origin: ["skills"] },
   waka_skill_selected: { origin: ["composer", "starter", "skill_card", "skill_detail", "team_settings"], source_kind: ["managed", "team"] },
   waka_skill_used: { invocation_mode: ["command_instruction", "other", "unknown"], source_kind: ["builtin", "team", "managed_or_team"] },
   waka_skill_import_finished: { source_kind: ["folder", "github", "zip", "unknown"], stage: ["preview", "import"], outcome: ["success", "failure"], reason: ["too_large", "invalid", "conflict", "storage", "source"], action: ["create", "replace"], file_count: "count" },
@@ -15,8 +16,10 @@ export const events = {
   waka_help_opened: { surface: ["help_center", "direct_message"], channel: ["web", "slack"] },
   waka_upload_started: { input_method: inputMethod, file_class: fileClass, size_band: sizeBand },
   waka_upload_finished: { input_method: inputMethod, file_class: fileClass, size_band: sizeBand, outcome: ["accepted", "failed", "cancelled"], reason: ["too_large", "quota", "network", "failed"] },
+  waka_voice_input_finished: { outcome: ["success", "empty", "failed", "no_credits"], fallback: "boolean", audio_ms: "duration", duration_ms: "duration" },
+  waka_phone_notified: { about: ["message", "failure"], outcome: ["accepted", "gone", "failed"] },
   waka_artifact_created: { kind: ["doc"], visibility, source_format: ["markdown", "html", "app"] },
-  waka_result_action: { action: ["copy", "copy_link", "download", "export_pdf", "export_csv"], object_kind: ["reply", "file", "doc"], surface: ["chat", "docs", "share_dialog", "scheduled_tasks"], evidence: ["clipboard", "requested", "browser_handoff"], outcome: ["success", "failure"], row_count: "count" },
+  waka_result_action: { action: ["copy", "copy_link", "download", "export_pdf", "export_csv"], object_kind: ["reply", "file", "doc"], surface: ["chat", "docs", "files", "share_dialog", "scheduled_tasks"], evidence: ["clipboard", "requested", "browser_handoff"], outcome: ["success", "failure"], row_count: "count" },
   waka_doc_domain_requested: { action: ["add", "check", "remove"] },
   waka_doc_domain_finished: { action: ["add", "check", "remove"], outcome: ["pending", "issuing", "live", "disconnected", "rejected", "failed"] },
   waka_doc_opened: { visibility, viewer_relation: ["creator", "other_member", "visitor", "service_created"], live: "boolean" },

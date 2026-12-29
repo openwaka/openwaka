@@ -28,6 +28,7 @@ Sempre pedem aprovação:
 - Editar, mover, retomar, executar agora ou reenviar uma automação agendada com orçamento AIsa positivo; ou executar agora, reenviar ou manter etapas aprovadas. Destinos externos sempre exigem aprovação.
 - Criar automações por evento que não sejam [acompanhamento de páginas](watch-pages.md), testá-las ao vivo ou excluí-las, e qualquer script nelas.
 - Convidar 10 pessoas ou mais ou alguém de fora da empresa, e publicar uma [habilidade enviada](skill-submissions.md).
+- Instalar uma [habilidade externa](skills.md) de um ZIP, pasta ou repositório público. Mesmo com aprovação automática, um admin precisa conferir a prévia e confirmar.
 - Atualizar um Doc público ou abrir um Doc ao público (o link exibe a nova versão na hora), restaurar uma versão ou excluir um Doc.
 - Adicionar ou mudar [dados ao vivo](sites.md). Confira os campos e quem pode ver.
 - Publicar ou mudar um [site com login](sites-with-sign-in.md), mudar seus dados e adicionar ou remover clientes.
@@ -49,6 +50,8 @@ Só quem pediu decide. Qualquer admin pode decidir sobre uma [habilidade enviada
 - Slack: inclusive para externos autorizados. Dirija a resposta só à Waka. Sem envio automático, respostas e posts no [Slack Connect](channel-slack.md) passam por revisão, na conversa interna em que você pediu ou [na sua DM](slack-notices.md) em até 24 horas. Aprovar envia texto e arquivos ao destino indicado e publica novos Docs para quem tiver o link. Mudanças exigem nova revisão. Recusar descarta rascunho e novos Docs intactos.
 
 ## Como usar
+
+Se uma ação aguarda sua aprovação, você pode perguntar “Quem vai receber?”. A Waka responde sem enviar a mensagem. Se ainda precisar da sua decisão, use o novo cartão ou a lista numerada abaixo da resposta. Os botões anteriores deixam de funcionar.
 
 No chat original, “Pode enviar” pode aprovar a ação uma vez. “Sim, mas às 15h” gera novo cartão. Perguntas, hesitação, recusa ou mudança de assunto não aprovam. Use o cartão para ações no navegador, mais tempo, aprovação automática e novos orçamentos.
 
@@ -73,4 +76,4 @@ No [piloto do Teams](channel-teams.md), aprovações, até para [outros chats](t
 
 ## Equívocos comuns
 
-- **Sempre aprovar esta ferramenta** ativa Auto para gestores em ações individuais na web, Slack, Telegram, WhatsApp ou Teams. Em conversas internas do Slack, só você confirma o primeiro uso de cada conta pessoal, até para ler com Auto, exceto se a conectou ali. Todos veem o resultado. Altere [permissões](connected-accounts.md) em privado.
+- **Sempre aprovar esta ferramenta** ativa Auto para gestores em ações individuais na web, Slack, Telegram, WhatsApp, iMessage ou Teams. Em conversas internas do Slack, só você confirma o primeiro uso de cada conta pessoal, até para ler com Auto, exceto se a conectou ali. Todos veem o resultado. Altere [permissões](connected-accounts.md) em privado.

@@ -94,7 +94,10 @@ export { readS3IntegrationEnv } from "./s3-env";
 export { sandboxSpaceMounts, sandboxSpacePolicy } from "./sandbox-credentials";
 export type { SandboxSpace } from "./sandbox-credentials";
 export type { BlobStore } from "./blob-store";
-export { CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, ensureChat, parseWebThreadId, webConversationThreadId, webThreadId } from "./chat";
+export {
+  CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, ensureChat, isJobId, jobOfThread, jobPrefix, parseWebThreadId, privateChatPrefix, webConversationThreadId,
+  webThreadId,
+} from "./chat";
 export type { ChatType } from "./chat";
 export { MAX_SEGMENT as MAX_FILE_SEGMENT_LENGTH } from "./fs/path";
 export { MAX_KEY_BYTES as MAX_FILE_KEY_BYTES, ObjectFileSystem, fileScopePrefix } from "./fs/object-fs";
@@ -137,6 +140,7 @@ export {
   DOC_MAX_BYTES,
   DocError,
   validateDocHtml,
+  requireDocDataConfirmed,
   reserveSiteDoc,
   publishDoc,
   listDocs,
@@ -159,7 +163,7 @@ export {
 } from "./docs";
 
 export {
-  siteName, siteUrl,
+  siteName, siteUrl, sitePreviewName, sitePreviewUrl,
   DOC_SOURCE_MAX_BYTES,
   DOC_ASSET_MAX_BYTES,
   DOC_MAX_ASSETS,
@@ -233,6 +237,7 @@ export {
   collectMemberMemoryKeys,
   collectOrgMemoryKeys,
   collectScopedMemoryKeys,
+  deleteJobConversations,
   deleteObjectKeys,
   deleteOrganizationDatabaseRecords,
   deletePrefixObjects,
@@ -242,14 +247,17 @@ export {
   keepChargeRows,
   loadKeptMemberCleanupSnapshot,
   loadOrgDeletionSnapshot,
+  SLACK_INVITATION_PREFIX,
   SLACK_PURGE_PREFIX,
   USAGE_ALERT_PREFIX,
   QUIET_TASK_PREFIX,
   RUN_NOTICE_PREFIX,
   DOC_OPENED_PREFIX,
   DOC_REQUEST_PREFIX,
+  DOC_REQUEST_SENT_PREFIX,
   withDeletionLock,
   withDeletionLocks,
+  withSiteLock,
   type EveMemorySlot,
   type SlackPurgeJob,
 } from "./deletion";
@@ -259,3 +267,5 @@ export * from "./event-triggers";
 export * from "./goals";
 export * from "./google-comments";
 export * from "./service-tool-policy";
+export * from "./member-photo";
+export * from "./next-step-actions";

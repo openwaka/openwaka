@@ -272,7 +272,7 @@ export async function revokePlatformCredits(id: string) {
     const [grant] = await tx.execute<CreditGrant & { revokedMicros: bigint }>(sql`
       WITH active AS (
         SELECT id, "remainingMicros" FROM credit_grant
-        WHERE id = ${id} AND source IN ('manual', 'top_up', 'auto_top_up') AND ${ACTIVE_AT_WRITE} FOR UPDATE
+        WHERE id = ${id} AND source IN ('early_access', 'manual', 'top_up', 'auto_top_up') AND ${ACTIVE_AT_WRITE} FOR UPDATE
       )
       UPDATE credit_grant g SET "expiresAt" = clock_timestamp(),
         "remainingMicros" = CASE WHEN g.source IN ('top_up', 'auto_top_up') THEN 0 ELSE active."remainingMicros" END
@@ -311,7 +311,7 @@ export async function readCreditBalance(organizationId: string, db: Database = d
 
 type ActiveGrant = {
   id: string;
-  source: StarterSource | "manual" | "subscription" | TopUpSource;
+  source: StarterSource | "early_access" | "manual" | "subscription" | TopUpSource;
   amountMicros: bigint;
   remainingMicros: bigint;
   expiresAt: Date | null;

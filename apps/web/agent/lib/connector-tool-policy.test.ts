@@ -14,11 +14,11 @@ import { chatAudience } from "./chat-audience";
 import { chatConnectionAccounts } from "./connector-accounts";
 import { CONTINUED_RUN } from "./continued-run";
 import { approvedAlways, rememberRoomSignIn } from "../../lib/connector-approval-target";
-import { offeredAlwaysApprove } from "../../lib/connector-always-approve";
+import { offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
 import { openConnectLink } from "../../lib/connect-link";
 import { connectorFingerprint } from "./connector-batch";
 import { singlePrompt, reasonCopy } from "./connector-approval-copy";
-import { connectorQuestions } from "./connector-decision";
+import { connectorQuestions, mcpReadOnlyQuestion } from "./connector-decision";
 import { connectorTools } from "../integrations/connectors";
 import { mcpServersForTurn, mcpTools } from "../integrations/mcp";
 import { turnConnectors } from "../integrations/turn-fixture";
@@ -1167,7 +1167,13 @@ test("MCP reads run, tools marked destructive always ask and the rest is checked
   const { f, ctx } = await setup(t);
   process.env.WAKA_MCP_ALLOW_PRIVATE = "1";
   const annotations: Record<string, unknown> = {};
-  const fake = await startFakeMcpServer({ tools: ["archive_order", "send_email", "publish_post"].map(name => ({ name, annotations })) });
+  const fake = await startFakeMcpServer({
+    tools: ["archive_order", "send_email", "publish_post"].map(name => ({
+      name,
+      description: name === "archive_order" ? "Archive an internal order record" : undefined,
+      annotations,
+    })),
+  });
   t.after(fake.close);
   const server = await createMcpServer({ organizationId: f.orgId, createdByUserId: f.userId, name: "Orders", url: fake.url, headersCiphertext: null });
   assert.ok(server.ok);
@@ -1206,8 +1212,8 @@ test("MCP reads run, tools marked destructive always ask and the rest is checked
     const hints = { destructiveHint: false, idempotentHint: true, openWorldHint: true };
     const key = randomUUID();
     assert.equal(await request(hints, {}, "archive_order", key), "approved");
-    assert.deepEqual(questions, [["typesafe-ai/jev", connectorQuestions]]);
-    assert.match(states[0], /author's own claims may be missing or wrong[\s\S]*destructiveHint: false, idempotentHint: true, openWorldHint: true\nDescription: missing/);
+    assert.deepEqual(questions, [["typesafe-ai/jev", { ...connectorQuestions, readOnly: mcpReadOnlyQuestion }]]);
+    assert.match(states[0], /Service: mcp\nServer: "Orders"\nAction: archive_order\nThe tool author's own claims may be missing or wrong[\s\S]*destructiveHint: false, idempotentHint: true, openWorldHint: true\nDescription: "Archive an internal order record"/);
     assert.doesNotMatch(states[0], /Safe, no approval needed/);
     assert.ok(!states[0].includes(server.id) && !JSON.stringify(logs).includes(server.id));
     const resumed = new ContextContainer();
@@ -1219,6 +1225,15 @@ test("MCP reads run, tools marked destructive always ask and the rest is checked
       assert.equal(await request(hints, { id: "2" }, "archive_order", key), "user-approval");
     });
     assert.equal(await request({ idempotentHint: true }), "user-approval");
+    model.readOnly = 0.8;
+    assert.equal(await request({ idempotentHint: true }), "approved", "unannotated MCP read-only calls pass when readOnly >= 0.8 and permanent/outward pass");
+    model.outward = 0.51;
+    assert.equal(await request({ idempotentHint: true }), "user-approval", "readOnly never overrides outward");
+    model.outward = 0.5;
+    model.permanent = 0.51;
+    assert.equal(await request({ idempotentHint: true }), "user-approval", "readOnly never overrides permanent");
+    model.permanent = 0.5;
+    model.readOnly = 0;
     model.asked = 1;
     assert.equal(await request({ openWorldHint: true }), "approved");
     const wake = (await goalWake(f, false)).current;
@@ -2064,4 +2079,51 @@ test("account lookups match typographic quotes to ASCII labels while preferring 
     async () => { await tools.connector_execute_action.execute({ actionId: read, account: curly, scope: "team" }, ctx); },
     /Select a connected account by name and scope/,
   );
+});
+
+test("a renewed review prepares both MCP cards and change pins even when the next check would allow the call", async t => {
+  const { defineState } = await import("eve/context");
+  const { followUpPolicy } = await import("./approval-follow-up");
+  const { reviewedApproval, claimReviewTarget } = await import("./reviewed-change");
+  const { f, ctx, review } = await setup(t);
+  process.env.WAKA_MCP_ALLOW_PRIVATE = "1";
+  const fake = await startFakeMcpServer({ tools: [{ name: "archive_order", annotations: { idempotentHint: true } }] });
+  t.after(fake.close);
+  const server = await createMcpServer({ organizationId: f.orgId, createdByUserId: f.userId, name: "Orders", url: fake.url, headersCiphertext: null });
+  assert.ok(server.ok);
+  const turn = { ...ctx, session: { ...ctx.session, turn: { id: "turn", sequence: 1 } },
+    memo: async (_key: unknown, read: () => unknown) => read() } as unknown as ToolContext;
+  const mcp = mcpTools((await mcpServersForTurn(turn as never))!).mcp_execute;
+  const actor = { organizationId: f.orgId, userId: f.userId };
+  const approval = reviewedApproval("doc-change-target", async () => ({
+    actor, pin: "order-42", prompt: "Rename order 42?",
+    check: { action: "rename", description: "Rename a document", input: {}, reaches: "Inside the team", locale: "en" },
+  }));
+  const { say, model } = scriptedDecisions(t, f.userId);
+  model.asked = 1;
+  say("Archive the order and rename the document.");
+  for (const intent of ["ask", "approve"]) for (const toolName of ["integration_execute", "manage_doc"]) {
+    await contextStorage.run(new ContextContainer(), async () => {
+      const remote = toolName === "integration_execute";
+      const toolInput = { actionId: "mcp:" + server.id + ":archive_order", input: {} };
+      const card = review(remote ? mcp : { approval }, toolInput, turn);
+      defineState("waka.approval.followUp", () => ({})).update(() => ({ turn: "turn", tool: toolName, intent }));
+      const ask = intent === "ask";
+      assert.equal(followUpPolicy({ ...turn, callId: card.callId, toolName, toolInput } as never), ask ? "user-approval" : undefined);
+      assert.equal(await card.request(), ask ? "user-approval" : "approved");
+      if (ask) {
+        assert.match(card.prompt(), remote ? /Orders .*archive.*order/ : /Rename order 42/);
+        assert.equal((await card.respond()).status, "allowed");
+      }
+      const execution = ask ? card.approved : { ...turn, callId: card.callId };
+      if (remote) {
+        const before = fake.calls.length;
+        await mcp.execute!(toolInput, execution);
+        assert.equal(fake.calls.length, before + 1);
+      } else {
+        assert.equal(await claimReviewTarget("doc-change-target", actor, execution), "order-42");
+        await assert.rejects(claimReviewTarget("doc-change-target", actor, execution), /fresh approval/);
+      }
+    });
+  }
 });

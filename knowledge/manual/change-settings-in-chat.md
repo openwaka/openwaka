@@ -13,7 +13,7 @@ ownerDoc: docs/agent.md
 
 ## What it does
 
-Ask Waka to look up or change many settings instead of opening the web console. The same permissions apply in both places.
+Read or change settings with the console's permissions.
 
 | Who | What you can ask for |
 | --- | --- |
@@ -24,15 +24,19 @@ Ask Waka to look up or change many settings instead of opening the web console. 
 | Admins, for tools | Rename a [custom API](custom-integrations.md) or [MCP server](custom-mcp-servers.md), or turn it on or off. Test an MCP server. Allow or block external use of an API, MCP server or [team account](connected-accounts.md) |
 | Admins, for chat apps | Check or change [Slack](channel-slack.md) models, replies without an @mention, team accounts and, where available, outside access and posting rules. Choose Microsoft Teams channel models and who may use Waka there |
 
-Other articles cover what else you can do in chat: [connected accounts](connected-accounts.md), [Docs](online-docs.md), [automations](scheduled-tasks.md), [Slack channels](channel-slack.md) and the team's [communication style and instructions](personalization-and-brand-kit.md).
+Also see [connected accounts](connected-accounts.md), [Docs](online-docs.md), [automations](scheduled-tasks.md), [Slack channels](channel-slack.md) and [team instructions](personalization-and-brand-kit.md).
 
 ## Availability and prerequisites
 
 Use web chat, your linked WhatsApp, Telegram or iMessage, or a verified internal Slack or Microsoft Teams chat. In an internal Teams room, everyone can read the approval card, but only you can answer. This is unavailable in Slack Connect channels, chats with guests, unverified chats and automations.
 
-Personal settings need a Waka account you can sign in with. If you use Waka only through Slack or Teams, your name comes from that app.
+Personal settings need a console account. Slack-only or Teams-only names come from that app.
 
 ## How to use it
+
+In one-to-one chat: “Set my department to Finance” or “Clear my department.” Self-only, for this team, immediate, no access or sharing changes.
+
+Attach or remove your Waka picture; [Profile limits](console-overview.md) apply.
 
 Tell Waka a lasting preference, such as “Start my weekly reports with decisions.” Waka can save it without another confirmation. In Profile → Personal context, edit the Markdown, cancel to discard changes, or clear the text and save. Teammates and admins can’t view your notes. Waka uses them for your requests in this team. In internal channels and group chats, it adapts its style to whoever is speaking. Your notes then stay in what Waka remembers of that conversation, where it is told never to reveal them, so leave out anything sensitive. Your personal automations on a schedule follow them too. Team automations and those that start on an event never use them.
 
@@ -52,9 +56,9 @@ Tell Waka a lasting preference, such as “Start my weekly reports with decision
 - “Ask our admins for more credits.” The request names the admins who will get the email. You can send one every 10 minutes.
 - “Which automation templates suit us?”
 
-If a setting changes after Waka shows you the request, the approval no longer counts. Ask again to see the current values.
+If settings change after the card appears, ask again; the old approval no longer counts.
 
-In direct chat, disconnect your own app or change account sharing. Admins can allow external access, set API method permissions and install a team skill from a ZIP. Check who gets access before approving.
+In direct chat, disconnect your app or change its sharing. Admins can change outside access or API permissions and install [outside skills](skills.md) in verified internal chats, always after preview and approval.
 
 ## Limits and boundaries
 

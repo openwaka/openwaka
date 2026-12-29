@@ -1,5 +1,6 @@
 import { createReminderForOrg, listRemindersForOrg } from "@/lib/api/reminders-api";
 import { json, requireOrgMember } from "@/lib/api/org-context";
+import type { NewTask } from "@waka/protocol/api";
 
 export const dynamic = "force-dynamic";
 
@@ -25,5 +26,5 @@ export async function POST(request: Request, { params }: Params) {
   }
   const result = await createReminderForOrg(ctx.actor, body);
   if (!result.ok) return json({ error: result.error }, 400);
-  return json({ reminder: result.reminder }, 201);
+  return json({ reminder: result.reminder, firstResultSent: result.firstResultSent } satisfies NewTask, 201);
 }

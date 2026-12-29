@@ -3,6 +3,7 @@ import type { ToolContext } from "eve/tools";
 import type { z } from "zod";
 import { preferredPlatform } from "../../lib/integration-platforms";
 import { defaultConnectorToolPolicy } from "../lib/connector-approval";
+import { fitHints } from "../lib/connector-search";
 import { requireMember } from "../lib/tool-support";
 import { connectorAudience, visibleConnectorAccounts } from "./connectors";
 import type { Dispatch } from "./dispatch";
@@ -96,11 +97,11 @@ export function discovery(d: Dispatch, scheduled: boolean, aisaConfigured = true
     const failure = settled.find(r => r.status === "rejected");
     if (failure && (!results.length || ctx.abortSignal.aborted)) throw failure.reason;
     const remaining = results.reduce((sum, r) => sum + (r.remaining ?? 0), 0);
-    return {
+    return fitHints({
       accounts: results.flatMap<Row>(r => r.accounts), actions: results.flatMap<Row>(r => r.actions),
       ...(remaining > 0 && { remaining }),
       unavailable: [...providers.filter((_, i) => settled[i].status === "rejected"), ...results.flatMap(r => r.unavailable)],
-    };
+    });
   }
 
   async function describe(input: z.infer<typeof describeInput>, ctx: ToolContext) {
@@ -121,7 +122,7 @@ export function discovery(d: Dispatch, scheduled: boolean, aisaConfigured = true
       const source = actionSource(actionId);
       if (source === "mcp" || source === "custom_api") return custom.get(actionId)!;
       if (source === "oomol") {
-        const { action } = await d.run("connector_get_action", { actionId }, ctx) as { action: Row };
+        const { action, tip } = await d.run("connector_get_action", { actionId }, ctx) as { action: Row; tip?: string };
         const service = String(action.service);
         if (service === "aisa") throw new Error("Use aisa_search.");
         const accounts = await visibleConnectorAccounts(ctx.session.auth, service, input.scope);
@@ -133,7 +134,7 @@ export function discovery(d: Dispatch, scheduled: boolean, aisaConfigured = true
           scope: a.scope, account: audience === "direct" || a.scope === "team" ? a.label : undefined,
           mode: await readConnectionToolPolicy(a.id, [String(action.actionId ?? actionId), actionId]) ?? fallback,
         })));
-        return { ...action, actionId, defaultMode: fallback, permissions };
+        return { ...(tip && { tip }), ...action, actionId, defaultMode: fallback, permissions };
       }
       const operationId = actionId.slice(source.length + 1);
       const { operation } = await d.run(source + "_get_operation", { operationId }, ctx) as { operation: Row & { notes: string[] } };

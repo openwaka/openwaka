@@ -43,6 +43,12 @@ import { rememberTeamsRoom, trackTeamsRooms } from "./teams-rooms";
 import { unfinishedRunLine } from "./scheduled-result";
 import { deliverTeamsRun, settleTeamsRun, teamsNoticeThread, teamsReplyWay } from "./teams-scheduled";
 import { turnFailureNotice } from "./turn-failure";
+import {
+  handleTeamsNextStepInvoke,
+  offerTeamsNextStepActions,
+  retireTeamsNextStepActions,
+} from "./teams-next-step";
+import { NEXT_STEP_ACTION_AUTH_ATTRS } from "./next-step-dispatch";
 
 type Auth = NonNullable<NonNullable<TeamsInboundResult>["auth"]>;
 type Admission = {
@@ -267,6 +273,7 @@ async function submitCard(activity: TeamsMessageActivity | TeamsInvokeActivity, 
 // scoped address lazily, and only inside the admitted activity's async context.
 type Incoming = {
   resolve: ChannelResolveSession;
+  attachSession: RouteHandlerArgs<TeamsChannelState>["attachSession"];
   /** Sends to another channel, for an answer to a goal, which runs in web chat. */
   to: RouteHandlerArgs<TeamsChannelState>["to"];
   waitUntil: RouteHandlerArgs<TeamsChannelState>["waitUntil"];
@@ -391,6 +398,13 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen,
       }
       if (await submitTeamsSkill(activity, ctx.teams, scope.waitUntil)) return;
       if (await submitTeamsDocAccess(activity, ctx.teams, scope.waitUntil)) return;
+      const nextStep = await handleTeamsNextStepInvoke({
+        activity,
+        target: ctx.teams,
+        attachSession: scope.attachSession,
+        waitUntil: scope.waitUntil,
+      });
+      if (nextStep.handled) return Response.json(nextStep.response);
       await submitCard(activity, ctx, scope);
     },
     async onMessage(ctx, activity) {
@@ -434,6 +448,9 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen,
       if (!admission) return null;
       const { auth, connectionId, memberId } = admission;
       if (!connectionId || !memberId || auth.attributes.memberId !== memberId) return null;
+      if (!follow && !stopping && activity.tenantId && typeof auth.attributes.orgId === "string") {
+        waitUntil?.(retireTeamsNextStepActions(auth.attributes.orgId, memberId, activity.tenantId, ctx.teams.conversationId).catch(() => undefined));
+      }
       if (activity.scope === "channel" || activity.scope === "groupChat") {
         await rememberTeamsRoom(connectionId, activity.conversation.id.split(";messageid=")[0]!, activity.raw, activity.scope)
           .catch(() => console.warn("Could not record a Teams room"));
@@ -576,7 +593,27 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen,
           const credits = await readCreditNotice(data, memberScope({ current: auth }), { view, sessionId: session.id });
           if (credits) return await interactiveReply(auth, replyContext(channel, auth), credits.teams);
           const notice = await turnFailureNotice(data, false, true);
-          if (notice) await interactiveReply(auth, replyContext(channel, auth), notice);
+          if (notice) {
+            await interactiveReply(auth, replyContext(channel, auth), notice);
+          } else if (data.outcome === "completed" && auth && !auth.attributes.teamsExternalFingerprint) {
+            const reply = replyContext(channel, auth);
+            // Clear 👀 right after the reply lands so the user does not wait up to 6s while next-step buttons generate.
+            await clearWorking(reply.teams, channel.state);
+            const tenantId = reply.teams.tenantId;
+            if (tenantId && reply.teams.serviceUrl && reply.teams.conversationId && reply.teams.conversationType) {
+              await offerTeamsNextStepActions({
+                sessionId: session.id,
+                turnId: data.turnId,
+                auth: session.auth,
+                view,
+                tenantId,
+                serviceUrl: reply.teams.serviceUrl,
+                conversationId: reply.teams.conversationId,
+                conversationType: reply.teams.conversationType,
+                postCard: (card) => reply.thread.post(card as never),
+              }).catch(() => console.warn("Could not offer Teams next-step card"));
+            }
+          }
         } finally {
           await clearWorking(replyContext(channel, auth).teams, channel.state);
         }
@@ -623,7 +660,7 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen,
     return result;
   };
   installApprovalSteering(adapter);
-  adapter.preserveAuthAttributes = [CONTINUED_RUN];
+  adapter.preserveAuthAttributes = [CONTINUED_RUN, ...NEXT_STEP_ACTION_AUTH_ATTRS];
 
   const routes = channel.routes.map(route => {
     if (route.transport === "websocket") return route;
@@ -653,11 +690,11 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen,
       const work: Promise<unknown>[] = [];
       const waitUntil = (task: Promise<unknown>) => { work.push(task); };
       await dispatch(new Request(request.url, { method: "POST", headers, body: JSON.stringify(message.activity) }),
-        { ...args, waitUntil }, { resolve: args.resolveSession, to: args.to, waitUntil, source: message.source, received: Date.now() });
+        { ...args, waitUntil }, { resolve: args.resolveSession, attachSession: args.attachSession, to: args.to, waitUntil, source: message.source, received: Date.now() });
       await Promise.all(work);
     }
     return { ...route, async handler(request: Request, args: Args) {
-      const scope: Incoming = { resolve: args.resolveSession, to: args.to, waitUntil: args.waitUntil, received: Date.now() };
+      const scope: Incoming = { resolve: args.resolveSession, attachSession: args.attachSession, to: args.to, waitUntil: args.waitUntil, received: Date.now() };
       const body = verify ? undefined : request.clone();
       try {
         const result = await dispatch(request, args, scope);

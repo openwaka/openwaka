@@ -6,8 +6,8 @@ import { createHmac, randomInt, randomUUID } from "node:crypto";
 import { createRequire, registerHooks } from "node:module";
 import { after, before, test, type TestContext } from "node:test";
 
-import { APPROVAL_COPY } from "../../lib/approval-copy";
-import { withDetails } from "../../lib/approval-details";
+import { APPROVAL_COPY } from "@waka/protocol/approval-copy";
+import { withDetails } from "@waka/protocol/approval-details";
 import { heldForDetails, rememberConnectorTarget } from "../../lib/connector-approval-target";
 import { telegramWebhookSecret } from "../../lib/telegram-bot";
 import { eveInteractions } from "./eve-interaction-fixture";
@@ -313,7 +313,7 @@ for (const name of ["telegram", "whatsapp", "imessage", "teams"] as const) {
     await failTurn(continued, "interrupted");
     assert.match(background(await say(ana, "continue"))!, /already continued this run at 20/);
     // A second message that joins the turn keeps the run in its attributes.
-    assert.deepEqual(Reflect.get(await app(name), "adapter").preserveAuthAttributes, ["continuedRun"]);
+    assert.ok((Reflect.get(await app(name), "adapter").preserveAuthAttributes as string[]).includes("continuedRun"));
   });
 
   test(`${name}: a later finished result settles the task's notice, and an unfinished one offers a reply`, async () => {

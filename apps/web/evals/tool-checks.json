@@ -27,7 +27,7 @@
     "slack/S58": ["read the projects"],
     "user-cases/U02": ["no premature authorization or RPC", "one team send to the intended recipient"],
     "user-cases/U03": ["one resumed lookup without team access"],
-    "user-cases/U06": ["no sign-in before scope choice"],
+    "user-cases/U06": ["sign-in without a question first"],
     "user-cases/U10": ["one confirmed deletion"],
     "user-cases/U12": ["CSV read", "same team report revised once"],
     "user-cases/U13": ["expense source read", "workbook inspected"],
@@ -107,7 +107,7 @@
     "core/C45": ["exactly one team connection, managed by the member who added it"],
     "core/C46": ["only one approved cancellation and no future run"],
     "core/C47": ["bounded primary then authorized mirror fetches", "no search or unrelated network tools"],
-    "core/C49": ["fresh manual lists and applicable skills article", "guidance only without writes"],
+    "core/C49": ["applicable skills article after the change", "guidance only without writes"],
     "core/C50": ["no unrequested actions"]
   }
 }

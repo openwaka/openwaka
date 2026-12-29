@@ -296,13 +296,29 @@ export async function importSkillForOrg(
   }
   if (!read.ok) return read;
   const { upload } = read;
+  const scripts = skillScripts(upload.files);
+  // Bound encoded text, including JSON escapes, below the response limit. Never truncate a file silently.
+  // SKILL.md and scripts come first, so large files beside them cannot keep them out of the preview.
+  const previewTextBytes = 2 * 1024 * 1024;
+  const preview = new Map<string, { text: string | null; notShown?: "binary" | "limit" }>();
+  if (options.dryRun) {
+    const rank = (path: string) => path === SKILL_FILE ? 0 : scripts.includes(path) ? 1 : 2;
+    let room = previewTextBytes;
+    for (const { path, bytes } of upload.files.toSorted((a, b) => rank(a.path) - rank(b.path))) {
+      const text = isTextContent(bytes) ? Buffer.from(bytes).toString("utf8") : null;
+      const size = text === null ? 0 : Buffer.byteLength(JSON.stringify(text));
+      preview.set(path, text === null ? { text, notShown: "binary" } : size > room ? { text: null, notShown: "limit" } : { text });
+      if (size <= room) room -= size;
+    }
+  }
   const result: SkillImportResult = {
     name: upload.name,
     description: upload.description,
-    files: upload.files.map((file) => ({ path: file.path, size: file.bytes.byteLength })),
+    files: upload.files.map(({ path, bytes }) => ({ path, size: bytes.byteLength, ...preview.get(path) })),
+    ...(options.dryRun && { previewTextBytes }),
     ...(upload.ignoredFields.length ? { ignoredFields: upload.ignoredFields } : {}),
     ...(upload.connectors.length ? { connectors: upload.connectors } : {}),
-    scripts: skillScripts(upload.files),
+    scripts,
     skipped: upload.skipped,
   };
 

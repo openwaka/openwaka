@@ -34,7 +34,7 @@ A server that is turned off keeps its settings but Waka does not use it until it
 
 Open a server to see its **Tools**. Everyone can look. An admin chooses for each tool, there or in chat:
 
-- **Auto**: Waka uses the tool when you ask for it, and asks first if it is not sure that you did.
+- **Auto**: Waka uses the tool when you ask for it or when a non-destructive call is judged read-only without outside effects, and asks first otherwise.
 - **Ask**: Waka asks every time, even before reading.
 - **Off**: nobody can use the tool.
 
@@ -44,7 +44,7 @@ Admins can ask Waka to allow or block use in external channels. Check the connec
 
 ## Limits and boundaries
 
-- Tools marked read-only run directly. Tools marked destructive always ask. For all others, Waka checks in your chats and goal checks whether you asked for this, who is affected and whether anything could be lost for good. When unsure, it [asks first](approval-modes.md). Automations can use only the read-only tools and those an admin set to Auto. In external channels, everything except reading asks, even on Auto.
+- Tools marked read-only run directly. Tools marked destructive always ask. For all others, Waka checks in your chats and goal checks whether you asked for this (or whether the call is strictly read-only), who is affected and whether anything could be lost for good. When unsure, it [asks first](approval-modes.md). Automations can use only the read-only tools and those an admin set to Auto. In external channels, everything except reading asks, even on Auto.
 - [Live data](sites.md) on a page stops updating when an admin sets its tool to Ask or Off.
 - Every member uses a server with the same credentials the admin entered or authorized. There are no per-member accounts on a custom MCP server. In authorized [Slack Connect channels](channel-slack.md) and external [Teams chats](channel-teams.md), only enabled servers marked **External** by an admin are available.
 - The address must be secure (https) and public. Private and local network addresses are refused, and redirects are not followed.

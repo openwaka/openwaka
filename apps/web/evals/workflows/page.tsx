@@ -1,7 +1,7 @@
 import "../../instrumentation-client";
 import { createRoot } from "react-dom/client";
 import { BatchApprovalChoices } from "../../components/chat-approval-choices";
-import { webBatchCard } from "../../lib/batch-selection";
+import { webBatchCard } from "@waka/protocol/batch-selection";
 import { ChatView } from "../../components/chat-view";
 import { SetupView } from "../../components/setup-view";
 import { DocReader } from "../../components/doc-reader";

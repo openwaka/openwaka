@@ -27,7 +27,9 @@ Also: [System routines](proactive-updates.md).
 
 ## Availability and prerequisites
 
-Use web chat, linked WhatsApp, Telegram or iMessage, Slack, the [Teams pilot](channel-teams.md) or the Automations page. Each run costs one request. On WhatsApp, results sent over 24 hours after your last message wait for a reply.
+Slack tasks send team results to internal channels or personal results to their creator's DM. The console has no picker yet. A first report can arrive immediately; uncertain sends are not retried.
+
+Use web chat, linked chat apps, the [Teams pilot](channel-teams.md) or Automations. Each run costs one request. WhatsApp results after 24 hours wait for a reply.
 
 ## How to use it
 
@@ -43,7 +45,7 @@ Use web chat, linked WhatsApp, Telegram or iMessage, Slack, the [Teams pilot](ch
 - At the limit (usually 25 minutes), only the creator can [continue the run](approvals.md). Waiting leaves the next run on schedule.
 - If delivery failed, fix the destination ([Slack sends a DM](slack-notices.md)). Choose Send again or ask in chat. Only the saved result goes to the current chat, at no extra cost. If delivery is uncertain, check the chat. Waka won’t resend.
 - Telegram: relink in Chat apps or ask an admin to set up the bot.
-- Stop notices link to the run and name missing approvals. Runs shows waiting and missing checks.
+- Stop notices name missing approvals and link to the run, with waiting and missing checks.
 - CSV includes the latest 50 runs and any older selection. Web history lists delivered filenames and PDFs. Other apps show status and reason.
 - A copied future one-off keeps its instant. Check the zone around clock changes.
 

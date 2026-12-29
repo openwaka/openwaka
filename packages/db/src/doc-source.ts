@@ -7,6 +7,11 @@ export function siteName(docId: string) {
   return `waka-site-${docId}`;
 }
 export const siteUrl = (docId: string) => `https://${siteName(docId)}.vercel.app`;
+export function sitePreviewName(docId: string) {
+  if (!/^[a-z0-9][a-z0-9-]{0,51}$/.test(docId)) throw new Error("Invalid Site ID");
+  return `waka-prev-${docId}`;
+}
+export const sitePreviewUrl = (docId: string) => `https://${sitePreviewName(docId)}.vercel.app`;
 
 export const DOC_SOURCE_MAX_BYTES = 2 * 1024 * 1024;
 export const DOC_ASSET_MAX_BYTES = 10 * 1024 * 1024;

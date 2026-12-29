@@ -22,13 +22,14 @@ export const events = {
   waka_scheduled_task_created: {
     channel, schedule_kind, frequency_band, visibility: ["personal", "org"],
     context_mode: ["task", "conversation"], budget_mode: ["default", "zero", "capped"],
-    entry_point: ["chat", "form", "duplicate", "setup", "api"],
+    entry_point: ["chat", "form", "duplicate", "setup", "start", "tools_page", "api"],
     approved_action_count: "count",
   },
   waka_automation_template_started: {
     category: ["team-ops", "sales-growth", "engineering", "personal"], scope: ["team", "personal"],
     rerun: "boolean", destination: ["web", "slack"],
   },
+  waka_job_started: { start: ["written", "suggested", "task"] },
   waka_schedule_form_opened: { entry_point: ["task_list", "task_detail"], mode, prefilled: "boolean" },
   waka_schedule_save_failed: { phase: ["validation", "save"], reason: ["title", "instruction", "schedule", "target", "aisaBudget", "save"], mode, schedule_kind },
   waka_scheduled_task_changed: {

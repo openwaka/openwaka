@@ -25,8 +25,8 @@ import { defineTool, type ToolContext } from "eve/tools";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
-import { splitDetails } from "../../lib/approval-details";
-import { selectedIndices } from "../../lib/batch-selection";
+import { splitDetails } from "@waka/protocol/approval-details";
+import { selectedIndices } from "@waka/protocol/batch-selection";
 import { externalChannelsOffered } from "../../lib/teams-config";
 import { updateCommentRequests, updateServiceAccountScope, leaveSharedAccount, parseServiceId, renameServiceAccount, shareServiceAccount, updateServiceAccountExternalAccess } from "../../lib/api/catalog-connection";
 import { canManageAccount, isOrgAdminRole, managesTeamAccount } from "../../lib/api/org-role";
@@ -38,13 +38,14 @@ import { approveConnectorTarget, pendingActionPin, type ActionPin, connectorGran
 import { connectModes, resolveChatConnectMode, SERVICE_ID_RE, type ChatConnectMode } from "../../lib/connector-connect-mode";
 import { deploymentOAuthApp } from "../../lib/connector-oauth-apps";
 import { batchPrompt, leaveSharedPrompt, permissionPrompt, renamePrompt, repositoryBatch, sharePrompt, singlePrompt, type ReviewReason } from "../lib/connector-approval-copy";
-import { ReviewTooLong } from "../../lib/approval-copy";
+import { ReviewTooLong } from "@waka/protocol/approval-copy";
 import { stableJson, connectorFingerprint, connectorActionId as actionId, connectorBatch, type ConnectorBatch } from "../lib/connector-batch";
 import { SETTINGS_LABELS, settingsPrompt } from "../lib/settings-approval-copy";
 import { captureConversion } from "../../lib/analytics/server";
 import { notifyConnectorExpired } from "../../lib/notification-emails";
 import { disconnectConnectorAccount } from "../../lib/disconnect-connector";
 import { connectorInput, connectorInputProblem, scopeGuidance } from "../lib/connector-preflight";
+import { ACTION_TIPS, actionHints } from "../lib/connector-search";
 import { formatProviderName } from "../lib/connected-summary";
 import { adminNames, namesOf } from "../lib/runtime-capabilities";
 import { ACCOUNT_NEEDS_APPROVAL, goalMayUse } from "../lib/goals";
@@ -52,6 +53,7 @@ import { isGoalWake } from "../lib/goal-auth";
 import { webGoalRoom } from "../lib/web-conversation";
 import { chatConnectionAccounts } from "../lib/connector-accounts";
 import { accountTools, connectorToolCatalog, lockManagedAccount, policyMetric } from "../../lib/api/connector-tools";
+import { reviewAgain } from "../lib/approval-follow-up";
 import { judgeCall, ownChat, type DecisionContext } from "../lib/connector-judge";
 import { connectorNeedsApproval, defaultConnectorToolPolicy, outgoingConnectorAction } from "../lib/connector-approval";
 import { type ConsentFields, consentProblem, consentRule, notAheadOfTime } from "../lib/scheduled-consent";
@@ -1162,10 +1164,11 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
         const filtered = activeExternalProviders
           ? found.filter((action) => activeExternalProviders.has(String(action.service)))
           : found;
-        return { actions: filtered.map((action) => {
+        const hints = await actionHints(team, filtered);
+        return { actions: filtered.map(({ inputSchema: _input, outputSchema: _output, ...action }, index) => {
           const matches = visible.filter((account) => account.provider === action.service);
           const connected = matches.some(({ status }) => status === "active");
-          return { ...action, connected, accounts: accountViews(matches, audience),
+          return { ...action, ...hints[index], connected, accounts: accountViews(matches, audience),
             ...(!connected && waiting.some(({ provider }) => provider === action.service) && { note: ACCOUNT_NEEDS_APPROVAL }) };
         }) };
       },
@@ -1190,7 +1193,8 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
         const audience = await connectorAudience(ctx.session.auth);
         const { action, provider } = await getAction(input.actionId, ctx.abortSignal);
         if (audience === "external-team") await requireExternalService(ctx.session.auth, provider);
-        return { action };
+        const tip = ACTION_TIPS[canonicalId(action, input.actionId)];
+        return { ...(tip && { tip }), action };
       },
     }),
     connector_execute_action: defineTool({
@@ -1212,7 +1216,8 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
           try {
             const account = await resolveActionAccount(session.auth, input, provider, audience, action.operationType);
             const consent = roomConsent(session, audience, account);
-            const required = await needsActionApproval(session.auth, account, action, input, { external: audience === "external-team", consent, project, ctx: { session, abortSignal, callId } });
+            const verdict = await needsActionApproval(session.auth, account, action, input, { external: audience === "external-team", consent, project, ctx: { session, abortSignal, callId } });
+            const required = (!verdict || verdict === "approved") && reviewAgain(session.turn?.id, "integration_execute", input) ? "rule" : verdict;
             if (required === "approved") return "approved";
             const decision = needsUserApproval(session.auth);
             if (required && decision !== "user-approval" && await coveredByTask(session.auth, action, input, account, audience)) return "not-applicable";

@@ -43,6 +43,8 @@ jobs:
               while IFS= read -r -d '' path; do
                 case "$path" in
                   docs/*|LICENSE) ;;
+                  # Nothing here runs in the web app or its agent; client.yml checks it.
+                  apps/client/*|.github/workflows/client.yml) ;;
                   */*) docs_only=false; break ;;
                   *.md) ;;
                   *) docs_only=false; break ;;

@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import { randomInt, randomUUID } from "node:crypto";
 import { after, test, type TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { db, DOC_REQUEST_PREFIX, docDataConfirmation, listDocAccessMembers, mergeMember, publishDoc, tables, transaction } from "@waka/db";
+import { db, DOC_REQUEST_PREFIX, DOC_REQUEST_SENT_PREFIX, docDataConfirmation, listDocAccessMembers, mergeMember, publishDoc, tables, transaction } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser, MemoryBlobStore } from "@waka/db/testing";
 import { eq, sql } from "drizzle-orm";
 
-import { claimDocRequest, decideDocRequest } from "../../lib/api/doc-access-requests";
-import { DOC_ACCESS_COPY, docAccessText } from "../../lib/doc-access-copy";
+import { claimDocRequest, decideDocRequest, listSentDocRequests } from "../../lib/api/doc-access-requests";
+import { DOC_ACCESS_COPY, docAccessText } from "@waka/protocol/doc-access-copy";
 import { LOCALES } from "../../lib/locale";
-import { docAccessMessage, WEB_CHAT_INTRO } from "../../lib/web-chat";
+import { docAccessMessage, WEB_CHAT_INTRO } from "@waka/protocol/web-chat";
 import docAccess from "../channels/doc-access";
 import { cardWorkspace, channelRoute, laterTasks, type Json } from "./card-fixture";
 import { submitTeamsDocAccess } from "./doc-access";
@@ -210,7 +210,7 @@ test("a Slack card that a second press emptied gets its buttons back when the fi
       // Nobody can share the Doc while this lock is held.
       await tx.select({ id: tables.doc.id }).from(tables.doc).where(eq(tables.doc.id, docId)).for("update");
       const pressed = w.press(allow);
-      while ((await db.query.chatStateCache.findFirst({ where: { cacheKey: docId } }))!.value !== "allowed") await sleep(10);
+      while ((await db.query.chatStateCache.findFirst({ where: { keyPrefix: DOC_REQUEST_PREFIX + w.linMember, cacheKey: docId } }))!.value !== "allowed") await sleep(10);
       await w.press(allow);
       assert.equal(cards().at(-1)!.text, DOC_ACCESS_COPY.en.ended);
       return { first: pressed };
@@ -438,4 +438,33 @@ test("a card in a chat nobody opened yet leaves Waka's introduction to come", as
   await response.text();
   await later.done().catch(() => undefined);
   assert.equal(sent.length, 1);
+});
+
+test("POST /eve/v1/doc-access/request records Sent entries identically for real, declined, missing, and other-team Docs", async t => {
+  const w = await fixture(t);
+  const otherOrg = await makeTestOrg(), stranger = await makeTestUser();
+  t.after(async () => {
+    await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, DOC_REQUEST_SENT_PREFIX + w.lin));
+    await dropTestOrgs([otherOrg]);
+    await dropTestUsers([stranger]);
+  });
+  await makeTestMember(otherOrg, stranger);
+  const realDoc = await w.publish(w.ada, "Secret Roadmap");
+  const foreignDoc = await w.publish(stranger, "Foreign Roadmap", "specific", otherOrg);
+  const missingDoc = "missing-" + randomUUID().slice(0, 8);
+
+  for (const docId of [realDoc, missingDoc, foreignDoc]) {
+    assert.equal(await w.ask(docId), 202);
+  }
+  const before = await listSentDocRequests({ organizationId: w.orgId, userId: w.lin });
+  assert.equal(before.length, 3);
+  assert.deepEqual(before.map(item => item.docId).sort(), [realDoc, missingDoc, foreignDoc].sort());
+  for (const item of before) {
+    assert.deepEqual([item.state, item.title], ["sent", null]);
+  }
+
+  // Declining the real Doc leaves Sent completely unchanged (same state, null title, same timestamp).
+  assert.equal((await w.decide(w.ada, realDoc, "decline")).body.state, "declined");
+  const after = await listSentDocRequests({ organizationId: w.orgId, userId: w.lin });
+  assert.deepEqual(after, before);
 });

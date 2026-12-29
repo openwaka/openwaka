@@ -27,10 +27,12 @@ export function PricingTierPicker({
   label,
   options,
   defaultTier = DEFAULT_TEAM_TIER_ID,
+  accessNotice,
 }: {
   label: string;
   options: readonly PricingTierOption[];
   defaultTier?: PricingTierId;
+  accessNotice?: string;
 }) {
   const [open, setOpen] = React.useState(false);
   const trigger = React.useRef<HTMLButtonElement>(null);
@@ -128,14 +130,14 @@ export function PricingTierPicker({
         </div>
       </div>
 
-      <EntryLink
+      {accessNotice ? <p className="access-team-notice">{accessNotice}</p> : <EntryLink
         placement="pricing"
         target={`/billing?tier=${selected.id}`}
         className={`h-11 w-full px-5 text-[15.5px] tabular-nums ${PRIMARY_BUTTON}`}
         start={selected.ctaStart}
         openConsole={selected.ctaSignedIn}
         arrow={false}
-      />
+      />}
     </div>
   );
 }

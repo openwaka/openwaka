@@ -22,6 +22,13 @@ test("a delivered run that was refused an approval says so next to Continue", ()
   assert.match(refused, /href="\/chat\?run=run%2F1"/);
 });
 
+test("a run in the conversation about a job opens and continues there", () => {
+  const web = { channel: "web", channelUsed: "web", continuable: true } as const;
+  const links = (over: Partial<SimulationRecord>) => [...html(over).matchAll(/href="(\/chat[^"]*)"/g)].map(([, href]) => href);
+  assert.deepEqual(links(web), ["/chat", "/chat?run=run%2F1"]);
+  assert.deepEqual(links({ ...web, job: "a1b2c3d4e5f6a7b8c9d0e1f2" }), ["/chat?job=a1b2c3d4e5f6a7b8c9d0e1f2", "/chat?job=a1b2c3d4e5f6a7b8c9d0e1f2&amp;run=run%2F1"]);
+});
+
 test("a run that a needed approval ended still says it stopped", () => {
   assert.match(html({ status: "failed", reason: "approval_required" }), /Stopped because a step needed approval/);
 });

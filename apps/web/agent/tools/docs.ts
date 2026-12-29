@@ -11,7 +11,6 @@ import {
   applyDocReview,
   deletePrefixObjects,
   db,
-  deleteDoc,
   docDataConfirmation,
   docDataFingerprint,
   docDataSources,
@@ -43,10 +42,11 @@ import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { captureDocDataChange, docDataAccounts, docLiveData } from "../../lib/api/doc-data";
 import { exportDocPdf } from "../../lib/api/doc-pdf";
 import { unpackSite } from "../../lib/api/site-source";
-import { removeSite } from "../../lib/api/sites";
+import { deleteDocSafely } from "../../lib/api/sites";
+import { SiteError } from "../../lib/api/site-hosting";
 import { docVersionParam, manageDoc, restoreDocVersion } from "../../lib/api/docs-api";
 import { isOrgAdminRole } from "../../lib/api/org-role";
-import { inferApprovalLocale } from "../../lib/approval-copy";
+import { inferApprovalLocale } from "@waka/protocol/approval-copy";
 import { docsPublicOrigin, docUrl } from "../../lib/docs-origin";
 import { authBaseURL } from "../../lib/auth/origin";
 import { isPlaceholderEmail, PLACEHOLDER_EMAIL_DOMAINS } from "../../lib/auth/placeholder-email";
@@ -291,7 +291,7 @@ function mapDocError(error: unknown): Error | null {
     );
   }
   if (error instanceof DocError) {
-    if (error.code === "site_publish_required") return new Error("Use publish_site for Sites with sign-in. Live data sources do not apply.");
+    if (error.code === "site_publish_required") return new Error("Use publish_site for Sites with sign-in.");
     if (error.code === "unsupported_resources") {
       return new Error("Use HTTPS URLs or local static PNG/JPEG/WebP files at assets/<ASCII-filename> for images in Markdown.");
     }
@@ -977,6 +977,7 @@ async function managingActor(session: ToolContext["session"], change = "Doc dele
 }
 
 function deletionError(error: unknown) {
+  if (error instanceof SiteError) return error;
   if (!(error instanceof DocError)) return null;
   if (error.code === "not_found") return new Error("The Doc could not be found in this team.");
   if (error.code === "site_removal_failed_retry") return new Error("Site removal failed. The Doc was kept. Retry deletion.");
@@ -1029,7 +1030,7 @@ export function deleteDocTool(blobs: () => BlobStore = workspaceBlobStore) {
       if (turnId !== ctx.session.turn.id || target?.docId !== docId) throw new Error("Doc deletion details are unavailable.");
       const store = blobs();
       try {
-        const result = await deleteDoc(actor, docId, store, target, removeSite);
+        const result = await deleteDocSafely(actor, docId, store, target);
         return { docId, title: target.title, visibility: target.visibility, ...result };
       } catch (error) {
         throw deletionError(error) ?? new Error(`Could not confirm Doc deletion. ${WRITE_UNKNOWN}`);
@@ -1167,15 +1168,21 @@ export function manageDocTool(blobs: () => BlobStore = workspaceBlobStore) {
       if (version > currentVersion) throw new Error(`The latest version is ${currentVersion}.`);
     }
     const pin = [action, doc.id, doc.title, doc.visibility, currentVersion, title ?? version];
-    if (version === undefined) return { actor, doc, currentVersion, pin: JSON.stringify(pin) };
+    if (version === undefined) return { actor, doc, currentVersion, site: false, live: undefined, pin: JSON.stringify(pin) };
     const selected = await readDoc({ ...actor, docId, version });
-    if (selected.sourceFormat === "app") return { actor, doc, currentVersion, site: true, pin: JSON.stringify(pin) };
+    const site = selected.sourceFormat === "app";
     const restored = selected.version.id;
     const sources = await docDataSources(restored);
-    if (docDataFingerprint(sources) === docDataFingerprint(await docDataSources(currentVersionId))) return { actor, doc, currentVersion, pin: JSON.stringify(pin) };
+    if (docDataFingerprint(sources) === docDataFingerprint(await docDataSources(currentVersionId))) {
+      return { actor, doc, currentVersion, site, live: undefined, pin: JSON.stringify(pin) };
+    }
     const memberIds = (await listDocAccessMembers(actor, docId)).map(row => row.memberId).sort();
     const confirmData = await docDataConfirmation(restored, sources, doc.visibility, memberIds);
-    return { actor, doc, currentVersion, pin: JSON.stringify([...pin, confirmData]), live: { sources, memberIds, confirmData } };
+    return {
+      actor, doc, currentVersion, site,
+      pin: JSON.stringify([...pin, confirmData]),
+      live: { sources, memberIds, confirmData },
+    };
   }
   function failure(error: unknown) {
     if (!(error instanceof DocError)) return null;
@@ -1205,7 +1212,7 @@ export function manageDocTool(blobs: () => BlobStore = workspaceBlobStore) {
       const { doc, currentVersion, live } = planned, labels = SETTINGS_LABELS[locale];
       const lines = input.action === "rename" ? [{ from: doc.title, to: input.title }] : [
         { to: doc.title }, { label: labels.version, to: String(input.version) }, { label: labels.current, to: String(currentVersion) },
-        ...("site" in planned && planned.site ? [{
+        ...(planned.site ? [{
           en: "Only the Site code will be restored. Stored data stays as it is.",
           zh: "只恢复站点代码，已存储的数据保持不变。",
           "pt-BR": "Só o código do Site será restaurado. Os dados armazenados permanecerão como estão.",

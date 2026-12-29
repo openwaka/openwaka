@@ -26,6 +26,7 @@ import type { ChatConnectMode } from "@/lib/connector-connect-mode";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 import type { AdminApproval } from "@/lib/microsoft-approval";
+import { slackResultNotice } from "@/lib/slack-connection-view";
 
 export type ConnectRequest = {
   token: string;
@@ -141,8 +142,8 @@ function Steps({ items }: { items: string[] }) {
 }
 
 /** A warning note for the cases where the page cannot go on as asked. */
-function Notice({ children }: { children: React.ReactNode }) {
-  return <p className="border border-warning-dot/45 bg-warning-bg px-3.5 py-3 text-[14px] leading-relaxed text-warning">{children}</p>;
+export function Notice({ children }: { children: React.ReactNode }) {
+  return <p className="rounded-lg border border-warning-dot/45 bg-warning-bg px-3.5 py-3 text-[14px] leading-relaxed text-warning">{children}</p>;
 }
 
 const SCOPE_LABEL = { personal: "connectorAccessMe", team: "connectorAccessTeam" } as const;
@@ -151,11 +152,22 @@ const SCOPE_LABEL = { personal: "connectorAccessMe", team: "connectorAccessTeam"
 // outlives this page when the person signs in to Waka first, so it must ignore the login form.
 const START_ONCE = `document.addEventListener("submit",function(e){if(e.target.getAttribute("action")!=="/api/connect/start")return;var d=document.documentElement.dataset;if(d.connectStarted)e.preventDefault();else d.connectStarted="1"},true)`;
 
+/** Only the HTML's copy runs. React warns about one it renders itself, unless its type is not a script. */
+export function StartOnceScript() {
+  return (
+    <script
+      type={typeof window === "undefined" ? "text/javascript" : "text/plain"}
+      suppressHydrationWarning
+      dangerouslySetInnerHTML={{ __html: START_ONCE }}
+    />
+  );
+}
+
 /**
  * One submission per visit. The link works once and the sign-in page can take seconds to open, so a second click would
- * replace that page with "Link expired". `starting` is the pressed button: an existing account's ID, or "sign-in".
+ * replace that page with "Link expired". `starting` is the pressed button: an existing account's ID, a service, or "sign-in".
  */
-function useStartOnce() {
+export function useStartOnce() {
   const [starting, setStarting] = useState<string | null>(null);
   useEffect(() => {
     // Pressed before React took over.
@@ -423,12 +435,7 @@ export function ConnectRequestView({ request }: { request: ConnectRequest | null
   const steps = [t("connectStepSignIn", { service }), t("connectStepResume")];
   return (
     <AuthShell>
-      {/* Only the HTML's copy runs. React warns about one it renders itself, unless its type is not a script. */}
-      <script
-        type={typeof window === "undefined" ? "text/javascript" : "text/plain"}
-        suppressHydrationWarning
-        dangerouslySetInnerHTML={{ __html: START_ONCE }}
-      />
+      <StartOnceScript />
       <Panel>
         <div className={cn(SECTION, "pt-8 pb-7")}>
           <Pairing serviceName={service} iconUrl={request.iconUrl} />
@@ -492,6 +499,38 @@ export function ConnectRequestView({ request }: { request: ConnectRequest | null
   );
 }
 
+/** Where a member goes on from an app's browser. This one does not know them yet: the button signs them in, then opens the service. */
+export function HandoffView({ token, memberName, update, service }: {
+  token: string;
+  memberName: string;
+  update: string;
+  service: { id: string; name: string; iconUrl: string | null };
+}) {
+  const { t } = useLocale();
+  const start = useStartOnce();
+  return (
+    <AuthShell>
+      <StartOnceScript />
+      <Panel>
+        <div className={cn(SECTION, "pt-8 pb-7")}>
+          <Pairing serviceName={service.name} iconUrl={service.iconUrl} />
+          <h1 className="mt-7 text-[26px] leading-[1.25] font-semibold tracking-[-0.01em] text-balance">{t("connectPersonalTitle", { service: service.name })}</h1>
+          <p className="mt-2 text-[14px] text-muted-foreground">{t("connectScopePersonal", { name: memberName })}</p>
+        </div>
+        <form method="post" action="/api/connect/start" onSubmit={start.submitting("sign-in")} className={cn(SECTION, "border-t border-border pt-6 pb-7")}>
+          <input type="hidden" name="token" value={token} />
+          <input type="hidden" name="update" value={update} />
+          <input type="hidden" name="service" value={service.id} />
+          <SignInButton service={service.name} starting={start.starting} />
+        </form>
+        <PanelFooter icon={<ShieldCheck className="mt-0.5 size-4 shrink-0" strokeWidth={1.8} />}>
+          {t("connectOnlyFor", { name: memberName })}
+        </PanelFooter>
+      </Panel>
+    </AuthShell>
+  );
+}
+
 const DONE: Record<string, { title: TranslationKey; body: TranslationKey; tone: Tone }> = {
   connected: { title: "connectDoneConnectedTitle", body: "connectConnected", tone: "success" },
   used: { title: "connectDoneUsedTitle", body: "connectUsed", tone: "success" },
@@ -519,22 +558,24 @@ const TONE_CLASS: Record<Tone, string> = {
   muted: "rounded-xl border border-border bg-muted text-muted-foreground",
 };
 
-function ConnectResult({ tone, icon, title, body, children, pairing, footer }: {
+function ConnectResult({ tone, icon, title, body, children, pairing, footer, account }: {
   tone: Tone;
   icon: React.ReactNode;
   title: string;
-  body: string;
+  body?: string;
   children?: React.ReactNode;
   pairing?: React.ReactNode;
   footer?: React.ReactNode;
+  /** Shows who is signed in, when that decides the result. */
+  account?: boolean;
 }) {
   return (
-    <AuthShell>
+    <AuthShell account={account}>
       <Panel>
         <div className={cn(SECTION, "pt-8 pb-7")}>
           {pairing ?? <span className={cn("flex size-11 items-center justify-center", TONE_CLASS[tone])}>{icon}</span>}
           <h1 className="mt-7 text-[26px] leading-[1.25] font-semibold tracking-[-0.01em] text-balance">{title}</h1>
-          <p className="mt-2 text-[15px] leading-relaxed text-muted-foreground">{body}</p>
+          {body ? <p className="mt-2 text-[15px] leading-relaxed text-muted-foreground">{body}</p> : null}
           {children}
         </div>
         {footer ? <PanelFooter>{footer}</PanelFooter> : null}
@@ -544,13 +585,15 @@ function ConnectResult({ tone, icon, title, body, children, pairing, footer }: {
 }
 
 /** The result of a chat sign-in. While the provider has not reported back yet, it checks again every few seconds. */
-export function ConnectDoneView({ state, service, iconUrl, channelIcon, delivery, code }: {
+export function ConnectDoneView({ state, service, iconUrl, channelIcon, delivery, code, fromApp }: {
   state: string;
   service: string;
   iconUrl: string | null;
   channelIcon?: BrandChannelId | null;
   delivery: string;
   code: string;
+  /** The native client opened this browser: no chat waits, and the way on is back to the app. */
+  fromApp: boolean;
 }) {
   const { t } = useLocale();
   const processing = state === "processing";
@@ -560,7 +603,9 @@ export function ConnectDoneView({ state, service, iconUrl, channelIcon, delivery
     return () => window.clearTimeout(timer);
   }, [processing]);
   const done = DONE[state] ?? DONE.expired!;
-  const ended = ["connected", "used"].includes(state) && delivery !== "delivered";
+  const ended = !fromApp && ["connected", "used"].includes(state) && delivery !== "delivered";
+  // The app's button is not "Add to Slack", so an approval that got lost reads as one that did not finish.
+  const failure = fromApp ? slackResultNotice(code === "invalid_state" ? "exchange_failed" : code)?.key : undefined;
   const icon = {
     success: <Check className="size-5" strokeWidth={3} />,
     waiting: <LoaderCircle className="size-5 animate-spin motion-reduce:animate-none" />,
@@ -576,10 +621,12 @@ export function ConnectDoneView({ state, service, iconUrl, channelIcon, delivery
       icon={icon}
       pairing={pairing}
       title={t(done.title, { service })}
-      body={t((state === "failed" && Object.hasOwn(FAILED_BODY, code) && FAILED_BODY[code]) || done.body, { service, code })}
+      body={!fromApp ? t((state === "failed" && Object.hasOwn(FAILED_BODY, code) && FAILED_BODY[code]) || done.body, { service, code }) : failure && state !== "connected" ? t(failure) : undefined}
+      account={fromApp}
       footer={processing ? null : t("connectCloseHint")}
     >
       {ended ? <p className="mt-4 text-[15px] leading-relaxed text-muted-foreground">{t(delivery === "asked" ? "connectChatAsks" : "connectChatEnded")}</p> : null}
+      {fromApp ? <a href="waka://chat-apps" className={cn(buttonVariants(), authButtonClass, "mt-6")}>{t("nativeSignInOpen")}</a> : null}
     </ConnectResult>
   );
 }

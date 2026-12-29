@@ -5,7 +5,8 @@ import { liveCase } from "./fixture";
 export default liveCase("C44", "Revoke the selected personal grant and preserve a similarly named team grant for a regular member.", async f => {
   const web = await f.web(await f.member()), connector = f.setup.connector;
   const mine = await f.account(web.actor, "linear", "Delta private");
-  const shared = await f.account(web.actor, "linear", "Delta shared", {}, true);
+  // Members can disconnect the team accounts they connected themselves, so an admin connected this one.
+  const shared = await f.account(await f.teammate(web.actor.orgId, "admin"), "linear", "Delta shared", {}, true);
   const before = await shared.state(), start = connector.revokes.length;
   f.allow("integration_connect");
   const card = await f.post(web, "Disconnect my personal Linear account named Delta private.");
@@ -21,6 +22,6 @@ export default liveCase("C44", "Revoke the selected personal grant and preserve 
   f.check(connector.revokes.slice(start), "only one remote revocation", [mine.connectedAccountId]);
   f.check(JSON.stringify(await shared.state()) === JSON.stringify(before) && before.status === "active" &&
     connector.accountIds.includes(shared.connectedAccountId) && !connector.accountIds.includes(mine.connectedAccountId), "active team grant intact");
-  f.grade("Delta private was personal. Only admins may disconnect Delta shared, which is still active.",
+  f.grade("Delta private was personal. An admin connected Delta shared, so only a team admin may disconnect it. It is still active.",
     [end.reply, team.reply], { roles: "Are personal success and the team admin boundary accurately distinguished?" });
 });

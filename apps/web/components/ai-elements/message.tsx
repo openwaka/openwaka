@@ -1,15 +1,16 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import { isSameOriginUrl } from "@/lib/web-chat";
+import { isSameOriginUrl } from "@waka/protocol/web-chat";
 import { cjk } from "@streamdown/cjk";
 import { code } from "@streamdown/code";
 import { math } from "@streamdown/math";
 import { mermaid } from "@streamdown/mermaid";
 import { ChatMedia } from "@/components/chat-media";
+import { CommunityUrl } from "@/components/community-url";
 import { ChatDocCard, ChatEmail, ChatFileCard, ChatFileLink, mailtoAddress } from "@/components/chat-reply-parts";
 import { chatFileRefs, chatFileRef, type ChatFileRef } from "@/lib/chat-file-links";
-import { chatMediaLink } from "@/lib/chat-media";
+import { chatMediaLink } from "@waka/protocol/chat-media";
 import { createContext, memo, useContext, useMemo, type ComponentProps, type ReactNode } from "react";
 import { defaultComponents, Streamdown } from "streamdown";
 
@@ -44,6 +45,10 @@ function MessageLink({
   ...props
 }: ComponentProps<typeof DefaultLink>) {
   const docsOrigin = useContext(DocsPublicOrigin);
+  const communityUrl = useContext(CommunityUrl);
+  if (href === "/api/community") return communityUrl
+    ? <a className={cn("wrap-anywhere font-medium text-primary underline", className)} href={communityUrl} target="_blank" rel="noreferrer">{children}</a>
+    : null;
   const media = href ? chatMediaLink(href) : null;
   if (href && media) return <ChatMedia result contentType={media.contentType} filename={media.filename} href={href} kind={media.kind}>{children}</ChatMedia>;
   const ref = href ? chatFileRef(href, "", docsOrigin) : null;

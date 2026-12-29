@@ -72,7 +72,7 @@ async function transcribeVoice(audio: Uint8Array, signal?: AbortSignal): Promise
   };
 }
 
-async function readChatFile(sandbox: Pick<SandboxSession, "readFile">, path: string, signal?: AbortSignal, maxBytes = CHAT_FILE_LIMIT) {
+export async function readChatFile(sandbox: Pick<SandboxSession, "readFile">, path: string, signal?: AbortSignal, maxBytes = CHAT_FILE_LIMIT) {
   const stream = await sandbox.readFile({ path, signal });
   if (!stream) throw new Error("The file could not be found.");
   const reader = stream.getReader();

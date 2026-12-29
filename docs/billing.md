@@ -2,6 +2,8 @@
 
 Billing is optional. When it is on, each team spends from prepaid **credits**: the agent's model and paid-data costs are deducted from the team's balance, and a team with no balance gets a credit notice in chat until credits are added. Credits come from a staged starter offer, manual grants, Stripe subscription plans and Stripe top-ups. When it is off, workspace usage is unmetered, no top-up is needed and the Billing page does not exist. Third-party services can still charge separately.
 
+Recording lessons charge the current team for each successful speech clip and the draft generation, using the gateway cost and a separate charge ID per call and clip. Failed transcriptions have no charge. No audio track skips speech calls.
+
 ## Early access credits
 
 On deployments with [early access](auth-and-teams.md#early-access-applications) enabled, an approved applicant activates their account and creates their first eligible team to receive $200 (200,000,000 micro-USD), once per application. The grant has source `early_access` and no expiry. An unused approval expires 365 days after approval, including its link, creation permission and unclaimed offer; resending does not extend it. Opening sign-up preserves unexpired unused approvals. Accounts created before the configured start never receive this grant.

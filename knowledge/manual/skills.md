@@ -51,7 +51,7 @@ Waka picks a skill for your request. To choose one, start with its slash command
 
 Admins can create, change, remove or install skills for everyone in chat (“Turn this into a team skill”) or import a ZIP, folder or public GitHub repository on Skills.
 
-Teach Waka with a screen recording in web chat, a Slack DM or a channel thread mentioning Waka. Attach the video and say “Learn this and save it as a skill.” Review the draft in your private files, then ask Waka to [submit it](skill-submissions.md) for the team. Saying only that you do it weekly may suggest an automation instead. Hide passwords and private data before recording.
+In web chat or an internal Slack DM or thread, attach a screen recording and ask “Learn this as a skill.” Mention Waka in a thread. Hide sensitive data first. The recording is visible wherever you post it. Only you can open the draft link. Check the steps, spoken rules and gaps, then save your edits privately. **Use in chat** attaches the draft. Sending may change real data. Ask Waka to [submit it](skill-submissions.md) to share it.
 
 To customize a built-in skill, an admin copies it to a team skill with a new name and edits the copy. A team skill with the same name as a built-in one replaces it for that team.
 
@@ -64,7 +64,7 @@ To customize a built-in skill, an admin copies it to a team skill with a new nam
 - The web preview lists every file. Open text as source, including instruction headers. Binary files and text beyond 2 MB show a notice. This is your review, not a safety certification.
 - Imports are limited to one skill per upload, a 4 MB ZIP, 100 files, 1 MB per file and 5 MB per skill.
 - Changes apply from Waka's next reply.
-- A screen recording can be up to 100 MB. Waka may miss what you say, so write important spoken details in your message.
+- MP4, MOV or WebM up to 5 minutes and 100 MB. Transcription and drafting use team credits. Add any missing narration yourself.
 
 ## Common misconceptions
 

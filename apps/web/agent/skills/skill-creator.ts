@@ -4,6 +4,7 @@ import { defineDynamic, defineSkill } from "eve/skills";
 const skillCreator = defineSkill({
   description: BUILTIN_SKILLS[0].description,
   content: [
+    "For an explicit teaching request with an attached screen recording, use learn_recording if available. Share only its private draft link and any transcription warning. Never quote the lesson or transcript in a channel or publish it as part of learning.",
     "Change team skills only when the user asks. The shared source for a team skill is /team/skills/<name>/SKILL.md and its supporting files. The directory Eve gives you when loading a skill is a session copy for running the skill.",
     "Keep how the team does a kind of work in the skill for that work, and nowhere in memory. For skills written in this chat, show an admin the content and write it after a yes. For anyone else, submit a draft and say that nothing changes until an admin publishes it. An `organization` memory entry that says otherwise keeps applying until the skill is written or published; before then, do not offer or mention deleting it, even alongside saving. Once the skill is written or published, point the entry out and ask whether to delete it, if you have the tool to remove it.",
     "Only admins can create, change or remove team skills. If a write under /team/skills is refused and the refusal says how to submit a draft, do that. Otherwise tell the user to ask an admin, or offer to save the draft under /member/workspace/drafts/<name>/.",

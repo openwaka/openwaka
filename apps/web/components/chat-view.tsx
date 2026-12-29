@@ -35,6 +35,8 @@ import {
   SEND_MODE_KEY, alternateSend, longPasteFile, nextQueued, preferredMode, queuedUser, restorePaste, withSteers,
   type QueuedMessage, type SendMode,
 } from "@/lib/web-chat-queue";
+import { authClient } from "@/lib/auth/client";
+import { takeChatFile } from "@/lib/chat-handoff";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 import type { ChatAppId } from "@/lib/chat-apps";
@@ -383,6 +385,15 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
   }
 
   const attachments = useChatAttachments(orgId);
+  const userId = authClient.useSession().data?.user.id;
+  React.useEffect(() => {
+    if (place || jobId || !orgId || !userId || !location.hash.startsWith("#attach-")) return;
+    const transfer = takeChatFile(location.hash, orgId, userId);
+    window.history.replaceState(window.history.state, "", location.pathname + location.search);
+    if (!transfer) return;
+    attachments.add([transfer.file]);
+    queueMicrotask(() => setDraft(current => current || transfer.prompt));
+  }, [attachments, jobId, orgId, place, userId]);
   const emptyDraft = canRestoreDraft(draft, attachments.items.length, attachments.skipped);
   const canRestore = React.useRef(emptyDraft);
   React.useLayoutEffect(() => { canRestore.current = emptyDraft; });

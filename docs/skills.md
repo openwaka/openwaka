@@ -103,6 +103,12 @@ Only an admin's chat can write `/team/skills`; reading it is open to every turn.
 - `write_file` and `edit_file` go through `withWorkspace`, which refuses a path at or under `/team/skills` with "Only an admin can change team skills. …" before the file is touched.
 - On Vercel the sandbox's S3 credentials deny writing and deleting under `{orgId}/team/skills/` unless the member is an admin (`teamSkillsWritable` in [sandbox-credentials.ts](../packages/db/src/sandbox-credentials.ts)), so `bash` (`rm`, `mv`, redirects) fails there too. A role change remounts the spaces with new credentials on the next tool call.
 
+### Screen recordings
+
+On a web or internal Slack turn with a video, `learn_recording` can turn an explicit teaching request into a private draft. The sandbox reads an attached MP4, MOV or WebM (up to five minutes and 100 MB), samples frames at five-second intervals and separates mono audio into 20-second clips. Only the server calls the models. It offsets speech timestamps by clip, keeps the whole clip text if timing is incomplete and flags transcription failures. A tool-free generation step receives the sampled frames and narration.
+
+The link opens `/skills/lessons/{id}` in the author's organization. Both GET and PUT on `/api/orgs/{orgId}/lessons/{id}` derive the member file path from the authenticated user. Updates check the previous version and limit drafts to 64 KiB. Using the file in chat stages a private attachment, without publishing a skill or sending the message. Sending it is a real request.
+
 ### A member's draft
 
 A member who is not an admin can hand a finished draft to the admins from any verified internal chat. Nobody on the team can use it until an admin publishes it.

@@ -1,5 +1,5 @@
 import { billingEnabled, db, readAvailableCredits, webThreadId } from "@waka/db";
-import { transcribe } from "ai";
+import { hearSpeech } from "./transcription";
 import { randomUUID } from "node:crypto";
 
 import { costMicros, markSilentTurn, recordTurnCharge } from "../../agent/lib/turn-credits";
@@ -10,8 +10,7 @@ import { resolveMeContext } from "./me-context";
 import { json } from "./org-context";
 import type { Transcript } from "@waka/protocol/api";
 
-/** The first model is cheap and good at mixed Chinese and English. It is in public preview, so an established one stands in. */
-export const VOICE_INPUT_MODELS = ["microsoft/mai-transcribe-2.5", "elevenlabs/scribe-v2"];
+export { VOICE_INPUT_MODELS } from "./transcription";
 
 /** The client records 16 kHz mono 16-bit WAV, stops at two minutes, and stays below Vercel's 4.5 MB for a request body. */
 const HEADER_BYTES = 44;
@@ -41,22 +40,14 @@ export async function handleVoiceInput(request: Request): Promise<Response> {
     finish("no_credits", false);
     return json({ error: "no_credits" }, 402);
   }
-  for (const [index, model] of VOICE_INPUT_MODELS.entries()) {
-    let heard;
-    try {
-      // A model that takes this long is answered for by the next one.
-      heard = await transcribe({ model, audio, maxRetries: 0, abortSignal: AbortSignal.timeout(25_000) });
-    } catch (error) {
-      logUncharged(orgId, model, error instanceof Error ? error.name : "unknown");
-      continue;
-    }
+  const heard = await hearSpeech(audio, (model, reason) => logUncharged(orgId, model, reason));
+  if (heard) {
+    const { model, cost, text, fallback } = heard;
     if (billingEnabled()) {
-      // The model is paid already, so the words still go back. Trying again would pay it twice.
-      await charge({ userId, orgId }, model, heard.providerMetadata?.gateway?.cost)
+      await charge({ userId, orgId }, model, cost)
         .catch((error) => logUncharged(orgId, model, error instanceof Error ? error.name : "unknown"));
     }
-    const text = heard.text.trim();
-    finish(text ? "success" : "empty", index > 0);
+    finish(text ? "success" : "empty", fallback);
     return json({ text } satisfies Transcript);
   }
   finish("failed", true);

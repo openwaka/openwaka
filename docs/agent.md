@@ -2,6 +2,8 @@
 
 The agent is an Eve agent in [`apps/web/agent/`](../apps/web/agent). Eve discovers its parts by directory: `agent.ts`, `instructions`, `tools/`, `skills/`, `connections/`, `hooks/`, `channels/`, `schedules/` and `sandbox.ts`. This page describes what the model gets on a turn. For how messages arrive per channel, see [architecture.md](architecture.md) and [channels.md](channels.md).
 
+For web and internal Slack video attachments, the [recording lesson tool](skills.md#screen-recordings) gives the author a private review link. The chat never receives the transcript or draft from this tool.
+
 ## Entry point
 
 [`agent.ts`](../apps/web/agent/agent.ts) sets:

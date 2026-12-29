@@ -55,6 +55,8 @@ function Shell() {
   const room = createRoom(createChat(null, kept, () => void jobs.load()), requests);
   const nav = createNavStack<Route>([HOME]);
   const sheet = signal<"new" | "account" | null>(null);
+  /** The new job that the member writes on the home page, which is made again when the window becomes wide or narrow. */
+  const draft = signal("");
   void apps.load();
   void connectors.load();
   void saveDefaults().catch(() => null);
@@ -151,7 +153,7 @@ function Shell() {
     switch (route.name) {
       case "home": return (
         <Home
-          room={room} jobs={jobs} apps={apps} people={people} setup={setup}
+          room={room} jobs={jobs} apps={apps} people={people} setup={setup} draft={draft}
           at={wide() ? sideOf(beside()) : undefined}
           onOpen={(name) => name !== "chat" ? open({ name }) : wide() && beside() === ASK ? room.follow() : open(ASK)}
           onJob={(job) => open({ name: "job", job })}

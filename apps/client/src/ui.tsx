@@ -51,7 +51,7 @@ export const android = () => platform.os === "android" && !wide();
 
 /** Android's own answer to a touch, for light and dark surfaces alike and for Waka's blue. */
 export const RIPPLE = { ripple: { color: "rgba(127,127,127,0.24)" } };
-export const RIPPLE_ON_BLUE = { ripple: { color: "rgba(255,255,255,0.24)" } };
+const RIPPLE_ON_BLUE = { ripple: { color: "rgba(255,255,255,0.24)" } };
 const FOCUS = "focus-visible:ring-2 focus-visible:ring-link";
 
 /** Every icon takes its color from a `tint-*` class. */

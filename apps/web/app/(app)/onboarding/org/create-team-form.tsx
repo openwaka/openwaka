@@ -1,7 +1,6 @@
 "use client";
 
 import { trackProductEvent } from "@/lib/analytics/product-client";
-import { useSlackNotice } from "@/lib/analytics/slack-interactions";
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -13,6 +12,7 @@ import { errorCopyKey } from "@/lib/error-copy";
 import { AuthField, AuthShell, AuthTitle, authButtonClass } from "@/components/auth-shell";
 import { ChannelLogo } from "@/components/brand-icons";
 import { OrgAvatar } from "@/components/org-avatar";
+import { SlackRefusedNotice } from "@/components/slack-refused-notice";
 import { StepGain, useCredits } from "@/components/starter-reward";
 import { Button } from "@/components/ui/button";
 import { fetchMeContext } from "@/lib/api/real-client";
@@ -23,7 +23,6 @@ import type { ChatAppId } from "@/lib/chat-apps";
 import { markFirstVisit } from "@/lib/first-visit";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { rememberSetupDestination, takeSetupDestination } from "@/lib/setup-destination";
-import { slackLoginNotice, slackResultNotice } from "@/lib/slack-connection-view";
 import type { StarterReward } from "@/lib/starter-rewards";
 import { browserTimeZone } from "@/lib/time-zone";
 
@@ -48,11 +47,7 @@ export function CreateTeamForm({ slack, apps, rewards, noCredits }: { slack: boo
   const { t } = useLocale();
   const router = useRouter();
   // The page the person was opening. Slack installation and setup come right after the team, any other page once setup is done.
-  const searchParams = useSearchParams();
-  const next = sanitizeNextPath(searchParams.get("next"));
-  // Slack was not added, because the person has a team in another account.
-  const slackResult = searchParams.get("slack");
-  const slackNotice = slackLoginNotice(slackResult);
+  const next = sanitizeNextPath(useSearchParams().get("next"));
   const installSlack = next === SLACK_INSTALL_PATH;
   const { data: session, isPending } = authClient.useSession();
   const user = session?.user;
@@ -65,7 +60,6 @@ export function CreateTeamForm({ slack, apps, rewards, noCredits }: { slack: boo
   // null while loading. A deployment that already hosts its one team asks for an invitation instead of a team name.
   const firstTeam = useRef(false);
   const [canCreateTeam, setCanCreateTeam] = useState<boolean | null>(null);
-  useSlackNotice("onboarding", userId && canCreateTeam !== null && slackNotice ? slackResultNotice(slackResult)?.result : undefined);
 
   useEffect(() => {
     if (isPending || userId) return;
@@ -139,11 +133,7 @@ export function CreateTeamForm({ slack, apps, rewards, noCredits }: { slack: boo
     return (
       <AuthShell account>
         <div className="flex flex-col gap-7">
-          {slackNotice ? (
-            <p role="alert" className="rounded-lg border border-border bg-muted/50 px-3.5 py-2.5 text-sm text-foreground">
-              {t(slackNotice)}
-            </p>
-          ) : null}
+          <SlackRefusedNotice />
           <AuthTitle>{t("onboardingClosedTitle")}</AuthTitle>
           <p className="text-sm text-muted-foreground">{t("onboardingClosedBody")}</p>
         </div>
@@ -154,11 +144,7 @@ export function CreateTeamForm({ slack, apps, rewards, noCredits }: { slack: boo
   return (
     <AuthShell account>
       <div className="flex flex-col gap-7">
-        {slackNotice ? (
-          <p role="alert" className="rounded-lg border border-border bg-muted/50 px-3.5 py-2.5 text-sm text-foreground">
-            {t(slackNotice)}
-          </p>
-        ) : null}
+        <SlackRefusedNotice />
         <AuthTitle>{t("onboardingTitle")}</AuthTitle>
         <form className="flex flex-col gap-4" noValidate onSubmit={(event) => void onSubmit(event)}>
           <AuthField label={t("onboardingOrgName")}>

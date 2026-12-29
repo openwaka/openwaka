@@ -349,8 +349,10 @@ test("phone: while new teams need an approved application, an ad leads to the fo
   }
 }, { earlyAccess: true, billing: true, timeout: 240_000 });
 
-test("web: someone signed in with another address reads which account has their team, and gets no second one", async (t) => {
+for (const earlyAccess of [false, true]) test(`web: someone signed in with another address reads which account has their team, and gets no second one${earlyAccess ? ", while new teams need an approved application" : ""}`, async (t) => {
   const own = await t.user("Daniel Reed");
+  // This account is older than early access.
+  if (earlyAccess) await t.query(`UPDATE "user" SET "createdAt" = '2019-01-01' WHERE email = $1`, [own.email]);
   const team = await t.team(own, "Northshore");
   const hidden = await t.user("Daniel");
   const site = await startSite(t, { email: own.email, reply: () => "Hello from Waka." });
@@ -365,7 +367,7 @@ test("web: someone signed in with another address reads which account has their 
       const notice = page.getByText("Your Slack email already has a Waka account. Sign in with that email first, then add Waka to Slack.");
       await notice.waitFor({ timeout: 60_000 });
       // The page stays, and nothing made a team on the way to it.
-      await page.getByRole("heading", { name: "Create your team" }).waitFor();
+      await page.getByRole("heading", { name: earlyAccess ? "Your team isn’t on Waka yet." : "Create your team" }).waitFor();
       await shot(t, page, query ? "refused-ad" : "refused", "Slack was not added: the page says which account to use.");
       t.assert.equal(new URL(page.url()).pathname, "/onboarding/org");
       t.assert.deepEqual(await teams(), [[own.email, team.id]]);
@@ -384,7 +386,7 @@ test("web: someone signed in with another address reads which account has their 
   } finally {
     await site.stop();
   }
-}, { timeout: 300_000 });
+}, { earlyAccess, billing: earlyAccess, timeout: 300_000 });
 
 test("phone: without the flag an ad's page is not found, and the steps after it lead a member to chat", async (t) => {
   for (const path of ["/for/shops", "/zh/for/shops"]) t.assert.equal((await t.request(path)).status, 404, path);

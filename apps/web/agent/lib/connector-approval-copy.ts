@@ -109,7 +109,7 @@ const alwaysSensitive = /authorization|password|secret|\bapi key\b|^headers$|^ra
 const larkAction = /^(?:feishu|lark)(?:_\w+)?\./;
 const larkId = /^(?:(?:app|base|spreadsheet|presentation|whiteboard|minute|share|wiki|doc|obj|folder|(?:existing )?file|(?:(?:origin|parent|target parent) )?node|(?:target )?parent|target|client|idempotent) )?token$/;
 /** Top-level token names that carry credentials or secrets rather than cursors, locks or IDs. */
-const credentialToken = /^(?:token|(?:.*\b(?:access|refresh|auth|authentication|bearer|oauth2?|session|id|api|secret|private|bot|developer|personal|pat|app|client|security|webhook|signing|verify|verification|csrf|xsrf|jwt|login|reset|invite|invitation|recovery|master|admin|service|user|account|org|organization|team|workspace|install|installation|integration|connection|tenant|encryption|key|mfa|2fa|totp|otp|sso|saml|credential|cookie)) token)$/;
+const credentialToken = /^(?:token|(?:.*\b(?:access|refresh|auth|authentication|bearer|oauth2?|session|id|api|secret|private|bot|developer|personal|pat|app|client|security|webhook|signing|verify|verification|csrf|xsrf|jwt|login|reset|invite|invitation|recovery|master|admin|service|user|account|org|organization|team|workspace|install|installation|integration|connection|tenant|encryption|key|mfa|2fa|totp|otp|sso|saml|credential|cookie|map)) token)$/;
 
 function displayText(value: string, web: boolean) {
   const text = value.replace(/\s+/g, " ").trim();

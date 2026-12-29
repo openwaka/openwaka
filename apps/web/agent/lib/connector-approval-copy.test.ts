@@ -106,6 +106,7 @@ test("non-credential top-level tokens are allowed across services, while nested 
     ["webhook.register", { signing_token: "whsec-private", url: "https://example.test" }],
     ["auth.verify", { sessionToken: "sess-private" }],
     ["auth.verify", { id_token: "jwt-private" }],
+    ["cartes.update_map", { mapToken: "map-secret", title: "Routes" }],
   ] as const) {
     assert.equal(reviewableConnectorInput({ actionId, input }), false);
     assert.throws(() => card(actionId, input), /credentials/);

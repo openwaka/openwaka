@@ -57,6 +57,7 @@ import {
 import { lockManagedAccount } from "./connector-tools";
 import type { OrgActor } from "./org-context";
 import { canManageAccount, isOrgAdminRole } from "./org-role";
+import { recordSetupCompletedBeforeDisconnect } from "./setup-required";
 import { appBaseURL } from "../auth/origin";
 import { isTeamPlaceholderEmail } from "../auth/placeholder-email";
 import {
@@ -1328,8 +1329,12 @@ export async function disconnectServiceAccount(
   service: string,
   id: string,
 ): Promise<{ ok: true } | Failure> {
+  const existing = await findAccountRow(actor, service, id);
   const result = await disconnectConnectorAccount(actor, service, id, projectClient());
-  if (result.ok) captureConversion("waka_connector_disconnected", actor.userId, undefined, { org_id: actor.organizationId, connector: service });
+  if (result.ok) {
+    if (existing) await recordSetupCompletedBeforeDisconnect(actor.organizationId).catch(() => {});
+    captureConversion("waka_connector_disconnected", actor.userId, undefined, { org_id: actor.organizationId, connector: service });
+  }
   return result;
 }
 

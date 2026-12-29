@@ -415,26 +415,27 @@ describe("setup's required steps", () => {
     assert.equal(await setupRequired(actor), false);
   });
 
-  it("keeps teams that only connected a legacy third-party chat connector past setup", async () => {
+  it("keeps teams that only connected a legacy third-party chat connector past setup even after disconnecting with no web messages", async () => {
     const actor = await team();
     await connectSlack(actor);
+    // A brand-new team with only Slack cannot skip step 2.
+    assert.equal(await setupRequired(actor), true);
     const connectionId = randomUUID();
     await db.insert(tables.connection).values({
       id: connectionId, organizationId: actor.organizationId, provider: "slack", accountLabel: "Legacy Slack",
       status: "active", connectedByUserId: actor.userId, remoteUserId: randomUUID(),
       connectedAccountId: "acct-legacy", providerConfigId: "cfg-legacy", remoteProjectId: "proj-legacy",
     });
+    // Completing setup records completion without relying on keeping the revoked connection row.
     assert.equal(await setupRequired(actor), false);
     assert.equal((await readSetupProgress(actor)).tools, true);
-    // Once the admin has chatted in web, disconnecting the legacy account never re-blocks setup.
-    const chatId = randomUUID();
-    await db.insert(tables.chat).values({ id: chatId, organizationId: actor.organizationId, platform: "web", channelId: randomUUID(), chatType: "p2p" });
-    const messageId = randomUUID();
-    await db.insert(tables.message).values({
-      id: messageId, turnId: messageId, chatId, organizationId: actor.organizationId, createdByUserId: actor.userId, role: "user", parts: [{ type: "text", text: "Hi" }],
-    });
     await db.delete(tables.connection).where(eq(tables.connection.id, connectionId));
+    // Even with zero web chat messages and zero remaining tools, the admin is never sent back to step 2.
     assert.equal(await setupRequired(actor), false);
+    // And a fresh team that never connected a tool is still held at step 2.
+    const fresh = await team();
+    await connectSlack(fresh);
+    assert.equal(await setupRequired(fresh), true);
   });
 
   it("reach the console with the member's teams", async () => {

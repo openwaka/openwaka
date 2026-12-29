@@ -1,4 +1,5 @@
-import { db } from "@waka/db";
+import { db, tables } from "@waka/db";
+import { and, eq } from "drizzle-orm";
 
 import { slackConfigured } from "../chat-apps";
 import { teamsOffered } from "../teams-config";
@@ -18,13 +19,34 @@ export function setupRequiredFrom(env: NodeJS.ProcessEnv = process.env): Date | 
   return null;
 }
 
+const SETUP_COMPLETED_PREFIX = "openwaka:setup-completed";
+const SETUP_COMPLETED_EXPIRES = new Date("2100-01-01T00:00:00.000Z");
+
+/** Records that a team has already cleared required setup, so disconnecting its last tool later never re-blocks setup. */
+export async function markSetupCompleted(organizationId: string) {
+  await db.insert(tables.chatStateCache).values({
+    keyPrefix: SETUP_COMPLETED_PREFIX,
+    cacheKey: organizationId,
+    value: "1",
+    expiresAt: SETUP_COMPLETED_EXPIRES,
+  }).onConflictDoNothing({ target: [tables.chatStateCache.keyPrefix, tables.chatStateCache.cacheKey] });
+}
+
+export async function recordSetupCompletedBeforeDisconnect(organizationId: string) {
+  const [slack, teams] = await Promise.all([
+    db.query.slackConnection.findFirst({ where: { organizationId }, columns: { id: true } }),
+    db.query.teamsConnection.findFirst({ where: { organizationId }, columns: { id: true } }),
+  ]);
+  if (slack || teams) await markSetupCompleted(organizationId);
+}
+
 /**
  * Whether this admin still has to add Waka to Slack or Microsoft Teams and connect a tool before the rest of the console
  * opens. Only admins can do the first step, so members never wait on it, and neither does a team that is offered neither app.
  *
  * It must not come back for a team that got past it. A configured API, account or MCP server counts, even
- * one that expired or that this admin cannot use, unlike the setup page's Done mark (`readSetupProgress`). An admin who has
- * used web chat is past setup even after disconnecting the chat app or the last tool.
+ * one that expired or that this admin cannot use, unlike the setup page's Done mark (`readSetupProgress`). A team that has
+ * already completed setup or whose admin has used web chat stays past setup even after disconnecting the last tool.
  */
 export async function setupRequired({ organizationId, userId, role }: OrgActor): Promise<boolean> {
   const from = setupRequiredFrom();
@@ -37,7 +59,11 @@ export async function setupRequired({ organizationId, userId, role }: OrgActor):
     where: { id: organizationId, createdAt: { gte: from } }, columns: { id: true },
   });
   if (!organization || !(slackConfigured() || await teamsOffered(organizationId))) return false;
-  const [slack, teams, account, mcpServer, api] = await Promise.all([
+  const [completed, slack, teams, account, mcpServer, api] = await Promise.all([
+    db.select({ cacheKey: tables.chatStateCache.cacheKey }).from(tables.chatStateCache).where(and(
+      eq(tables.chatStateCache.keyPrefix, SETUP_COMPLETED_PREFIX),
+      eq(tables.chatStateCache.cacheKey, organizationId),
+    )).limit(1),
     db.query.slackConnection.findFirst({ where: { organizationId }, columns: { id: true } }),
     db.query.teamsConnection.findFirst({ where: { organizationId }, columns: { id: true } }),
     // Without a label it is a first sign-in that has not finished.
@@ -45,7 +71,11 @@ export async function setupRequired({ organizationId, userId, role }: OrgActor):
     db.query.mcpServer.findFirst({ where: { organizationId }, columns: { id: true } }),
     db.query.customApi.findFirst({ where: { organizationId, credentialsSealed: { isNotNull: true } }, columns: { id: true } }),
   ]);
-  if ((slack || teams) && (account || mcpServer || api)) return false;
+  if (completed.length > 0) return false;
+  if ((slack || teams) && (account || mcpServer || api)) {
+    await markSetupCompleted(organizationId).catch(() => {});
+    return false;
+  }
   return !await db.query.message.findFirst({
     where: { organizationId, createdByUserId: userId, role: "user", chat: { platform: "web" } }, columns: { id: true },
   });

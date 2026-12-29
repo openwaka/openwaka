@@ -59,6 +59,8 @@ export function EventRow({ item, orgId, setupUrl, onSetupUrl, onChanged }: {
   const { source, lastRun, deliveryPlatform } = item;
   const active = item.status === "active";
   const webhook = source.kind === "webhook";
+  // Signed-in sites configure their own sender and credential.
+  const needsSetup = webhook && source.canManage && !source.id.startsWith("site_");
   const app = source.kind === "app";
   const watch = pageWatch(source);
   const { problem, notice } = sourceState(source);
@@ -71,7 +73,7 @@ export function EventRow({ item, orgId, setupUrl, onSetupUrl, onChanged }: {
 
   // Admission sets both timestamps together. A prior success is not evidence for a new event.
   const matched = !!source.lastEventAt && item.lastRunReceivedAt === source.lastEventAt && lastRun;
-  const waiting = open && webhook && source.canManage && active && !matched;
+  const waiting = open && needsSetup && active && !matched;
   useEffect(() => {
     if (!waiting) return;
     let cancelled = false;
@@ -159,7 +161,8 @@ export function EventRow({ item, orgId, setupUrl, onSetupUrl, onChanged }: {
       </>}
     >
       {open && <div className="space-y-3 px-4 pt-3 pb-4 text-sm [overflow-wrap:anywhere] md:pl-[60px]">
-        {webhook && source.canManage && <div className="min-w-0 space-y-3 rounded-xl border border-border bg-muted/30 p-4">
+        {!needsSetup && setupUrl && <a className="inline-block text-primary underline" href={setupUrl} target="_blank" rel="noreferrer">{t("eventOpenLink")}</a>}
+        {needsSetup && <div className="min-w-0 space-y-3 rounded-xl border border-border bg-muted/30 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <strong role="status">{t(!active ? "eventPausedGuide" : matched ? RUN_LABELS[matched.status] : source.lastEventAt ? "eventReceived" : "eventWaiting")}</strong>
             <Button size="sm" variant="ghost" onClick={() => void onChanged()}>{t("eventReload")}</Button>

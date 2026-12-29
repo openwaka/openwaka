@@ -74,7 +74,7 @@ async function handleTrigger(request: Request, context: Context) {
     // Naming the channels asks Slack about each one, so the list never waits for it.
     if (new URL(request.url).searchParams.get("view") !== "destinations") {
       const result = await eventTriggers(actor);
-      return response({ ...result, items: result.items.map(item => item.source.kind === "webhook" && item.source.canManage
+      return response({ ...result, items: result.items.map(item => item.source.kind === "webhook" && item.source.canManage && !item.source.id.startsWith("site_")
         ? { ...item, inboundUrl: inboundUrl(item.source.id) } : item) });
     }
     const [slack, chats] = await Promise.all([

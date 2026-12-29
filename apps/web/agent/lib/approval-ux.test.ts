@@ -15,7 +15,8 @@ import { batchRows, ROW_BREAK, selectedIndices, webBatchCard } from "@waka/proto
 import { alwaysApproved, alwaysOffer, offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
 import { shownPart, shownPartLine } from "@waka/protocol/shown-part";
 import { slackAlwaysSelection, slackViewSelection, telegramAlwaysSelection, whatsappAlwaysSelection, slackBatchSelection, telegramBatchControls, telegramBudgetSelection, whatsappBudgetSelection } from "./batch-channel-controls";
-import { batchPrompt, renamePrompt, singlePrompt } from "./connector-approval-copy";
+import { DICTIONARY } from "../../lib/i18n";
+import { batchPrompt, renamePrompt, sharePrompt, singlePrompt } from "./connector-approval-copy";
 import { approvalCard, goalCard, settledCard } from "./teams-approval-card";
 import { consentSection } from "./scheduled-consent-copy";
 import { formatScheduleSummary } from "../tools/reminders";
@@ -216,6 +217,22 @@ describe("connector approval text", () => {
     const long = Array(20).fill({ from: "a".repeat(40), to: "b".repeat(40), scope: "team" });
     assert.throws(() => renamePrompt("Gmail", long, "en", "waka-whatsapp"), /fewer/);
     assert.equal(renamePrompt("Gmail", long, "en", "waka-web").split("\n").length, 21);
+  });
+
+  it("says on a sharing card what teammates can see, in full on the web, in Slack and in Teams", () => {
+    const people = [{ name: "Blake Lee", email: "blake@example.test" }];
+    for (const locale of LOCALES) {
+      for (const [service, notice] of [["gmail", DICTIONARY[locale].connectorAccessSeesAllMail], ["linear", DICTIONARY[locale].connectorAccessSeesAll]] as const) {
+        const prompt = (channel: string) => sharePrompt(service, "Work", "Inbox", people, [], locale, channel);
+        assert.equal(parseApprovalCardContent(prompt("waka-web").split("\n").join("  \n")).details.at(-1), notice, locale);
+        const interaction = { status: "open", call: { name: "connector_manage_account" }, request: { kind: "approval", prompt: prompt("waka-slack") } };
+        const blocks = [{ type: "container", child_blocks: [{ type: "rich_text", elements: [] }] }];
+        const slack = localizeSlackApprovalCard({ interaction }, { controls: { text: prompt("waka-slack"), blocks } });
+        assert.ok(JSON.stringify(slack.controls.blocks).includes(`\\n${notice}"`), locale);
+        const teams = JSON.stringify(approvalCard({ prompt: prompt("waka-teams"), options: STD_OPTIONS }, { key: "k" }, locale));
+        assert.ok(teams.includes(`"text":${JSON.stringify(notice)}`) && !teams.includes("ToggleVisibility"), `${locale}: whole and not folded`);
+      }
+    }
   });
 
   it("names the action, recipient and mailbox, with separate subject and body lines", () => {

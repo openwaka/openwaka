@@ -42,7 +42,7 @@ Check the service name in Integrations. Reconnect accounts you manage there or i
 
 Waka may ask for details, such as a project ID. If a permission is missing, Waka sends you a link to sign in again with it, or names who can. If it is still missing, an admin enables it for the team's sign-in app in service settings. Then add the account again.
 
-In direct chat ask Waka to remove one person, share your account with everyone or take a team account you manage back for yourself. Admins can approve external use in chat too. First check who would get access. They can see what you can, for example in [SharePoint](sharepoint.md).
+In direct chat ask Waka to remove one person, share your account with everyone or take a team account you manage back for yourself. Admins can approve external use in chat too. First check who gets access. They see everything in it, even sign-in codes in a mailbox or all your [SharePoint](sharepoint.md) sites.
 
 ## Limits and boundaries
 

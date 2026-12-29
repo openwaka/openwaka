@@ -5,6 +5,8 @@ import { connectorToolName, sendsDraft } from "./connector-approval";
 import { ROW_BREAK, whatsappBatchText } from "@waka/protocol/batch-selection";
 import type { Locale } from "../../lib/locale";
 import { rowLine, shownPart, shownPartLine } from "@waka/protocol/shown-part";
+import { DICTIONARY } from "../../lib/i18n";
+import { accountContentNotice } from "../../lib/mailbox-services";
 import { formatBytes } from "../../lib/skills-model";
 import type { ConnectorBatch } from "./connector-batch";
 import { chunkPlainText } from "./slack-markdown";
@@ -707,7 +709,7 @@ const sharingCopy = {
 } satisfies Record<Locale, Record<string, string>>;
 
 export function sharePrompt(
-  serviceName: string, account: string, recipients: { name: string; email: string }[], existing: { name: string }[], locale: Locale, channel: string,
+  service: string, serviceName: string, account: string, recipients: { name: string; email: string }[], existing: { name: string }[], locale: Locale, channel: string,
 ) {
   const render = (value: string) => cardText(value, channel);
   const copy = sharingCopy[locale];
@@ -715,7 +717,7 @@ export function sharePrompt(
     SETTINGS_APPROVAL_HEADINGS[locale].share, `${render(serviceName)} · ${render(account)}`,
     ...recipients.map(({ name, email }) => `• ${render(name)} (${render(email)})`),
     ...(existing.length ? [`${copy.access} ${existing.map(({ name }) => render(name)).join(", ")}`] : []),
-    copy.note,
+    copy.note, DICTIONARY[locale][accountContentNotice(service)],
   ].join("\n"), channel);
 }
 

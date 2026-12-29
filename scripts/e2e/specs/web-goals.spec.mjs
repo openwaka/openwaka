@@ -1290,7 +1290,7 @@ test("goals: a goal handed over to a teammate", async (t) => {
     const handOver = owner.main.getByRole("button", { name: "Hand over", exact: true });
     await handOver.click({ timeout: 90_000 });
     const dialog = owner.page.getByRole("dialog", { name: "Hand over goal" });
-    await dialog.getByText("The goal goes on until they accept. Then it ends here, and they continue in a new goal with their own accounts.").waitFor();
+    await dialog.getByText("The goal goes on until they accept. Then it ends here, and they continue in a new goal with their own accounts and any shared with them or the whole team.").waitFor();
     const send = dialog.getByRole("button", { name: "Offer", exact: true });
     t.assert.deepEqual([await dialog.getByRole("radio").count(), await send.isDisabled()], [0, true]);
     await looks(t, owner.page, "handover-empty", "Nobody is in the goal yet, so the dialog leads to the picker.");
@@ -1315,7 +1315,7 @@ test("goals: a goal handed over to a teammate", async (t) => {
     // Bob reads what changes. Someone else in the goal sees nothing of the offer.
     const taker = await open(bob, members.get(bob)), other = await open(cleo, cleoId);
     await taker.page.goto(`${web.url}/goals/${goal}`);
-    const offer = taker.main.getByText("Ada wants to hand this goal over to you. You start with the plan, the progress and the remaining credits. From then on Waka uses your accounts, and you approve what it does.");
+    const offer = taker.main.getByText("Ada wants to hand this goal over to you. You start with the plan, the progress and the remaining credits. From then on Waka uses your accounts and any shared or team accounts you can use, and you approve what it does. If an account is missing, connect it in Integrations first.");
     await offer.waitFor({ timeout: 90_000 });
     await looks(t, taker.page, "handover-asked", "The offered person reads what changes, and decides.");
     await other.page.goto(`${web.url}/goals/${goal}`);
@@ -1468,7 +1468,7 @@ test("goals: an admin takes over the goal of someone who left the team", async (
     await titled.waitFor({ timeout: 30_000 });
     await looks(t, admin.page, "left-team", "The goal of someone who left the team, among the team’s goals.");
     await titled.click();
-    await admin.main.getByText("Bob has left the team. You can go on in a new goal with the plan, the progress and the remaining credits. From then on Waka uses your accounts, and you approve what it does.").waitFor({ timeout: 30_000 });
+    await admin.main.getByText("Bob has left the team. You can go on in a new goal with the plan, the progress and the remaining credits. From then on Waka uses your accounts and any shared or team accounts you can use, and you approve what it does. If an account is missing, connect it in Integrations first.").waitFor({ timeout: 30_000 });
     await admin.main.getByText("Weekdays only, please").waitFor();
     await admin.main.getByText("Understood. I only offer weekdays.").waitFor();
     await admin.main.getByText("This goal is paused, so nobody can write here.").waitFor();

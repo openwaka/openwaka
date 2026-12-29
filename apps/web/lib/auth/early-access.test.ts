@@ -198,6 +198,22 @@ test("early access admission and atomic first-team credits", async t => {
   assert.equal(await db.$count(tables.creditGrant, and(eq(tables.creditGrant.organizationId, openTeam), eq(tables.creditGrant.source, "early_access"))), 1);
 });
 
+test("accounts from before sign-up closed create teams without an application, and approved ones keep their credits", async t => {
+  // `person` registers on 2030-01-02: after applications started, before sign-up closed.
+  t.mock.property(process, "env", { ...process.env, WAKA_BILLING: "1", WAKA_EARLY_ACCESS_OPEN: "",
+    WAKA_EARLY_ACCESS_SINCE: "2030-01-01T00:00:00Z", WAKA_EARLY_ACCESS_GATE_SINCE: "2030-01-03T00:00:00Z" });
+  const credits = (id: string) => db.$count(tables.creditGrant, and(eq(tables.creditGrant.organizationId, id), eq(tables.creditGrant.source, "early_access")));
+  const between = await person();
+  assert.equal(await canCreateTeam(between), true);
+  assert.equal(await credits(await create(between)), 0);
+  assert.equal(await credits(await create(await person({ approved: true }))), 1);
+
+  const later = await person();
+  await db.update(tables.user).set({ createdAt: new Date("2030-01-04") }).where(eq(tables.user.id, later));
+  assert.equal(await canCreateTeam(later), false);
+  await assert.rejects(create(later), /Apply for early access/);
+});
+
 test("expiry is enforced without cleanup, used approvals retain access, and retention uses the correct clock", async t => {
   t.mock.property(process, "env", { ...process.env, WAKA_BILLING: "1", WAKA_EARLY_ACCESS_SINCE: "2030-01-01T00:00:00Z", WAKA_EARLY_ACCESS_OPEN: "" });
   for (const days of [364, 365, 366]) {

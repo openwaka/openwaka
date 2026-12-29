@@ -1,3 +1,5 @@
+import { webhookTeams } from "./webhook-teams";
+import { readTeamsDestination } from "./teams-scheduled";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createRequire, registerHooks } from "node:module";
@@ -102,6 +104,26 @@ async function world(t: TestContext) {
   };
   return { organizationId, tenant, connectionId, sam, kim, outsider, rosters, requests, activity, send, to, create, tools };
 }
+
+test("webhook Teams choices bind a standard channel to its current internal membership", async t => {
+  const w = await world(t);
+  const pick = (id?: string) => webhookTeams(w.sam.actor, new AbortController().signal, id);
+  const { options } = await pick();
+  assert.ok(options.every(option => !option.personal && !option.name.includes("Board")));
+  const choice = options.find(option => option.name === "Sales › Deals");
+  assert.ok(choice);
+  const { destination } = await pick(choice.id);
+  assert.ok(destination && destination.memberId === w.sam.memberId);
+  const target = readTeamsDestination(destination.channelId);
+  assert.equal(target?.room, deals);
+  assert.equal(target?.fields.teamsReplyToId, "");
+  const original = w.rosters[deals]!;
+  w.rosters[deals] = original.filter(person => person.id !== w.sam.person.id);
+  await assert.rejects(pick(choice.id), /unavailable/);
+  w.rosters[deals] = [...original, w.outsider];
+  await assert.rejects(pick(choice.id), /unavailable/);
+  assert.ok(!(await pick()).options.some(option => option.id === choice.id));
+});
 
 test("a member picks a channel by name and only sees their own listener", async t => {
   const w = await world(t);

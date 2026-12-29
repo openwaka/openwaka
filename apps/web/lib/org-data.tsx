@@ -109,6 +109,7 @@ export const orgResources = {
         : reply;
     }),
   eventHandlers: (orgId: string) => api(`${base(orgId)}/event-triggers`, () => fetchEventHandlers(orgId)),
+  eventTeams: (orgId: string) => api(`${base(orgId)}/event-triggers?view=teams`, () => fetchEventDestinations(orgId, "teams")),
   eventDestinations: (orgId: string) => api(`${base(orgId)}/event-triggers?view=destinations`, () => fetchEventDestinations(orgId)),
   goals: (orgId: string) => api(`${base(orgId)}/goals`, async () => {
     const reply = await fetchOrgGoals(orgId);

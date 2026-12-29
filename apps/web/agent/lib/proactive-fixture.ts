@@ -11,7 +11,8 @@ import type { TestContext } from "node:test";
 import { SlackApi, type Actor } from "../../evals/slack/slack-api";
 import { invalidateSlackConnections, slackConnectionForTeam } from "../../lib/slack-connection";
 
-type Step = { tool: string; input: Record<string, unknown> }[] | Error;
+/** A step's calls. `result` stands for a tool the gateway runs itself, such as the web search. */
+type Step = { tool: string; input: Record<string, unknown>; result?: unknown }[] | Error;
 
 /** A team with Slack behind a local fake, and a model that plays back scripted steps. */
 export async function proactiveTeam(t: TestContext) {
@@ -60,7 +61,11 @@ export async function proactiveTeam(t: TestContext) {
     const step = steps.shift();
     if (!step || step instanceof Error) return Response.json({ error: { message: "scripted failure", type: "invalid_request_error" } }, { status: 400 });
     return Response.json({
-      content: step.map(({ tool, input }) => ({ type: "tool-call", toolCallId: randomUUID(), toolName: tool, input: JSON.stringify(input) })),
+      content: step.flatMap(({ tool, input, result }) => {
+        const call = { toolCallId: randomUUID(), toolName: tool };
+        return [{ type: "tool-call", ...call, input: JSON.stringify(input), ...(result !== undefined && { providerExecuted: true }) },
+          ...(result !== undefined ? [{ type: "tool-result", ...call, result }] : [])];
+      }),
       finishReason: { unified: "tool-calls", raw: "tool_calls" }, warnings: [],
       usage: { inputTokens: { total: 10, noCache: 10 }, outputTokens: { total: 5, text: 5 } },
       providerMetadata: { gateway: { cost: "0.001" } },

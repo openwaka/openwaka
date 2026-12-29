@@ -1,4 +1,4 @@
-import { turnChatAudience, workspaceGuidanceAllowed } from "../lib/chat-audience";
+import { brandGuidanceAllowed, turnChatAudience } from "../lib/chat-audience";
 import { chatConnectionAccounts } from "../lib/connector-accounts";
 import { defineDynamic, defineSkill } from "eve/skills";
 import { availableSkills } from "../lib/skill-command";
@@ -22,7 +22,7 @@ export default defineDynamic(async (ctx) => {
       : [];
     return packages.map((pkg) => ({ name: pkg.name, guidance: includeTeam ? connectorGuidance(pkg.connectors, accounts, externalOnly) : "" }));
   });
-  const visible = workspaceGuidanceAllowed(ctx.session.auth, room) ? available : available.filter(pkg => pkg.name !== "brand-kit");
+  const visible = brandGuidanceAllowed(ctx.session.auth, room) ? available : available.filter(pkg => pkg.name !== "brand-kit");
   return Object.fromEntries(visible.map(({ name, guidance }) => {
     const pkg = managedPackage(name)!;
     const files = Object.fromEntries(Object.entries(pkg.files).filter(([path]) => path !== "SKILL.md").map(([path, raw]) => [path, Buffer.from(raw, "base64")]));

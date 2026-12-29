@@ -200,6 +200,75 @@ class AdAccountSkills(unittest.TestCase):
         z_out = self.compute("ad-performance-drop", z)
         self.assertIsNone(z_out["segments"][0]["current"]["cpa"])
 
+        # Case 1: Conversions stop in a big campaign while spend only ticks up 2% -> cvr_drop (NOT mix_shift)
+        for goal in ("cpa", "roas"):
+            stop_big = {
+                "metric": goal,
+                "segments": [
+                    {
+                        "id": "A",
+                        "name": "Big A",
+                        "baseline": {"spend": 100000, "impressions": 1000000, "clicks": 10000, "conversions": 90, "revenue": 270000},
+                        "current": {"spend": 102000, "impressions": 1020000, "clicks": 10200, "conversions": 0, "revenue": 0},
+                    },
+                    {
+                        "id": "B",
+                        "name": "Steady B",
+                        "baseline": {"spend": 100000, "impressions": 1000000, "clicks": 10000, "conversions": 100, "revenue": 300000},
+                        "current": {"spend": 100000, "impressions": 1000000, "clicks": 10000, "conversions": 100, "revenue": 300000},
+                    },
+                ],
+            }
+            out_stop = self.compute("ad-performance-drop", stop_big)
+            self.assertEqual(out_stop["total"]["primary_driver"], "cvr_drop", f"failed stop_big for {goal}")
+            self.assertGreater(float(out_stop["total"]["worsening_shares_pct"]["cvr"]), 95.0)
+
+        # Case 2: New expensive campaign launches while existing stays flat -> mix_shift (NEVER improved_or_flat)
+        for goal in ("cpa", "roas"):
+            new_exp = {
+                "metric": goal,
+                "segments": [
+                    {
+                        "id": "A",
+                        "name": "Existing A",
+                        "baseline": {"spend": 100000, "impressions": 1000000, "clicks": 10000, "conversions": 100, "revenue": 400000},
+                        "current": {"spend": 100000, "impressions": 1000000, "clicks": 10000, "conversions": 100, "revenue": 400000},
+                    },
+                    {
+                        "id": "NEW",
+                        "name": "New Expensive",
+                        "baseline": {"spend": 0, "impressions": 0, "clicks": 0, "conversions": 0, "revenue": 0},
+                        "current": {"spend": 100000, "impressions": 1000000, "clicks": 10000, "conversions": 20, "revenue": 80000},
+                    },
+                ],
+            }
+            out_new = self.compute("ad-performance-drop", new_exp)
+            self.assertEqual(out_new["total"]["primary_driver"], "mix_shift", f"failed new_exp for {goal}")
+            self.assertEqual(out_new["total"]["worsening_shares_pct"], {"mix_shift": "100.00"})
+
+        # Case 3: Tiny campaign loses its conversion while Main campaign's CPM doubles -> cpm_increase (NOT cvr_drop)
+        for goal in ("cpa", "roas"):
+            tiny_zero = {
+                "metric": goal,
+                "segments": [
+                    {
+                        "id": "MAIN",
+                        "name": "Main",
+                        "baseline": {"spend": 100000, "impressions": 1000000, "clicks": 10000, "conversions": 100, "revenue": 300000},
+                        "current": {"spend": 200000, "impressions": 1000000, "clicks": 10000, "conversions": 100, "revenue": 300000},
+                    },
+                    {
+                        "id": "TINY",
+                        "name": "Tiny",
+                        "baseline": {"spend": 500, "impressions": 5000, "clicks": 50, "conversions": 0.1, "revenue": 300},
+                        "current": {"spend": 500, "impressions": 5000, "clicks": 50, "conversions": 0, "revenue": 0},
+                    },
+                ],
+            }
+            out_tiny = self.compute("ad-performance-drop", tiny_zero)
+            self.assertEqual(out_tiny["total"]["primary_driver"], "cpm_increase", f"failed tiny_zero for {goal}")
+            self.assertGreater(float(out_tiny["total"]["worsening_shares_pct"]["cpm"]), 95.0)
+
         bad = example("ad-performance-drop")
         bad["metric"] = "clicks"
         self.compute("ad-performance-drop", bad, reject=True)

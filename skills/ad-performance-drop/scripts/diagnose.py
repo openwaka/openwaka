@@ -86,6 +86,8 @@ def segment_log_terms(br, cr, goal):
         return {"cvr": float("inf")}, "cvr_drop"
     if br["clicks"] > 0 and cr["clicks"] == 0 and cr["impressions"] > 0:
         return {"ctr": float("inf")}, "ctr_drop"
+    if goal == "roas" and br["revenue"] is not None and br["revenue"] > 0 and cr["revenue"] == 0 and cr["conversions"] > 0:
+        return {"aov": float("inf")}, "aov_drop"
     terms = {}
     if br["cpm"] and cr["cpm"] and br["cpm"] > 0 and cr["cpm"] > 0:
         terms["cpm"] = math.log(float(cr["cpm"] / br["cpm"]))
@@ -99,7 +101,19 @@ def segment_log_terms(br, cr, goal):
     return terms, None
 
 
-def summarize_drivers(raw_terms, forced=None):
+def normalized_worsening_shares(terms, forced):
+    """Return dict of factor -> share in (0, 1] summing to 1, or empty dict if no worsening."""
+    if forced:
+        key = forced.replace("_drop", "").replace("_increase", "")
+        return {key: 1.0}
+    worsening = {k: v for k, v in terms.items() if v > 1e-6}
+    if not worsening:
+        return {}
+    total_bad = sum(worsening.values())
+    return {k: v / total_bad for k, v in worsening.items()}
+
+
+def summarize_drivers(raw_terms, forced=None, total_worsened=False):
     if forced:
         key = forced.replace("_drop", "").replace("_increase", "")
         return {"primary_driver": forced, "worsening_shares_pct": {key: "100.00"}}
@@ -107,6 +121,8 @@ def summarize_drivers(raw_terms, forced=None):
         return {"primary_driver": "insufficient_data", "worsening_shares_pct": {}}
     worsening = {k: v for k, v in raw_terms.items() if v > 1e-6}
     if not worsening:
+        if total_worsened:
+            return {"primary_driver": "insufficient_data", "worsening_shares_pct": {}}
         return {"primary_driver": "improved_or_flat", "worsening_shares_pct": {}}
     total_bad = sum(worsening.values())
     shares = {k: q2(v * 100.0 / total_bad) for k, v in sorted(worsening.items(), key=lambda kv: -kv[1])}
@@ -121,71 +137,96 @@ def summarize_drivers(raw_terms, forced=None):
     return {"primary_driver": labels[top], "worsening_shares_pct": shares}
 
 
+def did_total_worsen(tot_br, tot_cr, goal):
+    if goal == "cpa":
+        if tot_br["cpa"] is not None and tot_cr["cpa"] is not None:
+            return tot_cr["cpa"] > tot_br["cpa"]
+        return tot_br["conversions"] > 0 and tot_cr["conversions"] == 0 and tot_cr["spend"] > 0
+    if tot_br["roas"] is not None and tot_cr["roas"] is not None:
+        return tot_cr["roas"] < tot_br["roas"]
+    return tot_br["roas"] is not None and tot_br["roas"] > 0 and tot_cr["roas"] == 0 and tot_cr["spend"] > 0
+
+
 def total_drivers(tot_br, tot_cr, parsed_segments, goal):
-    """Separate spend mix shift from spend-weighted within-segment funnel changes."""
+    """Separate mix shift (including new campaigns) from impact-weighted within-segment funnel changes."""
+    worsened = did_total_worsen(tot_br, tot_cr, goal)
     if len(parsed_segments) == 1:
         terms, forced = segment_log_terms(parsed_segments[0]["br"], parsed_segments[0]["cr"], goal)
-        return summarize_drivers(terms, forced)
+        return summarize_drivers(terms, forced, total_worsened=worsened)
 
     if tot_br["conversions"] > 0 and tot_cr["conversions"] == 0 and tot_cr["clicks"] > 0:
         return {"primary_driver": "cvr_drop", "worsening_shares_pct": {"cvr": "100.00"}}
     if tot_br["clicks"] > 0 and tot_cr["clicks"] == 0 and tot_cr["impressions"] > 0:
         return {"primary_driver": "ctr_drop", "worsening_shares_pct": {"ctr": "100.00"}}
+    if goal == "roas" and tot_br["revenue"] is not None and tot_br["revenue"] > 0 and tot_cr["revenue"] == 0 and tot_cr["conversions"] > 0:
+        return {"primary_driver": "aov_drop", "worsening_shares_pct": {"aov": "100.00"}}
 
-    # Counterfactual total efficiency if every continuing segment kept its baseline rate under current spend mix
+    # Counterfactual mix-only efficiency: continuing segments keep their baseline rate, new segments enter at their current rate.
+    c_spend_sum = sum((Decimal(s["c"]["spend"]) for s in parsed_segments), Decimal(0))
     mix_log = None
-    continuing = [s for s in parsed_segments if s["b"]["spend"] > 0 and s["c"]["spend"] > 0]
-    new_spend_present = any(s["b"]["spend"] == 0 and s["c"]["spend"] > 0 for s in parsed_segments)
+    within_log = None
 
-    if continuing and not new_spend_present:
-        c_spend_sum = sum((Decimal(s["c"]["spend"]) for s in continuing), Decimal(0))
+    if c_spend_sum > 0:
         if goal == "cpa" and tot_br["cpa"] and tot_br["cpa"] > 0:
-            expected_conv = sum(
-                (Decimal(s["c"]["spend"]) * (s["b"]["conversions"] / Decimal(s["b"]["spend"])) for s in continuing),
-                Decimal(0),
-            )
+            expected_conv = Decimal(0)
+            for s in parsed_segments:
+                if s["c"]["spend"] <= 0:
+                    continue
+                if s["b"]["spend"] > 0:
+                    expected_conv += Decimal(s["c"]["spend"]) * (s["b"]["conversions"] / Decimal(s["b"]["spend"]))
+                else:
+                    expected_conv += s["c"]["conversions"]
             if expected_conv > 0:
                 cpa_mix = c_spend_sum / expected_conv
                 mix_log = math.log(float(cpa_mix / tot_br["cpa"]))
+                if tot_cr["cpa"] and tot_cr["cpa"] > 0:
+                    within_log = math.log(float(tot_cr["cpa"] / cpa_mix))
         elif goal == "roas" and tot_br["roas"] and tot_br["roas"] > 0:
-            if all("revenue" in s["b"] for s in continuing):
-                expected_rev = sum(
-                    (Decimal(s["c"]["spend"]) * (Decimal(s["b"]["revenue"]) / Decimal(s["b"]["spend"])) for s in continuing),
-                    Decimal(0),
-                )
+            if all("revenue" in s["b"] and "revenue" in s["c"] for s in parsed_segments):
+                expected_rev = Decimal(0)
+                for s in parsed_segments:
+                    if s["c"]["spend"] <= 0:
+                        continue
+                    if s["b"]["spend"] > 0:
+                        expected_rev += Decimal(s["c"]["spend"]) * (Decimal(s["b"]["revenue"]) / Decimal(s["b"]["spend"]))
+                    else:
+                        expected_rev += Decimal(s["c"]["revenue"])
                 if expected_rev > 0:
                     roas_mix = expected_rev / c_spend_sum
                     mix_log = -math.log(float(roas_mix / tot_br["roas"]))
-
-    # Spend-weighted within-segment funnel changes (prevents Simpson's paradox from blaming CTR/CVR for mix shifts)
-    weighted = {}
-    weight_sums = {}
-    forced_within = None
-    for s in parsed_segments:
-        w = float(s["c"]["spend"])
-        if w <= 0 or s["b"]["spend"] <= 0:
-            continue
-        terms, forced = segment_log_terms(s["br"], s["cr"], goal)
-        if forced:
-            forced_within = forced
-            continue
-        for k, v in terms.items():
-            weighted[k] = weighted.get(k, 0.0) + w * v
-            weight_sums[k] = weight_sums.get(k, 0.0) + w
+                    if tot_cr["roas"] and tot_cr["roas"] > 0:
+                        within_log = -math.log(float(tot_cr["roas"] / roas_mix))
 
     combined = {}
-    if mix_log is not None:
+    if mix_log is not None and mix_log > 1e-6:
         combined["mix_shift"] = mix_log
-    for k, val in weighted.items():
-        if weight_sums[k] > 0:
-            combined[k] = val / weight_sums[k]
 
-    if forced_within and (mix_log is None or mix_log <= 1e-6):
-        return summarize_drivers(combined, forced_within)
+    # Attribute the within-segment worsening magnitude across funnel drivers by each continuing segment's positive impact
+    # (excess spend vs baseline CPA, or lost revenue vs baseline ROAS), so zero-conversion segments scale by their spend.
+    if within_log is not None and within_log > 1e-6:
+        seg_parts = []
+        for s in parsed_segments:
+            if s["b"]["spend"] <= 0 or s["c"]["spend"] <= 0:
+                continue
+            impact = s["excess"] if goal == "cpa" else s["lost_rev"]
+            if impact is None or impact <= 0:
+                continue
+            terms, forced = segment_log_terms(s["br"], s["cr"], goal)
+            shares = normalized_worsening_shares(terms, forced)
+            if shares:
+                seg_parts.append((float(impact), shares))
+        total_impact = sum(w for w, _ in seg_parts)
+        if total_impact > 0:
+            for w, shares in seg_parts:
+                seg_mag = within_log * (w / total_impact)
+                for k, sh in shares.items():
+                    combined[k] = combined.get(k, 0.0) + seg_mag * sh
+
     if not combined:
-        terms, forced = segment_log_terms(tot_br, tot_cr, goal)
-        return summarize_drivers(terms, forced)
-    return summarize_drivers(combined)
+        if worsened:
+            return {"primary_driver": "insufficient_data", "worsening_shares_pct": {}}
+        return {"primary_driver": "improved_or_flat", "worsening_shares_pct": {}}
+    return summarize_drivers(combined, total_worsened=worsened)
 
 
 def diagnose(data):
@@ -230,8 +271,7 @@ def diagnose(data):
         br, cr = raw_metrics(b), raw_metrics(c)
         bm, cm = display_metrics(b, br), display_metrics(c, cr)
         terms, forced = segment_log_terms(br, cr, goal)
-        drv = summarize_drivers(terms, forced)
-        parsed.append({"id": sid, "b": b, "c": c, "br": br, "cr": cr})
+        drv = summarize_drivers(terms, forced, total_worsened=did_total_worsen(br, cr, goal))
 
         excess = None
         if br["cpa"] is not None:
@@ -244,6 +284,8 @@ def diagnose(data):
         if br["roas"] is not None and "revenue" in c:
             expected_rev = Decimal(c["spend"]) * br["roas"]
             lost_rev = int((expected_rev - Decimal(c["revenue"])).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+
+        parsed.append({"id": sid, "b": b, "c": c, "br": br, "cr": cr, "excess": excess, "lost_rev": lost_rev})
 
         seg_out.append({
             "id": sid,

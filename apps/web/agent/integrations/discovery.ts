@@ -130,7 +130,12 @@ export function discovery(d: Dispatch, scheduled: boolean, aisaConfigured = true
         const service = String(action.service);
         if (service === "aisa") throw new Error("Use aisa_search.");
         const accounts = await visibleConnectorAccounts(ctx.session.auth, service, input.scope);
-        if (isHiddenCatalogService(service) && !accounts.length) throw new Error(HIDDEN_CHAT_APP_MESSAGE);
+        if (isHiddenCatalogService(service) && !accounts.length) {
+          const legacy = await db.query.connection.findFirst({
+            where: { organizationId: orgId, provider: service, accountLabel: { isNotNull: true } }, columns: { id: true },
+          });
+          if (!legacy) throw new Error(HIDDEN_CHAT_APP_MESSAGE);
+        }
         const fallback = defaultConnectorToolPolicy(action, actionId);
         const audience = await connectorAudience(ctx.session.auth);
         const permissions = await Promise.all(accounts.filter(a => (audience !== "external-team" || a.status === "active") &&

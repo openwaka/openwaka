@@ -22,22 +22,13 @@ export function setupRequiredFrom(env: NodeJS.ProcessEnv = process.env): Date | 
 const SETUP_COMPLETED_PREFIX = "openwaka:setup-completed";
 const SETUP_COMPLETED_EXPIRES = new Date("2100-01-01T00:00:00.000Z");
 
-/** Records that a team has already cleared required setup, so disconnecting its last tool later never re-blocks setup. */
-export async function markSetupCompleted(organizationId: string) {
+async function markSetupCompleted(organizationId: string) {
   await db.insert(tables.chatStateCache).values({
     keyPrefix: SETUP_COMPLETED_PREFIX,
     cacheKey: organizationId,
     value: "1",
     expiresAt: SETUP_COMPLETED_EXPIRES,
   }).onConflictDoNothing({ target: [tables.chatStateCache.keyPrefix, tables.chatStateCache.cacheKey] });
-}
-
-export async function recordSetupCompletedBeforeDisconnect(organizationId: string) {
-  const [slack, teams] = await Promise.all([
-    db.query.slackConnection.findFirst({ where: { organizationId }, columns: { id: true } }),
-    db.query.teamsConnection.findFirst({ where: { organizationId }, columns: { id: true } }),
-  ]);
-  if (slack || teams) await markSetupCompleted(organizationId);
 }
 
 /**

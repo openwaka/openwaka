@@ -11,6 +11,7 @@ import type { MeContextBody } from "../contracts/me";
 import { resolveMeContext } from "./me-context";
 import { createReminderForOrg } from "./reminders-api";
 import { soonOnceAt } from "./reminder-view-model";
+import { disconnectConnectorAccount } from "../disconnect-connector";
 import { readSetupProgress } from "./setup-api";
 import { setupRequired, setupRequiredFrom } from "./setup-required";
 import { teamsOpenToNewTeams } from "../teams-config";
@@ -432,6 +433,18 @@ describe("setup's required steps", () => {
     await db.delete(tables.connection).where(eq(tables.connection.id, connectionId));
     // Even with zero web chat messages and zero remaining tools, the admin is never sent back to step 2.
     assert.equal(await setupRequired(actor), false);
+    // Disconnecting directly (e.g. from chat) before setupRequired was ever called also records completion atomically.
+    const chatOnly = await team();
+    await connectSlack(chatOnly);
+    const chatConnId = randomUUID();
+    await db.insert(tables.connection).values({
+      id: chatConnId, organizationId: chatOnly.organizationId, provider: "slack", accountLabel: "Legacy Slack",
+      status: "active", connectedByUserId: chatOnly.userId, remoteUserId: randomUUID(),
+      connectedAccountId: "acct-chat-only", providerConfigId: "cfg-chat-only", remoteProjectId: "proj-chat-only",
+    });
+    const disconnected = await disconnectConnectorAccount(chatOnly, "slack", chatConnId, { async disconnect() {} });
+    assert.deepEqual(disconnected, { ok: true });
+    assert.equal(await setupRequired(chatOnly), false);
     // And a fresh team that never connected a tool is still held at step 2.
     const fresh = await team();
     await connectSlack(fresh);

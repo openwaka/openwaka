@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
+import { attachedRecording, hasRecording } from "../../agent/lib/recording-media";
 import { fetchWebUpload, webUploadContent, webUploadRefs } from "../../agent/lib/web-uploads";
 import { DELETE, POST } from "../../app/api/orgs/[orgId]/uploads/route";
 import { GET } from "../../app/api/orgs/[orgId]/uploads/[hash]/[filename]/route";
@@ -168,6 +169,14 @@ test("a 100 MB video keeps its bytes, is read only by range, and reaches Waka by
   const refs = webUploadRefs({ parts: [upload, small].map(({ url }) => ({ type: "file", url })) }, orgId);
   opened.mock.resetCalls();
   const mounted = await webUploadContent("learn this", refs, { orgId, userId }, undefined, true);
+  const mountedPath = "/workspace/inbox/" + parseChatUploadUrl(upload.url)!.hash + "/demo.mp4";
+  assert.deepEqual(mounted.recordings, [mountedPath]);
+  assert.ok(hasRecording([], mounted.recordings));
+  assert.ok(attachedRecording([], mountedPath, mounted.recordings));
+  assert.ok(!attachedRecording([], mountedPath.replace("demo", "other"), mounted.recordings));
+  assert.ok(!attachedRecording([], mountedPath, []));
+  const other = await webUploadContent("learn this", refs, { orgId, userId: colleagueId }, undefined, true);
+  assert.deepEqual(other.recordings, []);
   assert.deepEqual(mounted.parts.map(({ type }) => type), ["text", "text", "file"]);
   assert.match((mounted.parts[1] as { text: string }).text,
     /demo\.mp4 is saved in the member's workspace at inbox\/[a-f0-9]{24}\/demo\.mp4\. It is too large to show here \(100 MB\), so open it from the workspace\. small\.png is saved/);
@@ -176,6 +185,7 @@ test("a 100 MB video keeps its bytes, is read only by range, and reaches Waka by
 
   // The Docker sandbox mounts nothing: Eve gets a reference and asks the channel for the bytes.
   const docker = await webUploadContent("learn this", refs, { orgId, userId }, undefined, false);
+  assert.deepEqual(docker.recordings, []);
   assert.deepEqual(docker.parts.map(({ type }) => type), ["text", "text", "file", "file"]);
   const link = (docker.parts[2] as { data: URL }).data;
   assert.ok(link instanceof URL);

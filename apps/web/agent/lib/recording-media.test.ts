@@ -1,13 +1,22 @@
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import test from "node:test";
-import { attachedRecording, extractRecording, timedSpeech } from "./recording-media";
+import { attachedRecording, extractRecording, hasRecording, timedSpeech } from "./recording-media";
 
 const path = "/workspace/.eve/attachments/bb16ec73137ee596/step_1.mp4";
 const clip = { kind: "file", filename: "step 1.mp4", mediaType: "video/mp4" } as const;
 
 test("only a staged recording in the current delivery can start a lesson", () => {
   assert.ok(attachedRecording([clip], path));
-  assert.ok(!attachedRecording([{ ...clip, unavailable: true }], path));
+  const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
+  const { userPartsOf } = requireEve("#execution/attachments/user-parts.js");
+  for (const data of [new Uint8Array([1]), new URL("waka-upload:/demo.mp4")]) {
+    const parts = userPartsOf([{ type: "file", filename: clip.filename, mediaType: clip.mediaType, data }]);
+    assert.equal(parts[0].unavailable, true);
+    assert.ok(hasRecording(parts, []));
+    assert.ok(attachedRecording(parts, path));
+  }
+  assert.ok(!hasRecording([{ kind: "text", text: path }], []));
   assert.ok(!attachedRecording([], path));
   assert.ok(!attachedRecording([clip], path.replace("step_1", "step_2")));
   for (const invalid of ["/member/workspace/lesson.mp4", path + "/../../report.mp4", path + ".txt", "https://example.org/a.mp4"]) {

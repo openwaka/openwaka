@@ -27,7 +27,7 @@ type AttachSessionFn = RouteHandlerArgs<unknown>["attachSession"];
 
 /** Strip per-message attributes carried by the original turn so the button turn starts cleanly. */
 const ONE_MESSAGE = new Set([
-  "webMessageId", "webAudience", "webIntroduction", "webAnswers", "webModelCommand",
+  "webMessageId", "webRecordings", "webAudience", "webIntroduction", "webAnswers", "webModelCommand",
   "slackModelCommand", "slackFollow", "teamsFollow", "continuesRun",
   CONTINUED_RUN, CONTINUED_REQUEST,
   NEXT_STEP_ACTION_TOKEN_ATTR, NEXT_STEP_ACTION_ORG_ATTR, NEXT_STEP_ACTION_MEMBER_ATTR,

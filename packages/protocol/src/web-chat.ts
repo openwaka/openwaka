@@ -307,8 +307,11 @@ export function parseApprovalCardContent(body: string): ApprovalCardContent {
   const intro = split === -1 ? "" : normalized.slice(0, split).trim();
   const lines = cardBlock
     .split("\n")
-    // History serializes bare URLs as Markdown autolinks. Card lines render as plain text.
-    .map((line) => unescapeMarkdownPunctuation(stripMarkdownHardBreak(line).replace(/<(https?:\/\/[^<>\s]+)>/gi, "$1")))
+    // Undo history autolinks on plain-text cards, keeping links with a different destination intact.
+    .map((line) => unescapeMarkdownPunctuation(stripMarkdownHardBreak(line)
+      .replace(/<(https?:\/\/[^<>\s]+)>/gi, "$1")
+      .replace(/<([^<>:@\s]+@[\w.-]+\.[\w-]+)>/g, "$1")
+      .replace(/(?<!!)\[(www\.[^[\]\s]+)\]\(http:\/\/\1\)/g, "$1")))
     .filter(Boolean);
   const [heading = unescapeMarkdownPunctuation(stripMarkdownHardBreak(cardBlock)), ...details] = lines;
   return { intro, heading, details };

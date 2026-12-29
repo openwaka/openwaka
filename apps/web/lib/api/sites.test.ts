@@ -556,3 +556,91 @@ test("Site publish and preview set Neon Auth application name only after success
   await assert.rejects(renameBuild, /version_conflict/);
   assert.equal(calls.authAppNames.length, countBeforeConflict);
 });
+
+test("Site publish and preview support renaming atomically while preserving old-title conflict checks", async t => {
+  const org = await makeTestOrg(), user = randomUUID();
+  t.after(async () => { await dropTestOrgs([org]); await dropTestUsers([user]); });
+  await db.insert(tables.user).values({ id: user, email: user + "@example.com", emailVerified: true, name: "Owner" });
+  await db.insert(tables.member).values({ id: user, organizationId: org, userId: user, role: "owner" });
+  const { actor, blobs, calls, page, publish } = await testSite(t, org, user);
+
+  const v1 = await publish([page, migration]);
+  const docId = v1.doc.id;
+  assert.equal(v1.doc.title, "Test Site");
+  assert.equal(calls.lastDeployTitle, "Test Site");
+
+  // 1. Failed deploy with a new title leaves Waka DB title, version, and Neon Auth app name unchanged.
+  calls.fail = true;
+  await assert.rejects(
+    publishSite({ actor, docId, expectedVersion: 1, title: "Client room", blobs, files: [page, migration] }),
+    /compile failure/,
+  );
+  calls.fail = false;
+  assert.equal((await readDoc({ ...actor, docId })).doc.title, "Test Site");
+  assert.equal((await readDoc({ ...actor, docId })).currentVersion, 1);
+  assert.deepEqual(calls.authAppNames, [{ branch: "production", name: "Test Site" }]);
+
+  // 2. Successful publishSite update with a new title deploys WAKA_SITE_TITLE, saves title atomically, and updates Neon Auth name.
+  const v2 = await publishSite({ actor, docId, expectedVersion: 1, title: "Client room", blobs, files: [page, migration] });
+  assert.equal(v2.version.number, 2);
+  assert.equal(v2.doc.title, "Client room");
+  assert.equal(calls.lastDeployTitle, "Client room");
+  assert.equal((await readDoc({ ...actor, docId })).doc.title, "Client room");
+  assert.deepEqual(calls.authAppNames.at(-1), { branch: "production", name: "Client room" });
+
+  // 3. Preview with a new title deploys preview with WAKA_SITE_TITLE, sets preview Neon Auth name, and keeps live title untouched until promote.
+  const preview = await createSitePreview({ actor, docId, expectedVersion: 2, title: "Client lounge", changes: "Rename to Client lounge", files: [page, migration], blobs });
+  assert.equal(preview.title, "Client lounge");
+  assert.equal(preview.baseTitle, "Client room");
+  assert.equal(calls.lastPreviewTitle, "Client lounge");
+  assert.deepEqual(calls.authAppNames.at(-1), { branch: "preview", name: "Client lounge" });
+  assert.equal((await readDoc({ ...actor, docId })).doc.title, "Client room");
+  const detail = await (await docDetailResponse(docId, user, undefined, blobs)).json();
+  assert.equal(detail.sitePreview?.title, "Client lounge");
+
+  // Discarding the preview leaves the live title untouched.
+  await docSitePreviewDiscardResponse(actor, docId, blobs);
+  assert.equal((await readDoc({ ...actor, docId })).doc.title, "Client room");
+
+  // Promoting a rename preview applies the new title live, in Waka DB, and in production Neon Auth.
+  const preview2 = await createSitePreview({ actor, docId, expectedVersion: 2, title: "Client lounge", changes: "Rename to Client lounge", files: [page, migration], blobs });
+  const promotedRes = await docSitePreviewPromoteResponse(actor, docId, { expectedVersion: 2, sourceSha256: preview2.sourceSha256 }, blobs);
+  assert.equal((await promotedRes.json()).version, 3);
+  assert.equal(calls.lastDeployTitle, "Client lounge");
+  assert.equal((await readDoc({ ...actor, docId })).doc.title, "Client lounge");
+  assert.deepEqual(calls.authAppNames.at(-1), { branch: "production", name: "Client lounge" });
+
+  // 4. Concurrent rename while a rename preview is pending blocks promote with version_conflict.
+  const preview3 = await createSitePreview({ actor, docId, expectedVersion: 3, title: "Preview Title", changes: "Rename again", files: [page, migration], blobs });
+  await docManageResponse(actor, docId, { title: "Web Renamed Title" });
+  await assert.rejects(
+    docSitePreviewPromoteResponse(actor, docId, { expectedVersion: 3, sourceSha256: preview3.sourceSha256 }, blobs),
+    /version_conflict/,
+  );
+  await docSitePreviewDiscardResponse(actor, docId, blobs);
+
+  // 5. Concurrent rename mid-build while publishSite is renaming rejects against OLD title, rolls back Vercel, and skips Neon Auth update.
+  const authCountBeforeConflict = calls.authAppNames.length;
+  const baseFetch = globalThis.fetch;
+  let enteredBuild!: () => void;
+  let finishBuild!: () => void;
+  const inBuild = new Promise<void>(resolve => { enteredBuild = resolve; });
+  const resumeBuild = new Promise<void>(resolve => { finishBuild = resolve; });
+  t.mock.method(globalThis, "fetch", async (url: string | URL | Request, init?: RequestInit) => {
+    const u = String(url instanceof Request ? url.url : url);
+    if (u.includes("api.vercel.com/v13/deployments") && init?.method === "POST") {
+      enteredBuild();
+      await resumeBuild;
+    }
+    return baseFetch(url, init);
+  });
+  const liveBefore = calls.liveDeployment;
+  const conflictingRename = publishSite({ actor, docId, expectedVersion: 3, title: "My Rename", blobs, files: [page, migration] });
+  await inBuild;
+  await docManageResponse(actor, docId, { title: "Concurrent Rename" });
+  finishBuild();
+  await assert.rejects(conflictingRename, /version_conflict/);
+  assert.equal(calls.liveDeployment, liveBefore);
+  assert.equal((await readDoc({ ...actor, docId })).doc.title, "Concurrent Rename");
+  assert.equal(calls.authAppNames.length, authCountBeforeConflict);
+});

@@ -8,7 +8,7 @@ export const searchCategories = [
 const scope = ["team", "personal"] as const;
 const accessScope = ["team", "shared", "personal"] as const;
 
-const entryPoint = ["console", "chat", "direct_install", "setup", "channels", "app"] as const;
+const entryPoint = ["console", "chat", "direct_install", "setup", "channels", "app", "tools_page", "start"] as const;
 
 export const events = {
   waka_connection_started: { kind, provider_class: provider, method: ["oauth", "link_code", "api_key", "custom", "headers", "none"], scope, entry_point: entryPoint },
@@ -16,7 +16,7 @@ export const events = {
   waka_admin_approval_interacted: { surface: ["console", "chat", "result"], action: ["link_copied", "approved", "declined"] },
   waka_connector_accounts_renamed: { batch_size: "count" },
   waka_connector_action_finished: { provider_class: ["catalog", "custom_api", "custom_mcp"], operation_class: ["read", "write", "destructive"], scope, outcome: ["success", "failed", "unknown"], duration_ms: "duration", task_approved: "boolean" },
-  waka_connection_prompt_presented: { kind: ["connector", "channel", "unspecified"], provider_class: provider, source_surface: ["web", "telegram", "slack", "imessage", "whatsapp"] },
+  waka_connection_prompt_presented: { kind: ["connector", "channel", "unspecified"], provider_class: provider, source_surface: ["web", "telegram", "slack", "imessage", "email", "whatsapp"] },
   waka_connection_test_finished: { kind: ["custom_mcp"], auth_method: ["oauth", "headers", "bearer", "none"], outcome: ["success", "failed"], reason: ["authentication", "other"] },
   waka_connection_reauth_required: { provider_class: ["catalog", "custom_mcp"], reason: ["revoked", "expired", "grant_lost"], scope },
   waka_connection_scope_changed: { kind: ["catalog", "custom_mcp", "custom_api"], scope: accessScope, previous_scope: accessScope, shared_count: "count", left: "boolean", external_access: "boolean" },
@@ -32,6 +32,7 @@ export const events = {
   waka_channel_opened: { channel: ["slack"], surface: ["channels"] },
   waka_slack_channels_joined: { joined_count: "count", existing_count: "count", failed_count: "count", missing_scope: "boolean" },
   waka_slack_teammates_invited: { sent_count: "count", failed_count: "count", reminded_count: "count" },
+  waka_slack_invitation_answered: { action: ["role", "skip", "stop", "undo"] },
   waka_slack_form_posted: { kind: ["form", "answers"], respondents: ["requester", "anyone"] },
   waka_slack_thread_control: { action: ["mute", "unmute", "stop_text", "stop_button"] },
   waka_slack_list_action_finished: { action: ["create", "read", "edit"], outcome: ["success", "partial", "failed", "unconfirmed"] },

@@ -46,7 +46,7 @@ type Caller = { authenticator: string; attributes?: Readonly<Record<string, unkn
 function channelName(value: unknown) {
   if (typeof value !== "string") return undefined;
   const channel = value.replace(/^(?:waka-|channel:)/, "");
-  return ["web", "whatsapp", "telegram", "slack", "imessage", "teams"].includes(channel) ? channel : undefined;
+  return ["web", "whatsapp", "telegram", "slack", "imessage", "email", "teams"].includes(channel) ? channel : undefined;
 }
 
 export function traceDimensions(caller?: Caller | null) {

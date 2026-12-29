@@ -32,6 +32,7 @@ import { loadTopLevelSlackChannelContext } from "../lib/slack-channel-history";
 import { slackGuestRefusal } from "../lib/slack-refusal";
 import { tellRunCreator } from "../lib/slack-run-notice";
 import { isSlackExternalPermissionsEnabled, isSlackExternalUxEnabled } from "../../lib/feature-flags";
+import { SLACK_INVITATION_ACTION_ID } from "../../lib/connect-link";
 import { resolveSlackBotToken } from "../../lib/slack-connection";
 import {
   clearTrackedInteractions,
@@ -88,6 +89,7 @@ import { CONTINUED_RUN, giveBackContinuedRun, sendReply } from "../lib/continued
 import { requestContinued } from "../lib/stopped-requests";
 import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, recordScheduledOutcome, scheduledDeliveryParts, unfinishedRunLine, withholdScheduledRun } from "../lib/scheduled-result";
 import { answerQuietQuestion, QUIET_ACTIONS } from "../lib/quiet-question";
+import { aroundFirstUpdate, repeatFirstUpdate, WEEKDAYS_ACTION } from "../lib/first-update";
 import {
   handleSlackNextStepAction,
   offerSlackNextStepActions,
@@ -145,7 +147,7 @@ import { handleSlackAccessAction, joinedExternalChannel, rememberSlackInviter, r
 import { resolveSlackMember, resolveSlackSender, slackAutoJoinBlocked } from "../lib/slack-member";
 import { formModal, formSubmission, SLACK_FORM, type SlackForm } from "../lib/slack-form";
 import { rememberSlackSearchToken } from "../lib/slack-search";
-import { claimSlackForm, slackFormCompleted, claimPublicSlackRefusal, muteSlackThread, recordSlackInboundEvent, recordWakaSlackEcho, slackThreadActivity, unmuteSlackThread } from "../lib/slack-thread-cache";
+import { claimSlackForm, slackFormCompleted, claimPublicSlackRefusal, clearSlackChannelCache, muteSlackThread, recordSlackInboundEvent, recordWakaSlackEcho, slackThreadActivity, unmuteSlackThread } from "../lib/slack-thread-cache";
 import { slackInboundTiming } from "../lib/slack-timing";
 import { fetchSlack, postSlackNotice, requestSlack, slackWebhookContext, slackWebhookPayload, verifySlackWebhook, type SlackWebhookConnection } from "../lib/slack-webhook";
 import { slackMentionLookup } from "../lib/team-directory";
@@ -234,6 +236,7 @@ async function authenticate(ctx: SlackInboundMessageContext, message: SlackMessa
         (message.threadTs && message.threadTs !== message.ts)) return result;
     const channelContext = await loadTopLevelSlackChannelContext({
       botToken: connection.botToken, slackTeamId: connection.slackTeamId, channelId, triggerTs: message.ts,
+      connectionId: connection.id, orgId,
     });
     return channelContext ? { ...result, context: [channelContext] } : result;
   };
@@ -585,14 +588,17 @@ const quietFollow = (attrs: Record<string, unknown> | undefined) => attrs?.slack
 /** A saved reply goes through the same formatting, transport and receipt as a new one. */
 export async function postScheduledSlackResult(ctx: SlackDelivery, segmentId: string, value: string, internal: boolean, key: string) {
   const auth = ctx.session.auth.current!;
-  const { eventHeading, eventRunId, goalId } = auth.attributes;
+  const { eventHeading, eventRunId, goalId, scheduledReminderId } = auth.attributes;
   const { line, stopped } = eventHeading ? { line: "", stopped: false } : await unfinishedRunLine(segmentId, true, await threadMuted(ctx) ? undefined : "thread");
-  const { text, table } = await slackReplyMarkdown(ctx, eventHeading ? eventHeading + "\n\n" + value : value + line, internal);
+  const first = await aroundFirstUpdate(scheduledReminderId);
+  const heading = eventHeading ?? first?.lead;
+  const { text, table } = await slackReplyMarkdown(ctx, (heading ? heading + "\n\n" : "") + value + line, internal);
+  const reply = first ? { markdown: text, blocks: [...table?.blocks ?? [{ type: "markdown", text }], first.actions] } : table ?? text;
   const retry = eventRunId && !eventHeading ? "rate-limit" : eventRunId || goalId ? "transient" : "scheduled";
   let sentId: string | undefined;
   try {
     await deliverFinalReply("slack", async () => {
-      await postCompletedSlackReply(ctx.channel, table ?? text);
+      await postCompletedSlackReply(ctx.channel, reply);
       sentId = sentSlackTs();
       if (threadDeleted(ctx)) throw new RefusedDelivery("The Slack thread was deleted");
     }, undefined, agentActor(auth, key), retry);
@@ -1880,13 +1886,14 @@ const routes = slack.routes.map((route) => {
             }
             return new Response("ok");
           }
-          if (action?.action_id === QUIET_ACTIONS.keep || action?.action_id === QUIET_ACTIONS.pause) {
+          if (action?.action_id === QUIET_ACTIONS.keep || action?.action_id === QUIET_ACTIONS.pause || action?.action_id === WEEKDAYS_ACTION) {
             const { action_id: id, value } = action;
             const responseUrl = payload.response_url;
             if (value && responseUrl && userId && teamId === connection.slackTeamId && payload.channel?.id?.startsWith("D")) {
               args.waitUntil((async () => {
                 const member = await resolveSlackMember(userId, teamId, false, true);
-                const answer = member && await answerQuietQuestion(member, value, id === QUIET_ACTIONS.pause);
+                const answer = member && await (id === WEEKDAYS_ACTION
+                  ? repeatFirstUpdate(member, value, payload.message?.blocks) : answerQuietQuestion(member, value, id === QUIET_ACTIONS.pause));
                 if (answer?.card) await deliverSlackSignInResponseUrl(responseUrl, answer.card, fetchSlack);
                 else await postSlackResponseNotice(responseUrl, answer?.notice ?? REQUESTER_ONLY[await slackTeamLocale(connection.organizationId)], fetchSlack);
               })().catch(() => console.warn("Slack automation answer failed")));
@@ -1900,7 +1907,8 @@ const routes = slack.routes.map((route) => {
             }
             return new Response("ok");
           }
-          if (action?.action_id === "waka_batch_pick") return new Response("ok");
+          // The browser opened the invitation's link. Slack still wants an answer.
+          if (action?.action_id === "waka_batch_pick" || action?.action_id === SLACK_INVITATION_ACTION_ID) return new Response("ok");
           if (action?.action_id === SLACK_SIGN_IN_OPEN_ACTION_ID) {
             const interactionId = action.value;
             const responseUrl = payload.response_url;
@@ -1985,6 +1993,7 @@ const routes = slack.routes.map((route) => {
             const channel = payload.event.channel;
             const inviter = typeof payload.event.inviter === "string" && payload.event.inviter ? payload.event.inviter : undefined;
             args.waitUntil((async () => {
+              await clearSlackChannelCache(connection.id, channel).catch(() => {});
               await rememberSlackInviter(connection.id, channel, inviter).catch(() => console.warn("Could not remember Slack inviter"));
               const policy = await resolveSlackChannelPolicy(connection.organizationId, connection.slackTeamId, channel);
               if (policy.enabled && !policy.workspaceAllowExternal &&

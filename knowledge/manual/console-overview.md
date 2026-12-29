@@ -20,7 +20,7 @@ Main pages:
 - Chat: your private web chat with Waka in this team.
 - [Activity](activity.md): your approvals, failed scheduled automations and more.
 - [Goals](slack-goals.md): ongoing work toward a result.
-- Chat apps: connect your own WhatsApp, Telegram or iMessage, and open the team's Slack or Teams.
+- Chat apps: connect your own WhatsApp, Telegram or iMessage, [email Waka](channel-email.md) and open the team's Slack or Teams.
 - [Automations](scheduled-tasks.md): your and team automations in a list, scheduled ones in a calendar. New automation offers [templates](automation-templates.md) or your own. Edit, duplicate, pause, resume or cancel scheduled ones; pause, resume or delete event ones.
 - Integrations: accounts, custom APIs and MCP servers. Admins connect ad and social accounts here or in chat; see [Ad campaigns](ad-campaigns.md) and [Social media posts](social-media.md).
 - Docs: search, open, download or share published Docs, [sites](sites.md) and [sites with sign-in](sites-with-sign-in.md).
@@ -62,7 +62,7 @@ Switch or create teams from the top menu, subject to [early access](early-access
 
 ## Limits and boundaries
 
-- **Help and feedback**, when shown at the menu’s bottom, opens the official Slack community for everyone.
+- **Help and feedback**, if shown, opens the official Slack community.
 - Web chat takes text and files up to 100 MB each. Voice recordings are transcribed only in WhatsApp.
 - You see this team only.
 - Your operator sets up WhatsApp, Telegram, iMessage and the Slack app outside the console. Unconfigured apps say "Not available yet — ask your admin".

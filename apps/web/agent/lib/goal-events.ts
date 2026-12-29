@@ -6,12 +6,13 @@ import { ACCOUNT_NEEDS_APPROVAL, approvedForGoal, channelNotice, goalCardLocale,
 import { readableSlackSource } from "./slack-event-access";
 import { webGoalRoom } from "./web-conversation";
 
+const GMAIL_MESSAGE = "gmail.on_message_received";
 const id = z.string().trim().min(1);
 export const watchInput = z.object({
   action: z.literal("watch"), sourceId: id.optional(), slackChannel: id.optional(), webhook: id.optional(),
   connectionId: id.optional(), triggerId: id.optional(), config: z.record(z.string(), z.unknown()).optional(),
   match: z.record(id, z.array(z.union([id, z.number(), z.boolean()])).min(1))
-    .describe("Exact fields, all must match one of their values. For Gmail use threadId only. For Slack use threadId or channel. For Teams use replyTo or channel."),
+    .describe("Exact fields, all must match one of their values. For Gmail use threadId only: connectionId and match are then enough to watch for replies. For Slack use threadId or channel. For Teams use replyTo or channel."),
 });
 
 const copy = {
@@ -23,6 +24,13 @@ const copy = {
 
 export async function goalWatches(organizationId: string, reminderId: string) {
   return db.query.eventHandler.findMany({ where: { organizationId, reminderId }, columns: { sourceId: true, match: true, status: true } });
+}
+
+/** A Gmail account and thread IDs can only mean replies in those threads, so the watch needs no trigger lookup. */
+async function emailReplyTrigger(actor: GoalActor, { connectionId, match }: z.infer<typeof watchInput>) {
+  if (!connectionId || Object.keys(match).some(key => key !== "threadId")) return;
+  const [account] = await listConnectionAccounts(actor.organizationId, "gmail", actor.userId, connectionId);
+  return account && GMAIL_MESSAGE;
 }
 
 export async function planWatch(actor: GoalActor, input: z.infer<typeof watchInput>) {
@@ -38,9 +46,10 @@ export async function planWatch(actor: GoalActor, input: z.infer<typeof watchInp
   if (input.sourceId && !existing) throw new Error("Source unavailable.");
   const kind = existing ? existing.kind : input.slackChannel ? "slack_channel" : input.webhook ? "webhook" : "app";
   if (kind === "app") {
-    const options = { ...instruction, sourceId: input.sourceId, connectionId: input.connectionId, triggerId: input.triggerId, config: input.config };
+    const triggerId = input.triggerId ?? (existing ? undefined : await emailReplyTrigger(actor, input));
+    const options = { ...instruction, sourceId: input.sourceId, connectionId: input.connectionId, triggerId, config: input.config };
     const { target, pin } = await planAppTrigger(owner, options, true);
-    if (target.appTriggerId === "gmail.on_message_received" && Object.keys(input.match).some(key => key !== "threadId")) {
+    if (target.appTriggerId === GMAIL_MESSAGE && Object.keys(input.match).some(key => key !== "threadId")) {
       throw new Error("Match Gmail by threadId only.");
     }
     const [account] = await listConnectionAccounts(actor.organizationId, undefined, actor.userId, target.connectionId);

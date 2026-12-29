@@ -97,6 +97,10 @@ export function fileSender(
           const { deliverWhatsappFile } = await import("../channels/whatsapp");
           return deliver(threadId, () => deliverWhatsappFile(threadId, upload, identity, ctx.abortSignal));
         }
+        case "waka-email": {
+          const { deliverEmailFile } = await import("../channels/email");
+          return deliver(metadata?.threadId, () => deliverEmailFile(metadata?.threadId, upload, auth, ctx.abortSignal));
+        }
         case "waka-imessage": {
           const { deliverImessageFile } = await import("../channels/imessage");
           return deliver(metadata?.threadId, () => deliverImessageFile(metadata?.threadId, upload, auth, ctx.abortSignal));

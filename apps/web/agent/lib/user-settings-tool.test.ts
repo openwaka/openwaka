@@ -161,3 +161,47 @@ test("chat-app members without a console account cannot use the settings tool, a
   await assert.rejects(tool.execute({ action: "remember_context", preference: "Be brief." }, chat), /a Waka account/);
   assert.equal((await db.query.user.findFirst({ where: { id: f.userId } }))?.name, "Member");
 });
+
+test("default email team is readable and changeable only in a private chat when multiple teams have email", async t => {
+  const f = await slackWorkspace(t);
+  const secondOrgId = "org-email-" + f.orgId;
+  await db.insert(tables.organization).values({ id: secondOrgId, name: "Second Email Team", slug: "second-email-" + f.orgId, createdAt: new Date() });
+  await db.insert(tables.member).values({ id: "mem-email-" + f.memberId, organizationId: secondOrgId, userId: f.userId, role: "member", createdAt: new Date() });
+  const saved = {
+    WAKA_EMAIL_ADDRESS: process.env.WAKA_EMAIL_ADDRESS,
+    WAKA_EMAIL_ORGS: process.env.WAKA_EMAIL_ORGS,
+    RESEND_API_KEY: process.env.RESEND_API_KEY,
+    RESEND_WEBHOOK_SECRET: process.env.RESEND_WEBHOOK_SECRET,
+  };
+  t.after(async () => {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.cacheKey, f.userId));
+    await db.delete(tables.organization).where(eq(tables.organization.id, secondOrgId));
+  });
+  Object.assign(process.env, {
+    WAKA_EMAIL_ADDRESS: "waka@example.test", WAKA_EMAIL_ORGS: "*",
+    RESEND_API_KEY: "re_test_key", RESEND_WEBHOOK_SECRET: "whsec_test",
+  });
+  const ctx = webChat(f);
+  const { user_settings: tool } = await evaluate(ctx);
+  const before = await tool.execute({ action: "get" }, ctx);
+  assert.equal(before.defaultEmailOrg, null);
+  assert.equal(before.emailTeams.length, 2);
+
+  const updated = await tool.execute({ action: "update", defaultEmailOrg: secondOrgId }, ctx);
+  assert.equal(updated.settings.defaultEmailOrg, secondOrgId);
+  const cleared = await tool.execute({ action: "update", defaultEmailOrg: null }, ctx);
+  assert.equal(cleared.settings.defaultEmailOrg, null);
+
+  await assert.rejects(tool.execute({ action: "update", defaultEmailOrg: "org-not-mine" }, ctx), /not available for email/);
+  await assert.rejects(tool.execute({ action: "get", defaultEmailOrg: secondOrgId }, ctx), /Use update/);
+
+  const shared = f.makeContext("CROOM");
+  const sharedSettings = await tool.execute({ action: "get" }, shared);
+  assert.equal("defaultEmailOrg" in sharedSettings, false);
+  assert.equal("emailTeams" in sharedSettings, false);
+  await assert.rejects(tool.execute({ action: "update", defaultEmailOrg: secondOrgId }, shared), /one-to-one/);
+});

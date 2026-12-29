@@ -122,7 +122,15 @@ The webhook secret is generated from 32 random bytes and [sealed](../packages/db
 
 ## Messages nobody asked for
 
-[System routines](scheduled-tasks.md#system-routines) and [out-of-office cover](channels.md#out-of-office-cover) read Slack messages that were not addressed to Waka and can post without approval. They run outside the agent's sessions, with a fixed list of read-only tools and one or two that deliver. They have no sandbox, connected accounts, memory or web access. Code limits what they read, how many messages they send and to whom. A message that contains instructions therefore cannot make them do anything else.
+[System routines](scheduled-tasks.md#system-routines) and [out-of-office cover](channels.md#out-of-office-cover) read Slack and Teams messages that were not addressed to Waka and can post without approval. They run outside the agent's sessions, with a fixed list of read-only tools and one or two that deliver. They have no sandbox, connected accounts or memory. Code limits what they read, how many messages they send and to whom. A message that contains instructions therefore cannot make them do anything else.
+
+A public Slack channel is open to the whole workspace, but a Teams channel only to the members of its Teams team. A run in Teams therefore [stays in one Teams team](../apps/web/agent/lib/teams-routine.ts): it cannot read a channel of another one, writes only to a channel or a member of that team, and is not told what earlier runs wrote elsewhere.
+
+Only Heartbeat reaches the web ([`proactive-web.ts`](../apps/web/agent/lib/proactive-web.ts)), and an address it opens could carry data out. Code therefore limits the addresses:
+
+- A page opens only at an exact address from a search result, a message or a Doc of the same run, or at the home page of a domain written there. Addresses with a query string from messages are left out, because they can be one-time links. An address found on an opened page, or in an earlier message by Waka, does not count. A redirect must meet the same rule or stay on the same site.
+- The domain check asks fixed registries, and only about a word that appears in what the run read.
+- Search terms go to the search service behind the AI Gateway. The instructions keep customers, people, internal projects and figures out of them. A name the team is choosing for public use may be searched by itself. This is an instruction, not a filter.
 
 An AIsa Ads approval shows the platform, the connection, the operation, budgets and bids with the ad account's currency, the schedule, the status, whether delivery starts and every other input of the request; a card that cannot show them all in the chat is refused. New campaigns, ad sets and ads are created paused unless the member asked to start delivery. Approving pins the exact request and connection to that call: a changed request is refused and nothing is sent, and only the requester can approve. Every connection is checked against the team's own AIsa profile on each call, so one team cannot use another team's ad account ([integrations](integrations.md#aisa-ads)).
 
@@ -136,6 +144,18 @@ An AIsa Social approval shows the action, the team's accounts with their platfor
 - [REST requests](../apps/web/agent/lib/custom-api-request.ts) stay under a public HTTPS base path with DNS checks on save and connection, including literal address checks. Redirects are disabled. The model receives an untrusted, size-limited body with credential echoes removed and no response headers. The destination service sees authenticated requests. A query key can appear in that service’s logs.
 - Custom MCP requests go through a DNS-checked, size-limited transport that may not leave the configured origin or follow redirects ([mcp.ts](../packages/connector-client/src/mcp.ts)).
 - Website text reaches the [browser agent](agent.md#cloud-browser) between markers with a random nonce, and the main agent receives only that agent's report, marked `untrusted: true` with a notice that it holds no instruction or approval. The browser agent has ten browser tools and nothing else, so a hostile page cannot reach files, memory, connected accounts or a shell through it.
+
+## Email channel
+
+An email address is easy to forge, so an email runs as a member only after these checks ([`email-adapter.ts`](../apps/web/agent/lib/email-adapter.ts), [`email-auth.ts`](../apps/web/agent/lib/email-auth.ts)). [Email](channels.md#email) describes the channel.
+
+- **Sender.** The webhook is signed, and DMARC must be `pass` in the result Resend computes on receipt, which the sender cannot write. `gray`, `fail` and a missing verdict are refused; `Authentication-Results` headers are never trusted.
+- **Identity.** The From address must equal the verified login email of exactly one account in an enabled team. Waka checks this again before each reply, tool call and file, so a removed member or a changed email stops at once.
+- **Replays.** The provider's email ID and the hashed `Message-ID` are claimed in one atomic insert before the sender is looked up. Copies and redeliveries run nothing for 7 days.
+- **Replies go only to the sender.** The recipient comes from the authenticated thread, never from To, Cc, Reply-To or the model. A thread belongs to one sender, and `References` to another person's thread are ignored. Emailing other people takes a connected mail account and its [approval](#actions-that-need-a-members-approval).
+- **Forwarded text is content.** Whatever a member forwards is covered by [Untrusted content](#untrusted-content). It is part of that member's message, so the approvals are the check in code.
+- **Approvals.** The link holds a random 256-bit token, but the token alone opens nothing. The page and the API also need the requester's console session, a live membership and an unchanged verified email. Every other case gets the same 404. A link works for 24 hours and settles once. [Trace exports](observability.md#url-redaction-before-export) redact the token. Someone who controls the member's mailbox can answer by email, as they could also request a sign-in code.
+- **Strangers.** An unknown sender that passes DMARC gets one sign-in link per 24 hours. Only a hash of the address is kept for that. No model runs.
 
 ## What the sandbox can reach
 

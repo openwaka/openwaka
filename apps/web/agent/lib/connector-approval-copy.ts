@@ -182,7 +182,7 @@ export function reviewableConnectorInput(item: Item) {
   }
 }
 
-function fields(item: Item, locale: Locale, excerpt: number, web: boolean, card = false) {
+function fields(item: Item, locale: Locale, excerpt: number, web: boolean, card = false, multilineBody = card) {
   const to: string[] = [], subject: string[] = [], body: string[] = [], extra: string[] = [], letter: string[] = [];
   // The same as `to` and `extra` for a review with numbers: one row for a person, and one for each entry of any other list.
   const people: Row[] = [], others: Row[] = [];
@@ -219,7 +219,7 @@ function fields(item: Item, locale: Locale, excerpt: number, web: boolean, card 
     }
     if (value == null || value === "") return;
     const role = parent || field;
-    const multiline = card && textField.test(field) && !parent && !destination.test(role);
+    const multiline = (card || multilineBody) && textField.test(field) && !parent && !destination.test(role);
     const text = multiline ? cardLines(String(value)) : String(value).replace(/\s+/g, " ").trim();
     if (destination.test(role) && !(card && role === "attendees")) {
       to.push(displayText(text, web));
@@ -229,8 +229,8 @@ function fields(item: Item, locale: Locale, excerpt: number, web: boolean, card 
     else if (textField.test(field) && !parent) {
       const suffix = { en: "… (preview)", zh: "…（节选）", de: "… (Auszug)", "pt-BR": "… (trecho)" };
       const chars = text.length > excerpt ? Array.from(text) : null;
-      const shown = chars && chars.length > excerpt ? chars.slice(0, excerpt).join("") + suffix[locale] : text;
-      body.push(card ? shown.replaceAll("\n", "\n  ") : displayText(shown, web));
+      const shown = chars && chars.length > excerpt ? chars.slice(0, excerpt).join("").trimEnd() + suffix[locale] : text;
+      body.push(shown);
       letter.push(cardLines(String(value), Infinity));
     } else {
       const label = role.replace(/^(cc|bcc) recipients$/, "$1");
@@ -246,7 +246,21 @@ function fields(item: Item, locale: Locale, excerpt: number, web: boolean, card 
     }
   }
   for (const [key, value] of Object.entries(item.input ?? {})) visit(key, value);
-  return { to: to.join(", "), subject: subject.join(" / "), body: body.join(" / "), extra, letter: letter.join("\n\n"),
+  const hasMultiline = body.some(part => part.includes("\n"));
+  let formattedBody: string;
+  if (card) {
+    formattedBody = hasMultiline ? body.join("\n\n").replaceAll("\n", "\n  ") : body.join(" / ");
+  } else if (multilineBody && hasMultiline) {
+    const label = displayText(cardFields.body[locale] + ":", web);
+    const lines = body.flatMap((part, idx) => [
+      ...(idx > 0 ? [""] : []),
+      ...part.split("\n").map(line => line ? "  " + displayText(line, web) : ""),
+    ]);
+    formattedBody = [label, ...lines].join(web ? ROW_BREAK : "\n");
+  } else {
+    formattedBody = body.map(part => displayText(part, web)).join(" / ");
+  }
+  return { to: to.join(", "), subject: subject.join(" / "), body: formattedBody, extra, letter: letter.join("\n\n"),
     people, others: others.map(row => row.label + row.text) };
 }
 
@@ -313,7 +327,8 @@ function shorten(item: Item, kind: Kind, excerpt: number) {
     }
     if (nested(value)) return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, visit(k, v, keep)]));
     if (typeof value !== "string" || keep || place.test(name)) return value;
-    return cut(displayText(value, false), textField.test(name) ? excerpt : Math.max(LONG, excerpt));
+    const text = textField.test(name) ? cardLines(value) : displayText(value, false);
+    return cut(text, textField.test(name) ? excerpt : Math.max(LONG, excerpt));
   }
   const input = Object.fromEntries(Object.entries(item.input ?? {}).map(([key, value]) => [key, visit(key, value, key === "attachments")]));
   return {
@@ -496,7 +511,7 @@ export function singlePrompt(item: Item & { reason?: ReviewReason; account?: str
   }
   const prompt = fitPreview(limits[channel] ?? 1024, excerpt => {
     const short = slack && excerpt !== Infinity ? shorten(item, kind, excerpt) : null;
-    const { to, subject, body, extra } = fields(short ? { ...item, input: short.input } : item, locale, short ? Infinity : excerpt, web, channel === "waka-teams");
+    const { to, subject, body, extra } = fields(short ? { ...item, input: short.input } : item, locale, short ? Infinity : excerpt, web, channel === "waka-teams", true);
     const targeted = ["email", "draft", "message", "invite", "reply", "forward"].includes(kind) && to;
     const heading = locale === "de"
       ? insertBeforeGermanVerb(verb, source + (targeted ? ` an ${to}` : "")) + "?"
@@ -587,7 +602,7 @@ export function batchPrompt(input: ConnectorBatch & { channelService?: string; s
   const heading: Words = emails
     ? { en: `Send ${count} emails`, zh: `发送 ${count} 封邮件`, "pt-BR": `Enviar ${count} e-mails`, de: `${count} E-Mails senden` }
     : { en: `Proceed with these ${count} actions`, zh: `执行以下 ${count} 项操作`, "pt-BR": `Realizar estas ${count} ações`, de: `Diese ${count} Aktionen ausführen` };
-  const numbered = channel === "waka-whatsapp" || channel === "waka-imessage";
+  const numbered = channel === "waka-whatsapp" || channel === "waka-imessage" || channel === "waka-email";
   const slack = channel === "waka-slack";
   const failure = "The full target list exceeds this chat's approval card limit. A smaller list may fit.";
   const title = withAccount(files?.heading ?? heading[locale], source, locale);

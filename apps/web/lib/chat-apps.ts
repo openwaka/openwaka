@@ -3,6 +3,8 @@ import { db, readImessageSettings, readWhatsappSettings } from "@waka/db";
 import { readSlackSettings } from "./slack-config";
 import { telegramBotToken } from "./telegram-bot";
 
+export { emailChannelConfigured } from "./email-channel-config";
+
 export type ChatAppId = "whatsapp" | "telegram" | "imessage" | "slack";
 
 export function slackConfigured(env: NodeJS.ProcessEnv = process.env): boolean {

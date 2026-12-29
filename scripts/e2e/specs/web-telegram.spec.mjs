@@ -61,6 +61,13 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
         models: [{ slug: model, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.6", contextWindowTokens: 200_000 }] }],
         providerAliases: {},
       }));
+    } else if (req.url?.endsWith("/decision-model")) {
+      const consent = JSON.stringify(input.stateParts).includes("行，就这样");
+      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ answers: {
+        consent: { type: "boolean", probability: consent ? 1 : 0 },
+        cancel: { type: "boolean", probability: 0 },
+        unrelated: { type: "boolean", probability: 0 },
+      } }));
     } else if (req.url?.endsWith("/language-model")) {
       modelCalls.push(input);
       const prompt = JSON.stringify(input.prompt);
@@ -367,8 +374,8 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     await waitFor(
       () => botCalls.some(({ method, input }) =>
         method === "editMessageText" && Number(input.message_id) === zhApproval.id &&
-        typeof input.text === "string" && input.text.endsWith("\n\n无需再确认")),
-      { message: "localized Telegram approval status edit (无需再确认)" },
+        typeof input.text === "string" && input.text.endsWith("\n\n已收到你的新消息，原卡上的操作没有执行。")),
+      { message: "localized Telegram approval status edit (已收到你的新消息，原卡上的操作没有执行。)" },
     );
     t.assert.equal(
       (await t.query('SELECT id FROM reminder WHERE "organizationId" = $1 AND title = $2', [team.id, "喝水提醒"])).length,

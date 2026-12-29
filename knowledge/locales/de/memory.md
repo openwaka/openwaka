@@ -21,7 +21,7 @@ Unter **Skills → Meine Präferenzen** sehen Sie Ihre persönlichen Erinnerunge
 
 Das Gedächtnis braucht eingerichteten Dateispeicher in der Installation (auf openwaka.com ist er es). Welches Gedächtnis gilt, hängt davon ab, wo Sie sprechen:
 
-- Ihr Eins-zu-eins-Chat (Web, verknüpftes WhatsApp, Telegram oder iMessage, Slack-Direktnachricht): Team und persönlich, jeweils lesen und schreiben.
+- Ihr Eins-zu-eins-Chat (Web, verknüpftes WhatsApp, Telegram oder iMessage, E-Mail, Slack-Direktnachricht): Team und persönlich, jeweils lesen und schreiben.
 - Nutzen Sie nur Slack, können Sie das Team-Gedächtnis für Team-Fakten und das Kanal-Gedächtnis für Fakten nutzen, die in einem internen Slack-Kanal geteilt werden. In einer Slack-Direktnachricht steht nur das Team-Gedächtnis zur Verfügung. Für persönliche Vorlieben melden Sie sich mit Slack bei Waka an. Vollwertige Mitglieder des Workspaces treten damit dem verbundenen Team bei. Sie können auch dieselbe verifizierte E-Mail-Adresse wie in Ihrem Slack-Profil nutzen und per Einladung oder Einladungslink beitreten. Waka ordnet das Konto automatisch zu, sobald Sie ihm das nächste Mal schreiben. Ein Verknüpfungscode ist nicht nötig.
 - Interner öffentlicher Slack-Kanal: Team und Kanal, jeweils lesen und schreiben.
 - Interner privater Slack-Kanal oder Gruppen-Direktnachricht: Kanal lesen und schreiben. Das Team-Gedächtnis kann gelesen, aber nicht geändert werden.

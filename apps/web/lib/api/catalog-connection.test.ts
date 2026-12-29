@@ -18,6 +18,7 @@ import {
   connectModes,
   deleteOAuthApplication,
   disconnectServiceAccount,
+  finishChatAttempt,
   renameServiceAccount,
   updateServiceAccountExternalAccess,
   updateServiceAccountScope,
@@ -2420,6 +2421,158 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       setOomolTeamClientForTests(undefined);
       setOomolProjectClientForTests(undefined);
       await project.close();
+      resetCatalogCacheForTests();
+      await resetOrg(orgA);
+    }
+  });
+
+  it("blocks in-flight new hidden-service authorizations across web polling and chat callbacks while letting in-flight reconnects finish", async () => {
+    await resetOrg(orgA);
+    resetCatalogCacheForTests();
+    const details = new Map<string, ServiceDetail>([
+      ["gmail", policyDetail("default_only", true, "gmail")],
+      ["slack", { ...policyDetail("default_only", true, "slack"), displayName: "Slack" }],
+    ]);
+    setOomolTeamClientForTests({
+      async listServices() {
+        return { services: [...details.values()], totalCount: details.size };
+      },
+      async getService(service: string) {
+        const hit = details.get(service);
+        if (!hit) throw new OomolConnectorError(404, "not_found", "Not found");
+        return hit;
+      },
+    });
+    const fixture = new CatalogTeamFixture();
+    await fixture.start();
+    const client = fixture.projectClient();
+    setOomolProjectClientForTests(client);
+    try {
+      const cfg = await client.createCustomOAuthConfig({
+        service: "slack",
+        slug: "legacy-slack-oauth",
+        client: { clientId: "cid", clientSecret: "csec", redirectUri: "http://localhost:3000/api/connector-oauth/callback", scopes: [] },
+      });
+
+      // Keep an existing active named Slack account to ensure blocked pre-rollout attempts never touch it.
+      const existingId = randomUUID();
+      await db.insert(tables.connection).values({
+        id: existingId, organizationId: orgA, provider: "slack", accountLabel: "Existing Slack", status: "active",
+        connectedByUserId: admin, remoteUserId: orgA, connectedAccountId: "acct-existing",
+        providerConfigId: cfg.id, remoteProjectId: client.projectId,
+      });
+
+      // 1) Web polling path:
+      // 1a) Pre-rollout new unnamed attempt that finished OAuth at provider -> must NOT activate, must revoke remote account & delete row.
+      const webNewReq = await client.link({ providerConfigId: cfg.id, userId: orgA, returnUri: "http://localhost:3000/connector/callback" });
+      fixture.markConnected(webNewReq.id, "acct-blocked-web");
+      const webNewId = randomUUID();
+      await db.insert(tables.connection).values({
+        id: webNewId, organizationId: orgA, provider: "slack", accountLabel: null, status: "pending",
+        connectedByUserId: admin, remoteUserId: orgA, startAttemptId: randomUUID(),
+        connectionRequestId: webNewReq.id, providerConfigId: cfg.id, remoteProjectId: client.projectId,
+      });
+
+      // 1b) Pre-rollout new unnamed attempt still initiated at provider + half-started unnamed attempt without requestId -> both deleted immediately.
+      const webInitReq = await client.link({ providerConfigId: cfg.id, userId: orgA, returnUri: "http://localhost:3000/connector/callback" });
+      const webInitId = randomUUID();
+      const webHalfId = randomUUID();
+      await db.insert(tables.connection).values([
+        {
+          id: webInitId, organizationId: orgA, provider: "slack", accountLabel: null, status: "pending",
+          connectedByUserId: admin, remoteUserId: orgA, startAttemptId: randomUUID(),
+          connectionRequestId: webInitReq.id, providerConfigId: cfg.id, remoteProjectId: client.projectId,
+        },
+        {
+          id: webHalfId, organizationId: orgA, provider: "slack", accountLabel: null, status: "pending",
+          connectedByUserId: admin, remoteUserId: orgA, startAttemptId: randomUUID(),
+          connectionRequestId: null, providerConfigId: cfg.id, remoteProjectId: client.projectId,
+        },
+      ]);
+
+      // 1c) Pre-rollout in-flight reconnect of an existing named account -> must still complete cleanly.
+      const webReconnectReq = await client.link({ providerConfigId: cfg.id, userId: orgA, returnUri: "http://localhost:3000/connector/callback" });
+      fixture.markConnected(webReconnectReq.id, "acct-reconnected-web");
+      const webReconnectId = randomUUID();
+      await db.insert(tables.connection).values({
+        id: webReconnectId, organizationId: orgA, provider: "slack", accountLabel: "Reconnecting Slack", status: "pending",
+        connectedByUserId: admin, remoteUserId: orgA, startAttemptId: randomUUID(),
+        connectionRequestId: webReconnectReq.id, providerConfigId: cfg.id, remoteProjectId: client.projectId,
+      });
+
+      const webPage = await listServiceAccounts(actor(), "slack");
+      assert.ok(!("ok" in webPage));
+      if ("ok" in webPage) return;
+      assert.deepEqual(webPage.accounts.map((a) => [a.label, a.status]).sort(), [
+        ["Existing Slack", "active"],
+        ["Reconnecting Slack", "active"],
+      ]);
+      assert.equal(await db.query.connection.findFirst({ where: { id: webNewId } }), undefined);
+      assert.equal(await db.query.connection.findFirst({ where: { id: webInitId } }), undefined);
+      assert.equal(await db.query.connection.findFirst({ where: { id: webHalfId } }), undefined);
+      assert.ok(fixture.deletedAppIds.includes("acct-blocked-web"));
+      assert.equal(fixture.hasApp("acct-blocked-web"), false);
+      assert.equal(fixture.hasApp("acct-reconnected-web"), true);
+      const existingAfterWeb = await db.query.connection.findFirst({ where: { id: existingId } }).then(requireRow);
+      assert.equal(existingAfterWeb.status, "active");
+      assert.equal(existingAfterWeb.connectedAccountId, "acct-existing");
+      const reconnectedAfterWeb = await db.query.connection.findFirst({ where: { id: webReconnectId } }).then(requireRow);
+      assert.equal(reconnectedAfterWeb.status, "active");
+      assert.equal(reconnectedAfterWeb.connectedAccountId, "acct-reconnected-web");
+
+      // 2) Chat callback path (finishChatAttempt):
+      // 2a) Pre-rollout new unnamed attempt that finished OAuth at provider -> fails, revokes remote account, deletes row, leaves existing active account untouched.
+      const chatNewReq = await client.link({ providerConfigId: cfg.id, userId: orgA, returnUri: "http://localhost:3000/connect/callback" });
+      fixture.markConnected(chatNewReq.id, "acct-blocked-chat");
+      const chatNewId = randomUUID();
+      const chatNewAttempt = randomUUID();
+      await db.insert(tables.connection).values({
+        id: chatNewId, organizationId: orgA, provider: "slack", accountLabel: null, status: "pending",
+        connectedByUserId: admin, remoteUserId: orgA, startAttemptId: chatNewAttempt,
+        connectionRequestId: chatNewReq.id, providerConfigId: cfg.id, remoteProjectId: client.projectId,
+      });
+
+      const chatNewOutcome = await finishChatAttempt({
+        organizationId: orgA,
+        connectionId: chatNewId,
+        attemptId: chatNewAttempt,
+        requestId: chatNewReq.id,
+        label: "Should Not Activate",
+      });
+      assert.deepEqual(chatNewOutcome, { state: "failed" });
+      assert.equal(await db.query.connection.findFirst({ where: { id: chatNewId } }), undefined);
+      assert.ok(fixture.deletedAppIds.includes("acct-blocked-chat"));
+      assert.equal(fixture.hasApp("acct-blocked-chat"), false);
+      const existingAfterChat = await db.query.connection.findFirst({ where: { id: existingId } }).then(requireRow);
+      assert.equal(existingAfterChat.status, "active");
+      assert.equal(existingAfterChat.connectedAccountId, "acct-existing");
+
+      // 2b) Pre-rollout in-flight reconnect of an existing named account -> completes cleanly via chat callback.
+      const chatReconnectReq = await client.link({ providerConfigId: cfg.id, userId: orgA, returnUri: "http://localhost:3000/connect/callback" });
+      fixture.markConnected(chatReconnectReq.id, "acct-reconnected-chat");
+      const chatReconnectId = randomUUID();
+      const chatReconnectAttempt = randomUUID();
+      await db.insert(tables.connection).values({
+        id: chatReconnectId, organizationId: orgA, provider: "slack", accountLabel: "Reconnecting Chat Slack", status: "pending",
+        connectedByUserId: admin, remoteUserId: orgA, startAttemptId: chatReconnectAttempt,
+        connectionRequestId: chatReconnectReq.id, providerConfigId: cfg.id, remoteProjectId: client.projectId,
+      });
+
+      const chatReconnectOutcome = await finishChatAttempt({
+        organizationId: orgA,
+        connectionId: chatReconnectId,
+        attemptId: chatReconnectAttempt,
+        requestId: chatReconnectReq.id,
+      });
+      assert.deepEqual(chatReconnectOutcome, { state: "connected", label: "Reconnecting Chat Slack", serviceName: "Slack" });
+      assert.equal(fixture.hasApp("acct-reconnected-chat"), true);
+      const reconnectedAfterChat = await db.query.connection.findFirst({ where: { id: chatReconnectId } }).then(requireRow);
+      assert.equal(reconnectedAfterChat.status, "active");
+      assert.equal(reconnectedAfterChat.connectedAccountId, "acct-reconnected-chat");
+    } finally {
+      setOomolTeamClientForTests(undefined);
+      setOomolProjectClientForTests(undefined);
+      await fixture.close();
       resetCatalogCacheForTests();
       await resetOrg(orgA);
     }

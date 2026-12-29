@@ -1344,7 +1344,9 @@ async function confirmPending(actor: OrgActor, loadDetail: CatalogTeamClient["ge
     const polling =
       row.remoteProjectId === project.projectId && row.connectionRequestId && row.providerConfigId && row.startAttemptId;
     if (polling) await confirmOne(row, project, stale, loadDetail);
-    else if (stale && row.startAttemptId) await failAttempt(row.id, row.startAttemptId);
+    else if ((stale || (isHiddenCatalogService(row.provider) && !row.accountLabel)) && row.startAttemptId) {
+      await failAttempt(row.id, row.startAttemptId);
+    }
   }
 }
 
@@ -1356,6 +1358,7 @@ async function confirmOne(row: ConnectionRow, project: CatalogProjectClient, sta
   const providerConfigId = row.providerConfigId;
   const remoteProjectId = row.remoteProjectId;
   if (!requestId || !attemptId || !providerConfigId || !remoteProjectId) return "failed";
+  const blockedNewHidden = isHiddenCatalogService(row.provider) && !row.accountLabel;
   try {
     const remote = await project.getConnectionRequest(requestId, {
       id: requestId,
@@ -1371,6 +1374,20 @@ async function confirmOne(row: ConnectionRow, project: CatalogProjectClient, sta
       remote.projectId === remoteProjectId &&
       remote.providerConfigId === providerConfigId &&
       remote.externalUserId === row.remoteUserId;
+    if (blockedNewHidden) {
+      // Never activate a pre-rollout unnamed hidden-service attempt. Named in-flight reconnects
+      // (row.accountLabel !== null) stay allowed to finish because claimAttempt already revoked the old grant.
+      const failed = await failAttempt(row.id, attemptId, requestId);
+      if (matches && accountId) {
+        await forgetAccount(project, { userId: row.remoteUserId, providerConfigId, connectedAccountId: accountId });
+      }
+      if (failed) {
+        captureProductEvent("waka_connection_failed", { orgId: row.organizationId, userId: row.connectedByUserId }, {
+          kind: "connector", provider_class: "catalog", phase: "exchange", reason: stale ? "expired" : "provider",
+        });
+      }
+      return "failed";
+    }
     if (matches && accountId) {
       const activated = await activateAttempt(row, attemptId, {
         connectedAccountId: accountId,
@@ -1413,10 +1430,10 @@ async function confirmOne(row: ConnectionRow, project: CatalogProjectClient, sta
     return "pending";
   } catch (error) {
     logOomolFailure(error, row.organizationId);
-    if ((error instanceof OomolConnectorError && error.errorCode === "identity_mismatch") || stale) {
+    if (blockedNewHidden || (error instanceof OomolConnectorError && error.errorCode === "identity_mismatch") || stale) {
       if (await failAttempt(row.id, attemptId, requestId)) {
         captureProductEvent("waka_connection_failed", { orgId: row.organizationId, userId: row.connectedByUserId }, {
-          kind: "connector", provider_class: "catalog", phase: "exchange", reason: stale ? "expired" : "identity",
+          kind: "connector", provider_class: "catalog", phase: "exchange", reason: stale ? "expired" : blockedNewHidden ? "provider" : "identity",
         });
       }
       return "failed";

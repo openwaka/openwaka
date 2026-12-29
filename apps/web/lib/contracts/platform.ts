@@ -150,6 +150,8 @@ const PlatformEarlyAccessApplicationSchema = z.object({
   approvalEmailSentAt: timestamp.nullable(), expiresAt: timestamp.nullable(), deletesAt: timestamp.nullable(), claimedAt: timestamp.nullable(),
   organization: z.object({ id: z.string(), name: z.string() }).strict().nullable(),
   existingAccount: z.boolean(), hadCredits: z.boolean(),
+  /** Another application, in any state, came from the same address under a different `+tag`. */
+  sameAddressApplied: z.boolean(),
 }).strict();
 export type PlatformEarlyAccessApplication = z.infer<typeof PlatformEarlyAccessApplicationSchema>;
 export const ListPlatformEarlyAccessResponseSchema = z.object({

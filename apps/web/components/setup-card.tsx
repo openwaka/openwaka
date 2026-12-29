@@ -6,7 +6,7 @@ import { Popover } from "@base-ui/react/popover";
 import { cn } from "cn";
 import { X } from "lucide-react";
 
-import { RAIL_BLOCK } from "@/components/sidebar-rail";
+import { RAIL_BLOCK, useRail } from "@/components/sidebar-rail";
 import { useCredits } from "@/components/starter-reward";
 import { buttonVariants } from "@/components/ui/button";
 import { useSidebar } from "@/components/ui/sidebar";
@@ -62,6 +62,7 @@ type SetupCardProps = { card: NonNullable<ReturnType<typeof setupCard>>; onDismi
 
 /** The narrow sidebar's way back to the setup page: the steps done as a ring, and the details beside it on a click. */
 export function SetupEntry({ card, onDismiss }: SetupCardProps) {
+  const { iconsOnly } = useRail();
   const { t } = useLocale();
   const [open, setOpen] = React.useState(false);
   const next = React.useRef<HTMLAnchorElement>(null);
@@ -83,7 +84,7 @@ export function SetupEntry({ card, onDismiss }: SetupCardProps) {
           </svg>
           <span className="relative">{card.done}/{card.total}</span>
         </span>
-        <span>{t("setupNav")}</span>
+        {iconsOnly ? null : <span>{t("setupNav")}</span>}
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="right" align="end" sideOffset={12} collisionPadding={8} className="isolate z-50">

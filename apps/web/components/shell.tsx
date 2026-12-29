@@ -12,7 +12,7 @@ import { unreadWaiting } from "@/lib/activity-feed";
 import { ArrowLeft, Building2, CalendarDays, Folder, GraduationCap, Inbox, Lock, MessageCircle, Plug, Smartphone, Target, User, Users, Wallet } from "lucide-react";
 import { OrgSwitcher } from "@/components/org-switcher";
 import { SETUP_HREF, SetupCard, SetupEntry, useSetupStatus } from "@/components/setup-card";
-import { RAIL_INSET, RailLink } from "@/components/sidebar-rail";
+import { RAIL_INSET, RailLink, useRail } from "@/components/sidebar-rail";
 import { SkillsSidebarContent } from "@/components/skills-sidebar";
 import { SkillsWorkspaceProvider, useSkillsWorkspace } from "@/components/skills-workspace";
 import { RewardToasts } from "@/components/starter-reward";
@@ -363,6 +363,7 @@ export function Shell({ children, billing = null, goalsHint, activityHint, commu
   // Treat a missing pathname outside the router context as an empty path so rendering can continue.
   const pathname = usePathname() ?? "";
   const { t } = useLocale();
+  const rail = useRail();
   const standalone = isStandaloneAuthPath(pathname);
 
   const announceJoin = React.useEffectEvent((team: string) => toast.success(t("joinedToast", { org: team })));
@@ -398,7 +399,7 @@ export function Shell({ children, billing = null, goalsHint, activityHint, commu
       <title>{pageTitle}</title>
       <CommunityUrl value={communityUrl}><WorkbenchOrgProvider goalsHint={goalsHint} activityHint={activityHint}>
         <SkillsWorkspaceProvider>
-          <SidebarProvider>
+          <SidebarProvider style={{ "--sidebar-width": rail.width } as React.CSSProperties}>
             <ShellFrame pathname={pathname} settings={settings} billing={billing} communityUrl={communityUrl}>
               {children}
             </ShellFrame>

@@ -54,9 +54,8 @@ Tell Waka a lasting preference, such as “Start my weekly reports with decision
 - “Who hasn’t accepted our invitation?” or “Revoke the invitation for leo@example.com.”
 - “Only let ana@example.com use Waka in Teams” or “Use Claude Haiku in the Teams channel deals.” Ask privately for access lists or other Teams teams; a Teams channel lists only its own team.
 - “Ask our admins for more credits.” The request names the admins who will get the email. You can send one every 10 minutes.
-- “Which automation templates suit us?”
 
-If settings change after the card appears, ask again; the old approval no longer counts.
+If settings change after the card appears, ask again.
 
 In direct chat, disconnect your app or change its sharing. Admins can change outside access or API permissions and install [outside skills](skills.md) in verified internal chats, always after preview and approval.
 
@@ -70,6 +69,7 @@ These stay in the web console:
 - Creating, resetting or viewing the invite link.
 - Opening Waka in Teams to everyone again after limiting it.
 - Deleting your account or team.
+- The [console's appearance](console-overview.md), set in each browser.
 
 Waka never shows an API's or server's address or keys in chat. Without email on your installation, an admin copies the invitation links from Members, and credit requests are unavailable.
 

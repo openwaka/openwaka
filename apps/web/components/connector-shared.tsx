@@ -192,7 +192,7 @@ export function ServiceIcon({ name, url, className = "size-[38px]" }: { name: st
     <img
       src={url}
       alt=""
-      className={`shrink-0 object-contain [color-scheme:light] ${className}`}
+      className={`shrink-0 object-contain [color-scheme:light] dark:rounded-md dark:bg-white dark:p-1 ${className}`}
       onError={() => setFailed(true)}
       onLoad={(event) => {
         const image = event.currentTarget;

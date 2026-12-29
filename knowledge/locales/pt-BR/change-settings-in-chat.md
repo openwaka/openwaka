@@ -63,6 +63,7 @@ Isto continua no console na web:
 - Criar, redefinir ou ver o link de convite.
 - Liberar de novo a Waka no Teams para todos depois de limitar o uso a pessoas escolhidas.
 - Excluir sua conta ou a equipe.
+- A [aparência do console](console-overview.md), escolhida em cada navegador.
 
 A Waka nunca mostra no chat o endereço nem as chaves de uma API ou de um servidor. Sem e-mail configurado na instalação, um admin copia os links de convite em Membros, e não é possível pedir créditos.
 

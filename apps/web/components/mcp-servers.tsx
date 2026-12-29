@@ -807,7 +807,7 @@ function McpServerIcon({ icons, className = "size-[38px]" }: { icons: readonly s
       src={src}
       alt=""
       referrerPolicy="no-referrer"
-      className={`shrink-0 object-contain [color-scheme:light] ${className}`}
+      className={`shrink-0 object-contain [color-scheme:light] dark:rounded-md dark:bg-white dark:p-1 ${className}`}
       onError={() => setFailed({ list, count: index + 1 })}
     />
   );

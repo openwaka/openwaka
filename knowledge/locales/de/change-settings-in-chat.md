@@ -63,6 +63,7 @@ Das bleibt in der Web-Konsole:
 - Den Einladungslink erstellen, zurücksetzen oder ansehen.
 - Waka in Teams wieder für alle öffnen, nachdem die Nutzung auf ausgewählte Personen beschränkt wurde.
 - Ihr Konto oder das Team löschen.
+- Die [Darstellung der Konsole](console-overview.md), die Sie in jedem Browser einzeln wählen.
 
 Waka zeigt im Chat nie die Adresse oder die Schlüssel einer API oder eines Servers. Ohne eingerichtete E-Mail kopiert ein Admin die Einladungslinks unter Mitglieder, und Guthabenanfragen sind nicht möglich.
 

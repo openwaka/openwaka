@@ -9,6 +9,7 @@ import { mermaid } from "@streamdown/mermaid";
 import { ChatMedia } from "@/components/chat-media";
 import { CommunityUrl } from "@/components/community-url";
 import { ChatDocCard, ChatEmail, ChatFileCard, ChatFileLink, mailtoAddress } from "@/components/chat-reply-parts";
+import { useHtmlTheme } from "@/hooks/use-html-theme";
 import { chatFileRefs, chatFileRef, type ChatFileRef } from "@/lib/chat-file-links";
 import { chatMediaLink } from "@waka/protocol/chat-media";
 import { createContext, memo, useContext, useMemo, type ComponentProps, type ReactNode } from "react";
@@ -17,6 +18,7 @@ import { defaultComponents, Streamdown } from "streamdown";
 export type MessageResponseProps = ComponentProps<typeof Streamdown>;
 
 const streamdownPlugins = { cjk, code, math, mermaid };
+const mermaidOptions = { light: { config: { theme: "default" } }, dark: { config: { theme: "dark" } } } as const;
 const DefaultLink = defaultComponents.a;
 /** Public Doc links live on this origin when the deployment serves Docs on a separate host. */
 const DocsPublicOrigin = createContext<string | null>(null);
@@ -115,6 +117,7 @@ const streamdownComponents = { a: MessageLink, td: MessageTableCell };
 
 function MessageResponseBody({ className, components, children, isAnimating, ...props }: MessageResponseProps) {
   const docsOrigin = useContext(DocsPublicOrigin);
+  const theme = useHtmlTheme();
   // Cards wait for the finished reply, so they do not jump around while it streams in.
   const refs = useMemo(
     () => (isAnimating || typeof children !== "string" ? [] : chatFileRefs(children, docsOrigin)),
@@ -129,6 +132,7 @@ function MessageResponseBody({ className, components, children, isAnimating, ...
         )}
         components={components ? { ...streamdownComponents, ...components } : streamdownComponents}
         isAnimating={isAnimating}
+        mermaid={mermaidOptions[theme]}
         plugins={streamdownPlugins}
         tableMaxHeight={0}
         {...props}

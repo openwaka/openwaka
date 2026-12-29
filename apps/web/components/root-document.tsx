@@ -1,4 +1,5 @@
 import { HtmlDocument, type MetaPixelMode } from "@/components/html-document";
+import type { Appearance } from "@/lib/appearance";
 import "@/app/globals.css";
 
 /**
@@ -12,12 +13,14 @@ export function RootDocument({
   lang,
   publicDocs,
   metaPixel,
+  appearance,
   children,
 }: Readonly<{
   lang?: string;
   publicDocs?: boolean;
   metaPixel?: MetaPixelMode;
+  appearance?: Appearance;
   children: React.ReactNode;
 }>) {
-  return <HtmlDocument lang={lang} publicDocs={publicDocs} metaPixel={metaPixel}>{children}</HtmlDocument>;
+  return <HtmlDocument lang={lang} publicDocs={publicDocs} metaPixel={metaPixel} appearance={appearance}>{children}</HtmlDocument>;
 }

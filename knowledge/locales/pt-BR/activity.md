@@ -10,7 +10,7 @@ summary: Veja em uma página as aprovações, perguntas de metas e automações 
 
 **Aguardando você** reúne:
 
-- Cartões de aprovação que a Waka enviou a você no chat na web, Slack, Teams, WhatsApp, Telegram ou iMessage.
+- Cartões de aprovação que a Waka enviou a você no chat na web, Slack, Teams, WhatsApp, Telegram, iMessage ou por [e-mail](channel-email.md).
 - Perguntas que a Waka faz enquanto trabalha em uma meta que você iniciou.
 - Suas automações por horário cuja última execução falhou, foi perdida, ficou bloqueada ou pergunta se deve continuar.
 - Solicitações de colegas pedindo acesso a um documento restrito que você criou (ou cujo autor saiu da equipe, se você for admin). Você pode escolher **Permitir visualização** ou **Não permitir** diretamente ali. Apenas quem recebe acesso é avisado.
@@ -26,7 +26,7 @@ Todos os membros têm a página. Se você não a vê, ela não foi ativada na su
 ## Como usar
 
 1. Abra **Atividade**. Para ver só um tipo, escolha um app, **Metas**, **Automações** ou **Solicitações** no topo.
-2. Escolha um item. Uma aprovação abre a mensagem no Slack ou no Teams, o seu pedido no grupo ou canal do Teams, ou o chat em que está. Uma meta abre a página dela. Uma automação abre aquela execução. Em uma solicitação recebida, escolha **Permitir visualização** ou **Não permitir** diretamente na linha, ou abra o link do documento.
+2. Escolha um item. Uma aprovação abre a mensagem no Slack ou no Teams, o seu pedido no grupo ou canal do Teams, ou o chat em que está. A de um e-mail abre uma página com **Aprovar** e **Recusar**. Uma meta abre a página dela. Uma automação abre aquela execução. Em uma solicitação recebida, escolha **Permitir visualização** ou **Não permitir** diretamente na linha, ou abra o link do documento.
 3. Resolva por lá. O item passa sozinho para **Resolvidos**.
 4. Para deixar de lado um item pendente, escolha **Dispensar**. Para tirar da página um item resolvido, escolha **Remover**, em uma tela larga. **Desfazer**, na mensagem que aparece, reverte as duas ações.
 
@@ -35,7 +35,7 @@ Todos os membros têm a página. Se você não a vê, ela não foi ativada na su
 - Cartões de aprovação não podem ser aprovados nesta página; use os botões do cartão ou responda no próprio chat. Veja [Aprovações](approvals.md). Solicitações recebidas de acesso a documentos podem ser respondidas diretamente nesta página.
 - As solicitações ficam disponíveis por 14 dias e depois expiram e saem da lista. A seção **Enviadas por você** nunca confirma se um documento existe ou se foi recusado.
 - Só você vê a sua página. Nem admins podem abri-la.
-- Uma aprovação aguarda até ser respondida, retirada ou perder a validade. Um cartão do Teams, uma [etapa de uma automação por horário](automation-approvals.md) e a prévia para um canal externo do Slack expiram após 24 horas.
+- Uma aprovação aguarda até ser respondida, retirada ou perder a validade. Um cartão do Teams, uma [etapa de uma automação por horário](automation-approvals.md), um pedido enviado por e-mail e a prévia para um canal externo do Slack expiram após 24 horas.
 - Uma execução aguarda por 7 dias ou até a automação ser executada de novo. Depois passa para **Resolvidos**. Uma execução que concluiu só parte do trabalho vai direto para lá.
 - **Resolvidos** alcança até 12 meses atrás. Aprovações e perguntas de antes de a página guardá-las não aparecem.
 - De cada aprovação, a página guarda a primeira linha do cartão e onde ele estava. Ela nunca mostra o texto de um resultado.

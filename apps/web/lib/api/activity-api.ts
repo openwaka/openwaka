@@ -8,7 +8,7 @@ import { readTeamsDestination } from "../../agent/lib/teams-scheduled";
 import { ACTIVITY_SOURCES, type ActivityChange, type ActivityChannel, type ActivityFeed, type ActivityItem, type ActivityPage, type ActivitySource } from "../activity";
 import { runPath } from "../run-link";
 import { telegramBotUsername } from "../telegram-bot";
-import { listWaitingApprovals, type WaitingApproval } from "../waiting-approvals";
+import { approvalChannel, listWaitingApprovals, type WaitingApproval } from "../waiting-approvals";
 import { countOpenReceivedDocRequests } from "./doc-access-requests";
 import { goalsWithQuestion, listGoalQuestions, slackChannelNames } from "./goals-api";
 import type { OrgActor } from "./org-context";
@@ -40,6 +40,7 @@ async function chatUrls(channels: ActivityChannel[]) {
 }
 
 function approvalItem({ channel, url, title, room }: Pick<WaitingApproval, "channel" | "url" | "title" | "room">, chats: Map<ActivityChannel, string | null>) {
+  if (channel === "web" && url?.startsWith("/approvals/")) channel = "email";
   const link = url ?? (channel === "web" ? "/chat" : chats.get(channel) ?? null), inside = link?.startsWith("/");
   return { kind: "approval", source: channel, title, url: inside ? null : link, href: inside ? link : null, room, question: null, run: null } as const;
 }
@@ -98,7 +99,7 @@ async function handledIds(actor: OrgActor, { source, before, limit, problems }: 
   const since = activitySince().toISOString();
   const [beforeAt, beforeId] = before ? [before.slice(0, 24), before.slice(25)] : [];
   const older = (at: ReturnType<typeof sql>, id: ReturnType<typeof sql>) => before ? sql`AND (${at}, ${id}) < (${beforeAt}::timestamp, ${beforeId})` : sql``;
-  const kind = source === "goal" ? sql`AND a.kind = 'question'` : source === "task" ? sql`AND a.kind = 'run'` : source ? sql`AND a.channel = ${source}` : sql``;
+  const kind = source === "goal" ? sql`AND a.kind = 'question'` : source === "task" ? sql`AND a.kind = 'run'` : source ? sql`AND ${approvalChannel(sql`a.channel`, sql`a.url`)} = ${source}` : sql``;
   const kept = sql`(SELECT COALESCE(a."occurrenceId", a.id) AS id, a.at FROM activity_item a
     WHERE a."organizationId" = ${actor.organizationId} AND a."userId" = ${actor.userId} AND a."removedAt" IS NULL AND a.at > ${since}::timestamp
       ${kind} ${older(sql`a.at`, sql`COALESCE(a."occurrenceId", a.id)`)}
@@ -122,7 +123,7 @@ async function handledIds(actor: OrgActor, { source, before, limit, problems }: 
 
 async function handledSources(actor: OrgActor, problems: Promise<RunProblem[]>): Promise<ActivitySource[]> {
   const [rows, runs] = await Promise.all([
-    db.selectDistinct({ kind: item.kind, channel: item.channel }).from(item).where(and(mine(actor), isNotNull(item.outcome), isNull(item.removedAt))),
+    db.selectDistinct({ kind: item.kind, channel: approvalChannel(item.channel, item.url) }).from(item).where(and(mine(actor), isNotNull(item.outcome), isNull(item.removedAt))),
     handledIds(actor, { source: "task", before: null, limit: 1, problems }),
   ]);
   return [...rows.flatMap(({ kind, channel }) => kind === "question" ? "goal" as const : channel ?? []), ...runs.length ? ["task" as const] : []];
@@ -207,7 +208,7 @@ async function findItem(actor: OrgActor, id: string): Promise<{ row?: Kept; valu
   }
   if (!row || row.kind === "approval") {
     const card = (await listWaitingApprovals(actor.organizationId, actor.userId)).find((each) => approvalItemId(each.sessionId, each.interactionId) === id);
-    if (card) return { row, values: { id, kind: "approval", title: card.title, channel: card.channel, room: card.room, url: card.url }, open: true };
+    if (card) return { row, values: { id, kind: "approval", title: card.title, channel: card.channel === "email" ? "web" : card.channel, room: card.room, url: card.url }, open: true };
   }
   if (!row || row.kind === "question") {
     const goal = (await goalsWithQuestion(actor)).find((each) => questionItemId(each) === id);

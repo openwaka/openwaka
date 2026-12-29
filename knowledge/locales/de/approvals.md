@@ -45,7 +45,7 @@ Nur wer die Automatisierung erstellt hat, kann mit **Fortsetzen** die volle Zeit
 Nur wer anfragt, entscheidet. Über [eingereichte Skills](skill-submissions.md) entscheidet jeder Admin. Klicken oder genaue Beschriftung bzw. Nummer der passenden Karte eingeben.
 
 - Web: Tasten unter der Antwort sperren nach Wahl oder neuer Nachricht. Offene Karten erscheinen nach Neuverbindung erneut. Karten zu [Google-Kommentaren](google-comments.md) bleiben offen: nur per Klick.
-- WhatsApp zeigt Tasten oder eine nummerierte Liste, iMessage immer eine Liste.
+- WhatsApp zeigt Tasten oder eine nummerierte Liste, iMessage immer eine Liste. Bei [E-Mail](channel-email.md) antworten Sie mit Nummern oder öffnen den Link.
 - Telegram-Tasten gelten nur im verknüpften Privatchat für die jeweilige Anfrage.
 - Slack: Auch berechtigte Externe entscheiden selbst. Sprechen Sie nur Waka an. Antworten und Posts in [Slack Connect](channel-slack.md) prüfen Sie ohne Automatik im internen Thread, in dem Sie gefragt haben, oder binnen 24 Stunden [in Ihrer DM](slack-notices.md). Zustimmung sendet Entwurf und Dateien ans angegebene Ziel und macht neue Docs per Link öffentlich. Änderungen erneut prüfen. Ablehnen verwirft Entwurf und unveränderte neue Docs.
 
@@ -69,7 +69,7 @@ Im [Teams-Pilotprojekt](channel-teams.md) erscheinen Freigaben, auch für [ander
 - Ohne Freigabe kann ein geplanter Lauf die eigene persönliche Automatisierung abbrechen oder eine einmalige verschieben (bis zu 3 Mal in 7 Tagen ohne eigenes AIsa-Budget).
 - Keine codierten Rohmails, Header oder Zugangsdaten. Empfänger und Text angeben, bei Auszügen in Slack **Alles ansehen** wählen oder Volltext anfordern.
 - In privaten Chats in WhatsApp, iMessage, Telegram und Teams kommen Angaben verbundener Apps, die nicht auf die Karte passen, etwa viele Empfänger, vorher in bis zu sechs nummerierten Nachrichten. Antworten Sie erst nach der Karte. Längere Listen gehen in den Web-Chat. Langer Nachrichtentext wird nur gekürzt.
-- Bei 2–20 Aktionen pro Konto im Web, Slack oder Teams auswählen, in Telegram Nummern antippen, in WhatsApp oder iMessage Nummern, ALL oder NONE senden. Waka meldet Fehler und Auslassungen. Läuft der Zugang ab, stoppt Waka. Änderungen erneut bestätigen.
+- Bei 2–20 Aktionen pro Konto im Web, Slack oder Teams auswählen, in Telegram Nummern antippen, in WhatsApp, iMessage oder per E-Mail Nummern, ALL oder NONE senden. Waka meldet Fehler und Auslassungen. Läuft der Zugang ab, stoppt Waka. Änderungen erneut bestätigen.
 - GitHub je Repository prüfen (Pfade, Branch, Commit-Text, Ersetzungen, Löschungen). Inhalte ausgeblendet. Ein Commit je gewählter Datei.
 - Freigaben erweitern keine Rechte.
 - Wakas eigene [Prüfungsnachrichten und Vertretungsantworten](proactive-updates.md) kommen ohne Freigabe.

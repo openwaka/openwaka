@@ -13,7 +13,7 @@ const notices = {
   de: "Entschuldigung, meine Antwort konnte nicht zugestellt werden. Bitte fragen Sie erneut.",
 } satisfies Record<Locale, string>;
 
-type Channel = "whatsapp" | "telegram" | "slack" | "imessage";
+type Channel = "whatsapp" | "telegram" | "slack" | "imessage" | "email";
 type Failure = number | "network";
 type Retry = "transient" | "rate-limit" | "scheduled";
 

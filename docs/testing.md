@@ -588,6 +588,10 @@ A live check needs a development Linq line and its `LINQ_*` variables in the roo
 
 A live Photon check needs a development Photon project, its `PHOTON_*` variables in the root `.env` and a webhook that reaches the local app over HTTPS, such as a tunnel. A development server never starts scheduled tasks by itself; start the due ones with `curl -X POST http://localhost:3000/eve/v1/dev/schedules/reminders`. Photon on shared lines has been checked live. A dedicated Photon line has run only against the stand-ins above.
 
+## Email checks
+
+[`email-channel.test.ts`](../apps/web/agent/lib/email-channel.test.ts) runs signed webhooks against a local stand-in for the Resend API: DMARC, loops, duplicates, the sender's team, thread isolation, attachments, and approvals by email and on the web. [`email-approval-view.test.tsx`](../apps/web/components/email-approval-view.test.tsx) covers the states of the approval page. `pnpm e2e web-email-channel` opens the Chat apps row, its dialog and the approval page in a browser.
+
 ## Verification levels
 
 | Level | Answers | How |

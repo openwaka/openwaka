@@ -1,6 +1,6 @@
 # Architecture
 
-OpenWaka is one Next.js application that hosts both the team console and the agent. People talk to the agent (Waka) in web chat, WhatsApp, Telegram, iMessage, Slack and the [Microsoft Teams pilot](channels.md#microsoft-teams-installation). Each admitted message becomes an agent turn that can use tools, team files and connected services.
+OpenWaka is one Next.js application that hosts both the team console and the agent. People talk to the agent (Waka) in web chat, WhatsApp, Telegram, iMessage, email, Slack and the [Microsoft Teams pilot](channels.md#microsoft-teams-installation). Each admitted message becomes an agent turn that can use tools, team files and connected services.
 
 [Technology choices](#technology-choices) · [Dependency security](#dependency-security) · [Data and permissions](#data-and-permissions) · [Runtime diagram](#runtime-diagram) · [Dependency catalog](dependencies.md)
 
@@ -25,17 +25,7 @@ Production deployments require Vercel. Local development uses Docker and a [loca
 ## Dependency security
 
 <!-- npm-audit:start -->
-**npm registry** · 2026-12-28 12:00 UTC · Stale after 2026-12-29 12:00 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
-
-| Severity | Production (908) | All (1,310) |
-| --- | ---: | ---: |
-| 🔴 Critical | 0 | 0 |
-| 🟠 High | 0 | 0 |
-| 🟡 Moderate | 8 | 12 |
-| 🔵 Low | 4 | 4 |
-| **Total advisories** | **12** | **16** |
-
-The full scan includes development dependencies. It matched **11 package versions**, including **9 in production**. Each advisory counts once per scan. Actual exposure depends on which code runs.
+**⚪ Stale** · The lockfile changed. Last attempt 2026-12-28 12:00 UTC. Run pnpm docs:security to refresh. [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
 <!-- npm-audit:end -->
 
 [Affected versions and fixes](dependencies.md#npm-advisories) · [Full catalog](dependencies.md) · [How the report is updated](testing.md#dependency-catalog)
@@ -77,6 +67,7 @@ Each channel is an Eve channel in [`agent/channels/`](../apps/web/agent/channels
 | WhatsApp | `GET`/`POST /eve/v1/whatsapp` | The sender's `WhatsappBinding` ([`whatsapp-intake.ts`](../apps/web/agent/lib/whatsapp-intake.ts)). A one-time link code links an account; an unlinked sender gets a sign-in link; unsupported regions get a notice. | One message per completed reply through the WhatsApp Cloud API ([`whatsapp.ts`](../apps/web/agent/channels/whatsapp.ts)). Files go out with `send_file`. |
 | Telegram | `POST /eve/v1/telegram` | The sender's `TelegramBinding`, private chats only ([`telegram-intake.ts`](../apps/web/agent/lib/telegram-intake.ts)); `/start <code>` links an account. Approval buttons are accepted from linked members only. | One Telegram message per completed reply. |
 | iMessage | `POST /eve/v1/imessage` | The sender's `ImessageBinding`, 1:1 chats only ([`imessage-intake.ts`](../apps/web/agent/lib/imessage-intake.ts)). Webhooks come from one provider, [Linq](https://linqapp.com) or [Photon](https://photon.codes), and are signed. A one-time link code plus a YES reply links a phone number or Apple ID. | One message per completed reply through the provider's API ([`imessage.ts`](../apps/web/agent/channels/imessage.ts)). Approvals are typed replies. |
+| Email | `POST /eve/v1/email` | The verified login email of one member, with DMARC `pass` ([`email-auth.ts`](../apps/web/agent/lib/email-auth.ts)). Received through [Resend](channels.md#email). Unknown senders get a sign-in link at most once a day. | One email per completed reply, to the sender only. Approvals are typed replies or a [web page](channels.md#email-approvals). |
 | Slack | `POST /eve/v1/slack` | A verified account already on the connected team or an auto-created Slack-only membership ([`slack-member.ts`](../apps/web/agent/lib/slack-member.ts)). Direct messages, `@` mentions, followed threads and [opt-in channel replies](channels.md#thread-behavior). [Slack Connect](channels.md#slack-connect-permissions) can also admit external mentions as a team service. | Same thread, with [private review](channels.md#replies-files-and-approvals) by default for external or unverified rooms. |
 
 After authentication the principal carries `orgId`, `userId` and `memberId`. Everything downstream (tools, files, connectors, credits) is scoped to that team and member. [`identity.ts`](../apps/web/agent/lib/identity.ts) defines the identity shape and which chat a scheduled task posts back to.
@@ -256,9 +247,10 @@ Workbench pages are under [`app/(app)/(workbench)/`](<../apps/web/app/(app)/(wor
 | --- | --- |
 | `/chat` | Web chat with Waka. |
 | `/activity` | What waits for the member, what was handled, and team document access requests: [approvals, goal questions, task runs and Requests](channels.md#activity-page). |
+| `/approvals/{token}` | One [request from an email chat](channels.md#email-approvals), open to its requester only. |
 | `/goals/new` | A [new goal](scheduled-tasks.md#goal-pages): a private conversation that agrees on the plan. |
 | `/goals`, `/goals/{id}` | The member’s own [goals](scheduled-tasks.md#goals), web goals shared with them or the team, and goals in Slack channels they can open. Admins switch to the team’s goals. |
-| `/channels` | Chat apps: one row per app, where members connect WhatsApp, Telegram or iMessage and admins connect the team's apps; AI readiness notice. |
+| `/channels` | Chat apps: one row per app, where members connect WhatsApp, Telegram or iMessage, find Waka's email address, and admins connect the team's apps; AI readiness notice. |
 | `/channels/slack`, `/channels/teams` | Admins manage a connected team app: its connection, who can use it and [its channels](channels.md#chat-apps-page). |
 | `/skills`, `/skills/{name}` | [Skills](skills.md) gallery, team package management and admin usage counts. |
 | `/connector`, `/connector/{service}`, `/connector/{service}/{accountId}`, `/connector/social/{id}`, `/connector/ads/{id}`, `/connector/mcp/{id}`, `/connector/api/{id}`, `/connect-api/{token}` | Integrations, custom REST APIs and MCP servers, and private credential entry. |

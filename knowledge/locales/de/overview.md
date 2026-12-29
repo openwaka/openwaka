@@ -22,6 +22,7 @@ Sie können in diesen Apps mit Waka sprechen:
 
 - Im Web-Chat in der Konsole. Er braucht keine Chat-App.
 - In WhatsApp, Telegram und iMessage, sobald sie für Ihre Installation eingerichtet sind. Sie verknüpfen Ihr eigenes Konto oder Ihre Nummer auf der Seite Chat-Apps.
+- Per [E-Mail](channel-email.md), falls für Ihr Team eingeschaltet. Schreiben Sie von Ihrer Anmeldeadresse.
 - In Slack, sobald ein Team-Admin Ihren Slack-Workspace verbunden hat. Waka erkennt Sie an Ihrem Slack-Profil.
 - [Microsoft Teams](channel-teams.md) für ausdrücklich freigeschaltete Pilotteams. Beschäftigte mit Zugangsberechtigung können Waka privat schreiben oder ihn in internen Kanälen und Gruppenchats mit @Waka erwähnen. Bestehende Mitglieder können auch nachfragen, nachdem Waka geantwortet oder ein geplantes Ergebnis veröffentlicht hat. Waka kann auch [andere gemeinsame Kanäle und Gruppenchats lesen und dort posten](teams-other-rooms.md). Mit der separat aktivierten Vorschau können bestehende interne Mitglieder Textantworten privat prüfen und für eine externe Unterhaltung freigeben.
 

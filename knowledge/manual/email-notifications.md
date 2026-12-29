@@ -56,6 +56,6 @@ Billing emails go to up to five of the team's earliest admins with a verified em
 
 ## Common misconceptions
 
-- A reply to a Waka email does not reach Waka or your team. Use the web app or a linked chat app.
+- A reply to one of these emails does not reach Waka or your team. To write to Waka by email, use the address in Chat apps, if your team has it. See [Email Waka](channel-email.md).
 - An email does not grant access. A removed member stays removed even if they open an older invitation email.
 - Results that go to WhatsApp, Telegram, iMessage or Slack arrive in that chat, not by email. Automations started by an event send no email.

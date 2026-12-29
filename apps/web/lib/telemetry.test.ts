@@ -41,6 +41,8 @@ test("span names and URL attributes redact only the sensitive segment and retain
     ["/invite/invitation-id/", "/invite/[id]/"],
     ["/api/invitations/invitation-id/accept#fragment", "/api/invitations/[id]/accept"],
     ["/connect/sealed.value/icon", "/connect/[token]/icon"],
+    ["/approvals/secret?org=1", "/approvals/[token]"],
+    ["https://waka.test/api/approvals/secret", "https://waka.test/api/approvals/[token]"],
     ["/p/document-id/raw", "/p/[id]/raw"],
     ["https://waka.test/api/docs/document-id/pdf", "https://waka.test/api/docs/[id]/pdf"],
     ["https://api.telegram.org/bot12345:ABC/sendMessage", "https://api.telegram.org/bot[redacted]/sendMessage"],

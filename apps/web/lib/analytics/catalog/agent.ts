@@ -1,4 +1,4 @@
-const channel = ["web", "slack", "whatsapp", "telegram", "imessage", "teams"] as const;
+const channel = ["web", "slack", "whatsapp", "telegram", "imessage", "email", "teams"] as const;
 const dimensions = { channel, chat_type: ["p2p", "group"], trigger: ["message", "scheduled", "introduction", "continuation"] } as const;
 const approval_kind = ["budget", "batch", "goal", "task_actions", "task_step", "action", "external_post"] as const;
 const cost = ["free", "up_to_5c", "up_to_1usd", "over_1usd"] as const;

@@ -602,7 +602,7 @@ export function batchPrompt(input: ConnectorBatch & { channelService?: string; s
   const heading: Words = emails
     ? { en: `Send ${count} emails`, zh: `发送 ${count} 封邮件`, "pt-BR": `Enviar ${count} e-mails`, de: `${count} E-Mails senden` }
     : { en: `Proceed with these ${count} actions`, zh: `执行以下 ${count} 项操作`, "pt-BR": `Realizar estas ${count} ações`, de: `Diese ${count} Aktionen ausführen` };
-  const numbered = channel === "waka-whatsapp" || channel === "waka-imessage";
+  const numbered = channel === "waka-whatsapp" || channel === "waka-imessage" || channel === "waka-email";
   const slack = channel === "waka-slack";
   const failure = "The full target list exceeds this chat's approval card limit. A smaller list may fit.";
   const title = withAccount(files?.heading ?? heading[locale], source, locale);

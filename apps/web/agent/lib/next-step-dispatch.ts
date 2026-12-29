@@ -79,7 +79,10 @@ function cleanButtonAuth(record: StoredNextStepActionSet, action: NextStepAction
   };
 }
 
-export function trackNextStepActionsShown(record: Pick<StoredNextStepActionSet, "orgId" | "userId" | "token" | "channel" | "actions">): void {
+export function trackNextStepActionsShown(
+  record: Pick<StoredNextStepActionSet, "orgId" | "userId" | "token" | "channel" | "actions">,
+  client?: "web" | "app",
+): void {
   captureProductEvent("waka_next_step_action", {
     orgId: record.orgId,
     userId: record.userId,
@@ -88,12 +91,16 @@ export function trackNextStepActionsShown(record: Pick<StoredNextStepActionSet, 
   }, {
     action: "shown",
     channel: record.channel,
+    ...(record.channel === "web" ? { client: client ?? "web" } : {}),
     has_schedule: record.actions.some(a => a.kind === "schedule"),
     count: record.actions.length,
   });
 }
 
-function trackNextStepActionClicked(record: Pick<StoredNextStepActionSet, "orgId" | "userId" | "token" | "channel">, kind: NextStepAction["kind"]): void {
+function trackNextStepActionClicked(
+  record: Pick<StoredNextStepActionSet, "orgId" | "userId" | "token" | "channel" | "clickedClient">,
+  kind: NextStepAction["kind"],
+): void {
   captureProductEvent("waka_next_step_action", {
     orgId: record.orgId,
     userId: record.userId,
@@ -102,11 +109,14 @@ function trackNextStepActionClicked(record: Pick<StoredNextStepActionSet, "orgId
   }, {
     action: "clicked",
     channel: record.channel,
+    ...(record.channel === "web" ? { client: record.clickedClient ?? "web" } : {}),
     kind,
   });
 }
 
-export function trackNextStepScheduleCreated(record: Pick<StoredNextStepActionSet, "orgId" | "userId" | "token" | "channel">): void {
+export function trackNextStepScheduleCreated(
+  record: Pick<StoredNextStepActionSet, "orgId" | "userId" | "token" | "channel" | "clickedClient">,
+): void {
   captureProductEvent("waka_next_step_action", {
     orgId: record.orgId,
     userId: record.userId,
@@ -115,6 +125,7 @@ export function trackNextStepScheduleCreated(record: Pick<StoredNextStepActionSe
   }, {
     action: "schedule_created",
     channel: record.channel,
+    ...(record.channel === "web" ? { client: record.clickedClient ?? "web" } : {}),
   });
 }
 
@@ -130,16 +141,19 @@ export type DispatchNextStepResult =
  * - Ended/stranded sessions invoke `onSessionGone`; if that returns false (cannot recover context), the set is retired and `expired` is returned.
  * - Transient dispatch errors release the claim so the member can click again.
  */
+export type DispatchedDelivery = { sessionId: string; deliveryId: string };
+
 export async function dispatchNextStepClick(params: {
   orgId: string;
   memberId: string;
   token: string;
   actionIndex: number;
+  client?: "web" | "app";
   attachSession: AttachSessionFn;
   onSessionGone?: (ctx: { record: StoredNextStepActionSet; action: NextStepAction; message: string; auth: SessionAuthContext; idempotencyKey: string }) => Promise<boolean>;
-  afterSend?: (record: StoredNextStepActionSet, action: NextStepAction) => Promise<void>;
+  afterSend?: (record: StoredNextStepActionSet, action: NextStepAction, delivery: DispatchedDelivery) => Promise<void>;
 }): Promise<DispatchNextStepResult> {
-  const claimed = await claimNextStepAction(params.orgId, params.memberId, params.token, params.actionIndex);
+  const claimed = await claimNextStepAction(params.orgId, params.memberId, params.token, params.actionIndex, undefined, undefined, params.client);
   if (!claimed) return { status: "already_handled" };
 
   const { record, action, claimId } = claimed;
@@ -148,8 +162,8 @@ export async function dispatchNextStepClick(params: {
   const idempotencyKey = `next-step-action:${record.token}`;
 
   try {
-    await params.attachSession(record.sessionId).send(message, { auth, turnPolicy: "queue", idempotencyKey });
-    await params.afterSend?.(record, action).catch(() => undefined);
+    const delivery = await params.attachSession(record.sessionId).send(message, { auth, turnPolicy: "queue", idempotencyKey });
+    await params.afterSend?.(record, action, delivery).catch(() => undefined);
     trackNextStepActionClicked(record, action.kind);
     return { status: "dispatched", record, action };
   } catch (error) {

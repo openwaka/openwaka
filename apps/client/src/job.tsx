@@ -7,6 +7,7 @@ import { createChat, type Kept } from "./chat";
 import type { Doc } from "./docs";
 import { FilesPanel, readReply, type Attachment } from "./files";
 import { isPrivate, placeText, runText, scheduleText, taskText, type Jobs, type OpenJob } from "./jobs";
+import { createNextStep } from "./next-step";
 import { Bar, Conversation, createRoom, Dock, Stream, type Room } from "./room";
 import type { Requests } from "./requests";
 import { asSchedule, asWhen, WhenPanel, WherePanel } from "./schedule";
@@ -15,13 +16,14 @@ import { myTeam } from "./session";
 import { barItem, Card, Cta, Icon, IconButton, Mark, Option, Options, Panel, TextButton, Trouble } from "./ui";
 
 /** The member's own conversation with Waka. `tools` are the logos of what it can work in, and `greets` lets Waka speak first. */
-export function AskPage(props: { room: Room; greets: boolean; tools: string[]; onBack?: () => void; onTools: () => void }) {
+export function AskPage(props: { room: Room; greets: boolean; tools: string[]; onBack?: () => void; onTools: () => void; onOpenTask?: (taskId: string) => void }) {
   const { room } = props;
+  const next = createNextStep(room);
   effect(() => { if (props.greets) untracked(room.chat.greet); });
   return (
     <Conversation room={room} testID="chat">
-      <Stream room={room} />
-      <Dock room={room} ideas={room.chat.loaded() && room.chat.items().length === 1 && !room.chat.sending() && !room.card() ? [t("chat.idea")] : []} />
+      <Stream room={room} next={next} onOpenTask={props.onOpenTask} />
+      <Dock room={room} next={next} ideas={room.chat.loaded() && room.chat.items().length === 1 && !room.chat.sending() && !room.card() ? [t("chat.idea")] : []} />
       <Bar room={room} onBack={props.onBack} tile={<Mark mood={room.mood()} size={35} />} title="Waka" about={t("job.only_you")}>
         <Button accessibilityLabel={t("tools.tools")} onPress={props.onTools} class={`h-full flex-row items-center gap-1.5 rounded-full px-3.5 focus-visible:ring-2 focus-visible:ring-link ${barItem()}`}>
           <Logos of={props.tools.slice(0, 3)} size={20} />
@@ -50,12 +52,13 @@ function LastRun(props: { run: JobResult; channel: JobTask["channel"]; busy: boo
 }
 
 /** One job: what Waka did for it, when it runs, and what the member and Waka said about it. Its results can go to Slack once the team has it, and `canPost` allows channels. */
-export function JobPage(props: { job: OpenJob; jobs: Jobs; requests: Requests; kept: Kept; inSlack: boolean; canPost: boolean; onBack?: () => void; onAsk: () => void; onDoc: (doc: Doc) => void; onGone: () => void }) {
+export function JobPage(props: { job: OpenJob; jobs: Jobs; requests: Requests; kept: Kept; inSlack: boolean; canPost: boolean; onBack?: () => void; onAsk: () => void; onDoc: (doc: Doc) => void; onOpenTask?: (taskId: string) => void; onGone: () => void }) {
   const { job, jobs, requests } = props;
   const chat = createChat(job, props.kept, () => void jobs.load());
   /** What a run of its task asks in another app, where the member can answer it here too. */
   const asked = () => requests.items().filter(({ run }) => chat.results().some((result) => result.id === run && asks(result)));
   const room = createRoom(chat, { ...requests, items: asked });
+  const next = createNextStep(room);
   room.bindReader(props.onDoc);
   const live = () => jobs.find(job.id);
   const task = () => live()?.task ?? null;
@@ -120,10 +123,17 @@ export function JobPage(props: { job: OpenJob; jobs: Jobs; requests: Requests; k
     room.write(t("job.when_words"));
   };
 
+  const openTask = (taskId: string) => {
+    if (live()?.task?.id === taskId) panel.set("options");
+    else props.onOpenTask?.(taskId);
+  };
+
   return (
     <Conversation room={room} testID="job">
       <Stream
         room={room}
+        next={next}
+        onOpenTask={openTask}
         run={(run) => <If when={!asks(run()) || !asked().length}><LastRun run={run()} channel={task()?.channel ?? "web"} busy={busy()} onResend={() => void resend(run().id)} onAsk={props.onAsk} /></If>}
         foot={
           <If when={task()}>
@@ -137,7 +147,7 @@ export function JobPage(props: { job: OpenJob; jobs: Jobs; requests: Requests; k
           </If>
         }
       />
-      <Dock room={room} />
+      <Dock room={room} next={next} />
       <Bar
         room={room}
         onBack={props.onBack}

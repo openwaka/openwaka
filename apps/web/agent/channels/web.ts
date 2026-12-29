@@ -36,7 +36,7 @@ import type { SessionAuthContext } from "eve/context";
 import { calls, deliveries, interaction, openInteractions, reply, type InteractionRequest } from "eve/events";
 import { sessions } from "eve/server";
 import { SessionNotActiveError, type Delivery } from "eve/sessions";
-import type { ChatHistory, NewJob, NextStepUse, WaitingRequests } from "@waka/protocol/api";
+import type { ChatHistory, NewJob, NextStepActionReply, NextStepReply, NextStepStateReply, NextStepUse, WaitingRequests } from "@waka/protocol/api";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { jobTitle, markJobOpened, readJob, startJob, threadExists, trackJob, trackReply, type JobRecord } from "../../lib/jobs";
@@ -1674,7 +1674,7 @@ async function nextStepState(request: Request) {
     return Response.json({ error: "not_found" }, { status: 404 });
   }
   const active = await readActiveNextStepActionSet(member.orgId, member.memberId, "web", place.threadId).catch(() => null);
-  return Response.json({ actionSet: toActionSetView(active) }, { headers: { "cache-control": "no-store" } });
+  return Response.json({ actionSet: toActionSetView(active) } satisfies NextStepStateReply, { headers: { "cache-control": "no-store" } });
 }
 
 /**
@@ -1749,15 +1749,16 @@ async function nextStep(request: Request) {
       if (existing && existing.replyId === reply) actionSet = toActionSetView(existing);
     }
   }
-  return Response.json({ suggestion, ...(actionSet ? { actionSet } : {}) }, { headers: { "cache-control": "no-store" } });
+  return Response.json({ suggestion, ...(actionSet ? { actionSet } : {}) } satisfies NextStepReply, { headers: { "cache-control": "no-store" } });
 }
 
 const nextStepShownSchema = z.object({
   token: z.string().min(8).max(128),
   conversation: z.string().optional(),
+  client: z.enum(["web", "app"]).optional(),
 });
 
-/** Record a web next-step action set as shown the first time its open buttons are actually rendered on screen. */
+/** Record a web/app next-step action set as shown the first time its open buttons are actually rendered on screen. */
 async function nextStepShown(request: Request) {
   const member = await webMemberOf(request);
   if (!member) return new Response(null, { status: 401 });
@@ -1768,7 +1769,7 @@ async function nextStepShown(request: Request) {
     return Response.json({ error: "not_found" }, { status: 404 });
   }
   const marked = await markNextStepActionsShown(member.orgId, member.memberId, "web", place.threadId, parsed.data.token).catch(() => null);
-  if (marked) trackNextStepActionsShown(marked);
+  if (marked) trackNextStepActionsShown(marked, parsed.data.client ?? "web");
   return new Response(null, { status: 204 });
 }
 
@@ -1776,9 +1777,10 @@ const nextStepClickSchema = z.object({
   token: z.string().min(8).max(128),
   index: z.number().int().min(0).max(5),
   conversation: z.string().optional(),
+  client: z.enum(["web", "app"]).optional(),
 });
 
-/** Handle a member clicking a next-step button in web chat (atomic claim + Eve session dispatch). */
+/** Handle a member clicking a next-step button in web/app chat (atomic claim + Eve session dispatch). */
 async function nextStepAction(request: Request, args: RouteHandlerArgs<ChannelState>) {
   const member = await webMemberOf(request);
   if (!member) return new Response(null, { status: 401 });
@@ -1790,7 +1792,13 @@ async function nextStepAction(request: Request, args: RouteHandlerArgs<ChannelSt
   }
   const { threadId } = place;
   await bridge.bot.initialize();
+  await state.connect();
   const userMessageId = `next-step-${parsed.data.token.slice(0, 12)}`;
+  const recordReceipt = async (delivery: Partial<Pick<Delivery, "sessionId" | "deliveryId">> | undefined) => {
+    if (delivery?.sessionId && delivery?.deliveryId) {
+      await state.set(`receipt:${threadId}:${userMessageId}`, `${delivery.sessionId}:${delivery.deliveryId}`, RECEIPT_TTL);
+    }
+  };
   const appendClickedMessage = async (shownText: string) => {
     const msg = new Message({
       id: userMessageId,
@@ -1809,6 +1817,7 @@ async function nextStepAction(request: Request, args: RouteHandlerArgs<ChannelSt
     memberId: member.memberId,
     token: parsed.data.token,
     actionIndex: parsed.data.index,
+    client: parsed.data.client ?? "web",
     attachSession: (sessionId) => {
       const attached = args.attachSession(sessionId);
       return {
@@ -1819,7 +1828,9 @@ async function nextStepAction(request: Request, args: RouteHandlerArgs<ChannelSt
         }),
       };
     },
-    afterSend: async (_record, action) => {
+    afterSend: async (_record, action, delivery) => {
+      // Write the Eve receipt before appending history so a history watch right after 202 sees `pending` instead of finishing early.
+      await recordReceipt(delivery);
       await appendClickedMessage(action.kind === "prompt" ? action.message : action.label);
     },
     onSessionGone: async ({ action, message, auth, idempotencyKey }) => {
@@ -1830,13 +1841,14 @@ async function nextStepAction(request: Request, args: RouteHandlerArgs<ChannelSt
         if (text.trim()) history.push({ role: prior.author.isMe ? "assistant" : "user", text });
       }
       if (!history.length) return false;
-      await appendClickedMessage(action.kind === "prompt" ? action.message : action.label);
-      await args.from(threadId).send(message, {
+      const delivery = await args.from(threadId).send(message, {
         auth: { ...auth, attributes: { ...auth.attributes, webMessageId: userMessageId } },
         turnPolicy: "queue",
         idempotencyKey,
         history: history.slice(-12),
       });
+      await recordReceipt(delivery);
+      await appendClickedMessage(action.kind === "prompt" ? action.message : action.label);
       return true;
     },
   });
@@ -1844,7 +1856,7 @@ async function nextStepAction(request: Request, args: RouteHandlerArgs<ChannelSt
   if (result.status === "expired") return Response.json({ status: "expired" }, { status: 410 });
   if (result.status === "failed") return Response.json({ status: "failed" }, { status: 503 });
   const shownText = result.action.kind === "prompt" ? result.action.message : result.action.label;
-  return Response.json({ status: "dispatched", messageId: userMessageId, text: shownText, actionSet: toActionSetView(result.record) }, { status: 202 });
+  return Response.json({ status: "dispatched", messageId: userMessageId, text: shownText, actionSet: toActionSetView(result.record) } satisfies NextStepActionReply, { status: 202 });
 }
 
 const nextStepUse = z.discriminatedUnion("action", [

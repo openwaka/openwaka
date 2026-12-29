@@ -76,7 +76,7 @@ describe("whatsapp link route", { concurrency: 1 }, () => {
     assert.equal(JSON.stringify(row).includes(body.code), false);
 
     const status = (await (await GET(request("GET"), params())).json()) as { available: boolean; linked: boolean; pendingUntil: string; openUrl: string | null };
-    assert.deepEqual(status, { available: true, linked: false, aiChatAvailable: null, linkedAt: null, pendingUntil: body.expiresAt, openUrl: null });
+    assert.deepEqual(status, { available: true, regionRestricted: true, linked: false, aiChatAvailable: null, linkedAt: null, pendingUntil: body.expiresAt, openUrl: null });
 
     // An admin sees only their own link, not the member's.
     await as(otherUser);
@@ -97,7 +97,7 @@ describe("whatsapp link route", { concurrency: 1 }, () => {
   it("shows a member connected only through the number they linked with, and shows a changed or unknown number as not connected", async () => {
     await as(memberUser);
     const memberRow = await db.query.member.findFirst({ where: { organizationId: orgId, userId: memberUser }, columns: { id: true } }).then(requireRow);
-    const status = async () => (await (await GET(request("GET"), params())).json()) as { linked: boolean; aiChatAvailable: boolean | null; linkedAt: string | null; openUrl: string | null };
+    const status = async () => (await (await GET(request("GET"), params())).json()) as { linked: boolean; regionRestricted: boolean; aiChatAvailable: boolean | null; linkedAt: string | null; openUrl: string | null };
     // Brazilian number (+55) is eligible for AI chat under region restrictions.
     const waUserId = `55119${String(Date.now()).slice(-8)}`;
     // Linked through the Cloud display number (+1 555 000 1111).
@@ -120,7 +120,7 @@ describe("whatsapp link route", { concurrency: 1 }, () => {
     // The deployment moves to another number: the same link is not connected.
     process.env.WHATSAPP_DISPLAY_NUMBER = "+1 202 555 0123";
     try {
-      assert.deepEqual(await status(), { available: true, linked: false, aiChatAvailable: null, linkedAt: null, pendingUntil: null, openUrl: null });
+      assert.deepEqual(await status(), { available: true, regionRestricted: true, linked: false, aiChatAvailable: null, linkedAt: null, pendingUntil: null, openUrl: null });
       await checkCurrentLink(false);
       // A link recorded before numbers were stored is not connected either.
       await db
@@ -162,6 +162,7 @@ describe("whatsapp link route", { concurrency: 1 }, () => {
         assert.equal(restrictedList.channels[0]?.openUrl, null);
         process.env.WHATSAPP_AI_EXEMPT_ORGS = orgId;
         const exempt = await status();
+        assert.equal(exempt.regionRestricted, false);
         assert.equal(exempt.aiChatAvailable, true);
         assert.equal(exempt.openUrl, "https://wa.me/12025550123");
         const exemptList = await listChannelsForOrg({ organizationId: orgId, userId: memberUser, role: "member" });

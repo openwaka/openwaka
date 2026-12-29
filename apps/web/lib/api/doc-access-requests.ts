@@ -4,7 +4,7 @@ import { and, eq, gt, lt, or, sql } from "drizzle-orm";
 import { captureProductEvent } from "@/lib/analytics/product-server";
 import type { ActivityRequests, ReceivedDocRequest, SentDocRequest } from "../activity";
 import { isPlaceholderEmail } from "../auth/placeholder-email";
-import type { DocRequestAnswer, DocRequestNames, DocRequestState } from "../doc-access-copy";
+import type { DocRequestAnswer, DocRequestNames, DocRequestState } from "@waka/protocol/doc-access-copy";
 import type { DocAccessRequest } from "@waka/protocol/web-chat";
 import { manageDoc } from "./docs-api";
 import { isOrgAdminRole } from "./org-role";

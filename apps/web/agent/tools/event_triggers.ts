@@ -19,7 +19,7 @@ import { intervalText } from "../../lib/locale";
 import { inboundUrl, setupUrl, trackHandler } from "../../lib/event-links";
 import { consoleUrl } from "../../lib/org-link";
 import { reminderDestination } from "../../lib/reminder-destination";
-import { SCRIPT_PROMPT_LIMITS, withScript } from "../../lib/script-approval";
+import { SCRIPT_PROMPT_LIMITS, withScript } from "@waka/protocol/script-approval";
 import { chatAudience, teamAudience, turnChatAudience } from "../lib/chat-audience";
 import { memberLocale } from "../lib/connector-sign-in";
 import { defaultDelivery, eventDestination, privateApps } from "../lib/event-destination";

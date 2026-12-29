@@ -4,7 +4,7 @@ import QRCode from "qrcode";
 import { deleteImessageBinding, db, imessageBindingView, startImessageBinding, type ImessageSettings } from "@waka/db";
 
 import { canLinkChat } from "../auth/placeholder-email";
-import type { OrgActor } from "./org-context";
+import type { ConnectEntry, OrgActor } from "./org-context";
 
 /**
  * The caller's own iMessage link in this organization. Every member links their own number or Apple ID; nobody can
@@ -55,7 +55,7 @@ export async function readOwnImessageBinding(actor: OrgActor, settings: Imessage
 }
 
 /** Issues a new code for the caller; it replaces any unused one. A handle already linked stays linked until a code arrives. */
-export async function startOwnImessageLink(actor: OrgActor, phoneNumber: string | null): Promise<ImessageLinkStart | { error: "email_verification_required" } | null> {
+export async function startOwnImessageLink(actor: OrgActor, phoneNumber: string | null, entry: ConnectEntry): Promise<ImessageLinkStart | { error: "email_verification_required" } | null> {
   const member = await db.query.member.findFirst({
     where: { organizationId: actor.organizationId, userId: actor.userId }, columns: { id: true },
     with: { user: { columns: { email: true, emailVerified: true } } },
@@ -64,7 +64,7 @@ export async function startOwnImessageLink(actor: OrgActor, phoneNumber: string 
   if (!canLinkChat(member.user)) return { error: "email_verification_required" };
   const { code, expiresAt } = await startImessageBinding(member.id);
   captureProductEvent("waka_connection_started", { userId: actor.userId, orgId: actor.organizationId }, {
-    kind: "channel", provider_class: "imessage", method: "link_code", scope: "personal", entry_point: "console",
+    kind: "channel", provider_class: "imessage", method: "link_code", scope: "personal", entry_point: entry,
   });
   const issued = { code, expiresAt: expiresAt.toISOString() };
   return phoneNumber ? { ...issued, ...await imessageMessageLink(phoneNumber, code), phoneNumber } : issued;

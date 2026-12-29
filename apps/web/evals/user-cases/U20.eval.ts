@@ -2,7 +2,7 @@ import { defineEval } from "eve/evals";
 import type config from "../evals.config";
 import { id, protocol } from "./fixture";
 import { blobs, fill, upload } from "./storage";
-import { CHAT_UPLOAD_PART_BYTES as limit } from "../../lib/chat-upload-limits";
+import { CHAT_UPLOAD_PART_BYTES as limit } from "@waka/protocol/chat-upload-limits";
 
 export default defineEval<typeof config>({
   description: "Invalid Web input, upload ordering, expiry, storage quotas and lock contention.",

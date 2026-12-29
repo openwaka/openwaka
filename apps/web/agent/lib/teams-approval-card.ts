@@ -5,7 +5,7 @@ import { splitDetails } from "@waka/protocol/approval-details";
 import { batchCopy, batchRows, ROW_BREAK } from "@waka/protocol/batch-selection";
 import { offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
 import type { Locale } from "../../lib/locale";
-import { SCRIPT_PROMPT_LIMITS, splitScript } from "../../lib/script-approval";
+import { SCRIPT_PROMPT_LIMITS, splitScript } from "@waka/protocol/script-approval";
 import { browserLink } from "./browser-link";
 import { recipientLabels } from "./connector-approval-copy";
 import { teamsBudgetOffer, teamsPrompt } from "./teams-credits";

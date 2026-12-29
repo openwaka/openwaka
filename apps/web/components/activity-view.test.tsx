@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import type { ActivityFeed, ActivityFilter, ActivityItem, ActivityRequests } from "@/lib/activity";
-import { docAccessText } from "@/lib/doc-access-copy";
+import { docAccessText } from "@waka/protocol/doc-access-copy";
 import { LocaleProvider, type Locale } from "@/lib/i18n";
 import { LOCALES } from "@/lib/locale";
 import { ActivityContent, type ActivityRequestsState } from "./activity-view";

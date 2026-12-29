@@ -1,4 +1,4 @@
-"""Decompose CPA or ROAS change between baseline and current periods into CPM, CTR, CVR, and AOV drivers."""
+"""Decompose CPA or ROAS change between baseline and current periods into mix shift, CPM, CTR, CVR, and AOV drivers."""
 import json
 import math
 import sys
@@ -12,16 +12,30 @@ def q2(value):
 def pct(cur, base):
     if cur is None or base is None or base == 0:
         return None
-    return q2(((Decimal(str(cur)) - Decimal(str(base))) * Decimal(100)) / Decimal(str(base)))
+    return q2(((Decimal(cur) - Decimal(base)) * Decimal(100)) / Decimal(base))
+
+
+def parse_conversions(val):
+    if type(val) is bool or not isinstance(val, (int, float)) or not math.isfinite(val):
+        raise ValueError("check conversions")
+    dec = Decimal(str(val))
+    if dec < 0:
+        raise ValueError("check conversions")
+    return dec
+
+
+def fmt_number(dec):
+    return int(dec) if dec == dec.to_integral_value() else float(dec)
 
 
 def validate_stats(obj):
     out = {}
-    for key in ("spend", "impressions", "clicks", "conversions"):
+    for key in ("spend", "impressions", "clicks"):
         val = obj[key]
         if type(val) is not int or val < 0:
             raise ValueError(f"check {key}")
         out[key] = val
+    out["conversions"] = parse_conversions(obj["conversions"])
     rev = obj.get("revenue")
     if rev is not None:
         if type(rev) is not int or rev < 0:
@@ -30,62 +44,148 @@ def validate_stats(obj):
     return out
 
 
-def metrics(s):
-    spend, imp, clicks, conv = s["spend"], s["impressions"], s["clicks"], s["conversions"]
-    rev = s.get("revenue")
-    cpm = (Decimal(spend) * Decimal(1000) / Decimal(imp)) if imp else None
-    ctr = (Decimal(clicks) * Decimal(100) / Decimal(imp)) if imp else None
-    cpc = (Decimal(spend) / Decimal(clicks)) if clicks else None
-    cvr = (Decimal(conv) * Decimal(100) / Decimal(clicks)) if clicks else None
-    cpa = (Decimal(spend) / Decimal(conv)) if conv else None
-    roas = (Decimal(rev) / Decimal(spend)) if (rev is not None and spend) else None
-    aov = (Decimal(rev) / Decimal(conv)) if (rev is not None and conv) else None
+def raw_metrics(s):
+    spend, imp, clicks, conv = Decimal(s["spend"]), Decimal(s["impressions"]), Decimal(s["clicks"]), s["conversions"]
+    rev = Decimal(s["revenue"]) if "revenue" in s else None
     return {
         "spend": spend,
         "impressions": imp,
         "clicks": clicks,
         "conversions": conv,
-        **({"revenue": rev} if rev is not None else {}),
-        "cpm": q2(cpm) if cpm is not None else None,
-        "ctr_pct": q2(ctr) if ctr is not None else None,
-        "cpc": q2(cpc) if cpc is not None else None,
-        "cvr_pct": q2(cvr) if cvr is not None else None,
-        "cpa": q2(cpa) if cpa is not None else None,
-        "roas": q2(roas) if roas is not None else None,
-        "aov": q2(aov) if aov is not None else None,
+        "revenue": rev,
+        "cpm": (spend * Decimal(1000) / imp) if imp > 0 else None,
+        "ctr": (clicks * Decimal(100) / imp) if imp > 0 else None,
+        "cpc": (spend / clicks) if clicks > 0 else None,
+        "cvr": (conv * Decimal(100) / clicks) if clicks > 0 else None,
+        "cpa": (spend / conv) if conv > 0 else None,
+        "roas": (rev / spend) if (rev is not None and spend > 0) else None,
+        "aov": (rev / conv) if (rev is not None and conv > 0) else None,
     }
 
 
-def log_drivers(base_m, cur_m, goal):
-    """Positive contribution means worsening (higher CPA or lower ROAS)."""
-    b_cpm, c_cpm = base_m["cpm"], cur_m["cpm"]
-    b_ctr, c_ctr = base_m["ctr_pct"], cur_m["ctr_pct"]
-    b_cvr, c_cvr = base_m["cvr_pct"], cur_m["cvr_pct"]
-    if base_m["conversions"] > 0 and cur_m["conversions"] == 0 and cur_m["clicks"] > 0:
-        return {"primary_driver": "cvr_drop", "worsening_shares_pct": {"cvr": "100.00"}}
-    if base_m["clicks"] > 0 and cur_m["clicks"] == 0 and cur_m["impressions"] > 0:
-        return {"primary_driver": "ctr_drop", "worsening_shares_pct": {"ctr": "100.00"}}
-    raw = {}
-    if b_cpm and c_cpm and float(b_cpm) > 0 and float(c_cpm) > 0:
-        raw["cpm"] = math.log(float(c_cpm) / float(b_cpm))
-    if b_ctr and c_ctr and float(b_ctr) > 0 and float(c_ctr) > 0:
-        raw["ctr"] = -math.log(float(c_ctr) / float(b_ctr))
-    if b_cvr and c_cvr and float(b_cvr) > 0 and float(c_cvr) > 0:
-        raw["cvr"] = -math.log(float(c_cvr) / float(b_cvr))
+def display_metrics(s, r):
+    return {
+        "spend": s["spend"],
+        "impressions": s["impressions"],
+        "clicks": s["clicks"],
+        "conversions": fmt_number(s["conversions"]),
+        **({"revenue": s["revenue"]} if "revenue" in s else {}),
+        "cpm": q2(r["cpm"]) if r["cpm"] is not None else None,
+        "ctr_pct": q2(r["ctr"]) if r["ctr"] is not None else None,
+        "cpc": q2(r["cpc"]) if r["cpc"] is not None else None,
+        "cvr_pct": q2(r["cvr"]) if r["cvr"] is not None else None,
+        "cpa": q2(r["cpa"]) if r["cpa"] is not None else None,
+        "roas": q2(r["roas"]) if r["roas"] is not None else None,
+        "aov": q2(r["aov"]) if r["aov"] is not None else None,
+    }
+
+
+def segment_log_terms(br, cr, goal):
+    """Exact unrounded log-worsening terms for one segment (positive = higher CPA or lower ROAS)."""
+    if br["conversions"] > 0 and cr["conversions"] == 0 and cr["clicks"] > 0:
+        return {"cvr": float("inf")}, "cvr_drop"
+    if br["clicks"] > 0 and cr["clicks"] == 0 and cr["impressions"] > 0:
+        return {"ctr": float("inf")}, "ctr_drop"
+    terms = {}
+    if br["cpm"] and cr["cpm"] and br["cpm"] > 0 and cr["cpm"] > 0:
+        terms["cpm"] = math.log(float(cr["cpm"] / br["cpm"]))
+    if br["ctr"] and cr["ctr"] and br["ctr"] > 0 and cr["ctr"] > 0:
+        terms["ctr"] = -math.log(float(cr["ctr"] / br["ctr"]))
+    if br["cvr"] and cr["cvr"] and br["cvr"] > 0 and cr["cvr"] > 0:
+        terms["cvr"] = -math.log(float(cr["cvr"] / br["cvr"]))
     if goal == "roas":
-        b_aov, c_aov = base_m["aov"], cur_m["aov"]
-        if b_aov and c_aov and float(b_aov) > 0 and float(c_aov) > 0:
-            raw["aov"] = -math.log(float(c_aov) / float(b_aov))
-    worsening = {k: v for k, v in raw.items() if v > 1e-6}
-    if not raw:
+        if br["aov"] and cr["aov"] and br["aov"] > 0 and cr["aov"] > 0:
+            terms["aov"] = -math.log(float(cr["aov"] / br["aov"]))
+    return terms, None
+
+
+def summarize_drivers(raw_terms, forced=None):
+    if forced:
+        key = forced.replace("_drop", "").replace("_increase", "")
+        return {"primary_driver": forced, "worsening_shares_pct": {key: "100.00"}}
+    if not raw_terms:
         return {"primary_driver": "insufficient_data", "worsening_shares_pct": {}}
+    worsening = {k: v for k, v in raw_terms.items() if v > 1e-6}
     if not worsening:
         return {"primary_driver": "improved_or_flat", "worsening_shares_pct": {}}
     total_bad = sum(worsening.values())
     shares = {k: q2(v * 100.0 / total_bad) for k, v in sorted(worsening.items(), key=lambda kv: -kv[1])}
     top = next(iter(shares))
-    label = {"cpm": "cpm_increase", "ctr": "ctr_drop", "cvr": "cvr_drop", "aov": "aov_drop"}[top]
-    return {"primary_driver": label, "worsening_shares_pct": shares}
+    labels = {
+        "mix_shift": "mix_shift",
+        "cpm": "cpm_increase",
+        "ctr": "ctr_drop",
+        "cvr": "cvr_drop",
+        "aov": "aov_drop",
+    }
+    return {"primary_driver": labels[top], "worsening_shares_pct": shares}
+
+
+def total_drivers(tot_br, tot_cr, parsed_segments, goal):
+    """Separate spend mix shift from spend-weighted within-segment funnel changes."""
+    if len(parsed_segments) == 1:
+        terms, forced = segment_log_terms(parsed_segments[0]["br"], parsed_segments[0]["cr"], goal)
+        return summarize_drivers(terms, forced)
+
+    if tot_br["conversions"] > 0 and tot_cr["conversions"] == 0 and tot_cr["clicks"] > 0:
+        return {"primary_driver": "cvr_drop", "worsening_shares_pct": {"cvr": "100.00"}}
+    if tot_br["clicks"] > 0 and tot_cr["clicks"] == 0 and tot_cr["impressions"] > 0:
+        return {"primary_driver": "ctr_drop", "worsening_shares_pct": {"ctr": "100.00"}}
+
+    # Counterfactual total efficiency if every continuing segment kept its baseline rate under current spend mix
+    mix_log = None
+    continuing = [s for s in parsed_segments if s["b"]["spend"] > 0 and s["c"]["spend"] > 0]
+    new_spend_present = any(s["b"]["spend"] == 0 and s["c"]["spend"] > 0 for s in parsed_segments)
+
+    if continuing and not new_spend_present:
+        c_spend_sum = sum((Decimal(s["c"]["spend"]) for s in continuing), Decimal(0))
+        if goal == "cpa" and tot_br["cpa"] and tot_br["cpa"] > 0:
+            expected_conv = sum(
+                (Decimal(s["c"]["spend"]) * (s["b"]["conversions"] / Decimal(s["b"]["spend"])) for s in continuing),
+                Decimal(0),
+            )
+            if expected_conv > 0:
+                cpa_mix = c_spend_sum / expected_conv
+                mix_log = math.log(float(cpa_mix / tot_br["cpa"]))
+        elif goal == "roas" and tot_br["roas"] and tot_br["roas"] > 0:
+            if all("revenue" in s["b"] for s in continuing):
+                expected_rev = sum(
+                    (Decimal(s["c"]["spend"]) * (Decimal(s["b"]["revenue"]) / Decimal(s["b"]["spend"])) for s in continuing),
+                    Decimal(0),
+                )
+                if expected_rev > 0:
+                    roas_mix = expected_rev / c_spend_sum
+                    mix_log = -math.log(float(roas_mix / tot_br["roas"]))
+
+    # Spend-weighted within-segment funnel changes (prevents Simpson's paradox from blaming CTR/CVR for mix shifts)
+    weighted = {}
+    weight_sums = {}
+    forced_within = None
+    for s in parsed_segments:
+        w = float(s["c"]["spend"])
+        if w <= 0 or s["b"]["spend"] <= 0:
+            continue
+        terms, forced = segment_log_terms(s["br"], s["cr"], goal)
+        if forced:
+            forced_within = forced
+            continue
+        for k, v in terms.items():
+            weighted[k] = weighted.get(k, 0.0) + w * v
+            weight_sums[k] = weight_sums.get(k, 0.0) + w
+
+    combined = {}
+    if mix_log is not None:
+        combined["mix_shift"] = mix_log
+    for k, val in weighted.items():
+        if weight_sums[k] > 0:
+            combined[k] = val / weight_sums[k]
+
+    if forced_within and (mix_log is None or mix_log <= 1e-6):
+        return summarize_drivers(combined, forced_within)
+    if not combined:
+        terms, forced = segment_log_terms(tot_br, tot_cr, goal)
+        return summarize_drivers(terms, forced)
+    return summarize_drivers(combined)
 
 
 def diagnose(data):
@@ -96,12 +196,14 @@ def diagnose(data):
     if not isinstance(segments_in, list) or not segments_in:
         raise ValueError("check segments")
     seen = set()
-    tot_b = {"spend": 0, "impressions": 0, "clicks": 0, "conversions": 0}
-    tot_c = {"spend": 0, "impressions": 0, "clicks": 0, "conversions": 0}
+    tot_b = {"spend": 0, "impressions": 0, "clicks": 0, "conversions": Decimal(0)}
+    tot_c = {"spend": 0, "impressions": 0, "clicks": 0, "conversions": Decimal(0)}
     all_have_rev = True
     tot_b_rev = 0
     tot_c_rev = 0
+    parsed = []
     seg_out = []
+
     for seg in segments_in:
         sid = seg["id"]
         name = seg.get("name", sid)
@@ -112,23 +214,37 @@ def diagnose(data):
         seen.add(sid)
         b = validate_stats(seg["baseline"])
         c = validate_stats(seg["current"])
-        for k in ("spend", "impressions", "clicks", "conversions"):
+        if goal == "roas" and ("revenue" not in b or "revenue" not in c):
+            raise ValueError("check revenue for roas metric")
+        for k in ("spend", "impressions", "clicks"):
             tot_b[k] += b[k]
             tot_c[k] += c[k]
+        tot_b["conversions"] += b["conversions"]
+        tot_c["conversions"] += c["conversions"]
         if "revenue" in b and "revenue" in c:
             tot_b_rev += b["revenue"]
             tot_c_rev += c["revenue"]
         else:
             all_have_rev = False
-        bm, cm = metrics(b), metrics(c)
-        drv = log_drivers(bm, cm, goal)
-        # Excess spend vs baseline CPA (positive = worse efficiency on current conversions)
+
+        br, cr = raw_metrics(b), raw_metrics(c)
+        bm, cm = display_metrics(b, br), display_metrics(c, cr)
+        terms, forced = segment_log_terms(br, cr, goal)
+        drv = summarize_drivers(terms, forced)
+        parsed.append({"id": sid, "b": b, "c": c, "br": br, "cr": cr})
+
         excess = None
-        if bm["cpa"] is not None:
-            if cm["cpa"] is not None:
-                excess = int((Decimal(c["spend"]) - Decimal(c["conversions"]) * Decimal(bm["cpa"])).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+        if br["cpa"] is not None:
+            if cr["cpa"] is not None:
+                excess = int((Decimal(c["spend"]) - c["conversions"] * br["cpa"]).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
             elif c["spend"] > 0 and c["conversions"] == 0:
                 excess = c["spend"]
+
+        lost_rev = None
+        if br["roas"] is not None and "revenue" in c:
+            expected_rev = Decimal(c["spend"]) * br["roas"]
+            lost_rev = int((expected_rev - Decimal(c["revenue"])).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+
         seg_out.append({
             "id": sid,
             "name": name,
@@ -136,20 +252,29 @@ def diagnose(data):
             "current": cm,
             "delta_pct": {
                 "spend": pct(c["spend"], b["spend"]),
-                "cpm": pct(cm["cpm"], bm["cpm"]),
-                "ctr": pct(cm["ctr_pct"], bm["ctr_pct"]),
-                "cvr": pct(cm["cvr_pct"], bm["cvr_pct"]),
-                "cpa": pct(cm["cpa"], bm["cpa"]),
-                "roas": pct(cm["roas"], bm["roas"]),
+                "cpm": pct(cr["cpm"], br["cpm"]),
+                "ctr": pct(cr["ctr"], br["ctr"]),
+                "cvr": pct(cr["cvr"], br["cvr"]),
+                "cpa": pct(cr["cpa"], br["cpa"]),
+                "roas": pct(cr["roas"], br["roas"]),
+                "aov": pct(cr["aov"], br["aov"]),
             },
             "excess_spend_vs_baseline_cpa": excess,
+            "lost_revenue_vs_baseline_roas": lost_rev,
             **drv,
         })
+
     if all_have_rev:
         tot_b["revenue"] = tot_b_rev
         tot_c["revenue"] = tot_c_rev
-    tot_bm, tot_cm = metrics(tot_b), metrics(tot_c)
-    seg_out.sort(key=lambda r: (r["excess_spend_vs_baseline_cpa"] is None, -(r["excess_spend_vs_baseline_cpa"] or 0), -r["current"]["spend"]))
+    tot_br, tot_cr = raw_metrics(tot_b), raw_metrics(tot_c)
+    tot_bm, tot_cm = display_metrics(tot_b, tot_br), display_metrics(tot_c, tot_cr)
+
+    if goal == "roas":
+        seg_out.sort(key=lambda r: (r["lost_revenue_vs_baseline_roas"] is None, -(r["lost_revenue_vs_baseline_roas"] or 0), -r["current"]["spend"]))
+    else:
+        seg_out.sort(key=lambda r: (r["excess_spend_vs_baseline_cpa"] is None, -(r["excess_spend_vs_baseline_cpa"] or 0), -r["current"]["spend"]))
+
     return {
         "metric": goal,
         "baseline_label": data.get("baseline_label", "baseline"),
@@ -159,13 +284,14 @@ def diagnose(data):
             "current": tot_cm,
             "delta_pct": {
                 "spend": pct(tot_c["spend"], tot_b["spend"]),
-                "cpm": pct(tot_cm["cpm"], tot_bm["cpm"]),
-                "ctr": pct(tot_cm["ctr_pct"], tot_bm["ctr_pct"]),
-                "cvr": pct(tot_cm["cvr_pct"], tot_bm["cvr_pct"]),
-                "cpa": pct(tot_cm["cpa"], tot_bm["cpa"]),
-                "roas": pct(tot_cm["roas"], tot_bm["roas"]),
+                "cpm": pct(tot_cr["cpm"], tot_br["cpm"]),
+                "ctr": pct(tot_cr["ctr"], tot_br["ctr"]),
+                "cvr": pct(tot_cr["cvr"], tot_br["cvr"]),
+                "cpa": pct(tot_cr["cpa"], tot_br["cpa"]),
+                "roas": pct(tot_cr["roas"], tot_br["roas"]),
+                "aov": pct(tot_cr["aov"], tot_br["aov"]),
             },
-            **log_drivers(tot_bm, tot_cm, goal),
+            **total_drivers(tot_br, tot_cr, parsed, goal),
         },
         "segments": seg_out,
     }
@@ -175,4 +301,4 @@ if __name__ == "__main__":
     try:
         print(json.dumps(diagnose(json.load(sys.stdin))))
     except (KeyError, ValueError, TypeError, ArithmeticError):
-        sys.exit("Check segments, baseline/current integers, and metric. No diagnosis computed.")
+        sys.exit("Check segments, baseline/current metrics, and goal. No diagnosis computed.")

@@ -1,6 +1,13 @@
-"""Compute a budget-neutral, shift-capped ad budget reallocation plan from campaign performance."""
+"""Compute a budget-neutral, shift-capped ad budget reallocation plan from campaign performance.
+
+Only moves money between budgets of the same budget_type ("daily" or "lifetime"), collapses campaigns
+sharing a shared_budget_id so shared budgets are counted once, and holds campaigns whose known
+impression_share_lost_budget_pct is 0.
+"""
 import json
+import math
 import sys
+from collections import OrderedDict
 from decimal import Decimal, ROUND_HALF_UP
 
 
@@ -10,6 +17,19 @@ def q2(value):
 
 def round_int(value):
     return int(value.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+
+
+def parse_conversions(v):
+    if type(v) is bool or not isinstance(v, (int, float)) or not math.isfinite(v):
+        raise ValueError("check conversions")
+    dec = Decimal(str(v))
+    if dec < 0:
+        raise ValueError("check conversions")
+    return dec
+
+
+def fmt_number(dec):
+    return int(dec) if dec == dec.to_integral_value() else float(dec)
 
 
 def allocate_proportional(items, total_amount, cap_key, weight_key):
@@ -36,7 +56,6 @@ def allocate_proportional(items, total_amount, cap_key, weight_key):
             if alloc[item["id"]] < item[cap_key]:
                 next_active.append(item)
         if not progressed:
-            # Distribute leftover minor units 1-by-1 by highest weight, then id
             for item in sorted(next_active, key=lambda x: (-x[weight_key], x["id"])):
                 if remaining <= 0:
                     break
@@ -56,17 +75,21 @@ def reallocate(data):
     if type(max_shift_pct) is not int or max_shift_pct < 1 or max_shift_pct > 50:
         raise ValueError("check max_shift_pct")
     min_conv = data.get("min_conversions", 5)
-    if type(min_conv) is not int or min_conv < 1:
+    if type(min_conv) is bool or not isinstance(min_conv, (int, float)) or not math.isfinite(min_conv) or min_conv <= 0:
         raise ValueError("check min_conversions")
+    min_conv_dec = Decimal(str(min_conv))
 
     campaigns_in = data["campaigns"]
     if not isinstance(campaigns_in, list) or not campaigns_in:
         raise ValueError("check campaigns")
+
     seen = set()
-    rows = []
+    budget_types = set()
+    grouped = OrderedDict()
     tot_spend = 0
-    tot_conv = 0
+    tot_conv = Decimal(0)
     tot_rev = 0
+
     for c in campaigns_in:
         cid = c["id"]
         name = c.get("name", cid)
@@ -75,10 +98,23 @@ def reallocate(data):
         if not isinstance(name, str) or not name.strip():
             raise ValueError("check campaign name")
         seen.add(cid)
-        for k in ("current_budget", "spend", "conversions"):
+
+        btype = c.get("budget_type", "daily")
+        if btype not in ("daily", "lifetime"):
+            raise ValueError("check budget_type")
+        budget_types.add(btype)
+
+        shared_id = c.get("shared_budget_id")
+        if shared_id is not None and (not isinstance(shared_id, str) or not shared_id.strip()):
+            raise ValueError("check shared_budget_id")
+        shared_id = shared_id.strip() if shared_id else None
+
+        for k in ("current_budget", "spend"):
             v = c[k]
             if type(v) is not int or v < 0:
                 raise ValueError(f"check {k}")
+        conv = parse_conversions(c["conversions"])
+
         rev = c.get("revenue")
         if goal == "roas":
             if type(rev) is not int or rev < 0:
@@ -86,33 +122,78 @@ def reallocate(data):
             tot_rev += rev
         elif rev is not None and (type(rev) is not int or rev < 0):
             raise ValueError("check revenue")
+
         is_lost = c.get("impression_share_lost_budget_pct")
         if is_lost is not None:
-            if type(is_lost) is bool or not isinstance(is_lost, (int, float)) or is_lost < 0 or is_lost > 100:
+            if type(is_lost) is bool or not isinstance(is_lost, (int, float)) or not math.isfinite(is_lost) or is_lost < 0 or is_lost > 100:
                 raise ValueError("check impression_share_lost_budget_pct")
+            is_lost = Decimal(str(is_lost))
+
         learning = bool(c.get("learning_phase", False))
         tot_spend += c["spend"]
-        tot_conv += c["conversions"]
-        rows.append({
-            "id": cid,
-            "name": name,
-            "platform": c.get("platform"),
-            "current_budget": c["current_budget"],
-            "spend": c["spend"],
-            "conversions": c["conversions"],
-            "revenue": rev,
-            "is_lost": Decimal(str(is_lost)) if is_lost is not None else Decimal(0),
-            "learning": learning,
-        })
+        tot_conv += conv
+
+        unit_key = f"shared:{shared_id}" if shared_id else f"campaign:{cid}"
+        if unit_key not in grouped:
+            grouped[unit_key] = {
+                "id": shared_id if shared_id else cid,
+                "name": name if not shared_id else f"Shared budget {shared_id}",
+                "platform": c.get("platform"),
+                "budget_type": btype,
+                "shared_budget_id": shared_id,
+                "member_campaigns": [cid],
+                "member_names": [name],
+                "current_budget": c["current_budget"],
+                "spend": c["spend"],
+                "conversions": conv,
+                "revenue": rev,
+                "is_lost_values": [(is_lost, c["spend"])] if is_lost is not None else [],
+                "learning": learning,
+            }
+        else:
+            g = grouped[unit_key]
+            if g["current_budget"] != c["current_budget"]:
+                raise ValueError("conflicting current_budget for shared_budget_id")
+            if g["budget_type"] != btype:
+                raise ValueError("conflicting budget_type for shared_budget_id")
+            g["member_campaigns"].append(cid)
+            g["member_names"].append(name)
+            g["spend"] += c["spend"]
+            g["conversions"] += conv
+            if g["revenue"] is not None and rev is not None:
+                g["revenue"] += rev
+            else:
+                g["revenue"] = None
+            if is_lost is not None:
+                g["is_lost_values"].append((is_lost, c["spend"]))
+            g["learning"] = g["learning"] or learning
+
+    if len(budget_types) > 1:
+        raise ValueError("do not mix daily and lifetime budgets; run each budget_type separately")
+    budget_type = next(iter(budget_types))
+
+    rows = []
+    for g in grouped.values():
+        if g["is_lost_values"]:
+            # Spend-weighted average across members with known budget-lost IS, or max if all spend is 0
+            w_sum = sum(sp for _, sp in g["is_lost_values"])
+            if w_sum > 0:
+                is_lost_agg = sum((val * Decimal(sp) for val, sp in g["is_lost_values"]), Decimal(0)) / Decimal(w_sum)
+            else:
+                is_lost_agg = max(val for val, _ in g["is_lost_values"])
+        else:
+            is_lost_agg = None
+        g["is_lost"] = is_lost_agg
+        rows.append(g)
 
     target_in = data.get("target")
     if target_in is not None:
-        if type(target_in) is bool or not isinstance(target_in, (int, float)) or target_in <= 0:
+        if type(target_in) is bool or not isinstance(target_in, (int, float)) or not math.isfinite(target_in) or target_in <= 0:
             raise ValueError("check target")
         target = Decimal(str(target_in))
         target_source = "provided"
     elif goal == "cpa" and tot_conv > 0:
-        target = Decimal(tot_spend) / Decimal(tot_conv)
+        target = Decimal(tot_spend) / tot_conv
         target_source = "derived_blended"
     elif goal == "roas" and tot_spend > 0:
         target = Decimal(tot_rev) / Decimal(tot_spend)
@@ -125,11 +206,13 @@ def reallocate(data):
     recipients = []
     classified = []
     for r in rows:
-        cpa = (Decimal(r["spend"]) / Decimal(r["conversions"])) if r["conversions"] > 0 else None
+        cpa = (Decimal(r["spend"]) / r["conversions"]) if r["conversions"] > 0 else None
         roas = (Decimal(r["revenue"]) / Decimal(r["spend"])) if (r["revenue"] is not None and r["spend"] > 0) else None
         cap = round_int(Decimal(r["current_budget"]) * Decimal(max_shift_pct) / Decimal(100))
         role = "keep"
         weight = Decimal(0)
+        headroom_unverified = False
+
         if r["learning"]:
             role = "hold-learning"
         elif target is None:
@@ -138,17 +221,21 @@ def reallocate(data):
             if r["conversions"] == 0 and Decimal(r["spend"]) >= target * Decimal(2) and cap > 0:
                 role = "donor"
                 weight = Decimal(r["spend"])
-            elif r["conversions"] < min_conv:
+            elif r["conversions"] < min_conv_dec:
                 role = "hold-insufficient-data"
             elif cpa is not None and cpa > target * Decimal("1.15") and cap > 0:
                 role = "donor"
-                weight = (cpa - target) * Decimal(r["conversions"])
+                weight = (cpa - target) * r["conversions"]
             elif cpa is not None and cpa <= target * Decimal("0.90") and cap > 0:
-                role = "recipient"
-                headroom_boost = Decimal(1) + (r["is_lost"] / Decimal(100))
-                weight = (target - cpa) * Decimal(r["conversions"]) * headroom_boost
+                if r["is_lost"] is not None and r["is_lost"] == 0:
+                    role = "keep-not-budget-limited"
+                else:
+                    role = "recipient"
+                    headroom_unverified = r["is_lost"] is None
+                    headroom_boost = Decimal(1) + ((r["is_lost"] or Decimal(0)) / Decimal(100))
+                    weight = (target - cpa) * r["conversions"] * headroom_boost
         else:
-            if r["conversions"] < min_conv and (r["spend"] == 0 or (roas is not None and roas > 0)):
+            if r["conversions"] < min_conv_dec and (r["spend"] == 0 or (roas is not None and roas > 0)):
                 role = "hold-insufficient-data"
             elif r["spend"] == 0:
                 role = "hold-insufficient-data"
@@ -156,9 +243,13 @@ def reallocate(data):
                 role = "donor"
                 weight = (target - roas) * Decimal(r["spend"])
             elif roas is not None and roas >= target * Decimal("1.10") and cap > 0:
-                role = "recipient"
-                headroom_boost = Decimal(1) + (r["is_lost"] / Decimal(100))
-                weight = (roas - target) * Decimal(r["spend"]) * headroom_boost
+                if r["is_lost"] is not None and r["is_lost"] == 0:
+                    role = "keep-not-budget-limited"
+                else:
+                    role = "recipient"
+                    headroom_unverified = r["is_lost"] is None
+                    headroom_boost = Decimal(1) + ((r["is_lost"] or Decimal(0)) / Decimal(100))
+                    weight = (roas - target) * Decimal(r["spend"]) * headroom_boost
 
         entry = {
             **r,
@@ -167,6 +258,7 @@ def reallocate(data):
             "role": role,
             "cap": cap,
             "weight": weight,
+            "headroom_unverified": headroom_unverified,
         }
         classified.append(entry)
         if role == "donor":
@@ -194,24 +286,32 @@ def reallocate(data):
             if item["current_budget"] > 0
             else "0.00"
         )
-        out_rows.append({
+        row_out = {
             "id": item["id"],
             "name": item["name"],
             "platform": item["platform"],
+            "budget_type": item["budget_type"],
             "role": item["role"],
             "current_budget": item["current_budget"],
             "recommended_budget": rec,
             "delta": delta,
             "delta_pct": delta_pct,
             "spend": item["spend"],
-            "conversions": item["conversions"],
+            "conversions": fmt_number(item["conversions"]),
             "cpa": item["cpa"],
             "roas": item["roas"],
-        })
+        }
+        if item["shared_budget_id"]:
+            row_out["shared_budget_id"] = item["shared_budget_id"]
+            row_out["member_campaigns"] = item["member_campaigns"]
+        if item["headroom_unverified"]:
+            row_out["headroom_unverified"] = True
+        out_rows.append(row_out)
 
     return {
         "summary": {
             "goal": goal,
+            "budget_type": budget_type,
             "target": q2(target) if target is not None else None,
             "target_source": target_source,
             "max_shift_pct": max_shift_pct,
@@ -227,5 +327,5 @@ def reallocate(data):
 if __name__ == "__main__":
     try:
         print(json.dumps(reallocate(json.load(sys.stdin))))
-    except (KeyError, ValueError, TypeError, ArithmeticError):
-        sys.exit("Check goal, target, budgets, conversions, and shift cap. No plan computed.")
+    except (KeyError, ValueError, TypeError, ArithmeticError) as exc:
+        sys.exit(f"Check goal, budget_type, target, budgets, conversions, and shift cap ({exc}). No plan computed.")

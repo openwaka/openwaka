@@ -1,5 +1,6 @@
 """Classify ad creatives into fatigued, watch, healthy, or insufficient-data from baseline vs recent metrics."""
 import json
+import math
 import sys
 from decimal import Decimal, ROUND_HALF_UP
 
@@ -16,17 +17,27 @@ def q2(value):
     return str(Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
+def parse_conversions(v):
+    if type(v) is bool or not isinstance(v, (int, float)) or not math.isfinite(v):
+        raise ValueError("check conversions")
+    dec = Decimal(str(v))
+    if dec < 0:
+        raise ValueError("check conversions")
+    return dec
+
+
 def parse_window(w):
     out = {}
-    for k in ("spend", "impressions", "clicks", "conversions"):
+    for k in ("spend", "impressions", "clicks"):
         v = w[k]
         if type(v) is not int or v < 0:
             raise ValueError(f"check {k}")
         out[k] = v
+    out["conversions"] = parse_conversions(w["conversions"])
     freq = w.get("frequency")
     reach = w.get("reach")
     if freq is not None:
-        if type(freq) is bool or not isinstance(freq, (int, float)) or freq < 0:
+        if type(freq) is bool or not isinstance(freq, (int, float)) or not math.isfinite(freq) or freq < 0:
             raise ValueError("check frequency")
         out["frequency"] = Decimal(str(freq))
     elif reach is not None:
@@ -50,7 +61,7 @@ def analyze(data):
         if not isinstance(data["thresholds"], dict):
             raise ValueError("check thresholds")
         for k, v in data["thresholds"].items():
-            if k not in DEFAULTS or type(v) is bool or not isinstance(v, (int, float)) or v < 0:
+            if k not in DEFAULTS or type(v) is bool or not isinstance(v, (int, float)) or not math.isfinite(v) or v < 0:
                 raise ValueError("check threshold value")
             th[k] = v
     creatives = data["creatives"]
@@ -78,8 +89,8 @@ def analyze(data):
     for item, b, r in parsed:
         b_ctr = (Decimal(b["clicks"]) * Decimal(100) / Decimal(b["impressions"])) if b["impressions"] else None
         r_ctr = (Decimal(r["clicks"]) * Decimal(100) / Decimal(r["impressions"])) if r["impressions"] else None
-        b_cpa = (Decimal(b["spend"]) / Decimal(b["conversions"])) if b["conversions"] else None
-        r_cpa = (Decimal(r["spend"]) / Decimal(r["conversions"])) if r["conversions"] else None
+        b_cpa = (Decimal(b["spend"]) / b["conversions"]) if b["conversions"] > 0 else None
+        r_cpa = (Decimal(r["spend"]) / r["conversions"]) if r["conversions"] > 0 else None
         ctr_chg = pct_change(r_ctr, b_ctr)
         cpa_chg = pct_change(r_cpa, b_cpa)
         freq_delta = (r["frequency"] - b["frequency"]) if (r["frequency"] is not None and b["frequency"] is not None) else None
@@ -150,4 +161,4 @@ if __name__ == "__main__":
     try:
         print(json.dumps(analyze(json.load(sys.stdin))))
     except (KeyError, ValueError, TypeError, ArithmeticError):
-        sys.exit("Check creatives, baseline/recent integers, and thresholds. No fatigue check computed.")
+        sys.exit("Check creatives, baseline/recent metrics, and thresholds. No fatigue check computed.")

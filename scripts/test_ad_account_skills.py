@@ -1,4 +1,4 @@
-"""Run the eight ad-account skill examples and verify business boundaries and invalid-input rejections."""
+"""Run the eight ad-account skill examples and verify business boundaries, API-shaped inputs, and invalid rejections."""
 import json
 import re
 import subprocess
@@ -33,7 +33,7 @@ class AdAccountSkills(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
 
-    def test_client_report_roas_cpa_and_wow_delta(self):
+    def test_client_report_roas_cpa_wow_and_lead_gen_without_revenue(self):
         data = example("client-report")
         out = self.compute("client-report", data)
         self.assertEqual(out["total"]["roas"], "2.50")
@@ -43,6 +43,25 @@ class AdAccountSkills(unittest.TestCase):
         self.assertEqual(out["delta"]["total"]["spend_delta"], 2000)
         self.assertEqual(out["delta"]["total"]["spend_delta_pct"], "5.26")
         self.assertEqual(out["delta"]["total"]["roas_delta"], "-0.07")
+
+        # Lead-generation client with fractional conversions and no purchase/revenue tracking
+        lead_gen = {
+            "client": "L1",
+            "period": "2026-W12",
+            "channels": ["meta_ads", "google_ads"],
+            "rows": [
+                {"client": "L1", "period": "2026-W12", "channel": "meta_ads", "spend": 25000, "conversions": 12.5},
+                {"client": "L1", "period": "2026-W12", "channel": "google_ads", "spend": 15000, "revenue": None, "conversions": 7.5},
+            ],
+        }
+        lead_out = self.compute("client-report", lead_gen)
+        self.assertIsNone(lead_out["channels"]["meta_ads"]["roas"])
+        self.assertIsNone(lead_out["total"]["revenue"])
+        self.assertIsNone(lead_out["total"]["roas"])
+        self.assertEqual(lead_out["total"]["conversions"], 20)
+        self.assertEqual(lead_out["total"]["cpa"], "2000.00")
+        self.assertEqual(lead_out["channels"]["meta_ads"]["conversions"], 12.5)
+        self.assertEqual(lead_out["channels"]["meta_ads"]["cpa"], "2000.00")
 
         # Incomplete channel suppresses blended total; zero spend leaves ROAS null; zero conversions leaves CPA null.
         partial_in = example("client-report")
@@ -63,6 +82,7 @@ class AdAccountSkills(unittest.TestCase):
             ("spend", True),
             ("revenue", 1.5),
             ("conversions", -1),
+            ("conversions", True),
         ):
             data = example("client-report")
             data["rows"][0][field] = value
@@ -83,7 +103,6 @@ class AdAccountSkills(unittest.TestCase):
         self.assertEqual(other["status"], "below")
         self.assertEqual(out["unverified_accounts"], ["A", "B"])
 
-        # Partial missing rows and conflicting caps
         data2 = example("ad-spend-audit")
         data2["rows"].pop()
         for source, cap, status, over in (
@@ -101,7 +120,7 @@ class AdAccountSkills(unittest.TestCase):
         bad["elapsed_ratio"] = 0
         self.compute("ad-spend-audit", bad, reject=True)
 
-    def test_ad_performance_drop_funnel_decomposition(self):
+    def test_ad_performance_drop_funnel_mix_shift_low_ctr_and_roas_ranking(self):
         data = example("ad-performance-drop")
         out = self.compute("ad-performance-drop", data)
         self.assertEqual(out["total"]["baseline"]["cpa"], "1500.00")
@@ -111,6 +130,69 @@ class AdAccountSkills(unittest.TestCase):
         self.assertEqual(out["segments"][0]["id"], "C1")
         self.assertEqual(out["segments"][0]["primary_driver"], "ctr_drop")
         self.assertEqual(out["segments"][0]["excess_spend_vs_baseline_cpa"], 60000)
+
+        # Pure mix shift: both campaigns have unchanged CPM/CTR/CVR, spend moves from cheap to expensive
+        mix = {
+            "metric": "cpa",
+            "segments": [
+                {
+                    "id": "cheap",
+                    "name": "Brand",
+                    "baseline": {"spend": 80000, "impressions": 80000, "clicks": 1600, "conversions": 80},
+                    "current": {"spend": 20000, "impressions": 20000, "clicks": 400, "conversions": 20},
+                },
+                {
+                    "id": "expensive",
+                    "name": "Prospecting",
+                    "baseline": {"spend": 20000, "impressions": 20000, "clicks": 400, "conversions": 4},
+                    "current": {"spend": 80000, "impressions": 80000, "clicks": 1600, "conversions": 16},
+                },
+            ],
+        }
+        mix_out = self.compute("ad-performance-drop", mix)
+        self.assertEqual(mix_out["total"]["primary_driver"], "mix_shift")
+        self.assertEqual(mix_out["total"]["worsening_shares_pct"], {"mix_shift": "100.00"})
+        self.assertTrue(all(s["primary_driver"] == "improved_or_flat" for s in mix_out["segments"]))
+
+        # Low-CTR display campaign (0.044% -> 0.036%): unrounded drivers catch CTR drop rather than 0.00%
+        low_ctr = {
+            "metric": "cpa",
+            "segments": [
+                {
+                    "id": "disp",
+                    "name": "Display",
+                    "baseline": {"spend": 100000, "impressions": 1000000, "clicks": 440, "conversions": 11.0},
+                    "current": {"spend": 100000, "impressions": 1000000, "clicks": 360, "conversions": 9.0},
+                }
+            ],
+        }
+        low_out = self.compute("ad-performance-drop", low_ctr)
+        self.assertEqual(low_out["total"]["primary_driver"], "ctr_drop")
+        self.assertEqual(low_out["segments"][0]["delta_pct"]["ctr"], "-18.18")
+
+        # ROAS metric ranks by lost revenue against baseline ROAS (not CPA excess spend)
+        roas_data = {
+            "metric": "roas",
+            "segments": [
+                {
+                    "id": "roas_up",
+                    "name": "Higher ROAS Lower Conv",
+                    "baseline": {"spend": 50000, "impressions": 50000, "clicks": 1000, "conversions": 20, "revenue": 100000},
+                    "current": {"spend": 50000, "impressions": 50000, "clicks": 1000, "conversions": 15, "revenue": 120000},
+                },
+                {
+                    "id": "aov_halved",
+                    "name": "ROAS Halved by AOV",
+                    "baseline": {"spend": 50000, "impressions": 50000, "clicks": 1000, "conversions": 25.5, "revenue": 200000},
+                    "current": {"spend": 50000, "impressions": 50000, "clicks": 1000, "conversions": 25.5, "revenue": 100000},
+                },
+            ],
+        }
+        roas_out = self.compute("ad-performance-drop", roas_data)
+        self.assertEqual(roas_out["segments"][0]["id"], "aov_halved")
+        self.assertEqual(roas_out["segments"][0]["lost_revenue_vs_baseline_roas"], 100000)
+        self.assertEqual(roas_out["segments"][0]["primary_driver"], "aov_drop")
+        self.assertEqual(roas_out["segments"][1]["lost_revenue_vs_baseline_roas"], -20000)
 
         # Zero conversions handled cleanly without crash
         z = example("ad-performance-drop")
@@ -122,8 +204,10 @@ class AdAccountSkills(unittest.TestCase):
         bad["metric"] = "clicks"
         self.compute("ad-performance-drop", bad, reject=True)
 
-    def test_ad_creative_fatigue_classification_and_sample_floor(self):
+    def test_ad_creative_fatigue_classification_sample_floor_and_fractional_conv(self):
         data = example("ad-creative-fatigue")
+        data["creatives"][0]["baseline"]["conversions"] = 25.5
+        data["creatives"][0]["recent"]["conversions"] = 12.5
         data["creatives"].append({
             "id": "AD3",
             "name": "Tiny Test",
@@ -140,7 +224,7 @@ class AdAccountSkills(unittest.TestCase):
         by_id = {c["id"]: c for c in out["creatives"]}
         self.assertEqual(by_id["AD1"]["status"], "fatigued")
         self.assertEqual(by_id["AD1"]["ctr_change_pct"], "-44.00")
-        self.assertEqual(by_id["AD1"]["cpa_change_pct"], "87.50")
+        self.assertEqual(by_id["AD1"]["recent_cpa"], "3600.00")
         self.assertEqual(by_id["AD2"]["status"], "healthy")
         self.assertEqual(by_id["AD3"]["status"], "insufficient-data")
         self.assertEqual(by_id["AD4"]["status"], "watch")
@@ -151,9 +235,9 @@ class AdAccountSkills(unittest.TestCase):
         bad["creatives"][0]["recent"]["spend"] = -5
         self.compute("ad-creative-fatigue", bad, reject=True)
 
-    def test_wasted_search_terms_aggregation_and_ngrams(self):
+    def test_wasted_search_terms_aggregation_unicode_and_zero_conv_guard(self):
         data = example("wasted-search-terms")
-        # Duplicate row for same term/campaign/ad_group should aggregate before judging
+        data["terms"][2]["conversions"] = 4.5
         data["terms"].append({
             "term": "free crm tutorial",
             "campaign": "Search - Core",
@@ -164,7 +248,9 @@ class AdAccountSkills(unittest.TestCase):
             "conversions": 0,
         })
         out = self.compute("wasted-search-terms", data)
+        self.assertEqual(out["status"], "ok")
         self.assertEqual(out["summary"]["total_terms"], 4)
+        self.assertEqual(out["summary"]["total_conversions"], 4.5)
         self.assertEqual(out["summary"]["flagged_count"], 3)
         self.assertEqual(out["summary"]["wasted_spend"], 12500)
         free_gram = next(g for g in out["waste_ngrams"] if g["ngram"] == "free")
@@ -174,76 +260,148 @@ class AdAccountSkills(unittest.TestCase):
         crm_gram = next(g for g in out["waste_ngrams"] if g["ngram"] == "crm")
         self.assertTrue(crm_gram["appears_in_converting_terms"])
 
-        # Zero conversions across entire file stays valid with target_cpa unavailable
+        # Zero conversions with no target_cpa and no zero_conv_min_spend -> flag NOTHING
         zero_conv = {
-            "terms": [{"term": "bad query", "campaign": "C", "impressions": 100, "clicks": 6, "spend": 1200, "conversions": 0}]
+            "terms": [
+                {"term": "b2b crm pricing", "campaign": "C", "impressions": 200, "clicks": 10, "spend": 2500, "conversions": 0},
+                {"term": "crm demo", "campaign": "C", "impressions": 150, "clicks": 8, "spend": 1800, "conversions": 0},
+            ]
         }
         z_out = self.compute("wasted-search-terms", zero_conv)
-        self.assertIsNone(z_out["summary"]["target_cpa"])
-        self.assertEqual(z_out["summary"]["target_cpa_source"], "unavailable")
+        self.assertEqual(z_out["status"], "uncalibrated_no_conversions")
+        self.assertEqual(z_out["summary"]["flagged_count"], 0)
+        self.assertIsNone(z_out["summary"]["wasted_spend"])
+        self.assertIsNone(z_out["summary"]["wasted_spend_share_pct"])
+        self.assertEqual(z_out["flagged_terms"], [])
+        self.assertEqual(z_out["waste_ngrams"], [])
+        self.assertIn("conversion tracking", z_out["reason"].lower())
 
-    def test_ad_budget_reallocation_budget_neutral_and_capped(self):
+        # Unicode accented words (Portuguese & German) stay intact in n-grams
+        intl = {
+            "target_cpa": 2000,
+            "min_clicks": 5,
+            "terms": [
+                {"term": "crm grátis", "campaign": "BR", "impressions": 300, "clicks": 12, "spend": 3000, "conversions": 0},
+                {"term": "planilha grátis", "campaign": "BR", "impressions": 250, "clicks": 10, "spend": 2500, "conversions": 0},
+                {"term": "crm günstig kaufen", "campaign": "DE", "impressions": 200, "clicks": 9, "spend": 2200, "conversions": 0},
+                {"term": "software günstig", "campaign": "DE", "impressions": 200, "clicks": 8, "spend": 2100, "conversions": 0},
+            ],
+        }
+        intl_out = self.compute("wasted-search-terms", intl)
+        grams = {g["ngram"]: g for g in intl_out["waste_ngrams"]}
+        self.assertIn("grátis", grams)
+        self.assertIn("günstig", grams)
+        self.assertNotIn("gr", grams)
+        self.assertNotIn("tis", grams)
+
+    def test_ad_budget_reallocation_neutral_shared_budget_types_and_zero_headroom(self):
         data = example("ad-budget-reallocation")
         out = self.compute("ad-budget-reallocation", data)
         self.assertTrue(out["summary"]["budget_neutral"])
+        self.assertEqual(out["summary"]["budget_type"], "daily")
         self.assertEqual(out["summary"]["reallocated_amount"], 2000)
         by_id = {c["id"]: c for c in out["campaigns"]}
         self.assertEqual((by_id["C1"]["recommended_budget"], by_id["C1"]["delta"]), (12000, 2000))
         self.assertEqual((by_id["C2"]["recommended_budget"], by_id["C2"]["delta"]), (18000, -2000))
         self.assertEqual((by_id["C3"]["role"], by_id["C3"]["delta"]), ("hold-learning", 0))
 
-        # ROAS mode
-        roas_in = {
-            "goal": "roas",
-            "target": 3.0,
+        # Known impression_share_lost_budget_pct == 0 must NOT get a raise
+        no_headroom = {
+            "goal": "cpa",
+            "target": 2500,
             "max_shift_pct": 20,
-            "min_conversions": 5,
             "campaigns": [
-                {"id": "W", "name": "Winner", "current_budget": 10000, "spend": 50000, "conversions": 20, "revenue": 200000},
-                {"id": "L", "name": "Loser", "current_budget": 10000, "spend": 50000, "conversions": 10, "revenue": 90000},
+                {"id": "G1", "name": "Not Limited", "budget_type": "daily", "current_budget": 10000, "spend": 70000, "conversions": 40.5, "impression_share_lost_budget_pct": 0},
+                {"id": "M1", "name": "Donor", "budget_type": "daily", "current_budget": 20000, "spend": 140000, "conversions": 35.0},
             ],
         }
-        roas_out = self.compute("ad-budget-reallocation", roas_in)
-        self.assertTrue(roas_out["summary"]["budget_neutral"])
-        self.assertEqual(roas_out["summary"]["reallocated_amount"], 2000)
+        nh_out = self.compute("ad-budget-reallocation", no_headroom)
+        nh_by_id = {c["id"]: c for c in nh_out["campaigns"]}
+        self.assertEqual(nh_by_id["G1"]["role"], "keep-not-budget-limited")
+        self.assertEqual(nh_by_id["G1"]["delta"], 0)
+        self.assertEqual(nh_out["summary"]["reallocated_amount"], 0)
+
+        # Shared budget counted ONCE across member campaigns
+        shared = {
+            "goal": "cpa",
+            "target": 2500,
+            "max_shift_pct": 20,
+            "campaigns": [
+                {"id": "C1", "name": "Shared A", "budget_type": "daily", "shared_budget_id": "SB-1", "current_budget": 10000, "spend": 35000, "conversions": 20.5, "impression_share_lost_budget_pct": 30},
+                {"id": "C2", "name": "Shared B", "budget_type": "daily", "shared_budget_id": "SB-1", "current_budget": 10000, "spend": 35000, "conversions": 19.5, "impression_share_lost_budget_pct": 40},
+                {"id": "C3", "name": "Inefficient", "budget_type": "daily", "current_budget": 20000, "spend": 140000, "conversions": 35.0},
+            ],
+        }
+        sh_out = self.compute("ad-budget-reallocation", shared)
+        # Shared budget ($100) counted ONCE + C3 ($200) = $300 total (not $400!)
+        self.assertEqual(sh_out["summary"]["total_current_budget"], 30000)
+        self.assertEqual(sh_out["summary"]["reallocated_amount"], 2000)
+        sh_row = next(c for c in sh_out["campaigns"] if c["id"] == "SB-1")
+        self.assertEqual(sh_row["member_campaigns"], ["C1", "C2"])
+        self.assertEqual(sh_row["recommended_budget"], 12000)
+
+        # Mixing daily and lifetime budgets must be rejected
+        mixed = {
+            "goal": "cpa",
+            "target": 2500,
+            "campaigns": [
+                {"id": "D1", "name": "Daily", "budget_type": "daily", "current_budget": 10000, "spend": 50000, "conversions": 30},
+                {"id": "L1", "name": "Lifetime", "budget_type": "lifetime", "current_budget": 500000, "spend": 100000, "conversions": 20},
+            ],
+        }
+        self.compute("ad-budget-reallocation", mixed, reject=True)
 
         bad = example("ad-budget-reallocation")
         bad["max_shift_pct"] = 80
         self.compute("ad-budget-reallocation", bad, reject=True)
 
-    def test_ad_landing_page_check_severity_and_blocked_pages(self):
+    def test_ad_landing_page_check_severity_broken_vs_blocked_and_fractional_conv(self):
         data = example("ad-landing-page-check")
+        data["pairs"][0]["conversions"] = 6.5
         data["pairs"].append({
             "ad_id": "AD3",
-            "ad_name": "Blocked Page Ad",
-            "url": "https://example.com/blocked",
+            "ad_name": "Timed Out Read",
+            "url": "https://example.com/timeout",
             "spend": 20000,
             "fetch_status": "blocked",
             "checks": {},
         })
+        data["pairs"].append({
+            "ad_id": "AD4",
+            "ad_name": "Confirmed 404 Page",
+            "url": "https://example.com/missing",
+            "spend": 10000,
+            "fetch_status": "error",
+            "checks": {},
+        })
         out = self.compute("ad-landing-page-check", data)
-        self.assertEqual(out["summary"]["counts"], {"fail": 1, "warn": 0, "unverified": 1, "pass": 1})
-        self.assertEqual(out["summary"]["fail_spend"], 50000)
-        self.assertEqual(out["summary"]["fail_spend_share_pct"], "50.00")
-        self.assertEqual([p["ad_id"] for p in out["pairs"]], ["AD1", "AD3", "AD2"])
+        self.assertEqual(out["summary"]["counts"], {"fail": 2, "warn": 0, "unverified": 1, "pass": 1})
+        self.assertEqual(out["summary"]["mismatch_spend"], 50000)
+        self.assertEqual(out["summary"]["broken_spend"], 10000)
+        self.assertEqual(out["summary"]["fail_spend"], 60000)
+        by_id = {p["ad_id"]: p for p in out["pairs"]}
+        self.assertEqual(by_id["AD3"]["status"], "unverified")
+        self.assertEqual(by_id["AD4"]["fail_reason"], "broken_page")
+        self.assertEqual(by_id["AD1"]["conversions"], 6.5)
 
         bad = example("ad-landing-page-check")
         bad["pairs"][0]["fetch_status"] = "unknown"
         self.compute("ad-landing-page-check", bad, reject=True)
 
-    def test_ad_creative_brief_weighted_groupings(self):
+    def test_ad_creative_brief_weighted_groupings_and_fractional_conv(self):
         data = example("ad-creative-brief")
+        data["creatives"][0]["conversions"] = 20.5
         out = self.compute("ad-creative-brief", data)
-        self.assertEqual(out["account"]["cpa"], "2567.57")
+        self.assertEqual(out["account"]["conversions"], 37.5)
+        self.assertEqual(out["account"]["cpa"], "2533.33")
         by_fmt = {b["name"]: b for b in out["by_format"]}
-        self.assertEqual(by_fmt["video"]["cpa"], "2187.50")
+        self.assertEqual(by_fmt["video"]["cpa"], "2153.85")
         self.assertEqual(by_fmt["static"]["cpa"], "5000.00")
         self.assertEqual(out["by_angle"][0]["name"], "problem-solution")
         self.assertEqual([f["id"] for f in out["fatigued_slots"]], ["AD2"])
 
         bad = example("ad-creative-brief")
         bad["goal"] = "roas"
-        # Missing revenue for roas goal should reject cleanly
         self.compute("ad-creative-brief", bad, reject=True)
 
 

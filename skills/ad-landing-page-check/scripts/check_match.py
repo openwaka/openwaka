@@ -1,5 +1,13 @@
-"""Score ad-to-landing-page message match pairs and prioritize fixes by severity and spend."""
+"""Score ad-to-landing-page message match pairs and prioritize fixes by severity and spend.
+
+fetch_status semantics:
+- "ok": page loaded and content was inspected
+- "error": confirmed broken destination page that real visitors hit (e.g. HTTP 404, 410, 5xx)
+- "blocked": temporary read failure, timeout, network error, or bot challenge (unverified, not fail)
+- "not_fetched": page was not fetched (unverified)
+"""
 import json
+import math
 import sys
 from collections import Counter
 from decimal import Decimal, ROUND_HALF_UP
@@ -21,6 +29,17 @@ def q2(value):
     return str(Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
+def parse_conversions(v):
+    if v is None:
+        return None
+    if type(v) is bool or not isinstance(v, (int, float)) or not math.isfinite(v):
+        raise ValueError("check conversions")
+    dec = Decimal(str(v))
+    if dec < 0:
+        raise ValueError("check conversions")
+    return int(dec) if dec == dec.to_integral_value() else float(dec)
+
+
 def check_match(data):
     pairs = data["pairs"]
     if not isinstance(pairs, list) or not pairs:
@@ -31,6 +50,8 @@ def check_match(data):
     issue_counter = Counter()
     total_spend = 0
     fail_spend = 0
+    mismatch_spend = 0
+    broken_spend = 0
 
     for item in pairs:
         ad_id = item["ad_id"]
@@ -49,13 +70,11 @@ def check_match(data):
 
         spend = item.get("spend", 0)
         clicks = item.get("clicks")
-        conversions = item.get("conversions")
+        conversions = parse_conversions(item.get("conversions"))
         if type(spend) is not int or spend < 0:
             raise ValueError("check spend")
         if clicks is not None and (type(clicks) is not int or clicks < 0):
             raise ValueError("check clicks")
-        if conversions is not None and (type(conversions) is not int or conversions < 0):
-            raise ValueError("check conversions")
 
         checks = item["checks"]
         if not isinstance(checks, dict):
@@ -70,28 +89,42 @@ def check_match(data):
         mismatches = [k for k, v in norm_checks.items() if v == "mismatch"]
         partials = [k for k, v in norm_checks.items() if v == "partial"]
         unverified = [k for k, v in norm_checks.items() if v == "unverified"]
+        has_critical_mismatch = any(k in CRITICAL_KEYS for k in mismatches)
 
-        if fetch_status == "error" or any(k in CRITICAL_KEYS for k in mismatches):
+        if fetch_status == "error":
             status = "fail"
+            fail_reason = "broken_page"
         elif fetch_status in ("blocked", "not_fetched"):
             status = "unverified"
+            fail_reason = None
+        elif has_critical_mismatch:
+            status = "fail"
+            fail_reason = "message_mismatch"
         elif mismatches or partials:
             status = "warn"
+            fail_reason = None
         elif unverified:
             status = "unverified"
+            fail_reason = None
         else:
             status = "pass"
+            fail_reason = None
 
         counts[status] += 1
         total_spend += spend
         if status == "fail":
             fail_spend += spend
+            if fail_reason == "broken_page":
+                broken_spend += spend
+            else:
+                mismatch_spend += spend
         if fetch_status == "error":
-            issue_counter["page_error"] += 1
-        for k in mismatches:
-            issue_counter[k] += 1
-        for k in partials:
-            issue_counter[f"{k}_partial"] += 1
+            issue_counter["broken_page"] += 1
+        elif fetch_status == "ok":
+            for k in mismatches:
+                issue_counter[k] += 1
+            for k in partials:
+                issue_counter[f"{k}_partial"] += 1
 
         rows.append({
             "ad_id": ad_id,
@@ -102,8 +135,9 @@ def check_match(data):
             "conversions": conversions,
             "fetch_status": fetch_status,
             "status": status,
-            "mismatches": mismatches,
-            "partials": partials,
+            **({"fail_reason": fail_reason} if fail_reason else {}),
+            "mismatches": mismatches if fetch_status == "ok" else [],
+            "partials": partials if fetch_status == "ok" else [],
             "unverified": unverified,
         })
 
@@ -115,8 +149,13 @@ def check_match(data):
             "counts": counts,
             "total_spend": total_spend,
             "fail_spend": fail_spend,
+            "mismatch_spend": mismatch_spend,
+            "broken_spend": broken_spend,
             "fail_spend_share_pct": (
                 q2(Decimal(fail_spend) * Decimal(100) / Decimal(total_spend)) if total_spend else None
+            ),
+            "mismatch_spend_share_pct": (
+                q2(Decimal(mismatch_spend) * Decimal(100) / Decimal(total_spend)) if total_spend else None
             ),
             "top_issues": [{"issue": k, "count": v} for k, v in issue_counter.most_common()],
         },

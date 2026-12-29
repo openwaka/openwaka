@@ -20,7 +20,7 @@ Explain **why** a campaign, ad set, or account became more expensive (higher CPA
 
 ## Run funnel decomposition with the helper
 
-Run `python3 <skill-dir>/scripts/diagnose.py` with normalized JSON on stdin. Use integer currency minor units for `spend` and optional `revenue`, and integer counts for `impressions`, `clicks`, and `conversions`. Set `metric` to `"cpa"` (default) or `"roas"`.
+Run `python3 <skill-dir>/scripts/diagnose.py` with normalized JSON on stdin. Use integer currency minor units for `spend` and optional `revenue`, integer counts for `impressions` and `clicks`, and non-negative numbers (fractional allowed, such as `12.5`) for `conversions`. **Unit conversion**: the ads API returns whole currency units (e.g. `12.50` USD, `5000` JPY) and raw Google Ads exports may use `costMicros` (`1,000,000` micros = 1 whole unit); convert to integer minor units (`× 100` for 2-decimal currencies, `× 1` for zero-decimal currencies like JPY/KRW, `÷ 10,000` from `costMicros` for 2-decimal currencies) before calling the helper, then report back in whole units. Set `metric` to `"cpa"` (default, ranks segments by excess spend vs baseline CPA) or `"roas"` (requires `revenue` and ranks segments by lost revenue vs baseline ROAS). The helper computes drivers from unrounded metrics and separates spend **mix shift** from within-segment CPM/CTR/CVR/AOV changes.
 
 ```json
 {"metric":"cpa","baseline_label":"W11","current_label":"W12","segments":[{"id":"C1","name":"Prospecting","baseline":{"spend":100000,"impressions":100000,"clicks":2000,"conversions":50},"current":{"spend":120000,"impressions":100000,"clicks":1200,"conversions":30}},{"id":"C2","name":"Retargeting","baseline":{"spend":50000,"impressions":50000,"clicks":1000,"conversions":50},"current":{"spend":50000,"impressions":50000,"clicks":950,"conversions":48}}]}
@@ -33,6 +33,7 @@ In the example, total CPA rises from **1500** (`$15.00`) to **2179** (`$21.79`, 
 1. **Headline root cause**: state the before/after change in CPA or ROAS, the **primary funnel driver** (auction CPM, creative CTR, landing/tracking CVR, AOV, or budget mix shift), and the top 1–3 culprit campaigns/ad sets with exact figures.
 2. **Evidence table**: show baseline vs current spend, impressions, CPM, CTR, CPC, CVR, conversions, CPA (and ROAS/AOV when revenue is supplied) for total and key segments. Render `null` as unavailable and call out low-volume noise (`< 5` conversions).
 3. **Likely cause & next check**: tie the primary driver to concrete checks:
+   - **Mix shift (`mix_shift`)** → spend moved from cheaper campaigns into more expensive ones while each campaign's own CPM/CTR/CVR stayed flat; review budget changes, pacing, or bid strategy rather than blaming landing pages.
    - **CPM spike** → auction competition, narrowed audience, bid cap, or frequency saturation (pair with `ad-creative-fatigue`).
    - **CTR drop** → creative fatigue or audience mismatch (pair with `ad-creative-fatigue` / `ad-creative-brief`).
    - **CVR drop** → landing page friction, broken checkout/pixel, or mismatched offer (pair with `ad-landing-page-check` or `wasted-search-terms`).

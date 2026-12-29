@@ -2,7 +2,7 @@ import { db } from "@waka/db";
 import { sessions } from "eve/server";
 import { z } from "zod";
 
-import { readEmailApproval, settleEmailApproval } from "@/agent/lib/email-approval";
+import { claimEmailApproval, readEmailApproval, releaseEmailApproval, settleEmailApproval } from "@/agent/lib/email-approval";
 import { currentEmailLink, emailAuth } from "@/agent/lib/email-auth";
 import { json } from "@/lib/api/org-context";
 import { getAuth } from "@/lib/auth/auth";
@@ -31,6 +31,7 @@ export async function GET(request: Request, params: Params) {
 }
 
 export async function POST(request: Request, params: Params) {
+  const { token } = await params.params;
   const record = await requester(request, params);
   if (!record?.emailSender) return missing();
   const auth = emailAuth({ ...record, email: record.emailSender }, { emailThreadId: record.emailThreadId ?? "" });
@@ -42,18 +43,23 @@ export async function POST(request: Request, params: Params) {
   if (record.batchSize && optionId === "approve") {
     Object.assign(auth.attributes, { batchInteraction: record.interactionId, batchSelection: "ALL" });
   }
-  const receipt = await sessions.respond(record.sessionId, [{ interactionId: record.interactionId, optionId }], { auth });
-  const outcome = optionId === "approve" ? "approved" : "denied";
-  // A web click and an email reply can race. Only Eve knows which answer it applied.
-  let responseId: string | undefined;
-  for await (const event of receipt.stream({ signal: AbortSignal.timeout(15_000) })) {
-    if (event.type === "response.submitted" && event.data.deliveryId === receipt.deliveryId &&
-        event.data.interactionId === record.interactionId) responseId = event.data.responseId;
-    if (event.type === "response.settled" && event.data.responseId === responseId) {
-      if (event.data.outcome !== "applied") return json({ error: "response_refused" }, 409);
-      await settleEmailApproval(record.interactionId, outcome);
-      return json({ ok: true, outcome });
+  if (!await claimEmailApproval(token, record.interactionId)) return json({ error: "already_handled" }, 409);
+  try {
+    const receipt = await sessions.respond(record.sessionId, [{ interactionId: record.interactionId, optionId }], { auth });
+    const outcome = optionId === "approve" ? "approved" : "denied";
+    // A web click and an email reply can race. Only Eve knows which answer it applied.
+    let responseId: string | undefined;
+    for await (const event of receipt.stream({ signal: AbortSignal.timeout(15_000) })) {
+      if (event.type === "response.submitted" && event.data.deliveryId === receipt.deliveryId &&
+          event.data.interactionId === record.interactionId) responseId = event.data.responseId;
+      if (event.type === "response.settled" && event.data.responseId === responseId) {
+        if (event.data.outcome !== "applied") return json({ error: "response_refused" }, 409);
+        await settleEmailApproval(record.interactionId, outcome);
+        return json({ ok: true, outcome });
+      }
     }
+    return json({ error: "response_unconfirmed" }, 503);
+  } finally {
+    await releaseEmailApproval(record.interactionId).catch(() => {});
   }
-  return json({ error: "response_unconfirmed" }, 503);
 }

@@ -9,6 +9,7 @@ import { answersCard, type ApprovalOption } from "./approval-ux";
 
 const cache = tables.chatStateCache;
 const keyPrefix = "openwaka:email-approval";
+const claimPrefix = "openwaka:email-approval-claim";
 const live = and(eq(cache.keyPrefix, keyPrefix), gt(cache.expiresAt, sql`now()`));
 // Cache values under other prefixes can be plain text.
 const record = sql`CASE WHEN ${cache.keyPrefix} = ${keyPrefix} THEN ${cache.value}::jsonb END`;
@@ -44,6 +45,22 @@ export async function answersEmailApproval(memberId: string, threadId: string, t
     const card: EmailApproval = JSON.parse(row.value);
     return card.batchSize ? selectedIndices(text, card.batchSize) !== null : answersCard({ ...card, options: [...card.options] }, text);
   });
+}
+
+export async function claimEmailApproval(token: string, interactionId: string) {
+  await db.delete(cache).where(and(eq(cache.keyPrefix, claimPrefix), eq(cache.cacheKey, interactionId), sql`${cache.expiresAt} <= now()`));
+  const claimed = await db.insert(cache).values({
+    keyPrefix: claimPrefix, cacheKey: interactionId, value: token, expiresAt: sql`now() + interval '30 seconds'`,
+  }).onConflictDoNothing({ target: [cache.keyPrefix, cache.cacheKey] }).returning({ key: cache.cacheKey });
+  if (claimed.length === 0) return false;
+  const fresh = await readEmailApproval(token);
+  if (fresh?.status === "pending") return true;
+  await releaseEmailApproval(interactionId);
+  return false;
+}
+
+export async function releaseEmailApproval(interactionId: string) {
+  await db.delete(cache).where(and(eq(cache.keyPrefix, claimPrefix), eq(cache.cacheKey, interactionId)));
 }
 
 export async function settleEmailApproval(interactionId: string, outcome: string) {

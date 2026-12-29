@@ -1337,7 +1337,7 @@
   "connectorScopeSavePersonal": "Após salvar, somente você poderá usar esta conexão nesta equipe.",
   "externalChannelBadge": "External",
   "connectorExternalChannelsLabel": "Permitir em canais externos",
-  "connectorExternalChannelsHint": "Permite que conversas externas autorizadas no Slack Connect e no Microsoft Teams usem esta conta da equipe. No Slack, também exige Contas da equipe em canais do Slack. Desativado por padrão.",
+  "connectorExternalChannelsHint": "Permite que conversas externas autorizadas no Slack Connect e no Microsoft Teams usem esta conta da equipe. Desativado por padrão.",
   "connectorScopePersonalHint": "Somente você, dentro da equipe atual.",
   "connectorScopeTeamHint": "Todos na equipe atual.",
   "connectorScopeContinue": "Continuar",

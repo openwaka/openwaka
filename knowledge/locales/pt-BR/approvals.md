@@ -21,7 +21,7 @@ A Waka faz [o que você pede claramente](approval-modes.md) sem cartão quando f
 Sempre pedem aprovação:
 
 - Publicar, transmitir, compartilhar, cobrar, reembolsar, comprar e emitir documentos fiscais (NF-e, NFS-e) em apps conectados, a menos que a ferramenta esteja em Auto.
-- Mudar permissões de ferramentas, permitir perguntas externas no Slack, liberar contas da equipe em canais do Slack, responder sem menção em todos os canais, desconectar contas ou sair delas, compartilhá-las com todos ou mudar as [contas de anúncios](ad-campaigns.md) ou de [redes sociais](social-media.md) da equipe. Perguntas externas usam créditos da equipe e ferramentas liberadas, e as respostas ficam visíveis a todos sem revisão.
+- Mudar permissões de ferramentas, permitir perguntas externas no Slack, desconectar contas ou sair delas, compartilhá-las com todos ou mudar as [contas de anúncios](ad-campaigns.md) ou de [redes sociais](social-media.md) da equipe. Perguntas externas usam créditos da equipe e ferramentas liberadas, e as respostas ficam visíveis a todos sem revisão.
 - Métodos de APIs em Perguntar, toda gravação em canais externos do Slack e ferramentas MCP em Perguntar ou, sem configuração, marcadas como destrutivas.
 - Um passo que altera algo em um [site](use-websites.md) e o primeiro passo em um site em que você entrou na sua conta.
 - Cancelar automações agendadas, alterar a visibilidade, aprovar etapas ou aumentar o limite de gastos. Novas automações com orçamento próprio sempre pedem aprovação.

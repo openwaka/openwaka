@@ -611,7 +611,7 @@ test("makes a job of what the member asks for", async () => {
   await app.type("id:new-job", "Compare Prices");
   await app.waitFor("text:Channel digest");
   // The suggestions that came meanwhile leave the words alone.
-  await app.press("role:button[Send]");
+  await app.press("role:button[Give Waka a job]");
   await app.waitFor("id:bar >> text:Compare Prices");
   await app.waitFor("text:Fernhill is cheaper.");
   // The first message makes the job on the server, under an ID that nobody can guess.
@@ -633,9 +633,9 @@ const goHome = async (app: App) => {
 test("takes a job in the field at the bottom of the home page", async () => {
   const server = waka([assistant("hello", "Hi, I'm Waka.")], { "Compare Prices": ["Fernhill is cheaper."] });
   const app = await openHome({ ...server.network, [`GET ${ORG}/jobs`]: () => jobs(Object.keys(server.jobs).map((id) => job(id, "Compare Prices", { reply: "Fernhill is cheaper." }))) });
-  expect(app.enabled("id:home >> role:button[Send]")).toBe(false);
+  expect(app.enabled("id:home >> role:button[Give Waka a job]")).toBe(false);
   await app.type("id:give-job", "Compare Prices");
-  await app.press("id:home >> role:button[Send]");
+  await app.press("id:home >> role:button[Give Waka a job]");
   await app.waitFor("id:bar >> text:Compare Prices");
   await app.waitFor("text:Fernhill is cheaper.");
   // It is a job of its own, and nothing of it is said in the member's own chat.
@@ -658,7 +658,7 @@ test("shows which job waits for the member's yes when they come back, and does n
     [`GET ${ORG}/jobs`]: () => jobs([...Object.keys(server.jobs).map((id) => job(id, "Remind Mia", { state })), stock]),
   });
   await app.type("id:give-job", "Remind Mia");
-  await app.press("id:home >> role:button[Send]");
+  await app.press("id:home >> role:button[Give Waka a job]");
   await app.waitFor("text:I'll write to Mia.");
   // The member leaves while Waka works.
   const [id] = Object.keys(server.jobs);

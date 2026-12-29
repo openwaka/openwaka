@@ -190,7 +190,8 @@ function NewJobField(props: { testID: string; text: Signal<string>; class: strin
         onChange={({ value }) => text.set(value)}
         class="max-h-28 min-h-[46px] flex-1 py-3 text-base text-foreground caret-link placeholder:text-muted-foreground"
       />
-      <IconButton icon="arrowUp" label={t("chat.send")} disabled={!text().trim()} onPress={send} tint="tint-white" class={`h-[46px] w-[46px] ${text().trim() ? "bg-primary" : "bg-foreground/40"}`} />
+      {/* A wide window shows the conversation and its Send beside this. */}
+      <IconButton icon="arrowUp" label={t("job.give")} disabled={!text().trim()} onPress={send} tint="tint-white" class={`h-[46px] w-[46px] ${text().trim() ? "bg-primary" : "bg-foreground/40"}`} />
     </View>
   );
 }

@@ -715,7 +715,7 @@ test("sends the first message of a job once when the window becomes narrow and w
     });
     await app.press("role:button[New job]");
     await app.type("id:new-job", "Compare prices");
-    await app.press("role:button[Send]");
+    await app.press("role:button[Give Waka a job]");
     await app.waitUntil(() => posted.length > 0);
     for (const width of [700, 1280]) {
       await app.setViewport(width, 800);

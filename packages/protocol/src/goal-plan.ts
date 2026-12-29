@@ -36,6 +36,26 @@ export const goalSharedNotice: Record<Locale, string> = {
   de: "Das ganze Team kann dieses Ziel lesen: den Chat, die Dateien und alles, was ich dafür finde.",
 };
 
+/** What a check can cost, in credits: most cost less. Used until a goal has checks of its own to go by. */
+export const GOAL_CHECK_CREDITS = 500;
+
+const capNote: Record<Locale, { covers: string; short: string; first: string }> = {
+  en: { covers: "Checks this covers: about {count}, more if they are simple.", short: "This may not cover one check.",
+    first: "The work right after approval counts too. It always finishes, so it can go over the cap." },
+  zh: { covers: "大约够检查 {count} 次，简单的检查能多跑几次。", short: "可能不够检查一次。",
+    first: "批准后马上做的第一轮也算在内。这一轮会做完，所以可能超出上限。" },
+  "pt-BR": { covers: "Verificações que isso cobre: cerca de {count}, ou mais se forem simples.", short: "Isso pode não cobrir uma verificação.",
+    first: "O trabalho logo após a aprovação também conta. Ele sempre termina, então pode passar do limite." },
+  de: { covers: "Reicht für etwa so viele Prüfungen: {count}, bei einfachen für mehr.", short: "Das reicht vielleicht nicht für eine Prüfung.",
+    first: "Die Arbeit direkt nach der Freigabe zählt mit. Sie wird immer beendet und kann das Limit deshalb überschreiten." },
+};
+
+/** What a cap is enough for, below it on the card. `first`: Waka starts to work in this conversation as soon as the card is approved. */
+export function goalCapNote(locale: Locale, credits: number, first: boolean) {
+  const { covers, short, first: work } = capNote[locale], count = Math.floor(credits / GOAL_CHECK_CREDITS);
+  return (count ? covers.replace("{count}", count.toLocaleString(locale)) : short) + (first ? (locale === "zh" ? "" : " ") + work : "");
+}
+
 export type GoalPlan = {
   locale: Locale;
   title: string;
@@ -62,6 +82,8 @@ export function goalPlan(prompt: string): GoalPlan | null {
   const [, done, plan, cap, , off] = goalCardCopy[locale];
   const [, title, credits] = lines;
   const amount = credits?.startsWith(cap + " · ") ? goalCap(credits.slice(cap.length + 3)) : null;
+  // Cards in chat apps say what the cap is enough for. Cards from before did not.
+  if (amount && [true, false].some(first => lines[3] === goalCapNote(locale, amount, first))) lines.splice(3, 1);
   if (!title || (!amount && credits !== off) || !lines[3]?.startsWith(done + " · ")) return null;
   const first = lines.indexOf(plan, 4) + 1;
   const last = lines.findIndex((line, i) => i >= first && goalAccountsNotice[locale].includes(line));

@@ -1,4 +1,4 @@
-import { billingEnabled, claimGoalGrants, db, parseWebThreadId, ensureGoalCheck, goalFailures, goalSpend, pauseGoal, readCreditUsd, setGoalApproval, webThreadId as mainWebThread, type ConnectionAccount, type GoalActor, type GoalRow } from "@waka/db";
+import { billingEnabled, claimGoalGrants, db, parseWebThreadId, ensureGoalCheck, goalFailures, goalSpend, goalStartedBy, pauseGoal, readCreditUsd, setGoalApproval, webThreadId as mainWebThread, type ConnectionAccount, type GoalActor, type GoalRow } from "@waka/db";
 import { defineState } from "eve/context";
 import { callSlackApi } from "eve/channels/slack";
 import { interaction, openInteractions, type InteractionRequest, type SessionView } from "eve/events";
@@ -338,6 +338,16 @@ export async function goalMayRun(auth: MemberAuth) {
   }
   await finishScheduledRun(scheduledSegmentId, null);
   return false;
+}
+
+/**
+ * The turn that started a goal goes on to work on it, and the cap counts that work without stopping it halfway. When the turn
+ * ends at the cap, the goal pauses as a check would.
+ */
+export async function settleGoalStart(auth: MemberAuth, turn: string) {
+  const orgId = memberScope(auth)?.orgId;
+  const goal = orgId && billingEnabled() && !isGoalWake(auth.current) && await goalStartedBy(orgId, turn);
+  if (goal && await goalSpend(orgId, goal.id) >= goal.capMicros!) await pauseGoalWithNotice(orgId, goal.id, "cap", goal.capMicros!);
 }
 
 export async function settleGoal(auth: MemberAuth, failed = false) {

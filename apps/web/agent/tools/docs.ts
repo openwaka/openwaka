@@ -1162,8 +1162,11 @@ export function manageDocTool(blobs: () => BlobStore = workspaceBlobStore) {
     }
     const actor = await managingActor(session, "Changing a Doc");
     if (action !== "rename" && action !== "restore") return { actor, ...await planSharing(input, actor, session) };
-    const { doc, currentVersion, currentVersionId, canManage } = await readDoc({ ...actor, docId });
+    const { doc, currentVersion, currentVersionId, canManage, sourceFormat } = await readDoc({ ...actor, docId });
     if (!canManage) throw new DocError("forbidden");
+    if (action === "rename" && sourceFormat === "app") {
+      throw new Error("Sites with sign-in cannot be renamed with manage_doc. Pass the new title to publish_site or site_preview (action='create') along with docId, expectedVersion, path and changes so the live Site updates in one step.");
+    }
     if (title === doc.title) throw new Error("The Doc already has this title. Nothing changed.");
     if (version !== undefined) {
       if (version === currentVersion) throw new Error(`Version ${version} is already the current version. Nothing changed.`);
@@ -1197,7 +1200,7 @@ export function manageDocTool(blobs: () => BlobStore = workspaceBlobStore) {
     description: "Rename a published Doc, restore one of its earlier versions as the new current version, or change who can open it, only when explicitly asked. " +
       "make_private leaves the creator and workspace admins. share_only_with replaces the list of people, add_people and remove_people change it. turn_off_public_link leaves the whole team. " +
       "share_team grants team access and make_public grants anyone with the link access (in a shared room, only for team or public Docs without personal live data sources). " +
-      "Uses the docId from /p/{id} or list_docs. When it needs approval, the requester sees a card by itself, including any live data others will see. To change content or live data, use publish_doc.",
+      "Uses the docId from /p/{id} or list_docs. When it needs approval, the requester sees a card by itself, including any live data others will see. To change content or live data, use publish_doc. To rename a Site with sign-in, pass the new title to publish_site or site_preview instead.",
     inputSchema: manageInputSchema,
     availableInSubagents: false,
     approval: reviewedApproval("doc-change-target", async (toolInput, { session }) => {

@@ -1,7 +1,7 @@
 ---
 id: proactive-updates
 title: Proactive updates and out-of-office cover
-summary: When Waka writes in Slack without being asked, how admins turn on or pause its System routines, and how it answers factual questions for teammates who are away.
+summary: When Waka writes in Slack without being asked, how admins pause or turn on its System routines, and how it answers factual questions for teammates who are away.
 category: automations
 visibility: public
 status: shipped
@@ -25,7 +25,7 @@ Most checks end in silence. Waka writes only when it finds something concrete.
 
 All three need a [connected Slack workspace](channel-slack.md) and use the team's credits, even when a check ends in silence. When credits run out, they stop until there are credits again.
 
-Heartbeat and Workflow Discovery, together called System routines, are off until an admin turns each one on. Connecting Slack does not start them. Everyone on the team can see them. Only admins can turn them on, pause or resume them, or turn cover on.
+Heartbeat and Workflow Discovery, together called System routines, start differently. Heartbeat is on for every team with Slack until an admin pauses it. Workflow Discovery is off until an admin turns it on. Everyone on the team can see them. Only admins can turn them on, pause or resume them, or turn cover on.
 
 Waka reads scheduled team automations, team Docs and the public channels it has joined. Out-of-office cover can also read the private channel where the question was asked.
 
@@ -38,7 +38,7 @@ Waka reads scheduled team automations, team Docs and the public channels it has 
 5. Be covered: set a Slack status that shows you are away, such as “Vacation”, “Out of office” or 🌴. When a colleague mentions you in a channel, Waka can answer in the thread. The reply names you, links its source and says that Waka cannot approve or decide anything for you.
 6. Come back: clear the status. After your next message in a channel Waka has joined, Waka sends you one DM with links to up to five threads it answered in the last 30 days.
 
-When the checks run, in the team's time zone:
+When the checks run, in the team's time zone or, if none is set, that of the person who connected Slack:
 
 - Heartbeat checks Monday through Friday at about 9:00 and 15:00. It skips a check when nobody has written since the last one.
 - Workflow Discovery first runs within about two business days of being turned on. After each offer it waits longer: 5, 10, then 20 business days.

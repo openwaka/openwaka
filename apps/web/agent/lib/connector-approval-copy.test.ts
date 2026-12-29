@@ -10,7 +10,7 @@ import { splitDetails } from "@waka/protocol/approval-details";
 import { alwaysOffer, offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
 import { LOCALES } from "../../lib/locale";
 import { shownPart, shownPartLine } from "@waka/protocol/shown-part";
-import { batchPrompt, reasonCopy, reviewText, singlePrompt } from "./connector-approval-copy";
+import { batchPrompt, reasonCopy, reviewableConnectorInput, reviewText, singlePrompt } from "./connector-approval-copy";
 import { reviewModal } from "./slack-review-modal";
 
 const email = { actionId: "gmail.users.messages.send", input: { to: "reader@example.test", body: "Meeting notes" } };
@@ -70,6 +70,35 @@ test("Feishu and Lark document tokens are IDs on the card, and credentials are s
     ["feishu.create_meeting", { password: "123456" }],
     ["pushover.send_message", { appToken: "private", message: "Hi" }],
   ] as const) assert.throws(() => card(actionId, input), /credentials/);
+});
+
+test("top-level sync and pagination tokens are allowed on approval cards, while nested and credential tokens stay refused", () => {
+  const card = (actionId: string, input: Record<string, unknown>) => singlePrompt({ actionId, input, account: "Finance" }, "waka-web");
+  for (const [actionId, input, shown] of [
+    ["quickbooks.void_invoice", { id: "145", sync_token: "0" }, "sync token: 0"],
+    ["quickbooks.update_invoice", { id: "145", SyncToken: "2", due_date: "2027-01-27" }, "sync token: 2"],
+    ["gmail.fetch_emails", { query: "from:billing@example.test", pageToken: "pg2" }, "page token: pg2"],
+    ["googledrive.files.list", { next_page_token: "cur9" }, "next page token: cur9"],
+    ["calendar.events.list", { params: { syncToken: "calsync1" } }, "sync token: calsync1"],
+  ] as const) {
+    assert.equal(reviewableConnectorInput({ actionId, input }), true);
+    assert.match(card(actionId, input), new RegExp(shown));
+  }
+  const items = ["145", "146"].map(id => ({ actionId: "quickbooks.void_invoice", input: { id, sync_token: "0" } }));
+  assert.match(batchPrompt({ service: "quickbooks", account: "Finance", scope: "personal", items }, "waka-web"), /sync token: 0[\s\S]*145[\s\S]*146/);
+
+  for (const [actionId, input] of [
+    ["quickbooks.void_invoice", { id: "145", sync_token: "0", accessToken: "secret" }],
+    ["quickbooks.void_invoice", { id: "145", sync_token: { accessToken: "secret" } }],
+    ["quickbooks.update_invoice", { id: "145", additional_fields: { sync_token: "secret" } }],
+    ["lark.update_base_record", { appToken: "bascn1", fields: { "Sync Token": "private" } }],
+    ["lark.update_base_record", { appToken: "bascn1", fields: { "Page Token": "private" } }],
+    ["saas_custom_domains.create_upstream", { host: "example.test", auth_token: "private" }],
+    ["google_ads.list_campaigns", { developerToken: "private" }],
+  ] as const) {
+    assert.equal(reviewableConnectorInput({ actionId, input }), false);
+    assert.throws(() => card(actionId, input), /credentials/);
+  }
 });
 
 test("a SharePoint sharing link says that it shares access, and names the link type and who can use it", () => {

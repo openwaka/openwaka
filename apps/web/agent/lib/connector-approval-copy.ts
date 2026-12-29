@@ -107,6 +107,8 @@ export const sensitive = /authorization|password|secret|(?:api key|token)\b|^hea
 /** Feishu and Lark call the ID of a document, folder or table a token. Reviewers need to see it like any other ID. */
 const larkAction = /^(?:feishu|lark)(?:_\w+)?\./;
 const larkId = /^(?:(?:app|base|spreadsheet|presentation|whiteboard|minute|share|wiki|doc|obj|folder|(?:existing )?file|(?:(?:origin|parent|target parent) )?node|(?:target )?parent|target|client|idempotent) )?token$/;
+/** Pagination cursors and optimistic-lock version counters (e.g. QuickBooks `sync_token`, Google `pageToken`) are not credentials. */
+const cursorOrVersionToken = /^(?:(?:next )?page|sync) token$/;
 
 function displayText(value: string, web: boolean) {
   const text = value.replace(/\s+/g, " ").trim();
@@ -187,7 +189,8 @@ function fields(item: Item, locale: Locale, excerpt: number, web: boolean, card 
   function visit(key: string, value: unknown, parent = "") {
     const field = words(key);
     // Below the top level a name can be a table's own column. Attachments there carry a file token.
-    const id = lark && (parent ? field === "file token" : larkId.test(field));
+    const id = (lark && (parent ? field === "file token" : larkId.test(field)))
+      || (!parent && cursorOrVersionToken.test(field));
     if ((sensitive.test(field) && !id) || /apikey|accessToken/i.test(key)) {
       throw new Error("Pass explicit destinations and content without raw encoded payloads, headers or credentials for approval.");
     }

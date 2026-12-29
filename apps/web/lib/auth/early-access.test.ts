@@ -208,10 +208,14 @@ test("accounts from before sign-up closed create teams without an application, a
   assert.equal(await credits(await create(between)), 0);
   assert.equal(await credits(await create(await person({ approved: true }))), 1);
 
-  const later = await person();
-  await db.update(tables.user).set({ createdAt: new Date("2030-01-04") }).where(eq(tables.user.id, later));
-  assert.equal(await canCreateTeam(later), false);
-  await assert.rejects(create(later), /Apply for early access/);
+  // The last moment before the gate, the gate itself and the first moment after it.
+  for (const [createdAt, free] of [["2030-01-02T23:59:59.999Z", true], ["2030-01-03T00:00:00.000Z", false], ["2030-01-03T00:00:00.001Z", false]] as const) {
+    const id = await person();
+    await db.update(tables.user).set({ createdAt: new Date(createdAt) }).where(eq(tables.user.id, id));
+    assert.equal(await canCreateTeam(id), free, createdAt);
+    if (free) assert.equal(await credits(await create(id)), 0);
+    else await assert.rejects(create(id), /Apply for early access/);
+  }
 });
 
 test("expiry is enforced without cleanup, used approvals retain access, and retention uses the correct clock", async t => {

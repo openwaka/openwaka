@@ -44,13 +44,14 @@ function isPostMode(value: unknown): value is SlackPostMode {
 }
 
 /**
- * Enforces the server and Slack platform invariant: when external participants can prompt Waka,
- * thread replies must auto-send because bots cannot send DM review cards to external accounts.
+ * Enforces the server and Slack platform invariants:
+ * - When external participants can prompt Waka, thread replies must auto-send because bots cannot send DM review cards to external accounts.
+ * - When external prompting is off, replies and new posts share a single posting mode; mismatched legacy rows collapse conservatively to preview.
  */
 export function normalizeChannelPolicy(policy: SlackChannelPolicy): SlackChannelPolicy {
-  return policy.allowExternalPrompt
-    ? { ...policy, threadReplyMode: "auto" }
-    : { ...policy };
+  if (policy.allowExternalPrompt) return { ...policy, threadReplyMode: "auto" };
+  const unified: SlackPostMode = policy.threadReplyMode === "auto" && policy.newPostsMode === "auto" ? "auto" : "preview";
+  return { ...policy, threadReplyMode: unified, newPostsMode: unified };
 }
 
 function parseChannelPolicy(raw: unknown): SlackChannelPolicy | null {
@@ -133,8 +134,12 @@ export function parseSlackChannelsResponse(body: unknown): SlackChannelsResponse
 export function policyAfterSave({ id, policy }: SlackManagedChannel, change: Partial<SlackChannelPolicy>, body: Record<string, unknown>): SlackChannelPolicy {
   const { policies } = body;
   const saved = policies && typeof policies === "object" ? parseChannelPolicy((policies as Record<string, unknown>)[id]) : null;
-  const fields = Object.keys(change) as (keyof SlackChannelPolicy)[];
-  return normalizeChannelPolicy({ ...policy, ...change, ...(saved && Object.fromEntries(fields.map((field) => [field, saved[field] ?? null]))) });
+  const fields = new Set(Object.keys(change) as (keyof SlackChannelPolicy)[]);
+  if (fields.has("allowExternalPrompt") || fields.has("threadReplyMode") || fields.has("newPostsMode")) {
+    fields.add("threadReplyMode");
+    fields.add("newPostsMode");
+  }
+  return normalizeChannelPolicy({ ...policy, ...change, ...(saved && Object.fromEntries([...fields].map((field) => [field, saved[field] ?? null]))) });
 }
 
 /**
@@ -143,7 +148,13 @@ export function policyAfterSave({ id, policy }: SlackManagedChannel, change: Par
  */
 export function openedPermissions(policy: SlackChannelPolicy, change: Partial<SlackChannelPolicy>) {
   const before = normalizeChannelPolicy(policy);
-  const after = normalizeChannelPolicy({ ...policy, ...change });
+  const nextAllowExternal = change.allowExternalPrompt ?? before.allowExternalPrompt;
+  const merged: SlackChannelPolicy = { ...before, ...change };
+  if (!nextAllowExternal) {
+    if (change.threadReplyMode !== undefined && change.newPostsMode === undefined) merged.newPostsMode = change.threadReplyMode;
+    else if (change.newPostsMode !== undefined && change.threadReplyMode === undefined) merged.threadReplyMode = change.newPostsMode;
+  }
+  const after = normalizeChannelPolicy(merged);
   return (["allowExternalPrompt", "threadReplyMode", "newPostsMode"] as const)
     .filter((field) => after[field] !== before[field] && (after[field] === true || after[field] === "auto"));
 }

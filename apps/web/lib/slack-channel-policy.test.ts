@@ -43,14 +43,30 @@ test("saving part of a channel policy keeps the other saved fields and checks th
   assert.equal(await db.query.slackChannelPolicy.findFirst({ where: { organizationId } }), undefined);
   const events = captureProductEvents(t);
   const first = await saveSlackChannelPolicies(organizationId, null, { slackTeamId, updates: [{ channelId: "C1", newPostsMode: "auto" }] });
-  assert.deepEqual(first?.policies.C1, { ...DEFAULT_SLACK_CHANNEL_POLICY, newPostsMode: "auto" });
+  // When external prompting is off, replies and new posts share one posting mode.
+  assert.deepEqual(first?.policies.C1, { ...DEFAULT_SLACK_CHANNEL_POLICY, threadReplyMode: "auto", newPostsMode: "auto" });
   await saveSlackChannelPolicies(organizationId, null, { updates: [{ channelId: "C1", allowExternalPrompt: true }] });
   const second = await saveSlackChannelPolicies(organizationId, null, { updates: [{ channelId: "C1", threadReplyMode: "preview" }] });
   // Letting outside people ask Waka always posts its thread replies directly.
   assert.deepEqual(second?.policies.C1, { ...DEFAULT_SLACK_CHANNEL_POLICY, allowExternalPrompt: true, threadReplyMode: "auto", newPostsMode: "auto" });
+  // Mismatched legacy rows with external prompting off normalize conservatively to preview.
+  assert.deepEqual(
+    normalizeSlackChannelPolicy({ ...DEFAULT_SLACK_CHANNEL_POLICY, allowExternalPrompt: false, threadReplyMode: "auto", newPostsMode: "preview" }),
+    { ...DEFAULT_SLACK_CHANNEL_POLICY, allowExternalPrompt: false, threadReplyMode: "preview", newPostsMode: "preview" },
+  );
+  assert.deepEqual(
+    normalizeSlackChannelPolicy({ ...DEFAULT_SLACK_CHANNEL_POLICY, allowExternalPrompt: false, threadReplyMode: "preview", newPostsMode: "auto" }),
+    { ...DEFAULT_SLACK_CHANNEL_POLICY, allowExternalPrompt: false, threadReplyMode: "preview", newPostsMode: "preview" },
+  );
+  // Turning off external prompting while newPostsMode is preview returns both modes to preview.
+  await saveSlackChannelPolicies(organizationId, null, { updates: [{ channelId: "C1", newPostsMode: "preview" }] });
+  const closed = await saveSlackChannelPolicies(organizationId, null, { updates: [{ channelId: "C1", allowExternalPrompt: false }] });
+  assert.deepEqual(closed?.policies.C1, { ...DEFAULT_SLACK_CHANNEL_POLICY, allowExternalPrompt: false, threadReplyMode: "preview", newPostsMode: "preview" });
   assert.equal((await events.next()).event, "waka_channel_policy_changed");
   const changed = await events.next();
   assert.deepEqual([changed.properties.thread_reply, changed.properties.external_prompt], ["auto", true]);
+  assert.equal((await events.next()).event, "waka_channel_policy_changed");
+  assert.equal((await events.next()).event, "waka_channel_policy_changed");
   t.mock.property(process, "env", { ...process.env, WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS: "off" });
   for (const replyWithoutMention of [true, true, false]) {
     await saveSlackChannelPolicies(organizationId, null, { updates: [{ channelId: "C1", replyWithoutMention }] });

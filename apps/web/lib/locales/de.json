@@ -1859,6 +1859,8 @@
   "recordDenied": "Keine Bildschirmfreigabe. Versuche es erneut oder wähle ein Video.",
   "recordMic": "Mikrofon fehlt. Erlaube den Zugriff oder deaktiviere die Option.",
   "recordFailed": "Aufnahme fehlgeschlagen. Versuche es erneut oder wähle ein Video.",
+  "recordConfirm": "Beim Schließen gehen Aufnahme und Notizen verloren. Trotzdem schließen?",
+  "recordDownload": "Aufnahme herunterladen, kürzen und erneut auswählen",
   "skillsChatPrompt": "Mach aus der Art, wie wir das gerade erledigt haben, einen Team-Skill. Behalte die Schritte, die Definition der Zahlen und das Ausgabeformat bei, damit wir ihn beim nächsten Mal wiederverwenden können.",
   "skillsChatNote": "Funktioniert in jeder verbundenen Chat-App. Kopieren Sie die Nachricht und senden Sie sie selbst.",
   "skillsChatCopy": "Diese Nachricht kopieren",

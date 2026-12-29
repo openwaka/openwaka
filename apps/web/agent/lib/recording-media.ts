@@ -52,7 +52,7 @@ if duration is None:
     times = subprocess.check_output(["ffprobe",*source,"-show_entries","packet=pts_time,duration_time","-of","csv=p=0"],timeout=15)
     duration = max(sum(float(v) for v in row.split(b",")[:2] if v not in (b"N/A",b"")) for row in times.splitlines() if row)
 seconds = float(duration)
-if not 0 < seconds <= ${MAX_SECONDS} + 0.25: sys.exit(3)
+if not 0 < seconds <= ${MAX_SECONDS} + 5: sys.exit(3)
 tracks = [s["codec_type"] for s in info["streams"]]
 if "video" not in tracks: sys.exit(4)
 cmd = ["ffmpeg","-nostdin",*source,"-map","0:v:0","-t","${MAX_SECONDS}","-vf","fps=1/5:round=up,scale=min(960\\\\,iw):-2","-frames:v","60","-q:v","4","frame%d.jpg"]

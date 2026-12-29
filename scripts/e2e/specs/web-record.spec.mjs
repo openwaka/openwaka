@@ -44,8 +44,8 @@ test("record, discard and send a walkthrough without uploading during capture or
   const dialog = page.getByRole("dialog");
   const mic = dialog.getByRole("checkbox");
   const start = dialog.getByRole("button", { name: "Choose screen and record" });
-  await t.screenshot(page, "choose", { caption: "A member can record or choose a file. The microphone is off by default." });
-  await mic.check();
+  await t.screenshot(page, "choose", { caption: "A member can record or choose a file. Microphone access is requested separately." });
+  t.assert.ok(await mic.isChecked());
   await start.click();
   await dialog.getByText(/Microphone unavailable/).waitFor();
   t.assert.equal(await page.evaluate(() => window.track.readyState), "ended");
@@ -53,6 +53,9 @@ test("record, discard and send a walkthrough without uploading during capture or
   for (const discard of [true, false]) {
     await start.click();
     await dialog.getByText(/0:01/).waitFor();
+    await page.keyboard.press("Escape");
+    await page.mouse.click(3, 3);
+    t.assert.equal(await page.evaluate(() => window.track.readyState), "live");
     const other = await page.context().newPage();
     await other.bringToFront();
     await page.bringToFront();
@@ -67,6 +70,15 @@ test("record, discard and send a walkthrough without uploading during capture or
     if (discard) await dialog.getByRole("button", { name: "Discard and start over" }).click();
   }
   await dialog.getByRole("textbox").fill("Exclude refunds.");
+  await page.keyboard.press("Escape");
+  await page.mouse.click(3, 3);
+  const confirmation = page.waitForEvent("dialog").then(async prompt => {
+    t.assert.equal(prompt.type(), "confirm");
+    await prompt.dismiss();
+  });
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await confirmation;
+  t.assert.equal(await dialog.getByRole("textbox").inputValue(), "Exclude refunds.");
   await t.screenshot(page, "preview", { caption: "Review the local video and add a rule before sending it to chat." });
   await dialog.getByRole("button", { name: "Send to chat" }).click();
   await page.waitForURL(/\/chat/);

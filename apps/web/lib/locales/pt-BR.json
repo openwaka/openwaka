@@ -1859,6 +1859,8 @@
   "recordDenied": "Tela não compartilhada. Tente de novo ou escolha um vídeo.",
   "recordMic": "Microfone indisponível. Permita o acesso ou desmarque a opção e tente novamente.",
   "recordFailed": "Erro na gravação. Tente de novo ou escolha um vídeo.",
+  "recordConfirm": "Ao fechar, você perderá a gravação e as notas. Fechar mesmo assim?",
+  "recordDownload": "Baixe a gravação, corte e selecione de novo",
   "skillsChatPrompt": "Transforme o jeito como acabamos de fazer isso em uma habilidade da equipe. Mantenha as etapas, as definições dos indicadores e o formato de saída para reutilizarmos na próxima vez.",
   "skillsChatNote": "Funciona em qualquer app de mensagens conectado. Copie e envie você mesmo.",
   "skillsChatCopy": "Copiar esta mensagem",

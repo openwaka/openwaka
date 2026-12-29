@@ -6,7 +6,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "./client";
 import {
   DOC_DATA_HEAD, DOC_DATA_MAX_AGE_MS, DOC_DATA_MAX_BYTES, DocDataFailure, docDataFingerprint, docDataJson, docDataNames, docDataView,
-  isDocDataSelection, selectDocRows, withDocData, type DocDataSource,
+  isDocDataSelection, selectDocRows, siteDataView, withDocData, type DocDataSource,
 } from "./doc-data";
 import { claimDocData, docDataSources, liveDocVersions, pruneDocData, settleDocData, dropConnectionDocData, stopConnectionDocData, stopServiceDocData } from "./doc-data-store";
 import { docDataConfirmation, publishDoc, readDocHtml, readDocPdf, restoreDoc, updateDoc } from "./docs";
@@ -45,6 +45,79 @@ test("only approved fields leave a result", () => {
   assert.throws(() => selectDocRows([{ a: "x".repeat(DOC_DATA_MAX_BYTES) }], { rows: "", fields: ["a"] }), code("too_large"));
   // The limit counts what is kept, not what the service sent.
   assert.deepEqual(selectDocRows([{ a: 1, b: "x".repeat(DOC_DATA_MAX_BYTES) }], { rows: "", fields: ["a"] }).rows, [{ a: 1 }]);
+  // A plain object with an empty `values` list and no `majorDimension` is still a plain object, not a sheet range.
+  assert.deepEqual(selectDocRows({ range: "2026-Q1", values: [] }, { rows: "", fields: ["range"] }).rows, [{ range: "2026-Q1" }]);
+});
+
+test("tabular spreadsheet rows use the first row as headers, ignore unselected columns and isolate clients", () => {
+  const sheet = {
+    range: "Ads!A1:I6",
+    majorDimension: "ROWS",
+    values: [
+      ["client", "date", "spend", "Avg. CPC", "", 2026, "notes", "notes", "internal_margin"],
+      ["Northwind", "2026-12-01", "120", "1.25", "gap", "q4", "n1", "n2", "45%", "extra_unheaded"],
+      [],
+      ["", "   ", null],
+      ["Acme", "2026-12-01", "80"],
+      ["Northwind", "2026-12-02"],
+    ],
+  };
+  const selection = { rows: "values", fields: ["client", "date", "spend"], accountField: "client" };
+  const selected = selectDocRows(sheet, selection);
+  assert.deepEqual(selected.rows, [
+    { client: "Northwind", date: "2026-12-01", spend: "120" },
+    { client: "Acme", date: "2026-12-01", spend: "80" },
+    { client: "Northwind", date: "2026-12-02" },
+  ]);
+  assert.deepEqual(selected.missing, []);
+  assert.doesNotMatch(selected.data, /Avg\. CPC|internal_margin|45%|extra_unheaded|notes/);
+
+  // Direct `rows: ""` on a single ValueRange and single-range `batch_get` both produce the same rows.
+  assert.deepEqual(selectDocRows(sheet, { ...selection, rows: "" }).rows, selected.rows);
+  const singleBatch = { spreadsheetId: "sheet-1", valueRanges: [sheet] };
+  assert.deepEqual(selectDocRows(singleBatch, { ...selection, rows: "valueRanges" }).rows, selected.rows);
+  assert.deepEqual(selectDocRows(singleBatch, { ...selection, rows: "" }).rows, selected.rows);
+  assert.deepEqual(selectDocRows({ range: "Sheet1!A1:C1", majorDimension: "ROWS", values: [["client", "date", "spend"]] }, selection), { rows: [], data: "[]", missing: [] });
+
+  // Multi-range batch_get, empty batch_get, indexed paths, COLUMNS majorDimension, and missing values fail cleanly with "shape".
+  const multiBatch = { spreadsheetId: "sheet-1", valueRanges: [sheet, { range: "Sheet2!A1:B2", majorDimension: "ROWS", values: [["client", "spend"], ["Acme", "50"]] }] };
+  assert.throws(() => selectDocRows(multiBatch, { ...selection, rows: "valueRanges" }), code("shape"));
+  assert.throws(() => selectDocRows(multiBatch, { ...selection, rows: "" }), code("shape"));
+  assert.throws(() => selectDocRows({ spreadsheetId: "sheet-1", valueRanges: [] }, { ...selection, rows: "" }), code("shape"));
+  assert.throws(() => selectDocRows(singleBatch, { ...selection, rows: "valueRanges.0.values" }), code("shape"));
+  assert.throws(() => selectDocRows({ ...sheet, majorDimension: "COLUMNS" }, selection), code("shape"));
+  assert.throws(() => selectDocRows({ range: "Sheet1!A1:C1", majorDimension: "ROWS" }, { ...selection, rows: "" }), code("shape"));
+  assert.throws(() => selectDocRows({ range: "Sheet1!A1:C1", majorDimension: "ROWS" }, selection), code("shape"));
+
+  // Missing, duplicated, empty/whitespace, dotted or prototype selected columns, and mixed row types fail with "shape".
+  const invalidCases: [unknown, Parameters<typeof selectDocRows>[1]][] = [
+    [[["date", "spend"], ["2026-12-01", "120"]], { rows: "", fields: ["client", "spend"], accountField: "client" }],
+    [[["date", "spend"], ["2026-12-01", "120"]], { rows: "", fields: ["date", "spend"], accountField: "client" }],
+    [[["client", "date"]], { rows: "", fields: ["client", "spend"], accountField: "client" }],
+    [[["client", "spend", "spend"], ["Northwind", "100", "120"]], { rows: "", fields: ["client", "spend"] }],
+    [[["client", "client", "spend"], ["Northwind", "Acme", "120"]], { rows: "", fields: ["client", "spend"], accountField: "client" }],
+    [[["client", "Avg. CPC"], ["Northwind", "1.25"]], { rows: "", fields: ["client", "Avg. CPC"] }],
+    [[["client", ""], ["Northwind", "x"]], { rows: "", fields: ["client", ""] }],
+    [[["client", "   "], ["Northwind", "x"]], { rows: "", fields: ["client", "   "] }],
+    [[["client", "__proto__", "spend"], ["Northwind", "x", "120"]], { rows: "", fields: ["client", "__proto__"] }],
+    [[["client", "spend"], { client: "Northwind", spend: "120" }], { rows: "", fields: ["client", "spend"] }],
+  ];
+  for (const [bad, sel] of invalidCases) {
+    assert.throws(() => selectDocRows(bad, sel), code("shape"), JSON.stringify(bad));
+  }
+
+  // Server-side client isolation keeps Northwind and Acme completely separate.
+  const now = new Date("2026-12-29T15:00:00Z");
+  const record = { data: selected.data, fetchedAt: now, refreshMinutes: 60, lastError: null, selection };
+  const northwind = siteDataView(record, { role: "client", account: "Northwind" }, now);
+  const acme = siteDataView(record, { role: "client", account: "Acme" }, now);
+  assert.deepEqual(northwind.rows, [
+    { client: "Northwind", date: "2026-12-01", spend: "120" },
+    { client: "Northwind", date: "2026-12-02" },
+  ]);
+  assert.deepEqual(acme.rows, [{ client: "Acme", date: "2026-12-01", spend: "80" }]);
+  assert.equal(JSON.stringify(northwind.rows).includes("Acme"), false);
+  assert.equal(JSON.stringify(acme.rows).includes("Northwind"), false);
 });
 
 test("a selection is a list of plain field names", () => {

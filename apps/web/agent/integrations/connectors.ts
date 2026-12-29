@@ -37,7 +37,7 @@ import { appEventsAvailable } from "../../lib/app-subscriptions";
 import { chatLink, consoleUrl } from "../../lib/org-link";
 import { isTeamPlaceholderEmail, isTeamsPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { approveConnectorTarget, pendingActionPin, type ActionPin, connectorGrant, consumeConnectorTarget, heldForDetails, rememberConnectorTarget, signedInFromRoom } from "../../lib/connector-approval-target";
-import { connectModes, resolveChatConnectMode, SERVICE_ID_RE, type ChatConnectMode } from "../../lib/connector-connect-mode";
+import { connectModes, HIDDEN_CHAT_APP_EXPIRED_MESSAGE, HIDDEN_CHAT_APP_MESSAGE, isHiddenCatalogService, resolveChatConnectMode, SERVICE_ID_RE, type ChatConnectMode } from "../../lib/connector-connect-mode";
 import { deploymentOAuthApp } from "../../lib/connector-oauth-apps";
 import { batchPrompt, leaveSharedPrompt, permissionPrompt, renamePrompt, repositoryBatch, sharePrompt, singlePrompt, type ReviewReason } from "../lib/connector-approval-copy";
 import { ReviewTooLong } from "@waka/protocol/approval-copy";
@@ -87,8 +87,9 @@ const execution = z.object({
   language,
 }).strict();
 
-function requireConnectService(id: string) {
+function requireConnectService(id: string, reconnect = false) {
   if (!SERVICE_ID_RE.test(id)) throw new Error("Invalid connector service. Select a service from the catalog.");
+  if (isHiddenCatalogService(id)) throw new Error(reconnect ? HIDDEN_CHAT_APP_EXPIRED_MESSAGE : HIDDEN_CHAT_APP_MESSAGE);
 }
 
 const scopeInput = z.enum(["personal", "team"]);
@@ -553,6 +554,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
     displayName: string;
     mode: ChatConnectMode;
   }> {
+    if (isHiddenCatalogService(id)) return { displayName: id, mode: "unsupported" };
     let detail;
     try {
       detail = await team.getService(id, { signal });
@@ -772,6 +774,9 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
               });
               await notifyConnectorExpired(account.id);
             }
+            if (isHiddenCatalogService(account.provider)) {
+              throw new TerminalAccountError(HIDDEN_CHAT_APP_EXPIRED_MESSAGE);
+            }
             throw new TerminalAccountError(`This account's sign-in expired. ${await expiredAdvice(ctx, account, !!consent)}`);
           }
           if (ambiguous) {
@@ -815,7 +820,12 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
       throw new Error(`Select ${choice}. Available accounts: ${JSON.stringify(accountViews(matches.length ? matches : visible, audience, true))}`);
     }
     const [account] = matches;
-    if (isBorrowed(account) && account.status !== "active") throw new Error(`This account's sign-in is not working. ${ownerOnly(account, "reconnect", audience !== "direct")}`);
+    if (isBorrowed(account) && account.status !== "active") {
+      if (account.status === "expired" && isHiddenCatalogService(provider)) {
+        throw new Error(HIDDEN_CHAT_APP_EXPIRED_MESSAGE);
+      }
+      throw new Error(`This account's sign-in is not working. ${ownerOnly(account, "reconnect", audience !== "direct")}`);
+    }
     return account;
   }
 
@@ -1119,6 +1129,9 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
     if (unnamed && matches.length > 1) throw new Error(`Choose an account: ${JSON.stringify(accountViews(matches, audience, true))}`);
     const account = matches[0];
     if (matches.length !== 1 || account.status !== "active") {
+      if (matches.length === 1 && account.status === "expired" && isHiddenCatalogService(input.service)) {
+        throw new Error(HIDDEN_CHAT_APP_EXPIRED_MESSAGE);
+      }
       throw new Error("Select an active account by exact name and scope. Connect or reconnect it before requesting the batch.");
     }
     const consent = roomConsent(ctx.session, audience, account);
@@ -1161,11 +1174,17 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
         if (activeExternalProviders && input.service && !activeExternalProviders.has(input.service)) {
           return { actions: [] };
         }
+        const visibleProviders = new Set(visible.map(({ provider }) => provider));
+        if (input.service && isHiddenCatalogService(input.service) && !visibleProviders.has(input.service)) {
+          return { actions: [] };
+        }
         const waiting = await unapprovedAccounts(ctx.session.auth, visible, input.service);
         const found = actionsFrom(await catalog("connector_search_actions", input, ctx.abortSignal));
-        const filtered = activeExternalProviders
-          ? found.filter((action) => activeExternalProviders.has(String(action.service)))
-          : found;
+        const filtered = found.filter((action) => {
+          const slug = String(action.service);
+          if (isHiddenCatalogService(slug) && !visibleProviders.has(slug)) return false;
+          return !activeExternalProviders || activeExternalProviders.has(slug);
+        });
         const hints = await actionHints(team, filtered);
         return { actions: filtered.map(({ inputSchema: _input, outputSchema: _output, ...action }, index) => {
           const matches = visible.filter((account) => account.provider === action.service);
@@ -1183,6 +1202,9 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
         await requireMember(ctx.session.auth);
         const audience = await connectorAudience(ctx.session.auth);
         if (audience === "external-team") await requireExternalService(ctx.session.auth, input.service);
+        if (isHiddenCatalogService(input.service) && !(await accounts(ctx.session.auth, input.service)).length) {
+          return { actions: [] };
+        }
         return { actions: actionsFrom(await catalog("connector_list_actions", input, ctx.abortSignal)) };
       },
     }),
@@ -1335,6 +1357,9 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
         let added = false;
         let signedIn = false;
         if (!account) {
+          if (isHiddenCatalogService(provider)) {
+            throw new Error(HIDDEN_CHAT_APP_MESSAGE);
+          }
           if (aisaApiConfigFromEnv(env) && preferredPlatform(provider).source !== "oomol") {
             throw new Error("Use integration_connect for a new social or advertising account.");
           }
@@ -1359,6 +1384,9 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
             }
           }
           if (account.status === "expired") {
+            if (isHiddenCatalogService(provider)) {
+              throw new Error(HIDDEN_CHAT_APP_EXPIRED_MESSAGE);
+            }
             if (audience === "external-team") {
               throw new Error(`This ${provider} account's sign-in expired. ${EXTERNAL_RECONNECT}`);
             }
@@ -1479,7 +1507,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
         "Set another to add an account even if an existing one has expired. Set missingPermission only when an action failed with scope_missing: it signs in again to an account that otherwise works. Pass language (the language the person is writing in).",
       inputSchema: connectInput,
       async execute(input, ctx) {
-        requireConnectService(input.service);
+        requireConnectService(input.service, Boolean(input.account));
         if (input.scope === "personal" && sharedTeamsChat(ctx.session.auth) && await connectorAudience(ctx.session.auth) === "team") {
           throw new Error(await manageElsewhere(ctx.session.auth));
         }

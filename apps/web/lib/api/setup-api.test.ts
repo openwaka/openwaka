@@ -11,6 +11,7 @@ import type { MeContextBody } from "../contracts/me";
 import { resolveMeContext } from "./me-context";
 import { createReminderForOrg } from "./reminders-api";
 import { soonOnceAt } from "./reminder-view-model";
+import { disconnectConnectorAccount } from "../disconnect-connector";
 import { readSetupProgress } from "./setup-api";
 import { setupRequired, setupRequiredFrom } from "./setup-required";
 import { teamsOpenToNewTeams } from "../teams-config";
@@ -413,6 +414,41 @@ describe("setup's required steps", () => {
     assert.equal(await setupRequired(actor), true);
     await addMessage("web");
     assert.equal(await setupRequired(actor), false);
+  });
+
+  it("keeps teams that only connected a legacy third-party chat connector past setup even after disconnecting with no web messages", async () => {
+    const actor = await team();
+    await connectSlack(actor);
+    // A brand-new team with only Slack cannot skip step 2.
+    assert.equal(await setupRequired(actor), true);
+    const connectionId = randomUUID();
+    await db.insert(tables.connection).values({
+      id: connectionId, organizationId: actor.organizationId, provider: "slack", accountLabel: "Legacy Slack",
+      status: "active", connectedByUserId: actor.userId, remoteUserId: randomUUID(),
+      connectedAccountId: "acct-legacy", providerConfigId: "cfg-legacy", remoteProjectId: "proj-legacy",
+    });
+    // Completing setup records completion without relying on keeping the revoked connection row.
+    assert.equal(await setupRequired(actor), false);
+    assert.equal((await readSetupProgress(actor)).tools, true);
+    await db.delete(tables.connection).where(eq(tables.connection.id, connectionId));
+    // Even with zero web chat messages and zero remaining tools, the admin is never sent back to step 2.
+    assert.equal(await setupRequired(actor), false);
+    // Disconnecting directly (e.g. from chat) before setupRequired was ever called also records completion atomically.
+    const chatOnly = await team();
+    await connectSlack(chatOnly);
+    const chatConnId = randomUUID();
+    await db.insert(tables.connection).values({
+      id: chatConnId, organizationId: chatOnly.organizationId, provider: "slack", accountLabel: "Legacy Slack",
+      status: "active", connectedByUserId: chatOnly.userId, remoteUserId: randomUUID(),
+      connectedAccountId: "acct-chat-only", providerConfigId: "cfg-chat-only", remoteProjectId: "proj-chat-only",
+    });
+    const disconnected = await disconnectConnectorAccount(chatOnly, "slack", chatConnId, { async disconnect() {} });
+    assert.deepEqual(disconnected, { ok: true });
+    assert.equal(await setupRequired(chatOnly), false);
+    // And a fresh team that never connected a tool is still held at step 2.
+    const fresh = await team();
+    await connectSlack(fresh);
+    assert.equal(await setupRequired(fresh), true);
   });
 
   it("reach the console with the member's teams", async () => {

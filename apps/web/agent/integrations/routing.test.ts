@@ -179,3 +179,72 @@ test("integration_search omits the effect parameter while keeping scheduled soci
   assert.deepEqual(await searchIds(scheduled, { source: "social", query: "posts" }), ["social:listPosts"]);
   assert.equal(socialCalls.at(-1)?.effect, "read");
 });
+
+test("hides third-party chat-app connectors from connect, search and describe unless an account already exists", async t => {
+  for (const service of ["slack", "slackbot", "telegram", "imessage", "microsoft_teams", "microsoft_teams_bot", "whatsapp", "chat_api_for_whatsapp"]) {
+    assert.throws(() => connection({ action: "connect", service }), /Chat apps \(\/channels\)/);
+    assert.throws(() => connection({ action: "reconnect", service, source: "oomol", account: "Legacy" }), /expired and cannot be signed in to again/);
+    assert.equal(connection({ action: "disconnect", service, source: "oomol", account: "Legacy" }).name, "connector_disconnect");
+  }
+  const org = await makeTestOrg();
+  const user = await makeTestUser();
+  t.after(async () => {
+    await dropTestOrgs([org]);
+    await dropTestUsers([user]);
+  });
+  await makeTestMember(org, user);
+  const ctx = {
+    session: { auth: { current: memberAuth("waka-web", { orgId: org, userId: user, memberId: `m-${org}-${user}` }) } },
+    abortSignal: AbortSignal.timeout(5_000),
+  };
+  let catalogCalls = 0;
+  const tools = integrationTools({ ...process.env, AISA_API_KEY: "fixture" }, undefined, {
+    entries: {
+      connector_search_actions: {
+        inputSchema: z.object({ q: z.string(), service: z.string().optional(), limit: z.number().optional() }),
+        execute: async (input: { service?: string }) => {
+          catalogCalls += 1;
+          const all = [
+            { actionId: "slack.post_message", service: "slack", name: "post_message", description: "Post to Slack" },
+            { actionId: "telegram.send_message", service: "telegram", name: "send_message", description: "Send Telegram" },
+            { actionId: "gmail.send_email", service: "gmail", name: "send_email", description: "Send Gmail" },
+          ];
+          return { actions: input.service ? all.filter((a) => a.service === input.service) : all };
+        },
+      },
+      connector_list_actions: {
+        inputSchema: z.object({ service: z.string() }),
+        execute: async () => {
+          catalogCalls += 1;
+          return { actions: [{ actionId: "slack.post_message", service: "slack", name: "post_message" }] };
+        },
+      },
+      connector_get_action: {
+        inputSchema: z.object({ actionId: z.string() }),
+        execute: async ({ actionId }: { actionId: string }) => ({
+          action: { actionId, service: actionId.split(".")[0], operationType: "write", description: "Post" },
+        }),
+      },
+    },
+  })!;
+  // Explicit search for a hidden chat app skips catalog lookup completely when unconnected.
+  const explicit = await tools.integration_search.execute({ service: "slack", query: "post message" }, ctx as never) as { actions: Record<string, unknown>[] };
+  assert.deepEqual(explicit.actions, []);
+  assert.equal(catalogCalls, 0);
+  // Broad keyword search filters out hidden chat-app actions while keeping normal apps.
+  const broad = await tools.integration_search.execute({ query: "send message" }, ctx as never) as { actions: Record<string, unknown>[] };
+  assert.deepEqual(broad.actions.map((a) => a.actionId), ["gmail.send_email"]);
+  // Describing a hidden chat-app action without an existing account points to Chat apps.
+  await assert.rejects(async () => {
+    await tools.integration_describe.execute({ actionIds: ["slack.post_message"] }, ctx as never);
+  }, /Chat apps \(\/channels\)/);
+  // An existing legacy connection stays discoverable so callers do not break before migration.
+  await db.insert(tables.connection).values({
+    organizationId: org, provider: "slack", accountLabel: "Legacy Slack", status: "active",
+    connectedByUserId: user, remoteUserId: "u-legacy", connectedAccountId: "ca-legacy", providerConfigId: "pc-legacy", remoteProjectId: "rp-legacy",
+  });
+  const legacySearch = await tools.integration_search.execute({ service: "slack", query: "post message" }, ctx as never) as { actions: Record<string, unknown>[] };
+  assert.deepEqual(legacySearch.actions.map((a) => a.actionId), ["slack.post_message"]);
+  const legacyDescribe = await tools.integration_describe.execute({ actionIds: ["slack.post_message"] }, ctx as never) as { actions: Record<string, unknown>[] };
+  assert.deepEqual(legacyDescribe.actions.map((a) => a.actionId), ["slack.post_message"]);
+});

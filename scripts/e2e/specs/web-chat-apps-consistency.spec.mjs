@@ -13,11 +13,11 @@ const line = "+14155550100";
 const catalog = [{ id: "anthropic/claude-sonnet-5.6", name: "Claude Sonnet 5.6", tier: "balanced" }];
 const policy = { allowExternalPrompt: false, threadReplyMode: "preview", newPostsMode: "preview" };
 const slackChannels = {
-  workspaceName: "Northwind", slackTeamId: "TCONSISTENT", externalPermissionsEnabled: true, allowExternalChannels: true, replyWithoutMention: false, catalog,
+  workspaceName: "Northwind", slackTeamId: "TCONSISTENT", externalPermissionsEnabled: true, allowExternalChannels: true, defaultAllowExternalPrompt: false, replyWithoutMention: true, catalog,
   channels: [
     { id: "C1", name: "acme-partners", isPrivate: false, isExternal: true, policy },
     { id: "C2", name: "launch", isPrivate: false, isExternal: false, policy: { ...policy, threadReplyMode: "auto", newPostsMode: "auto" } },
-    { id: "C3", name: "finance", isPrivate: true, isExternal: false, policy: { ...policy, threadReplyMode: "auto", newPostsMode: "auto", replyWithoutMention: true } },
+    { id: "C3", name: "finance", isPrivate: true, isExternal: false, policy: { ...policy, threadReplyMode: "auto", newPostsMode: "auto", replyWithoutMention: false } },
   ],
 };
 const teamsSettings = {
@@ -62,10 +62,16 @@ async function withAllApps(t, team, run) {
       // The channel lists come from Slack and Teams. Their own specs exercise the real routes. This one keeps what is saved.
       const slack = structuredClone(slackChannels);
       await page.route("**/channels/slack/channels", (route) => {
+        const body = route.request().postDataJSON();
+        if (body?.allowExternalChannels !== undefined) slack.allowExternalChannels = body.allowExternalChannels;
+        if (body?.defaultAllowExternalPrompt !== undefined) slack.defaultAllowExternalPrompt = body.defaultAllowExternalPrompt;
         const policies = {};
-        for (const { channelId, ...change } of route.request().postDataJSON()?.updates ?? []) {
+        for (const { channelId, ...change } of body?.updates ?? []) {
           const channel = slack.channels.find(({ id }) => id === channelId);
           Object.assign(channel.policy, change);
+          if (change.allowExternalPrompt !== undefined) {
+            channel.policy.allowExternalPromptOverride = change.allowExternalPrompt === slack.defaultAllowExternalPrompt ? null : change.allowExternalPrompt;
+          }
           if (channel.policy.allowExternalPrompt) channel.policy.threadReplyMode = "auto";
           policies[channelId] = channel.policy;
         }

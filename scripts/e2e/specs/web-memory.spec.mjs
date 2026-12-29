@@ -194,7 +194,7 @@ test("memory follows a bound member across four chat channels and only reaches t
       ["GMPIM", "UPEER", "group", ["channel"], [teamFact]],
       ["CPRIVATE", "UOWNER", "privateAgain", ["channel"], [teamFact, privateFact]],
       ["GMPIM", "UOWNER", "groupAgain", ["channel"], [teamFact, groupFact]],
-      ["CEXTERNAL", "UPEER", "external", ["channel"], []],
+      ["CEXTERNAL", "UPEER", "external", ["channel", "organization"], [teamFact]],
       ["CMIXED", "UPEER", "guestListener", ["channel"], []],
       ["CERROR", "UPEER", "error", ["channel"], []],
       ["DUNBOUND", "UUNBOUND", "unbound", ["organization"], [teamFact]],

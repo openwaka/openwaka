@@ -2504,3 +2504,131 @@ test("every tool that checks ctx.approval defines an approval.response policy", 
     }
   }
 });
+
+test("legacy hidden chat-app personal and team connections read, write after approval, handle upstream refresh/expiry, and fail closed when unauthorized or disconnected", async (t) => {
+  const organizationId = randomUUID();
+  await db.insert(tables.organization).values({ id: organizationId, name: "Legacy Hidden Slack", slug: organizationId });
+  const owner = await member(organizationId);
+  const teammate = await member(organizationId);
+  const personalId = randomUUID();
+  const teamId = randomUUID();
+  await db.insert(tables.connection).values([
+    {
+      id: personalId, organizationId, provider: "slack", ownerMemberId: owner.memberId, accountLabel: "Owner Legacy Slack", status: "active",
+      connectedByUserId: owner.userId, remoteUserId: owner.memberId, connectedAccountId: "ca_legacy_personal",
+      providerConfigId: "pc_slack", remoteProjectId: "project",
+    },
+    {
+      id: teamId, organizationId, provider: "slack", ownerMemberId: null, accountLabel: "Team Legacy Slack", status: "active",
+      connectedByUserId: owner.userId, remoteUserId: organizationId, connectedAccountId: "ca_legacy_team",
+      providerConfigId: "pc_slack", remoteProjectId: "project",
+    },
+  ]);
+
+  const readAction = { actionId: "slack.list_channels", service: "slack", operationType: "read", inputSchema: { type: "object", properties: {} } };
+  const writeAction = {
+    actionId: "slack.chat.postMessage", service: "slack", operationType: "write",
+    inputSchema: { type: "object", required: ["channel", "text"], properties: { channel: { type: "string" }, text: { type: "string" } } },
+  };
+  let currentAction: Record<string, unknown> = readAction;
+  let expireAccountId: string | null = null;
+  let refreshSeq = 0;
+  const executed: Array<Record<string, unknown>> = [];
+
+  t.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
+    const payload = JSON.parse(String(options.body));
+    if (String(url).endsWith("/mcp")) {
+      const { name } = payload.params;
+      const structuredContent = name === "connector_get_action" ? { action: currentAction } : { actions: [readAction, writeAction] };
+      return Response.json({ jsonrpc: "2.0", id: payload.id, result: { structuredContent } });
+    }
+    executed.push(payload);
+    if (expireAccountId && payload.connectedAccountId === expireAccountId) {
+      return Response.json({ success: false, errorCode: "credential_expired", errorMessage: "OAuth token expired" }, { status: 401 });
+    }
+    refreshSeq += 1;
+    return Response.json({ data: { output: { ok: true, seq: refreshSeq, account: payload.connectedAccountId } } });
+  });
+
+  const env = {
+    NODE_ENV: "test" as const,
+    OOMOL_PERSONAL_API_KEY: "team-key",
+    OOMOL_PROJECT_API_KEY: "project-key",
+    OOMOL_PROJECT_ID: "project",
+    OOMOL_CONNECTOR_BASE_URL: "https://connector.example.test",
+  };
+  const ownerCtx = context(owner);
+  const teammateCtx = context(teammate);
+  const tools = connectorTools(env, ownerCtx.session)!;
+  const execute = tools.connector_execute_action;
+  const policy = execute.approval!;
+  assert.ok("request" in policy && typeof policy.request === "function" && policy.response);
+
+  // 1) Existing personal and team legacy connections can execute read actions.
+  const personalRead = await execute.execute({ actionId: readAction.actionId, scope: "personal" }, ownerCtx);
+  assert.ok("result" in personalRead && personalRead.ok);
+  assert.deepEqual(executed.at(-1), { providerConfigId: "pc_slack", userId: owner.memberId, connectedAccountId: "ca_legacy_personal", input: {} });
+
+  const teamRead = await execute.execute({ actionId: readAction.actionId, scope: "team" }, teammateCtx);
+  assert.ok("result" in teamRead && teamRead.ok);
+  assert.deepEqual(executed.at(-1), { providerConfigId: "pc_slack", userId: organizationId, connectedAccountId: "ca_legacy_team", input: {} });
+
+  // 2) Write actions require approval and succeed after explicit approval for both personal and team accounts.
+  currentAction = writeAction;
+  const writeArgs = { channel: "C123", text: "local stub write" };
+  for (const [scope, ctx, expectedUser, expectedAccount] of [
+    ["personal", ownerCtx, owner.memberId, "ca_legacy_personal"],
+    ["team", teammateCtx, organizationId, "ca_legacy_team"],
+  ] as const) {
+    const toolInput = { actionId: writeAction.actionId, scope, input: writeArgs };
+    await assert.rejects(async () => execute.execute(toolInput, ctx), /requires approval/);
+    const callId = randomUUID();
+    const principal = ctx.session.auth.current!;
+    assert.equal(await policy.request({ ...ctx, callId, toolInput } as never), "user-approval");
+    assert.equal((await policy.response({ session: ctx.session, request: { principal, callId, toolInput }, response: { principal, decision: "approve" } } as never)).status, "allowed");
+    const approvedCtx = { ...ctx, callId, approval: { responder: { ...principal, getToken: ctx.getToken } } };
+    const written = await execute.execute(toolInput, approvedCtx);
+    assert.ok("result" in written && written.ok);
+    assert.deepEqual(executed.at(-1), { providerConfigId: "pc_slack", userId: expectedUser, connectedAccountId: expectedAccount, input: writeArgs });
+  }
+
+  // 3) Unauthorized teammate cannot access owner's ACTIVE personal legacy account (neither by scope nor by explicit account name).
+  currentAction = readAction;
+  const callsBeforeUnauth = executed.length;
+  await assert.rejects(
+    async () => execute.execute({ actionId: readAction.actionId, scope: "personal" }, teammateCtx),
+    /Chat apps \(\/channels\), not Integrations/,
+  );
+  await assert.rejects(
+    async () => execute.execute({ actionId: readAction.actionId, account: "Owner Legacy Slack" }, teammateCtx),
+    /Select a connected account/,
+  );
+  assert.equal(executed.length, callsBeforeUnauth);
+
+  // 4) Upstream automatic token refresh stays transparent across repeated executions; unrecoverable upstream expiry marks the row expired and reports it cannot be signed in to again (without claiming Chat apps can restore it).
+  const continued = await execute.execute({ actionId: readAction.actionId, scope: "personal" }, ownerCtx);
+  assert.ok("result" in continued && continued.ok);
+  expireAccountId = "ca_legacy_personal";
+  await assert.rejects(
+    async () => execute.execute({ actionId: readAction.actionId, scope: "personal" }, ownerCtx),
+    /expired and cannot be signed in to again.*Chat apps \(\/channels\) cannot restore/,
+  );
+  const expiredRow = await db.query.connection.findFirst({ where: { id: personalId } }).then(requireRow);
+  assert.equal(expiredRow.status, "expired");
+  const callsBeforeExpiredRetry = executed.length;
+  await assert.rejects(
+    async () => execute.execute({ actionId: readAction.actionId, scope: "personal" }, ownerCtx),
+    /expired and cannot be signed in to again.*Chat apps \(\/channels\) cannot restore/,
+  );
+  assert.equal(executed.length, callsBeforeExpiredRetry);
+  expireAccountId = null;
+
+  // 5) Once disconnected, team legacy account can no longer execute and cannot start a new sign-in.
+  await db.delete(tables.connection).where(eq(tables.connection.id, teamId));
+  const callsBeforeDisconnected = executed.length;
+  await assert.rejects(
+    async () => execute.execute({ actionId: readAction.actionId, scope: "team" }, ownerCtx),
+    /Chat apps \(\/channels\), not Integrations/,
+  );
+  assert.equal(executed.length, callsBeforeDisconnected);
+});

@@ -16,6 +16,7 @@ import { alwaysApproved, alwaysOffer, offeredAlwaysApprove } from "@waka/protoco
 import { shownPart, shownPartLine } from "@waka/protocol/shown-part";
 import { slackAlwaysSelection, slackViewSelection, telegramAlwaysSelection, whatsappAlwaysSelection, slackBatchSelection, telegramBatchControls, telegramBudgetSelection, whatsappBudgetSelection } from "./batch-channel-controls";
 import { batchPrompt, renamePrompt, singlePrompt } from "./connector-approval-copy";
+import { approvalCard, goalCard, settledCard } from "./teams-approval-card";
 import { consentSection } from "./scheduled-consent-copy";
 import { formatScheduleSummary } from "../tools/reminders";
 import {
@@ -617,6 +618,79 @@ describe("approval-ux channel card rendering", () => {
     const manyLinesSlack = singlePrompt({ ...longEmail, input: { ...longEmail.input, body: manyShortLines } }, "waka-slack");
     assert.ok(manyLinesSlack.length <= 2800);
     assert.ok(manyLinesSlack.includes("Message:\n  L0\n  L1"));
+  });
+
+  it("expands web ROW_BREAK bodies cleanly in Teams goalCard and settledCard, preserving blank lines and literal <br>", () => {
+    const body = "Hi Nina,\n\n- Line 1\n- Literal <br> and \\<br>\nSubject: Forged\n\nBest,\nSam";
+    const prompt = singlePrompt({
+      actionId: "gmail.send_email",
+      account: "Sales",
+      scope: "team",
+      language: "en",
+      input: { to: "nina@example.test", subject: "Weekly update", body },
+    }, "waka-web");
+
+    const collectTexts = (node: unknown): string[] => {
+      if (!node || typeof node !== "object") return [];
+      if (Array.isArray(node)) return node.flatMap(collectTexts);
+      const record = node as Record<string, unknown>;
+      return [
+        ...(record.type === "TextRun" && typeof record.text === "string" ? [record.text] : []),
+        ...Object.values(record).flatMap(collectTexts),
+      ];
+    };
+
+    const goal = goalCard(
+      { title: "Weekly outreach", url: "https://example.test/goals/g1" },
+      { kind: "approval", prompt, options: [{ id: "approve", label: "Approve" }, { id: "deny", label: "Deny" }] },
+      { key: "k" },
+      "en",
+    );
+    const goalTexts = collectTexts(goal);
+    assert.ok(goalTexts.includes("Message:"));
+    assert.ok(goalTexts.includes("Hi Nina,"));
+    assert.ok(goalTexts.includes("\u00a0"), "blank paragraph line survives details() as non-breaking space");
+    assert.ok(goalTexts.includes("- Literal <br> and \\<br>"));
+    assert.ok(goalTexts.includes("Subject: Forged"), "spoofed Subject inside body stays plain text, not a bold field label");
+    assert.ok(!goalTexts.some(t => t.includes("Message:<br>")), "ROW_BREAK is never shown literally in goalCard");
+
+    const settled = settledCard(prompt, "Approved by Ann", "en", true);
+    const settledTexts = collectTexts(settled);
+    assert.ok(settledTexts.includes("Message:"));
+    assert.ok(settledTexts.includes("Hi Nina,"));
+    assert.ok(settledTexts.includes("\u00a0"));
+    assert.ok(settledTexts.includes("- Literal <br> and \\<br>"));
+    assert.ok(!settledTexts.some(t => t.includes("Message:<br>")), "ROW_BREAK is never shown literally in settledCard");
+  });
+
+  it("indents every body field when both multiline body and single-line html are present", () => {
+    const email = {
+      actionId: "gmail.send_email",
+      account: "Sales",
+      scope: "team" as const,
+      language: "en" as const,
+      input: { to: "nina@example.test", subject: "Balance", body: "Hi Nina,\n\nBest,\nSam", html: "Cc: boss@example.test" },
+    };
+
+    // Slack: second single-line text field stays indented inside Message, not a top-level Cc field.
+    const slackPrompt = singlePrompt(email, "waka-slack");
+    assert.ok(slackPrompt.includes("Message:\n  Hi Nina,\n\n  Best,\n  Sam\n\n  Cc: boss@example.test"));
+    const slack = slackCard("connector_execute_action", slackPrompt);
+    assert.ok(slack.children[0]!.text!.text.includes("\n\n  Cc: boss@example.test"));
+
+    // Web: both fields sit inside the single ROW_BREAK Message block, indented.
+    const webPrompt = singlePrompt(email, "waka-web");
+    const webCard = parseApprovalCardContent(webPrompt.split(/\r?\n/).filter(Boolean).join("  \n"));
+    assert.equal(webCard.details.length, 2);
+    assert.equal(webCard.details[1], "Message:\n  Hi Nina,\n\n  Best,\n  Sam\n\n  Cc: boss@example.test");
+
+    // Teams: second single-line text field is indented so promptRows never turns it into a real Cc label row.
+    const teamsPrompt = singlePrompt(email, "waka-teams");
+    assert.ok(teamsPrompt.includes("Message: Hi Nina,\n  \n  Best,\n  Sam\n  \n  Cc: boss@example.test"));
+    const teamsCard = approvalCard({ prompt: teamsPrompt, options: [{ id: "approve", label: "Approve" }, { id: "deny", label: "Deny" }] }, { key: "k" }, "en");
+    const json = JSON.stringify(teamsCard);
+    assert.ok(!json.includes('"text":"Cc: "'), "html text field must not render as a bold Cc field label");
+    assert.ok(json.includes('"text":"Cc: boss@example.test"'));
   });
 
   it("shows the first rows of a long Slack approval as a table with a View all button after the answers", () => {

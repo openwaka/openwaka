@@ -230,15 +230,7 @@ function fields(item: Item, locale: Locale, excerpt: number, web: boolean, card 
       const suffix = { en: "… (preview)", zh: "…（节选）", de: "… (Auszug)", "pt-BR": "… (trecho)" };
       const chars = text.length > excerpt ? Array.from(text) : null;
       const shown = chars && chars.length > excerpt ? chars.slice(0, excerpt).join("").trimEnd() + suffix[locale] : text;
-      if (card) {
-        body.push(shown.replaceAll("\n", "\n  "));
-      } else if (multiline && shown.includes("\n")) {
-        const label = displayText(cardFields.body[locale] + ":", web);
-        const lines = shown.split("\n").map(line => line ? "  " + displayText(line, web) : "");
-        body.push([label, ...lines].join(web ? ROW_BREAK : "\n"));
-      } else {
-        body.push(displayText(shown, web));
-      }
+      body.push(shown);
       letter.push(cardLines(String(value), Infinity));
     } else {
       const label = role.replace(/^(cc|bcc) recipients$/, "$1");
@@ -254,8 +246,21 @@ function fields(item: Item, locale: Locale, excerpt: number, web: boolean, card 
     }
   }
   for (const [key, value] of Object.entries(item.input ?? {})) visit(key, value);
-  const bodySep = body.some(part => part.includes("\n") || part.includes(ROW_BREAK)) ? (web ? ROW_BREAK + ROW_BREAK : "\n\n") : " / ";
-  return { to: to.join(", "), subject: subject.join(" / "), body: body.join(bodySep), extra, letter: letter.join("\n\n"),
+  const hasMultiline = body.some(part => part.includes("\n"));
+  let formattedBody: string;
+  if (card) {
+    formattedBody = hasMultiline ? body.join("\n\n").replaceAll("\n", "\n  ") : body.join(" / ");
+  } else if (multilineBody && hasMultiline) {
+    const label = displayText(cardFields.body[locale] + ":", web);
+    const lines = body.flatMap((part, idx) => [
+      ...(idx > 0 ? [""] : []),
+      ...part.split("\n").map(line => line ? "  " + displayText(line, web) : ""),
+    ]);
+    formattedBody = [label, ...lines].join(web ? ROW_BREAK : "\n");
+  } else {
+    formattedBody = body.map(part => displayText(part, web)).join(" / ");
+  }
+  return { to: to.join(", "), subject: subject.join(" / "), body: formattedBody, extra, letter: letter.join("\n\n"),
     people, others: others.map(row => row.label + row.text) };
 }
 

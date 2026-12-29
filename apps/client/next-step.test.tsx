@@ -761,9 +761,10 @@ test("supports next-step buttons in a personal job chat and opens current job op
     task: {
       id: taskId,
       status: "active",
-      schedule: { kind: "daily", time: "09:00", timeZone: "Asia/Shanghai", label: "Daily 09:00" },
+      schedule: { kind: "weekly", weekdays: [1, 2, 3, 4, 5], time: "09:00" },
       channel: "web",
-      visibility: "private",
+      visibility: "personal",
+      room: null,
       canManage: true,
     },
   };

@@ -1796,7 +1796,7 @@ async function nextStepAction(request: Request, args: RouteHandlerArgs<ChannelSt
   const userMessageId = `next-step-${parsed.data.token.slice(0, 12)}`;
   const recordReceipt = async (delivery: Partial<Pick<Delivery, "sessionId" | "deliveryId">> | undefined) => {
     if (delivery?.sessionId && delivery?.deliveryId) {
-      await state.set(`receipt:${threadId}:${userMessageId}`, `${delivery.sessionId}:${delivery.deliveryId}`, RECEIPT_TTL);
+      await state.set(`receipt:${threadId}:${userMessageId}`, `${delivery.sessionId}:${delivery.deliveryId}`, RECEIPT_TTL).catch(() => undefined);
     }
   };
   const appendClickedMessage = async (shownText: string) => {

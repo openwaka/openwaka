@@ -431,7 +431,7 @@ function NextStepActions(props: { next: NextStepController; onOpenTask?: (taskId
       <If when={actionSet()}>
         {(set) => (
           <If
-            when={set().status === "claimed" && set().scheduleState}
+            when={set().status === "claimed" ? set().scheduleState : undefined}
             else={
               <If when={set().status === "open" && set().actions.length}>
                 <View testID="next-step-actions" class="w-full gap-2">

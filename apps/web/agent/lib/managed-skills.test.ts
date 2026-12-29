@@ -9,6 +9,7 @@ import type { DynamicContext } from "eve/tools";
 import { aisaTools } from "../tools/aisa";
 import { connectorTools } from "../integrations/connectors";
 import { docTools } from "../tools/docs";
+import { integrationTools } from "../tools/integrations";
 import { reminderTools } from "../tools/reminders";
 import { workspaceInstructionTools } from "../tools/workspace_instructions";
 import { memberAuth } from "./whatsapp-auth";
@@ -25,12 +26,13 @@ test("every managed skill has a valid manifest and references available OpenWaka
   const available = new Set([
     ...Object.keys(aisaTools(env)!),
     ...Object.keys(connectorTools(env)!),
+    ...Object.keys(integrationTools(env)!),
     ...Object.keys(docTools()),
     ...Object.keys(workspaceInstructionTools()),
     ...Object.keys(reminders!),
   ]);
   // Eve names individual tools after their file. Collections register their own names.
-  const collections = new Set(["aisa.ts", "connectors.ts", "docs.ts", "reminders.ts", "workspace_instructions.ts"]);
+  const collections = new Set(["aisa.ts", "connectors.ts", "docs.ts", "integrations.ts", "reminders.ts", "workspace_instructions.ts"]);
   for (const file of await readdir(tools)) {
     if (file.endsWith(".ts") && !collections.has(file)) available.add(file.slice(0, -3));
   }
@@ -53,9 +55,9 @@ test("every managed skill has a valid manifest and references available OpenWaka
       // In code examples a bare function can also belong to a Python or Node library.
       // Check Waka tool namespaces and explicit tool calls in prose.
       const references = [
-        ...markdown.matchAll(/`((?:aisa_|connector_|docs_|eve__|publish_|send_|schedule_)[a-z0-9_]+)\(/g),
+        ...markdown.matchAll(/`((?:aisa_|connector_|integration_|docs_|eve__|publish_|send_|schedule_)[a-z0-9_]+)\(/g),
         ...markdown.matchAll(/(?:call|invoke) +`([a-z][a-z0-9_]*)`/gi),
-        ...markdown.matchAll(/`((?:docs_|aisa_|connector_|eve__)[a-z0-9_]+)\./g),
+        ...markdown.matchAll(/`((?:docs_|aisa_|connector_|integration_|eve__)[a-z0-9_]+)\./g),
       ];
       for (const match of references) {
         assert.ok(available.has(match[1]!), dir.name + "/" + path + " references unknown tool " + match[1]);
@@ -71,4 +73,23 @@ test("pptx managed skill bundles chart fallback script and visual design system 
   assert.ok(pkg.executable.includes("scripts/embed_chart_fallbacks.py"), "embed_chart_fallbacks.py should be executable");
   assert.ok("references/design-system.md" in pkg.files, "missing references/design-system.md");
   assert.ok("scripts/apply_theme.js" in pkg.files, "missing scripts/apply_theme.js");
+});
+
+test("ad-account managed skills bundle their helper scripts and declare ad connectors", () => {
+  const expected: Record<string, { script: string; connectors: string[] }> = {
+    "client-report": { script: "scripts/report.py", connectors: ["meta_ads", "google_ads"] },
+    "ad-spend-audit": { script: "scripts/audit.py", connectors: ["meta_ads", "google_ads"] },
+    "ad-performance-drop": { script: "scripts/diagnose.py", connectors: ["meta_ads", "google_ads"] },
+    "ad-creative-fatigue": { script: "scripts/fatigue.py", connectors: ["meta_ads", "google_ads"] },
+    "wasted-search-terms": { script: "scripts/search_terms.py", connectors: ["google_ads"] },
+    "ad-budget-reallocation": { script: "scripts/reallocate.py", connectors: ["meta_ads", "google_ads"] },
+    "ad-landing-page-check": { script: "scripts/check_match.py", connectors: ["meta_ads", "google_ads"] },
+    "ad-creative-brief": { script: "scripts/brief_stats.py", connectors: ["meta_ads", "google_ads"] },
+  };
+  for (const [name, { script, connectors }] of Object.entries(expected)) {
+    const pkg = managedPackage(name);
+    assert.ok(pkg, `${name} should be bundled`);
+    assert.ok(script in pkg.files, `${name} missing ${script}`);
+    assert.deepEqual(pkg.connectors, connectors, `${name} connectors mismatch`);
+  }
 });

@@ -27,6 +27,7 @@ A Waka vem com estas habilidades nativas, todas ativadas por padrão:
 - Pesquisa em redes sociais chinesas: pesquisar um tema no Xiaohongshu, nas contas oficiais do WeChat, no Zhihu, no Weibo e no Bilibili, ler os comentários dos posts principais e receber os temas, as contas por trás deles e uma pasta de trabalho em Excel, toda semana se você quiser.
 - Identificar demandas e problemas no Reddit e no X. Veja citações, alternativas, preços e links em Excel ou resumos periódicos.
 - Agrupar avaliações e comentários de lojas e redes sociais. Receba contagens, prioridades e links em Excel, inclusive em resumos periódicos.
+- [Habilidades para contas de anúncios](ad-campaigns.md) (oito): análises somente leitura em contas conectadas da Meta/Google ou planilhas para relatórios, conferência de gastos, queda de desempenho, fadiga criativa, termos desperdiçados no Google, realocação de orçamento, páginas de destino e briefings de criativos.
 
 ## Disponibilidade e pré-requisitos
 

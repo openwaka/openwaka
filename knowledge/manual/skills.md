@@ -29,11 +29,12 @@ Waka comes with these built-in skills, all on by default:
 - Competitor website comparison: compare up to three websites on visits, search traffic, links and keywords, with three next moves and an Excel workbook.
 - Influencer outreach: find and vet creators on TikTok, Instagram or YouTube and deliver an Excel shortlist.
 - Keyword and niche research: check a keyword's Google searches, click cost, difficulty, trend and top 10, then give a verdict with an Excel keyword and competitor sheet.
-- Social trend radar: find the most-engaged posts about a topic on X, Reddit, YouTube, TikTok, Xiaohongshu or Douyin, or the latest posts from a list of X accounts, grouped into themes with next steps, and repeat it as a daily or weekly digest.
-- Account tracker: watch a list of brand or creator accounts on Instagram, TikTok, YouTube, Xiaohongshu or Douyin, see what each posted, which posts got at least twice that account's usual engagement and how followers changed since the last run, with an Excel tracker, and repeat it as a weekly digest.
-- Chinese social media research: search a topic on Xiaohongshu, WeChat official accounts, Zhihu, Weibo and Bilibili, read the comments under the top posts, and get the themes, the accounts behind them and an Excel workbook, weekly if you like.
-- Demand and pain point radar: find people on Reddit and X asking for, leaving or complaining about a problem or tool, with their pains, wanted features, named alternatives and prices, a verdict on how strong the demand is and an Excel sheet with links, and repeat it as a weekly feed of new threads.
+- Social trend radar: find the most-engaged posts on X, Reddit, YouTube, TikTok, Xiaohongshu or Douyin, grouped by theme with next steps, once or on a schedule.
+- Account tracker: track brand or creator posts and follower changes on Instagram, TikTok, YouTube, Xiaohongshu or Douyin in Excel, weekly if you like.
+- Chinese social media research: get themes, accounts and top comments from Xiaohongshu, WeChat, Zhihu, Weibo and Bilibili in Excel, once or weekly.
+- Demand and pain point radar: find buyer pains, requests, alternatives and prices on Reddit and X in Excel, once or weekly.
 - Review miner: group feedback from stores, review sites and social media. See counts, priorities and links in Excel, once or on a schedule.
+- [Ad account skills](ad-campaigns.md) (eight): client reports, spend checks, drop diagnosis, creative fatigue, wasted Google search terms, budget shifts, landing page match and creative briefs, read-only on connected Meta/Google accounts or spreadsheets.
 
 ## Availability and prerequisites
 

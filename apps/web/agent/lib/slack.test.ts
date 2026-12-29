@@ -57,7 +57,29 @@ import {
 } from "./slack-follow";
 import { DICTIONARY } from "../../lib/i18n";
 import { isSlackRefusal, SLACK_EXTERNAL_NOTICE, slackGuestRefusal } from "./slack-refusal";
-import { SLACK_ACCESS_PREFIX, claimPublicSlackRefusal, claimSlackHomeWelcome, hydrateSlackThreadCache, muteSlackThread, readSlackThreadCache, readWakaSlackPost, recordSlackInboundEvent, recordSlackOutboundMessage, recordWakaSlackEcho, recordWakaSlackPost } from "./slack-thread-cache";
+import {
+  SLACK_ACCESS_PREFIX,
+  claimExternalSlackFollow,
+  claimPublicSlackRefusal,
+  claimSlackHomeWelcome,
+  clearSlackSessionInteractions,
+  clearSlackThreadCache,
+  clearSlackThreadInteraction,
+  hasInternalSlackMention,
+  hasSlackThreadInteraction,
+  hydrateSlackThreadCache,
+  muteSlackThread,
+  pruneExpiredSlackThreadCache,
+  readSlackThreadCache,
+  readWakaSlackPost,
+  recordInternalSlackMention,
+  recordSlackInboundEvent,
+  recordSlackOutboundMessage,
+  recordSlackThreadInteraction,
+  recordWakaSlackEcho,
+  recordWakaSlackPost,
+  releaseExternalSlackFollow,
+} from "./slack-thread-cache";
 import { sessions } from "eve/server";
 import { turnMark } from "./turn-limits";
 import { closeScheduledBudget } from "./scheduled-budget";
@@ -3597,4 +3619,236 @@ test("the creator's reply under a stopped run's Slack notice brings its steps, a
   await deliver(false, true);
   assert.match(JSON.stringify(posts.at(-1)), /this now runs once a week/);
   assert.match(resumed(await reply("CPUBLIC", laterRoot, "USENDER", "continue"))!, /Why it stopped/, "the line about the weekly pace is no notice of a stopped run");
+});
+
+test("Slack Connect external follow-up without mention: internal-mentioned threads only, zero-API local filter, approval exclusion, same-sender steering and cross-sender coalescing", async t => {
+  const connection = await connect();
+  const channel = "CEXTFOLLOW";
+  t.mock.property(process, "env", { ...process.env, FLAGS: "", WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS: orgId });
+  t.after(async () => {
+    await clearSlackThreadCache(connection.id);
+    await db.delete(tables.slackChannelPolicy).where(eq(tables.slackChannelPolicy.organizationId, orgId));
+    await db.delete(tables.slackConnection).where(eq(tables.slackConnection.id, connection.id));
+    invalidateSlackConnections();
+  });
+  await db.insert(tables.slackChannelPolicy).values({
+    organizationId: orgId, slackTeamId: teamId, slackChannelId: channel,
+    allowExternalPrompt: false, threadReplyMode: "preview", newPostsMode: "preview",
+  });
+
+  let apiCalls = 0;
+  const notices: string[] = [];
+  const posts: string[] = [];
+  let teamHasOpenInteraction = false;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const op = String(input).split("/").at(-1);
+    const fields = Object.fromEntries(new URLSearchParams(String(init?.body)));
+    if (op === "users.info" || op === "conversations.info") apiCalls++;
+    if (op === "users.info") {
+      const id = fields.user;
+      if (id === "UINTERNAL") {
+        return Response.json({ ok: true, user: { id, team_id: teamId, is_restricted: false, profile: { display_name: "Alice", email } } });
+      }
+      if (id === "UEXT1" || id === "UEXT2" || id === "UEXT3") {
+        return Response.json({ ok: true, user: { id, team_id: "TPARTNER", is_restricted: false, profile: { display_name: id } } });
+      }
+      if (id === "UFOREIGNGUEST") {
+        return Response.json({ ok: true, user: { id, team_id: "TPARTNER", is_restricted: true, profile: { display_name: "Guest" } } });
+      }
+      if (id === "UROBOT") {
+        return Response.json({ ok: true, user: { id, team_id: "TPARTNER", is_bot: true } });
+      }
+      return Response.json({ ok: false, error: "user_not_found" });
+    }
+    if (op === "conversations.info") return Response.json({ ok: true, channel: { id: channel, is_ext_shared: true } });
+    if (op === "chat.postEphemeral") notices.push(fields.text ?? "");
+    if (op === "chat.postMessage") posts.push(fields.text ?? "");
+    return Response.json({ ok: true, messages: [], channel, ts: slackTs(Date.now(), 1) });
+  });
+
+  const pending: Promise<unknown>[] = [];
+  const sends: { address: string; auth: NonNullable<MemberAuth["current"]>; message: string }[] = [];
+  let nextResult: (() => Promise<{ outcome: string }>) | null = null;
+  let nextSendThrows = false;
+  const routes = {
+    resolveSession: async (address: string) => {
+      if (address.includes('"team"') && teamHasOpenInteraction) {
+        return {
+          async *stream() {
+            yield { type: "interaction.opened", scope: { turnId: "t-int" }, data: { interactionId: "int-card" } };
+          },
+        };
+      }
+      return undefined;
+    },
+    from: (address: string) => ({
+      send: async (message: string, { auth }: { auth: NonNullable<MemberAuth["current"]> }) => {
+        if (nextSendThrows) {
+          nextSendThrows = false;
+          throw new Error("simulated send failure");
+        }
+        sends.push({ address, auth, message });
+        const resultFn = nextResult ?? (async () => ({ outcome: "completed" }));
+        nextResult = null;
+        return { result: resultFn };
+      },
+      respond: never,
+      cancel: never,
+    }),
+    waitUntil: (promise: Promise<unknown>) => pending.push(promise),
+  } as unknown as RouteHandlerArgs<SlackChannelState>;
+
+  let seq = 0;
+  const sendEvent = async (
+    event: Record<string, unknown>,
+    opts: { wait?: boolean; retry?: number } = {},
+  ) => {
+    const body = eventBody(event, { event_id: randomUUID(), authorizations: [{ team_id: teamId, user_id: "UBOT", is_bot: true }] });
+    assert.equal((await slackPostRoute.handler(slackRequest(body, { signedWith: secret, retry: opts.retry }), routes)).status, 200);
+    if (opts.wait !== false) await Promise.all(pending.splice(0));
+  };
+
+  // 1. Internal member @Waka starts a thread and Waka posts a reply.
+  const root = slackTs(Date.now() - 5_000, ++seq);
+  await sendEvent({ type: "app_mention", user: "UINTERNAL", team: teamId, channel, channel_type: "channel", ts: root, text: "<@UBOT> track this order" });
+  assert.equal(await hasInternalSlackMention(connection.id, channel, root), true);
+  assert.equal(sends.length, 1);
+  await recordWakaSlackPost(connection.id, channel, root, slackTs(Date.now() - 4_000, ++seq));
+
+  // 2. While allowExternalPrompt is OFF: external reply triggers ZERO Slack API calls, ZERO notices, ZERO sends.
+  apiCalls = 0;
+  await sendEvent({ type: "message", user: "UEXT1", team: "TPARTNER", channel, channel_type: "channel", ts: slackTs(Date.now(), ++seq), thread_ts: root, text: "any update?" });
+  assert.equal(apiCalls, 0);
+  assert.equal(sends.length, 1);
+  assert.equal(notices.length, 0);
+  assert.equal(posts.length, 0);
+
+  // Turn on allowExternalPrompt (auto replies).
+  await db.update(tables.slackChannelPolicy)
+    .set({ allowExternalPrompt: true, threadReplyMode: "auto", newPostsMode: "preview" })
+    .where(and(eq(tables.slackChannelPolicy.organizationId, orgId), eq(tables.slackChannelPolicy.slackChannelId, channel)));
+
+  // 3. External-only thread (no internal @Waka mention): ZERO Slack API calls and ignored.
+  const extOnlyRoot = slackTs(Date.now() - 3_000, ++seq);
+  await sendEvent({ type: "app_mention", user: "UEXT1", team: "TPARTNER", channel, channel_type: "channel", ts: extOnlyRoot, text: "<@UBOT> hi from partner" });
+  assert.equal(await hasInternalSlackMention(connection.id, channel, extOnlyRoot), false);
+  await recordWakaSlackPost(connection.id, channel, extOnlyRoot, slackTs(Date.now() - 2_000, ++seq));
+  const sendsBeforeExtOnly = sends.length;
+  apiCalls = 0;
+  await sendEvent({ type: "message", user: "UEXT2", team: "TPARTNER", channel, channel_type: "channel", ts: slackTs(Date.now(), ++seq), thread_ts: extOnlyRoot, text: "follow up without mention" });
+  assert.equal(apiCalls, 0);
+  assert.equal(sends.length, sendsBeforeExtOnly);
+  assert.equal(notices.length, 0);
+
+  // 4. Happy path on internal-mentioned thread: external reply runs with EXTERNAL_FOLLOW_GUIDANCE (instructs no_reply on small talk / side chat).
+  await sendEvent({ type: "message", user: "UEXT1", team: "TPARTNER", channel, channel_type: "channel", ts: slackTs(Date.now(), ++seq), thread_ts: root, text: "Hey @UEXT2 did you see the invoice?" });
+  assert.equal(sends.length, sendsBeforeExtOnly + 1);
+  const extFollowSend = sends.at(-1)!;
+  assert.equal(extFollowSend.auth.attributes.slackFollow, "true");
+  assert.equal(extFollowSend.auth.attributes.slackExternalSender, "true");
+  assert.match(extFollowSend.message, /Call `no_reply` when external colleagues are chatting with each other/);
+
+  // 5. Guest, bot, unknown user, edit, retry, paused workspace: ALL stay completely silent with 0 notices and 0 sends.
+  const sendsBeforeIneligible = sends.length;
+  await sendEvent({ type: "message", user: "UFOREIGNGUEST", team: "TPARTNER", channel, channel_type: "channel", ts: slackTs(Date.now(), ++seq), thread_ts: root, text: "guest reply" });
+  await sendEvent({ type: "message", user: "UROBOT", team: "TPARTNER", channel, channel_type: "channel", ts: slackTs(Date.now(), ++seq), thread_ts: root, text: "bot reply" });
+  await sendEvent({ type: "message", user: "UUNKNOWN", team: "TPARTNER", channel, channel_type: "channel", ts: slackTs(Date.now(), ++seq), thread_ts: root, text: "unknown reply" });
+  apiCalls = 0;
+  await sendEvent({
+    type: "message", subtype: "message_changed", channel, channel_type: "channel",
+    message: { user: "UEXT1", team: "TPARTNER", ts: slackTs(Date.now(), ++seq), thread_ts: root, text: "edited external reply" },
+  });
+  await sendEvent({ type: "message", user: "UEXT1", team: "TPARTNER", channel, channel_type: "channel", ts: slackTs(Date.now(), ++seq), thread_ts: root, text: "retried reply" }, { retry: 1 });
+  assert.equal(apiCalls, 0);
+  assert.equal(sends.length, sendsBeforeIneligible);
+  assert.equal(notices.length, 0);
+  assert.equal(posts.length, 0);
+
+  // 6. Thread-wide open approval: external "好的" is ignored (does not approve, does not trigger, does not replay after approval settles).
+  await recordSlackThreadInteraction(connection.id, channel, root, "approval-1", "sess-internal", "turn-1");
+  assert.equal(await hasSlackThreadInteraction(connection.id, channel, root), true);
+  apiCalls = 0;
+  await sendEvent({ type: "message", user: "UEXT1", team: "TPARTNER", channel, channel_type: "channel", ts: slackTs(Date.now(), ++seq), thread_ts: root, text: "好的" });
+  assert.equal(apiCalls, 0);
+  assert.equal(sends.length, sendsBeforeIneligible);
+  await clearSlackThreadInteraction(connection.id, channel, root, "approval-1");
+  assert.equal(await hasSlackThreadInteraction(connection.id, channel, root), false);
+  // Also verified via shared team session stream check even if DB marker is absent.
+  teamHasOpenInteraction = true;
+  await sendEvent({ type: "message", user: "UEXT1", team: "TPARTNER", channel, channel_type: "channel", ts: slackTs(Date.now(), ++seq), thread_ts: root, text: "1" });
+  assert.equal(sends.length, sendsBeforeIneligible);
+  teamHasOpenInteraction = false;
+
+  // 7. Concurrency & coalescing:
+  //    - UEXT1 sends small talk ("hey") and holds lock while running;
+  //    - UEXT1 sends a second message ("order #A123") -> same_holder steers immediately;
+  //    - UEXT2 sends a real question ("what is order #A123 status?") -> queued (does NOT run concurrently);
+  //    - Once UEXT1's run settles -> ONE unified follow-up turn runs for UEXT2!
+  let resolveRun1!: (value: { outcome: string }) => void;
+  const run1Done = new Promise<{ outcome: string }>(resolve => { resolveRun1 = resolve; });
+  nextResult = () => run1Done;
+  const sendsBeforeCoalesce = sends.length;
+  await sendEvent({ type: "message", user: "UEXT1", team: "TPARTNER", channel, channel_type: "channel", ts: slackTs(Date.now(), ++seq), thread_ts: root, text: "hey there" }, { wait: false });
+  // Wait a tick for route handler to reach from().send() and register waitUntil.
+  await new Promise(r => setTimeout(r, 30));
+  assert.equal(sends.length, sendsBeforeCoalesce + 1);
+  assert.equal(sends.at(-1)!.auth.attributes.slackUserId, "UEXT1");
+
+  // Same external sender steers right into active session.
+  await sendEvent({ type: "message", user: "UEXT1", team: "TPARTNER", channel, channel_type: "channel", ts: slackTs(Date.now(), ++seq), thread_ts: root, text: "order #A123" }, { wait: false });
+  await new Promise(r => setTimeout(r, 30));
+  assert.equal(sends.length, sendsBeforeCoalesce + 2);
+  assert.equal(sends.at(-1)!.auth.attributes.slackUserId, "UEXT1");
+
+  // Different external sender arrives while UEXT1's run is still in progress -> coalesced, NOT concurrent.
+  await sendEvent({ type: "message", user: "UEXT2", team: "TPARTNER", channel, channel_type: "channel", ts: slackTs(Date.now(), ++seq), thread_ts: root, text: "Can Waka check order #A123 status?" }, { wait: false });
+  await new Promise(r => setTimeout(r, 30));
+  assert.equal(sends.length, sendsBeforeCoalesce + 2, "UEXT2 must wait until UEXT1's turn settles");
+
+  // Settle UEXT1's run -> UEXT2's coalesced question runs ONCE automatically!
+  resolveRun1({ outcome: "completed" });
+  await Promise.all(pending.splice(0));
+  assert.equal(sends.length, sendsBeforeCoalesce + 3, "UEXT2's real question must run once after UEXT1 finishes");
+  assert.equal(sends.at(-1)!.auth.attributes.slackUserId, "UEXT2");
+  assert.match(sends.at(-1)!.message, /Can Waka check order #A123 status\?/);
+
+  // 8. Send error releases the lock cleanly so subsequent follow-ups are never stuck.
+  nextSendThrows = true;
+  await sendEvent({ type: "message", user: "UEXT1", team: "TPARTNER", channel, channel_type: "channel", ts: slackTs(Date.now(), ++seq), thread_ts: root, text: "trigger failure" }).catch(() => undefined);
+  const sendsAfterFail = sends.length;
+  await sendEvent({ type: "message", user: "UEXT2", team: "TPARTNER", channel, channel_type: "channel", ts: slackTs(Date.now(), ++seq), thread_ts: root, text: "next question after failure" });
+  assert.equal(sends.length, sendsAfterFail + 1);
+
+  // 9. Expiry strictly 7 days from internal member's LAST @Waka mention (even when Waka posted 1 minute ago!), and !mute stops it.
+  await db.execute(sql`
+    UPDATE chat_state_cache SET expires_at = now() - interval '1 minute'
+    WHERE key_prefix = 'openwaka:slack-internal-thread' AND cache_key = ${`${connection.id}:${channel}:${root}`}
+  `);
+  await recordWakaSlackPost(connection.id, channel, root, slackTs(Date.now(), ++seq));
+  const sendsBeforeExpired = sends.length;
+  apiCalls = 0;
+  await sendEvent({ type: "message", user: "UEXT1", team: "TPARTNER", channel, channel_type: "channel", ts: slackTs(Date.now(), ++seq), thread_ts: root, text: "after 7d internal mention expiry" });
+  assert.equal(apiCalls, 0);
+  assert.equal(sends.length, sendsBeforeExpired);
+
+  // Refresh internal mention, then !mute -> stops external follow-up with 0 API calls.
+  await recordInternalSlackMention(connection.id, channel, root, slackTs(Date.now(), ++seq));
+  await muteSlackThread(connection.id, channel, root, slackTs(Date.now(), ++seq));
+  apiCalls = 0;
+  await sendEvent({ type: "message", user: "UEXT1", team: "TPARTNER", channel, channel_type: "channel", ts: slackTs(Date.now(), ++seq), thread_ts: root, text: "after mute" });
+  assert.equal(apiCalls, 0);
+  assert.equal(sends.length, sendsBeforeExpired);
+
+  // 10. Cache cleanup covers all 3 new prefixes.
+  const lockClaim = await claimExternalSlackFollow(connection.id, channel, root, { userId: "UEXT1", ts: slackTs(Date.now(), ++seq), text: "x", teamId });
+  assert.equal(lockClaim.kind, "claimed");
+  await recordSlackThreadInteraction(connection.id, channel, root, "cleanup-int", "sess-cleanup");
+  await clearSlackSessionInteractions(connection.id, channel, root, "sess-cleanup");
+  assert.equal(await hasSlackThreadInteraction(connection.id, channel, root), false);
+  await releaseExternalSlackFollow(connection.id, channel, root, lockClaim.runId);
+  await recordSlackThreadInteraction(connection.id, channel, root, "expired-int", "sess-exp", undefined, Date.now() - 25 * 60 * 60 * 1000);
+  assert.ok((await pruneExpiredSlackThreadCache()) >= 1);
+  const removedChannels = await clearSlackThreadCache(connection.id);
+  assert.ok(removedChannels.includes(channel));
+  assert.equal(await hasInternalSlackMention(connection.id, channel, root), false);
 });

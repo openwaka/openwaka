@@ -176,19 +176,20 @@ test("a Google Sheets connector reads tabular rows through catalog id and isolat
   const { organizationId, account, source, publish } = await setup();
   const sheets = await account(null, "googlesheets");
   const values = [
-    ["client", "date", "spend", "internal_margin"],
-    ["Northwind", "2026-12-01", "120", "45%"],
-    ["Acme", "2026-12-01", "80", "30%"],
+    ["client", "date", "spend", "Avg. CPC", "", 2026, "notes", "notes", "internal_margin"],
+    ["Northwind", "2026-12-01", "120", "1.20", "", "q4", "a", "b", "45%"],
+    [],
+    ["Acme", "2026-12-01", "80", "0.95", "", "q4", "c", "d", "30%"],
   ];
   const action: Record<string, unknown> = { id: "googlesheets.values_get", service: "googlesheets", operationType: "read" };
-  let output: unknown = { range: "Ads!A1:D3", majorDimension: "ROWS", values };
+  let output: unknown = { range: "Ads!A1:I4", majorDimension: "ROWS", values };
   const executed = connector(t, action, () => Response.json({ success: true, data: { output } }));
 
   const sheetSource = source({
     name: "ads",
     connectionId: sheets.id,
     operation: "googlesheets.values_get",
-    input: { spreadsheetId: "sheet-1", range: "A1:D3" },
+    input: { spreadsheetId: "sheet-1", range: "A1:I4" },
     selection: { rows: "values", fields: ["client", "date", "spend"], accountField: "client" },
   });
   const { version } = await publish([sheetSource]);
@@ -209,10 +210,11 @@ test("a Google Sheets connector reads tabular rows through catalog id and isolat
   assert.equal(JSON.stringify(northwind).includes("Acme"), false);
   assert.equal(JSON.stringify(acme).includes("Northwind"), false);
   assert.equal(JSON.stringify(team).includes("internal_margin"), false);
+  assert.equal(JSON.stringify(team).includes("Avg. CPC"), false);
 
-  // Single-range batch_get succeeds; multi-range batch_get and missing/invalid headers fail with "shape".
+  // Single-range batch_get succeeds; multi-range batch_get and missing/duplicated/dotted selected columns fail with "shape".
   action.id = "googlesheets.batch_get";
-  output = { spreadsheetId: "sheet-1", valueRanges: [{ range: "Sheet1!A1:D3", majorDimension: "ROWS", values }] };
+  output = { spreadsheetId: "sheet-1", valueRanges: [{ range: "Sheet1!A1:I4", majorDimension: "ROWS", values }] };
   const batchSource = { ...sheetSource, operation: "googlesheets.batch_get", selection: { rows: "valueRanges", fields: ["client", "spend"], accountField: "client" } };
   assert.deepEqual((await read(organizationId, batchSource)).rows, [
     { client: "Northwind", spend: "120" },
@@ -222,14 +224,13 @@ test("a Google Sheets connector reads tabular rows through catalog id and isolat
   await assert.rejects(read(organizationId, batchSource), code("shape"));
 
   action.id = "googlesheets.values_get";
-  for (const badValues of [
-    [["date", "spend"], ["2026-12-01", "120"]],
-    [["client", "", "spend"], ["Northwind", "x", "120"]],
-    [["client", "spend", "spend"], ["Northwind", "100", "120"]],
-    [["client", "ad.spend"], ["Northwind", "120"]],
-  ]) {
-    output = { range: "Sheet1!A1:C2", majorDimension: "ROWS", values: badValues };
-    await assert.rejects(read(organizationId, sheetSource), code("shape"), JSON.stringify(badValues));
+  for (const [badValues, selection] of [
+    [[["date", "spend"], ["2026-12-01", "120"]], sheetSource.selection],
+    [[["client", "date", "spend", "spend"], ["Northwind", "2026-12-01", "100", "120"]], sheetSource.selection],
+    [[["client", "Avg. CPC"], ["Northwind", "1.20"]], { rows: "values", fields: ["client", "Avg. CPC"], accountField: "client" }],
+  ] as const) {
+    output = { range: "Sheet1!A1:D2", majorDimension: "ROWS", values: badValues };
+    await assert.rejects(read(organizationId, { ...sheetSource, selection: { ...selection, fields: [...selection.fields] } }), code("shape"), JSON.stringify(badValues));
   }
 });
 

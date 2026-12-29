@@ -100,7 +100,7 @@ export async function resolveDocData(
 const FAILURES: Record<DocDataError, string> = {
   not_allowed: "cannot be live data. Only free, read-only calls that run without asking are allowed, through a team account or this person's own",
   rejected: "was rejected by the service. Run the same read in chat and check its input",
-  shape: "has no valid list or header row at select.rows. Run the same read in chat and check where its rows and column names are",
+  shape: "has no valid list at select.rows (for spreadsheets, the first row must be column headers, and each selected column must appear once with no dots in its name). Run the same read in chat and check where its rows and headers are",
   sign_in: "needs a working sign-in for this account",
   timeout: "took too long to answer. Ask for fewer rows",
   too_large: "is too large. Ask for fewer rows or fields",

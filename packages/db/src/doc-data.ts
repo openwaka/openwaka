@@ -117,29 +117,36 @@ function unwrapSheetRows(output: unknown, path: string, list: unknown[]): unknow
   return list;
 }
 
+const isBlankCell = (value: unknown) => value === undefined || value === null || (typeof value === "string" && value.trim() === "");
+
 function tabularObjects(list: unknown[], fields: readonly string[], accountField?: string): Plain[] {
   if (!list.every(Array.isArray)) throw new DocDataFailure("shape");
   const [headerRow, ...dataRows] = list;
-  const headers: string[] = [];
-  const seen = new Set<string>();
-  for (const cell of headerRow!) {
-    if (typeof cell !== "string" || cell.trim().length === 0 || cell.includes(".") || !isDocDataPath(cell) || seen.has(cell)) {
-      throw new DocDataFailure("shape");
-    }
-    seen.add(cell);
-    headers.push(cell);
+  const counts = new Map<string, { count: number; index: number }>();
+  for (let i = 0; i < headerRow!.length; i++) {
+    const cell = headerRow![i];
+    if (typeof cell !== "string") continue;
+    const entry = counts.get(cell);
+    counts.set(cell, entry ? { count: entry.count + 1, index: entry.index } : { count: 1, index: i });
   }
-  for (const field of fields) {
-    if (!seen.has(field)) throw new DocDataFailure("shape");
+  const required = accountField !== undefined && !fields.includes(accountField) ? [...fields, accountField] : fields;
+  const columns: [string, number][] = [];
+  for (const field of required) {
+    if (field.trim().length === 0 || field.includes(".") || !isDocDataPath(field)) throw new DocDataFailure("shape");
+    const match = counts.get(field);
+    if (!match || match.count !== 1) throw new DocDataFailure("shape");
+    columns.push([field, match.index]);
   }
-  if (accountField !== undefined && !seen.has(accountField)) throw new DocDataFailure("shape");
-  return dataRows.map(cells => {
+  const rows: Plain[] = [];
+  for (const cells of dataRows) {
+    if (cells.every(isBlankCell)) continue;
     const row: Plain = {};
-    for (let i = 0; i < headers.length && i < cells.length; i++) {
-      row[headers[i]!] = cells[i];
+    for (const [field, index] of columns) {
+      if (index < cells.length) row[field] = cells[index];
     }
-    return row;
-  });
+    rows.push(row);
+  }
+  return rows;
 }
 
 /**

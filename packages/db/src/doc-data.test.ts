@@ -49,13 +49,15 @@ test("only approved fields leave a result", () => {
   assert.deepEqual(selectDocRows({ range: "2026-Q1", values: [] }, { rows: "", fields: ["range"] }).rows, [{ range: "2026-Q1" }]);
 });
 
-test("tabular spreadsheet rows use the first row as headers, reject invalid headers and isolate clients", () => {
+test("tabular spreadsheet rows use the first row as headers, ignore unselected columns and isolate clients", () => {
   const sheet = {
-    range: "Ads!A1:D4",
+    range: "Ads!A1:I6",
     majorDimension: "ROWS",
     values: [
-      ["client", "date", "spend", "internal_margin"],
-      ["Northwind", "2026-12-01", "120", "45%", "extra_unheaded"],
+      ["client", "date", "spend", "Avg. CPC", "", 2026, "notes", "notes", "internal_margin"],
+      ["Northwind", "2026-12-01", "120", "1.25", "gap", "q4", "n1", "n2", "45%", "extra_unheaded"],
+      [],
+      ["", "   ", null],
       ["Acme", "2026-12-01", "80"],
       ["Northwind", "2026-12-02"],
     ],
@@ -68,7 +70,7 @@ test("tabular spreadsheet rows use the first row as headers, reject invalid head
     { client: "Northwind", date: "2026-12-02" },
   ]);
   assert.deepEqual(selected.missing, []);
-  assert.doesNotMatch(selected.data, /internal_margin|45%|extra_unheaded/);
+  assert.doesNotMatch(selected.data, /Avg\. CPC|internal_margin|45%|extra_unheaded|notes/);
 
   // Direct `rows: ""` on a single ValueRange and single-range `batch_get` both produce the same rows.
   assert.deepEqual(selectDocRows(sheet, { ...selection, rows: "" }).rows, selected.rows);
@@ -77,27 +79,27 @@ test("tabular spreadsheet rows use the first row as headers, reject invalid head
   assert.deepEqual(selectDocRows(singleBatch, { ...selection, rows: "" }).rows, selected.rows);
   assert.deepEqual(selectDocRows({ range: "Sheet1!A1:C1", majorDimension: "ROWS", values: [["client", "date", "spend"]] }, selection), { rows: [], data: "[]", missing: [] });
 
-  // Multi-range batch_get, indexed paths, COLUMNS majorDimension, and missing values fail cleanly with "shape".
+  // Multi-range batch_get, empty batch_get, indexed paths, COLUMNS majorDimension, and missing values fail cleanly with "shape".
   const multiBatch = { spreadsheetId: "sheet-1", valueRanges: [sheet, { range: "Sheet2!A1:B2", majorDimension: "ROWS", values: [["client", "spend"], ["Acme", "50"]] }] };
   assert.throws(() => selectDocRows(multiBatch, { ...selection, rows: "valueRanges" }), code("shape"));
   assert.throws(() => selectDocRows(multiBatch, { ...selection, rows: "" }), code("shape"));
+  assert.throws(() => selectDocRows({ spreadsheetId: "sheet-1", valueRanges: [] }, { ...selection, rows: "" }), code("shape"));
   assert.throws(() => selectDocRows(singleBatch, { ...selection, rows: "valueRanges.0.values" }), code("shape"));
   assert.throws(() => selectDocRows({ ...sheet, majorDimension: "COLUMNS" }, selection), code("shape"));
   assert.throws(() => selectDocRows({ range: "Sheet1!A1:C1", majorDimension: "ROWS" }, { ...selection, rows: "" }), code("shape"));
   assert.throws(() => selectDocRows({ range: "Sheet1!A1:C1", majorDimension: "ROWS" }, selection), code("shape"));
 
-  // Missing required columns (including accountField), empty/whitespace/duplicate/dotted/non-string headers, or mixed row types all fail with "shape".
+  // Missing, duplicated, empty/whitespace, dotted or prototype selected columns, and mixed row types fail with "shape".
   const invalidCases: [unknown, Parameters<typeof selectDocRows>[1]][] = [
     [[["date", "spend"], ["2026-12-01", "120"]], { rows: "", fields: ["client", "spend"], accountField: "client" }],
     [[["date", "spend"], ["2026-12-01", "120"]], { rows: "", fields: ["date", "spend"], accountField: "client" }],
     [[["client", "date"]], { rows: "", fields: ["client", "spend"], accountField: "client" }],
-    [[["client", "", "spend"], ["Northwind", "x", "120"]], { rows: "", fields: ["client", "spend"] }],
-    [[["client", "   ", "spend"], ["Northwind", "x", "120"]], { rows: "", fields: ["client", "spend"] }],
     [[["client", "spend", "spend"], ["Northwind", "100", "120"]], { rows: "", fields: ["client", "spend"] }],
-    [[["client", "ad.spend"], ["Northwind", "120"]], { rows: "", fields: ["client", "ad.spend"] }],
-    [[["client", "spend", "meta.id"], ["Northwind", "120", "1"]], { rows: "", fields: ["client", "spend"] }],
-    [[["client", null, "spend"], ["Northwind", "x", "120"]], { rows: "", fields: ["client", "spend"] }],
-    [[["client", "__proto__", "spend"], ["Northwind", "x", "120"]], { rows: "", fields: ["client", "spend"] }],
+    [[["client", "client", "spend"], ["Northwind", "Acme", "120"]], { rows: "", fields: ["client", "spend"], accountField: "client" }],
+    [[["client", "Avg. CPC"], ["Northwind", "1.25"]], { rows: "", fields: ["client", "Avg. CPC"] }],
+    [[["client", ""], ["Northwind", "x"]], { rows: "", fields: ["client", ""] }],
+    [[["client", "   "], ["Northwind", "x"]], { rows: "", fields: ["client", "   "] }],
+    [[["client", "__proto__", "spend"], ["Northwind", "x", "120"]], { rows: "", fields: ["client", "__proto__"] }],
     [[["client", "spend"], { client: "Northwind", spend: "120" }], { rows: "", fields: ["client", "spend"] }],
   ];
   for (const [bad, sel] of invalidCases) {

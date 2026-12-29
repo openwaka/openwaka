@@ -51,7 +51,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
     title: "Privacy Policy",
     subtitle:
       "How AIPay, Inc. (dba AIsa) collects, uses, stores, and deletes information when your team uses the hosted Waka service at openwaka.com, the Waka Slack App and Waka for Microsoft Teams.",
-    updated: "Last updated: December 26, 2026",
+    updated: "Last updated: December 28, 2026",
     tocTitle: "On this page",
     sections: [
       {
@@ -228,7 +228,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
     title: "隐私政策",
     subtitle:
       "说明 AIPay, Inc.（以 AIsa 名义运营）在你和团队使用 openwaka.com 托管版 Waka、Waka Slack 应用和 Microsoft Teams 版 Waka 时，如何收集、使用、存储与删除数据。",
-    updated: "最后更新：2026 年 12 月 26 日",
+    updated: "最后更新：2026 年 12 月 28 日",
     tocTitle: "本页目录",
     sections: [
       {
@@ -400,7 +400,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
     title: "Política de Privacidade",
     subtitle:
       "Como a AIPay, Inc. (operando como AIsa) coleta, usa, armazena e exclui dados quando sua equipe usa o serviço hospedado da Waka em openwaka.com, o app Waka para Slack e a Waka para Microsoft Teams.",
-    updated: "Última atualização: 26 de dezembro de 2026",
+    updated: "Última atualização: 28 de dezembro de 2026",
     tocTitle: "Nesta página",
     sections: [
       {
@@ -1187,19 +1187,19 @@ export function getInfoDocument(page: InfoPageId, locale: Locale): InfoDocument 
     const notice = {
       en: {
         heading: "Early access applications",
-        paragraphs: ["When you apply, we store your email, company, role, company size and type, selected chat apps and tools, first-task answer, language and application source. Authorized operators review these answers and record the decision, email delivery and whether your team received the offer. Approval emails use our email provider. Analytics receives categories and outcomes, never your email, company name or typed answers.", "Pending applications are deleted 90 days after their latest submission; declined applications 90 days after the decision. Unused approvals expire and are deleted 365 days after approval. Resending does not extend this period. Used applications remain until account deletion, which also removes applications matching your verified email. Deleting a team clears its reference without renewing the offer. Contact us to request deletion."],
+        paragraphs: ["When you apply, we store your email, company, role, company size and type, selected chat apps and tools, first-task answer, language and application source. If you apply through a connected service, we also store the website and the chat contact you give there, and use the contact only to reach you about your application. Authorized operators review these answers and record the decision, email delivery and whether your team received the offer. Approval emails use our email provider. Analytics receives categories and outcomes, never your email, company name or typed answers.", "Pending applications are deleted 90 days after their latest submission; declined applications 90 days after the decision. Unused approvals expire and are deleted 365 days after approval. Resending does not extend this period. Used applications remain until account deletion, which also removes applications matching your verified email. Deleting a team clears its reference without renewing the offer. Contact us to request deletion."],
       },
       zh: {
         heading: "内测申请",
-        paragraphs: ["申请时，我们保存你的邮箱、公司、职位、公司规模和类型、所选聊天应用和工具、首项任务描述、语言及申请来源。获授权的运营人员审核这些回答，并记录决定、邮件发送结果和团队是否领取额度。批准邮件由邮件服务商发送。分析数据仅含类别和结果，不含邮箱、公司名或自由填写的回答。", "待审核申请在最近一次提交 90 天后删除；未通过的申请在决定 90 天后删除。未使用的内测资格在批准 365 天后失效并删除，重发邮件不会延长有效期。已使用的申请保留至账号删除，同时删除与已验证邮箱匹配的申请。删除团队只会清除关联，不会恢复领取资格。你可联系我们请求删除。"],
+        paragraphs: ["申请时，我们保存你的邮箱、公司、职位、公司规模和类型、所选聊天应用和工具、首项任务描述、语言及申请来源。如果你通过关联的服务申请，我们还会保存你在那里填写的官网和聊天联系方式，联系方式只用于就申请与你联系。获授权的运营人员审核这些回答，并记录决定、邮件发送结果和团队是否领取额度。批准邮件由邮件服务商发送。分析数据仅含类别和结果，不含邮箱、公司名或自由填写的回答。", "待审核申请在最近一次提交 90 天后删除；未通过的申请在决定 90 天后删除。未使用的内测资格在批准 365 天后失效并删除，重发邮件不会延长有效期。已使用的申请保留至账号删除，同时删除与已验证邮箱匹配的申请。删除团队只会清除关联，不会恢复领取资格。你可联系我们请求删除。"],
       },
       "pt-BR": {
         heading: "Solicitações de acesso antecipado",
-        paragraphs: ["Ao solicitar acesso, armazenamos e-mail, empresa, cargo, porte e tipo da empresa, apps de conversa e ferramentas selecionados, primeira tarefa, idioma e origem da solicitação. Operadores autorizados analisam as respostas e registram a decisão, o envio do e-mail e o uso da oferta pela equipe. Nosso provedor de e-mail envia a aprovação. A análise recebe categorias e resultados, nunca seu e-mail, nome da empresa ou respostas digitadas.", "Solicitações pendentes são excluídas 90 dias após o último envio; recusadas, 90 dias após a decisão. Aprovações não utilizadas expiram e são excluídas 365 dias após a aprovação. Reenviar não estende esse prazo. Solicitações utilizadas permanecem até a exclusão da conta, que também remove solicitações do e-mail verificado. Excluir uma equipe remove sua referência sem renovar a oferta. Entre em contato para solicitar exclusão."],
+        paragraphs: ["Ao solicitar acesso, armazenamos e-mail, empresa, cargo, porte e tipo da empresa, apps de conversa e ferramentas selecionados, primeira tarefa, idioma e origem da solicitação. Se você solicitar por um serviço conectado, também armazenamos o site e o contato de chat informados ali e usamos o contato somente para falar com você sobre a solicitação. Operadores autorizados analisam as respostas e registram a decisão, o envio do e-mail e o uso da oferta pela equipe. Nosso provedor de e-mail envia a aprovação. A análise recebe categorias e resultados, nunca seu e-mail, nome da empresa ou respostas digitadas.", "Solicitações pendentes são excluídas 90 dias após o último envio; recusadas, 90 dias após a decisão. Aprovações não utilizadas expiram e são excluídas 365 dias após a aprovação. Reenviar não estende esse prazo. Solicitações utilizadas permanecem até a exclusão da conta, que também remove solicitações do e-mail verificado. Excluir uma equipe remove sua referência sem renovar a oferta. Entre em contato para solicitar exclusão."],
       },
       de: {
         heading: "Anträge auf Early Access",
-        paragraphs: ["Bei einem Antrag speichern wir E-Mail-Adresse, Unternehmen, Rolle, Unternehmensgröße und -art, ausgewählte Chat-Apps und Werkzeuge, erste Aufgabe, Sprache und Antragsquelle. Berechtigte Betreiber prüfen die Antworten und erfassen Entscheidung, E-Mail-Versand und Nutzung des Angebots durch Ihr Team. Unser E-Mail-Anbieter versendet die Zusage. Analysedaten enthalten nur Kategorien und Ergebnisse, niemals Ihre E-Mail-Adresse, den Unternehmensnamen oder eingegebene Antworten.", "Offene Anträge werden 90 Tage nach der letzten Einreichung gelöscht, abgelehnte 90 Tage nach der Entscheidung. Ungenutzte Zusagen verfallen und werden 365 Tage nach der Zusage gelöscht. Ein erneuter Versand verlängert diese Frist nicht. Genutzte Anträge bleiben bis zur Kontolöschung erhalten; diese entfernt auch Anträge mit Ihrer bestätigten E-Mail-Adresse. Das Löschen eines Teams entfernt dessen Verweis, erneuert aber nicht das Angebot. Für eine Löschanfrage kontaktieren Sie uns."],
+        paragraphs: ["Bei einem Antrag speichern wir E-Mail-Adresse, Unternehmen, Rolle, Unternehmensgröße und -art, ausgewählte Chat-Apps und Werkzeuge, erste Aufgabe, Sprache und Antragsquelle. Stellen Sie den Antrag über einen verbundenen Dienst, speichern wir auch die dort angegebene Website und den Chat-Kontakt und nutzen den Kontakt nur, um Sie wegen Ihres Antrags zu erreichen. Berechtigte Betreiber prüfen die Antworten und erfassen Entscheidung, E-Mail-Versand und Nutzung des Angebots durch Ihr Team. Unser E-Mail-Anbieter versendet die Zusage. Analysedaten enthalten nur Kategorien und Ergebnisse, niemals Ihre E-Mail-Adresse, den Unternehmensnamen oder eingegebene Antworten.", "Offene Anträge werden 90 Tage nach der letzten Einreichung gelöscht, abgelehnte 90 Tage nach der Entscheidung. Ungenutzte Zusagen verfallen und werden 365 Tage nach der Zusage gelöscht. Ein erneuter Versand verlängert diese Frist nicht. Genutzte Anträge bleiben bis zur Kontolöschung erhalten; diese entfernt auch Anträge mit Ihrer bestätigten E-Mail-Adresse. Das Löschen eines Teams entfernt dessen Verweis, erneuert aber nicht das Angebot. Für eine Löschanfrage kontaktieren Sie uns."],
       },
     }[locale];
     const draftNotice = {

@@ -105,9 +105,10 @@ const teams = (teamsConversationId: string) => ({ platform: "teams" as const, gr
 }, true)!.channelId });
 const taskOf = (id: string) => db.query.reminder.findFirst({ where: { id }, with: { chat: true } });
 /** A message in the member's conversation about a job, by Waka unless `member`. */
-const say = ({ memberId }: Person, jobId: string, text: string, { member = false, expiresAt = null as Date | null } = {}) =>
+const say = ({ memberId }: Person, jobId: string, text: string, { member = false, expiresAt = null as Date | null, ago = 0 } = {}) =>
   db.insert(tables.chatStateLists).values({
-    keyPrefix: "web", listKey: "msg-history:" + webThreadId(memberId, jobId), value: JSON.stringify({ id: randomUUID(), text, author: { isMe: !member } }), expiresAt,
+    keyPrefix: "web", listKey: "msg-history:" + webThreadId(memberId, jobId), expiresAt,
+    value: JSON.stringify({ id: randomUUID(), text, author: { isMe: !member }, metadata: { dateSent: new Date(Date.now() - ago * 60_000) } }),
   });
 
 test("each thing is listed once: the member's own, and what teammates share", async (t) => {
@@ -262,6 +263,7 @@ test("results include other web runs but never private text from another chat ap
   // What the task said in this conversation is in its history.
   const here = await w.task(ana, { to: { platform: "web", channelId: threadId }, runs: [{ ago: 1, text: "Said here" }] });
   await linkJobTask(threadId, here.id);
+  await say(ana, job, "Said here", { ago: 1.01 });
   assert.deepEqual((await w.detail(ana, job)).body.results, []);
   assert.deepEqual((await w.detail(ana, here.id)).status, 200, "its own ID still finds it");
 
@@ -273,6 +275,29 @@ test("results include other web runs but never private text from another chat ap
   assert.doesNotMatch(JSON.stringify([seen, await w.list(ben)]), /salary/);
   for (const who of [ana, ben]) assert.deepEqual((await w.console(who, direct.id)).runs.map(({ messages }) => messages), [[]], "the console leaves it out for everyone");
   assert.deepEqual([(await w.console(ana, here.id)).runs[0]?.job, (await w.console(ana, posted.id)).runs[0]?.job], [job, undefined]);
+});
+
+test("reports that the job's own conversation no longer has can still be read, each of them once", async (t) => {
+  const w = await team(t), ana = await w.join("Ana"), ben = await w.join("Ben", "admin");
+  const job = await w.job(ana, "Morning update"), threadId = webThreadId(ana.memberId, job);
+  const texts = async () => (await w.detail(ana, job)).body.results.map(({ text }) => text);
+  // Turned off, so nothing keeps the conversation from expiring.
+  const task = await w.task(ana, { status: "paused", to: { platform: "web", channelId: threadId },
+    runs: [{ ago: 30, text: "Monday" }, { ago: 20, text: "Tuesday" }, { ago: 10, text: "Wednesday" }] });
+  await linkJobTask(threadId, task.id);
+  for (const [ago, text] of [[30.01, "Monday"], [20.01, "Tuesday"], [10.01, "Wednesday"]] as const) await say(ana, job, text, { ago, expiresAt: new Date(Date.now() + DAY) });
+  assert.deepEqual(await texts(), [], "the conversation has them all");
+
+  const history = eq(tables.chatStateLists.listKey, "msg-history:" + threadId);
+  await db.update(tables.chatStateLists).set({ expiresAt: new Date(Date.now() - 1_000) }).where(history);
+  assert.deepEqual(await texts(), ["Monday", "Tuesday", "Wednesday"], "it expired");
+  await say(ana, job, "Why did it drop?", { member: true });
+  assert.deepEqual(await texts(), ["Monday", "Tuesday", "Wednesday"], "a new message does not hide them");
+
+  await db.delete(tables.chatStateLists).where(history);
+  await say(ana, job, "Wednesday", { ago: 10.01 });
+  assert.deepEqual(await texts(), ["Monday", "Tuesday"], "only the oldest messages were dropped");
+  assert.equal((await w.detail(ben, job)).status, 404);
 });
 
 test("a job says what waits in its conversation, in the words of a notification", async (t) => {

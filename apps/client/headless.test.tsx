@@ -831,7 +831,7 @@ test("sends the first message of a job once when the window becomes narrow and w
     });
     await app.press("role:button[New job]");
     await app.type("id:new-job", "Compare prices");
-    await app.press("role:button[Send]");
+    await app.press("role:button[Give Waka a job]");
     await app.waitUntil(() => posted.length > 0);
     for (const width of [700, 1280]) {
       await app.setViewport(width, 800);
@@ -845,6 +845,26 @@ test("sends the first message of a job once when the window becomes narrow and w
     else await app.waitUntil(() => app.value("id:composer") === "Compare prices", { timeout: 10_000 });
     expect(posted.length).toBe(1);
   }
+});
+
+test("keeps a job that the person writes on the home page when the window becomes wide, and starts it with Enter on a computer", async () => {
+  const titles: unknown[] = [];
+  const app = await open("./App.tsx", {
+    platform: "macos", width: 700, height: 800, storage: { token: TOKEN, "welcomed:org": "1" },
+    network: {
+      [CONTEXT]: context({ id: "org", name: "Green Foods" }), [`GET ${SERVER}/api/orgs/org/jobs`]: { body: { mine: [], team: [] } satisfies JobList }, [`GET ${SERVER}/eve/v1/web*`]: hello(),
+      [`POST ${SERVER}/eve/v1/web`]: ({ body }: { body?: string | null }) => { titles.push((JSON.parse(body!) as { messages: { parts: { text: string }[] }[] }).messages[0]!.parts[0]!.text); return { error: "connection lost" }; },
+    },
+  });
+  await app.type("id:give-job", "Compare prices");
+  await app.setViewport(1280, 800);
+  expect(app.value("id:give-job")).toBe("Compare prices");
+  await app.type("id:give-job", " and shipping");
+  await app.keyboard.press("enter");
+  await app.waitFor("id:job");
+  await app.waitUntil(() => titles.length > 0);
+  expect(titles).toEqual(["Compare prices and shipping"]);
+  expect(app.value("id:give-job")).toBe("");
 });
 
 test("keeps what a page has at its top right clear of the window's buttons on Windows", async () => {

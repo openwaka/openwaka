@@ -77,6 +77,15 @@ async function latest<Columns extends Record<string, unknown>>(memberId: string,
   `, "objects");
 }
 
+/** When the oldest message that this conversation still has was sent. Null without any: they expire, and the oldest go first. */
+export async function historyStart(threadId: string): Promise<string | null> {
+  const { rows: [row] } = await db.execute<{ at: string | null }>(sql`
+    SELECT min(value::jsonb #>> '{metadata,dateSent}') AS at FROM chat_state_lists
+    WHERE key_prefix = 'web' AND list_key = ${"msg-history:" + threadId} AND (expires_at IS NULL OR expires_at > now())
+  `);
+  return row?.at ?? null;
+}
+
 /** How Waka's latest reply begins in each of these conversations of the member's, by job ID. A card only asks, so it tells nothing. */
 export async function readReplies(memberId: string, jobIds: string[]): Promise<Map<string, string>> {
   const rows = await latest<{ text: string | null }>(memberId, jobIds, sql`value::jsonb ->> 'text' AS text`);

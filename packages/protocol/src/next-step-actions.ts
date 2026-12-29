@@ -40,6 +40,7 @@ export type NextStepActionSetView = {
   chosenIndex?: number;
   actions: readonly Pick<NextStepAction, "kind" | "label">[];
   scheduleState?: NextStepScheduleState;
+  shown?: boolean;
 };
 
 export const NEXT_STEP_MAX_ACTIONS = 3;

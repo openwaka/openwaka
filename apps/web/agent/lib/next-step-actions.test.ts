@@ -34,9 +34,9 @@ import {
   NEXT_STEP_ACTION_ORG_ATTR,
   NEXT_STEP_ACTION_TOKEN_ATTR,
 } from "./next-step-dispatch";
-import { handleSlackNextStepAction } from "./slack-next-step";
+import { handleSlackNextStepAction, offerSlackNextStepActions } from "./slack-next-step";
 import { nextStepTaskUrl, slackNextStepSettledMessage, teamsNextStepSettledCard } from "./next-step-notify";
-import { handleTeamsNextStepInvoke } from "./teams-next-step";
+import { handleTeamsNextStepInvoke, offerTeamsNextStepActions } from "./teams-next-step";
 import { loadWebChannel } from "./web-channel-fixture";
 import { memberAuth } from "./whatsapp-auth";
 
@@ -718,4 +718,151 @@ test("follow-up question or time edit while waiting_confirmation keeps pointer/t
     if (prevBaseUrl === undefined) delete process.env.BETTER_AUTH_URL;
     else process.env.BETTER_AUTH_URL = prevBaseUrl;
   }
+});
+
+test("shown analytics fires only after Slack/Teams delivery succeeds and once per web action token across reloads", async (t) => {
+  const captured = captureProductEvents(t);
+  const origFetch = globalThis.fetch;
+  const prevGatewayKey = process.env.AI_GATEWAY_API_KEY;
+  const prevModelBase = process.env.WAKA_MODEL_BASE_URL;
+  process.env.AI_GATEWAY_API_KEY = "test-key";
+  delete process.env.WAKA_MODEL_BASE_URL;
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    if (String(input).startsWith("https://ai-gateway.vercel.sh/")) {
+      return Response.json({
+        content: [{ type: "text", text: JSON.stringify({ suggestion: null, actions: [{ kind: "prompt", label: "继续分析", message: "Waka，继续分析细节" }] }) }],
+        finishReason: { unified: "stop" },
+        warnings: [],
+        providerMetadata: { gateway: { cost: "0.0001" } },
+        usage: { inputTokens: { total: 10 }, outputTokens: { total: 10 } },
+      });
+    }
+    return origFetch(input, init);
+  }) as typeof fetch;
+  t.after(() => {
+    globalThis.fetch = origFetch;
+    if (prevGatewayKey === undefined) delete process.env.AI_GATEWAY_API_KEY;
+    else process.env.AI_GATEWAY_API_KEY = prevGatewayKey;
+    if (prevModelBase === undefined) delete process.env.WAKA_MODEL_BASE_URL;
+    else process.env.WAKA_MODEL_BASE_URL = prevModelBase;
+  });
+
+  const mkCompletedView = (turnId: string) => {
+    const view = emptySessionView();
+    const emit = (type: string, data: object, scope?: object) =>
+      foldLine(view, { facts: [{ type, data, ...(scope && { scope }) }] }, view.position, { retention: "operational" });
+    emit("turn.started", { turnId });
+    emit("delivery.admitted", { deliveryId: `d-${turnId}`, principal: { type: "user", id: userId }, parts: [{ kind: "text", text: "帮我查一下数据" }] });
+    emit("delivery.consumed", { deliveryId: `d-${turnId}`, turnId });
+    emit("model.requested", { owner: { turnId }, runId: `r-${turnId}` });
+    emit("call.requested", { callId: `c-${turnId}`, owner: { runId: `r-${turnId}` }, capability: { kind: "tool", name: "list_scheduled_tasks" }, input: {} });
+    emit("call.settled", { callId: `c-${turnId}`, outcome: "completed", output: { ok: true } });
+    emit("content.completed", { partId: `p-${turnId}`, kind: "text", phase: "reply", value: "已查完数据。" }, { turnId });
+    return snapshotOf(view);
+  };
+
+  // 1. Slack: failed / empty postMessage -> 0 shown events; succeeded postMessage -> 1 shown event.
+  const slackAuth = { current: memberAuth("waka-slack", member, { slackTeamId: "T-SHOWN", slackThreadId: "C-SHOWN:1.1" }) };
+  let slackPosts = 0;
+  await offerSlackNextStepActions({
+    sessionId: "s-slack-fail1", turnId: "t-sf1", auth: slackAuth, view: mkCompletedView("t-sf1"),
+    teamId: "T-SHOWN", channelId: "C-SHOWN", threadTs: "1.1", internal: true,
+    postMessage: async () => { slackPosts++; return null; },
+  });
+  await offerSlackNextStepActions({
+    sessionId: "s-slack-fail2", turnId: "t-sf2", auth: slackAuth, view: mkCompletedView("t-sf2"),
+    teamId: "T-SHOWN", channelId: "C-SHOWN", threadTs: "1.2", internal: true,
+    postMessage: async () => { slackPosts++; throw new Error("slack_api_down"); },
+  });
+  assert.equal(slackPosts, 2);
+  await captured.none();
+
+  await offerSlackNextStepActions({
+    sessionId: "s-slack-ok", turnId: "t-sok", auth: slackAuth, view: mkCompletedView("t-sok"),
+    teamId: "T-SHOWN", channelId: "C-SHOWN", threadTs: "1.3", internal: true,
+    postMessage: async () => { slackPosts++; return { ts: "1.4" }; },
+  });
+  assert.equal(slackPosts, 3);
+  const slackShown = await captured.next();
+  assert.equal(slackShown.event, "waka_next_step_action");
+  assert.equal(slackShown.properties.channel, "slack");
+  assert.equal(slackShown.properties.action, "shown");
+  assert.equal(slackShown.properties.count, 1);
+  await captured.none();
+
+  // 2. Teams: failed / empty postCard -> 0 shown events; succeeded postCard -> 1 shown event.
+  const teamsAuth = { current: memberAuth("waka-teams", member, { teamsConnectionId: "conn-shown", teamsTenantId: "TEN-SHOWN", teamsConversationId: "conv-1" }) };
+  let teamsPosts = 0;
+  await offerTeamsNextStepActions({
+    sessionId: "s-teams-fail1", turnId: "t-tf1", auth: teamsAuth, view: mkCompletedView("t-tf1"),
+    tenantId: "TEN-SHOWN", serviceUrl: "https://smba.trafficmanager.net/emea/", conversationId: "conv-1", conversationType: "personal",
+    postCard: async () => { teamsPosts++; return null; },
+    checkRoom: async () => ({ value: true }),
+  });
+  await offerTeamsNextStepActions({
+    sessionId: "s-teams-fail2", turnId: "t-tf2", auth: teamsAuth, view: mkCompletedView("t-tf2"),
+    tenantId: "TEN-SHOWN", serviceUrl: "https://smba.trafficmanager.net/emea/", conversationId: "conv-2", conversationType: "personal",
+    postCard: async () => { teamsPosts++; throw new Error("teams_api_down"); },
+    checkRoom: async () => ({ value: true }),
+  });
+  assert.equal(teamsPosts, 2);
+  await captured.none();
+
+  await offerTeamsNextStepActions({
+    sessionId: "s-teams-ok", turnId: "t-tok", auth: teamsAuth, view: mkCompletedView("t-tok"),
+    tenantId: "TEN-SHOWN", serviceUrl: "https://smba.trafficmanager.net/emea/", conversationId: "conv-3", conversationType: "personal",
+    postCard: async () => { teamsPosts++; return { id: "act-ok-1" }; },
+    checkRoom: async () => ({ value: true }),
+  });
+  assert.equal(teamsPosts, 3);
+  const teamsShown = await captured.next();
+  assert.equal(teamsShown.event, "waka_next_step_action");
+  assert.equal(teamsShown.properties.channel, "teams");
+  assert.equal(teamsShown.properties.action, "shown");
+  assert.equal(teamsShown.properties.count, 1);
+  await captured.none();
+
+  // 3. Web: saving alone emits 0 shown; /eve/v1/web/next-step/shown emits once on first display and 0 on repeat/reload.
+  const webThread = webThreadId(memberId);
+  const webToken = generateNextStepToken();
+  await saveNextStepActionSet({
+    token: webToken, orgId, memberId, userId, requesterName: "Ada", locale: "zh", channel: "web",
+    conversationKey: webThread, replyId: "r-web-shown", sessionId: "s-web-shown",
+    auth: memberAuth("waka-web", member, { webThreadId: webThread }),
+    actions: [{ kind: "prompt", label: "继续分析", message: "继续分析细节" }],
+  });
+  await captured.none();
+
+  const stateRoute = web.routes.find(r => r.method === "GET" && r.path === "/eve/v1/web/next-step")!;
+  const shownRoute = web.routes.find(r => r.method === "POST" && r.path === "/eve/v1/web/next-step/shown")!;
+  const beforeShownRes = await Reflect.get(stateRoute, "handler")(new Request("https://waka.test/eve/v1/web/next-step"), {} as never) as Response;
+  const beforeShownJson = await beforeShownRes.json() as { actionSet?: { token: string; shown?: boolean } | null };
+  assert.equal(beforeShownJson.actionSet?.token, webToken);
+  assert.equal(beforeShownJson.actionSet?.shown, undefined);
+
+  const postShown = () => Reflect.get(shownRoute, "handler")(
+    new Request("https://waka.test/eve/v1/web/next-step/shown", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ token: webToken }),
+    }),
+    {} as never,
+  ) as Promise<Response>;
+
+  const [r1, r2] = await Promise.all([postShown(), postShown()]);
+  assert.equal(r1.status, 204);
+  assert.equal(r2.status, 204);
+  const webShown = await captured.next();
+  assert.equal(webShown.event, "waka_next_step_action");
+  assert.equal(webShown.properties.channel, "web");
+  assert.equal(webShown.properties.action, "shown");
+  assert.equal(webShown.properties.count, 1);
+  await captured.none();
+
+  // After reload, GET reports shown: true and another POST emits nothing.
+  const afterShownRes = await Reflect.get(stateRoute, "handler")(new Request("https://waka.test/eve/v1/web/next-step"), {} as never) as Response;
+  const afterShownJson = await afterShownRes.json() as { actionSet?: { token: string; shown?: boolean } | null };
+  assert.equal(afterShownJson.actionSet?.shown, true);
+  assert.equal((await postShown()).status, 204);
+  await captured.none();
 });

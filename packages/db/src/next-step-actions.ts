@@ -61,6 +61,7 @@ export type StoredNextStepActionSet = {
   scheduleState?: NextStepScheduleState;
   createdTaskId?: string;
   messageRef?: NextStepMessageRef;
+  shownTracked?: boolean;
   createdAt: string;
 };
 
@@ -180,6 +181,33 @@ export async function attachNextStepMessageRef(
       AND cache_key = ${activeCacheKey(orgId, memberId, channel, conversationKey)}
       AND value::jsonb ->> 'token' = ${token}
   `);
+}
+
+/**
+ * Atomically mark an open action set as shown the first time it is actually rendered to the member.
+ * Returns the updated record ONLY on the first call for this token; subsequent calls (e.g. reload or another tab) return `null`.
+ */
+export async function markNextStepActionsShown(
+  orgId: string, memberId: string, channel: NextStepChannel, conversationKey: string, token: string, now = new Date(), database: Database = db,
+): Promise<StoredNextStepActionSet | null> {
+  const rows = await database.execute<{ value: string }>(sql`
+    UPDATE chat_state_cache
+    SET value = (value::jsonb || '{"shownTracked":true}'::jsonb)::text, updated_at = ${now}
+    WHERE key_prefix = ${NEXT_STEP_ACTION_PREFIX}
+      AND cache_key = ${actionCacheKey(orgId, memberId, token)}
+      AND expires_at > ${now}
+      AND value::jsonb ->> 'status' = 'open'
+      AND value::jsonb ->> 'channel' = ${channel}
+      AND value::jsonb ->> 'conversationKey' = ${conversationKey}
+      AND coalesce((value::jsonb ->> 'shownTracked')::boolean, false) = false
+    RETURNING value
+  `, "objects");
+  if (!rows[0]) return null;
+  try {
+    return JSON.parse(rows[0].value) as StoredNextStepActionSet;
+  } catch {
+    return null;
+  }
 }
 
 /** Read one stored action set by orgId + memberId + token (null when missing or expired). */

@@ -13,6 +13,7 @@ import {
   findNextStepActionSetByToken,
   generateNextStepToken,
   hasOfferedNextStepSchedule,
+  markNextStepActionsShown,
   pruneExpiredNextStepActions,
   readActiveNextStepActionSet,
   readNextStepActionSet,
@@ -138,4 +139,28 @@ test("expiry prune and scoped deletions clean up next-step rows", async (t) => {
 
   await deleteNextStepActionsForMember(memberId);
   assert.equal(await readNextStepActionSet(orgId, memberId, mainWeb.token), null);
+});
+
+test("markNextStepActionsShown records once per open token and enforces channel/conversation scope", async (t) => {
+  const rec = sampleRecord({ channel: "web", conversationKey: "web:mem-shown:chat" });
+  t.after(() => deleteNextStepActionsForOrg(rec.orgId));
+
+  await saveNextStepActionSet(rec);
+  // Wrong channel or conversation must not consume the shown flag.
+  assert.equal(await markNextStepActionsShown(rec.orgId, rec.memberId, "slack", rec.conversationKey, rec.token), null);
+  assert.equal(await markNextStepActionsShown(rec.orgId, rec.memberId, "web", "web:mem-shown:other", rec.token), null);
+  assert.equal((await readNextStepActionSet(rec.orgId, rec.memberId, rec.token))?.shownTracked, undefined);
+
+  // Concurrent first-render reports: only one succeeds.
+  const [a, b] = await Promise.all([
+    markNextStepActionsShown(rec.orgId, rec.memberId, "web", rec.conversationKey, rec.token),
+    markNextStepActionsShown(rec.orgId, rec.memberId, "web", rec.conversationKey, rec.token),
+  ]);
+  const wins = [a, b].filter(Boolean);
+  assert.equal(wins.length, 1);
+  assert.equal(wins[0]!.shownTracked, true);
+  assert.equal((await readNextStepActionSet(rec.orgId, rec.memberId, rec.token))?.shownTracked, true);
+
+  // Subsequent reload report is a no-op.
+  assert.equal(await markNextStepActionsShown(rec.orgId, rec.memberId, "web", rec.conversationKey, rec.token), null);
 });

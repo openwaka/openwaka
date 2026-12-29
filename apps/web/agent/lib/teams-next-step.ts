@@ -69,6 +69,7 @@ export async function offerTeamsNextStepActions(params: {
   conversationId: string;
   conversationType: string;
   postCard: (card: object) => Promise<{ id?: string } | null>;
+  checkRoom?: () => Promise<{ value?: unknown }>;
 }): Promise<void> {
   const current = params.auth.current;
   const scope = memberScope(params.auth);
@@ -81,7 +82,9 @@ export async function offerTeamsNextStepActions(params: {
   if (billingEnabled() && (await readAvailableCredits(scope.orgId)).available <= BigInt(0)) return;
 
   // Verify room still has no external participants before posting buttons.
-  const checked = await teamsChecked(() => verifyRoom(scope.orgId, scope.userId!, current.attributes));
+  const checked = params.checkRoom
+    ? await params.checkRoom()
+    : await teamsChecked(() => verifyRoom(scope.orgId, scope.userId!, current.attributes));
   if (!checked.value) return;
 
   const turnMeta = inspectTurnForNextStep(params.view, params.turnId);
@@ -140,8 +143,8 @@ export async function offerTeamsNextStepActions(params: {
       activityId: posted.id,
       conversationType: params.conversationType,
     }).catch(() => undefined);
+    trackNextStepActionsShown(saved);
   }
-  trackNextStepActionsShown(saved);
 }
 
 /** Retire active open buttons when the requester sends a new message in this Teams conversation. */

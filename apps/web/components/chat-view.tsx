@@ -1092,6 +1092,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
               submitting={nextStep.submitting}
               orgId={orgId}
               onClickAction={index => void nextStep.clickAction(index)}
+              onShown={nextStep.markActionsShown}
             />
           ) : null}
         </ChatMessages>

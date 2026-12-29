@@ -342,7 +342,7 @@ With the `asaas-pix` flag ([`WAKA_FLAG_ASAAS_PIX`](deploy/env.md#integrations)),
 
 **Connecting.** An admin enters an API key and its environment on `/connector/asaas`, never in chat. The [endpoint](../apps/web/app/api/orgs/%5BorgId%5D/asaas/route.ts) checks that the key can read the account, customers and payments, and refuses one that can also read transfers, bill payments or Pix transactions, because such a key could move money out ([`checkAsaasKey`](../apps/web/lib/asaas/connection.ts)). Reads cannot prove that the key may write. The key is sealed in a reserved, disabled `custom_api` row with the slug `waka:asaas`. Every list, tool and endpoint of [custom REST APIs](#custom-rest-apis) skips that row. Disconnecting deletes it and leaves the charges in Asaas. It also works while the flag is off.
 
-**Actions.** [asaas.ts](../apps/web/agent/integrations/asaas.ts) offers `find_payer`, `create_payer`, `create_charge`, `get_charge`, `get_pix_code`, `list_charges` and `cancel_charge`, for charges of the type `PIX` only. They work in internal chats except Microsoft Teams. Scheduled runs can only read. Any member can use them there, including reading payers' names and charges.
+**Actions.** [asaas.ts](../apps/web/agent/integrations/asaas.ts) offers `find_payer`, `create_payer`, `create_charge`, `get_charge`, `get_pix_code`, `list_charges` and `cancel_charge`, for charges of the type `PIX` only. Any member of the team can use them, including reading payers' names and charges, and approves their own changes. They work in web chat, WhatsApp, Telegram, iMessage and internal Slack chats. This version does not offer them in Microsoft Teams or in Slack channels with people from outside, and Slack guests and external people cannot use them. Scheduled runs can only read.
 
 **Approval.** Creating a payer, creating a charge and cancelling one always need a card. No setting, check or automation replaces it, and `integration_manage` has no permissions for Asaas. The card for a charge shows the receiving account, the payer, the amount, the due date and the purpose, and warns about unpaid charges for the same payer and amount. The approval is bound to a digest of all of it and of the connection, so a changed name, key, limit or amount needs a new card.
 
@@ -350,7 +350,7 @@ With the `asaas-pix` flag ([`WAKA_FLAG_ASAAS_PIX`](deploy/env.md#integrations)),
 
 **Paid.** `paid` is true only for the status `RECEIVED`. `CONFIRMED` can still be held for a risk check, and `RECEIVED_IN_CASH` was marked by a person.
 
-**Amounts and personal data.** Amounts are decimal strings, handled as whole cents. An admin can set a maximum per charge on the same page. Cards and results show only the last digits of a CPF or CNPJ. Exported [traces](observability.md#agent-traces) leave out CPF and CNPJ numbers and Pix codes. A number that someone types in a chat stays in that conversation.
+**Amounts and personal data.** Amounts are decimal strings, handled as whole cents. One charge may be at most R$ 5,000.00. An admin can raise or lower this on the same page, and an empty field goes back to the default. The page and every refusal state the limit in force. Cards and results show only the last digits of a CPF or CNPJ. Exported [traces](observability.md#agent-traces) leave out CPF and CNPJ numbers and Pix codes. A number that someone types in a chat stays in that conversation.
 
 ## AIsa Ads
 

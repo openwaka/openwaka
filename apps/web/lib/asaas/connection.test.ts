@@ -52,7 +52,7 @@ test("an admin connects, limits and disconnects Asaas, and the key is never retu
   as("admin");
   assert.deepEqual((await call("GET")).body, { offered: true, canManage: true, connection: null });
   const saved = await call("PUT", body);
-  assert.deepEqual(saved, { status: 200, body: { connection: { environment: "sandbox", account: "Loja Teste Ltda", maxCharge: "500.00" } } });
+  assert.deepEqual(saved, { status: 200, body: { connection: { environment: "sandbox", account: "Loja Teste Ltda", maxCharge: "500.00", defaultMax: false } } });
   const sent = [await events.next(), await events.next()];
   assert.deepEqual(sent.map(({ event }) => event).sort(), ["waka_connection_started", "waka_connector_connected"]);
   assert.deepEqual([...new Set(fake.requests.map(item => item.method))], ["GET"]);
@@ -67,9 +67,14 @@ test("an admin connects, limits and disconnects Asaas, and the key is never retu
 
   const before = (await asaasConnection(orgId))!.version;
   await new Promise(resolve => setTimeout(resolve, 5));
-  assert.equal((await call("PATCH", { maxCharge: null })).body.connection.maxCharge, null);
+  const cleared = (await call("PATCH", { maxCharge: null })).body.connection;
+  assert.deepEqual([cleared.maxCharge, cleared.defaultMax], ["5000.00", true], "without a limit of its own a team has the default");
   assert.notEqual((await asaasConnection(orgId))!.version, before);
   assert.equal((await setAsaasLimit(orgId, 1990))!.maxCents, 1990);
+  const raised = (await call("PATCH", { maxCharge: "20000.00" })).body.connection;
+  assert.deepEqual([raised.maxCharge, raised.defaultMax], ["20000.00", false]);
+  const replaced = (await call("PUT", { ...body, maxCharge: null })).body.connection;
+  assert.deepEqual([replaced.maxCharge, replaced.defaultMax], ["5000.00", true]);
   for (const maxCharge of ["0", "1,50", 5, undefined]) assert.equal((await call("PATCH", { maxCharge })).status, 400);
 
   delete process.env.WAKA_FLAG_ASAAS_PIX;

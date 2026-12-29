@@ -3,6 +3,9 @@ import type { Locale } from "../locale";
 /** Reais with up to two decimals and no separators, so "1.500" and "1,50" are refused instead of guessed. */
 export const BRL_AMOUNT = /^\d{1,9}(?:\.\d{1,2})?$/;
 
+/** The most one charge may ask for until an admin sets another amount: R$ 5,000.00. */
+export const DEFAULT_MAX_CENTS = 500_000;
+
 /** Exact cents of a decimal string, or null when it is not a positive BRL amount. */
 export function parseBrl(value: string): number | null {
   if (!BRL_AMOUNT.test(value)) return null;

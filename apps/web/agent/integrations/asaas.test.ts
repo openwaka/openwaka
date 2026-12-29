@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test, type TestContext } from "node:test";
-import { db, webThreadId } from "@waka/db";
+import { db, tables, webThreadId } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
+import { and, eq } from "drizzle-orm";
 import type { DynamicContext, ToolContext } from "eve/tools";
 
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
@@ -14,7 +15,7 @@ import { approvalCard } from "../lib/approval-fixture";
 import { asaasPrompt, type AsaasCard } from "../lib/asaas-approval-copy";
 import { memberAuth } from "../lib/whatsapp-auth";
 import { integrationTools } from "../tools/integrations";
-import { asaasForTurn, asaasTools } from "./asaas";
+import { asaasAudience, asaasForTurn, asaasTools } from "./asaas";
 import { underlyingName } from "./routing";
 
 after(() => db.$client.end());
@@ -152,6 +153,42 @@ test("an approval covers only what the card showed", async t => {
   await changed.approve();
   await assert.rejects(changed.execute({ actionId: "asaas:create_charge", input: sale(id, { amount: "351.00" }), language: "en" }), /no longer matches/);
   assert.equal(fake.sent("POST", "/payments").length, 0);
+});
+
+test("a charge above R$ 5,000 is refused until an admin raises the limit, and the refusal names the limit in force", async t => {
+  const { orgId, ctx, fake, card, payer, tools } = await shop(t);
+  const id = payer();
+  const ask = (amount: string) => card("create_charge", sale(id, { amount }));
+  assert.equal((await tools().integration_search.execute({ service: "asaas" }, ctx) as Data).accounts[0].maxPerCharge, "5000.00 BRL");
+  assert.equal(await ask("5000.00").request(), "user-approval");
+  assert.match(await ask("5000.01").denial(), /limit of R\$\s?5,000\.00 per charge/);
+
+  await setAsaasLimit(orgId, 1_000_000);
+  const raised = ask("10000.00");
+  await raised.approve();
+  assert.match(await ask("10000.01").denial(), /limit of R\$\s?10,000\.00 per charge/);
+  await setAsaasLimit(orgId, null);
+  await assert.rejects(raised.execute(), /limit of R\$\s?5,000\.00/, "an approval from before does not outlive the higher limit");
+  assert.equal(fake.sent("POST", "/payments").length, 0);
+});
+
+test("only current members can use Asaas, and only in the team's internal chats", async t => {
+  const { orgId, userId, fake, card, payer, ctx, context } = await shop(t);
+  const id = payer();
+  const inside = { audience: "private", teamAllowed: true } as const;
+  assert.equal(asaasAudience(ctx.session.auth, inside), true);
+  assert.equal(asaasAudience(context({}, "waka-teams").session.auth, inside), false);
+  assert.equal(asaasAudience(ctx.session.auth, { audience: "external", teamAllowed: true }), false);
+  assert.equal(asaasAudience(ctx.session.auth, { ...inside, personalAccountsOnly: true }), false);
+
+  const approved = card("create_charge", sale(id));
+  await approved.approve();
+  await db.delete(tables.member).where(and(eq(tables.member.organizationId, orgId), eq(tables.member.userId, userId)));
+  const sent = fake.requests.length;
+  await assert.rejects(approved.execute(), /current workspace member/);
+  await card("create_charge", sale(id, { reference: "2" })).denial();
+  await assert.rejects(card("list_charges", {}).unapproved(), /current workspace member/);
+  assert.equal(fake.requests.length, sent, "nothing reaches Asaas for someone outside the team");
 });
 
 test("a repeat returns the first charge, and two approvals at once make one", async t => {

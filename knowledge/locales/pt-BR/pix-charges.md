@@ -19,13 +19,14 @@ Este é um teste limitado. Se o Asaas não aparece em Integrações, sua instala
 ## Como usar
 
 1. Um administrador cria no Asaas uma chave de API só para a Waka. Ela pode ler e alterar clientes e cobranças e ler os dados da conta. Não pode incluir transferências, pagamento de contas nem transações Pix.
-2. O administrador abre **Integrações → Asaas → Conectar o Asaas**, escolhe o ambiente, informa a chave e pode definir um valor máximo por cobrança. Nunca cole uma chave no chat.
+2. O administrador abre **Integrações → Asaas → Conectar o Asaas**, escolhe o ambiente e informa a chave. Nunca cole uma chave no chat.
 3. Peça no chat, por exemplo: “Cobre R$ 350 da Maria por Pix pelo pedido 1042, com vencimento na sexta”. Informe o CPF ou CNPJ se for um pagador novo.
 4. Confira o cartão e aprove. Ele mostra a conta que recebe, o pagador, o valor, o vencimento e a finalidade. Depois a Waka entrega o QR code e o código copia e cola.
 5. Mais tarde, pergunte “A Maria pagou o pedido 1042?” ou peça “Cancele a cobrança do pedido 1042”.
 
 ## Limites
 
+- Cada cobrança pode ser de no máximo R$ 5.000. Um administrador pode aumentar ou reduzir esse valor na página do Asaas, que sempre mostra o que está valendo. A Waka recusa uma cobrança maior e informa o valor máximo.
 - Cadastrar um pagador, criar uma cobrança e cancelar uma cobrança sempre precisam da sua aprovação. Não é possível deixar isso automático, e as automações só podem consultar.
 - Um novo pedido com o mesmo pagador, valor, vencimento e número de pedido devolve a primeira cobrança. Para criar uma segunda, informe outro número de pedido.
 - Se o Asaas não responder, a Waka avisa que o resultado é desconhecido e não envia a cobrança de novo. Peça para conferir alguns minutos depois.

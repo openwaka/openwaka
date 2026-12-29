@@ -9,13 +9,14 @@ import { isAsaasPixEnabled } from "@/lib/feature-flags";
 
 type Params = { params: Promise<{ orgId: string }> };
 
+/** Null means the default limit. */
 const maxCharge = z.string().refine(value => parseBrl(value) !== null).transform(value => parseBrl(value)!).nullable();
 const connectBody = z.object({ environment: z.enum(["sandbox", "production"]), key: z.string().trim().regex(/^\S{20,500}$/), maxCharge }).strict();
 const limitBody = z.object({ maxCharge }).strict();
 
 /** The key never leaves the server again. */
 const view = (connection: AsaasConnection | null) => connection && {
-  environment: connection.environment, account: connection.account, maxCharge: connection.maxCents === null ? null : brlDecimal(connection.maxCents),
+  environment: connection.environment, account: connection.account, maxCharge: brlDecimal(connection.maxCents), defaultMax: connection.defaultMax,
 };
 
 export async function GET(request: Request, { params }: Params) {

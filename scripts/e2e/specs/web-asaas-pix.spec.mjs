@@ -101,7 +101,6 @@ test("web: connect Asaas, approve a Pix charge in chat, repeat it safely and dis
     await dialog.getByRole("combobox").click();
     await page.getByRole("option", { name: /Sandbox/ }).click();
     await dialog.getByLabel("API key", { exact: true }).fill(BROAD);
-    await dialog.getByLabel("Maximum per charge (R$)").fill("500,00");
     await button("Save", dialog).click();
     await dialog.getByText(/can also move money out/).waitFor();
     await t.screenshot(page, "refused", { caption: "A key that can also move money out is refused and not saved." });
@@ -109,8 +108,16 @@ test("web: connect Asaas, approve a Pix charge in chat, repeat it safely and dis
     await button("Save", dialog).click();
     await dialog.waitFor({ state: "hidden" });
     await page.getByText("Loja Teste Ltda").waitFor();
-    await page.getByText("R$500.00").waitFor();
+    await page.getByText("R$5,000.00").waitFor();
+    await page.getByText("Default", { exact: true }).waitFor();
     await t.screenshot(page, "connected", { caption: "The account, environment and maximum per charge. The key is never shown again." });
+    await button("Change maximum").click();
+    await dialog.getByText(/default of R\$5,000\.00/).waitFor();
+    await dialog.getByLabel("Maximum per charge (R$)").fill("500,00");
+    await button("Save", dialog).click();
+    await dialog.waitFor({ state: "hidden" });
+    await page.getByText("R$500.00").waitFor();
+    t.assert.equal(await page.getByText("Default", { exact: true }).count(), 0);
     const [row] = await t.query('SELECT row_to_json(a)::text AS text FROM custom_api a WHERE "organizationId"=$1', [team.id]);
     t.assert.ok(!row.text.includes("fake-key"));
 

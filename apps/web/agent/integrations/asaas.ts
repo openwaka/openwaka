@@ -247,7 +247,7 @@ export function asaasTools(session?: OutputSession, options: { scheduled?: boole
     const { access, orgId, connection } = owner;
     const cents = parseBrl(input.amount);
     if (!cents) throw new Error("The amount must be more than zero.");
-    if (connection.maxCents !== null && cents > connection.maxCents) {
+    if (cents > connection.maxCents) {
       throw new Error(`This is above the team's limit of ${formatBrl(connection.maxCents, "en")} per charge. Only an admin can change it, on the Asaas page in the web console. Do not split the charge to get around it.`);
     }
     if (input.dueDate < todayInBrazil()) throw new Error("The due date is in the past in Brazil.");
@@ -386,8 +386,7 @@ export function asaasTools(session?: OutputSession, options: { scheduled?: boole
         if (!connection) return named || query ? { ...nothing, accounts: [{ source: "asaas", label: "Asaas", status: "not_connected", scope: "team", hint: `${NOT_CONNECTED} ${page}` }] } : nothing;
         return {
           ...nothing,
-          accounts: [{ source: "asaas", label: connection.account || "Asaas", status: "active", scope: "team", environment: connection.environment,
-            ...(connection.maxCents !== null && { maxPerCharge: brlDecimal(connection.maxCents) + " BRL" }) }],
+          accounts: [{ source: "asaas", label: connection.account || "Asaas", status: "active", scope: "team", environment: connection.environment, maxPerCharge: brlDecimal(connection.maxCents) + " BRL" }],
           actions: !query && !named ? [] : actionNames.filter(action => !options.scheduled || ACTIONS[action].effect === "read")
             .map(action => ({ source: "asaas", actionId: actionId(action), effect: ACTIONS[action].effect, summary: ACTIONS[action].summary })),
         };

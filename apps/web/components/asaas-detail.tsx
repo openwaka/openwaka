@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 import { sendJson } from "@/lib/api/real-client";
-import { brlInput, formatBrl, parseBrl } from "@/lib/asaas/money";
+import { brlDecimal, brlInput, DEFAULT_MAX_CENTS, formatBrl, parseBrl } from "@/lib/asaas/money";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { useDemo } from "@/lib/state";
@@ -18,7 +18,7 @@ import { Skeleton } from "./ui/skeleton";
 import { IntegrationView } from "./unified-integrations";
 
 type Environment = "sandbox" | "production";
-type Connection = { environment: Environment; account: string; maxCharge: string | null };
+type Connection = { environment: Environment; account: string; maxCharge: string; defaultMax: boolean };
 type Detail = { offered: boolean; canManage: boolean; connection: Connection | null };
 const environments = { sandbox: "asaasSandbox", production: "asaasProduction" } as const satisfies Record<Environment, TranslationKey>;
 
@@ -44,7 +44,6 @@ function DetailView({ url }: { url: string }) {
   const { offered, canManage, connection } = data;
   // Without the flag this address belongs to the app catalog, as for any other service.
   if (!offered && !connection) return <IntegrationView service="asaas" />;
-  const cents = connection?.maxCharge ? parseBrl(connection.maxCharge) : null;
   const saved = (next: Connection | null) => {
     setData({ ...data, connection: next });
     setDialog(null);
@@ -67,7 +66,8 @@ function DetailView({ url }: { url: string }) {
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3 p-4">
           <div className="min-w-0"><dt className="text-2sm text-muted-foreground">{t("asaasMax")}</dt>
-            <dd className="font-medium">{cents === null ? t("asaasNoMax") : formatBrl(cents, locale)}</dd></div>
+            <dd className="font-medium">{formatBrl(parseBrl(connection.maxCharge)!, locale)}</dd>
+            {connection.defaultMax && <dd className="text-2sm text-muted-foreground">{t("asaasMaxDefault")}</dd>}</div>
           {canManage && <Button variant="outline" onClick={() => setDialog("limit")}>{t("asaasMaxEdit")}</Button>}
         </div>
       </dl>
@@ -85,7 +85,8 @@ function DetailView({ url }: { url: string }) {
 function AsaasDialog({ kind, url, connection, onClose, onSaved }: {
   kind: "key" | "limit" | "disconnect"; url: string; connection: Connection | null; onClose: () => void; onSaved: (next: Connection | null) => void;
 }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const maxHelp = t("asaasMaxHelp", { amount: formatBrl(DEFAULT_MAX_CENTS, locale) });
   const [environment, setEnvironment] = useState<Environment>(connection?.environment ?? "production");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<TranslationKey>();
@@ -112,7 +113,7 @@ function AsaasDialog({ kind, url, connection, onClose, onSaved }: {
     <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
       <DialogHeader>
         <DialogTitle>{title}</DialogTitle>
-        <DialogDescription>{t(kind === "disconnect" ? "asaasDisconnectConfirm" : kind === "limit" ? "asaasMaxHelp" : "asaasKeyHelp")}</DialogDescription>
+        <DialogDescription>{kind === "limit" ? maxHelp : t(kind === "disconnect" ? "asaasDisconnectConfirm" : "asaasKeyHelp")}</DialogDescription>
       </DialogHeader>
       <form onSubmit={submit} className="grid min-w-0 gap-4">
         {kind === "key" && <>
@@ -130,8 +131,8 @@ function AsaasDialog({ kind, url, connection, onClose, onSaved }: {
         </>}
         {kind !== "disconnect" && <div className="space-y-1.5">
           <label className="grid gap-1.5 font-medium">{t("asaasMaxLabel")}
-            <Input name="max" inputMode="decimal" autoComplete="off" maxLength={20} defaultValue={connection?.maxCharge ?? ""} placeholder="1500.00" /></label>
-          {kind === "key" && <p className="text-2sm text-muted-foreground">{t("asaasMaxHelp")}</p>}
+            <Input name="max" inputMode="decimal" autoComplete="off" maxLength={20} defaultValue={connection && !connection.defaultMax ? connection.maxCharge : ""} placeholder={brlDecimal(DEFAULT_MAX_CENTS)} /></label>
+          {kind === "key" && <p className="text-2sm text-muted-foreground">{maxHelp}</p>}
         </div>}
         {error && <p role="alert" className="text-destructive">{t(error)}</p>}
         <DialogFooter>

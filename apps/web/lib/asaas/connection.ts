@@ -3,7 +3,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { ASAAS_ENVIRONMENTS, asaasRequest, AsaasError, type AsaasAccess, type AsaasEnvironment } from "./client";
 import { receivingAccount } from "./payments";
-import { brlDecimal, parseBrl } from "./money";
+import { brlDecimal, DEFAULT_MAX_CENTS, parseBrl } from "./money";
 
 /**
  * One row of custom_api per team, with a reserved slug. Every custom API reader skips that slug, the row is disabled, and
@@ -21,8 +21,10 @@ export type AsaasConnection = {
   environment: AsaasEnvironment;
   /** The account's name when the key was saved, for the console. Cards read it from Asaas. */
   account: string;
-  /** The most one charge may ask for, in cents. */
-  maxCents: number | null;
+  /** The most one charge may ask for, in cents. There is always a limit. */
+  maxCents: number;
+  /** No admin has set a limit, so the default applies. */
+  defaultMax: boolean;
   /** Changes with the key, the environment and the limit, so an open approval card cannot outlive them. */
   version: string;
 };
@@ -30,9 +32,10 @@ export type AsaasConnection = {
 function view(row: typeof api.$inferSelect): AsaasConnection | null {
   const environment = environmentSchema.safeParse(row.authMeta.environment).data;
   if (!environment || !row.credentialsSealed) return null;
+  const max = parseBrl(row.authMeta.maxCharge ?? "");
   return {
     organizationId: row.organizationId, environment, account: row.authMeta.account ?? "",
-    maxCents: row.authMeta.maxCharge ? parseBrl(row.authMeta.maxCharge) : null, version: `${row.id}:${row.updatedAt.getTime()}`,
+    maxCents: max ?? DEFAULT_MAX_CENTS, defaultMax: max === null, version: `${row.id}:${row.updatedAt.getTime()}`,
   };
 }
 
@@ -103,6 +106,7 @@ export async function saveAsaas(actor: { organizationId: string; userId: string 
   return view(row!)!;
 }
 
+/** Null goes back to the default limit. */
 export async function setAsaasLimit(organizationId: string, maxCents: number | null) {
   const maxCharge = limitMeta(maxCents);
   const [row] = await db.update(api).set({

@@ -37,13 +37,18 @@ export const slackChannelPatchSchema = z.strictObject({
   }).strict().refine(update => Object.keys(update).length > 1)).optional(),
 });
 
+export function channelExternalPromptOverride(
+  row: { allowExternalPromptOverride?: boolean | null; allowExternalPrompt?: boolean } | null | undefined,
+): boolean | null {
+  if (row?.allowExternalPrompt) return true;
+  return row?.allowExternalPromptOverride == null ? null : false;
+}
+
 export function effectiveAllowExternalPrompt(
   row: { allowExternalPromptOverride?: boolean | null; allowExternalPrompt?: boolean } | null | undefined,
   defaultAllowExternalPrompt: boolean,
 ): boolean {
-  if (row?.allowExternalPromptOverride != null) return row.allowExternalPromptOverride;
-  if (row?.allowExternalPrompt) return true;
-  return defaultAllowExternalPrompt;
+  return channelExternalPromptOverride(row) ?? defaultAllowExternalPrompt;
 }
 
 export function normalizeSlackChannelPolicy(input: unknown): SlackChannelPolicyValue {
@@ -81,7 +86,7 @@ export async function resolveSlackChannelPolicy(orgId: string, slackTeamId: stri
       ...defaults(),
       ...(enabled && normalizeSlackChannelPolicy({
         ...(row ?? DEFAULT_SLACK_CHANNEL_POLICY),
-        allowExternalPromptOverride: row?.allowExternalPromptOverride ?? (row?.allowExternalPrompt ? true : null),
+        allowExternalPromptOverride: channelExternalPromptOverride(row),
         allowExternalPrompt: effectiveAllowExternalPrompt(row, connection.defaultAllowExternalPrompt),
       })),
       replyWithoutMention: row?.replyWithoutMention ?? connection.replyWithoutMention,
@@ -154,7 +159,7 @@ export async function saveSlackChannelPolicies(
         allowExternalPromptOverride: table.allowExternalPromptOverride,
         allowExternalPrompt: table.allowExternalPrompt, threadReplyMode: table.threadReplyMode, newPostsMode: table.newPostsMode,
       }).from(table).where(and(eq(table.organizationId, organizationId), eq(table.slackChannelId, channelId)));
-      const savedOverride = saved ? (saved.allowExternalPromptOverride ?? (saved.allowExternalPrompt ? true : null)) : null;
+      const savedOverride = channelExternalPromptOverride(saved);
       const current = normalizeSlackChannelPolicy({
         ...(saved ?? DEFAULT_SLACK_CHANNEL_POLICY),
         allowExternalPromptOverride: savedOverride,

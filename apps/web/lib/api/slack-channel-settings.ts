@@ -4,7 +4,7 @@ import type { z } from "zod";
 import { isSlackExternalPermissionsEnabled } from "../feature-flags";
 import { paidModelsLocked, requiresPaidModel } from "../model-access";
 import { usesModelEndpoint } from "../model-endpoint";
-import { DEFAULT_SLACK_CHANNEL_POLICY, effectiveAllowExternalPrompt, normalizeSlackChannelPolicy, saveSlackChannelPolicies, type slackChannelPatchSchema } from "../slack-channel-policy";
+import { channelExternalPromptOverride, DEFAULT_SLACK_CHANNEL_POLICY, effectiveAllowExternalPrompt, normalizeSlackChannelPolicy, saveSlackChannelPolicies, type slackChannelPatchSchema } from "../slack-channel-policy";
 import { invalidateSlackConnections, slackConnectionForTeam } from "../slack-connection";
 import { joinedSlackChannels } from "../slack-joined-channels";
 import type { OrgActor } from "./org-context";
@@ -35,7 +35,7 @@ export async function slackSettingsRooms({ organizationId, slackTeamId, botToken
     const policy = normalizeSlackChannelPolicy({
       ...(row ?? DEFAULT_SLACK_CHANNEL_POLICY),
       ...(paidModelsLocked && { defaultModel: null }),
-      allowExternalPromptOverride: row?.allowExternalPromptOverride ?? (row?.allowExternalPrompt ? true : null),
+      allowExternalPromptOverride: channelExternalPromptOverride(row),
       allowExternalPrompt: effectiveAllowExternalPrompt(row, defaultAllowExternalPrompt),
     });
     return { ...channel, policy };

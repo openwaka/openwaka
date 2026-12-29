@@ -204,5 +204,19 @@ test("external channels inherit workspace defaultAllowExternalPrompt unless a pe
   assert.equal((await resolve("CPLAIN")).newPostsMode, "auto", "unified auto posts mode is preserved");
   assert.equal((await resolve("CBLOCKED")).allowExternalPrompt, false);
   assert.equal((await resolve("CON")).allowExternalPrompt, true, "explicit per-channel ON exception survives workspace toggle");
+
+  // Rolling-deploy / rollback safety: if old code disabled a channel (legacy allow_external_prompt=false while override stayed true),
+  // it must resolve as OFF even when workspace default is ON; conversely if old code re-enabled a channel (legacy true, override false), it resolves as ON.
+  await db.insert(tables.slackChannelPolicy).values([
+    { organizationId, slackTeamId, slackChannelId: "CROLLBACKOFF", allowExternalPrompt: false, allowExternalPromptOverride: true, threadReplyMode: "preview", newPostsMode: "preview" },
+    { organizationId, slackTeamId, slackChannelId: "CROLLBACKON", allowExternalPrompt: true, allowExternalPromptOverride: false, threadReplyMode: "auto", newPostsMode: "preview" },
+  ]);
+  assert.equal((await resolve("CROLLBACKOFF")).allowExternalPrompt, false);
+  assert.equal((await resolve("CROLLBACKOFF")).allowExternalPromptOverride, false);
+  assert.equal((await resolve("CROLLBACKON")).allowExternalPrompt, true);
+  assert.equal((await resolve("CROLLBACKON")).allowExternalPromptOverride, true);
+  await save({ defaultAllowExternalPrompt: true });
+  await events.next();
+  assert.equal((await resolve("CROLLBACKOFF")).allowExternalPrompt, false, "old-code disable must remain closed even with workspace default ON");
   await events.none();
 });

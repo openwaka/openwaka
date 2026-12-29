@@ -44,7 +44,7 @@ Waka wählt den passenden Skill. Oder beginnen Sie mit „/xlsx bereinige diese 
 
 Admins erstellen, ändern, entfernen oder installieren Team-Skills im Chat. Unter Skills importieren sie ZIPs, Ordner oder öffentliche GitHub-Repositories.
 
-Hängen Sie im Webchat, einer Slack-Direktnachricht oder einem internen Slack-Thread eine Bildschirmaufnahme an. Schreiben Sie „Als Skill lernen“. Erwähnen Sie Waka im Thread. Verbergen Sie sensible Daten vorher. Der Kanal sieht das Video. Nur Sie können den Entwurfslink öffnen. Prüfen Sie Schritte, gesprochene Regeln und Lücken. Speichern bleibt privat. **Im Chat verwenden** hängt den Entwurf an. Senden kann echte Daten ändern. Zum Teilen [reichen Sie ihn ein](skill-submissions.md).
+Unter **Skills → Per Video erklären** nehmen Sie mit oder ohne Mikrofon auf oder wählen ein Video. Prüfen Sie die Aufnahme lokal. **An Chat senden** lädt sie hoch. Oder senden Sie das Video im Webchat oder intern in Slack mit „Als Skill lernen“. Erwähnen Sie Waka im Thread. Verbergen Sie vertrauliche Daten. Der Kanal sieht das Video. Nur Sie können den Entwurf öffnen und bearbeiten. **Im Chat verwenden** hängt ihn an. Senden kann echte Daten ändern. [Zum Teilen einreichen](skill-submissions.md).
 
 Admins können integrierte Skills unter neuem Namen kopieren und anpassen. Ein gleichnamiger Team-Skill hat Vorrang.
 

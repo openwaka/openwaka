@@ -49,9 +49,9 @@ Only you can see **Skills → My preferences** for your team. Ask Waka privately
 
 Waka picks a skill for your request. To choose one, start with its slash command, like "/xlsx clean up this sheet". In Slack, even in DMs, mention Waka first.
 
-Admins can create, change, remove or install skills for everyone in chat (“Turn this into a team skill”) or import a ZIP, folder or public GitHub repository on Skills.
+Admins can manage team skills in chat or import a ZIP, folder or public GitHub repository on Skills.
 
-In web chat or an internal Slack DM or thread, attach a screen recording and ask “Learn this as a skill.” Mention Waka in a thread. Hide sensitive data. The channel sees the video. Only you can open the draft link. Review steps and spoken rules. Save privately. **Use in chat** attaches the draft. Sending may change real data. Ask Waka to [submit it](skill-submissions.md) to share it.
+Use **Skills → Teach with video** to record with optional narration or pick a video. Preview locally. **Send to chat** uploads it. Or attach it in web chat or internal Slack and ask Waka to learn a skill. Mention Waka in threads. Hide secrets. Channels see the video. Only you can open and edit the draft. **Use in chat** attaches it. Sending may change real data. [Submit to share](skill-submissions.md).
 
 To customize a built-in skill, an admin copies it to a team skill with a new name and edits the copy. A team skill with the same name as a built-in one replaces it for that team.
 

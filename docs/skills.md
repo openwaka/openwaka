@@ -105,6 +105,8 @@ Only an admin's chat can write `/team/skills`; reading it is open to every turn.
 
 ### Screen recordings
 
+Any member can choose **Teach with video** in Skills. Recording uses the browser screen picker, with a separate microphone request only when selected. The browser requests up to 1080p at 24 fps and stops after five minutes. A local preview can be discarded. Selecting **Send to chat** hands the file to the existing upload flow for that account and team. No message is sent automatically.
+
 On a web or internal Slack turn with a video, `learn_recording` can turn an explicit teaching request into a private draft. The sandbox reads an attached MP4, MOV or WebM (up to five minutes and 100 MB), samples frames at five-second intervals and separates mono audio into clips spaced 20 seconds apart with a two-second overlap. Only the server calls the models. It offsets speech timestamps by clip, keeps the whole clip text if timing is incomplete and flags transcription failures. A tool-free generation step receives the sampled frames and narration.
 
 The link opens `/skills/lessons/{id}` in the author's organization. Both GET and PUT on `/api/orgs/{orgId}/lessons/{id}` derive the member file path from the authenticated user. Updates check the previous version and limit drafts to 64 KiB. Using the file in chat stages a private attachment, without publishing a skill or sending the message. Sending it is a real request.

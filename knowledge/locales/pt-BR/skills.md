@@ -44,7 +44,7 @@ A Waka escolhe a habilidade. Você também pode começar com “/xlsx limpe esta
 
 Admins criam, alteram, removem ou instalam habilidades da equipe pelo chat. Em Habilidades, podem importar um ZIP, uma pasta ou um repositório público do GitHub.
 
-Anexe a gravação no chat da web, por mensagem direta no Slack ou em uma conversa interna no Slack. Peça “Aprenda como habilidade”. Mencione a Waka na conversa. Oculte dados sensíveis antes. O canal vê o vídeo. Só você abre o link. Confira etapas, regras faladas e dúvidas. Salve em privado. **Usar no chat** anexa o rascunho. Enviar pode alterar dados reais. Para compartilhar, [envie para aprovação](skill-submissions.md).
+Em **Habilidades → Ensinar com vídeo**, grave com ou sem microfone ou escolha um vídeo. Confira localmente. **Enviar ao chat** carrega o arquivo. Ou anexe no chat da web ou no Slack interno e peça “Aprenda como habilidade”. Mencione a Waka na conversa. Oculte dados sensíveis. O canal vê o vídeo. Só você abre e edita o rascunho. **Usar no chat** anexa o arquivo. Enviar pode alterar dados reais. Para compartilhar, [envie para aprovação](skill-submissions.md).
 
 Admins podem copiar uma habilidade nativa com outro nome e editar a cópia. A da equipe tem prioridade se os nomes coincidirem.
 

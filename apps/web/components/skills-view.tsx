@@ -10,6 +10,7 @@ import { useSearchParams } from "next/navigation";
 import { ArrowUpRight, FileText, MessageSquareText, Upload } from "lucide-react";
 import { cn } from "cn";
 
+import { WalkthroughRecorder } from "@/components/walkthrough-recorder";
 import { MyPreferences } from "@/components/my-preferences";
 import { PageLoadError } from "@/components/page-header";
 import { SkillChannelLinks } from "@/components/skill-channel-links";
@@ -89,6 +90,7 @@ function SkillsHome() {
           </h1>
           <p className="max-w-[640px] text-sm leading-[1.65] text-muted-foreground">{t("skillsHomeLead")}</p>
         </div>
+        {orgId && <WalkthroughRecorder key={orgId} orgId={orgId} />}
       </header>
 
       {isAdmin ? (

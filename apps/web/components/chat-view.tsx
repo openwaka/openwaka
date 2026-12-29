@@ -36,7 +36,7 @@ import {
   type QueuedMessage, type SendMode,
 } from "@/lib/web-chat-queue";
 import { authClient } from "@/lib/auth/client";
-import { takeChatFile } from "@/lib/chat-handoff";
+import { hasChatFile, takeChatFile } from "@/lib/chat-handoff";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 import type { ChatAppId } from "@/lib/chat-apps";
@@ -556,7 +556,9 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
 
   // A conversation with nothing but cards that Waka posted by itself asks Waka to introduce itself; the server answers this at most once per conversation.
   // Sent after mount, so a mount React throws away (Strict Mode) never starts a request that gets cut off.
-  const empty = !conversation && initialMessages.every((message) => isPostedCard(textOf(message)));
+  // Arriving with a file is already a task. Do not start a paid introduction before the user sends it.
+  const [fromFile] = React.useState(() => hasChatFile(orgId));
+  const empty = !fromFile && !conversation && initialMessages.every((message) => isPostedCard(textOf(message)));
   // Between mount and the introduction request, Waka already looks busy rather than the page looking empty.
   const waiting = working || (empty && messages.length === 0 && !error);
   const resolvedPrompts = React.useMemo(

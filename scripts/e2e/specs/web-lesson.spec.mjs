@@ -33,11 +33,17 @@ test("a recording draft is private, editable and attached only on request", asyn
   await t.screenshot(page, "review", { caption: "Review the spoken rules before using the saved draft." });
   await page.setViewportSize({ width: 390, height: 844 });
   await t.screenshot(page, "phone", { caption: "The draft stays private on a phone, too." });
+  const chatPosts = [];
+  page.on("request", request => {
+    if (request.method() === "POST" && new URL(request.url()).pathname.endsWith("/chat")) chatPosts.push(request.url());
+  });
   await use.click();
   await page.waitForURL(/\/chat/);
   await page.getByText("SKILL.md", { exact: true }).first().waitFor({ timeout: 20000 });
   t.assert.ok(await page.getByPlaceholder(/.+/).evaluateAll(nodes => nodes.some(node => node.value?.includes("attached steps"))));
   await page.getByText("Uploading…", { exact: true }).waitFor({ state: "hidden" });
+  t.assert.deepEqual(chatPosts, []);
+  t.assert.equal(await page.locator(".is-assistant").count(), 0);
   await t.screenshot(page, "composer", { caption: "The saved draft is attached. Nothing has been sent." });
   t.assert.deepEqual(page.errors, []);
 }, { timeout: 150000 });

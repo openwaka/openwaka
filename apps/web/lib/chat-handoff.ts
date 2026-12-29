@@ -15,3 +15,7 @@ export function takeChatFile(hash: string, orgId: string, userId: string) {
   pending = undefined;
   if (orgId === file.orgId && userId === file.userId) return file;
 }
+
+export function hasChatFile(orgId: string | null) {
+  return typeof window !== "undefined" && !!pending && orgId === pending.orgId && location.hash === "#attach-" + pending.nonce;
+}

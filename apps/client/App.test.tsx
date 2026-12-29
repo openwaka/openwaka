@@ -938,7 +938,8 @@ test("offers a new member without tools or colleagues something to try, and what
   }, {});
   await app.press("role:button[Skip for now]");
   await app.waitFor("id:ask");
-  await app.waitFor("text:Compare 2 competitors");
+  // The card loads by itself and moves the list below it, so a tap before that can land on the card.
+  await app.waitFor("id:setup >> text:Invite your team");
   await app.press("text:Compare 2 competitors");
   await app.waitFor("id:job");
   await app.waitFor("text:What do you sell?");

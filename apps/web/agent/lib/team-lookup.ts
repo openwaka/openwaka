@@ -33,6 +33,8 @@ export type ChatReader = {
     context: unknown; hasMore: boolean; messages: ReadMessage[];
     /** The page is one thread, from its first message to its last. */
     wholeThread: boolean;
+    /** The page comes from messages Waka saved, not from the app. */
+    saved?: boolean;
   }>;
 };
 
@@ -71,6 +73,8 @@ export function teamLookup(organizationId: string, chat: ChatReader) {
   /** Threads the model has read to the end, as <channel id>:<root ts>. */
   const threads = new Set<string>();
   const read = readText();
+  /** Channels and threads the turn got to see, or asked for in vain. Only their number leaves the turn. */
+  const reads = { channels: new Set<string>(), saved: new Set<string>(), threads: new Set<string>(), refused: new Set<string>() };
   const channels = new Map<string, Promise<Room | null>>();
 
   /** A channel only the intended readers can open, checked with the app once per turn. */
@@ -127,7 +131,13 @@ export function teamLookup(organizationId: string, chat: ChatReader) {
         const room = await internalChannel(channel);
         if (!room) return unavailable;
         const history = await chat.read(room, { threadTs, beforeTs }).catch(() => ({ error: "The messages could not be read right now." }));
-        if ("error" in history) return history;
+        const place = threadTs ? `${room.id}:${threadTs}` : room.id;
+        if ("error" in history) {
+          reads.refused.add(place);
+          return history;
+        }
+        (threadTs ? reads.threads : reads.channels).add(place);
+        if (history.saved) reads.saved.add(place);
         if (threadTs && history.wholeThread) threads.add(`${room.id}:${threadTs}`);
         for (const { ts, text, person, own } of history.messages) {
           if (!own) read.add(text);
@@ -166,7 +176,12 @@ export function teamLookup(organizationId: string, chat: ChatReader) {
   };
   /** The same check again, right before a post: someone from outside may have joined since. */
   const recheckChannel = (channelId: string) => chat.find(channelId).catch(() => null);
-  return { tools, taskTools, sources, people, threads, read, internalChannel, recheckChannel };
+  /** How much the turn saw, as numbers. A place that could be read later in the turn was not refused. */
+  const counts = () => ({
+    channels_read: reads.channels.size, channels_saved: reads.saved.size, threads_read: reads.threads.size,
+    reads_refused: [...reads.refused].filter(place => !reads.channels.has(place) && !reads.threads.has(place)).length,
+  });
+  return { tools, taskTools, sources, people, threads, read, counts, internalChannel, recheckChannel };
 }
 
 /** The team's standing instructions and skills, which a turn reads before it looks anything up. */

@@ -33,6 +33,10 @@ const TURN_LIMITS = { heartbeat: { steps: 20, costUsd: 0.4 }, workflow_discovery
 const MAX_TEAMMATES = 5;
 const message = z.string().trim().min(1).max(1_500);
 
+/** Why a run ended as it did. A closed list: the model's own words can repeat a message, so they are not recorded. */
+const REASONS = ["sent", "nothing_new", "resolved", "being_handled", "could_not_read", "not_sure"] as const;
+const DAY_MS = 24 * 60 * 60 * 1_000;
+
 export type RoutineOutcome = "delivered" | "silent" | "failed" | "no_activity" | "quiet" | "paused" | "no_channel" | "no_credits";
 
 /** A proactive message never pings a whole channel, whatever the model or a message it read says. */
@@ -149,15 +153,24 @@ function deliveryTools(kind: RoutineKind, team: RoutineTeam, chat: RoutineChat, 
       return send({ person }, text);
     },
   });
+  let reason: (typeof REASONS)[number] | undefined;
   const noAction = tool({
     description: "End the run without a message, or after the messages you sent.",
-    inputSchema: z.object({ reason: z.string().max(300) }),
-    execute: () => ({ ok: true }),
+    inputSchema: z.object({
+      reason: z.string().max(300),
+      category: z.enum(REASONS).describe("The main reason. sent: you sent a message. nothing_new: nobody wrote about anything open. " +
+        "resolved: what you found is answered or done. being_handled: someone is on it. could_not_read: you could not read what you needed. " +
+        "not_sure: something may be open, but not clearly enough to write."),
+    }),
+    execute({ category }) {
+      reason = category;
+      return { ok: true };
+    },
   });
   const tools: ToolSet = kind === "heartbeat"
     ? { post_to_channel: postToChannel, message_admin: messageAdmin, no_action: noAction }
     : { message_teammate: messageTeammate, post_to_channel: postToChannel, no_action: noAction };
-  return { tools, delivered };
+  return { tools, delivered, reason: () => reason };
 }
 
 /** A run cannot read DMs, so it needs its own earlier messages to know what it already raised. */
@@ -177,6 +190,9 @@ function runPrompt(kind: RoutineKind, team: RoutineTeam, chat: RoutineChat, cont
     `Team: ${team.name}`, chat.about,
     `Now: ${now.toISOString()} (team time zone ${team.timeZone})`,
     since && `Previous check-in run: ${since.toISOString()}.`,
+    // Saved Slack messages go back 24 hours. On a Monday that leaves out Friday afternoon.
+    since && now.getTime() - since.getTime() > DAY_MS && "That is more than 24 hours ago. When a channel says that it shows only saved messages, " +
+      "read the time before them with beforeTs, in the channel that matters most first. Do not take an unread stretch for a quiet one.",
     earlierPosts(kind, posts), language, context,
   ].filter(Boolean).join("\n\n");
 }
@@ -186,12 +202,17 @@ export async function runRoutineTurn(kind: RoutineKind, team: RoutineTeam, chat:
   const lookup = teamLookup(team.id, chat);
   const delivery = deliveryTools(kind, team, chat, lookup);
   const limits = TURN_LIMITS[kind];
+  let steps = 0, costUsd = 0;
   let result: Awaited<ReturnType<typeof runBoundedTurn>> | "failed";
   try {
     result = await runBoundedTurn({
       organizationId: team.id, instructions: PROACTIVE_PROMPTS[kind], prompt: runPrompt(kind, team, chat, await teamContext(team), await chat.recentPosts(kind), now),
       tools: { ...lookup.tools, ...lookup.taskTools, ...(kind === "heartbeat" && webLookup(lookup.read)), ...delivery.tools }, finalTools: ["no_action"],
       maxSteps: limits.steps, maxCostUsd: limits.costUsd, timeoutMs: TURN_TIMEOUT_MS, onStart,
+      onStep(cost) {
+        steps++;
+        costUsd += cost;
+      },
     });
   } catch (error) {
     // Anything already delivered stays delivered. The run is not repeated.
@@ -200,7 +221,8 @@ export async function runRoutineTurn(kind: RoutineKind, team: RoutineTeam, chat:
   }
   const outcome: RoutineOutcome = delivery.delivered.length ? "delivered"
     : result === "completed" ? "silent" : result === "failed" ? "failed" : "no_credits";
-  return { outcome, delivered: delivery.delivered };
+  const seen = { steps, cost_micros: Math.round(costUsd * 1_000_000), end_reason: delivery.reason() ?? (result === "completed" ? "unstated" : undefined), ...lookup.counts() };
+  return { outcome, delivered: delivery.delivered, seen };
 }
 
 async function slackMemberCount(connection: SlackWebhookConnection) {
@@ -230,6 +252,7 @@ export async function runDueRoutine(row: RoutineState, now = new Date()): Promis
   if (!team || !await claimRoutine(row, plannedAt(row.kind, row, team, now))) return null;
   if (row.nextEligibleAt && now.getTime() - row.nextEligibleAt.getTime() > MAX_DELAY_MS) return null;
   let delivered: Delivery[] = [], app: RoutineChat["app"] | undefined;
+  let seen: Awaited<ReturnType<typeof runRoutineTurn>>["seen"] | undefined;
   const outcome = await (async (): Promise<RoutineOutcome> => {
     const slack = team.slackConnection && await slackConnectionForTeam(team.slackConnection.slackTeamId, true);
     const connection = slack?.organizationId === team.id ? slack : null;
@@ -256,13 +279,14 @@ export async function runDueRoutine(row: RoutineState, now = new Date()): Promis
       await markRoutineStarted(row.id, now, plannedAt(row.kind, { ...row, lastRunAt: now }, team, now));
       if (teams && place) await markTeamsPlaceChecked(teams, place, row.kind);
     }, now);
-    delivered = run.delivered;
+    ({ delivered, seen } = run);
     if (run.outcome === "delivered") await markRoutineDelivered(row, team.timeZone, now);
     return run.outcome;
   })();
   captureProductEvent("waka_system_routine_run", { orgId: team.id, source: "system", key: `${row.id}:${row.nextEligibleAt?.toISOString()}` }, {
     routine: row.kind, outcome, app,
     channel_posts: delivered.filter(item => item.to === "channel").length, dms: delivered.filter(item => item.to === "dm").length,
+    ...seen,
   });
   return outcome;
 }

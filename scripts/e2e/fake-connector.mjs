@@ -186,10 +186,10 @@ export async function startFakeConnector({ memberData = false, slack = false } =
     },
     get linkCount() { return state.requests.size; },
     addActions(actions) { state.catalog.push(...actions); },
-    /** Put more services in the catalog, by ID and name. Returns how to take them out again. */
+    /** Put more services in the catalog, by ID, name and logo. Returns how to take them out again. */
     addServices(services) {
-      const added = services.map(([service, displayName]) => ({
-        ...LINEAR_SERVICE, service, displayName, searchAliases: [], description: displayName + " in the app catalog",
+      const added = services.map(([service, displayName, iconUrl = null]) => ({
+        ...LINEAR_SERVICE, service, displayName, iconUrl, searchAliases: [], description: displayName + " in the app catalog",
         oauthClientConfig: { ...LINEAR_SERVICE.oauthClientConfig, service },
       }));
       state.added.push(...added);

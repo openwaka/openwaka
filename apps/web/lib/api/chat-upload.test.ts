@@ -13,7 +13,7 @@ import { fetchWebUpload, webUploadContent, webUploadRefs } from "../../agent/lib
 import { DELETE, POST } from "../../app/api/orgs/[orgId]/uploads/route";
 import { GET } from "../../app/api/orgs/[orgId]/uploads/[hash]/[filename]/route";
 import { setSessionResolverForTests } from "../auth/session-user";
-import { CHAT_UPLOAD_MAX_BYTES, CHAT_UPLOAD_MAX_FILES, CHAT_UPLOAD_PART_BYTES, uploadChatFile, type ChatUpload } from "../chat-upload-limits";
+import { CHAT_UPLOAD_MAX_BYTES, CHAT_UPLOAD_MAX_FILES, CHAT_UPLOAD_PART_BYTES, uploadChatFile, type ChatUpload } from "@waka/protocol/chat-upload-limits";
 import { workspaceBlobStore } from "./blob-runtime";
 import { cleanUploadName, memberUploadPartsPrefix, parseChatUploadUrl, receiveChatUploadPart, setChatUploadLockBackoffForTests, uploadMediaType } from "./chat-upload";
 

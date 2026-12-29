@@ -14,7 +14,7 @@ Ela pode responder perguntas, trabalhar com arquivos, publicar Docs, rodar autom
 
 Você pode [personalizar a Waka](personalization-and-brand-kit.md) com o tom da equipe, instruções permanentes e um kit de marca compartilhado para apresentações e relatórios.
 
-[Automações por evento](event-triggers.md) podem destacar novos pedidos ou mensagens do Slack. No Slack, a Waka também pode [escrever primeiro](proactive-updates.md) sobre trabalho parado ou repetido e responder por colegas ausentes.
+[Automações por evento](event-triggers.md) podem destacar novos pedidos ou mensagens do Slack. No Slack e no Teams, a Waka também pode [escrever primeiro](proactive-updates.md) sobre trabalho parado ou repetido. No Slack, ela também responde por colegas ausentes.
 
 ## Disponibilidade e pré-requisitos
 

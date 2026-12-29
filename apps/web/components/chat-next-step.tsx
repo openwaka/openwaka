@@ -2,7 +2,13 @@
 
 import * as React from "react";
 import type { UIMessage } from "ai";
-import { ArrowUpLeft } from "lucide-react";
+import { ArrowUpLeft, CalendarClock, CheckCircle2, Clock, Loader2, Sparkles, XCircle } from "lucide-react";
+import Link from "next/link";
+import {
+  formatScheduleStateText,
+  NEXT_STEP_COPY,
+  type NextStepActionSetView,
+} from "@waka/protocol/next-step-actions";
 
 import { COMPOSER_FIELD_CLASSES } from "@/components/chat-skill-highlight";
 import { trackProductEvent } from "@/lib/analytics/product-client";
@@ -13,6 +19,8 @@ import { cn } from "@/lib/utils";
 const ANSWER_WAIT_MS = 15_000;
 /** The first page to ask gets the one suggestion. A page that only read the reply in the history lets the one it streamed to ask first. */
 const OTHER_PAGE_WAIT_MS = 8_000;
+/** Poll interval while a clicked schedule button is being saved or waiting on confirmation. */
+const SCHEDULE_POLL_MS = 1_200;
 
 /**
  * The message whose reply is the last thing in the chat, if that reply came while this page was open: `streamed` here, or read
@@ -58,21 +66,52 @@ export class NextStepSend {
 }
 
 /**
- * One suggested next message after the reply to `answered`, asked for once. It goes for good when anything enters the
- * box or on Escape, and hides while `quiet` is false. `streaming` tells that the reply comes to this page. No answer, a late one or a failure shows nothing.
+ * One suggested next message + 0–3 clickable next-step action buttons after the latest reply.
+ * Ghost text goes away on Escape or typing; buttons survive reload and collapse when the member writes a new message.
  */
-export function useNextStep({ orgId, conversation, answered, streaming, quiet, empty, onAccept }: {
+export function useNextStep({ orgId, conversation, answered, lastReplyId, streaming, quiet, empty, onAccept, onActionDispatched }: {
   conversation?: string;
-  orgId: string | null | undefined; answered: string | null; streaming: boolean; quiet: boolean; empty: boolean; onAccept: (text: string) => void;
+  orgId: string | null | undefined;
+  answered: string | null;
+  lastReplyId?: string | null;
+  streaming: boolean;
+  quiet: boolean;
+  empty: boolean;
+  onAccept: (text: string) => void;
+  onActionDispatched?: (sent?: { messageId: string; text: string }) => void;
 }) {
   const place = conversation ? "job" : "chat";
+  const scopeKey = `${orgId ?? ""}:${conversation ?? ""}`;
   const [answer, setAnswer] = React.useState<{ message: string; text: string } | null>(null);
+  const [actionState, setActionState] = React.useState<{ scope: string; value: NextStepActionSetView | null } | null>(null);
+  const [actionErrorState, setActionErrorState] = React.useState<{ scope: string; value: "expired" | "failed" | null } | null>(null);
+  const [submitting, setSubmitting] = React.useState<number | null>(null);
+  const actionSet = actionState?.scope === scopeKey ? actionState.value : null;
+  const actionError = actionErrorState?.scope === scopeKey ? actionErrorState.value : null;
+  const setActionSet = React.useCallback((value: NextStepActionSetView | null) => setActionState({ scope: scopeKey, value }), [scopeKey]);
+  const setActionError = React.useCallback((value: "expired" | "failed" | null) => setActionErrorState({ scope: scopeKey, value }), [scopeKey]);
   const [retired, setRetired] = React.useState<string | null>(null);
   if (answered && !empty && retired !== answered) setRetired(answered);
   const wanted = quiet && empty && retired !== answered ? answered : null;
   const asked = React.useRef<string | null>(null);
   const streamed = React.useRef(false);
   React.useEffect(() => { if (streaming) streamed.current = true; }, [streaming]);
+
+  // Restore saved buttons / schedule status on mount or conversation switch (persists across reload).
+  React.useEffect(() => {
+    let active = true;
+    if (!orgId) return;
+    const qs = conversation ? `?${new URLSearchParams({ conversation })}` : "";
+    fetch(`/eve/v1/web/next-step${qs}`, { method: "GET" })
+      .then(r => (r.ok ? r.json() : null))
+      .then((data: { actionSet?: NextStepActionSetView | null } | null) => {
+        if (active && data?.actionSet) setActionState({ scope: scopeKey, value: data.actionSet });
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [orgId, conversation, scopeKey]);
+
+  // Request new ghost suggestion + action buttons after a reply completes.
   React.useEffect(() => {
     if (!wanted || asked.current === wanted) return;
     const timer = window.setTimeout(async () => {
@@ -80,12 +119,39 @@ export function useNextStep({ orgId, conversation, answered, streaming, quiet, e
       streamed.current = false;
       try {
         const response = await fetch(`/eve/v1/web/next-step?${new URLSearchParams({ message: wanted, client: "web", ...(conversation && { conversation }) })}`, { method: "POST", signal: AbortSignal.timeout(ANSWER_WAIT_MS) });
-        const { suggestion } = await response.json() as { suggestion?: string | null };
-        if (suggestion && asked.current === wanted) setAnswer({ message: wanted, text: suggestion });
+        const data = await response.json() as { suggestion?: string | null; actionSet?: NextStepActionSetView | null };
+        if (asked.current === wanted) {
+          if (data.suggestion) setAnswer({ message: wanted, text: data.suggestion });
+          if (data.actionSet) {
+            setActionSet(data.actionSet);
+            setActionError(null);
+          }
+        }
       } catch { /* The box stays as it is. */ }
     }, streamed.current ? 0 : OTHER_PAGE_WAIT_MS);
     return () => window.clearTimeout(timer);
-  }, [wanted, conversation]);
+  }, [wanted, conversation, setActionSet, setActionError]);
+
+  // Poll schedule state while a clicked schedule button is in progress or waiting for confirmation.
+  const pollingSchedule = actionSet?.status === "claimed" &&
+    (actionSet.scheduleState?.status === "setting" || actionSet.scheduleState?.status === "waiting_confirmation");
+  React.useEffect(() => {
+    if (!pollingSchedule || !orgId) return;
+    let active = true;
+    const qs = conversation ? `?${new URLSearchParams({ conversation })}` : "";
+    const timer = window.setInterval(async () => {
+      try {
+        const res = await fetch(`/eve/v1/web/next-step${qs}`, { method: "GET" });
+        if (!res.ok) return;
+        const data = await res.json() as { actionSet?: NextStepActionSetView | null };
+        if (active && data.actionSet && data.actionSet.token === actionSet?.token) {
+          setActionSet(data.actionSet);
+          onActionDispatched?.();
+        }
+      } catch { /* keep polling */ }
+    }, SCHEDULE_POLL_MS);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [pollingSchedule, orgId, conversation, actionSet?.token, onActionDispatched, setActionSet]);
 
   const text = answer && answer.message === wanted ? answer.text : null;
   const shown = React.useRef<string | null>(null);
@@ -130,7 +196,84 @@ export function useNextStep({ orgId, conversation, answered, streaming, quiet, e
     document.addEventListener("keydown", listen);
     return () => document.removeEventListener("keydown", listen);
   }, [text]);
-  return { text, accept, onKeyDown };
+
+  async function clickAction(index: number) {
+    if (!actionSet || actionSet.status !== "open" || submitting !== null) return;
+    setSubmitting(index);
+    setActionError(null);
+    const chosen = actionSet.actions[index];
+    try {
+      const res = await fetch("/eve/v1/web/next-step/action", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ token: actionSet.token, index, client: "web", ...(conversation && { conversation }) }),
+      });
+      if (res.status === 410) {
+        setActionSet(null);
+        setActionError("expired");
+        return;
+      }
+      if (res.status === 409) {
+        setActionSet(null);
+        return;
+      }
+      if (!res.ok) {
+        setActionError("failed");
+        return;
+      }
+      const data = await res.json() as { messageId?: string; text?: string; actionSet?: NextStepActionSetView | null };
+      if (chosen?.kind === "schedule") {
+        setActionSet(data.actionSet ?? { ...actionSet, status: "claimed", chosenIndex: index, scheduleState: { status: "setting" } });
+      } else {
+        setActionSet(null);
+      }
+      setRetired(answered);
+      onActionDispatched?.(data.messageId && data.text ? { messageId: data.messageId, text: data.text } : undefined);
+    } catch {
+      setActionError("failed");
+    } finally {
+      setSubmitting(null);
+    }
+  }
+
+  // Hide open buttons once a newer reply appears or the member starts sending another message.
+  // A freshly streamed assistant message keeps a client-generated ID until history sync replaces it with `reply:<userMsgId>:...`.
+  const matchesLatestReply = actionSet && (
+    !lastReplyId ||
+    actionSet.replyId === lastReplyId ||
+    (answered !== null && actionSet.replyId.startsWith(`reply:${answered}:`))
+  );
+  const visibleActionSet = actionSet && (
+    actionSet.status === "claimed" && actionSet.scheduleState
+      ? actionSet
+      : actionSet.status === "open" && quiet && matchesLatestReply
+        ? actionSet
+        : null
+  );
+
+  const shownActionTokens = React.useRef(new Set<string>());
+  const markActionsShown = React.useCallback((token: string) => {
+    if (!orgId || shownActionTokens.current.has(token)) return;
+    shownActionTokens.current.add(token);
+    fetch("/eve/v1/web/next-step/shown", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ token, client: "web", ...(conversation && { conversation }) }),
+      keepalive: true,
+    }).then(res => {
+      if (!res.ok) {
+        shownActionTokens.current.delete(token);
+        return;
+      }
+      setActionState(prev => (prev && prev.scope === scopeKey && prev.value?.token === token
+        ? { ...prev, value: { ...prev.value, shown: true } }
+        : prev));
+    }).catch(() => {
+      shownActionTokens.current.delete(token);
+    });
+  }, [orgId, conversation, scopeKey]);
+
+  return { text, accept, onKeyDown, actionSet: visibleActionSet, actionError, submitting, clickAction, markActionsShown, clearActions: () => { setActionSet(null); setActionError(null); } };
 }
 
 /**
@@ -147,6 +290,107 @@ export function NextStepSuggestion({ text, onTap }: { text: string; onTap: () =>
         className="relative ml-3 hidden align-[-3px] text-muted-foreground after:absolute after:-inset-3.5 pointer-coarse:pointer-events-auto pointer-coarse:inline-block">
         <ArrowUpLeft aria-hidden className="size-4" />
       </button>
+    </div>
+  );
+}
+
+/**
+ * Clickable next-step action buttons rendered below Waka's latest reply, plus live schedule status feedback.
+ * Fully keyboard-accessible (native `<button>` inside `role="group"`, live status region for screen readers).
+ */
+export function NextStepActions({
+  actionSet,
+  actionError,
+  submitting,
+  orgId,
+  onClickAction,
+  onShown,
+}: {
+  actionSet: NextStepActionSetView | null;
+  actionError: "expired" | "failed" | null;
+  submitting: number | null;
+  orgId: string | null | undefined;
+  onClickAction: (index: number) => void;
+  onShown?: (token: string) => void;
+}) {
+  const { locale } = useLocale();
+  const copy = NEXT_STEP_COPY[locale];
+
+  const openButtonsToken = actionError !== "expired" && actionSet?.status === "open" && actionSet.actions.length > 0 && !actionSet.shown
+    ? actionSet.token
+    : null;
+  React.useEffect(() => {
+    if (openButtonsToken) onShown?.(openButtonsToken);
+  }, [openButtonsToken, onShown]);
+
+  if (actionError === "expired") {
+    return (
+      <div data-slot="next-step-actions" role="status" className="text-xs text-muted-foreground">
+        {copy.expired}
+      </div>
+    );
+  }
+  if (!actionSet) return null;
+
+  if (actionSet.status === "claimed" && actionSet.scheduleState) {
+    const st = actionSet.scheduleState;
+    const text = formatScheduleStateText(st, locale);
+    const taskHref = st.status === "scheduled"
+      ? (orgId ? `/reminders/${st.taskId}?org=${encodeURIComponent(orgId)}` : `/reminders/${st.taskId}`)
+      : null;
+    return (
+      <div
+        data-slot="next-step-schedule-status"
+        data-state={st.status}
+        role="status"
+        aria-live="polite"
+        className="inline-flex flex-wrap items-center gap-2 self-start rounded-lg border border-border/80 bg-muted/40 px-3 py-2 text-xs text-foreground"
+      >
+        {st.status === "setting" ? <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" aria-hidden />
+          : st.status === "waiting_confirmation" ? <Clock className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
+            : st.status === "scheduled" ? <CheckCircle2 className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden />
+              : <XCircle className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />}
+        <span>{text}</span>
+        {taskHref ? (
+          <Link href={taskHref} className="font-medium text-primary underline underline-offset-2 hover:opacity-80">
+            {copy.viewOrCancel}
+          </Link>
+        ) : null}
+      </div>
+    );
+  }
+
+  if (actionSet.status !== "open" || !actionSet.actions.length) return null;
+
+  return (
+    <div data-slot="next-step-actions" className="flex flex-col gap-1.5">
+      <div role="group" aria-label={copy.cardPrompt} className="flex flex-wrap gap-2">
+        {actionSet.actions.map((action, index) => {
+          const busy = submitting === index;
+          return (
+            <button
+              key={`${actionSet.token}:${index}`}
+              type="button"
+              disabled={submitting !== null}
+              data-action-kind={action.kind}
+              onClick={() => onClickAction(index)}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground shadow-2xs transition-colors",
+                "hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                "disabled:pointer-events-none disabled:opacity-50",
+              )}
+            >
+              {busy ? <Loader2 className="size-3.5 shrink-0 animate-spin" aria-hidden />
+                : action.kind === "schedule" ? <CalendarClock className="size-3.5 shrink-0 text-primary" aria-hidden />
+                  : <Sparkles className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />}
+              <span>{action.label}</span>
+            </button>
+          );
+        })}
+      </div>
+      {actionError === "failed" ? (
+        <p role="alert" className="text-xs text-destructive">{copy.actionFailed}</p>
+      ) : null}
     </div>
   );
 }

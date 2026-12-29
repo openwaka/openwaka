@@ -217,6 +217,67 @@ test("goal conversations get no offer and the route refuses them without generat
   assert.equal(calls.length, 0);
 });
 
+/** What the app says became of a suggestion. */
+const count = async (use: unknown, conversation: string) => {
+  const route = web.routes.find(candidate => candidate.method === "PATCH")!;
+  const body = typeof use === "string" ? use : JSON.stringify(use);
+  return (await Reflect.get(route, "handler")(new Request("https://waka.example/eve/v1/web/next-step?" + new URLSearchParams({ conversation }), { method: "PATCH", body }), {} as never) as Response).status;
+};
+const USES = [
+  { action: "shown" }, { action: "dismissed" }, { action: "accepted", method: "keyboard" }, { action: "accepted", method: "touch" }, { action: "sent", edited: true }, { action: "sent", edited: false },
+];
+
+test("the app has what became of a suggestion counted, in the member's own chat and jobs", async (t) => {
+  const jobId = randomUUID().replaceAll("-", "");
+  await startJob(member.memberId, jobId, { title: "Invoices", service: null, taskId: null });
+  process.env.WAKA_FLAG_NATIVE_CLIENT = "1";
+  t.after(() => { delete process.env.WAKA_FLAG_NATIVE_CLIENT; });
+  assert.equal(await count(USES[0], "chat"), 204, "also without analytics");
+  await t.test("each use, and nothing else", async (t) => {
+    const events = captureProductEvents(t);
+    for (const [conversation, place] of [["chat", "chat"], [jobId, "job"]] as const) for (const use of USES) {
+      assert.equal(await count(use, conversation), 204);
+      const event = await events.next();
+      assert.deepEqual([event.event, event.distinct_id, ownProperties(event)], ["waka_next_step", userId, { ...use, client: "app", place, product: "waka", source: "web", org_id: orgId }]);
+    }
+    await events.none();
+  });
+  await t.test("a failure of the analytics stays there", async (t) => {
+    captureProductEvents(t, () => { throw new Error("offline"); });
+    assert.equal(await count(USES[0], jobId), 204);
+  });
+});
+
+test("nobody has a suggestion counted for another person, a goal, a team without the app, or in words of their own", async (t) => {
+  const events = captureProductEvents(t);
+  const jobId = randomUUID().replaceAll("-", ""), goal = webThreadId(member.memberId, "goal-" + randomUUID());
+  await startJob(member.memberId, jobId, { title: "Invoices", service: null, taskId: null });
+  await startGoal({ app: "web", organizationId: orgId, userId, memberId: member.memberId, threadId: goal }, {
+    title: "Invoices", instruction: "Count invoices", plan: ["Count"], capMicros: BigInt(1000), visibility: "org",
+  });
+  process.env.WAKA_FLAG_NATIVE_CLIENT = "1";
+  t.after(async () => {
+    delete process.env.WAKA_FLAG_NATIVE_CLIENT;
+    await db.update(tables.member).set({ role: "member" }).where(eq(tables.member.id, other.memberId));
+  });
+  for (const use of [null, "", "shown", {}, { action: "opened" }, { action: "accepted" }, { action: "accepted", method: "voice" }, { action: "sent" }, { action: "sent", edited: "yes" },
+    { action: "shown", edited: true }, { action: "shown", text: "Which of them is overdue?" }, { action: "shown", client: "web" }, { action: "shown", place: "job" }, { action: "shown", userId: otherUserId }]) {
+    assert.equal(await count(use, jobId), 400, JSON.stringify(use));
+  }
+  for (const conversation of [goal, "a".repeat(24), webThreadId(other.memberId)]) assert.equal(await count(USES[0], conversation), 404, conversation);
+  signedIn = otherUserId;
+  for (const role of ["member", "admin"]) {
+    await db.update(tables.member).set({ role }).where(eq(tables.member.id, other.memberId));
+    for (const conversation of [jobId, goal, webThreadId(member.memberId), webThreadId(member.memberId, jobId)]) assert.equal(await count(USES[0], conversation), 404, conversation);
+  }
+  signedIn = null;
+  assert.equal(await count(USES[0], jobId), 401);
+  signedIn = userId;
+  process.env.WAKA_FLAG_NATIVE_CLIENT = "0";
+  assert.equal(await count(USES[0], jobId), 404);
+  await events.none();
+});
+
 test("a page that asks before the reply is saved gets its suggestion once it is", async (t) => {
   gateway(t, says("Waka, Which of them is overdue?"));
   await save(`receipt:${threadId}:m1`, "session:m1");
@@ -235,7 +296,7 @@ test("the model reads six short messages at most and none of the page's own", as
   await write("marked", "What is <!--waka-hidden--> open?");
   await (await import("../channels/web")).deliverDocAccess(member.memberId, { docId: "doc", asked: new Date(), request: { docId: "doc", memberId: "colleague" }, text: "Dana asks to open a Doc." });
   assert.equal(await suggestion(await settle("long", "START" + "x".repeat(10_000) + "END")), null);
-  const turns = JSON.parse((calls[0]!.body.prompt.find(message => message.role === "user")!.content as { text: string }[])[0]!.text) as { from: string; text: string }[];
+  const { turns } = JSON.parse((calls[0]!.body.prompt.find(message => message.role === "user")!.content as { text: string }[])[0]!.text) as { turns: { from: string; text: string }[] };
   assert.deepEqual(turns.slice(0, 5), [
     { from: "member", text: "Question m3" }, { from: "waka", text: "Reply 3" }, { from: "member", text: "Approve" },
     { from: "member", text: "What is  open?" }, { from: "member", text: "Question long" },

@@ -3,7 +3,7 @@
 
 [Architecture](architecture.md) · [npm advisories](#npm-advisories) · [Data sharing](privacy.md) · [Permissions](security.md) · [Report a vulnerability](../SECURITY.md)
 
-**117 direct third-party packages** and **3 local packages** across 5 manifests. The [lockfile](../pnpm-lock.yaml) also records 1,238 transitive package versions and 17 package manager entries. A single installation uses a subset of these platform variants.
+**117 direct third-party packages** and **3 local packages** across 6 manifests. The [lockfile](../pnpm-lock.yaml) also records 1,238 transitive package versions and 17 package manager entries. A single installation uses a subset of these platform variants.
 
 [Web and interface](#web-and-interface) · [Agent and chat](#agent-and-chat) · [Identity and billing](#identity-and-billing) · [Database and storage](#database-and-storage) · [APIs and integrations](#apis-and-integrations)
 
@@ -13,7 +13,7 @@
 
 ## npm advisories
 
-**⚪ Stale** · The lockfile changed. Last attempt 2026-12-28 09:59 UTC. Run pnpm docs:security to refresh. [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
+**⚪ Stale** · The lockfile changed. Last attempt 2026-12-28 12:00 UTC. Run pnpm docs:security to refresh. [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
 
 
 
@@ -21,7 +21,7 @@ The [pnpm audit](https://pnpm.io/cli/audit) compares upstream npm releases with 
 
 Package names link to releases. Severity links open individual advisories. **History** covers all releases. **Version** opens [GitHub’s version lookup](https://docs.github.com/en/rest/security-advisories/global-advisories#list-global-security-advisories) as JSON where provided. Independent reports identify the version reviewed.
 
-Manifests · [Root](../package.json) · [apps/web](../apps/web/package.json) · [packages/connector-client](../packages/connector-client/package.json) · [packages/db](../packages/db/package.json) · [packages/protocol](../packages/protocol/package.json)
+Manifests · [Root](../package.json) · [apps/client](../apps/client/package.json) · [apps/web](../apps/web/package.json) · [packages/connector-client](../packages/connector-client/package.json) · [packages/db](../packages/db/package.json) · [packages/protocol](../packages/protocol/package.json)
 
 ## Web and interface
 
@@ -282,7 +282,9 @@ The [workflows](../.github/workflows) reference tags that can move.
 | [actions/download-artifact](https://github.com/actions/download-artifact/tree/v4) | v4 | Hands the one build of the browser tests to every part of the run | ⚪ Not scanned<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:actions+affects:actions/download-artifact+sort:updated-desc) | — |
 | [actions/setup-node](https://github.com/actions/setup-node/tree/v4) | v4 | Installs Node.js for CI | ⚪ Not scanned<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:actions+affects:actions/setup-node+sort:updated-desc) | — |
 | [actions/upload-artifact](https://github.com/actions/upload-artifact/tree/v4) | v4 | Stores test reports and artifacts | ⚪ Not scanned<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:actions+affects:actions/upload-artifact+sort:updated-desc) | — |
+| [native-shell/setup-nsh](https://github.com/native-shell/setup-nsh/tree/v1) | v1 | Installs the Native Shell CLI that checks and packages the client | ⚪ Not scanned<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:actions+affects:native-shell/setup-nsh+sort:updated-desc) | — |
 | [pnpm/action-setup](https://github.com/pnpm/action-setup/tree/v4) | v4 | Provides the pnpm command | ⚪ Not scanned<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:actions+affects:pnpm/action-setup+sort:updated-desc) | — |
+| [reactivecircus/android-emulator-runner](https://github.com/reactivecircus/android-emulator-runner/tree/v2) | v2 | Runs the client's tests in an Android emulator | ⚪ Not scanned<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:actions+affects:reactivecircus/android-emulator-runner+sort:updated-desc) | — |
 
 ## Package manager
 

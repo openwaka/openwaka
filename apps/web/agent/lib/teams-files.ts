@@ -3,7 +3,7 @@ import type { MessagePart } from "eve/channels";
 import { teamsChannel, type TeamsAttachment, type TeamsChannelCredentials, type TeamsMessageActivity } from "eve/channels/teams";
 
 import { cleanUploadName } from "../../lib/api/chat-upload";
-import { CHAT_UPLOAD_MAX_FILES, TEAMS_FILES_MAX_BYTES } from "../../lib/chat-upload-limits";
+import { CHAT_UPLOAD_MAX_FILES, TEAMS_FILES_MAX_BYTES } from "@waka/protocol/chat-upload-limits";
 import { teamsFileRequest } from "./teams-file-auth";
 
 const downloadInfo = "application/vnd.microsoft.teams.file.download.info";

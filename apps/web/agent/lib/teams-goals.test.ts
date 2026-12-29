@@ -17,7 +17,7 @@ import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../
 import { alwaysOffer } from "@waka/protocol/connector-always-approve";
 import { goalAccountsNotice, goalCardCopy } from "@waka/protocol/goal-plan";
 import { LOCALES } from "../../lib/locale";
-import { withScript } from "../../lib/script-approval";
+import { withScript } from "@waka/protocol/script-approval";
 import { clickMessage } from "@waka/protocol/web-chat";
 import goalsHook from "../hooks/goals";
 import dynamicGoal, { goal } from "../tools/goal";

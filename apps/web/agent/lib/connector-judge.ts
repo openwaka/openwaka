@@ -1,3 +1,4 @@
+import { needsFreshReview } from "./approval-follow-up";
 import { approvedGoal, billingEnabled, parseWebThreadId, type ConnectionAccount, type ToolPolicyMode } from "@waka/db";
 import { experimental_decide as decide } from "ai";
 import { defineState } from "eve/context";
@@ -140,6 +141,7 @@ export async function judgeCall(ctx: DecisionContext, call: DecisionCall, catalo
   const key = keyFor(allowed);
   // A workflow step cannot use Eve's state. It decides once, right before it runs the call.
   if (inStep) return review(ctx, call, catalog, rawId, target, allowed, key, inStep);
+  if (needsFreshReview(turn, ctx.callId)) return "ask";
   const saved = decisions.get();
   // Always approve on this call's own card sets the tool to Auto. The stricter check from before that still holds for the call.
   const earlier = saved.turn === turn && (saved.calls[key] ?? (allowed && saved.calls[keyFor(false)]));

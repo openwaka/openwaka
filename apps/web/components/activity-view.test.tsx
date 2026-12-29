@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import type { ActivityFeed, ActivityFilter, ActivityItem, ActivityRequests } from "@/lib/activity";
-import { docAccessText } from "@/lib/doc-access-copy";
+import { docAccessText } from "@waka/protocol/doc-access-copy";
 import { LocaleProvider, type Locale } from "@/lib/i18n";
 import { LOCALES } from "@/lib/locale";
 import { ActivityContent, type ActivityRequestsState } from "./activity-view";
@@ -52,6 +52,20 @@ test("a filter keeps its own items and says how many wait elsewhere", () => {
   assert.match(render({ waiting, source: "slack", locale: "zh", connected: ["slack"] }).html, /Slack，1 件等你处理/);
   assert.match(render({ source: "slack", locale: "zh" }).html, /Slack 里没有等你处理的事/);
   assert.match(render({ source: "goal", locale: "zh" }).html, /目标里没有等你处理的事/);
+});
+
+test("web chat is named in the reader's language, in the filter and on each row", () => {
+  const web = { source: "web", href: "/chat", url: null, room: null } as const;
+  for (const [locale, name] of [["zh", "私聊"], ["en", "DMs"], ["de", "DMs"], ["pt-BR", "DMs"]] as const) {
+    const page = render({ locale, sources: ["slack", "web"], waiting: [item("Meeting", web)], handled: [item("Start goal", { ...web, outcome: "approved" })] });
+    const filters = [...page.html.matchAll(/<button[^>]*aria-pressed[^>]*>(.*?)<\/button>/g)].map((match) => page.text(match[1]));
+    assert.ok(filters.some((filter) => filter.startsWith(name)), `${locale}: ${filters}`);
+    for (const title of ["Meeting", "Start goal"]) assert.ok(page.text(`<li${page.row(title)}`).includes(name), `${locale}: ${title}`);
+    if (locale === "zh") assert.doesNotMatch(page.html, /DMs/);
+  }
+  const only = render({ locale: "zh", source: "web", waiting: [item("Meeting", web), item("Card")] });
+  assert.ok(only.row("Meeting"));
+  assert.equal(only.row("Card"), "");
 });
 
 test("a row is one link with its button outside it", () => {

@@ -16,7 +16,7 @@ import { MessageResponse } from "@/components/ai-elements/message";
 import { ChannelLogo } from "@/components/brand-icons";
 import { webBatchCard } from "@waka/protocol/batch-selection";
 import { BatchApprovalChoices, ChatApprovalCard, ChatApprovalChoices } from "@/components/chat-approval-choices";
-import { NextStepSend, NextStepSuggestion, answeredMessage, useNextStep } from "@/components/chat-next-step";
+import { NextStepActions, NextStepSend, NextStepSuggestion, answeredMessage, useNextStep } from "@/components/chat-next-step";
 import { ChatCopyReply } from "@/components/chat-reply-parts";
 import { DocAccessCard } from "@/components/doc-access-card";
 import { GoalPlanCard } from "@/components/goal-plan-card";
@@ -30,7 +30,7 @@ import { WakaMark } from "@/components/waka-mark";
 import { ChatSkeleton } from "@/components/workbench-loading";
 import { ComposerAttachments, fileParts, UserAttachments, useChatAttachments } from "@/components/chat-attachments";
 import { ChatQueue } from "@/components/chat-queue";
-import { CHAT_UPLOAD_MAX_FILES } from "@/lib/chat-upload-limits";
+import { CHAT_UPLOAD_MAX_FILES } from "@waka/protocol/chat-upload-limits";
 import {
   SEND_MODE_KEY, alternateSend, longPasteFile, nextQueued, preferredMode, queuedUser, restorePaste, withSteers,
   type QueuedMessage, type SendMode,
@@ -251,6 +251,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
   const { t, locale } = useLocale();
   const { orgId } = useWorkbenchOrg();
   const [nextStepSend] = React.useState(() => new NextStepSend());
+  const clearNextStepRef = React.useRef<(() => void) | null>(null);
   function confirmNextStep(id: string) {
     const edited = nextStepSend.confirm(id);
     if (edited !== undefined) trackProductEvent("waka_next_step", { org_id: orgId, action: "sent", edited, client: "web", place: jobId ? "job" : "chat" });
@@ -284,6 +285,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
   const timedOut = React.useRef(false);
   /** The message whose whole reply was just streamed. The server saves that reply a moment later. */
   const replied = React.useRef<string | null>(null);
+  const approvalFollowUp = React.useRef<string | null>(null);
   const refused = React.useRef(false);
   const [request, setRequest] = React.useState<{ id: string; started: number; reply?: string } | null>(null);
   const seenReply = React.useRef<string | null>(null);
@@ -450,7 +452,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
   const running = busy || !!pending;
   const last = messages.at(-1);
   const elsewhere = last?.role === "assistant" && answeredElsewhere(textOf(last));
-  useHistoryRefresh(conversation, messages, streaming, interrupted, elsewhere, replied, () => void place?.onRefused(), (history) => {
+  useHistoryRefresh(conversation, messages, streaming, interrupted, elsewhere, replied, approvalFollowUp, () => void place?.onRefused(), (history) => {
     if (history) place?.onHistory?.(history);
     if (history && !streaming) {
       const known = new Map(messages.map(message => [message.id, textOf(message)])), read = new Map(history.messages.map(message => [message.id, message]));
@@ -506,7 +508,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
   );
   const colleague = place?.colleague;
   const visibleItems = React.useMemo(
-    () => withAsides(visible.map((message) => ({ id: message.id, role: message.role, text: textOf(message), colleague: !!colleague?.(message) }))),
+    () => withAsides(visible.map((message) => ({ id: message.id, role: message.role, text: textOf(message), superseded: (message.metadata as { superseded?: boolean } | undefined)?.superseded, colleague: !!colleague?.(message) }))),
     [visible, colleague],
   );
   const hasUserTurn = visible.some((message) => message.role === "user");
@@ -635,6 +637,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
     else {
       // eslint-disable-next-line react-hooks/purity -- runs on send, never during render
       setRequest({ id: user.id, started: performance.now() });
+      approvalFollowUp.current = activePromptId && activePromptId === approvalId ? user.id : null;
       void sendMessage(user);
     }
   }
@@ -679,6 +682,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
     place?.onSend?.("message");
     // eslint-disable-next-line react-hooks/purity -- runs on send, never during render
     const item = { id: generateId(), text: choice?.label ?? text, files, createdAt: Date.now(), ...(run && { run }), ...(smart && { modelTier: "smart" as const }) };
+    if (!answers) clearNextStepRef.current?.();
     nextStepSend.submit(item.id, item.text);
     const queueThis = alternate ? mode === "steer" : mode === "queue";
     if (running && queueThis) {
@@ -788,8 +792,12 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
   );
   const [loaded] = React.useState(() => new Set(initialMessages.map(message => message.id)));
   const suggestionId = React.useId();
+  const [actionPollTick, setActionPollTick] = React.useState(0);
+  const lastAssistantId = messages.at(-1)?.role === "assistant" ? messages.at(-1)!.id : null;
   const nextStep = useNextStep({
-    orgId, conversation: jobId, answered: main ? answeredMessage(messages, loaded, request?.reply) : null, streaming: busy, empty: emptyDraft,
+    orgId, conversation: jobId, answered: main ? answeredMessage(messages, loaded, request?.reply) : null,
+    lastReplyId: lastAssistantId,
+    streaming: busy, empty: emptyDraft,
     quiet: hasUserTurn && !running && !interrupted.length && !queue.length && !rejected.length && !sendFailed && !error &&
       !resolvedPrompts.some(item => item && !item.disabled) &&
       !continuesElsewhere(visibleItems.at(-1)?.text ?? ""),
@@ -800,7 +808,34 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
       input.current?.focus();
       requestAnimationFrame(() => input.current?.setSelectionRange(text.length, text.length));
     },
+    onActionDispatched: (sent) => {
+      if (sent) {
+        const user: UIMessage = { id: sent.messageId, role: "user", parts: [{ type: "text", text: sent.text }] };
+        setInterrupted(current => current.some(item => item.user.id === sent.messageId) ? current : [...current, { user, since: Date.now(), confirmed: true, started: "elsewhere" }]);
+      }
+      setActionPollTick(n => n + 1);
+    },
   });
+  React.useLayoutEffect(() => {
+    clearNextStepRef.current = () => {
+      const s = nextStep.actionSet?.scheduleState?.status;
+      if (s !== "setting" && s !== "waiting_confirmation") nextStep.clearActions();
+    };
+  }, [nextStep]);
+  React.useEffect(() => {
+    if (!actionPollTick || streaming) return;
+    fetch(historyUrl(conversation), { method: "GET", cache: "no-store" })
+      .then(r => (r.ok ? r.json() : null))
+      .then((history: ChatHistory | null) => {
+        if (!history?.messages) return;
+        setMessages(history.messages);
+        setInterrupted(current => current.filter(send =>
+          history.running?.messageId === send.user.id ||
+          !history.messages.some(m => m.role === "assistant" && m.id.startsWith(webReplyPrefix(send.user.id)) && textOf(m)),
+        ));
+      })
+      .catch(() => {});
+  }, [actionPollTick, conversation, streaming, setMessages]);
   React.useEffect(() => { nextStepSend.change(draft); }, [draft, nextStepSend]);
   const closed = place?.closed;
   const discard = (id: string) => setRejected(current => current.filter(item => item.id !== id));
@@ -1051,7 +1086,18 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
           {sendFailed ? <p role="alert" className="text-sm text-destructive">{t("chatSendError")}</p> : null}
         </div>
       ) : (
-        <ChatMessages {...parts} surface="chat" />
+        <ChatMessages {...parts} surface="chat">
+          {main ? (
+            <NextStepActions
+              actionSet={nextStep.actionSet}
+              actionError={nextStep.actionError}
+              submitting={nextStep.submitting}
+              orgId={orgId}
+              onClickAction={index => void nextStep.clickAction(index)}
+              onShown={nextStep.markActionsShown}
+            />
+          ) : null}
+        </ChatMessages>
       )}
       {!hasUserTurn && !busy && !draft.trim() && starters.length > 0 ? (
         <section aria-label={t("chatStartersTitle")} className="mb-3 flex flex-col gap-2">
@@ -1313,6 +1359,7 @@ function AssistantText({
           readOnly={resolvedPrompt.readOnly} selectedLabel={resolvedPrompt.selectedLabel} onSelect={onSelectOption} />
       ) : approvalCard && resolvedPrompt ? (
         <ChatApprovalCard
+          superseded={resolvedPrompt.superseded}
           heading={approvalCard.heading}
           details={approvalCard.details}
           options={resolvedPrompt.prompt.options}
@@ -1343,14 +1390,18 @@ function AssistantText({
  * answer, even when another tab or schedule also adds a reply. The stored and streamed copies have different ids.
  */
 function useHistoryRefresh(conversation: string | undefined, messages: UIMessage[], streaming: boolean, interrupted: InterruptedSend[], elsewhere: boolean,
-  replied: React.RefObject<string | null>, onGone: () => void, onRead: (history: ChatHistory | null) => void) {
+  replied: React.RefObject<string | null>, approvalFollowUp: React.RefObject<string | null>, onGone: () => void, onRead: (history: ChatHistory | null) => void) {
   const latest = React.useRef(messages);
   const deferred = React.useRef(false);
+  const wasStreaming = React.useRef(false);
   React.useEffect(() => { latest.current = messages; }, [messages]);
   const apply = React.useEffectEvent(onRead);
   const gone = React.useEffectEvent(onGone);
 
   React.useEffect(() => {
+    // Only an approval follow-up needs an immediate read. History omits the live acknowledgment.
+    const finishedFollowUp = wasStreaming.current && !streaming && approvalFollowUp.current && approvalFollowUp.current === replied.current;
+    wasStreaming.current = streaming;
     if (streaming && !interrupted.length) return;
     let reading = false;
     const controller = new AbortController();
@@ -1377,7 +1428,7 @@ function useHistoryRefresh(conversation: string | undefined, messages: UIMessage
       else if (latest.current === shown) apply(history);
     }
     // Keep tracking earlier sends during a follow-up, and replace the transcript once its live stream ends.
-    if (interrupted.length || deferred.current) void refresh();
+    if (interrupted.length || deferred.current || finishedFollowUp) void refresh();
     deferred.current = streaming;
     let timer = window.setInterval(() => void refresh(), interrupted.length || elsewhere ? PENDING_REFRESH_MS : HISTORY_REFRESH_MS);
     // A sign-in link the person ignores stays the last reply.
@@ -1396,7 +1447,7 @@ function useHistoryRefresh(conversation: string | undefined, messages: UIMessage
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onFocus);
     };
-  }, [conversation, streaming, interrupted, elsewhere, replied]);
+  }, [conversation, streaming, interrupted, elsewhere, replied, approvalFollowUp]);
 }
 
 function AssistantAvatar() {

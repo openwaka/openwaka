@@ -22,7 +22,7 @@ export const events = {
   waka_scheduled_task_created: {
     channel, schedule_kind, frequency_band, visibility: ["personal", "org"],
     context_mode: ["task", "conversation"], budget_mode: ["default", "zero", "capped"],
-    entry_point: ["chat", "form", "duplicate", "setup", "api"],
+    entry_point: ["chat", "form", "duplicate", "setup", "start", "tools_page", "api"],
     approved_action_count: "count",
   },
   waka_automation_template_started: {
@@ -59,7 +59,7 @@ export const events = {
     routine, action: ["pause", "resume"], previous: ["none", "manual", "not_enabled", "quiet_small_workspace", "quiet_free_84d"],
   },
   waka_system_routine_run: {
-    routine, outcome: ["delivered", "silent", "failed", "no_activity", "quiet", "paused", "no_channel", "no_credits"],
+    routine, outcome: ["delivered", "silent", "failed", "no_activity", "quiet", "paused", "no_channel", "no_credits"], app: ["slack", "teams"],
     channel_posts: "count", dms: "count",
   },
   waka_system_routines_opened: {},

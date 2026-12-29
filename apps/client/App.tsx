@@ -1,0 +1,274 @@
+import { cleanup, colorScheme, effect, mount, Notifications, platform, signal, Storage, untracked, View, wakeCount, type JSX } from "nsh";
+import { createNavStack, NavPage, NavStack } from "nsh/base";
+import { titleBar, Window } from "nsh/desktop";
+import { t } from "nsh/i18n";
+
+import type { JobList } from "../../packages/protocol/src/api";
+import { newsOf } from "../../packages/protocol/src/news";
+import { AccountPanel } from "./src/account";
+import { ChatAppsPage, createChatApps } from "./src/chat-apps";
+import { createChat, type Kept } from "./src/chat";
+import { ComputerPage, hideWindow, NotifyPanel, showWindow, startOnComputer, stays, UpdateBar } from "./src/computer";
+import { createConnectors, ServicePanel } from "./src/connectors";
+import { DocPage, DocsPage, type Doc } from "./src/docs";
+import { Home, NewJobPanel } from "./src/home";
+import { AskPage, JobPage } from "./src/job";
+import { createJobs, newsText, type OpenJob } from "./src/jobs";
+import { tell } from "./src/notify";
+import { createPeople, InvitePage, TeamPage } from "./src/people";
+import { hearFromServer } from "./src/push";
+import { createRequests } from "./src/requests";
+import { createRoom, SIDEBAR } from "./src/room";
+import { isAdmin, me, moves, online, openLink, restoreSession, saveDefaults, signedOut, token } from "./src/session";
+import { createSetup } from "./src/setup";
+import { NoTeam, SignIn } from "./src/sign-in";
+import { AskAdmin, SlackTrouble } from "./src/slack";
+import { ToolsPage } from "./src/tools";
+import { Cta, Mark, NoInternet, topSpace, updateReady, wide, type Back } from "./src/ui";
+import { PickPage, UpdatePage, type FirstUpdate } from "./src/updates";
+
+type Route =
+  | { name: "home" | "chat" | "team" | "tools" | "apps" | "docs" | "computer" | "admin" }
+  | { name: "job"; job: OpenJob }
+  | { name: "doc"; doc: Doc }
+  /** `first` greets a new member, who has nowhere to go back to. */
+  | { name: "updates"; first?: boolean }
+  | { name: "update"; update: FirstUpdate }
+  /** `begins` follows the member's first report. */
+  | { name: "invite"; begins?: boolean };
+
+const HOME: Route = { name: "home" };
+const ASK: Route = { name: "chat" };
+
+/** Which team a member has been greeted in. */
+const welcomed = (orgId: string) => `welcomed:${orgId}`;
+
+/** The signed-in app. A phone shows one page over another, and a wide window keeps the home page beside the open one. */
+function Shell() {
+  const kept: Kept = new Map();
+  const jobs = createJobs();
+  const connectors = createConnectors();
+  const apps = createChatApps();
+  const people = createPeople(() => Boolean(apps.slack()?.connected));
+  const setup = createSetup(apps, connectors, people);
+  const requests = createRequests(() => void jobs.load());
+  const room = createRoom(createChat(null, kept, () => void jobs.load()), requests);
+  const nav = createNavStack<Route>([HOME]);
+  const sheet = signal<"new" | "account" | null>(null);
+  void apps.load();
+  void connectors.load();
+  void saveDefaults().catch(() => null);
+  effect(() => { if (apps.slack()?.connected && isAdmin()) untracked(() => void people.load()); });
+
+  /** Opens a page from the home page. */
+  const open = (route: Route) => wide() ? nav.setRoutes([HOME, route]) : nav.push(route);
+  /** Leaves everything for the home page, or in a wide window for what stands beside it. */
+  const home = () => nav.popToRoot();
+  /** The page beside the home page. */
+  const beside = () => nav.routes().length === 1 ? ASK : nav.routes().at(-1)!;
+  const deep = () => nav.routes().length > (wide() ? 2 : 1);
+  const back = (label = t("home.title")): Back | null => deep() ? { label, onPress: () => nav.pop() } : null;
+  const pop = () => deep() ? () => nav.pop() : undefined;
+  const ask = (text: string) => { nav.setRoutes([HOME, ASK]); room.write(text); };
+  room.bindReader((doc) => nav.push({ name: "doc", doc }));
+  // The member may have done a step on the page they come from, or outside the app.
+  effect(() => { beside(); wakeCount(); untracked(() => void setup.load()); });
+
+  const inSlack = () => Boolean(apps.slack()?.connected);
+  const canPost = () => inSlack() && isAdmin();
+  const canInvite = () => canPost() && people.at("new").length > 0;
+
+  /** A new member starts with something to see every morning, before Waka introduces itself. The app asks once in each team. */
+  const greets = signal(false);
+  let asked = false;
+  effect(() => {
+    const team = me()?.orgId;
+    if (asked || !team || !(jobs.list() || jobs.failed()) || !(room.chat.loaded() || room.chat.failed())) return;
+    asked = true;
+    const fresh = jobs.list()?.mine.length === 0 && room.chat.loaded() && room.chat.untouched();
+    void (fresh ? Storage.getItem(welcomed(team)) : Promise.resolve("1")).then((seen) => {
+      if (seen) return greets.set(true);
+      // nsh on iOS takes back a page that is pushed before the first one has appeared.
+      setTimeout(() => {
+        if (nav.routes().length === 1) nav.push({ name: "updates", first: true });
+        greets.set(true);
+      }, 300);
+    });
+  });
+  const settle = () => { const team = me()?.orgId; if (team) void Storage.setItem(welcomed(team), "1"); };
+
+  // What waits for the member, or is new to them, reaches them while they look elsewhere. What went to a chat app has its notification there.
+  tell(() => jobs.list() && jobs.list()!.mine.filter(({ state }) => state === "asks" || state === "ready" || state === "failed")
+    .map((job) => ({ id: job.id, ...newsText(job), mark: `${job.state} ${job.at}` })));
+  tell(() => {
+    const { chat } = room;
+    if (!chat.loaded()) return null;
+    const last = chat.items().at(-1);
+    if (chat.sending() || last?.role !== "assistant") return [];
+    // Windows itself writes the app's name over a notification.
+    const [title, body] = platform.os === "windows" ? [t("job.ready"), ""] : ["Waka", t("job.ready")];
+    return [{ id: "chat", title, body, ...newsOf(last.text, title), mark: last.id }];
+  });
+  /** The conversation whose notification the member pressed, and the jobs that the app knew then. */
+  const called = signal<{ id: string; seen: JobList | null } | null>(null);
+  function call(id: string) {
+    called.set({ id, seen: jobs.list() });
+    if (id === "chat") void room.chat.refresh();
+    else if (!jobs.find(id)) void jobs.load();
+  }
+  effect(() => {
+    const press = called();
+    const job = press && jobs.find(press.id);
+    // A phone may not have heard of a new job yet. The next list says.
+    if (!press || press.id !== "chat" && !job && jobs.list() === press.seen) return;
+    untracked(() => {
+      called.set(null);
+      sheet.set(null);
+      if (press.id === "chat") nav.setRoutes([HOME, ASK]);
+      // Its page may hold what the member was writing.
+      else if (job && sideOf(beside()) !== press.id) nav.setRoutes([HOME, { name: "job", job }]);
+    });
+  });
+  if (platform.desktop) cleanup(Notifications.on("press", ({ id }) => { showWindow(); call(id); }));
+
+  /** Opens a scheduled task natively inside the app when listed in jobs, falling back to its web console page. */
+  async function openTask(taskId: string) {
+    const match = () => jobs.all().find((job) => job.id === taskId || job.task?.id === taskId) ?? null;
+    let found = match();
+    if (!found) {
+      await jobs.load();
+      found = match() ?? await jobs.read(taskId);
+    }
+    if (found) return open({ name: "job", job: found });
+    const orgId = me()?.orgId;
+    openLink(orgId ? `/reminders/${taskId}?org=${encodeURIComponent(orgId)}` : `/reminders/${taskId}`);
+  }
+
+  /** Colleagues come after a first report, as long as none of them has heard from Waka. */
+  const next = () => canInvite() && !people.at("invited").length && !people.at("joined").length ? nav.setRoutes([HOME, { name: "invite", begins: true }]) : home();
+
+  const page = (route: Route): JSX.Element => {
+    switch (route.name) {
+      case "home": return (
+        <Home
+          room={room} jobs={jobs} apps={apps} people={people} setup={setup}
+          at={wide() ? sideOf(beside()) : undefined}
+          onOpen={(name) => name !== "chat" ? open({ name }) : wide() && beside() === ASK ? room.follow() : open(ASK)}
+          onJob={(job) => open({ name: "job", job })}
+          onNew={() => sheet.set("new")}
+          onAccount={() => sheet.set("account")}
+        />
+      );
+      case "chat": return <AskPage room={room} greets={greets()} tools={connectors.mine().map(({ service }) => service)} onBack={pop()} onTools={() => nav.push({ name: "tools" })} onOpenTask={(taskId) => void openTask(taskId)} />;
+      case "job": return <JobPage job={route.job} jobs={jobs} requests={requests} kept={kept} inSlack={inSlack()} canPost={canPost()} onBack={pop()} onAsk={() => { void room.chat.refresh(); open(ASK); }} onDoc={(doc) => nav.push({ name: "doc", doc })} onOpenTask={(taskId) => void openTask(taskId)} onGone={home} />;
+      case "doc": return <DocPage doc={route.doc} back={back(t("common.back")) ?? { label: t("common.back"), onPress: home }} onAsk={() => ask(t("docs.about", { title: route.doc.title }))} />;
+      case "docs": return <DocsPage back={back()} onOpen={(doc) => nav.push({ name: "doc", doc })} />;
+      case "tools": return <ToolsPage state={connectors} onBack={pop()} onAsk={ask} />;
+      case "apps": return <ChatAppsPage back={back()} apps={apps} />;
+      case "computer": return <ComputerPage back={back()} />;
+      case "team": return <TeamPage back={back()} people={people} onInvite={() => nav.push({ name: "invite" })} />;
+      case "admin": return <AskAdmin back={back(t("common.back")) ?? { label: t("common.back"), onPress: home }} visit={apps.visit} onSetUp={home} />;
+      case "invite": return <InvitePage back={route.begins ? null : back()} people={people} begins={route.begins} onDone={home} />;
+      case "updates": return (
+        <PickPage
+          back={route.first ? null : back()}
+          state={connectors}
+          onStart={(update) => { settle(); nav.push({ name: "update", update }); }}
+          onSkip={route.first ? () => { settle(); home(); } : undefined}
+        />
+      );
+      case "update": return (
+        <UpdatePage
+          back={{ label: t("update.another"), onPress: () => nav.pop() }}
+          update={route.update} jobs={jobs} kept={kept} inSlack={inSlack()}
+          onTalk={() => nav.setRoutes([HOME, { name: "job", job: route.update.job }])}
+          onNext={next}
+          onAnother={() => nav.setRoutes([HOME, { name: "updates" }])}
+          onLeave={home}
+        />
+      );
+    }
+  };
+
+  /** Nothing has been read yet, and nothing can be. */
+  const stranded = () => !online() && jobs.failed() && !jobs.list();
+  /** The first report and the invitations after it come first. */
+  const settled = () => greets() && !stranded() && !["updates", "update", "invite"].includes(beside().name);
+  hearFromServer({
+    // On the home page, once Waka does something for them.
+    ready: () => settled() && nav.routes().length === 1 && !sheet() && Boolean(jobs.list()?.mine.length),
+    // A phone shows nothing beside its home page.
+    open: () => wide() || nav.routes().length > 1 ? sideOf(beside()) : null,
+    onPress: call,
+  });
+
+  return (
+    <View class="flex-1">
+      <If when={updateReady()}><UpdateBar /></If>
+      <If
+        when={stranded()}
+        else={
+          <If
+            when={wide()}
+            else={
+              <NavStack state={nav} class="flex-1">
+                {(route) => <NavPage headerVisible={false} statusBar={{ foreground: colorScheme() === "light" ? "dark" : "light" }}>{page(route)}</NavPage>}
+              </NavStack>
+            }
+          >
+            <View class="flex-1 flex-row bg-background">
+              <View class="border-r border-border" style={{ width: SIDEBAR }}>{page(HOME)}</View>
+              <View class="flex-1"><Each of={[beside()]}>{(route) => page(route())}</Each></View>
+            </View>
+          </If>
+        }
+      >
+        <View desktop={{ windowDrag: true }} class="flex-1 items-center justify-center gap-5 bg-background px-6">
+          <Mark size={72} mood="paused" round />
+          <NoInternet><Cta class="px-8" label={t("common.retry")} onPress={() => { void jobs.load(); void room.chat.refresh(); }} /></NoInternet>
+        </View>
+      </If>
+      <NewJobPanel open={sheet() === "new"} onClose={() => sheet.set(null)} onUpdate={() => open({ name: "updates" })} onJob={(job) => { open({ name: "job", job }); }} />
+      <AccountPanel open={sheet() === "account"} connectors={connectors} apps={apps} onOpen={(name) => open({ name })} onClose={() => sheet.set(null)} />
+      <ServicePanel state={connectors} onAsk={beside().name === "updates" && canInvite() ? () => nav.push({ name: "invite" }) : undefined} />
+      <SlackTrouble visit={apps.visit} onAsk={() => nav.push({ name: "admin" })} onLater={() => null} />
+      <NotifyPanel ready={settled()} />
+    </View>
+  );
+}
+
+/** What the sidebar marks as open. */
+const sideOf = (route: Route) => route.name === "job" ? route.job.id : route.name;
+
+function App() {
+  void restoreSession();
+  startOnComputer();
+  /** Signed in, and in a team as far as the app knows. */
+  const inside = () => Boolean(token()) && me()?.orgId !== null;
+  // On a computer the notifications end with the session, and the window that says so may be closed.
+  tell(() => token() === undefined ? null : signedOut() ? [{ id: "signed-out", title: t("signin.signed_out"), body: t("signin.signed_out_about"), mark: "" }] : []);
+  if (platform.desktop) effect(() => { if (signedOut()) cleanup(Notifications.on("press", showWindow)); });
+  return (
+    <View class="flex-1 bg-background">
+      <If when={token() !== undefined && !inside()}>
+        <NavStack state={createNavStack([0])} class="flex-1">
+          {() => (
+            // The first page is blue on a phone.
+            <NavPage headerVisible={false} statusBar={{ foreground: colorScheme() === "light" && (token() || wide()) ? "dark" : "light" }}>
+              <If when={token()} else={<SignIn />}><NoTeam /></If>
+            </NavPage>
+          )}
+        </NavStack>
+      </If>
+      <If when={inside()}><Each of={[moves()]}>{() => <Shell />}</Each></If>
+      {/* The window has no title bar. What is above the first line of every page moves it. */}
+      <If when={titleBar().height && !updateReady()}><View desktop={{ windowDrag: true }} class="absolute inset-x-0 top-0" style={{ height: Math.min(titleBar().height, topSpace()) }} /></If>
+    </View>
+  );
+}
+
+mount(() => (
+  <Window id="main" title="Waka" defaultSize={{ width: 1280, height: 800 }} minSize={{ width: 390, height: 600 }} restoreBounds titleBar={{ style: "hidden", height: 44 }} closeOnPress={!stays()} onClosePress={() => { if (stays()) hideWindow(); }}>
+    {App}
+  </Window>
+));

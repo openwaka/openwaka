@@ -21,7 +21,7 @@ It can answer questions, work with files, publish Docs, run automations, remembe
 
 You can [personalize Waka](personalization-and-brand-kit.md) with a team tone, standing instructions and a shared brand kit for presentations and reports.
 
-[Automations that start on an event](event-triggers.md) can flag incoming orders or Slack messages. In Slack, Waka can also [write first](proactive-updates.md) about stuck or repeated work, or answer for teammates who are away.
+[Automations that start on an event](event-triggers.md) can flag incoming orders or Slack messages. In Slack and Teams, Waka can also [write first](proactive-updates.md) about stuck or repeated work. In Slack, it can answer for teammates who are away.
 
 ## Availability and prerequisites
 

@@ -15,7 +15,7 @@ export function buildTeamsManifestJson({ appId, packageId, appOrigin, docsOrigin
   return {
     $schema: "https://developer.microsoft.com/json-schemas/teams/v1.25/MicrosoftTeams.schema.json",
     manifestVersion: "1.25",
-    version: fileConsent ? "1.5.0" : "1.4.9",
+    version: fileConsent ? "1.5.0" : "1.4.10",
     supportsChannelFeatures: "tier1",
     id: packageId ?? appId,
     name: { short: name.slice(0, 30).join(""), full: name.slice(0, 100).join("") },
@@ -35,7 +35,8 @@ export function buildTeamsManifestJson({ appId, packageId, appOrigin, docsOrigin
         "- On openwaka.com, Waka is a paid service. Requests and scheduled tasks use your team's credits, and paid data lookups and image or video generation use more. A team admin manages credits and plans on the web, outside Teams.",
         "**Good to know**",
         "- Waka is for people in your organization. Guests can't use it, and shared channels and chats with external participants aren't supported.\n" +
-        "- With consent at installation, Waka receives all new messages in that team or group chat, including those without a mention, so it can answer follow-ups. It keeps up to 20 recent messages per conversation for 24 hours, and reads earlier ones only when someone asks or an automation needs them.\n" +
+        "- With consent at installation, Waka receives all new messages in that team or group chat, including those without a mention, so it can answer follow-ups. It keeps up to 20 recent messages per conversation for 24 hours, and reads earlier ones only when someone asks, an automation needs them or Waka checks on open work.\n" +
+        "- On working days, Waka checks a team's standard channels for stuck work and may post one short message or reply without being asked. A Waka team admin can pause this on the web.\n" +
         "- " + teamsAiNotice.en,
         `[Get help](${origin}/support)`,
       ].join("\n\n"),

@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 import cuid from "cuid";
 import { eq, sql } from "drizzle-orm";
 
-import { CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, webConversationThreadId, webThreadId } from "./chat";
+import { CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, privateChatPrefix, webConversationThreadId, webThreadId } from "./chat";
 import { db, transaction } from "./client";
 import {
   cancelOrgReminders,
@@ -163,6 +163,7 @@ describe("packages/db deletion primitives", () => {
       }).returning();
       await db.insert(tables.connectionMemberAccess).values({ connectionId: sharedAccount!.id, organizationId: orgA, memberId: memberSlackExclusive });
       const checkWeb = await seedWebState(memberAdmin);
+      await db.insert(tables.chatStateCache).values({ keyPrefix: privateChatPrefix(memberAdmin), cacheKey: "telegram:session", value: "{}" });
       const quiet = [];
       for (const [organizationId, userId] of [[orgA, adminUser], [orgB, sharedSlackUser]] as const) {
         const [task] = await db.insert(tables.reminder).values({
@@ -259,7 +260,7 @@ describe("packages/db deletion primitives", () => {
       // Verify web chat_state cleared
       const remainingCache = await db.execute<{ c: bigint }>(sql`
         SELECT count(*)::bigint AS c FROM chat_state_cache
-        WHERE key_prefix = 'web' AND cache_key = ${`active:${webThreadId(memberAdmin)}`}
+        WHERE (key_prefix = 'web' AND cache_key = ${`active:${webThreadId(memberAdmin)}`}) OR key_prefix = ${privateChatPrefix(memberAdmin)}
       `, "objects");
       assert.equal(remainingCache[0]?.c, 0n);
       assert.deepEqual([await webConversation(memberAdmin, job), await webConversation(memberSlackExclusive, job)], [[], []]);

@@ -24,6 +24,7 @@ import { WakaMark } from "@/components/waka-mark";
 import { takeFirstVisit } from "@/lib/first-visit";
 import { CONSOLE_HOME } from "@/lib/auth/post-auth-destination";
 import { openDuringSetup } from "@/lib/setup-progress";
+import { START_UPDATES, UPDATE_TITLE, updateHref } from "@/lib/start-updates";
 import { isSkillsPath } from "@/lib/use-skills";
 import { communityLabels } from "@/lib/community";
 import { CommunityUrl } from "./community-url";
@@ -45,6 +46,7 @@ function isStandaloneAuthPath(pathname: string): boolean {
   return (
     pathname === "/" ||
     pathname === "/login" ||
+    pathname === "/native-sign-in" ||
     pathname.startsWith("/welcome/") ||
     pathname === "/checkout" ||
     pathname === "/connector/callback" ||
@@ -54,6 +56,8 @@ function isStandaloneAuthPath(pathname: string): boolean {
     pathname.startsWith("/connect/") ||
     pathname.startsWith("/browser/") ||
     pathname === "/orgs" ||
+    pathname === "/start" ||
+    pathname.startsWith("/start/") ||
     pathname.startsWith("/onboarding") ||
     pathname.startsWith("/invite") ||
     pathname.startsWith("/join/")
@@ -63,9 +67,14 @@ function isStandaloneAuthPath(pathname: string): boolean {
 function standaloneTitle(pathname: string, t: (key: TranslationKey) => string): string {
   if (pathname === "/") return `${t("appName")} · ${t("landingTagline")}`;
   if (pathname === "/login") return t("loginTitle");
+  if (pathname === "/native-sign-in") return `${t("nativeSignInTitle")} · ${t("appName")}`;
   if (pathname === "/checkout") return `Waka Team · ${t("navBilling")}`;
   if (pathname.startsWith("/onboarding")) return `${t("onboardingTitle")} · ${t("appName")}`;
   if (pathname === "/orgs") return `${t("orgsTitle")} · ${t("appName")}`;
+  if (pathname === "/start/invite") return `${t("startInvite")} · ${t("appName")}`;
+  if (pathname === "/start") return `${t("startPick")} · ${t("appName")}`;
+  const update = START_UPDATES.find(({ id }) => pathname === updateHref(id));
+  if (update) return `${t(UPDATE_TITLE[update.id])} · ${t("appName")}`;
   if (pathname.startsWith("/invite") || pathname.startsWith("/join/")) return `${t("inviteTitle")} · ${t("appName")}`;
   if (pathname.startsWith("/teams/upload/")) return `${t("teamsUploadTitle")} · ${t("appName")}`;
   if (pathname.startsWith("/browser/")) return `${t("browserTitle")} · ${t("appName")}`;

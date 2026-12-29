@@ -4,7 +4,7 @@ import type { TeamsAttachment } from "eve/channels/teams";
 import { z } from "zod";
 
 import { cleanUploadName } from "../../lib/api/chat-upload";
-import { CHAT_UPLOAD_MAX_FILES, TEAMS_FILES_MAX_BYTES } from "../../lib/chat-upload-limits";
+import { CHAT_UPLOAD_MAX_FILES, TEAMS_FILES_MAX_BYTES } from "@waka/protocol/chat-upload-limits";
 import { readTeamsGraphSettings } from "../../lib/teams-config";
 import { readTeamsFile } from "./teams-files";
 import { graphThrottled, graphToken } from "./teams-graph-auth";

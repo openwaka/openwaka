@@ -32,6 +32,11 @@ export function jobPrefix(memberId: string) {
   return `web-job:${memberId}`;
 }
 
+/** `chat_state_cache` prefix of the sessions behind a member's private chats with Waka in other chat apps. */
+export function privateChatPrefix(memberId: string) {
+  return `private-chat:${memberId}`;
+}
+
 const goalConversation = /^goal-[A-Za-z0-9_-]{24,64}$/;
 
 /** The adapter supplies a fresh, arbitrary ID for ordinary web chats. */

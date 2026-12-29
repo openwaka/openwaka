@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { emailLocale } from "../../lib/locale";
 import { consoleUrl } from "../../lib/org-link";
 import { runPath } from "../../lib/run-link";
+import { pushFailure } from "../../lib/push";
 import { ranWeekly } from "../../lib/quiet-tasks";
 import { adminsForCredits, teamsCreditsContact } from "./credit-notice";
 import { keepStoppedRun } from "./stopped-run";
@@ -170,7 +171,7 @@ export function scheduledDeliveryParts(id: string, text: string, files: readonly
 }
 
 export async function finishScheduledRun(id: string, error: string | null, parts: MessagePart[] = []) {
-  return db
+  const finished = await db
     .update(tables.message)
     .set({
       // A late recipient check can still fail before a manual post. Keep its saved result for a later request.
@@ -185,7 +186,9 @@ export async function finishScheduledRun(id: string, error: string | null, parts
       // A late quiet-turn settlement must not consume a manual delivery in progress.
       ...(!error && !parts.length && { RAW: message => sql`NOT (${message.parts} @> '[{"type":"data-refused-result"}]'::jsonb)` }),
     }))
-    .then(({ rowCount }) => ({ count: rowCount ?? 0 }));
+    .returning({ turnId: tables.message.turnId });
+  if (error) for (const { turnId } of finished) if (turnId) pushFailure({ turnId }, error);
+  return { count: finished.length };
 }
 
 /** A lost receipt (including any accepted prefix) must survive the normal turn settlement hook. */

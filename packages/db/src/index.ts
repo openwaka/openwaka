@@ -95,7 +95,7 @@ export { sandboxSpaceMounts, sandboxSpacePolicy } from "./sandbox-credentials";
 export type { SandboxSpace } from "./sandbox-credentials";
 export type { BlobStore } from "./blob-store";
 export {
-  CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, ensureChat, isJobId, jobOfThread, jobPrefix, parseWebThreadId, webConversationThreadId,
+  CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, ensureChat, isJobId, jobOfThread, jobPrefix, parseWebThreadId, privateChatPrefix, webConversationThreadId,
   webThreadId,
 } from "./chat";
 export type { ChatType } from "./chat";
@@ -269,3 +269,4 @@ export * from "./goals";
 export * from "./google-comments";
 export * from "./service-tool-policy";
 export * from "./member-photo";
+export * from "./next-step-actions";

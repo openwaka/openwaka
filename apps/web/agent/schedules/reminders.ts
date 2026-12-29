@@ -1,5 +1,5 @@
 import { retrySubscriptionDeletions, syncSubscription } from "../../lib/app-subscriptions";
-import { expireEventRuns } from "@waka/db";
+import { expireEventRuns, pruneExpiredNextStepActions } from "@waka/db";
 import { defineSchedule, type ScheduleToFn } from "eve/schedules";
 
 import imessage, { imessageAdapterName } from "../channels/imessage";
@@ -43,6 +43,7 @@ export default defineSchedule({
         await checkWaitingApprovals().catch(() => console.warn("Waiting approval check unavailable"));
         await retrySubscriptionDeletions().catch(() => console.warn("App subscription cleanup unavailable"));
         await purgeDueSlackData().catch(() => console.warn("Slack data purge unavailable"));
+        await pruneExpiredNextStepActions().catch(() => console.warn("Next-step action cleanup unavailable"));
         await continueStoppedRequests().catch(() => console.warn("Stopped requests could not be continued"));
       }
     });

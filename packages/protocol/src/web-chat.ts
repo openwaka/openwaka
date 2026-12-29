@@ -307,7 +307,11 @@ export function parseApprovalCardContent(body: string): ApprovalCardContent {
   const intro = split === -1 ? "" : normalized.slice(0, split).trim();
   const lines = cardBlock
     .split("\n")
-    .map((line) => unescapeMarkdownPunctuation(stripMarkdownHardBreak(line)))
+    // Undo history autolinks on plain-text cards, keeping links with a different destination intact.
+    .map((line) => unescapeMarkdownPunctuation(stripMarkdownHardBreak(line)
+      .replace(/<(https?:\/\/[^<>\s]+)>/gi, "$1")
+      .replace(/<([^<>:@\s]+@[\w.-]+\.[\w-]+)>/g, "$1")
+      .replace(/(?<!!)\[(www\.[^[\]\s]+)\]\(http:\/\/\1\)/g, "$1")))
     .filter(Boolean);
   const [heading = unescapeMarkdownPunctuation(stripMarkdownHardBreak(cardBlock)), ...details] = lines;
   return { intro, heading, details };
@@ -469,6 +473,7 @@ export type PromptHistoryEntry = {
 };
 
 export type ResolvedMessagePrompt = {
+  superseded?: boolean;
   prompt: ChatPromptParts;
   /** True once clicked or once the conversation moves past this message. */
   disabled: boolean;
@@ -492,7 +497,7 @@ export function promptInteraction({ body, options }: ChatPromptParts) {
 export const asksEveryone = ({ text }: { text: string }) => parseChatPromptOptions(text)?.kind === "choice";
 
 /** `aside`: written by a colleague who cannot answer what is open, so it leaves that as it is. */
-type PromptMessage = { role: string; text: string; aside?: boolean };
+type PromptMessage = { superseded?: boolean; role: string; text: string; aside?: boolean };
 
 /** Finds what colleagues wrote under something that is not theirs to answer. */
 export function withAsides<T extends { id: string; text: string; colleague: boolean }>(messages: readonly T[]): (T & { aside: boolean })[] {
@@ -568,6 +573,7 @@ export function resolveChatMessagePrompt(input: {
   return {
     prompt,
     disabled: !isAwaiting,
+    ...(message.superseded && { superseded: true }),
     selectedLabel: isAwaiting ? null : (record?.selectedLabel ?? inferredSelected),
     ...(paused && { paused }),
   };

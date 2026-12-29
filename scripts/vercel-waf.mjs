@@ -83,6 +83,12 @@ export const WAKA_RULES = [
     { window: 600, limit: 30 },
   ),
   rateLimitRule(
+    "waka-voice-input",
+    "Per IP: voice recordings to transcribe (each request pays a speech model)",
+    [path_("eq", "/api/me/voice")],
+    { window: 600, limit: 60 },
+  ),
+  rateLimitRule(
     "waka-auth-subscription-upgrade",
     "Per IP: subscription checkout and plan changes (checkout also answers whether a code works)",
     [path_("eq", UPGRADE_SUBSCRIPTION)],

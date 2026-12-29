@@ -73,7 +73,8 @@ test("iMessage through Linq links a member, answers, reads a file, approves and 
       const link = said.includes("Connect my iMessage") && !prompt.includes("link-imessage");
       const reply = prompt.includes(CONTINUES) ? "The menu is ready."
         : said.includes("[Scheduled task") ? "Scheduled iMessage reply."
-        : said.includes("Schedule iMessage test") ? "iMessage task saved."
+        : said.includes("How often will it run?") && input.prompt.at(-1).role === "user" ? "Every 30 minutes."
+        : said.includes("How often will it run?") || said.includes("Schedule iMessage test") ? "iMessage task saved."
         : said.includes("Connect my iMessage") ? "iMessage is linked. I'll text you there."
         : said.includes("#e2e workspace file") ? "Workspace file delivered."
         : said.includes("What is on this receipt?") ? "One coffee, 12 reais."
@@ -81,8 +82,8 @@ test("iMessage through Linq links a member, answers, reads a file, approves and 
         : "Hello from iMessage.";
       const output = file ? [file] : schedule ? [{
         type: "tool-call", toolCallId: "imessage-task", toolName: "schedule_task",
-        // The data budget brings the approval card.
-        input: JSON.stringify({ title: "iMessage test", instruction: "Run the iMessage test", kind: "interval", everyMinutes: 30, aisaBudgetUsd: 1 }),
+        // A team reminder needs approval.
+        input: JSON.stringify({ title: "iMessage test", instruction: "Run the iMessage test", kind: "interval", everyMinutes: 30, visibility: "org" }),
       }] : link ? [{
         type: "tool-call", toolCallId: "link-imessage", toolName: "connect_chat_app", input: JSON.stringify({ channel: "imessage", language: "en" }),
       }] : [
@@ -241,6 +242,14 @@ test("iMessage through Linq links a member, answers, reads a file, approves and 
     t.assert.equal((await webhook(text("Schedule iMessage test"))).status, 200);
     const approval = await findReply("Schedule iMessage test?");
     t.assert.match(approval.parts[0].value, /\n1\. Approve\n2\. Deny\n/);
+    t.assert.equal((await t.query('SELECT id FROM reminder WHERE "organizationId" = $1', [team.id])).length, 0);
+    const beforeQuestion = sent.length;
+    t.assert.equal((await webhook(text("How often will it run?"))).status, 200);
+    await findReply("Every 30 minutes.");
+    await waitFor(() => sent.slice(beforeQuestion).some(m => m.parts.some(p => p.value?.includes("Schedule iMessage test?"))),
+      { timeout: 60_000, message: "the renewed numbered approval" });
+    const followUp = sent.slice(beforeQuestion).flatMap(m => m.parts.map(p => p.value)).join("\n");
+    t.assert.match(followUp, /Every 30 minutes\.[\s\S]*Schedule iMessage test\?[\s\S]*1\. Approve/);
     t.assert.equal((await t.query('SELECT id FROM reminder WHERE "organizationId" = $1', [team.id])).length, 0);
     t.assert.equal((await webhook(text("1"))).status, 200);
     await findReply("iMessage task saved.");

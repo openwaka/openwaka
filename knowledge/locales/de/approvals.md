@@ -51,6 +51,8 @@ Nur wer anfragt, entscheidet. Über [eingereichte Skills](skill-submissions.md) 
 
 ## Verwendung
 
+Wenn eine einzelne Aktion auf Ihre Freigabe wartet, können Sie zuerst fragen „Wer bekommt die Nachricht?“. Waka antwortet, ohne die Nachricht zu senden. Falls Ihre Entscheidung noch nötig ist, nutzen Sie die neue Karte oder die nummerierte Liste unter der Antwort. Die alten Schaltflächen sind nicht mehr aktiv.
+
 Für eine Aktion im selben Chat kann „Ja, so abschicken“ einmal gelten. „Ja, aber um 15 Uhr“ führt zu einer neuen Karte. Fragen, Zögern, Ablehnung und Themenwechsel geben nichts frei. Für Browserschritte, mehr Zeit, Auto und neue Budgets die Karte nutzen.
 
 Sagen Sie „Ich möchte das erst freigeben“, zeigt Waka auch für Aktionen verbundener Apps eine Karte, die sonst direkt laufen.
@@ -70,7 +72,7 @@ Im [Teams-Pilotprojekt](channel-teams.md) erscheinen Freigaben, auch für [ander
 - Bei 2–20 Aktionen pro Konto im Web, Slack oder Teams auswählen, in Telegram Nummern antippen, in WhatsApp, iMessage oder per E-Mail Nummern, ALL oder NONE senden. Waka meldet Fehler und Auslassungen. Läuft der Zugang ab, stoppt Waka. Änderungen erneut bestätigen.
 - GitHub je Repository prüfen (Pfade, Branch, Commit-Text, Ersetzungen, Löschungen). Inhalte ausgeblendet. Ein Commit je gewählter Datei.
 - Freigaben erweitern keine Rechte.
-- Wakas eigene [Prüfungsnachrichten und Vertretungsantworten](proactive-updates.md) in Slack kommen ohne Freigabe.
+- Wakas eigene [Prüfungsnachrichten und Vertretungsantworten](proactive-updates.md) kommen ohne Freigabe.
 
 ## Häufige Irrtümer
 

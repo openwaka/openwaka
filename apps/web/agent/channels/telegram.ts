@@ -398,6 +398,7 @@ type InteractionEvent = {
   data: {
     interactionId: string;
     outcome?: string;
+    reason?: string;
     response?: { text?: string };
     subject?: object;
     request?: {
@@ -530,7 +531,7 @@ handlers["interaction.settled"] = async (event, ctx) => {
       }
       const scheduled = ctx.session && isScheduledTelegramTurn(ctx.session.auth?.current) && approval.kind === "budget";
       const text = scheduled ? approval.prompt + "\n\n" + await scheduledOutcome({ session: ctx.session!, view: ctx.view as Parameters<typeof scheduledOutcome>[0]["view"] }, interactionId, event.data.response?.text, approval.locale)
-        : formatTelegramSettledApproval(approval.prompt, outcome, approval.locale, undefined, approval.kind, await settledAlwaysApprove(ctx, approval, outcome));
+        : formatTelegramSettledApproval(approval.prompt, outcome === "withdrawn" && event.data.reason === "superseded-by-message" ? event.data.reason : outcome, approval.locale, undefined, approval.kind, await settledAlwaysApprove(ctx, approval, outcome));
       await ctx.telegram.editMessageText({
         messageId: approval.messageId,
         replyMarkup: { inline_keyboard: [] },

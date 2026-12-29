@@ -14,7 +14,7 @@ Waka kann Fragen beantworten, mit Dateien arbeiten, Docs veröffentlichen, Autom
 
 Sie können [Waka anpassen](personalization-and-brand-kit.md) und für Ihr Team den Ton, dauerhafte Anweisungen und ein gemeinsames Markenkit für Präsentationen und Berichte festlegen.
 
-[Automatisierungen bei einem Ereignis](event-triggers.md) können neue Bestellungen oder Slack-Nachrichten melden. In Slack kann Waka auch [von sich aus](proactive-updates.md) auf blockierte oder wiederkehrende Arbeit hinweisen und für abwesende Teammitglieder antworten.
+[Automatisierungen bei einem Ereignis](event-triggers.md) können neue Bestellungen oder Slack-Nachrichten melden. In Slack und Teams kann Waka auch [von sich aus](proactive-updates.md) auf blockierte oder wiederkehrende Arbeit hinweisen. In Slack antwortet Waka auch für abwesende Teammitglieder.
 
 ## Verfügbarkeit und Voraussetzungen
 

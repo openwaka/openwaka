@@ -32,6 +32,7 @@ import { loadTopLevelSlackChannelContext } from "../lib/slack-channel-history";
 import { slackGuestRefusal } from "../lib/slack-refusal";
 import { tellRunCreator } from "../lib/slack-run-notice";
 import { isSlackExternalPermissionsEnabled, isSlackExternalUxEnabled } from "../../lib/feature-flags";
+import { SLACK_INVITATION_ACTION_ID } from "../../lib/connect-link";
 import { resolveSlackBotToken } from "../../lib/slack-connection";
 import {
   clearTrackedInteractions,
@@ -88,6 +89,14 @@ import { CONTINUED_RUN, giveBackContinuedRun, sendReply } from "../lib/continued
 import { requestContinued } from "../lib/stopped-requests";
 import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, recordScheduledOutcome, scheduledDeliveryParts, unfinishedRunLine, withholdScheduledRun } from "../lib/scheduled-result";
 import { answerQuietQuestion, QUIET_ACTIONS } from "../lib/quiet-question";
+import { aroundFirstUpdate, repeatFirstUpdate, WEEKDAYS_ACTION } from "../lib/first-update";
+import {
+  handleSlackNextStepAction,
+  offerSlackNextStepActions,
+  retireSlackNextStepActions,
+  SLACK_NEXT_STEP_ACTION_PREFIX,
+} from "../lib/slack-next-step";
+import { NEXT_STEP_ACTION_AUTH_ATTRS } from "../lib/next-step-dispatch";
 import { answerScheduledBudget, hasOpenCard, hasScheduledCard, messageScheduledBudget, scheduledOutcome, showScheduledBudget, stepReview } from "../lib/scheduled-budget";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { goalWakeIssuerPrefix, isGoalWake } from "../lib/goal-auth";
@@ -138,7 +147,7 @@ import { handleSlackAccessAction, joinedExternalChannel, rememberSlackInviter, r
 import { resolveSlackMember, resolveSlackSender, slackAutoJoinBlocked } from "../lib/slack-member";
 import { formModal, formSubmission, SLACK_FORM, type SlackForm } from "../lib/slack-form";
 import { rememberSlackSearchToken } from "../lib/slack-search";
-import { claimSlackForm, slackFormCompleted, claimPublicSlackRefusal, muteSlackThread, recordSlackInboundEvent, recordWakaSlackEcho, slackThreadActivity, unmuteSlackThread } from "../lib/slack-thread-cache";
+import { claimSlackForm, slackFormCompleted, claimPublicSlackRefusal, clearSlackChannelCache, muteSlackThread, recordSlackInboundEvent, recordWakaSlackEcho, slackThreadActivity, unmuteSlackThread } from "../lib/slack-thread-cache";
 import { slackInboundTiming } from "../lib/slack-timing";
 import { fetchSlack, postSlackNotice, requestSlack, slackWebhookContext, slackWebhookPayload, verifySlackWebhook, type SlackWebhookConnection } from "../lib/slack-webhook";
 import { slackMentionLookup } from "../lib/team-directory";
@@ -227,6 +236,7 @@ async function authenticate(ctx: SlackInboundMessageContext, message: SlackMessa
         (message.threadTs && message.threadTs !== message.ts)) return result;
     const channelContext = await loadTopLevelSlackChannelContext({
       botToken: connection.botToken, slackTeamId: connection.slackTeamId, channelId, triggerTs: message.ts,
+      connectionId: connection.id, orgId,
     });
     return channelContext ? { ...result, context: [channelContext] } : result;
   };
@@ -287,6 +297,9 @@ async function authenticate(ctx: SlackInboundMessageContext, message: SlackMessa
       if (!ctx.edit) await tell(await colleagueWaiting(session!.id, state.blocked, channelId, await slackTeamLocale(orgId)));
       return null;
     }
+  }
+  if (!ctx.edit && auth.attributes.memberId && slackTeamId) {
+    void retireSlackNextStepActions(orgId, String(auth.attributes.memberId), slackTeamId, channelId, threadTs ?? "");
   }
   return withHistory({ auth });
 }
@@ -575,14 +588,17 @@ const quietFollow = (attrs: Record<string, unknown> | undefined) => attrs?.slack
 /** A saved reply goes through the same formatting, transport and receipt as a new one. */
 export async function postScheduledSlackResult(ctx: SlackDelivery, segmentId: string, value: string, internal: boolean, key: string) {
   const auth = ctx.session.auth.current!;
-  const { eventHeading, eventRunId, goalId } = auth.attributes;
+  const { eventHeading, eventRunId, goalId, scheduledReminderId } = auth.attributes;
   const { line, stopped } = eventHeading ? { line: "", stopped: false } : await unfinishedRunLine(segmentId, true, await threadMuted(ctx) ? undefined : "thread");
-  const { text, table } = await slackReplyMarkdown(ctx, eventHeading ? eventHeading + "\n\n" + value : value + line, internal);
+  const first = await aroundFirstUpdate(scheduledReminderId);
+  const heading = eventHeading ?? first?.lead;
+  const { text, table } = await slackReplyMarkdown(ctx, (heading ? heading + "\n\n" : "") + value + line, internal);
+  const reply = first ? { markdown: text, blocks: [...table?.blocks ?? [{ type: "markdown", text }], first.actions] } : table ?? text;
   const retry = eventRunId && !eventHeading ? "rate-limit" : eventRunId || goalId ? "transient" : "scheduled";
   let sentId: string | undefined;
   try {
     await deliverFinalReply("slack", async () => {
-      await postCompletedSlackReply(ctx.channel, table ?? text);
+      await postCompletedSlackReply(ctx.channel, reply);
       sentId = sentSlackTs();
       if (threadDeleted(ctx)) throw new RefusedDelivery("The Slack thread was deleted");
     }, undefined, agentActor(auth, key), retry);
@@ -782,7 +798,7 @@ const slack = slackChannel({
   uploadPolicy: { maxBytes: SLACK_FILE_LIMIT },
   turnPolicy: "steer",
   // Eve's default plus the run a reply continues, so that a second message during the turn keeps it.
-  preserveAuthAttributes: ["action_token", CONTINUED_RUN],
+  preserveAuthAttributes: ["action_token", CONTINUED_RUN, ...NEXT_STEP_ACTION_AUTH_ATTRS],
   // Names only: a member's email address stays on the server, where resolveSlackSender matches it to an account.
   messageContext: { users: {
     name: true,
@@ -890,7 +906,7 @@ const slack = slackChannel({
   renderers: [{
     interactionCard(card, next) {
       const pending = renderingApprovals.getStore()?.[card.interaction.interactionId];
-      const parts = localizeSlackApprovalCard({ ...card, alwaysApproved: pending?.alwaysApproved, requester: pending?.requester }, next(card), pending?.locale) as ReturnType<typeof next>;
+      const parts = localizeSlackApprovalCard({ ...card, superseded: pending?.superseded, alwaysApproved: pending?.alwaysApproved, requester: pending?.requester }, next(card), pending?.locale) as ReturnType<typeof next>;
       return slackRelayCard(card.interaction, slackBrowserCard(card.interaction, parts));
     },
     events: {
@@ -1184,6 +1200,7 @@ const slack = slackChannel({
         }
         const pending = state.wakaPendingApprovals;
         const card = pending?.[event.data.interactionId];
+        if (card && event.data.outcome === "withdrawn" && event.data.reason === "superseded-by-message") card.superseded = true;
         if (card) card.alwaysApproved = await settledAlwaysApprove(ctx, card, event.data.outcome);
         trackSettledInteraction(state, event.data.interactionId);
         await renderingApprovals.run(pending, next);
@@ -1346,6 +1363,30 @@ const slack = slackChannel({
               ? await lowCreditNotice(data, lowCreditScope(auth), { sessionId: ctx.session.id }) : null;
             if (lowCredits) {
               await postCompletedSlackReply(ctx.channel, linkifySlackMarkdown(lowCredits)).catch(() => console.warn("Could not send the low-credit notice"));
+            } else if (typeof segmentId !== "string" && !auth?.attributes.eventRunId && !state.wakaExternal && !quietFollow(auth?.attributes)) {
+              const { internal, review } = await checkReplyAudience(ctx).catch(() => ({ internal: false, review: true }));
+              if (internal && !review) {
+                const { teamId: slackTeam, channelId: slackChannel, threadTs: slackThread } = ctx.channel.slack;
+                if (slackTeam) await offerSlackNextStepActions({
+                  sessionId: ctx.session.id,
+                  turnId: data.turnId,
+                  auth: ctx.session.auth,
+                  view: ctx.view,
+                  teamId: slackTeam,
+                  channelId: slackChannel,
+                  threadTs: slackThread ?? "",
+                  internal: true,
+                  postMessage: async (msg) => {
+                    const posted = await ctx.channel.slack.request("chat.postMessage", {
+                      channel: slackChannel,
+                      ...(slackThread && { thread_ts: slackThread }),
+                      text: msg.text,
+                      blocks: msg.blocks,
+                    });
+                    return posted.ok && typeof posted.ts === "string" ? { ts: posted.ts } : null;
+                  },
+                }).catch(() => console.warn("Could not offer Slack next-step buttons"));
+              }
             }
             return settled;
           }
@@ -1830,13 +1871,29 @@ const routes = slack.routes.map((route) => {
             }
             return new Response("ok");
           }
-          if (action?.action_id === QUIET_ACTIONS.keep || action?.action_id === QUIET_ACTIONS.pause) {
+          if (action?.action_id?.startsWith(SLACK_NEXT_STEP_ACTION_PREFIX)) {
+            if (action.value && userId && teamId && payload.channel?.id) {
+              args.waitUntil(handleSlackNextStepAction({
+                actionValue: action.value,
+                userId,
+                teamId,
+                channelId: payload.channel.id,
+                messageTs: payload.message?.ts ?? payload.container?.message_ts,
+                responseUrl: payload.response_url,
+                connection,
+                args,
+              }).catch(() => console.warn("Slack next-step action failed")));
+            }
+            return new Response("ok");
+          }
+          if (action?.action_id === QUIET_ACTIONS.keep || action?.action_id === QUIET_ACTIONS.pause || action?.action_id === WEEKDAYS_ACTION) {
             const { action_id: id, value } = action;
             const responseUrl = payload.response_url;
             if (value && responseUrl && userId && teamId === connection.slackTeamId && payload.channel?.id?.startsWith("D")) {
               args.waitUntil((async () => {
                 const member = await resolveSlackMember(userId, teamId, false, true);
-                const answer = member && await answerQuietQuestion(member, value, id === QUIET_ACTIONS.pause);
+                const answer = member && await (id === WEEKDAYS_ACTION
+                  ? repeatFirstUpdate(member, value, payload.message?.blocks) : answerQuietQuestion(member, value, id === QUIET_ACTIONS.pause));
                 if (answer?.card) await deliverSlackSignInResponseUrl(responseUrl, answer.card, fetchSlack);
                 else await postSlackResponseNotice(responseUrl, answer?.notice ?? REQUESTER_ONLY[await slackTeamLocale(connection.organizationId)], fetchSlack);
               })().catch(() => console.warn("Slack automation answer failed")));
@@ -1850,7 +1907,8 @@ const routes = slack.routes.map((route) => {
             }
             return new Response("ok");
           }
-          if (action?.action_id === "waka_batch_pick") return new Response("ok");
+          // The browser opened the invitation's link. Slack still wants an answer.
+          if (action?.action_id === "waka_batch_pick" || action?.action_id === SLACK_INVITATION_ACTION_ID) return new Response("ok");
           if (action?.action_id === SLACK_SIGN_IN_OPEN_ACTION_ID) {
             const interactionId = action.value;
             const responseUrl = payload.response_url;
@@ -1935,6 +1993,7 @@ const routes = slack.routes.map((route) => {
             const channel = payload.event.channel;
             const inviter = typeof payload.event.inviter === "string" && payload.event.inviter ? payload.event.inviter : undefined;
             args.waitUntil((async () => {
+              await clearSlackChannelCache(connection.id, channel).catch(() => {});
               await rememberSlackInviter(connection.id, channel, inviter).catch(() => console.warn("Could not remember Slack inviter"));
               const policy = await resolveSlackChannelPolicy(connection.organizationId, connection.slackTeamId, channel);
               if (policy.enabled && !policy.workspaceAllowExternal &&

@@ -8,7 +8,7 @@ import {
 } from "../../lib/api/doc-access-requests";
 import { authBaseURL } from "../../lib/auth/origin";
 import { isSlackPlaceholderEmail } from "../../lib/auth/placeholder-email";
-import { DOC_ACCESS_COPY, docAccessText, settlesDocRequest, type DocRequestNames } from "../../lib/doc-access-copy";
+import { DOC_ACCESS_COPY, docAccessText, settlesDocRequest, type DocRequestNames } from "@waka/protocol/doc-access-copy";
 import { docReaderPath } from "../../lib/doc-path";
 import { docUrl } from "../../lib/docs-origin";
 import { emailLocale, type Locale } from "../../lib/locale";

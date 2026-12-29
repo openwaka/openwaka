@@ -13,7 +13,7 @@ import { slackThreadTarget } from "./slack-auth";
 import { logSlackHistoryRead } from "./slack-timing";
 import {
   claimSlackHistoryRead, compactSlackMessage, hydrateSlackChannelCache, readSlackChannelCache,
-  type CachedSlackChannelMessage, type CachedSlackMessage,
+  MAX_CHANNEL_MESSAGES, type CachedSlackChannelMessage, type CachedSlackMessage,
 } from "./slack-thread-cache";
 import { isSlackFileUrl, requestSlack } from "./slack-webhook";
 import { isExternalSlackSender, memberScope, record, requireMember, type MemberAuth } from "./tool-support";
@@ -191,9 +191,15 @@ type HistoryOptions = {
   oldest?: string;
   threadTs?: string;
   useHydratedCache?: boolean;
+  /**
+   * Until Slack lists the app, answer from saved messages first and ask Slack only for a channel without any. A turn
+   * that looks around a whole team would otherwise get one channel a minute.
+   */
+  savedFirst?: boolean;
 };
 
 const PARTIAL_CACHE_NOTE = "Slack rate limited full channel history, so only recent messages observed directly by Waka are shown. Earlier messages may be missing.";
+const SAVED_NOTE = `These are messages Waka saved: only the last 24 hours, and at most ${MAX_CHANNEL_MESSAGES}. Earlier ones are not shown. Read them with beforeTs, set to the oldest ts here.`;
 const WINDOW_CACHE_NOTE = "Slack rate limited full channel history, so only cached messages from the last 24 hours are shown. Older channel history could not be loaded.";
 
 async function formatHistoryResult(
@@ -252,6 +258,7 @@ async function formatHistoryResult(
     newerMessagesUnread: extra.newerMessagesUnread || undefined,
     note: notes.length ? notes.join(" ") : undefined,
     messages: newest.slice(0, count),
+    saved: !!extra.cacheNote,
   };
 }
 
@@ -262,7 +269,7 @@ function cachedChannelFallback(
 ) {
   if (!cached) return null;
   const toolRead = !options.useHydratedCache;
-  const cacheNote = !cached.hydrated ? PARTIAL_CACHE_NOTE : toolRead ? WINDOW_CACHE_NOTE : undefined;
+  const cacheNote = options.savedFirst ? SAVED_NOTE : !cached.hydrated ? PARTIAL_CACHE_NOTE : toolRead ? WINDOW_CACHE_NOTE : undefined;
   const cacheHasMore = !cached.hydrated || toolRead;
   return formatHistoryResult(source, cached.messages, options, {
     hasMoreUpstream: false,
@@ -294,6 +301,15 @@ export async function readHistory(source: Source, options: HistoryOptions) {
     if (cached?.hydrated) {
       logSlackHistoryRead({ orgId: source.orgId, kind: "channel", source: "cache", started });
       return formatHistoryResult(source, cached.messages, options, { hasMoreUpstream: false, newerMessagesUnread: false });
+    }
+  }
+
+  if (canUseChannelCache && historyLimits.unlisted && options.savedFirst) {
+    const cached = await readSlackChannelCache(source.connectionId!, channel, source.nowMs).catch(() => null);
+    const saved = await cachedChannelFallback(source, cached, { ...options, limit: MAX_CHANNEL_MESSAGES });
+    if (saved) {
+      logSlackHistoryRead({ orgId: source.orgId, kind: "channel", source: "cache", started });
+      return saved;
     }
   }
 

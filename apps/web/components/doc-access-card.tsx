@@ -9,7 +9,7 @@ import { PageLoadError } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { sendDocRequestAnswer } from "@/lib/api/real-client";
-import { DOC_ACCESS_COPY, docAccessText, settlesDocRequest, type DocRequestAnswer } from "@/lib/doc-access-copy";
+import { DOC_ACCESS_COPY, docAccessText, settlesDocRequest, type DocRequestAnswer } from "@waka/protocol/doc-access-copy";
 import { docReaderPath } from "@/lib/doc-path";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale } from "@/lib/i18n";

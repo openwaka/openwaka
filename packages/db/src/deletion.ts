@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { and, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 
-import { CHARGE_ROW_ID_PREFIX, JOB_ID, UNATTRIBUTED_CHARGE_CHANNEL, ensureChat, jobPrefix, webThreadId } from "./chat";
+import { CHARGE_ROW_ID_PREFIX, JOB_ID, UNATTRIBUTED_CHARGE_CHANNEL, ensureChat, jobPrefix, privateChatPrefix, webThreadId } from "./chat";
 import { poolSlots } from "./pool-slots";
 import { deleteConnections } from "./connector-tool-policy";
 import {
@@ -476,7 +476,7 @@ async function deleteChatStateForMembers(
     `);
     // Every conversation, including drafts that never got a chat row.
     for (const { table, key } of WEB_STATE) await db.execute(sql`DELETE FROM ${table} WHERE key_prefix = 'web' AND ${webConversationOf(key, memberId)} IS NOT NULL`);
-    await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix IN (${jobPrefix(memberId)}, ${DOC_REQUEST_PREFIX + memberId})`);
+    await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix IN (${privateChatPrefix(memberId)}, ${jobPrefix(memberId)}, ${DOC_REQUEST_PREFIX + memberId})`);
     await deleteNextStepActionsForMember(memberId, db);
   }
   await purgeImessageChatState(db, input.memberIds);

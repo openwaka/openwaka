@@ -1,7 +1,8 @@
 import { db, deleteUserDatabaseRecords, requireRow, starterClaimHashes, starterSubjectHashes, tables } from "@waka/db";
-import { and, eq, inArray, isNotNull } from "drizzle-orm";
+import type { MemberContext } from "@waka/protocol/api";
+import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, describe, it, mock } from "node:test";
@@ -11,6 +12,7 @@ import { DELETE as deleteTeam } from "@/app/api/orgs/[orgId]/route";
 import { previewStarterRewards } from "../api/starter-rewards";
 import { canCreateTeam } from "./team-limit";
 import { GET as meContext } from "@/app/api/me/context/route";
+import { POST as pushDevice } from "@/app/api/me/push-device/route";
 
 import { captureProductEvents } from "../analytics/capture-fixture";
 import { paymentAttribution } from "../analytics/attribution";
@@ -28,6 +30,7 @@ process.env.BETTER_AUTH_SECRET ||= "local-test-secret-at-least-32-chars";
 process.env.BETTER_AUTH_URL ||= "http://localhost:3000";
 // Tests create many teams. "one team per deployment" below checks the default (lib/auth/team-limit.ts).
 process.env.WAKA_MULTI_TEAM = "1";
+process.env.WAKA_FLAG_NATIVE_CLIENT = "1";
 resetAuthForTests();
 const BASE = process.env.BETTER_AUTH_URL;
 
@@ -160,6 +163,183 @@ describe("email code sign-in", () => {
     const updated = await db.query.user.findFirst({ where: { email: newAddress } }).then(requireRow);
     assert.equal(updated.id, user.id);
     assert.equal(updated.emailVerified, true);
+  });
+
+  it("tells the Waka app which ways to sign in the login page offers and what the person agrees to, without a session", async (t) => {
+    const legal = { terms: "https://example.com/terms", privacy: null };
+    const env: NodeJS.ProcessEnv = {
+      ...process.env, SLACK_CLIENT_ID: "", GOOGLE_CLIENT_ID: "", AISA_OAUTH_CLIENT_ID: "", TEAMS_SIGN_IN: "", WAKA_TERMS_URL: legal.terms, WAKA_PRIVACY_URL: "",
+    };
+    t.mock.property(process, "env", env);
+    const methods = async () => {
+      const response = await (await getAuth()).handler(new Request(`${BASE}/api/auth/native-app/methods`));
+      assert.equal(response.status, 200, await response.clone().text());
+      return response.json();
+    };
+    assert.deepEqual(await methods(), { methods: ["email"], legal });
+    Object.assign(env, { SLACK_CLIENT_ID: "client", SLACK_CLIENT_SECRET: "" });
+    assert.deepEqual(await methods(), { methods: ["email"], legal }, "half a configuration shows no button on the login page either");
+    Object.assign(env, { SLACK_CLIENT_SECRET: "secret" });
+    assert.deepEqual(await methods(), { methods: ["slack", "email"], legal });
+    // The login page starts what the address names. What this list leaves out has nowhere to send the browser.
+    resetAuthForTests();
+    t.after(resetAuthForTests);
+    for (const [provider, status] of [["slack", 200], ["google", 404], ["microsoft", 404], ["aisa", 404]] as const) {
+      const started = await post("/sign-in/social", { provider, callbackURL: "/login", errorCallbackURL: "/login" });
+      assert.equal(started.status, status, `${provider}: ${await started.clone().text()}`);
+      assert.equal("url" in await started.json(), status === 200, provider);
+    }
+    Object.assign(env, { AISA_OAUTH_CLIENT_ID: "client", AISA_OAUTH_CLIENT_SECRET: "secret" });
+    assert.deepEqual(await methods(), { methods: ["slack", "aisa", "email"], legal });
+    Object.assign(env, {
+      GOOGLE_CLIENT_ID: "client", GOOGLE_CLIENT_SECRET: "secret",
+      TEAMS_SIGN_IN: "1", TEAMS_APP_ID: randomUUID(), TEAMS_APP_PASSWORD: "secret", TEAMS_TENANT_ID: "", TEAMS_ALLOWED_TENANTS: "",
+      BETTER_AUTH_URL: "https://app.example.test",
+    });
+    assert.deepEqual(await methods(), { methods: ["slack", "google", "microsoft", "aisa", "email"], legal });
+  });
+
+  /** A browser that is signed in, and an app that asks it for a session. */
+  async function nativeSignIn(name: string) {
+    const email = newEmail(name);
+    const signedIn = await post("/sign-in/email-otp", { email, otp: await mintSignInCode(email) });
+    assert.equal(signedIn.headers.get("set-auth-token"), null, "page scripts must not see the browser's token");
+    const cookie = cookieHeader(signedIn);
+    const verifier = randomBytes(32).toString("base64url");
+    const issue = async () => {
+      const response = await post("/native-app/code", { challenge: createHash("sha256").update(verifier).digest("base64url") }, { cookie });
+      assert.equal(response.status, 200, await response.clone().text());
+      return await response.json() as { code: string; digits: string };
+    };
+    return { email, cookie, issue, redeem: (code: string, using = verifier) => post("/native-app/session", { code, verifier: using }) };
+  }
+
+  it("gives the Waka app a session of its own, only for the code and verifier it asked with", async () => {
+    const { email, cookie, issue, redeem } = await nativeSignIn("native-app");
+    const team = await createInvitingTeam();
+    const user = await db.query.user.findFirst({ where: { email } }).then(requireRow);
+    await db.insert(tables.member).values({ id: randomUUID(), userId: user.id, organizationId: team.id, role: "member" });
+    const signedInAt = new Date(Date.now() - 60 * 60 * 1000);
+    await db.update(tables.session).set({ createdAt: signedInAt }).where(eq(tables.session.userId, user.id));
+    const context = (token: string) => meContext(new Request(`${BASE}/api/me/context`, { headers: { authorization: `Bearer ${token}` } }));
+
+    const anonymous = await post("/native-app/code", { challenge: randomBytes(32).toString("base64url") });
+    assert.equal(anonymous.status, 401);
+
+    const { code, digits } = await issue();
+    const other = randomBytes(32).toString("base64url");
+    assert.equal((await redeem(code, other)).status, 400, "another app may see the link");
+    assert.equal((await redeem(digits, other)).status, 400, "and someone may read the page");
+    const redeemed = await redeem(code);
+    assert.equal(redeemed.status, 200, await redeemed.clone().text());
+    const token = redeemed.headers.get("set-auth-token");
+    assert.ok(token);
+    assert.equal((await redeem(code)).status, 400, "a code works once");
+    assert.equal((await redeem(digits)).status, 400, "and takes the digits with it");
+    const me = await context(token);
+    assert.equal(me.status, 200);
+    assert.equal((await me.json() as { orgId: string }).orgId, team.id);
+
+    const sessions = await db.query.session.findMany({ where: { userId: user.id } });
+    assert.equal(sessions.length, 2);
+    // Opening the app must not count as a recent sign-in, which unlocks account changes.
+    assert.ok(sessions.every((session) => session.createdAt.getTime() === signedInAt.getTime()));
+    for (const session of sessions) assert.equal((await context(session.token)).status, 401, "a token as the database stores it is refused");
+
+    const late = await issue();
+    assert.equal((await post("/sign-out", {}, { cookie })).status, 200);
+    assert.equal((await redeem(late.code)).status, 400, "signing out in the browser cancels an unredeemed code");
+    assert.equal((await context(token)).status, 200, "and leaves the app signed in");
+  });
+
+  it("takes the six digits that the page shows, and ends the request after five wrong codes", async () => {
+    const { issue, redeem } = await nativeSignIn("native-digits");
+    const wrong = (digits: string) => String((Number(digits) + 1) % 1_000_000).padStart(6, "0");
+
+    const { digits } = await issue();
+    assert.match(digits, /^\d{6}$/);
+    for (let guess = 1; guess < 5; guess++) assert.equal((await redeem(wrong(digits))).status, 400);
+    const redeemed = await redeem(digits);
+    assert.equal(redeemed.status, 200, await redeemed.clone().text());
+    assert.ok(redeemed.headers.get("set-auth-token"));
+
+    const guessed = await issue();
+    for (let guess = 1; guess <= 5; guess++) assert.equal((await redeem(wrong(guessed.digits))).status, 400);
+    assert.equal((await redeem(guessed.digits)).status, 400);
+    assert.equal((await redeem(guessed.code)).status, 400, "the link goes with it");
+
+    const first = await issue();
+    const second = await issue();
+    assert.equal((await redeem(first.code)).status, 400, "a page that asks again replaces what it showed");
+    assert.equal((await redeem(second.digits)).status, 200);
+  });
+
+  it("opens the Waka app only to someone in a team that has it", async (t) => {
+    t.after(() => { process.env.WAKA_FLAG_NATIVE_CLIENT = "1"; });
+    const { email, cookie } = await nativeSignIn("native-flag");
+    const ask = async (flag: string) => {
+      process.env.WAKA_FLAG_NATIVE_CLIENT = flag;
+      const response = await post("/native-app/code", { challenge: randomBytes(32).toString("base64url") }, { cookie });
+      const { code } = await response.json() as { code: string };
+      return response.status === 200 ? 200 : [response.status, code];
+    };
+    const [first, second] = [await createInvitingTeam(), await createInvitingTeam()];
+    const closed = [403, "NATIVE_APP_NOT_OPEN"];
+    assert.deepEqual(await ask(""), closed);
+    assert.deepEqual(await ask(second.id), closed, "this person has no team");
+    const user = await db.query.user.findFirst({ where: { email } }).then(requireRow);
+    await db.insert(tables.member).values([first, second].map(({ id }) => ({ id: randomUUID(), userId: user.id, organizationId: id, role: "member" })));
+    assert.deepEqual(await ask(""), closed);
+    assert.equal(await ask(second.id), 200, "one of their teams is enough");
+  });
+
+  it("keeps a phone with the one sign-in that is on it, until that ends", async (t) => {
+    const [first, team] = [await createInvitingTeam(), await createInvitingTeam()];
+    const signIn = async (name: string, teams: string[]) => {
+      const { email, issue, redeem } = await nativeSignIn(name);
+      const user = await db.query.user.findFirst({ where: { email } }).then(requireRow);
+      for (const organizationId of teams) await db.insert(tables.member).values({ id: randomUUID(), userId: user.id, organizationId, role: "member" });
+      return { userId: user.id, app: (await redeem((await issue()).code)).headers.get("set-auth-token")! };
+    };
+    const [ana, ben, nobody] = [await signIn("push-ana", [first.id, team.id]), await signIn("push-ben", [team.id]), await signIn("push-nobody", [])];
+    const register = async (app: string | null, body: unknown) => (await pushDevice(new Request(`${BASE}/api/me/push-device`, {
+      method: "POST", headers: { "content-type": "application/json", ...(app && { authorization: `Bearer ${app}` }) }, body: JSON.stringify(body),
+    }))).status;
+    const [phone, renewed] = [randomBytes(32).toString("hex"), randomBytes(80).toString("hex")];
+    const kept = async () => (await db.select({ token: tables.pushDevice.token, userId: tables.session.userId, team: tables.session.activeOrganizationId })
+      .from(tables.pushDevice).innerJoin(tables.session, eq(tables.session.id, tables.pushDevice.sessionId))
+      .where(inArray(tables.session.userId, [ana.userId, ben.userId, nobody.userId]))).sort((a, b) => a.token.length - b.token.length);
+    const ios = (token: unknown) => ({ platform: "ios", token });
+
+    // iOS asks a person only once, so the app has it ask only where something can come.
+    const comes = async () => ((await (await meContext(new Request(`${BASE}/api/me/context?user`, { headers: { authorization: `Bearer ${ana.app}` } }))).json()) as MemberContext).push;
+    assert.equal(await comes(), undefined);
+    t.mock.property(process, "env", { ...process.env, APNS_KEY_ID: "KEY1234567", APNS_TEAM_ID: "TEAM123456", APNS_PRIVATE_KEY: "key" });
+    assert.equal(await comes(), true);
+    for (const body of [ios("abc"), ios(phone.toUpperCase()), ios(`${phone}/../${phone}`), ios(phone + "\n"), ios(null), { platform: "android", token: phone }, { ...ios(phone), userId: ben.userId }, null]) {
+      assert.equal(await register(ana.app, body), 400, JSON.stringify(body));
+    }
+    assert.deepEqual([await register(null, ios(phone)), await register(ana.app.split(".")[0]!, ios(phone)), await register(nobody.app, ios(phone))], [401, 401, 403]);
+    assert.deepEqual(await kept(), []);
+
+    assert.equal(await register(ana.app, ios(phone)), 204);
+    assert.deepEqual(await kept(), [{ token: phone, userId: ana.userId, team: first.id }], "the app shows her first team, so the phone gets its news");
+    assert.equal((await post("/organization/set-active", { organizationId: team.id }, { authorization: `Bearer ${ana.app}` })).status, 200);
+    assert.deepEqual([await register(ana.app, ios(phone)), await kept()], [204, [{ token: phone, userId: ana.userId, team: team.id }]]);
+    assert.deepEqual([await register(ana.app, ios(renewed)), await kept()], [204, [{ token: renewed, userId: ana.userId, team: team.id }]], "a new token takes the old one's place");
+
+    assert.deepEqual([await register(ben.app, ios(renewed)), await kept()], [204, [{ token: renewed, userId: ben.userId, team: team.id }]], "the phone is his once he signs in on it");
+    assert.equal(await register(ana.app, ios(phone)), 204);
+    assert.deepEqual((await kept()).map(({ userId }) => userId), [ana.userId, ben.userId]);
+    assert.equal((await post("/sign-out", {}, { authorization: `Bearer ${ben.app}` })).status, 200);
+    assert.deepEqual((await kept()).map(({ userId }) => userId), [ana.userId]);
+
+    process.env.WAKA_FLAG_NATIVE_CLIENT = "";
+    try {
+      assert.equal(await register(ana.app, ios(phone)), 404, "the app is not open to this team");
+    } finally {
+      process.env.WAKA_FLAG_NATIVE_CLIENT = "1";
+    }
   });
 
   it("asks self-registered users to name a team, and gives each a separate Default team on a deep link", async () => {

@@ -15,7 +15,7 @@ import {
   localizeApprovalOutcome,
 } from "@waka/protocol/approval-copy";
 import type { Locale } from "../../lib/locale";
-import { splitScript } from "../../lib/script-approval";
+import { splitScript } from "@waka/protocol/script-approval";
 
 import { memberLocale as chatLocale } from "./chat-link-copy";
 import { memberLocale } from "./connector-sign-in";

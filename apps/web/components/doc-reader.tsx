@@ -53,7 +53,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { authClient } from "@/lib/auth/client";
 import { docsErrorText, docsRequest, DocsRequestError } from "@/lib/docs-client";
 import { docUrl } from "@/lib/docs-origin";
-import { DOC_ACCESS_COPY } from "@/lib/doc-access-copy";
+import { DOC_ACCESS_COPY } from "@waka/protocol/doc-access-copy";
 import { docReaderPath } from "@/lib/doc-path";
 import { visibleEmail } from "@/lib/utils";
 

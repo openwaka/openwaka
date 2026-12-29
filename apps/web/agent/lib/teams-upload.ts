@@ -7,7 +7,7 @@ import { z } from "zod";
 import { parseChatUploadUrl, readChatUpload } from "../../lib/api/chat-upload";
 import { readImportBytes } from "../../lib/api/skill-import-body";
 import { resolveRequestUserId } from "../../lib/auth/session-user";
-import { CHAT_UPLOAD_MAX_FILES, TEAMS_FILES_MAX_BYTES } from "../../lib/chat-upload-limits";
+import { CHAT_UPLOAD_MAX_FILES, TEAMS_FILES_MAX_BYTES } from "@waka/protocol/chat-upload-limits";
 import { readTeamsSettings } from "../../lib/teams-config";
 import { verifiedTeamsConversation } from "./teams-directory";
 import { teamsDestination } from "./teams-scheduled";

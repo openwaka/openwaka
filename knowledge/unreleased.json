@@ -3,5 +3,10 @@
     "id": "goals-in-slack",
     "reason": "Goals started in a Slack thread are awaiting release.",
     "terms": ["ongoing goals in Slack", "start a goal in Slack"]
+  },
+  {
+    "id": "waka-app",
+    "reason": "The app for phones and computers is awaiting release.",
+    "terms": ["the Waka app", "Jobs from me", "a private chat from another app", "Continue the quote from Telegram"]
   }
 ]

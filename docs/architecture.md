@@ -18,13 +18,14 @@ OpenWaka is one Next.js application that hosts both the team console and the age
 | Shared records | [Drizzle](https://orm.drizzle.team/) · [PostgreSQL](https://www.postgresql.org/) · [Neon](https://neon.com/) | [`@waka/db`](../packages/db) gives the console and agent one schema and query layer for teams, tasks, billing and integration settings. |
 | Durable files and isolated commands | [Amazon S3](https://aws.amazon.com/s3/) · [Vercel Sandbox](https://vercel.com/docs/vercel-sandbox) | [Object storage](../packages/db/src/object-store.ts) holds files, skills and Doc versions. A [session policy](../packages/db/src/sandbox-credentials.ts) restricts which paths the shell can mount. |
 | Connected accounts and tools | [OOMOL connectors](integrations.md#connectors) ([OpenConnector](https://github.com/oomol-lab/open-connector)) · [Model Context Protocol](https://modelcontextprotocol.io/) | The [connector client](../packages/connector-client) calls connected apps and team-configured MCP servers. The agent checks [approval rules](security.md#actions-that-need-a-members-approval) before dispatch. |
+| Apps for iOS, Android, macOS and Windows | [Native Shell](https://github.com/longbridge/nsh) | The [native client](channels.md#native-client) shows web chat and [jobs](channels.md#jobs), the team, chat apps, integrations and Docs. [`@waka/protocol`](../packages/protocol) is [all it shares](#native-client) with the web app. |
 
 Production deployments require Vercel. Local development uses Docker and a [local file store](../apps/web/lib/api/blob-runtime.ts) but still needs AI Gateway for model replies, unless `WAKA_MODEL_BASE_URL` points at your own OpenAI-compatible endpoint. The [Docker Compose stack](../docker/README.md) runs the app, PostgreSQL, S3-compatible storage and the sandbox on one machine for a trial, with the same need for AI Gateway. See [hosting requirements](../README.md#deploy-on-vercel) and the [full dependency catalog](dependencies.md) for package versions, local patches and security advisories.
 
 ## Dependency security
 
 <!-- npm-audit:start -->
-**npm registry** · 2026-12-28 09:59 UTC · Stale after 2026-12-29 09:59 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
+**npm registry** · 2026-12-28 12:00 UTC · Stale after 2026-12-29 12:00 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
 
 | Severity | Production (908) | All (1,310) |
 | --- | ---: | ---: |
@@ -72,7 +73,7 @@ Each channel is an Eve channel in [`agent/channels/`](../apps/web/agent/channels
 
 | Channel | Endpoint | Sender resolved by | Reply |
 | --- | --- | --- | --- |
-| Web chat | `POST /eve/v1/web` (send), `GET /eve/v1/web` (history) | The Better Auth session cookie and the console's active team ([`web-member.ts`](../apps/web/agent/lib/web-member.ts)). No signed-in member gets `401`. Each member has a main chat and a [thread per web goal](channels.md#web-chat), private until the owner adds people. | Streamed in the same HTTP response as text, followed by any open approval or question as numbered options. |
+| Web chat, also in the [native client](../apps/client) | `POST /eve/v1/web` (send), `GET /eve/v1/web` (history) | The Better Auth session (a cookie, or the client's [bearer token](auth-and-teams.md#signing-in-to-the-native-client)) and the console's active team ([`web-member.ts`](../apps/web/agent/lib/web-member.ts)). No signed-in member gets `401`. Each member has a main chat and a [thread per web goal](channels.md#web-chat), private until the owner adds people. | Streamed in the same HTTP response as text, followed by any open approval or question as numbered options. |
 | WhatsApp | `GET`/`POST /eve/v1/whatsapp` | The sender's `WhatsappBinding` ([`whatsapp-intake.ts`](../apps/web/agent/lib/whatsapp-intake.ts)). A one-time link code links an account; an unlinked sender gets a sign-in link; unsupported regions get a notice. | One message per completed reply through the WhatsApp Cloud API ([`whatsapp.ts`](../apps/web/agent/channels/whatsapp.ts)). Files go out with `send_file`. |
 | Telegram | `POST /eve/v1/telegram` | The sender's `TelegramBinding`, private chats only ([`telegram-intake.ts`](../apps/web/agent/lib/telegram-intake.ts)); `/start <code>` links an account. Approval buttons are accepted from linked members only. | One Telegram message per completed reply. |
 | iMessage | `POST /eve/v1/imessage` | The sender's `ImessageBinding`, 1:1 chats only ([`imessage-intake.ts`](../apps/web/agent/lib/imessage-intake.ts)). Webhooks come from one provider, [Linq](https://linqapp.com) or [Photon](https://photon.codes), and are signed. A one-time link code plus a YES reply links a phone number or Apple ID. | One message per completed reply through the provider's API ([`imessage.ts`](../apps/web/agent/channels/imessage.ts)). Approvals are typed replies. |
@@ -82,6 +83,10 @@ After authentication the principal carries `orgId`, `userId` and `memberId`. Eve
 
 Chat SDK keeps subscriptions, locks and thread history for the channels in `chat_state_*` tables, namespaced by a key prefix per channel.
 
+### Native client
+
+The [native client](../apps/client) draws its own screens in [Native Shell](https://github.com/longbridge/nsh)'s TSX, which does not mix with React, so it shares no pages or components with the web app. The two share only [`@waka/protocol`](../packages/protocol): parsers, approval texts and the [answers of the API routes](../packages/protocol/src/api.ts), with no screens and no runtime dependencies. The web app imports it by name and the client by relative path, because the client's CI jobs and Native Shell install no npm packages; the [headless job](../.github/workflows/client.yml) checks out only these two folders, so any other import fails there. Routes check their answers against these types with `satisfies`, and a field stays for as long as installed apps read it, because they are not redeployed with the server.
+
 ## Data model
 
 [`schema.ts`](../packages/db/src/schema.ts) is the source of truth. Existing databases with the four completed entries in `_prisma_migrations` register the baseline under `drizzle.__drizzle_migrations`. A different legacy history stops the migration before any changes. Fresh databases execute the baseline. Better Auth owns the first group; keep those structures unchanged and add fields only through Better Auth's `additionalFields`.
@@ -89,7 +94,8 @@ Chat SDK keeps subscriptions, locks and thread history for the channels in `chat
 | Model | Purpose |
 | --- | --- |
 | `User` | A person. Also stores their time zone and interface locale. |
-| `Session` | A Better Auth browser session. Holds the active team (`activeOrganizationId`). |
+| `Session` | A Better Auth session of a browser or a [native client](channels.md#native-client). Holds the active team (`activeOrganizationId`). |
+| `push_device` | The phone that a native client's session is on, for its [notifications](channels.md#phone-notifications). Deleted with the session. |
 | `Account` | A Better Auth sign-in credential for a user (for example Google). |
 | `Verification` | Better Auth one-time tokens, including email sign-in codes. |
 | `Organization` | A team. Name, slug, logo, the agent's display name, its time zone, whether Waka [covers for absent teammates](channels.md#out-of-office-cover) and may [use websites](agent.md#cloud-browser), when a person last wrote, the shared invite-link token, the Stripe customer and auto top-up settings. |
@@ -160,6 +166,7 @@ One row per key prefix, in alphabetical order, so that branches adding entries r
 | `openwaka:stopped-run` | The steps of [stopped task runs](scheduled-tasks.md#continuing-a-stopped-run) (encrypted). |
 | `openwaka:usage-alert` | The balance that [usage alerts](billing.md#emails) measure against and the alerts already sent. |
 | `openwaka:waiting-approval` | Open approval cards of the [Activity page](channels.md#activity-page). |
+| `private-chat:{memberId}` | The session behind [a member's private chat](channels.md#continuing-from-another-chat-app): the encrypted session and sender identity, without message text. It goes when the session ends, 30 days after the last message, or with the member or team. |
 
 The Drizzle schema includes CHECK constraints and partial unique indexes. PostgreSQL trigger functions and triggers live in the baseline SQL.
 
@@ -228,7 +235,7 @@ Whoever decides is chosen once, when the request is made. If the creator leaves 
 
 A Doc with [live data](#live-data-in-docs) is never shared from the card, because sharing it needs a look at the rows. The card says so and keeps its buttons. After the member was added under Share, or in chat, **Allow viewing** sends them the link. When the data comes from a teammate's personal account, only that teammate can share it.
 
-A card in web chat reads its state from the request each time it is shown. A card in Slack or Teams changes when its reader presses a button, so an older one can still show buttons. Pressing them then says how the request ended. [Tests](../apps/web/agent/lib/doc-access.test.ts)
+A card in web chat or the [native client](channels.md#native-client) reads its state from the request each time it is shown. A card in Slack or Teams changes when its reader presses a button, so an older one can still show buttons. Pressing them then says how the request ended. [Tests](../apps/web/agent/lib/doc-access.test.ts)
 
 ### Live data in Docs
 

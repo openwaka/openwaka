@@ -72,6 +72,13 @@ export async function requireOrgAdmin(
   return ctx;
 }
 
+/** Where a member starts a connection. The native client marks its requests with `?from=app`. */
+export type ConnectEntry = "console" | "app";
+
+export function connectEntry(request: Request): ConnectEntry {
+  return new URL(request.url).searchParams.get("from") === "app" ? "app" : "console";
+}
+
 export function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,

@@ -12,8 +12,9 @@ import {
   type RecentRunOutcome,
   type ScheduledRunJob,
 } from "@waka/db";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { parseModelCommand } from "../../lib/model-command";
+import { pushFailure } from "../../lib/push";
 import { formatAisaUsd } from "../tools/aisa";
 import { currentBoard, goalRoom, pauseGoalWithNotice, postGoalPaused, retryGoal } from "./goals";
 import { reminderChannelNames } from "./identity";
@@ -25,6 +26,7 @@ import { tellRunCreator } from "./slack-run-notice";
 import { quietTasks } from "./quiet-question";
 import { mayAsk } from "./scheduled-ask";
 import { waitingInChat } from "./scheduled-budget";
+import { finishScheduledRun } from "./scheduled-result";
 import { approvedActionsNote } from "./scheduled-consent-run";
 import { readTeamsDestination } from "./teams-scheduled";
 import { telegramAuth } from "./telegram-auth";
@@ -219,6 +221,7 @@ export async function dispatchDueReminders(send: Dispatch, now = new Date(), { r
   const { outcomes } = await pollDueReminders({ now, reminderIds, dispatch: (job) => jobs.push(job), passOver: quiet.passOver });
   // The poll pauses a goal whose creator left the team, and only then skips with this reason.
   for (const { reminderId, outcome, reason } of outcomes) {
+    if (outcome === "failed" && reason) pushFailure({ reminderId }, reason);
     if (outcome === "skipped" && (reason === "slack_member_unavailable" || reason === "web_member_unavailable")) await postGoalPaused(reminderId, "access");
   }
   const errors: unknown[] = [];
@@ -281,10 +284,7 @@ export async function dispatchScheduledTurn(send: Dispatch, job: ScheduledRunJob
     }
     // An admission without a receipt is ambiguous. Keep the existing unknown outcome and never dispatch it again.
     if (reason) {
-      await db
-        .update(tables.message)
-        .set({ status: "failed", error: reason, finishedAt: new Date() })
-        .where(and(eq(tables.message.id, turn.segmentId), eq(tables.message.status, "unknown")));
+      await finishScheduledRun(turn.segmentId, reason);
       if (target.platform === "slack") await tellRunCreator(turn.segmentId, { ran: false });
     } else {
       console.error("Eve could not confirm scheduled dispatch", { occurrenceId });

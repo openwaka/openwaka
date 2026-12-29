@@ -10,7 +10,7 @@ import { ChatMedia } from "@/components/chat-media";
 import { CommunityUrl } from "@/components/community-url";
 import { ChatDocCard, ChatEmail, ChatFileCard, ChatFileLink, mailtoAddress } from "@/components/chat-reply-parts";
 import { chatFileRefs, chatFileRef, type ChatFileRef } from "@/lib/chat-file-links";
-import { chatMediaLink } from "@/lib/chat-media";
+import { chatMediaLink } from "@waka/protocol/chat-media";
 import { createContext, memo, useContext, useMemo, type ComponentProps, type ReactNode } from "react";
 import { defaultComponents, Streamdown } from "streamdown";
 

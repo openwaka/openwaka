@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { byteRange } from "./api/chat-file";
-import { chatFileLink, chatMediaLink, chatMediaType, isChatDocLink } from "./chat-media";
+import { chatFileLink, chatMediaLink, chatMediaType, isChatDocLink } from "@waka/protocol/chat-media";
 
 const ORIGIN = "https://waka.example";
 const HASH = "a".repeat(64);

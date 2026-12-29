@@ -8,7 +8,7 @@ import Link from "next/link";
 import { X } from "lucide-react";
 import { toast } from "sonner";
 
-import { EventFields, NEW_EVENT_DRAFT, createWebhookAutomation, type CreatedEvent } from "@/components/event-form-fields";
+import { WebhookDestination, canDeliver, useEventChoices, EventFields, NEW_EVENT_DRAFT, createWebhookAutomation, type CreatedEvent } from "@/components/event-form-fields";
 import { MemberTemplates } from "@/components/automation-templates";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { templateCopy } from "@/lib/automation-template-copy";
@@ -110,7 +110,7 @@ export function ReminderFormDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] gap-4 overflow-y-auto p-6 sm:max-w-[520px]" showCloseButton={false} finalFocus={finalFocus}>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] gap-4 overflow-y-auto p-6 sm:max-w-[520px] md:has-[form[data-event]]:max-w-[900px]" showCloseButton={false} finalFocus={finalFocus}>
         {shown ? <ReminderFormBody key={shown.key} mode={shown.mode} onClose={onClose} onSaved={onSaved} onEventCreated={onEventCreated} /> : null}
       </DialogContent>
     </Dialog>
@@ -170,6 +170,7 @@ function ReminderFormBody({
   const [typedInstruction, setInstruction] = React.useState(initial.instruction);
   const [trigger, setTrigger] = React.useState<"schedule" | "event">((mode.kind === "create" && mode.trigger) || "schedule");
   const onEvent = trigger === "event";
+  const { choices: destinations } = useEventChoices(onEvent);
   const [eventDraft, setEventDraft] = React.useState(NEW_EVENT_DRAFT);
   // A script reads the event itself, so its instruction only says what the script does.
   const onScript = onEvent && eventDraft.script;
@@ -235,7 +236,7 @@ function ReminderFormBody({
     if (!instruction.trim() || Array.from(instruction.trim()).length > 2000) next.instruction = t(onScript ? "eventErrorPurpose" : "remindersErrorInstructionRequired");
     if (onEvent) {
       if (eventDraft.script && !eventDraft.scriptSource.trim()) next.script = t("eventErrorScript");
-      if (eventDraft.delivery.target === "slack" && !eventDraft.delivery.channel) next.target = t("eventChooseChannel");
+      if (!canDeliver(eventDraft.delivery, destinations)) next.target = t(eventDraft.delivery.target === "slack" && !eventDraft.delivery.channel ? "eventChooseChannel" : "eventTargetUnavailable");
       setErrors(next);
       if (Object.keys(next).length || saving || !organizationId) return;
       setSaving(true);
@@ -538,7 +539,26 @@ function ReminderFormBody({
     </>
   );
   const form = (
-        <form noValidate onSubmit={handleSave} className="space-y-4">
+        <form noValidate onSubmit={handleSave} data-event={onEvent || undefined} className="space-y-4">
+          <div className={onEvent ? "grid gap-6 md:grid-cols-2" : undefined}>
+          <div className="min-w-0 space-y-4">
+          {mode.kind === "create" ? (
+            <div className="space-y-2">
+              <span className={`block ${FIELD_LABEL}`}>{t("automationsWhen")}</span>
+              <Tabs value={trigger} onValueChange={(value) => {
+                setTrigger(value === "event" ? "event" : "schedule");
+                setErrors({});
+              }}>
+                {/* The longer choice wraps on a phone too narrow for both. */}
+                <TabsList aria-label={t("automationsWhen")} className="max-w-full max-sm:group-data-[orientation=horizontal]/tabs:h-auto">
+                  <TabsTrigger value="schedule" className="flex-none px-3 text-[13px] max-sm:h-auto max-sm:min-h-[30px] max-sm:self-stretch">{t("automationsOnSchedule")}</TabsTrigger>
+                  <TabsTrigger value="event" className="flex-initial px-3 text-[13px] max-sm:h-auto max-sm:min-h-[30px] max-sm:whitespace-normal">Webhook</TabsTrigger>
+                </TabsList>
+              </Tabs>
+            </div>
+          ) : null}
+
+          {onEvent && <p className="text-2sm text-muted-foreground">{t("eventAskInChat")}</p>}
           <div className="space-y-2">
             <label htmlFor="reminder-title" className={FIELD_LABEL}>
               {t("remindersFieldTitle")}
@@ -557,9 +577,16 @@ function ReminderFormBody({
           </div>
 
           <div className="space-y-2">
-            <label htmlFor="reminder-instruction" className={FIELD_LABEL}>
-              {t(onScript ? "eventPurpose" : "remindersFieldInstruction")}
-            </label>
+            <div className="flex flex-wrap items-center justify-between gap-1">
+              <label htmlFor="reminder-instruction" className={FIELD_LABEL}>
+                {t(onScript ? "eventPurpose" : "remindersFieldInstruction")}
+              </label>
+              {onEvent && !onScript && !instruction.trim() && <button type="button" className="text-xs text-primary" onClick={() => {
+                if (!title.trim()) setTitle(t("eventDemoTitle"));
+                setInstruction(t("eventDemoInstruction"));
+                setErrors(prev => ({ ...prev, title: undefined, instruction: undefined }));
+              }}>{t("eventDemo")}</button>}
+            </div>
             <Textarea
               id="reminder-instruction"
               placeholder={t(onScript ? "eventPurposePlaceholder" : onEvent ? "eventInstructionPlaceholder" : "remindersFieldInstructionPlaceholder")}
@@ -577,26 +604,20 @@ function ReminderFormBody({
             {lockedNote ? <p className="text-xs text-muted-foreground">{t(lockedNote)}</p> : null}
           </div>
 
-          {mode.kind === "create" ? (
-            <div className="space-y-2">
-              <span className={`block ${FIELD_LABEL}`}>{t("automationsWhen")}</span>
-              <Tabs value={trigger} onValueChange={(value) => {
-                setTrigger(value === "event" ? "event" : "schedule");
-                setErrors({});
-              }}>
-                {/* The longer choice wraps on a phone too narrow for both. */}
-                <TabsList aria-label={t("automationsWhen")} className="max-w-full max-sm:group-data-[orientation=horizontal]/tabs:h-auto">
-                  <TabsTrigger value="schedule" className="flex-none px-3 text-[13px] max-sm:h-auto max-sm:min-h-[30px] max-sm:self-stretch">{t("automationsOnSchedule")}</TabsTrigger>
-                  <TabsTrigger value="event" className="flex-initial px-3 text-[13px] max-sm:h-auto max-sm:min-h-[30px] max-sm:whitespace-normal">{t("automationsWhenEvent")}</TabsTrigger>
-                </TabsList>
-              </Tabs>
-            </div>
-          ) : null}
-
+          {onEvent && !onScript && <p className="text-2sm text-muted-foreground">{t("eventTeamTools")}</p>}
           {onEvent ? <EventFields value={eventDraft} errors={errors} onChange={(next) => {
             setEventDraft(next);
             setErrors((prev) => ({ ...prev, script: undefined, target: undefined, instruction: next.script === eventDraft.script ? prev.instruction : undefined }));
           }} /> : scheduleFields}
+          </div>
+          {onEvent && <div className="min-w-0 space-y-4 border-t pt-4 md:border-t-0 md:border-l md:pt-0 md:pl-6">
+            <WebhookDestination value={eventDraft.delivery} onChange={delivery => {
+              setEventDraft({ ...eventDraft, delivery });
+              setErrors(prev => ({ ...prev, target: undefined }));
+            }} error={errors.target} />
+            <p className="text-2sm text-muted-foreground">{t(onScript ? "eventAfterSave" : "eventAfterSaveAgent")}</p>
+          </div>}
+          </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               {t("cancel")}

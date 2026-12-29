@@ -92,11 +92,11 @@ export async function eventTriggers(actor: Actor, tx: Database = db) {
   }));
   const byId = new Map(sources.map(item => [item.id, item]));
   // A run skipped because its handler was paused has no output summary and did not run.
-  const latest = tx.select({ status: run.status, output: run.outputSummary }).from(run).where(and(
+  const latest = tx.select({ receivedAt: run.createdAt, status: run.status, output: run.outputSummary }).from(run).where(and(
     eq(run.handlerId, handler.id), inArray(run.status, ["completed", "failed", "skipped"]),
     or(ne(run.status, "skipped"), isNotNull(run.outputSummary)),
   )).orderBy(desc(run.createdAt)).limit(1).as("latest");
-  const handlers = await tx.select({ item: handler, platform: chats.platform, channelId: chats.channelId, installation: slackConnection.id, status: latest.status, output: latest.output,
+  const handlers = await tx.select({ item: handler, platform: chats.platform, channelId: chats.channelId, installation: slackConnection.id, lastRunReceivedAt: latest.receivedAt, status: latest.status, output: latest.output,
     createdBy: { id: user.id, name: user.name, image: user.image } }).from(handler)
     .leftJoin(user, eq(user.id, handler.createdByUserId))
     .leftJoin(chats, and(eq(chats.id, handler.targetChatId), eq(chats.organizationId, handler.organizationId)))
@@ -104,12 +104,13 @@ export async function eventTriggers(actor: Actor, tx: Database = db) {
     .leftJoinLateral(latest, sql`true`).where(and(eq(handler.organizationId, actor.organizationId),
       isNull(handler.reminderId), inArray(handler.sourceId, [...byId.keys()]), or(eq(handler.visibility, "org"), eq(handler.createdByUserId, actor.userId))))
     .orderBy(handler.title);
-  const items = handlers.map(({ item: { createdByUserId, ...item }, platform, channelId, installation, status, output, createdBy }) => ({
+  const items = handlers.map(({ item: { createdByUserId, ...item }, platform, channelId, installation, lastRunReceivedAt, status, output, createdBy }) => ({
     isCreator: createdByUserId === actor.userId, createdBy: createdBy && { ...createdBy, image: memberPhotoUrl(createdBy.id, createdBy.image) },
     deliveryPlatform: item.deliveryChannel === "chat" ? platform : null,
     deliverySlackChannel: platform === "slack" && installation && createdByUserId === actor.userId ? channelId : null,
     ...item, status: byId.get(item.sourceId)?.missingSubscription ? "paused" as const : item.status, source: byId.get(item.sourceId)!, canManage: createdByUserId === actor.userId || member.role === "admin",
     // Only the creator can inspect script output in the console.
+    lastRunReceivedAt,
     lastRun: status && { status, output: item.handlerType === "script" && createdByUserId === actor.userId && byId.get(item.sourceId)?.kind !== "app" ? output : null },
   }));
   return { sources, items };
@@ -358,6 +359,7 @@ export async function webhookSetup(token: string, userId: string, consume: boole
     if (!item) return missing;
     const member = await dbTx.query.member.findFirst({ where: { organizationId: item.organizationId, userId }, columns: { id: true, role: true } });
     if (!member || (item.ownerMemberId ? item.ownerMemberId !== member.id : member.role !== "admin" && item.createdByUserId !== userId)) return missing;
+    if (!consume && item.setupTokenConsumedAt) return { state: "used" } as const;
     if (item.setupTokenConsumedAt || !item.setupTokenExpiresAt || item.setupTokenExpiresAt <= new Date()) return expired;
     if (!consume) return { state: "ready" } as const;
     const nowUtc = sql`clock_timestamp() AT TIME ZONE 'UTC'`;

@@ -47,13 +47,13 @@ test("send an event to a joined Slack channel and change it to the creator's pri
     await openEvents(page);
     await page.getByRole("button", { name: "New automation" }).click();
     const form = page.getByRole("dialog");
-    await form.getByRole("tab", { name: "When something happens" }).click();
+    await form.getByRole("tab", { name: "Webhook" }).click();
     await form.getByLabel("Title").fill("Deal won");
     await form.getByLabel("What should Waka do?").fill("Summarize each new deal and its next steps.");
-    await form.getByRole("combobox", { name: "Send results to" }).click();
-    await page.getByRole("option", { name: "Slack channel" }).click();
-    await form.getByRole("combobox", { name: "Slack channel" }).click();
-    await page.getByRole("option", { name: "#sales" }).click();
+    await form.getByRole("button", { name: "Slack", exact: true }).click();
+    await form.getByRole("tab", { name: "Slack channel" }).click();
+    await form.getByRole("searchbox", { name: "Search Slack channels" }).fill("sale");
+    await form.getByRole("button", { name: "#sales" }).click();
     await form.getByText("Everyone in the channel can read the result.").waitFor();
     await shot(page, "desktop", "The approval warning and destination appear together before saving.");
     await form.getByRole("button", { name: "Create automation" }).click();

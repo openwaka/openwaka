@@ -483,6 +483,7 @@ test("custom APIs are renamed, turned off and reviewed for external access", asy
   const { source, external_access, kind } = ownProperties(await events.next());
   assert.deepEqual([source, external_access, kind], ["agent", false, "custom_api"]);
 
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = "off";
   for (const [input, reason] of [
     [{ api: "Nope", enabled: false }, /No custom API named/], [{ api: undefined, enabled: false }, /Name the custom API/], [{ api: "Orders", newName: "reports" }, /already taken/],
     [{ api: "Orders", newName: "x".repeat(61) }, /1–60 characters/], [{ api: "Orders", allowExternalChannels: false }, /Nothing changed/], [{ api: "Orders", enabled: true }, /Nothing changed/],

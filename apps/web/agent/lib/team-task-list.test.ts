@@ -61,5 +61,6 @@ test("a member can list every team task from another chat, and a shared room nev
   const tools = await reminderTools(room as unknown as DynamicContext);
   f.room.external = true;
   await assert.rejects(async () => tools!.list_scheduled_tasks.execute({ allTeam: true } as never, room as unknown as ToolContext), /verified internal chat/);
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = "off";
   assert.equal(await reminderTools(f.makeContext("CROOM") as unknown as DynamicContext), null, "external room");
 });

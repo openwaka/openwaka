@@ -397,13 +397,20 @@ test("export_doc_pdf scopes reads and cached Telegram and Slack deliveries to th
     channel: { state: { installationTeamId: team }, slack: { channelId: "CPDF", threadTs: "1.2", uploadFiles } },
   } as unknown as Parameters<typeof uploadDocPdf>[1], async () => {});
   await deliver(otherMember);
-  for (const flag of ["external", "guest", "unavailable"] as const) {
-    room[flag] = true;
-    const slack = context(memberAuth("waka-slack", creator, attrs("CPDF:1.2")));
-    await assert.rejects(async () => tool.execute(reader, slack), /unavailable/);
-    await assert.rejects(async () => publishDocTool(() => blobs, origin).execute({ title: "Report", markdown: "Body" }, slack), /unavailable/);
-    await deliver(creator);
-    room[flag] = false;
+  const prevExternalFlag = process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS;
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = "off";
+  try {
+    for (const flag of ["external", "guest", "unavailable"] as const) {
+      room[flag] = true;
+      const slack = context(memberAuth("waka-slack", creator, attrs("CPDF:1.2")));
+      await assert.rejects(async () => tool.execute(reader, slack), /unavailable/);
+      await assert.rejects(async () => publishDocTool(() => blobs, origin).execute({ title: "Report", markdown: "Body" }, slack), /unavailable/);
+      await deliver(creator);
+      room[flag] = false;
+    }
+  } finally {
+    if (prevExternalFlag === undefined) delete process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS;
+    else process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = prevExternalFlag;
   }
   assert.equal(uploadFiles.mock.callCount(), 0);
   await deliver(creator);

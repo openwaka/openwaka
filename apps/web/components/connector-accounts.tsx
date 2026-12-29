@@ -631,7 +631,7 @@ export function ConnectorAccountView({ service, accountId }: { service: string; 
                 </Button>
               </SettingRow>
             ) : null}
-            <SettingRow label={t("connectorDisconnectBtn")} hint={confirming ? t("connectorDisconnectAccountConfirm") : t("connectorDisconnectAccountHint")}>
+            <SettingRow label={t("connectorDisconnectBtn")} hint={confirming ? t(connectable ? "connectorDisconnectAccountConfirm" : "connectorDisconnectAccountConfirmUnavailable") : t("connectorDisconnectAccountHint")}>
               {confirming ? (
                 <div role="status" className="flex gap-2">
                   <Button type="button" variant="outline" disabled={disconnecting} onClick={() => setConfirming(false)}>

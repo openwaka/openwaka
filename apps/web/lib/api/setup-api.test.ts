@@ -415,6 +415,28 @@ describe("setup's required steps", () => {
     assert.equal(await setupRequired(actor), false);
   });
 
+  it("keeps teams that only connected a legacy third-party chat connector past setup", async () => {
+    const actor = await team();
+    await connectSlack(actor);
+    const connectionId = randomUUID();
+    await db.insert(tables.connection).values({
+      id: connectionId, organizationId: actor.organizationId, provider: "slack", accountLabel: "Legacy Slack",
+      status: "active", connectedByUserId: actor.userId, remoteUserId: randomUUID(),
+      connectedAccountId: "acct-legacy", providerConfigId: "cfg-legacy", remoteProjectId: "proj-legacy",
+    });
+    assert.equal(await setupRequired(actor), false);
+    assert.equal((await readSetupProgress(actor)).tools, true);
+    // Once the admin has chatted in web, disconnecting the legacy account never re-blocks setup.
+    const chatId = randomUUID();
+    await db.insert(tables.chat).values({ id: chatId, organizationId: actor.organizationId, platform: "web", channelId: randomUUID(), chatType: "p2p" });
+    const messageId = randomUUID();
+    await db.insert(tables.message).values({
+      id: messageId, turnId: messageId, chatId, organizationId: actor.organizationId, createdByUserId: actor.userId, role: "user", parts: [{ type: "text", text: "Hi" }],
+    });
+    await db.delete(tables.connection).where(eq(tables.connection.id, connectionId));
+    assert.equal(await setupRequired(actor), false);
+  });
+
   it("reach the console with the member's teams", async () => {
     const actor = await team();
     setSessionResolverForTests(async () => actor.userId);

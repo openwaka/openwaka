@@ -1,6 +1,7 @@
 import { db, readConnectionToolPolicy, toolPolicyStore } from "@waka/db";
 import type { ToolContext } from "eve/tools";
 import type { z } from "zod";
+import { HIDDEN_CHAT_APP_MESSAGE, isHiddenCatalogService } from "../../lib/connector-connect-mode";
 import { preferredPlatform } from "../../lib/integration-platforms";
 import { defaultConnectorToolPolicy } from "../lib/connector-approval";
 import { fitHints } from "../lib/connector-search";
@@ -71,13 +72,16 @@ export function discovery(d: Dispatch, scheduled: boolean, aisaConfigured = true
           return route.source === overlap.source && route.platform === overlap.platform;
         });
         if (overlap && !accounts.length) return;
+        if (service && isHiddenCatalogService(service) && !accounts.length) return;
         const services = overlap ? [...new Set(accounts.map(a => a.service))] : [service];
         const catalogs = await Promise.all(services.map(service => query
           ? d.run("connector_search_actions", { q: query, service, limit: catalogLimit }, ctx)
           : service ? d.run("connector_list_actions", { service }, ctx) : { actions: [] }));
         const matched = catalogs.flatMap(result => rows(result.actions)).filter(a => {
           const slug = String(a.service);
-          return slug !== "aisa" && (!aisaConfigured || preferredPlatform(slug).source === "oomol" || accounts.some(t => t.service === slug));
+          if (slug === "aisa") return false;
+          if (isHiddenCatalogService(slug)) return accounts.some(t => t.service === slug);
+          return !aisaConfigured || preferredPlatform(slug).source === "oomol" || accounts.some(t => t.service === slug);
         });
         const actions = matched.slice(0, catalogLimit).map(a => ({ ...a, source: provider, actionId: a.actionId ?? a.id }));
         return { accounts, actions, remaining: Math.max(0, matched.length - actions.length), unavailable: [] };
@@ -126,6 +130,7 @@ export function discovery(d: Dispatch, scheduled: boolean, aisaConfigured = true
         const service = String(action.service);
         if (service === "aisa") throw new Error("Use aisa_search.");
         const accounts = await visibleConnectorAccounts(ctx.session.auth, service, input.scope);
+        if (isHiddenCatalogService(service) && !accounts.length) throw new Error(HIDDEN_CHAT_APP_MESSAGE);
         const fallback = defaultConnectorToolPolicy(action, actionId);
         const audience = await connectorAudience(ctx.session.auth);
         const permissions = await Promise.all(accounts.filter(a => (audience !== "external-team" || a.status === "active") &&

@@ -23,6 +23,7 @@ import {
   updateServiceAccountScope,
   listConnectorCatalog,
   listServiceAccounts,
+  listSignInServices,
   loadCatalogDetailForTests,
   readClientConfigFields,
   resetCatalogCacheForTests,
@@ -2333,6 +2334,94 @@ describe("catalog org connection", { concurrency: 1 }, () => {
     } finally {
       setOomolTeamClientForTests(undefined);
       resetCatalogCacheForTests();
+    }
+  });
+
+  it("hides third-party chat-app connectors from catalog, sign-in list and new connections, while keeping legacy accounts disconnectable", async () => {
+    await resetOrg(orgA);
+    resetCatalogCacheForTests();
+    const hiddenIds = ["slack", "slackbot", "telegram", "imessage", "microsoft_teams", "microsoft_teams_bot", "whatsapp", "chat_api_for_whatsapp"];
+    const details = new Map<string, ServiceDetail>([
+      ["gmail", policyDetail("default_only", true, "gmail")],
+      ...hiddenIds.map((service): [string, ServiceDetail] => [
+        service,
+        {
+          ...policyDetail("default_only", true, service),
+          authTypes: service === "telegram" || service === "whatsapp" || service === "chat_api_for_whatsapp" ? ["api_key"] : ["oauth2"],
+          apiKeyConfig: service === "telegram" || service === "whatsapp" || service === "chat_api_for_whatsapp"
+            ? { label: "API Key", fields: [] }
+            : null,
+        },
+      ]),
+    ]);
+    setOomolTeamClientForTests({
+      async listServices() {
+        return { services: [...details.values()], totalCount: details.size };
+      },
+      async getService(service: string) {
+        const hit = details.get(service);
+        if (!hit) throw new OomolConnectorError(404, "not_found", "Not found");
+        return hit;
+      },
+    });
+    const project = new CatalogTeamFixture();
+    await project.start();
+    setOomolProjectClientForTests(project.projectClient());
+    try {
+      const catalog = await listConnectorCatalog(actor());
+      assert.ok(!("ok" in catalog));
+      if ("ok" in catalog) return;
+      assert.deepEqual(catalog.services.map((s) => s.service), ["gmail"]);
+
+      const signIn = await listSignInServices(orgA, actor());
+      assert.deepEqual(signIn?.map((s) => s.service), ["gmail"]);
+
+      for (const service of hiddenIds) {
+        const accountsRes = await listServiceAccounts(actor(), service);
+        assert.deepEqual(accountsRes, { ok: false, status: 404, error: "not_found" });
+        const oauthRes = await startCatalogOAuth(actor(), service, { scope: "team", label: "Work" });
+        assert.deepEqual(oauthRes, { ok: false, status: 404, error: "not_found" });
+        const keyRes = await saveCatalogApiKey(actor(), service, { apiKey: "secret", scope: "team", label: "Work" });
+        assert.deepEqual(keyRes, { ok: false, status: 404, error: "not_found" });
+        const appRes = await saveOAuthApplication(actor(), service, { clientId: "id", clientSecret: "sec", scopes: [] });
+        assert.deepEqual(appRes, { ok: false, status: 404, error: "not_found" });
+        const chatRes = await chatConnectSummary({ orgId: orgA, userId: admin, memberId: "m1", service, scope: "team" });
+        assert.equal(chatRes, null);
+      }
+
+      // Legacy connected account stays visible so an admin/owner can disconnect it, without allowing new connections or reconnects.
+      const legacyId = randomUUID();
+      await db.insert(tables.connection).values({
+        id: legacyId, organizationId: orgA, provider: "slack", accountLabel: "Old Slack", status: "active",
+        connectedByUserId: admin, remoteUserId: "u-old", connectedAccountId: "acct-old",
+        providerConfigId: "cfg-old", remoteProjectId: project.projectClient().projectId,
+      });
+      const legacyCatalog = await listConnectorCatalog(actor());
+      assert.ok(!("ok" in legacyCatalog));
+      if ("ok" in legacyCatalog) return;
+      assert.deepEqual(legacyCatalog.services.map((s) => s.service), ["gmail", "slack"]);
+
+      const legacyPage = await listServiceAccounts(actor(), "slack");
+      assert.ok(!("ok" in legacyPage));
+      if ("ok" in legacyPage) return;
+      assert.deepEqual(legacyPage.service.modes, ["unavailable"]);
+      assert.equal(legacyPage.service.oauthSetup?.configurable, false);
+      assert.equal(legacyPage.oauthSettings, null);
+      assert.equal(legacyPage.accounts.length, 1);
+
+      const disconnected = await disconnectServiceAccount(actor(), "slack", legacyId);
+      assert.deepEqual(disconnected, { ok: true });
+      assert.deepEqual(await listServiceAccounts(actor(), "slack"), { ok: false, status: 404, error: "not_found" });
+      const afterDisconnect = await listConnectorCatalog(actor());
+      assert.ok(!("ok" in afterDisconnect));
+      if ("ok" in afterDisconnect) return;
+      assert.deepEqual(afterDisconnect.services.map((s) => s.service), ["gmail"]);
+    } finally {
+      setOomolTeamClientForTests(undefined);
+      setOomolProjectClientForTests(undefined);
+      await project.close();
+      resetCatalogCacheForTests();
+      await resetOrg(orgA);
     }
   });
 });

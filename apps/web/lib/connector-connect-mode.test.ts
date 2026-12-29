@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ServiceDetail } from "@waka/connector-client";
 import { shopifyDetail } from "./api/shopify-oauth-fixture";
-import { appClientConfigFields, canConfigureOAuth, connectModes, normalizeOAuthFields, oauthClientReady, resolveChatConnectMode } from "./connector-connect-mode";
+import { appClientConfigFields, canConfigureOAuth, connectModes, HIDDEN_CHAT_APP_CONNECTORS, isHiddenCatalogService, normalizeOAuthFields, oauthClientReady, resolveChatConnectMode } from "./connector-connect-mode";
 
 const environment = { key: "environment", location: "extra", inputType: "text", defaultValue: "production" };
 
@@ -85,5 +85,18 @@ test("enforces field limits and drops empty optional values without changing JSO
     const result = normalizeOAuthFields(fields, body);
     assert.ok(!result.ok);
     assert.equal(result.error, "oauth_client_secret_masked");
+  }
+});
+
+test("hides third-party chat-app connectors from Integrations even when OAuth is configured", () => {
+  for (const service of ["slack", "slackbot", "telegram", "imessage", "microsoft_teams", "microsoft_teams_bot", "whatsapp", "chat_api_for_whatsapp"]) {
+    assert.equal(HIDDEN_CHAT_APP_CONNECTORS.has(service), true);
+    assert.equal(isHiddenCatalogService(service), true);
+    assert.equal(resolveChatConnectMode({ ...detail(undefined), service }, true), "unsupported");
+  }
+  assert.equal(isHiddenCatalogService(" Microsoft Teams "), true);
+  assert.equal(isHiddenCatalogService("microsoft-teams"), true);
+  for (const service of ["gmail", "github", "discord", "notion"]) {
+    assert.equal(isHiddenCatalogService(service), false);
   }
 });

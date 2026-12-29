@@ -1636,6 +1636,7 @@
   "commentReplyUnknown": "Não foi possível confirmar a publicação. Confira o arquivo. A Waka não publicará de novo.",
   "connectorDisconnectAccountHint": "Revogar o acesso e remover esta conta.",
   "connectorDisconnectAccountConfirm": "A Waka não poderá mais usar esta conta. Para usá-la novamente, adicione-a outra vez.",
+  "connectorDisconnectAccountConfirmUnavailable": "A Waka não poderá mais usar esta conta e ela não poderá ser adicionada novamente em Integrações.",
   "connectorToastSaved": "Salvo",
   "connectorErrorSave": "Não foi possível salvar",
   "customTab": "Personalizadas",

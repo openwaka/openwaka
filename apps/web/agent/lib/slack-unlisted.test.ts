@@ -75,4 +75,67 @@ test("unlisted Slack tool advertises and enforces 15 and shares the automatic hi
   await greetAppHomeMessages({ ...row, slackTeamId, botToken }, "DOPENED", "UOPENED");
   assert.deepEqual(operations, ["/api/users.info"]);
   assert.equal(await db.query.chatStateCache.findFirst({ where: { cacheKey: `${row.id}:UOPENED` } }), undefined);
+
+  // Back-to-back top-level messages during the 1/min cooldown still see recently observed events (e.g. shared Canvas)
+  // without issuing a duplicate conversations.history call, and already-hydrated channels serve from cache directly.
+  const { recordSlackInboundEvent, hydrateSlackChannelCache, clearSlackChannelCache } = await import("./slack-thread-cache");
+  const robinChan = "CROBIN_UNLISTED";
+  const hydratedChan = "CHYDRATED_UNLISTED";
+  t.after(async () => {
+    await clearSlackChannelCache(row.id, robinChan);
+    await clearSlackChannelCache(row.id, hydratedChan);
+  });
+  await recordSlackInboundEvent(row, {
+    type: "event_callback",
+    event: {
+      type: "message",
+      subtype: "canvas_sharing_message",
+      channel: robinChan,
+      channel_type: "channel",
+      ts: "1699999958.000001",
+      user: "UROBIN",
+      text: "Shared this canvas: F_ROBIN",
+      files: [{ id: "F_ROBIN", mimetype: "application/vnd.slack-docs" }],
+    },
+  });
+  await recordSlackInboundEvent(row, {
+    type: "event_callback",
+    event: {
+      type: "message",
+      channel: robinChan,
+      channel_type: "channel",
+      ts: "1699999960.000001",
+      thread_ts: "1699999958.000001",
+      user: row.botUserId,
+      text: "Waka replied in thread 1",
+    },
+  });
+  const robinContext = await loadTopLevelSlackChannelContext({
+    ...source, channelId: robinChan, connectionId: row.id, orgId,
+    request: async ({ operation }) => operation === "users.info"
+      ? { ok: true, user: { id: "UROBIN", profile: { display_name: "Robin" } } }
+      : assert.fail("cooldown must not call conversations.history"),
+  });
+  assert.match(robinContext ?? "", /Shared this canvas: F_ROBIN \[files: canvas \(id=F_ROBIN, application\/vnd\.slack-docs\)\]/);
+  assert.match(robinContext ?? "", /\[thread: 1 replies, thread_ts=1699999958\.000001\]/);
+  assert.match(robinContext ?? "", /Slack rate limited full channel history/);
+
+  await hydrateSlackChannelCache(row.id, hydratedChan, [
+    { ts: "1699999950.000001", user: "UROBIN", text: "Earlier hydrated note" },
+  ], true);
+  const hydratedContext = await loadTopLevelSlackChannelContext({
+    ...source, channelId: hydratedChan, connectionId: row.id, orgId,
+    request: async ({ operation }) => operation === "users.info"
+      ? { ok: true, user: { id: "UROBIN", profile: { display_name: "Robin" } } }
+      : assert.fail("hydrated channel must serve from cache without conversations.history"),
+  });
+  assert.match(hydratedContext ?? "", /Earlier hydrated note/);
+  assert.doesNotMatch(hydratedContext ?? "", /Slack rate limited full channel history/);
+
+  // Cold channel with no cached messages during cooldown still reports rate_limited honestly.
+  const coldContext = await loadTopLevelSlackChannelContext({
+    ...source, channelId: "CCOLD_UNLISTED", connectionId: row.id, orgId,
+    request: async () => assert.fail("cooldown must not call conversations.history"),
+  });
+  assert.match(coldContext ?? "", /channel-context-unavailable reason="rate_limited"/);
 });

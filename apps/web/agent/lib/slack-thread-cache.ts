@@ -1,4 +1,4 @@
-import { db, SLACK_INVITATION_PREFIX } from "@waka/db";
+import { db, openChannelSecret, sealChannelSecret, SLACK_INVITATION_PREFIX } from "@waka/db";
 import { sql } from "drizzle-orm";
 
 import { SLACK_PROACTIVE_PREFIXES } from "./slack-proactive-cache";
@@ -6,6 +6,7 @@ import { isSlackRefusal } from "./slack-refusal";
 
 const MUTE_PREFIX = "openwaka:slack-mute";
 const CACHE_PREFIX = "openwaka:slack-thread";
+const CHANNEL_PREFIX = "openwaka:slack-channel";
 export const SLACK_SEARCH_PREFIX = "openwaka:slack-search";
 const HISTORY_PREFIX = "openwaka:slack-history";
 export const SLACK_ACTIVE_PREFIX = "openwaka:slack-active";
@@ -15,10 +16,14 @@ export const SLACK_REFUSAL_PREFIX = "openwaka:slack-ext-refusal:";
 const FORM_PREFIX = "openwaka:slack-form";
 const HOME_WELCOME_PREFIX = "openwaka:slack-home-welcome";
 const MAX_THREAD_MESSAGES = 50;
+const MAX_CHANNEL_MESSAGES = 20;
+const MAX_CHANNEL_REPLY_TS = 50;
 const MAX_DELETED_TS = 100;
+const CHANNEL_TTL_MS = 24 * 60 * 60 * 1000;
 const ROOT_ONLY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const THREAD_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const CACHEABLE_SUBTYPES = new Set(["file_share", "bot_message", "thread_broadcast", "me_message", "canvas_sharing_message"]);
+const CHANNEL_SUBTYPES = new Set(["file_share", "bot_message", "thread_broadcast", "canvas_sharing_message"]);
 
 export type CachedSlackMessage = {
   ts: string;
@@ -35,6 +40,17 @@ export type CachedSlackMessage = {
   editedTs?: string;
 };
 
+export type CachedSlackChannelMessage = CachedSlackMessage & {
+  replies?: number;
+  replyTs?: string[];
+};
+
+export type CachedSlackChannel = {
+  hydrated: boolean;
+  messages: CachedSlackChannelMessage[];
+  deleted?: string[];
+};
+
 export type CachedSlackThread = {
   rootSeen: boolean;
   hydrated: boolean;
@@ -45,6 +61,10 @@ export type CachedSlackThread = {
 
 function cacheKey(connectionId: string, channelId: string, threadTs: string) {
   return `${connectionId}:${channelId}:${threadTs}`;
+}
+
+function channelCacheKey(connectionId: string, channelId: string) {
+  return `${connectionId}:${channelId}`;
 }
 
 function compareSlackTs(a: string, b: string) {
@@ -238,6 +258,147 @@ async function mutateThread(
   });
 }
 
+function compactChannelMessage(value: unknown): CachedSlackChannelMessage | null {
+  const msg = compactSlackMessage(value);
+  if (!msg) return null;
+  const raw = value as Record<string, unknown>;
+  const replies = typeof raw.reply_count === "number" && Number.isSafeInteger(raw.reply_count) && raw.reply_count > 0
+    ? raw.reply_count
+    : typeof raw.replies === "number" && Number.isSafeInteger(raw.replies) && raw.replies > 0
+      ? raw.replies : undefined;
+  const replyTs = Array.isArray(raw.replyTs)
+    ? raw.replyTs.filter((ts): ts is string => typeof ts === "string" && ts.length > 0).slice(-MAX_CHANNEL_REPLY_TS)
+    : undefined;
+  return {
+    ...msg,
+    ...(replies ? { replies } : {}),
+    ...(replyTs && replyTs.length > 0 ? { replyTs } : {}),
+  };
+}
+
+function mergeChannelMessages(
+  existing: CachedSlackChannelMessage[],
+  incoming: CachedSlackChannelMessage[],
+  deleted: readonly string[] = [],
+  replace = false,
+): CachedSlackChannelMessage[] {
+  const deletedSet = new Set(deleted);
+  const byTs = new Map<string, CachedSlackChannelMessage>();
+  for (const msg of existing) {
+    if (!deletedSet.has(msg.ts)) byTs.set(msg.ts, msg);
+  }
+  for (const msg of incoming) {
+    if (deletedSet.has(msg.ts)) continue;
+    const prev = byTs.get(msg.ts);
+    const merged = mergeMessage(prev, msg, replace);
+    const replyTs = [...new Set([...(prev?.replyTs ?? []), ...(msg.replyTs ?? [])])]
+      .sort(compareSlackTs).slice(-MAX_CHANNEL_REPLY_TS);
+    const replies = Math.max(prev?.replies ?? 0, msg.replies ?? 0);
+    byTs.set(msg.ts, {
+      ...merged,
+      ...(replies > 0 ? { replies } : {}),
+      ...(replyTs.length > 0 ? { replyTs } : {}),
+    });
+  }
+  return [...byTs.values()].sort((a, b) => compareSlackTs(a.ts, b.ts));
+}
+
+function parseCachedChannel(raw: string | undefined): CachedSlackChannel | null {
+  if (!raw) return null;
+  try {
+    const plaintext = openChannelSecret(raw);
+    const parsed = JSON.parse(plaintext) as Partial<CachedSlackChannel>;
+    if (!Array.isArray(parsed.messages)) return null;
+    const deleted = Array.isArray(parsed.deleted)
+      ? parsed.deleted.filter((ts): ts is string => typeof ts === "string" && ts.length > 0).slice(-MAX_DELETED_TS)
+      : undefined;
+    return {
+      hydrated: parsed.hydrated === true,
+      messages: parsed.messages.map(compactChannelMessage).filter((m): m is CachedSlackChannelMessage => m !== null),
+      ...(deleted && deleted.length > 0 ? { deleted } : {}),
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function mutateChannel(
+  connectionId: string,
+  channelId: string,
+  update: (current: CachedSlackChannel | null) => CachedSlackChannel | null,
+) {
+  const key = channelCacheKey(connectionId, channelId);
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`${CHANNEL_PREFIX}:${key}`}))`);
+    const [row] = await tx.execute<{ value: string }>(sql`
+      SELECT value FROM chat_state_cache
+      WHERE key_prefix = ${CHANNEL_PREFIX} AND cache_key = ${key}
+        AND (expires_at IS NULL OR expires_at > now())
+    `, "objects");
+    const current = parseCachedChannel(row?.value);
+    const next = update(current);
+    if (!next) return;
+    let latestMs = 0;
+    for (const msg of next.messages) {
+      const ms = slackTsMs(msg.ts);
+      if (ms > latestMs) latestMs = ms;
+    }
+    if (latestMs > CHANNEL_TTL_MS) {
+      const cutoff = latestMs - CHANNEL_TTL_MS;
+      next.messages = next.messages.filter((msg) => {
+        const ms = slackTsMs(msg.ts);
+        return ms === 0 || ms >= cutoff;
+      });
+    }
+    if (next.messages.length > MAX_CHANNEL_MESSAGES) {
+      next.messages = next.messages.slice(-MAX_CHANNEL_MESSAGES);
+    }
+    const expiresAt = new Date(Date.now() + CHANNEL_TTL_MS);
+    const sealed = sealChannelSecret(JSON.stringify(next));
+    // Serialize with installation deletion. A late Slack event or hydration must not recreate a purged cache.
+    await tx.execute(sql`
+      INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at)
+      SELECT ${CHANNEL_PREFIX}, ${key}, ${sealed}, ${expiresAt}
+      FROM slack_connection WHERE id = ${connectionId} FOR KEY SHARE
+      ON CONFLICT (key_prefix, cache_key)
+      DO UPDATE SET value = EXCLUDED.value, expires_at = EXCLUDED.expires_at, updated_at = now()
+    `);
+  });
+}
+
+export async function readSlackChannelCache(connectionId: string, channelId: string): Promise<CachedSlackChannel | null> {
+  const key = channelCacheKey(connectionId, channelId);
+  const [row] = await db.execute<{ value: string }>(sql`
+    SELECT value FROM chat_state_cache
+    WHERE key_prefix = ${CHANNEL_PREFIX} AND cache_key = ${key}
+      AND (expires_at IS NULL OR expires_at > now())
+  `, "objects");
+  return parseCachedChannel(row?.value);
+}
+
+export async function clearSlackChannelCache(connectionId: string, channelId: string): Promise<void> {
+  await db.execute(sql`
+    DELETE FROM chat_state_cache WHERE key_prefix = ${CHANNEL_PREFIX} AND cache_key = ${channelCacheKey(connectionId, channelId)}
+  `);
+}
+
+export async function hydrateSlackChannelCache(
+  connectionId: string,
+  channelId: string,
+  messages: unknown[],
+  complete: boolean,
+): Promise<void> {
+  if (!channelId || channelId.startsWith("D")) return;
+  const compacted = messages
+    .map(compactChannelMessage)
+    .filter((m): m is CachedSlackChannelMessage => m !== null && (!m.subtype || CHANNEL_SUBTYPES.has(m.subtype)));
+  await mutateChannel(connectionId, channelId, (current) => ({
+    hydrated: (current?.hydrated ?? false) || complete,
+    messages: mergeChannelMessages(current?.messages ?? [], compacted, current?.deleted),
+    ...(current?.deleted?.length ? { deleted: current.deleted } : {}),
+  }));
+}
+
 export async function readSlackThreadCache(connectionId: string, channelId: string, threadTs: string): Promise<CachedSlackThread | null> {
   const key = cacheKey(connectionId, channelId, threadTs);
   const [row] = await db.execute<{ value: string }>(sql`
@@ -335,6 +496,7 @@ export async function recordSlackInboundEvent(app: SlackApp, payload: unknown): 
   if (event.type !== "message" && event.type !== "app_mention") return;
   const channel = typeof event.channel === "string" ? event.channel : "";
   if (!channel) return;
+  const isChannel = event.channel_type !== "im" && !channel.startsWith("D");
 
   if (event.subtype === "message_changed") {
     const edited = compactSlackMessage(event.message);
@@ -353,6 +515,24 @@ export async function recordSlackInboundEvent(app: SlackApp, payload: unknown): 
         ),
       };
     });
+    if (isChannel) {
+      await mutateChannel(connectionId, channel, (current) => {
+        if (!current?.messages.some(message => message.ts === edited.ts)) return null;
+        if (edited.subtype === "tombstone") {
+          const deleted = [...new Set([...(current.deleted ?? []), edited.ts])].slice(-MAX_DELETED_TS);
+          return { ...current, messages: current.messages.filter((m) => m.ts !== edited.ts), deleted };
+        }
+        return {
+          ...current,
+          messages: mergeChannelMessages(
+            current.messages,
+            [{ ...edited, edited: true, ...(editedTs ? { editedTs } : {}) }],
+            current.deleted,
+            true,
+          ),
+        };
+      });
+    }
     return;
   }
 
@@ -372,6 +552,31 @@ export async function recordSlackInboundEvent(app: SlackApp, payload: unknown): 
         deleted,
       };
     });
+    if (isChannel) {
+      await mutateChannel(connectionId, channel, (current) => {
+        if (!current) return null;
+        const hadMessage = current.messages.some((m) => m.ts === deletedTs);
+        let messages = hadMessage ? current.messages.filter((m) => m.ts !== deletedTs) : current.messages;
+        let changed = hadMessage;
+        if (threadTs !== deletedTs) {
+          const root = messages.find((m) => m.ts === threadTs);
+          if (root) {
+            const nextReplyTs = root.replyTs?.filter((ts) => ts !== deletedTs);
+            const nextReplies = Math.max(nextReplyTs?.length ?? 0, Math.max(0, (root.replies ?? 0) - 1));
+            const updated: CachedSlackChannelMessage = {
+              ...root,
+              ...(nextReplies > 0 ? { replies: nextReplies } : { replies: undefined }),
+              ...(nextReplyTs && nextReplyTs.length > 0 ? { replyTs: nextReplyTs } : { replyTs: undefined }),
+            };
+            messages = messages.map((m) => (m.ts === threadTs ? updated : m));
+            changed = true;
+          }
+        }
+        if (!changed && threadTs !== deletedTs) return null;
+        const deleted = [...new Set([...(current.deleted ?? []), deletedTs])].slice(-MAX_DELETED_TS);
+        return { ...current, messages, deleted };
+      });
+    }
     return;
   }
 
@@ -380,7 +585,24 @@ export async function recordSlackInboundEvent(app: SlackApp, payload: unknown): 
   if (!msg) return;
   const threadTs = msg.thread_ts ?? msg.ts;
   const isRoot = !msg.thread_ts || msg.thread_ts === msg.ts;
-  if (event.channel_type !== "im" && !channel.startsWith("D") && event.type !== "app_mention" &&
+  if (isChannel && (!msg.subtype || CHANNEL_SUBTYPES.has(msg.subtype))) {
+    if (isRoot || msg.subtype === "thread_broadcast") {
+      await mutateChannel(connectionId, channel, (current) => ({
+        hydrated: current?.hydrated ?? false,
+        messages: mergeChannelMessages(current?.messages ?? [], [msg], current?.deleted),
+        ...(current?.deleted?.length ? { deleted: current.deleted } : {}),
+      }));
+    } else {
+      await mutateChannel(connectionId, channel, (current) => {
+        const root = current?.messages.find((m) => m.ts === threadTs);
+        if (!current || !root || root.replyTs?.includes(msg.ts)) return null;
+        const nextReplyTs = [...(root.replyTs ?? []), msg.ts].sort(compareSlackTs).slice(-MAX_CHANNEL_REPLY_TS);
+        const updated: CachedSlackChannelMessage = { ...root, replyTs: nextReplyTs };
+        return { ...current, messages: current.messages.map((m) => (m.ts === threadTs ? updated : m)) };
+      });
+    }
+  }
+  if (isChannel && event.type !== "app_mention" &&
       !mentionsWaka(app, msg.text) && !postedByWaka(msg, app)) {
     if (isRoot || !await slackThreadActivity(app, channel, threadTs)) return;
   }
@@ -437,6 +659,33 @@ export async function recordSlackOutboundMessage(
       ...(current?.deleted?.length ? { deleted: current.deleted } : {}),
     };
   });
+  if (!channel.startsWith("D")) {
+    if (isRoot) {
+      await mutateChannel(connectionId, channel, (current) => ({
+        hydrated: current?.hydrated ?? false,
+        messages: mergeChannelMessages(current?.messages ?? [], [msg], current?.deleted),
+        ...(current?.deleted?.length ? { deleted: current.deleted } : {}),
+      }));
+    } else if (operation === "chat.update" && threadTs === ts) {
+      await mutateChannel(connectionId, channel, (current) => {
+        const existing = current?.messages.find((m) => m.ts === msg.ts);
+        if (!current || !existing) return null;
+        const outboundMsg = !msg.editedTs && existing.editedTs ? { ...msg, editedTs: existing.editedTs } : msg;
+        return {
+          ...current,
+          messages: mergeChannelMessages(current.messages, [outboundMsg], current.deleted, true),
+        };
+      });
+    } else if (operation === "chat.postMessage" && threadTs !== ts) {
+      await mutateChannel(connectionId, channel, (current) => {
+        const root = current?.messages.find((m) => m.ts === threadTs);
+        if (!current || !root || root.replyTs?.includes(msg.ts)) return null;
+        const nextReplyTs = [...(root.replyTs ?? []), msg.ts].sort(compareSlackTs).slice(-MAX_CHANNEL_REPLY_TS);
+        const updated: CachedSlackChannelMessage = { ...root, replyTs: nextReplyTs };
+        return { ...current, messages: current.messages.map((m) => (m.ts === threadTs ? updated : m)) };
+      });
+    }
+  }
 }
 
 export async function hydrateSlackThreadCache(
@@ -532,7 +781,7 @@ export async function releaseSlackHomeWelcome(connectionId: string, slackUserId:
 export async function clearSlackThreadCache(connectionId: string, database: Pick<typeof db, "execute"> = db): Promise<string[]> {
   const rows = await database.execute<{ channel: string }>(sql`
     DELETE FROM chat_state_cache
-    WHERE key_prefix IN (${SLACK_SEARCH_PREFIX}, ${CACHE_PREFIX}, ${FOLLOW_PREFIX}, ${MUTE_PREFIX}, ${SLACK_ACTIVE_PREFIX}, ${HOME_WELCOME_PREFIX}, ${SLACK_INVITER_PREFIX}, ${SLACK_ACCESS_PREFIX}, ${FORM_PREFIX}, ${sql.join(SLACK_PROACTIVE_PREFIXES.map(prefix => sql`${prefix}`), sql`, `)}) AND split_part(cache_key, ':', 1) = ${connectionId}
+    WHERE key_prefix IN (${SLACK_SEARCH_PREFIX}, ${CACHE_PREFIX}, ${CHANNEL_PREFIX}, ${FOLLOW_PREFIX}, ${MUTE_PREFIX}, ${SLACK_ACTIVE_PREFIX}, ${HOME_WELCOME_PREFIX}, ${SLACK_INVITER_PREFIX}, ${SLACK_ACCESS_PREFIX}, ${FORM_PREFIX}, ${sql.join(SLACK_PROACTIVE_PREFIXES.map(prefix => sql`${prefix}`), sql`, `)}) AND split_part(cache_key, ':', 1) = ${connectionId}
     RETURNING split_part(cache_key, ':', 2) AS channel
   `, "objects");
   return [...new Set(rows.map(row => row.channel).filter(channel => /^[CG]/.test(channel)))];
@@ -541,7 +790,7 @@ export async function clearSlackThreadCache(connectionId: string, database: Pick
 export async function pruneExpiredSlackThreadCache(database: Pick<typeof db, "execute"> = db): Promise<number> {
   const rows = await database.execute<{ cache_key: string }>(sql`
     DELETE FROM chat_state_cache
-    WHERE (key_prefix IN (${SLACK_SEARCH_PREFIX}, ${CACHE_PREFIX}, ${FOLLOW_PREFIX}, ${MUTE_PREFIX}, ${SLACK_ACTIVE_PREFIX}, ${HISTORY_PREFIX}, ${SLACK_ACCESS_PREFIX}, ${SLACK_INVITATION_PREFIX}, ${sql.join(SLACK_PROACTIVE_PREFIXES.map(prefix => sql`${prefix}`), sql`, `)}) OR key_prefix LIKE ${SLACK_REFUSAL_PREFIX + "%"})
+    WHERE (key_prefix IN (${SLACK_SEARCH_PREFIX}, ${CACHE_PREFIX}, ${CHANNEL_PREFIX}, ${FOLLOW_PREFIX}, ${MUTE_PREFIX}, ${SLACK_ACTIVE_PREFIX}, ${HISTORY_PREFIX}, ${SLACK_ACCESS_PREFIX}, ${SLACK_INVITATION_PREFIX}, ${sql.join(SLACK_PROACTIVE_PREFIXES.map(prefix => sql`${prefix}`), sql`, `)}) OR key_prefix LIKE ${SLACK_REFUSAL_PREFIX + "%"})
       AND expires_at <= now()
     RETURNING cache_key
   `, "objects");

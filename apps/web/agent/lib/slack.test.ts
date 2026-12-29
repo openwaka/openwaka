@@ -2718,7 +2718,7 @@ test("Slack inbound timing excludes slow history reads, marks redeliveries and c
     waitUntil: (task: Promise<unknown>) => pending.push(task),
   } as unknown as RouteHandlerArgs<SlackChannelState>;
   let posts = 0;
-  const mention = () => eventBody({ type: "app_mention", user, channel, channel_type: "channel", text: "<@UBOT> private question", ts: slackTs(Date.now(), ++posts) },
+  const mention = (targetChannel = channel) => eventBody({ type: "app_mention", user, channel: targetChannel, channel_type: "channel", text: "<@UBOT> private question", ts: slackTs(Date.now(), ++posts) },
     { event_id: randomUUID(), authorizations: [{ team_id: teamId, user_id: "UBOT", is_bot: true }] });
   const deliver = (body: string, options = {}) => slackPostRoute.handler(slackRequest(body, { signedWith: secret, ...options }), routes);
 
@@ -2745,7 +2745,10 @@ test("Slack inbound timing excludes slow history reads, marks redeliveries and c
   limited = true;
   await deliver(mention());
   await Promise.all(pending.splice(0));
-  assert.match(sends[1].context?.join("") ?? "", /channel-context-unavailable reason="rate_limited"/);
+  assert.match(sends[1].context?.join("") ?? "", /<slack_channel_context>[\s\S]*private earlier message/);
+  await deliver(mention("CCOLD"));
+  await Promise.all(pending.splice(0));
+  assert.match(sends[2].context?.join("") ?? "", /channel-context-unavailable reason="rate_limited"/);
   const last = (await logged("slack.history_read")).at(-1)!;
   assert.deepEqual({ ok: last.ok, reason: last.reason, severity: last.severity }, { ok: false, reason: "ratelimited", severity: "WARN" });
 

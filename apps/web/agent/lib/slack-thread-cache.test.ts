@@ -8,13 +8,17 @@ import { setEventSink } from "../../lib/event-log";
 import { invalidateSlackConnections, removeRevokedSlackConnection, slackConnectionForTeam } from "../../lib/slack-connection";
 import {
   claimSlackHistoryRead,
+  clearSlackChannelCache,
   clearSlackThreadCache,
   compactSlackMessage,
+  hydrateSlackChannelCache,
   hydrateSlackThreadCache,
   pruneExpiredSlackThreadCache,
+  readSlackChannelCache,
   readSlackThreadCache,
   readWakaSlackPost,
   recordSlackInboundEvent,
+  recordSlackOutboundMessage,
   recordWakaSlackPost,
   sliceCachedThreadReplies,
 } from "./slack-thread-cache";
@@ -411,4 +415,131 @@ test("compactSlackMessage preserves external-file markers and sliceCachedThreadR
   assert.deepEqual(sliceCachedThreadReplies(messages, { latest: "1796000000.000300", inclusive: true, limit: 2 }).map((m) => m.text), ["2", "3"]);
   assert.deepEqual(sliceCachedThreadReplies(messages, { latest: "1796000000.000300", inclusive: false }).map((m) => m.text), ["1", "2"]);
   assert.deepEqual(sliceCachedThreadReplies(messages, { oldest: "1796000000.000200", inclusive: false }).map((m) => m.text), ["3", "4"]);
+});
+
+test("encrypted Slack channel cache stores recent top-level messages, tracks replies/edits/deletes/tombstones, caps at 20, and clears on rejoin or revoke", async (t) => {
+  const connection = await connect(orgId, teamId, botToken);
+  const otherConnection = await connect(otherOrgId, otherTeamId, otherBotToken);
+  t.after(async () => {
+    await clearSlackThreadCache(connection.id);
+    await clearSlackThreadCache(otherConnection.id);
+    await db.delete(tables.slackConnection).where(eq(tables.slackConnection.id, connection.id));
+    await db.delete(tables.slackConnection).where(eq(tables.slackConnection.id, otherConnection.id));
+    invalidateSlackConnections();
+  });
+
+  const channel = "C_CHAN_CACHE";
+  const canvasTs = "1796000100.000100";
+  const replyTs = "1796000105.000200";
+  const plainTs = "1796000110.000100";
+  const deletedTs = "1796000115.000100";
+  const tombstoneTs = "1796000120.000100";
+
+  // 1. Unmentioned shared Canvas enters encrypted channel cache (not plaintext in Postgres) while skipping DMs.
+  await recordSlackInboundEvent(connection, {
+    type: "event_callback",
+    event: {
+      type: "message",
+      subtype: "canvas_sharing_message",
+      channel,
+      channel_type: "channel",
+      ts: canvasTs,
+      user: "UROBIN",
+      text: "Shared this canvas: FCANVAS_SECRET",
+      files: [{ id: "FCANVAS_SECRET", mimetype: "application/vnd.slack-docs" }],
+    },
+  });
+  await recordSlackInboundEvent(connection, {
+    type: "event_callback",
+    event: { type: "message", channel: "D_SKIP", channel_type: "im", ts: canvasTs, user: "UROBIN", text: "DM only" },
+  });
+  assert.equal(await readSlackChannelCache(connection.id, "D_SKIP"), null);
+  const [rawRow] = await db.execute<{ value: string }>(sql`
+    SELECT value FROM chat_state_cache WHERE key_prefix = 'openwaka:slack-channel' AND cache_key = ${`${connection.id}:${channel}`}
+  `, "objects");
+  assert.ok(rawRow?.value && !rawRow.value.includes("FCANVAS_SECRET"), "channel cache is encrypted at rest");
+
+  // 2. Inbound and outbound replies increment tracked replies on the cached root; deleting a reply decrements it.
+  await recordSlackInboundEvent(connection, {
+    type: "event_callback",
+    event: { type: "message", channel, channel_type: "channel", ts: replyTs, thread_ts: canvasTs, user: "UJORDAN", text: "Looking" },
+  });
+  await recordSlackOutboundMessage(connection.id, { botUserId, appId }, "chat.postMessage",
+    { channel, thread_ts: canvasTs, text: "Waka replied" },
+    { ok: true, channel, ts: "1796000106.000200", message: { ts: "1796000106.000200", thread_ts: canvasTs, text: "Waka replied" } });
+  let cached = await readSlackChannelCache(connection.id, channel);
+  assert.deepEqual(cached?.messages.find((m) => m.ts === canvasTs)?.replyTs, [replyTs, "1796000106.000200"]);
+  await recordSlackInboundEvent(connection, {
+    type: "event_callback",
+    event: { type: "message", subtype: "message_deleted", channel, channel_type: "channel", deleted_ts: replyTs, previous_message: { ts: replyTs, thread_ts: canvasTs } },
+  });
+  cached = await readSlackChannelCache(connection.id, channel);
+  assert.deepEqual(cached?.messages.find((m) => m.ts === canvasTs)?.replyTs, ["1796000106.000200"]);
+
+  // 3. Edits update cached message, ignore older edits, never insert uncached messages, and tombstones remove roots.
+  await recordSlackInboundEvent(connection, {
+    type: "event_callback",
+    event: { type: "message", channel, channel_type: "channel", ts: plainTs, user: "U1", text: "Draft v1", blocks: [{ type: "section" }] },
+  });
+  await recordSlackInboundEvent(connection, {
+    type: "event_callback",
+    event: { type: "message", subtype: "message_changed", channel, channel_type: "channel", event_ts: "1796000112.0", message: { ts: plainTs, user: "U1", text: "Draft v2", edited: { ts: "1796000112.0" } } },
+  });
+  await recordSlackInboundEvent(connection, {
+    type: "event_callback",
+    event: { type: "message", subtype: "message_changed", channel, channel_type: "channel", event_ts: "1796000111.0", message: { ts: plainTs, user: "U1", text: "Stale edit", edited: { ts: "1796000111.0" } } },
+  });
+  await recordSlackInboundEvent(connection, {
+    type: "event_callback",
+    event: { type: "message", subtype: "message_changed", channel, channel_type: "channel", event_ts: "1796000113.0", message: { ts: "1796000999.000100", user: "U1", text: "Never cached" } },
+  });
+  await recordSlackInboundEvent(connection, {
+    type: "event_callback",
+    event: { type: "message", channel, channel_type: "channel", ts: deletedTs, user: "U1", text: "Remove me" },
+  });
+  await recordSlackInboundEvent(connection, {
+    type: "event_callback",
+    event: { type: "message", subtype: "message_deleted", channel, channel_type: "channel", deleted_ts: deletedTs },
+  });
+  await recordSlackInboundEvent(connection, {
+    type: "event_callback",
+    event: { type: "message", channel, channel_type: "channel", ts: tombstoneTs, user: "U1", text: "Has replies" },
+  });
+  await recordSlackInboundEvent(connection, {
+    type: "event_callback",
+    event: { type: "message", subtype: "message_changed", channel, channel_type: "channel", event_ts: "1796000121.0", message: { ts: tombstoneTs, subtype: "tombstone", text: "This message was deleted." } },
+  });
+  // Late hydration cannot resurrect deleted or tombstoned messages and merges reply_count.
+  await hydrateSlackChannelCache(connection.id, channel, [
+    { ts: canvasTs, subtype: "canvas_sharing_message", user: "UROBIN", reply_count: 4, text: "Shared this canvas: FCANVAS_SECRET" },
+    { ts: deletedTs, user: "U1", text: "Resurrected?" },
+    { ts: tombstoneTs, user: "U1", text: "Resurrected tombstone?" },
+    { ts: "1796000090.000100", subtype: "channel_join", user: "U1", text: "joined" },
+  ], true);
+  cached = await readSlackChannelCache(connection.id, channel);
+  assert.equal(cached?.hydrated, true);
+  assert.deepEqual(cached?.messages.map((m) => [m.ts, m.text, m.replies]), [
+    [canvasTs, "Shared this canvas: FCANVAS_SECRET", 4],
+    [plainTs, "Draft v2", undefined],
+  ]);
+  assert.equal(cached?.messages.find((m) => m.ts === plainTs)?.blocks, undefined);
+
+  // 4. Cap at 20 newest messages and trim messages older than 24h from latest ts; rejoin clears channel cache.
+  const many = Array.from({ length: 25 }, (_, i) => ({ ts: `${1796000200 + i}.000100`, user: "U1", text: `msg-${i}` }));
+  await hydrateSlackChannelCache(connection.id, channel, [{ ts: "1795800000.000100", user: "U1", text: "too-old" }, ...many], true);
+  cached = await readSlackChannelCache(connection.id, channel);
+  assert.equal(cached?.messages.length, 20);
+  assert.equal(cached?.messages[0]?.text, "msg-5");
+  assert.equal(cached?.messages.at(-1)?.text, "msg-24");
+  await clearSlackChannelCache(connection.id, channel);
+  assert.equal(await readSlackChannelCache(connection.id, channel), null);
+
+  // 5. Revoking connection clears its channel cache while preserving otherConnection; late hydration cannot recreate it.
+  await hydrateSlackChannelCache(connection.id, channel, [{ ts: canvasTs, text: "keep-until-revoke" }], true);
+  await hydrateSlackChannelCache(otherConnection.id, "C_OTHER", [{ ts: canvasTs, text: "other-team" }], true);
+  await removeRevokedSlackConnection({ ...connection, botToken });
+  assert.equal(await readSlackChannelCache(connection.id, channel), null);
+  await hydrateSlackChannelCache(connection.id, channel, [{ ts: canvasTs, text: "late-hydration" }], true);
+  assert.equal(await readSlackChannelCache(connection.id, channel), null);
+  assert.equal((await readSlackChannelCache(otherConnection.id, "C_OTHER"))?.messages[0]?.text, "other-team");
 });

@@ -77,6 +77,7 @@ async function workspace(t: TestContext, { billing = true, slackFails = false } 
     const actor: GoalActor = { app: "slack", organizationId: orgId, userId, memberId: `m-${orgId}-${userId}`, teamId, threadId: `${channel}:100.${++thread}` };
     return { actor, row: await startGoal(actor, { title, instruction: "Ten confirmed calls", capMicros: BigInt(100 * credit), plan: ["Find people", "Book calls"] }) };
   }
+  let checks = 0;
   async function spend(row: { id: string; chatId: string | null }, credits: number) {
     const [turn, charge] = [randomUUID(), randomUUID()];
     const base = { organizationId: orgId, chatId: row.chatId!, parts: [] };
@@ -85,7 +86,8 @@ async function workspace(t: TestContext, { billing = true, slackFails = false } 
       { ...base, id: CHARGE_ROW_ID_PREFIX + turn, turnId: CHARGE_ROW_ID_PREFIX + turn, role: "user" },
       { ...base, id: charge, turnId: CHARGE_ROW_ID_PREFIX + turn, role: "assistant", status: "done", costMicrosUsd: credits * credit },
     ]);
-    await db.insert(tables.reminderOccurrence).values({ reminderId: row.id, scheduledAt: new Date(), messageId: turn });
+    // Two checks can be made within a millisecond, and a goal has only one at any time.
+    await db.insert(tables.reminderOccurrence).values({ reminderId: row.id, scheduledAt: new Date(Date.now() + ++checks), messageId: turn });
   }
   /** The goal has waited this many hours for an answer. */
   async function wait({ actor, row }: { actor: GoalActor; row: { id: string } }, hours: number, waitingFor = "Which one?") {

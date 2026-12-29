@@ -7,6 +7,7 @@ import { readChatFile } from "./whatsapp-files";
 
 type Sandbox = Pick<SandboxSession, "run" | "readFile">;
 const CLIP_SECONDS = 20;
+const HANDLE = 1;
 const MAX_SECONDS = 300;
 
 function recordingPath(path: string) {
@@ -35,7 +36,7 @@ cd ${shellQuote(dir)}
 file=${shellQuote(recordingPath(file))}
 test "$(realpath -e -- "$file")" = "$file" && test -f "$file" && test "$(stat -c %s "$file")" -le 104857600 || exit 2
 python3 - "$file" <<'PY'
-import json, pathlib, subprocess, sys
+import json, pathlib, subprocess, sys, wave
 source = ["-v","error","-protocol_whitelist","file","-format_whitelist","mov,matroska,webm","-i",sys.argv[1]]
 info = json.loads(subprocess.check_output(["ffprobe",*source,"-show_entries","format=duration:stream=codec_type","-of","json"],timeout=10))
 duration = info["format"].get("duration")
@@ -49,8 +50,24 @@ tracks = [s["codec_type"] for s in info["streams"]]
 if "video" not in tracks: sys.exit(4)
 cmd = ["ffmpeg","-nostdin",*source,"-map","0:v:0","-t","${MAX_SECONDS}","-vf","fps=1/5:round=up,scale=min(960\\\\,iw):-2","-frames:v","60","-q:v","4","frame%d.jpg"]
 if "audio" in tracks:
-    cmd += ["-map","0:a:0","-t","${MAX_SECONDS}","-af","aresample=async=1:first_pts=0","-ac","1","-ar","16000","-c:a","pcm_s16le","-f","segment","-segment_time","${CLIP_SECONDS}","-reset_timestamps","1","part%d.wav"]
+    cmd += ["-map","0:a:0","-t","${MAX_SECONDS}","-af","aresample=async=1:first_pts=0","-ac","1","-ar","16000","-c:a","pcm_s16le","audio.wav"]
 subprocess.run(cmd,check=True,timeout=90)
+if "audio" in tracks:
+    # One second on either side keeps the complete word when a rule straddles the cut.
+    with wave.open("audio.wav", "rb") as audio:
+        rate = audio.getframerate()
+        step = rate * ${CLIP_SECONDS}
+        pad = rate * ${HANDLE}
+        total = audio.getnframes()
+        for index, start in enumerate(range(0,total,step)):
+            left = max(0,start-pad)
+            right = min(total,start+step+pad)
+            audio.setpos(left)
+            with wave.open(f"part{index}.wav","wb") as part:
+                part.setparams(audio.getparams())
+                part.writeframes(audio.readframes(right-left))
+            if right == total: break
+    pathlib.Path("audio.wav").unlink()
 print(len(list(pathlib.Path(".").glob("frame*.jpg"))),len(list(pathlib.Path(".").glob("part*.wav"))))
 PY`;
 }
@@ -75,10 +92,10 @@ export async function withRecording<T>(sandbox: Sandbox, path: string, signal: A
 }
 
 export function timedSpeech(index: number, result: { text: string; segments?: { startSecond: number; text: string }[] } | null) {
-  const offset = index * CLIP_SECONDS;
+  const offset = Math.max(0, index * CLIP_SECONDS - HANDLE);
   if (!result) return [offset + "s: transcription unavailable"];
   if (!result.text) return [];
-  const timed = result.segments?.filter(s => Number.isFinite(s.startSecond) && s.startSecond >= 0 && s.startSecond <= CLIP_SECONDS);
+  const timed = result.segments?.filter(s => Number.isFinite(s.startSecond) && s.startSecond >= 0 && s.startSecond <= CLIP_SECONDS + 2 * HANDLE);
   if (timed?.length && timed.map(s => s.text).join("").replace(/\s/g, "") === result.text.replace(/\s/g, "")) {
     return timed.map(s => Math.floor(offset + s.startSecond) + "s: " + s.text);
   }

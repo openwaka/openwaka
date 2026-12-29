@@ -386,14 +386,19 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
 
   const attachments = useChatAttachments(orgId);
   const userId = authClient.useSession().data?.user.id;
+  const attachFile = attachments.add;
   React.useEffect(() => {
     if (place || jobId || !orgId || !userId || !location.hash.startsWith("#attach-")) return;
-    const transfer = takeChatFile(location.hash, orgId, userId);
-    window.history.replaceState(window.history.state, "", location.pathname + location.search);
-    if (!transfer) return;
-    attachments.add([transfer.file]);
-    queueMicrotask(() => setDraft(current => current || transfer.prompt));
-  }, [attachments, jobId, orgId, place, userId]);
+    // Consume only after the composer has mounted. A discarded mount aborts its pending uploads.
+    const timer = window.setTimeout(() => {
+      const transfer = takeChatFile(location.hash, orgId, userId);
+      window.history.replaceState(window.history.state, "", location.pathname + location.search);
+      if (!transfer) return;
+      attachFile([transfer.file]);
+      setDraft(current => current || transfer.prompt);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [attachFile, jobId, orgId, place, userId]);
   const emptyDraft = canRestoreDraft(draft, attachments.items.length, attachments.skipped);
   const canRestore = React.useRef(emptyDraft);
   React.useLayoutEffect(() => { canRestore.current = emptyDraft; });

@@ -147,7 +147,7 @@ import { handleSlackAccessAction, joinedExternalChannel, rememberSlackInviter, r
 import { resolveSlackMember, resolveSlackSender, slackAutoJoinBlocked } from "../lib/slack-member";
 import { formModal, formSubmission, SLACK_FORM, type SlackForm } from "../lib/slack-form";
 import { rememberSlackSearchToken } from "../lib/slack-search";
-import { claimSlackForm, slackFormCompleted, claimPublicSlackRefusal, muteSlackThread, recordSlackInboundEvent, recordWakaSlackEcho, slackThreadActivity, unmuteSlackThread } from "../lib/slack-thread-cache";
+import { claimSlackForm, slackFormCompleted, claimPublicSlackRefusal, clearSlackChannelCache, muteSlackThread, recordSlackInboundEvent, recordWakaSlackEcho, slackThreadActivity, unmuteSlackThread } from "../lib/slack-thread-cache";
 import { slackInboundTiming } from "../lib/slack-timing";
 import { fetchSlack, postSlackNotice, requestSlack, slackWebhookContext, slackWebhookPayload, verifySlackWebhook, type SlackWebhookConnection } from "../lib/slack-webhook";
 import { slackMentionLookup } from "../lib/team-directory";
@@ -236,6 +236,7 @@ async function authenticate(ctx: SlackInboundMessageContext, message: SlackMessa
         (message.threadTs && message.threadTs !== message.ts)) return result;
     const channelContext = await loadTopLevelSlackChannelContext({
       botToken: connection.botToken, slackTeamId: connection.slackTeamId, channelId, triggerTs: message.ts,
+      connectionId: connection.id, orgId,
     });
     return channelContext ? { ...result, context: [channelContext] } : result;
   };
@@ -1992,6 +1993,7 @@ const routes = slack.routes.map((route) => {
             const channel = payload.event.channel;
             const inviter = typeof payload.event.inviter === "string" && payload.event.inviter ? payload.event.inviter : undefined;
             args.waitUntil((async () => {
+              await clearSlackChannelCache(connection.id, channel).catch(() => {});
               await rememberSlackInviter(connection.id, channel, inviter).catch(() => console.warn("Could not remember Slack inviter"));
               const policy = await resolveSlackChannelPolicy(connection.organizationId, connection.slackTeamId, channel);
               if (policy.enabled && !policy.workspaceAllowExternal &&

@@ -25,8 +25,8 @@ test("only a matching enabled installation can opt into automatic external repli
     organizationId, slackTeamId, slackTeamName: "Test", appId: "A", botUserId: "UBOT", botTokenSealed: "unused",
     allowExternalChannels: false,
   });
-  assert.deepEqual(await resolve(), { ...defaults, ...policy, allowExternalPromptOverride: true, replyWithoutMention: false, workspaceAllowExternal: false });
-  assert.deepEqual(await resolveSlackChannelPolicy(organizationId, slackTeamId, "C2"), { ...defaults, workspaceAllowExternal: false });
+  assert.deepEqual(await resolve(), { ...defaults, ...policy, allowExternalPromptOverride: true, replyWithoutMention: true, workspaceAllowExternal: false });
+  assert.deepEqual(await resolveSlackChannelPolicy(organizationId, slackTeamId, "C2"), { ...defaults, replyWithoutMention: true, workspaceAllowExternal: false });
   t.mock.method(db.query.slackChannelPolicy, "findFirst", async () => { throw Error("offline"); });
   assert.deepEqual(await resolve(), { ...defaults, workspaceAllowExternal: false });
 });
@@ -68,13 +68,13 @@ test("saving part of a channel policy keeps the other saved fields and checks th
   assert.equal((await events.next()).event, "waka_channel_policy_changed");
   assert.equal((await events.next()).event, "waka_channel_policy_changed");
   t.mock.property(process, "env", { ...process.env, WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS: "off" });
-  for (const replyWithoutMention of [true, true, false]) {
+  for (const replyWithoutMention of [false, false, true]) {
     await saveSlackChannelPolicies(organizationId, null, { updates: [{ channelId: "C1", replyWithoutMention }] });
     assert.deepEqual(await resolveSlackChannelPolicy(organizationId, slackTeamId, "C1"), {
       ...DEFAULT_SLACK_CHANNEL_POLICY, enabled: false, workspaceAllowExternal: true, replyWithoutMention,
     });
   }
-  for (const enabled of [true, false]) {
+  for (const enabled of [false, true]) {
     const event = await events.next();
     assert.deepEqual([event.event, event.properties.policy_kind, event.properties.enabled],
       ["waka_channel_policy_changed", "reply_without_mention", enabled]);
@@ -84,7 +84,7 @@ test("saving part of a channel policy keeps the other saved fields and checks th
   assert.equal(upgraded.defaultModel, "anthropic/claude-opus-5.6");
 });
 
-test("a channel follows the switch for all internal channels unless it has its own setting", async t => {
+test("internal channels reply without a mention by default unless opted out per channel", async t => {
   const organizationId = await makeTestOrg();
   const slackTeamId = "T" + randomUUID();
   t.after(() => dropTestOrgs([organizationId]));
@@ -111,27 +111,18 @@ test("a channel follows the switch for all internal channels unless it has its o
     assert.deepEqual([event.event, event.properties.policy_kind, event.properties.enabled], ["waka_channel_policy_changed", kind, enabled]);
   };
 
-  assert.equal(await replies("CNEW"), false, "off by default");
-  await save({ updates: [{ channelId: "CON", replyWithoutMention: true }, { channelId: "CPLAIN", replyWithoutMention: false }] });
-  assert.deepEqual([await stored("CON"), await stored("CPLAIN")], [true, null]);
-  assert.deepEqual([await replies("CON"), await replies("CPLAIN")], [true, false], "an exception replies with the switch off");
-  await change("reply_without_mention", true);
-
-  assert.equal((await save({ replyWithoutMention: true }))?.replyWithoutMention, true);
-  await change("workspace_reply_without_mention", true);
-  await save({ replyWithoutMention: true });
-  assert.deepEqual([await replies("CNEW"), await replies("CPLAIN")], [true, true], "a channel without a row or a value follows the switch");
-  assert.equal((await save({ updates: [{ channelId: "COFF", replyWithoutMention: false }] }))?.policies.COFF.replyWithoutMention, false);
+  assert.equal(await replies("CNEW"), true, "on by default for internal channels");
+  await save({ updates: [{ channelId: "COFF", replyWithoutMention: false }, { channelId: "CPLAIN", replyWithoutMention: true }] });
+  assert.deepEqual([await stored("COFF"), await stored("CPLAIN")], [false, null]);
+  assert.deepEqual([await replies("COFF"), await replies("CPLAIN")], [false, true], "an opt-out stays silent while default stays on");
   await change("reply_without_mention", false);
-  assert.equal(await replies("COFF"), false, "an exception stays silent with the switch on");
-  await save({ updates: [{ channelId: "COFF", defaultModel: null, newPostsMode: "preview" }] });
-  assert.equal(await stored("COFF"), false, "other settings keep the exception");
 
-  await save({ updates: [{ channelId: "CON", replyWithoutMention: true }] });
-  assert.equal(await stored("CON"), null, "a value equal to the switch follows it");
-  await save({ replyWithoutMention: false, updates: [{ channelId: "COFF", replyWithoutMention: false }, { channelId: "CPLAIN", replyWithoutMention: true }] });
-  assert.deepEqual([await stored("COFF"), await stored("CPLAIN"), await replies("CON")], [null, true, false], "compared with the new switch");
-  await change("workspace_reply_without_mention", false);
+  await save({ updates: [{ channelId: "COFF", defaultModel: null, newPostsMode: "preview" }] });
+  assert.equal(await stored("COFF"), false, "other settings keep the opt-out exception");
+
+  await save({ updates: [{ channelId: "COFF", replyWithoutMention: true }] });
+  assert.equal(await stored("COFF"), null, "re-enabling clears the override back to default");
+  assert.equal(await replies("COFF"), true);
   await change("reply_without_mention", true);
   await events.none();
 });

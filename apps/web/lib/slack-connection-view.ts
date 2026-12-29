@@ -60,7 +60,7 @@ export function parseSlackConnection(body: unknown): SlackConnection | null {
     openUrl: value.connected ? validSlackOpenUrl(text(value.openUrl)) : null,
     externalPermissionsEnabled: typeof value.externalPermissionsEnabled === "boolean" ? value.externalPermissionsEnabled : false,
     allowTeamAccountsInChannels: value.allowTeamAccountsInChannels !== false,
-    replyWithoutMention: value.replyWithoutMention === true,
+    replyWithoutMention: value.replyWithoutMention !== false,
     allowExternalChannels: typeof value.allowExternalChannels === "boolean" ? value.allowExternalChannels : true,
     defaultAllowExternalPrompt: value.defaultAllowExternalPrompt === true,
   };

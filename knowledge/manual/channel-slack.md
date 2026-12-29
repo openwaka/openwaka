@@ -17,7 +17,7 @@ DM or @mention Waka, or reply in a followed thread. Threads are shared by defaul
 
 A top-level @mention includes up to 20 messages from the last 24h (sometimes 15/min). Ask about older messages, threads or files (up to 100 MB).
 
-Waka greets channels, listing internal team tools when team accounts are on, and welcomes installers and members opening/messaging an empty DM (Auto: their locale, admin's, then English). Greetings, waves, DM `help`, `!stop`, `!mute` are free; channel `help` is billed.
+Waka greets channels, listing internal team tools, and welcomes installers and members opening/messaging an empty DM (Auto: their locale, admin's, then English). Greetings, waves, DM `help`, `!stop`, `!mute` are free; channel `help` is billed.
 
 ## Availability and prerequisites
 
@@ -30,7 +30,7 @@ Admin invitations are fixed DMs (no guests/bots/removed members; 1 reminder afte
 
 ## How to use it
 
-Mention @Waka on new posts, or admins enable no-mention replies internally (here, everywhere after approval, or **Chat apps → Slack → Manage → Access**; **Edit** saves exceptions). Guest/external rooms need @Waka. Every post uses credits (chatter: quick check). Waka answers in threads and notes what it checks first.
+Verified internal channels reply without @Waka by default (including channels Waka joins later); admins can turn a channel off in **Chat apps → Slack → Manage → Edit** or in chat. Guest/external rooms need @Waka. Every post uses credits (chatter: quick check). Waka answers in threads and notes what it checks first.
 
 Admins set unlocked [models](model-selection.md): `!fast` or `!deep`.
 
@@ -48,7 +48,7 @@ Admins disconnect in **Chat apps → Slack → Manage → Connection**, not chat
 ## Limits and boundaries
 
 - A unique `@Name` notifies teammates internally, and in enabled Slack Connect internal channel members only (after review). Plain in DMs, previews, guest/unverified rooms.
-- DMs use personal and team resources. Verified internal rooms use team files, automations, Docs, MCP and skills. Waka prefers team accounts; ask for [yours](connected-accounts.md) or a shared one, and approve per thread (even for reads unless connected there). All see results. Turning off **Team accounts in Slack channels** leaves only unshared personal accounts, no external team ones.
+- DMs use personal and team resources. Verified internal rooms use team files, automations, Docs, MCP and skills. Waka prefers team accounts; ask for [yours](connected-accounts.md) or a shared one, and approve per thread (even for reads unless connected there). All see results.
 - Slack Connect, guest and unverified rooms use temp files; review drafts, files and Docs in DM within 24h (posting makes new Docs public by link; **Reject** discards unchanged ones).
 - Full members follow up without @Waka (incl. edits to open cards). Only requesters approve: click or @Waka alone. Bots ignored. [Away cover](proactive-updates.md) takes priority.
 - Slack-only members have team/channel memory. Sign in with Slack for console, personal memory and admin roles.

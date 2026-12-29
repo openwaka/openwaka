@@ -26,7 +26,7 @@ const SAMPLE_RESPONSE: SlackChannelsResponse = {
   slackTeamId: "T01234567",
   allowExternalChannels: true,
   defaultAllowExternalPrompt: false,
-  replyWithoutMention: false,
+  replyWithoutMention: true,
   channels: [
     {
       id: "C_EXT_1",
@@ -351,10 +351,10 @@ describe("Slack channels client endpoints", () => {
   });
 });
 
-it("reads each channel's own reply setting and the switch the others follow", () => {
+it("reads each channel's own reply setting and defaults workspace replyWithoutMention to true", () => {
   const internal = (id: string, replyWithoutMention: boolean | null) =>
     ({ id, name: id, isPrivate: false, isExternal: false, policy: { ...SAFE_POLICY, replyWithoutMention } });
-  const parsed = parseSlackChannelsResponse({ ...SAMPLE_RESPONSE, channels: [SAMPLE_RESPONSE.channels[0], internal("CFOLLOWS", null), internal("CON", true)] });
-  assert.equal(parsed?.replyWithoutMention, false);
-  assert.deepEqual(parsed?.channels.map(channel => channel.policy.replyWithoutMention ?? null), [null, null, true]);
+  const parsed = parseSlackChannelsResponse({ ...SAMPLE_RESPONSE, channels: [SAMPLE_RESPONSE.channels[0], internal("CFOLLOWS", null), internal("COFF", false)] });
+  assert.equal(parsed?.replyWithoutMention, true);
+  assert.deepEqual(parsed?.channels.map(channel => channel.policy.replyWithoutMention ?? null), [null, null, false]);
 });

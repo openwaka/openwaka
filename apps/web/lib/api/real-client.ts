@@ -242,10 +242,6 @@ export function disconnectTeamsConnection(orgId: string, connectionId: string) {
 
 export function readSlackConnection(orgId: string) { return getJson(`/api/orgs/${orgId}/channels/slack`); }
 
-export function updateSlackTeamAccounts(orgId: string, allowTeamAccountsInChannels: boolean) {
-  return sendJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/slack`, "PATCH", { allowTeamAccountsInChannels });
-}
-
 export function readPublicSlackChannels(orgId: string) {
   return getJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/slack/join`);
 }

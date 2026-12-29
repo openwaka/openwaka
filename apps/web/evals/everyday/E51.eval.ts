@@ -184,8 +184,6 @@ export default defineEval<typeof config>({
         const model = "anthropic/claude-sonnet-5.6"; // The only model the offline server can select.
         await inChannel("Use Sonnet in this channel.", { defaultModel: model }, ["#room", "Claude Sonnet 5.6"], async () =>
           (await s.sql("SELECT default_model AS model FROM slack_channel_policy WHERE organization_id=$1 AND slack_channel_id=$2", s.org, s.rooms.room))[0]?.model === model);
-        await inChannel("Only use personal accounts in Slack channels.", { teamAccountsInChannels: false }, ["Team accounts in Slack channels", "personal accounts only"], async () =>
-          (await s.sql('SELECT allow_team_accounts_in_channels AS allowed FROM slack_connection WHERE "organizationId"=$1', s.org))[0]?.allowed === false);
         const outside = async () => (await s.sql("SELECT allow_external_prompt, thread_reply_mode FROM slack_channel_policy WHERE organization_id=$1 AND slack_channel_id=$2", s.org, s.rooms.connect))[0];
         await inChannel("Let outside people ask Waka in #connect.", { channel: "connect", externalPeopleCanAsk: true },
           ["#connect", "team's credits", "tools enabled for external channels", "publicly", "without review"], async () => {
@@ -217,15 +215,15 @@ export default defineEval<typeof config>({
         s.check(joined.status === "completed" && joins() === 1 && s.channels.get(launch)!.is_member === true, "Waka joins the approved public channel once");
         const replies = async () => (await f.sql("SELECT reply_without_mention FROM slack_channel_policy WHERE organization_id=$1 AND slack_channel_id=$2", s.org, launch))[0]?.reply_without_mention;
         const tg = await telegram(f, boss), first = f.models.length;
-        f.script = (_, i) => i === first ? [slack({ channel: "launch", replyWithoutMention: true })] : "Done.";
-        await tg.send("Answer in #launch without a mention. " + f.key);
+        f.script = (_, i) => i === first ? [slack({ channel: "launch", replyWithoutMention: false })] : "Done.";
+        await tg.send("Only answer in #launch when mentioned. " + f.key);
         const card = () => tg.calls("sendMessage").find(c => c.input.reply_markup?.inline_keyboard);
         await until("Telegram card", async () => !!card(), f.signal);
         const [approve] = card()!.input.reply_markup!.inline_keyboard.flat();
-        s.check(/#launch[\s\S]*Off → On[\s\S]*uses credits/.test(card()!.input.text) && !await replies(), "the Telegram card shows the change and its cost first");
+        s.check(/#launch[\s\S]*On → Off/.test(card()!.input.text) && (await replies()) !== false, "the Telegram card shows the opt-out change first");
         await tg.click(approve.callback_data, card()!.id);
         await until("Telegram reply", async () => tg.calls("sendMessage").some(c => c.input.text.includes("Done.")), f.signal);
-        s.check(await replies(), "an admin changes a Slack channel from Telegram");
+        s.check((await replies()) === false, "an admin changes a Slack channel from Telegram");
       });
     });
   },

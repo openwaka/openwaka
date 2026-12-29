@@ -10,7 +10,7 @@ Per DM, @Erwähnung oder im verfolgten Thread fragen. Kanal- und Gruppen-Threads
 
 Bei neuer @Erwähnung bis zu 20 Beiträge aus 24 Stunden (teils 15/Minute). Fragen Sie nach früheren Beiträgen, Bildern oder Dateien bis 100 MB.
 
-Waka begrüßt neue Kanäle, bei verifizierten internen Kanälen mit Teamkonten auch mit Toolliste. Wer installiert oder als Vollmitglied eine leere DM öffnet oder schreibt, erhält einmal eine DM. Automatische Sprache nach Einladung oder Mitglied, dann Admin, dann Englisch. Grüße, Winken, DM-`help`, `!stop` und `!mute` sind gratis. Kanal-`help` zählt als Anfrage.
+Waka begrüßt neue Kanäle, bei verifizierten internen Kanälen auch mit Toolliste. Wer installiert oder als Vollmitglied eine leere DM öffnet oder schreibt, erhält einmal eine DM. Automatische Sprache nach Einladung oder Mitglied, dann Admin, dann Englisch. Grüße, Winken, DM-`help`, `!stop` und `!mute` sind gratis. Kanal-`help` zählt als Anfrage.
 
 ## Verfügbarkeit und Voraussetzungen
 
@@ -22,7 +22,7 @@ Verifizierte Slack-E-Mails ordnen Teamkonten zu. Vollmitglieder ohne Treffer erh
 
 ## Verwendung
 
-Bei neuen Beiträgen ist @Waka standardmäßig nötig. Team-Admins können Waka direkt im Kanal bitten, hier ohne Erwähnung zu antworten, oder in jedem verifizierten internen Chat einen Kanal nennen. Für alle Kanäle auf einmal fragt Waka nach einer Freigabe. Oder unter **Chat-Apps → Slack → Verwalten** bei **Zugriff** die Option **In allen internen Kanälen ohne @Erwähnung antworten** aktivieren. Das gilt auch für Kanäle, denen Waka später beitritt. Mit **Bearbeiten** legen Sie für einen Kanal eine Ausnahme fest, die sofort gespeichert wird und beim Umschalten bestehen bleibt. Kanäle mit Gästen oder Externen brauchen immer eine @Erwähnung. Jeder neue Beitrag kostet Credits, auch ohne Antwort. Eindeutiger Smalltalk und Ankündigungen kosten nur eine kurze Prüfung. Bei Fragen, Bitten, Fehlermeldungen und Feedback hilft Waka im Thread. Bei Nachrichten an andere bleibt Waka still. Bei längeren Aufgaben sagt Waka zuerst, was geprüft wird.
+Verifizierte interne Kanäle antworten standardmäßig ohne @Erwähnung (auch Kanäle, denen Waka später beitritt). Um in einem Kanal eine @Erwähnung zu verlangen, können Admins das im Chat anfordern oder unter **Chat-Apps → Slack → Verwalten → Bearbeiten** ausschalten (wird sofort gespeichert). Kanäle mit Gästen oder Externen brauchen immer eine @Erwähnung. Jeder neue Beitrag kostet Credits, auch ohne Antwort. Eindeutiger Smalltalk und Ankündigungen kosten nur eine kurze Prüfung. Bei Fragen, Bitten, Fehlermeldungen und Feedback hilft Waka im Thread. Bei Nachrichten an andere bleibt Waka still. Bei längeren Aufgaben sagt Waka zuerst, was geprüft wird.
 
 Admins wählen das [Kanalmodell](model-selection.md) (falls freigeschaltet). Einmalig gehen `!fast` und `!deep`.
 
@@ -40,7 +40,7 @@ Admins trennen die Verbindung unter **Chat-Apps → Slack → Verwalten → Verb
 ## Grenzen
 
 - Eindeutige @Namen benachrichtigen ggf. intern; in freigegebenen Slack-Connect-Kanälen nur für interne Teammitglieder, die selbst in diesem Kanal sind (erst beim Veröffentlichen, nie in der Vorschau). In DMs, Vorschauen, Gast- und ungeprüften Räumen bleibt es Text.
-- DMs nutzen persönliche und Teamressourcen. Geprüfte interne Räume nutzen Teamdateien, Automatisierungen, Docs, MCP, Skills und bevorzugt Teamkonten. [Eigene oder geteilte Konten](connected-accounts.md) bestätigen Sie im Thread beim ersten Zugriff, auch zum Lesen. Dort verbundene dürfen gleich gelesen werden. Alle sehen Ergebnisse. Ohne **Teamkonten in Slack-Kanälen** (unter Chat-Apps oder im Chat) nur eigene ungeteilte Konten und keine externen Teamkonten.
+- DMs nutzen persönliche und Teamressourcen. Geprüfte interne Räume nutzen Teamdateien, Automatisierungen, Docs, MCP, Skills und bevorzugt Teamkonten. [Eigene oder geteilte Konten](connected-accounts.md) bestätigen Sie im Thread beim ersten Zugriff, auch zum Lesen. Dort verbundene dürfen gleich gelesen werden. Alle sehen Ergebnisse.
 - Slack Connect, Gast- und ungeprüfte Räume standardmäßig mit temporären Dateien. Entwürfe, Dateien und neue Docs binnen 24 Stunden per DM prüfen. Posts machen neue Docs per Link öffentlich. Änderungen erneut prüfen. Ablehnen verwirft Entwurf und unveränderte neue Docs.
 - Erst altes Team trennen, erneut versuchen oder Webchat nutzen.
 - Nur Vollmitglieder im Team können in verfolgten Threads ohne Erwähnung antworten. Waka ignoriert Bots. [Vertretung](proactive-updates.md) hat Vorrang.

@@ -37,7 +37,9 @@ export const slackChannelPatchSchema = z.strictObject({
 export function normalizeSlackChannelPolicy(input: unknown): SlackChannelPolicyValue {
   const value = slackChannelPolicySchema.parse(input);
   const defaultModel = value.defaultModel === null ? null : upgradeRetiredModelId(value.defaultModel, process.env);
-  return value.allowExternalPrompt ? { ...value, defaultModel, threadReplyMode: "auto" } : { ...value, defaultModel };
+  if (value.allowExternalPrompt) return { ...value, defaultModel, threadReplyMode: "auto" };
+  const unified = value.threadReplyMode === "auto" && value.newPostsMode === "auto" ? "auto" : "preview";
+  return { ...value, defaultModel, threadReplyMode: unified, newPostsMode: unified };
 }
 
 // The unmentioned-message path has the connection and needs only this indexed lookup before it can skip a channel.
@@ -131,6 +133,11 @@ export async function saveSlackChannelPolicies(
       const current = saved ? normalizeSlackChannelPolicy(saved) : DEFAULT_SLACK_CHANNEL_POLICY;
       if (accessCard && current.allowExternalPrompt) return { ...workspace, policies, alreadyOn: true };
       const defined = Object.fromEntries(Object.entries(update).filter(([, value]) => value !== undefined));
+      const nextAllowExternal = update.allowExternalPrompt ?? current.allowExternalPrompt;
+      if (!nextAllowExternal) {
+        if (update.threadReplyMode !== undefined && update.newPostsMode === undefined) defined.newPostsMode = update.threadReplyMode;
+        else if (update.newPostsMode !== undefined && update.threadReplyMode === undefined) defined.threadReplyMode = update.newPostsMode;
+      }
       const policy = normalizeSlackChannelPolicy({
         ...current, ...defined, ...(update.replyWithoutMention === workspace.replyWithoutMention && { replyWithoutMention: null }),
       });

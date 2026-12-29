@@ -1258,7 +1258,7 @@ test("automatic Slack Connect replies use the original thread without a review",
   const f = await fixture(t, "en", true, "CROOM", false, true);
   process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = f.orgId;
   await db.insert(tables.slackChannelPolicy).values({
-    organizationId: f.orgId, slackTeamId: f.ctx.slack.teamId, slackChannelId: "CROOM", threadReplyMode: "auto",
+    organizationId: f.orgId, slackTeamId: f.ctx.slack.teamId, slackChannelId: "CROOM", threadReplyMode: "auto", newPostsMode: "auto",
   });
   await f.emit("turn.started");
   await f.reply("Direct reply for @Maya Lin");
@@ -1279,7 +1279,7 @@ for (const role of ["member", "admin"]) {
     await db.insert(tables.member).values({ id: "m-" + adminId, organizationId: f.orgId, userId: adminId, role: "admin" });
     await db.update(tables.member).set({ role }).where(eq(tables.member.id, f.memberId));
     await db.insert(tables.slackChannelPolicy).values({
-      organizationId: f.orgId, slackTeamId: f.ctx.slack.teamId, slackChannelId: "CROOM", threadReplyMode: "auto",
+      organizationId: f.orgId, slackTeamId: f.ctx.slack.teamId, slackChannelId: "CROOM", threadReplyMode: "auto", newPostsMode: "auto",
     });
     await f.emit("turn.started");
     await f.settle("cancelled");
@@ -1301,7 +1301,7 @@ for (const mode of ["auto", "preview", "paused"]) {
     await db.insert(tables.message).values({ ...segment, id: segment.turnId, role: "user", createdByUserId: f.userId });
     await db.insert(tables.message).values({ ...segment, id: scheduledSegmentId, role: "assistant", status: "unknown" });
     await db.insert(tables.slackChannelPolicy).values({ organizationId: f.orgId, slackTeamId: teamId,
-      slackChannelId: channelId, newPostsMode: mode === "paused" ? "auto" : mode, threadReplyMode: mode === "auto" ? "preview" : "auto" });
+      slackChannelId: channelId, allowExternalPrompt: mode === "preview", newPostsMode: mode === "paused" ? "auto" : mode, threadReplyMode: "auto" });
     if (mode === "paused") await db.update(tables.slackConnection).set({ allowExternalChannels: false })
       .where(eq(tables.slackConnection.organizationId, f.orgId));
     const current = memberAuth("waka-slack", { orgId: f.orgId, memberId: null, userId: null }, {
@@ -1618,4 +1618,70 @@ test("Slack reasoning and narration content.completed events reuse turn.started 
   await f.settle();
   assert.ok(f.all("conversations.info").length > infoCallsBefore);
   f.privateOnly();
+});
+
+test("internal members' tool approvals in auto-post Slack Connect channels always go to DM and never fall back to the channel", async t => {
+  const f = await fixture(t, "en", true, "CROOM", false, true);
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = f.orgId;
+  await db.insert(tables.slackChannelPolicy).values({
+    organizationId: f.orgId, slackTeamId: f.tool.channel.metadata.teamId, slackChannelId: "CROOM",
+    allowExternalPrompt: false, threadReplyMode: "auto", newPostsMode: "auto",
+  });
+  await f.emit("turn.started");
+  assert.equal(f.ctx.state.wakaExternal, false);
+  assert.equal(f.ctx.state.wakaPrivateApprovals, true);
+  f.ctx.state.triggeringMessageTs = "123.789";
+
+  // 1. DM succeeds: card opens and settles in DM, thread gets only an ephemeral pointer.
+  const calls: [string, Record<string, unknown>][] = [];
+  t.mock.method(f.ctx.slack, "request", async (op: string, body: Record<string, unknown>) => {
+    calls.push([op, body]);
+    if (op === "conversations.open") return { ok: true, channel: { id: "DDM" } };
+    if (op === "chat.getPermalink") return { ok: true, permalink };
+    return { ok: true, channel: "DDM", ts: body.blocks ? "2.0" : "1.0" };
+  });
+  await f.emit("interaction.opened", approval);
+  const [card] = f.ctx.state.interactionCards;
+  assert.equal(card.destination, "direct-message");
+  assert.equal(card.channelId, "DDM");
+  assert.equal(f.posts.length, 0, "no public approval or announcement in external channel");
+  assert.equal(f.notices.length, 1);
+  assert.equal(f.notices[0]?.user, "USENDER");
+  await f.emit("interaction.settled", { interactionId: approval.interactionId, outcome: "accepted" });
+  f.privateOnly();
+
+  // 2. DM fails: rolls back and rejects without falling back to posting in the external channel.
+  t.mock.method(f.ctx.slack, "request", async (op: string) => {
+    if (op === "conversations.open") return { ok: false, error: "cannot_dm_bot" };
+    return { ok: true };
+  });
+  await assert.rejects(f.emit("interaction.opened", { ...approval, interactionId: "tool-approval-fail" }), /cannot_dm_bot/);
+  assert.equal(f.posts.length, 0, "DM failure must never fall back to external channel");
+  f.privateOnly();
+});
+
+test("external participants' tool approvals in open Slack Connect channels stay in the channel thread", async t => {
+  const f = await fixture(t, "en", true, "CROOM", false, true);
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = f.orgId;
+  const { teamId } = f.tool.channel.metadata;
+  await db.insert(tables.slackChannelPolicy).values({
+    organizationId: f.orgId, slackTeamId: teamId, slackChannelId: "CROOM",
+    allowExternalPrompt: true, threadReplyMode: "auto", newPostsMode: "preview",
+  });
+  const extAuth = memberAuth("waka-slack", { orgId: f.orgId, userId: null, memberId: null }, {
+    slackTeamId: teamId, slackUserId: "UPARTNER", slackThreadId: "CROOM:123.456", slackExternalSender: "true",
+  });
+  f.tool.session.auth.current = extAuth;
+  f.tool.session.auth.initiator = extAuth;
+  f.ctx.state.triggeringUserId = "UPARTNER";
+  await f.emit("turn.started");
+  assert.equal(f.ctx.state.wakaExternal, false);
+  assert.equal(f.ctx.state.wakaPrivateApprovals, false);
+
+  await f.emit("interaction.opened", approval);
+  const [card] = f.ctx.state.interactionCards;
+  assert.equal(card.destination, "thread");
+  assert.equal(card.channelId, "CROOM");
+  assert.equal(f.posts.length, 1);
+  assert.deepEqual(f.notices, []);
 });

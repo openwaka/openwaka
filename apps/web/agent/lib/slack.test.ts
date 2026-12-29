@@ -674,7 +674,7 @@ test("Slack falls back to DMs, saves the web policy once, updates the notice and
   const w = await accessFixture(t);
   const channel = "CFALLBACK";
   const root = slackTs(Date.now() - 5_000);
-  await db.insert(tables.slackChannelPolicy).values({ organizationId: orgId, slackTeamId: teamId, slackChannelId: channel, newPostsMode: "auto" });
+  await db.insert(tables.slackChannelPolicy).values({ organizationId: orgId, slackTeamId: teamId, slackChannelId: channel, threadReplyMode: "auto", newPostsMode: "auto" });
   await w.mention(channel, root);
   assert.equal(w.notices(channel)[0].text, SLACK_EXTERNAL_NOTICE.asked.en.replace("<@USER>", "<@UADMIN1> <@UADMIN2>"));
   assert.equal(w.dms().length, 2);

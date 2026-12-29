@@ -477,6 +477,8 @@ export const uploadDocPdf: SlackRenderHandler<"call.settled"> = async (event, ct
 
 type ReviewState = SlackChannelState & {
   wakaExternal?: boolean;
+  /** Route internal members' tool/budget/sign-in cards to DM in non-internal rooms even when replies auto-post. */
+  wakaPrivateApprovals?: boolean;
   wakaReviewId?: string;
   wakaReaction?: { timestamp: string; name: string };
   wakaInternal?: boolean;
@@ -497,6 +499,10 @@ function externalTurn(ctx: { channel: { state: ReviewState } }) {
   return ctx.channel.state.wakaExternal;
 }
 
+function privateApprovalTurn(ctx: { channel: { state: ReviewState } }) {
+  return Boolean(ctx.channel.state.wakaPrivateApprovals);
+}
+
 const DIRECT_CARD: Record<Locale, (card: string) => string> = {
   en: card => `This needs a step from you. I sent it to your DM with Waka.${card && ` <${card}|Open it>`}`,
   zh: card => `需要你处理一步，已发到你和 Waka 的私信。${card && `<${card}|去处理>`}`,
@@ -506,13 +512,15 @@ const DIRECT_CARD: Record<Locale, (card: string) => string> = {
 
 /** A card in the requester's DM leaves the thread silent. Tell only them, and nothing about what it asks. */
 async function pointToDirectCard(
-  ctx: { session: { auth: MemberAuth }; channel: { state: SlackChannelState } }, locale: Locale, card: { channelId: string; ts: string },
+  ctx: { session: { auth: MemberAuth }; channel: { state: SlackChannelState } }, locale: Locale,
+  card: { channelId: string; ts: string; destination?: string },
 ) {
-  const { channelId, threadTs, installationTeamId, triggeringUserId, triggeringMessageTs, wakaExternal } = ctx.channel.state as ReviewState;
+  const { channelId, threadTs, installationTeamId, triggeringUserId, triggeringMessageTs, wakaExternal, wakaPrivateApprovals } = ctx.channel.state as ReviewState;
   const attrs = ctx.session.auth.current?.attributes;
   const requester = typeof attrs?.slackUserId === "string" ? attrs.slackUserId : triggeringUserId;
+  const inDirectMessage = card.destination === "direct-message" || card.channelId.startsWith("D");
   // A card asked for in a DM is already where the person looks.
-  if (!wakaExternal || !channelId || channelId.startsWith("D") || !requester || attrs?.scheduledOccurrenceId) return;
+  if ((!wakaExternal && (!wakaPrivateApprovals || !inDirectMessage)) || !channelId || channelId.startsWith("D") || !requester || attrs?.scheduledOccurrenceId) return;
   const [{ url }, botToken] = await Promise.all([
     slackCardPlace(installationTeamId, channelId, card), resolveSlackBotToken({ teamId: installationTeamId ?? undefined }).catch(() => null),
   ]);
@@ -639,6 +647,9 @@ async function checkReplyAudience(ctx: ChannelEventContext<SlackEventContext>, t
     if (!state.wakaExternal && !turnId) state.wakaExternal = await isExternalSlackTurn(scope.orgId, ctx.session.id, activeTurn);
     if (state.wakaExternal) await markExternalSlackTurn(scope.orgId, ctx.session.id, activeTurn, scope.userId).catch(() => undefined);
   }
+  state.wakaPrivateApprovals = !ctx.channel.slack.channelId.startsWith("D") &&
+    !isExternalSlackSender({ current: auth }) &&
+    (Boolean(state.wakaExternal) || state.wakaInternal !== true);
   return { review: state.wakaExternal, internal: !state.wakaExternal && state.wakaInternal === true };
 }
 
@@ -825,7 +836,12 @@ const slack = slackChannel({
   onAppMention: authenticate,
   onDirectMessage: authenticate,
   onMessage: followThread,
-  approvalChannel: (_request, ctx) => externalTurn(ctx as ChannelEventContext<SlackEventContext>) ? "direct-message" : "thread",
+  approvalChannel: (interaction, ctx) => {
+    const eventCtx = ctx as ChannelEventContext<SlackEventContext>;
+    if (externalTurn(eventCtx)) return "direct-message";
+    if (privateApprovalTurn(eventCtx) && (interaction.request.kind === "approval" || interaction.request.kind === "budget")) return "direct-message";
+    return "thread";
+  },
   onView(event, ctx) {
     if (event.type !== "submit" || event.callbackId !== SLACK_FORM) return;
     const store = slackWebhookContext.getStore();
@@ -913,6 +929,7 @@ const slack = slackChannel({
       async "turn.started"(event, ctx, next) {
         const state = ctx.channel.state as ReviewState & SlackAgentSessionState;
         state.wakaExternal = false;
+        state.wakaPrivateApprovals = false;
         state.wakaInternal = false;
         state.wakaReviewId = undefined;
         state.wakaReaction = undefined;
@@ -990,7 +1007,7 @@ const slack = slackChannel({
           if (slackUserId && channelId) {
             const isDm = channelId.startsWith("D");
             const member = signInMember(attrs);
-            const inThread = isDm || !externalTurn(ctx);
+            const inThread = isDm || (!externalTurn(ctx) && !privateApprovalTurn(ctx));
             const serviceName = signIn.displayName ?? signInProvider(target);
             const locale = resolveSignInLocale(signIn.instructions, target, serviceName, fallback);
             const turnId = event.scope?.turnId ?? ctx.session.turn.id;
@@ -1092,7 +1109,7 @@ const slack = slackChannel({
           fallback,
         );
         await renderingApprovals.run(state.wakaPendingApprovals, next);
-        const cards = (ctx.channel.state as { interactionCards?: { channelId: string; ts: string; requests: { interactionId: string }[] }[] }).interactionCards;
+        const cards = (ctx.channel.state as { interactionCards?: { channelId: string; ts: string; destination?: string; requests: { interactionId: string }[] }[] }).interactionCards;
         const card = cards?.find(card => card.ts && card.requests.some(item => item.interactionId === event.data.interactionId));
         if (card && !/^[CDG]/.test(card.channelId)) card.channelId = openedDms.get(state) ?? card.channelId;
         if ((request.kind === "approval" || request.kind === "budget") && card) {
@@ -1509,11 +1526,14 @@ const slackAdapter = (slack as typeof slack & { adapter: SlackAdapter }).adapter
 // Keep the native status and private controls, without either thread message.
 const renderTaskCards = slackAdapter.committed;
 slackAdapter.committed = (line, ctx) => {
-  if (!ctx.state.wakaExternal) return renderTaskCards(line, ctx);
+  if (!ctx.state.wakaExternal && !ctx.state.wakaPrivateApprovals) return renderTaskCards(line, ctx);
 };
 const openInteraction = slackAdapter["interaction.opened"];
 slackAdapter["interaction.opened"] = async (event, ctx) => {
-  if (!ctx.state.wakaExternal) return openInteraction(event, ctx);
+  const reqKind = record(record(record(event)?.data)?.request)?.kind;
+  const dmInteraction = Boolean(ctx.state.wakaExternal) ||
+    (Boolean(ctx.state.wakaPrivateApprovals) && (reqKind === "approval" || reqKind === "budget"));
+  if (!dmInteraction) return openInteraction(event, ctx);
   const thread = { ...ctx.thread, post: async () => ({ id: "", raw: { ok: true } }) };
   // Eve opens the DM with im:write. With chat:write alone Slack resolves the user on the first post.
   let fallbackUserId: string | undefined;

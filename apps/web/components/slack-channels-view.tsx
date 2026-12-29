@@ -273,10 +273,7 @@ function Channels({ orgId, workspace, showPosting, allowExternal, replyAll }: {
                           {t("slackChannelsColWho")}
                         </TableHead>
                         <TableHead className="px-4 text-2sm font-medium text-muted-foreground">
-                          {t("slackChannelsColReplies")}
-                        </TableHead>
-                        <TableHead className="px-4 text-2sm font-medium text-muted-foreground">
-                          {t("slackChannelsColNewPosts")}
+                          {t("slackChannelsColPosting")}
                         </TableHead>
                         </>}
                         <TableHead className="px-4 text-right text-2sm font-medium text-muted-foreground">
@@ -322,15 +319,7 @@ function Channels({ orgId, workspace, showPosting, allowExternal, replyAll }: {
                             <TableCell className={cn("px-4 py-3", paused && "opacity-55")}>
                               <PostModeCell
                                 isExternal={channel.isExternal}
-                                mode={policy.threadReplyMode}
-                                t={t}
-                              />
-                            </TableCell>
-
-                            <TableCell className={cn("px-4 py-3", paused && "opacity-55")}>
-                              <PostModeCell
-                                isExternal={channel.isExternal}
-                                mode={policy.newPostsMode}
+                                policy={policy}
                                 t={t}
                               />
                             </TableCell>
@@ -418,21 +407,11 @@ function Channels({ orgId, workspace, showPosting, allowExternal, replyAll }: {
                             </dd>
                           </div>
                           <div className="flex items-baseline justify-between gap-3">
-                            <dt className="text-muted-foreground">{t("slackChannelsColReplies")}</dt>
+                            <dt className="text-muted-foreground">{t("slackChannelsColPosting")}</dt>
                             <dd className="text-right">
                               <PostModeCell
                                 isExternal={channel.isExternal}
-                                mode={policy.threadReplyMode}
-                                t={t}
-                              />
-                            </dd>
-                          </div>
-                          <div className="flex items-baseline justify-between gap-3">
-                            <dt className="text-muted-foreground">{t("slackChannelsColNewPosts")}</dt>
-                            <dd className="text-right">
-                              <PostModeCell
-                                isExternal={channel.isExternal}
-                                mode={policy.newPostsMode}
+                                policy={policy}
                                 t={t}
                               />
                             </dd>
@@ -554,63 +533,72 @@ function ChannelDialog({ channel, catalog, replyAll, editPosting, saving, shown,
               />
             </div>
 
-            {/* Control 2: Replies in threads */}
-            <div className="space-y-2">
-              <p className="text-2sm font-medium text-foreground">{t("slackChannelsColReplies")}</p>
-              <PolicyRadioPair
-                label={t("slackChannelsColReplies")}
-                value={policy.threadReplyMode}
-                // Who can prompt decides which replies are allowed, so its save finishes first.
-                disabled={saving("threadReplyMode") || saving("allowExternalPrompt")}
-                onValueChange={(next) => choose({ threadReplyMode: next as SlackPostMode })}
-                options={[
-                  {
-                    value: "preview",
-                    title: t("slackChannelsPreviewFirst"),
-                    description: t("slackChannelsPreviewFirstRepliesDesc"),
-                    disabled: policy.allowExternalPrompt,
-                  },
-                  {
-                    value: "auto",
-                    title: t("slackChannelsAutoSend"),
-                    description: t("slackChannelsAutoSendRepliesDesc"),
-                    warn: true,
-                  },
-                ]}
-              />
-              {policy.allowExternalPrompt ? (
-                <p className="text-2sm leading-snug text-warning">{t("slackChannelsAutoLockNote")}</p>
-              ) : null}
-            </div>
+            {/* Control 2: Unified posting mode when members-only; locked replies + new-posts control when external prompting is on */}
+            {!policy.allowExternalPrompt ? (
+              <div className="space-y-2">
+                <p className="text-2sm font-medium text-foreground">{t("slackChannelsColPosting")}</p>
+                <PolicyRadioPair
+                  label={t("slackChannelsColPosting")}
+                  value={policy.newPostsMode}
+                  disabled={saving("threadReplyMode") || saving("newPostsMode") || saving("allowExternalPrompt")}
+                  onValueChange={(next) => choose({ threadReplyMode: next as SlackPostMode, newPostsMode: next as SlackPostMode })}
+                  options={[
+                    {
+                      value: "preview",
+                      title: t("slackChannelsPreviewFirst"),
+                      description: t("slackChannelsPreviewFirstPostingDesc"),
+                    },
+                    {
+                      value: "auto",
+                      title: t("slackChannelsAutoSend"),
+                      description: t("slackChannelsAutoSendPostingDesc"),
+                      warn: true,
+                    },
+                  ]}
+                />
+              </div>
+            ) : (
+              <>
+                <div className="space-y-1.5 rounded-lg border border-border bg-muted/40 px-3 py-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-2sm font-medium text-foreground">{t("slackChannelsColReplies")}</p>
+                    <span className="inline-flex items-center gap-1.5 text-2sm font-medium text-warning">
+                      <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-warning-dot" />
+                      <span>{t("slackChannelsAutoSend")}</span>
+                    </span>
+                  </div>
+                  <p className="text-2sm leading-snug text-warning">{t("slackChannelsAutoLockNote")}</p>
+                </div>
 
-            {/* Control 3: New posts by Waka */}
-            <div className="space-y-2">
-              <p className="text-2sm font-medium text-foreground">{t("slackChannelsColNewPosts")}</p>
-              <PolicyRadioPair
-                label={t("slackChannelsColNewPosts")}
-                value={policy.newPostsMode}
-                disabled={saving("newPostsMode")}
-                onValueChange={(next) => choose({ newPostsMode: next as SlackPostMode })}
-                options={[
-                  {
-                    value: "preview",
-                    title: t("slackChannelsPreviewFirst"),
-                    description: t("slackChannelsPreviewFirstPostsDesc"),
-                  },
-                  {
-                    value: "auto",
-                    title: t("slackChannelsAutoSend"),
-                    description: t("slackChannelsAutoSendPostsDesc"),
-                    warn: true,
-                  },
-                ]}
-              />
-              {policy.newPostsMode === "preview" ? (
-                <p className="text-2sm leading-snug text-muted-foreground">
-                  {t("slackChannelsPreviewPostsNote")}
-                </p>
-              ) : null}
-            </div>
+                <div className="space-y-2">
+                  <p className="text-2sm font-medium text-foreground">{t("slackChannelsColNewPosts")}</p>
+                  <PolicyRadioPair
+                    label={t("slackChannelsColNewPosts")}
+                    value={policy.newPostsMode}
+                    disabled={saving("newPostsMode") || saving("allowExternalPrompt")}
+                    onValueChange={(next) => choose({ newPostsMode: next as SlackPostMode })}
+                    options={[
+                      {
+                        value: "preview",
+                        title: t("slackChannelsPreviewFirst"),
+                        description: t("slackChannelsPreviewFirstPostsDesc"),
+                      },
+                      {
+                        value: "auto",
+                        title: t("slackChannelsAutoSend"),
+                        description: t("slackChannelsAutoSendPostsDesc"),
+                        warn: true,
+                      },
+                    ]}
+                  />
+                  {policy.newPostsMode === "preview" ? (
+                    <p className="text-2sm leading-snug text-muted-foreground">
+                      {t("slackChannelsPreviewPostsNote")}
+                    </p>
+                  ) : null}
+                </div>
+              </>
+            )}
 
             {/* Amber Warning Callout */}
             {policy.allowExternalPrompt ||
@@ -652,18 +640,29 @@ function ChannelDialog({ channel, catalog, replyAll, editPosting, saving, shown,
                 <span>{t("slackChannelsConfirmBulletExternal")}</span>
               </li>
             ) : null}
-            {asked?.opened.includes("threadReplyMode") ? (
+            {!asked?.opened.includes("allowExternalPrompt") &&
+            asked?.opened.includes("threadReplyMode") &&
+            asked?.opened.includes("newPostsMode") ? (
               <li className="flex items-start gap-2">
                 <span aria-hidden className="mt-2 size-1 shrink-0 rounded-full bg-destructive" />
-                <span>{t("slackChannelsConfirmBulletReplies")}</span>
+                <span>{t("slackChannelsConfirmBulletPosting")}</span>
               </li>
-            ) : null}
-            {asked?.opened.includes("newPostsMode") ? (
-              <li className="flex items-start gap-2">
-                <span aria-hidden className="mt-2 size-1 shrink-0 rounded-full bg-destructive" />
-                <span>{t("slackChannelsConfirmBulletPosts")}</span>
-              </li>
-            ) : null}
+            ) : (
+              <>
+                {asked?.opened.includes("threadReplyMode") ? (
+                  <li className="flex items-start gap-2">
+                    <span aria-hidden className="mt-2 size-1 shrink-0 rounded-full bg-destructive" />
+                    <span>{t("slackChannelsConfirmBulletReplies")}</span>
+                  </li>
+                ) : null}
+                {asked?.opened.includes("newPostsMode") ? (
+                  <li className="flex items-start gap-2">
+                    <span aria-hidden className="mt-2 size-1 shrink-0 rounded-full bg-destructive" />
+                    <span>{t("slackChannelsConfirmBulletPosts")}</span>
+                  </li>
+                ) : null}
+              </>
+            )}
           </ul>
 
           <AlertDialogFooter>
@@ -707,17 +706,25 @@ function WhoCell({
 
 function PostModeCell({
   isExternal,
-  mode,
+  policy,
   t,
 }: {
   isExternal: boolean;
-  mode: SlackPostMode;
+  policy: SlackChannelPolicy;
   t: (key: TranslationKey, vars?: Record<string, string | number>) => string;
 }) {
   if (!isExternal) {
     return <span className="text-sm text-muted-foreground">{t("slackChannelsAutoSend")}</span>;
   }
-  if (mode === "auto") {
+  if (policy.allowExternalPrompt && policy.newPostsMode === "preview") {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-sm font-medium text-warning">
+        <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-warning-dot" />
+        <span>{t("slackChannelsRepliesAutoPostsPreview")}</span>
+      </span>
+    );
+  }
+  if (policy.newPostsMode === "auto") {
     return (
       <span className="inline-flex items-center gap-1.5 text-sm font-medium text-warning">
         <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-warning-dot" />

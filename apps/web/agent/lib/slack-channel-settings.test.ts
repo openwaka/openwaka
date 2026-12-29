@@ -95,9 +95,11 @@ async function otherDirectChats(f: Awaited<ReturnType<typeof setup>>) {
 test("the approval card shows each setting's change in the admin's language", () => {
   const room = { id: "CACME", name: "acme", isPrivate: false, isExternal: true, policy: DEFAULT_SLACK_CHANNEL_POLICY };
   assert.equal(slackChannelSettingsPrompt(room, { channel: "acme", threadReplyMode: "auto" }, "zh"),
-    "修改 Waka 在 #acme 的发送方式？\n线程里的回复: 先确认 → 直接发送\n新发的消息: 先确认\n这个频道有团队外的人，能看到 Waka 发的内容。");
+    "修改 Waka 在 #acme 的发送方式？\n发群方式: 先确认 → 直接发送\n这个频道有团队外的人，能看到 Waka 发的内容。");
   assert.equal(slackChannelSettingsPrompt({ ...room, isExternal: false }, { channel: "acme", threadReplyMode: "auto", newPostsMode: "auto" }, "en"),
-    "Change how Waka posts in #acme?\nReplies in threads: Review first → Post directly\nNew messages: Review first → Post directly");
+    "Change how Waka posts in #acme?\nPosting mode: Review first → Post directly");
+  assert.equal(slackChannelSettingsPrompt({ ...room, policy: { ...DEFAULT_SLACK_CHANNEL_POLICY, allowExternalPrompt: true, threadReplyMode: "auto" } }, { channel: "acme", newPostsMode: "auto" }, "en"),
+    "Change how Waka posts in #acme?\nReplies in threads: Post directly\nNew messages: Review first → Post directly\nPeople outside your team can see what Waka posts here.");
 });
 
 test("an admin lists joined channels and changes one after approval", async t => {
@@ -112,16 +114,21 @@ test("an admin lists joined channels and changes one after approval", async t =>
   const input = { channel: "#acme-partners", threadReplyMode: "auto", language: "en" };
   const review = f.card(input);
   await assert.rejects(review.unapproved, /fresh approval/);
-  assert.match(await review.approve(), /^Change how Waka posts in #acme-partners\?\nReplies in threads: Review first → Post directly\nNew messages: Review first\n/);
+  assert.match(await review.approve(), /^Change how Waka posts in #acme-partners\?\nPosting mode: Review first → Post directly\n/);
   assert.equal(await db.query.slackChannelPolicy.findFirst({ where: { organizationId: f.orgId } }), undefined);
   const result = await review.execute();
-  assert.deepEqual([result.threadReplyMode, result.newPostsMode], ["auto", "preview"]);
+  assert.deepEqual([result.threadReplyMode, result.newPostsMode], ["auto", "auto"]);
   const saved = await db.query.slackChannelPolicy.findFirst({ where: { organizationId: f.orgId, slackChannelId: "CACME" } });
-  assert.deepEqual([saved?.threadReplyMode, saved?.newPostsMode, saved?.updatedByUserId], ["auto", "preview", f.userId]);
+  assert.deepEqual([saved?.threadReplyMode, saved?.newPostsMode, saved?.updatedByUserId], ["auto", "auto", f.userId]);
   await assert.rejects(async () => review.execute(), /fresh approval/);
 
-  const back = await f.change({ channel: "CACME", newPostsMode: "auto", threadReplyMode: "preview" });
-  assert.deepEqual([back.threadReplyMode, back.newPostsMode], ["preview", "auto"]);
+  // Conflicting reply/post modes are rejected while externalPeopleCanAsk is off.
+  assert.match(
+    await f.card({ channel: "CACME", newPostsMode: "auto", threadReplyMode: "preview" }).denial(),
+    /share one posting mode/,
+  );
+  const back = await f.change({ channel: "CACME", newPostsMode: "preview", threadReplyMode: "preview" });
+  assert.deepEqual([back.threadReplyMode, back.newPostsMode], ["preview", "preview"]);
   const declined = f.card(input);
   assert.equal(await declined.request(), "user-approval");
   await declined.answer("deny");

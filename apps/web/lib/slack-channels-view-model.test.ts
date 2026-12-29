@@ -168,9 +168,20 @@ describe("normalizeChannelPolicy", () => {
     });
   });
 
-  it("preserves preview mode when allowExternalPrompt is false", () => {
-    const normalized = normalizeChannelPolicy(SAFE_POLICY);
-    assert.deepEqual(normalized, SAFE_POLICY);
+  it("preserves preview mode and conservatively collapses mismatched legacy rows when allowExternalPrompt is false", () => {
+    assert.deepEqual(normalizeChannelPolicy(SAFE_POLICY), SAFE_POLICY);
+    assert.deepEqual(
+      normalizeChannelPolicy({ allowExternalPrompt: false, threadReplyMode: "auto", newPostsMode: "preview" }),
+      SAFE_POLICY,
+    );
+    assert.deepEqual(
+      normalizeChannelPolicy({ allowExternalPrompt: false, threadReplyMode: "preview", newPostsMode: "auto" }),
+      SAFE_POLICY,
+    );
+    assert.deepEqual(
+      normalizeChannelPolicy({ allowExternalPrompt: false, threadReplyMode: "auto", newPostsMode: "auto" }),
+      { allowExternalPrompt: false, threadReplyMode: "auto", newPostsMode: "auto" },
+    );
   });
 });
 
@@ -178,14 +189,20 @@ describe("openedPermissions", () => {
   const open: SlackChannelPolicy = { allowExternalPrompt: true, threadReplyMode: "auto", newPostsMode: "auto" };
 
   it("names only what the choice opens", () => {
-    assert.deepEqual(openedPermissions(SAFE_POLICY, { threadReplyMode: "auto" }), ["threadReplyMode"]);
-    assert.deepEqual(openedPermissions(SAFE_POLICY, { newPostsMode: "auto" }), ["newPostsMode"]);
-    assert.deepEqual(openedPermissions({ ...SAFE_POLICY, newPostsMode: "auto" }, { threadReplyMode: "auto" }), ["threadReplyMode"]);
+    // Members-only channels share one posting mode, so switching to auto opens both fields together.
+    assert.deepEqual(openedPermissions(SAFE_POLICY, { threadReplyMode: "auto", newPostsMode: "auto" }), ["threadReplyMode", "newPostsMode"]);
+    assert.deepEqual(openedPermissions(SAFE_POLICY, { threadReplyMode: "auto" }), ["threadReplyMode", "newPostsMode"]);
+    assert.deepEqual(openedPermissions(SAFE_POLICY, { newPostsMode: "auto" }), ["threadReplyMode", "newPostsMode"]);
+    // When external prompts are already on, newPostsMode opens independently without touching threadReplyMode.
+    assert.deepEqual(
+      openedPermissions({ allowExternalPrompt: true, threadReplyMode: "auto", newPostsMode: "preview" }, { newPostsMode: "auto" }),
+      ["newPostsMode"],
+    );
   });
 
   it("names the direct replies that come with external prompts, unless they were on", () => {
     assert.deepEqual(openedPermissions(SAFE_POLICY, { allowExternalPrompt: true }), ["allowExternalPrompt", "threadReplyMode"]);
-    assert.deepEqual(openedPermissions({ ...SAFE_POLICY, threadReplyMode: "auto" }, { allowExternalPrompt: true }), ["allowExternalPrompt"]);
+    assert.deepEqual(openedPermissions({ ...SAFE_POLICY, threadReplyMode: "auto", newPostsMode: "auto" }, { allowExternalPrompt: true }), ["allowExternalPrompt"]);
   });
 
   it("is empty when the choice narrows, repeats what is saved or is another setting", () => {
@@ -230,10 +247,10 @@ describe("policyAfterSave", () => {
   const response = (policy: Partial<SlackChannelPolicy>) => ({ policies: { [channel.id]: { defaultModel: null, replyWithoutMention: null, ...SAFE_POLICY, ...policy } } });
 
   it("takes only the saved field from a response, so a slow one cannot undo a newer choice", () => {
-    // New posts was saved while the model's response was still on its way.
-    const newer = { ...channel, policy: { ...SAFE_POLICY, newPostsMode: "auto" as const } };
+    // Posting mode was saved as auto while the model's response was still on its way.
+    const newer = { ...channel, policy: { ...SAFE_POLICY, threadReplyMode: "auto" as const, newPostsMode: "auto" as const } };
     assert.deepEqual(policyAfterSave(newer, { defaultModel: "a/b" }, response({ defaultModel: "a/b" })),
-      { ...SAFE_POLICY, newPostsMode: "auto", defaultModel: "a/b" });
+      { ...SAFE_POLICY, threadReplyMode: "auto", newPostsMode: "auto", defaultModel: "a/b" });
     // Thread replies was saved first and answers after external prompts went on, which keeps replies direct.
     const external = { ...channel, policy: { ...SAFE_POLICY, allowExternalPrompt: true, threadReplyMode: "auto" as const } };
     assert.equal(policyAfterSave(external, { threadReplyMode: "preview" }, response({})).threadReplyMode, "auto");

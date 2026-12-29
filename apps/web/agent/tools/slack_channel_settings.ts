@@ -37,8 +37,8 @@ const updateInput = z.object({
   replyWithoutMentionInAllChannels: z.boolean().optional().describe("The switch for replyWithoutMention in every internal channel, including ones Waka joins later. Pass it alone, without channel. Channels with their own setting keep it."),
   defaultModel: z.string().nullable().optional().describe("A model ID from the model list for any joined channel, or null to inherit."),
   replyWithoutMention: z.boolean().optional().describe("Read each new top-level post and reply in a thread when helpful. Internal channels only. Every post costs credits, even without a reply. Clear chatter costs only a quick check. Not for channels with guests."),
-  threadReplyMode: mode.optional().describe("Replies in threads: preview = the requester reviews each reply in a DM first; auto = post directly."),
-  newPostsMode: mode.optional().describe("New messages Waka starts, such as scheduled posts: preview or auto."),
+  threadReplyMode: mode.optional().describe("Posting mode for replies in threads (preview or auto). When externalPeopleCanAsk is off, replies and new messages share one posting mode; when externalPeopleCanAsk is on, thread replies stay locked to auto."),
+  newPostsMode: mode.optional().describe("Posting mode for new messages Waka starts, such as scheduled posts (preview or auto). When externalPeopleCanAsk is off, replies and new messages share one posting mode."),
   join: z.boolean().optional().describe("True to have Waka join a public channel by name or ID. Pass it with channel alone."),
   language,
 }).strict();
@@ -62,7 +62,7 @@ type Room = NonNullable<Awaited<ReturnType<typeof slackSettingsRooms>>>[number];
 const copy: Record<Locale, {
   ask: string; warning: string; workspace: string; resume: string; paused: string;
   model: string; inherit: string; change: (channel: string) => string;
-  modes: Record<"preview" | "auto", string>; replies: string; posts: string; question: (channel: string) => string; external: string;
+  modes: Record<"preview" | "auto", string>; posting: string; replies: string; posts: string; question: (channel: string) => string; external: string;
 }> = {
   en: {
     ask: "People outside the team can ask Waka", workspace: "Waka in all external Slack channels",
@@ -70,7 +70,7 @@ const copy: Record<Locale, {
     resume: "This resumes Waka in every external channel with its saved permissions.",
     warning: "People outside your team can ask Waka here. Their questions use your team's credits and tools enabled for external channels. Replies post publicly in the channel without review. External participants can approve their own actions and change team memory.",
     model: "Default model", inherit: "Inherit default", change: channel => `Change settings for #${channel}?`,
-    modes: { preview: "Review first", auto: "Post directly" }, replies: "Replies in threads", posts: "New messages",
+    modes: { preview: "Review first", auto: "Post directly" }, posting: "Posting mode", replies: "Replies in threads", posts: "New messages",
     question: channel => `Change how Waka posts in #${channel}?`,
     external: "People outside your team can see what Waka posts here.",
   },
@@ -80,7 +80,7 @@ const copy: Record<Locale, {
     resume: "所有外部频道都会按各自保存的权限恢复使用 Waka。",
     warning: "团队外的人可以在这里向 Waka 提问，消耗本团队的积分，并使用已向外部频道开放的工具。回复不经审核直接公开发送，频道内所有人都能看到。外部参与者可批准自己的操作并更改团队记忆。",
     model: "默认模型", inherit: "继承默认模型", change: channel => `更改 #${channel} 的设置？`,
-    modes: { preview: "先确认", auto: "直接发送" }, replies: "线程里的回复", posts: "新发的消息",
+    modes: { preview: "先确认", auto: "直接发送" }, posting: "发群方式", replies: "线程里的回复", posts: "新发的消息",
     question: channel => `修改 Waka 在 #${channel} 的发送方式？`,
     external: "这个频道有团队外的人，能看到 Waka 发的内容。",
   },
@@ -90,7 +90,7 @@ const copy: Record<Locale, {
     resume: "A Waka volta a funcionar em todos os canais externos com as permissões salvas de cada um.",
     warning: "Pessoas de fora da equipe podem fazer perguntas à Waka aqui. As perguntas usam créditos da sua equipe e ferramentas habilitadas para canais externos. As respostas são publicadas para todos no canal sem revisão. Participantes externos podem aprovar as próprias ações e alterar a memória da equipe.",
     model: "Modelo padrão", inherit: "Herdar padrão", change: channel => `Alterar as configurações de #${channel}?`,
-    modes: { preview: "Revisar antes", auto: "Publicar direto" }, replies: "Respostas em conversas", posts: "Novas mensagens",
+    modes: { preview: "Revisar antes", auto: "Publicar direto" }, posting: "Modo de publicação", replies: "Respostas em conversas", posts: "Novas mensagens",
     question: channel => `Mudar como a Waka publica em #${channel}?`,
     external: "Pessoas de fora da sua equipe veem o que a Waka publica aqui.",
   },
@@ -100,7 +100,7 @@ const copy: Record<Locale, {
     resume: "Waka wird in allen externen Kanälen mit den jeweils gespeicherten Berechtigungen wieder aktiv.",
     warning: "Personen außerhalb Ihres Teams können Waka hier Fragen stellen. Ihre Fragen nutzen Team-Guthaben und für externe Kanäle freigegebene Tools. Antworten werden ohne Prüfung für alle im Kanal veröffentlicht. Externe Teilnehmer können ihre eigenen Aktionen freigeben und das Team-Gedächtnis ändern.",
     model: "Standardmodell", inherit: "Standard übernehmen", change: channel => `Einstellungen für #${channel} ändern?`,
-    modes: { preview: "Vorher prüfen", auto: "Direkt posten" }, replies: "Antworten in Threads", posts: "Neue Nachrichten",
+    modes: { preview: "Vorher prüfen", auto: "Direkt posten" }, posting: "Veröffentlichung", replies: "Antworten in Threads", posts: "Neue Nachrichten",
     question: channel => `Ändern, wie Waka in #${channel} postet?`,
     external: "Personen außerhalb Ihres Teams sehen, was Waka hier postet.",
   },
@@ -109,29 +109,37 @@ const copy: Record<Locale, {
 export function slackChannelSettingsPrompt(room: Room, input: Input, locale: Locale, replyAll = false, externalAllowed = true) {
   const labels = copy[locale];
   const reply = slackReplyCopy[locale];
-  const replies = [room.policy.replyWithoutMention ?? replyAll, input.replyWithoutMention].map(on => on ? reply.on : reply.off);
+  const current = normalizeSlackChannelPolicy(room.policy);
+  const replies = [current.replyWithoutMention ?? replyAll, input.replyWithoutMention].map(on => on ? reply.on : reply.off);
   const line = (label: string, from: "preview" | "auto", to?: "preview" | "auto") =>
     `${label}: ${to && to !== from ? `${labels.modes[from]} → ${labels.modes[to]}` : labels.modes[from]}`;
+  const nextAllowExternal = input.externalPeopleCanAsk ?? current.allowExternalPrompt;
+  const nextThread = input.threadReplyMode ?? (!nextAllowExternal && input.newPostsMode ? input.newPostsMode : current.threadReplyMode);
+  const nextNewPosts = input.newPostsMode ?? (!nextAllowExternal && input.threadReplyMode ? input.threadReplyMode : current.newPostsMode);
   const next = normalizeSlackChannelPolicy({
-    ...room.policy, allowExternalPrompt: input.externalPeopleCanAsk ?? room.policy.allowExternalPrompt,
-    threadReplyMode: input.threadReplyMode ?? room.policy.threadReplyMode, newPostsMode: input.newPostsMode ?? room.policy.newPostsMode,
+    ...current, allowExternalPrompt: nextAllowExternal, threadReplyMode: nextThread, newPostsMode: nextNewPosts,
   });
+  const unified = !current.allowExternalPrompt && !next.allowExternalPrompt;
   return [
     input.defaultModel === undefined && input.replyWithoutMention === undefined && input.externalPeopleCanAsk === undefined ? labels.question(room.name) : labels.change(room.name),
     ...(input.defaultModel === undefined ? [] : [
-      `${labels.model}: ${room.policy.defaultModel ? modelDisplayName(room.policy.defaultModel) : labels.inherit} → ${input.defaultModel ? modelDisplayName(input.defaultModel) : labels.inherit}`,
+      `${labels.model}: ${current.defaultModel ? modelDisplayName(current.defaultModel) : labels.inherit} → ${input.defaultModel ? modelDisplayName(input.defaultModel) : labels.inherit}`,
     ]),
     ...(input.replyWithoutMention === undefined ? [] : [
       `${reply.title}: ${[...new Set(replies)].join(" → ")}`,
       ...(input.replyWithoutMention ? [reply.cost] : []),
     ]),
     ...(input.externalPeopleCanAsk === undefined ? [] : [
-      `${labels.ask}: ${room.policy.allowExternalPrompt ? reply.on : reply.off} → ${input.externalPeopleCanAsk ? reply.on : reply.off}`,
+      `${labels.ask}: ${current.allowExternalPrompt ? reply.on : reply.off} → ${input.externalPeopleCanAsk ? reply.on : reply.off}`,
     ]),
-    ...(input.threadReplyMode || input.newPostsMode || input.externalPeopleCanAsk !== undefined ? [
-      line(labels.replies, room.policy.threadReplyMode, next.threadReplyMode),
-      line(labels.posts, room.policy.newPostsMode, next.newPostsMode),
-    ] : []),
+    ...(input.threadReplyMode || input.newPostsMode || input.externalPeopleCanAsk !== undefined ? (
+      unified
+        ? [line(labels.posting, current.newPostsMode, next.newPostsMode)]
+        : [
+          line(labels.replies, current.threadReplyMode, next.threadReplyMode),
+          line(labels.posts, current.newPostsMode, next.newPostsMode),
+        ]
+    ) : []),
     ...(input.externalPeopleCanAsk && !externalAllowed ? [labels.paused] : []),
     ...(input.externalPeopleCanAsk ? [labels.warning] : room.isExternal && input.externalPeopleCanAsk === undefined ? [labels.external] : []),
   ].join("\n");
@@ -281,9 +289,18 @@ async function plan(input: Input, workspace: Workspace) {
   const all = await rooms(workspace);
   const selected = channel ?? current;
   const room = replyAll === undefined && selected ? target(all, workspace, selected) : undefined;
+  const nextAllowExternal = externalPeopleCanAsk ?? room?.policy.allowExternalPrompt ?? false;
+  if (!nextAllowExternal && threadReplyMode && newPostsMode && threadReplyMode !== newPostsMode) {
+    throw new Error("Replies and new messages share one posting mode while outside people cannot ask Waka. Set both to the same mode, or turn on externalPeopleCanAsk first. Nothing changed.");
+  }
+  const effectiveThreadReplyMode = !nextAllowExternal ? (threadReplyMode ?? newPostsMode) : threadReplyMode;
+  const effectiveNewPostsMode = !nextAllowExternal ? (newPostsMode ?? threadReplyMode) : newPostsMode;
   const parsed = slackChannelPatchSchema.safeParse({
     replyWithoutMention: replyAll,
-    updates: room && [{ channelId: room.id, defaultModel, replyWithoutMention, threadReplyMode, newPostsMode, allowExternalPrompt: externalPeopleCanAsk }],
+    updates: room && [{
+      channelId: room.id, defaultModel, replyWithoutMention,
+      threadReplyMode: effectiveThreadReplyMode, newPostsMode: effectiveNewPostsMode, allowExternalPrompt: externalPeopleCanAsk,
+    }],
   });
   if (!parsed.success) throw new Error("Select an available model.");
   const error = await slackSettingsError(parsed.data, externalPermissionsEnabled, connection, all);
@@ -313,8 +330,8 @@ async function plan(input: Input, workspace: Workspace) {
       channel: (room.id === current ? "this channel, #" : "#") + room.name,
       ...(defaultModel !== undefined && { model: said(modelName(room.policy.defaultModel), modelName(defaultModel)) }),
       ...(replyWithoutMention !== undefined && { "when Waka answers": said(answers(room.policy.replyWithoutMention ?? connection.replyWithoutMention), answers(replyWithoutMention)) }),
-      ...(threadReplyMode && { "replies in threads": said(postMode(room.policy.threadReplyMode), postMode(threadReplyMode)) }),
-      ...(newPostsMode && { "new messages by Waka": said(postMode(room.policy.newPostsMode), postMode(newPostsMode)) }),
+      ...(effectiveThreadReplyMode && { "replies in threads": said(postMode(room.policy.threadReplyMode), postMode(effectiveThreadReplyMode)) }),
+      ...(effectiveNewPostsMode && { "new messages by Waka": said(postMode(room.policy.newPostsMode), postMode(effectiveNewPostsMode)) }),
       ...(externalPeopleCanAsk !== undefined && { "people outside the team can ask Waka": said(yesNo(room.policy.allowExternalPrompt), yesNo(externalPeopleCanAsk)) }),
     } : { channel: "every internal channel", "when Waka answers": said(answers(connection.replyWithoutMention), answers(Boolean(replyAll))) },
     pin: [connection.id, connection.slackTeamId, connection.replyWithoutMention, connection.allowExternalChannels,
@@ -389,8 +406,9 @@ export function slackChannelSettingsTools(canJoin = true) {
         "For outside people to ask Waka in one named Slack Connect channel use externalPeopleCanAsk. Do not change the workspace switch unless explicitly asked. " +
         "Set replyWithoutMentionInAllChannels to reply without an @mention in every internal Slack channel at once. Use it for requests like 'reply everywhere without a mention', never one call per channel. " +
         "To leave channels out, turn it on first and set replyWithoutMention to false for each one after that change is approved. " +
-        "Or, for one channel, set replyWithoutMention if it is internal, set defaultModel for any joined channel, or change how Waka posts in one external Slack channel: replies in threads and/or new messages, 'preview' or 'auto'. " +
-        "For posting requests only, change both modes if unspecified. If only one external channel exists, use it for unnamed posting requests; " +
+        "Or, for one channel, set replyWithoutMention if it is internal, set defaultModel for any joined channel, or change how Waka posts in one external Slack channel ('preview' or 'auto'). " +
+        "When externalPeopleCanAsk is off, replies and new messages share one posting mode; when externalPeopleCanAsk is on, thread replies always post directly and newPostsMode controls new messages only. " +
+        "If only one external channel exists, use it for unnamed posting requests; " +
         "otherwise ask which. " + (canJoin ? "To have Waka join a public channel, pass channel and join. " : "") + "The admin approves the change on a card. Pass language (the language the person is writing in).",
       inputSchema: schema,
       approval: reviewedApproval("slack-channel-settings-target", async (toolInput, { session }) => {

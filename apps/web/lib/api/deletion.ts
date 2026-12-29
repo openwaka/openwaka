@@ -33,6 +33,7 @@ import { clearStoppedRuns } from "../stopped-runs";
 import { clearWaitingApprovals } from "../waiting-approvals";
 import { clearMemberSlackReviews, clearOrgSlackReviews } from "../../agent/lib/slack-external-review";
 import { clearSlackThreadCache } from "../../agent/lib/slack-thread-cache";
+import { appleRevocation } from "../auth/apple";
 import { getAuth } from "../auth/auth";
 import { sendNotice } from "../notification-emails";
 import { sendDeletionCodeEmail } from "../auth/deletion-code-email";
@@ -1123,6 +1124,7 @@ export async function deleteAccountForUser(input: {
         ]),
       ];
       const formerGoals = await formerTeamGoalChats(user.id);
+      const revokeApple = await appleRevocation(user.id);
       await deleteUserDatabaseRecords({
         userId: user.id,
         email: user.email,
@@ -1133,6 +1135,8 @@ export async function deleteAccountForUser(input: {
         })),
         waUserIds,
       });
+
+      await revokeApple();
 
       // Also block the Slack accounts behind this email in the teams the account leaves (best effort, after commit).
       for (const snap of keptSnapshots) {

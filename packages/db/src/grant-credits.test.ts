@@ -80,7 +80,7 @@ it("unlocks the Slack, chat app and team stages once each, in any order, up to t
 
   await db.update(tables.user).set({ emailVerified: true }).where(eq(tables.user.id, owner));
   await makeTestMember(org, teammate);
-  for (const domain of ["SLACK.invalid", "teams.invalid", "whatsapp.invalid"]) {
+  for (const domain of ["SLACK.invalid", "teams.invalid", "whatsapp.invalid", "privaterelay.appleid.com", "private.icloud.com"]) {
     const id = await makeTestUser();
     users.push(id);
     await db.update(tables.user).set({ email: id + "@" + domain, emailVerified: true }).where(eq(tables.user.id, id));

@@ -96,7 +96,7 @@ export const WAKA_RULES = [
   ),
   rateLimitRule(
     "waka-auth-third-party-sign-in",
-    "Per IP: third-party sign-in (Google, AIsa)",
+    "Per IP: third-party sign-in (Google, Slack, Microsoft Teams, Apple, AIsa)",
     [path_("pre", `${AUTH}/sign-in/`), path_("eq", VERIFY_CODE, true)],
     { window: 10, limit: 3 },
   ),

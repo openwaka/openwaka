@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 
-import { chosenMethod, nativeLoginHref, offeredMethods, takeChosenProvider } from "./native-sign-in";
+import { chosenMethod, leadsToNativeSignIn, nativeLoginHref, offeredMethods, takeChosenProvider } from "./native-sign-in";
 
 const fromApp = { challenge: "c-1", state: "s_2" };
 const plainLogin = "/login?next=%2Fnative-sign-in%3Fchallenge%3Dc-1%26state%3Ds_2";
@@ -20,7 +20,7 @@ afterEach(() => { Reflect.deleteProperty(globalThis, "window"); });
 
 describe("the sign-in method chosen in the Waka app", () => {
   it("starts its provider once: Back and a reload find the ordinary login page", () => {
-    for (const method of ["slack", "google", "microsoft", "aisa"]) {
+    for (const method of ["slack", "google", "apple", "microsoft", "aisa"]) {
       const tab = openTab(nativeLoginHref({ ...fromApp, method }));
       assert.equal(takeChosenProvider(), method);
       assert.equal(takeChosenProvider(), null, "the second run of effects in development");
@@ -66,7 +66,7 @@ describe("the sign-in method chosen in the Waka app", () => {
   });
 
   it("ignores a method it does not know", () => {
-    for (const method of ["apple", "github", "Slack", "slack,google", "password", "constructor", " ", ""]) {
+    for (const method of ["github", "Slack", "slack,google", "password", "constructor", " ", ""]) {
       openTab(nativeLoginHref({ ...fromApp, method }));
       assert.equal(takeChosenProvider(), null, method);
       assert.equal(chosenMethod(new URLSearchParams(window.location.search)), null, method);
@@ -82,11 +82,20 @@ describe("the sign-in method chosen in the Waka app", () => {
   });
 });
 
+describe("the way back to the Waka app", () => {
+  it("is there whenever the login page was opened for the app, also after an error", () => {
+    const login = nativeLoginHref({ ...fromApp, method: "slack" });
+    for (const [href, leads] of [[login, true], [`${login}&via=slack&error=access_denied`, true], ["/login", false], ["/login?next=/chat", false]] as const) {
+      assert.equal(leadsToNativeSignIn(new URL(href, "http://localhost").searchParams), leads, href);
+    }
+  });
+});
+
 describe("offeredMethods", () => {
   it("lists the login page's providers in the app's order, and email always", () => {
-    const none = { aisa: false, google: false, slack: false, microsoft: false };
+    const none = { aisa: false, google: false, slack: false, microsoft: false, apple: false };
     assert.deepEqual(offeredMethods(none), ["email"]);
     assert.deepEqual(offeredMethods({ ...none, aisa: true, slack: true }), ["slack", "aisa", "email"]);
-    assert.deepEqual(offeredMethods({ aisa: true, google: true, slack: true, microsoft: true }), ["slack", "google", "microsoft", "aisa", "email"]);
+    assert.deepEqual(offeredMethods({ aisa: true, google: true, slack: true, microsoft: true, apple: true }), ["slack", "google", "apple", "microsoft", "aisa", "email"]);
   });
 });

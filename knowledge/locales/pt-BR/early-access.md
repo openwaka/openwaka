@@ -10,13 +10,13 @@ Algumas instalações hospedadas exigem uma solicitação antes de novas pessoas
 
 ## Disponibilidade e pré-requisitos
 
-Use um e-mail que possa verificar. Só quem solicitou pode usar a aprovação; encaminhar o e-mail não dá acesso nem créditos a outra pessoa. Convites e entrada automática elegível em equipes existentes não exigem solicitação. Login por Google, e-mail, Slack ou Microsoft não dispensa a aprovação para criar equipes.
+Use um e-mail que possa verificar. Só quem solicitou pode usar a aprovação; encaminhar o e-mail não dá acesso nem créditos a outra pessoa. Convites e entrada automática elegível em equipes existentes não exigem solicitação. Login por Google, e-mail, Slack, Apple ou Microsoft não dispensa a aprovação para criar equipes.
 
 ## Como usar
 
 1. Escolha solicitar acesso antecipado e preencha as duas etapas: empresa, função, apps, ferramentas e primeira tarefa. E-mails pessoais são aceitos. Se outro serviço em que você já entrou oferecer a solicitação, como o console da AIsa, você pode solicitar por lá. Ele pede um contato de chat para que a equipe de análise possa escrever para você.
 2. Não há prazo garantido para a análise. Se sua solicitação for aprovada, você receberá um e-mail no idioma em que a enviou. Abra o link para comemorar. Abrir não altera nada; seu endereço fica parcialmente oculto até você entrar com ele. Clique ou pressione uma tecla para pular; toque no bilhete para repetir. Movimento reduzido e visitas seguintes pulam a animação.
-3. Escolha Continuar para receber um código no e-mail da solicitação e digite-o no mesmo cartão. Google, Slack e Teams também exigem esse endereço verificado. Outra conta não pode usar a aprovação.
+3. Escolha Continuar para receber um código no e-mail da solicitação e digite-o no mesmo cartão. Google, Slack, Apple e Teams também exigem esse endereço verificado; por isso, não oculte o e-mail na Apple. Outra conta não pode usar a aprovação.
 4. Antes do vencimento, a ativação cria sua primeira equipe elegível com o nome da empresa e depois adiciona US$ 200 em créditos compartilhados. Se já participa de uma equipe, você escolhe se quer criar outra dentro dos limites. Equipes existentes não mudam. Se a criação falhar, a aprovação fica disponível para tentar novamente.
 5. O chat abre com uma saudação gratuita da Waka, uma única vez, no idioma da solicitação, com sua primeira tarefa e um próximo passo. Os créditos só são confirmados após serem adicionados. A configuração continua no menu. Quando disponível, Ajuda e sugestões no menu e na saudação abre a comunidade oficial no Slack.
 

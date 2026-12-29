@@ -15,7 +15,7 @@ ownerDoc: docs/channels.md
 
 DM or @mention Waka, or reply in a followed thread. Threads are shared by default. See [forms](slack-forms.md), [canvases](slack-canvas.md), [lists](slack-lists.md) and [search](slack-search.md).
 
-A top-level @mention includes up to 20 messages from the last 24 hours (sometimes 15 a minute). Ask about older messages, threads or files (up to 100 MB).
+A top-level @mention includes up to 20 messages from the last 24h (sometimes 15/min). Ask about older messages, threads or files (up to 100 MB).
 
 Waka greets channels, listing team tools internally when team accounts are on, and welcomes installers and members opening/messaging an empty DM (Auto: their locale, admin's, then English). Greetings, waves, DM `help`, `!stop`, `!mute` are free; channel `help` is billed.
 
@@ -34,10 +34,10 @@ Mention @Waka on new posts, or admins can enable no-mention replies internally (
 
 Admins set unlocked [models](model-selection.md): `!fast` or `!deep`.
 
-1. **Add to Slack** needs no account; [early access](early-access.md) may require approval. Or use Chat apps. Approve in the same browser within 30 minutes.
+1. **Add to Slack** needs no account; [early access](early-access.md) may require approval. Or use Chat apps. Approve in the same browser within 30 min.
 2. Admins add public channels (shared ones singly) at setup or in **Chat apps → Slack → Manage → Add to channels**. Or [ask Waka to join](slack-channel-management.md). Private channels need `/invite @Waka`.
 3. Full members press **Stop** or send `!stop` for the latest thread reply (only yours in DMs). `!stop` also ends your request [waiting for credits](top-ups.md). Schedules continue.
-4. Reply without @Waka for 7 days after each Waka post, file or greeting. In channels, `!mute` pauses thread replies for 7 days but keeps context. @Waka resumes.
+4. Reply without @Waka for 7d after each Waka post, file or greeting. In channels, `!mute` pauses thread replies for 7d but keeps context. @Waka resumes.
 5. Sign-in cards open only for you. They, replies and [scheduled results](scheduled-tasks.md) usually stay in the thread. After a task in a DM or internal room, Waka may add up to 3 follow-up buttons below the reply (requester only; clears on a new message; off in Members → Settings).
 6. Request a post or paste a thread link for a reply. Posts elsewhere name you if known. Waka must belong, as must you in private or shared ones. Outsiders can only post here with automatic posts on.
 7. Ask “Summarize #sales daily.” Waka reads private and shared channels only there or in your DM. So do scheduled automations (verified creator needed for other channels; never DMs). DM history stays in that DM. Ask “Who reacted ✅?” internally (up to 20 per emoji).
@@ -55,8 +55,8 @@ Admins disconnect in **Chat apps → Slack → Manage → Connection**, not chat
 - Guests need an admin’s invitation and a verified Slack email matching their account.
 - Admins can pause Slack Connect channels. Internal post requests approve there, others by DM. Only **External** team accounts, [APIs](custom-integrations.md) and [MCP servers](custom-mcp-servers.md) work there (default off; no private accounts or chat connect/disconnect).
 - Admins manage access and posting internally: replies and new posts share one mode when members-only; **+ External** locks replies to auto while new posts stay review-first by default. **Post and stop asking here** ends review even after renames. Members' tool approvals in external rooms always go to DM, even with auto-send on.
-- **+ External** lets outsiders ask and get auto replies, use team credits/tools, approve actions, publish Docs, edit team/channel memory and manage scheduled team tasks (no seat, login or personal accounts).
-- If outsiders ask in a closed channel, Waka mentions up to 3 admins (or DMs them, once/24h) to **Turn on** or **Not now**. Other [notices](slack-notices.md) stay private.
+- **+ External** lets outsiders ask and get auto replies, use team credits and enabled tools, approve actions, publish Docs, edit team/channel memory and manage scheduled team tasks (no seat, login or personal accounts).
+- If outsiders ask in a closed channel, Waka mentions up to 3 admins (or DMs them, once/24h) to **Turn on** or **Not now**. Other [notices](slack-notices.md) are mostly private.
 
 ## Common misconceptions
 

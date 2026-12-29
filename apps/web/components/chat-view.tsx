@@ -1393,14 +1393,15 @@ function useHistoryRefresh(conversation: string | undefined, messages: UIMessage
   replied: React.RefObject<string | null>, approvalFollowUp: React.RefObject<string | null>, onGone: () => void, onRead: (history: ChatHistory | null) => void) {
   const latest = React.useRef(messages);
   const deferred = React.useRef(false);
+  const wasStreaming = React.useRef(false);
   React.useEffect(() => { latest.current = messages; }, [messages]);
   const apply = React.useEffectEvent(onRead);
   const gone = React.useEffectEvent(onGone);
 
   React.useEffect(() => {
     // Only an approval follow-up needs an immediate read. History omits the live acknowledgment.
-    const finishedFollowUp = deferred.current && !streaming && approvalFollowUp.current && approvalFollowUp.current === replied.current;
-    deferred.current = streaming;
+    const finishedFollowUp = wasStreaming.current && !streaming && approvalFollowUp.current && approvalFollowUp.current === replied.current;
+    wasStreaming.current = streaming;
     if (streaming && !interrupted.length) return;
     let reading = false;
     const controller = new AbortController();
@@ -1427,7 +1428,8 @@ function useHistoryRefresh(conversation: string | undefined, messages: UIMessage
       else if (latest.current === shown) apply(history);
     }
     // Keep tracking earlier sends during a follow-up, and replace the transcript once its live stream ends.
-    if (interrupted.length || finishedFollowUp) void refresh();
+    if (interrupted.length || deferred.current || finishedFollowUp) void refresh();
+    deferred.current = streaming;
     let timer = window.setInterval(() => void refresh(), interrupted.length || elsewhere ? PENDING_REFRESH_MS : HISTORY_REFRESH_MS);
     // A sign-in link the person ignores stays the last reply.
     const slowDown = window.setTimeout(() => {

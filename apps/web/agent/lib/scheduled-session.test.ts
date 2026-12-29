@@ -144,6 +144,14 @@ test("memberAuth stamps a per-occurrence issuer on scheduled runs and identifies
   assert.match(scheduledTriggerText({ ...baseJob, visibility: "personal", contextMode: "conversation" }), /original Web chat conversation/);
   assert.match(scheduledTriggerText({ ...baseJob, visibility: "personal", contextMode: "conversation" }), /Never assume the person saw them/);
   assert.doesNotMatch(scheduledTriggerText({ ...baseJob, visibility: "org", contextMode: "task" }), /original Web chat conversation/);
+  // A search by address misses an answer from another address or a colleague, in a goal check and in every kind of task run.
+  for (const job of [{ contextMode: "conversation" }, { contextMode: "task" }, { contextMode: "conversation", goal: { board: { plan: [], waitingFor: null } } }]) {
+    const text = scheduledTriggerText({ ...baseJob, visibility: "personal", ...job } as never);
+    assert.match(text, /first read its whole thread by thread ID in the account that sent it\. The answer can come from another address or person\. Only then search/);
+    assert.match(text, /no reply only after reading that thread\. If you cannot read it, say that the check failed/);
+    // A second watch on the same mailbox would drop the first person's thread.
+    assert.equal(/A new watch on an account replaces the earlier one, so pass every thread ID you still wait for in one call\./.test(text), "goal" in job);
+  }
   // The run's own update and cancel tools need the id. A team task's run has neither.
   for (const contextMode of ["conversation", "task"] as const) {
     assert.match(scheduledTriggerText({ ...baseJob, visibility: "personal", contextMode }), /This task's id is rem-1\./);

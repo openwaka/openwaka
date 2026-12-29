@@ -22,7 +22,7 @@ const copy = {
   en: {
     on: "Turn on", later: "Not now", title: "Turn on outside access?", cancel: "Cancel",
     card: "USER from outside your team asked Waka in CHANNEL:", open: "Open the message", added: "USER added Waka to this channel.",
-    cost: "This turns on “Who can prompt → + External”. Questions from outside use your team’s credits. Waka replies in the thread, where everyone in the channel can see it.",
+    cost: "This turns on “Who can prompt → + External”. Questions from outside—including follow-ups without @Waka for 7 days after a teammate's last @Waka mention—use your team’s credits, and Waka replies directly in the thread where everyone can see it.",
     adminOnly: "Only admins of the team that added Waka can decide this.",
     unavailable: "I can’t verify admin or channel access. No settings changed.",
     already: "Outside access is already on.", accepted: "turned on outside access.", declined: "chose Not now.",
@@ -30,7 +30,7 @@ const copy = {
   zh: {
     on: "开启", later: "暂不开启", title: "开启外部提问？", cancel: "取消",
     card: "团队外的 USER 在 CHANNEL 问了 Waka：", open: "查看原消息", added: "Waka 是 USER 加进这个频道的。",
-    cost: "这会开启「谁能提问 → + 外部成员」。团队外的提问会消耗团队额度，Waka 会直接在话题里回复，频道里的所有人都能看到。",
+    cost: "这会开启「谁能提问 → + 外部成员」。外部提问（含内部同事最后一次 @Waka 后 7 天内对方不 @ 的追问）都会消耗团队额度，Waka 会直接在话题里回复，频道内所有人可见。",
     adminOnly: "只有接入 Waka 的团队管理员才能决定是否开启。",
     unavailable: "无法确认管理员或频道权限，设置未变。",
     already: "外部提问已开启。", accepted: "已开启外部提问。", declined: "选择了暂不开启。",
@@ -38,7 +38,7 @@ const copy = {
   "pt-BR": {
     on: "Ativar", later: "Agora não", title: "Ativar o acesso externo?", cancel: "Cancelar",
     card: "USER, de fora da sua equipe, perguntou à Waka em CHANNEL:", open: "Abrir a mensagem", added: "USER adicionou a Waka a este canal.",
-    cost: "Isto ativa “Quem pode chamar → + Externos”. As perguntas de fora usam os créditos da equipe. A Waka responde na conversa, onde todos no canal podem ver.",
+    cost: "Isto ativa “Quem pode chamar → + Externos”. Perguntas de fora (incluindo respostas sem @Waka por 7 dias após a última menção de um membro interno) usam créditos da equipe, e a Waka responde diretamente na conversa para todos no canal.",
     adminOnly: "Só administradores da equipe que adicionou a Waka podem decidir isso.",
     unavailable: "Não consegui confirmar as permissões do administrador ou do canal. Nada mudou.",
     already: "O acesso externo já está ativo.", accepted: "ativou o acesso externo.", declined: "escolheu Agora não.",
@@ -46,7 +46,7 @@ const copy = {
   de: {
     on: "Aktivieren", later: "Jetzt nicht", title: "Externen Zugriff aktivieren?", cancel: "Abbrechen",
     card: "USER (nicht aus Ihrem Team) hat Waka in CHANNEL gefragt:", open: "Nachricht öffnen", added: "USER hat Waka zu diesem Kanal hinzugefügt.",
-    cost: "Damit aktivieren Sie „Wer darf fragen → + Extern“. Fragen von außen verbrauchen Teamguthaben. Waka antwortet im Thread, den alle im Kanal sehen können.",
+    cost: "Damit aktivieren Sie „Wer darf fragen → + Extern“. Fragen von außen (auch Nachfragen ohne @Waka für 7 Tage nach der letzten @Waka-Erwähnung eines Teammitglieds) verbrauchen Teamguthaben, und Waka antwortet direkt im Thread für alle sichtbar.",
     adminOnly: "Nur Admins des Teams, das Waka hinzugefügt hat, können das entscheiden.",
     unavailable: "Ich konnte die Admin- oder Kanalrechte nicht bestätigen. Nichts wurde geändert.",
     already: "Der externe Zugriff ist bereits aktiv.", accepted: "hat den externen Zugriff aktiviert.", declined: "hat „Jetzt nicht“ gewählt.",

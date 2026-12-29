@@ -257,7 +257,7 @@
   "slackChannelsGuardrailNote": "Persönliche Integrationen, Dateien und Ihr persönliches Gedächtnis stehen nur in der Direktnachricht eines Workspace-Mitglieds mit Waka zur Verfügung.",
   "slackChannelsEditSubtitle": "Berechtigungen für externe Slack-Connect-Kanäle",
   "slackChannelsMembersOnlyDesc": "Nur Teammitglieder können Waka erwähnen.",
-  "slackChannelsPlusExternalDesc": "Externe Teilnehmer können Waka erwähnen und dabei das Guthaben des Teams verbrauchen.",
+  "slackChannelsPlusExternalDesc": "Externe können Waka erwähnen und 7 Tage nach der letzten @Waka-Erwähnung eines Teammitglieds auch ohne @ nachfragen (Antworten direkt im Thread, auf Teamguthaben).",
   "slackChannelsPreviewFirstPostingDesc": "Antworten und neue Beiträge vor dem Posten per Direktnachricht prüfen.",
   "slackChannelsAutoSendPostingDesc": "Antworten und neue Beiträge direkt in diesem Kanal posten.",
   "slackChannelsAutoLockNote": "Slack erlaubt keine Bot-Direktnachrichten an externe Konten. Mit „+ Extern“ antwortet Waka deshalb direkt im Thread, und keine Antwort geht stillschweigend verloren.",

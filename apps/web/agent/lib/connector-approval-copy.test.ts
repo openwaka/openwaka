@@ -72,7 +72,7 @@ test("Feishu and Lark document tokens are IDs on the card, and credentials are s
   ] as const) assert.throws(() => card(actionId, input), /credentials/);
 });
 
-test("top-level sync and pagination tokens are allowed on approval cards, while nested and credential tokens stay refused", () => {
+test("non-credential top-level tokens are allowed across services, while nested and credential tokens stay refused", () => {
   const card = (actionId: string, input: Record<string, unknown>) => singlePrompt({ actionId, input, account: "Finance" }, "waka-web");
   for (const [actionId, input, shown] of [
     ["quickbooks.void_invoice", { id: "145", sync_token: "0" }, "sync token: 0"],
@@ -80,6 +80,10 @@ test("top-level sync and pagination tokens are allowed on approval cards, while 
     ["gmail.fetch_emails", { query: "from:billing@example.test", pageToken: "pg2" }, "page token: pg2"],
     ["googledrive.files.list", { next_page_token: "cur9" }, "next page token: cur9"],
     ["calendar.events.list", { params: { syncToken: "calsync1" } }, "sync token: calsync1"],
+    ["s3.list_objects", { continuation_token: "cont1" }, "continuation token: cont1"],
+    ["notion.query_database", { cursor_token: "cur1" }, "cursor token: cur1"],
+    ["stripe.create_invoice", { idempotency_token: "idem1" }, "idempotency token: idem1"],
+    ["feishu.list_records", { appToken: "bascn1", page_token: "pg3" }, "page token: pg3"],
   ] as const) {
     assert.equal(reviewableConnectorInput({ actionId, input }), true);
     assert.match(card(actionId, input), new RegExp(shown));
@@ -88,13 +92,20 @@ test("top-level sync and pagination tokens are allowed on approval cards, while 
   assert.match(batchPrompt({ service: "quickbooks", account: "Finance", scope: "personal", items }, "waka-web"), /sync token: 0[\s\S]*145[\s\S]*146/);
 
   for (const [actionId, input] of [
+    ["quickbooks.void_invoice", { id: "145", token: "bare-secret" }],
     ["quickbooks.void_invoice", { id: "145", sync_token: "0", accessToken: "secret" }],
     ["quickbooks.void_invoice", { id: "145", sync_token: { accessToken: "secret" } }],
+    ["quickbooks.void_invoice", { id: "145", secret_sync_token: "secret" }],
     ["quickbooks.update_invoice", { id: "145", additional_fields: { sync_token: "secret" } }],
     ["lark.update_base_record", { appToken: "bascn1", fields: { "Sync Token": "private" } }],
     ["lark.update_base_record", { appToken: "bascn1", fields: { "Page Token": "private" } }],
     ["saas_custom_domains.create_upstream", { host: "example.test", auth_token: "private" }],
     ["google_ads.list_campaigns", { developerToken: "private" }],
+    ["slack.post_message", { bot_token: "xoxb-private", text: "Hi" }],
+    ["github.create_issue", { personalAccessToken: "ghp-private", title: "Bug" }],
+    ["webhook.register", { signing_token: "whsec-private", url: "https://example.test" }],
+    ["auth.verify", { sessionToken: "sess-private" }],
+    ["auth.verify", { id_token: "jwt-private" }],
   ] as const) {
     assert.equal(reviewableConnectorInput({ actionId, input }), false);
     assert.throws(() => card(actionId, input), /credentials/);

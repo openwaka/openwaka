@@ -104,11 +104,12 @@ const textField = /^(?:text|body|content|message|description|html|plain text|bod
 const destination = /^(?:to|to recipients?|recipient(?:s| emails?)?|to emails?|channel(?: id)?|chat id|target|attendees|invitees)$/;
 export const recipient = new RegExp(destination.source + "|^b?cc(?: recipients)?$");
 export const sensitive = /authorization|password|secret|(?:api key|token)\b|^headers$|^raw$/;
+const alwaysSensitive = /authorization|password|secret|\bapi key\b|^headers$|^raw$/;
 /** Feishu and Lark call the ID of a document, folder or table a token. Reviewers need to see it like any other ID. */
 const larkAction = /^(?:feishu|lark)(?:_\w+)?\./;
 const larkId = /^(?:(?:app|base|spreadsheet|presentation|whiteboard|minute|share|wiki|doc|obj|folder|(?:existing )?file|(?:(?:origin|parent|target parent) )?node|(?:target )?parent|target|client|idempotent) )?token$/;
-/** Pagination cursors and optimistic-lock version counters (e.g. QuickBooks `sync_token`, Google `pageToken`) are not credentials. */
-const cursorOrVersionToken = /^(?:(?:next )?page|sync) token$/;
+/** Top-level token names that carry credentials or secrets rather than cursors, locks or IDs. */
+const credentialToken = /^(?:token|(?:.*\b(?:access|refresh|auth|authentication|bearer|oauth2?|session|id|api|secret|private|bot|developer|personal|pat|app|client|security|webhook|signing|verify|verification|csrf|xsrf|jwt|login|reset|invite|invitation|recovery|master|admin|service|user|account|org|organization|team|workspace|install|installation|integration|connection|tenant|encryption|key|mfa|2fa|totp|otp|sso|saml|credential|cookie)) token)$/;
 
 function displayText(value: string, web: boolean) {
   const text = value.replace(/\s+/g, " ").trim();
@@ -189,9 +190,11 @@ function fields(item: Item, locale: Locale, excerpt: number, web: boolean, card 
   function visit(key: string, value: unknown, parent = "") {
     const field = words(key);
     // Below the top level a name can be a table's own column. Attachments there carry a file token.
-    const id = (lark && (parent ? field === "file token" : larkId.test(field)))
-      || (!parent && cursorOrVersionToken.test(field));
-    if ((sensitive.test(field) && !id) || /apikey|accessToken/i.test(key)) {
+    // At the top level, non-credential tokens (sync_token, pageToken, cursor_token, continuation_token,
+    // idempotency_token, etc.) are allowed across services, while credential-named tokens stay refused.
+    const allowedToken = (lark && (parent ? field === "file token" : larkId.test(field)))
+      || (!parent && !alwaysSensitive.test(field) && /\btoken$/.test(field) && !credentialToken.test(field));
+    if ((sensitive.test(field) && !allowedToken) || /apikey|accessToken/i.test(key)) {
       throw new Error("Pass explicit destinations and content without raw encoded payloads, headers or credentials for approval.");
     }
     if (Array.isArray(value)) {

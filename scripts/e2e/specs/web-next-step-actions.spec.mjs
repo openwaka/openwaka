@@ -247,7 +247,11 @@ test("web chat next-step action buttons: prompt click, schedule click + reload, 
     await promptBtn.waitFor({ timeout: 10_000 });
     await t.screenshot(page, "actions-desktop-zh", { caption: "Desktop ZH: clickable schedule + follow-up buttons below task result." });
 
-    // Mobile 390px check (no horizontal overflow).
+    const shownEvents = () => t.posthog.events.filter((e) =>
+      e.event === "waka_next_step_action" && e.properties.org_id === team.id && e.properties.channel === "web" && e.properties.action === "shown");
+    await waitFor(() => shownEvents().length === 1, { timeout: 15_000, message: "initial web buttons emit exactly 1 shown event" });
+
+    // Mobile 390px check (no horizontal overflow) — opening same already-shown buttons in another viewport must NOT double-count shown.
     const mobile = await visitorPage(t, owner, { locale: "zh", viewport: { width: 390, height: 844 }, touch: true });
     await mobile.goto(web.url + "/chat");
     await mobile.locator("[data-slot=next-step-actions]").waitFor({ timeout: 30_000 });
@@ -256,9 +260,49 @@ test("web chat next-step action buttons: prompt click, schedule click + reload, 
     await t.screenshot(mobile, "actions-mobile-zh", { caption: "Mobile 390px ZH: action buttons wrap cleanly with zero overflow.", fullPage: false });
     await mobile.close();
 
-    // Reload desktop page -> buttons MUST survive reload!
+    // Reload desktop page -> buttons MUST survive reload and NOT emit a duplicate shown event!
     await page.reload();
     await actionsBox.getByRole("button", { name: "每个工作日 11:00 发到这里" }).waitFor({ timeout: 30_000 });
+    await page.waitForTimeout(500);
+    t.assert.equal(shownEvents().length, 1, "reloading already-shown buttons does not double-count shown");
+
+    // 1b. Saved-but-never-shown action set -> 0 shown before reload, +1 shown on first render after reload, +0 on second reload.
+    const [activeRow] = await t.query(
+      "SELECT cache_key, value FROM chat_state_cache WHERE key_prefix = 'openwaka:next-step-active' AND cache_key LIKE $1 LIMIT 1",
+      [`${team.id}:%:web:%`],
+    );
+    const [actionRow] = await t.query(
+      "SELECT cache_key, value FROM chat_state_cache WHERE key_prefix = 'openwaka:next-step-actions' AND cache_key LIKE $1 LIMIT 1",
+      [`${team.id}:%`],
+    );
+    t.assert.ok(activeRow && actionRow, "saved web action set exists in cache");
+    const savedAction = JSON.parse(actionRow.value);
+    const unseenToken = `unseen${savedAction.token.slice(6)}`;
+    const unseenAction = { ...savedAction, token: unseenToken, shownTracked: undefined };
+    delete unseenAction.shownTracked;
+    const unseenActionKey = actionRow.cache_key.slice(0, actionRow.cache_key.lastIndexOf(":") + 1) + unseenToken;
+    await t.query(
+      "INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at) VALUES ('openwaka:next-step-actions', $1, $2, now() + interval '1 day')",
+      [unseenActionKey, JSON.stringify(unseenAction)],
+    );
+    const nextActivePtr = { ...JSON.parse(activeRow.value), token: unseenToken };
+    await t.query(
+      "UPDATE chat_state_cache SET value = $1 WHERE key_prefix = 'openwaka:next-step-active' AND cache_key = $2",
+      [JSON.stringify(nextActivePtr), activeRow.cache_key],
+    );
+    // Saved on server without rendering yet -> still 1 shown event.
+    t.assert.equal(shownEvents().length, 1, "saving an unseen action set does not count as shown before render");
+
+    // Reload -> first time unseen buttons actually render on page -> shown increments from 1 to 2!
+    await page.reload();
+    await actionsBox.getByRole("button", { name: "每个工作日 11:00 发到这里" }).waitFor({ timeout: 30_000 });
+    await waitFor(() => shownEvents().length === 2, { timeout: 15_000, message: "unseen saved buttons emit 1 shown event on first render after reload" });
+
+    // Second reload -> already shown -> stays at 2!
+    await page.reload();
+    await actionsBox.getByRole("button", { name: "每个工作日 11:00 发到这里" }).waitFor({ timeout: 30_000 });
+    await page.waitForTimeout(500);
+    t.assert.equal(shownEvents().length, 2, "second reload after first render does not double-count shown");
 
     // Click prompt button -> dispatches directly without typing & shows reply!
     nextStepPayload = { suggestion: null, actions: [] };
@@ -382,12 +426,14 @@ test("web chat next-step action buttons: prompt click, schedule click + reload, 
     t.assert.match(failText, /没有设好/);
     t.assert.doesNotMatch(failText, /已设好/);
 
-    // 5. Analytics events emitted without leaking prompt/button text.
+    // 5. Analytics events emitted without leaking prompt/button text (5 unique shown sets: initial + unseen-on-reload + free sched + paid sched + fail sched).
     const actionEvents = await waitFor(() => {
       const found = t.posthog.events.filter((e) => e.event === "waka_next_step_action" && e.properties.org_id === team.id);
       return found.some((e) => e.properties.action === "schedule_created") &&
-        found.filter((e) => e.properties.action === "clicked").length >= 4 && found;
+        found.filter((e) => e.properties.action === "clicked").length >= 4 &&
+        found.filter((e) => e.properties.action === "shown").length === 5 && found;
     }, { timeout: 30_000, message: "waka_next_step_action analytics events" });
+    t.assert.equal(shownEvents().length, 5, "exact shown count across all 5 unique rendered web button sets");
     t.assert.doesNotMatch(JSON.stringify(actionEvents), /行业早报|同行|竞品/);
   } finally {
     await web?.stop();

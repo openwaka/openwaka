@@ -15,6 +15,7 @@ import {
   GOOGLE_COMMENT_HOLD_MS,
   jobOfThread,
   listGoals,
+  markNextStepActionsShown,
   parseWebThreadId,
   readActiveNextStepActionSet,
   readAvailableCredits,
@@ -1645,6 +1646,7 @@ function toActionSetView(record: StoredNextStepActionSet | null): NextStepAction
     ...(record.chosenIndex !== undefined && { chosenIndex: record.chosenIndex }),
     actions: record.actions.map(({ kind, label }) => ({ kind, label })),
     ...(record.scheduleState && { scheduleState: record.scheduleState }),
+    ...(record.shownTracked && { shown: true }),
   };
 }
 
@@ -1723,7 +1725,6 @@ async function nextStep(request: Request) {
             auth: turn.auth ?? auth.current!,
             actions: generated.actions,
           });
-          trackNextStepActionsShown(saved);
           actionSet = toActionSetView(saved);
         }
         outcome = suggestion ? "suggested" : "none";
@@ -1737,6 +1738,26 @@ async function nextStep(request: Request) {
     }
   }
   return Response.json({ suggestion, ...(actionSet ? { actionSet } : {}) }, { headers: { "cache-control": "no-store" } });
+}
+
+const nextStepShownSchema = z.object({
+  token: z.string().min(8).max(128),
+  conversation: z.string().optional(),
+});
+
+/** Record a web next-step action set as shown the first time its open buttons are actually rendered on screen. */
+async function nextStepShown(request: Request) {
+  const member = await webMemberOf(request);
+  if (!member) return new Response(null, { status: 401 });
+  const parsed = nextStepShownSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return Response.json({ error: "invalid_request" }, { status: 400 });
+  const place = await conversationOf(member, parsed.data.conversation ?? null);
+  if (!place || place.room || parseWebThreadId(place.threadId)?.conversation || (place.jobId && !place.job)) {
+    return Response.json({ error: "not_found" }, { status: 404 });
+  }
+  const marked = await markNextStepActionsShown(member.orgId, member.memberId, "web", place.threadId, parsed.data.token).catch(() => null);
+  if (marked) trackNextStepActionsShown(marked);
+  return new Response(null, { status: 204 });
 }
 
 const nextStepClickSchema = z.object({
@@ -1851,6 +1872,7 @@ export const channel = {
     DELETE("/eve/v1/web", cancel),
     POST("/eve/v1/web/next-step", nextStep),
     GET("/eve/v1/web/next-step", nextStepState),
+    POST("/eve/v1/web/next-step/shown", nextStepShown),
     POST("/eve/v1/web/next-step/action", nextStepAction),
   ],
   receive(input, ctx) {

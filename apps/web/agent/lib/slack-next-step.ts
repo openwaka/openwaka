@@ -132,8 +132,8 @@ export async function offerSlackNextStepActions(params: {
       ts: posted.ts,
       threadTs: params.threadTs,
     }).catch(() => undefined);
+    trackNextStepActionsShown(saved);
   }
-  trackNextStepActionsShown(saved);
 }
 
 /** Retire active open buttons when the requester sends a new message in this Slack thread/DM. */

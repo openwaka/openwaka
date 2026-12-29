@@ -251,7 +251,29 @@ export function useNextStep({ orgId, conversation, answered, lastReplyId, stream
         : null
   );
 
-  return { text, accept, onKeyDown, actionSet: visibleActionSet, actionError, submitting, clickAction, clearActions: () => { setActionSet(null); setActionError(null); } };
+  const shownActionTokens = React.useRef(new Set<string>());
+  const markActionsShown = React.useCallback((token: string) => {
+    if (!orgId || shownActionTokens.current.has(token)) return;
+    shownActionTokens.current.add(token);
+    fetch("/eve/v1/web/next-step/shown", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ token, ...(conversation && { conversation }) }),
+      keepalive: true,
+    }).then(res => {
+      if (!res.ok) {
+        shownActionTokens.current.delete(token);
+        return;
+      }
+      setActionState(prev => (prev && prev.scope === scopeKey && prev.value?.token === token
+        ? { ...prev, value: { ...prev.value, shown: true } }
+        : prev));
+    }).catch(() => {
+      shownActionTokens.current.delete(token);
+    });
+  }, [orgId, conversation, scopeKey]);
+
+  return { text, accept, onKeyDown, actionSet: visibleActionSet, actionError, submitting, clickAction, markActionsShown, clearActions: () => { setActionSet(null); setActionError(null); } };
 }
 
 /**
@@ -282,15 +304,24 @@ export function NextStepActions({
   submitting,
   orgId,
   onClickAction,
+  onShown,
 }: {
   actionSet: NextStepActionSetView | null;
   actionError: "expired" | "failed" | null;
   submitting: number | null;
   orgId: string | null | undefined;
   onClickAction: (index: number) => void;
+  onShown?: (token: string) => void;
 }) {
   const { locale } = useLocale();
   const copy = NEXT_STEP_COPY[locale];
+
+  const openButtonsToken = actionError !== "expired" && actionSet?.status === "open" && actionSet.actions.length > 0 && !actionSet.shown
+    ? actionSet.token
+    : null;
+  React.useEffect(() => {
+    if (openButtonsToken) onShown?.(openButtonsToken);
+  }, [openButtonsToken, onShown]);
 
   if (actionError === "expired") {
     return (

@@ -969,6 +969,8 @@ export type PendingExternalFollow = {
   text: string;
   teamId: string;
   userTeamId?: string;
+  subtype?: string;
+  files?: Record<string, unknown>[];
 };
 
 type ExternalFollowLock = {

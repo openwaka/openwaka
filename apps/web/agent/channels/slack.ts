@@ -487,8 +487,18 @@ async function followThread(ctx: SlackInboundMessageContext, message: SlackMessa
     const ext = externalAuth(connection.organizationId, slackTeamId, userId, token);
     const extSession = await store.resolveSession?.(slackSessionAddress(token, connection, ext.auth.attributes));
     if (extSession && await sessionHasOpenInteraction(extSession)) return null;
+    const rawSubtype = typeof rawRecord?.subtype === "string" && rawRecord.subtype ? rawRecord.subtype : undefined;
+    const rawFiles = Array.isArray(rawRecord?.files)
+      ? rawRecord.files.filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === "object"))
+      : undefined;
     const claim = await claimExternalSlackFollow(connection.id, channelId, threadTs, {
-      userId, ts: message.ts, text: message.text ?? "", teamId: slackTeamId, ...(rawTeam && { userTeamId: rawTeam }),
+      userId,
+      ts: message.ts,
+      text: message.text ?? "",
+      teamId: slackTeamId,
+      ...(rawTeam && { userTeamId: rawTeam }),
+      ...(rawSubtype && { subtype: rawSubtype }),
+      ...(rawFiles?.length && { files: rawFiles }),
     });
     if (claim.kind === "queued") return null;
     Object.assign(ext.auth.attributes, {
@@ -1926,10 +1936,26 @@ const routes = slack.routes.map((route) => {
           let actor: ReturnType<typeof resolveSlackMember> | undefined;
           const resolveActor = () => slackWebhookContext.getStore()?.sender ??
             (sender ? actor ??= resolveSlackMember(sender, teamId, false) : undefined);
+          const releaseLeftoverClaim = async () => {
+            const store = slackWebhookContext.getStore();
+            const leftover = store?.externalFollowClaim;
+            if (leftover && store) {
+              store.externalFollowClaim = undefined;
+              await releaseExternalSlackFollow(leftover.connectionId, leftover.channelId, leftover.threadTs, leftover.runId)
+                .catch(() => undefined);
+            }
+          };
+          let scheduled = 0;
+          const guardedWaitUntil = (task: Promise<unknown>) => {
+            scheduled++;
+            waitUntil(task.finally(async () => {
+              if (--scheduled === 0) await releaseLeftoverClaim();
+            }));
+          };
           try {
             return await route.handler(raw, {
             ...args,
-            waitUntil,
+            waitUntil: guardedWaitUntil,
             async resolveSession(address) {
               const sender = await resolveActor();
               return sender ? args.resolveSession(slackSessionAddress(address, connection, sender)) : undefined;
@@ -1997,7 +2023,10 @@ const routes = slack.routes.map((route) => {
                     }
                     throw error;
                   }
-                  if (extClaim && delivery) {
+                  if (extClaim && !delivery) {
+                    await releaseExternalSlackFollow(extClaim.connectionId, extClaim.channelId, extClaim.threadTs, extClaim.runId)
+                      .catch(() => undefined);
+                  } else if (extClaim && delivery) {
                     const settledDelivery = delivery;
                     waitUntil((async () => {
                       try {
@@ -2024,6 +2053,8 @@ const routes = slack.routes.map((route) => {
                           type: "message",
                           user: pending.userId,
                           ...(pending.userTeamId && { team: pending.userTeamId, user_team: pending.userTeamId }),
+                          ...(pending.subtype && { subtype: pending.subtype }),
+                          ...(pending.files?.length && { files: pending.files }),
                           channel: extClaim.channelId,
                           channel_type: "channel",
                           ts: pending.ts,
@@ -2042,7 +2073,7 @@ const routes = slack.routes.map((route) => {
                         headers: { "content-type": "application/json" },
                         body: replay,
                       }), pending.userId, task => { replayTasks.push(task); }));
-                      await Promise.all(replayTasks);
+                      while (replayTasks.length) await Promise.all(replayTasks.splice(0));
                     })().catch(() => console.warn("Coalesced external Slack follow-up failed")));
                   }
                   return delivery;
@@ -2056,13 +2087,7 @@ const routes = slack.routes.map((route) => {
             },
           });
           } finally {
-            const store = slackWebhookContext.getStore();
-            const leftover = store?.externalFollowClaim;
-            if (leftover && store) {
-              store.externalFollowClaim = undefined;
-              await releaseExternalSlackFollow(leftover.connectionId, leftover.channelId, leftover.threadTs, leftover.runId)
-                .catch(() => undefined);
-            }
+            if (scheduled === 0) await releaseLeftoverClaim();
           }
         };
         let routedBody = body;

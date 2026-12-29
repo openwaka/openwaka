@@ -3637,11 +3637,14 @@ test("Slack Connect external follow-up without mention: internal-mentioned threa
   });
 
   let apiCalls = 0;
+  let throwOnSecondResolve = false;
+  let resolveCountInEvent = 0;
   const notices: string[] = [];
   const posts: string[] = [];
   let teamHasOpenInteraction = false;
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
-    const op = String(input).split("/").at(-1);
+    const url = String(input instanceof Request ? input.url : input);
+    const op = url.split("/").at(-1);
     const fields = Object.fromEntries(new URLSearchParams(String(init?.body)));
     if (op === "users.info" || op === "conversations.info") apiCalls++;
     if (op === "users.info") {
@@ -3667,11 +3670,16 @@ test("Slack Connect external follow-up without mention: internal-mentioned threa
   });
 
   const pending: Promise<unknown>[] = [];
-  const sends: { address: string; auth: NonNullable<MemberAuth["current"]>; message: string }[] = [];
+  const sends: { address: string; auth: NonNullable<MemberAuth["current"]>; message: unknown }[] = [];
   let nextResult: (() => Promise<{ outcome: string }>) | null = null;
   let nextSendThrows = false;
   const routes = {
     resolveSession: async (address: string) => {
+      resolveCountInEvent++;
+      if (throwOnSecondResolve && resolveCountInEvent >= 3) {
+        throwOnSecondResolve = false;
+        throw new Error("simulated pre-send waitUntil failure");
+      }
       if (address.includes('"team"') && teamHasOpenInteraction) {
         return {
           async *stream() {
@@ -3682,7 +3690,7 @@ test("Slack Connect external follow-up without mention: internal-mentioned threa
       return undefined;
     },
     from: (address: string) => ({
-      send: async (message: string, { auth }: { auth: NonNullable<MemberAuth["current"]> }) => {
+      send: async (message: unknown, { auth }: { auth: NonNullable<MemberAuth["current"]> }) => {
         if (nextSendThrows) {
           nextSendThrows = false;
           throw new Error("simulated send failure");
@@ -3703,6 +3711,7 @@ test("Slack Connect external follow-up without mention: internal-mentioned threa
     event: Record<string, unknown>,
     opts: { wait?: boolean; retry?: number } = {},
   ) => {
+    resolveCountInEvent = 0;
     const body = eventBody(event, { event_id: randomUUID(), authorizations: [{ team_id: teamId, user_id: "UBOT", is_bot: true }] });
     assert.equal((await slackPostRoute.handler(slackRequest(body, { signedWith: secret, retry: opts.retry }), routes)).status, 200);
     if (opts.wait !== false) await Promise.all(pending.splice(0));
@@ -3746,7 +3755,7 @@ test("Slack Connect external follow-up without mention: internal-mentioned threa
   const extFollowSend = sends.at(-1)!;
   assert.equal(extFollowSend.auth.attributes.slackFollow, "true");
   assert.equal(extFollowSend.auth.attributes.slackExternalSender, "true");
-  assert.match(extFollowSend.message, /Call `no_reply` when external colleagues are chatting with each other/);
+  assert.match(String(extFollowSend.message), /Call `no_reply` when external colleagues are chatting with each other/);
 
   // 5. Guest, bot, unknown user, edit, retry, paused workspace: ALL stay completely silent with 0 notices and 0 sends.
   const sendsBeforeIneligible = sends.length;
@@ -3779,13 +3788,17 @@ test("Slack Connect external follow-up without mention: internal-mentioned threa
   assert.equal(sends.length, sendsBeforeIneligible);
   teamHasOpenInteraction = false;
 
-  // 7. Concurrency & coalescing:
+  // 7. Concurrency & coalescing (including 3-person A -> B -> C chain inside ONE outer waitUntil AND file attachment preservation):
   //    - UEXT1 sends small talk ("hey") and holds lock while running;
   //    - UEXT1 sends a second message ("order #A123") -> same_holder steers immediately;
-  //    - UEXT2 sends a real question ("what is order #A123 status?") -> queued (does NOT run concurrently);
-  //    - Once UEXT1's run settles -> ONE unified follow-up turn runs for UEXT2!
+  //    - UEXT2 sends a file-share attachment while UEXT1 is running -> queued (does NOT run concurrently);
+  //    - Once UEXT1 settles -> UEXT2 replays with its file attachment intact and holds run2Done;
+  //    - While UEXT2 is running -> UEXT3 sends a message -> queued;
+  //    - Outer waitUntil stays pending through B -> C until UEXT3 also completes!
   let resolveRun1!: (value: { outcome: string }) => void;
   const run1Done = new Promise<{ outcome: string }>(resolve => { resolveRun1 = resolve; });
+  let resolveRun2!: (value: { outcome: string }) => void;
+  const run2Done = new Promise<{ outcome: string }>(resolve => { resolveRun2 = resolve; });
   nextResult = () => run1Done;
   const sendsBeforeCoalesce = sends.length;
   await sendEvent({ type: "message", user: "UEXT1", team: "TPARTNER", channel, channel_type: "channel", ts: slackTs(Date.now(), ++seq), thread_ts: root, text: "hey there" }, { wait: false });
@@ -3800,24 +3813,76 @@ test("Slack Connect external follow-up without mention: internal-mentioned threa
   assert.equal(sends.length, sendsBeforeCoalesce + 2);
   assert.equal(sends.at(-1)!.auth.attributes.slackUserId, "UEXT1");
 
-  // Different external sender arrives while UEXT1's run is still in progress -> coalesced, NOT concurrent.
-  await sendEvent({ type: "message", user: "UEXT2", team: "TPARTNER", channel, channel_type: "channel", ts: slackTs(Date.now(), ++seq), thread_ts: root, text: "Can Waka check order #A123 status?" }, { wait: false });
+  // Different external sender arrives with a file_share attachment while UEXT1's run is still in progress -> coalesced, NOT concurrent.
+  const queuedFileUrl = "https://files.slack.com/files-pri/TPARTNER-F99/invoice.png";
+  await sendEvent({
+    type: "message",
+    subtype: "file_share",
+    user: "UEXT2",
+    team: "TPARTNER",
+    channel,
+    channel_type: "channel",
+    ts: slackTs(Date.now(), ++seq),
+    thread_ts: root,
+    text: "Check this invoice screenshot",
+    files: [{ id: "F99", name: "invoice.png", mimetype: "image/png", size: 8, url_private: queuedFileUrl }],
+  }, { wait: false });
   await new Promise(r => setTimeout(r, 30));
   assert.equal(sends.length, sendsBeforeCoalesce + 2, "UEXT2 must wait until UEXT1's turn settles");
 
-  // Settle UEXT1's run -> UEXT2's coalesced question runs ONCE automatically!
+  // Track the single outer waitUntil promise from UEXT1; it must NOT settle until UEXT2 -> UEXT3 finishes!
+  let outerSettled = false;
+  const outerWait = Promise.all(pending.splice(0)).then(() => { outerSettled = true; });
+  nextResult = () => run2Done;
   resolveRun1({ outcome: "completed" });
-  await Promise.all(pending.splice(0));
-  assert.equal(sends.length, sendsBeforeCoalesce + 3, "UEXT2's real question must run once after UEXT1 finishes");
+  await new Promise(r => setTimeout(r, 50));
+  assert.equal(sends.length, sendsBeforeCoalesce + 3, "UEXT2's coalesced message must run once after UEXT1 finishes");
   assert.equal(sends.at(-1)!.auth.attributes.slackUserId, "UEXT2");
-  assert.match(sends.at(-1)!.message, /Can Waka check order #A123 status\?/);
+  const replayedParts = sends.at(-1)!.message;
+  assert.ok(Array.isArray(replayedParts), "queued external file_share must replay as multipart message with file attachment");
+  assert.match(JSON.stringify(replayedParts), /Check this invoice screenshot/);
+  assert.ok(
+    replayedParts.some((part: { type?: string; filename?: string; data?: URL }) =>
+      part.type === "file" && part.filename === "invoice.png" && String(part.data) === queuedFileUrl),
+    "queued external file_share must preserve files on replay",
+  );
+  assert.equal(outerSettled, false, "outer waitUntil must remain pending while replayed UEXT2 is still running");
 
-  // 8. Send error releases the lock cleanly so subsequent follow-ups are never stuck.
+  // While UEXT2's replayed run is active, UEXT3 sends a message -> queued for the 3rd hop.
+  await sendEvent({ type: "message", user: "UEXT3", team: "TPARTNER", channel, channel_type: "channel", ts: slackTs(Date.now(), ++seq), thread_ts: root, text: "And what about invoice #B456?" }, { wait: false });
+  await new Promise(r => setTimeout(r, 30));
+  assert.equal(sends.length, sendsBeforeCoalesce + 3, "UEXT3 must wait until UEXT2's replayed turn settles");
+
+  // Settle UEXT2 -> UEXT3 runs and finishes inside the SAME outerWait!
+  resolveRun2({ outcome: "completed" });
+  await outerWait;
+  assert.equal(outerSettled, true);
+  assert.equal(sends.length, sendsBeforeCoalesce + 4, "UEXT3 must run in the 3-person A -> B -> C chain before outer waitUntil resolves");
+  assert.equal(sends.at(-1)!.auth.attributes.slackUserId, "UEXT3");
+  assert.match(String(sends.at(-1)!.message), /And what about invoice #B456\?/);
+
+  // 8. Send error AND pre-send waitUntil error (e.g. failed attachment download) release the lock immediately so subsequent follow-ups are never stuck.
   nextSendThrows = true;
   await sendEvent({ type: "message", user: "UEXT1", team: "TPARTNER", channel, channel_type: "channel", ts: slackTs(Date.now(), ++seq), thread_ts: root, text: "trigger failure" }).catch(() => undefined);
   const sendsAfterFail = sends.length;
   await sendEvent({ type: "message", user: "UEXT2", team: "TPARTNER", channel, channel_type: "channel", ts: slackTs(Date.now(), ++seq), thread_ts: root, text: "next question after failure" });
   assert.equal(sends.length, sendsAfterFail + 1);
+
+  throwOnSecondResolve = true;
+  await sendEvent({
+    type: "message",
+    user: "UEXT1",
+    team: "TPARTNER",
+    channel,
+    channel_type: "channel",
+    ts: slackTs(Date.now(), ++seq),
+    thread_ts: root,
+    text: "pre-send failure inside waitUntil",
+  }).catch(() => undefined);
+  assert.equal(throwOnSecondResolve, false, "test must actually trigger pre-send failure inside waitUntil");
+  const sendsAfterPreSendFail = sends.length;
+  await sendEvent({ type: "message", user: "UEXT3", team: "TPARTNER", channel, channel_type: "channel", ts: slackTs(Date.now(), ++seq), thread_ts: root, text: "question right after pre-send failure" });
+  assert.equal(sends.length, sendsAfterPreSendFail + 1, "lock must be released immediately if a pre-send error occurs inside waitUntil");
 
   // 9. Expiry strictly 7 days from internal member's LAST @Waka mention (even when Waka posted 1 minute ago!), and !mute stops it.
   await db.execute(sql`

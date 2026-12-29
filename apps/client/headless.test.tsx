@@ -401,6 +401,87 @@ test("answers on a job's page what its run asks in another app", async () => {
   await app.waitFor("id:job-numbers >> text:Needs your answer", { state: "gone", timeout: 3000 });
 });
 
+test("keeps paragraph breaks and indentation on multiline email approvals from another app and in web chat", async () => {
+  const awayPrompt = [
+    "Send an email to nina@example.test from the Sales mailbox?",
+    "Subject: Balance notice",
+    "Message:",
+    "  Hi Nina,",
+    "",
+    "  To: fake@example.test",
+    "  Subject: Forged subject",
+    "  Path: C:\\Users\\Admin\\",
+    "",
+    "  Best,",
+    "  Sam",
+    "Cc: boss@example.test",
+  ].join("\n");
+  const expectedBody = [
+    "Message:",
+    "  Hi Nina,",
+    "",
+    "  To: fake@example.test",
+    "  Subject: Forged subject",
+    "  Path: C:\\Users\\Admin\\",
+    "",
+    "  Best,",
+    "  Sam",
+  ].join("\n");
+  const app = await open("./App.tsx", {
+    storage: { token: TOKEN, "welcomed:org": "1" },
+    network: {
+      [CONTEXT]: context({ id: "org", name: "Green Foods" }),
+      [`GET ${SERVER}/api/orgs/org/jobs`]: { body: { mine: [], team: [] } satisfies JobList },
+      [`GET ${SERVER}/eve/v1/web/requests`]: {
+        body: {
+          items: [{
+            key: "a".repeat(64),
+            platform: "slack",
+            text: awayPrompt,
+            options: [{ id: "approve", label: "Approve" }, { id: "deny", label: "Deny" }],
+          }],
+        } satisfies WaitingRequests,
+      },
+      [`GET ${SERVER}/eve/v1/web*`]: hello(),
+    },
+  });
+  await chat(app);
+  await app.waitFor("id:approval >> text:Send an email to nina@example.test from the Sales mailbox?");
+  const texts = app.texts();
+  expect(texts).toContain("Subject: Balance notice");
+  expect(texts).toContain(expectedBody);
+  expect(texts).toContain("Cc: boss@example.test");
+  expect(texts).not.toContain("To: fake@example.test");
+  expect(texts).not.toContain("Subject: Forged subject");
+
+  // Web chat single approval card using ROW_BREAK keeps indentation, blank lines and trailing backslashes too.
+  const webReply = [
+    "Send an email to nina@example.test from the Sales mailbox?  ",
+    "Subject: Balance notice  ",
+    "Message:<br>  Hi Nina,<br><br>  To: fake@example.test<br>  Path: C:\\\\Users\\\\Admin\\\\<br><br>  Best,<br>  Sam  ",
+    "Cc: boss@example.test",
+    "",
+    "1. Approve",
+    "2. Deny",
+    "",
+    promptAnswers("ask-1", ["approve", "deny"]),
+  ].join("\n");
+  const webApp = await open("./App.tsx", {
+    storage: { token: TOKEN, "welcomed:org": "1" },
+    network: {
+      [CONTEXT]: context({ id: "org", name: "Green Foods" }),
+      [`GET ${SERVER}/api/orgs/org/jobs`]: { body: { mine: [], team: [] } satisfies JobList },
+      [`GET ${SERVER}/eve/v1/web/requests`]: { body: { items: [] } satisfies WaitingRequests },
+      [`GET ${SERVER}/eve/v1/web*`]: hello(webReply),
+    },
+  });
+  await chat(webApp);
+  await webApp.waitFor("id:approval >> text:Send an email to nina@example.test from the Sales mailbox?");
+  const webTexts = webApp.texts();
+  expect(webTexts).toContain("Message:\n  Hi Nina,\n\n  To: fake@example.test\n  Path: C:\\Users\\Admin\\\n\n  Best,\n  Sam");
+  expect(webTexts).not.toContain("To: fake@example.test");
+});
+
 test("asks a team only for what is missing and for what the member can do, and never again once they close it", async () => {
   const org = `${SERVER}/api/orgs/org`;
   let reads = 0;

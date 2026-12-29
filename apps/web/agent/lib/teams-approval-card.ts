@@ -145,13 +145,43 @@ function details(prompt: string, locale: Locale): Element[] {
 
 const unescaped = (text: string) => text.replace(/\\([\\`*_[\]<>~|])/g, "$1");
 
+function isEscaped(text: string, index: number) {
+  let slashes = 0;
+  for (let i = index - 1; i >= 0 && text[i] === "\\"; i -= 1) slashes += 1;
+  return slashes % 2 === 1;
+}
+
+/** Expand unescaped web `ROW_BREAK` tokens into lines before unescaping, keeping interior blank lines indented for `details()`. */
+function decodeWebLine(line: string) {
+  const parts: string[] = [];
+  let start = 0;
+  for (let i = 0; i < line.length;) {
+    const idx = line.indexOf(ROW_BREAK, i);
+    if (idx === -1) break;
+    if (!isEscaped(line, idx)) {
+      parts.push(line.slice(start, idx));
+      start = idx + ROW_BREAK.length;
+      i = start;
+    } else {
+      i = idx + ROW_BREAK.length;
+    }
+  }
+  parts.push(line.slice(start));
+  if (parts.length === 1) return unescaped(parts[0]!);
+  return parts.map((part, idx) => idx > 0 && part === "" ? "  " : unescaped(part)).join("\n");
+}
+
+function decodeWebText(text: string) {
+  return text.split("\n").map(decodeWebLine).join("\n");
+}
+
 /** Web chat has no limit. In Teams nobody could read this script in full, so nobody can approve it there. */
 const tooLong = (prompt: string) => !!splitScript(prompt) && prompt.length > SCRIPT_PROMPT_LIMITS["waka-teams"];
 
 /** A prompt as people read it. One written for web chat escapes Markdown, except in a script, which is code. */
 function shown(prompt: string, web: boolean) {
   const script = web && splitScript(prompt);
-  return script ? unescaped(script.text) + (tooLong(prompt) ? "" : "\n" + script.block) : web ? unescaped(prompt) : prompt;
+  return script ? decodeWebText(script.text) + (tooLong(prompt) ? "" : "\n" + script.block) : web ? decodeWebText(prompt) : prompt;
 }
 
 type Options = readonly { id: string; label: string }[];

@@ -288,6 +288,14 @@ describe("parseChatPromptOptions", () => {
 });
 
 describe("parseApprovalCardContent", () => {
+  it("displays history autolinks as plain URLs only inside the card", () => {
+    const intro = "See <https://example.com/info>";
+    const url = "https://example.com/a_b?one=1&two=2";
+    assert.deepEqual(parseApprovalCardContent(`${intro}\n\nSend?\nPUT <${url}> and <http://example.com> <item>`), {
+      intro, heading: "Send?", details: [`PUT ${url} and http://example.com <item>`],
+    });
+  });
+
   it("splits hard-break approval lines cleanly both live and after markdown history roundtrip", async () => {
     const live = [
       "安排「QA107 网页批准」吗？  ",

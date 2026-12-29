@@ -285,6 +285,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
   const timedOut = React.useRef(false);
   /** The message whose whole reply was just streamed. The server saves that reply a moment later. */
   const replied = React.useRef<string | null>(null);
+  const approvalFollowUp = React.useRef<string | null>(null);
   const refused = React.useRef(false);
   const [request, setRequest] = React.useState<{ id: string; started: number; reply?: string } | null>(null);
   const seenReply = React.useRef<string | null>(null);
@@ -451,7 +452,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
   const running = busy || !!pending;
   const last = messages.at(-1);
   const elsewhere = last?.role === "assistant" && answeredElsewhere(textOf(last));
-  useHistoryRefresh(conversation, messages, streaming, interrupted, elsewhere, replied, () => void place?.onRefused(), (history) => {
+  useHistoryRefresh(conversation, messages, streaming, interrupted, elsewhere, replied, approvalFollowUp, () => void place?.onRefused(), (history) => {
     if (history) place?.onHistory?.(history);
     if (history && !streaming) {
       const known = new Map(messages.map(message => [message.id, textOf(message)])), read = new Map(history.messages.map(message => [message.id, message]));
@@ -636,6 +637,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
     else {
       // eslint-disable-next-line react-hooks/purity -- runs on send, never during render
       setRequest({ id: user.id, started: performance.now() });
+      approvalFollowUp.current = activePromptId && activePromptId === approvalId ? user.id : null;
       void sendMessage(user);
     }
   }
@@ -1388,7 +1390,7 @@ function AssistantText({
  * answer, even when another tab or schedule also adds a reply. The stored and streamed copies have different ids.
  */
 function useHistoryRefresh(conversation: string | undefined, messages: UIMessage[], streaming: boolean, interrupted: InterruptedSend[], elsewhere: boolean,
-  replied: React.RefObject<string | null>, onGone: () => void, onRead: (history: ChatHistory | null) => void) {
+  replied: React.RefObject<string | null>, approvalFollowUp: React.RefObject<string | null>, onGone: () => void, onRead: (history: ChatHistory | null) => void) {
   const latest = React.useRef(messages);
   const deferred = React.useRef(false);
   React.useEffect(() => { latest.current = messages; }, [messages]);
@@ -1396,8 +1398,8 @@ function useHistoryRefresh(conversation: string | undefined, messages: UIMessage
   const gone = React.useEffectEvent(onGone);
 
   React.useEffect(() => {
-    // A streamed answer can be followed by an approval that only arrives in history.
-    const finished = deferred.current && !streaming;
+    // Only an approval follow-up needs an immediate read. History omits the live acknowledgment.
+    const finishedFollowUp = deferred.current && !streaming && approvalFollowUp.current && approvalFollowUp.current === replied.current;
     deferred.current = streaming;
     if (streaming && !interrupted.length) return;
     let reading = false;
@@ -1425,7 +1427,7 @@ function useHistoryRefresh(conversation: string | undefined, messages: UIMessage
       else if (latest.current === shown) apply(history);
     }
     // Keep tracking earlier sends during a follow-up, and replace the transcript once its live stream ends.
-    if (interrupted.length || finished) void refresh();
+    if (interrupted.length || finishedFollowUp) void refresh();
     let timer = window.setInterval(() => void refresh(), interrupted.length || elsewhere ? PENDING_REFRESH_MS : HISTORY_REFRESH_MS);
     // A sign-in link the person ignores stays the last reply.
     const slowDown = window.setTimeout(() => {
@@ -1443,7 +1445,7 @@ function useHistoryRefresh(conversation: string | undefined, messages: UIMessage
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onFocus);
     };
-  }, [conversation, streaming, interrupted, elsewhere, replied]);
+  }, [conversation, streaming, interrupted, elsewhere, replied, approvalFollowUp]);
 }
 
 function AssistantAvatar() {

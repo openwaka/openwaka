@@ -108,13 +108,18 @@ export async function withRecording<T>(sandbox: Sandbox, path: string, signal: A
   }
 }
 
+export function recordingTimestamp(seconds: number) {
+  const whole = Math.floor(seconds);
+  return Math.floor(whole / 60) + ":" + String(whole % 60).padStart(2, "0");
+}
+
 export function timedSpeech(index: number, result: { text: string; segments?: { startSecond: number; text: string }[] } | null) {
   const offset = Math.max(0, index * CLIP_SECONDS - HANDLE);
-  if (!result) return [offset + "s: transcription unavailable"];
+  if (!result) return [recordingTimestamp(offset) + ": transcription unavailable"];
   if (!result.text) return [];
   const timed = result.segments?.filter(s => Number.isFinite(s.startSecond) && s.startSecond >= 0 && s.startSecond <= CLIP_SECONDS + 2 * HANDLE);
   if (timed?.length && timed.map(s => s.text).join("").replace(/\s/g, "") === result.text.replace(/\s/g, "")) {
-    return timed.map(s => Math.floor(offset + s.startSecond) + "s: " + s.text);
+    return timed.map(s => recordingTimestamp(offset + s.startSecond) + ": " + s.text);
   }
-  return [offset + "s: " + result.text];
+  return [recordingTimestamp(offset) + ": " + result.text];
 }

@@ -27,16 +27,24 @@ test("only a staged recording in the current delivery can start a lesson", () =>
 test("timed narration is relative to the original recording and a partial transcript never drops a rule", () => {
   assert.deepEqual(timedSpeech(2, { text: "skip returns", segments: [
     { startSecond: 0.2, text: "skip" }, { startSecond: 5.5, text: "returns" },
-  ] }), ["39s: skip", "44s: returns"]);
-  assert.deepEqual(timedSpeech(1, { text: "skip returns", segments: [{ startSecond: 7, text: "skip" }] }), ["19s: skip returns"]);
-  assert.deepEqual(timedSpeech(1, { text: "skip returns" }), ["19s: skip returns"]);
-  assert.deepEqual(timedSpeech(1, null), ["19s: transcription unavailable"]);
+  ] }), ["0:39: skip", "0:44: returns"]);
+  assert.deepEqual(timedSpeech(1, { text: "skip returns", segments: [{ startSecond: 7, text: "skip" }] }), ["0:19: skip returns"]);
+  assert.deepEqual(timedSpeech(1, { text: "skip returns" }), ["0:19: skip returns"]);
+  assert.deepEqual(timedSpeech(1, null), ["0:19: transcription unavailable"]);
   assert.deepEqual(timedSpeech(2, { text: "" }), []);
 });
 
 test("a spoken exclusion across 20 seconds has the same timestamp in both clips", () => {
   const text = "Do not count refunds";
   const heard = (index: number, startSecond: number) => timedSpeech(index, { text, segments: [{ text, startSecond }] });
-  assert.deepEqual(heard(0, 19.6), ["19s: Do not count refunds"]);
+  assert.deepEqual(heard(0, 19.6), ["0:19: Do not count refunds"]);
   assert.deepEqual(heard(1, 0.6), heard(0, 19.6));
+});
+
+test("speech uses the original minute and second across clip boundaries, including missing audio", () => {
+  assert.deepEqual(timedSpeech(3, { text: "verify then save", segments: [
+    { startSecond: 0.8, text: "verify" }, { startSecond: 1, text: "then" }, { startSecond: 20.2, text: "save" },
+  ] }), ["0:59: verify", "1:00: then", "1:19: save"]);
+  assert.deepEqual(timedSpeech(4, null), ["1:19: transcription unavailable"]);
+  assert.deepEqual(timedSpeech(4, { text: "Wait 95s: do not retry" }), ["1:19: Wait 95s: do not retry"]);
 });

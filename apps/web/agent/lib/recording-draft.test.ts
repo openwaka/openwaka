@@ -20,17 +20,26 @@ test("the server formats a complete skill even when lesson fields contain punctu
 
 test("draft input preserves the narrated warning and pairs each timestamp with its JPEG file", () => {
   const frames = [Uint8Array.of(1), Uint8Array.of(2)];
-  const narration = ["4s: Saving the form publishes it under your account."];
+  const narration = ["0:04: Saving the form publishes it under your account."];
   assert.deepEqual(recordingDraftContent("Teach me", narration, frames), [
     { type: "text", text: JSON.stringify({ guidance: "Teach me", narration }) },
-    { type: "text", text: "0s" },
+    { type: "text", text: "0:00" },
     { type: "file", data: frames[0], mediaType: "image/jpeg" },
-    { type: "text", text: "5s" },
+    { type: "text", text: "0:05" },
     { type: "file", data: frames[1], mediaType: "image/jpeg" },
   ]);
   assert.deepEqual(recordingDraftContent("", [], []), [
     { type: "text", text: JSON.stringify({ guidance: "", narration: "No speech" }) },
   ]);
+});
+
+test("frame labels stay in minutes and seconds through the last frame", () => {
+  const frames = Array.from({ length: 60 }, () => Uint8Array.of(1));
+  const content = recordingDraftContent("", [], frames);
+  assert.ok(Array.isArray(content));
+  for (const [index, time] of [[12, "1:00"], [15, "1:15"], [19, "1:35"], [59, "4:55"]] as const) {
+    assert.deepEqual(content[1 + index * 2], { type: "text", text: time });
+  }
 });
 
 test("each completed gateway call is accounted for once before draft validation", async t => {

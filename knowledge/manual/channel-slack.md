@@ -60,4 +60,4 @@ Admins disconnect in **Chat apps → Slack → Manage → Connection**, not chat
 
 ## Common misconceptions
 
-- DMs, external users and personal-account-only rooms have per-person sessions.
+- DMs and external users have per-person sessions.

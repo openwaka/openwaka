@@ -57,6 +57,122 @@ test("signs in the way the person picks, with the link that answers its own requ
   expect(app.storage().token).toBe(TOKEN);
 });
 
+const offers = (...methods: SignInMethods["methods"]) =>
+  ({ [METHODS]: { body: { methods, legal: { terms: "https://waka.test/terms", privacy: "https://waka.test/privacy" } } satisfies SignInMethods } });
+const EVERY = ["slack", "google", "apple", "microsoft", "aisa", "email"] as const;
+/** The smallest iPhone that gets new systems, and a common one. */
+const SMALL = { width: 375, height: 667, safeArea: { top: 20 } };
+const COMMON = { width: 393, height: 852, safeArea: { top: 59, bottom: 34 } };
+
+test("shows the ways in that the server offers, Apple's as large as any other, without scrolling", async () => {
+  const sets: { methods: SignInMethods["methods"]; wide: string[]; round: string[] }[] = [
+    { methods: [...EVERY], wide: ["Slack", "Google", "Apple"], round: ["Microsoft Teams", "AIsa", "Email"] },
+    { methods: ["slack", "google", "apple", "microsoft", "email"], wide: ["Slack", "Google", "Apple"], round: ["Microsoft Teams", "Email"] },
+    { methods: ["google", "email"], wide: ["Google"], round: ["Email"] },
+    { methods: ["apple", "email"], wide: ["Apple"], round: ["Email"] },
+    { methods: ["microsoft", "email"], wide: ["Microsoft Teams", "Email"], round: [] },
+    { methods: ["email"], wide: ["Email"], round: [] },
+  ];
+  for (const { methods, wide, round } of sets) {
+    const app = await open("./App.tsx", { ...SMALL, network: offers(...methods) });
+    const place = (name: string) => app.layout(`role:button[Continue with ${name}]`)!;
+    for (const name of ["Slack", "Google", "Apple", "Microsoft Teams", "AIsa", "Email"]) {
+      expect(app.count(`role:button[Continue with ${name}]`)).toBe([...wide, ...round].includes(name) ? 1 : 0);
+    }
+    for (const name of wide) expect([place(name).x, place(name).width, place(name).height]).toEqual([24, 327, 48]);
+    expect(app.count("text:or")).toBe(round.length ? 1 : 0);
+    for (const name of round) {
+      expect(place(name).y > place(wide.at(-1)!).y + 48).toBe(true);
+      expect(app.count(`role:button[Continue with ${name}] >> text:${name}`)).toBe(1);
+    }
+    const legal = app.layout("text:By continuing, you agree to the Terms of Service and Privacy Policy")!;
+    // With the 16 points under it, the page is no higher than the screen.
+    expect(legal.y + legal.height + 16 <= SMALL.height).toBe(true);
+    expect(app.count("id:opening")).toBe(1);
+  }
+});
+
+test("keeps every button on the screen with larger text, and the title on one line in every language", async () => {
+  for (const [size, fontScale] of [[SMALL, 1.2], [COMMON, 1.5]] as const) {
+    const app = await open("./App.tsx", { ...size, fontScale, network: offers("slack", "google", "apple", "microsoft", "email") });
+    const last = app.layout("role:button[Continue with Email]")!;
+    expect(last.y + last.height <= size.height).toBe(true);
+  }
+  for (const [locale, title] of [["en", "Give your whole team Waka"], ["zh-CN", "让整个团队用上 Waka"], ["pt-BR", "Waka para toda a equipe"], ["de", "Waka für Ihr ganzes Team"]] as const) {
+    const app = await open("./App.tsx", { width: 375, height: 812, locale, network: offers(...EVERY) });
+    expect(app.layout(`text:${title}`)!.height).toBe(32);
+  }
+});
+
+test("offers Apple on every system but Android", async () => {
+  for (const platform of ["ios", "macos", "windows", "android"] as const) {
+    const [[url, answer]] = Object.entries(offers("slack", "google", "apple", "email"));
+    // The app on Android calls localhost 127.0.0.1.
+    const app = await open("./App.tsx", { platform, network: { [url]: answer, [url.replace("localhost", "127.0.0.1")]: answer } });
+    expect(app.count("role:button[Continue with Google]")).toBe(1);
+    expect(app.count("role:button[Continue with Apple]")).toBe(platform === "android" ? 0 : 1);
+  }
+});
+
+test("shows three examples that the person swipes, and says which one it is", async () => {
+  for (const reducedMotion of [false, true]) {
+    const app = await open("./App.tsx", { clock: {}, reducedMotion, network: offers(...EVERY) });
+    const shown = () => ["ads", "signups", "sales"].filter((id) => app.accessibility(`id:dot-${id}`)?.selected);
+    expect(shown()).toEqual(["ads"]);
+    await app.clock!.runFor(30_000);
+    expect(shown()).toEqual(["ads"]);
+    await app.drag("id:sample-ads", { x: -260 });
+    await app.clock!.runFor(1_000);
+    expect(shown()).toEqual(["signups"]);
+    await app.press("id:dot-sales");
+    await app.clock!.runFor(1_000);
+    expect(shown()).toEqual(["sales"]);
+    expect(app.accessibility("id:dot-sales")!.name).toBe("A web shop");
+    expect(app.accessibility("id:sample-sales")!.name).toBe("A web shop");
+    expect(app.texts("id:sample-sales")[0]).toContain("Mia: Reordering it now");
+  }
+});
+
+test("plays its opening the first time the app is open, never before a button works, and shows the picture at once after that", async () => {
+  const network = offers("google", "email");
+  const first = await open("./App.tsx", { clock: {}, network });
+  expect(first.count("id:opening")).toBe(1);
+  // No time has passed on its clock.
+  await first.press("role:button[Continue with Google]");
+  expect(first.openedUrls().length).toBe(1);
+
+  const again = await open("./App.tsx", { network, storage: first.storage() });
+  expect([again.count("id:opening"), again.count("id:scene")]).toEqual([0, 1]);
+
+  const still = await open("./App.tsx", { network, reducedMotion: true });
+  expect([still.count("id:opening"), still.count("id:scene")]).toEqual([0, 1]);
+
+  const computer = await open("./App.tsx", { ...COMPUTER, network });
+  expect(computer.count("id:opening")).toBe(1);
+  await computer.setViewport(800, 800);
+  await computer.setViewport(1280, 800);
+  expect([computer.count("id:opening"), computer.count("id:scene")]).toEqual([0, 1]);
+});
+
+test("comes back to the first screen from any way that the person cancels in the browser, where another one works", async () => {
+  for (const options of [COMMON, COMPUTER]) {
+    const { exchanged, network } = signInServer();
+    const app = await open("./App.tsx", { ...options, network: { ...offers(...EVERY), ...network } });
+    for (const name of ["Slack", "Google", "Apple", "Microsoft Teams", "AIsa", "Email"]) {
+      await app.press(`role:button[Continue with ${name}]`);
+      expect(app.count("text:Finish in your browser")).toBe(options === COMPUTER ? 1 : 0);
+      await app.openWithUrl("waka://sign-in");
+      expect([app.count("text:Finish in your browser"), app.count("text:Couldn't sign in. Try again.")]).toEqual([0, 0]);
+    }
+    await app.press("role:button[Continue with Google]");
+    const page = new URL(app.openedUrls().at(-1)!);
+    expect([app.openedUrls().length, page.searchParams.get("method")]).toEqual([7, "google"]);
+    await app.openWithUrl(`waka://signed-in?code=issued&state=${page.searchParams.get("state")}`);
+    await app.waitFor("id:ask");
+    expect(exchanged.length).toBe(1);
+  }
+});
+
 test("signs in with a link that starts the app again, once", async () => {
   const { exchanged, network } = signInServer();
   // A server that does not say how to sign in still has its own page for that.

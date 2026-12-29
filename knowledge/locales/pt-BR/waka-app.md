@@ -18,7 +18,7 @@ No app e no chat na web, a Waka também pode retomar uma conversa privada que vo
 
 ## Como usar
 
-1. Abra o app e escolha como entrar. O navegador abre. Confirme ali que foi você que abriu o app, e você volta para ele. Se nada acontecer, digite no app os seis números que o navegador mostra.
+1. Abra o app e escolha como entrar. O navegador abre. Confirme ali que foi você que abriu o app, e você volta para ele. Para entrar de outro jeito, escolha ali **Voltar ao app Waka**. Se nada acontecer, digite no app os seis números que o navegador mostra.
 2. A página inicial mostra **Falar com a Waka**, que é o seu próprio chat, e depois **Minhas tarefas** e **Tarefas da equipe**. Um cadeado marca a tarefa que só você vê. Uma tarefa concluída mostra o começo da última resposta da Waka. Enquanto faltar uma ferramenta ou alguém para convidar, um cartão ali diz o que falta e quantos créditos grátis a primeira pessoa a entrar traz. Você pode fechá-lo.
 3. Escolha **Nova tarefa** e diga o que precisa. Abra uma tarefa para ler os resultados, mudar o horário, pausar ou excluir. Resultados enviados para o Slack, o Teams ou uma conversa privada em outro app são lidos lá. Se o último resultado não chegou, a página diz o motivo, e um resultado salvo pode ser enviado novamente por ela.
 4. Responda aos pedidos da Waka nos cartões. O seu próprio chat também mostra as aprovações que esperam nas suas conversas privadas com a Waka no Telegram, no WhatsApp, no iMessage, no Slack e no Teams. Uma etapa sobre a qual [uma automação pergunta](automation-approvals.md) lá também aparece na página da tarefa. Depois da sua resposta, a Waka continua naquele app.

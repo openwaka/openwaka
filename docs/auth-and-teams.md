@@ -18,7 +18,7 @@ After approval, the applicant activates an account by signing in, then creates a
 
 An operator's service reviews through the [platform API](billing.md#platform-api), not a Waka page or chat action. Pending or declined applications can be approved until their 90 days are over, even if the daily cleanup has not deleted them yet; that approval starts a new 365-day clock. Approving automatically sends the localized email through Resend. The email gives the approval's expiry date; a resend replaces the stored token hash without extending that date. Failed sends leave `approvalEmailSentAt` empty, including a failed resend that has already invalidated the previous link. The raw link appears only in email. Expiry is checked at welcome, admission and claim, independently of cleanup. Preview checks read without row locks; the creation transaction locks the approval. [Retention and deletion](privacy.md#early-access-applications).
 
-The [welcome page](../apps/web/app/(app)/welcome/[token]/page.tsx) celebrates approval without consuming it or signing anyone in. It masks the email unless the signed-in account has that verified address. Continue uses the ordinary sign-in-code endpoints with a server-resolved recipient and shows the code field on the same card. Google, Slack and Teams return to the same page; another account cannot claim the approval. Sign-ins returning here do not automatically join a Slack or Teams team. Expired links offer reapplication; unknown and used links show the unavailable state. A used link redirects its signed-in claimant to the claimed team only while they remain a member.
+The [welcome page](../apps/web/app/(app)/welcome/[token]/page.tsx) celebrates approval without consuming it or signing anyone in. It masks the email unless the signed-in account has that verified address. Continue uses the ordinary sign-in-code endpoints with a server-resolved recipient and shows the code field on the same card. Google, Slack, Apple and Teams return to the same page; another account cannot claim the approval. Sign-ins returning here do not automatically join a Slack or Teams team. Expired links offer reapplication; unknown and used links show the unavailable state. A used link redirects its signed-in claimant to the claimed team only while they remain a member.
 
 After verification, the existing organization creation endpoint creates the company-named team (up to the existing 64-character name limit). Its creator lock and approval lock serialize two tabs. Team creation, the grant and consumption commit together; failure rolls them all back. Existing members choose whether to create a separate team, within the usual limits. Existing accounts predating applications keep their access without this offer. Approved teams open chat directly rather than requiring setup first; setup remains available in the menu.
 
@@ -71,20 +71,35 @@ Local scripts and tests can mint a code without email: `pnpm --filter @waka/web 
 
 First-time email verification clears existing WhatsApp, Telegram and iMessage bindings and pending link codes across all of the user’s teams. The verified user can link their chat accounts again from Chat apps.
 
-### Google, Slack, Microsoft Teams and AIsa
+### Google, Slack, Apple, Microsoft Teams and AIsa
 
-All four are optional buttons above the email form on `/login`, `/invite/{id}` and `/join/{token}`. Each is registered only when both its id and secret are set; with either missing the provider and the button are absent. Microsoft Teams also needs its own switch.
+All five are optional buttons above the email form on `/login`, `/invite/{id}` and `/join/{token}`. Each is registered only when both its id and secret are set; with either missing the provider and the button are absent. Apple has four settings, and the server does not start with only some of them. Microsoft Teams also needs its own switch.
 
 | Provider | Env | Callback to register |
 | --- | --- | --- |
 | Google | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | `{BETTER_AUTH_URL}/api/auth/callback/google` |
 | Slack (OpenID Connect, scopes `openid profile email`) | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` of the [deployment's Slack app](channels.md#slack) | `{BETTER_AUTH_URL}/api/auth/callback/slack` |
+| Apple (scopes `email name`) | `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` ([setup](deploy/env.md#sign-in-with-apple)) | `{BETTER_AUTH_URL}/api/auth/callback/apple` |
 | Microsoft Teams (OpenID Connect, PKCE, scopes `openid profile email`) | `TEAMS_SIGN_IN=1` with the [Teams app settings](deploy/env.md#microsoft-teams) | `{BETTER_AUTH_URL}/api/auth/callback/microsoft` |
 | AIsa (OIDC through Clerk, PKCE, scopes `openid profile email`) | `AISA_OAUTH_CLIENT_ID`, `AISA_OAUTH_CLIENT_SECRET`, optional `AISA_OAUTH_ISSUER` (default `https://clerk.aisa.one`) | `{BETTER_AUTH_URL}/api/auth/callback/aisa` |
 
-Linking a provider or changing a WhatsApp-only account’s email requires a session created within the last 15 minutes. Account linking uses Better Auth's defaults for verified emails: a verified Google, Slack, Microsoft or AIsa email matching an existing verified account signs into that account. If the existing account never verified its email, sign-in returns to `/login` with an explanation and links nothing. Signing out of OpenWaka does not sign out of AIsa. Code: [google.ts](../apps/web/lib/auth/google.ts), [slack.ts](../apps/web/lib/auth/slack.ts), [teams-sign-in.ts](../apps/web/lib/auth/teams-sign-in.ts), [aisa.ts](../apps/web/lib/auth/aisa.ts), [social-providers.ts](../apps/web/lib/auth/social-providers.ts).
+Linking a provider or changing a WhatsApp-only account’s email requires a session created within the last 15 minutes. Account linking uses Better Auth's defaults for verified emails: a verified Google, Slack, Apple, Microsoft or AIsa email matching an existing verified account signs into that account. If the existing account never verified its email, sign-in returns to `/login` with an explanation and links nothing. Signing out of OpenWaka does not sign out of AIsa. Code: [google.ts](../apps/web/lib/auth/google.ts), [slack.ts](../apps/web/lib/auth/slack.ts), [apple.ts](../apps/web/lib/auth/apple.ts), [teams-sign-in.ts](../apps/web/lib/auth/teams-sign-in.ts), [aisa.ts](../apps/web/lib/auth/aisa.ts), [social-providers.ts](../apps/web/lib/auth/social-providers.ts).
 
 Signing in with Slack grants the Slack app nothing. If the person's workspace is connected to a team, it also adds them to that team, as described next. Microsoft Teams [works the same way](#joining-a-team-by-signing-in-with-microsoft-teams) for the person's Microsoft organization.
+
+### Signing in with Apple
+
+Apple differs from the other providers in five ways, handled in [apple.ts](../apps/web/lib/auth/apple.ts):
+
+- **The client secret** is a token signed with the team's key. Waka signs a new one, valid for an hour, each time Better Auth needs it, so nobody has to renew it.
+- **The answer** is a form that Apple's page posts to the callback. Browsers leave out the `SameSite=Lax` state cookie there, so Better Auth redirects the post to the same address as a `GET`, which carries it. An answer in another browser than the one that asked is refused. `https://appleid.apple.com` is a trusted origin only while Apple is set up. The redirect puts the answer, with a new person's name and email, into the address for a moment, where request logs of the hosting can record it.
+- **The name** comes only the first time a person allows the app, and they can change it. Later sign-ins never change the name in Waka. Without one, the account takes the part of the email before `@`.
+- **Hide My Email** gives an address at `private.icloud.com` or, the older form, `privaterelay.appleid.com`. It counts as verified, but matches no account that the person already has, so it opens a new one. Its name stays empty, because the address says nothing about the person. Apple forwards mail to it only from [registered senders](deploy/env.md#sign-in-with-apple). It brings no [starter credits](billing.md#balance-and-zero-balance). An [application](#early-access-applications) or [invitation](#invitations-and-join-links) for the person's own address does not match it.
+- **A missing email.** When Apple leaves out the address on a later sign-in, Waka finds the account by Apple's ID for the person.
+
+Deleting the account also revokes the app at Apple with the stored token. This is best effort, after the deletion: a failure logs `waka.apple_revoke.failed`, and the person can still remove the app in their Apple Account settings.
+
+**Two accounts of one person.** Waka never merges accounts by itself. Someone signed in with a hidden address, without a team, may add Slack with an email that belongs to an account with a team. Slack is then not connected, and they are asked to sign in with that email, because they would otherwise get an empty second team. The Waka app shows this on its own page. A browser goes to `/onboarding/org?slack=sign_in_required`, the one page of the console that opens without a team and creates none by itself: it says so above the form, or above the notice that a new team needs an [approved application](#early-access-applications), and has **Sign out**. Signing in with a Slack or Microsoft login opens the account that owns it, and [linking one](#google-slack-apple-microsoft-teams-and-aisa) that belongs to another account is refused.
 
 ### Joining a team by signing in with Slack
 
@@ -162,7 +177,7 @@ The session cookie is sent only after the workspace is connected. If a later ste
 
 On [`/start`](integrations.md#the-first-steps-after-an-ad), a member inside another app's browser gets a link for the phone's own one. `/connect/<token>` there names the member and the service, and starts nothing, so link previews are safe. **Continue** signs that browser in as the member, in the same team, and goes on to the service.
 
-The encrypted link holds an ID and the session it was made in. It works once, for an hour, and only while that session exists, so signing out cancels it. The new session keeps the time of the original sign-in, so it is no recent session for [linking a provider](#google-slack-microsoft-teams-and-aisa) or deleting an account. A used or expired link opens `/start`. Whoever has the link before it is used can sign in with it, as with a sign-in email. Code: `readHandoffLink` and `startForUpdate` in [chat-connect.ts](../apps/web/lib/api/chat-connect.ts).
+The encrypted link holds an ID and the session it was made in. It works once, for an hour, and only while that session exists, so signing out cancels it. The new session keeps the time of the original sign-in, so it is no recent session for [linking a provider](#google-slack-apple-microsoft-teams-and-aisa) or deleting an account. A used or expired link opens `/start`. Whoever has the link before it is used can sign in with it, as with a sign-in email. Code: `readHandoffLink` and `startForUpdate` in [chat-connect.ts](../apps/web/lib/api/chat-connect.ts).
 
 ### Signing in to the native client
 
@@ -176,10 +191,11 @@ The encrypted link holds an ID and the session it was made in. It works once, fo
 - An unsigned session token, as the database stores it, is refused.
 - Only the exchange answers with a token that scripts can read. The browser's session token stays in its `HttpOnly` cookie.
 
-**Going straight to one method.** `GET /api/auth/native-app/methods` needs no session and lists the methods that `/login` offers on this deployment, in this order: `slack`, `google`, `microsoft`, `aisa`, and always `email`. `legal` holds the addresses of the deployment's terms and privacy policy, or null without one. The client shows both beside its sign-in buttons. `/native-sign-in` accepts one of the methods as `&method=`, so nobody has to choose again in the browser ([`native-sign-in.ts`](../apps/web/lib/auth/native-sign-in.ts)):
+**Going straight to one method.** `GET /api/auth/native-app/methods` needs no session and lists the methods that `/login` offers on this deployment, in this order: `slack`, `google`, `apple`, `microsoft`, `aisa`, and always `email`. `legal` holds the addresses of the deployment's terms and privacy policy, or null without one. The client shows both beside its sign-in buttons. It shows Slack, Google and Apple as wide buttons of one size and the rest as small ones below. It leaves out Apple on Android, where few people have an Apple Account. On Windows it offers Apple, because the sign-in happens in the browser and people with an iPhone use it there too. `/native-sign-in` accepts one of the methods as `&method=`, so nobody has to choose again in the browser ([`native-sign-in.ts`](../apps/web/lib/auth/native-sign-in.ts)):
 
 - `/login` starts a provider by itself, as if the person had pressed its button. For `email` it shows only the email form. An unknown method counts as none.
 - A provider starts once. `/login` first takes `method` out of its address, and ignores it next to an `error`. Back and a reload therefore show the ordinary login page, and a cancelled or failed sign-in shows it with the usual error. A provider that the deployment does not offer shows that error without a start.
+- While `/login` leads to the client, it has a **Back to the Waka app** link, `waka://sign-in`. The client then shows its first screen again, where every method works. The link changes nothing else, so it needs no `state`.
 - `method` counts only when `next` is `/native-sign-in`, where the person still confirms the account. No other link can send people to a provider by itself.
 - In a browser that is already signed in, `method` changes nothing: the page names the account and asks. **Use another account** signs the browser out and opens the ordinary login page.
 
@@ -209,7 +225,7 @@ A deployment hosts one team unless `WAKA_MULTI_TEAM=1`. Hosting more than one te
 
 | | One team (default) | Several teams (`WAKA_MULTI_TEAM=1`) |
 | --- | --- | --- |
-| First account | Names a new team on `/onboarding/org` and becomes its admin. A sign-in that opens a deep link creates a team named `Default` instead | Same |
+| First account | Names a new team on `/onboarding/org` and becomes its admin. A sign-in that opens a deep link creates a team named `Default` instead, except on the way back to the native client, which asks where the team chats | Same |
 | Later self-registered account | Gets no team, unless signing in with [Slack](#joining-a-team-by-signing-in-with-slack) or [Microsoft Teams](#joining-a-team-by-signing-in-with-microsoft-teams) joins it. It lands on `/onboarding/org`, which asks for an invitation link instead of a team name | Names its own team, or gets `Default` through a deep link, and becomes its admin |
 | Create team (account menu, `/orgs`, `/account`) | Hidden; creating a team answers `403 TEAM_LIMIT_REACHED` | Available below the account’s administered-team limit. At the limit the API returns `403 USER_TEAM_LIMIT_REACHED`. |
 
@@ -314,7 +330,7 @@ Invitations require an inbox address. Slack and WhatsApp placeholder addresses a
 | Revoke | Cancel the invitation | Reset (new token, old link dies at once) or disable |
 | Credential | The random invitation id | A 32-byte random token, stored on the team |
 
-Both pages work signed out. They show the team (name and avatar, plus inviter and role for invitations) through `GET /api/invitations/{id}` and `GET /api/join/{token}`, which leak nothing for unknown, used or expired links (404). For those, the page asks someone signed out to sign in and comes back, because a member who already used the link then goes on to the team. A signed-out visitor signs in or registers on the page itself (the invitation page locks the email field to the invited address), and is added automatically on return, including after a Google or AIsa round trip. A user who is already signed in presses Join, or Decline for an invitation. A signed-in account whose email differs from the invitation is told to switch accounts. Someone who is already a member goes straight to the team. Accepting and declining go through Better Auth; joining by link calls `POST /api/join/{token}`, which adds a `member` through Better Auth's server-side `addMember`, so the 100-member limit still applies. Code: [team-api.ts](../apps/web/lib/api/team-api.ts), [invitation-preview.ts](../apps/web/lib/api/invitation-preview.ts), [invitation-email.ts](../apps/web/lib/auth/invitation-email.ts).
+Both pages work signed out. They show the team (name and avatar, plus inviter and role for invitations) through `GET /api/invitations/{id}` and `GET /api/join/{token}`, which leak nothing for unknown, used or expired links (404). For those, the page asks someone signed out to sign in and comes back, because a member who already used the link then goes on to the team. A signed-out visitor signs in or registers on the page itself (the invitation page locks the email field to the invited address), and is added automatically on return, including after a round trip to Google, Apple or another provider. A user who is already signed in presses Join, or Decline for an invitation. A signed-in account whose email differs from the invitation is told to switch accounts. Someone who is already a member goes straight to the team. Accepting and declining go through Better Auth; joining by link calls `POST /api/join/{token}`, which adds a `member` through Better Auth's server-side `addMember`, so the 100-member limit still applies. Code: [team-api.ts](../apps/web/lib/api/team-api.ts), [invitation-preview.ts](../apps/web/lib/api/invitation-preview.ts), [invitation-email.ts](../apps/web/lib/auth/invitation-email.ts).
 
 ## Account settings
 
@@ -322,7 +338,7 @@ Both pages work signed out. They show the team (name and avatar, plus inviter an
 
 | Setting | Behaviour |
 | --- | --- |
-| Name | Editable. Email-code and OAuth sign-ups start with the part of the email before `@`. |
+| Name | Editable. Email-code sign-ups start with the part of the email before `@`, and so do others for which the provider names nobody, except with an [address hidden by Apple](#signing-in-with-apple). |
 | Email | Read-only. |
 | Department | Optional, for the open team only. Profile saves immediately through `GET/PATCH /api/orgs/{orgId}/member-department`; [the shared service](../apps/web/lib/api/member-department.ts) accepts only [DEPARTMENTS](../apps/web/lib/departments.ts) or null (Not set), and reads/writes only the session user's membership. In a verified one-to-one interactive chat, `user_settings` uses the same service without approval, and so does the [tools page of a Slack invitation](integrations.md#the-tools-page-of-a-slack-invitation) for the person its link names. Shared rooms omit it and cannot change it. Admins cannot read or edit another member's department. It grants no access and is deleted with the membership. Better Auth registers it as non-input/non-returned; the auth response hook also strips it from organization responses because those routes bypass the member field's return flag. It is absent from sessions, member lists and other APIs. |
 | Language | `en`, `zh`, `pt-BR` or `de`. Saved on the user (`locale`) and mirrored in the `waka_locale` cookie. On the first session after sign-in the saved language wins; with none saved, the page's current language is stored ([account-locale.ts](../apps/web/lib/account-locale.ts)), or that of the [native client](channels.md#native-client). Invitation and billing emails use it. |
@@ -413,7 +429,7 @@ After each green push to `main`, the `waf` job of the [release workflow](../.git
 | `waka-org-promotion-check` | 30 per 10 minutes per IP | [promotion code previews](billing.md#stripe) (`POST /api/orgs/{orgId}/billing/promotion`) |
 | `waka-voice-input` | 60 per 10 minutes per IP | [voice input](channels.md#native-client) in the native client (`POST /api/me/voice`) |
 | `waka-auth-subscription-upgrade` | 30 per 10 minutes per IP | subscription checkout and plan changes, which also accept a promotion code |
-| `waka-auth-third-party-sign-in` | 3 per 10 seconds per IP | other `/api/auth/sign-in/*` (Google, AIsa) |
+| `waka-auth-third-party-sign-in` | 3 per 10 seconds per IP | other `/api/auth/sign-in/*` (Google, Slack, Microsoft Teams, Apple, AIsa) |
 | `waka-auth-other` | 100 per 10 seconds per IP | remaining `/api/auth/*` except `get-session` |
 | `waka-sign-in-code-email` | 5 per hour per email | sign-in and email-change codes sent to one address, from any IP |
 

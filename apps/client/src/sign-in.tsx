@@ -1,10 +1,11 @@
-import { cleanup, createMotion, effect, fontScale, Image, platform, reduceMotion, safeArea, Scroll, signal, Text, untracked, View, windowSize, type ImageAsset, type JSX, type MotionSpec } from "nsh";
-import { Button, OtpInput } from "nsh/base";
+import { createMotion, effect, fontScale, Image, platform, reduceMotion, safeArea, Scroll, signal, Text, untracked, View, windowSize, type ImageAsset, type JSX, type MotionSpec } from "nsh";
+import { Button, Carousel, CarouselContent, CarouselItem, CarouselPagination, CarouselPaginationItem, OtpInput } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
 
 import type { SignInMethod, SignInMethods } from "../../../packages/protocol/src/api";
 import aisa from "../assets/logos/aisa.svg";
+import apple from "../assets/logos/apple-sign-in.png";
 import clickup from "../assets/logos/clickup.svg";
 import figma from "../assets/logos/figma.svg";
 import github from "../assets/logos/github.svg";
@@ -19,7 +20,7 @@ import salesforce from "../assets/logos/salesforce.svg";
 import shopify from "../assets/logos/shopify.svg";
 import slack from "../assets/slack.svg";
 import teams from "../assets/teams.svg";
-import { createTeam, finishSignIn, loadMe, me, online, openLink, openSignIn, signedOut, signInError, signInMethods, signInPage, signOut, startSignIn, whileOpen } from "./session";
+import { createTeam, finishSignIn, loadMe, me, online, openLink, openSignIn, signedOut, signInError, signInMethods, signInPage, signOut, startSignIn, startsOver, takeOpening, whileOpen } from "./session";
 import { AskAdmin, createCopy, createSlackVisit, SlackTrouble } from "./slack";
 import { Card, Cta, divided, Field, Icon, Mark, NoInternet, Page, RIPPLE, Row, topSpace, Trouble, wide } from "./ui";
 
@@ -40,7 +41,7 @@ const DOTS: { x: number; y: number; size: number; color: string }[] = [
 
 /** A thing with weight: it speeds up as it falls, squashes where it lands, hops once and settles. */
 const fall = (from: number, turn: number, delay: number): MotionSpec => ({
-  duration: 1050, delay,
+  duration: 900, delay,
   keyframes: {
     translateY: [{ offset: 0, value: -from, easing: "easeIn" }, { offset: 0.5, value: 0, easing: "easeOut" }, { offset: 0.68, value: -16, easing: "easeIn" }, { offset: 0.84, value: 0 }, { offset: 1, value: 0 }],
     rotate: [{ offset: 0, value: turn * 9 }, { offset: 0.5, value: turn * 1.6 }, { offset: 0.68, value: turn * -0.4 }, { offset: 1, value: turn }],
@@ -49,32 +50,36 @@ const fall = (from: number, turn: number, delay: number): MotionSpec => ({
   },
 });
 
-function Falling(props: { x: number; y: number; size: number; turn: number; delay: number; children: JSX.Element }) {
-  const motion = createMotion(reduceMotion() ? { enter: "fadeIn" } : { enter: fall(props.y + 240, props.turn || 2, props.delay) });
-  if (reduceMotion()) motion.rotate.set(props.turn);
+/** `delay` is when it falls. Without one it lies where it belongs. */
+function Falling(props: { x: number; y: number; size: number; turn: number; delay?: number; children: JSX.Element }) {
+  const { delay } = props;
+  const motion = createMotion(delay === undefined ? {} : { enter: fall(props.y + 240, props.turn || 2, delay) });
+  if (delay === undefined) motion.rotate.set(props.turn);
   return <View class="absolute" style={{ left: props.x - props.size / 2, top: props.y - props.size / 2, ...motion.style }}>{props.children}</View>;
 }
 
+/** The opening takes about two seconds and plays once on a device. After that, and with reduced motion, the picture is there at once. */
 function Scene(props: { scale: number }) {
-  const spark = createMotion({ enter: "fadeIn", delay: 1300, duration: 500 });
-  const done = createMotion({ enter: "popIn", delay: 1900 });
+  const opens = takeOpening() && !reduceMotion();
+  const spark = createMotion(opens ? { enter: "fadeIn", delay: 900, duration: 400 } : {});
+  const done = createMotion(opens ? { enter: "popIn", delay: 1450 } : {});
   return (
-    <View accessibilityElementsHidden class="pointer-events-none items-center self-center" style={{ width: SCENE.width * props.scale, height: SCENE.height * props.scale }}>
+    <View testID={opens ? "opening" : "scene"} accessibilityElementsHidden class="pointer-events-none items-center self-center" style={{ width: SCENE.width * props.scale, height: SCENE.height * props.scale }}>
       <View style={{ width: SCENE.width, height: SCENE.height, transform: [{ scale: props.scale }], transformOrigin: "top" }}>
         <View class="absolute inset-0" style={spark.style}>
           <Each of={DOTS}>{(dot) => <View class="absolute rounded-full" style={{ left: dot().x, top: dot().y, width: dot().size, height: dot().size, backgroundColor: dot().color }} />}</Each>
         </View>
         <Each of={TOOLS} key="index">
           {(tool, index) => (
-            <Falling {...tool()} delay={120 + (index() * 5 % TOOLS.length) * 95}>
+            <Falling {...tool()} delay={opens ? (index() * 5 % TOOLS.length) * 48 : undefined}>
               <View class="items-center justify-center bg-white shadow-lg shadow-black/15" style={{ width: tool().size, height: tool().size, borderRadius: tool().size * 0.27 }}>
                 <Image src={tool().logo} class="object-contain" style={{ width: tool().size * 0.58, height: tool().size * 0.58 }} />
               </View>
             </Falling>
           )}
         </Each>
-        <Falling x={170} y={187} size={75} turn={0} delay={1150}>
-          <Mark size={75} paper round />
+        <Falling x={170} y={187} size={75} turn={0} delay={opens ? 640 : undefined}>
+          <Mark size={75} paper round blinkAt={opens ? 1_750 : undefined} />
           <View class="absolute -right-1 -top-1 h-5 w-5 items-center justify-center rounded-full bg-[#1f9d55]" style={done.style}><Icon name="check" size={12} class="tint-white" /></View>
         </Falling>
       </View>
@@ -82,54 +87,58 @@ function Scene(props: { scale: number }) {
   );
 }
 
-const SAMPLES = ["sales", "ads", "signups"] as const;
-const SAMPLE_MS = 4_500;
+/** An agency, a software company and a web shop. */
+const SAMPLES = ["ads", "signups", "sales"] as const;
 
-/** What Waka posts in a team's channel, one team after another. */
-function Sample() {
-  const shown = signal(0);
-  const turn = createMotion();
-  effect(() => {
-    const timer = setInterval(() => {
-      if (reduceMotion()) return shown.update((index) => (index + 1) % SAMPLES.length);
-      void turn.play({ duration: 200, easing: "easeIn", keyframes: { opacity: [1, 0], translateY: [0, -8] } }).then(() => {
-        shown.update((index) => (index + 1) % SAMPLES.length);
-        void turn.play({ duration: 320, easing: "easeOut", keyframes: { opacity: [0, 1], translateY: [10, 0] } });
-      });
-    }, SAMPLE_MS);
-    cleanup(() => clearInterval(timer));
-  });
-  const id = () => SAMPLES[shown()]!;
-  return (
-    <View accessibilityLabel={t("signin.sample", { channel: t(`sample.${id()}_channel`) })} accessible class="overflow-hidden rounded-[20px] bg-white/15 px-4 pb-3.5 pt-3">
-      <View style={turn.style}>
-        <View class="flex-row items-center gap-2">
-          <View class="h-[18px] w-[18px] items-center justify-center rounded-[5px] bg-white"><Image src={slack} style={{ width: 12, height: 12 }} /></View>
-          <Text class="flex-1 text-sm text-white/80">{`#${t(`sample.${id()}_channel`)}`}</Text>
-          <Text class="text-sm text-white/80">8:30</Text>
-        </View>
-        <View class="flex-row items-center gap-3 pt-2.5">
-          <Mark size={36} paper />
-          <View class="shrink flex-1">
-            <Text class="truncate text-[17px] font-semibold leading-6 text-white">{t(`sample.${id()}_title`)}</Text>
-            <Text class="truncate text-[15px] leading-5 text-white/80">{t(`sample.${id()}_text`)}</Text>
-          </View>
-        </View>
-        <View class="flex-row items-center gap-3 pt-2.5">
-          <View class="w-9 items-center"><View class="h-6 w-6 items-center justify-center rounded-[7px] bg-white/80"><Text maxFontSizeMultiplier={1} class="text-[10px] font-bold text-[#111111]">{t(`sample.${id()}_who`).slice(0, 1)}</Text></View></View>
-          <Text class="shrink flex-1 truncate text-[15px] text-white"><Text class="text-white/80">{`${t(`sample.${id()}_who`)}: `}</Text>{t(`sample.${id()}_says`)}</Text>
-        </View>
-      </View>
-    </View>
-  );
-}
+/** What Waka posts in the channels of three teams, and what a colleague answers. The person swipes from one to the next. */
+const Samples = () => (
+  <Carousel accessibilityLabel={t("signin.examples")} class="gap-1">
+    <CarouselContent class="gap-3 rounded-[20px]">
+      <Each of={SAMPLES}>
+        {(id) => (
+          <CarouselItem testID={`sample-${id()}`} accessibilityLabel={t(`sample.${id()}_kind`)} class="w-full rounded-[20px] bg-white/15 px-4 pb-3 pt-2.5">
+            <View class="flex-row items-center gap-2">
+              <View class="h-[18px] w-[18px] items-center justify-center rounded-[5px] bg-white"><Image src={slack} style={{ width: 12, height: 12 }} /></View>
+              <Text class="flex-1 truncate text-sm text-white/80">{`#${t(`sample.${id()}_channel`)}`}</Text>
+              <Text class="text-sm text-white/80">8:30</Text>
+            </View>
+            <View class="flex-row items-center gap-3 pt-2">
+              <Mark size={36} paper />
+              <View class="shrink flex-1">
+                <Text class="truncate text-[17px] font-semibold leading-6 text-white">{t(`sample.${id()}_title`)}</Text>
+                <Text class="truncate text-[15px] leading-5 text-white/80">{t(`sample.${id()}_text`)}</Text>
+              </View>
+            </View>
+            <View class="flex-row items-center gap-3 pt-2">
+              <View accessibilityElementsHidden class="w-9 items-center"><View class="h-6 w-6 items-center justify-center rounded-[7px] bg-white/80"><Text maxFontSizeMultiplier={1} class="text-[10px] font-bold text-[#111111]">{t(`sample.${id()}_who`).slice(0, 1)}</Text></View></View>
+              <Text class="shrink flex-1 truncate text-[15px] text-white"><Text class="text-white/80">{`${t(`sample.${id()}_who`)}: `}</Text>{t(`sample.${id()}_says`)}</Text>
+            </View>
+          </CarouselItem>
+        )}
+      </Each>
+    </CarouselContent>
+    <CarouselPagination accessibilityLabel={t("signin.examples")} class="flex-row justify-center">
+      <Each of={SAMPLES}>
+        {(id, index) => (
+          <CarouselPaginationItem index={index()} testID={`dot-${id()}`} accessibilityLabel={t(`sample.${id()}_kind`)} class="group h-6 w-7 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:ring-white">
+            <View class="h-2 w-2 rounded-full bg-white/40 group-selected:bg-white" />
+          </CarouselPaginationItem>
+        )}
+      </Each>
+    </CarouselPagination>
+  </Carousel>
+);
 
-/** Slack and Google stand in the first row because most teams have them. */
-const MAIN: SignInMethod[] = ["slack", "google"];
+/** The wide buttons. Slack and Google come first because most teams have them, and Apple wants to be no smaller than any other. */
+const MAIN: SignInMethod[] = ["slack", "google", "apple"];
 const METHOD: Record<SignInMethod, { name: () => string; logo?: ImageAsset }> = {
-  slack: { name: () => "Slack", logo: slack }, google: { name: () => "Google", logo: google }, microsoft: { name: () => "Teams", logo: teams },
+  slack: { name: () => "Slack", logo: slack }, google: { name: () => "Google", logo: google }, apple: { name: () => "Apple", logo: apple },
+  microsoft: { name: () => "Microsoft Teams", logo: teams },
   aisa: { name: () => "AIsa", logo: aisa }, email: { name: () => t("signin.email") },
 };
+
+/** The buttons' height, `min-h-12`. */
+const WIDE_HEIGHT = 48;
 
 const MethodLogo = (props: { method: SignInMethod; size: number }) => (
   <If when={METHOD[props.method].logo} else={<Icon name="mail" size={props.size} class="tint-[#111111]" />}>
@@ -137,52 +146,54 @@ const MethodLogo = (props: { method: SignInMethod; size: number }) => (
   </If>
 );
 
-/** Buttons come in one after another once the tools have landed. */
-function Entering(props: { order: number; class?: string; children: JSX.Element }) {
-  const motion = createMotion({ enter: "fadeInUp", delay: 500 + props.order * 110, duration: 380 });
-  return <View class={props.class} style={motion.style}>{props.children}</View>;
-}
+/** Apple has its own words for its button in each language. */
+const continueWith = (method: SignInMethod) => method === "apple" ? t("signin.apple") : t("signin.with", { name: METHOD[method].name() });
 
-/** The ways in that this server offers. Until it answers, or when it does not, one button leads to its sign-in page. */
+/** The ways in that this server offers. When it does not say, one button leads to its sign-in page. Android goes without Apple, which few people there have. */
 function Ways(props: { methods: SignInMethod[] | null; onGone: () => void }) {
   const go = (method?: SignInMethod) => { Haptics.impact("light"); void startSignIn(method).then(props.onGone); };
-  const main = () => { const found = MAIN.filter((method) => props.methods?.includes(method)); return found.length ? found : props.methods ?? []; };
-  const rest = () => props.methods?.filter((method) => !main().includes(method)) ?? [];
+  const methods = () => props.methods?.filter((method) => method !== "apple" || platform.os !== "android") ?? [];
+  const main = () => { const found = MAIN.filter((method) => methods().includes(method)); return found.length ? found : methods(); };
+  const rest = () => methods().filter((method) => !main().includes(method));
   return (
-    <If when={props.methods?.length} else={<Entering order={0}><Wide label={t("signin.browser")} onPress={() => go()} /></Entering>}>
+    <If when={methods().length} else={<Wide label={t("signin.browser")} onPress={() => go()} />}>
       <View class="gap-2.5">
         <Each of={main()} key={(method) => method}>
-          {(method, index) => <Entering order={index()}><Wide method={method()} label={t("signin.with", { name: METHOD[method()].name() })} onPress={() => go(method())} /></Entering>}
+          {(method) => <Wide method={method()} label={continueWith(method())} onPress={() => go(method())} />}
         </Each>
       </View>
       <If when={rest().length}>
-        <Entering order={main().length}>
-          <View class="flex-row items-center gap-3.5 py-3.5">
-            <View class={`h-px flex-1 ${wide() ? "bg-border" : "bg-white/30"}`} />
-            <Text class={`text-sm ${wide() ? "text-muted-foreground" : "text-white/80"}`}>{t("signin.or")}</Text>
-            <View class={`h-px flex-1 ${wide() ? "bg-border" : "bg-white/30"}`} />
-          </View>
-          <View class="flex-row justify-center gap-6">
-            <Each of={rest()} key={(method) => method}>
-              {(method) => (
-                <Button accessibilityLabel={t("signin.with", { name: METHOD[method()].name() })} onPress={() => go(method())} android={RIPPLE} class="min-w-14 items-center gap-1.5 rounded-2xl active:opacity-70 focus-visible:ring-2 focus-visible:ring-link">
-                  <View class={`h-[52px] w-[52px] items-center justify-center rounded-full bg-white ${wide() ? "border border-border" : ""}`}><MethodLogo method={method()} size={25} /></View>
-                  <Text class={`text-[13px] font-medium ${wide() ? "text-foreground" : "text-white"}`}>{METHOD[method()].name()}</Text>
-                </Button>
-              )}
-            </Each>
-          </View>
-        </Entering>
+        <View class="flex-row items-center gap-3.5 py-2.5">
+          <View class={`h-px flex-1 ${wide() ? "bg-border" : "bg-white/30"}`} />
+          <Text class={`text-sm ${wide() ? "text-muted-foreground" : "text-white/80"}`}>{t("signin.or")}</Text>
+          <View class={`h-px flex-1 ${wide() ? "bg-border" : "bg-white/30"}`} />
+        </View>
+        <View class="flex-row justify-center gap-5">
+          <Each of={rest()} key={(method) => method}>
+            {(method) => (
+              <Button accessibilityLabel={continueWith(method())} onPress={() => go(method())} android={RIPPLE} class="min-w-14 items-center gap-1 rounded-2xl active:opacity-70 focus-visible:ring-2 focus-visible:ring-link">
+                <View class={`h-12 w-12 items-center justify-center rounded-full bg-white ${wide() ? "border border-border" : ""}`}><MethodLogo method={method()} size={24} /></View>
+                <Text class={`text-[13px] font-medium ${wide() ? "text-foreground" : "text-white"}`}>{METHOD[method()].name()}</Text>
+              </Button>
+            )}
+          </Each>
+        </View>
       </If>
     </If>
   );
 }
 
+/**
+ * One size and one style for all, by Apple's rules for its button: black on white, a title 40% as high as the button, and
+ * Apple's logo file at the button's full height, with its own margins. Its white corners end where the button does.
+ */
 function Wide(props: { method?: SignInMethod; label: string; onPress: () => void }) {
   return (
-    <Button onPress={props.onPress} android={RIPPLE} class={`min-h-[52px] flex-row items-center justify-center rounded-full bg-white px-14 transition-transform duration-150 active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-link ${wide() ? "border border-border" : ""}`}>
-      <If when={props.method}>{(method) => <View class="absolute left-5"><MethodLogo method={method()} size={23} /></View>}</If>
-      <Text class="text-center text-[17px] font-semibold text-[#111111]">{props.label}</Text>
+    <Button onPress={props.onPress} android={RIPPLE} class={`min-h-12 flex-row items-center justify-center rounded-full bg-white px-14 transition-transform duration-150 active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-link ${wide() ? "border border-border" : ""}`}>
+      <View class="absolute inset-0 justify-center overflow-hidden rounded-full">
+        <If when={props.method}>{(method) => <View class={method() === "apple" ? "ml-2" : "ml-5"}><MethodLogo method={method()} size={method() === "apple" ? WIDE_HEIGHT : 24} /></View>}</If>
+      </View>
+      <Text adjustsFontSizeToFit class="line-clamp-1 shrink text-center text-[19px] font-semibold text-black">{props.label}</Text>
     </Button>
   );
 }
@@ -268,15 +279,19 @@ export function SignIn() {
   const inBrowser = signal(false);
   const load = () => void signInMethods().then(offer.set).catch(() => null).finally(() => asked.set(true));
   effect(() => { online(); if (!untracked(offer)) load(); });
+  // Whoever cancels in the browser comes back to choose another way.
+  effect(() => { startsOver(); inBrowser.set(false); });
   const width = () => Math.min(windowSize().width, 440) - 48;
-  /** The drawing gives way on a short screen and to large text, so that the buttons stay on the screen. */
-  const scale = () => Math.min(width() / SCENE.width, wide() ? 1.15 : Math.max(0.6, (windowSize().height - 350 - 240 * fontScale()) / SCENE.height), 1.15);
+  const bottom = () => Math.max(safeArea().bottom, 16);
+  /** The drawing gives way on a short screen and to large text, so that every button stays on the screen. The rest needs 358 points and 185 of text. */
+  const room = () => (windowSize().height - topSpace() - bottom() - 358 - 185 * fontScale()) / SCENE.height;
+  const scale = () => Math.min(width() / SCENE.width, wide() ? 1.15 : room(), 1.15);
   const intro = () => (
     <>
-      <Scene scale={scale()} />
+      <If when={scale() > 0.3}><Scene scale={scale()} /></If>
       <If when={wide() || !signedOut()}>
-        <Text role="header" class="text-pretty text-center text-[26px] font-bold leading-8 text-white">{t("signin.title")}</Text>
-        <Sample />
+        <Text role="header" adjustsFontSizeToFit class="line-clamp-1 text-center text-[26px] font-bold leading-8 text-white">{t("signin.title")}</Text>
+        <Samples />
       </If>
     </>
   );
@@ -284,14 +299,14 @@ export function SignIn() {
     <>
       <If when={signedOut()}><View class="pb-2.5"><Heading title={t("signin.signed_out")} about={t("signin.signed_out_about")} /></View></If>
       <If when={signInError()}><Text role="alert" class={`pb-3 text-center text-[15px] font-medium ${wide() ? "text-destructive" : "text-white"}`}>{t("signin.failed")}</Text></If>
-      <View style={{ minHeight: 124 }}>
+      <View style={{ minHeight: asked() ? 0 : 268 }}>
         <If when={asked()}>
           <If when={offer() || online()} else={<NoInternet onBlue={!wide()}><Wide label={t("common.retry")} onPress={load} /></NoInternet>}>
             <Ways methods={offer()?.methods ?? null} onGone={() => inBrowser.set(platform.desktop)} />
           </If>
         </If>
       </View>
-      <View class="min-h-[38px] pt-5"><If when={offer()?.legal}>{(legal) => <Agree legal={legal()} />}</If></View>
+      <View class="min-h-12 pt-3"><If when={offer()?.legal}>{(legal) => <Agree legal={legal()} />}</If></View>
     </>
   );
   const waiting = () => <InBrowser onBack={() => { inBrowser.set(false); signInError.set(false); }} />;
@@ -299,9 +314,9 @@ export function SignIn() {
     <If
       when={wide()}
       else={
-        <Scroll class="flex-1 bg-[#1029d6]" contentClass="items-center" contentStyle={{ minHeight: windowSize().height, paddingTop: topSpace(), paddingBottom: Math.max(safeArea().bottom, 16) }}>
-          <View class="w-full max-w-[440px] flex-1 justify-between gap-4 px-6">
-            <If when={inBrowser()} else={<><View class="flex-1 justify-center gap-4">{intro()}</View><View>{question()}</View></>}>
+        <Scroll class="flex-1 bg-[#1029d6]" contentClass="items-center" contentStyle={{ minHeight: windowSize().height, paddingTop: topSpace(), paddingBottom: bottom() }}>
+          <View class="w-full max-w-[440px] flex-1 justify-between gap-3 px-6">
+            <If when={inBrowser()} else={<><View class="flex-1 justify-center gap-3">{intro()}</View><View>{question()}</View></>}>
               <View class="flex-1 items-center justify-center gap-5"><Mark size={96} paper round /><View class="w-full max-w-[340px]">{waiting()}</View></View>
             </If>
           </View>

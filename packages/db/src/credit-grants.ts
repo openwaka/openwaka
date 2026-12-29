@@ -6,7 +6,7 @@ import { eq, inArray, sql, type SQL } from "drizzle-orm";
 type CreditGrant = typeof tables.creditGrant.$inferSelect;
 
 import { readStarterHourlyCapMicros, readStarterStages, STARTER_SOURCES, STARTER_STAGES, type StarterSource, type StarterStage } from "./credits";
-import { starterSubjectHashes } from "./starter-claim";
+import { APPLE_RELAY_DOMAINS, starterSubjectHashes } from "./starter-claim";
 import { PLACEHOLDER_EMAIL_DOMAINS } from "./placeholder-email";
 
 const activeAt = (time: SQL) => sql`"remainingMicros" > 0 AND ("expiresAt" IS NULL OR "expiresAt" > ${time})`;
@@ -34,7 +34,8 @@ export async function isPaidOrganization(organizationId: string, db: Database = 
   return row!.paid;
 }
 
-const realEmail = sql.join(PLACEHOLDER_EMAIL_DOMAINS.map(domain => sql`u.email NOT ILIKE ${"%@" + domain}`), sql` AND `);
+/** Neither made up by Waka nor by Apple: one person's own address and their hidden one are not two teammates. */
+const realEmail = sql.join([...PLACEHOLDER_EMAIL_DOMAINS, ...APPLE_RELAY_DOMAINS].map(domain => sql`u.email NOT ILIKE ${"%@" + domain}`), sql` AND `);
 const STARTER_CONDITIONS = {
   signup: sql`true`,
   team: sql`(SELECT count(*) FROM member m JOIN "user" u ON u.id = m."userId"

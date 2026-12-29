@@ -43,6 +43,7 @@ See [Self-host on Vercel](self-host-on-vercel.md) for the setup steps that use t
 | `RESEND_API_KEY` | Optional | Resend key. Without a key, the console uses password sign-in, invitations are shared as links, and the sign-in code is written to the server log outside production. |
 | `RESEND_EMAIL_DOMAIN` | Optional | Sending domain used for `noreply@<domain>`. When unset, OpenWaka asks Resend for verified domains (cached 5 minutes, or 1 minute while none is verified) and uses the first one alphabetically. Set it to pick a domain or to use a send-only key. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional | Both enable Google sign-in. Redirect URI: `{BETTER_AUTH_URL}/api/auth/callback/google`. |
+| `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` | Optional | All four enable [Sign in with Apple](#sign-in-with-apple). With only some of them, or a key that is not from Apple, the server does not start and says what is wrong. |
 | `AISA_OAUTH_CLIENT_ID`, `AISA_OAUTH_CLIENT_SECRET` | Optional | Both enable "Continue with AIsa account" sign-in. Redirect URI: `{BETTER_AUTH_URL}/api/auth/callback/aisa`. |
 | `AISA_OAUTH_ISSUER` | Optional | OIDC issuer for the AIsa sign-in. Default `https://clerk.aisa.one`. |
 | `WAKA_MULTI_TEAM` | Optional | Exactly `1` lets the deployment host more than one team, which [LICENSE](../../LICENSE) condition 1a allows only with a commercial license from AIPay, Inc. (dba AIsa). Anything else keeps one team: the first account creates it and later accounts join by invitation or join link. Read on each request ([team-limit.ts](../../apps/web/lib/auth/team-limit.ts)). |
@@ -54,6 +55,24 @@ See [Self-host on Vercel](self-host-on-vercel.md) for the setup steps that use t
 | `WAKA_TERMS_URL`, `WAKA_PRIVACY_URL` | Optional | Your Terms of Service and Privacy Policy pages. The email sign-in form (code or password) on `/login`, `/invite/{id}` and `/join/{token}` ends with "By continuing, you agree to …", linking only the pages that are set (opened in a new tab). With neither set the sentence is not shown. The native client's sign-in page does the same. Read on each request ([legal-links.ts](../../apps/web/lib/auth/legal-links.ts)). |
 
 The first account creates the deployment's team. Later accounts join it through an invitation or join link; with `WAKA_MULTI_TEAM=1`, each self-registered account starts with its own team instead. [Auth and teams](../auth-and-teams.md#first-account-default-team-and-sign-ups)
+
+### Sign in with Apple
+
+Off by default. It needs a paid membership in the Apple Developer Program and a public HTTPS address; Apple accepts neither `localhost` nor an IP address. Under **Certificates, Identifiers & Profiles** in the [developer account](https://developer.apple.com/account):
+
+1. Register an **App ID** and turn on **Sign in with Apple** for it.
+2. Register a **Services ID**, turn on **Sign in with Apple** and configure it: choose that App ID, add the host of `BETTER_AUTH_URL` as a domain, and `{BETTER_AUTH_URL}/api/auth/callback/apple` as a return URL.
+3. Create a **key** with **Sign in with Apple** for the same App ID and download its `.p8` file. Apple offers the download once.
+4. Under **Services**, configure **Sign in with Apple for Email Communication** and register every domain that `noreply@{domain}`, the [email channel](#email) and your mail provider's return path use. Each needs SPF, and DKIM where the return path is on another domain. Without this step, codes, invitations and notices to people who hide their email bounce. [Apple's rules](https://developer.apple.com/help/account/capabilities/configure-private-email-relay-service/)
+
+| Variable | Value |
+| --- | --- |
+| `APPLE_CLIENT_ID` | The identifier of the Services ID, such as `com.example.waka.web`. Not the App ID. |
+| `APPLE_TEAM_ID` | The 10-character Team ID from the membership details. |
+| `APPLE_KEY_ID` | The 10-character ID of the key. |
+| `APPLE_PRIVATE_KEY` | Secret. The whole content of the `.p8` file, with line breaks or `\n` in their place. |
+
+Waka makes the client secret from the key itself. To replace the key, create a second one, change both key variables, redeploy and then revoke the old one. Keep the Team ID and the App ID: Apple's ID for each person belongs to the team, so another team would not recognize anyone. [What the sign-in does](../auth-and-teams.md#signing-in-with-apple)
 
 ### Sites with sign-in
 
@@ -202,7 +221,7 @@ The public install address is `{BETTER_AUTH_URL}/api/slack/install`. Set the var
 
 | Variable | Required | What it does |
 | --- | --- | --- |
-| `SLACK_CLIENT_ID` | For Slack | Client ID from Basic Information. Identifies the app during installation and [Sign in with Slack](../auth-and-teams.md#google-slack-microsoft-teams-and-aisa). |
+| `SLACK_CLIENT_ID` | For Slack | Client ID from Basic Information. Identifies the app during installation and [Sign in with Slack](../auth-and-teams.md#google-slack-apple-microsoft-teams-and-aisa). |
 | `SLACK_CLIENT_SECRET` | For Slack | Client secret from Basic Information. Authenticates the OAuth code exchange, sign-in and uninstall. |
 | `SLACK_SIGNING_SECRET` | For Slack | Signing secret from Basic Information. Verifies all Slack webhook requests. |
 | `SLACK_MARKETPLACE_APPROVED` | Optional | Set to `1` or `true` only after Slack Marketplace approval. Unlisted apps on `WAKA_MULTI_TEAM=1` deployments read channel history once per workspace per minute, up to 15 messages. Approved and single-team internal apps default to 20, maximum 50. |

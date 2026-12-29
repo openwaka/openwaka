@@ -14,7 +14,7 @@ export {
 } from "./credits";
 export { creditBalanceSql, deductCredits, ensureStarterCredits, grantManualCredits, grantStripeCredits, isPaidOrganization, listActiveCreditGrants, lockStarterHourlyCap, readCreditBalance, readCreditPeriod, readStarterOffer, readStarterRewards, restartUsageAlerts, revokePlatformCredits, starterHourlyCapReached, type CreditDeduction, type TopUpSource } from "./credit-grants";
 export * from "./aisa-async-jobs";
-export { isBlockedStarterEmailDomain, starterClaimHashes, starterSubjectHashes } from "./starter-claim";
+export { APPLE_RELAY_DOMAINS, isBlockedStarterEmailDomain, starterClaimHashes, starterSubjectHashes } from "./starter-claim";
 
 export {
   cancelReminder,

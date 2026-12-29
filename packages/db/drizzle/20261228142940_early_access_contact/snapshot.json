@@ -1,0 +1,115 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "cd4865b4-98f3-4a95-885e-e9f6283a75cf",
+  "prevIds": [
+    "a77fd901-051c-4846-86cd-d7d0dbdf269c"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "early_access_application",
+        "contactApp"
+      ],
+      "writes": [
+        "s|col|public.early_access_application.contactApp",
+        "n|col|public.early_access_application.contactApp",
+        "e|col|public.early_access_application.contactApp"
+      ],
+      "reads": [
+        "n|tbl|public.early_access_application",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "early_access_application",
+        "contactHandle"
+      ],
+      "writes": [
+        "s|col|public.early_access_application.contactHandle",
+        "n|col|public.early_access_application.contactHandle",
+        "e|col|public.early_access_application.contactHandle"
+      ],
+      "reads": [
+        "n|tbl|public.early_access_application",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "early_access_application",
+        "website"
+      ],
+      "writes": [
+        "s|col|public.early_access_application.website",
+        "n|col|public.early_access_application.website",
+        "e|col|public.early_access_application.website"
+      ],
+      "reads": [
+        "n|tbl|public.early_access_application",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "early_access_application",
+        "name": "contactApp",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "early_access_application",
+        "name": "contactHandle",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "early_access_application",
+        "name": "website",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

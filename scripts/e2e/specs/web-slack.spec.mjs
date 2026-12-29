@@ -40,7 +40,7 @@ test("Slack gives installation links only to admins on a configured deployment",
   const team = await t.team(admin, "Slack setup");
   const member = await t.member(admin, team, "Slack member");
   const path = `/api/orgs/${team.id}/channels/slack`;
-  const disconnected = { allowTeamAccountsInChannels: true, externalPermissionsEnabled: false, allowExternalChannels: true, replyWithoutMention: false, connected: false, workspaceName: null, connectedAt: null, createdBy: null, openUrl: null };
+  const disconnected = { allowTeamAccountsInChannels: true, externalPermissionsEnabled: true, allowExternalChannels: true, replyWithoutMention: false, connected: false, workspaceName: null, connectedAt: null, createdBy: null, openUrl: null };
   t.assert.deepEqual(await t.api(admin, path), { ...disconnected, configured: false, canManage: true, installUrl: null });
   t.assert.deepEqual(await t.api(member, path), { ...disconnected, configured: false, canManage: false, installUrl: null });
 
@@ -278,7 +278,7 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
 
     const connected = await status(admin);
     t.assert.deepEqual(connected, {
-      allowTeamAccountsInChannels: true, externalPermissionsEnabled: false, allowExternalChannels: true, replyWithoutMention: false,
+      allowTeamAccountsInChannels: true, externalPermissionsEnabled: true, allowExternalChannels: true, replyWithoutMention: false,
       configured: true, connected: true, workspaceName: "E2E Slack",
       connectedAt: connected.connectedAt, createdBy: admin.name, canManage: true, installUrl: path + "/install", openUrl: expectedOpenUrl,
     });
@@ -382,7 +382,8 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
     t.assert.equal(failed.thread_ts, failedThread);
     t.assert.equal(replyAttempts, 4);
     t.assert.deepEqual(historyLimits, [15], "two unlisted mentions in one minute share a single channel history read");
-    t.assert.ok(modelRequests.at(-1).includes("channel-context-unavailable"));
+    t.assert.ok(modelRequests.at(-1).includes("<slack_channel_context>") && !modelRequests.at(-1).includes("channel-context-unavailable"),
+      "second unlisted mention within one minute serves the hydrated 24-hour channel cache instead of reporting context unavailable");
     t.assert.deepEqual(outbound.filter((message) => message.thread_ts === failedThread).map((message) => message.text), [notice]);
     rejectReplies = false;
     await t.query('UPDATE "user" SET locale = $1 WHERE id = $2', ["en", user.userId]);
@@ -597,8 +598,9 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
       ["reactions.remove", channel, fastTs, "zap"],
     ]);
 
-    // Model choices are independent of the Slack Connect posting permissions rollout.
+    // Internal channels expose model selection without external-only posting controls.
     await slackCard.getByRole("link", { name: "Manage", exact: true }).click();
+    await bots.getByRole("tab", { name: /^All \(/ }).click({ timeout: 60_000 });
     const internal = bots.getByRole("row").filter({ hasText: "internal" });
     await internal.getByRole("button", { name: "Edit" }).click({ timeout: 60_000 });
     const dialog = bots.getByRole("dialog");
@@ -610,8 +612,9 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
     await dialog.locator("[data-slot=dialog-footer]").getByRole("button", { name: "Close", exact: true }).click();
     await dialog.waitFor({ state: "detached" });
     await bots.reload();
+    await bots.getByRole("tab", { name: /^All \(/ }).click({ timeout: 60_000 });
     await internal.getByText("Gemini 4 Neon").waitFor();
-    await t.screenshot(bots, "slack-channel-model", { caption: "An admin can set an internal channel model without enabling external posting controls." });
+    await t.screenshot(bots, "slack-channel-model", { caption: "An admin can set an internal channel model without showing external posting controls on internal channels." });
     await bots.goto(web.url + "/channels");
 
     // Uninstalling the app in Slack disconnects it from the team.

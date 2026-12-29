@@ -260,7 +260,7 @@
   "slackChannelsGuardrailNote": "Conectores, arquivos e memória pessoais só ficam disponíveis em mensagens diretas entre um membro da equipe e a Waka.",
   "slackChannelsEditSubtitle": "Permissões de canal externo do Slack Connect",
   "slackChannelsMembersOnlyDesc": "Apenas membros da equipe podem mencionar a Waka.",
-  "slackChannelsPlusExternalDesc": "Participantes externos podem mencionar a Waka usando os créditos da equipe.",
+  "slackChannelsPlusExternalDesc": "Externos podem mencionar a Waka e continuar sem @ por 7 dias após a última menção de um membro interno (respostas diretas no tópico, usando créditos da equipe).",
   "slackChannelsPreviewFirstPostingDesc": "Envia respostas e novas postagens por DM para revisão antes de publicar.",
   "slackChannelsAutoSendPostingDesc": "Publica respostas e novas postagens diretamente neste canal.",
   "slackChannelsAutoLockNote": "O Slack não permite DMs de bots para contas externas, portanto ativar + Externos envia respostas diretamente no tópico, sem perdas silenciosas.",

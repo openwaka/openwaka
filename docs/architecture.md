@@ -283,6 +283,6 @@ Locales are `en`, `zh`, `pt-BR` and `de` ([`lib/locale.ts`](../apps/web/lib/loca
 - `/api/me/context`: the signed-in user and active team.
 - `/api/orgs/{orgId}/*`: team-scoped APIs behind the console (members, channels, skills, connectors, custom APIs, MCP servers, reminders, automation templates, billing, docs).
 - `/api/docs/*`, `/api/invitations/*`, `/api/join/*`, `/api/mcp-oauth/callback`, `/oauth/mcp-client`: Doc reads, invitation and invite-link acceptance, and MCP OAuth.
-- `/api/platform/*`: an operator API (list teams, read and manage credit grants) guarded by `Authorization: Bearer $WAKA_PLATFORM_API_TOKEN`. It returns `404` when the variable is unset.
+- `/api/platform/*`: an operator API (list teams, read and manage credit grants) guarded by `Authorization: Bearer $WAKA_PLATFORM_API_TOKEN`. It returns `404` when the variable is unset. `/api/platform/early-access/requests` takes `WAKA_APPLICATIONS_TOKEN` instead.
 
 Environment variables are listed in [deploy/env.md](deploy/env.md); deployment steps are in [deploy/self-host-on-vercel.md](deploy/self-host-on-vercel.md).

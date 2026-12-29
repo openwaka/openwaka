@@ -209,6 +209,10 @@ export const earlyAccessApplication = pgTable("early_access_application", {
   chatApps: text().array().notNull(),
   tools: text().array().notNull(),
   firstTask: text().notNull(),
+  // Only applications sent by a connected service have these: where reviewers can write to the applicant, and the site they gave.
+  contactApp: text(),
+  contactHandle: text(),
+  website: text(),
   locale: text().notNull(),
   sourcePage: text().notNull(),
   createdAt: timestamp({ withTimezone: true }).default(sql`CURRENT_TIMESTAMP`).notNull(),

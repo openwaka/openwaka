@@ -199,15 +199,15 @@ test("Chat apps: all five connected apps have the same row, and each Disconnect 
     await openChannel();
     t.assert.equal(await who(/^\+ External/).isChecked(), true, "it is still on after a reload");
 
-    // Replies follow who can prompt, so they wait while that saves.
+    // Posting controls follow who can prompt, so they wait while that saves.
     let release;
     const held = new Promise((resolve) => { release = resolve; });
     await page.route("**/channels/slack/channels", async (route) => { if (route.request().method() === "PATCH") await held; await route.fallback(); });
-    const replies = channel.getByRole("radiogroup", { name: "Replies in threads" });
+    const posting = channel.getByRole("radiogroup", { name: "Posting mode" });
     await who(/^Members only/).click();
-    t.assert.equal(await replies.getAttribute("aria-disabled"), "true");
+    t.assert.equal(await posting.getAttribute("aria-disabled"), "true");
     release();
-    await page.waitForFunction((element) => element.getAttribute("aria-disabled") !== "true", await replies.elementHandle());
+    await page.waitForFunction((element) => element.getAttribute("aria-disabled") !== "true", await posting.elementHandle());
     await channel.locator("[data-slot=dialog-footer] button").click();
     await channel.waitFor({ state: "detached" });
 

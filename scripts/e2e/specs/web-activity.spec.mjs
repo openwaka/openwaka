@@ -252,6 +252,11 @@ test("activity: what waits links to where it is handled and stays in the history
       await desktop.goto(web.url + "/activity");
       await row(desktop, "Weekly sales report").waitFor();
       await shot(desktop, "list-zh", "The page in Chinese.");
+      t.assert.equal(await desktop.getByRole("main").getByText("DMs").count(), 0);
+      await row(desktop, "Connect Google Calendar?").getByText("私聊").waitFor();
+      await desktop.getByRole("button", { name: "私聊，1 件等你处理" }).click();
+      await waitFor(async () => (await desktop.getByRole("main").getByRole("listitem").count()) === 1, { message: "only the web chat card" });
+      await shot(desktop, "list-zh-web", "Web chat is called 私聊 in the filter and on its rows. The filter keeps the web chat card alone.");
     }
     await t.query(`UPDATE "user" SET locale='en' WHERE id=$1`, [ada.userId]);
 

@@ -538,6 +538,31 @@ test("a signed-in account whose active team already has Slack gets a team for th
   assert.equal(await userByEmail(slackEmail), undefined);
 });
 
+test("someone signed in with another address gets no second team, and nobody else's account", async (t) => {
+  // As with an address that Apple made up: Slack confirms the person's own one, which has an account with a team.
+  const hidden = newEmail("hidden");
+  const own = newEmail("own");
+  const userId = await addUser(hidden);
+  const other = await addUser(own);
+  const teamId = await addTeam(other);
+  const cookie = await signedIn(userId);
+  const calls = slackApi(t, { email: own });
+  for (const [query, path] of [["", "/channels?slack=sign_in_required"], ["?from=app", "/connect/done?state=failed&service=Slack&svc=slack&from=app&code=sign_in_required"]]) {
+    const result = await finish(await start(cookie, query), { cookie });
+    assert.equal(result.path, path);
+    assert.equal(result.session, undefined, "the browser stays with its own account");
+  }
+  assert.ok(calls.includes("apps.uninstall xoxb-new"));
+  assert.deepEqual([await teamsOf(userId), await connection()], [[], undefined]);
+  assert.deepEqual((await teamsOf(other)).map(({ organizationId }) => organizationId), [teamId]);
+
+  // Without a team there, nothing is lost: the signed-in account gets one.
+  await db.delete(tables.member).where(eq(tables.member.userId, other));
+  assert.equal((await finish(await start(cookie, "?from=app"), { cookie })).path, "/connect/done?state=connected&service=Slack&svc=slack&from=app&code=connected");
+  assert.equal((await teamsOf(userId)).length, 1);
+  await db.delete(tables.organization).where(eq(tables.organization.id, teamId));
+});
+
 test("early access refuses a new Slack installer without leaving an account, a team or Waka in the workspace", async t => {
   t.mock.property(process, "env", { ...process.env, WAKA_EARLY_ACCESS_SINCE: "2020-01-01T00:00:00Z", WAKA_EARLY_ACCESS_OPEN: "", WAKA_FLAG_PHONE_ONBOARDING: "1" });
   const email = newEmail("blocked-applicant");

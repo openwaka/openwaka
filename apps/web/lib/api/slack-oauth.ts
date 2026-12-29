@@ -18,7 +18,7 @@ import { isPlaceholderEmail } from "../auth/placeholder-email";
 import { loginHref, SLACK_INSTALL_PATH, START_PATH } from "../auth/post-auth-destination";
 import { resolveActiveOrganizationId, resolveRequestUserId } from "../auth/session-user";
 import {
-  createInstallerTeam, findInstallerAccount, installerCanCreateTeam, isTeamAdmin, signInInstaller, soleTeamWithoutSlack,
+  createInstallerTeam, findInstallerAccount, hasTeamElsewhere, installerCanCreateTeam, isTeamAdmin, signInInstaller, soleTeamWithoutSlack,
   type SlackInstaller,
 } from "../auth/slack-installer";
 import { deliverChatConnectCallback } from "../chat-connect-callback";
@@ -454,6 +454,9 @@ async function connectInstaller(
     return { result: "sign_in_required" };
   }
   const teamId = existing?.organizationId ?? (account && await soleTeamWithoutSlack(account.id));
+  // Someone signed in with another address, such as the one Apple gives them, would get a second team here and never see
+  // the first. Signing in to the account with their Slack address brings them to it.
+  if (!teamId && pending.userId && await hasTeamElsewhere(pending.userId, installer.email)) return { result: "sign_in_required" };
   if (!teamId) {
     const user = account ? await db.query.user.findFirst({ where: { id: account.id } })
       : { email: installer.email, emailVerified: true, createdAt: new Date() };

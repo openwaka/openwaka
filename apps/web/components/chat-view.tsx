@@ -796,9 +796,8 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
   // The web adapter consumes exact options as answers. A free-form follow-up
   // supersedes the open card, even when the same action is offered again later.
   const approval = activePromptId && activePromptId === approvalId ? resolvedPrompts[lastIndex]?.prompt : null;
-  const withdrawsApproval = approval && !running && !stopping && !attachments.blocked && !!draft.trim() &&
-    !answersPrompt(draft, approval.options) &&
-    !(webBatchCard(approval.body) && /^(?:[\d,，\s]+|all|none)$/i.test(draft.trim()));
+  const withdrawsApproval = approval && !running && !stopping && !attachments.blocked &&
+    (attachments.files.length > 0 || (!!draft.trim() && (!!webBatchCard(approval.body) || !answersPrompt(draft, approval.options))));
   const [actionPollTick, setActionPollTick] = React.useState(0);
   const lastAssistantId = messages.at(-1)?.role === "assistant" ? messages.at(-1)!.id : null;
   const nextStep = useNextStep({

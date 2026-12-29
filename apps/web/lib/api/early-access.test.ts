@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import { db, tables } from "@waka/db";
 import { eq } from "drizzle-orm";
 import { submitEarlyAccessApplication } from "./early-access";
 import { captureProductEvents, ownProperties } from "../analytics/capture-fixture";
+import { earlyAccessWelcome } from "../early-access-welcome";
+import { hasEarlyAccess } from "../auth/early-access";
 
 after(() => db.$client.end());
 
@@ -63,4 +65,15 @@ test("public applications reveal no account or decision and update only pending 
   assert.equal(other.role, "Other: Research");
   assert.deepEqual(other.tools, ["Other: Internal tool"]);
   await events.none();
+  const token = randomBytes(32).toString("base64url");
+  await db.update(tables.earlyAccessApplication).set({ status: "approved", reviewedAt: new Date(Date.now() - 366 * 86_400_000),
+    tokenHash: createHash("sha256").update(token).digest("hex") }).where(eq(tables.earlyAccessApplication.email, email));
+  assert.equal((await earlyAccessWelcome(token))?.expired, true);
+  assert.equal((await send()).status, 200);
+  const reapplied = (await db.query.earlyAccessApplication.findFirst({ where: { email } }))!;
+  assert.equal(reapplied.status, "pending");
+  assert.equal(reapplied.tokenHash, null);
+  assert.equal(reapplied.reviewedAt, null);
+  assert.equal(await earlyAccessWelcome(token), null, "the old link is unavailable after reapplication");
+  assert.equal(await hasEarlyAccess({ email, emailVerified: true, createdAt: new Date("2030-01-02") }), false);
 });

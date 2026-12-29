@@ -607,8 +607,8 @@ export const DICTIONARY = {
     coverOutOfOffice: "代答不在岗同事的问题",
     coverOutOfOfficeHint: "在 Slack 中，Waka 会根据团队文档和频道消息代为回答事实类问题，不会代为批准或做决定。",
     coverOutOfOfficeMember: "如需让 Waka 代答不在岗同事的问题，请联系团队管理员开启。",
-    nextStepSuggestions: "在网页聊天中推荐下一条消息",
-    nextStepSuggestionsHint: "Waka 回复后，用灰色文字建议你下一条可以发什么。每次建议会消耗少量积分。",
+    nextStepSuggestions: "推荐下一步和快捷按钮",
+    nextStepSuggestionsHint: "Waka 回复后，在网页聊天中用灰字建议下一条消息，并在网页、Slack 和 Teams 的任务结果下方提供可直接点击的按钮。每次生成会消耗少量积分。",
     cloudBrowser: "在云端浏览器中使用网站",
     cloudBrowserHint: "没有合适的已连接账号时，Waka 可以打开网站、搜索并填写表单。发送或更改任何内容前都会先征得同意。比使用集成消耗更多积分。",
     cloudBrowserMember: "如需让 Waka 在云端浏览器中使用网站，请联系团队管理员开启。",
@@ -2520,8 +2520,8 @@ export const DICTIONARY = {
     coverOutOfOffice: "Cover for out-of-office teammates",
     coverOutOfOfficeHint: "In Slack, Waka answers factual questions for them from team Docs and channel messages. It never approves or decides anything.",
     coverOutOfOfficeMember: "Ask a team admin to let Waka cover questions aimed at out-of-office teammates.",
-    nextStepSuggestions: "Suggest the next message in web chat",
-    nextStepSuggestionsHint: "After a reply, Waka shows in grey what you could send next. Each suggestion uses a small amount of credits.",
+    nextStepSuggestions: "Suggest next steps and action buttons",
+    nextStepSuggestionsHint: "After a reply, Waka shows a grey suggestion in web chat and clickable follow-up buttons below task results in web chat, Slack and Teams. Each generation uses a small amount of credits.",
     cloudBrowser: "Use websites in a cloud browser",
     cloudBrowserHint: "Waka can open sites, search them and fill in forms when no connected account covers the task. It asks before it sends or changes anything. This uses more credits than an integration.",
     cloudBrowserMember: "Ask a team admin to let Waka use websites in a cloud browser.",
@@ -3883,13 +3883,16 @@ const LocaleContext = createContext<LocaleContextType | null>(null);
 export function LocaleProvider({
   children,
   initialLocale,
+  fixed = false,
 }: {
   children: React.ReactNode;
   /** Initial locale selected by the server from the cookie or Accept-Language. */
   initialLocale: Locale;
+  /** A public document's language must not change the visitor's saved preference. */
+  fixed?: boolean;
 }) {
   // Keep the server locale until the client resolves its preference to avoid a language change during hydration.
-  const getSnapshot = React.useCallback(() => currentLocale ?? initialLocale, [initialLocale]);
+  const getSnapshot = React.useCallback(() => fixed ? initialLocale : currentLocale ?? initialLocale, [fixed, initialLocale]);
   const getServerSnapshot = React.useCallback(() => initialLocale, [initialLocale]);
 
   const locale = useSyncExternalStore(
@@ -3904,6 +3907,7 @@ export function LocaleProvider({
   );
 
   useEffect(() => {
+    if (fixed) return;
     // Override the server's cookie or Accept-Language choice only if a local preference was saved.
     const initial = getStoredLocale() ?? initialLocale;
     // Backfill the cookie for users with only a localStorage preference so the next server render uses it.
@@ -3914,7 +3918,7 @@ export function LocaleProvider({
     } else {
       currentLocale = initial;
     }
-  }, [initialLocale]);
+  }, [fixed, initialLocale]);
 
   useEffect(() => {
     if (typeof document !== "undefined") {

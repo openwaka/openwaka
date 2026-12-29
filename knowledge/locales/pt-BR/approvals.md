@@ -51,6 +51,8 @@ Só quem pediu decide. Qualquer admin pode decidir sobre uma [habilidade enviada
 
 ## Como usar
 
+Se uma ação aguarda sua aprovação, você pode perguntar “Quem vai receber?”. A Waka responde sem enviar a mensagem. Se ainda precisar da sua decisão, use o novo cartão ou a lista numerada abaixo da resposta. Os botões anteriores deixam de funcionar.
+
 No chat original, “Pode enviar” pode aprovar a ação uma vez. “Sim, mas às 15h” gera novo cartão. Perguntas, hesitação, recusa ou mudança de assunto não aprovam. Use o cartão para ações no navegador, mais tempo, aprovação automática e novos orçamentos.
 
 Diga “quero aprovar antes” para receber um cartão em uma ação de app conectado que rodaria direto.

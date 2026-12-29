@@ -5,8 +5,11 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
 import { resolveWhatsappInputAuth } from "./whatsapp-auth";
+import { keepFirstQuestion, takeFirstQuestion } from "./first-question";
 import { whatsappIntake } from "./whatsapp-intake";
 import { linkedWelcome } from "./chat-link-copy";
+
+process.env.CHANNEL_SECRET_KEY = randomUUID();
 
 const tag = randomUUID().slice(0, 8);
 const orgId = randomUUID();
@@ -40,6 +43,7 @@ describe("whatsapp intake", { concurrency: 1 }, () => {
     const oldCode = await whatsappIntake({ waUserId: PT, text: "LOGIN-7K2M-Q9XD", env: ENV });
     assert.equal(oldCode.kind === "reply" && oldCode.reason, "not_linked");
     const br = await whatsappIntake({ waUserId: BR, text: "oi", env: ENV });
+    assert.deepEqual(await takeFirstQuestion("whatsapp", BR), { text: "oi" });
     assert.equal(br.kind === "reply" && br.text.split("\n")[0], "Para conversar com o Waka, entre ou crie sua conta e vincule seu WhatsApp:");
     assert.deepEqual(await whatsappIntake({ waUserId: PT, text: "hello", env: { NODE_ENV: "test", WHATSAPP_DISPLAY_NUMBER: "15550001111" } }), { kind: "ignore" });
   });
@@ -98,6 +102,7 @@ describe("whatsapp intake", { concurrency: 1 }, () => {
     const denied = await send(code);
     assert.ok(denied.kind === "reply" && denied.reason === "email_verification_required");
     await db.update(tables.user).set({ emailVerified: true }).where(eq(tables.user.id, other));
+    await keepFirstQuestion("whatsapp", BR, "Pending request", false);
     const prompt = await send(code);
     assert.ok(prompt.kind === "reply" && prompt.reason === "confirmation_required");
     for (const part of ["Padaria", "Cafe", email, "CONFIRMAR"]) assert.ok(prompt.text.includes(part));
@@ -113,17 +118,23 @@ describe("whatsapp intake", { concurrency: 1 }, () => {
     assert.equal((await whatsappMemberOf(BR))?.memberId, memberId);
     await send(code);
     const confirmed = await send("confirmar");
-    assert.ok(confirmed.kind === "reply" && confirmed.reason === "linked");
+    assert.equal(confirmed.kind, "linked_turn");
+    assert.equal(confirmed.text, "Pending request");
+    assert.equal(confirmed.member.memberId, other);
+    assert.match(confirmed.context, /team "Cafe"/);
     assert.equal((await whatsappMemberOf(BR))?.memberId, other);
   });
 
   it("links a sender outside the AI markets but still answers with the notice, never a turn", async () => {
     const { code } = await startWhatsappBinding(memberId);
+    assert.equal(await takeFirstQuestion("whatsapp", US), null);
+    await keepFirstQuestion("whatsapp", US, "Pending", false);
     assert.deepEqual(await whatsappIntake({ waUserId: US, text: code, env: ENV }), {
       kind: "reply",
       reason: "linked",
       text: "Your Waka account is linked.\nWhatsApp AI chat is unavailable for this number. Visit Open Waka to choose another chat app.\nhttps://waka.example/channels?org=" + orgId,
     });
+    assert.deepEqual(await takeFirstQuestion("whatsapp", US), { text: "Pending" });
     assert.deepEqual(await whatsappMemberOf(US), { memberId, organizationId: orgId, userId });
     const linked = await whatsappIntake({ waUserId: US, text: "hello", env: ENV });
     assert.ok(linked.kind === "reply" && linked.text.endsWith("\nhttps://waka.example/channels?org=" + orgId));

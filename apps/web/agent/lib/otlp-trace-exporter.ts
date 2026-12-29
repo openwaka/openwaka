@@ -4,6 +4,20 @@ import type { ReadableSpan, SpanExporter } from "@opentelemetry/sdk-trace-base";
 
 const MAX_BODY_BYTES = 3_500_000;
 
+export type TraceExportFailureReason = "timeout" | "network" | `http_${number}`;
+
+class OtlpHttpError extends Error {
+  constructor(readonly status: number) {
+    super(`OTLP export failed with HTTP ${status}`);
+  }
+}
+
+function classifyExportError(error: unknown): TraceExportFailureReason {
+  if (error instanceof OtlpHttpError && error.status >= 100 && error.status <= 599) return `http_${error.status}`;
+  if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) return "timeout";
+  return "network";
+}
+
 /**
  * Standard OTLP/HTTP JSON trace exporter for agent traces. It sends only the URL and headers it is given: the SDK's
  * own exporter would also merge OTEL_EXPORTER_OTLP_* headers meant for the Next.js request traces.
@@ -14,13 +28,17 @@ export class OtlpJsonTraceExporter implements SpanExporter {
 
   constructor(private readonly options: {
     url: string; headers: Record<string, string>; timeoutMs?: number; maxBodyBytes?: number; fetch?: typeof fetch;
+    onError?: (reason: TraceExportFailureReason) => void;
   }) {}
 
   export(spans: ReadableSpan[], done: (result: ExportResult) => void): void {
     if (this.#stopped) return done({ code: ExportResultCode.FAILED, error: new Error("exporter is shut down") });
     const request = this.#send(spans).then(
       () => done({ code: ExportResultCode.SUCCESS }),
-      (error: unknown) => done({ code: ExportResultCode.FAILED, error: error instanceof Error ? error : new Error(String(error)) }),
+      (error: unknown) => {
+        try { this.options.onError?.(classifyExportError(error)); } catch { /* Telemetry is best effort. */ }
+        done({ code: ExportResultCode.FAILED, error: error instanceof Error ? error : new Error(String(error)) });
+      },
     );
     this.#pending.add(request);
     void request.finally(() => this.#pending.delete(request));
@@ -46,7 +64,7 @@ export class OtlpJsonTraceExporter implements SpanExporter {
     });
     await response.body?.cancel().catch(() => {});
     // Status only: a response body can echo request content.
-    if (!response.ok) throw new Error(`OTLP export failed with HTTP ${response.status}`);
+    if (!response.ok) throw new OtlpHttpError(response.status);
   }
 
   async forceFlush(): Promise<void> {

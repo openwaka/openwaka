@@ -1,4 +1,4 @@
-import { db, tables, transaction, type Database } from "@waka/db";
+import { db, deleteNextStepActionsForTeamsOrg, tables, transaction, type Database } from "@waka/db";
 import { and, eq, sql } from "drizzle-orm";
 
 import { captureConversion } from "../analytics/server";
@@ -52,6 +52,7 @@ export async function disconnectTeams(actor: OrgActor, connectionId: string) {
     await tx.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, "openwaka:teams-draft:" + actor.organizationId));
     await tx.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, "openwaka:teams-upload:" + actor.organizationId));
     await tx.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, "openwaka:teams-history:" + actor.organizationId));
+    await deleteNextStepActionsForTeamsOrg(actor.organizationId, tx);
     await clearWaitingApprovals({ orgId: actor.organizationId, channel: "teams" }, tx);
     return "removed";
   });

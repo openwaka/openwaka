@@ -145,6 +145,7 @@ export const APPROVAL_COPY: Record<Locale, {
   denied: string;
   stopped: string;
   cancelled: string;
+  superseded: string;
   expired: string;
   noAnswer: string;
   continued: string;
@@ -163,6 +164,7 @@ export const APPROVAL_COPY: Record<Locale, {
     denied: "Denied",
     stopped: "Stopped",
     cancelled: "Cancelled",
+    superseded: "New message received. This request did not run.",
     expired: "No longer needed",
     noAnswer: "No answer, so I'll send what's done.",
     continued: "You chose to continue, so I'll do the rest.",
@@ -181,6 +183,7 @@ export const APPROVAL_COPY: Record<Locale, {
     denied: "已拒绝",
     stopped: "已停止",
     cancelled: "已取消",
+    superseded: "已收到你的新消息，原卡上的操作没有执行。",
     expired: "无需再确认",
     noAnswer: "没有收到回复，我先交付已完成的部分。",
     continued: "你选了继续，我接着做剩下的部分。",
@@ -199,6 +202,7 @@ export const APPROVAL_COPY: Record<Locale, {
     denied: "Recusado",
     stopped: "Parado",
     cancelled: "Cancelado",
+    superseded: "Nova mensagem recebida. Esta solicitação não foi executada.",
     expired: "Não é mais necessário",
     noAnswer: "Sem resposta, então vou enviar o que está pronto.",
     continued: "Você escolheu continuar, então vou fazer o restante.",
@@ -217,6 +221,7 @@ export const APPROVAL_COPY: Record<Locale, {
     denied: "Abgelehnt",
     stopped: "Gestoppt",
     cancelled: "Abgebrochen",
+    superseded: "Neue Nachricht erhalten. Diese Anfrage wurde nicht ausgeführt.",
     expired: "Nicht mehr nötig",
     noAnswer: "Keine Antwort. Ich sende die bisherigen Ergebnisse.",
     continued: "Sie haben „Fortsetzen“ gewählt. Ich erledige den Rest.",
@@ -332,6 +337,7 @@ export function localizeApprovalOutcome(
   const copy = APPROVAL_COPY[locale];
   // A scheduled run asks whether to continue. If nobody answers, it still delivers what it has.
   if (kind === "scheduled") return outcome === "accepted" ? copy.continued : outcome === "declined" ? copy.stoppedHere : copy.noAnswer;
+  if (outcome === "superseded-by-message" && kind !== "budget") return copy.superseded;
   if (outcome !== "accepted" && outcome !== "declined") return copy.expired;
   const base = outcome === "accepted" ? copy.approved : kind === "budget" ? copy.stopped : copy.cancelled;
   if (!answeredBy) return base;

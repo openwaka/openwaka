@@ -168,6 +168,9 @@ export async function startLocalEvals(mode, { services = {} } = {}) {
       if (url.hostname === "ai-gateway.vercel.sh" && url.pathname.endsWith("/language-model")) {
         const request = new Request(input, init);
         const data = await request.clone().json();
+        if (data.providerOptions?.gateway?.tags?.includes("next-step") && process.env.WAKA_E2E_NEXT_STEP !== "1") {
+          return redirected(input, init);
+        }
         const prompt = JSON.stringify(data.prompt);
         const matches = [...cases.values()].filter(item => item.ownsPrompt(prompt));
         if (matches.length === 1) {

@@ -50,6 +50,7 @@ import { CLICK_COOKIES, CLICK_PATH } from "../analytics/ad-click";
 import { bestEffortNotice, sendNotice } from "../notification-emails";
 import { META_PIXEL_REGISTRATION_COOKIE, metaPixelId } from "../analytics/meta-pixel";
 import { isPublicDestination, isPublicRegistration } from "../analytics/private-links";
+import { signInApproval } from "../early-access-welcome";
 
 /** Accept only these two organization roles. Reject Better Auth's built-in owner role and comma-separated role lists. */
 const ORG_ROLES = new Set(["admin", "member"]);
@@ -114,9 +115,10 @@ const DISABLED_AUTH_PATHS = [
  * the user to retry later.
  */
 const beforeAuthHooks = createAuthMiddleware(async (ctx) => {
+  const approval = await signInApproval(ctx);
   if ((ctx.path === SEND_SIGN_IN_CODE_PATH || ctx.path === "/sign-in/email-otp"
       || ctx.path === "/sign-up/email" || ctx.path === "/sign-in/email")
-      && isPlaceholderEmail(ctx.body?.email)) {
+      && isPlaceholderEmail(approval?.email ?? ctx.body?.email)) {
     throw new APIError("BAD_REQUEST", { code: "INVALID_EMAIL", message: "Invalid email address" });
   }
   if (ctx.path === "/organization/invite-member" && isPlaceholderEmail(ctx.body?.email)) {
@@ -168,6 +170,14 @@ const beforeAuthHooks = createAuthMiddleware(async (ctx) => {
     if (process.env.NODE_ENV === "production" && !(await emailSenderFromEnv())) {
       throw new APIError("SERVICE_UNAVAILABLE", { code: "SIGN_IN_CODE_NOT_SENT", message: "Sign-in code email is not configured" });
     }
+  }
+  // Keep the ordinary OTP endpoints, BotID and rate limits. The browser receives only a masked address.
+  if (approval) {
+    const session = await getAuthoritativeSessionFromCtx(ctx);
+    if (session && (!session.user.emailVerified || session.user.email.toLowerCase() !== approval.email)) {
+      throw new APIError("FORBIDDEN", { code: "APPROVAL_ACCOUNT", message: "Sign out before activating another account" });
+    }
+    return { context: { body: { ...ctx.body, email: approval.email, ...(ctx.path === "/sign-in/email-otp" ? { locale: approval.locale } : {}) } } };
   }
 });
 
@@ -390,6 +400,8 @@ function buildAuth(passwordSignIn: boolean) {
           before: async (session, ctx) => {
             const provider = ctx?.params?.id;
             if (provider !== "slack" && provider !== "microsoft") return;
+            const oauth = await getOAuthState();
+            if (oauth && URL.parse(oauth.callbackURL, authBaseURL())?.pathname.startsWith("/welcome/")) return;
             try {
               const organizationId = await (provider === "slack" ? joinSlackWorkspaceTeam : joinTeamsOrganization)(session.userId);
               if (organizationId && !session.activeOrganizationId) return { data: { activeOrganizationId: organizationId } };

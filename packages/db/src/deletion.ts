@@ -4,6 +4,11 @@ import { and, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-
 import { CHARGE_ROW_ID_PREFIX, JOB_ID, UNATTRIBUTED_CHARGE_CHANNEL, ensureChat, jobPrefix, privateChatPrefix, webThreadId } from "./chat";
 import { poolSlots } from "./pool-slots";
 import { deleteConnections } from "./connector-tool-policy";
+import {
+  deleteNextStepActionsForMember,
+  deleteNextStepActionsForOrg,
+  deleteNextStepActionsForWebJobs,
+} from "./next-step-actions";
 import { purgeImessageChatState } from "./imessage-binding";
 import { db as database, transaction, withAdvisoryLocks, type Database } from "./client";
 import type { ObjectStore } from "./object-store";
@@ -472,6 +477,7 @@ async function deleteChatStateForMembers(
     // Every conversation, including drafts that never got a chat row.
     for (const { table, key } of WEB_STATE) await db.execute(sql`DELETE FROM ${table} WHERE key_prefix = 'web' AND ${webConversationOf(key, memberId)} IS NOT NULL`);
     await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix IN (${privateChatPrefix(memberId)}, ${jobPrefix(memberId)}, ${DOC_REQUEST_PREFIX + memberId})`);
+    await deleteNextStepActionsForMember(memberId, db);
   }
   await purgeImessageChatState(db, input.memberIds);
   for (const waUserId of input.waUserIds) {
@@ -544,6 +550,7 @@ export async function deleteOrganizationDatabaseRecords(
       "openwaka:teams-notice:" + orgId, "openwaka:teams-history:" + orgId, "openwaka:teams-upload:" + orgId,
       "openwaka:teams-draft:" + orgId,
     ]));
+    await deleteNextStepActionsForOrg(orgId, tx);
 
     if (input.slackPlaceholderUserIds.length > 0) {
       await tx.execute(sql`
@@ -609,6 +616,7 @@ export async function deleteJobConversations(tx: Database, organizationId: strin
   }
   for (const { table, key } of WEB_STATE) await tx.execute(sql`DELETE FROM ${table} WHERE key_prefix = 'web' AND ${chosen(key)}`);
   await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${jobPrefix(memberId)} AND ${jobId === undefined ? sql`true` : sql`cache_key = ${jobId}`}`);
+  await deleteNextStepActionsForWebJobs(memberId, jobId, tx);
 }
 
 /**

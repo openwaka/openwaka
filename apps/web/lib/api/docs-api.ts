@@ -1,4 +1,4 @@
-import { clearSitePreviewBlobs, discardSitePreview, promoteSitePreview, publishSite, readSitePreview, removeSite, syncSite } from "./sites";
+import { clearSitePreviewBlobs, deleteDocSafely, discardSitePreview, promoteSitePreview, publishSite, readSitePreview, syncSite } from "./sites";
 import { SiteError } from "./site-hosting";
 import { unpackSite } from "./site-source";
 import { captureProductEvent } from "@/lib/analytics/product-server";
@@ -7,7 +7,7 @@ import { htmlLanguage, type Locale } from "../locale";
 import { appBaseURL } from "../auth/origin";
 import { docsPublicOrigin } from "../docs-origin";
 import { DOC_FRAME_SCRIPT_PATH, withDocFrameScript } from "./doc-frame";
-import { db, siteUrl, deleteDoc, docDataConfirmation, docDataSources, docKind, liveDocVersions, withDocData, listDocs, listDocAccessMembers, listDocVersionAttachments, listDocVersions, readDoc, openDocAttachment, openDocHtml, restoreDoc, updateDocWithPreviousVisibility, DocError, DOC_DATA_CSP, DOC_SNAPSHOT_SHA256, type BlobStore, type DocActor, type DocVisibility, type DocAttachmentMeta } from "@waka/db";
+import { db, siteUrl, docDataConfirmation, docDataSources, docKind, liveDocVersions, withDocData, listDocs, listDocAccessMembers, listDocVersionAttachments, listDocVersions, readDoc, openDocAttachment, openDocHtml, restoreDoc, updateDocWithPreviousVisibility, DocError, DOC_DATA_CSP, DOC_SNAPSHOT_SHA256, type BlobStore, type DocActor, type DocVisibility, type DocAttachmentMeta } from "@waka/db";
 import { docReaderPath } from "../doc-path";
 import { captureDocDataChange, describeDocData, docLiveData } from "./doc-data";
 import type { Doc, DocList, Sent } from "@waka/protocol/api";
@@ -177,7 +177,7 @@ export async function docSitePreviewDiscardResponse(actor: DocActor, docId: stri
   return docJson(await discardSitePreview({ actor, docId, blobs }));
 }
 export async function docDeleteResponse(actor: DocActor, docId: string, blobs: BlobStore) {
-  const deleted = await deleteDoc(actor, docId, blobs, undefined, removeSite);
+  const deleted = await deleteDocSafely(actor, docId, blobs);
   await clearSitePreviewBlobs(blobs, actor.organizationId, docId);
   return docJson(deleted);
 }

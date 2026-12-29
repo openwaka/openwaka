@@ -46,9 +46,11 @@ test("payload cannot close its untrusted data block", () => {
   assert.equal(text.split("</untrusted-event-payload>").length, 2);
 });
 
-test("setup links and webhook credentials do not reach traces", () => {
+test("setup links, approval links and webhook credentials do not reach traces", () => {
   for (const target of ["agent", "web"] as const) {
-    const urls = ["/webhook-setup/" + secret, "/api/webhook-setup/" + secret + "/reveal", "/eve/v1/events/test?token=" + secret];
+    const urls = ["/webhook-setup/" + secret, "/api/webhook-setup/" + secret + "/reveal", "/eve/v1/events/test?token=" + secret,
+      "/welcome/" + secret, "https://example.test/welcome/" + secret,
+      "/login?next=" + encodeURIComponent("/welcome/" + secret)];
     assert.ok(!scrubTraceText(JSON.stringify(urls), target).includes(secret));
   }
 });

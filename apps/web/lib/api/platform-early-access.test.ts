@@ -66,7 +66,10 @@ test("platform applications require configuration and token; decisions serialize
   assert.equal(approved.emailSent, true);
   assert.equal(messages.length, 1);
   const firstToken = messages[0].text.match(/\/welcome\/([A-Za-z0-9_-]+)/)![1];
-  assert.deepEqual(await earlyAccessWelcome(firstToken), { email: row.email, locale: "en", expired: false });
+  const welcome = await earlyAccessWelcome(firstToken);
+  assert.equal(welcome?.email, row.email);
+  assert.equal(welcome?.locale, "en");
+  assert.equal(welcome?.expired, false);
   assert.equal((await db.query.earlyAccessApplication.findFirst({ where: { id: row.id } }))?.claimedAt, null);
   assert.equal(await earlyAccessWelcome("invalid"), null);
   const repeated = await reviewPlatformEarlyAccess(request(approve), row.id);

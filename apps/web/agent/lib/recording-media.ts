@@ -11,17 +11,24 @@ const HANDLE = 1;
 const MAX_SECONDS = 300;
 
 function recordingPath(path: string) {
-  if (posix.normalize(path) !== path || !/^\/workspace\/\.eve\/attachments\/[^/]+\/[^/]+\.(mp4|mov|webm)$/i.test(path)
+  if (posix.normalize(path) !== path || !/^\/workspace\/(?:\.eve\/attachments\/[0-9a-f]{16}|inbox\/[0-9a-f]{24})\/[^/]+\.(mp4|mov|webm)$/i.test(path)
     || /[\p{Cc}]/u.test(path)) throw new Error("Choose an attached MP4, MOV or WebM recording.");
   return path;
 }
 
+// Eve marks inline bytes and internal references unavailable to *clients*. Both are staged in the sandbox.
+export function hasRecording(parts: readonly UserPart[], mounted: readonly string[]) {
+  return mounted.length > 0 || parts.some(part => part.kind === "file" &&
+    (part.mediaType.startsWith("video/") || /\.(mov|webm|mp4)$/i.test(part.filename ?? "")));
+}
+
 /** Eve stages the current delivery under its content digest, sanitizing its basename. */
-export function attachedRecording(parts: readonly UserPart[], path: string) {
+export function attachedRecording(parts: readonly UserPart[], path: string, mounted: readonly string[] = []) {
+  if (path.startsWith("/workspace/inbox/")) return mounted.includes(recordingPath(path));
   const match = /^\/workspace\/\.eve\/attachments\/([0-9a-f]{16})\/([\w.-]+)$/i.exec(recordingPath(path));
   if (!match) return false;
   return parts.some(part => {
-    if (part.kind !== "file" || part.unavailable) return false;
+    if (part.kind !== "file") return false;
     const name = part.filename && posix.basename(part.filename).replace(/[^\w.-]+/g, "_");
     return name ? match[2] === name : part.mediaType.startsWith("video/") && match[2].startsWith("file-" + match[1] + ".");
   });

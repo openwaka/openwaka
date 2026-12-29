@@ -14,7 +14,7 @@ type Session = Pick<ReturnType<RouteHandlerArgs<unknown>["attachSession"]>, "sen
 
 /** What the asking turn's sender carried for that one message: a clicked card, a followed thread, a picked model, who could read it. */
 const ONE_MESSAGE = new Set([
-  "webMessageId", "webAudience", "webIntroduction", "webAnswers", "webModelCommand",
+  "webMessageId", "webRecordings", "webAudience", "webIntroduction", "webAnswers", "webModelCommand",
   "slackModelCommand", "slackFollow", "teamsFollow", "continuesRun", CONTINUED_RUN,
   "nextStepActionToken", "nextStepActionOrgId", "nextStepActionMemberId",
 ]);

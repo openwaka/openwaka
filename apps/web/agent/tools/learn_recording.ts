@@ -8,7 +8,7 @@ import { saveLesson } from "../../lib/api/lesson-draft";
 import { hearSpeech } from "../../lib/api/transcription";
 import { consoleUrl } from "../../lib/org-link";
 import { automatedTurn, requireTeamAudience } from "../lib/chat-audience";
-import { attachedRecording, timedSpeech, withRecording } from "../lib/recording-media";
+import { attachedRecording, hasRecording, timedSpeech, withRecording } from "../lib/recording-media";
 import { isExternalSlackSender, requireMember } from "../lib/tool-support";
 import { costMicros, recordTurnCharge } from "../lib/turn-credits";
 
@@ -21,20 +21,22 @@ Separate visible steps, spoken rules and uncertainties under clear headings. Pre
 export default defineDynamic(context => {
   const parts = context.turn?.input ?? [];
   const principal = context.session.auth.current;
+  const paths = principal?.authenticator === "waka-web" && principal.attributes.webRecordings;
+  const mounted = typeof paths === "string" ? paths.split("\n") : [];
   if (!principal || principal.attributes.eventRunId || context.session.parent || context.session.schedule ||
       automatedTurn(context.session.auth) || isExternalSlackSender(context.session.auth) ||
       !["waka-web", "waka-slack"].includes(principal.authenticator) ||
-      !parts.some(part => part.kind === "file" && !part.unavailable &&
-        (part.mediaType.startsWith("video/") || /\.(mov|webm|mp4)$/i.test(part.filename ?? "")))) return null;
+      !hasRecording(parts, mounted)) return null;
 
   return defineTool({
     description: "When explicitly asked to learn a skill from an attached screen recording in Web or Slack, use this to create a private editable draft. Return the owner link only. Never post steps to a channel. Never use on ordinary video questions.",
     inputSchema: z.object({
-      path: z.string().max(1024).describe("The exact sandbox attachment path of the recording from this message."),
+      path: z.string().max(1024).describe("The exact attachment path or inbox path of the recording attached to this message."),
       guidance: z.string().max(1500).describe("Only the sender's explicit instructions about this lesson, including their language."),
     }),
-    async execute({ path, guidance }, ctx) {
-      if (!attachedRecording(parts, path)) throw new Error("Choose the recording attached to this message.");
+    async execute({ path: input, guidance }, ctx) {
+      const path = input.startsWith("inbox/") ? "/workspace/" + input : input;
+      if (!attachedRecording(parts, path, mounted)) throw new Error("Choose the recording attached to this message.");
       const { auth, id: sessionId, turn } = ctx.session;
       const turnId = turn?.id;
       if (!sessionId || !turnId || !ctx.callId || !auth.current ||

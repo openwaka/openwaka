@@ -699,9 +699,11 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
   // Only a message a person wrote picks a model. The plan and the team's settings are checked when the turn picks its model.
   const smart = !click && !intro && meta?.modelTier === "smart";
   let content: MessageContent = message.text;
+  let recordings: string[] = [];
   if (uploads.length) {
     const attached = await webUploadContent(message.text.trim() ? message.text : "", uploads, member, room?.chatId);
     content = attached.parts;
+    recordings = attached.recordings;
     // The Chat SDK keeps a web message's text only; keep its files so the page shows them again after a reload.
     if (attached.shown.length) await saveWebUploads(thread.id, message.id, attached.shown);
   }
@@ -709,6 +711,7 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
   const options = {
     thread,
     auth: memberAuth("waka-web", member, { ...held, webThreadId: thread.id, webMessageId: message.id, ...(intro && { webIntroduction: "true" }),
+      ...(recordings.length && { webRecordings: recordings.join("\n") }),
       ...(smart && { webModelCommand: "deep" }),
       ...(room && { webAudience: room.audience }),
       ...(room?.participant ? { webParticipant: "true", ...(open && { webAnswers: open.request.interactionId }) } : { ...batch, ...budget, ...always, ...cap }) }),

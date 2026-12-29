@@ -53,6 +53,8 @@ export async function webUploadContent(
   const parts: MessagePart[] = text ? [{ type: "text", text }] : [];
   const shown: WebUpload[] = [];
   const notes: string[] = [];
+  // Only verified uploads from this delivery. Never infer paths from text supplied in chat.
+  const recordings: string[] = [];
   for (const ref of refs) {
     const saved = await headChatUpload(member.orgId, member.userId, ref.hash, ref.filename);
     const large = saved !== null && saved.size > FILE_PART_MAX_BYTES;
@@ -71,12 +73,13 @@ export async function webUploadContent(
     }
     if ("bytes" in file) attach(file.bytes);
     else if (!mounted) attach(new URL(UPLOAD_REF + ref.url));
+    if (mounted && !sharedChatId && /\.(mp4|webm|mov)$/i.test(ref.filename)) recordings.push(file.path);
     shown.push({ url: ref.url, filename: ref.filename, mediaType: file.mediaType });
     notes.push(`${ref.filename} is saved in the member's workspace at ${file.path.slice("/workspace/".length)}.` +
       (large && mounted ? ` It is too large to show here (${Math.ceil(saved.size / 1024 / 1024)} MB), so open it from the workspace.` : ""));
   }
   if (notes.length) parts.splice(text ? 1 : 0, 0, { type: "text", text: `[Files attached in web chat] ${notes.join(" ")}` });
-  return { parts, shown };
+  return { parts, shown, recordings };
 }
 
 /**

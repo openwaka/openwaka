@@ -23,11 +23,12 @@ import { slackDeliveryTarget } from "./slack-auth";
 import { readSlackRoom, slackChannelMembers, SLACK_VERIFICATION_MS } from "./slack-channel-meta";
 import { slackPausedNotice } from "./slack-external-access";
 import { slackTeamLocale } from "./slack-follow";
-import { buildSlackReplyPayload, slackMarkdownChunks } from "./slack-markdown";
+import { buildSlackReplyPayload, slackMarkdownChunks, type SlackMentionLookup } from "./slack-markdown";
 import { adminNames } from "./runtime-capabilities";
 import { resolveSlackMember } from "./slack-member";
 import { postSlackResponseNotice } from "./slack-sign-in";
 import { fetchSlack, postSlackNotice, slackPermalink, slackWebhookContext, type SlackWebhookConnection } from "./slack-webhook";
+import { slackChannelMentionLookup } from "./team-directory";
 import { memberScope, record, type MemberAuth } from "./tool-support";
 import { slackCardPlace } from "./waiting-approvals";
 
@@ -428,7 +429,7 @@ async function saveReview(id: string, review: Review, expiresAt = expires()) {
 }
 
 // Use the same Markdown for the preview and delivery, even when the model omitted a link or all text.
-function replyParts(review: Review, publicOrigin?: string | null) {
+function replyParts(review: Review, publicOrigin?: string | null, mentions?: SlackMentionLookup) {
   // Keep the stored draft and its team links intact in case posting fails and the requester retries.
   let text = review.text;
   const docs = publicOrigin ? review.docs.map(doc => {
@@ -438,7 +439,7 @@ function replyParts(review: Review, publicOrigin?: string | null) {
   }) : review.docs;
   const links = docs.filter(doc => !text.includes(doc.url))
     .map(doc => `[${doc.title.replace(/[\\[\]<>]/g, "\\$&")}](${doc.url})`);
-  return slackMarkdownChunks([text, ...links].filter(Boolean).join("\n\n"));
+  return slackMarkdownChunks([text, ...links].filter(Boolean).join("\n\n"), mentions ? { mentions } : undefined);
 }
 
 function replyBody(markdownText: string) {
@@ -889,7 +890,12 @@ export async function handleSlackReviewAction(id: string, action: string, reques
         await applyDocReview(actor, review.docs, "publish");
         published = true;
       }
-      for (const markdownText of replyParts(review, docsPublicOrigin())) {
+      // Resolve internal teammates in this Slack Connect channel only when publishing, never in the DM preview.
+      const mentions = review.text.includes("@") && SLACK_CHANNEL_ID.test(review.channelId) &&
+        policy.enabled && policy.workspaceAllowExternal &&
+        (await readSlackRoom(connection.botToken, review.channelId, AbortSignal.timeout(2_000)).catch(() => undefined))?.audience === "external"
+        ? await slackChannelMentionLookup(review.orgId, review.teamId, review.channelId) : undefined;
+      for (const markdownText of replyParts(review, docsPublicOrigin(), mentions)) {
         const message = await postSlackMessage({ ...api, channel: review.channelId, threadTs: review.threadTs || undefined, ...replyBody(markdownText) });
         firstTs ??= message.id;
         sentParts++;

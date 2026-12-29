@@ -971,7 +971,7 @@ test("a legacy personal task in an internal Slack channel is refused before disp
 });
 
 test("a Slack room's recent run outcomes follow the audience recorded by each run; a room that became shared starts empty", async t => {
-  t.mock.property(process, "env", { ...process.env, WAKA_LOCAL_BLOB_DIR: "/tmp/scheduled-test-memory" });
+  t.mock.property(process, "env", { ...process.env, WAKA_LOCAL_BLOB_DIR: "/tmp/scheduled-test-memory", WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS: "off" });
   let shared = false;
   let audienceLookups = 0;
   const email = `${userId}@example.test`;

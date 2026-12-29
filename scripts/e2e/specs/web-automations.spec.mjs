@@ -147,7 +147,7 @@ test("one form creates a schedule and an event, and an event can be paused, resu
   await start();
   await form.getByLabel("Title").fill("Large order alert");
   await form.getByLabel("What should Waka do?").fill("Send me the customer and the amount of orders over $500.");
-  await form.getByRole("tab", { name: "When something happens" }).click();
+  await form.getByRole("tab", { name: "Webhook" }).click();
   // Switching sides keeps what was typed.
   t.assert.equal(await form.getByLabel("Title").inputValue(), "Large order alert");
   await form.getByText("To watch Gmail, a Slack channel or another app, ask Waka in chat.").waitFor();
@@ -226,7 +226,7 @@ test("one form creates a schedule and an event, and an event can be paused, resu
   await page.getByRole("combobox", { name: "Filter by trigger" }).click();
   await page.getByRole("option", { name: "On an event", exact: true }).click();
   await start();
-  await form.getByRole("tab", { name: "When something happens", selected: true }).waitFor();
+  await form.getByRole("tab", { name: "Webhook", selected: true }).waitFor();
   await form.getByRole("tab", { name: "On a schedule" }).click();
   await form.getByLabel("Title").fill("Renewal check");
   await form.getByLabel("What should Waka do?").fill("List the contracts that end this month.");
@@ -244,8 +244,8 @@ test("one form creates a schedule and an event, and an event can be paused, resu
 test("the list, its filter, an event's details and both sides of the form fit a phone and Chinese", async t => {
   const { open, owner } = await seed(t);
   const copy = {
-    en: { trigger: "Filter by trigger", row: "Open Ticket triage", create: "New automation", event: "When something happens", close: "Close" },
-    zh: { trigger: "按触发方式筛选", row: "打开「Ticket triage」", create: "新建任务", event: "有事件时", close: "关闭" },
+    en: { trigger: "Filter by trigger", row: "Open Ticket triage", create: "New automation", event: "Webhook", close: "Close" },
+    zh: { trigger: "按触发方式筛选", row: "打开「Ticket triage」", create: "新建任务", event: "Webhook", close: "关闭" },
   };
   for (const locale of ["en", "zh"]) {
     const c = copy[locale];
@@ -358,3 +358,21 @@ test("the page title and the buttons beside it never overlap", async t => {
     await shot(t, page, `form-${locale}-360`, "The choice between a schedule and an event fits a 360 px screen.");
   }
 }, { timeout: 180_000 });
+
+test("a site that supplies its own webhook needs no setup guide", async t => {
+  const { owner, team } = await seed(t);
+  const page = await t.page(owner);
+  await page.route(`**/api/orgs/${team.id}/event-triggers`, async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    const items = data.items.map(item => item.title === "Refund mentions" ? {
+      ...item, source: { ...item.source, id: "site_example", kind: "webhook", canManage: true, lastEventAt: null },
+    } : item);
+    await route.fulfill({ response, json: { ...data, items } });
+  });
+  await page.goto("/reminders");
+  await page.getByRole("button", { name: "Open Refund mentions", exact: true }).click();
+  await page.getByText("Tell me who wrote and what they need.", { exact: true }).waitFor();
+  t.assert.equal(await page.getByRole("button", { name: "Refresh status" }).count(), 0);
+  t.assert.equal(await page.getByText("Waiting for the first request").count(), 0);
+});

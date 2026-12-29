@@ -265,6 +265,64 @@ test("Site live data rejects unknown liveData() calls, localizes client scoping,
   assert.equal(restoredSources[0]!.selection.accountField, "client_account");
 });
 
+test("renaming a Site uses one Update Site card, redirects manage_doc rename, and supports preview rename", async t => {
+  const { orgId, userId, makeContext } = await slackWorkspace(t);
+  const site = await testSite(t, orgId, userId);
+  const { doc } = await site.publish([site.page, { path: "migrations/002_rows.sql",
+    bytes: Buffer.from("CREATE TABLE approvals(id int, status text); INSERT INTO approvals VALUES (1, 'approved')") }]);
+  const base = makeContext("DDM");
+  const ctx = { ...base, getSandbox: async () => ({
+    run: async () => ({ exitCode: 0 }),
+    readFile: async () => new Response(await packSite(siteFiles([site.page]))).body,
+  }) } as unknown as ToolContext;
+
+  // 1. Calling manage_doc rename on a Site shows no approval card and directs Waka to publish_site / site_preview.
+  const manage = manageDocTool(() => site.blobs);
+  assert.match(
+    await approvalCard(manage, { action: "rename", docId: doc.id, title: "Client room" }, ctx).denial(),
+    /publish_site.*site_preview/,
+  );
+  assert.equal((await db.query.doc.findFirst({ where: { id: doc.id } }))?.title, "Test Site");
+
+  // 2. publish_site update with a new title produces a single Update Site card showing old → new title.
+  const renameInput = { path: "/tmp/site", docId: doc.id, expectedVersion: 1, title: "Client room", changes: "Rename the site to Client room" };
+  const deniedCard = approvalCard(publishSiteTool, renameInput, ctx);
+  assert.equal(await deniedCard.request(), "user-approval");
+  assert.match(deniedCard.prompt(), /^Update Site\nTest Site → Client room\nChanges · Rename the site to Client room\n/);
+  // Denying leaves both Waka DB title and live deployment unchanged.
+  assert.equal(site.calls.builds, 1);
+  assert.equal((await db.query.doc.findFirst({ where: { id: doc.id } }))?.title, "Test Site");
+
+  // Approving updates both live WAKA_SITE_TITLE and Waka DB title while preserving stored data.
+  const approvedCard = approvalCard(publishSiteTool, renameInput, ctx);
+  assert.match(await approvedCard.approve(), /^Update Site\nTest Site → Client room\nChanges · Rename the site to Client room\n/);
+  const published = await approvedCard.execute() as { version: number };
+  assert.equal(published.version, 2);
+  assert.equal(site.calls.lastDeployTitle, "Client room");
+  assert.equal((await db.query.doc.findFirst({ where: { id: doc.id } }))?.title, "Client room");
+  assert.deepEqual(await siteDataTool.execute({ docId: doc.id, action: "query", statement: "SELECT status FROM approvals" }, ctx), {
+    untrusted: true, count: 1, rows: [{ status: "approved" }],
+  });
+
+  // Passing the same title does not show an arrow.
+  const sameTitleCard = approvalCard(publishSiteTool, { ...renameInput, expectedVersion: 2, title: "Client room", changes: "Refresh copy" }, ctx);
+  assert.match(await sameTitleCard.approve(), /^Update Site\nClient room\nChanges · Refresh copy\n/);
+
+  // 3. site_preview create + promote carry the new title through preview cards and live promotion.
+  const prevCreate = approvalCard(sitePreviewTool, { action: "create", docId: doc.id, expectedVersion: 2, path: "/tmp/site", title: "Client lounge", changes: "Rename to Client lounge" }, ctx);
+  assert.match(await prevCreate.approve(), /^Deploy Site preview\nClient room → Client lounge\nChanges · Rename to Client lounge$/);
+  await prevCreate.execute();
+  assert.equal(site.calls.lastPreviewTitle, "Client lounge");
+  assert.equal((await db.query.doc.findFirst({ where: { id: doc.id } }))?.title, "Client room");
+
+  const prevPromote = approvalCard(sitePreviewTool, { action: "promote", docId: doc.id, expectedVersion: 2 }, ctx);
+  assert.match(await prevPromote.approve(), /^Publish Site preview to live\nClient room → Client lounge\nChanges · Rename to Client lounge$/);
+  const promoted = await prevPromote.execute() as { version: number };
+  assert.equal(promoted.version, 3);
+  assert.equal(site.calls.lastDeployTitle, "Client lounge");
+  assert.equal((await db.query.doc.findFirst({ where: { id: doc.id } }))?.title, "Client lounge");
+});
+
 test("the packaged notification and liveData helper sign requests and handle preview mode", async t => {
   const dir = await mkdtemp(join(tmpdir(), "waka-helper-"));
   t.after(() => rm(dir, { recursive: true, force: true }));

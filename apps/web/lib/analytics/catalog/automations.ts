@@ -60,7 +60,9 @@ export const events = {
   },
   waka_system_routine_run: {
     routine, outcome: ["delivered", "silent", "failed", "no_activity", "quiet", "paused", "no_channel", "no_credits"], app: ["slack", "teams"],
-    channel_posts: "count", dms: "count",
+    channel_posts: "count", dms: "count", steps: "count", cost_micros: "count",
+    channels_read: "count", channels_saved: "count", threads_read: "count", reads_refused: "count",
+    end_reason: ["sent", "nothing_new", "resolved", "being_handled", "could_not_read", "not_sure", "unstated"],
   },
   waka_system_routines_opened: {},
   waka_ooo_cover_toggled: { enabled: "boolean" },

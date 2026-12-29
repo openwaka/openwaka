@@ -78,6 +78,7 @@ async function assertNoDocDeletion(ctx: DynamicContext) {
 
 test("Slack file, skill, MCP and reminder tools enforce the room audience at use time", async t => {
   const { orgId, userId, memberId, directory, makeContext, room } = await slackWorkspace(t);
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = "off";
   const objects = new LocalDirBlobStore(directory).objects();
   await objects.put(orgId + "/team/workspace/shared.txt", Buffer.from("team"));
   await objects.put(orgId + "/member/" + userId + "/workspace/private.txt", Buffer.from("member"));
@@ -183,6 +184,7 @@ test("Slack file, skill, MCP and reminder tools enforce the room audience at use
 
 test("an internal Slack room becoming external unmounts storage and saves complete AIsa and bash results in scratch", async t => {
   const { makeContext, room, orgId } = await slackWorkspace(t);
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = "off";
   Object.assign(process.env, { VERCEL: "1", WAKA_S3_BUCKET_NAME: "test-bucket", WAKA_AWS_REGION: "us-east-1",
     WAKA_AWS_ROLE_ARN: "arn:aws:iam::123456789012:role/test", WAKA_S3_ENDPOINT: "" });
   const calls: SandboxRunOptions[] = [];
@@ -227,6 +229,7 @@ test("an internal Slack room becoming external unmounts storage and saves comple
 
 test("Slack shows team tools and schedule guidance only to verified audiences", async t => {
   const { makeContext, room } = await slackWorkspace(t);
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = "off";
   process.env.VERCEL = "1";
   for (const channel of ["DDIRECT", "CPUBLIC", "CPRIVATE", "GGROUP"]) {
     const ctx = makeContext(channel);
@@ -286,6 +289,7 @@ test("a recovered Slack audience lookup does not expose Doc exports or workspace
 test("Slack stages scratch files, uploads internal files, rejects escaping symlinks and rechecks the room after reading", async t => {
   const { SlackAdapter } = await import("@chat-adapter/slack");
   const { makeContext, room, directory } = await slackWorkspace(t);
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = "off";
   process.env.SLACK_SIGNING_SECRET = randomUUID();
   const root = await realpath(directory);
   const scratch = join(root, SCRATCH_WORKSPACE);

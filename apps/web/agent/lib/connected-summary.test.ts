@@ -18,6 +18,7 @@ import {
   sanitizeDisplayText,
 } from "./connected-summary";
 import { slackWorkspace } from "./slack-room-fixture";
+import { memberAuth } from "./whatsapp-auth";
 
 after(() => db.$client.end());
 
@@ -369,9 +370,72 @@ test("connectedContextInstruction injects user-role summary across direct channe
   assert.match(slackInternal.content, /leaves out the current speaker's own accounts/);
   assert.doesNotMatch(slackDm.content, /leaves out/);
 
-  // External, guest, and unverified Slack channels leak nothing.
+  // External, guest, and unverified Slack channels leak nothing when external permissions are off.
   room.external = true;
   assert.equal(await connectedContextInstruction(makeContext("CEXTERNAL") as unknown as DynamicContext), null);
+
+  // When external permissions are enabled, Slack Connect pre-injects only resources explicitly marked for external channels.
+  const prevExternalFlag = process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS;
+  t.after(() => {
+    if (prevExternalFlag === undefined) delete process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS;
+    else process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = prevExternalFlag;
+  });
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = orgId;
+  const externalCtx = makeContext("CEXTERNAL");
+  const slackTeamId = externalCtx.channel.metadata.teamId;
+  await db.insert(tables.slackChannelPolicy).values({
+    organizationId: orgId, slackTeamId, slackChannelId: "CEXTERNAL", allowExternalPrompt: true, threadReplyMode: "auto", newPostsMode: "auto",
+  });
+  // With nothing marked allowExternalChannels, nothing is injected.
+  assert.equal(await connectedContextInstruction(makeContext("CEXTERNAL") as unknown as DynamicContext), null);
+
+  // Mark one team account, one ready MCP, one waiting MCP and one custom API for external channels.
+  await db.insert(tables.connection).values({
+    organizationId: orgId,
+    ownerMemberId: null,
+    connectedByUserId: userId,
+    provider: "notion",
+    providerConfigId: "pc-notion-ext",
+    connectedAccountId: "ca-notion-ext",
+    accountLabel: "Partner Hub",
+    remoteUserId: "remote-team-ext",
+    remoteProjectId: "project-test",
+    status: "active",
+    allowExternalChannels: true,
+  });
+  await db.insert(tables.mcpServer).values([
+    { organizationId: orgId, name: "Partner MCP", url: "https://mcp.example.test/partner", enabled: true, allowExternalChannels: true },
+    { organizationId: orgId, name: "Waiting Partner MCP", url: "https://mcp.example.test/waiting", enabled: true, allowExternalChannels: true, oauthCiphertext: "unreadable" },
+  ]);
+  await db.insert(tables.customApi).values([
+    { organizationId: orgId, createdByUserId: userId, name: "Internal Ledger", slug: "internal-ledger", baseUrl: "https://api.example.test/internal", authType: "bearer", authMeta: {}, credentialsSealed: "sealed", allowedMethods: ["GET"], allowExternalChannels: false },
+    { organizationId: orgId, createdByUserId: userId, name: "Partner Stock", slug: "partner-stock", baseUrl: "https://api.example.test/partner", authType: "bearer", authMeta: {}, credentialsSealed: "sealed", allowedMethods: ["GET"], allowExternalChannels: true },
+  ]);
+
+  const externalMember = await connectedContextInstruction(makeContext("CEXTERNAL") as unknown as DynamicContext);
+  assert.ok(externalMember);
+  assert.equal(externalMember.role, "user");
+  assert.match(externalMember.content, /Notion \("Partner Hub", team\)/);
+  assert.match(externalMember.content, /Partner Stock \(REST API\)/);
+  assert.match(externalMember.content, /Partner MCP \(MCP\)/);
+  assert.match(externalMember.content, /Waiting Partner MCP/);
+  assert.doesNotMatch(externalMember.content, /\/connector\/mcp\/|\?org=/, "external rooms never receive internal console links");
+  assert.doesNotMatch(externalMember.content, /Flagship Store|Private Inbox|Gmail|Reports MCP|Orders MCP|Internal Ledger/);
+  assert.doesNotMatch(externalMember.content, /leaves out|integration_connect|integration_manage/);
+
+  // External participant gets the same external-allowed items, without admin MCP sign-in links.
+  const externalSpeakerCtx = makeContext("CEXTERNAL");
+  externalSpeakerCtx.session.auth.current = externalSpeakerCtx.session.auth.initiator = memberAuth(
+    "waka-slack",
+    { orgId, userId: null, memberId: null },
+    { slackTeamId, slackUserId: "UPARTNER", slackThreadId: "CEXTERNAL:123.456", slackExternalSender: "true" },
+  );
+  const externalSpeaker = await connectedContextInstruction(externalSpeakerCtx as unknown as DynamicContext);
+  assert.ok(externalSpeaker);
+  assert.match(externalSpeaker.content, /Notion \("Partner Hub", team\)/);
+  assert.match(externalSpeaker.content, /Partner Stock \(REST API\)/);
+  assert.match(externalSpeaker.content, /Partner MCP \(MCP\)/);
+  assert.doesNotMatch(externalSpeaker.content, /Waiting Partner MCP|no working sign-in|Flagship Store|Private Inbox|Reports MCP|Internal Ledger/);
   room.external = false;
 
   room.guest = true;

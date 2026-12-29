@@ -39,7 +39,7 @@ Admins trennen die Verbindung unter **Chat-Apps → Slack → Verwalten → Verb
 
 ## Grenzen
 
-- Eindeutige @Namen benachrichtigen ggf. intern. In DMs, Vorschauen und Slack Connect nur Text.
+- Eindeutige @Namen benachrichtigen ggf. intern; in freigegebenen Slack-Connect-Kanälen nur für interne Teammitglieder, die selbst in diesem Kanal sind (erst beim Veröffentlichen, nie in der Vorschau). In DMs, Vorschauen, Gast- und ungeprüften Räumen bleibt es Text.
 - DMs nutzen persönliche und Teamressourcen. Geprüfte interne Räume nutzen Teamdateien, Automatisierungen, Docs, MCP, Skills und bevorzugt Teamkonten. [Eigene oder geteilte Konten](connected-accounts.md) bestätigen Sie im Thread beim ersten Zugriff, auch zum Lesen. Dort verbundene dürfen gleich gelesen werden. Alle sehen Ergebnisse. Ohne **Teamkonten in Slack-Kanälen** (unter Chat-Apps oder im Chat) nur eigene ungeteilte Konten und keine externen Teamkonten.
 - Slack Connect, Gast- und ungeprüfte Räume standardmäßig mit temporären Dateien. Entwürfe, Dateien und neue Docs binnen 24 Stunden per DM prüfen. Posts machen neue Docs per Link öffentlich. Änderungen erneut prüfen. Ablehnen verwirft Entwurf und unveränderte neue Docs.
 - Erst altes Team trennen, erneut versuchen oder Webchat nutzen.

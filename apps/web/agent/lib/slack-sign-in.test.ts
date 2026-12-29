@@ -532,8 +532,14 @@ describe("admin personal-vs-team scope guard and ask_question tool", () => {
 
     for (const flag of ["external", "guest", "unavailable"] as const) {
       room[flag] = true;
-      await assert.rejects(async () => tools.connector_execute_action.execute(read, shared), /unavailable/);
-      await assert.rejects(async () => tools.connector_search_actions.execute({ q: "issues" }, shared), /unavailable/);
+      if (flag === "external") {
+        await assert.rejects(async () => tools.connector_execute_action.execute(read, shared), /No linear account is enabled for external channels/);
+        const extSearch = await tools.connector_search_actions.execute({ q: "issues" }, shared) as { actions?: unknown[] };
+        assert.deepEqual(extSearch.actions, []);
+      } else {
+        await assert.rejects(async () => tools.connector_execute_action.execute(read, shared), /unavailable/);
+        await assert.rejects(async () => tools.connector_search_actions.execute({ q: "issues" }, shared), /unavailable/);
+      }
       assert.equal(executed.length, 1);
       await assert.rejects(async () => tools.connector_connect.execute!({ service: "linear", scope: "team" }, shared), /unavailable/);
       room[flag] = false;

@@ -13,6 +13,8 @@ Es gibt zwei Arten:
 - **Agent**: Waka liest jedes Ereignis und entscheidet, was zu sagen ist. Das passt, wenn eine Einschätzung nötig ist, etwa bei verärgerten Kunden. Läufe und Vorschauen verbrauchen Guthaben wie normale Anfragen.
 - **Skript**: Ein kleines Python-Programm prüft jedes Ereignis. Nur der ausgegebene Text wird gesendet. Das passt bei häufigen Ereignissen mit festen Regeln, etwa Bestellungen über 500 US-Dollar. Waka kann das Skript für Sie schreiben. Dabei läuft kein KI-Modell, deshalb wird kein Guthaben verbraucht.
 
+Für alle Absender einer Webhook-Automatisierung nutzt der Agent dasselbe [Aufgaben-Gedächtnis](memory.md) je Ziel. Hinterlegen Sie Regeln in den Anweisungen. Das Gedächtnis dient nur für Feldformate und Einheiten, nicht für Kundendaten.
+
 ## Verfügbarkeit und Voraussetzungen
 
 Verbinden Sie Ihr Konto unter **Integrationen**. Bei Apps wie Gmail oder Notion schlägt die Seite danach Aufträge vor, die Sie im Webchat öffnen können. Oder bitten Sie Waka im Chat: „Fasse jede neue Kundenmail in meinem Gmail-Konto für mich zusammen.“ Auch neue Zeilen in Google Sheets oder Änderungen in Linear oder GitHub sind möglich. Die Auswahl hängt von der App und Ihren Rechten ab. Prüfen Sie Konto, Ereignis, Filter und Auftrag vor der Freigabe. Einer vorhandenen Quelle können Sie weitere Automatisierungen hinzufügen.
@@ -34,9 +36,13 @@ Scheitert die Zugriffsprüfung, stoppt die Zustellung. Waka benachrichtigt Sie e
 1. Bitten Sie Waka etwa „Melde neue Bestellungen mit mehr als einer Woche Lieferzeit“ oder „Achte in #vertrieb auf Angebotsanfragen“. Für ein Skript sagen Sie zum Beispiel „Schreib ein Skript, das mir Bestellungen über 500 US-Dollar meldet und den Rest ignoriert“. Prüfen Sie die Quelle und die Anweisung vor der Freigabe. Die Freigabe zeigt das ganze Skript. Ist es für Ihre Chat-App zu lang, bittet Waka Sie, im Webchat weiterzumachen.
 2. Öffnen Sie bei einem Webhook den Einrichtungslink in Ihrem privaten Chat mit Waka. Melden Sie sich an und wählen Sie **Zugangsdaten anzeigen**. Kopieren Sie die Angaben in die sendende App. Kann sie Updates nicht signieren, bitten Sie beim Einrichten um eine Adresse mit gemeinsamem Token. Halten Sie die gesamte Adresse geheim.
 3. Testen Sie die Automatisierung mit einer Beispielbestellung. Die Vorschau zeigt den Antwortentwurf oder das Ergebnis des Skripts, ohne etwas zu senden, auf das Internet zuzugreifen oder in anderen Apps etwas zu ändern. Vorschauen für Agenten verbrauchen Guthaben, Vorschauen für Skripte nicht. Ein echter Test erfordert Ihre Freigabe.
-4. Wählen Sie unter **Automatisierungen** **Neue Automatisierung** und dann **Wenn etwas passiert**, um eine für einen Webhook zu erstellen, auf Wunsch mit Ihrem eigenen Skript. Öffnen Sie eine Zeile, um das Skript zu lesen und den letzten Lauf zu prüfen. Im Menü der Zeile können Sie die Automatisierung pausieren, fortsetzen oder löschen. **Neuer Einrichtungslink** ersetzt den alten Link. Jeder Link gilt einmal innerhalb von 30 Minuten.
+4. Wählen Sie unter **Automatisierungen** **Neue Automatisierung** und dann **Webhook**, um eine für einen Webhook zu erstellen, auf Wunsch mit Ihrem eigenen Skript. Öffnen Sie eine Zeile, um das Skript zu lesen und den letzten Lauf zu prüfen. Im Menü der Zeile können Sie die Automatisierung pausieren, fortsetzen oder löschen. **Neuer Einrichtungslink** ersetzt den alten Link. Jeder Link gilt einmal innerhalb von 30 Minuten.
 5. Öffnen Sie bei **Skript** vor dem Speichern **Skript testen**. Passen Sie das Beispielereignis im JSON-Format an und wählen Sie **Vorschau ausführen**. Nach höchstens 30 Sekunden sehen Sie die Ausgabe, einen Hinweis zum Überspringen oder einen Python-Fehler. Die Vorschau läuft offline, sendet nichts, speichert keinen Lauf und verbraucht kein Guthaben.
 6. Schlägt ein Skript fehl, fragen Sie Waka „Warum kommt meine Bestellmeldung nicht mehr? Behebe den Fehler und teste mit einer Beispielbestellung“. Geben Sie das korrigierte Skript frei und setzen Sie die Automatisierung dann fort.
+
+Wählen Sie das Ziel für Ergebnisse. Ihr Team sieht die Automatisierung und ihre Anweisungen. Geben Sie für Integrationen App, Aktion und Empfänger an. Nur Teamkonten sind verfügbar. Aktionen mit Genehmigung werden übersprungen.
+
+Öffnen Sie nach dem Speichern den Einrichtungslink und zeigen Sie die Zugangsdaten vertraulich an. Sie können das Python-3-Beispiel ohne oder mit Schlüssel kopieren. Halten Sie den Schlüssel geheim. Ein Test löst die Automatisierung aus und kann Credits verbrauchen. Prüfen Sie Eingang und Ergebnis in der Automatisierung. Verwenden Sie je Ereignis eine neue ID, außer bei Wiederholungen desselben Ereignisses.
 
 ## Grenzen
 

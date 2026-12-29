@@ -5,7 +5,7 @@ import {
 import { eventChannels, eventDestination, eventPrivateChats, privateApps } from "../../agent/lib/event-destination";
 import { z } from "zod";
 
-import { inboundUrl, setupUrl, trackHandler } from "../event-links";
+import { inboundUrl, setupUrl, trackHandler, removeWebhookMemory } from "../event-links";
 import { resolveRequestUserId } from "../auth/session-user";
 import { requireOrgMember } from "./org-context";
 
@@ -59,7 +59,7 @@ async function handleTrigger(request: Request, context: Context) {
       change.safeParse(await request.json().catch(() => null)).data;
     if (!action) return invalid();
     const patch = action === "delete" || "status" in action ? action : { ...action, destination: await destination(action) };
-    const handler = await changeEventHandler(actor, handlerId, patch, syncSubscription).catch(error => {
+    const handler = await changeEventHandler(actor, handlerId, patch, syncSubscription, removeWebhookMemory).catch(error => {
       if (action !== "delete" && "status" in action && action.status === "active" && error instanceof EventHandlerConfigError) {
         return response({ error: "app_resume_unavailable", message: error.message }, 409);
       }
@@ -72,7 +72,11 @@ async function handleTrigger(request: Request, context: Context) {
   }
   if (request.method === "GET") {
     // Naming the channels asks Slack about each one, so the list never waits for it.
-    if (new URL(request.url).searchParams.get("view") !== "destinations") return response(await eventTriggers(actor));
+    if (new URL(request.url).searchParams.get("view") !== "destinations") {
+      const result = await eventTriggers(actor);
+      return response({ ...result, items: result.items.map(item => item.source.kind === "webhook" && item.source.canManage && !item.source.id.startsWith("site_")
+        ? { ...item, inboundUrl: inboundUrl(item.source.id) } : item) });
+    }
     const [slack, chats] = await Promise.all([
       db.query.slackConnection.findFirst({ where: { organizationId: orgId }, columns: { id: true } }), eventPrivateChats(actor),
     ]);

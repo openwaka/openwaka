@@ -28,7 +28,7 @@ const { openMemos } = requireEve("#definitions/memos.js");
 after(() => db.$client.end());
 
 const LAUNCH = "19:launch@thread.tacv2", PLANS = "19:plans@thread.tacv2", HR = "19:hr@thread.tacv2";
-const quiet = [{ tool: "no_action", input: { reason: "Nothing is stuck." } }];
+const quiet = [{ tool: "no_action", input: { reason: "Nothing is stuck.", category: "nothing_new" } }];
 type Post = { id: string; text: string; user?: string; app?: string; replies?: Post[] };
 
 /** Two Teams teams. Alice, an admin, and Alex are in both unless `state` says otherwise. */
@@ -99,7 +99,7 @@ test("a check-in in Teams reads one team's open channels and answers in the thre
   const run = await w.run(LAUNCH,
     [{ tool: "list_channels", input: {} }, read("Plans"), read(HR), read("Secret"), read("19:partners@thread.tacv2"), post(ask)],
     [read(PLANS, ask)], [post(ask, HR), post(minutesAgo(1)), post(ask)], [post(ask)]);
-  assert.deepEqual(run, { outcome: "delivered", delivered: [{ to: "channel" }] });
+  assert.deepEqual([run.outcome, run.delivered], ["delivered", [{ to: "channel" }]]);
   assert.deepEqual([...new Set(w.reads)], [PLANS], "no request for a channel outside this run");
   const seen = w.seen();
   for (const expected of ["Launch", "General", "OpenVera", "No idea.", w.peer.aadObjectId]) assert.ok(seen.includes(expected), expected);

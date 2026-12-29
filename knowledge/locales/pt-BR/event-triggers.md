@@ -13,6 +13,8 @@ Escolha um de dois tipos:
 - **Agente**: a Waka lê cada evento e decide o que dizer. Use quando for preciso avaliar a situação, como perceber um cliente insatisfeito. Execuções e prévias consomem créditos como um pedido normal.
 - **Script**: um pequeno programa em Python confere cada evento, e só o texto gerado é enviado. Use para eventos frequentes com regras fixas, como pedidos acima de US$ 500. A Waka pode escrever o script para você. Nenhum modelo de IA é usado, por isso não há consumo de créditos.
 
+Todos os remetentes de uma automação de webhook compartilham a [memória da tarefa](memory.md) do agente por destino. Defina regras nas instruções. A memória serve para formatos e unidades dos campos, nunca para dados de clientes.
+
 ## Disponibilidade e pré-requisitos
 
 Conecte a conta em **Integrações**. Para apps como Gmail ou Notion, a página então sugere pedidos para abrir no chat na web. Ou peça no chat “Quando um cliente enviar um e-mail para meu Gmail, resuma a mensagem para mim”. Você também pode acompanhar novas linhas no Google Sheets ou alterações no Linear ou GitHub. As opções dependem do app e das suas permissões. Confira conta, evento, filtros e instruções antes de aprovar. Se a origem já existir, adicione outra automação a ela.
@@ -34,9 +36,13 @@ Se a verificação de acesso falhar, a Waka interrompe o envio e avisa uma vez p
 1. Peça “Quando chegar um pedido, avise se a entrega levar mais de uma semana” ou “Acompanhe pedidos de orçamento em #vendas”. Para um script, peça “Escreva um script que me avise sobre pedidos acima de US$ 500 e ignore os demais”. Confira a origem e as instruções antes de aprovar. A aprovação mostra o script inteiro. Se ele for longo demais para o aplicativo de chat, a Waka pede que você continue no chat na web.
 2. Para um webhook, abra o link de configuração no seu chat privado com a Waka. Entre na conta e escolha **Mostrar credencial**. Copie os dados para o aplicativo de origem. Se ele não puder assinar as atualizações, peça um link com token compartilhado ao criar o webhook. Mantenha o endereço completo em sigilo.
 3. Peça um teste com um pedido de exemplo. A prévia mostra a resposta ou o resultado do script sem enviar mensagens, acessar a internet nem alterar outros aplicativos. Prévias de agente consomem créditos; prévias de script não. Um teste real exige aprovação.
-4. Em **Automações**, escolha **Nova automação** e depois **Quando algo acontecer** para criar uma que começa com um webhook, inclusive com um script seu. Abra uma linha para ler o script e conferir a última execução. No menu dela, pause, retome ou exclua. **Novo link de configuração** substitui o link anterior. Cada link funciona uma vez em até 30 minutos.
+4. Em **Automações**, escolha **Nova automação** e depois **Webhook** para criar uma que começa com um webhook, inclusive com um script seu. Abra uma linha para ler o script e conferir a última execução. No menu dela, pause, retome ou exclua. **Novo link de configuração** substitui o link anterior. Cada link funciona uma vez em até 30 minutos.
 5. Ao escolher **Script**, abra **Testar script** antes de salvar. Edite o evento de exemplo em JSON e selecione **Executar prévia**. Em até 30 segundos, você verá a saída, um aviso de que o evento seria ignorado ou um erro do Python. A prévia não acessa a internet, envia mensagens, salva execuções nem consome créditos.
 6. Se um script falhar, peça “Por que meu aviso de pedidos parou? Corrija e teste com um pedido de exemplo”. Aprove o script corrigido e depois retome a automação.
+
+Escolha o destino dos resultados. A equipe vê a automação e as instruções. Para usar uma integração, indique o app, a ação e o destinatário. Só é possível usar contas da equipe. Ações que exigem aprovação são ignoradas.
+
+Depois de salvar, abra o link de configuração em particular e revele a credencial. Copie o exemplo em Python 3 com ou sem a chave. Mantenha a chave em segredo. Executar o exemplo dispara a automação e pode gastar créditos. Confira o recebimento e o resultado na automação. Use um novo ID por evento, exceto ao reenviar o mesmo evento.
 
 ## Limites
 

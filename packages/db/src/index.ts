@@ -237,6 +237,8 @@ export {
   collectMemberMemoryKeys,
   collectOrgMemoryKeys,
   collectScopedMemoryKeys,
+  webhookTargets,
+  webhookMemoryKeys,
   deleteEmailMemberState,
   deleteJobConversations,
   deleteObjectKeys,

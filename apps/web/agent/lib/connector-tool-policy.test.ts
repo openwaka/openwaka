@@ -699,8 +699,8 @@ test("connecting an account from a Slack thread covers its reads there, and noth
   await agree(other.session.id, randomUUID());
   assert.equal(await asks(query, other), "user-approval", "another member");
   f.room.external = true;
-  await assert.rejects(async () => asks(query), /unavailable/);
-  await assert.rejects(async () => action.execute(query, room), /unavailable/);
+  assert.deepEqual(await asks(query), { type: "denied", reason: "No shop account is enabled for external channels." });
+  await assert.rejects(async () => action.execute(query, room), /No shop account is enabled for external channels/);
   f.room.external = false;
 
   // Reconnected since: a new grant is a new question.

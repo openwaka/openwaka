@@ -4,6 +4,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { isOrgAdminRole } from "../../lib/api/org-role";
 import { isPlaceholderEmail, isSlackPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
+import { slackChannelMembers } from "./slack-channel-meta";
 import { buildSlackMentionLookup } from "./slack-markdown";
 import { placeholderEmail, slackProfile, type SlackUser } from "./slack-member";
 import { requestSlack } from "./slack-webhook";
@@ -62,6 +63,21 @@ export async function slackMentionLookup(orgId: string, teamId: string) {
   const directory = await slackDirectory(orgId, AbortSignal.timeout(2_000), teamId).catch(() => undefined);
   // An unseen page could contain another member with the same name.
   if (directory?.status === "ok") return buildSlackMentionLookup(directory.users);
+}
+
+/** Mention lookup for a verified Slack Connect channel, limited to internal full members currently in that channel. */
+export async function slackChannelMentionLookup(orgId: string, teamId: string, channelId: string) {
+  if (!/^[CG][A-Z0-9]+$/.test(channelId)) return;
+  const signal = AbortSignal.timeout(2_000);
+  const connection = await slackConnectionForTeam(teamId, true).catch(() => null);
+  if (connection?.organizationId !== orgId) return;
+  const [directory, members] = await Promise.all([
+    slackDirectory(orgId, signal, teamId).catch(() => undefined),
+    slackChannelMembers(connection.botToken, channelId, signal).catch(() => null),
+  ]);
+  // Require both a complete workspace directory and a complete channel roster so non-members and namesakes fail closed.
+  if (directory?.status !== "ok" || !members) return;
+  return buildSlackMentionLookup(directory.users.filter((user) => members.has(user.slackUserId)));
 }
 
 export function slackContact(user: SlackUser | undefined, userId: string, teamId: string): SlackContact | undefined {

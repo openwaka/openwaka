@@ -17,7 +17,7 @@ import type { SlackWebhookConnection } from "./slack-webhook";
 
 after(() => db.$client.end());
 
-const quiet = [{ tool: "no_action", input: { reason: "Nothing is stuck." } }];
+const quiet = [{ tool: "no_action", input: { reason: "Nothing is stuck.", category: "nothing_new" } }];
 
 async function slackRun(orgId: string, connection: SlackWebhookConnection) {
   const team = (await routineTeam(orgId))!;
@@ -50,7 +50,7 @@ test("a run reads only what the whole team can see and offers no other tool", as
     quiet,
   );
   const run = await runRoutineTurn("heartbeat", ...(await slackRun(orgId, team.connection)));
-  assert.deepEqual(run, { outcome: "silent", delivered: [] });
+  assert.deepEqual([run.outcome, run.delivered], ["silent", []]);
   assert.deepEqual(team.prompts[0]!.tools.sort(), ["check_domain", "list_channels", "list_team_docs", "list_team_tasks", "message_admin", "no_action", "post_to_channel", "read_channel", "read_team_doc", "web_fetch", "web_search"]);
   const seen = team.prompts[1]!.prompt;
   for (const expected of ["Weekly numbers", "Launch plan", "The launch is on 4 March.", "TEXT-room"]) assert.ok(seen.includes(expected), expected);
@@ -64,7 +64,7 @@ test("a check-in sends one message, without a channel-wide mention, and can be a
   team.steps.push([post("Hidden", slack.rooms.private), post("Outside", slack.rooms.connect), post("<!channel> The import is stuck. Shall I draft a fix? @here")],
     [post("Again"), { tool: "message_admin", input: { text: "Again" } }], quiet);
   const run = await runRoutineTurn("heartbeat", ...(await slackRun(orgId, team.connection)));
-  assert.deepEqual(run, { outcome: "delivered", delivered: [{ to: "channel" }] });
+  assert.deepEqual([run.outcome, run.delivered], ["delivered", [{ to: "channel" }]]);
   assert.equal(team.posts().length, 1);
   const [sent] = slack.accepted;
   assert.equal(sent!.channel, slack.rooms.room);
@@ -227,10 +227,10 @@ test("whoever asked Waka to stop gets no idea and no check-in in a DM", async t 
   for (const person of [slack.users.alice, slack.users.bob]) await stopSlackMessages(team.connection, person, true);
   team.steps.push([{ tool: "read_channel", input: { channel: slack.rooms.room } }],
     [{ tool: "message_teammate", input: { userId: slack.users.alice, text: "Shall I prepare your weekly update?" } }], quiet);
-  assert.deepEqual(await runRoutineTurn("workflow_discovery", ...(await slackRun(orgId, team.connection))), { outcome: "silent", delivered: [] });
+  assert.equal((await runRoutineTurn("workflow_discovery", ...(await slackRun(orgId, team.connection)))).outcome, "silent");
   assert.match(team.prompts.at(-1)!.prompt, /asked Waka not to write to them/);
   team.steps.push([{ tool: "message_admin", input: { text: "The weekly task failed." } }], quiet);
-  assert.deepEqual(await runRoutineTurn("heartbeat", ...(await slackRun(orgId, team.connection))), { outcome: "silent", delivered: [] });
+  assert.equal((await runRoutineTurn("heartbeat", ...(await slackRun(orgId, team.connection)))).outcome, "silent");
   assert.equal(team.posts().length, 0);
 });
 

@@ -2660,7 +2660,7 @@ test("signed Slack mentions name thread participants, limit channel context to r
   assert.equal(answered.mock.callCount(), 2);
   assert.equal(sends.length, messages + 2);
   assert.equal(sends.at(-1)!.turnPolicy, undefined, "the message waits for its own turn instead of joining the handover");
-  assert.equal(profileReads, before, "cached profiles are reused in every room");
+  assert.equal(profileReads, before + 3, "cached thread and DM profiles are reused; each channel mention re-verifies sender");
   // Slack returned an email address for every sender. No room, internal channel or DM, passes it to the model.
   for (const send of sends) {
     const prompt = send.message + (send.context?.join("") ?? "");

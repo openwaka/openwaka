@@ -31,8 +31,8 @@ export async function testSite(t: TestContext, organizationId: string, userId: s
   t.after(() => { process.env = original; });
   let name = "";
   const calls = {
-    projects: true, builds: 0, previewBuilds: 0, fail: false, previewFail: false, removalError: false,
-    liveDeployment: "" as string, rollbacks: [] as string[],
+    projects: true, builds: 0, previewBuilds: 0, fail: false, previewFail: false, removalError: false, authConfigFail: false,
+    liveDeployment: "" as string, rollbacks: [] as string[], authAppNames: [] as { branch: "production" | "preview"; name: string }[],
     removed: [] as string[], previewBranch: false, previewAlias: "" as string, removedPreviewBranches: 0, removedAliases: [] as string[],
   };
   const fallback = globalThis.fetch;
@@ -67,6 +67,12 @@ export async function testSite(t: TestContext, organizationId: string, userId: s
         return Response.json({ branch: { id: "preview-branch", name: "preview", default: false } });
       }
       const isPreviewBranch = searchParams.get("branch_id") === "preview-branch" || pathname.includes("/branches/preview-branch/");
+      if (pathname.endsWith("/auth/config") && init?.method === "PATCH") {
+        if (calls.authConfigFail) return new Response(null, { status: 503 });
+        const body = JSON.parse(String(init.body ?? "{}")) as { name?: string };
+        calls.authAppNames.push({ branch: isPreviewBranch ? "preview" : "production", name: body.name ?? "" });
+        return Response.json({ name: body.name ?? "" });
+      }
       const branches = [
         { default: true, id: "branch", name: "main" },
         ...(calls.previewBranch ? [{ default: false, id: "preview-branch", name: "preview" }] : []),

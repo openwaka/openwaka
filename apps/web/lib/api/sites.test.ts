@@ -478,3 +478,81 @@ test("pre-build sync never writes back a removed teammate, personal live-data re
   assert.equal(calls.liveDeployment, "build-2", "Vercel must roll back to build-2 when publishDoc rejects after deploy");
   assert.ok(calls.rollbacks.includes("build-2"));
 });
+
+test("Site publish and preview set Neon Auth application name only after success and never fail when config update errors", async t => {
+  const org = await makeTestOrg(), user = randomUUID();
+  t.after(async () => { await dropTestOrgs([org]); await dropTestUsers([user]); });
+  await db.insert(tables.user).values({ id: user, email: user + "@example.com", emailVerified: true, name: "Owner" });
+  await db.insert(tables.member).values({ id: user, organizationId: org, userId: user, role: "owner" });
+  const { actor, blobs, calls, page, publish } = await testSite(t, org, user);
+  const warnings = t.mock.method(console, "warn", () => {});
+
+  // 1. Failed initial deploy never sets Neon Auth app name.
+  calls.fail = true;
+  await assert.rejects(publish(), /compile failure/);
+  assert.deepEqual(calls.authAppNames, []);
+  calls.fail = false;
+
+  // 2. First successful publish sets production auth app name to the Site title (even if auth/config errors, publish still succeeds).
+  const pending = await db.query.doc.findFirst({ where: { organizationId: org } });
+  assert.ok(pending);
+  calls.authConfigFail = true;
+  const v1 = await publishSite({ actor, docId: pending.id, expectedVersion: 0, files: [page], blobs });
+  assert.equal(v1.version.number, 1);
+  assert.deepEqual(calls.authAppNames, []);
+  assert.equal(warnings.mock.calls.length, 1);
+  assert.equal(warnings.mock.calls[0]?.arguments[0], "Failed to update Site auth application name");
+
+  // 3. Subsequent publish succeeds and updates production auth app name cleanly.
+  calls.authConfigFail = false;
+  const v2 = await publishSite({ actor, docId: v1.doc.id, expectedVersion: 1, files: [page], blobs });
+  assert.equal(v2.version.number, 2);
+  assert.deepEqual(calls.authAppNames, [{ branch: "production", name: "Test Site" }]);
+
+  // 4. Failed preview build never updates preview auth app name.
+  calls.previewFail = true;
+  await assert.rejects(
+    createSitePreview({ actor, docId: v1.doc.id, expectedVersion: 2, changes: "Try preview", files: [page], blobs }),
+    /compile failure/,
+  );
+  assert.deepEqual(calls.authAppNames, [{ branch: "production", name: "Test Site" }]);
+  calls.previewFail = false;
+
+  // 5. Preview auth/config error logs warning without failing or tearing down the preview.
+  calls.authConfigFail = true;
+  const previewWithWarn = await createSitePreview({ actor, docId: v1.doc.id, expectedVersion: 2, changes: "Preview with warn", files: [page], blobs });
+  assert.equal(previewWithWarn.previewUrl, "https://waka-prev-" + v1.doc.id + ".vercel.app");
+  assert.equal(warnings.mock.calls.length, 2);
+  assert.deepEqual(calls.authAppNames, [{ branch: "production", name: "Test Site" }]);
+
+  // 6. Successful preview sets preview branch auth app name to the Site title.
+  calls.authConfigFail = false;
+  const preview = await createSitePreview({ actor, docId: v1.doc.id, expectedVersion: 2, changes: "Preview ok", files: [page], blobs });
+  assert.equal(preview.previewUrl, "https://waka-prev-" + v1.doc.id + ".vercel.app");
+  assert.deepEqual(calls.authAppNames, [
+    { branch: "production", name: "Test Site" },
+    { branch: "preview", name: "Test Site" },
+  ]);
+
+  // 7. Rolling back a rejected publishDoc commit (version_conflict mid-build) never updates auth app name.
+  const countBeforeConflict = calls.authAppNames.length;
+  const baseFetch = globalThis.fetch;
+  let enteredBuild!: () => void;
+  let finishBuild!: () => void;
+  const inBuild = new Promise<void>(resolve => { enteredBuild = resolve; });
+  const resumeBuild = new Promise<void>(resolve => { finishBuild = resolve; });
+  t.mock.method(globalThis, "fetch", async (url: string | URL | Request, init?: RequestInit) => {
+    const u = String(url instanceof Request ? url.url : url);
+    if (u.includes("api.vercel.com/v13/deployments") && init?.method === "POST") {
+      enteredBuild();
+      await resumeBuild;
+    }
+    return baseFetch(url, init);
+  });
+  const renameBuild = publishSite({ actor, docId: v1.doc.id, expectedVersion: 2, blobs, files: [page] });
+  await inBuild;
+  await docManageResponse(actor, v1.doc.id, { title: "Renamed Mid-Build" });
+  finishBuild();
+  await assert.rejects(renameBuild, /version_conflict/);
+  assert.equal(calls.authAppNames.length, countBeforeConflict);
+});

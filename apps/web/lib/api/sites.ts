@@ -201,6 +201,23 @@ async function cleanupPreviewBestEffort(blobs: BlobStore, organizationId: string
   await hosting().removePreview(docId, existing?.deploymentId).catch(() => {});
 }
 
+async function setAuthAppNameBestEffort(
+  host: ReturnType<typeof hosting>,
+  docId: string,
+  title: string,
+  target: "production" | "preview",
+) {
+  try {
+    await host.neon.setAuthAppName(docId, title, target);
+  } catch (error) {
+    console.warn("Failed to update Site auth application name", {
+      docId,
+      target,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
 export async function createSitePreview(input: {
   actor: DocActor; docId: string; expectedVersion: number; changes: string;
   files: DocAsset[]; blobs?: BlobStore;
@@ -253,6 +270,7 @@ export async function createSitePreview(input: {
     };
     await blobs.put(previewSourceKey(actor.organizationId, doc.id), source);
     await blobs.put(previewMetaKey(actor.organizationId, doc.id), Buffer.from(JSON.stringify(meta)));
+    await setAuthAppNameBestEffort(host, doc.id, doc.title, "preview");
     return meta;
   });
   if (!result.acquired) throw new SiteError("Another publication or team deletion is in progress. Try again later.");
@@ -406,6 +424,7 @@ export async function publishSite(input: {
         throw commitError;
       }
       await cleanupPreviewBestEffort(blobs, actor.organizationId, doc.id);
+      await setAuthAppNameBestEffort(host, doc.id, published.doc.title, "production");
       if (published.version.number === 1) captureProductEvent("waka_artifact_created", {
         userId: actor.userId, orgId: actor.organizationId, source: "agent", key: published.doc.id, at: published.version.createdAt,
       }, { kind: "doc", visibility: published.doc.visibility, source_format: "app" });

@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { db, starterClaimHashes, tables, withAdvisoryLocks } from "@waka/db";
-import { and, asc, desc, eq, getTableColumns, gt, ilike, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, gt, ilike, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { earlyAccessSince } from "../early-access-config";
 import { EARLY_ACCESS_UNUSED_RETENTION_DAYS, earlyAccessDeletesAt, earlyAccessExpiresAt } from "../auth/early-access";
 import { sendEarlyAccessEmail } from "../early-access-email";
@@ -17,7 +17,7 @@ type Application = typeof tables.earlyAccessApplication.$inferSelect & { deletes
 const table = tables.earlyAccessApplication;
 const columns = { ...getTableColumns(table), deletesAt: earlyAccessDeletesAt().mapWith(table.createdAt) };
 
-/** `ann+waka@example.com` is `ann@example.com`. Only the hint for reviewers uses this: a tag never changes who gets credits. */
+/** `ann+waka@example.com` is `ann@example.com`. Only the hints for reviewers use this: a tag never changes who gets credits. */
 const withoutTag = (email: string) => email.replace(/^([^@+]+)\+[^@]*@/, "$1@");
 const untaggedEmail = sql<string>`regexp_replace(${table.email}, '^([^@+]+)[+][^@]*@', '\\1@')`;
 
@@ -27,20 +27,20 @@ async function serializeApplications(rows: Application[]): Promise<PlatformEarly
     .flatMap(email => starterClaimHashes({ email, emailVerified: true, accounts: [] }).lookupHashes)]));
   const allHashes = [...hashes.values()].flat();
   const organizationIds = rows.flatMap(row => row.organizationId ? [row.organizationId] : []);
-  const [prior, claims, used, organizations] = await Promise.all([
+  const [prior, claims, related, organizations] = await Promise.all([
     db.select({ email: sql<string>`lower(${tables.user.email})` }).from(tables.user).where(and(
       inArray(sql`lower(${tables.user.email})`, rows.map(row => row.email)), sql`${tables.user.createdAt} < ${earlyAccessSince()}`,
     )),
     allHashes.length ? db.select({ hash: tables.starterCreditClaim.identityHash }).from(tables.starterCreditClaim)
       .where(inArray(tables.starterCreditClaim.identityHash, allHashes)) : [],
-    // Claims store the exact address, so one tag cannot be found from another. Used applications still have theirs.
-    db.selectDistinct({ email: untaggedEmail }).from(table)
-      .where(and(isNotNull(table.claimedAt), inArray(untaggedEmail, rows.map(row => withoutTag(row.email))))),
+    // Claims store the exact address, so one tag cannot be found from another. Applications still have theirs.
+    db.select({ id: table.id, email: untaggedEmail, claimedAt: table.claimedAt }).from(table)
+      .where(inArray(untaggedEmail, rows.map(row => withoutTag(row.email)))),
     organizationIds.length ? db.select({ id: tables.organization.id, name: tables.organization.name }).from(tables.organization)
       .where(inArray(tables.organization.id, organizationIds)) : [],
   ]);
   const oldEmails = new Set(prior.map(row => row.email));
-  const usedEmails = new Set(used.map(row => row.email));
+  const sameAddress = (row: Application) => related.filter(other => other.id !== row.id && other.email === withoutTag(row.email));
   const claimedHashes = new Set(claims.map(row => row.hash));
   const teams = new Map(organizations.map(row => [row.id, row]));
   return rows.map(row => ({
@@ -53,7 +53,8 @@ async function serializeApplications(rows: Application[]): Promise<PlatformEarly
     deletesAt: row.deletesAt?.toISOString() ?? null,
     organization: row.organizationId ? teams.get(row.organizationId) ?? null : null,
     existingAccount: oldEmails.has(row.email),
-    hadCredits: usedEmails.has(withoutTag(row.email)) || hashes.get(row.id)!.some(hash => claimedHashes.has(hash)),
+    hadCredits: sameAddress(row).some(other => other.claimedAt) || hashes.get(row.id)!.some(hash => claimedHashes.has(hash)),
+    sameAddressApplied: sameAddress(row).length > 0,
   }));
 }
 

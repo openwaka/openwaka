@@ -236,7 +236,7 @@ test("a new application replaces an unused one whose time is up, before the clea
   }
 });
 
-test("reviewers see that a tagged address had credits before, on any domain", async t => {
+test("reviewers see earlier credits and other applications of a tagged address, on any domain", async t => {
   t.mock.property(process, "env", { ...process.env, WAKA_EARLY_ACCESS_SINCE: "2030-01-01T00:00:00Z", WAKA_PLATFORM_API_TOKEN: token });
   const ids: string[] = [], claims: string[] = [];
   t.after(async () => {
@@ -248,24 +248,28 @@ test("reviewers see that a tagged address had credits before, on any domain", as
     ids.push(row.id);
     await db.update(tables.earlyAccessApplication).set({ email, ...(used && { status: "approved" as const, reviewedAt: new Date(), claimedAt: new Date() }) })
       .where(eq(tables.earlyAccessApplication.id, row.id));
-    return async () => (await (await getPlatformEarlyAccess(request(), row.id)).json()).application.hadCredits as boolean;
+    return async () => {
+      const item = GetPlatformEarlyAccessResponseSchema.parse(await (await getPlatformEarlyAccess(request(), row.id)).json()).application;
+      return [item.hadCredits, item.sameAddressApplied];
+    };
   };
   const name = randomUUID();
   // The plain address had the starter offer: its tags show it, other people and other domains do not.
   claims.push(...starterClaimHashes({ email: `${name}@example.test`, emailVerified: true, accounts: [] }).primaryHashes);
   await db.insert(tables.starterCreditClaim).values(claims.map(identityHash => ({ identityHash })));
-  assert.equal(await (await apply(`${name}+two@example.test`))(), true);
-  assert.equal(await (await apply(`${name}+a+b@example.test`))(), true);
-  assert.equal(await (await apply(`${name}x+two@example.test`))(), false);
-  assert.equal(await (await apply(`${name}+two@other.test`))(), false);
+  assert.deepEqual(await (await apply(`${name}+two@example.test`))(), [true, false]);
+  assert.deepEqual(await (await apply(`${name}+a+b@example.test`))(), [true, true]);
+  assert.deepEqual(await (await apply(`${name}x+two@example.test`))(), [false, false]);
+  assert.deepEqual(await (await apply(`${name}+two@other.test`))(), [false, false]);
 
-  // One tag used an approval: the plain address and another tag show it. A waiting application alone is no hint.
+  // Applications that wait at the same time show each other. Only a used one says that there were credits.
   const other = randomUUID();
   const plain = await apply(`${other}@example.test`);
+  assert.deepEqual(await plain(), [false, false]);
   const second = await apply(`${other}+two@example.test`);
-  assert.deepEqual([await plain(), await second()], [false, false]);
+  assert.deepEqual([await plain(), await second()], [[false, true], [false, true]]);
   await apply(`${other}+one+more@example.test`, true);
-  assert.deepEqual([await plain(), await second()], [true, true]);
+  assert.deepEqual([await plain(), await second()], [[true, true], [true, true]]);
   // An address that starts with + has no name to fall back to.
-  assert.equal(await (await apply(`+${other}@example.test`))(), false);
+  assert.deepEqual(await (await apply(`+${other}@example.test`))(), [false, false]);
 });

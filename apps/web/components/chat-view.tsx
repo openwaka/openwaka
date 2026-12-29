@@ -13,6 +13,7 @@ import "streamdown/styles.css";
 
 import { Conversation, ConversationContent, ConversationScrollButton } from "@/components/ai-elements/conversation";
 import { MessageResponse } from "@/components/ai-elements/message";
+import { useAppearance } from "@/components/appearance";
 import { ChannelLogo } from "@/components/brand-icons";
 import { webBatchCard } from "@waka/protocol/batch-selection";
 import { BatchApprovalChoices, ChatApprovalCard, ChatApprovalChoices } from "@/components/chat-approval-choices";
@@ -248,6 +249,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
   const conversation = place?.conversation ?? jobId;
   const thread = conversation ?? "chat";
   const main = !place;
+  const { appearance } = useAppearance();
   const { t, locale } = useLocale();
   const { orgId } = useWorkbenchOrg();
   const [nextStepSend] = React.useState(() => new NextStepSend());
@@ -1086,7 +1088,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
   }
 
   return (
-    <div className="relative mx-auto flex h-[calc(100svh-7.5rem)] w-full max-w-3xl flex-col md:h-[calc(100svh-6rem)]"
+    <div className={cn("relative mx-auto flex h-[calc(100svh-7.5rem)] w-full flex-col md:h-[calc(100svh-6rem)]", appearance.chatWidth === "standard" && "max-w-3xl")}
       {...drop}
     >
       {dropping}

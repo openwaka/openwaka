@@ -12,6 +12,7 @@ import { errorCopyKey } from "@/lib/error-copy";
 
 import { AccountContext } from "@/components/account-context";
 import { AccountUsage } from "@/components/account-usage";
+import { AppearanceSettings } from "@/components/appearance-settings";
 import { BrowserSignIns } from "@/components/browser-sign-ins";
 import { MicrosoftAccount } from "@/components/microsoft-account";
 import { OrgAvatar } from "@/components/org-avatar";
@@ -371,6 +372,8 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
           </SettingRow>
         </div>
       </Section>
+
+      <AppearanceSettings />
 
       {workbench.orgId ? <BrowserSignIns key={workbench.orgId} orgId={workbench.orgId} /> : null}
 

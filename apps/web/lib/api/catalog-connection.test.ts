@@ -2473,24 +2473,37 @@ describe("catalog org connection", { concurrency: 1 }, () => {
         connectionRequestId: webNewReq.id, providerConfigId: cfg.id, remoteProjectId: client.projectId,
       });
 
-      // 1b) Pre-rollout new unnamed attempt still initiated at provider + half-started unnamed attempt without requestId -> both deleted immediately.
-      const webInitReq = await client.link({ providerConfigId: cfg.id, userId: orgA, returnUri: "http://localhost:3000/connector/callback" });
-      const webInitId = randomUUID();
-      const webHalfId = randomUUID();
-      await db.insert(tables.connection).values([
-        {
-          id: webInitId, organizationId: orgA, provider: "slack", accountLabel: null, status: "pending",
-          connectedByUserId: admin, remoteUserId: orgA, startAttemptId: randomUUID(),
-          connectionRequestId: webInitReq.id, providerConfigId: cfg.id, remoteProjectId: client.projectId,
-        },
-        {
-          id: webHalfId, organizationId: orgA, provider: "slack", accountLabel: null, status: "pending",
-          connectedByUserId: admin, remoteUserId: orgA, startAttemptId: randomUUID(),
-          connectionRequestId: null, providerConfigId: cfg.id, remoteProjectId: client.projectId,
-        },
-      ]);
+      // 1b) Pre-rollout new unnamed attempt still initiated at provider: opening Integrations BEFORE consent must
+      // keep it invisible and pending (not deleted early), so a later third-party consent is still caught and revoked.
+      const webLateReq = await client.link({ providerConfigId: cfg.id, userId: orgA, returnUri: "http://localhost:3000/connector/callback" });
+      const webLateId = randomUUID();
+      await db.insert(tables.connection).values({
+        id: webLateId, organizationId: orgA, provider: "slack", accountLabel: null, status: "pending",
+        connectedByUserId: admin, remoteUserId: orgA, startAttemptId: randomUUID(),
+        connectionRequestId: webLateReq.id, providerConfigId: cfg.id, remoteProjectId: client.projectId,
+      });
 
-      // 1c) Pre-rollout in-flight reconnect of an existing named account -> must still complete cleanly.
+      // 1c) Pre-rollout chat attempt also still initiated when Integrations opens first, then consented later and finished via chat callback.
+      const chatLateReq = await client.link({ providerConfigId: cfg.id, userId: orgA, returnUri: "http://localhost:3000/connect/callback" });
+      const chatLateId = randomUUID();
+      const chatLateAttempt = randomUUID();
+      await db.insert(tables.connection).values({
+        id: chatLateId, organizationId: orgA, provider: "slack", accountLabel: null, status: "pending",
+        connectedByUserId: admin, remoteUserId: orgA, startAttemptId: chatLateAttempt,
+        connectionRequestId: chatLateReq.id, providerConfigId: cfg.id, remoteProjectId: client.projectId,
+      });
+
+      // 1d) Abandoned unnamed hidden attempt past ATTEMPT_TTL_MS -> cleaned up immediately on poll.
+      const staleReq = await client.link({ providerConfigId: cfg.id, userId: orgA, returnUri: "http://localhost:3000/connector/callback" });
+      const staleId = randomUUID();
+      await db.insert(tables.connection).values({
+        id: staleId, organizationId: orgA, provider: "slack", accountLabel: null, status: "pending",
+        connectedByUserId: admin, remoteUserId: orgA, startAttemptId: randomUUID(),
+        connectionRequestId: staleReq.id, providerConfigId: cfg.id, remoteProjectId: client.projectId,
+        updatedAt: new Date(Date.now() - ATTEMPT_TTL_MS - 60_000),
+      });
+
+      // 1e) Pre-rollout in-flight reconnect of an existing named account -> must still complete cleanly.
       const webReconnectReq = await client.link({ providerConfigId: cfg.id, userId: orgA, returnUri: "http://localhost:3000/connector/callback" });
       fixture.markConnected(webReconnectReq.id, "acct-reconnected-web");
       const webReconnectId = randomUUID();
@@ -2508,11 +2521,42 @@ describe("catalog org connection", { concurrency: 1 }, () => {
         ["Reconnecting Slack", "active"],
       ]);
       assert.equal(await db.query.connection.findFirst({ where: { id: webNewId } }), undefined);
-      assert.equal(await db.query.connection.findFirst({ where: { id: webInitId } }), undefined);
-      assert.equal(await db.query.connection.findFirst({ where: { id: webHalfId } }), undefined);
+      assert.equal(await db.query.connection.findFirst({ where: { id: staleId } }), undefined);
+      // Still-initiated attempts stay hidden in the UI yet pending in DB so delayed consent can still be revoked.
+      assert.equal((await db.query.connection.findFirst({ where: { id: webLateId } }))?.status, "pending");
+      assert.equal((await db.query.connection.findFirst({ where: { id: chatLateId } }))?.status, "pending");
       assert.ok(fixture.deletedAppIds.includes("acct-blocked-web"));
       assert.equal(fixture.hasApp("acct-blocked-web"), false);
       assert.equal(fixture.hasApp("acct-reconnected-web"), true);
+
+      // Delayed consent after opening Integrations: user later clicks Allow on the third-party page.
+      // Web poll catches and revokes the late web grant; chat callback catches and revokes the late chat grant.
+      fixture.markConnected(webLateReq.id, "acct-late-web");
+      fixture.markConnected(chatLateReq.id, "acct-late-chat");
+
+      const chatLateOutcome = await finishChatAttempt({
+        organizationId: orgA,
+        connectionId: chatLateId,
+        attemptId: chatLateAttempt,
+        requestId: chatLateReq.id,
+        label: "Late Chat Slack",
+      });
+      assert.deepEqual(chatLateOutcome, { state: "failed" });
+      assert.equal(await db.query.connection.findFirst({ where: { id: chatLateId } }), undefined);
+      assert.ok(fixture.deletedAppIds.includes("acct-late-chat"));
+      assert.equal(fixture.hasApp("acct-late-chat"), false);
+
+      const webPageAfterLate = await listServiceAccounts(actor(), "slack");
+      assert.ok(!("ok" in webPageAfterLate));
+      if ("ok" in webPageAfterLate) return;
+      assert.deepEqual(webPageAfterLate.accounts.map((a) => [a.label, a.status]).sort(), [
+        ["Existing Slack", "active"],
+        ["Reconnecting Slack", "active"],
+      ]);
+      assert.equal(await db.query.connection.findFirst({ where: { id: webLateId } }), undefined);
+      assert.ok(fixture.deletedAppIds.includes("acct-late-web"));
+      assert.equal(fixture.hasApp("acct-late-web"), false);
+
       const existingAfterWeb = await db.query.connection.findFirst({ where: { id: existingId } }).then(requireRow);
       assert.equal(existingAfterWeb.status, "active");
       assert.equal(existingAfterWeb.connectedAccountId, "acct-existing");

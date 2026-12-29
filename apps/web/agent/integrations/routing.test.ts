@@ -183,7 +183,7 @@ test("integration_search omits the effect parameter while keeping scheduled soci
 test("hides third-party chat-app connectors from connect, search and describe unless an account already exists", async t => {
   for (const service of ["slack", "slackbot", "telegram", "imessage", "microsoft_teams", "microsoft_teams_bot", "whatsapp", "chat_api_for_whatsapp"]) {
     assert.throws(() => connection({ action: "connect", service }), /Chat apps \(\/channels\)/);
-    assert.throws(() => connection({ action: "reconnect", service, source: "oomol", account: "Legacy" }), /Chat apps \(\/channels\)/);
+    assert.throws(() => connection({ action: "reconnect", service, source: "oomol", account: "Legacy" }), /expired and cannot be signed in to again/);
     assert.equal(connection({ action: "disconnect", service, source: "oomol", account: "Legacy" }).name, "connector_disconnect");
   }
   const org = await makeTestOrg();

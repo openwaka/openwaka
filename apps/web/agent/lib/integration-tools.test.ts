@@ -2598,26 +2598,8 @@ test("legacy hidden chat-app personal and team connections read, write after app
     assert.deepEqual(executed.at(-1), { providerConfigId: "pc_slack", userId: expectedUser, connectedAccountId: expectedAccount, input: writeArgs });
   }
 
-  // 3) Upstream automatic token refresh stays transparent across repeated executions; unrecoverable upstream expiry marks the row expired and blocks hidden reconnect.
+  // 3) Unauthorized teammate cannot access owner's ACTIVE personal legacy account (neither by scope nor by explicit account name).
   currentAction = readAction;
-  const continued = await execute.execute({ actionId: readAction.actionId, scope: "personal" }, ownerCtx);
-  assert.ok("result" in continued && continued.ok);
-  expireAccountId = "ca_legacy_personal";
-  await assert.rejects(
-    async () => execute.execute({ actionId: readAction.actionId, scope: "personal" }, ownerCtx),
-    /sign-in expired/i,
-  );
-  const expiredRow = await db.query.connection.findFirst({ where: { id: personalId } }).then(requireRow);
-  assert.equal(expiredRow.status, "expired");
-  const callsBeforeExpiredRetry = executed.length;
-  await assert.rejects(
-    async () => execute.execute({ actionId: readAction.actionId, scope: "personal" }, ownerCtx),
-    /Chat apps \(\/channels\), not Integrations/,
-  );
-  assert.equal(executed.length, callsBeforeExpiredRetry);
-  expireAccountId = null;
-
-  // 4) Unauthorized teammate cannot access owner's personal legacy account (neither by scope nor by explicit account name).
   const callsBeforeUnauth = executed.length;
   await assert.rejects(
     async () => execute.execute({ actionId: readAction.actionId, scope: "personal" }, teammateCtx),
@@ -2628,6 +2610,24 @@ test("legacy hidden chat-app personal and team connections read, write after app
     /Select a connected account/,
   );
   assert.equal(executed.length, callsBeforeUnauth);
+
+  // 4) Upstream automatic token refresh stays transparent across repeated executions; unrecoverable upstream expiry marks the row expired and reports it cannot be signed in to again (without claiming Chat apps can restore it).
+  const continued = await execute.execute({ actionId: readAction.actionId, scope: "personal" }, ownerCtx);
+  assert.ok("result" in continued && continued.ok);
+  expireAccountId = "ca_legacy_personal";
+  await assert.rejects(
+    async () => execute.execute({ actionId: readAction.actionId, scope: "personal" }, ownerCtx),
+    /expired and cannot be signed in to again.*Chat apps \(\/channels\) cannot restore/,
+  );
+  const expiredRow = await db.query.connection.findFirst({ where: { id: personalId } }).then(requireRow);
+  assert.equal(expiredRow.status, "expired");
+  const callsBeforeExpiredRetry = executed.length;
+  await assert.rejects(
+    async () => execute.execute({ actionId: readAction.actionId, scope: "personal" }, ownerCtx),
+    /expired and cannot be signed in to again.*Chat apps \(\/channels\) cannot restore/,
+  );
+  assert.equal(executed.length, callsBeforeExpiredRetry);
+  expireAccountId = null;
 
   // 5) Once disconnected, team legacy account can no longer execute and cannot start a new sign-in.
   await db.delete(tables.connection).where(eq(tables.connection.id, teamId));

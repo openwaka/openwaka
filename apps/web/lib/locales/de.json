@@ -1637,6 +1637,7 @@
   "connectorDisconnectAccountHint": "Zugriff widerrufen und dieses Konto entfernen.",
   "connectorDisconnectAccountConfirm": "Waka kann dieses Konto nicht mehr nutzen. Um es wieder zu nutzen, fügen Sie es erneut hinzu.",
   "connectorDisconnectAccountConfirmUnavailable": "Waka kann dieses Konto nicht mehr nutzen, und es lässt sich nicht erneut unter Integrationen hinzufügen.",
+  "connectorExpiredCannotReconnect": "Diese Verbindung ist abgelaufen und eine erneute Anmeldung ist nicht mehr möglich.",
   "connectorToastSaved": "Gespeichert",
   "connectorErrorSave": "Konnte nicht gespeichert werden",
   "customTab": "Eigene",

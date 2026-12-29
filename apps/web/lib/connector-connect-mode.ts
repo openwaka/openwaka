@@ -21,6 +21,9 @@ export const HIDDEN_CHAT_APP_CONNECTORS: ReadonlySet<string> = new Set([
 export const HIDDEN_CHAT_APP_MESSAGE =
   "Connect chat apps such as Slack, Microsoft Teams, Telegram, WhatsApp and iMessage on Chat apps (/channels), not Integrations.";
 
+export const HIDDEN_CHAT_APP_EXPIRED_MESSAGE =
+  "This connection has expired and cannot be signed in to again. Chat apps (/channels) cannot restore this legacy integration account; disconnect it on Integrations if it is no longer needed.";
+
 export function isHiddenCatalogService(service: string): boolean {
   return HIDDEN_CHAT_APP_CONNECTORS.has(service.trim().toLowerCase().replace(/[ -]+/g, "_"));
 }

@@ -323,7 +323,8 @@ export function AccountSections({
       {rows.map((account) => (
         <AccountItem key={account.id} href={`/connector/${encodeURIComponent(service)}/${encodeURIComponent(account.id)}`} label={account.label} status={account.status}
           // Restarting a reconnect would fail the sign-in in progress.
-          onReconnect={account.status === "expired" && account.canManage && connectable ? () => onReconnect(account) : undefined}>
+          onReconnect={account.status === "expired" && account.canManage && connectable ? () => onReconnect(account) : undefined}
+          statusNote={account.status === "expired" && !connectable ? t("connectorExpiredCannotReconnect") : undefined}>
           <AccountPerson account={account} />
           {externalPermissionsEnabled && account.scope === "team" && account.allowExternalChannels ? (
             <Badge variant="outline">{t("externalChannelBadge")}</Badge>
@@ -350,11 +351,12 @@ export function AccountGroup({ id, title, count, children }: { id: string; title
 }
 
 /** One account that opens its own page. The children are the grey line under its name. */
-export function AccountItem({ href, label, status, onReconnect, children }: {
+export function AccountItem({ href, label, status, onReconnect, statusNote, children }: {
   href: string;
   label: string;
   status: AccountRow["status"];
   onReconnect?: () => void;
+  statusNote?: string;
   children: React.ReactNode;
 }) {
   const { t } = useLocale();
@@ -375,6 +377,8 @@ export function AccountItem({ href, label, status, onReconnect, children }: {
             <Button type="button" variant="outline" size="sm" className="relative z-10 shrink-0" onClick={onReconnect}>
               {t("connectorReconnectAction")}
             </Button>
+          ) : statusNote ? (
+            <span className="text-[13px] text-muted-foreground">{statusNote}</span>
           ) : null}
         </div>
       )}
@@ -524,6 +528,9 @@ export function ConnectorAccountView({ service, accountId }: { service: string; 
             ) : null}
           </div>
           <p className="text-sm text-muted-foreground">{card.displayName}</p>
+          {account.status === "expired" && !connectable ? (
+            <p className="text-sm text-muted-foreground">{t("connectorExpiredCannotReconnect")}</p>
+          ) : null}
         </div>
       </div>
 

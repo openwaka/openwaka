@@ -4,6 +4,7 @@ import { after } from "next/server.js";
 
 import { appBaseURL } from "./auth/origin";
 import { isPlaceholderEmail } from "./auth/placeholder-email";
+import { isHiddenCatalogService } from "./connector-connect-mode";
 import { emailSenderFromEnv, type EmailMessage, type EmailSender } from "./email";
 import { renderEmailHtml } from "./email-layout";
 import { emailLocale, localeTag, type Locale } from "./locale";
@@ -176,7 +177,12 @@ function en(notice: Notice): Content {
         : [`${notice.admin} returned your skill. The reason: ${notice.returnReason}`, "Tell Waka what to change and it will submit the skill again."],
       action: { label: "Open Waka", path: "/chat" }, reason: "You received this because you submitted this skill.",
     };
-    case "connector_expired": return {
+    case "connector_expired": return isHiddenCatalogService(notice.provider) ? {
+      subject: `${notice.service} connection expired in Waka`, title: [{ accent: notice.service }, " connection expired"],
+      paragraphs: [`The connection for ${notice.service} (${notice.account}) in ${notice.team} has expired and cannot be signed in to again. Automations that need it will fail, and ones started by its events stay paused.`],
+      action: { label: "View connection", path: servicePath(notice.provider) },
+      reason: "You received this because you manage this connection.",
+    } : {
       subject: `Reconnect ${notice.service} in Waka`, title: ["Reconnect ", { accent: notice.service }],
       paragraphs: [`The sign-in for ${notice.service} (${notice.account}) in ${notice.team} expired, so Waka cannot use it until it is reconnected. Automations that need it will fail until then. Ones started by its events stay paused until someone resumes them.`],
       action: { label: "Reconnect", path: servicePath(notice.provider) },
@@ -300,7 +306,12 @@ function zh(notice: Notice): Content {
         : [`${notice.admin}退回了你提交的技能，原因是：${notice.returnReason}`, "告诉 Waka 怎么改，它改好后会再帮你提交。"],
       action: { label: "打开 Waka", path: "/chat" }, reason: "你收到这封邮件，是因为你提交了这个技能。",
     };
-    case "connector_expired": return {
+    case "connector_expired": return isHiddenCatalogService(notice.provider) ? {
+      subject: `Waka 中的 ${notice.service} 连接已失效`, title: [{ accent: notice.service }, " 连接已失效"],
+      paragraphs: [`「${notice.team}」中 ${notice.service}（${notice.account}）的此连接已失效，无法重新登录。依赖它的自动任务将会失败；由它的事件触发的任务会保持暂停。`],
+      action: { label: "查看连接", path: servicePath(notice.provider) },
+      reason: "你收到这封邮件，是因为你管理这个连接。",
+    } : {
       subject: `请在 Waka 中重新连接 ${notice.service}`, title: ["请重新连接 ", { accent: notice.service }],
       paragraphs: [`「${notice.team}」中 ${notice.service}（${notice.account}）的登录已过期，重新连接前 Waka 无法使用它，依赖它的自动任务也会失败。由它的事件触发的任务会一直暂停，直到有人手动恢复。`],
       action: { label: "重新连接", path: servicePath(notice.provider) },
@@ -424,7 +435,12 @@ function pt(notice: Notice): Content {
         : [`${notice.admin} devolveu a sua habilidade. O motivo: ${notice.returnReason}`, "Diga à Waka o que mudar e ela envia a habilidade de novo."],
       action: { label: "Abrir a Waka", path: "/chat" }, reason: "Você recebeu este e-mail porque enviou esta habilidade.",
     };
-    case "connector_expired": return {
+    case "connector_expired": return isHiddenCatalogService(notice.provider) ? {
+      subject: `Conexão de ${notice.service} expirou na Waka`, title: ["Conexão de ", { accent: notice.service }, " expirou"],
+      paragraphs: [`A conexão de ${notice.service} (${notice.account}) em ${notice.team} expirou e não pode ser reconectada. As automações que dependem dela vão falhar, e as iniciadas por eventos dela continuam pausadas.`],
+      action: { label: "Ver conexão", path: servicePath(notice.provider) },
+      reason: "Você recebeu este e-mail porque gerencia esta conexão.",
+    } : {
       subject: `Reconecte ${notice.service} na Waka`, title: ["Reconecte ", { accent: notice.service }],
       paragraphs: [`O acesso a ${notice.service} (${notice.account}) em ${notice.team} expirou, e a Waka não pode usá-lo até que seja reconectado. As automações que dependem dele vão falhar até lá. As iniciadas por eventos dele ficam pausadas até que alguém as retome.`],
       action: { label: "Reconectar", path: servicePath(notice.provider) },
@@ -548,7 +564,12 @@ function de(notice: Notice): Content {
         : [`${notice.admin} hat Ihren Skill zurückgegeben. Der Grund: ${notice.returnReason}`, "Sagen Sie Waka, was geändert werden soll, dann reicht Waka den Skill erneut ein."],
       action: { label: "Waka öffnen", path: "/chat" }, reason: "Sie erhalten diese E-Mail, weil Sie diesen Skill eingereicht haben.",
     };
-    case "connector_expired": return {
+    case "connector_expired": return isHiddenCatalogService(notice.provider) ? {
+      subject: `Verbindung zu ${notice.service} in Waka abgelaufen`, title: [{ accent: notice.service }, "-Verbindung abgelaufen"],
+      paragraphs: [`Die Verbindung für ${notice.service} (${notice.account}) in ${notice.team} ist abgelaufen und eine erneute Anmeldung ist nicht mehr möglich. Automatisierungen, die sie brauchen, schlagen fehl, und durch Ereignisse dieses Kontos gestartete bleiben pausiert.`],
+      action: { label: "Verbindung ansehen", path: servicePath(notice.provider) },
+      reason: "Sie erhalten diese E-Mail, weil Sie diese Verbindung verwalten.",
+    } : {
       subject: `${notice.service} in Waka erneut verbinden`, title: [{ accent: notice.service }, " erneut verbinden"],
       paragraphs: [`Die Anmeldung für ${notice.service} (${notice.account}) in ${notice.team} ist abgelaufen. Waka kann sie erst nach dem erneuten Verbinden nutzen, und Automatisierungen, die sie brauchen, schlagen bis dahin fehl. Durch Ereignisse dieses Kontos gestartete bleiben pausiert, bis jemand sie fortsetzt.`],
       action: { label: "Erneut verbinden", path: servicePath(notice.provider) },

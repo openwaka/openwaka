@@ -12,6 +12,7 @@ import { slackThreadTarget } from "./slack-auth";
 import { readSlackRoom, slackChannelHasMember, SLACK_VERIFICATION_MS, slackUnanswered, verifiedSlackAudience, type CanvasComment, type SlackAudience } from "./slack-channel-meta";
 import { resolveSlackMember, scheduledSlackMember } from "./slack-member";
 import { isExternalSlackSender, memberScope, requireMember, verifiedExternalSlackRoom, type MemberAuth } from "./tool-support";
+import { webGoalRoom } from "./web-conversation";
 
 export type SlackReviewRecipient = { userId: string; memberId: string; slackUserId: string };
 type ChatAudience = {
@@ -235,8 +236,10 @@ function readRoomOnce(auth: MemberAuth, principalKey: string, signal?: AbortSign
 export async function chatAudience(auth: MemberAuth, readScope?: AbortSignal | { id: string } | null): Promise<ChatAudience> {
   const principal = auth.current;
   if (!principal) return unknown;
-  // Set at admission when the goal has colleagues. The turn keeps it, whoever is added or removed meanwhile.
-  if (principal.authenticator === "waka-web" && principal.attributes.webAudience) return { audience: "private", teamAllowed: true };
+  // Set at admission when the goal has colleagues or reports to a shared destination (such as a Teams room).
+  if (principal.authenticator === "waka-web" && (principal.attributes.webAudience || (isGoalWake(principal) && !principal.attributes.goalReportsPrivately))) {
+    return { audience: "private", teamAllowed: true };
+  }
   if (principal.authenticator !== "waka-slack" && principal.authenticator !== "waka-teams") {
     return ["waka-web", "waka-telegram", "waka-whatsapp", "waka-imessage", "waka-email"].includes(principal.authenticator) ? { audience: "direct", teamAllowed: true } : unknown;
   }
@@ -406,6 +409,20 @@ export function workspaceGuidanceAllowed(auth: MemberAuth, room: ChatAudience) {
   const attrs = auth.current?.attributes;
   if (!room.teamAllowed || !teamAudience(room.audience)) return false;
   return attrs?.scheduledOccurrenceId ? attrs.scheduledVisibility === "org" : Boolean(memberScope(auth)?.memberId);
+}
+
+/** Private 1:1 web chats and privately-reporting solo web goals may access the caller's private/shared Slack channels; shared or externally-reporting web goals stay isolated to public channels. */
+export async function webSlackAudience(
+  auth: MemberAuth,
+  member: { orgId: string; userId: string; memberId: string },
+): Promise<"direct" | "private"> {
+  const attrs = auth.current?.attributes;
+  if (attrs?.webAudience) return "private";
+  if (isGoalWake(auth.current)) {
+    if (!attrs?.goalReportsPrivately) return "private";
+    if (await webGoalRoom(member, String(attrs.webThreadId))) return "private";
+  }
+  return "direct";
 }
 
 /** Interactive web chat or a web goal wake (timer or event trigger). Ordinary web scheduled tasks/event runs stay excluded. */

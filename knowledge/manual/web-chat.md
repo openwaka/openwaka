@@ -37,9 +37,10 @@ If unlocked, pick **Balanced** or **Smart** in the message box for your next mes
 - Drop files anywhere in chat. With space for another file, pasting 2,000 characters or 30 lines creates a text attachment. Choose **Keep inline** to put it back in your message. Completed uploads remain in your private files.
 - You can close the page while Waka works; coming back on any device shows "Still working…" for up to 30 minutes (later answers still appear), or Waka's question/approval if waiting. Press **Stop** or send another message anytime. Requests stopped for credits [continue here](top-ups.md) after a top-up if noted.
 - Files Waka sends arrive as private download links; images (PNG, JPEG, GIF, WebP) and videos (MP4, WebM, MOV) also display inline and expand on click. Other files (including SVG) and [Docs](online-docs.md) show an icon and one card at the end of the reply in first-mentioned order; click either to download or open.
-- Click an email address in a reply to copy it.
-- Below each finished reply, Copy copies the whole reply as Markdown. Replies that ask for an approval or a sign-in have no Copy button.
-- A note above the message box can point to chat apps you have not linked yet. You can dismiss it.
+- Click an email address to copy it.
+- Below each finished reply, Copy copies the whole reply as Markdown (hidden on approvals or sign-ins).
+- With Slack connected and a matching verified email (full member), web chat can list joined Slack channels, read history/files and post or reply in threads (internal direct; external asks unless auto-post is on).
+- A dismissible note above the box can point to unlinked chat apps.
 
 ## Limits and boundaries
 

@@ -15,13 +15,13 @@ ownerDoc: docs/channels.md
 
 DM or @mention Waka, or reply in a followed thread. Threads are shared by default. See [forms](slack-forms.md), [canvases](slack-canvas.md), [lists](slack-lists.md) and [search](slack-search.md).
 
-A top-level @mention includes up to 20 messages from the last 24 hours (sometimes 15 a minute). Ask about older messages, threads or files (up to 100 MB).
+A top-level @mention includes up to 20 messages from the last 24h (sometimes 15/min). Ask about older messages, threads or files (up to 100 MB).
 
-Waka greets channels, listing team tools internally when team accounts are on. It welcomes installers and full members opening or messaging an empty DM. Auto uses their language, then an admin’s, then English. Greetings, waves, DM `help`, `!stop` and `!mute` are free; channel `help` is billed.
+Waka greets channels, listing team tools internally when team accounts are on, and welcomes installers and full members opening/messaging an empty DM (Auto: their locale, admin's, then English). Greetings, waves, DM `help`, `!stop`, `!mute` are free; channel `help` is billed.
 
 ## Availability and prerequisites
 
-Admin invitations are fixed DMs (not for guests, bots or removed members; one reminder after 1 day, 7-day reset, uncertain sends never retry, no console control).
+Admin invitations are fixed DMs (no guests/bots/removed members; 1 reminder after 1d, 7d reset, no retry on uncertain sends, no console control).
 
 - Chat apps shows availability. Admins need Slack install rights.
 - One team per workspace and vice versa. Disconnect to switch.
@@ -39,8 +39,8 @@ Admins set unlocked [models](model-selection.md): `!fast` or `!deep`.
 3. Full members press **Stop** or send `!stop` for the latest thread reply (only yours in DMs). `!stop` also ends your request [waiting for credits](top-ups.md). Schedules continue.
 4. Reply without @Waka for 7 days after each Waka post, file or greeting. In channels, `!mute` pauses thread replies for 7 days but keeps context. @Waka resumes.
 5. Sign-in cards open only for you. They, replies and [scheduled results](scheduled-tasks.md) usually stay in the thread. After a task in a DM or internal room, Waka may add up to 3 follow-up buttons below the reply (requester only; clears on a new message; off in Members → Settings).
-6. Request a post or paste a thread link for a reply. Posts elsewhere name you if known. Waka must belong, as must you in private or shared ones. Outsiders can only post here with automatic posts on.
-7. Ask “Summarize #sales daily.” Waka reads private and shared channels only there or in your DM. So do scheduled automations (verified creator needed for other channels; never DMs). DM history stays in that DM. Ask “Who reacted ✅?” internally (up to 20 per emoji).
+6. Request a post or paste a thread link for a reply (also from web chat/goals for verified full members). Posts elsewhere name you if known. Waka must belong, as must you in private or shared ones. Outsiders can only post here with automatic posts on.
+7. Ask “Summarize #sales daily.” Waka reads private and shared channels only there, in your DM, or in private web chat/goals. Scheduled automations follow this too (verified creator needed; never DMs). DM history stays in that DM. Ask “Who reacted ✅?” internally (up to 20 per emoji).
 8. Ask “DM Alice: does Friday work?” Waka sends it, or shows a card if unsure. Say “let me approve first” to review it. Use handles for namesakes. DMs name you. From a channel thread, the DM links it if Alice can open it. Alice replies there or only to you, by asking or on a card. Self-messages work. Slack Connect, guest and unverified rooms have no search or teammate DMs. Only interactive chats there read local history. Group DMs take 2–7 full members with you.
 
 Admins disconnect in **Chat apps → Slack → Manage → Connection**, not chat. Disconnecting or uninstalling stops replies and clears cached data. Unless reconnected, Slack chats, triggers, channel memory and Slack-only members are deleted within 14 business days. Switching workspaces does too, except console members’ chats.

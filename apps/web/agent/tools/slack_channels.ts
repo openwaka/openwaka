@@ -3,10 +3,10 @@ import { z } from "zod";
 
 import { joinedSlackChannels } from "../../lib/slack-joined-channels";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
-import { chatAudience, hasWebSlackTools, isWebSlackCaller, slackReadAccess, turnChatAudience } from "../lib/chat-audience";
+import { chatAudience, hasWebSlackTools, isWebSlackCaller, slackReadAccess, turnChatAudience, webSlackAudience } from "../lib/chat-audience";
 import { slackChannelHasMember, SLACK_VERIFICATION_MS } from "../lib/slack-channel-meta";
 import { slackActor } from "../lib/slack-post";
-import { memberScope } from "../lib/tool-support";
+import { requireMember } from "../lib/tool-support";
 
 const listChannels = defineTool({
   availableInSubagents: false,
@@ -22,13 +22,15 @@ const listChannels = defineTool({
     const deadline = AbortSignal.any([ctx.abortSignal, AbortSignal.timeout(SLACK_VERIFICATION_MS)]);
     let botToken: string;
     let slackUserId: string;
+    let isDirect = room.audience === "direct";
     if (isWebSlackCaller(auth.current)) {
-      const scope = memberScope(auth);
-      if (!scope?.userId || !scope.memberId || !room.teamAllowed) {
+      const verified = await requireMember(auth);
+      if (!verified.userId || !verified.memberId || !room.teamAllowed) {
         throw new Error("Channel discovery requires a verified internal chat with Slack connected.");
       }
+      isDirect = (await webSlackAudience(auth, { orgId: verified.orgId, userId: verified.userId, memberId: verified.memberId })) === "direct";
       try {
-        const resolved = await slackActor({ organizationId: scope.orgId, userId: scope.userId }, deadline);
+        const resolved = await slackActor({ organizationId: verified.orgId, userId: verified.userId }, deadline);
         botToken = resolved.connection.botToken;
         slackUserId = resolved.slackUserId;
       } catch (error) {
@@ -47,7 +49,7 @@ const listChannels = defineTool({
     const joined = await joinedSlackChannels(botToken, deadline, true);
     const needle = query?.toLowerCase();
     // Others in a shared room may not belong to the requester's private channels, so even the names stay out of it.
-    const nameable = room.audience === "direct" ? joined
+    const nameable = isDirect ? joined
       : joined.filter(ch => (!ch.isPrivate && !ch.isExternal) || ch.id === room.room?.[1]);
     const matches = nameable.filter(ch => !needle || ch.name.toLowerCase().includes(needle));
     const restricted = matches.filter(ch => ch.isPrivate || ch.isExternal).slice(0, 20);

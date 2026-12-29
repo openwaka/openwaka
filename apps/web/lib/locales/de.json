@@ -1008,6 +1008,7 @@
   "eventNoOutput": "Keine Ausgabe (wird übersprungen)",
   "eventNewLink": "Neuer Einrichtungslink",
   "eventOpenLink": "Einrichtungslink öffnen",
+  "chatWithdrawApproval": "Eine Rückfrage zieht die obige Genehmigungskarte zurück.",
   "eventDemo": "Beispiel einsetzen",
   "eventDemoTitle": "Bestellmeldungen",
   "eventDemoInstruction": "Fasse Bestellnummer und Betrag in einem Satz zusammen.",

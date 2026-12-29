@@ -1008,6 +1008,7 @@
   "eventNoOutput": "Sem resultado (seria ignorado)",
   "eventNewLink": "Novo link de configuração",
   "eventOpenLink": "Abrir link de configuração",
+  "chatWithdrawApproval": "Enviar outra pergunta vai retirar o cartão de aprovação acima.",
   "eventDemo": "Usar exemplo",
   "eventDemoTitle": "Avisos de pedidos",
   "eventDemoInstruction": "Resuma o número e o valor do pedido em uma frase.",

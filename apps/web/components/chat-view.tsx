@@ -792,6 +792,12 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
   );
   const [loaded] = React.useState(() => new Set(initialMessages.map(message => message.id)));
   const suggestionId = React.useId();
+  const warningId = React.useId();
+  // The web adapter consumes exact options as answers. A free-form follow-up
+  // supersedes the open card, even when the same action is offered again later.
+  const approval = activePromptId && activePromptId === approvalId ? resolvedPrompts[lastIndex]?.prompt : null;
+  const withdrawsApproval = approval && !running && !stopping && !attachments.blocked &&
+    (attachments.files.length > 0 || (!!draft.trim() && (!!webBatchCard(approval.body) || !answersPrompt(draft, approval.options))));
   const [actionPollTick, setActionPollTick] = React.useState(0);
   const lastAssistantId = messages.at(-1)?.role === "assistant" ? messages.at(-1)!.id : null;
   const nextStep = useNextStep({
@@ -865,7 +871,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
       <RejectedDrafts drafts={rejected} canRestore={emptyDraft}
         restore={user => { restoreDraft(user); input.current?.focus(); }}
         discard={discard} />
-      {main ? <ChatAppsHint chatApps={chatApps} /> : null}
+      {main && !running ? <ChatAppsHint chatApps={chatApps} /> : null}
       <ChatQueue items={queue} paused={paused} canSend={!stopping && !activePromptId} canEdit={emptyDraft}
         onAction={(action, item) => {
           setQueue(current => current.filter(entry => entry.id !== item.id));
@@ -912,45 +918,8 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
             ))}
           </ul>
         )}
-        {running && !activePromptId && (
-          <div className="flex justify-end px-2 pt-2">
-            <div role="group" title={t("chatModeHint")} aria-label={t("chatModeHint")} className="flex rounded-lg bg-muted p-0.5 text-xs">
-              {(["steer", "queue"] as const).map(value => (
-                <button key={value} type="button" aria-pressed={mode === value}
-                  className="rounded-md px-3 py-1.5 font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm"
-                  onClick={() => {
-                    setMode(value);
-                    try { localStorage.setItem(SEND_MODE_KEY, value); } catch { /* Private browsing can disable storage. */ }
-                    input.current?.focus();
-                  }}>{t(value === "queue" ? "chatQueue" : "chatSteer")}</button>
-              ))}
-            </div>
-          </div>
-        )}
-        {/* With the model picker, a narrow box gives the text a line of its own above the controls. */}
-        <div className={cn("flex items-end gap-1.5 py-2 pr-2 pl-2.5", tiers && "@max-lg:flex-wrap")}>
-          <input
-            ref={filePicker}
-            className="hidden"
-            multiple
-            onChange={(event) => {
-              attachments.add(event.currentTarget.files ?? [], "picker");
-              event.currentTarget.value = "";
-              input.current?.focus();
-            }}
-            tabIndex={-1}
-            type="file"
-          />
-          <button
-            type="button"
-            onClick={() => filePicker.current?.click()}
-            aria-label={t("chatAttach")}
-            title={t("chatAttach")}
-            className="flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-          >
-            <Paperclip aria-hidden className="size-[18px]" />
-          </button>
-          <div className={cn("relative min-w-0 flex-1", tiers && "@max-lg:order-first @max-lg:basis-full")}>
+        <div className="px-4 pt-3">
+          <div className="relative min-w-0">
             {showMirror ? <ComposerSkillMirror mirrorRef={mirror} parts={skillCommand} text={draft} models={commands} /> : null}
             {/* There before its text, because screen readers announce only what changes in it. */}
             {main ? <span id={suggestionId} role="status" className="sr-only">{nextStep.text ? t("chatNextStep", { text: nextStep.text }) : null}</span> : null}
@@ -1020,7 +989,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
               }}
               placeholder={nextStep.text ? "" : placeholder}
               aria-label={placeholder}
-              aria-describedby={nextStep.text ? suggestionId : undefined}
+              aria-describedby={withdrawsApproval ? warningId : nextStep.text ? suggestionId : undefined}
               className={cn(
                 "field-sizing-content z-10 block min-h-9 w-full resize-none overflow-x-hidden overflow-y-auto bg-transparent outline-none placeholder:text-subtle-foreground",
                 nextStep.text ? "absolute inset-0 h-full" : "relative max-h-52",
@@ -1029,12 +998,56 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
               )}
             />
           </div>
-          <ComposerModelPicker settings={settings} value={tier} className="@max-lg:mr-auto"
+          {withdrawsApproval && (
+            <p id={warningId} role="status" className="pb-2 text-sm text-amber-800 dark:text-amber-300">
+              {t("chatWithdrawApproval")}
+            </p>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5 px-2 pb-2">
+          <input
+            ref={filePicker}
+            className="hidden"
+            multiple
+            onChange={(event) => {
+              attachments.add(event.currentTarget.files ?? [], "picker");
+              event.currentTarget.value = "";
+              input.current?.focus();
+            }}
+            tabIndex={-1}
+            type="file"
+          />
+          <button
+            type="button"
+            onClick={() => filePicker.current?.click()}
+            aria-label={t("chatAttach")}
+            title={t("chatAttach")}
+            className="flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
+            <Paperclip aria-hidden className="size-[18px]" />
+          </button>
+          <ComposerModelPicker settings={settings} value={tier}
             steersCurrentReply={running && !activePromptId && mode === "steer"}
             onChange={next => {
               setTier(next);
               if (next === "smart") trackProductEvent("waka_model_command", { org_id: orgId, command: "deep", stage: "selected" });
             }} />
+          <div className="flex-1" />
+          {running && !activePromptId && (
+            <div className="flex justify-end @max-lg:order-last @max-lg:basis-full">
+              <div role="group" title={t("chatModeHint")} aria-label={t("chatModeHint")} className="flex rounded-lg bg-muted p-0.5 text-xs">
+                {(["steer", "queue"] as const).map(value => (
+                  <button key={value} type="button" aria-pressed={mode === value}
+                    className="rounded-md px-2 py-1.5 font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm"
+                    onClick={() => {
+                      setMode(value);
+                      try { localStorage.setItem(SEND_MODE_KEY, value); } catch { /* Private browsing can disable storage. */ }
+                      input.current?.focus();
+                    }}>{t(value === "queue" ? "chatQueue" : "chatSteer")}</button>
+                ))}
+              </div>
+            </div>
+          )}
           {stoppable && (
             <button
               type="button"

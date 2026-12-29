@@ -586,6 +586,10 @@ test("Site publish and preview support renaming atomically while preserving old-
   assert.equal(v2.doc.title, "Client room");
   assert.equal(calls.lastDeployTitle, "Client room");
   assert.equal((await readDoc({ ...actor, docId })).doc.title, "Client room");
+  const snapshotStream = await blobs.objects().openStream(`${org}/docs/${docId}/${v2.version.id}/index.html`);
+  assert.ok(snapshotStream);
+  const snapshotHtml = await new Response(snapshotStream.body).text();
+  assert.match(snapshotHtml, /<title>Client room<\/title>/);
   assert.deepEqual(calls.authAppNames.at(-1), { branch: "production", name: "Client room" });
 
   // 3. Preview with a new title deploys preview with WAKA_SITE_TITLE, sets preview Neon Auth name, and keeps live title untouched until promote.

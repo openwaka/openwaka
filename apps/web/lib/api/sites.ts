@@ -367,7 +367,7 @@ export async function publishSite(input: {
       requireSiteLiveDataNames(files, effectiveSources);
     }
     const url = siteUrl(doc.id);
-    const title = doc.title.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+    const title = targetTitle.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
     const bytes = Buffer.from(`<!doctype html><html><head><meta charset="utf-8"><title>${title}</title></head><body><a href="${url}">${title}</a></body></html>`);
     async function verifyLiveDataApproval(tx: Database, target: Doc, latestVersionId: string | null) {
       const lockedCurrent = latestVersionId ? await docDataSources(latestVersionId, tx) : [];

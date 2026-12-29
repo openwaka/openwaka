@@ -29,8 +29,17 @@ const PENDING_REFRESH_MS = 5_000;
 export type Chat = ReturnType<typeof createChat>;
 export type OpenPrompt = NonNullable<ReturnType<Chat["open"]>>;
 
-/** What outlives the page of each conversation: what was last read of it, to show while the server answers, the IDs of what was written here, and what Waka suggested to write next. */
-export type Kept = Map<string, { messages: ChatMessage[] | null; written: Set<string>; step: Signal<NextStep | null> }>;
+/**
+ * What this app sent and has not seen in history yet. `shown` is how it stands in the conversation, unless the person did not write it.
+ * `posting` means the server has not answered yet, `known` that it confirmed the message, and `suggested` is the suggestion that the words began as.
+ */
+type Unsettled = { id: string; text: string; files: Upload[]; at: number; shown: ChatMessage | null; own: boolean; posting: boolean; known: boolean; suggested: string | null };
+
+/**
+ * What outlives the page of each conversation: what was last read of it, to show while the server answers, the IDs of what was written here,
+ * what Waka suggested to write next, and what is on its way. The page is made again when the window becomes wide or narrow.
+ */
+export type Kept = Map<string, { messages: ChatMessage[] | null; written: Set<string>; step: Signal<NextStep | null>; unsettled: Unsettled[] }>;
 
 /**
  * The member's own conversation with Waka, which is the web chat page's too, or the one about a job. `onChange` is called when the server took
@@ -38,7 +47,7 @@ export type Kept = Map<string, { messages: ChatMessage[] | null; written: Set<st
  */
 export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void) {
   const place = job?.id ?? "chat";
-  const record = kept.get(place) ?? { messages: null, written: new Set<string>(), step: signal<NextStep | null>(null) };
+  const record = kept.get(place) ?? { messages: null, written: new Set<string>(), step: signal<NextStep | null>(null), unsettled: [] };
   kept.set(place, record);
   const messages = signal<ChatMessage[]>(record.messages ?? []);
   const loaded = signal(record.messages !== null);
@@ -61,8 +70,6 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
   const stopFailed = signal(false);
   /** What never reached the server, for the person to send again. */
   const returned = signal<{ text: string; files: Upload[]; suggested: string | null } | null>(null);
-  /** What this app sent and has not seen in history yet. `known` means the server confirmed it, and `suggested` is the suggestion that its words began as. */
-  let unsettled: { id: string; text: string; files: Upload[]; own: boolean; known: boolean; suggested: string | null }[] = [];
   let closed = false;
 
   const items = computed<ChatMessage[]>(() => {
@@ -133,18 +140,19 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
   });
 
   /** The server has this message. */
-  function confirm(message: (typeof unsettled)[number]) {
+  function confirm(message: Unsettled) {
     if (!message.known && message.suggested) countNextStep(place, { action: "sent", edited: message.text !== message.suggested });
     message.known = true;
   }
 
   /** Ends the wait on what history holds. What the server does not have goes back to the person, and is never sent again by itself. */
   function finish(next: ChatMessage[], delivered: boolean) {
+    const { unsettled } = record;
     const last = unsettled.at(-1);
     const lost = unsettled.filter((sent) => !(delivered && sent === last) && !next.some((message) => message.id === sent.id));
     const own = lost.filter((sent) => sent.own);
     for (const sent of unsettled) if (!lost.includes(sent)) confirm(sent);
-    unsettled = [];
+    record.unsettled = [];
     whole = false;
     batch(() => {
       keep(next);
@@ -160,9 +168,9 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
     const started = Date.now();
     for (let pause = 500; !closed && sending() === id; pause = Math.min(pause * 2, Date.now() - started < PENDING_REFRESH_MS ? 2_000 : PENDING_REFRESH_MS)) {
       const result = await load(id).catch(() => null);
-      if (sending() !== id) return;
-      const sent = unsettled.find((message) => message.id === id);
-      const late = refused || Date.now() - started >= PENDING_REFRESH_MS;
+      if (closed || sending() !== id) return;
+      const sent = record.unsettled.find((message) => message.id === id);
+      const late = !sent?.posting && (refused || Date.now() - started >= PENDING_REFRESH_MS);
       if (result) {
         const { running, handled, pending: open } = result.history;
         // Waka can go on after a card it showed. The card is then not its reply.
@@ -176,7 +184,7 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
         if (sent && pending) confirm(sent);
       } else if (sent && !sent.known && late) {
         // Nobody answers, and the server never said it has the message.
-        const lost = new Set(unsettled.filter((message) => !message.known).map((message) => message.id));
+        const lost = new Set(record.unsettled.filter((message) => !message.known).map((message) => message.id));
         return finish(messages().filter((message) => !lost.has(message.id)), false);
       }
       await new Promise((resolve) => setTimeout(resolve, pause));
@@ -193,26 +201,29 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
     record.written.add(id);
     const stored = files.flatMap((file) => file.stored ?? []);
     const hidden = text === WEB_CHAT_INTRO || Boolean(metadata?.job?.quiet);
-    unsettled.push({ id, text, files, own: !hidden && (!metadata || Boolean(metadata.job)), known: false, suggested });
+    const at = Date.now();
+    const shown: ChatMessage | null = hidden ? null : { id, role: "user", text, at: new Date(at).toISOString(), files: stored.map(({ url, filename }) => asFile(url, filename)) };
+    const sent: Unsettled = { id, text, files, at, shown, own: !hidden && (!metadata || Boolean(metadata.job)), posting: true, known: false, suggested };
+    record.unsettled.push(sent);
     batch(() => {
       caughtUp.set(true);
-      wait(id, Date.now());
-      if (!hidden) messages.update((current) => [...current, { id, role: "user", text, at: new Date().toISOString(), files: stored.map(({ url, filename }) => asFile(url, filename)) }]);
+      wait(id, at);
+      if (shown) messages.update((current) => [...current, shown]);
     });
     let refused = false;
     try {
       const parts = [...stored.map(({ url, filename, mediaType }) => ({ type: "file", url, filename, mediaType })), ...(text ? [{ type: "text", text }] : [])];
       const response = await api(CHAT, { method: "POST", body: { id: place, messages: [{ id, role: "user", parts, metadata }] } });
+      sent.posting = false;
       if (response.status === 409) {
         // The card was answered already, here or on another device. What came of it is in history.
-        unsettled = [];
+        record.unsettled = [];
         batch(() => { messages.update((current) => current.filter((message) => message.id !== id)); sending.set(null); });
         return void await refresh();
       }
       refused = !response.ok;
       if (response.ok && response.body) {
-        const sent = unsettled.find((message) => message.id === id);
-        if (sent) confirm(sent);
+        if (record.unsettled.includes(sent)) confirm(sent);
         onChange();
         let raw = "";
         let rest = "";
@@ -232,6 +243,7 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
       }
     } catch {
       // A dropped connection says nothing about the turn. History does.
+      sent.posting = false;
     }
     await settle(id, refused);
   }
@@ -265,6 +277,17 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
     const { text, ...start } = job.start;
     loaded.set(true);
     void send(text, { job: start });
+  }
+
+  /** Goes on waiting for what an earlier page of this conversation sent. */
+  function follow({ id, at }: Unsettled) {
+    batch(() => {
+      loaded.set(true);
+      caughtUp.set(true);
+      wait(id, at);
+      messages.update((current) => [...current, ...record.unsettled.flatMap(({ shown }) => shown ?? [])]);
+    });
+    void settle(id, false);
   }
 
   const promptAt = (index: number) => resolveChatMessagePrompt({
@@ -312,7 +335,9 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
   /** The one to answer now: the one the person picked, or else the latest. */
   const open = computed(() => waiting().find(({ id }) => id === picked()) ?? waiting().at(-1) ?? null);
 
-  if (job?.start) begin();
+  const last = record.unsettled.at(-1);
+  if (last) follow(last);
+  else if (job?.start) begin();
   // How a job stands comes with the list of jobs, so out of sight only the member's own conversation is read.
   whileOpen(IDLE_REFRESH_MS, () => { if (!sending() && (!job?.start || messages().length)) void refresh(); }, () => !job && notifies());
   cleanup(() => { closed = true; });

@@ -41,6 +41,7 @@ import { webGoalRoom } from "./web-conversation";
 import { fetchWebUpload } from "./web-uploads";
 import credits from "../hooks/credits";
 import { goal } from "../tools/goal";
+import otherChats from "../tools/other_chats";
 import { userSettings } from "../tools/user_settings";
 import { dispatchDueReminders } from "./scheduled-run";
 import { recordTurnCharge } from "./turn-credits";
@@ -724,8 +725,15 @@ test("the same goal session loses private memory and mounts for every speaker an
   const wake = jobs[0].auth;
   assert.ok(await goalMayRun({ current: wake }));
   const { dynamicEvaluate } = eve("#dynamic/definition.js");
+  process.env.WAKA_FLAG_NATIVE_CLIENT = orgId;
+  const offered = async (current: Input["auth"]) => (await dynamicEvaluate(otherChats)(ctx(current)))?.read_other_chat;
+  const reads = await offered(initiator);
+  assert.ok(reads);
   for (const current of [inbox[1].auth, inbox[2].auth, wake]) {
     const auth = { current, initiator };
+    // What a member wrote in another app is not read out to the others.
+    assert.equal(await offered(current), undefined);
+    await assert.rejects(async () => reads.execute({}, ctx(current)), /only in the person's own Waka chat/);
     const time = await dynamicEvaluate(localTime)({ session: { auth }, turn: { id: "turn" }, now: new Date(), memo: async (_: unknown, run: () => unknown) => run() });
     if (current !== wake) assert.match(time?.content ?? "", /current local time is/);
     assert.partialDeepStrictEqual(await runtimeCapabilities(auth, new AbortController().signal), { channel: "web", audience: "private" });

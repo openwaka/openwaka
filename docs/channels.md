@@ -177,7 +177,7 @@ Each chat app keeps its own conversation. In web chat and the native client, whi
 - **What it reads.** The three latest private conversations with Waka in Telegram, WhatsApp, iMessage, Slack or Teams, or in the one app the member names: up to 40 messages each and 16,000 characters together, newest kept. A Slack or Teams thread is a conversation of its own. It returns the member's words and Waka's finished replies. Tool results, attachments and the prompts of scheduled runs are left out, and so is anything from before the member cleared the conversation.
 - **Whose.** Only the signed-in member's own one-to-one chats, never groups or channels. Every read checks again that they are still in the team, that the chat app is still linked, and in Slack and Teams that the room is still their private chat.
 - **How far back.** A [hook](../apps/web/agent/hooks/private-chats.ts) notes the session when a member writes in a private chat, so a chat is available from their first message after the flag is on for their team. Eve ends a session after 30 idle days and can then delete its content, and the note goes with it.
-- **One direction.** Other chat apps do not get the tool, so web chat and app messages never reach them.
+- **One direction.** Other chat apps do not get the tool, so web chat and app messages never reach them. A [goal conversation](#web-chat) that colleagues can read does not get it either.
 
 [private-chats.ts](../apps/web/agent/lib/private-chats.ts) · [who can read](security.md#actions-that-need-a-members-approval)
 

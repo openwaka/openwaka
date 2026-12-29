@@ -183,6 +183,8 @@ test("private web goal prompt returns unchanged, shared speakers have the same t
   assert.deepEqual(Object.keys(colleague), Object.keys(owner));
   assert.deepEqual(colleague, owner);
   assert.ok(owner["goal.ts:goal"] && owner["docs.ts:read_doc"] && owner["docs.ts:publish_doc"]);
+  // What the owner wrote to Waka in other chat apps stays out of a conversation that colleagues read.
+  assert.ok(original["other_chats.ts:read_other_chat"] && !owner["other_chats.ts:read_other_chat"]);
   assert.deepEqual(Object.keys(owner).filter(key => /:delete_doc|:manage_doc|:publish_site|:use_browser|:schedule_task|:list_scheduled_tasks|:create_event_trigger|:list_app_triggers|:connector_manage_account/.test(key)), []);
   await setGoalPeople(actor, row.id, []);
   assert.deepEqual(await prefix(f), original);

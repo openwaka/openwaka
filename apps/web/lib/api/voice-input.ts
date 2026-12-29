@@ -50,7 +50,11 @@ export async function handleVoiceInput(request: Request): Promise<Response> {
       logUncharged(orgId, model, error instanceof Error ? error.name : "unknown");
       continue;
     }
-    if (billingEnabled()) await charge({ userId, orgId }, model, heard.providerMetadata?.gateway?.cost);
+    if (billingEnabled()) {
+      // The model is paid already, so the words still go back. Trying again would pay it twice.
+      await charge({ userId, orgId }, model, heard.providerMetadata?.gateway?.cost)
+        .catch((error) => logUncharged(orgId, model, error instanceof Error ? error.name : "unknown"));
+    }
     const text = heard.text.trim();
     finish(text ? "success" : "empty", index > 0);
     return json({ text } satisfies Transcript);
@@ -70,10 +74,10 @@ async function charge({ userId, orgId }: { userId: string; orgId: string }, mode
     model: { id: model, inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 },
   });
   // The words are not a request to Waka yet, so credit alerts do not count them as one.
-  await markSilentTurn(auth, sessionId, turnId);
+  await markSilentTurn(auth, sessionId, turnId).catch(() => console.warn("Could not mark the charge of a recording"));
 }
 
-/** A call that failed or came back without its cost is not charged. A person can look it up in the gateway's bill. */
+/** A call that failed, came back without its cost or could not be written down is not charged. A person can look it up in the gateway's bill. */
 function logUncharged(orgId: string, model: string, reason: string) {
   console.error(JSON.stringify({ event: "waka.billing.voice_unreconciled", orgId, model, reason }));
 }

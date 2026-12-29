@@ -288,6 +288,27 @@ describe("parseChatPromptOptions", () => {
 });
 
 describe("parseApprovalCardContent", () => {
+  it("displays history autolinks as plain URLs only inside the card", () => {
+    const intro = "See <https://example.com/info>";
+    const url = "https://example.com/a_b?one=1&two=2";
+    assert.deepEqual(parseApprovalCardContent(`${intro}\n\nSend?\nPUT <${url}> and <http://example.com> <item>`), {
+      intro, heading: "Send?", details: [`PUT ${url} and http://example.com <item>`],
+    });
+  });
+
+  it("keeps email addresses and bare www links unchanged after a card reload", async () => {
+    const heading = "Send an email to qa+test@example.com from me";
+    const details = ["Cc: a_b@example.org", "Body: contact help@example.net or visit www.example.com/a"];
+    const live = [heading, ...details].join("  \n");
+    const { parseMarkdown, stringifyMarkdown } = await import("chat");
+    const reloaded = stringifyMarkdown(parseMarkdown(live));
+    for (const body of [live, reloaded]) {
+      assert.deepEqual(parseApprovalCardContent(body), { intro: "", heading, details });
+    }
+    const links = "[www.example.com/a](http://www.example.com/b) [docs](https://example.com) ![www.example.org](http://www.example.org)";
+    assert.equal(parseApprovalCardContent(links).heading, links);
+  });
+
   it("splits hard-break approval lines cleanly both live and after markdown history roundtrip", async () => {
     const live = [
       "安排「QA107 网页批准」吗？  ",

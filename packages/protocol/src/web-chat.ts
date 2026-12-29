@@ -311,9 +311,13 @@ function splitRowBreaks(line: string) {
 }
 
 function stripAutolinks(value: string) {
-  return value.replace(/<((?:https?:\/\/|mailto:)[^\s<>]+|[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+)>/g, (match, inner: string, offset: number) =>
-    isEscaped(value, offset) ? match : inner,
-  );
+  return value
+    .replace(/<((?:https?:\/\/|mailto:)[^\s<>]+|[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+)>/gi, (match, inner: string, offset: number) =>
+      isEscaped(value, offset) ? match : inner,
+    )
+    .replace(/(?<!!)\[(www\.[^[\]\s]+)\]\(http:\/\/\1\)/g, (match, inner: string, offset: number, source: string) =>
+      isEscaped(source, offset) ? match : inner,
+    );
 }
 
 function unescapeMarkdownPunctuation(value: string) {

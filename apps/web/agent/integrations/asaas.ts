@@ -24,7 +24,7 @@ import { CALL_FAILED, isExternalSlackSender, memberScope, needsUserApproval, par
 import { workspaceDirectory } from "../lib/workspace";
 import { scheduledTurn } from "./turn";
 
-export const ASAAS_PAGE = "/connector/asaas";
+const ASAAS_PAGE = "/connector/asaas";
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
   const at = new Date(value + "T00:00:00Z");

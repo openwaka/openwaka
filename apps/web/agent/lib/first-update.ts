@@ -1,4 +1,4 @@
-import { createReminder, db, editReminder, ensureChat, memberTimeZone } from "@waka/db";
+import { createReminder, db, editReminder, ensureChat, memberTimeZone, onceInstant } from "@waka/db";
 import { assertLockedReminderUpdateAllowed } from "@waka/db/reminder-management";
 import { isIanaTimeZone, onceAtInZone, type Schedule } from "@waka/db/reminder-schedule";
 
@@ -83,8 +83,11 @@ const languageOf = ({ instruction }: { instruction: string }) =>
   (Object.keys(copy) as Locale[]).find((locale) => copy[locale].instruction === instruction) ?? null;
 
 const tasksOf = ({ organizationId, userId }: Member) => db.query.reminder.findMany({
-  where: { organizationId, createdByUserId: userId }, columns: { id: true, kind: true, status: true, instruction: true, timeZone: true },
+  where: { organizationId, createdByUserId: userId },
 });
+
+/** Soon, on the clock of a one-off task. */
+const soonFor = ({ timeZone }: { timeZone: string }): Schedule => ({ kind: "once", at: onceAtInZone(new Date(Date.now() + DELAY_MS), timeZone).at });
 
 /** Whether the first update is on its way. */
 export async function firstUpdateComing(member: Member): Promise<boolean> {
@@ -97,11 +100,10 @@ export async function firstUpdateComing(member: Member): Promise<boolean> {
  */
 export async function planFirstUpdate({ orgId: organizationId, slackTeamId, slackUserId }: ToolsLink, { userId, memberId }: { userId: string; memberId: string }, locale: Locale) {
   const tasks = await tasksOf({ organizationId, userId });
-  const soon = new Date(Date.now() + DELAY_MS);
   const planned = tasks.find((task) => languageOf(task) && task.kind === "once");
   if (planned) {
     // One that they deleted stays deleted.
-    await editReminder(planned.id, { schedule: { kind: "once", at: onceAtInZone(soon, planned.timeZone).at } });
+    await editReminder(planned.id, { schedule: soonFor(planned) });
     return;
   }
   const connection = tasks.length ? null : await slackConnectionForTeam(slackTeamId);
@@ -116,7 +118,7 @@ export async function planFirstUpdate({ orgId: organizationId, slackTeamId, slac
   const channelId = known ?? (await requestSlack({ botToken }, "chat.postMessage", { channel: slackUserId, markdown_text: copy[locale].soon })).channel;
   if (typeof channelId !== "string") throw new Error("slack_dm_unavailable");
   const zone = (info?.user as SlackUser | undefined)?.tz;
-  const { at, timeZone } = onceAtInZone(soon, isIanaTimeZone(zone) ? zone : await memberTimeZone(organizationId, userId));
+  const { at, timeZone } = onceAtInZone(new Date(Date.now() + DELAY_MS), isIanaTimeZone(zone) ? zone : await memberTimeZone(organizationId, userId));
   const chat = await ensureChat({ organizationId, platform: "slack", channelId, chatType: "p2p", threadRootId: memberId });
   const { title, instruction } = copy[locale];
   const task = await createReminder({
@@ -155,8 +157,14 @@ export async function repeatFirstUpdate(member: { orgId: string; userId: string 
   } };
 }
 
-/** Pauses someone's morning update with everything else that Waka writes to them by itself, or lets it go on. */
+/**
+ * Pauses someone's morning update with everything else that Waka writes to them by itself, or lets it go on. A first update
+ * whose time went by in the meantime still comes.
+ */
 export async function pauseMorningUpdate(member: Member, pause: boolean) {
   const task = (await tasksOf(member)).find((task) => languageOf(task) && task.status === (pause ? "active" : "paused"));
-  if (task) await editTrackedReminder(member, "web", "slack", task.id, { status: pause ? "paused" : "active" });
+  if (!task) return;
+  const at = pause ? null : onceInstant(task);
+  const late = at !== null && at.getTime() <= Date.now();
+  await editTrackedReminder(member, "web", "slack", task.id, { status: pause ? "paused" : "active", ...(late && { schedule: soonFor(task) }) });
 }

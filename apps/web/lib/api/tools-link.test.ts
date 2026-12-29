@@ -205,6 +205,13 @@ test("whoever wants no messages says so without joining the team, and can take i
     await answer({ messages });
     assert.deepEqual((await tasks()).map((task) => task.status), [status]);
   }
+  // Its time goes by before she takes it back.
+  await answer({ messages: "stop" });
+  await db.update(tables.reminder).set({ localStart: new Date("2020-01-01T08:00:00Z") }).where(eq(tables.reminder.id, (await tasks())[0]!.id));
+  await answer({ messages: "resume" });
+  const [late] = await tasks();
+  assert.equal(late?.status, "active");
+  assert.ok(late.nextRunAt && late.nextRunAt.getTime() > Date.now(), "it still comes");
 });
 
 test("a connected tool brings one first update to her own Slack DM, and another tool moves it back or brings a new one", async (t) => {

@@ -60,16 +60,22 @@ export function Icon(props: { name: IconName; size?: number; class: string }) {
 }
 
 /** Waka's eyes, drawn at 176 × 94 and scaled, so they stay sharp. They blink from one state to the next and look around at work. */
-function Eyes(props: { mood: Mood; scale: number; tint?: string }) {
+function Eyes(props: { mood: Mood; scale: number; tint?: string; blinkAt?: number }) {
   const shown = signal(props.mood);
   const lids = createMotion();
   const gaze = createMotion();
+  const blink = () => void lids.play({ keyframes: { scaleY: [1, 0.08, 1] }, duration: 240, easing: "easeInOut" });
   effect(() => {
     const next = props.mood;
     if (next === untracked(shown)) return;
-    void lids.play({ keyframes: { scaleY: [1, 0.08, 1] }, duration: 240, easing: "easeInOut" });
+    blink();
     const swap = setTimeout(() => shown.set(next), 120);
     cleanup(() => clearTimeout(swap));
+  });
+  effect(() => {
+    if (props.blinkAt === undefined) return;
+    const timer = setTimeout(blink, props.blinkAt);
+    cleanup(() => clearTimeout(timer));
   });
   effect(() => {
     if (shown() !== "working") return gaze.reset();
@@ -88,14 +94,14 @@ function Eyes(props: { mood: Mood; scale: number; tint?: string }) {
   );
 }
 
-/** Waka's mark: its eyes on a tile of its blue, or of the color that stands for a teammate. On blue, `paper` turns it around. */
-export function Mark(props: { size: number; mood?: Mood; color?: string; paper?: boolean; round?: boolean }) {
+/** Waka's mark: its eyes on a tile of its blue, or of the color that stands for a teammate. On blue, `paper` turns it around. It blinks once, `blinkAt` milliseconds after it appeared. */
+export function Mark(props: { size: number; mood?: Mood; color?: string; paper?: boolean; round?: boolean; blinkAt?: number }) {
   return (
     <View
       class={`items-center justify-center ${props.color ? "dark:border dark:border-border" : props.paper ? "bg-white" : "bg-primary"}`}
       style={{ width: props.size, height: props.size, borderRadius: props.round ? props.size / 2 : props.size * 0.27, backgroundColor: props.color }}
     >
-      <Eyes mood={props.mood ?? "done"} scale={props.size / 215} tint={props.paper ? "tint-[#1029d6]" : undefined} />
+      <Eyes mood={props.mood ?? "done"} blinkAt={props.blinkAt} scale={props.size / 215} tint={props.paper ? "tint-[#1029d6]" : undefined} />
     </View>
   );
 }

@@ -7,7 +7,7 @@ import { docDataResponse, docDetailResponse, docDeleteResponse, docManageRespons
 import { siteFiles, unpackSite } from "./site-source";
 import { createSitePreview, publishSite, syncAllSites, syncTeamSites } from "./sites";
 import { lockOrganization } from "../auth/team-limit";
-import { db, docDataConfirmation, docDataSources, siteDatabase, siteMigrationStatements, tables, transaction, readDoc, readDocPdf, readDocSource, listDocs, withDeletionLock } from "@waka/db";
+import { createEventTrigger, eveMemoryObjectKey, webThreadId, db, docDataConfirmation, docDataSources, siteDatabase, siteMigrationStatements, tables, transaction, readDoc, readDocPdf, readDocSource, listDocs, withDeletionLock } from "@waka/db";
 import { eq } from "drizzle-orm";
 import { TestClient, makeTestOrg, dropTestOrgs, dropTestUsers } from "@waka/db/testing";
 
@@ -192,12 +192,20 @@ test("a Site keeps approved code and stored data across build failure, access ch
   assert.deepEqual((await unpackSite(source)).find(f => f.path === page.path)?.bytes, page.bytes);
   assert.deepEqual((await siteDatabase(uri).data("SELECT * FROM internal", false)).rows, [{ id: 42 }]);
   process.env.WAKA_SITES_ORGS = "";
+  const extra = await createEventTrigger(actor, { sourceId: event.sourceId }, { title: "Orders", instruction: "Summarize orders." });
+  const [chat] = await db.insert(tables.chat).values({
+    organizationId: org, platform: "web", channelId: webThreadId(owner), chatType: "p2p", threadRootId: owner,
+  }).returning();
+  const memoryKey = eveMemoryObjectKey("task", [org, extra.handlerId, "org", "web", "direct", chat.id]);
+  await blobs.objects().put(memoryKey, Buffer.from("field unit"));
   calls.removalError = true;
   await assert.rejects(docDeleteResponse(actor, docId, blobs), /retry/);
   assert.equal((await readDoc({ ...actor, docId })).currentVersion, 3);
   await db.insert(tables.docDomain).values({ hostname: "site-delete.example", organizationId: org, docId });
+  assert.ok(await blobs.objects().head(memoryKey));
   calls.removalError = false;
   await docDeleteResponse(actor, docId, blobs);
+  assert.equal(await blobs.objects().head(memoryKey), null);
   assert.deepEqual(calls.removed, ["api.vercel.com", "console.neon.tech"]);
   assert.equal(await db.query.docDomain.findFirst({ where: { hostname: "site-delete.example" } }), undefined);
   await assert.rejects(docDeleteResponse(actor, docId, blobs), /not_found/);

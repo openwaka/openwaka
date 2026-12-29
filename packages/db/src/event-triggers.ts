@@ -343,7 +343,10 @@ export async function changeEventHandler(actor: Actor, id: string, change: Chang
     throw error;
   });
   // A live writer must see the removed binding before storage cleanup.
-  if (result && keys.length) await removeMemory?.(keys);
+  if (result && keys.length) {
+    try { await removeMemory?.(keys); }
+    catch { console.warn("Webhook task memory cleanup failed after handler change.", { count: keys.length }); }
+  }
   return result;
 }
 

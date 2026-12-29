@@ -26,6 +26,7 @@ import { openMcpOAuth } from "./mcp-server";
 import { parse, serialize, parseFragment, type DefaultTreeAdapterMap } from "parse5";
 import { randomUUID } from "node:crypto";
 
+import { deleteObjectKeys, webhookMemoryKeys, webhookTargets } from "./deletion";
 import { sha256Hex, type BlobStore } from "./blob-store";
 
 
@@ -788,7 +789,8 @@ export async function restoreDoc(actor: DocActor, docId: string, version: number
 }
 export async function deleteDoc(actor: DocActor, docId: string, blobs: BlobStore, confirmed?: { title: string; visibility: string },
   removeSite?: (doc: Doc) => Promise<void>) {
-  await transaction(async tx => {
+  const memoryKeys = await transaction(async tx => {
+    let memory: string[] = [];
     const doc = await managed(tx, actor, docId);
     if (confirmed && doc.visibility !== confirmed.visibility) throw new DocError("visibility_conflict");
     if (confirmed && doc.title !== confirmed.title) throw new DocError("version_conflict");
@@ -796,11 +798,16 @@ export async function deleteDoc(actor: DocActor, docId: string, blobs: BlobStore
     if (!version || version.sourceFormat === "app") {
       if (!removeSite) throw new DocError("site_removal_failed_retry");
       await removeSite(doc);
+      // Capture any added agent handlers before removing their source by cascade.
+      memory = webhookMemoryKeys(doc.organizationId, await webhookTargets(doc.organizationId, tx,
+        eq(tables.eventHandler.sourceId, `site_${doc.id}`)));
       await tx.delete(tables.eventSource).where(and(eq(tables.eventSource.organizationId, doc.organizationId), eq(tables.eventSource.id, `site_${doc.id}`)));
     }
     await tx.delete(tables.doc).where(eq(tables.doc.id, docId)).returning().then(([row]) => requireRow(row));
+    return memory;
   }, removeSite ? { timeout: 120_000 } : undefined);
   try {
+    if (memoryKeys.length) await deleteObjectKeys(blobs.objects(), memoryKeys);
     let keys: string[] = [];
     for await (const object of blobs.objects().list(prefix(actor.organizationId, docId))) {
       keys.push(object.key);

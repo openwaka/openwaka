@@ -260,6 +260,16 @@ test("webhook runs share only their own field conventions and deletion clears th
   await changeEventHandler(actor, handlerId, "delete", undefined, removeWebhookMemory);
   assert.equal(await grant(first), undefined);
   assert.ok(!await read());
+
+  const extra = await createEventTrigger(actor, webhook, instruction);
+  let attempted = false;
+  const removed = await changeEventHandler(actor, extra.handlerId, "delete", undefined, async () => {
+    attempted = true;
+    throw new Error("storage unavailable");
+  });
+  assert.ok(attempted);
+  assert.equal(removed?.id, extra.handlerId);
+  assert.equal(await db.query.eventHandler.findFirst({ where: { id: extra.handlerId } }), undefined);
 });
 
 test("webhook receiver dispatches signed bytes with a billing anchor and rejects plain or paused requests", async t => {

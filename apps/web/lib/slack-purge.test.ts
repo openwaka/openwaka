@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, test, type TestContext } from "node:test";
-import { CHARGE_ROW_ID_PREFIX, db, ensureChat, eveMemoryObjectKey, requireRow, sealChannelSecret, SLACK_INVITATION_PREFIX, SLACK_PURGE_PREFIX, tables, UNATTRIBUTED_CHARGE_CHANNEL } from "@waka/db";
+import { CHARGE_ROW_ID_PREFIX, db, ensureChat, eveMemoryObjectKey, requireRow, sealChannelSecret, setConnectionToolPolicy, SLACK_PURGE_PREFIX, tables, UNATTRIBUTED_CHARGE_CHANNEL } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser, MemoryBlobStore } from "@waka/db/testing";
 import { and, eq, like } from "drizzle-orm";
 
@@ -77,14 +77,12 @@ async function seedWorkspace({ orgId, admin, adminMember }: Awaited<ReturnType<t
   const personal = await reminder({ chatId: dm.id, visibility: "personal", createdByUserId: userId });
   const shared = await reminder({ chatId: consoleChat.id, visibility: "org", createdByUserId: admin });
   await db.insert(tables.slackAutoJoinBlock).values({ organizationId: orgId, email });
-  await db.insert(tables.chatStateCache).values([
-    { keyPrefix: "event-slack-access", cacheKey: `${orgId}:${team}:${triggerRoom}:${adminMember}`, value: "1", expiresAt: null },
-    { keyPrefix: SLACK_INVITATION_PREFIX, cacheKey: `${orgId}:${team}:USTOPPED`, value: "0", expiresAt: null },
-  ]);
-  await db.insert(tables.connection).values({
+  await db.insert(tables.chatStateCache).values({ keyPrefix: "event-slack-access", cacheKey: `${orgId}:${team}:${triggerRoom}:${adminMember}`, value: "1", expiresAt: null });
+  const [account] = await db.insert(tables.connection).values({
     organizationId: orgId, provider: "linear", status: "active", ownerMemberId: memberId, connectedByUserId: userId, remoteUserId: memberId, connectedAccountId: "account-" + userId,
     remoteProjectId: "project", providerConfigId: "config",
-  });
+  }).returning();
+  await setConnectionToolPolicy({ connectionId: account!.id, actionId: "linear.create_issue", mode: "off", updatedByUserId: userId });
   const memory = {
     room: eveMemoryObjectKey("channel", [orgId, "slack", team, room]),
     triggerRoom: eveMemoryObjectKey("channel", [orgId, "slack", team, triggerRoom]),
@@ -250,10 +248,11 @@ test("a due purge deletes the workspace's data and keeps other chats, real accou
   assert.equal(await row("member", seeded.memberId), undefined);
   assert.equal(await row("user", seeded.userId), undefined);
   assert.equal(await db.$count(tables.slackAutoJoinBlock, eq(tables.slackAutoJoinBlock.organizationId, orgId)), 0);
-  assert.equal(await db.$count(tables.chatStateCache, like(tables.chatStateCache.cacheKey, `${orgId}:%`)), 0, "trigger access, invitations and the marker");
+  assert.equal(await db.$count(tables.chatStateCache, like(tables.chatStateCache.cacheKey, `${orgId}:%`)), 0, "trigger access and the marker");
   assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.keyPrefix, SLACK_REFUSAL_PREFIX + orgId)), 0);
   assert.deepEqual((await db.select().from(tables.activityItem).where(eq(tables.activityItem.organizationId, orgId))).map(item => item.channel), ["web"], "answered Slack cards");
   assert.equal(await db.$count(tables.connection, and(eq(tables.connection.organizationId, orgId), eq(tables.connection.provider, "linear"))), 0, "personal connections go with their member");
+  assert.equal(await db.$count(tables.serviceToolPolicy, eq(tables.serviceToolPolicy.organizationId, orgId)), 0, "and so do their tool settings");
   const [revocation] = await db.delete(tables.connectorRevocation).where(eq(tables.connectorRevocation.connectedAccountId, "account-" + seeded.userId)).returning();
   assert.ok(revocation, "the provider is told to revoke the member's personal connection");
   for (const { id } of [seeded.personal, requireRow(memoryTask), ...goals]) assert.equal(await row("reminder", id), undefined);

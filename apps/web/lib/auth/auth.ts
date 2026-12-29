@@ -1,5 +1,6 @@
 import { queueAfterTransactionHook } from "@better-auth/core/context";
 import { databaseSecret, db, deleteImessageBindings, isIanaTimeZone, tables } from "@waka/db";
+import { photoAdapter } from "./photo-adapter";
 
 import { and, eq, gt, inArray, lte } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
@@ -30,6 +31,7 @@ import {
   cancelPendingInvitations,
   claimStarterCreditsForNewTeam,
   currentAuthTransaction,
+  grantEarlyAccessForNewTeam,
   lockOrganization,
   membershipLimit,
   recordInvalidInvitationForCancellation,
@@ -48,11 +50,21 @@ import { CLICK_COOKIES, CLICK_PATH } from "../analytics/ad-click";
 import { bestEffortNotice, sendNotice } from "../notification-emails";
 import { META_PIXEL_REGISTRATION_COOKIE, metaPixelId } from "../analytics/meta-pixel";
 import { isPublicDestination, isPublicRegistration } from "../analytics/private-links";
+import { signInApproval } from "../early-access-welcome";
 
 /** Accept only these two organization roles. Reject Better Auth's built-in owner role and comma-separated role lists. */
 const ORG_ROLES = new Set(["admin", "member"]);
 const INVITATION_EMAIL_LIMIT = 50;
 const INVITATION_EMAIL_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/** Organization routes bypass Better Auth's returned:false for member extensions. Never expose department there. */
+function privateMemberFields(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(privateMemberFields);
+  if (!value || typeof value !== "object" || Object.getPrototypeOf(value) !== Object.prototype) return value;
+  return Object.fromEntries(Object.entries(value)
+    .filter(([key]) => key !== "department")
+    .map(([key, child]) => [key, privateMemberFields(child)]));
+}
 
 function assertOrgRole(role: string) {
   if (!ORG_ROLES.has(role)) {
@@ -70,7 +82,7 @@ const SIGN_IN_CODE_TTL_SECONDS = 600;
  * whitespace and storing an empty Waka name as null.
  */
 function teamPatchOrThrow(data: Record<string, unknown>): Record<string, unknown> {
-  // Better Auth would replace the metadata as a whole. It holds the approval mode and the switch for suggested messages, which only lib/api/team-settings.ts writes.
+  // Better Auth would replace the metadata as a whole. It holds the switch for suggested messages, which only lib/api/team-settings.ts writes.
   if (data.metadata !== undefined) throw new APIError("BAD_REQUEST", { code: "METADATA_READ_ONLY", message: "metadata_read_only" });
   const result = normalizeTeamPatch(data);
   if (!result.ok) {
@@ -103,9 +115,10 @@ const DISABLED_AUTH_PATHS = [
  * the user to retry later.
  */
 const beforeAuthHooks = createAuthMiddleware(async (ctx) => {
+  const approval = await signInApproval(ctx);
   if ((ctx.path === SEND_SIGN_IN_CODE_PATH || ctx.path === "/sign-in/email-otp"
       || ctx.path === "/sign-up/email" || ctx.path === "/sign-in/email")
-      && isPlaceholderEmail(ctx.body?.email)) {
+      && isPlaceholderEmail(approval?.email ?? ctx.body?.email)) {
     throw new APIError("BAD_REQUEST", { code: "INVALID_EMAIL", message: "Invalid email address" });
   }
   if (ctx.path === "/organization/invite-member" && isPlaceholderEmail(ctx.body?.email)) {
@@ -157,6 +170,14 @@ const beforeAuthHooks = createAuthMiddleware(async (ctx) => {
     if (process.env.NODE_ENV === "production" && !(await emailSenderFromEnv())) {
       throw new APIError("SERVICE_UNAVAILABLE", { code: "SIGN_IN_CODE_NOT_SENT", message: "Sign-in code email is not configured" });
     }
+  }
+  // Keep the ordinary OTP endpoints, BotID and rate limits. The browser receives only a masked address.
+  if (approval) {
+    const session = await getAuthoritativeSessionFromCtx(ctx);
+    if (session && (!session.user.emailVerified || session.user.email.toLowerCase() !== approval.email)) {
+      throw new APIError("FORBIDDEN", { code: "APPROVAL_ACCOUNT", message: "Sign out before activating another account" });
+    }
+    return { context: { body: { ...ctx.body, email: approval.email, ...(ctx.path === "/sign-in/email-otp" ? { locale: approval.locale } : {}) } } };
   }
 });
 
@@ -265,7 +286,7 @@ function authDatabase(limitInvitations: boolean): ReturnType<typeof drizzleAdapt
 
     // Better Auth retains this adapter in both context and internalAdapter. Resolve methods at
     // call time, even when captured before a request, and keep metadata such as id and options intact.
-    return new Proxy(base, {
+    return photoAdapter(new Proxy(base, {
       get(target, key) {
         const value = Reflect.get(target, key);
         if (typeof value !== "function") return value;
@@ -274,7 +295,7 @@ function authDatabase(limitInvitations: boolean): ReturnType<typeof drizzleAdapt
           return Reflect.apply(Reflect.get(current, key), current, args);
         };
       },
-    });
+    }));
   };
 }
 
@@ -379,6 +400,8 @@ function buildAuth(passwordSignIn: boolean) {
           before: async (session, ctx) => {
             const provider = ctx?.params?.id;
             if (provider !== "slack" && provider !== "microsoft") return;
+            const oauth = await getOAuthState();
+            if (oauth && URL.parse(oauth.callbackURL, authBaseURL())?.pathname.startsWith("/welcome/")) return;
             try {
               const organizationId = await (provider === "slack" ? joinSlackWorkspaceTeam : joinTeamsOrganization)(session.userId);
               if (organizationId && !session.activeOrganizationId) return { data: { activeOrganizationId: organizationId } };
@@ -402,7 +425,7 @@ function buildAuth(passwordSignIn: boolean) {
     hooks: {
       before: beforeAuthHooks,
       after: createAuthMiddleware(async (ctx) => {
-        const result = ctx.context.returned;
+        const result = ctx.path.startsWith("/organization/") ? privateMemberFields(ctx.context.returned) : ctx.context.returned;
         if (ctx.path === "/organization/get-full-organization") {
           if (result && typeof result === "object" && "invitations" in result) {
             return ctx.json({ ...result, invitations: [] });
@@ -415,6 +438,7 @@ function buildAuth(passwordSignIn: boolean) {
             const session = await getSessionFromCtx(ctx);
             await notifyRemovedMember(session?.user.id, result);
           });
+          if (result !== ctx.context.returned) return ctx.json(result as Record<string, unknown>);
           return;
         }
         if (ctx.path === "/organization/get-invitation") {
@@ -453,6 +477,7 @@ function buildAuth(passwordSignIn: boolean) {
             return typeof row.organizationId === "string" && typeof row.inviterId === "string" && activeAdmins.has(`${row.organizationId}:${row.inviterId}`);
           }));
         }
+        if (result !== ctx.context.returned) return ctx.json(result as Record<string, unknown>);
       }),
     },
     // Trust only Vercel's x-vercel-forwarded-for for the session IP. It contains one address and clients cannot override it.
@@ -522,6 +547,11 @@ function buildAuth(passwordSignIn: boolean) {
         },
         organizationHooks: {
           afterCreateOrganization: async ({ organization, user }) => {
+            if (await grantEarlyAccessForNewTeam(user.id, organization.id)) {
+              await queueAfterTransactionHook(async () => captureProductEvent("waka_early_access_granted", {
+                userId: user.id, orgId: organization.id, key: organization.id,
+              }));
+            }
             if (dub) await qualifyDubLead(dub, currentAuthTransaction(), user.id, organization.id);
             await queueAfterTransactionHook(async () => captureConversion("waka_team_created", user.id, undefined, { org_id: organization.id }));
           },

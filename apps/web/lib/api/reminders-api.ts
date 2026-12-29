@@ -10,6 +10,7 @@ import {
   isToolPart,
   jobOfThread,
   memberTimeZone,
+  memberPhotoUrl,
   minIntervalMinutesForEnv,
   parseScheduleInput,
   readImessageSettings,
@@ -107,7 +108,7 @@ export const withRelations = (organizationId: string) => ({
 type PersonView = { id: string; name: string; image: string | null };
 
 function personView(user: { id: string; name: string; image: string | null } | null | undefined): PersonView | null {
-  return user ? { id: user.id, name: user.name, image: user.image } : null;
+  return user ? { id: user.id, name: user.name, image: memberPhotoUrl(user.id, user.image) } : null;
 }
 
 /** Limit both the number of sent message bodies per run and the length of each body. */
@@ -186,7 +187,7 @@ export function turnSentContent(rows: ReadonlyArray<{ role: string; parts: reado
  * Otherwise use the occurrence: pre-start failures and abandoned runs are failed with occurrence.error, slots
  * missed during scheduler downtime are missed, and runs waiting for the chat lock are pending.
  * Callers must select tasks with visibleReminderWhere first. For private chats, return only status and reason,
- * omitting message bodies and filenames. A `readerId` gets whole texts, and what their own tasks sent to private chats too.
+ * omitting message bodies and filenames. A `readerId` gets whole texts only for results already visible here.
  * `threads` names the chat each started run was in.
  */
 export async function loadReminderRuns(
@@ -270,7 +271,7 @@ export async function loadReminderRuns(
     byTurn.set(row.turnId, entry);
   }
   const destinations = new Map(rows.map((row) => [row.id, reminderChannel(row.chat?.platform)]));
-  const privateChat = new Set(rows.filter((row) => isPrivateChatTask(row) && !(readerId && row.createdByUserId === readerId)).map((row) => row.id));
+  const privateChat = new Set(rows.filter(isPrivateChatTask).map((row) => row.id));
   const listed = new Map<string, Array<{ view: ReminderRunView; recency: ReminderRunRecency }>>();
   for (const occurrence of occurrences) {
     const turn = occurrence.messageId ? byTurn.get(occurrence.messageId) : undefined;
@@ -501,7 +502,7 @@ export function defaultVisibility(chatId: string | null): "org" | "personal" {
 /**
  * Console creation targets the creator's own web chat or linked WhatsApp, Telegram or iMessage conversation, or with
  * `platform: "slack"` their own Slack DM with Waka or the channel in `channelId`.
- * `job` is the ID of one of the creator's jobs, which the task then runs. `platform: "web"` delivers to its conversation.
+ * `job` names one of the creator's jobs; with `platform: "web"`, results go to that conversation.
  * `firstResult` is what the creator has just seen of it, as Markdown. It goes to their Slack DM at once.
  * The creator's time zone (theirs, else the team's, else UTC) is captured on the task.
  */

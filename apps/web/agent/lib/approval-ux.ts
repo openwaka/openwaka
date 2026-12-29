@@ -61,6 +61,7 @@ export async function settledAlwaysApprove(ctx: {
 }
 
 export type PendingApprovalRecord = {
+  superseded?: boolean;
   alwaysApproved?: boolean;
   kind?: "approval" | "budget";
   interactionId: string;
@@ -512,6 +513,7 @@ function localizeSlackOpenBlocks(blocks: readonly SlackBlock[], prompt: string, 
 export function localizeSlackApprovalCard(
   card: {
     readonly answeredBy?: string;
+    readonly superseded?: boolean;
     readonly alwaysApproved?: boolean;
     readonly requester?: string;
     readonly interaction: {
@@ -530,16 +532,17 @@ export function localizeSlackApprovalCard(
   if (kind !== "approval" && kind !== "budget") return parts;
   const locale = kind === "budget" ? fallbackLocale : inferApprovalLocale(prompt, fallbackLocale);
   // Eve's Slack container otherwise puts the full prompt in its short title and shows raw arguments below it.
-  const tool = card.interaction.call?.name;
+  const name = card.interaction.call?.name;
+  const tool = name === "integration_execute" ? (batchRows(prompt) ? "connector_execute_batch" : "connector_execute_action") : name;
   const dm = tool === "send_slack_dm" || tool === "post_to_slack_channel";
   const channelChange = ["create_slack_channel", "invite_to_slack_channel", "join_slack_channel",
     "set_slack_channel_topic", "remove_from_slack_channel", "archive_slack_channel", "leave_slack_channel"].includes(tool ?? "");
   const scheduledTask = tool === "schedule_task" || tool === "update_scheduled_task" || tool === "cancel_scheduled_task";
   // A task card that approves actions shows them in full, as plain text.
-  const structured = dm || channelChange || tool === "connector_execute_action" || tool === "connector_execute_batch" || tool === "aisa_run" || tool === "aisa_set_budget" || tool === "delete_doc" || tool === "update_workspace_instructions" || tool === "connector_update_tool_permissions" || (Object.hasOwn(REVIEWED_CHANGES, tool ?? "") && !scheduledTask) || hasConsentSection(prompt) || splitScript(prompt) !== null;
+  const structured = tool === "integration_connect" || dm || channelChange || tool === "connector_execute_action" || tool === "connector_execute_batch" || tool === "aisa_run" || tool === "aisa_set_budget" || tool === "delete_doc" || tool === "update_workspace_instructions" || tool === "connector_update_tool_permissions" || (Object.hasOwn(REVIEWED_CHANGES, tool ?? "") && !scheduledTask) || hasConsentSection(prompt) || splitScript(prompt) !== null;
   const open = card.interaction.status === "open" && card.interaction.answer === undefined;
   // A prompt with details explains the call in full. Only a one-line prompt still needs Eve's raw arguments.
-  if (kind === "approval" && locale === "en" && !structured && !scheduledTask && !prompt.trim().includes("\n")) {
+  if (!card.superseded && kind === "approval" && locale === "en" && !structured && !scheduledTask && !prompt.trim().includes("\n")) {
     return open ? { ...parts, controls: { ...parts.controls,
       blocks: localizeSlackOpenBlock(parts.controls.blocks, locale, kind, card.requester) as SlackBlock[] } } : parts;
   }
@@ -562,7 +565,7 @@ export function localizeSlackApprovalCard(
     ...parts,
     controls: localizeSlackSettledControls(
       kind === "budget" ? APPROVAL_COPY[locale].usageLimitPrompt : prompt,
-      effectiveSlackOutcome(card.interaction.outcome, card.interaction.answer),
+      card.superseded ? "superseded-by-message" : effectiveSlackOutcome(card.interaction.outcome, card.interaction.answer),
       locale,
       card.answeredBy,
       dm,

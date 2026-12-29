@@ -73,7 +73,7 @@ export type BillingReport = {
     price?: { priceCents: number; valueMicros: string; currency: BillingCurrency };
   } | null;
   grants?: {
-    source: StarterSource | "manual" | "subscription" | TopUpSource;
+    source: StarterSource | "early_access" | "manual" | "subscription" | TopUpSource;
     amountMicros: string;
     remainingMicros: string;
     expiresAt: string | null;

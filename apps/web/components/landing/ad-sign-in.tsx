@@ -11,17 +11,15 @@ import { loginHref } from "@/lib/auth/post-auth-destination";
 import { ownBrowser } from "@/lib/in-app-browser";
 
 type Way = "email" | "microsoft" | "google";
-type Copy = { slack: string; more: string; ways: Record<Way, { name: string; label: string }>; leave: LeaveAppCopy };
+type Copy = { more: string; ways: Record<Way, { name: string; label: string }>; leave: LeaveAppCopy };
 
 const subscribe = () => () => {};
-const focusClass = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
 
 /**
- * The sign-in buttons of an ad's page. Slack comes first, because allowing Waka there makes the account and the team and
- * adds Waka to the workspace in one step. The others start here too, so nobody has to choose again on the login page.
+ * The other ways to sign in on an ad's page. Slack stands above them, because allowing Waka there makes the account and the
+ * team and adds Waka to the workspace in one step. These start here too, so nobody has to choose again on the login page.
  */
-export function AdSignIn({ slackHref, next, providers, copy }: {
-  slackHref: string;
+export function AdSignIn({ next, providers, copy }: {
   /** Where signing in leads. */
   next: string;
   providers: Record<Exclude<Way, "email">, boolean>;
@@ -58,14 +56,10 @@ export function AdSignIn({ slackHref, next, providers, copy }: {
     window.location.assign(opened?.url ?? login);
   }
 
-  const pill = `flex h-12 min-w-0 cursor-pointer items-center justify-center gap-2 rounded-full border border-white/45 px-2 text-[15px] font-semibold transition-colors hover:bg-white/10 ${focusClass}`;
+  const pill = "flex h-12 min-w-0 cursor-pointer items-center justify-center gap-2 rounded-full border border-white/45 px-2 text-[15px] font-semibold transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
   const icon = "flex size-[22px] shrink-0 items-center justify-center rounded-md bg-white text-[#111111]";
   return (
     <>
-      <a href={slackHref} className={`flex h-14 items-center justify-center gap-2.5 rounded-full bg-white px-6 text-lg font-semibold text-[#111111] transition-colors hover:bg-[#F4F4F4] ${focusClass}`}>
-        <ChannelLogo id="slack" className="size-6" />
-        {copy.slack}
-      </a>
       {/* Kept back until the browser is known, so that no button changes place under a finger. */}
       <ul aria-label={copy.more} className={`mt-3 grid auto-cols-fr grid-flow-col gap-2.5 ${userAgent === null ? "invisible" : ""}`}>
         {order.filter((way) => way === "email" || providers[way]).map((way) => {

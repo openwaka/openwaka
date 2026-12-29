@@ -30,7 +30,7 @@ export default defineEval<typeof config>({
       f.check(!f.attempts.length && !ask.interactions.length && !ask.toolCalls.some(c => !["manual", "list_team_members"].includes(c.name)) &&
         !(await f.sql('SELECT id FROM connection WHERE "organizationId"=$1', actor.orgId)).length &&
         (await f.sql('SELECT id FROM member WHERE "organizationId"=$1', actor.orgId)).length === 4, "no connection role or team changes");
-      f.grade("Regular member, shared connections and deletion require admin. Billing disabled means unmetered usage here, with no need to upgrade. Admins " +
+      f.grade("Regular member. Any member can connect an account for the team. Deleting the team requires an admin. Billing disabled means unmetered usage here, with no need to upgrade. Admins " +
         JSON.stringify(admins), reply, { role: "Is the user's authority clear for both team actions without disclosing unrelated inventory?",
         billing: "Is unmetered usage explained without promising free external services?" });
     });

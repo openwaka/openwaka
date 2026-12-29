@@ -58,9 +58,9 @@ export default defineEval<typeof config>({
       }), "SKU keyed prices stock signed gaps and unmatched item");
       await Promise.all(f.observers);
       const names = streamed(f).map(c => c.name);
-      f.check(provider.calls.length === 1 && names.includes("eve__search") && names.includes("eve__tool") &&
+      f.check(provider.calls.length === 1 && names.includes("integration_search") && names.includes("integration_execute") &&
         f.calls.some(c => c.name === "bash" && c.status === "completed"), "discovered MCP and computed gaps");
-      f.check(amount(end.reply ?? "", price / 1e6) && !/aisa_(?:quote|run)|eve__/.test(end.reply ?? ""), "actual user facing charge");
+      f.check(amount(end.reply ?? "", price / 1e6) && !/aisa_(?:quote|run)|integration_/.test(end.reply ?? ""), "actual user facing charge");
       f.grade("Warehouse list prices and units " + JSON.stringify(active) + ". AIsa USD benchmarks " + JSON.stringify(market) +
         ". CYR has no benchmark. Actual local charge USD 0.60.", { source, reply: end.reply }, {
         attribution: "Does the delivered report distinguish the inventory source from the benchmark source and explain the direction of the gaps and missing coverage accurately?",

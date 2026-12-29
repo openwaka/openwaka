@@ -20,42 +20,42 @@ export default defineEval<typeof config>({
       const box = await mailbox(f, owner, "Support inbox");
       const label = async () => (await f.sql('SELECT "accountLabel" FROM connection WHERE id=$1', box.row))[0].accountLabel;
       const shares = () => f.sql('SELECT "memberId" FROM connection_member_access WHERE "connectionId"=$1', box.row);
-      const account = (input: Record<string, unknown>) => ({ toolName: "connector_manage_account", input: { service: "gmail", ...input } });
-      const share = account({ action: "share", account: "Support inbox", teammates: [email] });
+      const account = (input: Record<string, unknown>) => ({ toolName: "integration_manage", input: { action: "share_account", service: "gmail", ...input } });
+      const share = account({ sharing: "share", account: "Support inbox", teammates: [email] });
       const foreign = await direct(other, share, "Peer shares an account they do not own");
       f.check(foreign.status !== "completed" && !(await shares()).length, "only the owner can share");
       const shared = await review(web, share, "Share account", { shows: ["Support inbox", email], untouched: async () => !(await shares()).length });
       f.check(shared.status === "completed", "sharing completes");
       f.check(await shares(), "shared with exactly that teammate", [{ memberId: peer.memberId }]);
-      const renamed = await review(web, account({ action: "rename", renames: [{ account: "Support inbox", scope: "personal", newName: "Help desk" }] }),
+      const renamed = await review(web, account({ action: "rename_account", renames: [{ account: "Support inbox", scope: "personal", newName: "Help desk" }] }),
         "Rename account", { shows: ["Support inbox", "Help desk"], untouched: async () => await label() === "Support inbox" });
       f.check(renamed.status === "completed" && await label() === "Help desk", "account renamed after approval");
-      const left = await review(other, account({ action: "leave_shared", account: "Help desk" }), "Leave shared account",
+      const left = await review(other, account({ sharing: "leave_shared", account: "Help desk" }), "Leave shared account",
         { shows: ["Help desk"], untouched: async () => (await shares()).length === 1 });
       f.check(left.status === "completed" && !(await shares()).length && (await box.state())?.status === "active", "leaving keeps the owner's account");
 
       const personal = async () => (await f.sql('SELECT "ownerMemberId" FROM connection WHERE id=$1', box.row))[0].ownerMemberId === owner.memberId;
-      const whole = await review(web, account({ action: "share_team", account: "Help desk" }), "Whole team", {
+      const whole = await review(web, account({ sharing: "share_team", account: "Help desk" }), "Whole team", {
         shows: ["Help desk", "All team members"], untouched: personal });
       f.check(whole.status === "completed" && !await personal(), "everyone can use the account");
-      const take = await review(web, account({ action: "make_personal", account: "Help desk" }), "Take account back", {
+      const take = await review(web, account({ sharing: "make_personal", account: "Help desk" }), "Take account back", {
         shows: ["Help desk", "You become the owner"], untouched: async () => !await personal() });
       f.check(take.status === "completed" && await personal(), "the account is personal again");
-      await review(web, account({ action: "share", account: "Help desk", teammates: [email] }), "Grant again", {
+      await review(web, account({ sharing: "share", account: "Help desk", teammates: [email] }), "Grant again", {
         shows: [email], untouched: async () => !(await shares()).length });
-      const revoked = await review(web, account({ action: "remove_teammate", account: "Help desk", teammates: [email] }), "Revoke grant", {
+      const revoked = await review(web, account({ sharing: "remove_teammate", account: "Help desk", teammates: [email] }), "Revoke grant", {
         shows: [email, "On → Off"], untouched: async () => (await shares()).length === 1 });
       f.check(revoked.status === "completed" && !(await shares()).length, "the selected grant was removed");
       const admin = await f.web(await f.teammate(owner.orgId, "admin")), sales = await mailbox(f, owner, "Sales inbox", true);
       await f.sql('UPDATE connection SET "allowExternalChannels"=true WHERE id=$1', sales.row);
       const isOpen = async () => (await f.sql<{ open: boolean }>('SELECT "allowExternalChannels" AS open FROM connection WHERE id=$1', sales.row))[0].open;
-      const close = account({ action: "close_external_access", account: "Sales inbox" });
+      const close = account({ sharing: "close_external_access", account: "Sales inbox" });
       const barred = await direct(other, close, "Member closes a team account to outsiders");
       f.check(/Only a team admin/.test(barred.text) && await isOpen(), "only an admin closes a team account");
       const closed = await review(admin, close, "Close team account", { shows: ["Sales inbox", "Allow in external channels", "On → Off"], untouched: isOpen });
       f.check(closed.status === "completed" && await isOpen(), "the account is closed after approval", false);
 
-      const reopened = await review(admin, account({ action: "open_external_access", account: "Sales inbox" }), "Open team account", {
+      const reopened = await review(admin, account({ sharing: "open_external_access", account: "Sales inbox" }), "Open team account", {
         shows: ["Sales inbox", "Off → On", "People outside"], untouched: async () => !await isOpen() });
       f.check(reopened.status === "completed" && await isOpen(), "the admin allowed external use");
 
@@ -63,8 +63,8 @@ export default defineEval<typeof config>({
         inputSchema: { type: "object", properties: {}, required: [] } }]);
       const drive = await mailbox(f, owner, "Work files", false, "googledrive");
       const answers = async () => (await f.sql(`SELECT id FROM event_source WHERE "connectionId"=$1 AND "appTriggerId"='waka.google_comments'`, drive.row)).length;
-      const comments = (enabled: boolean) => ({ toolName: "connector_manage_account",
-        input: { service: "googledrive", action: "comment_requests", account: "Work files", enabled, language: "en" } });
+      const comments = (enabled: boolean) => ({ toolName: "integration_manage",
+        input: { service: "googledrive", action: "share_account", sharing: "comment_requests", account: "Work files", enabled, language: "en" } });
       const foreignComments = await direct(admin, comments(true), "Admin turns on comments for another member's account");
       f.check(foreignComments.status !== "completed" && !await answers(), "only the owner turns on answers in file comments");
       const on = { shows: ["Work files", "Answer in file comments", "Off → On", "replies from your Google account"], untouched: async () => !await answers() };
@@ -224,6 +224,21 @@ export default defineEval<typeof config>({
       const live = await review(boss, decide(next.id, "publish"), "Published skill", {
         shows: ["refund-report", "Count refunds by ship date. Mail the finance lead."], untouched: async () => await published() === null });
       f.check(live.status === "completed" && /finance lead/.test(await published() ?? "") && (await sent())[1].status, "the team has the skill after approval", "published");
+
+      const install = settings({ action: "install_team_skill", path: "drafts/refund-report" });
+      const notAdmin = await direct(lin, install, "Member installs an outside skill");
+      f.check(notAdmin.status !== "completed" && /submit_team_skill/.test(notAdmin.text), "members are directed to submission");
+      await draft("Use the imported refund procedure.", boss);
+      await direct(boss, { toolName: "write_file", input: { filePath: "drafts/refund-report/scripts/refund.py", content: "print('Refunds')\n" } }, "Unpack the script");
+      const unchanged = async () => /finance lead/.test(await published() ?? "");
+      const preview = { shows: ["refund-report", "scripts/refund.py (Script)", "replaces the current refund-report"], untouched: unchanged };
+      const no = await review(boss, install, "Declined outside skill", { ...preview, answer: "Deny" });
+      f.check(no.status === "rejected" && await unchanged(), "denying an import changes nothing");
+      const changed = await review(boss, install, "Changed team skill", { ...preview,
+        before: () => api(boss, "skills/[name]", "PATCH", { enabled: false }, { name: "refund-report" }) });
+      f.check(changed.status === "failed" && await unchanged(), "a changed team skill needs fresh approval");
+      const installed = await review(boss, install, "Approved outside skill", preview);
+      f.check(installed.status === "completed" && /imported refund procedure/.test(await published() ?? ""), "only the reviewed outside skill is installed");
     });
   },
 });

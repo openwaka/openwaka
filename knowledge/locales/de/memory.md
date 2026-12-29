@@ -2,7 +2,6 @@
 id: memory
 title: Was Waka sich merkt
 summary: Waka behält kurze, dauerhafte Fakten im Team-, persönlichen, Kanal- und Aufgaben-Gedächtnis. Welche gelten, hängt vom Chat ab.
-source: b6249c662069
 ---
 
 ## Überblick
@@ -15,6 +14,8 @@ Waka behält kurze, dauerhafte Fakten, damit Sie sie nicht wiederholen müssen, 
 - Aufgabe: Notizen, die eine Automatisierung nach Zeitplan zwischen ihren Läufen behält, wenn sie jedes Mal getrennt läuft.
 
 Der [persönliche Kontext](change-settings-in-chat.md) ist vom persönlichen Gedächtnis getrennt. In internen Teamkanälen kann Waka den Stil bei Ihren Anfragen an Ihre Profilnotizen anpassen, ohne private Details zu verraten.
+
+Unter **Skills → Meine Präferenzen** sehen Sie Ihre persönlichen Erinnerungen und Ihre Profilnotizen für dieses Team getrennt. Nur Sie sehen diese Inhalte, auch andere Admins haben keinen Zugriff. Sagen Sie Waka im privaten Chat, was es vergessen soll. Über **Bearbeiten** gelangen Sie zu den Notizen im Profil.
 
 ## Verfügbarkeit und Voraussetzungen
 

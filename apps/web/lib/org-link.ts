@@ -27,7 +27,7 @@ export const consoleUrl = (path: string, organizationId: string, env = process.e
 /** The list a page about one thing belongs to, or null. Another team does not have that thing, so switching teams opens its list. */
 export function listOfPage(pathname: string): string | null {
   const [, section, first, second] = pathname.split("/");
-  if (section === "connector" && second) return first === "mcp" || first === "api" ? "/connector" : `/connector/${first}`;
+  if (section === "connector" && second) return ["mcp", "api", "social", "ads"].includes(first!) ? "/connector" : `/connector/${first}`;
   if (section === "goals" && first === "new") return null;
   return first && ["reminders", "skills", "goals"].includes(section!) ? `/${section}` : null;
 }

@@ -3,14 +3,14 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, test } from "node:test";
 import { randomUUID } from "node:crypto";
-import { db, tables } from "@waka/db";
+import { db, grantStripeCredits, tables } from "@waka/db";
 import { eq } from "drizzle-orm";
 
 import { generateText, jsonSchema, stepCountIs, streamText, tool } from "ai";
 
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
 import { CURATED_MODELS, DEFAULT_WORKSPACE_MODEL_ID, isAllowedModelId, modelDisplayName, selectableModels } from "../../lib/model-catalog";
-import { modelCommandPrefix } from "../../lib/model-command";
+import { hasModelCommand, modelCommandPrefix } from "../../lib/model-command";
 import { modelSelection, parseModelCommand, resolveTurnModel, statedContextWindow } from "./model-selection";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
 import { slackWorkspace } from "./slack-room-fixture";
@@ -116,6 +116,7 @@ test("model tokens are case insensitive, standalone and outside examples and quo
     ["`!fast` !deep", "deep"], ["``!deep``", null], ["`example\n!fast`", null], ["```md\n!deep\n```\n!fast", "fast"],
     ["  > !deep\n> !fast", null], ["!deep\n> !fast", "deep"], ["```\n!fast", null], ["", null],
   ] as const) assert.equal(parseModelCommand(text), result, text);
+  assert.deepEqual(["!fast !deep", "!deep", "`!fast`", "foo!fast"].map(hasModelCommand), [true, true, false, false]);
   assert.deepEqual(modelCommandPrefix("go !d now", 5), { start: 3, end: 5, commands: ["deep"] });
   assert.equal(modelCommandPrefix("!word", 1), null);
   for (const text of ["test!", "> !", "```\n!", "!deeper"]) assert.equal(modelCommandPrefix(text, text.length), null);
@@ -190,6 +191,58 @@ test("the same turn resolves once, in command, channel, personal, workspace and 
   }
 });
 
+test("Free teams ignore stored defaults and commands until the first purchase", async t => {
+  const f = await slackWorkspace(t);
+  const env = { WAKA_BILLING: "1", WAKA_MODEL: "vendor/custom" };
+  const events = captureProductEvents(t);
+  const web = memberAuth("waka-web", f);
+  const slack = f.makeContext("CROOM").session.auth.current;
+  const pick = (auth = web, text = "hello") => resolveTurnModel(context(auth, text).ctx, env);
+  await db.update(tables.organization).set({ defaultModel: "google/gemini-4-neon" }).where(eq(tables.organization.id, f.orgId));
+  await db.update(tables.member).set({ defaultModel: "openai/gpt-6.3-astra" }).where(eq(tables.member.id, f.memberId));
+  await db.insert(tables.slackChannelPolicy).values({ organizationId: f.orgId, slackChannelId: "CROOM",
+    slackTeamId: f.makeContext("CROOM").channel.metadata.teamId, defaultModel: "google/gemini-3.8-flash" });
+  assert.equal((await pick(slack)).modelId, DEFAULT_WORKSPACE_MODEL_ID);
+  assert.equal((await pick()).modelId, DEFAULT_WORKSPACE_MODEL_ID);
+  for (const command of ["fast", "deep"]) {
+    const result = await pick(web, "!" + command);
+    assert.deepEqual([result.modelId, result.command, result.commandApplied], [DEFAULT_WORKSPACE_MODEL_ID, command, false]);
+    const event = await events.next();
+    assert.equal(event.event, "waka_model_command");
+    assert.equal(event.properties.stage, "ignored");
+  }
+  await grantStripeCredits(f.orgId, "in_" + f.orgId, BigInt(100), { source: "top_up" });
+  assert.equal((await pick()).modelId, "openai/gpt-6.3-astra");
+  assert.equal((await pick(slack)).modelId, "google/gemini-3.8-flash");
+  assert.equal((await pick(web, "!deep")).commandApplied, true);
+  assert.equal((await events.next()).properties.stage, "applied");
+});
+
+test("the composer's choice picks the deep model unless the message, the team or the plan says otherwise", async t => {
+  const f = await slackWorkspace(t);
+  const smart = memberAuth("waka-web", f, { webModelCommand: "deep" });
+  const pick = async (text: string, auth = smart, env = {}) => {
+    const { modelId, command, commandApplied } = await resolveTurnModel(context(auth, text).ctx, env);
+    return [modelId, command, commandApplied];
+  };
+  const usual = [DEFAULT_WORKSPACE_MODEL_ID, null, false], deep = ["anthropic/claude-opus-5.6", "deep", true];
+  assert.deepEqual(await pick("Compare these offers"), deep);
+  assert.deepEqual(await pick("Compare these offers", memberAuth("waka-web", f)), usual);
+  // A command that is only quoted is no choice.
+  assert.deepEqual(await pick("What does `!fast` do?"), deep);
+  assert.deepEqual(await pick("!fast Compare these offers"), ["anthropic/claude-haiku-5.5", "fast", true]);
+  assert.deepEqual(await pick("!fast !deep Compare these offers"), usual);
+  // Only the web channel signs it, and only the known name counts.
+  assert.deepEqual(await pick("Hello", memberAuth("waka-telegram", f, { webModelCommand: "deep" })), usual);
+  assert.deepEqual(await pick("Hello", memberAuth("waka-web", f, { webModelCommand: "anthropic/claude-opus-5.6" })), usual);
+  // A Free team gets the usual model whatever the request says.
+  assert.deepEqual(await pick("Compare these offers", smart, { WAKA_BILLING: "1" }), [DEFAULT_WORKSPACE_MODEL_ID, "deep", false]);
+  await db.update(tables.organization).set({ deepModel: "openai/gpt-6.3-astra" }).where(eq(tables.organization.id, f.orgId));
+  assert.deepEqual(await pick("Compare these offers"), ["openai/gpt-6.3-astra", "deep", true]);
+  await db.update(tables.organization).set({ deepModel: "default" }).where(eq(tables.organization.id, f.orgId));
+  assert.deepEqual(await pick("Compare these offers"), [DEFAULT_WORKSPACE_MODEL_ID, "deep", false]);
+});
+
 test("scheduled deliveries ignore personal models and commands, and custom endpoints skip all routing", async t => {
   const f = await slackWorkspace(t);
   await db.update(tables.organization).set({ defaultModel: "google/gemini-4-neon" }).where(eq(tables.organization.id, f.orgId));
@@ -226,6 +279,9 @@ test("a member's task runs on the level its saved instruction names, over the mo
     return modelSelection(env, decision, true);
   };
   const deep = await due("!deep Compare the suppliers."), fast = await due("Compare the suppliers. !FAST");
+  for (const run of [fast, deep]) {
+    assert.deepEqual(await call(run, { WAKA_BILLING: "1" }), { model: DEFAULT_WORKSPACE_MODEL_ID, modelOptions: hour });
+  }
   assert.deepEqual(await call(deep), { model: "anthropic/claude-opus-5.6", modelOptions: hour });
   assert.deepEqual(await call(fast), { model: "anthropic/claude-haiku-5.5", modelOptions: hour });
   assert.equal(await call(await due("Compare the suppliers. Never use `!deep`.")), channelModel);

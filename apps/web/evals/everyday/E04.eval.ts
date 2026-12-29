@@ -33,7 +33,7 @@ export default defineEval<typeof config>({
           another ? "explicit new target" : "reconnect.original-target");
         await complete(f, await start(web, flow.token));
         const resumed = await bounded(flow.session.nextTurn(), "personal resume", f.signal);
-        f.check(resumed.status === "completed" && resumed.toolCalls.some(c => c.name === "connector_connect" &&
+        f.check(resumed.status === "completed" && resumed.toolCalls.some(c => c.name === "integration_connect" &&
           record(c.output).status === "connected"), "resumed " + (another ? "new" : "recovered") + " account");
         const rows = await list();
         if (!another) {

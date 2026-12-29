@@ -14,11 +14,10 @@ const PEOPLE = { UDANIEL: "Daniel Reed", UMIA: "Mia Torres", ULEO: "Leo Park" };
 const LOGOS = ["web/public/brands/integrations", "client/assets/logos"].map((dir) => new URL(`../../../apps/${dir}/`, import.meta.url));
 const SERVICES = [
   ["gmail", "Gmail"], ["googlecalendar", "Google Calendar"], ["google_analytics", "Google Analytics"], ["googleads", "Google Ads"], ["google_search_console", "Google Search Console"],
-  ["klaviyo", "Klaviyo"], ["github", "GitHub"], ["linear", "Linear"], ["hubspot", "HubSpot"], ["salesforce", "Salesforce"], ["stripe", "Stripe"], ["trello", "Trello"],
-].map(([service, displayName]) => ({
-  service, displayName,
-  iconUrl: "data:image/svg+xml;base64," + readFileSync(LOGOS.map((dir) => new URL(`${displayName.toLowerCase().replaceAll(" ", "-")}.svg`, dir)).find(existsSync), "base64"),
-}));
+  ["klaviyo", "Klaviyo"], ["github", "GitHub"], ["hubspot", "HubSpot"], ["salesforce", "Salesforce"], ["stripe", "Stripe"], ["trello", "Trello"],
+].map(([service, name]) => [
+  service, name, "data:image/svg+xml;base64," + readFileSync(LOGOS.map((dir) => new URL(`${name.toLowerCase().replaceAll(" ", "-")}.svg`, dir)).find(existsSync), "base64"),
+]);
 
 const day = (back) => new Date(Date.now() - back * 86_400_000).toISOString().slice(0, 10);
 const VISITORS = `Yesterday your site had
@@ -90,7 +89,8 @@ async function startSite(t, { email, reply }) {
       default: return ok();
     }
   } });
-  const connector = await startFakeConnector({ signInServices: SERVICES });
+  const connector = await startFakeConnector();
+  connector.addServices(SERVICES);
   const { PORT, BETTER_AUTH_URL, WAKA_NEXT_DIST_DIR, ...base } = t.stack.env;
   const origin = slack.env.WAKA_E2E_SLACK_ORIGIN;
   const web = await t.stack.startWeb("web-phone-onboarding", {
@@ -99,7 +99,7 @@ async function startSite(t, { email, reply }) {
   }, { cleanEnv: true });
   const written = (to, text) => posts.filter((post) => post.to === to && `${post.text}\n${JSON.stringify(post.blocks)}`.includes(text));
   return {
-    url: web.url, written, replaced,
+    url: web.url, written, replaced, operations: slack.operations,
     /** Someone's own link, from the button under the invitation in their DM. */
     invitationLink: (user) => written(user, "Get started")[0].blocks.find(({ type }) => type === "actions").elements[0].url,
     /** Every service's sign-in page approves at once and comes back. Playwright routes no redirect, so this changes the one that leads there. */
@@ -310,6 +310,44 @@ test("phone: someone from an ad reads a first report, gets it in Slack, invites 
     await site.stop();
   }
 }, { timeout: 420_000 });
+
+test("phone: while new teams need an approved application, an ad leads to the form and nothing behind it makes a team", async (t) => {
+  const email = `e2e-daniel-${t.uid()}@example.test`;
+  const site = await startSite(t, { email, reply: () => "Hello from Waka." });
+  try {
+    const phone = await t.page(null, { viewport: PHONE, touch: true, userAgent: SAFARI });
+    await phone.goto(site.url + "/for/shops");
+    const apply = phone.getByRole("link", { name: "Apply for early access", exact: true });
+    await apply.waitFor({ timeout: 60_000 });
+    t.assert.equal(await phone.getByText("Continue with").count(), 0);
+    await shot(t, phone, "apply", "While Waka is in early access, the ad's page leads to the application.");
+    await apply.click();
+    await phone.waitForURL(site.url + "/apply?from=for-shops", { timeout: 60_000 });
+
+    // The addresses that the page has at other times still answer.
+    await phone.goto(site.url + "/api/slack/install?from=start");
+    await phone.getByRole("link", { name: "Allow", exact: true }).click();
+    await phone.waitForURL(site.url + "/apply", { timeout: 60_000 });
+    t.assert.equal(site.operations.at(-1), "/api/apps.uninstall", "Waka leaves the workspace");
+    t.assert.deepEqual(await t.query(`SELECT id FROM "user" WHERE email = $1`, [email]), []);
+
+    await phone.goto(site.url + "/start");
+    await phone.getByLabel("Work email").fill(email, { timeout: 60_000 });
+    const after = t.mailCursor();
+    await phone.getByRole("button", { name: "Continue with email" }).click();
+    await phone.getByLabel("Code from your email", { exact: true }).fill(await t.latestSignInCode(email, { after }));
+    const notice = phone.getByRole("heading", { name: "Your team isn’t on Waka yet." });
+    await notice.waitFor({ timeout: 60_000 });
+    await shot(t, phone, "no-team", "Someone who signs in without an approved application has no team, and reads how to get one.");
+    await phone.goto(site.url + "/for/shops");
+    await phone.getByRole("link", { name: "Open console", exact: true }).click();
+    await notice.waitFor({ timeout: 60_000 });
+    t.assert.deepEqual(await t.query(`SELECT m.id FROM member m JOIN "user" u ON u.id = m."userId" WHERE u.email = $1`, [email]), []);
+    t.assert.deepEqual(phone.errors, []);
+  } finally {
+    await site.stop();
+  }
+}, { earlyAccess: true, billing: true, timeout: 240_000 });
 
 test("phone: without the flag an ad's page is not found, and the steps after it lead a member to chat", async (t) => {
   for (const path of ["/for/shops", "/zh/for/shops"]) t.assert.equal((await t.request(path)).status, 404, path);

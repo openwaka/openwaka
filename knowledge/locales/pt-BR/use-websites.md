@@ -2,7 +2,6 @@
 id: use-websites
 title: Deixe a Waka usar um site
 summary: Quando um admin da equipe ativa o recurso, a Waka abre um site sem integração, pesquisa nele e preenche formulários. Você mesmo faz o login, e ela pergunta antes de enviar ou alterar algo.
-source: b2711d25e135
 ---
 
 ## O que faz

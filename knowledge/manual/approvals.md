@@ -13,50 +13,62 @@ ownerDoc: docs/channels.md
 
 ## What it does
 
-Waka asks about these actions. Decline to cancel. In [Autonomous](approval-modes.md), Slack messages, Slack channel changes, many team settings, custom API changes and some Doc changes you ask for can run without a card.
+Waka can [skip cards](approval-modes.md) for clearly requested, reversible internal work. If unsure, it asks about:
 
-- Every built-in Slack DM, including groups and yourself. Check recipients and text.
-- Your [answer](channel-slack.md) to a teammate’s DM question, in their thread or privately.
+- Slack DMs, including groups and yourself, and your [answer](channel-slack.md) to a teammate’s DM question.
 - [Creating, joining, leaving or archiving Slack channels, topic changes, invites and removals](slack-channel-management.md).
-- Admin changes to style, instructions, invitations or [settings](change-settings-in-chat.md), including Slack outside access.
-- In [Standard](approval-modes.md), app sends, forwards, posts, broadcasts, invites, sharing, payments, refunds, purchases, tax documents (NF-e, NFS-e), deletes, [SharePoint](sharepoint.md) overwrites and calendar changes with guests or notifications. Tool permission changes in chat always ask.
-- In chat, renaming, disconnecting or sharing accounts and changing team [ad](ad-campaigns.md) or [social](social-media.md) accounts.
-- [Custom API](custom-integrations.md) methods set to Ask and all writes in external Slack channels.
-- By default, [MCP tools](custom-mcp-servers.md) marked destructive or missing a read-only label.
+- Admin changes to style, instructions, invites or [settings](change-settings-in-chat.md).
+- App sends, forwards, deletes, [SharePoint](sharepoint.md) overwrites and calendar changes with guests or notifications.
+- Renaming accounts or sharing them with named teammates.
+- [Custom API](custom-integrations.md) changes and [MCP tools](custom-mcp-servers.md) that can change something.
+- Editing or resuming [event automations](event-triggers.md).
+- [Scheduled automations](scheduled-tasks.md), including edits, moves, resumes, running now and resending.
+- Renaming a [Doc](online-docs.md) or changing its team access.
+
+It always asks about:
+
+- App posts, broadcasts, sharing, payments, refunds, purchases and tax documents (NF-e, NFS-e), unless the tool is set to Auto.
+- Tool permissions, Slack outside access, team accounts in Slack channels, replies without mentions in all channels, disconnecting or leaving accounts, sharing them with everyone and changing team [ad](ad-campaigns.md) or [social](social-media.md) accounts.
+- Custom API methods set to Ask, writes in external Slack channels and MCP tools set to Ask or, if unset, marked destructive.
 - [Website](use-websites.md) changes, and the first step on a site you signed in to.
-- New automations that start on an event, post outside this chat, have an AIsa budget or run steps approved ahead, and [a few others](scheduled-tasks.md).
-- In chat, editing instructions, schedules, visibility or Slack channels, resuming or enabling or raising an AIsa budget. Pausing, renaming and lowering budgets run directly.
-- Cancelling, running now or resending a saved result.
-- Creating, editing, resuming, live-testing or deleting [event automations](event-triggers.md).
-- Changing an [online Doc](online-docs.md) or its audience. Public links update immediately to the version shown. Check live data.
+- Cancelling a scheduled automation, changing visibility, granting steps, raising spend or creating one with a custom budget.
+- Editing, resuming, running or resending one with a positive AIsa budget or approved steps, and any external destination.
+- Creating event automations other than [page watches](watch-pages.md), live-testing or deleting them, and any script in one.
+- Inviting 10 or more people or anyone outside your company, and publishing a [submitted skill](skill-submissions.md).
+- Admin imports of [outside skills](skills.md), even in Auto.
+- Restoring a Doc version, updating a public Doc or opening one to the public. The link updates immediately.
 - Adding or changing [live data](sites.md). Check fields and viewers.
 - Publishing or changing a [site with sign-in](sites-with-sign-in.md), its data or its clients.
-- Paid data above US$0.30 per request by default or above your chat or run budget. Cards warn if costs can exceed the estimate. Approve once, set a seven-day chat budget or deny. Chat budget changes need approval.
+- Paid data above US$0.30 per request by default or above your chat or run budget, and chat budget changes. Cards warn if the cost can be higher. Approve once, set a 7-day chat budget or deny.
 
-After 25 minutes, Waka usually asks to continue in your team’s language or yours. Choose **Approve** or **Stop**.
+After about 25 minutes, choose **Approve** or **Stop**.
 
-If an [automation](scheduled-tasks.md) continues a private web, WhatsApp, Telegram or Slack chat, Waka reads new messages. Ask again after the run for more.
+An [automation](scheduled-tasks.md) continuing a private web, WhatsApp, Telegram or Slack chat reads new messages. Ask again after it runs.
 
-Only the creator can **Continue**. Waka sends finished work and lists gaps on **Stop here**, a new message, 24 hours of silence or no safe way to ask. It then answers new messages. Shared rooms and iMessage skip this card.
+Only the creator can **Continue**. On **Stop here**, a new message, 24 hours of silence or no safe way to ask, Waka sends what is ready, lists gaps and answers new messages. Shared rooms and iMessage skip this card.
 
-Switching or reconnecting accounts voids pending approvals.
+Account switches or reconnections void approvals.
 
 ## Availability and prerequisites
 
-Only the requester decides, or any admin for a [submitted skill](skill-submissions.md). Use the card’s button, label or number.
+Only you decide. Any admin can review submitted skills. Click or type a label or number.
 
 - Web buttons lock after a choice or new message. [Google comment](google-comments.md) cards stay open: click only.
-- WhatsApp has buttons or a numbered list, iMessage only numbers.
+- WhatsApp has buttons or numbers. iMessage uses numbers.
 - Telegram buttons apply to one request in your linked DM.
 - Authorized Slack guests approve their requests. Type only to Waka. [Slack Connect](channel-slack.md) defaults to review in the internal thread you asked in or [your DM](slack-notices.md) within 24 hours. Approval posts the draft and files and opens new Docs to anyone with the link. Edits need review. **Reject** discards drafts and unchanged new Docs.
 
 ## How to use it
 
-In the same chat, “Go ahead, send it” can approve once. “Yes, but make it 3pm” gets a new card. Questions, doubts, refusals and topic changes never approve. Use buttons for browser steps, time limits, automatic approval and new budgets.
+Ask “Who gets this?” Waka answers first. For one pending action, use the new card or list. Old buttons expire.
 
-Say “let me approve first” for a card on direct app actions.
+“Send it” can approve once. Edits need review. Questions, hesitation, refusals and topic changes never approve. Use buttons for browser steps, more time, Auto and budgets.
 
-Colleagues can read shared cards but cannot answer. In followed Slack threads, edits need no mention. To approve, click or mention only @Waka. `!stop` and `!mute` never approve.
+Say “let me approve first” for direct app actions.
+
+Gmail shows inline file names and sizes. Changes need approval.
+
+Colleagues can read shared cards. Only you can answer. In followed Slack threads, edits need no mention. To approve, click or mention only @Waka. `!stop` and `!mute` never approve.
 
 Internal [Teams](channel-teams.md) cards appear where you ask, even for [other rooms](teams-other-rooms.md). Others arrive by DM. DM Waka for missing cards. Approve external drafts there within 24 hours.
 
@@ -64,13 +76,12 @@ Internal [Teams](channel-teams.md) cards appear where you ask, even for [other r
 
 - Automations stop for sign-in and skip unapproved actions. Schedules can use [steps you approve ahead or when they ask](automation-approvals.md) and AIsa budgets.
 - Without approval, a scheduled run can cancel its own personal automation or postpone a one-off (up to 3 times in 7 days, without an explicit AIsa budget).
-- Give recipients and text. Waka rejects encoded messages, headers and credentials. If shortened, choose **View all** in Slack or ask for all of it.
+- Give recipients and text. Waka rejects encoded messages, headers and credentials. Use Slack’s **View all** or ask for the full text.
 - In WhatsApp, iMessage, Telegram and Teams DMs, long lists precede cards in up to six messages. Longer lists use web chat.
-- For 2–20 items on one account, select on web, Slack or pilot Teams, tap numbers on Telegram or reply with numbers, ALL or NONE on WhatsApp or iMessage. Waka reports skips and failures. Expired access ends it. Changes need approval.
-- Review GitHub files by repository. Check paths, branch, message, overwrites and deletions. Contents are hidden. One commit per file.
+- For 2–20 items on one account, select on web, Slack or pilot Teams, tap numbers on Telegram or reply with numbers, ALL or NONE on WhatsApp or iMessage. Waka reports skips and failures. Expired access stops the batch. Changes need approval.
+- Review GitHub paths, branch, message, overwrites and deletions by repository. Contents are hidden. One commit per file.
 - Slack [check-ins and cover answers](proactive-updates.md) need no approval.
 
 ## Common misconceptions
 
-- In Standard, saving a draft runs directly. Sending asks first.
-- Managers can set Auto with **Always approve this tool** on single actions in web, Slack, Telegram, WhatsApp or Teams DMs. In internal Slack threads, confirm first personal use, even Auto reads unless connected there. All see results. Edit [permissions](connected-accounts.md) privately.
+- Managers set Auto with **Always approve this tool** on single actions in web, Slack, Telegram, WhatsApp, iMessage or Teams. In internal Slack threads, confirm first personal use, even Auto reads unless connected there. All see results. Edit [permissions](connected-accounts.md) privately.

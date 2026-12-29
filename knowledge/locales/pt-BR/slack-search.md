@@ -2,7 +2,6 @@
 id: slack-search
 title: Pesquisar canais públicos do Slack
 summary: Encontre decisões, mensagens e arquivos em canais públicos do Slack e confira as fontes da resposta.
-source: 439c4f16af67
 ---
 
 ## O que faz
@@ -19,7 +18,7 @@ Experimente “O que decidimos sobre o lançamento na semana passada?”. Abra o
 
 ## Limites
 
-A pesquisa exclui canais privados e DMs. Não está disponível no Slack Connect, em conversas com convidados nem em automações. Se o acesso expirar, repita a pergunta por DM ou @menção. Se o Slack limitar as pesquisas, aguarde um minuto.
+A pesquisa exclui canais privados e DMs. Não está disponível no Slack Connect, em conversas com convidados nem em automações. Se o acesso expirar, repita a pergunta por DM ou @menção. Se o Slack limitar as pesquisas, aguarde um minuto. Enquanto isso, o Waka ainda pode ler os canais em que já está.
 
 ## Equívocos comuns
 

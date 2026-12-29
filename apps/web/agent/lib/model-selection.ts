@@ -6,8 +6,9 @@ import type { DynamicContext } from "eve/tools";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { isLocale, type Locale } from "../../lib/locale";
-import { deploymentModels, modelDisplayName, MODEL_USE_DEFAULT, resolveStoredModelId } from "../../lib/model-catalog";
-import { parseModelCommand, type ModelCommand } from "../../lib/model-command";
+import { paidModelsLocked } from "../../lib/model-access";
+import { DEFAULT_WORKSPACE_MODEL_ID, deploymentModels, modelDisplayName, MODEL_USE_DEFAULT, resolveStoredModelId } from "../../lib/model-catalog";
+import { hasModelCommand, parseModelCommand, type ModelCommand } from "../../lib/model-command";
 import { modelEndpoint, statedContextWindow, usesModelEndpoint } from "../../lib/model-endpoint";
 import { chatAudience, teamAudience } from "./chat-audience";
 import { memberScope } from "./tool-support";
@@ -51,6 +52,8 @@ async function latestCommand(ctx: ModelContext) {
   const content = latest?.content;
   const text = typeof content === "string" ? content : content?.map(part => part.type === "text" ? part.text : "").join("\n");
   if (auth?.authenticator === "waka-slack" && text?.includes("<slack_message")) return null;
+  // The composer's choice, signed by the web channel. What the person typed wins, also when two commands cancel each other.
+  if (auth?.authenticator === "waka-web" && !hasModelCommand(text ?? "")) return signedCommand(attrs?.webModelCommand);
   return parseModelCommand(text ?? "");
 }
 
@@ -97,12 +100,13 @@ export function resolveTurnModel(ctx: ModelContext, env: Env): Promise<TurnModel
     });
     const member = org?.members[0];
     const locale = isLocale(org?.replyLanguage) ? org.replyLanguage : isLocale(member?.user.locale) ? member.user.locale : "en";
+    const locked = await paidModelsLocked(scope.orgId, env);
     const allowed = (id?: string | null) => resolveStoredModelId(id, env) ?? undefined;
     const fallback = allowed((slack ? org?.slackChannelPolicies : org?.teamsConnection?.rooms)?.[0]?.defaultModel) ?? allowed(member?.defaultModel)
       ?? allowed(org?.defaultModel) ?? deployment.workspace;
     const override = command === "fast" ? org?.fastModel : org?.deepModel;
-    const apply = command && override !== MODEL_USE_DEFAULT && (command === "fast" || scheduledOccurrenceId || (internal && member));
-    const modelId = apply ? allowed(override) ?? deployment[command] : fallback;
+    const apply = !locked && command && override !== MODEL_USE_DEFAULT && (command === "fast" || scheduledOccurrenceId || (internal && member));
+    const modelId = locked ? DEFAULT_WORKSPACE_MODEL_ID : apply ? allowed(override) ?? deployment[command] : fallback;
     if (command && !scheduledOccurrenceId) captureProductEvent("waka_model_command", {
       orgId: scope.orgId, userId: scope.userId, source: "agent", key: ctx.session.id + ":" + ctx.turn?.id,
     }, { command, stage: apply ? "applied" : "ignored" });

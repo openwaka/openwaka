@@ -1,18 +1,17 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import { startFakeMcpServer } from "@waka/connector-client/testing";
 import { db, requireRow, sealChannelSecret, tables } from "@waka/db";
 import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { emptySessionView, foldEvents } from "eve/events";
 
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { disabledManagedSkills } from "../../lib/api/managed-skills";
 import { addMcpServer, editMcpServer } from "../../lib/api/mcp-servers";
-import { setApprovalMode } from "../../lib/api/team-settings";
 import { inferApprovalLocale, SETTINGS_APPROVAL_HEADINGS } from "@waka/protocol/approval-copy";
 import { resetAuthForTests } from "../../lib/auth/auth";
 import { DICTIONARY } from "../../lib/i18n";
@@ -22,7 +21,7 @@ import workspaceSettings from "../tools/workspace_settings";
 import { approvalCard } from "./approval-fixture";
 import { localizeSlackApprovalCard } from "./approval-ux";
 import { reasonCopy } from "./connector-approval-copy";
-import { chooseMode, scriptedDecisions } from "./decision-fixture";
+import { scriptedDecisions } from "./decision-fixture";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
 import { captureSlackDms, slackWorkspace } from "./slack-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
@@ -91,13 +90,12 @@ function captureEmails(t: TestContext) {
   return sent;
 }
 
-test("Autonomous changes a setting an admin asked for, and asks before it reaches anyone outside or changes when Waka asks", async t => {
+test("a setting an admin asked for changes without a card, except when it reaches anyone outside or changes when Waka asks", async t => {
   const { f, peerCtx, card, org, actor } = await setup(t);
   assert.ok((await addMcpServer(actor, { name: "Orders", url: "https://orders.example.test/mcp", auth: { type: "none" } })).ok);
   await addApi(f.orgId, "Billing");
   const { say, model, states } = scriptedDecisions(t, f.userId);
   say("Rename the team to Acme Labs");
-  await chooseMode(f, "autonomous");
   await contextStorage.run(new ContextContainer(), async () => {
     const rename = card({ action: "update_org", name: "Acme Labs" });
     assert.equal(await rename.request(), "approved");
@@ -118,7 +116,6 @@ test("Autonomous changes a setting an admin asked for, and asks before it reache
     for (const input of [
       { action: "invite_members", emails: ["new@" + domain, "someone@partner.test"] },
       { action: "invite_members", emails: Array.from({ length: 10 }, (_, i) => `new${i}@${domain}`) },
-      { action: "update_org", name: "Acme", approvalMode: "standard" },
       { action: "manage_custom_api", api: "Billing", permission: { actionId: "GET", mode: "ask" } }, { action: "invite_members", emails: ["new@example.test"] },
     ]) {
       const wide = card({ ...input, language: "en" });
@@ -174,7 +171,7 @@ test("update_org shows old and new values, saves them once and reports the chang
   const events = captureProductEvents(t);
   const input = { action: "update_org", name: "North  wind", locale: "de", timeZone: "Europe/Berlin", defaultModel: "anthropic/claude-opus-5.6", language: "en" };
   const review = card(input);
-  await assert.rejects(review.unapproved, /requires approval/);
+  await assert.rejects(review.unapproved, /fresh approval/);
   assert.equal(await review.approve(), [
     "Change settings for the whole team?", "Team name · North → North wind", "Reply language · Same as the message → Deutsch",
     "Time zone · Not set → Europe/Berlin", "Default model · Claude Sonnet 5.6 → Claude Opus 5.6", "Members affected (no model of their own) · 1",
@@ -220,36 +217,6 @@ test("an admin turns on cover and a routine only by approving the exact change",
   assert.notEqual(await card({ ...start, enabled: false }, peerCtx).request(), "user-approval", "members cannot change it");
 });
 
-test("an admin changes the approval mode in chat after a card, and members only read it", async t => {
-  const { ctx, peerCtx, f, tool, card, setRole } = await setup(t);
-  const events = captureProductEvents(t);
-  const mode = async (context: unknown = ctx) => (await tool.execute({ action: "get_settings" }, context)).approvalMode;
-  const change = (approvalMode: string, context: unknown = ctx) => card({ action: "update_org", approvalMode, language: "en" }, context);
-  assert.equal(await mode(peerCtx), "standard");
-  assert.match(await change("manual", peerCtx).denial(), /Only a team admin/);
-  await assert.rejects(change("manual", peerCtx).unapproved);
-  assert.match(await change("standard").denial(), /differs from the current one/);
-
-  const manual = change("manual");
-  await assert.rejects(manual.unapproved, /requires approval/);
-  assert.match(await manual.approve(), /^Change settings for the whole team\?\nApproval mode · Standard → Manual\nWaka asks before every change.*\nTools set to Auto, Ask or Off individually stay as they are\.$/);
-  assert.equal(await mode(), "standard");
-  assert.equal((await manual.execute()).approvalMode, "manual");
-  assert.equal(await mode(peerCtx), "manual");
-  const { source, mode: sent } = ownProperties(await events.next());
-  assert.deepEqual([source, sent], ["agent", "manual"]);
-
-  const stale = change("autonomous");
-  await stale.approve();
-  await setApprovalMode({ organizationId: f.orgId, userId: f.userId, role: "admin" }, "strict");
-  await assert.rejects(async () => stale.execute(), /changed in the meantime/);
-  const demoted = change("autonomous");
-  await demoted.approve();
-  await setRole("member");
-  await assert.rejects(async () => demoted.execute(), /Only a team admin/);
-  assert.equal(await mode(), "strict");
-});
-
 test("the cloud browser is switched in chat by an admin with a card, and only where the installation offers it", async t => {
   const { ctx, peerCtx, f, tool, org, card } = await setup(t);
   const before = process.env.WAKA_FLAG_CLOUD_BROWSER;
@@ -264,7 +231,7 @@ test("the cloud browser is switched in chat by an admin with a card, and only wh
   assert.deepEqual([await read(ctx), await read(peerCtx)], [false, false]);
   assert.match(await card(change, peerCtx).denial(), /Only a team admin/);
   const review = card(change);
-  await assert.rejects(review.unapproved, /requires approval/);
+  await assert.rejects(review.unapproved, /fresh approval/);
   assert.equal(await review.approve(), "Change settings for the whole team?\nUse websites in a cloud browser · Off → On");
   assert.equal((await org()).cloudBrowserEnabled, false);
   assert.equal((await review.execute()).cloudBrowserEnabled, true);
@@ -286,6 +253,9 @@ test("a stored model that was retired counts as its successor", async t => {
   assert.match(prompt, /Claude Opus 5\.6 → Claude Sonnet 5\.6/);
   assert.match(prompt, /no model of their own\) · 1$/, "the member who chose the retired model keeps their own");
   assert.match(await card({ action: "update_org", defaultModel: "anthropic/claude-opus-5.5" }).denial(), /not available/);
+  process.env.WAKA_BILLING = "1";
+  assert.equal((await tool.execute({ action: "get_settings" }, ctx)).availableModels.length, 1);
+  assert.match(await card({ action: "update_org", defaultModel: "anthropic/claude-opus-5.6" }).denial(), /Upgrade to Team/);
 });
 
 test("a change is refused when the plan, the answer or the admin's rights are not what was approved", async t => {
@@ -411,8 +381,9 @@ test("invitations are listed in private only, and revoked or sent again by addre
     ["one@example.test", "member", "Member", false], ["two@example.test", "member", "Member", false],
   ]);
   assert.doesNotMatch(JSON.stringify(invitations), /http|boss-/, "no link or invitation ID");
-  for (const channel of ["CROOM", "GROOM"]) await assert.rejects(tool.execute({ action: "list_invitations" }, f.makeContext(channel)),
-    /only in a direct chat.*app_redirect.*\/members\?org=/);
+  for (const channel of ["CROOM", "GROOM"]) {
+    assert.equal((await tool.execute({ action: "list_invitations" }, f.makeContext(channel))).invitations.length, 4);
+  }
   await assert.rejects(tool.execute({ action: "list_invitations" }, peerCtx), /Only a team admin/);
   assert.equal((await tool.execute({ action: "list_invitations" }, f.makeContext("DADMIN"))).invitations.length, 4);
 
@@ -710,19 +681,21 @@ test("each card is written in the requester's language and Slack shows it as pla
 });
 
 test("a withdrawn card leaves no plan behind", async t => {
-  const { ctx, tool } = await setup(t);
-  const pins = () => db.$count(tables.chatStateCache, eq(tables.chatStateCache.keyPrefix, "workspace-settings-target"));
-  const before = await pins();
+  const { f, ctx, tool } = await setup(t);
   const callId = "call_withdrawn";
-  assert.equal(await tool.approval.request({ ...ctx, callId, toolInput: { action: "update_org", name: "Renamed" } }), "user-approval");
-  assert.equal(await pins(), before + 1);
+  // Other test files open the same kind of card in this database, so count only this one.
+  const cacheKey = createHash("sha256").update(JSON.stringify([f.orgId, f.userId, JSON.stringify([ctx.session.id, callId])])).digest("hex");
+  const pins = () => db.$count(tables.chatStateCache, and(eq(tables.chatStateCache.keyPrefix, "workspace-settings-target"), eq(tables.chatStateCache.cacheKey, cacheKey)));
+  const toolInput = { action: "update_org", name: "Renamed" };
+  assert.equal(await contextStorage.run(new ContextContainer(), () => tool.approval.request({ ...ctx, callId, toolInput })), "user-approval");
+  assert.equal(await pins(), 1);
   const view = foldEvents(emptySessionView(), [
     { type: "turn.started", data: { turnId: "turn", follows: null, cause: { deliveryId: "d" } } },
     { type: "call.requested", data: { callId, owner: { turnId: "turn" }, capability: { kind: "tool", name: "workspace_settings" } } },
   ].map((event, line) => ({ ...event, meta: { position: { line, index: 0 }, at: new Date(line * 1000).toISOString(), endOfLine: true } })) as never);
   const settle = connectorBatch.events!["call.settled"] as unknown as (event: unknown, ctx: unknown) => Promise<void>;
   await settle({ type: "call.settled", data: { callId, outcome: "cancelled" } }, { ...ctx, view });
-  assert.equal(await pins(), before);
+  assert.equal(await pins(), 0);
 });
 
 test("disconnect cards include each localized web warning and never offer the team's Slack or Teams", async t => {

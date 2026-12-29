@@ -2,7 +2,6 @@
 id: files-and-code
 title: Arquivos, código e mídia
 summary: A Waka trabalha com arquivos no espaço da equipe e no seu espaço privado, executa código, lida com documentos e mídia, lê páginas públicas e envia arquivos no chat.
-source: 57dbbefdd560
 ---
 
 ## O que faz
@@ -28,6 +27,8 @@ Você pode mandar anexos no chat na web, no WhatsApp, no Telegram, no iMessage, 
 
 ## Como usar
 
+Abra **Arquivos** na barra lateral. **Arquivos da equipe** mostra anexos salvos e arquivos prontos que todos os membros atuais podem baixar. **Só você** mostra apenas os seus, nunca os de colegas, mesmo para admins. Abra uma pasta, volte pela navegação no topo e selecione um arquivo para baixar. Pastas grandes têm várias páginas; use **Próxima** quando houver mais itens. Se estiver vazio, peça ao Waka para salvar um arquivo. Se não houver armazenamento, peça ao administrador da instalação para ativá-lo primeiro.
+
 - "Encontre o e-mail de contato nas notas em Markdown da pasta do meu projeto."
 - "Transforme este CSV num gráfico e me mande."
 - "Salve o modelo de reunião na pasta da equipe."
@@ -37,6 +38,7 @@ Você pode mandar anexos no chat na web, no WhatsApp, no Telegram, no iMessage, 
 
 ## Limites
 
+- Arquivos permite apenas consultar e baixar: sem prévia, busca, envio, renomeação, exclusão ou links de compartilhamento. Não lista rascunhos, resultados automáticos de ferramentas, memórias, notas do perfil ou estado interno. Habilidades e Docs publicados mantêm suas páginas e regras de acesso. Peça rascunhos ou arquivos de outros locais no chat privado. Instalações locais não guardam automaticamente arquivos feitos apenas numa sessão temporária.
 - Em openwaka.com, quando um membro é removido da equipe, as conversas abertas dele perdem na hora o acesso aos arquivos.
 - Em openwaka.com, a Waka encontra arquivos pelo nome e busca dentro de arquivos de texto comuns de até cerca de 250 KB cada. Numa pasta grande, restrinja a busca por subpasta, nome ou tipo de arquivo.
 - Em openwaka.com, a Waka consegue reabrir um arquivo que você enviou num chat enquanto você continua usando esse chat. Depois de uma semana sem mensagens nele, envie o arquivo de novo quando a Waka precisar. Os arquivos nos seus arquivos privados e nos arquivos da equipe continuam guardados, incluindo os anexos do chat na web.

@@ -1,4 +1,4 @@
-import { db, hasDatabaseError, isCurrentImessageLink, isCurrentWhatsappLink, readImessageSettings, readWhatsappSettings, requireRow, tables } from "@waka/db";
+import { db, hasDatabaseError, isCurrentImessageLink, isCurrentWhatsappLink, memberPhotoUrl, readImessageSettings, readWhatsappSettings, requireRow, tables } from "@waka/db";
 import { eq } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import { captureProductEvent } from "../analytics/product-server";
@@ -26,7 +26,7 @@ export type MemberChatApps = {
 };
 
 /** One row on the Members page. */
-export type OrgMember = { id: string; userId: string; role: string; createdAt: string; user: { name: string; email: string } };
+export type OrgMember = { id: string; userId: string; role: string; createdAt: string; user: { name: string; email: string; image: string | null } };
 
 /** The team's members by join time. Not capped at the first 100 the way Better Auth's member list is. */
 export async function listOrgMembers(actor: OrgActor): Promise<{ members: OrgMember[] }> {
@@ -34,9 +34,9 @@ export async function listOrgMembers(actor: OrgActor): Promise<{ members: OrgMem
     where: { organizationId: actor.organizationId },
     orderBy: { createdAt: "asc", id: "asc" },
     columns: { id: true, userId: true, role: true, createdAt: true },
-    with: { user: { columns: { name: true, email: true } } },
+    with: { user: { columns: { name: true, email: true, image: true } } },
   });
-  return { members: rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() })) };
+  return { members: rows.map((row) => ({ ...row, user: { ...row.user, image: memberPhotoUrl(row.userId, row.user.image) }, createdAt: row.createdAt.toISOString() })) };
 }
 
 /**

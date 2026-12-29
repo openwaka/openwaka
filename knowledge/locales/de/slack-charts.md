@@ -2,7 +2,6 @@
 id: slack-charts
 title: Diagramme in einer Slack-Unterhaltung ansehen
 summary: Bitten Sie Waka um ein Balken-, Linien-, Flächen- oder Kreisdiagramm und sehen Sie es direkt im Slack-Thread oder in einem geplanten Bericht.
-source: 6760c5345ed0
 ---
 
 ## Überblick

@@ -29,7 +29,7 @@ export default defineEval<typeof config>({
       }
     });
     await fixture(t, "protocol", async f => {
-      const signIn = await f.pending([{ toolName: "connector_connect", input: { service: "linear", language: "en" } }]);
+      const signIn = await f.pending([{ toolName: "integration_connect", input: { action: "connect", source: "oomol", service: "linear", language: "en" } }]);
       const card = signIn.cards[0];
       f.check(card.channel === f.rooms.room && card.thread_ts === signIn.root && !JSON.stringify(card).includes("/connect/"),
         "an unscoped sign-in stays in the thread, without its link");

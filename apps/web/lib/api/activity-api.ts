@@ -9,6 +9,7 @@ import { ACTIVITY_SOURCES, type ActivityChange, type ActivityChannel, type Activ
 import { runPath } from "../run-link";
 import { telegramBotUsername } from "../telegram-bot";
 import { listWaitingApprovals, type WaitingApproval } from "../waiting-approvals";
+import { countOpenReceivedDocRequests } from "./doc-access-requests";
 import { goalsWithQuestion, listGoalQuestions, slackChannelNames } from "./goals-api";
 import type { OrgActor } from "./org-context";
 import { listRunProblems, loadReminderRuns, type RunProblem } from "./reminders-api";
@@ -52,10 +53,11 @@ const runItem = ({ id, taskId, title, status, taskOutcome, reason }: Omit<RunPro
 /** What waits for this member and nobody else, also not for an admin. */
 export async function getActivity(actor: OrgActor): Promise<ActivityFeed> {
   const { organizationId } = actor, problems = listRunProblems(actor);
-  const [cards, questions, runs, handled, slack, teams] = await Promise.all([
+  const [cards, questions, runs, handled, slack, teams, openRequests] = await Promise.all([
     listWaitingApprovals(organizationId, actor.userId), listGoalQuestions(actor), problems, handledSources(actor, problems),
     db.query.slackConnection.findFirst({ where: { organizationId }, columns: { id: true } }),
     db.query.teamsConnection.findFirst({ where: { organizationId }, columns: { id: true } }),
+    countOpenReceivedDocRequests(actor),
   ]);
   const chats = await chatUrls(cards.map((card) => card.channel));
   const open: Omit<ActivityItem, "unread" | "outcome">[] = [
@@ -71,6 +73,7 @@ export async function getActivity(actor: OrgActor): Promise<ActivityFeed> {
   return {
     waiting, connected: [...slack ? ["slack" as const] : [], ...teams ? ["teams" as const] : []],
     sources: ACTIVITY_SOURCES.filter((source) => sources.has(source)),
+    openRequests,
   };
 }
 

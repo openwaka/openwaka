@@ -458,6 +458,8 @@ export const teamsInteractionEvents = {
       const outcome = item.scheduledCard && await scheduledOutcome(ctx, data.interactionId, data.response?.text, item.locale);
       await retire(ctx.channel.teams, item, data.outcome, {
         ...(outcome && { outcome }),
+        ...(settled?.request.kind === "approval" && settled.reason === "superseded-by-message" &&
+          { outcome: APPROVAL_COPY[item.locale].superseded }),
         // The "continue?" card of a run reviews nothing, so only its outcome stays.
         ...((!item.scheduledCard || settled?.request.kind === "approval") && settledRequest(settled?.request, data.response)),
         always: await settledAlwaysApprove(ctx, { callId: settled?.call?.callId }, data.outcome),

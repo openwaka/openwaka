@@ -10,6 +10,8 @@ const withNextIntl = createNextIntlPlugin("./i18n/request.ts");
 const nextConfig: NextConfig = {
   // Isolated test servers have their own build directory and show the product without the Next.js dev badge.
   ...(process.env.WAKA_NEXT_DIST_DIR ? { distDir: process.env.WAKA_NEXT_DIST_DIR, devIndicators: false } : {}),
+  // The one build of a full browser test run (scripts/e2e/one-build.mjs). CI checks the types on its own.
+  ...(process.env.WAKA_E2E_PREBUILT ? { typescript: { ignoreBuildErrors: true } } : {}),
   // The workbench reads from Postgres. Leave Cache Components disabled.
   cacheComponents: false,
   async redirects() {
@@ -72,6 +74,7 @@ const nextConfig: NextConfig = {
       // Email clients load the public site's fonts from another origin (see lib/email-layout.ts).
       { source: "/editorial/fonts/:file", headers: [{ key: "Access-Control-Allow-Origin", value: "*" }] },
       { source: "/webhook-setup/:path*", headers: [...docRobots, { key: "Referrer-Policy", value: "no-referrer" }, { key: "Cache-Control", value: "private, no-store" }] },
+      { source: "/welcome/:path*", headers: [...docRobots, { key: "Referrer-Policy", value: "no-referrer" }, { key: "Cache-Control", value: "private, no-store" }] },
       { source: "/p/:path*", headers: docRobots },
       { source: "/api/docs/:path*", headers: docRobots },
     ];
@@ -82,6 +85,8 @@ const nextConfig: NextConfig = {
   logging: {
     incomingRequests: {
       ignore: [
+        /^\/welcome(?:\/|\?|$)/,
+        /^\/login\?(?:[^#]*&)?next=(?:%2F|\/)welcome(?:%2F|\/|%3F|\?|$)/i,
         /^\/(?:api\/webhooks|eve\/v1\/events|(?:api\/)?webhook-setup)\//,
         /^\/api\/slack\/oauth\/callback(?:\/|\?|$)/,
         /^\/api\/connector-oauth\/callback(?:\/|\?|$)/,
@@ -109,6 +114,7 @@ const nextConfig: NextConfig = {
   },
   // Automatically suggest only security patch upgrades.
   experimental: {
+    ...(process.env.WAKA_E2E_PREBUILT ? { allowDevelopmentBuild: true as const } : {}),
     agentUpgrade: "security",
     // There are several root layouts (public pages, workbench, Docs), so the 404 for unmatched addresses is app/global-not-found.tsx.
     globalNotFound: true,

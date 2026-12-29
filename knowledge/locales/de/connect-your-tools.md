@@ -2,12 +2,13 @@
 id: connect-your-tools
 title: Ihre Tools verbinden
 summary: Verbinden Sie Konten bei externen Diensten auf der Seite Integrationen, damit Waka darin lesen und handeln kann, wenn Sie im Chat darum bitten.
-source: 6ac7db38d2e6
 ---
 
 ## Überblick
 
 Sobald ein Konto verbunden ist, kann Waka in externen Diensten arbeiten, etwa in Shops, Werbenetzwerken und Business-Apps. Bitten Sie um etwas, findet er die passende Aktion im Dienst, prüft, was die Aktion braucht, und führt sie mit einem Konto aus, das Sie nutzen können.
+
+Bei den meisten Social-Media- und Werbeplattformen meldet sich ein Team-Admin für das ganze Team an. Früher verbundene App-Konten bleiben nutzbar. Für Reddit-Beiträge und TikTok Shop nutzen Sie die normale App-Verbindung.
 
 ## Verfügbarkeit und Voraussetzungen
 
@@ -43,7 +44,7 @@ In [Teams](channel-teams.md) können Sie in geprüften internen Kanälen und Gru
 ## Grenzen
 
 - Erkennt Waka den Dienst nicht, prüfen Sie den Namen unter Integrationen. Fordern Sie für abgelaufene oder verwendete Links einen neuen an. Wenn die Seite sagt, dass Sie mit einem anderen Konto angemeldet sind, wechseln Sie es dort. Automatisierungen senden keine Anmeldelinks. Ihr Ergebnis verlinkt die Seite des Dienstes.
-- Waka nutzt nur Aktionen, die der Dienst anbietet. Ausgehende und destruktive Aktionen fragen standardmäßig nach. Prüfen Sie die [Tool-Berechtigungen pro Konto](connected-accounts.md).
+- Waka nutzt nur Aktionen, die der Dienst anbietet. Vor riskanten Schritten [fragt Waka nach](approval-modes.md). Prüfen Sie die [Tool-Berechtigungen pro Konto](connected-accounts.md).
 - Läuft eine Änderung in ein Zeitlimit, kann Waka nicht sagen, ob sie stattgefunden hat. Er prüft das Ergebnis, bevor er es erneut versucht.
 - Bei Katalogdiensten gehen API-Schlüssel und Zugangsdaten an den Integrationsanbieter, der die Anmeldung und die Aktionen ausführt. Waka speichert sie nicht.
 
@@ -51,4 +52,4 @@ In [Teams](channel-teams.md) können Sie in geprüften internen Kanälen und Gru
 
 - „Um aus dem Chat zu verbinden, sende ich Waka mein Passwort oder meinen Schlüssel.“ Der Chat gibt Ihnen nur einen Link: Sie melden sich beim Dienst selbst an oder geben Schlüssel oder Zugangsdaten auf der geöffneten Seite ein, nie im Chat.
 - „Jeder Dienst im Katalog ist sofort nutzbar.“ Ein Dienst funktioniert erst, nachdem jemand ein Konto dafür verbunden hat.
-- „Verbundene Dienste und eigene MCP-Server sind dasselbe.“ Eigene MCP-Server fügen Admins separat hinzu, über Eigene hinzufügen.
+- „Verbundene Dienste und eigene MCP-Server sind dasselbe.“ Eigene MCP-Server fügen Admins separat hinzu, über Eigene hinzufügen. Waka kann beide nutzen.

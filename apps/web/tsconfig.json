@@ -119,8 +119,8 @@
     ".next-e2e-web-next-step/dev/types/**/*.ts",
     ".next-e2e-web-doc-access/types/**/*.ts",
     ".next-e2e-web-doc-access/dev/types/**/*.ts",
-    ".next-e2e-web-phone-onboarding/types/**/*.ts",
-    ".next-e2e-web-phone-onboarding/dev/types/**/*.ts"
+    ".next-e2e-web-unified/types/**/*.ts",
+    ".next-e2e-web-unified/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

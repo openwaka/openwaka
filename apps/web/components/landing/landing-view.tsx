@@ -24,9 +24,12 @@ import { StillCard, TeamMemoryCard } from "@/components/landing/sample-cards";
 import { TeamExamples } from "@/components/landing/team-examples";
 import { WakaMark } from "@/components/waka-mark";
 import { Link } from "@/i18n/navigation";
+import { localePath } from "@/i18n/metadata";
 import { demoBookingUrl, OPENWAKA_REPOSITORY_URL, PRICING_PATH, SLACK_PATH } from "@/lib/landing-path";
 import type { Locale } from "@/lib/locale";
 import "./landing-hero.css";
+import { applicationRequired } from "@/lib/early-access-config";
+import { EARLY_ACCESS_COPY } from "@/components/landing/early-access-copy";
 
 /** Section heading. */
 const H2 = "text-[30px] leading-[1.15] font-bold tracking-[-0.03em] sm:text-[44px]";
@@ -89,7 +92,7 @@ export async function LandingView({ locale }: { locale: Locale }) {
                 })}
               </p>
               <div className={bookingUrl ? "hero-actions with-booking" : "hero-actions"}>
-                <EntryLink placement="hero" className={`h-[52px] px-7 text-base ${PRIMARY_BUTTON}`} start={copy.start} openConsole={copy.openConsole} />
+                <EntryLink ticket placement="hero" className={`h-[52px] px-7 text-base ${PRIMARY_BUTTON}`} start={copy.start} openConsole={copy.openConsole} />
                 {bookingUrl && <DemoBookingLink href={bookingUrl} eastHref={eastBookingUrl} label={copy.liveDemo.book} placement="hero" />}
                 <div className={bookingUrl ? "basis-full" : "contents"}>
                   <LaunchFilm label={bookingUrl ? copy.liveDemo.video : copy.seeMore} close={locale === "zh" ? "关闭" : locale === "pt-BR" ? "Fechar" : locale === "de" ? "Schließen" : "Close"} />
@@ -209,7 +212,9 @@ export async function LandingView({ locale }: { locale: Locale }) {
                     {/* Each card opens the demo above on its app's tab (home-demo.tsx reads the hash). Slack also has an install page. */}
                     <div className="mt-auto flex flex-wrap gap-x-5 gap-y-2">
                       <a href={`#demo-${id}`} className={link}>{card.demo} →</a>
-                      {id === "slack" && <Link href={SLACK_PATH} className={link}>{slack("add")} →</Link>}
+                      {id === "slack" && (applicationRequired()
+                        ? <EntryLink placement="getting_started" target={localePath(SLACK_PATH, locale)} className={link}>{slack("add")} →</EntryLink>
+                        : <Link href={SLACK_PATH} className={link}>{slack("add")} →</Link>)}
                     </div>
                   </li>
                 );
@@ -219,7 +224,7 @@ export async function LandingView({ locale }: { locale: Locale }) {
           </div>
         </section>
 
-        <Steps copy={copy} />
+        <Steps copy={copy} locale={locale} />
         <TeamExamples product={product} action={copy.start} />
 
         <section id="compare" aria-labelledby="landing-compare" className="border-t border-[#EFEFEF]">
@@ -369,8 +374,9 @@ function Why({ copy }: { copy: LandingCopy }) {
 }
 
 /** Getting started: three steps, each over a small picture. */
-function Steps({ copy }: { copy: LandingCopy }) {
+function Steps({ copy, locale }: { copy: LandingCopy; locale: Locale }) {
   const s = copy.steps;
+  const access = applicationRequired() ? EARLY_ACCESS_COPY[locale] : null;
   const pictures = [
     <span key="apps" className="flex items-center justify-center gap-[18px]">
       {SURFACES.map((id) => (
@@ -390,8 +396,12 @@ function Steps({ copy }: { copy: LandingCopy }) {
       </span>
     </span>,
   ];
+  if (access) {
+    pictures[0] = <span key="apply" className="access-step-form"><span>you@company.com</span><b>{access.short}</b></span>;
+    pictures[1] = <span key="approved" className="access-stamp-ticket"><span><strong>{access.amount}</strong>{access.credits}</span><b>{access.approved}</b></span>;
+  }
   return (
-    <section aria-labelledby="landing-steps" className="bg-[#F7F7F7]">
+    <section aria-labelledby="landing-steps" className={access ? "access-steps bg-[#F7F7F7]" : "bg-[#F7F7F7]"}>
       <div className={`${FRAME} flex flex-col gap-12 py-16 sm:py-28`}>
         <div className="flex flex-wrap items-end justify-between gap-4">
           <h2 id="landing-steps" className={H2}>{keepWords(s.title)}</h2>

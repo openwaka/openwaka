@@ -1,7 +1,7 @@
 import { createHash } from "crypto";
 import { expect, open, test, type App } from "nsh/test";
 
-import type { ChatHistory, Job, JobDetail, JobList, MemberContext, SignInMethods, WaitingRequests } from "../../packages/protocol/src/api";
+import type { ChatHistory, Job, JobDetail, JobList, MemberContext, MemberList, SetupState, SignInMethods, SlackPeople, SlackPerson, SlackStatus, WaitingRequests } from "../../packages/protocol/src/api";
 import type { ChatUpload } from "../../packages/protocol/src/chat-upload-limits";
 import { alwaysOffer } from "../../packages/protocol/src/connector-always-approve";
 import { clickMessage, docAccessMarker, promptAnswers } from "../../packages/protocol/src/web-chat";
@@ -89,8 +89,9 @@ test("keeps a member without a team signed in, and goes on once a colleague's li
   await app.waitFor("id:ask", { timeout: 2000 });
 });
 
-test("makes a team for a member whose company does not use Slack or Teams", async () => {
+test("makes a team for a member whose company does not use Slack or Teams, once they may have one", async () => {
   let team: { id: string; name: string } | undefined;
+  let approved = false;
   const app = await open("./App.tsx", {
     storage: { token: TOKEN },
     network: {
@@ -98,6 +99,7 @@ test("makes a team for a member whose company does not use Slack or Teams", asyn
       [`POST ${SERVER}/api/auth/organization/create`]: (request) => {
         const { name, slug } = JSON.parse(request.body!) as { name: string; slug: string };
         expect(slug).toMatch(/^[a-z0-9]{12}$/);
+        if (!approved) return { status: 403, body: { code: "EARLY_ACCESS_REQUIRED" } };
         team = { id: "org", name };
         return { body: { id: "org" } };
       },
@@ -108,7 +110,27 @@ test("makes a team for a member whose company does not use Slack or Teams", asyn
   await app.press("text:Somewhere else");
   await app.type("label:Team name", "Green Foods");
   await app.press("role:button[Create team]");
+  await app.press("role:button[Apply for early access]");
+  expect(app.openedUrls()).toEqual([`${SERVER}/onboarding/org`]);
+  approved = true;
+  await app.press("role:button[Back]");
+  await app.press("text:Somewhere else");
+  await app.press("role:button[Create team]");
   await app.waitFor("id:team-pill >> text:Green Foods");
+});
+
+test("gives an account without a language the phone's, and keeps the time zone that the person chose", async () => {
+  const saved: unknown[] = [];
+  const app = await open("./App.tsx", {
+    storage: { token: TOKEN }, localeSettings: { languages: ["zh-Hans-CN"] },
+    network: {
+      [CONTEXT]: context({ id: "org", name: "Green Foods" }), [`GET ${SERVER}/eve/v1/web`]: hello(),
+      [`GET ${SERVER}/api/auth/get-session`]: { body: { user: { timeZone: "Europe/Berlin", locale: null } } },
+      [`POST ${SERVER}/api/auth/update-user`]: ({ body }) => { saved.push(JSON.parse(body!)); return { body: { status: true } }; },
+    },
+  });
+  await app.waitUntil(() => saved.length > 0);
+  expect(saved).toEqual([{ locale: "zh" }]);
 });
 
 test("says what else a person can do when they come back from Slack without it", async () => {
@@ -139,6 +161,34 @@ test("reads the conversation again as soon as the person comes back or the compu
   text = "While asleep.";
   await app.wake();
   await app.waitFor("text:While asleep.", { timeout: 2000 });
+});
+
+test("asks Waka once to introduce itself, and not after something else has come to the conversation", async () => {
+  let messages: ChatHistory["messages"] = [];
+  let asked = 0;
+  const app = await open("./App.tsx", {
+    storage: { token: TOKEN, "welcomed:org": "1" }, clock: {},
+    network: {
+      [CONTEXT]: context({ id: "org", name: "Green Foods" }),
+      [`GET ${SERVER}/eve/v1/web*`]: () => ({ body: { messages } }),
+      // It did so long ago, and what it said has expired.
+      [`POST ${SERVER}/eve/v1/web`]: () => { asked += 1; return { headers: { "content-type": "text/event-stream" }, body: "data: [DONE]\n\n" }; },
+      [`GET ${SERVER}/api/orgs/org/jobs`]: { body: { mine: [], team: [] } satisfies JobList },
+    },
+  });
+  await app.press("id:ask");
+  await app.waitUntil(() => asked > 0);
+  await app.clock!.runFor(1_000);
+  expect(app.count("text:One moment")).toBe(0);
+  await app.clock!.runFor(60_000);
+  expect(asked).toBe(1);
+
+  await app.press("role:button[Back]");
+  await app.waitFor("id:ask");
+  messages = hello("Ben answered your email.").body.messages;
+  await app.press("id:ask");
+  await app.waitFor("text:Ben answered your email.");
+  expect(asked).toBe(1);
 });
 
 test("goes on waiting for what Waka began before the app was opened, past the card it showed", async () => {
@@ -238,7 +288,7 @@ async function openTime(options: { platform?: "android"; hourCycle: "h12" | "h23
   const stock: Job = {
     id: "stock", title: "Stock check", service: null, state: "idle", at: "2026-12-20T08:00:00Z", from: null,
     task: { id: "task", status: "active", visibility: "personal", canManage: true, schedule: { kind: "weekly", time: "18:00", weekdays: [1, 2, 3, 4, 5] }, channel: "web", room: null },
-    reply: null,
+    reply: null, news: null, problem: null,
   };
   // Not localhost, which the app on Android calls 127.0.0.1.
   const host = "https://waka.test";
@@ -288,7 +338,7 @@ test("says where a run of a job asks, until the member has answered it there", a
   const digest = (): Job => ({
     id: "digest", title: "Mail digest", service: null, state: asks ? "asks" : "working", at: "2026-12-20T08:00:00Z", from: null,
     task: { id: "task", status: "active", visibility: "personal", canManage: true, schedule: { kind: "weekly", time: "18:00", weekdays: [1] }, channel: "telegram", room: null },
-    reply: null,
+    reply: null, news: null, problem: null,
   });
   const app = await open("./App.tsx", { storage: { token: TOKEN }, network: {
     [CONTEXT]: context({ id: "org", name: "Green Foods" }),
@@ -311,7 +361,7 @@ test("answers on a job's page what its run asks in another app", async () => {
   const asking = (id: string, title: string, channel: "slack" | "web"): Job => ({
     id, title, service: null, state: "asks", at, from: null,
     task: { id: `task-${id}`, status: "active", visibility: "personal", canManage: true, schedule: { kind: "weekly", time: "18:00", weekdays: [1] }, channel, room: null },
-    reply: null,
+    reply: null, news: null, problem: null,
   });
   const numbers = asking("numbers", "Weekly numbers", "slack"), stock = asking("stock", "Stock check", "web");
   let waits = true, reads = 0;
@@ -349,6 +399,50 @@ test("answers on a job's page what its run asks in another app", async () => {
   // The home page knows at once.
   await app.press("role:button[Back]");
   await app.waitFor("id:job-numbers >> text:Needs your answer", { state: "gone", timeout: 3000 });
+});
+
+test("asks a team only for what is missing and for what the member can do, and never again once they close it", async () => {
+  const org = `${SERVER}/api/orgs/org`;
+  let reads = 0;
+  const home = (role: "admin" | "member", tools: boolean, people: SlackPerson["state"][], storage: Record<string, string> = {}) => open("./App.tsx", {
+    storage: { token: TOKEN, "welcomed:org": "1", ...storage },
+    network: {
+      [CONTEXT]: { body: { orgId: "org", organizations: [{ id: "org", name: "Green Foods", role }], user: { name: "Ann Lee", image: null } } satisfies MemberContext },
+      [`GET ${SERVER}/eve/v1/web*`]: hello(),
+      [`GET ${org}/jobs`]: { body: { mine: [], team: [] } satisfies JobList },
+      [`GET ${org}/setup`]: () => { reads++; return { body: { tools, teammates: false, rewards: null } satisfies SetupState }; },
+      [`GET ${org}/members`]: { body: { members: [{ id: "ann", role, user: { name: "Ann Lee" } }] } satisfies MemberList },
+      [`GET ${org}/channels/slack`]: { body: { configured: true, connected: true, workspaceName: "Green Foods", canManage: role === "admin", installUrl: null, openUrl: null } satisfies SlackStatus },
+      [`GET ${org}/channels/slack/people`]: { body: { people: people.map((state, index) => ({ id: `U${index}`, name: `Person ${index}`, image: null, state })), message: null } satisfies SlackPeople },
+    },
+  });
+
+  // A member cannot invite anyone, but can ask for a tool.
+  const member = await home("member", false, []);
+  await member.waitFor("id:setup >> text:Waka needs a tool to work with");
+  await member.press("role:button[Ask a teammate to connect one]");
+  await member.waitFor("text:Copied. Send it to a teammate.");
+  expect(member.clipboard()).toContain(`${SERVER}/connector`);
+  expect(member.texts().filter((text) => /invite/i.test(text))).toEqual([]);
+
+  // Whoever has not been invited waits below for as long as the card asks for a tool.
+  const app = await home("admin", false, ["invited", "new"]);
+  await app.waitFor("id:setup >> text:Waka needs a tool to work with");
+  await app.waitFor("text:Invite 1 more person");
+  await app.press("id:setup >> role:button[Close]");
+  await app.waitFor("id:setup", { state: "gone" });
+  reads = 0;
+  const again = await home("admin", false, ["invited", "new"], app.storage());
+  await again.waitFor("text:Invite 1 more person");
+  expect([again.count("id:setup"), reads]).toEqual([0, 0]);
+
+  // A team that had all of it before gets no card. Invitations that Waka has forgotten do not bring back a card that was done.
+  for (const [people, storage, below] of [[["invited"], {}, "Sent to 1 person"], [["joined", "new"], { "setup:org": "done" }, "Invite 1 more person"]] as const) {
+    const ready = await home("admin", true, [...people], storage);
+    await ready.waitFor(`text:${below}`);
+    await ready.wait(100);
+    expect(ready.count("id:setup")).toBe(0);
+  }
 });
 
 /** A Mac or a Windows computer, whose window has room for the home page beside another one. */
@@ -411,14 +505,17 @@ test("takes files that are pasted or dropped on a computer, and leaves pasted te
 
 /** A computer whose person looks elsewhere now and then, with what the system was asked to tell them. */
 async function watched(platform: "macos" | "windows", permission: "default" | "granted") {
-  const stock: Job = { id: "stock", title: "Stock check", service: null, state: "working", at: "2026-12-20T08:00:00Z", from: null, task: null, reply: null };
-  const server = { mine: null as Job[] | null, reply: "Hi, I'm Waka.", ended: false };
+  const stock: Job = { id: "stock", title: "Stock check", service: null, state: "working", at: "2026-12-20T08:00:00Z", from: null, task: null, reply: null, news: null, problem: null };
+  const server = { mine: null as Job[] | null, reply: "Hi, I'm Waka.", ended: false, unread: false };
   const told = { shown: [] as unknown[], closed: [] as string[], badges: [] as number[] };
   const app = await open("./App.tsx", {
     ...COMPUTER, platform, storage: { token: TOKEN }, clock: {},
     network: {
       [CONTEXT]: () => server.ended ? { status: 401 } : context({ id: "org", name: "Green Foods" }),
-      [`GET ${SERVER}/eve/v1/web*`]: () => ({ body: { messages: [{ id: server.reply, role: "assistant", parts: [{ type: "text", text: server.reply }] }] } satisfies ChatHistory }),
+      [`GET ${SERVER}/eve/v1/web*`]: ({ url }) => {
+        server.unread = new URL(url).searchParams.has("unread");
+        return { body: { messages: [{ id: server.reply, role: "assistant", parts: [{ type: "text", text: server.reply }] }] } satisfies ChatHistory };
+      },
       [`GET ${SERVER}/api/orgs/org/jobs`]: () => server.ended ? { status: 401 } : server.mine ? { body: { mine: server.mine, team: [] } satisfies JobList } : { status: 503 },
     },
     modules: { nsh: {
@@ -446,16 +543,20 @@ test("tells the person on a computer what waits for them, but only while they lo
   server.mine = [{ ...stock, state: "asks", at: "2026-12-20T08:01:00Z" }];
   await read();
   await app.waitFor("id:job-stock >> text:Needs your answer");
+  expect(server.unread).toBe(false);
   await app.setLifecycle("background");
   await read();
   expect(shown).toEqual([]);
+  // The server tells their phone what nobody has read here.
+  expect(server.unread).toBe(true);
 
-  server.mine = [{ ...stock, state: "ready", at: "2026-12-20T08:02:00Z" }];
+  const news = { title: "The grey throw runs out in 3 days", body: "Ask Mia to reorder it?" };
+  server.mine = [{ ...stock, state: "ready", at: "2026-12-20T08:02:00Z", news }];
   server.reply = "Ben answered your email.";
   await read();
   expect(shown.length).toBe(2);
-  expect(shown).toContainEqual({ id: "stock", title: "Stock check", body: "Ready for you to check" });
-  expect(shown).toContainEqual({ id: "chat", title: "Waka", body: "Ready for you to check" });
+  expect(shown).toContainEqual({ id: "stock", ...news });
+  expect(shown).toContainEqual({ id: "chat", title: "Ben answered your email", body: "" });
   // Read on the phone meanwhile.
   server.mine = [{ ...stock, state: "idle", at: "2026-12-20T08:02:00Z" }];
   await read();
@@ -464,8 +565,17 @@ test("tells the person on a computer what waits for them, but only while they lo
 
   server.reply = `${docAccessMarker({ docId: "plan", memberId: "ben" })}\n\nBen wants to see your document “Q3 plan”`;
   await read();
-  expect(shown.at(-1)).toEqual({ id: "chat", title: "Waka", body: "1 thing needs your OK" });
+  expect(shown.at(-1)).toEqual({ id: "chat", title: "Ben wants to see your document “Q3 plan”", body: "" });
   expect(badges).toEqual([]);
+
+  // What a run did in another app has no words of Waka's here.
+  const task: Job["task"] = { id: "stock", status: "active", visibility: "personal", canManage: true, schedule: null, channel: "slack", room: null };
+  server.mine = [{ ...stock, state: "asks", at: "2026-12-20T08:03:00Z", task }];
+  await read();
+  expect(shown.at(-1)).toEqual({ id: "stock", title: "Stock check", body: "Needs your answer" });
+  server.mine = [{ ...stock, state: "failed", at: "2026-12-20T08:04:00Z", task, problem: "channel_not_connected" }];
+  await read();
+  expect(shown.at(-1)).toEqual({ id: "stock", title: "Stock check", body: "Slack isn't connected to Waka any more. Connect it again in Chat apps." });
 
   // Nothing else would come once the server has ended the session.
   server.ended = true;
@@ -482,10 +592,10 @@ test("tells the person on Windows without asking first, and counts on the taskba
   expect(app.count("text:Know when Waka needs you")).toBe(0);
   await app.setLifecycle("background");
   server.mine = [{ ...stock, state: "asks" }];
-  server.reply = "Ben answered your email.";
+  server.reply = "Ben answered your email about the delivery of the grey throws.";
   await read();
   // Windows writes the app's name over each of them.
-  expect(shown).toContainEqual({ id: "chat", title: "Ready for you to check", body: "" });
+  expect(shown).toContainEqual({ id: "chat", title: "Ready for you to check", body: server.reply });
   expect(badges.at(-1)).toBe(2);
   // The same job again is one thing to look at, and one that was answered on the phone is none.
   server.mine = [{ ...stock, state: "ready", at: "2026-12-20T08:02:00Z" }];
@@ -574,6 +684,32 @@ test("says that there is no internet before anything is read, and goes on when i
   down = false;
   await app.setNetworkState({ kind: "wifi" });
   await app.waitFor("text:Compare 2 competitors", { timeout: 2000 });
+});
+
+test("signs out without a network, and has the server end the session as soon as there is one", async () => {
+  let down = false;
+  const ended: string[] = [];
+  const app = await open("./App.tsx", {
+    storage: { token: TOKEN },
+    network: {
+      [CONTEXT]: context({ id: "org", name: "Green Foods" }), [`GET ${SERVER}/eve/v1/web`]: hello(),
+      [`POST ${SERVER}/api/auth/sign-out`]: ({ headers }) => {
+        if (down) return { error: "offline" };
+        ended.push(headers.authorization!);
+        return { body: { success: true } };
+      },
+    },
+  });
+  await app.press("role:button[Your account]");
+  down = true;
+  await app.setNetworkState({ kind: "none" });
+  await app.press("text:Sign out");
+  await app.waitUntil(() => !app.storage().token);
+  expect(ended).toEqual([]);
+  down = false;
+  await app.setNetworkState({ kind: "wifi" });
+  await app.waitUntil(() => !app.storage().left);
+  expect(ended).toEqual([`Bearer ${TOKEN}`]);
 });
 
 test("offers to restart once a new version is there", async () => {

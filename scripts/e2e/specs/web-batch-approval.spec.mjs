@@ -54,7 +54,7 @@ test("web: each email in a shared approval keeps its paragraphs, and only the ti
     res.setHeader("content-type", "text/event-stream");
     if (!said.includes("Write to the five customers")) return void res.end(reply(INTRO));
     const sent = prompt.some((m) => m.role === "tool" && m.content.some((part) => part.toolCallId === "letters"));
-    res.end(sent ? reply("Four emails are out. Chen's was not sent.") : sse({ type: "tool-call", toolCallId: "letters", toolName: "connector_execute_batch",
+    res.end(sent ? reply("Four emails are out. Chen's was not sent.") : sse({ type: "tool-call", toolCallId: "letters", toolName: "integration_execute",
       input: JSON.stringify({ service: "gmail", scope: "personal", account: "Tom", language: "en", items: emails }) }) + finish("tool-calls"));
   }).listen(0, "127.0.0.1");
   await once(gateway, "listening");

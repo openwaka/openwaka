@@ -10,11 +10,13 @@ import * as detail from "../../app/api/orgs/[orgId]/custom-apis/[id]/route";
 import * as policies from "../../app/api/orgs/[orgId]/custom-apis/[id]/tools/route";
 import * as setup from "../../app/api/connect-api/[token]/route";
 import { sendApiRequest, targetUrl } from "../../agent/lib/custom-api-request";
-import { chooseMode, scriptedDecisions } from "../../agent/lib/decision-fixture";
+import { connectorQuestions } from "../../agent/lib/connector-decision";
+import { scriptedDecisions } from "../../agent/lib/decision-fixture";
 import { slackWorkspace } from "../../agent/lib/slack-room-fixture";
 import { scheduledToolsContext } from "../../agent/lib/scheduled-tools-fixture";
 import { memberAuth } from "../../agent/lib/whatsapp-auth";
-import definition, { apiTool } from "../../agent/tools/custom_api";
+import { customApisForTurn } from "../../agent/integrations/api-requests";
+import { customApiTools } from "../../agent/integrations/custom-api";
 import { captureProductEvents } from "../analytics/capture-fixture";
 import { setSessionResolverForTests } from "../auth/session-user";
 import { CONNECT_FOLLOW_UP_PATH, takeConnectOrigin, type ConnectOrigin } from "../connect-origin";
@@ -24,9 +26,13 @@ import { activeConnectedSummary } from "../../agent/lib/connected-summary";
 import { checkedBase, sealCredentials } from "./custom-api-config";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
-const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
 const { ContextContainer, contextStorage } = requireEve("#context/container.js");
-const tools = dynamicEvaluate(definition);
+const turnApis = async (ctx: unknown) => (await customApisForTurn(ctx as never))!;
+/** Runs create_custom_api as this chat offers it. */
+const create = async (ctx: unknown, input: object) => {
+  const { setup } = await turnApis(ctx);
+  return await setup!.execute(input as never, ctx as never) as { url: string };
+};
 const secret = randomUUID();
 const config = { name: "Order desk", authType: "bearer", allowedMethods: ["GET", "POST"], baseUrl: "https://1.1.1.1/orders" };
 const body = { ...config, credentials: { secret } };
@@ -114,10 +120,14 @@ test("team scope, write-only credentials, permission resets, metadata-only analy
   assert.equal((await policy(write)).status, 200);
   await patch({ allowedMethods: ["GET"] });
   await patch({ allowedMethods: ["GET", "POST"] });
-  assert.equal((await (await policies.GET(request(), lookup)).json()).tools[1].effectiveMode, "ask");
+  const settings = async () => (await (await policies.GET(request(), lookup)).json()).tools.map((tool: { effectiveMode: string; overrideMode: string | null }) => [tool.effectiveMode, tool.overrideMode]);
+  assert.deepEqual(await settings(), [["auto", null], ["auto", null]], "a removed method loses its setting");
+  await patch({ allowedMethods: ["GET", "POST", "PUT", "PATCH", "DELETE"] });
+  assert.deepEqual((await settings()).map(([mode]: string[]) => mode), ["auto", "auto", "auto", "auto", "ask"], "only a deletion always shows a card");
+  await patch({ allowedMethods: ["GET", "POST"] });
   assert.equal((await policy(write)).status, 200);
   await capture.none();
-  const overrides = () => db.query.customApiToolPolicy.findMany({ where: { customApiId: id } });
+  const overrides = () => db.query.serviceToolPolicy.findMany({ where: { source: "custom_api", targetId: id } });
   assert.equal((await overrides()).length, 1);
   await dropTestOrgs([orgId]);
   assert.deepEqual(await f.rows(), []);
@@ -128,10 +138,9 @@ test("internal admin draft, 24-hour token, creator/admin checks and atomic singl
   const f = await fixture(t);
   const other = await makeTestUser();
   t.after(() => dropTestUsers([other]));
-  const { create_custom_api: create } = await tools(f.web);
-  assert.equal(create.availableInSubagents, false);
-  await assert.rejects(create.execute(body, f.web));
-  const { url } = await create.execute(config, f.web);
+  assert.equal((await turnApis(f.web)).setup!.availableInSubagents, false);
+  await assert.rejects(create(f.web, body));
+  const { url } = await create(f.web, config);
   const token = new URL(url).pathname.split("/").at(-1)!;
   const context = params({ token });
   const read = () => setup.GET(request(), context);
@@ -145,7 +154,7 @@ test("internal admin draft, 24-hour token, creator/admin checks and atomic singl
   assert.ok(Math.abs(draft.setupTokenExpiresAt!.getTime() - Date.now() - 86400000) < 10000);
   assert.ok(!scrubTraceText(url, "agent").includes(token));
   assert.ok(!scrubTraceText("/api/connect-api/" + token, "web").includes(token));
-  assert.deepEqual(Object.keys(await tools(f.web)), ["create_custom_api"]);
+  assert.deepEqual((await turnApis(f.web)).targets, []);
   f.login(null);
   assert.equal((await read()).status, 401);
   assert.equal((await submit()).status, 401);
@@ -162,13 +171,13 @@ test("internal admin draft, 24-hour token, creator/admin checks and atomic singl
   assert.equal((await submit()).status, 410);
   await setExpiry(draft.setupTokenExpiresAt!);
   await db.update(tables.member).set({ role: "member" }).where(eq(tables.member.id, f.memberId));
-  await assert.rejects((await tools(f.web)).create_custom_api.execute(config, f.web), /Only admins/);
+  await assert.rejects(create(f.web, config), /Only admins/);
   assert.equal((await read()).status, 200);
   const results = await Promise.all([submit(), submit()]);
   assert.deepEqual(results.map(r => r.status).sort(), [200, 410]);
   assert.equal((await read()).status, 410);
   assert.ok((await f.rows())[0].setupTokenConsumedAt);
-  assert.equal(Object.keys(await tools(f.web)).length, 3);
+  assert.deepEqual((await turnApis(f.web)).targets.map(api => api.allowedMethods), [["GET", "POST"]]);
   assert.equal((await progress()).tools, true);
   const summary = await activeConnectedSummary({ orgId: f.orgId, userId: f.userId });
   assert.deepEqual(summary.customApis, [config.name]);
@@ -184,8 +193,7 @@ test("the chat that asked goes on by itself once the credentials are saved, and 
     return new Response(null, { status: origin ? 202 : 404 });
   });
   const save = async (name: string) => {
-    const { create_custom_api: create } = await tools(f.web);
-    const { url } = await create.execute({ ...config, name }, f.web);
+    const { url } = await create(f.web, { ...config, name });
     const context = params({ token: new URL(url).pathname.split("/").at(-1)! });
     return async (value: string) => (await setup.POST(request({ secret: value }), context)).json();
   };
@@ -236,9 +244,9 @@ test("each auth scheme is injected only on the server and echoes are scrubbed, i
   }
 });
 
-test("Autonomous runs a write that the person asked for, and asks for deletions, risky names and what an admin set to Ask", async t => {
+test("a write that the person asked for runs, and deletions, risky names and what an admin set to Ask show a card", async t => {
   const f = await fixture(t);
-  const { say, model, states, logs } = scriptedDecisions(t, f.userId);
+  const { say, model, states, questions, logs } = scriptedDecisions(t, f.userId);
   say("Mark order 4821 as packed");
   await list.POST(request({ ...body, allowedMethods: ["POST", "PATCH", "DELETE"] }), params({ orgId: f.orgId }));
   const [api] = await f.rows();
@@ -252,8 +260,8 @@ test("Autonomous runs a write that the person asked for, and asks for deletions,
     const session = { ...f.web.session, id: randomUUID(), turn: { id: "turn", sequence: 0 } };
     // The outcome of one call: "sent", or the card.
     const call = async (method: string, path: string, data: object = { status: "packed" }) => {
-      const tool = apiTool(target, method, session as never, send as typeof fetch), before = sent.length;
-      const input = { path, body: JSON.stringify(data) }, ctx = { session, callId: randomUUID(), abortSignal: AbortSignal.timeout(60_000) };
+      const tool = customApiTools([target], session as never, send as typeof fetch).custom_api_execute, before = sent.length;
+      const input = { actionId: `api:${target.id}:${method}`, path, body: JSON.stringify(data) }, ctx = { session, callId: randomUUID(), abortSignal: AbortSignal.timeout(60_000) };
       const approval = tool.approval as { request(ctx: object): Promise<unknown>; prompt(ctx: object): string };
       const answer = await approval.request({ ...ctx, toolInput: input });
       if (answer === "approved") {
@@ -267,10 +275,6 @@ test("Autonomous runs a write that the person asked for, and asks for deletions,
       return approval.prompt({ ...ctx, input });
     };
     const packed = ["PATCH", "/4821"] as const;
-    assert.match(await call(...packed), /^Order desk\nPATCH https:\/\/1\.1\.1\.1\/orders\/4821\n/);
-    assert.equal(states.length, 0, "no other mode asks the model");
-
-    await chooseMode(f, "autonomous");
     assert.equal(await call(...packed), "sent");
     assert.equal(states.length, 1, "one decision for the check and the call");
     assert.match(states[0]!, /Mark order 4821 as packed[^]*Action: PATCH \/4821\n[^]*Order desk[^]*Input: \{"body":\{"status":"packed"\}\}/);
@@ -287,7 +291,7 @@ test("Autonomous runs a write that the person asked for, and asks for deletions,
     assert.match(await call("PATCH", "/4821", { email: "buyer@elsewhere.example" }), /outside/);
     assert.equal(states.length, asked, "code decides these");
     model.asked = 0.2;
-    assert.match(await call(...packed), /\n\n/, "the card says why it asks");
+    assert.match(await call(...packed), /^Order desk\nPATCH https:\/\/1\.1\.1\.1\/orders\/4821\n[^]*\n\n/, "the card says why it asks");
     model.asked = 0.9;
     model.error = true;
     assert.notEqual(await call(...packed), "sent", "no answer means a card");
@@ -298,6 +302,19 @@ test("Autonomous runs a write that the person asked for, and asks for deletions,
     const before = states.length;
     assert.notEqual(await call(...packed), "sent", "an admin chose Ask");
     assert.equal(states.length, before);
+
+    // Set to Auto, only whether the person asked for it is left to check, also for a deletion or a payment.
+    for (const method of ["POST", "PATCH", "DELETE"]) await policies.PATCH(request({ actionId: method, mode: "auto" }), lookup);
+    questions.length = 0;
+    Object.assign(model, { outward: 1, permanent: 1 });
+    for (const [method, path] of [packed, ["DELETE", "/4821"], ["POST", "/4821/refund"]] as const) assert.equal(await call(method, path), "sent", method);
+    assert.deepEqual(questions, Array(3).fill(["typesafe-ai/jev", { asked: connectorQuestions.asked }]));
+    model.asked = 0.2;
+    assert.notEqual(await call("DELETE", "/4821"), "sent", "nobody asked for it");
+    model.error = true;
+    assert.notEqual(await call(...packed), "sent", "no answer means a card");
+    delete process.env.AI_GATEWAY_API_KEY;
+    assert.equal(await call(...packed), "sent", "an installation without the check follows Auto");
   });
 });
 
@@ -314,17 +331,17 @@ test("live permissions control internal, scheduled and Slack Connect calls, incl
   const change = (actionId: string, mode: string) => policies.PATCH(request({ actionId, mode }), lookup);
   let count = 0;
   const send = async () => { count++; return new Response(secret); };
-  const action = (method: string) => apiTool(target, method, f.web.session as never, send);
-  const input = { path: "/orders" };
+  const action = customApiTools([target], f.web.session as never, send).custom_api_execute;
+  const input = (method: string) => ({ actionId: `api:${target.id}:${method}`, path: "/orders" });
   const execute = async (method: string, ctx = f.web, approved = false) =>
-    action(method).execute(input, { ...ctx, ...(approved && { approval: {} }) } as never);
+    contextStorage.run(new ContextContainer(), async () => action.execute(input(method), { ...ctx, ...(approved && { approval: {} }) } as never));
   async function review(method: string, ctx = f.web) {
-    const approval = action(method).approval;
+    const approval = action.approval;
     assert.ok(approval && typeof approval === "object" && typeof approval.request === "function");
-    return approval.request({ session: ctx.session, toolInput: input } as never);
+    return contextStorage.run(new ContextContainer(), () => approval.request({ session: ctx.session, toolInput: input(method) } as never));
   }
   const { ctx: scheduled } = await scheduledToolsContext(f, "web");
-  assert.ok(!(await tools(scheduled)).create_custom_api);
+  assert.equal((await turnApis(scheduled)).setup, null);
   assert.equal(await review("GET"), "not-applicable");
   assert.ok(!JSON.stringify(await execute("GET")).includes(secret));
   assert.equal(await review("POST"), "user-approval");
@@ -342,7 +359,7 @@ test("live permissions control internal, scheduled and Slack Connect calls, incl
   await db.insert(tables.slackChannelPolicy).values({
     organizationId: f.orgId, slackTeamId: external.channel.metadata.teamId, slackChannelId: "CROOM", allowExternalPrompt: true, threadReplyMode: "auto", newPostsMode: "auto",
   });
-  assert.ok(!(await tools(external)).create_custom_api);
+  assert.equal((await turnApis(external)).setup, null);
   assert.equal(await review("POST", external), "user-approval");
   await assert.rejects(execute("POST", external), /approval/);
   await assert.rejects(execute("GET", external), /unavailable/);
@@ -350,11 +367,11 @@ test("live permissions control internal, scheduled and Slack Connect calls, incl
   await change("POST", "off");
   await assert.rejects(execute("POST", external, true), /unavailable/);
   await detail.PATCH(request({ allowExternalChannels: false }), lookup);
-  assert.deepEqual(Object.keys(await tools(external)), []);
+  assert.deepEqual((await turnApis(external)).targets, []);
   await change("POST", "auto");
   await assert.rejects(execute("POST", external, true), /unavailable/);
   await detail.PATCH(request({ enabled: false }), lookup);
   await assert.rejects(execute("POST", f.web, true), /unavailable/);
-  assert.deepEqual(Object.keys(await tools(f.web)), ["create_custom_api"]);
+  assert.deepEqual((await turnApis(f.web)).targets, []);
   assert.equal(count, 4);
 });

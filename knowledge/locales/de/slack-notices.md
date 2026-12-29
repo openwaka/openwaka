@@ -2,7 +2,6 @@
 id: slack-notices
 title: Karten, Entwürfe und Hinweise in Slack
 summary: Wo Freigabekarten, Entwürfe und private Hinweise von Waka in Slack erscheinen, was eine Schaltfläche bewirkt hat und warum Waka nicht geantwortet oder nichts gepostet hat.
-source: 0afb2627d324
 ---
 
 ## Überblick

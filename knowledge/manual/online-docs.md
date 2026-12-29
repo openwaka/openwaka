@@ -23,7 +23,7 @@ Signed-in or linked members can publish Docs and export PDFs in web chat, Slack,
 
 New Docs default to **Team members**, even in a private chat. The creator or a team admin can change access in **Share**, or limit it in a direct chat with Waka.
 
-- **Specific people** lets the creator, team admins and selected teammates open the Doc. Leave the list empty for just the creator and admins. Removed readers lose access at once. A teammate who can’t open it can press **Request access** there. The creator decides, or admins if the creator left. Only someone who gets access is told.
+- **Specific people** lets the creator, team admins and selected teammates open the Doc. Leave the list empty for just the creator and admins. Removed readers lose access at once. A blocked teammate can press **Request access**; the creator (or admins if they left) decides in chat or on **Activity**.
 - **Team members** lets any signed-in team member open it.
 - **Public link** lets anyone with the link read and download the latest version without signing in, including future updates. Confirm before changing public access. Downloaded copies cannot be recalled.
 
@@ -35,7 +35,7 @@ If **Custom domain** appears in **Share** for a public Doc, the creator or an ad
 
 - “Build a private client dashboard with a client filter. Refresh this same link every weekday morning.” Ask in a direct chat. Updates keep who can read it.
 - “Share this new report only with the finance leads.” Give their names, or team email addresses if names match.
-- “Only let Ana and Leo open the onboarding Doc.” Ask privately to restrict access, share with the team or enable a public link. Review readers and live data before approving.
+- “Only let Ana and Leo open the onboarding Doc.” Restrict a Doc or widen a private one to the team in direct chat; toggle a team Doc’s public link in direct chat or internal rooms. Review live data.
 - “Find the onboarding Doc and add a security section.” Waka edits a draft and publishes a new version at the same link. Only the creator or an admin can do this. Updating a public Doc needs your approval.
 - “Attach the CSV” or “Send the onboarding Doc as a PDF.” Name a Doc by title or link and optionally a version. Paste the link if titles match.
 - On the Docs page, search titles, filter by sharing or creator and sort by date. Open a Doc to copy its link, download it or browse history.
@@ -47,7 +47,7 @@ If **Custom domain** appears in **Share** for a public Doc, the creator or an ad
 - Markdown and self-contained HTML each allow up to 2 MB of source. Interactive HTML must contain its styles, scripts and data. It cannot load external resources or submit forms. Its data changes only with an update. PDF exports capture the initial view. Open downloaded HTML only if you trust its source.
 - Markdown images can use HTTPS or up to 32 local static PNG, JPEG or WebP files (10 MB total, 20 million pixels each). Each version supports up to 16 attachments (10 MB total). Waka names the files it makes in the Doc's language. Updates keep attachments unless replaced or cleared.
 - PDF exports arrive as files in messaging apps, cards in Teams and download links in web chat. Chat exports use the current team. To download another team's public Doc, open its link.
-- In Slack, existing team Docs need a verified DM, internal room or enabled Slack Connect channel. PDF export in Slack Connect needs automatic replies. Request a rename, restore, deletion or the end of a public link in a verified DM or internal channel outside pending reviews. In Teams, ask in a private chat or internal room.
+- In Slack, existing team Docs need a verified DM, internal room or enabled Slack Connect channel. PDF export in Slack Connect needs automatic replies. Request a rename, restore, deletion or a team Doc’s public link change in a verified DM or internal room outside reviews. In Teams, ask in a private chat or internal room.
 
 ## Common misconceptions
 

@@ -2,7 +2,6 @@
 id: skills
 title: Habilidades
 summary: Habilidades são procedimentos escritos que ensinam a Waka a fazer um tipo de trabalho, de arquivos do Office e relatórios de pesquisa aos fluxos da sua equipe.
-source: 5a74768d9dd3
 ---
 
 ## O que faz
@@ -37,7 +36,9 @@ Todos podem ver e baixar habilidades em ZIP. Só admins gerenciam as da equipe e
 
 ## Como usar
 
-Em Uso de habilidades, admins veem as habilidades recentes da equipe e o número de leituras. No chat web, /usage consulta os créditos da equipe. Preferências privadas ficam em Perfil → Contexto pessoal. À noite, a Waka pode resumir textos longos do perfil e de habilidades ativas da equipe sem enviar mensagens. Isso consome créditos se a cobrança estiver ativa.
+Em Uso de habilidades, admins veem as habilidades recentes da equipe e o número de leituras. No chat web, /usage consulta os créditos da equipe. Edite suas notas em Perfil → Contexto pessoal. À noite, a Waka pode resumir textos longos do perfil e de habilidades ativas da equipe sem enviar mensagens. Isso consome créditos se a cobrança estiver ativa.
+
+Abra **Habilidades → Minhas preferências** para ver suas [memórias pessoais](memory.md) e as notas do perfil nesta equipe em seções separadas. Só você vê esse conteúdo aqui. Nem os administradores têm acesso. Diga à Waka em uma conversa privada o que deve esquecer. Para mudar as notas, selecione **Editar** para abrir seu perfil.
 
 A Waka escolhe a habilidade. Você também pode começar com “/xlsx limpe esta planilha”. No Slack, mencione a Waka primeiro, mesmo em mensagens diretas.
 
@@ -47,12 +48,13 @@ Você também pode ensinar a Waka com uma gravação de tela. No chat na web, em
 
 Admins podem copiar uma habilidade nativa com outro nome e editar a cópia. A da equipe tem prioridade se os nomes coincidirem.
 
-“Desative a habilidade weekly-brief da nossa equipe.” Um administrador pode aprovar no chat. Se houver uma habilidade integrada com esse nome, indique qual alterar.
+“Desative a habilidade weekly-brief da nossa equipe.” Um administrador pode pedir isso no chat. Se houver uma habilidade integrada com esse nome, indique qual alterar.
 
 ## Limites
 
 - Membros que não são admins não podem alterar habilidades da equipe. Eles podem [enviar uma habilidade](skill-submissions.md), e um admin publica ou devolve com um motivo.
-- Uma habilidade importada entra na equipe na hora, sem revisão. Os admins devem conferir os arquivos antes de importar.
+- Uma habilidade externa só entra na equipe depois da prévia e da confirmação de um admin. No chat, o cartão marca scripts, substituições, conexões necessárias e dados pessoais ou caracteres invisíveis removidos, quando encontrados. Se o rascunho ou a habilidade existente mudar, aprove de novo. Cancelar mantém as habilidades da equipe como estão.
+- Na página Habilidades, abra qualquer arquivo da prévia para ler o texto original, inclusive o cabeçalho das instruções. Todos os arquivos aparecem na lista. Arquivos binários e textos além do limite de 2 MB da prévia mostram um aviso. É a sua revisão, não uma certificação de segurança.
 - As importações têm limite de uma habilidade por envio, ZIP de 4 MB, 100 arquivos, 1 MB por arquivo e 5 MB por habilidade.
 - As alterações valem a partir da próxima resposta da Waka.
 - A gravação de tela pode ter até 100 MB. A Waka acompanha o que acontece na tela, mas pode não ouvir o que você diz. Escreva na mensagem os detalhes importantes que você falou.

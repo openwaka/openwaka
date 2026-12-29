@@ -106,10 +106,12 @@ export type McpToolInfo = {
   title?: string;
   description?: string;
   inputSchema: Record<string, unknown>;
-  /** Server annotations are hints, not guarantees. */
-  readOnly?: boolean;
-  destructive?: boolean;
+  annotations: McpAnnotations;
 };
+
+const HINTS = ["readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"] as const;
+/** What the server claims about a tool. Hints, not guarantees. */
+export type McpAnnotations = Partial<Record<typeof HINTS[number], boolean>>;
 
 /**
  * An icon the server declares for itself (serverInfo.icons, MCP 2025-11-25), as received apart from size limits. It is untrusted:
@@ -603,12 +605,11 @@ function toolInfo(tool: Record<string, unknown>): McpToolInfo {
   const info: McpToolInfo = {
     name: String(tool.name ?? ""),
     inputSchema: asRecord(tool.inputSchema) ?? { type: "object" },
+    annotations: Object.fromEntries(HINTS.flatMap((hint) => typeof annotations?.[hint] === "boolean" ? [[hint, annotations[hint]]] : [])),
   };
   if (typeof tool.title === "string" && tool.title) info.title = tool.title;
   else if (typeof annotations?.title === "string" && annotations.title) info.title = annotations.title;
   if (typeof tool.description === "string" && tool.description) info.description = tool.description;
-  if (typeof annotations?.readOnlyHint === "boolean") info.readOnly = annotations.readOnlyHint;
-  if (typeof annotations?.destructiveHint === "boolean") info.destructive = annotations.destructiveHint;
   return info;
 }
 

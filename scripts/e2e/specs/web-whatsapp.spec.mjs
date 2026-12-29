@@ -34,7 +34,6 @@ test("due WhatsApp reminders can stay silent or queue results after both kinds o
     method: "POST",
     body: { name: "Test orders", url: t.mcp.url, auth: { type: "bearer", token: FAKE_MCP_TOKEN } },
   });
-  const mcpConnection = `team-mcp-${mcpServer.id}`;
   const mcpCallCount = t.mcp.calls.length;
   const phoneId = "777311";
   const sender = "6581234567";
@@ -60,12 +59,12 @@ test("due WhatsApp reminders can stay silent or queue results after both kinds o
   let delayedReplyAttempts = 0;
   const prompts = [];
   const modelRequests = [];
-  const modelId = "anthropic/claude-sonnet-5.5";
+  const modelId = "anthropic/claude-sonnet-5.6";
   const secret = "test-whatsapp-secret";
   const fake = createServer(async (req, res) => {
     if (req.method === "GET" && req.url === "/v1/models/catalog") {
       res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
-        models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.5", contextWindowTokens: 200_000 }] }],
+        models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.6", contextWindowTokens: 200_000 }] }],
         providerAliases: {},
       }));
       return;
@@ -97,9 +96,9 @@ test("due WhatsApp reminders can stay silent or queue results after both kinds o
       const silent = title === "Silent check";
       const continues = prompt.includes(CONTINUES);
       const mcpAction = !continues && title === "Stock reminder" && (
-        !prompt.includes("stock-search") ? ["stock-search", "eve__search", { query: mcpConnection + "__" }]
-          : !prompt.includes("stock-read") ? ["stock-read", "eve__tool", { name: mcpConnection + "__lookup_order", input: { id: "stock-17" } }]
-          : !prompt.includes("stock-write") ? ["stock-write", "eve__tool", { name: mcpConnection + "__cancel_order", input: { id: "stock-17" } }]
+        !prompt.includes("stock-search") ? ["stock-search", "integration_search", { source: "mcp" }]
+          : !prompt.includes("stock-read") ? ["stock-read", "integration_execute", { actionId: `mcp:${mcpServer.id}:lookup_order`, input: { id: "stock-17" } }]
+          : !prompt.includes("stock-write") ? ["stock-write", "integration_execute", { actionId: `mcp:${mcpServer.id}:cancel_order`, input: { id: "stock-17" } }]
           : null
       );
       const exportPdf = prompt.includes("#e2e export PDF") && !prompt.includes("whatsapp-pdf-call");

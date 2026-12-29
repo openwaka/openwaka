@@ -140,6 +140,19 @@ test("scratch delivery checks both the requested path and the resolved file agai
   assert.throws(() => sandboxFilePath(file, "/team/workspace"), /session workspace/);
 });
 
+test("a direct chat can send from the same folders with and without mounted storage", async () => {
+  for (const directory of ["/workspace", "/member/workspace"]) {
+    for (const path of ["/workspace/a", "/team/workspace/outputs/a", "/member/workspace/outputs/a", "/linked-member/a"]) {
+      assert.equal(sandboxFilePath(path, directory), path);
+    }
+    for (const path of ["/etc/passwd", "/member", "/members/a", "/member/../etc/passwd"]) {
+      assert.throws(() => sandboxFilePath(path, directory), /session workspace/);
+    }
+  }
+  // A shared room never sends private files.
+  for (const path of ["/member/workspace/a", "/linked-member/a"]) assert.throws(() => sandboxFilePath(path, "/team/workspace"), /session workspace/);
+});
+
 test("a revoked attachment cannot reach storage or transcription", async () => {
   for (const phase of ["reading", "saved"]) {
     const blobs = new MemoryBlobStore();

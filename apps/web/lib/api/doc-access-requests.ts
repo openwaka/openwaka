@@ -1,11 +1,13 @@
-import { db, DOC_REQUEST_PREFIX, DocError, listDocAccessMembers, readDoc, tables, type DocActor } from "@waka/db";
+import { db, DOC_REQUEST_PREFIX, DOC_REQUEST_SENT_PREFIX, DocError, listDocAccessMembers, readDoc, tables, type DocActor } from "@waka/db";
 import { and, eq, gt, lt, or, sql } from "drizzle-orm";
 
 import { captureProductEvent } from "@/lib/analytics/product-server";
+import type { ActivityRequests, ReceivedDocRequest, SentDocRequest } from "../activity";
 import { isPlaceholderEmail } from "../auth/placeholder-email";
 import type { DocRequestAnswer, DocRequestNames, DocRequestState } from "@waka/protocol/doc-access-copy";
 import type { DocAccessRequest } from "@waka/protocol/web-chat";
 import { manageDoc } from "./docs-api";
+import { isOrgAdminRole } from "./org-role";
 
 /**
  * A teammate's request to open a Doc. One expiring `chat_state_cache` row per person and Doc limits repeats and holds the
@@ -48,6 +50,25 @@ export async function claimDocRequest({ docId, memberId }: DocAccessRequest): Pr
 /** Lets the person ask again. */
 export async function dropDocRequest(request: DocAccessRequest) {
   await db.delete(cache).where(rowOf(request));
+}
+
+/**
+ * Records that a signed-in user asked for `docId`, before looking up whether any Doc exists.
+ * Uses its own per-user prefix so the requester's Sent list never leaks whether a Doc exists, belongs to
+ * another team, or was declined. Keeps the first timestamp until expiry so a refusal cannot alter order or time.
+ */
+export async function recordSentDocRequest(userId: string, docId: string, now = new Date()): Promise<boolean> {
+  const keyPrefix = DOC_REQUEST_SENT_PREFIX + userId;
+  return db.transaction(async tx => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${keyPrefix}, 0))`);
+    const today = await tx.$count(cache, and(eq(cache.keyPrefix, keyPrefix), gt(cache.expiresAt, sql`now() + interval '13 days'`)));
+    if (today >= REQUESTS_A_DAY) return false;
+    const row = { value: JSON.stringify({ requestedAt: now.toISOString() }), expiresAt: sql`now() + interval '14 days'`, updatedAt: sql`now()` };
+    const saved = await tx.insert(cache).values({ keyPrefix, cacheKey: docId, ...row }).onConflictDoUpdate({
+      target: [cache.keyPrefix, cache.cacheKey], set: row, setWhere: sql`${cache.expiresAt} <= now()`,
+    }).returning({ docId: cache.cacheKey });
+    return saved.length > 0;
+  });
 }
 
 const requesterOf = (organizationId: string, memberId: string) => db.query.member.findFirst({
@@ -151,4 +172,135 @@ export async function decideDocRequest(
   }
   captured("allowed");
   return { state, tell: true, ...about };
+}
+
+type RequestListActor = DocActor & { role?: string };
+
+async function isAdminActor(actor: RequestListActor): Promise<boolean> {
+  if (actor.role !== undefined) return isOrgAdminRole(actor.role);
+  const row = await db.query.member.findFirst({
+    where: { organizationId: actor.organizationId, userId: actor.userId },
+    columns: { role: true },
+  });
+  return isOrgAdminRole(row?.role);
+}
+
+type RawReceivedRow = {
+  docId: string;
+  docTitle: string;
+  memberId: string;
+  requesterUserId: string;
+  requesterName: string | null;
+  requesterEmail: string | null;
+  value: string;
+  at: Date;
+};
+
+/**
+ * Fetches active Doc access requests scoped strictly to this team's members and to Docs this member owns
+ * (or orphaned/automation Docs when the member is an admin, matching `whoDecides`).
+ */
+async function queryReceivedDocRequestRows(actor: RequestListActor, onlyOpen: boolean): Promise<RawReceivedRow[]> {
+  const admin = await isAdminActor(actor);
+  const ownerFilter = admin
+    ? sql`(d."createdByUserId" = ${actor.userId} OR d."createdByUserId" IS NULL OR NOT EXISTS (
+        SELECT 1 FROM member cm WHERE cm."organizationId" = d."organizationId" AND cm."userId" = d."createdByUserId"
+      ))`
+    : sql`d."createdByUserId" = ${actor.userId}`;
+  const valueFilter = onlyOpen
+    ? sql`c.value = 'open'`
+    : sql`c.value IN ('open', 'allowed', 'declined')`;
+  return db.execute<RawReceivedRow>(sql`
+    SELECT
+      d.id AS "docId",
+      d.title AS "docTitle",
+      m.id AS "memberId",
+      m."userId" AS "requesterUserId",
+      u.name AS "requesterName",
+      u.email AS "requesterEmail",
+      c.value AS "value",
+      CASE
+        WHEN c.value = 'open' AND c.expires_at IS NOT NULL THEN c.expires_at - interval '14 days'
+        ELSE c.updated_at
+      END AS "at"
+    FROM doc d
+    JOIN member m ON m."organizationId" = d."organizationId"
+    JOIN "user" u ON u.id = m."userId"
+    JOIN chat_state_cache c ON c.key_prefix = ${DOC_REQUEST_PREFIX} || m.id AND c.cache_key = d.id
+    WHERE d."organizationId" = ${actor.organizationId}
+      AND ${ownerFilter}
+      AND c.expires_at > now()
+      AND ${valueFilter}
+    ORDER BY "at" DESC, d.id DESC
+  `, "objects");
+}
+
+/** Counts open incoming Doc access requests that this member can currently decide on. */
+export async function countOpenReceivedDocRequests(actor: RequestListActor): Promise<number> {
+  const rows = await queryReceivedDocRequestRows(actor, true);
+  if (!rows.length) return 0;
+  const checked = await Promise.all(rows.map(row => canShareDoc(row.docId, actor.userId)));
+  return checked.filter(Boolean).length;
+}
+
+/** Incoming Doc access requests for this member, with live permission and state checks. */
+export async function listReceivedDocRequests(actor: RequestListActor): Promise<ReceivedDocRequest[]> {
+  const rows = await queryReceivedDocRequestRows(actor, false);
+  if (!rows.length) return [];
+  const resolved = await Promise.all(rows.map(async (row): Promise<ReceivedDocRequest | null> => {
+    const read = await readDoc({ organizationId: actor.organizationId, userId: actor.userId, docId: row.docId }).catch(gone);
+    if (!read?.canManage) return null;
+    const state: DocRequestState = row.value === "open"
+      ? "open"
+      : await canOpenDoc(row.docId, row.requesterUserId)
+        ? "allowed"
+        : row.value === "declined" ? "declined" : "ended";
+    const names = docRequestNames(read.doc.title, { name: row.requesterName ?? "", email: row.requesterEmail ?? "" });
+    const at = row.at instanceof Date ? row.at.toISOString() : new Date(row.at).toISOString();
+    return { docId: row.docId, memberId: row.memberId, ...names, state, at };
+  }));
+  return resolved.filter((entry): entry is ReceivedDocRequest => entry !== null);
+}
+
+function parseSentTimestamp(value: string, fallback: Date): string {
+  try {
+    const parsed = JSON.parse(value) as { requestedAt?: unknown };
+    if (typeof parsed?.requestedAt === "string" && !Number.isNaN(Date.parse(parsed.requestedAt))) {
+      return parsed.requestedAt;
+    }
+  } catch {
+    // Fall back to cache timestamp if malformed.
+  }
+  return fallback.toISOString();
+}
+
+/**
+ * Outgoing Doc access requests sent by this user. Unreadable Docs always return the exact same neutral shape
+ * (`state: "sent"`, `title: null`, original `requestedAt`) regardless of whether the Doc exists, belongs to
+ * another team, was declined, or had access revoked.
+ */
+export async function listSentDocRequests(actor: DocActor): Promise<SentDocRequest[]> {
+  const rows = await db
+    .select({ docId: cache.cacheKey, value: cache.value, updatedAt: cache.updatedAt })
+    .from(cache)
+    .where(and(eq(cache.keyPrefix, DOC_REQUEST_SENT_PREFIX + actor.userId), gt(cache.expiresAt, sql`now()`)));
+  if (!rows.length) return [];
+  const entries = rows
+    .map(row => ({ docId: row.docId, at: parseSentTimestamp(row.value, row.updatedAt) }))
+    .sort((a, b) => b.at.localeCompare(a.at) || b.docId.localeCompare(a.docId));
+  const resolved = await Promise.all(entries.map(async ({ docId, at }): Promise<SentDocRequest | null> => {
+    const read = await readDoc({ docId, userId: actor.userId }).catch(gone);
+    if (read) {
+      if (read.doc.organizationId !== actor.organizationId) return null;
+      return { docId, title: oneLine(read.doc.title), state: "allowed", at };
+    }
+    return { docId, title: null, state: "sent", at };
+  }));
+  return resolved.filter((entry): entry is SentDocRequest => entry !== null);
+}
+
+/** Received and sent team requests for the Activity page. */
+export async function listActivityRequests(actor: RequestListActor): Promise<ActivityRequests> {
+  const [received, sent] = await Promise.all([listReceivedDocRequests(actor), listSentDocRequests(actor)]);
+  return { received, sent };
 }

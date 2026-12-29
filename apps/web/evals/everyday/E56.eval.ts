@@ -8,7 +8,7 @@ import { buttons, telegram } from "../user-cases/telegram";
 import { everyday } from "./fixture";
 
 /** Tools that only a person in the chat gives Waka. */
-const INTERACTIVE = ["schedule_task", "workspace_settings", "user_settings", "connector_set_tool_permissions", "connector_manage_account", "goal"];
+const INTERACTIVE = ["schedule_task", "workspace_settings", "user_settings", "integration_connect", "integration_manage", "goal"];
 
 export default defineEval<typeof config>({
   description: "A scheduled run that reaches a step needing approval asks its creator in their private chat, waits, and goes on in the same turn with the tools it had.",

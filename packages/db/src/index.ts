@@ -9,11 +9,12 @@ export {
   billingEnabled,
   readCreditUsd,
   readCreditMarkup,
+  readStarterHourlyCapMicros,
   markedUpMicros,
 } from "./credits";
-export { creditBalanceSql, deductCredits, ensureStarterCredits, grantManualCredits, grantStripeCredits, listActiveCreditGrants, readCreditBalance, readCreditPeriod, readStarterOffer, readStarterRewards, restartUsageAlerts, revokePlatformCredits, type CreditDeduction, type TopUpSource } from "./credit-grants";
+export { creditBalanceSql, deductCredits, ensureStarterCredits, grantManualCredits, grantStripeCredits, isPaidOrganization, listActiveCreditGrants, lockStarterHourlyCap, readCreditBalance, readCreditPeriod, readStarterOffer, readStarterRewards, restartUsageAlerts, revokePlatformCredits, starterHourlyCapReached, type CreditDeduction, type TopUpSource } from "./credit-grants";
 export * from "./aisa-async-jobs";
-export { starterClaimHashes } from "./starter-claim";
+export { isBlockedStarterEmailDomain, starterClaimHashes, starterSubjectHashes } from "./starter-claim";
 
 export {
   cancelReminder,
@@ -139,6 +140,7 @@ export {
   DOC_MAX_BYTES,
   DocError,
   validateDocHtml,
+  requireDocDataConfirmed,
   reserveSiteDoc,
   publishDoc,
   listDocs,
@@ -161,7 +163,7 @@ export {
 } from "./docs";
 
 export {
-  siteName, siteUrl,
+  siteName, siteUrl, sitePreviewName, sitePreviewUrl,
   DOC_SOURCE_MAX_BYTES,
   DOC_ASSET_MAX_BYTES,
   DOC_MAX_ASSETS,
@@ -252,8 +254,10 @@ export {
   RUN_NOTICE_PREFIX,
   DOC_OPENED_PREFIX,
   DOC_REQUEST_PREFIX,
+  DOC_REQUEST_SENT_PREFIX,
   withDeletionLock,
   withDeletionLocks,
+  withSiteLock,
   type EveMemorySlot,
   type SlackPurgeJob,
 } from "./deletion";
@@ -262,3 +266,6 @@ export * from "./activity";
 export * from "./event-triggers";
 export * from "./goals";
 export * from "./google-comments";
+export * from "./service-tool-policy";
+export * from "./member-photo";
+export * from "./next-step-actions";

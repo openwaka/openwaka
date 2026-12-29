@@ -9,7 +9,7 @@ import { activeConnectedSummary, formatConnectedSummaryForPrompt } from "../lib/
 import { isExternalSlackSender, memberScope } from "../lib/tool-support";
 
 /** Says what the list leaves out, without telling the room whose accounts exist. */
-const OWN_ACCOUNTS = "This list leaves out the current speaker's own accounts, which may also be connected and work here. For “my” inbox, calendar or files, use connector_execute_action with scope personal; for “our” or shared ones, scope team. Do not ask which account when they said so.";
+const OWN_ACCOUNTS = "This list leaves out the current speaker's own accounts, which may also be connected and work here. For “my” inbox, calendar or files, use integration_execute with scope personal; for “our” or shared ones, scope team. Do not ask which account when they said so.";
 
 /**
  * Per-turn user-role snapshot of active connected apps and MCP servers visible in this chat.
@@ -45,9 +45,12 @@ export async function connectedContextInstruction(ctx: DynamicContext) {
     formatConnectedSummaryForPrompt(summary),
     signIn && `These team MCP servers have no working sign-in, so their tools are missing here: ${signIn.join("; ")}. When a request needs one, say that a team admin has to sign in on that page.`,
   ].filter(Boolean).join(" ");
-  if (!content) return null;
   const ownAccounts = !personalOnly && interactiveSlackRoom(ctx.session.auth, room) && Boolean(oomolTeamConfigFromEnv(process.env));
-  return defineInstructions({ role: "user", content: ownAccounts ? `${content} ${OWN_ACCOUNTS}` : content });
+  const context = ownAccounts ? `${content} ${OWN_ACCOUNTS}` : content;
+  return defineInstructions({ role: "user", content: [
+    context,
+    "Use integration_search and integration_describe for connected apps, social accounts, ads, the team's MCP servers (source mcp) and its REST APIs (source custom_api). Use integration_execute for single actions and batches (items), integration_connect for sign-in or disconnect, and integration_manage for account settings and permissions when available.",
+  ].filter(Boolean).join(" ") });
 }
 
 export default defineDynamic(connectedContextInstruction);

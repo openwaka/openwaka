@@ -5,8 +5,9 @@ const cost = ["free", "up_to_5c", "up_to_1usd", "over_1usd"] as const;
 
 export const events = {
   waka_composer_action: { action: ["steer", "queue", "flush", "edit", "remove", "send_now", "keep_inline"] },
-  waka_next_step: { action: ["shown", "accepted", "dismissed"], method: ["keyboard", "touch"] },
-  waka_next_step_generated: { outcome: ["suggested", "none", "failed"] },
+  waka_next_step: { action: ["shown", "accepted", "dismissed", "sent"], method: ["keyboard", "touch"], edited: "boolean", client: ["web", "app"], place: ["chat", "job"] },
+  waka_next_step_action: { action: ["shown", "clicked", "schedule_created"], channel: ["web", "slack", "teams"], kind: ["schedule", "prompt"], has_schedule: "boolean", count: "count" },
+  waka_next_step_generated: { outcome: ["suggested", "none", "failed"], client: ["web", "app"], place: ["chat", "job"] },
   waka_next_step_toggled: { enabled: "boolean" },
   waka_model_command: { command: ["fast", "deep"], stage: ["selected", "applied", "ignored"] },
   waka_turn_finished: {
@@ -30,7 +31,6 @@ export const events = {
   waka_approval_presented: { channel, delivery_evidence: ["provider_accepted", "viewport"] },
   waka_approval_action_failed: { ...dimensions, reason: ["wrong_requester", "stale_card", "invalid_selection", "details_undelivered"] },
   waka_approval_policy_changed: { ...dimensions, scope: ["conversation", "team", "personal"], mode: ["budget", "auto", "ask", "off", "reset", "mixed"], entry_point: ["tools", "chat", "approval"] },
-  waka_approval_mode_changed: { mode: ["standard", "autonomous", "strict", "manual"] },
   waka_paid_call_quoted: { cost_band: cost, ceiling_known: "boolean", requires_approval: "boolean", blocked: "boolean", budget_mode: ["scheduled", "conversation", "default"] },
   waka_paid_call_finished: { cost_band: cost, charge_known: "boolean", approved: "boolean", outcome: ["completed", "partial", "failed", "unknown"] },
   waka_cloud_browser_toggled: { enabled: "boolean" },

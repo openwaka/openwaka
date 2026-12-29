@@ -7,6 +7,7 @@ import type { ActivitySource } from "@/lib/activity";
 import {
   docRequestUrl,
   fetchActivityHistory,
+  fetchActivityRequests,
   fetchBrowserSignIns,
   fetchDocRequest,
   fetchEventDestinations,
@@ -99,6 +100,13 @@ export const orgResources = {
     api(`${base(orgId)}/activity/history?source=${source ?? ""}&before=${before ?? ""}`, async () => {
       const reply = await fetchActivityHistory(orgId, source, before);
       return reply.status === 200 && !reply.body.items ? { status: 0, body: { error: "NETWORK_ERROR" } } : reply;
+    }),
+  activityRequests: (orgId: string) =>
+    api(`${base(orgId)}/activity/requests`, async () => {
+      const reply = await fetchActivityRequests(orgId);
+      return reply.status === 200 && (!Array.isArray(reply.body.received) || !Array.isArray(reply.body.sent))
+        ? { status: 0, body: { error: "NETWORK_ERROR" } }
+        : reply;
     }),
   eventHandlers: (orgId: string) => api(`${base(orgId)}/event-triggers`, () => fetchEventHandlers(orgId)),
   eventDestinations: (orgId: string) => api(`${base(orgId)}/event-triggers?view=destinations`, () => fetchEventDestinations(orgId)),

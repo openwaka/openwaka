@@ -2,7 +2,6 @@
 id: team-members-and-roles
 title: Teammitglieder und Rollen
 summary: So finden Sie E-Mail-Adressen und Slack-IDs, treten Teams bei, laden Personen ein, entfernen Mitglieder, verwalten Rollen und wechseln Teams.
-source: 83a6abc83577
 ---
 
 ## Überblick
@@ -37,7 +36,7 @@ Waka versendet Einladungen per E-Mail, falls eingerichtet. Sonst kopiert ein Adm
 ## Grenzen
 
 - Ein Team kann bis zu 100 Mitglieder haben. Mitglieder, die nur Slack oder Teams nutzen, zählen nicht zu diesem Limit. Reine Teams-Mitglieder tragen die Kennzeichnung Teams und können keine Admins werden.
-- Bei eigener Installation gibt es standardmäßig ein Team. Ohne Freischaltung weiterer Teams fehlt „Team erstellen“. Der Beitritt erfolgt per Einladung, Link oder Anmeldung mit Slack oder Teams.
+- Bei eigener Installation gibt es standardmäßig ein Team. Ohne Freischaltung weiterer Teams fehlt „Team erstellen“. Der Beitritt erfolgt per Einladung, Link oder Anmeldung mit Slack oder Teams. Eine Installation kann für neue Teams [Early Access](early-access.md) verlangen. Einladungen und der automatische Beitritt sind davon nicht betroffen.
 - Ein Einladungslink fügt Personen immer als Mitglieder hinzu. Nur eine E-Mail-Einladung kann jemanden direkt zum Admin machen.
 - Der letzte Admin kann weder austreten noch entfernt oder zum Mitglied gemacht werden. Übertragen Sie erst die Admin-Rolle. Das gilt auch beim Löschen des Kontos unter Profil, wenn weitere Konsolenmitglieder bleiben. Siehe [Daten und Datenschutz](data-and-privacy.md).
 - Auf der Seite Mitglieder können Sie weder Ihre eigene Rolle ändern noch sich selbst entfernen. Nutzen Sie Admin-Rolle übertragen oder Team verlassen.
@@ -48,6 +47,6 @@ Waka versendet Einladungen per E-Mail, falls eingerichtet. Sonst kopiert ein Adm
 ## Häufige Irrtümer
 
 - „Admins können meine privaten Dateien lesen oder meine privaten Konten nutzen.“ Nein. Admin-Rechte gelten für Team-Einstellungen und gemeinsame Ressourcen, nicht für Ihre privaten Dateien, nicht mit ihnen geteilte Konten oder Ihr persönliches Gedächtnis.
-- „Nur Admins können die Seite Team nutzen.“ Alle Mitglieder sehen die Einstellungen und können ihr [persönliches Modell](model-selection.md) wählen.
+- „Nur Admins können die Seite Team nutzen.“ Alle Mitglieder sehen die Einstellungen und können ihr [persönliches Modell](model-selection.md) (falls freigeschaltet) wählen.
 - „Wenn ich ein Team verlasse, wird das Team gelöscht.“ Nein. Das Team und seine gemeinsamen Dateien bleiben für alle anderen bestehen. Nur ein Admin kann ein Team löschen, und zwar auf der Seite Team.
 - „Wenn ich Slack trenne, werden Nur-Slack-Mitglieder sofort entfernt.“ Nein. Sie werden innerhalb von 14 Arbeitstagen entfernt, sofern Slack nicht erneut verbunden wird.

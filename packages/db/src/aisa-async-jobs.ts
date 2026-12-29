@@ -1,4 +1,4 @@
-import { sql, type SQL } from "drizzle-orm";
+import { and, eq, sql, type SQL } from "drizzle-orm";
 import { db as database, type Database } from "./client";
 import { decimalRatio, readCreditMarkup } from "./credits";
 import { creditBalanceSql } from "./credit-grants";
@@ -9,10 +9,28 @@ export type AisaAsyncJob = typeof tables.aisaAsyncJob.$inferSelect;
 
 /** A job that has not settled this long after its submission is closed as expired and reported for reconciliation. */
 const AISA_ASYNC_JOB_MAX_AGE_MS = 24 * 60 * 60_000;
+/** A social post closes this long after it was due. */
+const SOCIAL_POST_MAX_AGE_MS = 7 * 24 * 60 * 60_000;
 /** Closed jobs are kept this long so a late repeat of a settled read stays a no-op. */
 const AISA_ASYNC_JOB_RETENTION_MS = 90 * 24 * 60 * 60_000;
 /** The shortest gap between two background reads of one job. A background request must time out sooner. */
 export const AISA_ASYNC_MIN_POLL_INTERVAL_MS = 60_000;
+
+/**
+ * A social post is a job too: its job id is the post id, and its `readCall` keeps the time the post is due. Reads and
+ * the deadline count from that time. A value that is not a time counts as due at the submission.
+ */
+const isSocialPost = sql`starts_with(job."jobId", 'pst_')`;
+const socialPostDue = sql`CASE WHEN job."readCall"->'arguments'->>'dueAt' ~ '^[0-9]{4}-' AND pg_input_is_valid(job."readCall"->'arguments'->>'dueAt', 'timestamptz')
+  THEN (job."readCall"->'arguments'->>'dueAt')::timestamptz ELSE job."createdAt" END`;
+
+/** What a post's row stores about when it is due, with the first read a minute after that. */
+function socialPostSchedule(dueAt: Date) {
+  return {
+    readCall: { tool: "social.posts.get", arguments: { dueAt: dueAt.toISOString() } },
+    nextPollAt: sql`GREATEST(now(), ${dueAt.toISOString()}::timestamptz) + (${AISA_ASYNC_MIN_POLL_INTERVAL_MS} * interval '1 millisecond')`,
+  };
+}
 
 /**
  * The credits held by a team's unsettled jobs. Each hold is marked up and rounded on its own, the way its charge
@@ -63,6 +81,35 @@ export async function recordAisaAsyncJob(input: {
   return rowCount === 1;
 }
 
+/**
+ * Hold credits for a submitted social post. A post that was submitted before and never charged is held again, as a new
+ * submission. Returns false for a post that was charged or belongs to another team.
+ */
+export async function holdSocialPost(input: {
+  postId: string;
+  organizationId: string;
+  anchorMessageId: string;
+  heldMicros: bigint;
+  dueAt: Date;
+}, db: Database = database): Promise<boolean> {
+  const { postId: jobId, organizationId, anchorMessageId, heldMicros, dueAt } = input;
+  const submission = { anchorMessageId, heldMicros, status: "pending" as const, ...socialPostSchedule(dueAt) };
+  const { rowCount } = await db.insert(tables.aisaAsyncJob).values({ jobId, organizationId, ...submission }).onConflictDoUpdate({
+    target: tables.aisaAsyncJob.jobId,
+    set: { ...submission, createdAt: sql`now()`, chargedMicros: null, closedAt: null },
+    setWhere: sql`${tables.aisaAsyncJob.organizationId} = ${organizationId} AND COALESCE(${tables.aisaAsyncJob.chargedMicros}, 0) = 0`,
+  });
+  return rowCount === 1;
+}
+
+/** Move a held post to another time. With `nextPollAt`, only while the row is as it was when the post was read. */
+export async function rescheduleSocialPost(input: { postId: string; organizationId: string; dueAt: Date; nextPollAt?: Date | null }, db: Database = database) {
+  await db.update(tables.aisaAsyncJob).set(socialPostSchedule(input.dueAt)).where(and(
+    eq(tables.aisaAsyncJob.jobId, input.postId), eq(tables.aisaAsyncJob.organizationId, input.organizationId), eq(tables.aisaAsyncJob.status, "pending"),
+    input.nextPollAt ? eq(tables.aisaAsyncJob.nextPollAt, input.nextPollAt) : undefined,
+  ));
+}
+
 /** Lock a job for settlement. The caller's transaction holds the row until it commits. */
 export async function lockAisaAsyncJob(tx: Database, jobId: string): Promise<AisaAsyncJob | null> {
   const [row] = await tx.execute<AisaAsyncJob>(sql`SELECT * FROM aisa_async_job WHERE "jobId" = ${jobId} FOR UPDATE`, "objects");
@@ -81,24 +128,37 @@ export async function closeAisaAsyncJob(tx: Database, jobId: string, chargedMicr
 }
 
 export type ClaimedAisaAsyncJob = Pick<AisaAsyncJob, "jobId" | "organizationId" | "heldMicros" | "createdAt"> & { readCall: AisaAsyncReadCall };
+export type ClaimedSocialPost = { postId: string; organizationId: string; nextPollAt: Date };
 
-/**
- * Take up to `limit` due jobs for one background read and push their next read back, so a concurrent or
- * overlapping run skips them. Reads come often at first and slow down as a job ages.
- */
-export function claimDueAisaAsyncJobs(limit: number, db: Database = database): Promise<ClaimedAisaAsyncJob[]> {
-  return db.execute<ClaimedAisaAsyncJob>(sql`
+/** Push the next read of up to `limit` due jobs back. Reads come often at first and slow down with the time since `start`. */
+function claimDue(kind: SQL, start: SQL, limit: number) {
+  return sql`
     UPDATE aisa_async_job job
     SET "nextPollAt" = now() + CASE
-      WHEN now() - job."createdAt" < interval '10 minutes' THEN (${AISA_ASYNC_MIN_POLL_INTERVAL_MS} * interval '1 millisecond')
-      WHEN now() - job."createdAt" < interval '1 hour' THEN interval '5 minutes'
+      WHEN now() - ${start} < interval '10 minutes' THEN (${AISA_ASYNC_MIN_POLL_INTERVAL_MS} * interval '1 millisecond')
+      WHEN now() - ${start} < interval '1 hour' THEN interval '5 minutes'
       ELSE interval '30 minutes' END
     WHERE job."jobId" IN (
-      SELECT "jobId" FROM aisa_async_job
-      WHERE status = 'pending' AND "nextPollAt" <= now() AND "readCall" IS NOT NULL
+      SELECT "jobId" FROM aisa_async_job job
+      WHERE status = 'pending' AND "nextPollAt" <= now() AND ${kind}
       ORDER BY "nextPollAt" LIMIT ${limit} FOR UPDATE SKIP LOCKED
     )
+  `;
+}
+
+/** Take up to `limit` due router jobs for one background read, so a concurrent or overlapping run skips them. */
+export function claimDueAisaAsyncJobs(limit: number, db: Database = database): Promise<ClaimedAisaAsyncJob[]> {
+  return db.execute<ClaimedAisaAsyncJob>(sql`
+    ${claimDue(sql`NOT ${isSocialPost} AND "readCall" IS NOT NULL`, sql`job."createdAt"`, limit)}
     RETURNING job."jobId", job."organizationId", job."heldMicros", job."createdAt", job."readCall"
+  `, "objects");
+}
+
+/** Take up to `limit` due social posts, the same way. */
+export function claimDueSocialPosts(limit: number, db: Database = database): Promise<ClaimedSocialPost[]> {
+  return db.execute<ClaimedSocialPost>(sql`
+    ${claimDue(isSocialPost, socialPostDue, limit)}
+    RETURNING job."jobId" AS "postId", job."organizationId", job."nextPollAt"
   `, "objects");
 }
 
@@ -111,12 +171,13 @@ export type ExpiredAisaAsyncJob = Pick<AisaAsyncJob, "jobId" | "organizationId" 
  */
 export function expireAisaAsyncJobs(polled: string[], db: Database = database): Promise<ExpiredAisaAsyncJob[]> {
   const polledIds = polled.length ? sql`job."jobId" IN (${sql.join(polled.map(id => sql`${id}`), sql`, `)})` : sql`false`;
+  const deadline = sql`CASE WHEN ${isSocialPost} THEN ${socialPostDue} + (${SOCIAL_POST_MAX_AGE_MS} * interval '1 millisecond')
+    ELSE job."createdAt" + (${AISA_ASYNC_JOB_MAX_AGE_MS} * interval '1 millisecond') END`;
   return db.execute<ExpiredAisaAsyncJob>(sql`
     WITH due AS (
       SELECT "jobId", "readCall" IS NOT NULL AS "hadReadCall" FROM aisa_async_job job
       WHERE status = 'pending' AND (
-        (${polledIds} AND "createdAt" <= now() - (${AISA_ASYNC_JOB_MAX_AGE_MS} * interval '1 millisecond'))
-        OR "createdAt" <= now() - (${AISA_ASYNC_JOB_MAX_AGE_MS} * interval '1 millisecond') - interval '1 hour'
+        (${polledIds} AND ${deadline} <= now()) OR ${deadline} + interval '1 hour' <= now()
       )
       ORDER BY "createdAt" LIMIT 500 FOR UPDATE SKIP LOCKED
     )

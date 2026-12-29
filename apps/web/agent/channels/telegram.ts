@@ -1,7 +1,9 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { approvalShown, installApprovalSteering, messageTime } from "../lib/approval-steer";
 import { approvalWaits } from "../lib/waiting-approvals";
 import { eventRunLive, settleChatEventRun, silentEvent } from "../lib/event-dispatch";
-import { postLinkReply } from "../lib/channel-welcome";
+import { startLinkedTurn, type LinkedTurn } from "../lib/first-question";
+import { postLinkReply, recordLinkWelcome } from "../lib/channel-welcome";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { agentActor, approvalPresentation } from "../lib/product-events";
 import { db, telegramMemberOf, type MessagePart } from "@waka/db";
@@ -108,6 +110,10 @@ export async function deliverScheduledTelegram(
   }
 }
 
+// Eve builds the input after onMessage. Keep its replacement local to this webhook's dispatch.
+type LinkDispatch = { wake?: { turn: LinkedTurn; telegram: TelegramHandle } };
+const dispatch = new AsyncLocalStorage<LinkDispatch>();
+
 const bridge = telegramChannel({
   credentials: {
     botToken() {
@@ -134,6 +140,7 @@ const bridge = telegramChannel({
       await postLinkReply("telegram", intake.welcome, () => telegram.post(intake.reply));
       return null;
     }
+    if (intake.wake) dispatch.getStore()!.wake = { turn: intake.wake, telegram };
     await telegram.startTyping().catch(() => undefined);
     return { auth: telegramAuth(intake.member, intake.telegramUserId) };
   },
@@ -240,12 +247,33 @@ async function webhook(request: Request, args: RouteHandlerArgs<TelegramChannelS
     callbackMessageId = String(message.message_id);
   }
 
-  return handleUpdate(request, {
+  const idempotencyKey = typeof update?.update_id === "number" ? String(update.update_id) : undefined;
+  const current: LinkDispatch = {};
+  return dispatch.run(current, () => handleUpdate(request, {
     ...args,
+    waitUntil(task) {
+      // Eve catches dispatch errors internally, including errors before it calls send.
+      args.waitUntil(task.finally(async () => {
+        const pending = current.wake;
+        if (!pending) return;
+        recordLinkWelcome("telegram", pending.turn.welcome, "failed");
+        await pending.telegram.post(pending.turn.fallback).catch(() => console.warn("Could not send the link fallback"));
+      }));
+    },
     from(address) {
       return {
         ...args.from(address),
         async send(message, options) {
+          const pending = current.wake;
+          if (pending) {
+            current.wake = undefined;
+            const { turn, telegram } = pending;
+            return startLinkedTurn("telegram", turn, async () => {
+              const destination = linkAddress(address, options.auth);
+              const input = await applySkillCommand(turn.text, options.auth?.attributes.orgId, "telegram");
+              return args.from(destination).send(input, { ...options, context: [turn.context], idempotencyKey });
+            }, text => telegram.post(text));
+          }
           const input = await applySkillCommand(message, options.auth?.attributes.orgId, "telegram");
           const { answer, turnPolicy } = await privateChatInput(options.auth, extractPlainMessageText(message));
           if (answer) return answer;
@@ -253,7 +281,7 @@ async function webhook(request: Request, args: RouteHandlerArgs<TelegramChannelS
           const { message_id: messageId, date } = record(update?.message) ?? {};
           const sentAt = typeof date === "number" ? date * 1_000 : undefined;
           const send = (chosen: typeof options) => args.from(destination).send(input, {
-            ...chosen, turnPolicy, idempotencyKey: typeof update?.update_id === "number" ? String(update.update_id) : undefined,
+            ...chosen, turnPolicy, idempotencyKey,
             state: { ...chosen.state, ...messageTime(received, sentAt) },
           });
           return typeof messageId === "number" && sentAt !== undefined ? sendReply(options, {
@@ -271,7 +299,7 @@ async function webhook(request: Request, args: RouteHandlerArgs<TelegramChannelS
     resolveSession: (address) => callbackAuth
       ? args.resolveSession(linkAddress(address, callbackAuth))
       : Promise.resolve(undefined),
-  });
+  }));
 }
 
 function linkAddress(address: string, auth: { attributes: Record<string, unknown> } | null) {
@@ -370,6 +398,7 @@ type InteractionEvent = {
   data: {
     interactionId: string;
     outcome?: string;
+    reason?: string;
     response?: { text?: string };
     subject?: object;
     request?: {
@@ -502,7 +531,7 @@ handlers["interaction.settled"] = async (event, ctx) => {
       }
       const scheduled = ctx.session && isScheduledTelegramTurn(ctx.session.auth?.current) && approval.kind === "budget";
       const text = scheduled ? approval.prompt + "\n\n" + await scheduledOutcome({ session: ctx.session!, view: ctx.view as Parameters<typeof scheduledOutcome>[0]["view"] }, interactionId, event.data.response?.text, approval.locale)
-        : formatTelegramSettledApproval(approval.prompt, outcome, approval.locale, undefined, approval.kind, await settledAlwaysApprove(ctx, approval, outcome));
+        : formatTelegramSettledApproval(approval.prompt, outcome === "withdrawn" && event.data.reason === "superseded-by-message" ? event.data.reason : outcome, approval.locale, undefined, approval.kind, await settledAlwaysApprove(ctx, approval, outcome));
       await ctx.telegram.editMessageText({
         messageId: approval.messageId,
         replyMarkup: { inline_keyboard: [] },

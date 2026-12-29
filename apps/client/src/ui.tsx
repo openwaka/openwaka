@@ -4,6 +4,7 @@ import { titleBar } from "nsh/desktop";
 import { t } from "nsh/i18n";
 
 import arrowLeft from "../assets/arrow-left.svg";
+import arrowUpLeft from "../assets/arrow-up-left.svg";
 import arrowUp from "../assets/arrow-up.svg";
 import check from "../assets/check.svg";
 import chevronDown from "../assets/chevron-down.svg";
@@ -24,6 +25,7 @@ import mail from "../assets/mail.svg";
 import messageCircle from "../assets/message-circle.svg";
 import mic from "../assets/mic.svg";
 import paperclip from "../assets/paperclip.svg";
+import plug from "../assets/plug.svg";
 import plus from "../assets/plus.svg";
 import retry from "../assets/rotate-cw.svg";
 import search from "../assets/search.svg";
@@ -33,7 +35,7 @@ import userPlus from "../assets/user-plus.svg";
 import x from "../assets/x.svg";
 
 const ICONS = {
-  arrowLeft, arrowUp, check, chevronDown, chevronLeft, chevronRight, clock, fileText, folder, globe, loader, lock, mail, messageCircle, mic, paperclip, plus, retry, search, send, stop,
+  arrowLeft, arrowUp, arrowUpLeft, check, chevronDown, chevronLeft, chevronRight, clock, fileText, folder, globe, loader, lock, mail, messageCircle, mic, paperclip, plug, plus, retry, search, send, stop,
   userPlus, x,
 };
 const EYES = { needs: eyesNeeds, working: eyesWorking, done: eyesDone, paused: eyesPaused, problem: eyesProblem };

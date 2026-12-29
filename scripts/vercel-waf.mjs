@@ -113,6 +113,18 @@ export const WAKA_RULES = [
     // checkRateLimit puts rateLimitKey in this header. Bucketing by IP would group all email addresses under the function's IP.
     { window: 3600, limit: 5, keys: ["header:x-vercel-rate-limit-key"] },
   ),
+  rateLimitRule(
+    "waka-early-access-email",
+    "Per email (HMAC key): early access applications",
+    [{ type: "rate_limit_api_id", op: "eq", value: "early-access-email" }],
+    { window: 3600, limit: 5, keys: ["header:x-vercel-rate-limit-key"] },
+  ),
+  rateLimitRule(
+    "waka-early-access-ip",
+    "Per IP: early access applications",
+    [path_("eq", "/api/early-access/apply")],
+    { window: 600, limit: 5 },
+  ),
 ];
 
 /** Compare rule content (name, description, enabled state, conditions and action), ignoring Vercel-added fields such as id and valid. */

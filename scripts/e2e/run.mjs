@@ -9,6 +9,7 @@ import { pathToFileURL } from "node:url";
 import { root } from "../root-env.mjs";
 import { createContext, registeredTests, setCurrentFile } from "./harness.mjs";
 import { buildReport, gitInfo, shotFileName, testSlug } from "./report.mjs";
+import { splitSpecs } from "./split.mjs";
 import { startStack } from "./stack.mjs";
 
 const SPEC_DIR = resolve(root, "scripts/e2e/specs");
@@ -69,13 +70,14 @@ function withTimeout(promise, ms, name) {
   ]);
 }
 
-const stackKey = (test) => [test.billing, test.stripe, test.oneTimeTopUps].join();
+const stackKey = (test) => [test.billing, test.stripe, test.oneTimeTopUps, test.earlyAccess, test.nextDev && Boolean(process.env.WAKA_E2E_PREBUILT)].join();
 
 const color = (code, text) => (process.stdout.isTTY ? `\x1b[${code}m${text}\x1b[0m` : text);
 
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
-  const files = specFiles(opts.specs).filter((_, index) => !opts.shard || index % opts.shard.total === opts.shard.part - 1);
+  const specs = specFiles(opts.specs);
+  const files = opts.shard ? splitSpecs(specs, opts.shard) : specs;
   for (const file of files) {
     setCurrentFile(relative(root, file));
     await import(pathToFileURL(file).href);
@@ -106,7 +108,7 @@ async function main() {
     stack = await startStack({
       runId: count ? `${runId}_${count}` : runId,
       outDir: count ? join(outDir, `stack-${count}`) : outDir,
-      keep: opts.keep, billing: test.billing, stripe: test.stripe, oneTimeTopUps: test.oneTimeTopUps,
+      keep: opts.keep, billing: test.billing, stripe: test.stripe, oneTimeTopUps: test.oneTimeTopUps, nextDev: test.nextDev, earlyAccess: test.earlyAccess,
       log: (line) => console.log(color("2", `  · ${line}`)),
     });
     console.log(color("2", `  · stack up in ${((Date.now() - begin) / 1000).toFixed(1)}s`));
@@ -142,8 +144,6 @@ async function main() {
           return join(testDir, file);
         },
       };
-      // The tests of a run share a database, and a scheduler tick starts everything that is due in it.
-      await stack.db.query("DELETE FROM reminder");
       const t = createContext({ stack, runOptions: opts, artifacts });
       const begin = Date.now();
       let error = null;

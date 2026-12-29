@@ -48,7 +48,7 @@ test("a scheduled task's budget and quote are in credits, in every language, and
   }
 });
 
-test("a social card shows its price in US$, in Teams in credits, and the post keeps its own prices", t => {
+test("a social card shows its price in credits, an older one is rewritten in Teams, and the post keeps its own prices", t => {
   billing(t);
   const input = (language: typeof LOCALES[number], price: SocialPrice) => ({
     call: { operation: { summary: "Create a post" }, pathParams: {}, body: {}, post: { kind: "create", delivery: "publish" } },
@@ -58,9 +58,16 @@ test("a social card shows its price in US$, in Teams in credits, and the post ke
   for (const language of LOCALES) for (const kind of ["per_post", "fixed", "removal"] as const) {
     // A goal's card comes from web chat, which writes the same prompt with its own line breaks.
     for (const channel of ["waka-teams", "waka-web", "waka-slack", "waka-whatsapp"]) {
-      const prompt = socialApprovalPrompt(input(language, { kind, micros: 15_000 }), channel);
-      assert.match(prompt, /US\$0\.015/);
+      const now = socialApprovalPrompt(input(language, { kind, micros: 15_000 }), channel);
+      assert.match(now, /\b6 (credits|积分|créditos|Credits)/);
+      assert.doesNotMatch(now, /US\$0/);
+      assert.equal(teamsPrompt(now), now);
       if (channel !== "waka-teams" && channel !== "waka-web") continue;
+      // A card from before teams paid for social posts can still be open.
+      process.env.WAKA_BILLING = "0";
+      const prompt = socialApprovalPrompt(input(language, { kind, micros: 15_000 }), channel);
+      process.env.WAKA_BILLING = "1";
+      assert.match(prompt, /US\$0\.015/);
       const shown = teamsPrompt(prompt);
       assert.doesNotMatch(shown, /US\$0\.015/);
       assert.match(shown, /\b6 (credits|积分|créditos|Credits)/);

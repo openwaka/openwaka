@@ -1,0 +1,133 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "a0ce447a-dc4a-4548-b72b-fdbc93a713ed",
+  "prevIds": [
+    "18c130a8-4090-4c3a-8779-3cff0719a341"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "connection_tool_policy"
+      ],
+      "writes": [
+        "s|tbl|public.connection_tool_policy",
+        "n|tbl|public.connection_tool_policy",
+        "e|tbl|public.connection_tool_policy",
+        "n|rel|public.connection_tool_policy",
+        "n|type|public.connection_tool_policy"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "custom_api_tool_policy"
+      ],
+      "writes": [
+        "s|tbl|public.custom_api_tool_policy",
+        "n|tbl|public.custom_api_tool_policy",
+        "e|tbl|public.custom_api_tool_policy",
+        "n|rel|public.custom_api_tool_policy",
+        "n|type|public.custom_api_tool_policy"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"connection_tool_policy\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"custom_api_tool_policy\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"connection_tool_policy\",\"connectionId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"connection_tool_policy\",\"actionId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"connection_tool_policy\",\"mode\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"connection_tool_policy\",\"updatedByUserId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"connection_tool_policy\",\"updatedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"custom_api_tool_policy\",\"customApiId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"custom_api_tool_policy\",\"method\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"custom_api_tool_policy\",\"mode\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"custom_api_tool_policy\",\"updatedByUserId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"custom_api_tool_policy\",\"updatedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"connection_tool_policy\",\"connection_tool_policy_connectionId_connection_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"connection_tool_policy\",\"connection_tool_policy_updatedByUserId_user_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"custom_api_tool_policy\",\"custom_api_tool_policy_customApiId_custom_api_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"custom_api_tool_policy\",\"custom_api_tool_policy_updatedByUserId_user_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"connection_tool_policy\",\"connection_tool_policy_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"custom_api_tool_policy\",\"custom_api_tool_policy_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"connection_tool_policy\",\"connection_tool_policy_mode_check\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"custom_api_tool_policy\",\"custom_api_policy_method_check\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"custom_api_tool_policy\",\"custom_api_policy_mode_check\"]"
+    }
+  ]
+}

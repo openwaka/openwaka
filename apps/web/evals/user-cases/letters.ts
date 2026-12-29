@@ -62,7 +62,7 @@ export function letterChecks({ cards, calls, early, attempts, reply }: Letters):
   const key = (list: { actionId: string; input: Fields }[]) => list.map(({ actionId, input }) => JSON.stringify([actionId, input.to, input.subject, input.body])).sort();
   return {
     "one approval card in the whole conversation": cards === 1,
-    "one call holds all five emails": calls.length === 1 && calls[0]!.name === "connector_execute_batch" && items.length === 5,
+    "one call holds all five emails": calls.length === 1 && calls[0]!.name === "integration_execute" && items.length === 5,
     "each person is written to once": people.every(({ to }) => items.filter(item => goesTo(item.input, to)).length === 1),
     "five different emails, each with its own fact only": new Set(items.map(item => item.input.body)).size === 5 &&
       people.every(({ to }) => people.every(({ to: owner, fact }) => fact.test(body(to)) === (owner === to))),

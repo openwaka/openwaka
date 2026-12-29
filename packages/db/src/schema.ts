@@ -176,18 +176,6 @@ export const connectionMemberAccess = pgTable("connection_member_access", {
   index("connection_member_access_organizationId_memberId_idx").on(table.organizationId, table.memberId),
 ]);
 
-// Missing rows inherit the input-dependent default. The last editor can leave without removing team settings.
-export const connectionToolPolicy = pgTable("connection_tool_policy", {
-  connectionId: text().notNull().references(() => connection.id, { onUpdate: "cascade", onDelete: "cascade" }),
-  actionId: text().notNull(),
-  mode: text({ enum: ["off", "auto", "ask"] }).notNull(),
-  updatedByUserId: text().references(() => user.id, { onUpdate: "cascade", onDelete: "set null" }),
-  updatedAt: timestamp({ precision: 3 }).default(sql`CURRENT_TIMESTAMP`).notNull().$onUpdate(() => new Date()),
-}, (table) => [
-  primaryKey({ columns: [table.connectionId, table.actionId] }),
-  check("connection_tool_policy_mode_check", sql`${table.mode} IN ('off', 'auto', 'ask')`),
-]);
-
 export const connectorRevocation = pgTable("connector_revocation", {
   id: text().primaryKey().$defaultFn(randomUUID),
   remoteProjectId: text().notNull(),
@@ -208,6 +196,38 @@ const textArray = (values: readonly string[]) => sql.raw(`ARRAY[${values.map((va
 const STARTER_GRANT_SOURCES = STARTER_STAGES.map((stage) => STARTER_SOURCES[stage]);
 const STARTER_LATER_SOURCES = STARTER_GRANT_SOURCES.filter((source) => source !== STARTER_SOURCES.signup);
 
+// Applications precede accounts. Account deletion removes them by claimed user or verified email;
+// Daily retention removes pending/declined applications after 90 days and unused approvals 365 days after approval.
+// A team deletion clears only its reference: claimedAt permanently records use of this application.
+export const earlyAccessApplication = pgTable("early_access_application", {
+  id: text().primaryKey().$defaultFn(cuid),
+  email: text().notNull(),
+  company: text().notNull(),
+  role: text().notNull(),
+  companySize: text().notNull(),
+  companyKind: text().notNull(),
+  chatApps: text().array().notNull(),
+  tools: text().array().notNull(),
+  firstTask: text().notNull(),
+  locale: text().notNull(),
+  sourcePage: text().notNull(),
+  createdAt: timestamp({ withTimezone: true }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+  status: text({ enum: ["pending", "approved", "declined"] }).default("pending").notNull(),
+  reviewedAt: timestamp({ withTimezone: true }),
+  approvalEmailSentAt: timestamp({ withTimezone: true }),
+  tokenHash: text(),
+  claimedAt: timestamp({ withTimezone: true }),
+  claimedUserId: text().references(() => user.id, { onUpdate: "cascade", onDelete: "set null" }),
+  organizationId: text().references(() => organization.id, { onUpdate: "cascade", onDelete: "set null" }),
+}, (table) => [
+  uniqueIndex("early_access_application_email_key").on(table.email),
+  uniqueIndex("early_access_application_tokenHash_key").on(table.tokenHash),
+  uniqueIndex("early_access_application_organizationId_key").on(table.organizationId),
+  index("early_access_application_status_createdAt_idx").on(table.status, table.createdAt),
+  check("early_access_application_email_check", sql`${table.email} = lower(${table.email})`),
+  check("early_access_application_status_check", sql`${table.status} IN ('pending', 'approved', 'declined')`),
+]);
+
 export const creditGrant = pgTable("credit_grant", {
   id: text().primaryKey().$defaultFn(cuid),
   organizationId: text().notNull(),
@@ -226,13 +246,14 @@ export const creditGrant = pgTable("credit_grant", {
     name: "credit_grant_organizationId_fkey"
   }).onUpdate("cascade").onDelete("cascade"),
   uniqueIndex("credit_grant_one_starter_per_org").on(table.organizationId).where(sql`(source = 'starter'::text)`),
+  uniqueIndex("credit_grant_one_early_access_per_org").on(table.organizationId).where(sql`(source = 'early_access'::text)`),
   // The later starter stages are each granted at most once per team.
   uniqueIndex("credit_grant_one_starter_stage_per_org").on(table.organizationId, table.source).where(sql`(source = ANY (${textArray(STARTER_LATER_SOURCES)}))`),
   index("credit_grant_organizationId_idx").on(table.organizationId),
   uniqueIndex("credit_grant_stripeInvoiceId_key").on(table.stripeInvoiceId),
   check("credit_grant_amount_check", sql`("amountMicros" > 0)`),
   check("credit_grant_remaining_check", sql`(("remainingMicros" >= 0) AND ("remainingMicros" <= "amountMicros"))`),
-  check("credit_grant_source_check", sql`(source = ANY (${textArray([...STARTER_GRANT_SOURCES, "manual", "subscription", "top_up", "auto_top_up"])}))`),
+  check("credit_grant_source_check", sql`(source = ANY (${textArray([...STARTER_GRANT_SOURCES, "early_access", "manual", "subscription", "top_up", "auto_top_up"])}))`),
   check("credit_grant_subscription_check", sql`((source <> 'subscription'::text) OR (("stripeInvoiceId" IS NOT NULL) AND ("expiresAt" IS NOT NULL)))`),
   check("credit_grant_top_up_check", sql`((source <> ALL (ARRAY['top_up'::text, 'auto_top_up'::text])) OR (("stripeInvoiceId" IS NOT NULL) AND ("expiresAt" IS NULL OR "remainingMicros" = 0)))`),
 ]);
@@ -381,7 +402,7 @@ export const member = pgTable("member", {
   userId: text().notNull(),
   role: text().default("member").notNull(),
   defaultModel: text(),
-  /** Where they work in the company, as they told Waka: one of `DEPARTMENTS` in the web app, `other` also for whoever skipped the question. Decides which tools it suggests first. */
+  /** Self-reported department for this membership, one of the web app's DEPARTMENTS or null when not set. Grants no access; deleted with the membership. */
   department: text(),
   createdAt: timestamp({ precision: 3 }).default(sql`CURRENT_TIMESTAMP`).notNull(),
 }, (table) => [
@@ -671,6 +692,20 @@ export const session = pgTable("session", {
   index("session_userId_idx").on(table.userId),
 ]);
 
+// The phones that Waka can notify (docs/channels.md#native-client). Apple or Google gives the app on a phone one token. The
+// row goes with the sign-in on that phone, so nobody gets the news of whoever used it before.
+export const pushDevice = pgTable("push_device", {
+  token: text().primaryKey(),
+  platform: text().notNull(),
+  sessionId: text().notNull().references(() => session.id, { onDelete: "cascade" }),
+  // When the app last gave its token, which it does at every start. An older word that the app is gone no longer counts.
+  createdAt: timestamp({ precision: 3 }).defaultNow().notNull(),
+}, (table) => [
+  // A sign-in belongs to one phone.
+  uniqueIndex("push_device_sessionId_key").on(table.sessionId),
+  check("push_device_platform_check", sql`${table.platform} IN ('ios', 'android')`),
+]);
+
 // A removal outlives the member and user rows until explicit readmission or organization deletion.
 export const slackAutoJoinBlock = pgTable("slack_auto_join_block", {
   organizationId: text("organization_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
@@ -781,7 +816,7 @@ export const slackChannelPolicy = pgTable("slack_channel_policy", {
   check("slack_channel_policy_external_auto", sql`NOT ${table.allowExternalPrompt} OR ${table.threadReplyMode} = 'auto'`),
 ]);
 
-// Retains keyed HMAC-SHA256 digests of verified real identities (email / OAuth) that have claimed the
+// Retains keyed HMAC-SHA256 digests of verified real identities (email / OAuth) and company email domains that have claimed the
 // one-time starter credit grant, and of the workspaces and chat accounts that unlocked a stage of it, across user and
 // organization deletion, without storing plaintext identifiers.
 export const starterCreditClaim = pgTable("starter_credit_claim", {
@@ -1178,18 +1213,6 @@ export const customApi = pgTable("custom_api", {
     and ${t.allowedMethods} <@ '["GET","POST","PUT","PATCH","DELETE"]'::jsonb`),
 ]);
 
-export const customApiToolPolicy = pgTable("custom_api_tool_policy", {
-  customApiId: text().notNull().references(() => customApi.id, { onDelete: "cascade" }),
-  method: text().notNull(),
-  mode: text({ enum: ["off", "auto", "ask"] }).notNull(),
-  updatedByUserId: text().references(() => user.id, { onDelete: "set null" }),
-  updatedAt: timestamp({ precision: 3 }).defaultNow().notNull(),
-}, t => [
-  primaryKey({ columns: [t.customApiId, t.method] }),
-  check("custom_api_policy_method_check", sql`${t.method} in ('GET','POST','PUT','PATCH','DELETE')`),
-  check("custom_api_policy_mode_check", sql`${t.mode} in ('off','auto','ask')`),
-]);
-
 /**
  * A website the cloud browser stays signed in to for one person in one team. They chose it on the browser's page.
  * The key to `member` removes it when they leave the team, or when their account or the team is deleted.
@@ -1305,4 +1328,23 @@ export const docVersionSource = pgTable("doc_version_source", {
   check("doc_version_source_account_check", sql`num_nonnulls(${t.connectionId}, ${t.customApiId}, ${t.mcpServerId}) = 1`),
   check("doc_version_source_refresh_check", sql`${t.refreshMinutes} >= 5`),
   check("doc_version_source_data_check", sql`octet_length(${t.data}) <= 262144`),
+]);
+
+// Per-tool overrides for every external service. A missing row inherits the default, which can depend on the input. The last
+// editor can leave without removing the team's settings.
+// IDs are opaque and unique within a team's service; use provider operation IDs without source prefixes. For source "connector"
+// targetId is connection.id, for "custom_api" custom_api.id (actionId is the method) and for "mcp" mcp_server.id. No foreign key
+// covers targetId, so whatever deletes one of those rows deletes its overrides in the same transaction (deleteToolPolicies).
+export const serviceToolPolicy = pgTable("service_tool_policy", {
+  organizationId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
+  source: text({ enum: ["connector", "custom_api", "social", "ads", "aisa_data", "mcp"] }).notNull(),
+  targetId: text().notNull(),
+  actionId: text().notNull(),
+  mode: text({ enum: ["off", "auto", "ask"] }).notNull(),
+  updatedByUserId: text().references(() => user.id, { onDelete: "set null" }),
+  updatedAt: timestamp({ precision: 3 }).defaultNow().notNull(),
+}, t => [
+  primaryKey({ columns: [t.organizationId, t.source, t.targetId, t.actionId] }),
+  check("service_tool_policy_source_check", sql`${t.source} in ('connector','custom_api','social','ads','aisa_data','mcp')`),
+  check("service_tool_policy_mode_check", sql`${t.mode} in ('off','auto','ask')`),
 ]);

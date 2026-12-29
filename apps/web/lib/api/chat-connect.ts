@@ -1,6 +1,6 @@
 import { captureProductEvent } from "../analytics/product-server";
-import { connectionAccountStatus, db, listConnectionAccounts, readImessageSettings, readWhatsappSettings, requireRow, startTelegramBinding, tables, visibleConnectionWhere, whatsappBindingView } from "@waka/db";
-import { eq, sql } from "drizzle-orm";
+import { connectionAccountStatus, db, listConnectionAccounts, readImessageSettings, readWhatsappSettings, requireRow, startTelegramBinding, visibleConnectionWhere, whatsappBindingView } from "@waka/db";
+import { sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
 
 import { pauseMorningUpdate, planFirstUpdate } from "../../agent/lib/first-update";
@@ -54,6 +54,7 @@ import {
   type ChatConnectSummary,
 } from "./catalog-connection";
 import { readOwnImessageBinding } from "./imessage-binding";
+import { saveMemberDepartment } from "./member-department";
 import { currentMember, findCurrentMember, type OrgActor } from "./org-context";
 import { isOrgAdminRole } from "./org-role";
 import { slackMessagesStopped, stopSlackMessages } from "./slack-invitations";
@@ -491,21 +492,21 @@ async function answerToolsLink(token: string, form: FormData): Promise<Response>
   }
   if (!read) return redirect(donePath("expired"));
   const { link, actor } = read;
-  const answered = (fields: { action: "role" | "skip" | "stop" | "undo"; department?: Department }) =>
-    captureProductEvent("waka_slack_invitation_answered", { orgId: link.orgId, userId: actor?.userId }, fields);
+  const answered = (action: "role" | "skip" | "stop" | "undo") =>
+    captureProductEvent("waka_slack_invitation_answered", { orgId: link.orgId, userId: actor?.userId }, { action });
   if (messages) {
     const stop = messages === "stop";
     await stopSlackMessages({ organizationId: link.orgId, slackTeamId: link.slackTeamId }, link.slackUserId, stop);
     if (actor) await pauseMorningUpdate(actor, stop);
-    answered({ action: stop ? "stop" : "undo" });
+    answered(stop ? "stop" : "undo");
     return redirect(page);
   }
   if (!actor) return redirect(donePath("expired"));
   const skipped = department === "skip";
   if (skipped || isDepartment(department)) {
     // Something is saved for whoever skips too, so the page does not ask again.
-    await db.update(tables.member).set({ department: skipped ? "other" : department }).where(eq(tables.member.id, actor.memberId));
-    answered(skipped ? { action: "skip" } : { action: "role", department });
+    await saveMemberDepartment(actor, { department: skipped ? "other" : department });
+    answered(skipped ? "skip" : "role");
     return redirect(page);
   }
   return typeof service === "string" ? startOwnAccount(actor, service, page, "tools_page") : redirect(page);

@@ -2,7 +2,6 @@
 id: slack-canvas
 title: Colabore em um canvas do Slack
 summary: Peça à Waka que transforme um documento em canvas do Slack, resuma um canvas ou edite um parágrafo a partir de um comentário. Veja quem pode ler e editar.
-source: 535b73497182
 ---
 
 ## O que faz

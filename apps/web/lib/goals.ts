@@ -16,7 +16,7 @@ export type GoalSummary = {
   /** The owner left the team, so this admin may take the goal over. */
   takeOver?: "left" | "returned";
   people?: { memberId: string; name: string }[];
-  owner: { name: string };
+  owner: { name: string; userId?: string | null };
   visibility: "personal" | "org";
   waitingSince: string | null;
   /** What the goal waits for: a question, or the first line of a card that asks for approval. Left out for whoever sees only the overview of a goal in Slack. */

@@ -44,7 +44,7 @@ async function cancelForCredits(ctx: HookContext, turnId?: string, heldByJobs = 
   logEvent("turn.failed", { ...turnDimensions(ctx.session.auth.current), reason: "credits_exhausted" }, "ERROR");
   creditBlocked(ctx.session.auth.current, turnId && ctx.session.id + ":" + turnId, heldByJobs ? "held_by_pending_jobs" : "exhausted");
   if (turnId && !heldByJobs) await rememberStoppedRequest(ctx, turnId);
-  ctx.cancel(heldByJobs ? "The team's remaining credits are held by tasks still in progress." : "The team has run out of credits.");
+  ctx.cancel(heldByJobs ? "The team's remaining credits are held by tasks still in progress or scheduled posts." : "The team has run out of credits.");
 }
 
 async function cancelForLowBalanceContention(ctx: HookContext, turnId?: string) {

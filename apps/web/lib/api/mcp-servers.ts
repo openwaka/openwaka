@@ -3,21 +3,26 @@ import {
   createMcpServer,
   deleteMcpServer,
   listMcpServers,
+  memberPhotoUrl,
   normalizeMcpServerName,
   openMcpHeaders,
   readMcpServer,
   sealMcpHeaders,
   sealMcpOAuth,
+  toolPolicyStore,
   updateMcpServer,
   type McpServerRecord,
 } from "@waka/db";
-import { mcpAllowPrivateNetwork, normalizeMcpHeaders, probeMcpServer, validateMcpUrl } from "@waka/connector-client/mcp";
+import { McpClientError, mcpAllowPrivateNetwork, normalizeMcpHeaders, probeMcpServer, validateMcpUrl } from "@waka/connector-client/mcp";
 import { McpOAuthError, type McpOAuthState } from "@waka/connector-client/mcp-oauth";
 
 import { captureConversion } from "../analytics/server";
 import { externalChannelsOffered } from "../teams-config";
 import { mcpDeclaredIcon, mcpFaviconUrls } from "../mcp-icon";
 import { mcpReady } from "../mcp-oauth-lock";
+import { redactDeep, withMcpServer } from "../mcp-session";
+import { defaultMcpToolMode } from "../mcp-tool-policy";
+import type { ConnectorTool } from "./connector-tools";
 import { mcpOAuthToken } from "./mcp-oauth";
 import type { OrgActor } from "./org-context";
 import { isOrgAdminRole } from "./org-role";
@@ -240,9 +245,44 @@ async function probeOAuth(actor: OrgActor, id: string, url: string): Promise<Mcp
     const fresh = await mcpOAuthToken(actor.organizationId, id, token, url);
     return fresh === token ? first : await probe(actor, url, { Authorization: `Bearer ${fresh}` });
   } catch (error) {
-    if (error instanceof McpOAuthError) return { ok: false, error: error.code === "not_authorized" ? "not_authorized" : `oauth_${error.code}` };
-    return { ok: false, error: "secret_unavailable" };
+    return { ok: false, error: credentialError(error) };
   }
+}
+
+function credentialError(error: unknown) {
+  if (!(error instanceof McpOAuthError)) return "secret_unavailable";
+  return error.code === "not_authorized" ? "not_authorized" : `oauth_${error.code}`;
+}
+
+/** Why the tools of a saved server could not be read. `detail` can repeat what the server said, so only admins may see it. */
+type McpProbeError = { error: string; status?: number; detail?: string };
+
+/** A saved server's tools with the team's setting for each. While the server does not answer, only the tools someone set are known. */
+export async function mcpServerTools(organizationId: string, id: string, signal: AbortSignal) {
+  const row = await readMcpServer(organizationId, id);
+  if (!row) return null;
+  let probeError: McpProbeError | undefined;
+  const listed = await withMcpServer(organizationId, row, { source: "web", timeoutMs: TEST_TIMEOUT_MS, signal: AbortSignal.any([signal, AbortSignal.timeout(TEST_TIMEOUT_MS * 2)]) },
+    async (session, secrets) => redactDeep(await session.listTools(), secrets)).catch((error: unknown) => {
+    signal.throwIfAborted();
+    probeError = error instanceof McpClientError
+      ? { error: error.code, ...(error.status !== undefined && { status: error.status }), ...(error.detail && { detail: error.detail }) }
+      : { error: credentialError(error) };
+    return [];
+  });
+  const found = new Map(listed.map(tool => [tool.name, tool]));
+  const overrides = await toolPolicyStore({ organizationId, source: "mcp", targetId: id }).list();
+  const tools = Array.from(new Set([...found.keys(), ...overrides.keys()]), (actionId): ConnectorTool => {
+    const tool = found.get(actionId);
+    const defaultMode = defaultMcpToolMode(tool?.annotations);
+    const overrideMode = overrides.get(actionId) ?? null;
+    return { actionId, name: tool?.title ?? actionId, description: (tool?.description ?? "").slice(0, 300), available: !!tool,
+      defaultMode, overrideMode, effectiveMode: overrideMode ?? defaultMode };
+  });
+  return {
+    account: { source: "mcp" as const, targetId: id, label: row.name, scope: "team" as const, status: probeError ? "unreachable" : "active" },
+    allowExternalChannels: row.allowExternalChannels, tools, overrides, probeError,
+  };
 }
 
 /**
@@ -313,7 +353,7 @@ function view(row: McpServerRecord, canManage: boolean): McpServerView {
     allowExternalChannels: row.allowExternalChannels,
     auth,
     icons: mcpFaviconUrls(row.url),
-    addedBy: row.createdBy ? { name: row.createdBy.name, email: row.createdBy.email, image: row.createdBy.image } : null,
+    addedBy: row.createdBy ? { name: row.createdBy.name, email: row.createdBy.email, image: memberPhotoUrl(row.createdBy.id, row.createdBy.image) } : null,
     addedAt: row.createdAt.toISOString(),
   };
 }

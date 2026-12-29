@@ -5,16 +5,18 @@ import { t } from "nsh/i18n";
 import type { Job, TemplateList } from "../../../packages/protocol/src/api";
 import slackLogo from "../assets/slack.svg";
 import type { ChatAppsState } from "./chat-apps";
+import { createPictures } from "./files";
 import { agoText, isPrivate, newJob, stateText, type Jobs, type OpenJob } from "./jobs";
 import { moreText, peopleText, type People } from "./people";
 import type { Room } from "./room";
 import { ServiceTile } from "./services";
 import { get, isAdmin, me, myTeam, switchTeam, teamPath } from "./session";
+import { SetupCard, type Setup } from "./setup";
 import { askedAdmin } from "./slack";
 import { android, Blank, Face, FLOATS, Icon, IconButton, Idea, Mark, menuBox, menuRow, onOpening, Option, Options, Panel, panelHeight, RIPPLE, RIPPLE_ON_BLUE, Tile, topSpace, updateReady, Waiting, wide } from "./ui";
 
 /** Where the home page leads. */
-export type HomePlace = "chat" | "team" | "invite";
+export type HomePlace = "chat" | "team" | "invite" | "tools";
 
 /** The team this session works in, and the way to its people. With several teams a press offers the others first. */
 function TeamPill(props: { onOpen: () => void }) {
@@ -131,50 +133,52 @@ function Section(props: { title: string; count: number; action?: JSX.Element; ch
   );
 }
 
-/** What the home page says about the team's Slack and who has joined through it. */
-function TeamLines(props: { apps: ChatAppsState; people: People; onInvite: () => void; onTeam: () => void }) {
+/** What teammates share, and what there is to say about the team's Slack and who has joined through it. The invitations are not here while the card above has them. */
+function TeamSection(props: { jobs: Job[]; row: (job: () => Job) => JSX.Element; apps: ChatAppsState; people: People; setup: Setup; onInvite: () => void; onTeam: () => void }) {
   const { apps, people } = props;
-  const unconnected = () => { const slack = apps.slack(); return slack?.configured && !slack.connected && slack.canManage; };
-  const invited = () => people.at("invited").length;
-  const joined = () => people.at("joined");
+  const unconnected = () => { const slack = apps.slack(); return Boolean(slack?.configured && !slack.connected && slack.canManage); };
+  const asked = (state: "new" | "invited" | "joined") => apps.slack()?.connected && isAdmin() ? people.at(state).length : 0;
+  const invited = () => asked("invited");
+  const joined = () => asked("joined");
+  const fresh = () => props.setup.invites() ? 0 : asked("new");
   const tile = (icon: "send" | "userPlus") => <Tile size={TILE} class="bg-pale"><Icon name={icon} size={20} class="tint-link" /></Tile>;
   return (
-    <>
-      <If when={unconnected()}>
-        <Line
-          link
-          tile={<Tile size={TILE}><Image src={slackLogo} style={{ width: 24, height: 24 }} /></Tile>}
-          title={t(askedAdmin() ? "slack.waiting" : "slack.connect")}
-          about={t(askedAdmin() ? "home.slack_approved" : "home.slack_about")}
-          onPress={apps.visit.go}
-        />
-      </If>
-      <If when={apps.slack()?.connected && isAdmin() && people.slack()}>
-        <If when={invited() && !joined().length}><Line tile={tile("send")} title={t("people.sent", { people: peopleText(invited()) })} about={t("people.nobody_joined")} onPress={props.onTeam} /></If>
-        <If when={people.at("new").length}>
-          <Line link tile={tile("userPlus")} title={invited() + joined().length ? moreText(people.at("new").length) : t("people.first")} about={joined().length ? t("people.joined", { count: joined().length, all: joined().length + invited() }) : undefined} onPress={props.onInvite} />
+    <If when={props.jobs.length || unconnected() || invited() && !joined() || fresh()}>
+      <Section title={t("home.team")} count={props.jobs.length}>
+        <Each of={props.jobs} key={(job) => job.id}>{props.row}</Each>
+        <If when={unconnected()}>
+          <Line
+            link
+            tile={<Tile size={TILE}><Image src={slackLogo} style={{ width: 24, height: 24 }} /></Tile>}
+            title={t(askedAdmin() ? "slack.waiting" : "slack.connect")}
+            about={t(askedAdmin() ? "home.slack_approved" : "home.slack_about")}
+            onPress={apps.visit.go}
+          />
         </If>
-      </If>
-    </>
+        <If when={invited() && !joined()}><Line tile={tile("send")} title={t("people.sent", { people: peopleText(invited()) })} about={t("people.nobody_joined")} onPress={props.onTeam} /></If>
+        <If when={fresh()}>
+          <Line link tile={tile("userPlus")} title={invited() + joined() ? moreText(fresh()) : t("people.first")} about={joined() ? t("people.joined", { count: joined(), all: joined() + invited() }) : undefined} onPress={props.onInvite} />
+        </If>
+      </Section>
+    </If>
   );
 }
 
 /** Everything Waka does for the member, on a phone's first page and in the sidebar of a wide window. `at` is the open page beside that sidebar. */
 export function Home(props: {
-  room: Room; jobs: Jobs; apps: ChatAppsState; people: People; at?: string;
+  room: Room; jobs: Jobs; apps: ChatAppsState; people: People; setup: Setup; at?: string;
   onOpen: (place: HomePlace) => void; onJob: (job: OpenJob) => void; onNew: () => void; onAccount: () => void;
 }) {
-  const { room, jobs } = props;
-  const team = () => jobs.list()?.team ?? [];
+  const { room, jobs, setup } = props;
   const mine = () => jobs.list()?.mine ?? [];
-  const slack = () => props.apps.slack();
-  const shares = () => team().length > 0 || Boolean(slack()?.configured && !slack()?.connected && slack()?.canManage) || Boolean(slack()?.connected && isAdmin() && (props.people.at("new").length || props.people.at("invited").length));
+  const pictures = createPictures();
+  const face = () => me()?.user?.image && pictures.at(me()!.user!.image!)?.src;
   const row = (job: () => Job) => <JobLine job={job()} selected={props.at === job().id} onPress={() => props.onJob(job())} />;
   return (
     <View testID="home" class={`flex-1 ${wide() ? "bg-sidebar" : "bg-background"}`} desktop={{ windowDrag: true }} style={{ paddingTop: wide() && !updateReady() ? 44 : wide() ? 8 : topSpace() }}>
       <View class={`flex-row items-center justify-between gap-3 pb-1 ${wide() ? "px-3" : "px-4"}`}>
         <TeamPill onOpen={() => props.onOpen("team")} />
-        <Button accessibilityLabel={t("account.title")} onPress={props.onAccount} class="rounded-full active:opacity-70 focus-visible:ring-2 focus-visible:ring-link"><Face round name={me()?.user?.name || "?"} image={me()?.user?.image} size={wide() ? 40 : 46} /></Button>
+        <Button accessibilityLabel={t("account.title")} onPress={props.onAccount} class="rounded-full active:opacity-70 focus-visible:ring-2 focus-visible:ring-link"><Face round name={me()?.user?.name || "?"} image={face()} size={wide() ? 40 : 46} /></Button>
       </View>
       <Scroll class="flex-1" contentClass={wide() ? "px-3 pt-3" : "px-2 pt-3"} contentStyle={{ paddingBottom: Math.max(safeArea().bottom, 16) + (android() ? 88 : 16) }}>
         <Line
@@ -191,18 +195,16 @@ export function Home(props: {
           selected={props.at === "chat"}
           onPress={() => props.onOpen("chat")}
         />
+        <If when={setup.need()}>
+          {(need) => <SetupCard setup={setup} need={need()} onTools={() => props.onOpen("tools")} onInvite={() => props.onOpen(setup.fresh() ? "invite" : "team")} />}
+        </If>
         <Section title={t("home.mine")} count={mine().length} action={<If when={!android()}><IconButton icon="plus" size={24} label={t("job.new")} onPress={props.onNew} /></If>}>
           <If when={jobs.list()} else={<If when={jobs.failed()} else={<Waiting class="px-3 py-3" />}><Blank text={t("common.load_failed")} onRetry={() => void jobs.load()} /></If>}>
             <Each of={mine()} key={(job) => job.id}>{row}</Each>
             <If when={!mine().length}><View class={`flex-row ${wide() ? "pl-2.5" : "pl-3"}`}><Idea text={t("job.idea")} onPress={() => props.onJob(newJob({ title: t("job.idea"), quiet: true, text: t("job.idea_ask") }))} /></View></If>
           </If>
         </Section>
-        <If when={shares()}>
-          <Section title={t("home.team")} count={team().length}>
-            <Each of={team()} key={(job) => job.id}>{row}</Each>
-            <TeamLines apps={props.apps} people={props.people} onInvite={() => props.onOpen("invite")} onTeam={() => props.onOpen("team")} />
-          </Section>
-        </If>
+        <TeamSection jobs={jobs.list()?.team ?? []} row={row} apps={props.apps} people={props.people} setup={setup} onInvite={() => props.onOpen("invite")} onTeam={() => props.onOpen("team")} />
       </Scroll>
       <If when={android()}>
         <Button onPress={props.onNew} android={RIPPLE_ON_BLUE} class="absolute right-4 h-14 flex-row items-center gap-3 rounded-2xl bg-primary px-5 shadow-lg shadow-black/25 active:bg-primary-deep" style={{ bottom: safeArea().bottom + 16 }}>

@@ -1,8 +1,7 @@
-import { db, tables, type Database } from "@waka/db";
+import { db, tables } from "@waka/db";
 import { and, eq, ne } from "drizzle-orm";
 
 import { captureProductEvent } from "../analytics/product-server";
-import { isApprovalMode, type ApprovalMode } from "../approval-mode";
 import { isCloudBrowserOffered } from "../feature-flags";
 import { usesModelEndpoint } from "../model-endpoint";
 import type { OrgActor } from "./org-context";
@@ -10,7 +9,7 @@ import { isOrgAdminRole } from "./org-role";
 
 /** `cloudBrowserEnabled` and `nextStepSuggestions` are missing when the installation does not offer them to this team. */
 export type TeamSettings = {
-  coverOutOfOffice: boolean; approvalMode: ApprovalMode; nextStepSuggestions?: boolean; cloudBrowserEnabled?: boolean; canManage: boolean;
+  coverOutOfOffice: boolean; nextStepSuggestions?: boolean; cloudBrowserEnabled?: boolean; canManage: boolean;
 };
 
 function parseMetadata(metadata: string | null): Record<string, unknown> {
@@ -20,18 +19,6 @@ function parseMetadata(metadata: string | null): Record<string, unknown> {
   } catch {
     return {};
   }
-}
-
-/** The mode is one key of the organization's metadata. Without a valid one the team never chose, or went back to Standard. */
-export function approvalModeOf(metadata: string | null): ApprovalMode {
-  const { approvalMode } = parseMetadata(metadata);
-  return isApprovalMode(approvalMode) ? approvalMode : "standard";
-}
-
-export async function readApprovalMode(organizationId: string, tx: Database = db): Promise<ApprovalMode> {
-  const org = await tx.query.organization.findFirst({ where: { id: organizationId }, columns: { metadata: true } });
-  if (!org) throw new Error("The team was not found.");
-  return approvalModeOf(org.metadata);
 }
 
 /** Suggested next messages in web chat are on until an admin turns them off, which is one key of the organization's metadata. */
@@ -50,7 +37,7 @@ export async function teamSettings({ organizationId, role }: OrgActor): Promise<
     cloudBrowserSwitch(organizationId),
   ]);
   return org ? {
-    coverOutOfOffice: org.coverOutOfOffice, approvalMode: approvalModeOf(org.metadata),
+    coverOutOfOffice: org.coverOutOfOffice,
     ...(!usesModelEndpoint(process.env) && { nextStepSuggestions: nextStepSuggestionsOf(org.metadata) }),
     ...(cloudBrowser !== null && { cloudBrowserEnabled: cloudBrowser }), canManage: isOrgAdminRole(role),
   } : null;
@@ -73,13 +60,6 @@ export async function setNextStepSuggestions({ organizationId, userId, source }:
   const changed = await changeMetadata(organizationId, metadata => nextStepSuggestionsOf(metadata) === enabled, { nextStepSuggestions: enabled ? undefined : false });
   if (changed) captureProductEvent("waka_next_step_toggled", { orgId: organizationId, userId, source }, { enabled });
   return true;
-}
-
-/** The caller has checked that the actor is an admin. */
-export async function setApprovalMode({ organizationId, userId, source }: OrgActor, mode: ApprovalMode): Promise<void> {
-  // Standard removes the stored mode.
-  const changed = await changeMetadata(organizationId, metadata => approvalModeOf(metadata) === mode, { approvalMode: mode === "standard" ? undefined : mode });
-  if (changed) captureProductEvent("waka_approval_mode_changed", { orgId: organizationId, userId, source }, { mode });
 }
 
 /** The caller has checked that the actor is an admin. */

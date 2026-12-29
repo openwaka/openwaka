@@ -319,6 +319,7 @@ describe("MessageResponse", () => {
     t.after(() => hook.deregister());
 
     const { DocsPublicOriginProvider, MessageResponse } = await import("@/components/ai-elements/message");
+    const { CommunityUrl } = await import("./community-url");
     const previousWindow = globalThis.window;
     Object.defineProperty(globalThis, "window", {
       value: { location: { origin: "https://openwaka.com" } },
@@ -338,6 +339,12 @@ describe("MessageResponse", () => {
       );
       assert.match(html, /<a[^>]*data-streamdown="link"[^>]*href="\/billing"[^>]*>Billing<\/a>/);
       assert.match(html, /<button[^>]*data-streamdown="link"[^>]*type="button"[^>]*>Example<\/button>/);
+
+      const help = "[Help and feedback](/api/community)";
+      assert.doesNotMatch(renderToStaticMarkup(<MessageResponse mode="static">{help}</MessageResponse>), /Help and feedback|href=/);
+      const currentHelp = renderToStaticMarkup(<CommunityUrl value="https://join.slack.com/renewed"><MessageResponse mode="static">{help}</MessageResponse></CommunityUrl>);
+      assert.match(currentHelp, /href="https:\/\/join.slack.com\/renewed"/);
+      assert.match(currentHelp, /Help and feedback/);
 
       const table = renderToStaticMarkup(<MessageResponse mode="static">{"| A | B | C |\n|---|---|---|\n| 12 | **雨伞**批发 | a long cell that should wrap at some point |"}</MessageResponse>);
       assert.deepEqual([...table.matchAll(/min-width:calc\((\d+)ch/g)].map(match => match[1]), ["2", "8", "24"], "each cell reserves a readable width");

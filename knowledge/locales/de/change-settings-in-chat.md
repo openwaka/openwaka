@@ -2,7 +2,6 @@
 id: change-settings-in-chat
 title: Einstellungen im Chat ändern
 summary: Bitten Sie Waka, Ihren Namen, Ihre Sprache oder Ihr Modell zu ändern. Admins können auch Team, Skills, eigene Integrationen und Einladungen ändern.
-source: 03645912c0a7
 ---
 
 ## Überblick
@@ -11,9 +10,9 @@ Viele Einstellungen kann Waka für Sie nachsehen oder ändern, ohne dass Sie die
 
 | Wer | Worum Sie bitten können |
 | --- | --- |
-| Alle, für sich selbst | Eigenen Namen, Sprache, Zeitzone und [persönliches Modell](model-selection.md) ansehen oder ändern. Im Einzelchat mit Waka auch die [Websites, bei denen Sie angemeldet bleiben](use-websites.md), ansehen oder entfernen |
+| Alle, für sich selbst | Eigenen Namen, Sprache, Zeitzone und [persönliches Modell](model-selection.md) (falls freigeschaltet) ansehen oder ändern. Im Einzelchat mit Waka auch die [Websites, bei denen Sie angemeldet bleiben](use-websites.md), ansehen oder entfernen |
 | Alle, für das Team | Teameinstellungen, integrierte Skills, eigene APIs und MCP-Server ansehen. Automatisierungsvorlagen ansehen. Die Admins um mehr Guthaben bitten. [Einen Skill einreichen](skill-submissions.md) |
-| Admins, für das Team | Name, Bild, Antwortsprache, Zeitzone und Standardmodell des Teams ändern, ebenso den Namen, den Waka verwendet. Team-Skills, integrierte Skills, die [Abwesenheitsvertretung](proactive-updates.md) oder die [Nutzung von Websites](use-websites.md) ein- oder ausschalten. Wakas eigene Prüfungen einschalten, pausieren oder fortsetzen. Den [Freigabemodus](approval-modes.md) wählen |
+| Admins, für das Team | Name, Bild, Antwortsprache, Zeitzone und Standardmodell des Teams ändern, ebenso den Namen, den Waka verwendet. Team-Skills, integrierte Skills, die [Abwesenheitsvertretung](proactive-updates.md) oder die [Nutzung von Websites](use-websites.md) ein- oder ausschalten. Wakas eigene Prüfungen einschalten, pausieren oder fortsetzen. |
 | Admins, für Personen | Mitglieder einladen. Offene Einladungen auflisten, erneut senden oder zurückziehen. Den Einladungslink ausschalten |
 | Admins, für Tools | Eine [eigene API](custom-integrations.md) oder einen [MCP-Server](custom-mcp-servers.md) umbenennen, ein- oder ausschalten. Einen MCP-Server testen. Eine API, einen MCP-Server oder ein [Teamkonto](connected-accounts.md) für externe Kanäle freigeben oder sperren |
 | Admins, für Chat-Apps | In [Slack](channel-slack.md) Modelle, Antworten ohne @Erwähnung, Teamkonten und, falls verfügbar, externen Zugriff und Versand prüfen oder ändern. Kanalmodelle und Zugriff für Microsoft Teams wählen |
@@ -28,11 +27,15 @@ Persönliche Einstellungen setzen ein Waka-Konto voraus, mit dem Sie sich anmeld
 
 ## Verwendung
 
+Sagen Sie im Einzelchat „Setze meine Abteilung in diesem Team auf Finanzen“ oder „Leere meine Abteilung“. Das gilt sofort, ohne Zugriff oder Freigaben zu ändern. Die Abteilung anderer können Sie nicht ändern.
+
+Hängen Sie ein Bild an und sagen Sie „Nimm dieses Bild für mein Waka-Profil“ oder bitten Sie „Entferne mein Profilbild“. Nur Ihr eigenes Bild ändert sich, sofort. Teammitglieder sehen es in der angemeldeten Web-App; Ihr Bild in Chat-Apps bleibt gleich. Die [Grenzen im Profil](console-overview.md) gelten auch im Chat.
+
 Sagen Sie Waka zum Beispiel „Beginne meine Wochenberichte mit den Beschlüssen.“ Waka kann diesen Wunsch ohne Rückfrage speichern. Unter Profil → Persönlicher Kontext können Sie die Notizen in Markdown bearbeiten, Änderungen verwerfen oder den Text löschen und speichern. Teammitglieder und Admins können Ihre Notizen nicht sehen. Waka nutzt sie für Ihre Anfragen in diesem Team. In internen Kanälen und Gruppenchats passt Waka den Stil an die fragende Person an. Ihre Notizen bleiben dann in Wakas Erinnerung an dieses Gespräch. Waka ist angewiesen, sie nie preiszugeben, aber notieren Sie nichts Vertrauliches. Auch Ihre persönlichen Automatisierungen nach Zeitplan richten sich danach. Team-Automatisierungen und solche bei einem Ereignis verwenden sie nie.
 
 - „Stelle meine Sprache auf Deutsch und meine Zeitzone auf Berlin.“ Änderungen an Ihren eigenen Einstellungen gelten sofort.
 - „Welche Modelle kann ich nutzen? Mach Claude Haiku zu meinem Standard.“
-- „Benenne unser Team in North Wind um und antworte auf Portugiesisch.“ Waka zeigt die aktuellen und die neuen Werte. Erst nach Ihrer Freigabe ändert sich etwas, außer im Modus [Autonom](approval-modes.md). Bei einem neuen Standardmodell nennt die Karte auch die Zahl der betroffenen Mitglieder.
+- „Benenne unser Team in North Wind um und antworte auf Portugiesisch.“ Waka ändert beides und sagt es Ihnen. Wenn es [zuerst fragt](approval-modes.md), zeigt die Karte die aktuellen und die neuen Werte. Bei einem neuen Standardmodell nennt die Karte auch die Zahl der betroffenen Mitglieder.
 - „Du heißt jetzt Momo“ oder „Nimm dieses Bild für unser Team.“ Hängen Sie das Bild an. „Verwende wieder deinen normalen Namen“ stellt den Standard wieder her.
 - „Schalte den Skill für Anzeigenbibliotheken für das Team aus.“
 - „Beantworte in Slack Sachfragen für Abwesende.“ oder „Pausiere Heartbeat.“ Siehe [Systemroutinen und Vertretung](proactive-updates.md).
@@ -40,15 +43,15 @@ Sagen Sie Waka zum Beispiel „Beginne meine Wochenberichte mit den Beschlüssen
 - „Nutze die API Order desk nicht mehr in externen Kanälen.“
 - „Nimm Claude Haiku in diesem Kanal.“ Nennen Sie sonst den Slack-Kanal.
 - „Können Externe in #partner Waka fragen?“ oder „Erlaube ihnen das dort.“ Prüfen Sie vor der Freigabe den Kanal. „Pausiere Waka in allen externen Slack-Kanälen“ gilt für den gesamten Workspace.
-- „Lade ana@example.com und leo@example.com ein.“ Prüfen Sie vor der Freigabe jede Adresse. Sie können bis zu 20 Personen auf einmal einladen.
-- „Wer hat unsere Einladung noch nicht angenommen?“ Fragen Sie im privaten Chat. In einem Kanal nennen Sie die Adresse: „Zieh die Einladung für leo@example.com zurück.“
-- „Nur ana@example.com soll Waka in Teams nutzen“ oder „Nimm Claude Haiku im Teams-Kanal deals.“ Die aktuelle Liste und die Kanäle zeigt Waka nur im privaten Chat.
+- „Lade ana@example.com und leo@example.com ein.“ Bei Personen außerhalb des Unternehmens oder ab 10 Personen fragt Waka vorher nach. Sie können bis zu 20 Personen auf einmal einladen.
+- „Wer hat unsere Einladung noch nicht angenommen?“ oder „Zieh die Einladung für leo@example.com zurück.“
+- „Nur ana@example.com soll Waka in Teams nutzen“ oder „Nimm Claude Haiku im Teams-Kanal deals.“ Die Zugriffsliste und Kanäle anderer Teams-Teams zeigt Waka nur im privaten Chat; ein Teams-Kanal listet nur die Kanäle seines eigenen Teams.
 - „Bitte unsere Admins um mehr Guthaben.“ Die Anfrage nennt die Admins, die eine E-Mail erhalten. Alle 10 Minuten ist eine Anfrage möglich.
 - „Welche Automatisierungsvorlagen passen zu uns?“
 
 Ändert sich eine Einstellung, nachdem Waka Ihnen die Anfrage gezeigt hat, gilt die Freigabe nicht mehr. Bitten Sie erneut darum, um die aktuellen Werte zu sehen.
 
-Im Einzelchat können Sie Ihre App trennen oder Kontofreigaben ändern. Admins können externen Zugriff erlauben, API-Methodenrechte ändern und einen Team-Skill aus einer ZIP-Datei installieren. Prüfen Sie vor der Freigabe, wer Zugriff erhält.
+Im Einzelchat können Sie Ihre App trennen oder Kontofreigaben ändern. Admins können externen Zugriff erlauben und API-Methodenrechte ändern. In verifizierten internen Chats kann ein Admin auch einen externen Skill aus einer ZIP-Datei, einem Ordner oder einem öffentlichen Repository installieren. Waka zeigt immer zuerst eine Vorschaukarte mit gekennzeichneten Skripten und Ersetzungen. Prüfen Sie sie vor der Freigabe; Abbrechen lässt die Team-Skills unverändert. Mitglieder können stattdessen einen Entwurf bei den Admins einreichen.
 
 ## Grenzen
 

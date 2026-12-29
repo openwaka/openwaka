@@ -7,7 +7,7 @@ import { test, waitFor } from "../harness.mjs";
 import { CONTINUES, continuesAfterTopUp } from "../top-up.mjs";
 import { visitorPage } from "../analytics-page.mjs";
 
-const model = "anthropic/claude-sonnet-5.5";
+const model = "anthropic/claude-sonnet-5.6";
 const token = "123456:e2e-telegram-token";
 const sender = 778899001;
 const unlinked = 778899002;
@@ -58,7 +58,7 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     if (req.url === "/v1/models/catalog") {
       res.setHeader("content-type", "application/json");
       res.end(JSON.stringify({
-        models: [{ slug: model, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.5", contextWindowTokens: 200_000 }] }],
+        models: [{ slug: model, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.6", contextWindowTokens: 200_000 }] }],
         providerAliases: {},
       }));
     } else if (req.url?.endsWith("/language-model")) {
@@ -196,8 +196,13 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     const start = `/start ${link.searchParams.get("start")}`;
     t.assert.equal((await webhook(text(sender, start), "wrong-secret")).status, 401);
     t.assert.equal((await webhook(text(sender, start, "supergroup"))).status, 200);
+    t.assert.equal((await webhook(text(sender, "/aisa Hello Waka"))).status, 200);
+    await findReply(sender, "link your Telegram account from Chat apps first");
+    t.assert.equal(modelCalls.length, 0);
     t.assert.equal((await webhook(text(sender, start))).status, 200);
-    await findReply(sender, "Linked to Waka for Telegram shop");
+    await findReply(sender, "Hello from Telegram.");
+    t.assert.match(JSON.stringify(modelCalls[0].prompt), /just linked their Telegram chat/);
+    t.assert.ok(!JSON.stringify(modelCalls[0].prompt).includes(start));
     await dialog.getByText("Message Waka in Telegram to start chatting.").waitFor();
     await dialog.getByText("Connected", { exact: true }).waitFor();
     await t.screenshot(page, "linked-dialog", { caption: "Once the member taps Start, the dialog shows Telegram as connected." });
@@ -227,8 +232,6 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
       [{ title: "Morning orders", channel: "telegram", visibility: "personal" }]);
     t.assert.deepEqual(tasks.errors, []);
 
-    t.assert.equal((await webhook(text(sender, "/aisa Hello Waka"))).status, 200);
-    await findReply(sender, "Hello from Telegram.");
     t.assert.equal(replyAttempts, 2);
     const drafts = botCalls.filter(({ method }) => method === "sendMessageDraft");
     t.assert.equal(drafts[0].input.text, "Thinking…");
@@ -410,6 +413,7 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     await telegramCard.getByRole("button", { name: "Connect", exact: true }).waitFor();
     await dialog.waitFor({ state: "detached" });
     t.assert.equal(await telegramCard.getByRole("link", { name: "Open chat", exact: true }).count(), 0);
+    botCalls.length = 0;
     t.assert.equal((await webhook(text(sender, "After unlink"))).status, 200);
     const relink = await findReply(sender, "link your Telegram account from Chat apps first");
     t.assert.ok(relink.input.text.includes("/login?next=%2Fchannels%3Fconnect%3Dtelegram"));

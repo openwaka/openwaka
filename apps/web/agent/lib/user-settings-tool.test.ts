@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { after, test } from "node:test";
+import sharp from "sharp";
 import { db, tables } from "@waka/db";
 import { eq } from "drizzle-orm";
 
@@ -52,6 +53,60 @@ test("a member reads and changes only their own settings, without an approval", 
   assert.equal((await db.query.organization.findFirst({ where: { id: f.orgId } }))?.defaultModel, null);
 });
 
+test("department changes need a private interactive chat and never appear in shared settings", async t => {
+  const f = await slackWorkspace(t);
+  const ctx = webChat(f);
+  const { user_settings: tool } = await evaluate(ctx);
+  const events = captureProductEvents(t);
+  assert.equal((await tool.execute({ action: "get" }, ctx)).department, null);
+  for (const department of ["operations", null]) {
+    const result = await tool.execute({ action: "update", department }, ctx);
+    assert.equal(result.settings.department, department);
+    assert.deepEqual(ownProperties(await events.next()), { product: "waka", source: "agent", org_id: f.orgId, scope: "member", setting_class: "department", action: department === null ? "remove" : "set" });
+  }
+  for (const input of [{ action: "update", department: "unknown" }, { action: "get", department: null }, { action: "update", department: "sales", userId: "someone-else" }]) {
+    await assert.rejects(tool.execute(input, ctx));
+  }
+  const shared = f.makeContext("CROOM");
+  assert.equal("department" in await tool.execute({ action: "get" }, shared), false);
+  await assert.rejects(tool.execute({ action: "update", department: "sales", name: "Changed" }, shared), /one-to-one/);
+  assert.equal((await db.query.user.findFirst({ where: { id: f.userId } }))!.name, "Member");
+  const { ctx: run } = await scheduledToolsContext(f, "web", "personal");
+  assert.equal(await evaluate(run), null);
+  await assert.rejects(tool.execute({ action: "update", department: "sales" }, run), /verified internal chat/);
+  await db.delete(tables.member).where(eq(tables.member.id, f.memberId));
+  await assert.rejects(tool.execute({ action: "update", department: "sales" }, ctx), /verified internal chat|current team member/);
+  await events.none();
+});
+
+test("a member uploads and removes only their own picture from a workspace file", async t => {
+  const f = await slackWorkspace(t);
+  const ctx = webChat(f);
+  let bytes = await sharp({ create: { width: 270, height: 160, channels: 3, background: "#167b42" } }).withMetadata().png().toBuffer();
+  const path = "/workspace/picture.png";
+  const chat = { ...ctx, getSandbox: async () => ({
+    run: async () => ({ exitCode: 0, stdout: path + "\n", stderr: "" }),
+    readFile: async () => new Blob([new Uint8Array(bytes)]).stream(),
+  }) };
+  const { user_settings: tool } = await evaluate(chat);
+  const events = captureProductEvents(t);
+  const result = await tool.execute({ action: "update", picture: path }, chat);
+  assert.equal(result.settings.hasPicture, true);
+  assert.doesNotMatch(JSON.stringify(result), /base64|\/api\/members/);
+  const stored = (await db.query.user.findFirst({ where: { id: f.userId } }))!.image!;
+  const metadata = await sharp(Buffer.from(stored.split(",")[1]!, "base64")).metadata();
+  assert.deepEqual([metadata.width, metadata.height, metadata.exif], [128, 128, undefined]);
+  assert.equal((await events.next()).properties.org_id, f.orgId);
+  bytes = Buffer.from("<svg/>");
+  await assert.rejects(tool.execute({ action: "update", picture: path }, chat), /photo_invalid/);
+  await assert.rejects(tool.execute({ action: "update", picture: null, userId: "someone-else" }, chat), /Invalid tool/);
+  assert.equal((await db.query.user.findFirst({ where: { id: f.userId } }))!.image, stored);
+  await events.none();
+  assert.equal((await tool.execute({ action: "update", picture: null }, chat)).settings.hasPicture, false);
+  assert.equal((await db.query.user.findFirst({ where: { id: f.userId } }))!.image, null);
+  assert.equal(ownProperties(await events.next()).action, "remove");
+});
+
 test("invalid values change nothing, and a single-model deployment offers no model choice", async t => {
   const f = await slackWorkspace(t);
   Object.assign(process.env, { WAKA_MODEL: "", WAKA_MODEL_BASE_URL: "" });
@@ -71,6 +126,10 @@ test("invalid values change nothing, and a single-model deployment offers no mod
   ] as const) await assert.rejects(async () => tool.execute(input, ctx), reason, JSON.stringify(input));
   assert.deepEqual(await read(), before);
 
+  process.env.WAKA_BILLING = "1";
+  assert.equal((await tool.execute({ action: "get" }, ctx)).availableModels.length, 1);
+  await assert.rejects(async () => tool.execute({ action: "update", name: "Ada", defaultModel: "anthropic/claude-opus-5.6" }, ctx), /Upgrade to Team/);
+  assert.deepEqual(await read(), before);
   Object.assign(process.env, { WAKA_MODEL: "local-model", WAKA_MODEL_BASE_URL: "http://localhost:9999/v1" });
   const single = await tool.execute({ action: "get" }, ctx);
   assert.equal(single.modelChoiceAvailable, false);
@@ -83,7 +142,7 @@ test("chat-app members without a console account cannot use the settings tool, a
   const f = await slackWorkspace(t);
   const ctx = f.makeContext("CROOM");
   const { user_settings: tool } = await evaluate(ctx);
-  const input = { action: "update", name: "Changed" };
+  const input = { action: "update", name: "Changed", picture: null };
   for (const flag of ["external", "guest", "senderGuest", "unavailable"] as const) {
     f.room[flag] = true;
     assert.equal(await evaluate(f.makeContext("CROOM")), null, flag);

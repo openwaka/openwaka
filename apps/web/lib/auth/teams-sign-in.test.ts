@@ -196,11 +196,13 @@ after(async () => {
 });
 
 test("a new employee joins the linked team, opens it, and is the same person in Teams", async (t) => {
+  t.mock.property(process, "env", { ...process.env, WAKA_EARLY_ACCESS_SINCE: "2020-01-01T00:00:00Z", WAKA_EARLY_ACCESS_OPEN: "" });
   const team = await addTeam();
   const person = employee(team.tenant);
   const events = captureProductEvents(t);
   const signedIn = await signIn(t, person);
   assert.deepEqual([signedIn.email, signedIn.verified, signedIn.activeTeam, signedIn.requestedTenant], [person.email, true, team.id, "organizations"]);
+  assert.equal(await canCreateTeam(signedIn.userId), false, "joining does not require permission to create a team");
   assert.deepEqual(signedIn.teams?.map(({ organizationId, role }) => [organizationId, role]), [[team.id, "member"]]);
   const account = await db.query.account.findFirst({ where: { userId: signedIn.userId } });
   assert.deepEqual([account?.providerId, account?.accountId], ["microsoft", `${person.tid}:${person.oid}`]);

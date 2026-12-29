@@ -4,7 +4,7 @@ import { after, test, type TestContext } from "node:test";
 
 import { eq } from "drizzle-orm";
 import { startFakeMcpServer } from "@waka/connector-client/testing";
-import { db, docDataConfirmation, docDataSources, DocDataFailure, eraseDocData, publishDoc, setConnectionToolPolicy, tables, type DocDataSource } from "@waka/db";
+import { db, docDataConfirmation, docDataSources, DocDataFailure, eraseDocData, publishDoc, setConnectionToolPolicy, tables, toolPolicyStore, type DocDataSource } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser, MemoryBlobStore } from "@waka/db/testing";
 
 import { sealCredentials } from "./custom-api-config";
@@ -105,8 +105,7 @@ test("a tool permission of off or ask stops reading, for connectors and APIs", a
   const custom = source({ customApiId: api!.id, operation: "/list" });
   assert.ok(await allowed(custom));
   for (const [mode, expected] of [["ask", false], ["off", false], ["auto", true]] as const) {
-    await db.delete(tables.customApiToolPolicy).where(eq(tables.customApiToolPolicy.customApiId, api!.id));
-    await db.insert(tables.customApiToolPolicy).values({ customApiId: api!.id, method: "GET", mode });
+    await toolPolicyStore({ organizationId, source: "custom_api", targetId: api!.id }).save(me.userId, [{ actionId: "GET", mode }]);
     assert.equal(await allowed(custom), expected, mode);
   }
   for (const change of [{ enabled: false }, { allowedMethods: ["POST"] }, { credentialsSealed: null }]) {
@@ -213,8 +212,8 @@ test("a custom API is read with GET and its credential stays out of the rows", a
   await assert.rejects(read(organizationId, target, async () => new Response("<html>")), code("shape"));
 });
 
-test("an MCP tool needs the read-only hint, checked on every read", async t => {
-  const { organizationId, source, allowed } = await setup();
+test("an MCP tool needs the read-only hint and no Ask or Off, checked on every read", async t => {
+  const { organizationId, me, source, allowed } = await setup();
   process.env.WAKA_MCP_ALLOW_PRIVATE = "1";
   t.after(() => { delete process.env.WAKA_MCP_ALLOW_PRIVATE; });
   const annotations: Record<string, unknown> = { readOnlyHint: true };
@@ -237,6 +236,12 @@ test("an MCP tool needs the read-only hint, checked on every read", async t => {
     await assert.rejects(read(organizationId, target), code("not_allowed"));
   }
   assert.equal(server.calls.length, calls);
+  Object.assign(annotations, { readOnlyHint: true, destructiveHint: undefined });
+  const policy = toolPolicyStore({ organizationId, source: "mcp", targetId: row!.id });
+  for (const [mode, shown] of [["ask", false], ["off", false], ["auto", true], [null, true]] as const) {
+    await policy.save(me.userId, [{ actionId: "list", mode }]);
+    assert.equal(await allowed(target), shown, `the tool is set to ${mode ?? "nothing"}`);
+  }
   await db.update(tables.mcpServer).set({ enabled: false }).where(eq(tables.mcpServer.id, row!.id));
   assert.equal(await allowed(target), false);
 });

@@ -12,6 +12,7 @@ import { ACTIVITY_NAV_COOKIE } from "@/lib/activity";
 import { GOALS_NAV_COOKIE } from "@/lib/goals";
 import { htmlLanguage } from "@/lib/locale";
 import { billingEnabled, readCreditUsd } from "@waka/db/credits";
+import { communitySlackUrl } from "@/lib/community";
 
 export const metadata: Metadata = {
   ...ROOT_METADATA,
@@ -33,7 +34,7 @@ export default async function AppLayout({
       <LocaleProvider initialLocale={locale}>
         <AnalyticsIdentity />
         <TooltipProvider>
-          <Shell billing={billingEnabled() ? { creditUsd: readCreditUsd() } : null} goalsHint={cookieStore.has(GOALS_NAV_COOKIE)} activityHint={cookieStore.has(ACTIVITY_NAV_COOKIE)}>{children}</Shell>
+          <Shell communityUrl={communitySlackUrl()} billing={billingEnabled() ? { creditUsd: readCreditUsd() } : null} goalsHint={cookieStore.has(GOALS_NAV_COOKIE)} activityHint={cookieStore.has(ACTIVITY_NAV_COOKIE)}>{children}</Shell>
           {/* Auth, team and workbench pages share one toast outlet. */}
           <Toaster />
         </TooltipProvider>

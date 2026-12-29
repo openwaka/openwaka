@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
-  billingEnabled, changeGoal, db, listConnectionAccounts, listGoals, listOwnGoals, readCreditUsd, scheduleGoalCheck, startGoal, visibleGoals, webConversationThreadId, webThreadId, type GoalActor,
+  billingEnabled, changeGoal, db, listConnectionAccounts, listGoals, listOwnGoals, parseWebThreadId, readCreditUsd, scheduleGoalCheck, startGoal, visibleGoals, webConversationThreadId, type GoalActor,
 } from "@waka/db";
 import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
@@ -45,8 +45,8 @@ const actionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("finish"), result, plan: updatedPlan.optional() }),
 ]);
 
-/** Also a Teams chat, which starts and reads web goals and leaves the rest to their pages. */
-const inMainChat = (actor: GoalActor) => actor.app === "web" && actor.threadId === webThreadId(actor.memberId);
+/** The main chat or one about a job. Also a Teams chat, which starts and reads web goals and leaves the rest to their pages. */
+const inMainChat = (actor: GoalActor) => actor.app === "web" && parseWebThreadId(actor.threadId)?.conversation === null;
 const goalPath = (actor: GoalActor, id: string) => actor.postTo ? goalUrl(actor.organizationId, id) : `/goals/${id}`;
 
 async function unfinished(actor: GoalActor) {

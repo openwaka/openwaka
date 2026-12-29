@@ -2,6 +2,7 @@ import {
   LocalDirBlobStore,
   S3BlobStore,
   readS3BlobConfig,
+  readS3IntegrationEnv,
   type BlobStore,
   type ObjectStore,
 } from "@waka/db";
@@ -50,6 +51,7 @@ export function observedBlobStore(store: BlobStore, orgId?: string): BlobStore {
         return opened ? { ...opened, body: observeStream(opened.body) } : null;
       },
       listDirectory: prefix => read(target.listDirectory(prefix)),
+      listDirectoryPage: (...args) => read(target.listDirectoryPage(...args)),
       async *list(...args) {
         try { yield* target.list(...args); } catch (error) { failed("read_failed", error); }
       },
@@ -78,4 +80,8 @@ export function workspaceBlobStore(env: NodeJS.ProcessEnv = process.env, orgId?:
   const dir = env.WAKA_LOCAL_BLOB_DIR?.trim();
   if (dir) return new LocalDirBlobStore(dir);
   throw new Error("Set WAKA_LOCAL_BLOB_DIR or configure an S3 bucket for local development.");
+}
+
+export function hasMemoryStorage() {
+  return !!(readS3IntegrationEnv(process.env).WAKA_S3_BUCKET_NAME || (!process.env.VERCEL && process.env.WAKA_LOCAL_BLOB_DIR?.trim()));
 }

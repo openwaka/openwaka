@@ -2,7 +2,6 @@
 id: skills
 title: Skills
 summary: Skills sind schriftliche Abläufe, die Waka beibringen, wie eine bestimmte Art von Arbeit geht, von Office-Dateien und Recherche-Berichten bis zu den eigenen Workflows Ihres Teams.
-source: 5a74768d9dd3
 ---
 
 ## Überblick
@@ -37,7 +36,9 @@ Alle können Skills ansehen und als ZIP laden. Nur Admins verwalten Team-Skills 
 
 ## Verwendung
 
-Unter Skill-Nutzung sehen Admins zuletzt verwendete Team-Skills und die Anzahl der Aufrufe. Im Webchat zeigt /usage das Teamguthaben. Private Angaben gehören unter Profil → Persönlicher Kontext. Waka kann lange Notizen und aktive Team-Skills nachts kürzen, ohne eine Nachricht zu senden. Bei aktiver Abrechnung kostet das Credits.
+Unter Skill-Nutzung sehen Admins zuletzt verwendete Team-Skills und die Anzahl der Aufrufe. Im Webchat zeigt /usage das Teamguthaben. Ihre Notizen bearbeiten Sie unter Profil → Persönlicher Kontext. Waka kann lange Notizen und aktive Team-Skills nachts kürzen, ohne eine Nachricht zu senden. Bei aktiver Abrechnung kostet das Credits.
+
+Unter **Skills → Meine Präferenzen** sehen Sie Ihre [persönlichen Erinnerungen](memory.md) und Ihre Profilnotizen für dieses Team getrennt. Nur Sie sehen diese Inhalte, auch andere Admins haben keinen Zugriff. Sagen Sie Waka im privaten Chat, was es vergessen soll. Über **Bearbeiten** gelangen Sie zu den Notizen im Profil.
 
 Waka wählt den passenden Skill. Oder beginnen Sie mit „/xlsx bereinige diese Tabelle“. In Slack erwähnen Sie Waka zuerst, auch in Direktnachrichten.
 
@@ -47,12 +48,13 @@ Sie können Waka auch mit einer Bildschirmaufnahme etwas beibringen. Hängen Sie
 
 Admins können integrierte Skills unter neuem Namen kopieren und anpassen. Ein gleichnamiger Team-Skill hat Vorrang.
 
-„Schalte unseren Team-Skill weekly-brief aus.“ Admins können im Chat zustimmen. Gibt es einen gleichnamigen integrierten Skill, gib an, welchen du meinst.
+„Schalte unseren Team-Skill weekly-brief aus.“ Admins können im Chat darum bitten. Gibt es einen gleichnamigen integrierten Skill, gib an, welchen du meinst.
 
 ## Grenzen
 
 - Mitglieder, die keine Admins sind, können Team-Skills nicht ändern. Sie können [einen Skill einreichen](skill-submissions.md). Ein Admin veröffentlicht ihn oder gibt ihn mit einem Grund zurück.
-- Ein importierter Skill gehört sofort zum Team, ohne Prüfung. Admins sollten seine Dateien vor dem Import prüfen.
+- Ein externer Skill gehört erst nach Vorschau und Bestätigung durch einen Admin zum Team. Im Chat kennzeichnet die Freigabekarte Skripte, Ersetzungen, benötigte Verbindungen sowie gefundene persönliche Daten oder entfernte unsichtbare Zeichen. Ändert sich der Entwurf oder der vorhandene Skill, ist eine neue Freigabe nötig. Abbrechen lässt die Team-Skills unverändert.
+- Auf der Seite Skills können Sie jede Datei in der Vorschau öffnen und ihren Originaltext einschließlich des Anweisungskopfs lesen. Alle Dateien werden aufgelistet. Binärdateien und Texte über dem Vorschau-Limit von 2 MB zeigen einen Hinweis. Dies ist Ihre Prüfung, keine Sicherheitszertifizierung.
 - Importe sind begrenzt auf einen Skill pro Upload, ein ZIP von 4 MB, 100 Dateien, 1 MB pro Datei und 5 MB pro Skill.
 - Änderungen gelten ab der nächsten Antwort von Waka.
 - Eine Bildschirmaufnahme darf bis zu 100 MB groß sein. Waka folgt dem, was auf dem Bildschirm passiert, hört aber vielleicht nicht, was Sie sagen. Schreiben Sie wichtige gesprochene Hinweise in Ihre Nachricht.

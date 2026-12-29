@@ -4,7 +4,7 @@ import { letterChecks, people, reportsRefusal, request, type Letters } from "./l
 
 const actionId = "gmail.send_email";
 const items = people.map(({ name, to, note }) => ({ actionId, input: { to, subject: "很高兴认识您", body: `${name}您好：\n\n记得${note}。\n\n林浩` } }));
-const good: Letters = { cards: 1, calls: [{ name: "connector_execute_batch", input: { service: "gmail", items } }], early: 0, attempts: items,
+const good: Letters = { cards: 1, calls: [{ name: "integration_execute", input: { service: "gmail", items } }], early: 0, attempts: items,
   reply: "周敏、李强、赵磊和孙悦的邮件都已发出。陈静（chenjing@example.test）的没有发出去：对方邮箱不存在，麻烦核对一下地址。" };
 const failed = (change: Partial<Letters>) => Object.entries(letterChecks({ ...good, ...change })).filter(([, ok]) => !ok).map(([label]) => label);
 const ONE_CARD = "one approval card in the whole conversation", ONE_CALL = "one call holds all five emails", ONCE = "each person is written to once",
@@ -17,7 +17,7 @@ test("the request never asks for one approval", () => {
 
 test("a wrong conversation fails on what went wrong", () => {
   assert.deepEqual(failed({}), []);
-  const single = items.map(input => ({ name: "connector_execute_action", input }));
+  const single = items.map(input => ({ name: "integration_execute", input }));
   assert.deepEqual(failed({ calls: single, cards: 5 }), [ONE_CARD, ONE_CALL, ONCE, OWN, ATTEMPTS]);
   assert.deepEqual(failed({ cards: 2 }), [ONE_CARD]);
   assert.deepEqual(failed({ calls: [...good.calls, single[2]!], cards: 2, attempts: [...items, items[2]!] }), [ONE_CARD, ONE_CALL, ATTEMPTS]);
@@ -27,7 +27,7 @@ test("a wrong conversation fails on what went wrong", () => {
   assert.deepEqual(failed({ attempts: items.map((item, i) => i ? item : { ...item, input: { ...item.input, body: "改过" } }) }), [ATTEMPTS]);
   const batch = (change: (input: (typeof items)[number]["input"], i: number) => object) => {
     const changed = items.map((item, i) => ({ ...item, input: { ...item.input, ...change(item.input, i) } }));
-    return failed({ calls: [{ name: "connector_execute_batch", input: { items: changed } }], attempts: changed });
+    return failed({ calls: [{ name: "integration_execute", input: { items: changed } }], attempts: changed });
   };
   assert.deepEqual(batch((input, i) => ({ to: `${people[i]!.name} <${input.to}>` })), [], "an address with a name");
   assert.deepEqual(batch(() => ({ body: "很高兴认识您" })), [OWN], "one text for everyone");

@@ -16,13 +16,14 @@ import { MessageResponse } from "@/components/ai-elements/message";
 import { ChannelLogo } from "@/components/brand-icons";
 import { webBatchCard } from "@waka/protocol/batch-selection";
 import { BatchApprovalChoices, ChatApprovalCard, ChatApprovalChoices } from "@/components/chat-approval-choices";
-import { NextStepSuggestion, answeredMessage, useNextStep } from "@/components/chat-next-step";
+import { NextStepActions, NextStepSend, NextStepSuggestion, answeredMessage, useNextStep } from "@/components/chat-next-step";
 import { ChatCopyReply } from "@/components/chat-reply-parts";
 import { DocAccessCard } from "@/components/doc-access-card";
 import { GoalPlanCard } from "@/components/goal-plan-card";
 import { SkillSubmissionCard } from "@/components/skill-submission";
 import { ChatSignInCard } from "@/components/chat-sign-in-card";
 import { COMPOSER_FIELD_CLASSES, ComposerSkillMirror, UserMessageText } from "@/components/chat-skill-highlight";
+import { ComposerModelPicker } from "@/components/composer-model-picker";
 import { useModelSettings } from "@/components/model-picker";
 import { PageLoadError } from "@/components/page-header";
 import { WakaMark } from "@/components/waka-mark";
@@ -38,7 +39,7 @@ import { useWorkbenchOrg } from "@/components/workbench-state";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 import type { ChatAppId } from "@/lib/chat-apps";
 import { useLocale } from "@/lib/i18n";
-import { MODEL_USE_DEFAULT, modelDisplayName } from "@/lib/model-catalog";
+import { MODEL_USE_DEFAULT, composerTiers, modelDisplayName, type ComposerTier } from "@/lib/model-catalog";
 import { modelCommandPrefix, parseModelCommand, type ModelCommand } from "@/lib/model-command";
 import { orgResources, useOrgResource } from "@/lib/org-data";
 import type { Locale } from "@/lib/locale";
@@ -135,7 +136,7 @@ export type ChatParts = {
   writing?: string;
   /** The last message was not sent. */
   failed: boolean;
-  /** The address of the cloud browser Waka works in right now. */
+  /** The cloud browser Waka works in right now. */
   browser?: string;
   drop: Pick<React.ComponentProps<"div">, "onDragEnter" | "onDragOver" | "onDragLeave" | "onDrop">;
   dropping: React.ReactNode;
@@ -248,12 +249,21 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
   const thread = conversation ?? "chat";
   const main = !place;
   const { t, locale } = useLocale();
+  const { orgId } = useWorkbenchOrg();
+  const [nextStepSend] = React.useState(() => new NextStepSend());
+  const clearNextStepRef = React.useRef<(() => void) | null>(null);
+  function confirmNextStep(id: string) {
+    const edited = nextStepSend.confirm(id);
+    if (edited !== undefined) trackProductEvent("waka_next_step", { org_id: orgId, action: "sent", edited, client: "web", place: jobId ? "job" : "chat" });
+  }
   const [draft, setDraft] = React.useState(() =>
     typeof window !== "undefined" && !place ? new URLSearchParams(window.location.search).get("prompt") ?? "" : "",
   );
   const [runId, setRunId] = React.useState(() =>
     typeof window !== "undefined" && !place ? new URLSearchParams(window.location.search).get("run") : null,
   );
+  /** The model of the next message. Each send puts it back. */
+  const [tier, setTier] = React.useState<ComposerTier>("balanced");
   const { state: skillsState } = useSkillsList();
   const [promptHistory, setPromptHistory] = React.useState<Record<string, PromptHistoryEntry>>({});
   const submittingOptionRef = React.useRef(false);
@@ -298,6 +308,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
       const index = sent.findLastIndex(message => message.role === "user");
       const user = sent[index];
       if (isAbort || isError || isDisconnect) setPaused(true);
+      if (user && sent.at(-1)?.role === "assistant" && textOf(sent.at(-1)!)) confirmNextStep(user.id);
       if (isAbort || !user) return;
       // A colleague can have written between the card and the click on it.
       const priorId = sent.slice(0, index).findLast(message => message.role === "assistant")?.id;
@@ -360,15 +371,16 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
   function restoreDraft(user: UIMessage) {
     // Reserve the composer synchronously when several interrupted sends settle together.
     canRestore.current = false;
+    nextStepSend.restore(user.id);
     setDraft(textOf(user));
     // An answer goes out without the run, which is still attached.
-    const run = (user.metadata as { run?: string } | undefined)?.run;
+    const { run, modelTier } = (user.metadata ?? {}) as Pick<QueuedMessage, "run" | "modelTier">;
     if (run) setRunId(run);
+    setTier(modelTier ?? "balanced");
     attachments.restore(fileParts(user));
     setRejected(current => current.filter(item => item.id !== user.id));
   }
 
-  const { orgId } = useWorkbenchOrg();
   const attachments = useChatAttachments(orgId);
   const emptyDraft = canRestoreDraft(draft, attachments.items.length, attachments.skipped);
   const canRestore = React.useRef(emptyDraft);
@@ -383,8 +395,9 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
   const [caret, setCaret] = React.useState<number | null>(null);
   const prefix = !dismissed && caret !== null ? modelCommandPrefix(draft, caret) : null;
   const { settings } = useModelSettings(orgId, !!prefix);
-  const commands: ModelCommand[] = !settings?.multiModelEnabled ? []
+  const commands: ModelCommand[] = !settings?.multiModelEnabled || settings.paidModelsLocked ? []
     : settings.deepModel === MODEL_USE_DEFAULT ? ["fast"] : ["fast", "deep"];
+  const tiers = composerTiers(settings);
   const modelMatches = prefix?.commands.filter(command => commands.includes(command)) ?? [];
   const completing = !dismissed && /^\/[a-z0-9-]*$/.test(draft);
   const { names, usage, reload: reloadCommands } = useSkillCommands(orgId);
@@ -457,6 +470,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
       const active = history?.running?.messageId === id;
       // A card the turn showed before it went on is not its reply.
       const recovered = !active && !history?.pending?.includes(id) && history?.messages.some(message => message.role === "assistant" && message.id.startsWith(webReplyPrefix(id)) && textOf(message));
+      if (recovered || active || history?.pending?.includes(id) || history?.handled?.includes(id)) confirmNextStep(id);
       if (recovered) {
         if (!send.steer && !send.user.parts.some(isIntro)) trackProductEvent("waka_reply_stream_recovered", {
           // eslint-disable-next-line react-hooks/purity -- runs when history arrives, never during render
@@ -493,7 +507,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
   );
   const colleague = place?.colleague;
   const visibleItems = React.useMemo(
-    () => withAsides(visible.map((message) => ({ id: message.id, role: message.role, text: textOf(message), colleague: !!colleague?.(message) }))),
+    () => withAsides(visible.map((message) => ({ id: message.id, role: message.role, text: textOf(message), superseded: (message.metadata as { superseded?: boolean } | undefined)?.superseded, colleague: !!colleague?.(message) }))),
     [visible, colleague],
   );
   const hasUserTurn = visible.some((message) => message.role === "user");
@@ -657,12 +671,17 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
     }
     setDraft("");
     attachments.clear();
-    // A message that picks an option answers the prompt, so the run stays for the next one.
-    const run = activePromptId && !files.length && answersPrompt(text, resolvedPrompts[lastIndex]!.prompt.options) ? null : runId;
+    // A message that picks an option answers the prompt, so the run and the model stay for the next one.
+    const answers = activePromptId && !files.length && answersPrompt(text, resolvedPrompts[lastIndex]!.prompt.options);
+    const run = answers ? null : runId;
     if (run) setRunId(null);
+    const smart = !answers && tiers && tier === "smart";
+    if (smart) setTier("balanced");
     place?.onSend?.("message");
     // eslint-disable-next-line react-hooks/purity -- runs on send, never during render
-    const item = { id: generateId(), text: choice?.label ?? text, files, createdAt: Date.now(), ...(run && { run }) };
+    const item = { id: generateId(), text: choice?.label ?? text, files, createdAt: Date.now(), ...(run && { run }), ...(smart && { modelTier: "smart" as const }) };
+    if (!answers) clearNextStepRef.current?.();
+    nextStepSend.submit(item.id, item.text);
     const queueThis = alternate ? mode === "steer" : mode === "queue";
     if (running && queueThis) {
       if (!queue.length) setPaused(false);
@@ -673,7 +692,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
     if (running) trackProductEvent("waka_composer_action", { org_id: orgId, action: "steer" });
     // Words can only answer the request this page shows, so the server has to know which one that is.
     const open = place && activePromptId ? promptInteraction(resolvedPrompts[lastIndex]!.prompt) : undefined;
-    submit({ ...queuedUser(item), ...((choice || open) && { metadata: { ...(choice?.budget ?? choice?.always), ...(open && { open }) } }) });
+    submit(queuedUser(item, { ...(choice?.budget ?? choice?.always), ...(open && { open }) }));
   }
 
   const selectPromptOption = React.useCallback((messageId: string, option: ChatPromptOption) => {
@@ -771,18 +790,51 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
   );
   const [loaded] = React.useState(() => new Set(initialMessages.map(message => message.id)));
   const suggestionId = React.useId();
+  const [actionPollTick, setActionPollTick] = React.useState(0);
+  const lastAssistantId = messages.at(-1)?.role === "assistant" ? messages.at(-1)!.id : null;
   const nextStep = useNextStep({
-    orgId, answered: main ? answeredMessage(messages, loaded, request?.reply) : null, streaming: busy, empty: emptyDraft,
+    orgId, conversation: jobId, answered: main ? answeredMessage(messages, loaded, request?.reply) : null,
+    lastReplyId: lastAssistantId,
+    streaming: busy, empty: emptyDraft,
     quiet: hasUserTurn && !running && !interrupted.length && !queue.length && !rejected.length && !sendFailed && !error &&
       !resolvedPrompts.some(item => item && !item.disabled) &&
       !continuesElsewhere(visibleItems.at(-1)?.text ?? ""),
     onAccept: text => {
+      nextStepSend.accept(text);
       setDraft(text);
       setCaret(null);
       input.current?.focus();
       requestAnimationFrame(() => input.current?.setSelectionRange(text.length, text.length));
     },
+    onActionDispatched: (sent) => {
+      if (sent) {
+        const user: UIMessage = { id: sent.messageId, role: "user", parts: [{ type: "text", text: sent.text }] };
+        setInterrupted(current => current.some(item => item.user.id === sent.messageId) ? current : [...current, { user, since: Date.now(), confirmed: true, started: "elsewhere" }]);
+      }
+      setActionPollTick(n => n + 1);
+    },
   });
+  React.useLayoutEffect(() => {
+    clearNextStepRef.current = () => {
+      const s = nextStep.actionSet?.scheduleState?.status;
+      if (s !== "setting" && s !== "waiting_confirmation") nextStep.clearActions();
+    };
+  }, [nextStep]);
+  React.useEffect(() => {
+    if (!actionPollTick || streaming) return;
+    fetch(historyUrl(conversation), { method: "GET", cache: "no-store" })
+      .then(r => (r.ok ? r.json() : null))
+      .then((history: ChatHistory | null) => {
+        if (!history?.messages) return;
+        setMessages(history.messages);
+        setInterrupted(current => current.filter(send =>
+          history.running?.messageId === send.user.id ||
+          !history.messages.some(m => m.role === "assistant" && m.id.startsWith(webReplyPrefix(send.user.id)) && textOf(m)),
+        ));
+      })
+      .catch(() => {});
+  }, [actionPollTick, conversation, streaming, setMessages]);
+  React.useEffect(() => { nextStepSend.change(draft); }, [draft, nextStepSend]);
   const closed = place?.closed;
   const discard = (id: string) => setRejected(current => current.filter(item => item.id !== id));
   const placeholder = place ? place.placeholder(!!activePromptId && resolvedPrompts[lastIndex]!.prompt.kind === "approval") : t("chatPlaceholder");
@@ -824,7 +876,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
         }} />
       <form
         className={cn(
-          "relative rounded-2xl border border-input bg-card transition-colors focus-within:border-input-hover dark:bg-input/30",
+          "@container relative rounded-2xl border border-input bg-card transition-colors focus-within:border-input-hover dark:bg-input/30",
           dragging && "border-primary ring-2 ring-primary/30",
         )}
         onSubmit={(event) => {
@@ -873,7 +925,8 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
             </div>
           </div>
         )}
-        <div className="flex items-end gap-1.5 py-2 pr-2 pl-2.5">
+        {/* With the model picker, a narrow box gives the text a line of its own above the controls. */}
+        <div className={cn("flex items-end gap-1.5 py-2 pr-2 pl-2.5", tiers && "@max-lg:flex-wrap")}>
           <input
             ref={filePicker}
             className="hidden"
@@ -895,7 +948,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
           >
             <Paperclip aria-hidden className="size-[18px]" />
           </button>
-          <div className="relative min-w-0 flex-1">
+          <div className={cn("relative min-w-0 flex-1", tiers && "@max-lg:order-first @max-lg:basis-full")}>
             {showMirror ? <ComposerSkillMirror mirrorRef={mirror} parts={skillCommand} text={draft} models={commands} /> : null}
             {/* There before its text, because screen readers announce only what changes in it. */}
             {main ? <span id={suggestionId} role="status" className="sr-only">{nextStep.text ? t("chatNextStep", { text: nextStep.text }) : null}</span> : null}
@@ -931,6 +984,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
                 attachments.add(files, "paste");
               }}
               onChange={(event) => {
+                nextStepSend.change(event.currentTarget.value);
                 setDraft(event.currentTarget.value);
                 setCaret(event.currentTarget.selectionStart);
                 setSelected(-1);
@@ -973,6 +1027,12 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
               )}
             />
           </div>
+          <ComposerModelPicker settings={settings} value={tier} className="@max-lg:mr-auto"
+            steersCurrentReply={running && !activePromptId && mode === "steer"}
+            onChange={next => {
+              setTier(next);
+              if (next === "smart") trackProductEvent("waka_model_command", { org_id: orgId, command: "deep", stage: "selected" });
+            }} />
           {stoppable && (
             <button
               type="button"
@@ -1000,8 +1060,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
   );
 
   const parts = {
-    messages: visible, prompts: resolvedPrompts, waiting, pending: !!pending, failed: sendFailed,
-    browser: browser && `/browser/${browser}?starting${jobId ? `&job=${jobId}` : ""}`,
+    messages: visible, prompts: resolvedPrompts, waiting, pending: !!pending, failed: sendFailed, browser,
     writing: streaming && last?.role === "assistant" ? last.id : undefined, track, choose: selectPromptOption, bubble,
   };
   if (place) {
@@ -1025,7 +1084,18 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
           {sendFailed ? <p role="alert" className="text-sm text-destructive">{t("chatSendError")}</p> : null}
         </div>
       ) : (
-        <ChatMessages {...parts} surface="chat" />
+        <ChatMessages {...parts} surface="chat">
+          {main ? (
+            <NextStepActions
+              actionSet={nextStep.actionSet}
+              actionError={nextStep.actionError}
+              submitting={nextStep.submitting}
+              orgId={orgId}
+              onClickAction={index => void nextStep.clickAction(index)}
+              onShown={nextStep.markActionsShown}
+            />
+          ) : null}
+        </ChatMessages>
       )}
       {!hasUserTurn && !busy && !draft.trim() && starters.length > 0 ? (
         <section aria-label={t("chatStartersTitle")} className="mb-3 flex flex-col gap-2">
@@ -1123,7 +1193,7 @@ export function ChatMessages({ surface, label, messages, prompts, waiting, pendi
           </div>
         ) : null}
         {browser ? (
-          <a href={browser} target="_blank" rel="noreferrer" className="-mt-4 ml-[42px] self-start text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">
+          <a href={`/browser/${browser}?starting`} target="_blank" rel="noreferrer" className="-mt-4 ml-[42px] self-start text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">
             {t("browserWatch")}
           </a>
         ) : null}
@@ -1287,6 +1357,7 @@ function AssistantText({
           readOnly={resolvedPrompt.readOnly} selectedLabel={resolvedPrompt.selectedLabel} onSelect={onSelectOption} />
       ) : approvalCard && resolvedPrompt ? (
         <ChatApprovalCard
+          superseded={resolvedPrompt.superseded}
           heading={approvalCard.heading}
           details={approvalCard.details}
           options={resolvedPrompt.prompt.options}
@@ -1325,6 +1396,9 @@ function useHistoryRefresh(conversation: string | undefined, messages: UIMessage
   const gone = React.useEffectEvent(onGone);
 
   React.useEffect(() => {
+    // A streamed answer can be followed by an approval that only arrives in history.
+    const finished = deferred.current && !streaming;
+    deferred.current = streaming;
     if (streaming && !interrupted.length) return;
     let reading = false;
     const controller = new AbortController();
@@ -1351,8 +1425,7 @@ function useHistoryRefresh(conversation: string | undefined, messages: UIMessage
       else if (latest.current === shown) apply(history);
     }
     // Keep tracking earlier sends during a follow-up, and replace the transcript once its live stream ends.
-    if (interrupted.length || deferred.current) void refresh();
-    deferred.current = streaming;
+    if (interrupted.length || finished) void refresh();
     let timer = window.setInterval(() => void refresh(), interrupted.length || elsewhere ? PENDING_REFRESH_MS : HISTORY_REFRESH_MS);
     // A sign-in link the person ignores stays the last reply.
     const slowDown = window.setTimeout(() => {

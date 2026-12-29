@@ -1,7 +1,7 @@
 import { expect, open, test, type App } from "nsh/test";
 
 import type {
-  AccountDeletion, ConnectorAccount, ConnectorService, DocRequest, DocRequestReply, Job, JobDetail, JobList, JobTask, McpServerList, MemberContext, NewTask, Resent, SlackPeople, SlackPerson, SlackStatus, TeamsStatus,
+  AccountDeletion, ConnectorAccount, ConnectorService, DocRequest, DocRequestReply, Job, JobDetail, JobList, JobTask, McpServerList, MemberContext, NewTask, Resent, SetupState, SlackPeople, SlackPerson, SlackStatus, TeamsStatus,
   TemplateList, WaitingRequests,
 } from "../../packages/protocol/src/api";
 import type { ChatUpload } from "../../packages/protocol/src/chat-upload-limits";
@@ -228,26 +228,30 @@ test("says when Stop did not work, for as long as Waka goes on", async () => {
   await app.waitFor("role:alert", { state: "gone" });
 });
 
-test("shows the files of both sides, and reads a picture with the app's own session", async () => {
+test("shows the files of both sides, and reads pictures with the app's own session", async () => {
   const upload = (name: string) => ({ url: `/api/orgs/org/uploads/${"b".repeat(24)}/${name}`, filename: name });
   const report = `${ORG}/files/${"a".repeat(64)}/report.pdf`;
   const server = waka([
     { id: "sent", role: "user", text: "", files: [upload("shelf.png"), upload("order.xlsx")] },
     assistant("reply", `The [report](${report}) is ready. Its link is \`[code](${report.replace("report", "code")})\`.\n\n[report.pdf](${report})`),
   ]);
-  const sessions: (string | undefined)[] = [];
+  const face = "/api/members/ann/photo?v=1";
+  const sessions: Record<string, string | undefined> = {};
+  const read = ({ url, headers }: { url: string; headers: Record<string, string> }) => {
+    sessions[url] = Object.entries(headers).find(([name]) => name.toLowerCase() === "authorization")?.[1];
+    return { status: 404, body: "" };
+  };
   const app = await openChat({
     ...server.network,
-    [`GET ${SERVER}${upload("shelf.png").url}`]: ({ headers }: { headers: Record<string, string> }) => {
-      sessions.push(Object.entries(headers).find(([name]) => name.toLowerCase() === "authorization")?.[1]);
-      return { status: 404, body: "" };
-    },
+    [`GET ${SERVER}/api/me/context?user`]: { body: { ...TEAM[`GET ${SERVER}/api/me/context?user`].body, user: { name: "Ann Lee", image: face } } },
+    [`GET ${SERVER}${upload("shelf.png").url}`]: read,
+    [`GET ${SERVER}${face}`]: read,
   });
   // A picture that cannot be shown is still a file to open.
   await app.waitFor("text:shelf.png");
   await app.press("text:order.xlsx");
   await app.press("text:report.pdf");
-  expect(sessions).toEqual(["Bearer session.signature"]);
+  expect(sessions).toEqual({ [SERVER + face]: "Bearer session.signature", [SERVER + upload("shelf.png").url]: "Bearer session.signature" });
   expect(app.openedUrls()).toEqual([SERVER + upload("order.xlsx").url, report]);
   expect(app.texts()).not.toContain("code.pdf");
   // The line that the server adds for a sent file would only repeat it.
@@ -323,6 +327,33 @@ test("sends another message while Waka still works", async () => {
   await app.waitFor("text:The short report.");
   await app.waitFor("role:button[Stop]", { state: "gone" });
   expect(server.sent).toEqual(["Report", "Shorter"]);
+});
+
+test("suggests the next message in full, and puts it into the composer with Tab or an arrow", async () => {
+  const server = waka([assistant("hello", "Hi, I'm Waka.")], { Invoices: ["A, B and C are open."] });
+  const suggestion = "Which of them are overdue, and who should I write to first about the money?";
+  const used: unknown[] = [];
+  const app = await openChat({
+    ...server.network,
+    [`POST ${SERVER}/eve/v1/web/next-step*`]: { body: { suggestion } },
+    [`PATCH ${SERVER}/eve/v1/web/next-step*`]: (request: Request) => { used.push(bodyOf(request)); return { status: 204 }; },
+  });
+  await app.type("id:composer", "Invoices");
+  await send(app);
+  await app.waitFor(`text:${suggestion}`);
+  expect(app.layout(`text:${suggestion}`)).toMatchObject({ clipped: false });
+  // A press on the words goes to the field under them.
+  await app.type("id:composer", "");
+  expect([app.value("id:composer"), app.count("id:next-step")]).toEqual(["", 1]);
+  if (app.count("role:button[Use suggestion]")) await app.press("role:button[Use suggestion]");
+  else await app.keyboard.press("tab");
+  await app.waitFor("id:next-step", { state: "gone" });
+  expect(app.value("id:composer")).toBe(suggestion);
+  await app.type("id:composer", " Thanks");
+  await send(app);
+  await app.waitUntil(() => used.length > 2);
+  expect(server.sent).toEqual(["Invoices", `${suggestion} Thanks`]);
+  expect(used[2]).toEqual({ action: "sent", edited: true });
 });
 
 test("answers the request on the card by its ID and shows the decision there", async () => {
@@ -511,11 +542,11 @@ test("offers no choice where only the other app can answer", async () => {
 
 const task = (changes: Partial<JobTask> = {}): JobTask =>
   ({ id: "task", status: "active", visibility: "personal", canManage: true, schedule: { kind: "weekly", time: "18:00", weekdays: [1, 2, 3, 4, 5] }, channel: "web", room: null, ...changes });
-const job = (id: string, title: string, changes: Partial<Job> = {}): Job => ({ id, title, service: null, state: "idle", at: "2026-12-20T08:00:00Z", from: null, task: null, reply: null, ...changes });
+const job = (id: string, title: string, changes: Partial<Job> = {}): Job => ({ id, title, service: null, state: "idle", at: "2026-12-20T08:00:00Z", from: null, task: null, reply: null, news: null, problem: null, ...changes });
 const jobs = (mine: Job[], team: Job[] = []) => ({ body: { mine, team } satisfies JobList });
 
-test("goes on with a job in a conversation of its own, which also holds what its task sent elsewhere", async () => {
-  const stock = job("stock", "Stock check", { state: "ready", task: task({ channel: "slack", room: "stores" }) });
+test("goes on with a job in a conversation of its own, which also holds what its task sent to the member's own chat", async () => {
+  const stock = job("stock", "Stock check", { state: "ready", task: task() });
   const server = waka([assistant("hello", "Hi, I'm Waka.")], { Report: ["12 blankets are left."] }, { jobs: { stock: [assistant("first", "I look every evening.")] } });
   const read = server.network[`GET ${SERVER}/eve/v1/web*`];
   let opened = false;
@@ -529,7 +560,6 @@ test("goes on with a job in a conversation of its own, which also holds what its
   await app.press("id:job-stock");
   await app.waitFor("text:I look every evening.");
   await app.waitFor("text:Nothing runs out today.");
-  await app.waitFor("id:bar >> text:#stores");
   await app.type("id:composer", "Report");
   await send(app);
   await app.waitFor("text:12 blankets are left.");
@@ -537,7 +567,7 @@ test("goes on with a job in a conversation of its own, which also holds what its
   expect(server.history.length).toBe(1);
   // The home page knows at once that the member has read it.
   if (app.count("role:button[Back]")) await app.press("role:button[Back]");
-  await app.waitFor("id:job-stock >> text:Weekdays at 18:00, #stores", { timeout: 2000 });
+  await app.waitFor("id:job-stock >> text:Weekdays at 18:00", { timeout: 2000 });
 });
 
 test("says why a job brought no result, and sends one that was kept once more", async () => {
@@ -547,10 +577,9 @@ test("says why a job brought no result, and sends one that was kept once more", 
   const app = await openHome({
     ...hello().network,
     [`GET ${ORG}/jobs`]: () => jobs([{ ...stock, state: outcomes.includes("delivered") ? "idle" : "failed" }]),
-    [`GET ${ORG}/jobs/stock`]: () => ({ body: { ...stock, results: [
-      outcomes.includes("delivered") ? { ...run, status: "delivered", text: "12 blankets are left." }
-        : { ...run, problem: { code: outcomes.length ? "slack_send_failed" : "slack_task_audience_unavailable", canResend: true } },
-    ] } satisfies JobDetail }),
+    // What arrived in a chat app stays there.
+    [`GET ${ORG}/jobs/stock`]: () => ({ body: { ...stock, results: outcomes.includes("delivered") ? []
+      : [{ ...run, problem: { code: outcomes.length ? "slack_send_failed" : "slack_task_audience_unavailable", canResend: true } }] } satisfies JobDetail }),
     [`POST ${ORG}/reminders/task/runs/run/resend`]: () => {
       const status = outcomes.length ? "delivered" : "failed";
       outcomes.push(status);
@@ -566,8 +595,8 @@ test("says why a job brought no result, and sends one that was kept once more", 
   expect(app.dialogs().map(({ title }) => title)).toEqual(["Not sent"]);
   await app.wait(4000);
   await app.press("role:button[Send again]");
-  await app.waitFor("text:12 blankets are left.");
-  expect(app.count("id:run")).toBe(0);
+  await app.waitFor("id:run", { state: "gone" });
+  await app.waitFor("id:schedule >> text:Weekdays at 18:00, #stores");
   expect(outcomes).toEqual(["failed", "delivered"]);
 });
 
@@ -675,6 +704,32 @@ test("deletes a job with its task after asking, and offers one that needs no too
   await app.waitFor("text:ok");
   expect(server.metadata).toEqual([{ job: { title: "Compare 2 competitors", quiet: true } }]);
 });
+
+test("deletes what an admin said about a teammate's job before the job itself", async () => {
+  let team = [job("stock", "Stock check", { from: { name: "Ben Ode", image: null }, task: task({ visibility: "org" }) })];
+  const server = waka([assistant("hello", "Hi, I'm Waka.")], {}, { jobs: { stock: [assistant("first", "12 blankets are left.")] } });
+  const app = await openHome({
+    ...server.network,
+    [`GET ${ORG}/jobs`]: () => jobs([], team),
+    [`GET ${ORG}/jobs/stock`]: () => ({ body: { ...team[0]!, results: [] } satisfies JobDetail }),
+    [`DELETE ${ORG}/jobs/stock`]: () => {
+      if (server.jobs.stock?.length) server.jobs.stock = [];
+      else team = [];
+      return { body: {} };
+    },
+  });
+  for (const [said, option, about] of [[1, "Delete conversation", "The job itself stays."], [0, "Delete job", "It stops running"]] as const) {
+    await app.press("id:job-stock");
+    await app.waitFor("id:schedule");
+    expect(app.count("text:12 blankets are left.")).toBe(said);
+    await app.press("id:bar");
+    answer(app, option);
+    await app.press(`text:${option}`);
+    await app.waitFor("id:job", { state: "gone", timeout: 10_000 });
+    expect(app.dialogs().at(-1)?.message).toContain(about);
+  }
+  await app.waitFor("id:job-stock", { state: "gone" });
+}, 60_000);
 
 const SLACK = `${ORG}/channels/slack`;
 const connected = { body: slack({ connected: true, workspaceName: "Green Foods HQ" }) };
@@ -825,6 +880,48 @@ test("invites whom the admin chooses, and reminds once those who have not come",
   await app.waitFor("text:Reminded");
   expect(app.count("role:button[Remind]")).toBe(0);
   expect(asked.map((ids) => [...ids].sort())).toEqual([["U0", "U4", "U5"], ["U4"], ["U0", "U4", "U5"]]);
+});
+
+test("says what the team still has to do and what a teammate brings it, until all of that is done", async () => {
+  let tools = false, joined = false;
+  let people = [person(0, "new"), person(1, "new")];
+  const app = await openHome({
+    ...hello().network,
+    [`GET ${SLACK}`]: connected,
+    [`GET ${SLACK}/people`]: () => ({ body: { people, message: "Hi Person, I'm Waka." } satisfies SlackPeople }),
+    [`POST ${SLACK}/people`]: (request: Request) => {
+      const ids = bodyOf(request).ids as string[];
+      people = people.map((one) => ({ ...one, state: "invited" }));
+      return { body: { sent: ids, failed: [] } };
+    },
+    [`GET ${ORG}/setup`]: () => ({ body: { tools, teammates: joined, rewards: [
+      { stage: "signup", credits: 1000, unlockedAt: "2026-12-20T08:00:00Z" },
+      { stage: "slack", credits: 4000, unlockedAt: null },
+      { stage: "team", credits: 2500, unlockedAt: joined ? "2026-12-20T08:00:00Z" : null },
+    ] } satisfies SetupState }),
+  });
+  await app.waitFor("id:setup >> text:Waka can't help your team yet");
+  await app.waitFor("id:setup >> text:When the first teammate joins, your team gets 2,500 free credits.");
+  // The invitations are in one place.
+  expect(app.count("text:Invite your team")).toBe(1);
+
+  tools = true;
+  await app.press("text:Connect a tool");
+  await app.waitFor("id:tools");
+  if (app.count("role:button[Back]")) await app.press("role:button[Back]");
+  await app.waitFor("id:setup >> text:2 people don't have Waka yet");
+  await app.press("text:Invite your team");
+  await app.press("role:button[Invite all 2 people]");
+  await app.waitFor("id:setup >> text:Waka is ready for your whole team");
+  await app.waitFor("id:setup >> text:When the first teammate joins, your team gets 2,500 free credits.");
+
+  joined = true;
+  await app.press("id:team-pill");
+  await app.waitFor("id:team");
+  if (app.count("role:button[Home]")) await app.press("role:button[Home]");
+  else await app.press("id:ask");
+  await app.waitFor("id:setup >> text:2,500 free credits added.");
+  expect(app.count("text:When the first teammate joins, your team gets 2,500 free credits.")).toBe(0);
 });
 
 test("moves to another team and starts over with its jobs", async () => {

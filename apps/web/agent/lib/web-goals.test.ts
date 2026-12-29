@@ -209,10 +209,12 @@ test("the page reads the plan card of the main chat in every language, and the g
     status: "active", connectedByUserId: userId,
   }).returning();
   const context = (thread: string, attributes = {}) => ({ session: { id: "session", auth: { current: memberAuth("waka-web", { orgId, memberId, userId }, { webThreadId: thread, ...attributes }) } } });
-  const main = webThreadId(memberId);
+  // A goal also starts from a conversation about a job.
+  const job = webThreadId(memberId, randomUUID().replaceAll("-", "").slice(0, 24));
   const proposal = { title: "Orders", doneWhen: "Both counts match", plan: ["Count", "Count again"], capCredits: 300 };
   const plan = { title: "Orders", doneWhen: proposal.doneWhen, steps: proposal.plan, cap: 300 };
-  for (const locale of LOCALES) {
+  for (const [i, locale] of LOCALES.entries()) {
+    const main = i % 2 ? job : webThreadId(memberId);
     await db.update(tables.user).set({ locale }).where(eq(tables.user.id, userId));
     const plain = approvalCard(goal, { action: "start", ...proposal }, context(main));
     assert.equal(await plain.request(), "user-approval");
@@ -233,6 +235,8 @@ test("the page reads the plan card of the main chat in every language, and the g
     const row = await db.query.reminder.findFirst({ where: { id: String(path).replace("/goals/", "") }, with: { chat: true } });
     assert.equal(row?.capMicros, BigInt(creditsToMicros(2500, "0.0025")));
     assert.match(parseWebThreadId(row!.chat!.channelId)?.conversation ?? "", /^goal-/);
+    const { goals } = await approvalCard(goal, { action: "read" }, context(main)).execute() as { goals: { path: string }[] };
+    assert.ok(goals.some((unfinished) => unfinished.path === path));
     // Only the card that starts a goal offers this.
     const change = approvalCard(goal, { action: "cap", capCredits: 3000 }, context(row!.chat!.channelId));
     assert.equal(await change.request(), "user-approval");
@@ -627,6 +631,28 @@ test("a colleague's words end a question of the owner's own turn, and leave its 
   assert.deepEqual([f.inbox.at(-1)!.message, f.inbox.at(-1)!.answers, yields.mock.callCount()], ["Two", undefined, 1]);
   const [sessionId, [answer], { auth }] = yields.mock.calls[0].arguments as unknown as [string, { interactionId: string; text: string }[], { auth: { principalId: string } }];
   assert.deepEqual([sessionId, answer, auth.principalId], [f.sessionId, { interactionId: "own", text: COLLEAGUE_FIRST }, f.userId]);
+});
+
+test("a web message signs the picked model, for the owner and a colleague, and nothing else does", async t => {
+  const f = await sharing(t);
+  const signed = () => f.inbox.at(-1)!.auth.attributes.webModelCommand;
+  await f.post("Compare the offers", { modelTier: "smart" });
+  assert.equal(signed(), "deep");
+  for (const modelTier of ["deep", "SMART", "anthropic/claude-opus-5.6", ["smart"], true, { smart: true }]) {
+    await f.post("Compare the offers", { modelTier, webModelCommand: "deep" });
+    assert.equal(signed(), undefined, JSON.stringify(modelTier));
+  }
+  await f.post("Compare the offers");
+  assert.equal(signed(), undefined);
+  // A click answers a card. It goes on with the turn that asked, on that turn's model.
+  const { interactionId } = await f.asks(randomUUID(), false);
+  const before = f.inbox.length;
+  await f.post(clickMessage(interactionId, "Approve"), { answer: { interactionId, optionId: "approve" }, modelTier: "smart" });
+  assert.deepEqual([f.inbox.length, signed()], [before + 1, undefined]);
+  await f.people(f.joined);
+  f.as(f.guest);
+  assert.equal((await f.post("Compare the offers", { modelTier: "smart" })).status, 200);
+  assert.equal(signed(), "deep");
 });
 
 test("another channel can send a message into a goal conversation only as its owner", async t => {

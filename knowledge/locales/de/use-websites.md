@@ -2,7 +2,6 @@
 id: use-websites
 title: Waka eine Website bedienen lassen
 summary: Sobald ein Team-Admin es einschaltet, öffnet Waka Websites ohne Integration, sucht darin und füllt Formulare aus. Sie melden sich dort selbst an, und Waka fragt, bevor es etwas absendet oder ändert.
-source: b2711d25e135
 ---
 
 ## Überblick

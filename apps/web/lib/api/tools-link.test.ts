@@ -7,6 +7,7 @@ import { after, test, type TestContext } from "node:test";
 import { aroundFirstUpdate, firstUpdateComing, repeatFirstUpdate } from "../../agent/lib/first-update";
 import { placeholderEmail } from "../../agent/lib/slack-member";
 import { captureSlackDms, slackWorkspace } from "../../agent/lib/slack-room-fixture";
+import { captureProductEvents, ownProperties } from "../analytics/capture-fixture";
 import { getAuth, resetAuthForTests } from "../auth/auth";
 import { handoffLinkUrl, sealToolsLink } from "../connect-link";
 import { invalidateSlackConnections } from "../slack-connection";
@@ -132,6 +133,13 @@ test("a service keeps one account: a page left open adds none, and an expired lo
   assert.deepEqual((await accounts()).map(({ id, status }) => ({ id, status })), [{ id: first!.id, status: "active" }]);
 });
 
+test("an invited colleague joins while new teams need an approved application", async (t) => {
+  const { page, shown, connect, members } = await setup(t);
+  Object.assign(process.env, { WAKA_EARLY_ACCESS_SINCE: "2020-01-01T00:00:00Z", WAKA_EARLY_ACCESS_OPEN: "" });
+  assert.equal(location(await connect("github")), page);
+  assert.deepEqual([await members(), await shown()], [2, { offered: [], connected: ["github"] }]);
+});
+
 test("the page opens without Slack, but nobody joins the team unchecked", async (t) => {
   const { page, room, shown, press, members } = await setup(t);
   const fetch = globalThis.fetch;
@@ -166,10 +174,19 @@ test("where she works is asked until she answers or skips it, and only her answe
     return { department, joined: actor !== null };
   };
   assert.deepEqual(await read(), { department: null, joined: false });
-  for (const [department, saved] of [["skip", "other"], ["marketing", "marketing"], ["ceo", "marketing"]] as const) {
+  const events = captureProductEvents(t);
+  for (const [department, saved, action] of [["skip", "other", "skip"], ["marketing", "marketing", "role"], ["ceo", "marketing", null]] as const) {
     assert.equal(location(await answer({ department })), page);
     assert.deepEqual(await read(), { department: saved, joined: true });
+    while (action) {
+      const event = await events.next();
+      assert.doesNotMatch(JSON.stringify(ownProperties(event)), /"(?:other|marketing)"/, "the answer itself stays private");
+      if (event.event !== "waka_slack_invitation_answered") continue;
+      assert.equal(event.properties.action, action);
+      break;
+    }
   }
+  await events.none();
   assert.equal(await members(), 2);
 });
 

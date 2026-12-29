@@ -8,12 +8,14 @@ import { after, test, type TestContext } from "node:test";
 
 import { placeholderEmail, resolveSlackMember } from "../../agent/lib/slack-member";
 import { slackWorkspace } from "../../agent/lib/slack-room-fixture";
+import { pruneExpiredSlackThreadCache } from "../../agent/lib/slack-thread-cache";
 import { GET, POST } from "../../app/api/orgs/[orgId]/channels/slack/people/route";
 import { captureProductEvents, ownProperties } from "../analytics/capture-fixture";
 import { setSessionResolverForTests } from "../auth/session-user";
 import { openToolsLink } from "../connect-link";
 import { slackConnectionForTeam } from "../slack-connection";
 import { inviteSlackPeople, stopSlackMessages } from "./slack-invitations";
+import { disconnectSlack } from "./slack-oauth";
 
 after(async () => {
   setSessionResolverForTests(undefined);
@@ -178,6 +180,12 @@ test("everyone is written to once, in their own language", async t => {
   await age(w, "UKIM", { expiresAt: sql`now()` });
   assert.deepEqual(await call(w, ["UKIM", "ULENA"]), { status: 200, sent: ["UKIM"], failed: [] });
   assert.match(posts.at(-1)!.text, /Daniel asked me to write to you\./);
+  // Nothing about someone who is never asked again stays behind.
+  await age(w, "ULENA", { expiresAt: sql`now()` });
+  await pruneExpiredSlackThreadCache();
+  const kept = await db.select({ key: tables.chatStateCache.cacheKey }).from(tables.chatStateCache)
+    .where(and(eq(tables.chatStateCache.keyPrefix, SLACK_INVITATION_PREFIX), like(tables.chatStateCache.cacheKey, w.orgId + ":%")));
+  assert.deepEqual(kept.map(({ key }) => key.split(":").at(-1)).sort(), ["UKIM", "UNOOR", "URUI"]);
 });
 
 test("whoever has not come a day after the invitation gets one reminder, however often an admin asks", async t => {
@@ -309,6 +317,19 @@ test("two requests at once never write to anyone twice", async t => {
   assert.deepEqual(w.posts.map(post => post.to).sort(), [...ids].sort());
   assert.deepEqual([...one.sent, ...two.sent].sort(), [...ids].sort());
   assert.deepEqual([one.failed, two.failed], [[], []]);
+});
+
+test("disconnecting Slack removes only that workspace's invitation rows", async t => {
+  const w = await setup(t);
+  await call(w, ["UMIA"]);
+  const other = `${w.orgId}:TOTHER:UMIA`;
+  await db.insert(tables.chatStateCache).values({ keyPrefix: SLACK_INVITATION_PREFIX, cacheKey: other, value: "1" });
+  await disconnectSlack({ organizationId: w.orgId, userId: w.userId, role: "admin" });
+  const rows = await db.select({ key: tables.chatStateCache.cacheKey }).from(tables.chatStateCache)
+    .where(and(eq(tables.chatStateCache.keyPrefix, SLACK_INVITATION_PREFIX), like(tables.chatStateCache.cacheKey, w.orgId + ":%")));
+  assert.deepEqual(rows, [{ key: other }]);
+  assert.deepEqual(await call(w), { status: 404, error: "slack_not_connected" });
+  await db.delete(tables.chatStateCache).where(and(eq(tables.chatStateCache.keyPrefix, SLACK_INVITATION_PREFIX), eq(tables.chatStateCache.cacheKey, other)));
 });
 
 test("a lasting rate limit stops the request, which keeps what was sent and lets the rest be invited later", async t => {

@@ -3,6 +3,7 @@ import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, notExists, or, s
 import { db, transaction, type Database } from "./client";
 import { openChannelSecret, sealChannelSecret } from "./channel-secret";
 import { pauseGoal } from "./goals";
+import { memberPhotoUrl } from "./member-photo";
 import { GOOGLE_COMMENT_PREFIXES, GOOGLE_COMMENTS } from "./google-comments";
 import { scheduledTriggerParts, type ScheduledRunJob } from "./reminder-run";
 import { ensureChat, parseWebThreadId, webThreadId, type ChatType } from "./chat";
@@ -18,7 +19,7 @@ export function isBuiltInSource(item: { appTriggerId?: string | null }) {
 }
 
 type PageBaseline = { value: string; updatedAt: Date };
-type SourceInput = { kind: "webhook"; id?: string; name: string; authMode: NonNullable<Source["webhookAuthMode"]> }
+type SourceInput = { kind: "webhook"; id?: string; name: string; authMode: NonNullable<Source["webhookAuthMode"]>; webhookSecret?: string }
   | { kind: "slack_channel"; name: string; slackTeamId: string; slackChannelId: string | null }
   | { kind: "teams_channel"; name: string; teamsChannelId: string }
   | { kind: "app"; name: string; appTriggerId: typeof PAGE_CHANGED; appTriggerConfig: { url: string; everyMinutes: number }; baseline: PageBaseline }
@@ -104,7 +105,7 @@ export async function eventTriggers(actor: Actor, tx: Database = db) {
       isNull(handler.reminderId), inArray(handler.sourceId, [...byId.keys()]), or(eq(handler.visibility, "org"), eq(handler.createdByUserId, actor.userId))))
     .orderBy(handler.title);
   const items = handlers.map(({ item: { createdByUserId, ...item }, platform, channelId, installation, status, output, createdBy }) => ({
-    isCreator: createdByUserId === actor.userId, createdBy,
+    isCreator: createdByUserId === actor.userId, createdBy: createdBy && { ...createdBy, image: memberPhotoUrl(createdBy.id, createdBy.image) },
     deliveryPlatform: item.deliveryChannel === "chat" ? platform : null,
     deliverySlackChannel: platform === "slack" && installation && createdByUserId === actor.userId ? channelId : null,
     ...item, status: byId.get(item.sourceId)?.missingSubscription ? "paused" as const : item.status, source: byId.get(item.sourceId)!, canManage: createdByUserId === actor.userId || member.role === "admin",
@@ -174,8 +175,9 @@ export async function createEventTrigger(actor: Actor, input: SourceInput, instr
   const scriptSource = validScript(handlerType, instruction.scriptSource);
   const write = async (tx: Database) => {
     if ("kind" in input && input.kind === "app") {
-      // Team/account deletion and membership removal hold this lock while deleting subscriptions.
-      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${"waka:delete-org:" + actor.organizationId}, 0))`);
+      // Coordinate with org deletion (shared) and membership removal (exclusive) while creating subscriptions.
+      await tx.execute(sql`SELECT pg_advisory_xact_lock_shared(hashtextextended(${"waka:delete-org:" + actor.organizationId}, 0))`);
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${"waka:org-members:" + actor.organizationId}, 0))`);
     }
     const member = await membership(actor, tx);
     const common = { organizationId: actor.organizationId, createdByUserId: actor.userId };
@@ -233,7 +235,7 @@ export async function createEventTrigger(actor: Actor, input: SourceInput, instr
         ...(input.kind === "slack_channel" ? {
           ownerMemberId: member.id, slackTeamId: input.slackTeamId, slackChannelId: input.slackChannelId, slackEventTypes: ["message"],
         } : input.kind === "teams_channel" ? { ownerMemberId: member.id, teamsChannelId: input.teamsChannelId } : {
-          id: input.id, webhookAuthMode: input.authMode, webhookSecretSealed: sealChannelSecret(randomBytes(32).toString("hex")), ...setup?.changes,
+          id: input.id, webhookAuthMode: input.authMode, webhookSecretSealed: sealChannelSecret(input.webhookSecret ?? randomBytes(32).toString("hex")), ...setup?.changes,
         }),
       }).returning({ id: source.id, kind: source.kind });
       parent = { ...created, personal: input.kind !== "webhook" };
@@ -683,15 +685,16 @@ export async function startEventRun(id: string, sync?: SubscriptionAction) {
     }
     // Slack verifies the live destination outside this transaction.
     if (item.deliveryChannel !== "web") return { ...started, chat: null };
+    const threadId = webThreadId(recipient.id);
     const chat = item.targetChatId
       ? await tx.query.chat.findFirst({ where: { id: item.targetChatId, organizationId } })
-      : await ensureChat({ organizationId, platform: "web", chatType: "p2p", channelId: webThreadId(recipient.id), threadRootId: recipient.id }, tx);
-    if (!chat || chat.platform !== "web" || chat.threadRootId !== recipient.id || parseWebThreadId(chat.channelId)?.memberId !== recipient.id) {
+      : await ensureChat({ organizationId, platform: "web", chatType: "p2p", channelId: threadId, threadRootId: recipient.id }, tx);
+    if (!chat || chat.platform !== "web" || chat.threadRootId !== recipient.id || chat.channelId !== threadId) {
       await settleRun(tx, id, "failed", "Delivery chat unavailable.", undefined, { sync });
       return;
     }
     if (item.handlerType === "agent") await recordTurn(tx, id, started, chat.id);
-    return { ...started, chat: { id: chat.id, threadId: chat.channelId } };
+    return { ...started, chat: { id: chat.id, threadId } };
   });
 }
 

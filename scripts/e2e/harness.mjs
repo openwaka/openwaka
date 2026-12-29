@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { LOCAL_HOSTS } from "../local-db.mjs";
 import { openBrowser } from "./browser.mjs";
@@ -10,11 +11,12 @@ import { openBrowser } from "./browser.mjs";
 const registry = [];
 
 /**
- * Register an async fn(t) with opts.timeout in milliseconds (default 90 seconds).
+ * Register an async fn(t) with opts.timeout in milliseconds (default 90 seconds). opts.nextDev: needs `next dev`, also in a run
+ * that shares one build (docs/testing.md#one-build-for-the-whole-run).
  * Cases share one stack and create their own data with t.user() and t.team() so they can run in any order.
  */
 export function test(name, fn, opts = {}) {
-  registry.push({ name, fn, timeout: opts.timeout ?? 90_000, billing: Boolean(opts.billing), stripe: Boolean(opts.stripe), oneTimeTopUps: Boolean(opts.oneTimeTopUps), file: currentFile });
+  registry.push({ name, fn, timeout: opts.timeout ?? 90_000, billing: Boolean(opts.billing), stripe: Boolean(opts.stripe), oneTimeTopUps: Boolean(opts.oneTimeTopUps), nextDev: Boolean(opts.nextDev), earlyAccess: Boolean(opts.earlyAccess), file: currentFile });
 }
 
 let currentFile = null;
@@ -297,7 +299,8 @@ export function createContext({ stack, runOptions, artifacts }) {
       page.label = [user ? (user.name ?? user.email) : "未登录", locale, viewport ? `${viewport.width}px` : null].filter(Boolean).join(" · ");
       page.on("request", (req) => {
         if (new URL(req.url()).pathname !== "/api/auth/update-user") return;
-        const save = req.response().catch(() => null).finally(() => accountSaves.delete(save));
+        // A page change cuts a save off, and Playwright then never reports its end. The server still gets it, so give it time.
+        const save = Promise.race([req.response().catch(() => null), sleep(15_000, null, { ref: false })]).finally(() => accountSaves.delete(save));
         accountSaves.add(save);
       });
       page.on("pageerror", (error) => page.errors.push(`pageerror: ${error.message}`));

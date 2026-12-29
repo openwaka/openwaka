@@ -569,6 +569,9 @@ importers:
       cuid:
         specifier: 3.0.0
         version: 3.0.0
+      disposable-email-domains:
+        specifier: ^1.0.62
+        version: 1.0.62
       drizzle-orm:
         specifier: 1.0.0-rc.6
         version: 1.0.0-rc.6(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)(zod@4.6.7)
@@ -606,15 +609,9 @@ importers:
       '@types/node':
         specifier: 26.6.5
         version: 26.6.5
-      '@types/qrcode':
-        specifier: 1.5.6
-        version: 1.5.6
       chat:
         specifier: 4.45.0
         version: 4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7)
-      qrcode:
-        specifier: 1.5.4
-        version: 1.5.4
       tsx:
         specifier: 4.23.15
         version: 4.23.15
@@ -4103,6 +4100,9 @@ packages:
 
   dijkstrajs@1.0.3:
     resolution: {integrity: sha512-qiSlmBq9+BCdCA/L46dw8Uy93mloxsPSbwnm5yrKn2vMPiy8KyAskTF6zuV/j5BMsmOGZDPs7KjU+mjb670kfA==}
+
+  disposable-email-domains@1.0.62:
+    resolution: {integrity: sha512-LBQvhRw7mznQTPoyZbsmYeNOZt1pN5aCsx4BAU/3siVFuiM9f2oyKzUaB8v1jbxFjE3aYqYiMo63kAL4pHgfWQ==}
 
   doctrine@2.1.0:
     resolution: {integrity: sha512-35mSku4ZXK0vfCuHEDAwt55dg2jNajHZ1odvF+8SSr82EsZY4QmXfuWso8oEd8zRhVObSN18aM0CjSdoBX7zIw==}
@@ -10237,6 +10237,8 @@ snapshots:
       dequal: 2.0.3
 
   dijkstrajs@1.0.3: {}
+
+  disposable-email-domains@1.0.62: {}
 
   doctrine@2.1.0:
     dependencies:

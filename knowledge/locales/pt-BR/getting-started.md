@@ -1,8 +1,8 @@
 ---
 id: getting-started
+checked: 2026-12-28
 title: Primeiros passos
 summary: Do cadastro ao primeiro resultado: entre, crie uma equipe ou entre numa, converse no console ou num app de mensagem vinculado, conecte um serviço se quiser e faça um pedido à Waka.
-source: 5e2b3d64e289
 ---
 
 ## O que faz
@@ -17,7 +17,9 @@ A Waka é uma colega de IA que você encontra no console web e, depois de config
 
 ## Como usar
 
-Para começar pelo Slack, escolha Adicionar ao Slack na página da Waka e aprove no Slack. Mesmo sem conta, a Waka faz login pelo e-mail do Slack, cria a equipe com o nome do workspace e conecta. Se você administra uma única equipe sem Slack, usa essa. Envie uma DM.
+Para começar pelo Slack, escolha Adicionar ao Slack na página da Waka e aprove no Slack. Mesmo sem conta, a Waka faz login pelo e-mail do Slack, cria a equipe com o nome do workspace e conecta. Se você administra uma única equipe sem Slack, usa essa. Envie uma DM. Se a instalação exigir [acesso antecipado](early-access.md), isso só funciona após a aprovação. Convites e a entrada automática em uma equipe não exigem.
+
+O e-mail de aprovação tem um caminho próprio: abra a comemoração, verifique o e-mail da solicitação e crie a equipe com o nome da empresa. Depois, ela recebe os créditos. Se já participa de uma equipe, você escolhe primeiro. O chat abre diretamente com uma saudação gratuita sobre sua primeira tarefa; as etapas de configuração abaixo são opcionais para essa equipe. Veja [Acesso antecipado](early-access.md).
 
 1. Entre com e-mail e senha (na primeira vez, Criar conta, mínimo 12 caracteres) ou código de 6 dígitos por e-mail se disponível. Pode haver Google, Slack, Microsoft Teams ou AIsa. Slack e Teams também incluem na equipe os membros plenos do workspace ou da organização conectada.
 2. Abra primeiro o convite ou link da equipe e entre por ali. Senão, dê nome à equipe como admin e, sem Slack, escolha WhatsApp, Telegram, iMessage ou chat web. Ao entrar por link da Waka, por exemplo do Telegram ainda sem vínculo, a Waka cria a equipe Default e abre o link. Onde há várias equipes, como em openwaka.com, use Criar equipe no menu lateral da equipe. Instalações próprias permitem uma por padrão. A primeira conta cria, as demais entram por convite, link ou login elegível do Slack ou do Teams.
@@ -27,7 +29,7 @@ Para começar pelo Slack, escolha Adicionar ao Slack na página da Waka e aprove
 6. Em Apps de mensagens, escolha **Conectar** ao lado do WhatsApp, Telegram ou iMessage para sua conta pessoal. Admins podem escolher **Adicionar ao Slack** para conectar o workspace da equipe.
 7. Se quiser, conecte serviços em Integrações para a Waka consultar e agir.
 8. Peça um resumo de um link ou tarefas abertas toda segunda às 9h. A Waka pede aprovação quando necessário.
-9. Respostas e resultados agendados voltam ao chat de origem por padrão. Arquivos chegam por link privado na web e anexo nos apps. No [Slack](channel-slack.md), aprove DMs a colegas ou leve relatórios da equipe ao canal. Use `!stop` para parar uma resposta e `!mute` para pausar respostas na conversa do canal.
+9. Respostas e resultados agendados voltam ao chat de origem por padrão. Arquivos chegam por link privado na web e anexo nos apps. No [Slack](channel-slack.md), envie DMs a colegas ou leve relatórios da equipe ao canal. Use `!stop` para parar uma resposta e `!mute` para pausar respostas na conversa do canal.
 
 ## Limites
 
@@ -37,7 +39,7 @@ Para começar pelo Slack, escolha Adicionar ao Slack na página da Waka e aprove
 - Um link de entrada na equipe sempre faz de você membro; só um convite pode fazer de você admin. Um convite só funciona para o endereço de e-mail para o qual foi enviado.
 - Em uma instalação com uma só equipe, se o login não adicionar você à equipe, aparecerá "Peça um convite". Fale com um admin ou use o link de entrada da equipe.
 - Uma equipe pode ter até 100 membros, sem contar quem usa a Waka só pelo Slack ou pelo Microsoft Teams.
-- Onde a cobrança está ativada (em openwaka.com está), a primeira equipe que você cria pode receber créditos iniciais: por padrão US$ 2,50 no começo, mais US$ 10 uma única vez ao conectar o Slack ou o Microsoft Teams (se disponível), mais US$ 2,50 ao vincular um app de mensagem e mais US$ 10 quando alguém entra na equipe ou a equipe assina um plano. Veja [Créditos e cobrança](credits-and-billing.md). As próximas começam com saldo zero.
+- Com a cobrança ativa, contas elegíveis recebem [créditos iniciais](credits-and-billing.md) uma vez. A etapa da equipe exige dois membros com e-mail verificado ou um plano pago.
 
 ## Equívocos comuns
 

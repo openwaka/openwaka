@@ -2,21 +2,22 @@
 id: data-and-privacy
 title: Daten und Datenschutz
 summary: Was Teammitglieder und Admins in Waka sehen können, wie Teams und persönliche Bereiche getrennt bleiben, Telemetrie-Standards bei Eigenbetrieb und wie Sie Ihr Konto oder ein Team löschen.
-source: c645fadf2097
 ---
 
 ## Überblick
 
-In [Slack](channel-slack.md)-Kanälen und Gruppen-DMs teilt das Team standardmäßig Threadverlauf und Toolergebnisse. Alle sehen Karten, nur Anfragende bestätigen. Beiträge anderswo zeigen ggf. Ihren Namen. Stummschalten behält den Verlauf. Lassen Sie Waka aus einem Kanal-Thread jemanden per DM etwas fragen, speichert Waka die Frage, beide Namen und den Ort des Threads bis zu 30 Tage oder bis zur Antwort. Die Antwort gibt die gefragte Person frei.
+In [Slack](channel-slack.md)-Kanälen und Gruppen-DMs teilt das Team standardmäßig Threadverlauf und Toolergebnisse. Alle sehen Karten, nur Anfragende bestätigen. Beiträge anderswo zeigen ggf. Ihren Namen. Stummschalten behält den Verlauf. Lassen Sie Waka aus einem Kanal-Thread jemanden per DM etwas fragen, speichert Waka die Frage, beide Namen und den Ort des Threads bis zu 30 Tage oder bis zur Antwort. Über das Senden der Antwort entscheidet die gefragte Person.
 
 Privat, auch gegenüber Admins:
 
+- Ihre optionale Abteilung pro Team, lesbar im Profil oder im Einzelchat. Nicht festgelegt leert das Feld. Austritt, Entfernung sowie Konto- oder Teamlöschung löschen die Angabe ebenfalls. Die Nutzungsanalyse zählt Speichern und Leeren, nie die gewählte Abteilung.
 - Einzelchats, persönliche Slack-Auslöser, Automatisierungen, Dateien und Gedächtnis. Nur Einzelchats nutzen persönliche Erinnerungen. Verlassen Sie das Team, können Admins Ihre offenen Webziele lesen und [übernehmen](slack-goals.md).
 - Nicht [geteilte Konten](connected-accounts.md) und Ihre Seite [Aktivität](activity.md).
 - Anfragen, die [auf Guthaben warten](top-ups.md), für höchstens 24 Stunden. Andere sehen nur die Anzahl.
 
 Im Team sichtbar:
 
+- Ihr gewähltes Profilbild in allen Ihren Teams in der angemeldeten Web-App. Waka speichert nur eine kleine quadratische Kopie ohne Dateimetadaten wie Standort. Bilder von Anmeldediensten werden nicht übernommen. Öffentliche Docs und Einladungen behalten Ihre Initiale. Entfernen Sie das Bild im Profil oder löschen Sie Ihr Konto, um die Kopie zu löschen. Ihr Bild in Chat-Apps bleibt unverändert.
 - Team-Webhooks, Team-Automatisierungen, Dateien, Skills, verbundene Konten, Werbe- und Social-Media-Konten, Gedächtnis, [Anweisungen und Markenkit](personalization-and-brand-kit.md). Persönliche Wünsche gehören in den Privatchat.
 - Docs sind standardmäßig teamintern. Waka merkt sich 30 Tage lang, wann ein Doc zuletzt geöffnet wurde, aber nie, von wem, und 14 Tage lang, wer Zugriff angefragt hat und wie entschieden wurde. Eingeschränkte Docs sehen nur die erstellende Person, Admins und ausgewählte Mitglieder. Öffentliche Links, auch nach Slack-Freigabe, erlauben allen das Lesen.
 - [Websites](sites.md) zeigen freigegebene Felder eines Kontos. Auf [Websites mit Anmeldung](sites-with-sign-in.md) sehen Teammitglieder mit Zugriff alle Daten, Kunden nur ihre eigenen.
@@ -25,7 +26,7 @@ Im Team sichtbar:
 
 ## Verfügbarkeit und Voraussetzungen
 
-Gilt in allen Chats. Dateien und Gedächtnis brauchen Speicher. Es gilt der Datenschutzhinweis von openwaka.com bzw. des eigenen Betreibers. Bei eigener Installation sind Analyse und Telemetrieexport standardmäßig aus.
+Gilt in allen Chats. Dateien und Gedächtnis brauchen Speicher. Es gilt der Datenschutzhinweis von openwaka.com bzw. des eigenen Betreibers. Bei eigener Installation sind Analyse und Telemetrieexport standardmäßig aus. Wie lange Early-Access-Anträge gespeichert werden, steht unter [Early Access](early-access.md).
 
 Produktanalyse erfasst Teamnutzung, Freigaben, Zustellung und Abrechnung getrennt von Ablaufprotokollen. Nur Kategorien, Zahlen und Zeiten, keine Chattexte, Dateinamen oder Zugangsdaten. Entscheidungen zählen auch bei Zustellfehlern. Speicherbestätigungen dürfen den Empfängerkreis ohne vertrauliche Inhalte nennen.
 
@@ -42,7 +43,8 @@ Mit Einwilligung kann Waka Anmeldung, neue Abos und manuelle Aufladungen bis zu 
 
 ## Grenzen
 
-- Nach Entfernung, Austritt oder Kontolöschung bleibt Ihre kleingeschriebene E-Mail bis Wiederaufnahme oder Teamlöschung zur Sperre des automatischen Slack-Beitritts. Bei Startguthaben bleibt nur zur Vermeidung doppelter Ansprüche ein unumkehrbares Merkmal der bestätigten E-Mail oder Anmeldung, keine Adresse oder Anmelde-ID dafür. Dasselbe gilt nach dem Trennen für den Slack-Workspace, die Microsoft-Teams-Organisation und die Chat-Konten, die Guthaben freigeschaltet haben.
+- Für Startguthaben prüft Waka 24 Stunden lang ein Merkmal der IP-Adresse. Es enthält keine lesbare Adresse.
+- Nach Entfernung, Austritt oder Kontolöschung bleibt Ihre kleingeschriebene E-Mail bis Wiederaufnahme oder Teamlöschung zur Sperre des automatischen Slack-Beitritts. Bei Startguthaben bleibt nur zur Vermeidung doppelter Ansprüche ein unumkehrbares Merkmal der bestätigten E-Mail, der Firmen-Domain oder der Anmeldung, keine Adresse oder Anmelde-ID dafür. Dasselbe gilt nach dem Trennen für den Slack-Workspace, die Microsoft-Teams-Organisation und die Chat-Konten, die Guthaben freigeschaltet haben.
 - Öffentliche Slack-Verläufe können in internen Chats und geplanten Berichten erscheinen. Private und geteilte bleiben dort oder in Ihrer DM. Verlauf erteilt keine Zustimmung.
 - Die KI sieht Slack-Absendernamen. Mitglieder-E-Mails nur bei Verzeichnissuche, Admin-E-Mails auch bei Hilfe, Berechtigungen oder Kontaktfragen.
 - Slack-Kanäle verwenden kein persönliches Gedächtnis. Freigeschaltete [Slack-Connect-Kanäle](channel-slack.md) nutzen Teamressourcen und lesen und ändern Teamgedächtnis. Auch interne Chats lesen es. Privates weglassen. Team-Automatisierungen laufen ohne persönliche Dateien oder Konten.

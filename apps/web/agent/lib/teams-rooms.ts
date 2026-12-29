@@ -5,6 +5,7 @@ import { z } from "zod";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { teamsAdmin } from "../../lib/api/teams-connection";
 import type { OrgActor } from "../../lib/api/org-context";
+import { paidModelsLocked, requiresPaidModel } from "../../lib/model-access";
 import { isAllowedModelId, upgradeRetiredModelId } from "../../lib/model-catalog";
 import { usesModelEndpoint } from "../../lib/model-endpoint";
 import { readTeamsSettings } from "../../lib/teams-config";
@@ -60,11 +61,12 @@ const channels = z.object({ conversations: z.array(z.object({ id, name: z.string
 /**
  * Every channel Teams lists for the teams Waka was added to, with names read from Teams now. Private channels are not listed.
  */
-export async function teamsChannelRooms(organizationId: string, signal: AbortSignal): Promise<TeamsChannelRoom[]> {
+export async function teamsChannelRooms(organizationId: string, signal: AbortSignal, locked?: boolean): Promise<TeamsChannelRoom[]> {
   const { rows, teams } = await listTeams(organizationId, signal);
-  const models = new Map(rows.map(row => [row.conversationId, upgradeRetiredModelId(row.defaultModel, process.env)]));
+  const models = (locked ?? await paidModelsLocked(organizationId)) ? null
+    : new Map(rows.map(row => [row.conversationId, upgradeRetiredModelId(row.defaultModel, process.env)]));
   return teams.flatMap(({ key, name, conversations }) => conversations.map(channel => ({
-    id: channel.id, name: channel.name, teamId: key, teamName: name, defaultModel: models.get(channel.id) ?? null,
+    id: channel.id, name: channel.name, teamId: key, teamName: name, defaultModel: models?.get(channel.id) ?? null,
   }))).sort((a, b) => a.teamName.localeCompare(b.teamName) || a.name.localeCompare(b.name));
 }
 
@@ -103,6 +105,7 @@ export async function listTeams(organizationId: string, signal: AbortSignal, tea
 export async function saveTeamsChannelModel(actor: OrgActor, target: { connectionId: string; channelId: string; teamId: string; defaultModel: string | null }) {
   const { connectionId, channelId, teamId, defaultModel } = target;
   if (usesModelEndpoint(process.env) || (defaultModel !== null && !isAllowedModelId(defaultModel, process.env))) throw new Error("Invalid channel model.");
+  if (requiresPaidModel(defaultModel) && await paidModelsLocked(actor.organizationId)) return "paid_plan_required";
   const result = await transaction(async tx => {
     if (!await teamsAdmin(tx, actor)) return "forbidden";
     const [link] = await tx.select({ id: connection.id }).from(connection)

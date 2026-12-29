@@ -2,7 +2,6 @@
 id: watch-pages
 title: Eine öffentliche Seite oder einen Feed beobachten
 summary: Waka prüft regelmäßig eine öffentliche Webseite, einen RSS- oder Atom-Feed und meldet sich nur, wenn sich ändert, wonach Sie gefragt haben.
-source: 10fb43404060
 ---
 
 ## Überblick
@@ -16,7 +15,7 @@ Richten Sie sie im Chat ein. Der öffentliche Link muss ohne Anmeldung und JavaS
 ## Verwendung
 
 1. Schreiben Sie „Beobachte diese Preisseite und melde Preisänderungen“ oder senden Sie einen RSS- oder Atom-Feed, um von neuen Beiträgen zu erfahren.
-2. Bestätigen Sie Adresse, Intervall und Ziel einmal. Im Modus [Autonom](approval-modes.md) startet eine gewünschte Beobachtung ohne Freigabe. Standard ist eine Stunde, möglich sind 10 Minuten (manchmal 30) bis 7 Tage.
+2. Eine gewünschte Beobachtung startet direkt. Wenn Waka [zuerst fragt](approval-modes.md), prüfen Sie Adresse, Intervall und Ziel und geben einmal frei. Standard ist eine Stunde, möglich sind 10 Minuten (manchmal 30) bis 7 Tage.
 3. Fehlt der gewünschte Teil im gelesenen Text, sagt Waka Ihnen das sofort.
 4. Sie finden die Überwachung unter **Automatisierungen**. Die Zeile zeigt Website, Intervall, letzte Prüfung und Fehler. Im Menü können Sie sie pausieren, fortsetzen oder löschen.
 

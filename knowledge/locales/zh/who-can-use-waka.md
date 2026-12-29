@@ -2,7 +2,6 @@
 id: who-can-use-waka
 title: 谁能使用 Waka
 summary: 谁能在各聊天应用中使用 Waka，谁能把它添加到 Slack，用 Slack 登录能得到什么，以及 Slack Connect 在哪些情况下允许外部人员提问。
-source: aae792741e85
 ---
 
 ## 功能说明
@@ -28,7 +27,7 @@ WhatsApp、Telegram 和 iMessage 必须在你所用的部署上开通，Slack �
 ## 使用方法
 
 - 要让同事能用，团队管理员在「成员」页面通过邮件邀请，或分享团队的邀请链接。在已接入的 Slack 工作区里，工作区正式成员直接私信或 @ Waka 就行。如果还想打开团队文档和网页控制台，在登录页面选择「使用 Slack 继续」，就会以普通成员身份加入团队。
-- 要把 Waka 带进一个新的 Slack 工作区，请在 Waka 的 Slack 页面点击「添加到 Slack」。不用先注册 Waka 账号，你会成为新建团队的管理员。
+- 要把 Waka 带进一个新的 Slack 工作区，请在 Waka 的 Slack 页面点击「添加到 Slack」。不用先注册 Waka 账号，你会成为新建团队的管理员。如果部署要求[申请内测](early-access.md)，要先获批。
 - 如果 Waka 回复说你需要关联账号，请在网页控制台打开「聊天应用」，在那里关联 WhatsApp、Telegram 或 iMessage。
 - 如果你只用 Slack，又想用个人记忆，请在登录页面选择「使用 Slack 继续」（如果有这个按钮）。也可以用和 Slack 资料相同的已验证邮箱登录，再通过邀请或团队的邀请链接加入团队。之后 Waka 在 Slack 里就会把你认作那个账号。
 

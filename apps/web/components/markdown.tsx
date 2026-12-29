@@ -3,12 +3,14 @@ import { cn } from "cn";
 import { micromark } from "micromark";
 import { gfm, gfmHtml } from "micromark-extension-gfm";
 
+import { endBareUrls } from "@/lib/bare-urls";
+
 /**
  * Render a skill's SKILL.md body as HTML. micromark escapes raw HTML and drops unsafe links such as javascript: by
  * default, so the content may come from other authors or the model.
  */
 export function Markdown({ source, className, variant = "default" }: { source: string; className?: string; variant?: "default" | "document" }) {
-  const html = React.useMemo(() => micromark(source, { extensions: [gfm()], htmlExtensions: [gfmHtml()] }), [source]);
+  const html = React.useMemo(() => micromark(endBareUrls(source), { extensions: [gfm()], htmlExtensions: [gfmHtml()] }), [source]);
   return (
     <div
       className={cn(

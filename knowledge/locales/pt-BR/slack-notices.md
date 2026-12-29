@@ -2,7 +2,6 @@
 id: slack-notices
 title: Cartões, rascunhos e avisos no Slack
 summary: Onde aparecem no Slack os cartões de aprovação, os rascunhos e os avisos privados da Waka, o que um botão fez e por que ela não respondeu ou não publicou.
-source: 0afb2627d324
 ---
 
 ## O que faz

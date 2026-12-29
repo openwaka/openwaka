@@ -6,6 +6,7 @@ import { pruneDocDomains } from "../../lib/api/doc-domain-cleanup";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { pruneBrowserSignIns } from "../../lib/browser-sign-in";
 import { pruneQuietTasks } from "../../lib/quiet-tasks";
+import { pruneEarlyAccessApplications } from "../../lib/auth/early-access";
 import { pruneExpiredSlackThreadCache } from "../lib/slack-thread-cache";
 
 export default defineSchedule({
@@ -14,6 +15,7 @@ export default defineSchedule({
   async run() {
     // First, so a failing Doc step cannot keep a sign-in past the 30 days people are promised.
     console.info("Pruned browser sign-ins", { removed: await pruneBrowserSignIns() });
+    console.info("Pruned early access applications", { removed: await pruneEarlyAccessApplications() });
     console.info("Pruned Activity history", { removed: await pruneActivityItems().catch(() => 0) });
     const domains = await pruneDocDomains().catch(() => 0);
     if (domains) console.info("Removed Doc domains", { removed: domains });

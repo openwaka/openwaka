@@ -5,7 +5,7 @@ summary: Write @Waka in a comment on a Google Doc, Sheet or Slides file and get 
 category: integrations
 visibility: public
 status: shipped
-coversTools: [connector_manage_account]
+coversTools: [integration_manage]
 coversSkills: []
 coversChannels: [web]
 ownerDoc: docs/google-comments.md

@@ -3,10 +3,12 @@ import { getMessages, getTranslations } from "next-intl/server";
 
 import { ChannelLogo } from "@/components/brand-icons";
 import { AdSignIn } from "@/components/landing/ad-sign-in";
+import { EntryLink } from "@/components/landing/entry-link";
 import { keepWords } from "@/components/landing/keep-words";
 import { localePath, publicPageMetadata } from "@/i18n/metadata";
 import { loginHref, SLACK_DIRECT_INSTALL_PATH, START_PATH } from "@/lib/auth/post-auth-destination";
 import { socialProviders } from "@/lib/auth/social-providers";
+import { applicationRequired } from "@/lib/early-access-config";
 import { AD_PAGES, adHref, PRIVACY_PATH, TERMS_PATH, type AdPageId } from "@/lib/landing-path";
 import type { Locale } from "@/lib/locale";
 import { readSlackSettings } from "@/lib/slack-config";
@@ -29,6 +31,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { ...publicPageMetadata({ path: adHref(page), locale, ...Meta.ads[page] }), robots: { index: false } };
 }
 
+const AD_BUTTON = "flex h-14 items-center justify-center gap-2.5 rounded-full bg-white px-6 text-center text-lg leading-6 font-semibold text-[#111111] transition-colors hover:bg-[#F4F4F4] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
+
 /** The two eyes of the Waka mark without its circle, in the text's color. */
 function Eyes({ className }: { className: string }) {
   return (
@@ -41,7 +45,7 @@ function Eyes({ className }: { className: string }) {
 
 export default async function AdPage({ params }: Props) {
   const { locale, page } = await params as { locale: Locale; page: AdPageId };
-  const [{ Ads: copy }, t] = await Promise.all([getMessages(), getTranslations("Ads")]);
+  const [{ Ads: copy, Landing: { openConsole } }, t] = await Promise.all([getMessages(), getTranslations("Ads")]);
   const { headline, channel, result, detail, person, reply } = copy.pages[page];
   const { google, microsoft } = socialProviders();
   const legalLink = (path: typeof TERMS_PATH | typeof PRIVACY_PATH) => function LegalLink(label: React.ReactNode) {
@@ -72,13 +76,14 @@ export default async function AdPage({ params }: Props) {
         </figure>
 
         <div className="mt-auto pt-10 sm:mt-0">
-          {/* This page is prerendered, so which ways there are to sign in is settled at build time. */}
-          <AdSignIn
-            slackHref={readSlackSettings() ? `${SLACK_DIRECT_INSTALL_PATH}?from=start` : loginHref(START_PATH)}
-            next={START_PATH}
-            providers={{ google, microsoft }}
-            copy={{ slack: copy.slack, more: copy.more, ways: copy.ways, leave: copy.leave }}
-          />
+          {/* This page is prerendered, so the ways in are settled at build time. Where a new team needs an approved application, visitors apply first. */}
+          {applicationRequired() ? <EntryLink placement="hero" target={START_PATH} openConsole={openConsole} arrow={false} className={AD_BUTTON} /> : <>
+            <a href={readSlackSettings() ? `${SLACK_DIRECT_INSTALL_PATH}?from=start` : loginHref(START_PATH)} className={AD_BUTTON}>
+              <ChannelLogo id="slack" className="size-6" />
+              {copy.slack}
+            </a>
+            <AdSignIn next={START_PATH} providers={{ google, microsoft }} copy={{ more: copy.more, ways: copy.ways, leave: copy.leave }} />
+          </>}
           <p className="mt-4 text-center text-xs leading-5 text-pretty text-white/80">
             {t.rich("legal", { terms: legalLink(TERMS_PATH), privacy: legalLink(PRIVACY_PATH) })}
           </p>

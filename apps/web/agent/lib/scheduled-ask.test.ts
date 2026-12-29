@@ -137,9 +137,8 @@ test("a step that needs approval waits for the creator's answer and then runs on
   assert.equal(same.decision, "user-approval", "the next call asks again");
 });
 
-test("in Autonomous a run still asks its creator, and no decision model stands in for them", async t => {
+test("a run asks its creator also for what a chat would do without a card, and no decision model stands in for them", async t => {
   const w = await world(t), run = await (await w.recurring()).next();
-  await w.mode("autonomous");
   const decisions: string[] = [];
   t.mock.method(console, "info", (line: string) => { if (line.includes('"connector.decision"')) decisions.push(line); });
   const colleague = await run.step(w.to("test-" + w.f.userId + "@example.test"));
@@ -188,10 +187,6 @@ test("Always is offered only for what a task's card could approve", async t => {
   await clear();
   await w.hold(task.id, Array.from({ length: 10 }, (_, i) => ({ connectionId: w.connectionId, connectedAccountId: "grant-" + w.connectionId, actionId: send, approvedByUserId: w.f.userId, fixed: { to: `p${i}@example.test`, subject: "x" }, variable: ["body"] })));
   assert.deepEqual(await options(call), ["once", "dont-allow"], "the task holds as many as it may");
-  await clear();
-  await w.hold(task.id, []);
-  await w.mode("manual");
-  assert.deepEqual(await options(call), ["once", "dont-allow"], "Manual");
 });
 
 test("an action whose kind the service does not name costs no card and never runs", async t => {
@@ -335,20 +330,14 @@ test("the account, its settings, the task and the person are checked again at th
   assert.equal(w.sent.length, 0);
 });
 
-test("Always counts once when the task or the team's rules changed while the card waited", async t => {
+test("Always counts once when the task changed while the card waited", async t => {
   const w = await world(t), who = { organizationId: w.f.orgId, userId: w.f.userId };
-  for (const [why, change, back] of [
-    ["another instruction", (id: string) => editTrackedReminder(who, "web", "web", id, { instruction: "Send it to someone else." }), async () => {}],
-    ["Manual", () => w.mode("manual"), () => db.update(tables.organization).set({ metadata: null }).where(eq(tables.organization.id, w.f.orgId))],
-  ] as const) {
-    const task = await w.recurring(), step = await (await task.next()).step();
-    assert.ok(step.options!.includes("always"), why);
-    await change(task.id);
-    const done = await step.answer("always");
-    assert.deepEqual([done.ok, done.sent], [true, 1], why);
-    assert.deepEqual(await w.held(task.id), [], why);
-    await back();
-  }
+  const task = await w.recurring(), step = await (await task.next()).step();
+  assert.ok(step.options!.includes("always"));
+  await editTrackedReminder(who, "web", "web", task.id, { instruction: "Send it to someone else." });
+  const done = await step.answer("always");
+  assert.deepEqual([done.ok, done.sent], [true, 1]);
+  assert.deepEqual(await w.held(task.id), []);
 });
 
 test("a team task that reports to its creator's private chat asks there too", async t => {

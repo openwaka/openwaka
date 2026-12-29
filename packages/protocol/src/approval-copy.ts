@@ -29,6 +29,7 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     resendInvite: "Send these invitations again?", revokeInvite: "Revoke these invitations?", closeAccount: "Close this team account to external channels?",
     disconnectApp: "Disconnect this chat app?", accountAccess: "Change who can use this account?",
     commentRequests: "Change answers in file comments?",
+    installSkill: "Install this outside skill for the whole team?",
     submitSkill: "Submit this skill to the team admins?", publishSkill: "Publish this skill for the whole team?", returnSkill: "Return this skill to the person who submitted it?",
   },
   zh: {
@@ -42,6 +43,7 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     resendInvite: "重新发送这些邀请？", revokeInvite: "撤销这些邀请？", closeAccount: "不再允许外部频道使用这个团队账号？",
     disconnectApp: "断开这个聊天应用？", accountAccess: "更改谁能使用这个账号？",
     commentRequests: "更改文件评论里的回答设置？",
+    installSkill: "为整个团队安装这个外部技能？",
     submitSkill: "提交技能给管理员？", publishSkill: "为整个团队发布这个技能？", returnSkill: "把这个技能退回给提交的人？",
   },
   "pt-BR": {
@@ -55,6 +57,7 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     resendInvite: "Reenviar estes convites?", revokeInvite: "Revogar estes convites?", closeAccount: "Fechar esta conta da equipe para canais externos?",
     disconnectApp: "Desconectar este app de mensagens?", accountAccess: "Alterar quem pode usar esta conta?",
     commentRequests: "Alterar as respostas nos comentários dos arquivos?",
+    installSkill: "Instalar esta habilidade externa para toda a equipe?",
     submitSkill: "Enviar esta habilidade aos administradores da equipe?", publishSkill: "Publicar esta habilidade para toda a equipe?", returnSkill: "Devolver esta habilidade a quem a enviou?",
   },
   de: {
@@ -68,6 +71,7 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     resendInvite: "Diese Einladungen erneut senden?", revokeInvite: "Diese Einladungen zurückziehen?", closeAccount: "Dieses Teamkonto für externe Kanäle schließen?",
     disconnectApp: "Diese Chat-App trennen?", accountAccess: "Ändern, wer dieses Konto nutzen kann?",
     commentRequests: "Antworten in Dateikommentaren ändern?",
+    installSkill: "Diesen externen Skill für das ganze Team installieren?",
     submitSkill: "Diesen Skill bei den Team-Admins einreichen?", publishSkill: "Diesen Skill für das ganze Team veröffentlichen?", returnSkill: "Diesen Skill an die einreichende Person zurückgeben?",
   },
 } satisfies Record<Locale, Record<string, string>>;
@@ -141,6 +145,7 @@ export const APPROVAL_COPY: Record<Locale, {
   denied: string;
   stopped: string;
   cancelled: string;
+  superseded: string;
   expired: string;
   noAnswer: string;
   continued: string;
@@ -159,6 +164,7 @@ export const APPROVAL_COPY: Record<Locale, {
     denied: "Denied",
     stopped: "Stopped",
     cancelled: "Cancelled",
+    superseded: "New message received. This request did not run.",
     expired: "No longer needed",
     noAnswer: "No answer, so I'll send what's done.",
     continued: "You chose to continue, so I'll do the rest.",
@@ -177,6 +183,7 @@ export const APPROVAL_COPY: Record<Locale, {
     denied: "已拒绝",
     stopped: "已停止",
     cancelled: "已取消",
+    superseded: "已收到你的新消息，原卡上的操作没有执行。",
     expired: "无需再确认",
     noAnswer: "没有收到回复，我先交付已完成的部分。",
     continued: "你选了继续，我接着做剩下的部分。",
@@ -195,6 +202,7 @@ export const APPROVAL_COPY: Record<Locale, {
     denied: "Recusado",
     stopped: "Parado",
     cancelled: "Cancelado",
+    superseded: "Nova mensagem recebida. Esta solicitação não foi executada.",
     expired: "Não é mais necessário",
     noAnswer: "Sem resposta, então vou enviar o que está pronto.",
     continued: "Você escolheu continuar, então vou fazer o restante.",
@@ -213,6 +221,7 @@ export const APPROVAL_COPY: Record<Locale, {
     denied: "Abgelehnt",
     stopped: "Gestoppt",
     cancelled: "Abgebrochen",
+    superseded: "Neue Nachricht erhalten. Diese Anfrage wurde nicht ausgeführt.",
     expired: "Nicht mehr nötig",
     noAnswer: "Keine Antwort. Ich sende die bisherigen Ergebnisse.",
     continued: "Sie haben „Fortsetzen“ gewählt. Ich erledige den Rest.",
@@ -251,10 +260,10 @@ export const EVENT_APPROVAL_COPY = {
 } satisfies Record<Locale, Record<string, string>>;
 
 export const SITE_APPROVAL_COPY = {
-  en: { create: "Publish new Site", update: "Update Site", changes: "Changes", to: "Messages go to", none: "nobody", web: "private web chat", slack_dm: "private Slack chat", change: "Change Site data", count: "Rows affected", add: "Grant Site access", remove: "Remove Site access" },
-  zh: { create: "发布新站点", update: "更新站点", changes: "改动", to: "消息发送至", none: "不发送", web: "网页私聊", slack_dm: "Slack 私聊", change: "修改站点数据", count: "影响行数", add: "授予站点访问权限", remove: "撤销站点访问权限" },
-  "pt-BR": { create: "Publicar novo Site", update: "Atualizar Site", changes: "Mudanças", to: "Enviar mensagens para", none: "ninguém", web: "conversa privada na web", slack_dm: "mensagem direta no Slack", change: "Alterar dados do Site", count: "Linhas afetadas", add: "Conceder acesso ao Site", remove: "Remover acesso ao Site" },
-  de: { create: "Neue Site veröffentlichen", update: "Site aktualisieren", changes: "Änderungen", to: "Nachrichten an", none: "niemanden", web: "privater Webchat", slack_dm: "Slack-Direktnachricht", change: "Daten der Site ändern", count: "Betroffene Zeilen", add: "Zugriff auf die Site gewähren", remove: "Zugriff auf die Site entziehen" },
+  en: { create: "Publish new Site", update: "Update Site", preview: "Deploy Site preview", promote: "Publish Site preview to live", discard: "Discard Site preview", changes: "Changes", to: "Messages go to", none: "nobody", web: "private web chat", slack_dm: "private Slack chat", change: "Change Site data", count: "Rows affected", add: "Grant Site access", remove: "Remove Site access", removeDomain: "Disconnect Site custom domain" },
+  zh: { create: "发布新站点", update: "更新站点", preview: "部署站点预览", promote: "将站点预览发布上线", discard: "放弃站点预览", changes: "改动", to: "消息发送至", none: "不发送", web: "网页私聊", slack_dm: "Slack 私聊", change: "修改站点数据", count: "影响行数", add: "授予站点访问权限", remove: "撤销站点访问权限", removeDomain: "断开站点自定义域名" },
+  "pt-BR": { create: "Publicar novo Site", update: "Atualizar Site", preview: "Implantar prévia do Site", promote: "Publicar prévia do Site no ar", discard: "Descartar prévia do Site", changes: "Mudanças", to: "Enviar mensagens para", none: "ninguém", web: "conversa privada na web", slack_dm: "mensagem direta no Slack", change: "Alterar dados do Site", count: "Linhas afetadas", add: "Conceder acesso ao Site", remove: "Remover acesso ao Site", removeDomain: "Desconectar domínio personalizado do Site" },
+  de: { create: "Neue Site veröffentlichen", update: "Site aktualisieren", preview: "Site-Vorschau bereitstellen", promote: "Site-Vorschau live schalten", discard: "Site-Vorschau verwerfen", changes: "Änderungen", to: "Nachrichten an", none: "niemanden", web: "privater Webchat", slack_dm: "Slack-Direktnachricht", change: "Daten der Site ändern", count: "Betroffene Zeilen", add: "Zugriff auf die Site gewähren", remove: "Zugriff auf die Site entziehen", removeDomain: "Eigene Domain der Site trennen" },
 };
 
 /**
@@ -288,8 +297,8 @@ export function inferApprovalLocale(prompt: string | undefined, fallback: Locale
     for (const locale of LOCALES) {
       if (Object.values(EVENT_APPROVAL_COPY[locale]).some((line) => prompt.startsWith(line))) return locale;
       // A Site title can be in any language.
-      const { create, update, change, add, remove } = SITE_APPROVAL_COPY[locale];
-      if ([create, update, change, add, remove].some(heading => prompt.startsWith(heading + "\n"))) return locale;
+      const { create, update, preview, promote, discard, change, add, remove, removeDomain } = SITE_APPROVAL_COPY[locale];
+      if ([create, update, preview, promote, discard, change, add, remove, removeDomain].some(heading => prompt.startsWith(heading + "\n"))) return locale;
     }
     // Lookup keywords can be in a different language from the member's approval controls.
     if (/^Run (?:this data lookup|\d+ data lookups|this paid request|\d+ paid requests) for an estimated (?:US\$|[\d,.<]+ credit)/.test(prompt)) return fallback;
@@ -328,6 +337,7 @@ export function localizeApprovalOutcome(
   const copy = APPROVAL_COPY[locale];
   // A scheduled run asks whether to continue. If nobody answers, it still delivers what it has.
   if (kind === "scheduled") return outcome === "accepted" ? copy.continued : outcome === "declined" ? copy.stoppedHere : copy.noAnswer;
+  if (outcome === "superseded-by-message" && kind !== "budget") return copy.superseded;
   if (outcome !== "accepted" && outcome !== "declined") return copy.expired;
   const base = outcome === "accepted" ? copy.approved : kind === "budget" ? copy.stopped : copy.cancelled;
   if (!answeredBy) return base;

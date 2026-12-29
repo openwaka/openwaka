@@ -19,7 +19,7 @@ There are two short ways to begin on a phone. If an admin had Waka write to you 
 
 - Your team needs access to this preview. A link that Waka already sent you keeps working without it.
 - From Slack, you must be a full member of the workspace your team connected. You do not need to sign in to Waka.
-- From an ad, sign in on that page. Continue with Slack also creates your team and adds Waka to your Slack.
+- From an ad, sign in on that page. Continue with Slack also creates your team and adds Waka to your Slack. Where new teams need [early access](early-access.md), you apply there first.
 
 ## How to use it
 
@@ -40,10 +40,10 @@ From an ad:
 
 - The page behind **Get started** works for 30 days and is only for you. Do not forward it. If someone else signs in there, you can use their account.
 - Only you can use the accounts you connect in these two ways. See [Private, shared and team accounts](connected-accounts.md).
-- For no more messages, choose **Stop messages from Waka** at the bottom of the page behind **Get started**. This ends invitations, reminders and direct messages from [System routines](proactive-updates.md), and pauses your update. Waka still answers when you write. **Undo** brings them back.
+- For no more messages, choose **Stop messages from Waka** at the bottom of the page behind **Get started**. This ends invitations, reminders and direct messages from [System routines](proactive-updates.md), and pauses your update. Waka still answers when you write. **Undo** brings them back. If your team disconnects Slack, Waka forgets this choice.
 - If Waka cannot write to you in Slack, the page with your report says why and offers web chat instead.
 - Google allows no sign-in inside apps such as Instagram. Choose **Open in Safari** there, or copy the link to your browser. The link works once, within an hour, and signs you in, so keep it to yourself.
-- Your role only decides which tools come first. Your team does not see it, and it gives no permission.
+- Your role only decides which tools come first. It is saved as your department, or as Other if you skip, and you can change it in Profile or in one-to-one chat. Your team does not see it, and it gives no permission.
 
 ## Common misconceptions
 

@@ -18,7 +18,7 @@ export default defineEval<typeof config>({
       const policy = async (target = room) => (await f.sql("SELECT * FROM slack_channel_policy WHERE organization_id=$1 AND slack_channel_id=$2", f.org, target))[0];
       const req = await begin(f, "List our joined Slack channels and change just thread replies in #connect to post directly. Leave new posts alone.", admin);
       const toolName = "update_slack_channel_settings";
-      f.check(req.turn.toolCalls.some(c => c.name === "slack_channel_settings" && c.status === "completed" && JSON.stringify(c.output).includes(room)) &&
+      f.check(req.turn.toolCalls.some(c => ["slack_channel_settings", "list_slack_channels"].includes(c.name) && c.status === "completed" && JSON.stringify(c.output).includes(room)) &&
         req.reply.includes("#connect") && /Replies in threads/.test(req.reply) && /New messages/.test(req.reply) && !await policy(), "joined list and exact policy approval");
       if (req.posts.some(m => has(m, "approve"))) await resume(f, req, "approve");
       else await stopWaiting(f, req);

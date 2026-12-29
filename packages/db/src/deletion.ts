@@ -3,6 +3,12 @@ import { and, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-
 
 import { CHARGE_ROW_ID_PREFIX, JOB_ID, UNATTRIBUTED_CHARGE_CHANNEL, ensureChat, jobPrefix, privateChatPrefix, webThreadId } from "./chat";
 import { poolSlots } from "./pool-slots";
+import { deleteConnections } from "./connector-tool-policy";
+import {
+  deleteNextStepActionsForMember,
+  deleteNextStepActionsForOrg,
+  deleteNextStepActionsForWebJobs,
+} from "./next-step-actions";
 import { purgeImessageChatState } from "./imessage-binding";
 import { db as database, transaction, withAdvisoryLocks, type Database } from "./client";
 import type { ObjectStore } from "./object-store";
@@ -26,6 +32,9 @@ export type EveMemorySlot = "organization" | "personal" | "channel" | "task";
 // Each deletion pins up to two pool connections (account deletion nests org locks) for its whole run, including
 // external cleanup. Two at a time per process leaves the rest of the shared pool to everyone else.
 const deletionSlots = poolSlots(2, 5_000);
+// Each Site publication holds two pool connections during build (advisory lock tx + publishDoc tx).
+// Two slots (4 connections) alongside deletionSlots (up to 4) keeps headroom under pg's default pool max of 10.
+const siteLockSlots = poolSlots(2, 5_000);
 /** Longer than any request runs. A run cut off before that frees its locks when its connection closes. */
 const DELETION_LOCK_TIMEOUT_MS = 15 * 60_000;
 
@@ -48,6 +57,23 @@ export async function withDeletionLock<T>(
   work: () => Promise<T>,
 ): Promise<{ acquired: true; value: T } | { acquired: false }> {
   return withDeletionLocks([lockKey], work);
+}
+
+/**
+ * Serialize operations on one Site while holding a shared organization-deletion lock so different Sites
+ * in the same team can deploy concurrently without racing team deletion.
+ */
+export async function withSiteLock<T>(
+  organizationId: string,
+  docId: string | null,
+  work: () => Promise<T>,
+): Promise<{ acquired: true; value: T } | { acquired: false }> {
+  const exclusive = docId ? [`waka:site:${docId}`] : [];
+  const shared = [`waka:delete-org:${organizationId}`];
+  const held = await siteLockSlots(() =>
+    withAdvisoryLocks(exclusive, work, { timeout: DELETION_LOCK_TIMEOUT_MS, maxWait: 10_000, sharedKeys: shared }),
+  );
+  return held ? held.value : { acquired: false };
 }
 
 /** Delete every object whose key starts with `prefix` in 1000-key batches. Returns the deleted key count. */
@@ -290,7 +316,7 @@ export function collectMemberMemoryKeys(
 export const SLACK_PURGE_PREFIX = "openwaka:slack-purge";
 /** `chat_state_cache` prefix of the credit usage alerts already sent, keyed by `organizationId:` and what the alert is about. */
 export const USAGE_ALERT_PREFIX = "openwaka:usage-alert";
-/** `chat_state_cache` prefix of the people Waka invited by Slack DM, keyed by `organizationId:slackTeamId:slackUserId`. */
+/** `chat_state_cache` prefix of Slack DM invitations, keyed by `organizationId:slackTeamId:slackUserId`. */
 export const SLACK_INVITATION_PREFIX = "openwaka:slack-invitation";
 /** `chat_state_cache` prefix of the question whether a recurring task is still needed, keyed by task ID. */
 export const QUIET_TASK_PREFIX = "openwaka:quiet-task";
@@ -302,6 +328,8 @@ export const RUN_NOTICE_PREFIX = "openwaka:run-notice";
 export const DOC_OPENED_PREFIX = "openwaka:doc-opened";
 /** `chat_state_cache` prefix of a member's requests to open a Doc, followed by their member ID and keyed by Doc ID. */
 export const DOC_REQUEST_PREFIX = "openwaka:doc-request:";
+/** `chat_state_cache` prefix of a user's sent Doc access requests, followed by their user ID and keyed by Doc ID. */
+export const DOC_REQUEST_SENT_PREFIX = "openwaka:doc-request-sent:";
 export type SlackPurgeJob = {
   organizationId: string;
   slackTeamId: string;
@@ -449,6 +477,7 @@ async function deleteChatStateForMembers(
     // Every conversation, including drafts that never got a chat row.
     for (const { table, key } of WEB_STATE) await db.execute(sql`DELETE FROM ${table} WHERE key_prefix = 'web' AND ${webConversationOf(key, memberId)} IS NOT NULL`);
     await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix IN (${privateChatPrefix(memberId)}, ${jobPrefix(memberId)}, ${DOC_REQUEST_PREFIX + memberId})`);
+    await deleteNextStepActionsForMember(memberId, db);
   }
   await purgeImessageChatState(db, input.memberIds);
   for (const waUserId of input.waUserIds) {
@@ -521,6 +550,7 @@ export async function deleteOrganizationDatabaseRecords(
       "openwaka:teams-notice:" + orgId, "openwaka:teams-history:" + orgId, "openwaka:teams-upload:" + orgId,
       "openwaka:teams-draft:" + orgId,
     ]));
+    await deleteNextStepActionsForOrg(orgId, tx);
 
     if (input.slackPlaceholderUserIds.length > 0) {
       await tx.execute(sql`
@@ -586,6 +616,7 @@ export async function deleteJobConversations(tx: Database, organizationId: strin
   }
   for (const { table, key } of WEB_STATE) await tx.execute(sql`DELETE FROM ${table} WHERE key_prefix = 'web' AND ${chosen(key)}`);
   await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${jobPrefix(memberId)} AND ${jobId === undefined ? sql`true` : sql`cache_key = ${jobId}`}`);
+  await deleteNextStepActionsForWebJobs(memberId, jobId, tx);
 }
 
 /**
@@ -629,14 +660,13 @@ async function deleteMemberOrgDatabaseRecords(
         eq(tables.reminder.createdByUserId, input.userId),
       ),
     );
-  await tx
-    .delete(tables.connection)
-    .where(
-      and(
-        eq(tables.connection.organizationId, input.organizationId),
-        eq(tables.connection.ownerMemberId, input.memberId),
-      ),
-    );
+  await deleteConnections(
+    and(
+      eq(tables.connection.organizationId, input.organizationId),
+      eq(tables.connection.ownerMemberId, input.memberId),
+    ),
+    tx,
+  );
   await deleteChatStateForMembers(tx, {
     memberIds: [input.memberId],
     waUserIds: input.waUserId ? [input.waUserId] : [],
@@ -729,6 +759,7 @@ export async function deleteUserDatabaseRecords(input: {
     await tx.delete(tables.chatStateCache).where(and(
       inArray(tables.chatStateCache.keyPrefix, ["openwaka:google-click", "openwaka:meta-click"]), eq(tables.chatStateCache.cacheKey, input.userId),
     ));
+    await tx.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, DOC_REQUEST_SENT_PREFIX + input.userId));
     if (input.waUserIds.length > 0) {
       await tx.delete(tables.whatsappLogin).where(inArray(tables.whatsappLogin.waUserId, [...input.waUserIds]));
     }
@@ -740,6 +771,11 @@ export async function deleteUserDatabaseRecords(input: {
         columns: { email: true, emailVerified: true, starterCreditsGrantedAt: true },
       })
       .then((row) => row ?? null);
+    await tx.delete(tables.earlyAccessApplication).where(or(
+      eq(tables.earlyAccessApplication.claimedUserId, input.userId),
+      existingUser?.emailVerified
+        ? eq(tables.earlyAccessApplication.email, existingUser.email.toLowerCase()) : undefined,
+    ));
     if (existingUser?.starterCreditsGrantedAt) {
       const linkedAccounts = await tx.query.account.findMany({
         where: { userId: input.userId },

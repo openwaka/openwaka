@@ -110,20 +110,14 @@ const ACTIONS = [
   },
 ];
 
-/** A service that a sign-in alone connects. */
-const signInService = ({ service, displayName, iconUrl = null }) => ({
-  ...GMAIL_SERVICE, service, displayName, iconUrl, description: displayName, oauthClientConfig: { ...GMAIL_SERVICE.oauthClientConfig, service },
-});
-
 /** @typedef {{ actionId: string, userId: string, providerConfigId: string, connectedAccountId: string,
  * input: Record<string, unknown>, status?: number, errorCode?: string }} RecordedExecution */
-/** With `signInServices`, the catalog has only these: `{ service, displayName, iconUrl? }`. */
-export async function startFakeConnector({ memberData = false, slack = false, signInServices } = {}) {
+export async function startFakeConnector({ memberData = false, slack = false } = {}) {
   const catalog = memberData ? (slack ? dataActions : dataActions.filter(action => action.service !== "linear")) : ACTIONS;
-  const services = memberData ? dataServices(slack) : signInServices?.map(signInService);
+  const services = memberData ? dataServices(slack) : undefined;
   const attempts = /** @type {RecordedExecution[]} */ ([]);
   const revokes = /** @type {string[]} */ ([]);
-  const state = { subscriptions: new Map(), attempts, revokes, requests: new Map(), origin: "", configs: [], accounts: new Map(), executions: /** @type {RecordedExecution[]} */ ([]), seq: 0, memberData, slack, services, catalog: [...catalog], outputs: new Map() };
+  const state = { subscriptions: new Map(), attempts, revokes, requests: new Map(), origin: "", configs: [], accounts: new Map(), executions: /** @type {RecordedExecution[]} */ ([]), seq: 0, memberData, slack, services, added: [], catalog: [...catalog], outputs: new Map() };
   const overrides = new Map(), revocationHolds = new Map();
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://fake.local");
@@ -192,6 +186,15 @@ export async function startFakeConnector({ memberData = false, slack = false, si
     },
     get linkCount() { return state.requests.size; },
     addActions(actions) { state.catalog.push(...actions); },
+    /** Put more services in the catalog, by ID, name and logo. Returns how to take them out again. */
+    addServices(services) {
+      const added = services.map(([service, displayName, iconUrl = null]) => ({
+        ...LINEAR_SERVICE, service, displayName, iconUrl, searchAliases: [], description: displayName + " in the app catalog",
+        oauthClientConfig: { ...LINEAR_SERVICE.oauthClientConfig, service },
+      }));
+      state.added.push(...added);
+      return () => { state.added = state.added.filter((item) => !added.includes(item)); };
+    },
     accountLookup() {
       state.catalog.push(ACTIONS.find(action => action.actionId === "attio.get_account"));
     },
@@ -253,11 +256,13 @@ export async function startFakeConnector({ memberData = false, slack = false, si
 function handle(state, method, path, body, language, query) {
   const ok = (data, extra = {}) => ({ payload: { success: true, message: "OK", data, ...extra } });
   if (method === "GET" && path === "/v1/providers") {
-    const services = state.services ?? [SERVICE, OAUTH_SERVICE, LINEAR_SERVICE, ATTIO_SERVICE, REDDIT_SERVICE, APP_FIELDS_SERVICE];
+    const services = state.memberData ? state.services : [SERVICE, OAUTH_SERVICE, LINEAR_SERVICE, ATTIO_SERVICE, REDDIT_SERVICE, APP_FIELDS_SERVICE, ...state.added];
     return ok(services, { meta: { totalCount: services.length } });
   }
+  const added = method === "GET" && state.added.find((item) => path === `/v1/providers/${item.service}`);
+  if (added) return ok(added);
   if (method === "GET" && path === "/v1/providers/googledrive") return ok(DRIVE_SERVICE);
-  if (state.services && method === "GET" && path.startsWith("/v1/providers/")) {
+  if (state.memberData && method === "GET" && path.startsWith("/v1/providers/")) {
     const service = state.services.find((item) => path === `/v1/providers/${item.service}`);
     return service ? ok(service) : null;
   }
@@ -350,7 +355,7 @@ function handle(state, method, path, body, language, query) {
       const fault = account.sequence?.length ? account.sequence.shift() : account.fault;
       const invalid = fault === "invalid_input" || action.inputSchema.required.some((key) => typeof input[key] !== "string")
         || (input.attachments !== undefined && (!Array.isArray(input.attachments) || input.attachments.some(
-          (file) => !file || typeof file.name !== "string" || typeof file.contentBase64 !== "string")));
+          (file) => !file || typeof (file.name ?? file.filename) !== "string" || typeof file.contentBase64 !== "string")));
       const out = invalid
         ? { status: 400, payload: { success: false, errorCode: "invalid_input", errorMessage: "Check the action schema." } }
         : typeof account.outputs?.[actionId] === "function" ? account.outputs[actionId](input)

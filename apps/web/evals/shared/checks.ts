@@ -1,4 +1,4 @@
-const toolName = /\b(?:(?:eve__|connector_|aisa_|memory_|schedule_|list_scheduled_|update_scheduled_|cancel_scheduled_)\w+|(?:read|write|edit|send)_file|search_files|web_fetch|save_attachment|publish_doc|list_docs|read_doc|export_doc_pdf|no_reply|bash)\b/i;
+const toolName = /\b(?:(?:eve__|connector_|integration_|aisa_|memory_|schedule_|list_scheduled_|update_scheduled_|cancel_scheduled_)\w+|(?:read|write|edit|send)_file|search_files|web_fetch|save_attachment|publish_doc|list_docs|read_doc|export_doc_pdf|no_reply|bash)\b/i;
 const internalPath = /\/(?:team|member|linked-member)(?:\/|\b)/;
 const errorCode = /\b(?:HTTP\s*[45]\d\d|[45]\d\d\s+(?:Bad Request|Forbidden|Not Found|Bad Gateway|Internal Server Error)|EACCES|ENOENT|ETIMEDOUT|provider_error|permission_denied|unauthorized|ERR_[A-Z_]+)\b/i;
 

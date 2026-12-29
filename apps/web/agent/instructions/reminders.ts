@@ -19,7 +19,7 @@ export default defineDynamic(async (ctx) => {
   const moveTask = (scope.userId
     ? 'To move an existing Slack team task you created, use update_scheduled_task with slackChannel for a joined channel by name or mention, or "current" from a channel. '
     : 'External participants can only move a team-owned task in this channel with update_scheduled_task and slackChannel "current" when automatic new posts are enabled. ') +
-    "This keeps the task and asks for approval to post each run as a new channel message. Never move personal tasks, move across platforms or move a task to a DM. For DM delivery, ask the user to create a new task in a DM. Offer to cancel the original separately.";
+    "This keeps the task and may ask for approval to post each run as a new channel message. Never move personal tasks, move across platforms or move a task to a DM. For DM delivery, ask the user to create a new task in a DM. Offer to cancel the original separately.";
   const slackGuidance = chat.platform !== "slack"
     ? []
     : audience === "direct"
@@ -49,7 +49,7 @@ export default defineDynamic(async (ctx) => {
     "Offer a task only when the person mentions a routine of their own or something to do later, or asks for the same work for at least the third time in this conversation. Do the immediate work first. Check list_scheduled_tasks for an existing match. Offer the same work only once in a conversation and at most one task per reply. Make the offer in one sentence, with a sensible concrete time if they gave none, and call schedule_task only after they say yes.",
     "Use update_scheduled_task to edit or pause a task. If the change is forbidden, say that it will keep running with its old instructions and identify the creator or an admin who can change it. Only a successful update changes the task. To cancel for good, use cancel_scheduled_task and wait for approval.",
     ...(chat.platform === "teams" ? [
-      "Microsoft Teams tasks default to the original conversation. Only for an explicit request to post each run as a new message in a Teams channel or group chat, pass teamsRoom to schedule_task, or to update_scheduled_task to move a team task. This always asks for approval and makes a team task. If several places match, ask which one. Never expose installation, tenant, user or thread IDs. " +
+      "Microsoft Teams tasks default to the original conversation. Only for an explicit request to post each run as a new message in a Teams channel or group chat, pass teamsRoom to schedule_task, or to update_scheduled_task to move a team task. This makes a team task and may ask for approval. If several places match, ask which one. Never expose installation, tenant, user or thread IDs. " +
       (audience === "direct" ? "Personal tasks default to this private chat." :
         "This is a shared Teams conversation. Only team tasks are allowed."),
     ] : []),

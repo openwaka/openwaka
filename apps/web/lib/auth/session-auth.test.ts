@@ -101,13 +101,14 @@ describe("org API session auth", () => {
   });
 
   it("names the user only to the app, which asks: tabs opened before this field reject an answer with it", async () => {
-    const image = "https://images.example.test/mallory.png";
-    await db.update(tables.user).set({ image }).where(eq(tables.user.id, mallory));
-    for (const [id, picture] of [[alice, null], [mallory, image]] as const) {
+    await db.update(tables.user).set({ image: "data:image/webp;base64,UklGRg==" }).where(eq(tables.user.id, mallory));
+    // The picture is an address, never the stored bytes.
+    for (const [id, picture] of [[alice, /^null$/], [mallory, new RegExp(`^/api/members/${mallory}/photo\\?v=[a-f0-9]{64}$`)]] as const) {
       setSessionResolverForTests(async () => id);
       const context = async (query: string) => (await resolveMeContext(new Request(`http://localhost/api/me/context${query}`))).body as MeContextBody;
       const { user, ...rest } = await context("?user");
-      assert.deepEqual(user, { name: id.slice(0, 8), image: picture });
+      assert.equal(user?.name, id.slice(0, 8));
+      assert.match(String(user?.image), picture);
       assert.deepEqual(await context(""), rest);
       assert.deepEqual(await context("?goals=1&activity=1"), { ...rest, ...(rest.orgId && { goals: true }) }, "what the web pages ask for");
       assert.deepEqual(Object.keys(rest), ["userId", "orgId", "role", "organizations", "canCreateTeam"]);

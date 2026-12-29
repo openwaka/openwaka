@@ -31,7 +31,7 @@ export type SocialOperation = {
   description: string;
   capability: string | null;
   scope: SocialScope;
-  /** Chooses who a connected account acts as, or where it posts by default, so only a team admin runs it, in a direct chat. */
+  /** Chooses who a connected account acts as, or where it posts by default, so only a team admin runs it. */
   adminOnly: "identity" | "default" | null;
   params: Param[];
   body: Record<string, unknown> | null;
@@ -56,6 +56,8 @@ const EXCLUDED_PATH = new RegExp([
   "^/apis/v1/social/accounts/\\{accountId\\}/(?:blogs|bluesky-settings|business-partners|discord-|hubspot-|slack-|webhook-subscription)",
   // Creates another account, on a profile the request names.
   "^/apis/v1/social/accounts/\\{accountId\\}/gmb-locations/assign$",
+  // Sends a failed post again without a charge, and AIsa refuses it for a paid post. An update publishes it again and is charged.
+  "^/apis/v1/social/posts/\\{postId\\}/retry$",
 ].join("|"));
 // Which Facebook Page, LinkedIn organization or Google location a connected account acts as, for the whole team.
 const IDENTITY_PATH = /^\/apis\/v1\/social\/accounts\/\{accountId\}\/(?:facebook-page|linkedin-organization|gmb-locations)$/;
@@ -64,7 +66,7 @@ const DEFAULT_PATH = /^\/apis\/v1\/social\/accounts\/\{accountId\}\/(?:pinterest
 const ANCHORS = ["accountId", "accountIds", "profileId", "postId"];
 /** AIsa ids. Accounts and posts are checked against the team's profile; uploaded media cannot be checked. */
 const AISA_ID = /^(acc|pst|prf|med)_[0-9A-Za-z]{1,100}$/;
-const POST_PATH = /^\/apis\/v1\/social\/posts(?:\/\{postId\}(?:\/retry)?)?$/;
+const POST_PATH = /^\/apis\/v1\/social\/posts(?:\/\{postId\})?$/;
 const X_REMOVAL = "social.twitter_engagement.unpublish_x_post@1";
 
 function text(value: unknown) {
@@ -161,7 +163,7 @@ export type SocialCallInput = {
 
 /** What a post call does once it runs: publish now, schedule, keep as a draft, or (for an update) whatever the post already is. */
 type Delivery = "publish" | "schedule" | "draft" | null;
-type PostKind = "create" | "update" | "delete" | "retry";
+type PostKind = "create" | "update" | "delete";
 
 export type PreparedSocialCall = {
   operation: SocialOperation;
@@ -210,13 +212,13 @@ function checkTime(value: unknown, zone: unknown, field: string) {
 }
 
 function postDelivery(kind: PostKind, body: Record<string, unknown>): Delivery {
-  if (kind === "delete" || kind === "retry") return kind === "retry" ? "publish" : null;
+  if (kind === "delete") return null;
   const zone = body.timezone;
   if (zone !== undefined && zone !== null && !looksLikeIana(zone)) throw new Error(`timezone must be an IANA name such as America/New_York, not "${String(zone)}".`);
   let scheduled = checkTime(body.scheduledFor, zone, "scheduledFor");
   const targets = Array.isArray(body.platforms) ? body.platforms : [];
   if (kind === "create" && !targets.length) {
-    throw new Error("Pass platforms: one entry for each account the post goes to, with its accountId from social_list_accounts.");
+    throw new Error("Pass platforms: one entry for each account the post goes to, with its accountId from integration_search.");
   }
   if (targets.some((target) => typeof record(target)?.accountId !== "string")) throw new Error("Each entry in platforms needs the accountId of one of the team's accounts.");
   targets.forEach((target, index) => {
@@ -236,7 +238,6 @@ function postKind(op: SocialOperation): PostKind | null {
   if (op.method === "POST" && op.path === "/apis/v1/social/posts") return "create";
   if (op.method === "PUT" && op.path === "/apis/v1/social/posts/{postId}") return "update";
   if (op.method === "DELETE" && op.path === "/apis/v1/social/posts/{postId}") return "delete";
-  if (op.method === "POST" && op.path.endsWith("/retry")) return "retry";
   return null;
 }
 
@@ -328,14 +329,16 @@ function canonicalJson(value: unknown): string {
 }
 
 /** An uploaded file is the same one wherever it is served from, so its id is pinned instead of its links. */
-function pinnedMedia(item: unknown) {
+export function pinnedMedia(item: unknown) {
   const media = record(item);
   if (typeof media?.mediaId !== "string") return item;
   return Object.fromEntries(Object.entries(media).filter(([key]) => key !== "url" && key !== "thumbnailUrl"));
 }
 
+/** Without what the post costs: that settles on its own while the card is open. */
 function pinnedPost(post: StoredPost) {
-  return { ...post, media: post.media.map(pinnedMedia), targets: post.targets.map((target) => ({ ...target, customMedia: target.customMedia.map(pinnedMedia) })) };
+  const targets = post.targets.map((target) => Object.fromEntries(Object.entries({ ...target, customMedia: target.customMedia.map(pinnedMedia) }).filter(([key]) => key !== "charge")));
+  return { ...post, media: post.media.map(pinnedMedia), targets };
 }
 
 /**
@@ -402,7 +405,10 @@ export type PostPlan = {
   removed: { accountId: string | null; platform: string | null }[];
 };
 
-type StoredPost = {
+/** What AIsa charges for one platform of the post's current submission. `micros` is the final cost, or the hold until then. */
+type SocialCharge = { status: "pending" | "charged" | "released"; micros: number };
+
+export type StoredPost = {
   status: string | null;
   title: string | null;
   content: string | null;
@@ -411,7 +417,9 @@ type StoredPost = {
   timezone: string | null;
   targets: {
     accountId: string | null; platform: string | null; customContent: string | null; customMedia: unknown[]; scheduledFor: string | null;
-    platformSpecificData: Record<string, unknown> | null; status: string | null; retryable: boolean; live: boolean;
+    platformSpecificData: Record<string, unknown> | null; status: string | null; live: boolean;
+    /** Null for a platform AIsa never billed. */
+    charge: SocialCharge | null;
   }[];
 };
 
@@ -461,9 +469,7 @@ export function postPlan(call: PreparedSocialCall, stored: StoredPost | null): P
     : [];
   const requested = Array.isArray(body.platforms) ? body.platforms.map((value) => record(value) ?? {}) : null;
   if (requested && stored) requireStoredOptions(requested, stored);
-  const storedTargets = call.post.kind === "retry"
-    ? (stored?.targets ?? []).filter((target) => target.status === "failed" && target.retryable)
-    : call.post.kind === "delete" ? (stored?.targets ?? []).filter((target) => target.live) : stored?.targets ?? [];
+  const storedTargets = call.post.kind === "delete" ? (stored?.targets ?? []).filter((target) => target.live) : stored?.targets ?? [];
   const targets: PostTarget[] = requested
     ? requested.map((target) => {
       const custom = optionalText(target.customContent);
@@ -503,6 +509,16 @@ export function publicationMicros(pricing: SocialPricing, targets: PostTarget[])
   }, 0);
 }
 
+function parseCharge(value: unknown): SocialCharge | null {
+  const charge = record(value);
+  if (!charge) return null;
+  const micros = (field: unknown) => (typeof field === "number" && Number.isSafeInteger(field) && field >= 0 ? field : null);
+  const cost = micros(charge.customerCostMicrosUsd);
+  if (charge.status === "released") return { status: "released", micros: 0 };
+  // A final cost that cannot be read is not final.
+  return charge.status === "charged" && cost !== null ? { status: "charged", micros: cost } : { status: "pending", micros: micros(charge.reservedMicrosUsd) ?? 0 };
+}
+
 export function parseStoredPost(value: unknown): (StoredPost & { id: string; profileId: string | null }) | null {
   const item = record(value);
   if (typeof item?.id !== "string") return null;
@@ -513,14 +529,13 @@ export function parseStoredPost(value: unknown): (StoredPost & { id: string; pro
     media: list(item.mediaItems), scheduledFor: string(item.scheduledFor), timezone: string(item.timezone),
     targets: (Array.isArray(item.platforms) ? item.platforms : []).map((entry) => {
       const target = record(entry) ?? {};
-      const error = record(target.error);
       const status = string(target.status);
       return {
         accountId: string(target.accountId), platform: string(target.platform), customContent: optionalText(target.customContent),
         customMedia: list(target.customMedia), scheduledFor: string(target.scheduledFor),
         platformSpecificData: record(present(target.platformSpecificData)), status,
-        retryable: error?.retryHint !== "never",
         live: (status === "published" || status === "partial") && !target.removedAt,
+        charge: parseCharge(target.charge),
       };
     }),
   };
@@ -622,13 +637,13 @@ export function socialOperationDetail(op: SocialOperation) {
     name, required, ...(description && { description: clip(description, 300) }), ...(schema && { schema: trimSchema(schema, 1) }),
   });
   const notes = [
-    "Name accounts by accountId (acc_...) from social_list_accounts and posts by their pst_ id. Never pass profileId: Waka adds the team's profile.",
+    "Name accounts by accountId (acc_...) from integration_search and posts by their pst_ id. Never pass profileId: Waka adds the team's profile.",
     op.scope === "social:read"
       ? "Read: runs without approval."
       : "Change: the requesting member approves it on an approval card first. Scheduled runs cannot run it.",
   ];
   if (op.adminOnly) {
-    notes.push(`${op.adminOnly === "identity" ? "Chooses the Page, organization or location the account acts as" : "Sets where the account posts by default"} for the whole team: only a team admin can run it, in a direct chat with Waka.`);
+    notes.push(`${op.adminOnly === "identity" ? "Chooses the Page, organization or location the account acts as" : "Sets where the account posts by default"} for the whole team: only a team admin can run it.`);
   }
   if (postKind(op) === "create" || postKind(op) === "update") {
     notes.push(

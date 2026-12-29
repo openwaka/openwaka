@@ -13,8 +13,8 @@ export const DOC_DATA_MAX_BYTES = 256 * 1024;
 export const DOC_DATA_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 export const DOC_DATA_NAME = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/;
 
-/** `rows` is the path to the list, empty when the result is the list. `fields` are the only values kept from each row. */
-export type DocDataSelection = { rows: string; fields: string[] };
+/** `rows` is the path to the list, empty when the result is the list. `fields` are the only values kept from each row. `accountField` (Sites with sign-in only) scopes client rows to their account. */
+export type DocDataSelection = { rows: string; fields: string[]; accountField?: string };
 
 /** Derive the Site label from the current version. */
 export type DocKind = "doc" | "site";
@@ -63,10 +63,11 @@ function isDocDataPath(path: string) {
     part.length > 0 && part.length <= 100 && !/\p{Cc}/u.test(part) && !["__proto__", "constructor", "prototype"].includes(part));
 }
 
-export function isDocDataSelection({ rows, fields }: DocDataSelection) {
+export function isDocDataSelection({ rows, fields, accountField }: DocDataSelection) {
   return (rows === "" || isDocDataPath(rows)) && fields.length > 0 && fields.length <= DOC_DATA_MAX_FIELDS && fields.every(isDocDataPath)
     // `owner` next to `owner.name` would be two answers for one value.
-    && fields.every((field, index) => fields.every((other, at) => at === index || (other !== field && !other.startsWith(field + "."))));
+    && fields.every((field, index) => fields.every((other, at) => at === index || (other !== field && !other.startsWith(field + "."))))
+    && (accountField === undefined || (isDocDataPath(accountField) && fields.includes(accountField)));
 }
 
 function at(value: unknown, path: string) {
@@ -111,16 +112,43 @@ export function docDataFingerprint(sources: readonly DocDataSource[]) {
     : isPlain(value) ? Object.keys(value).sort().map(key => [key, sorted(value[key])]) : value;
   return JSON.stringify([...sources].sort((a, b) => a.name < b.name ? -1 : 1).map(s => [
     s.name, s.memberId, s.connectionId, s.customApiId, s.mcpServerId, s.operation, sorted(s.input), s.selection.rows, s.selection.fields, s.refreshMinutes,
+    ...(s.selection.accountField ? [s.selection.accountField] : []),
   ]));
 }
 
 /** What a page gets for one source. `updatedAt` is null when there is nothing to show. */
 export type DocDataView = { rows: unknown[]; updatedAt: string | null; stale: boolean };
 
+/** What a Site with sign-in gets for one source. `stopped` is true once the connected account or permission is revoked/disconnected. */
+export type SiteDataView = DocDataView & { stopped: boolean };
+
 export function docDataView(record: Pick<DocDataRecord, "data" | "fetchedAt" | "refreshMinutes">, now = new Date()): DocDataView {
   const age = record.fetchedAt ? now.getTime() - record.fetchedAt.getTime() : Infinity;
   if (record.data === null || age > DOC_DATA_MAX_AGE_MS) return { rows: [], updatedAt: null, stale: true };
   return { rows: JSON.parse(record.data) as unknown[], updatedAt: record.fetchedAt!.toISOString(), stale: age > record.refreshMinutes * 60_000 };
+}
+
+/** Server-side client isolation for live data in Sites with sign-in. Default-deny when `accountField` is absent. */
+export function filterDocRowsForAccount(rows: unknown[], accountField: string | undefined, account: string | null | undefined): unknown[] {
+  if (!accountField || !account) return [];
+  return rows.filter(row => {
+    const value = at(row, accountField);
+    return (typeof value === "string" || typeof value === "number") && String(value) === account;
+  });
+}
+
+export function siteDataView(
+  record: Pick<DocDataRecord, "data" | "fetchedAt" | "refreshMinutes" | "lastError" | "selection">,
+  viewer: { role: "team" | "client"; account?: string | null },
+  now = new Date(),
+): SiteDataView {
+  const base = docDataView(record, now);
+  const stopped = record.lastError === "not_allowed";
+  if (stopped) return { rows: [], updatedAt: null, stale: true, stopped: true };
+  const rows = viewer.role === "client"
+    ? filterDocRowsForAccount(base.rows, record.selection.accountField, viewer.account)
+    : base.rows;
+  return { ...base, rows, stopped: false };
 }
 
 /** Names the page asks for in plain sight. A computed name cannot be checked and gets no rows. */

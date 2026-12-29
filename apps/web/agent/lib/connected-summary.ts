@@ -299,7 +299,7 @@ export function formatConnectedSummaryForPrompt(summary: ConnectedSummary): stri
   });
   if (!list) return null;
   if (omittedCount > 0) {
-    return `Active integrations already connected and available in this chat: ${list}. Additional active integrations are omitted above for brevity — never assume an unlisted service is unconnected; call manual or connector_search_actions to check the full list. Use connected integrations directly when relevant instead of asking which account is connected or assuming nothing is connected.`;
+    return `Active integrations already connected and available in this chat: ${list}. Additional active integrations are omitted above for brevity — never assume an unlisted service is unconnected; call manual or integration_search to check the full list. Use connected integrations directly when relevant instead of asking which account is connected or assuming nothing is connected.`;
   }
-  return `Active integrations already connected and available in this chat: ${list}. Use them directly when relevant instead of asking which account is connected or assuming nothing is connected. For full capability/inventory questions, multiple accounts of the same service, or expired accounts, still call manual or connector_search_actions.`;
+  return `Active integrations already connected and available in this chat: ${list}. Use them directly when relevant instead of asking which account is connected or assuming nothing is connected. For full capability/inventory questions, multiple accounts of the same service, or expired accounts, still call manual or integration_search.`;
 }

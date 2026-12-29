@@ -77,7 +77,7 @@ export type PostAuthDestination = {
  */
 function joinsOrCreatesTeam(path: string): boolean {
   const bare = pathOnly(path);
-  return bare.startsWith("/invite/") || bare.startsWith("/join/") || bare === "/onboarding/org";
+  return bare.startsWith("/invite/") || bare.startsWith("/join/") || bare.startsWith("/welcome/") || bare === "/onboarding/org";
 }
 
 /**

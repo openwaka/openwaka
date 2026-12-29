@@ -1,8 +1,8 @@
 ---
 id: getting-started
+checked: 2026-12-28
 title: Erste Schritte
 summary: Von der Registrierung zum ersten Ergebnis: anmelden, ein Team erstellen oder beitreten, in der Konsole oder einer verknüpften Chat-App chatten, bei Bedarf einen Dienst verbinden und Waka etwas fragen.
-source: 5e2b3d64e289
 ---
 
 ## Überblick
@@ -17,7 +17,9 @@ Waka ist ein KI-Kollege im Web und, wenn eingerichtet, in WhatsApp, Telegram, iM
 
 ## Verwendung
 
-In Slack starten? Auf Wakas Slack-Seite Zu Slack hinzufügen wählen und in Slack zustimmen. Ohne Vorabkonto meldet Waka Sie per Slack-E-Mail an, erstellt ein Team mit Workspace-Namen und verbindet es. Verwalten Sie ein einziges Team ohne Slack, nutzt Waka dieses. Senden Sie eine DM.
+In Slack starten? Auf Wakas Slack-Seite Zu Slack hinzufügen wählen und in Slack zustimmen. Ohne Vorabkonto meldet Waka Sie per Slack-E-Mail an, erstellt ein Team mit Workspace-Namen und verbindet es. Verwalten Sie ein einziges Team ohne Slack, nutzt Waka dieses. Senden Sie eine DM. Verlangt die Installation [Early Access](early-access.md), geht das erst nach der Zusage. Einladungen und der automatische Beitritt zu einem Team brauchen keine.
+
+Die Zusage-E-Mail führt Sie anders zum Start: Öffnen Sie die Begrüßung, bestätigen Sie Ihre Antragsadresse und erstellen Sie das nach Ihrem Unternehmen benannte Team. Danach erhält es Guthaben. Gehören Sie bereits einem Team an, wählen Sie zuerst. Der Chat öffnet direkt mit einer kostenlosen Begrüßung zu Ihrer ersten Aufgabe; die folgenden Einrichtungsschritte bleiben für dieses Team freiwillig. Siehe [Early Access](early-access.md).
 
 1. Mit E-Mail und Passwort (beim ersten Mal Konto erstellen, mindestens 12 Zeichen) oder, falls verfügbar, sechsstelliger E-Mail-PIN anmelden. Eventuell stehen Google, Slack, Microsoft Teams und AIsa bereit. Slack und Teams fügen Vollmitglieder verbundener Workspaces oder Organisationen dem Team hinzu.
 2. Einladung oder Teamlink zuerst öffnen und dort anmelden. Sonst als Admin Team benennen und ohne Slack WhatsApp, Telegram, iMessage oder Webchat wählen. Bei Einstieg über einen Waka-Link, etwa aus Telegram ohne Verknüpfung, erstellt Waka das Team Default und öffnet den Link. Wo mehrere Teams erlaubt sind (etwa openwaka.com), später im Teammenü der Seitenleiste Team erstellen wählen. Eigene Installationen erlauben meist ein Team. Das erste Konto erstellt es, andere treten per Einladung, Link oder berechtigter Slack- oder Teams-Anmeldung bei.
@@ -27,7 +29,7 @@ In Slack starten? Auf Wakas Slack-Seite Zu Slack hinzufügen wählen und in Slac
 6. Wählen Sie unter Chat-Apps neben WhatsApp, Telegram oder iMessage **Verbinden** für Ihr eigenes Konto. Admins verbinden den Workspace des Teams über **Zu Slack hinzufügen**.
 7. Unter Integrationen Dienste zum Lesen und Handeln verbinden.
 8. Etwa um eine Link-Zusammenfassung oder montags um 9 Uhr offene Aufgaben bitten. Waka fragt bei Bedarf nach Freigabe.
-9. Antworten und geplante Ergebnisse kommen meist im selben Chat, Dateien im Web per privatem Link, sonst als Anhang. In [Slack](channel-slack.md) Kollegen-DMs bestätigen oder Teamberichte in Kanäle verlegen. `!stop` stoppt Antworten, `!mute` pausiert den Kanal-Thread.
+9. Antworten und geplante Ergebnisse kommen meist im selben Chat, Dateien im Web per privatem Link, sonst als Anhang. In [Slack](channel-slack.md) DMs an Kollegen senden oder Teamberichte in Kanäle verlegen. `!stop` stoppt Antworten, `!mute` pausiert den Kanal-Thread.
 
 ## Grenzen
 
@@ -37,7 +39,7 @@ In Slack starten? Auf Wakas Slack-Seite Zu Slack hinzufügen wählen und in Slac
 - Ein Einladungslink macht Sie immer zum Mitglied; nur eine Einladung kann Sie zum Admin machen. Eine Einladung funktioniert nur für die E-Mail-Adresse, an die sie gesendet wurde.
 - Werden Sie auf einer Installation mit nur einem Team bei der Anmeldung nicht hinzugefügt, erscheint „Einladung anfordern“. Fragen Sie einen Admin oder nutzen Sie den Einladungslink des Teams.
 - Ein Team kann bis zu 100 Mitglieder haben, ohne Personen, die Waka nur über Slack oder Microsoft Teams nutzen.
-- Wo die Abrechnung aktiv ist (auf openwaka.com ist sie es), hat Ihr zuerst erstelltes Team Anspruch auf ein Start-Guthaben: standardmäßig 2,50 US-Dollar zum Start, einmalig weitere 10 US-Dollar für Slack oder Microsoft Teams (falls verfügbar), weitere 2,50 US-Dollar nach dem Verknüpfen einer Chat-App und weitere 10 US-Dollar, sobald jemand dem Team beitritt oder das Team einen Tarif bucht. Siehe [Guthaben und Abrechnung](credits-and-billing.md). Spätere Teams starten mit null.
+- Bei aktiver Abrechnung können berechtigte Konten einmal [Startguthaben](credits-and-billing.md) erhalten. Die Teamprämie erfordert zwei Mitglieder mit bestätigter E-Mail oder ein kostenpflichtiges Abo.
 
 ## Häufige Irrtümer
 

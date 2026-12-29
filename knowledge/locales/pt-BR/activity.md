@@ -2,20 +2,22 @@
 id: activity
 title: Atividade: o que aguarda você e o que foi resolvido
 summary: Veja em uma página as aprovações, perguntas de metas e automações por horário que aguardam você e como as anteriores terminaram. Abra cada item onde ele é resolvido, dispense ou remova.
-source: 161b9f78bf19
 ---
 
 ## O que faz
 
-**Atividade**, no menu do console, lista o que precisa de você e o que já foi resolvido. O número ao lado conta os itens pendentes que você ainda não abriu.
+**Atividade**, no menu do console, reúne em uma única página o que precisa de você, as solicitações de acesso a documentos que você enviou e o que já foi resolvido. O número ao lado conta os itens pendentes não lidos mais as solicitações de acesso a documentos aguardando sua decisão.
 
 **Aguardando você** reúne:
 
 - Cartões de aprovação que a Waka enviou a você no chat na web, Slack, Teams, WhatsApp, Telegram ou iMessage.
 - Perguntas que a Waka faz enquanto trabalha em uma meta que você iniciou.
 - Suas automações por horário cuja última execução falhou, foi perdida, ficou bloqueada ou pergunta se deve continuar.
+- Solicitações de colegas pedindo acesso a um documento restrito que você criou (ou cujo autor saiu da equipe, se você for admin). Você pode escolher **Permitir visualização** ou **Não permitir** diretamente ali. Apenas quem recebe acesso é avisado.
 
-**Resolvidos** guarda esses itens por dia e mostra como cada um terminou: aprovado, recusado, respondido, expirado, retirado ou dispensado. Também lista as outras execuções das suas automações por horário e o canal que recebeu o resultado. Um ponto marca um novo resultado.
+**Enviadas por você** aparece quando você solicitou acesso a um documento nos últimos 14 dias. O título do documento aparece assim que você tiver acesso; caso contrário, o item continua como enviado, sem confirmar se o documento existe ou se foi recusado.
+
+**Resolvidos** guarda os itens concluídos por dia e mostra como cada um terminou: aprovado, recusado, respondido, expirado, retirado, dispensado, ou permitida, recusada ou encerrada para solicitações de documentos. Também lista as outras execuções das suas automações por horário e o canal que recebeu o resultado. Um ponto marca um novo resultado.
 
 ## Disponibilidade e pré-requisitos
 
@@ -23,14 +25,15 @@ Todos os membros têm a página. Se você não a vê, ela não foi ativada na su
 
 ## Como usar
 
-1. Abra **Atividade**. Para ver só um tipo, escolha um app, **Metas** ou **Automações** no topo.
-2. Escolha um item. Uma aprovação abre a mensagem no Slack ou no Teams, o seu pedido no grupo ou canal do Teams, ou o chat em que está. Uma meta abre a página dela. Uma automação abre aquela execução.
+1. Abra **Atividade**. Para ver só um tipo, escolha um app, **Metas**, **Automações** ou **Solicitações** no topo.
+2. Escolha um item. Uma aprovação abre a mensagem no Slack ou no Teams, o seu pedido no grupo ou canal do Teams, ou o chat em que está. Uma meta abre a página dela. Uma automação abre aquela execução. Em uma solicitação recebida, escolha **Permitir visualização** ou **Não permitir** diretamente na linha, ou abra o link do documento.
 3. Resolva por lá. O item passa sozinho para **Resolvidos**.
 4. Para deixar de lado um item pendente, escolha **Dispensar**. Para tirar da página um item resolvido, escolha **Remover**, em uma tela larga. **Desfazer**, na mensagem que aparece, reverte as duas ações.
 
 ## Limites
 
-- Não é possível aprovar nesta página. Use os botões do cartão ou responda no próprio chat. Veja [Aprovações](approvals.md).
+- Cartões de aprovação não podem ser aprovados nesta página; use os botões do cartão ou responda no próprio chat. Veja [Aprovações](approvals.md). Solicitações recebidas de acesso a documentos podem ser respondidas diretamente nesta página.
+- As solicitações ficam disponíveis por 14 dias e depois expiram e saem da lista. A seção **Enviadas por você** nunca confirma se um documento existe ou se foi recusado.
 - Só você vê a sua página. Nem admins podem abri-la.
 - Uma aprovação aguarda até ser respondida, retirada ou perder a validade. Um cartão do Teams, uma [etapa de uma automação por horário](automation-approvals.md) e a prévia para um canal externo do Slack expiram após 24 horas.
 - Uma execução aguarda por 7 dias ou até a automação ser executada de novo. Depois passa para **Resolvidos**. Uma execução que concluiu só parte do trabalho vai direto para lá.

@@ -50,7 +50,7 @@ Waka emails invitations when email is set up. Otherwise, admins share links priv
 ## Limits and boundaries
 
 - Limit: 100 members, excluding Slack-only and Teams-only users. Members labeled Teams cannot become admins.
-- An installation your organization runs has one team unless its operator turns on several. People join it by invitation, invite link, or Slack or Teams sign-in.
+- Own installations default to one team. [Early access](early-access.md) can gate creation, never invitations or eligible automatic joining.
 - An invite link always adds members. Only an email invitation can add an admin.
 - The last admin cannot leave, be removed or be made a member. Hand over admin first. Deleting your Waka account from Profile follows the same sole-admin rule when other console members remain; see [Data and privacy](data-and-privacy.md).
 - On Members you cannot change your own role or remove yourself.
@@ -61,6 +61,6 @@ Waka emails invitations when email is set up. Otherwise, admins share links priv
 ## Common misconceptions
 
 - "Admins can read my private files or use my private accounts." No. Admin rights cover team settings and shared resources, not your files, accounts you have not shared with them or personal memory.
-- “Only admins can use the Team page.” All members can view settings and choose their [personal model](model-selection.md).
+- “Only admins can use the Team page.” All can view settings and pick a [model](model-selection.md) if unlocked.
 - "Leaving a team deletes the team." No. The team and its shared files stay for everyone else; only an admin can delete a team, from the Team page.
 - "Disconnecting Slack removes Slack-only members at once." No. That takes up to 14 business days.

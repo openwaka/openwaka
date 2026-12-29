@@ -5,6 +5,7 @@ import { connectorToolName, sendsDraft } from "./connector-approval";
 import { ROW_BREAK, whatsappBatchText } from "@waka/protocol/batch-selection";
 import type { Locale } from "../../lib/locale";
 import { rowLine, shownPart, shownPartLine } from "@waka/protocol/shown-part";
+import { formatBytes } from "../../lib/skills-model";
 import type { ConnectorBatch } from "./connector-batch";
 import { chunkPlainText } from "./slack-markdown";
 import { reviewModal } from "./slack-review-modal";
@@ -151,6 +152,23 @@ export function addresses(text: string) {
   return [...parts, part].map(part => part.trim()).filter(Boolean);
 }
 
+/** Show inline mail attachments without copying their bytes into the review. The call input stays intact. */
+function attachmentReview(input: Record<string, unknown> = {}) {
+  if (!Array.isArray(input.attachments)) return input;
+  return {
+    ...input,
+    attachments: input.attachments.map((attachment: unknown) => {
+      if (!attachment || typeof attachment !== "object") return attachment;
+      const { filename, name, contentBase64, ...other } = attachment as Record<string, unknown>;
+      if (typeof contentBase64 !== "string") return attachment;
+      const fileName = typeof filename === "string" ? filename : typeof name === "string" ? name : "";
+      const size = formatBytes(Buffer.from(contentBase64, "base64").length);
+      const label = fileName ? `${fileName} (${size})` : size;
+      return Object.keys(other).length ? { name: label, ...other } : label;
+    }),
+  };
+}
+
 /** Apply the card's field checks, including service-specific IDs, before sending input to a decision model. */
 export function reviewableConnectorInput(item: Item) {
   try {
@@ -291,7 +309,7 @@ function shorten(item: Item, kind: Kind, excerpt: number) {
     if (typeof value !== "string" || keep || place.test(name)) return value;
     return cut(displayText(value, false), textField.test(name) ? excerpt : Math.max(LONG, excerpt));
   }
-  const input = Object.fromEntries(Object.entries(item.input ?? {}).map(([key, value]) => [key, visit(key, value)]));
+  const input = Object.fromEntries(Object.entries(item.input ?? {}).map(([key, value]) => [key, visit(key, value, key === "attachments")]));
   return {
     input,
     rows: lists.length === 1 ? { shown: SHOWN_ROWS, total: lists[0]!.list.length } : undefined,
@@ -318,8 +336,8 @@ function reviewLines(value: unknown): string[] {
 /** Everything a pending single or batch call, or a Slack post, will send, from its own input. */
 export function reviewText(call: unknown) {
   const { input, items, text } = (nested(call) ? call : {}) as { input?: unknown; items?: unknown; text?: unknown };
-  if (!Array.isArray(items)) return nested(input) ? reviewLines(input).join("\n") : typeof text === "string" ? text : "";
-  return items.flatMap((item, i) => labelled(`${i + 1}.`, reviewLines((item as Item).input ?? {}))).join("\n");
+  if (!Array.isArray(items)) return nested(input) ? reviewLines(attachmentReview(input as Record<string, unknown>)).join("\n") : typeof text === "string" ? text : "";
+  return items.flatMap((item, i) => labelled(`${i + 1}.`, reviewLines(attachmentReview((item as Item).input)))).join("\n");
 }
 
 /** Never offer "View all" when Slack cannot show all of it. */
@@ -450,6 +468,7 @@ function channelNotice(service: string, sharedBy: string | null | undefined, loc
 export function singlePrompt(item: Item & { reason?: ReviewReason; account?: string; scope?: "personal" | "team"; sharedBy?: string | null; language?: Locale; canAlwaysApprove?: boolean; channelService?: string; direct?: boolean; frame?: { top: string; tool: string; bottom: string[] } }, channel = "waka-whatsapp", catalog?: CatalogAction) {
   const locale = item.language ?? "en";
   const kind = actionKind(item.actionId, catalog);
+  item = { ...item, input: attachmentReview(item.input) };
   const reason = item.reason && reasonCopy[item.reason][locale];
   const web = channel === "waka-web";
   const slack = channel === "waka-slack";
@@ -552,6 +571,7 @@ function fileReview(items: ConnectorBatch["items"], locale: Locale, web: boolean
 
 export function batchPrompt(input: ConnectorBatch & { channelService?: string; sharedBy?: string | null; direct?: boolean }, channel = "waka-whatsapp", catalog?: Map<string, CatalogAction>) {
   const locale = input.language ?? "en";
+  input = { ...input, items: input.items.map(item => ({ ...item, input: attachmentReview(item.input) })) };
   const count = input.items.length;
   const kinds = input.items.map(item => actionKind(item.actionId, catalog?.get(item.actionId)));
   const emails = kinds.every(kind => kind === "email");
@@ -614,7 +634,7 @@ export function batchPrompt(input: ConnectorBatch & { channelService?: string; s
 export function permissionPrompt(
   input: { account: string; service: string; scope: "personal" | "team" },
   changes: { actionId: string; from: "off" | "ask" | "auto" | null; to: "off" | "ask" | "auto" | null }[],
-  locale: Locale, channel: string,
+  locale: Locale, channel: string, warning?: string,
 ) {
   const copy = {
     en: { heading: "Change tool permissions?", auto: "Auto", off: "Off", ask: "Ask", default: "Default" },
@@ -626,6 +646,7 @@ export function permissionPrompt(
   const prompt = [
     copy.heading, `${render(input.service)} · ${render(input.account)} (${scopeNames[input.scope][locale]})`,
     ...changes.map(({ actionId, from, to }) => `${render(actionId)} · ${copy[from ?? "default"]} → ${copy[to ?? "default"]}`),
+    ...(warning ? [warning] : []),
   ].join("\n");
   return reviewPrompt(prompt, channel);
 }

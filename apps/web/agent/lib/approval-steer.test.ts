@@ -31,7 +31,7 @@ async function fixture(t: TestContext, channel: typeof MEMBER_AUTHENTICATORS[num
     request: { kind: "approval", prompt: "Send it?", options: [{ id: "approve", label: "Approve" }, { id: "deny", label: "Deny" }] },
   };
   const current = { interactionId: "b", subject: { callId: "after" }, introducedAt: 15, status: "open", request: structuredClone(prior.request) };
-  const reply = { introducedAt: 8, consumedAt: 10, turnId: "turn", principal: { type: "user", id: "user" }, source: { channel } };
+  const reply = { parts: [{ kind: "text", text: "go ahead please" }], introducedAt: 8, consumedAt: 10, turnId: "turn", principal: { type: "user", id: "user" }, source: { channel } };
   const before = { callId: "before", owner: { runId: "first" }, capability: { kind: "tool", name: "invite" },
     input: { date: { hour: 14, day: 1 }, to: ["a", "b"] }, introducedAt: 4, status: "settled" };
   const repeat = { ...structuredClone(before), callId: "after", owner: { runId: "second" },
@@ -59,7 +59,7 @@ async function fixture(t: TestContext, channel: typeof MEMBER_AUTHENTICATORS[num
     "interaction.opened"(event) { cards.push(event.data.interactionId); },
     committed() {},
   };
-  installApprovalSteering(adapter);
+  installApprovalSteering(adapter, async (_session, _turn, _card, _prompt, words) => words === "go ahead please" ? "approve" : "ask");
   const pin = (callId: string, target: string) =>
     rememberConnectorTarget("task-run-target", "team", "user", JSON.stringify([session.id, callId]), target);
   if (pinned) await pin("before", pinned);
@@ -99,6 +99,8 @@ for (const channel of MEMBER_AUTHENTICATORS) test(channel + " submits only the u
 });
 
 const blocked: Record<string, (f: Awaited<ReturnType<typeof fixture>>) => void> = {
+  "question before an identical repeat": f => { f.reply.parts[0]!.text = "Who gets this?"; },
+  "a programmatic repeat": f => { Object.assign(f.repeat, { owner: { turnId: "turn" } }); },
   "other member": f => { f.auth.attributes.memberId = "other"; },
   "other organization": f => { f.auth.attributes.orgId = "other"; },
   "other principal on the delivery": f => { f.reply.principal.id = "other"; },
@@ -108,6 +110,9 @@ const blocked: Record<string, (f: Awaited<ReturnType<typeof fixture>>) => void> 
   "message that continues a run": f => { f.auth.attributes.continuesRun = "true"; },
   "missing verified Slack text": f => { f.payload.state.wakaTypedText = ""; },
   "scheduled run": f => { f.auth.attributes.scheduledOccurrenceId = "scheduled"; },
+  "a question followed by the same model call": f => { f.reply.parts[0]!.text = "Who will receive it?"; },
+  "an attachment alongside consent": f => { f.reply.parts.push({ kind: "file", text: "" }); },
+  "a harness call after a typed reply": f => { Object.assign(f.repeat, { owner: { turnId: "turn" } }); },
   "scheduled delivery": f => { Object.assign(f.reply.source, { scheduleId: "task" }); },
   "subagent session": f => { Object.assign(f.view.session, { parent: {} }); },
   "relayed browser request": f => { Object.assign(f.current, { origin: { sessionId: "child" } }); },
@@ -117,6 +122,8 @@ const blocked: Record<string, (f: Awaited<ReturnType<typeof fixture>>) => void> 
   "scheduled spending budget": f => { for (const c of [f.before, f.repeat]) Object.assign(c.input, { aisaBudgetUsd: 10 }); },
   "budget choice": f => { f.auth.attributes.budgetInteraction = "b"; },
   "always approve": f => { f.auth.attributes.alwaysApprove = "b"; },
+  "unified batch": f => { for (const c of [f.before, f.repeat]) { c.capability.name = "integration_execute"; Object.assign(c.input, { items: [] }); } },
+  "unified permissions": f => { for (const c of [f.before, f.repeat]) { c.capability.name = "integration_manage"; Object.assign(c.input, { action: "update_permissions" }); } },
   "batch": f => { f.prior.request.prompt = f.current.request.prompt = "Send 2 emails?\n• first\n• second"; },
   "second open card": f => { Object.assign(f.view.interactions, { other: { ...f.prior, interactionId: "other" } }); },
   "other parallel call": f => { Object.assign(f.view.calls, { other: { ...f.repeat, callId: "other" } }); },

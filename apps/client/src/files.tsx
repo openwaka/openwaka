@@ -41,8 +41,8 @@ export function readReply(markdown: string): { files: Attachment[]; document: Te
 }
 
 /**
- * The pictures of the conversation. Their addresses ask for this app's session, which `Image` cannot send, so the app reads
- * them itself. They stay for as long as the conversation does, because its rows are reused while it scrolls.
+ * Pictures from the Waka server. Their addresses ask for this app's session, which `Image` cannot send, so the app reads them
+ * itself. They stay for as long as the conversation or the page does, because rows are reused while it scrolls.
  */
 export function createPictures() {
   const pictures = new Map<string, Signal<Picture | null | undefined>>();
@@ -50,7 +50,8 @@ export function createPictures() {
 
   async function read(url: string) {
     // Only the Waka server may see the session.
-    const response = await api(new URL(serverUrl(url)).pathname);
+    const { pathname, search } = new URL(serverUrl(url));
+    const response = await api(pathname + search);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     return await response.blob();
   }

@@ -2,7 +2,6 @@
 id: partner-program
 title: Programa de parceiros
 summary: Como consultores, agências e criadores podem indicar novas equipes para a Waka em openwaka.com e ganhar 20% de comissão, e quem e quais pagamentos são elegíveis.
-source: 6893d89515fb
 ---
 
 ## O que faz

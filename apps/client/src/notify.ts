@@ -1,5 +1,7 @@
 import { effect, lifecycle, Notifications, openUrl, platform, signal, Storage, untracked, type NotificationPermission } from "nsh";
 
+import type { News } from "../../../packages/protocol/src/news";
+
 const ANSWER = "notify";
 /** Where the person lets an app notify them again after they have said no. */
 const SYSTEM_SETTINGS = platform.os === "windows" ? "ms-settings:notifications" : "x-apple.systempreferences:com.apple.Notifications-Settings.extension";
@@ -35,11 +37,11 @@ export async function setNotifies(on: boolean) {
   if (on) permission.set(await Notifications.requestPermission());
 }
 
-/** Something that waits for the person. It is news again when its `mark` changes. */
-export type News = { id: string; title: string; body: string; mark: string };
-
-/** Tells the person what is new while they look elsewhere. `news` gives null until it is read, and what it holds then is not new. */
-export function tell(news: () => News[] | null) {
+/**
+ * Tells the person what is new while they look elsewhere. `news` gives null until it is read, and what it holds then is not
+ * new. Something in it is news again when its `mark` changes.
+ */
+export function tell(news: () => (News & { id: string; mark: string })[] | null) {
   if (!platform.desktop) return;
   let known: Map<string, string> | null = null;
   effect(() => {

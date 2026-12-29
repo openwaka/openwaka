@@ -17,11 +17,24 @@ test("skills: preview a repository, replace one team skill and preserve its swit
   const zip = zipFiles([
     { path: "SKILL.md", data: manifest(external, "First version") },
     { path: "old.txt", data: "Obsolete instructions" },
+    { path: "scripts/check.py", data: "print('<script>text only</script>')\n" },
   ]);
   await page.goto("/skills");
   const upload = page.getByRole("button", { name: "Upload skill", exact: true }).first();
   await upload.click({ timeout: 60_000 });
   let dialog = page.getByRole("dialog");
+  await dialog.getByTestId("skill-zip-input").setInputFiles({ name: "sales-brief.zip", mimeType: "application/zip", buffer: zip });
+  await dialog.getByRole("button", { name: /scripts\/check.py/ }).click();
+  await dialog.getByText("print('<script>text only</script>')").waitFor();
+  await dialog.getByRole("button", { name: /^SKILL\.md/ }).click();
+  await dialog.getByText("name: sales-brief").waitFor();
+  t.assert.equal(await dialog.locator("script").count(), 0);
+  await t.screenshot(page, "zip-source-preview", { caption: "Read the instruction header and marked script as source before importing." });
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await dialog.waitFor({ state: "hidden" });
+  t.assert.deepEqual((await t.api(admin, `/api/orgs/${team.id}/skills`)).skills, []);
+  await upload.click();
+  dialog = page.getByRole("dialog");
   await dialog.getByTestId("skill-zip-input").setInputFiles({ name: "sales-brief.zip", mimeType: "application/zip", buffer: zip });
   await dialog.getByRole("button", { name: "Upload skill" }).click();
   await page.getByRole("heading", { name: "First version" }).waitFor();
@@ -50,7 +63,8 @@ test("skills: preview a repository, replace one team skill and preserve its swit
   await t.screenshot(page, "choose-directory", { fullPage: false, caption: "仓库里有两个技能，管理员选择要导入的 sales 目录。" });
   await dialog.getByRole("button", { name: "sales", exact: true }).click();
   await dialog.getByText("Git commit " + commit).waitFor();
-  await dialog.getByText("Contains executable scripts").waitFor();
+  await dialog.getByRole("button", { name: /jobs\/total.py.*Script/ }).click();
+  await dialog.getByText("print('Weekly sales')").waitFor();
   await dialog.getByText("Ignored fields: model").waitFor();
   await dialog.getByText("Required connectors: shopify, gmail").waitFor();
   await dialog.getByText(/You cannot undo this/).waitFor();
@@ -81,7 +95,8 @@ test("skills: preview a repository, replace one team skill and preserve its swit
     { path: "jobs/total.py", data: files["sales/jobs/total.py"] },
   ]);
   await mobileDialog.getByTestId("skill-zip-input").setInputFiles({ name: "replacement.zip", mimeType: "application/zip", buffer: withScripts });
-  await mobileDialog.getByText("包含可执行脚本").waitFor();
+  await mobileDialog.getByRole("button", { name: /jobs\/total.py.*脚本/ }).click();
+  await mobileDialog.getByText("print('Weekly sales')").waitFor();
   await mobileDialog.getByRole("button", { name: "确认替换" }).waitFor();
   await t.screenshot(mobile, "mobile-zip-replacement", { fullPage: false, caption: "中文手机视图的本地 ZIP 导入同样显示脚本和不可撤销的覆盖提示。" });
   t.assert.deepEqual(page.errors, []);

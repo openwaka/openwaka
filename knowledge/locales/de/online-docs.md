@@ -2,7 +2,6 @@
 id: online-docs
 title: Online-Docs
 summary: Berichte und interaktive Dashboards veröffentlichen, Leserechte festlegen, denselben Link regelmäßig aktualisieren, Dateien herunterladen, Versionen wiederherstellen oder Docs löschen.
-source: 25a89a9f4444
 ---
 
 ## Überblick
@@ -19,7 +18,7 @@ Angemeldete oder verknüpfte Mitglieder können im Web-Chat, in Slack, WhatsApp,
 
 Auch in privaten Chats sind neue Docs standardmäßig für **Teammitglieder** sichtbar. Die erstellende Person und Team-Admins können die Freigabe unter **Teilen** ändern oder sie im Direktchat mit Waka einschränken. Vollmitglieder des verbundenen Slack-Workspaces können dem Team über „Mit Slack fortfahren“ beitreten. Über den Link eines Team-Docs öffnet sich dabei der richtige Workspace.
 
-- **Bestimmte Personen** beschränkt den Zugriff auf die erstellende Person, Admins und ausgewählte Teammitglieder. Lassen Sie die Liste leer, wenn nur Sie und die Admins Zugriff haben sollen. Entfernte Personen verlieren den Zugriff sofort. Angemeldete Teammitglieder ohne Zugriff können auf der Seite des Docs **Zugriff anfragen** wählen. Darüber entscheidet die Person, die es erstellt hat, oder die Admins, wenn sie nicht mehr im Team ist. Nur wer Zugriff bekommt, erhält eine Nachricht.
+- **Bestimmte Personen** beschränkt den Zugriff auf die erstellende Person, Admins und ausgewählte Teammitglieder. Lassen Sie die Liste leer, wenn nur Sie und die Admins Zugriff haben sollen. Entfernte Personen verlieren den Zugriff sofort. Angemeldete Teammitglieder ohne Zugriff können auf der Seite des Docs **Zugriff anfragen** wählen. Darüber entscheidet die Person, die es erstellt hat (oder die Admins, wenn sie nicht mehr im Team ist), im Chat oder unter **Aktivität**. Beide Seiten sehen dort aktive Anfragen der letzten 14 Tage; nur wer Zugriff bekommt, erhält eine Nachricht oder sieht den Dokumenttitel.
 - **Teammitglieder** erlaubt allen angemeldeten Mitgliedern des Teams den Zugriff.
 - **Öffentlicher Link** erlaubt allen mit dem Link, die aktuelle Version und künftige Aktualisierungen ohne Anmeldung zu lesen und herunterzuladen. Bestätigen Sie das Ein- oder Ausschalten. Bereits geladene Kopien lassen sich nicht zurückrufen.
 
@@ -31,7 +30,7 @@ Wenn bei einem öffentlichen Doc unter **Teilen** die Option **Eigene Domain** e
 
 - Bitten Sie im Direktchat um ein privates Dashboard mit Kundenfilter, das montags bis freitags morgens unter demselben Link aktualisiert wird. Die persönliche Automatisierung behält die Zugriffsrechte bei.
 - Geben Sie für die Freigabe eines neuen Docs an bestimmte Personen Namen oder Team-E-Mail-Adressen an. Nutzen Sie bei gleichen Namen die E-Mail-Adresse.
-- „Nur Ana und Leo sollen das Onboarding-Doc öffnen können.“ Sie können auch Personen hinzufügen oder entfernen, ein Doc privat machen oder den öffentlichen Link ausschalten. Die Karte zeigt, wer es vorher und nachher öffnen kann. Im Einzelchat können Sie es für alle Teammitglieder oder alle mit dem Link freigeben. Prüfen Sie die Live-Daten. Auch künftige Versionen sind öffentlich herunterladbar.
+- „Nur Ana und Leo sollen das Onboarding-Doc öffnen können.“ Sie können auch Personen hinzufügen oder entfernen, ein Doc privat machen oder den öffentlichen Link ein- oder ausschalten. Die Karte zeigt, wer es vorher und nachher öffnen kann. Bitten Sie im Direktchat darum, den Zugriff einzuschränken oder ein eingeschränktes Doc für das Team freizugeben; den öffentlichen Link eines Team-Docs können Sie im Direktchat oder in einem internen Kanal ein- und ausschalten. Prüfen Sie die Live-Daten. Auch künftige Versionen sind öffentlich herunterladbar.
 - „Finde das Onboarding-Doc und ergänze einen Abschnitt zur Sicherheit.“ Waka findet das Doc, lädt die aktuelle Version in einen Entwurf im Workspace, bearbeitet es und veröffentlicht unter demselben Link eine neue Version. Ist das Doc öffentlich geteilt, bittet Waka Sie vor dem Veröffentlichen der Aktualisierung um Freigabe.
 - „Füge die CSV-Daten als Anhang zum Download bei.“ Waka kann Workspace-Dateien mit der veröffentlichten Version bündeln, sodass Lesende sie direkt aus dem Doc herunterladen können.
 - „Sende mir das Onboarding-Doc als PDF.“ Nennen Sie das Doc mit Link oder Titel. Sie können auch eine bestimmte Version anfordern. Passen mehrere Titel, fügen Sie den Link zum gewünschten Doc ein.

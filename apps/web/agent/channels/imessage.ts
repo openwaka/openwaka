@@ -1,4 +1,5 @@
 import { eventRunLive, settleChatEventRun, silentEvent } from "../lib/event-dispatch";
+import { startLinkedTurn } from "../lib/first-question";
 import { postLinkReply } from "../lib/channel-welcome";
 import { agentActor } from "../lib/product-events";
 import { createPostgresState } from "@chat-adapter/state-pg";
@@ -17,6 +18,7 @@ import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-not
 import { deliverFinalReply } from "../lib/final-reply";
 import { currentImessageLink, imessageAuth, verifyImessageScheduledRun } from "../lib/imessage-auth";
 import { imessageIntake } from "../lib/imessage-intake";
+import { expandImessageMarkdownLinks } from "../lib/imessage-markdown";
 import { imessageProvider } from "../lib/imessage-provider";
 import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, unfinishedRunLine, withholdScheduledRun } from "../lib/scheduled-result";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
@@ -141,7 +143,7 @@ async function createBridge(settings: ImessageSettings) {
     // Before intake, so an empty message does not use up a stranger's sign-in link.
     if (!message.text.trim() && message.attachments.length === 0) return;
     const isGroup = !provider.isDirect(thread, message);
-    const intake = await imessageIntake({ handle, threadId: thread.id, isGroup, text: message.text, line: settings.line, store: state });
+    const intake = await imessageIntake({ handle, threadId: thread.id, isGroup, text: message.text, hasFiles: message.attachments.length > 0, line: settings.line, store: state });
     // Also when nothing is said, so the sender can see that the message arrived.
     if (!isGroup) await connection.markRead(thread.id, message.id).catch(() => undefined);
     if (intake.kind === "ignore") return;
@@ -149,6 +151,17 @@ async function createBridge(settings: ImessageSettings) {
       // Logged, not thrown: on its shared lines Photon refuses to message a number the admin has not added, which an
       // unlinked sender may be.
       await postLinkReply("imessage", intake.welcome, () => thread.post(intake.text)).catch(() => console.warn(`Could not send the iMessage ${intake.reason} reply`));
+      return;
+    }
+    if (intake.kind === "linked_turn") {
+      await thread.startTyping().catch(() => undefined);
+      await startLinkedTurn("imessage", intake, async () => bridge.send(
+        await applySkillCommand(intake.text, intake.member.organizationId, "imessage"),
+        {
+          thread, idempotencyKey: message.id, context: [intake.context],
+          auth: imessageAuth(intake.member, { handle: intake.handle, threadId: thread.id }),
+        },
+      ), text => thread.post(text));
       return;
     }
     const attributes = await typedApprovalAttributes(state, {
@@ -208,7 +221,10 @@ export function imessageAdapterName() {
 export async function deliverImessage(threadId: string, message: string | PostableMarkdown) {
   const active = await configuredImessage();
   if (!active) throw new Error("imessage_not_configured");
-  const sent = await active.post(threadId, message);
+  const formatted = typeof message === "object" && "markdown" in message
+    ? { ...message, markdown: expandImessageMarkdownLinks(message.markdown) }
+    : message;
+  const sent = await active.post(threadId, formatted);
   return { messageId: sent.id, state: active.state };
 }
 

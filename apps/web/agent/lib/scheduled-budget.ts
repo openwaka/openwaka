@@ -7,9 +7,9 @@ import { sessions } from "eve/server";
 import { SessionStrandedError } from "eve/channels";
 import { SessionNotActiveError } from "eve/sessions";
 
+import type { ActivityChannel } from "../../lib/activity";
 import { inferApprovalLocale, localizeApprovalOutcome, localizeStepOutcome } from "@waka/protocol/approval-copy";
 import { approvalTitle } from "@waka/protocol/approval-details";
-import type { ActivityChannel } from "../../lib/activity";
 import { approvedAlways, consumeConnectorTarget, pendingActionPin } from "../../lib/connector-approval-target";
 import { emailLocale, type Locale } from "../../lib/locale";
 import { saveWaitingApproval } from "../../lib/waiting-approvals";

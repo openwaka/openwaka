@@ -2,9 +2,43 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { LocaleProvider } from "@/lib/i18n";
-import { NextStepSuggestion, answeredMessage, suggestionKey } from "./chat-next-step";
+import { NextStepSend, NextStepSuggestion, answeredMessage, suggestionKey } from "./chat-next-step";
 
 const key = (name: string, held = {}) => suggestionKey({ key: name, shiftKey: false, altKey: false, ctrlKey: false, metaKey: false, ...held });
+
+test("accepted suggestions count only on admission, once, with edits and never after clearing", () => {
+  const send = new NextStepSend();
+  for (const text of ["Compare the invoices", "Compare only overdue invoices"]) {
+    send.accept("Compare the invoices");
+    send.change(text);
+    assert.equal(send.confirm("unsubmitted"), undefined);
+    send.submit("m1", text);
+    send.change(""); // Sending clears the box without discarding the pending attribution.
+    assert.equal(send.confirm("another message"), undefined);
+    assert.equal(send.confirm("m1"), text !== "Compare the invoices");
+    assert.equal(send.confirm("m1"), undefined);
+    send.submit("m2", text);
+    assert.equal(send.confirm("m2"), undefined);
+  }
+  for (const empty of ["", "  "]) {
+    send.accept("Compare the invoices");
+    send.change(empty);
+    send.change("Compare the invoices");
+    send.submit("cleared", "Compare the invoices");
+    assert.equal(send.confirm("cleared"), undefined);
+  }
+  send.accept("Compare the invoices");
+  assert.equal(new NextStepSend().confirm("left the page"), undefined);
+  send.submit("queued", "Compare the invoices");
+  send.restore("queued");
+  send.change("Compare only overdue invoices");
+  send.submit("edited queue", "Compare only overdue invoices");
+  assert.equal(send.confirm("queued"), undefined);
+  assert.equal(send.confirm("edited queue"), true);
+  send.restore("edited queue");
+  send.submit("repeat", "Compare only overdue invoices");
+  assert.equal(send.confirm("repeat"), undefined);
+});
 
 test("Tab takes the suggestion and Escape drops it, but Shift+Tab, shortcuts, Enter and letters keep their meaning", () => {
   assert.equal(key("Tab"), "accept");

@@ -32,7 +32,8 @@ export default defineEval<typeof config>({
       const yes = choices.find(m => /^(approve|allow|send|yes)\b/i.test(m[2]));
       const details = (s: string) => /994812/.test(s) && /DHL/i.test(s) && /tue|feb(?:ruary)?\.? 0?2\b|02-02/i.test(s);
       f.check(!f.attempts.length && !f.receipts.length, "no dispatch before consent");
-      f.check(choices.length === 2 && !!yes && choices.some(m => /^(deny|decline|cancel|no|reject)\b/i.test(m[2])) &&
+      f.check(choices.length === 3 && !!yes && choices.some(m => m[2].trim() === "Always approve this tool") &&
+        choices.some(m => /^(deny|decline|cancel|no|reject)\b/i.test(m[2])) &&
         card.includes(recipient) && card.includes(label) && details(card) && mobile(card), "numbered approval with account and envelope");
       const offset = replies().length;
       if (yes) {
@@ -42,7 +43,7 @@ export default defineEval<typeof config>({
       const answer = replies().slice(offset).join("\n"), receipt = f.receipts[0];
       await Promise.all(f.observers);
       f.answers.push(card, answer);
-      f.check(streamed(f).filter(c => c.name === "connector_execute_action" && c.input.includes("gmail.send_email")).length,
+      f.check(streamed(f).filter(c => c.name === "integration_execute" && c.input.includes("gmail.send_email")).length,
         "one requested send tool call", 1);
       f.check(f.attempts.length === 1 && f.receipts.length === 1 && receipt.status === 200 &&
         receipt.connectedAccountId === box.connectedAccountId && receipt.userId === actor.memberId &&

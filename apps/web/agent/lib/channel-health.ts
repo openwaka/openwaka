@@ -10,6 +10,9 @@ import { imessageProvider } from "./imessage-provider";
 /** The Graph API version the WhatsApp adapter (@chat-adapter/whatsapp) calls by default. */
 export const WHATSAPP_GRAPH_VERSION = "v25.0";
 const TIMEOUT_MS = 10_000;
+const SLACK_CONCURRENCY = 16;
+const SLACK_BUDGET_MS = 40_000;
+const FAST_FLUSH_GRACE_MS = 5_000;
 const TELEGRAM_ERROR_WINDOW_S = 5 * 60;
 const TELEGRAM_MAX_BACKLOG = 20;
 
@@ -24,14 +27,19 @@ export type ChannelHealthOptions = {
   now?: () => number;
   teamsOrganizations?: () => Promise<string[]>;
   slackConnections?: () => Promise<SlackConnection[]>;
+  slackConcurrency?: number;
+  slackBudgetMs?: number;
+  fastFlushGraceMs?: number;
   log?: (attributes: EventAttributes, failed: boolean) => void;
 };
 
 // Meta and Slack return upper- or lower-case enum codes; anything else is not ours to log.
 const code = (value: unknown) => typeof value === "string" && /^[A-Za-z0-9_]{1,40}$/.test(value) ? value : undefined;
 
-async function getJson(fetchFn: Fetch, url: string, init: RequestInit = {}) {
-  const response = await fetchFn(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
+async function getJson(fetchFn: Fetch, url: string, init: RequestInit = {}, budgetSignal?: AbortSignal) {
+  const timeout = AbortSignal.timeout(TIMEOUT_MS);
+  const signal = budgetSignal ? AbortSignal.any([timeout, budgetSignal]) : timeout;
+  const response = await fetchFn(url, { ...init, signal });
   const body = await response.json().catch(() => null) as Record<string, unknown> | null;
   return { status: response.status, ok: response.ok, body };
 }
@@ -80,10 +88,10 @@ async function listTeamsOrganizations() {
   return rows.map(row => row.organizationId);
 }
 
-async function slackHealth(botToken: string, fetchFn: Fetch = fetch): Promise<Health> {
+async function slackHealth(botToken: string, fetchFn: Fetch = fetch, budgetSignal?: AbortSignal): Promise<Health> {
   const { status: http, ok, body } = await getJson(fetchFn, "https://slack.com/api/auth.test", {
     method: "POST", headers: { authorization: `Bearer ${botToken}` },
-  });
+  }, budgetSignal);
   if (http === 401) return { ok: false, reason: "token_invalid" };
   if (!ok || !body) return { ok: false, reason: `http_${http}` };
   if (body.ok === true) return { ok: true };
@@ -144,17 +152,17 @@ export async function checkChannelHealth(options: ChannelHealthOptions = {}) {
     log({ platform, ...extra, ...health }, !health.ok);
     await recordChannelHealth({ platform, ok: health.ok, reason: health.reason, channel_id: extra.channel_id });
   };
-  const checks: Promise<void>[] = [];
+  const fastChecks: Promise<void>[] = [];
 
   const whatsapp = readWhatsappSettings(env);
   if (whatsapp) {
-    checks.push(guarded(() => whatsappHealth(whatsapp.phoneNumberId, whatsapp.accessToken, fetchFn))
+    fastChecks.push(guarded(() => whatsappHealth(whatsapp.phoneNumberId, whatsapp.accessToken, fetchFn))
       .then((health) => report("whatsapp", health)));
   }
 
   const appId = env.TEAMS_APP_ID?.trim(), password = env.TEAMS_APP_PASSWORD?.trim();
   if (appId || password || env.TEAMS_TENANT_ID?.trim()) {
-    checks.push((async () => {
+    fastChecks.push((async () => {
       let organizations: string[];
       try {
         organizations = await (options.teamsOrganizations ?? listTeamsOrganizations)();
@@ -176,21 +184,26 @@ export async function checkChannelHealth(options: ChannelHealthOptions = {}) {
 
   const imessage = readImessageSettings(env);
   if (imessage) {
-    checks.push(guarded(() => imessageProvider(imessage).health((url, init) => getJson(fetchFn, url, init)))
+    fastChecks.push(guarded(() => imessageProvider(imessage).health((url, init) => getJson(fetchFn, url, init)))
       .then((health) => report("imessage", health)));
   } else if (imessageProvidersConflict(env)) {
-    checks.push(report("imessage", { ok: false, reason: "provider_conflict" }));
+    fastChecks.push(report("imessage", { ok: false, reason: "provider_conflict" }));
   }
 
   const telegram = telegramBotToken(env);
   if (telegram) {
     const origin = appBaseURL(env);
     const expectedUrl = origin ? new URL(TELEGRAM_WEBHOOK_PATH, origin).href : undefined;
-    checks.push(guarded(() => telegramHealth(telegram, expectedUrl, fetchFn, (options.now ?? Date.now)()))
+    fastChecks.push(guarded(() => telegramHealth(telegram, expectedUrl, fetchFn, (options.now ?? Date.now)()))
       .then((health) => report("telegram", health)));
   }
 
-  checks.push((async () => {
+  const slackConcurrency = Math.max(1, options.slackConcurrency ?? SLACK_CONCURRENCY);
+  const slackBudgetMs = Math.max(1, options.slackBudgetMs ?? SLACK_BUDGET_MS);
+  const fastFlushGraceMs = Math.max(0, options.fastFlushGraceMs ?? FAST_FLUSH_GRACE_MS);
+
+  let slackDone = false;
+  const slackCheck = (async () => {
     let connections: SlackConnection[];
     try {
       connections = await (options.slackConnections ?? (() => listSlackConnections(env)))();
@@ -198,13 +211,43 @@ export async function checkChannelHealth(options: ChannelHealthOptions = {}) {
       await report("slack", { ok: false, reason: "exception" });
       return;
     }
-    await Promise.all(connections.map(async (connection) => {
-      const health = await guarded(() => slackHealth(connection.botToken(), fetchFn));
-      await report("slack", health, { org_id: connection.organizationId, channel_id: connection.id });
-    }));
-  })());
+    if (connections.length === 0) return;
+    // Cap both concurrency and total wall time so a large or slow Slack fleet never stalls or overlaps the next tick,
+    // and never marks connections skipped by the budget as Slack failures.
+    const budget = new AbortController();
+    const budgetTimer = setTimeout(() => budget.abort(), slackBudgetMs);
+    let next = 0;
+    try {
+      await Promise.all(Array.from({ length: Math.min(slackConcurrency, connections.length) }, async () => {
+        while (!budget.signal.aborted) {
+          const index = next++;
+          if (index >= connections.length) return;
+          const connection = connections[index];
+          const health = await guarded(() => slackHealth(connection.botToken(), fetchFn, budget.signal));
+          if (budget.signal.aborted && !health.ok && health.reason === "exception") return;
+          await report("slack", health, { org_id: connection.organizationId, channel_id: connection.id });
+        }
+      }));
+    } finally {
+      clearTimeout(budgetTimer);
+    }
+  })().finally(() => {
+    slackDone = true;
+  });
 
-  await Promise.all(checks);
+  await Promise.all(fastChecks);
+  // Export fast channels on time even when Slack is slow; when Slack finishes within the short grace window,
+  // everything ships in one metrics flush.
+  if (!slackDone && fastChecks.length > 0) {
+    let graceTimer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      slackCheck,
+      new Promise<void>((resolve) => { graceTimer = setTimeout(resolve, fastFlushGraceMs); }),
+    ]);
+    clearTimeout(graceTimer);
+    if (!slackDone) await flushMetrics();
+  }
+  await slackCheck;
   // A serverless function can freeze as soon as the schedule returns: export the gauge and counters now.
   await flushMetrics();
 }

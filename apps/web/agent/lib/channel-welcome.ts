@@ -2,18 +2,23 @@ import { captureProductEvent } from "../../lib/analytics/product-server";
 
 export type WelcomeRecipient = { userId: string; orgId: string };
 
-export async function postLinkReply(
-  channel: "whatsapp" | "telegram" | "imessage",
+type Channel = "whatsapp" | "telegram" | "imessage";
+
+export function recordLinkWelcome(channel: Channel, recipient: WelcomeRecipient, outcome: "success" | "failed") {
+  captureProductEvent("waka_channel_welcome_sent", { ...recipient, source: "agent" }, { channel, trigger: "link", outcome });
+}
+
+export async function postLinkReply<T>(
+  channel: Channel,
   recipient: WelcomeRecipient | undefined,
-  send: () => Promise<unknown>,
+  send: () => Promise<T>,
 ) {
   let outcome: "success" | "failed" = "failed";
   try {
-    await send();
+    const result = await send();
     outcome = "success";
+    return result;
   } finally {
-    if (recipient) captureProductEvent("waka_channel_welcome_sent", { ...recipient, source: "agent" }, {
-      channel, trigger: "link", outcome,
-    });
+    if (recipient) recordLinkWelcome(channel, recipient, outcome);
   }
 }

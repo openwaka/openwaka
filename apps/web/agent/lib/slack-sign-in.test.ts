@@ -10,7 +10,7 @@ import type { ToolContext } from "eve/tools";
 
 import dynamicAskQuestion from "../tools/ask_question";
 import { openConnectLink } from "../../lib/connect-link";
-import { connectorTools } from "../tools/connectors";
+import { connectorTools } from "../integrations/connectors";
 import type { connectorSignIn } from "./connector-sign-in";
 import {
   SLACK_SIGN_IN_CANCEL_ACTION_ID,

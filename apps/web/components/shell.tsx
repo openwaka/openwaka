@@ -9,7 +9,7 @@ import { WakaDocLineIcon } from "@/components/waka-doc-icon";
 import { useActivity } from "@/hooks/use-activity";
 import { goalsWaiting, useGoals } from "@/hooks/use-goals";
 import { unreadWaiting } from "@/lib/activity-feed";
-import { ArrowLeft, Building2, CalendarDays, GraduationCap, Inbox, Lock, MessageCircle, Plug, Smartphone, Target, User, Users, Wallet } from "lucide-react";
+import { ArrowLeft, Building2, CalendarDays, Folder, GraduationCap, Inbox, Lock, MessageCircle, Plug, Smartphone, Target, User, Users, Wallet } from "lucide-react";
 import { OrgSwitcher } from "@/components/org-switcher";
 import { SETUP_HREF, SetupCard, SetupEntry, useSetupStatus } from "@/components/setup-card";
 import { RAIL_INSET, RailLink } from "@/components/sidebar-rail";
@@ -26,6 +26,8 @@ import { CONSOLE_HOME } from "@/lib/auth/post-auth-destination";
 import { openDuringSetup } from "@/lib/setup-progress";
 import { START_UPDATES, UPDATE_TITLE, updateHref } from "@/lib/start-updates";
 import { isSkillsPath } from "@/lib/use-skills";
+import { communityLabels } from "@/lib/community";
+import { CommunityUrl } from "./community-url";
 import {
   Sidebar,
   SidebarContent,
@@ -45,6 +47,7 @@ function isStandaloneAuthPath(pathname: string): boolean {
     pathname === "/" ||
     pathname === "/login" ||
     pathname === "/native-sign-in" ||
+    pathname.startsWith("/welcome/") ||
     pathname === "/checkout" ||
     pathname === "/connector/callback" ||
     pathname.startsWith("/teams/upload/") ||
@@ -120,6 +123,9 @@ const NAV_CONFIG: NavItemConfig[] = [
   },
   {
     key: "docs", titleKey: "navDocs", daily: true, href: "/pages", match: (pathname: string) => pathname === "/pages" || pathname.startsWith("/p/"), icon: WakaDocLineIcon,
+  },
+  {
+    key: "files", titleKey: "navFiles", daily: true, href: "/files", match: (pathname: string) => pathname === "/files", icon: Folder,
   },
   {
     key: "channels",
@@ -336,13 +342,10 @@ function SidebarNavItem({ item, isActive }: { item: NavItemConfig; isActive: boo
         render={
           <Link
             href={href}
-            onClick={(event) => {
+            onClick={() => {
               setOpenMobile(false);
-              // On a Skills page the item only brings the skills list back; the page stays as it is.
-              if (item.key === "skills" && isSkillsPath(window.location.pathname)) {
-                event.preventDefault();
-                showSkillsNav();
-              }
+              // From one Skills page to another the drawer does not reset by itself: bring the skills list back.
+              if (item.key === "skills") showSkillsNav();
             }}
             {...warm}
           />
@@ -363,7 +366,7 @@ function SidebarNavItem({ item, isActive }: { item: NavItemConfig; isActive: boo
  * `billing` is set while team billing is on: Billing joins the settings and the account menu shows the team's credits.
  * `goalsHint` and `activityHint`: whether the menu showed Goals and Activity the last time.
  */
-export function Shell({ children, billing = null, goalsHint, activityHint }: { children: React.ReactNode; billing?: { creditUsd: string } | null; goalsHint?: boolean; activityHint?: boolean }) {
+export function Shell({ children, billing = null, goalsHint, activityHint, communityUrl = null }: { children: React.ReactNode; billing?: { creditUsd: string } | null; goalsHint?: boolean; activityHint?: boolean; communityUrl?: string | null }) {
   // Treat a missing pathname outside the router context as an empty path so rendering can continue.
   const pathname = usePathname() ?? "";
   const { t } = useLocale();
@@ -400,15 +403,15 @@ export function Shell({ children, billing = null, goalsHint, activityHint }: { c
   return (
     <>
       <title>{pageTitle}</title>
-      <WorkbenchOrgProvider goalsHint={goalsHint} activityHint={activityHint}>
+      <CommunityUrl value={communityUrl}><WorkbenchOrgProvider goalsHint={goalsHint} activityHint={activityHint}>
         <SkillsWorkspaceProvider>
           <SidebarProvider>
-            <ShellFrame pathname={pathname} settings={settings} billing={billing}>
+            <ShellFrame pathname={pathname} settings={settings} billing={billing} communityUrl={communityUrl}>
               {children}
             </ShellFrame>
           </SidebarProvider>
         </SkillsWorkspaceProvider>
-      </WorkbenchOrgProvider>
+      </WorkbenchOrgProvider></CommunityUrl>
     </>
   );
 }
@@ -417,8 +420,8 @@ export function Shell({ children, billing = null, goalsHint, activityHint }: { c
  * On a wide screen the narrow sidebar stays the same on every page, and the settings and skills pages add a second column
  * beside it. On a narrow screen both share one drawer, where the second column takes the place of the main navigation.
  */
-function ShellFrame({ pathname, settings, children, billing }: { pathname: string; settings: boolean; children: React.ReactNode; billing: { creditUsd: string } | null }) {
-  const { t } = useLocale();
+function ShellFrame({ pathname, settings, children, billing, communityUrl }: { pathname: string; settings: boolean; children: React.ReactNode; billing: { creditUsd: string } | null; communityUrl: string | null }) {
+  const { t, locale } = useLocale();
   const { isMobile, open } = useSidebar();
   const { skillsNav } = useSkillsWorkspace();
   const skillsPage = isSkillsPath(pathname);
@@ -432,6 +435,9 @@ function ShellFrame({ pathname, settings, children, billing }: { pathname: strin
   // The skills list is a search and a tree beside the page, whose own category links are the "Skills" navigation.
   const SecondColumn = settings ? "nav" : "aside";
   const userMenu = <UserMenu settingsActive={settings} creditUsd={billing?.creditUsd} />;
+  const help = communityUrl ? isMobile
+    ? <SidebarMenuButton className="h-11 gap-2 px-3 text-muted-foreground" render={<a href={communityUrl} target="_blank" rel="noreferrer" />}><MessageCircle /><span>{communityLabels[locale]}</span></SidebarMenuButton>
+    : <RailLink href={communityUrl} target="_blank" rel="noreferrer" icon={MessageCircle} name={communityLabels[locale]} isActive={false} /> : null;
   return (
     <>
       {/* While setup holds an admin they go back to it after each step, and it shows what the step brought. */}
@@ -449,7 +455,7 @@ function ShellFrame({ pathname, settings, children, billing }: { pathname: strin
               </SidebarContent>
             )}
             {skillsNav || settings || !setup.card ? null : <SetupCard card={setup.card} onDismiss={setup.dismiss} />}
-            <SidebarFooter className="border-t border-sidebar-border px-3 pt-2 pb-3">{userMenu}</SidebarFooter>
+            <SidebarFooter className="border-t border-sidebar-border px-3 pt-2 pb-3">{help}{userMenu}</SidebarFooter>
           </>
         ) : (
           <nav aria-label={t("navLabel")} className="flex min-h-0 flex-1 flex-col">
@@ -459,6 +465,7 @@ function ShellFrame({ pathname, settings, children, billing }: { pathname: strin
             <SidebarContent className={cn("scroll-py-2 gap-0.5 overflow-x-hidden py-2 [scrollbar-color:var(--input-hover)_transparent] [scrollbar-width:thin]", RAIL_INSET)}>{mainNav}</SidebarContent>
             <SidebarFooter className={cn("gap-0.5 border-t border-sidebar-border pt-2 pb-3", RAIL_INSET)}>
               {setup.card ? <SetupEntry card={setup.card} onDismiss={setup.dismiss} /> : null}
+              {help}
               {userMenu}
             </SidebarFooter>
           </nav>

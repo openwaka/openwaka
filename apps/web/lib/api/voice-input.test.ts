@@ -1,4 +1,4 @@
-import { grantManualCredits, readCreditBalance, recordAisaAsyncJob } from "@waka/db";
+import { db, grantManualCredits, readCreditBalance, recordAisaAsyncJob } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -108,6 +108,17 @@ test("a cost that nobody names is left for a person to look up", async (t) => {
   assert.equal((await events.next()).properties.outcome, "failed");
   const [first, second] = VOICE_INPUT_MODELS;
   assert.deepEqual(unreconciled(organizationId), [[first, "no_cost"], [first, "GatewayInternalServerError"], [second, "GatewayInternalServerError"]]);
+  assert.equal(await readCreditBalance(organizationId), BigInt(10_000));
+});
+
+test("the words come back when their charge cannot be written down", async (t) => {
+  const { asked, unreconciled } = gateway(t, { text: "Call Ann", cost: "0.0004" });
+  const { organizationId } = await memberOfTeamWith(10_000);
+  const { member } = db.query, find = member.findFirst.bind(member);
+  t.mock.method(member, "findFirst", ((...query: Parameters<typeof find>) => asked.length ? Promise.reject(new TypeError("terminated")) : find(...query)) as typeof find);
+  const response = await speak(recording(1));
+  assert.deepEqual([response.status, await response.json(), asked.length], [200, { text: "Call Ann" }, 1]);
+  assert.deepEqual(unreconciled(organizationId), [[VOICE_INPUT_MODELS[0], "TypeError"]]);
   assert.equal(await readCreditBalance(organizationId), BigInt(10_000));
 });
 

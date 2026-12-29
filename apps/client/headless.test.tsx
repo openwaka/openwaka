@@ -608,6 +608,48 @@ test("tells the person on Windows without asking first, and counts on the taskba
   expect(badges.at(-1)).toBe(0);
 });
 
+test("sends the first message of a job once when the window becomes narrow and wide again, and gives it back if it never arrived", async () => {
+  for (const arrives of [true, false]) {
+    const posted: { id: string; text: string }[] = [];
+    let done = false;
+    const app = await open("./App.tsx", {
+      ...COMPUTER, storage: { token: TOKEN, "welcomed:org": "1" },
+      network: {
+        [CONTEXT]: context({ id: "org", name: "Green Foods" }),
+        [`GET ${SERVER}/api/orgs/org/jobs`]: { body: { mine: [], team: [] } satisfies JobList },
+        [`GET ${SERVER}/eve/v1/web*`]: ({ url }: { url: string }) => {
+          const [first] = posted;
+          if (!new URL(url).searchParams.get("conversation") || !first) return hello();
+          const said = { id: first.id, role: "user" as const, parts: [{ type: "text" as const, text: first.text }] };
+          const reply = { id: `reply:${first.id}:s:t`, role: "assistant" as const, parts: [{ type: "text" as const, text: "Fernhill is cheaper." }] };
+          return { body: { messages: arrives && done ? [said, reply] : [], pending: arrives && !done ? [first.id] : [], handled: done && arrives ? [first.id] : [] } satisfies ChatHistory };
+        },
+        [`POST ${SERVER}/eve/v1/web`]: ({ body }: { body?: string | null }) => {
+          const [message] = (JSON.parse(body!) as { messages: { id: string; parts: { text: string }[] }[] }).messages;
+          posted.push({ id: message!.id, text: message!.parts[0]!.text });
+          // The connection drops while Waka works, or before the server has the message.
+          return { error: "connection lost", delay: 300 };
+        },
+      },
+    });
+    await app.press("role:button[New job]");
+    await app.type("id:new-job", "Compare prices");
+    await app.press("role:button[Send]");
+    await app.waitUntil(() => posted.length > 0);
+    for (const width of [700, 1280]) {
+      await app.setViewport(width, 800);
+      // The words stay on the page, which waits for the same reply.
+      await app.waitFor("text:Compare prices");
+      await app.waitFor("role:button[Stop]");
+    }
+    expect(posted.length).toBe(1);
+    done = true;
+    if (arrives) await app.waitFor("text:Fernhill is cheaper.", { timeout: 10_000 });
+    else await app.waitUntil(() => app.value("id:composer") === "Compare prices", { timeout: 10_000 });
+    expect(posted.length).toBe(1);
+  }
+});
+
 test("keeps what a page has at its top right clear of the window's buttons on Windows", async () => {
   const buttons = { height: 44, left: 0, right: 138 };
   const app = await open("./App.tsx", {

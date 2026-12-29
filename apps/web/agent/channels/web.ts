@@ -40,7 +40,7 @@ import type { ChatHistory, NewJob, NextStepUse, WaitingRequests } from "@waka/pr
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { jobTitle, markJobOpened, readJob, startJob, threadExists, trackJob, trackReply, type JobRecord } from "../../lib/jobs";
-import { pushMessage } from "../../lib/push";
+import { appleKey, pushMessage } from "../../lib/push";
 import { continueRun } from "../lib/continued-run";
 import { COLLEAGUE_FIRST, isGoalWake, MESSAGE_FIRST } from "../lib/goal-auth";
 import { askInTeams, GOAL_DRAFT } from "../lib/goals";
@@ -1520,7 +1520,7 @@ async function history(request: Request, args: RouteHandlerArgs<ChannelState>) {
       // A reply that arrives now is not in this answer, so it stays unread. An expired history has nothing left to read.
       const read = readUpTo || (job.repliedAt ?? "");
       if (read > (job.openedAt ?? "")) await markJobOpened(member.memberId, jobId, read);
-    } else if (threadId === webThreadId(member.memberId)) await state.set(`present:${threadId}`, readUpTo, 120_000);
+    } else if (appleKey() && threadId === webThreadId(member.memberId)) await state.set(`present:${threadId}`, readUpTo, 120_000);
   }
   const result = (watching.size ? { messages, running, pending, handled } : { messages, running }) satisfies ChatHistory;
   if (!parseWebThreadId(threadId)?.conversation) return Response.json(result);

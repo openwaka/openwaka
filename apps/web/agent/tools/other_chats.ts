@@ -25,7 +25,7 @@ const readOtherChat = defineTool({
     const auth = ctx.session.auth.current;
     const member = auth?.authenticator === "waka-web" && !ctx.session.parent
       ? await verifiedInteractiveChat(ctx.session, ctx.session.turn?.id, () => chatAudience(ctx.session.auth)) : null;
-    if (!member) throw new Error("Other chats can be read only in the person's own Waka chat.");
+    if (!member || member.sharedRoom) throw new Error("Other chats can be read only in the person's own Waka chat.");
     const { chats, unreadable } = await readPrivateChats({ orgId: member.organizationId, userId: member.userId, memberId: member.id }, app);
     captureProductEvent("waka_other_chat_read", agentActor(auth, ctx.callId), {
       ...agentDimensions(auth), app: app ?? "any", outcome: chats.length ? "found" : unreadable ? "unreadable" : "none",
@@ -41,6 +41,8 @@ const readOtherChat = defineTool({
 export default defineDynamic(async (ctx) => {
   const auth = ctx.session.auth.current;
   if (auth?.authenticator !== "waka-web" || auth.principalType !== "user" || auth.attributes.scheduledOccurrenceId || ctx.session.parent) return null;
+  // Others read along in a shared goal.
+  if (auth.attributes.webAudience) return null;
   const { orgId } = auth.attributes;
   return typeof orgId === "string" && await isNativeClientEnabled(orgId) ? { read_other_chat: readOtherChat } : null;
 });

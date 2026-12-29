@@ -539,6 +539,7 @@ test("a signed-in account whose active team already has Slack gets a team for th
 });
 
 test("someone signed in with another address gets no second team, and nobody else's account", async (t) => {
+  t.mock.property(process, "env", { ...process.env, WAKA_FLAG_PHONE_ONBOARDING: "1" });
   // As with an address that Apple made up: Slack confirms the person's own one, which has an account with a team.
   const hidden = newEmail("hidden");
   const own = newEmail("own");
@@ -547,7 +548,8 @@ test("someone signed in with another address gets no second team, and nobody els
   const teamId = await addTeam(other);
   const cookie = await signedIn(userId);
   const calls = slackApi(t, { email: own });
-  for (const [query, path] of [["", "/channels?slack=sign_in_required"], ["?from=app", "/connect/done?state=failed&service=Slack&svc=slack&from=app&code=sign_in_required"]]) {
+  const page = (next: string) => `/onboarding/org?next=${encodeURIComponent(next)}&slack=sign_in_required`;
+  for (const [query, path] of [["", page("/channels?install=slack")], ["?from=start", page("/start")], ["?from=app", "/connect/done?state=failed&service=Slack&svc=slack&from=app&code=sign_in_required"]]) {
     const result = await finish(await start(cookie, query), { cookie });
     assert.equal(result.path, path);
     assert.equal(result.session, undefined, "the browser stays with its own account");

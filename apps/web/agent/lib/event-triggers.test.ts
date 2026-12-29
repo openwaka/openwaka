@@ -90,6 +90,8 @@ test("setup is manager-only, read-only on GET, expires in 30 minutes, and concur
   assert.deepEqual(await webhookSetup(token, actor.userId, false), { state: "ready" });
   const attempts = await Promise.all([1, 2].map(() => webhookSetup(token, actor.userId, true)));
   assert.deepEqual(attempts.map(r => r.state).sort(), ["expired", "ready"]);
+  assert.equal((await webhookSetup(token, actor.userId, false)).state, "used");
+  assert.equal((await webhookSetup(token, peer.userId, false)).state, "missing");
   const result = attempts.find(r => r.state === "ready");
   assert.equal(result?.secret, openChannelSecret(row.webhookSecretSealed!));
   assert.match(result!.secret!, /^[a-f0-9]{64}$/);
@@ -108,6 +110,7 @@ test("setup is manager-only, read-only on GET, expires in 30 minutes, and concur
   const afterTz = await issueWebhookSetup(actor, sourceId);
   assert.ok(afterTz);
   await db.update(tables.eventSource).set({ setupTokenExpiresAt: new Date(0) }).where(eq(tables.eventSource.id, sourceId));
+  assert.equal((await webhookSetup(afterTz, actor.userId, false)).state, "expired");
   assert.equal((await webhookSetup(afterTz, actor.userId, true)).state, "expired");
 });
 

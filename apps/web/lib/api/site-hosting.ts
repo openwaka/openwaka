@@ -202,6 +202,19 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
       if (!domains.some(d => d.domain === domain)) return;
       await neonApi(auth + "/domains", "DELETE", { auth_provider: "better_auth", domains: [{ domain }] }, true);
     },
+    async setAuthAppName(docId: string, name: string, target: "production" | "preview" = "production") {
+      const appName = name.trim().slice(0, 256);
+      if (!appName) return;
+      if (target === "preview") {
+        const { path, branches } = await listBranches(docId);
+        const preview = branches.find(b => !b.default && b.name === "preview");
+        if (!preview) return;
+        await neonApi(`${path}/branches/${preview.id}/auth/config`, "PATCH", { name: appName });
+        return;
+      }
+      const { path, branch } = await branchPath(docId);
+      await neonApi(`${path}/branches/${branch}/auth/config`, "PATCH", { name: appName });
+    },
     async remove(docId: string) {
       const resource = await find(docId);
       if (resource) await neonApi("/projects/" + resource.id, "DELETE");

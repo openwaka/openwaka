@@ -16,7 +16,8 @@ import { DEFAULT_SLACK_CHANNEL_POLICY, normalizeSlackChannelPolicy } from "../..
 import { setEventSink } from "../../lib/event-log";
 import { invalidateSlackConnections, resolveSlackBotToken } from "../../lib/slack-connection";
 import { clearStoppedRequests, readStoppedRequest, saveStoppedRequest, stoppedRequestKey } from "../../lib/stopped-requests";
-import slack from "../channels/slack";
+import slack, { postScheduledSlackResult } from "../channels/slack";
+import { planFirstUpdate } from "./first-update";
 import { turnModel, type TurnModel } from "./model-selection";
 import { QUIET_ACTIONS } from "./quiet-question";
 import { slackModelFooter } from "./slack-follow";
@@ -37,7 +38,7 @@ import { slackBudgetSelection } from "./batch-channel-controls";
 import { saveWaitingApproval } from "../../lib/waiting-approvals";
 import { goalWakeIssuerPrefix } from "./goal-auth";
 import { adminNames } from "./runtime-capabilities";
-import { checkSlackScheduledMember, slackSessionAddress } from "./slack-auth";
+import { checkSlackScheduledMember, requireSlackDeliveryTarget, slackSessionAddress } from "./slack-auth";
 import { readCurrentSlackChannelHistory } from "./slack-channel-history";
 import { createSlackMemberResolver, createSlackSenderResolver, placeholderEmail } from "./slack-member";
 import {
@@ -63,6 +64,7 @@ import { closeScheduledBudget } from "./scheduled-budget";
 import { shownPartLine } from "@waka/protocol/shown-part";
 import { askedStep } from "./scheduled-step-fixture";
 import { recordScheduledOutcome } from "./scheduled-result";
+import { dispatchDueReminders } from "./scheduled-run";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
 import { slackWorkspace } from "./slack-room-fixture";
 import { type MemberAuth } from "./tool-support";
@@ -3313,14 +3315,9 @@ test("a step of a run gets its card in the creator's Slack DM, opens in full and
   }
 });
 
-test("the buttons under a question about an unread automation answer once, for its creator, in their DM", async t => {
-  const workspace = await slackWorkspace(t);
-  const { ctx, task } = await scheduledToolsContext(workspace, "CROOM");
-  const askedAt = new Date().toISOString();
-  await db.insert(tables.chatStateCache).values({ keyPrefix: QUIET_TASK_PREFIX, cacheKey: task.id, value: askedAt });
-  await db.update(tables.reminder).set({ status: "active", nextRunAt: new Date(Date.now() + 3_600_000) }).where(eq(tables.reminder.id, task.id));
-  const status = async () => (await db.query.reminder.findFirst({ where: { id: task.id } }))?.status;
-  const answers: { text: string; replace_original: boolean }[] = [];
+/** Presses a button under a message of Waka. It returns what Waka then sends to the message's response URL. */
+function slackButtons(t: TestContext, slackTeamId: string) {
+  const answers: { text: string; replace_original: boolean; blocks?: { type: string; text?: { text: string } | string }[] }[] = [];
   const { fetch } = globalThis;
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     if (!String(input).startsWith("https://hooks.slack.com/")) return fetch(input, init);
@@ -3329,14 +3326,28 @@ test("the buttons under a question about an unread automation answer once, for i
   });
   const pending: Promise<unknown>[] = [];
   const routes = { waitUntil: (result: Promise<unknown>) => pending.push(result) } as unknown as RouteHandlerArgs<SlackChannelState>;
-  const click = async (user: string, { signedWith = secret, channel = "DCREATOR", action = QUIET_ACTIONS.pause }: { signedWith?: string; channel?: string; action?: string } = {}) => {
+  return async (user: string, button: { action_id: string; value: string }, { signedWith = secret, channel = "DCREATOR", blocks }: { signedWith?: string; channel?: string; blocks?: object[] } = {}) => {
     const body = new URLSearchParams({ payload: JSON.stringify({
-      type: "block_actions", api_app_id: "AAPP", team: { id: ctx.channel.metadata.teamId }, user: { id: user }, channel: { id: channel },
-      response_url: "https://hooks.slack.com/actions/T1/1/x", actions: [{ type: "button", action_id: action, value: JSON.stringify({ id: task.id, askedAt }) }],
+      type: "block_actions", api_app_id: "AAPP", team: { id: slackTeamId }, user: { id: user }, channel: { id: channel }, message: { blocks },
+      response_url: "https://hooks.slack.com/actions/T1/1/x", actions: [{ type: "button", ...button }],
     }) }).toString();
     const response = await slackPostRoute.handler(slackRequest(body, { signedWith, contentType: "application/x-www-form-urlencoded" }), routes);
     await Promise.all(pending.splice(0));
-    return [response.status, ...answers.splice(0).map(answer => [answer.text, answer.replace_original])];
+    return { status: response.status, answers: answers.splice(0) };
+  };
+}
+
+test("the buttons under a question about an unread automation answer once, for its creator, in their DM", async t => {
+  const workspace = await slackWorkspace(t);
+  const { ctx, task } = await scheduledToolsContext(workspace, "CROOM");
+  const askedAt = new Date().toISOString();
+  await db.insert(tables.chatStateCache).values({ keyPrefix: QUIET_TASK_PREFIX, cacheKey: task.id, value: askedAt });
+  await db.update(tables.reminder).set({ status: "active", nextRunAt: new Date(Date.now() + 3_600_000) }).where(eq(tables.reminder.id, task.id));
+  const status = async () => (await db.query.reminder.findFirst({ where: { id: task.id } }))?.status;
+  const press = slackButtons(t, ctx.channel.metadata.teamId);
+  const click = async (user: string, { action = QUIET_ACTIONS.pause, ...options }: { signedWith?: string; channel?: string; action?: string } = {}) => {
+    const { status, answers } = await press(user, { action_id: action, value: JSON.stringify({ id: task.id, askedAt }) }, options);
+    return [status, ...answers.map(answer => [answer.text, answer.replace_original])];
   };
   assert.deepEqual(await click("USENDER", { signedWith: "invalid" }), [401]);
   assert.deepEqual(await click("USENDER", { channel: "CROOM" }), [200]);
@@ -3347,6 +3358,60 @@ test("the buttons under a question about an unread automation answer once, for i
   assert.equal(await status(), "paused");
   assert.deepEqual(await click("USENDER", { action: QUIET_ACTIONS.keep }), [200, ["This is already answered.", false]]);
   assert.equal(await status(), "paused");
+});
+
+test("a first update comes with a button that has it come every weekday, for its reader, in their DM", async t => {
+  const workspace = await slackWorkspace(t);
+  const { orgId: organizationId, userId: createdByUserId, memberId } = workspace;
+  const slackTeamId = workspace.makeContext("DCREATOR").channel.metadata.teamId;
+  const posts: { channel: string; text: string | null; blocks: { type: string; text?: string; elements?: { action_id: string; value: string; text: { text: string } }[] }[] }[] = [];
+  const { fetch } = globalThis;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    if (String(input).endsWith("/conversations.open")) return Response.json({ ok: true, channel: { id: "DCREATOR" } });
+    if (!String(input).endsWith("/chat.postMessage")) return fetch(input, init);
+    const fields = new URLSearchParams(String(init?.body));
+    posts.push({ channel: fields.get("channel")!, blocks: JSON.parse(fields.get("blocks") ?? "[]"), text: fields.get("markdown_text") });
+    return Response.json({ ok: true, channel: "DCREATOR", ts: "1.1", message: {} });
+  });
+  await planFirstUpdate({ orgId: organizationId, slackTeamId, slackUserId: "USENDER", name: "Mia", expiresAt: 0 }, { userId: createdByUserId, memberId }, "en");
+  const current = () => db.query.reminder.findFirst({ where: { organizationId, createdByUserId } }).then(requireRow);
+  const { id, nextRunAt } = await current();
+  /** Runs the update when it is due and delivers what it wrote. */
+  const deliver = async (at: Date, text: string) => {
+    const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
+    await dispatchDueReminders(async job => { jobs.push(job); }, at, { reminderIds: [id] });
+    const auth = jobs[0]!.auth;
+    const { connection, teamId, channelId } = await requireSlackDeliveryTarget(organizationId, auth.attributes, { channelId: "DCREATOR" });
+    const adapter = Reflect.get(slack, "adapter");
+    const channel = adapter.createAdapterContext({ state: { ...structuredClone(adapter.state), teamId, installationTeamId: teamId, channelId, threadTs: "" } });
+    await slackWebhookContext.run({ connection }, () => postScheduledSlackResult({ channel, session: { id: randomUUID(), auth: { current: auth, initiator: auth }, turn: { id: randomUUID() } } } as never,
+      String(Reflect.get(auth.attributes, "scheduledSegmentId")), text, true, randomUUID()));
+    return posts.splice(0);
+  };
+  const [first, ...more] = await deliver(nextRunAt!, "* **2 pull requests** wait for you.");
+  assert.deepEqual([first?.channel, more], ["DCREATOR", []]);
+  assert.deepEqual(first?.blocks.map(block => block.type), ["markdown", "actions"]);
+  assert.equal(first?.blocks[0]?.text, "All set. Here's your first update.\n\n* **2 pull requests** wait for you.");
+  const button = first?.blocks[1]?.elements?.[0];
+  assert.equal(button?.text.text, "Send every weekday at 8:30");
+
+  const press = slackButtons(t, slackTeamId);
+  const kind = async () => (await current()).kind;
+  assert.equal((await press("USENDER", button, { signedWith: "invalid" })).status, 401);
+  assert.deepEqual(await press("USENDER", button, { channel: "CROOM" }), { status: 200, answers: [] });
+  assert.deepEqual((await press("ULISTENER", button)).answers.map(answer => answer.replace_original), [false]);
+  assert.equal(await kind(), "once", "nobody else can answer");
+  const [answer] = (await press("USENDER", button, { blocks: first?.blocks })).answers;
+  assert.equal(answer?.replace_original, true);
+  assert.deepEqual(answer?.blocks?.map(block => block.type), ["markdown", "section"], "the update stays, and the button is gone");
+  const daily = await current();
+  assert.deepEqual([daily.id, daily.status, daily.kind, daily.minuteOfDay, daily.weekdays], [id, "active", "weekly", 8 * 60 + 30, [1, 2, 3, 4, 5]]);
+  const [next] = await deliver(daily.nextRunAt!, "* **1 pull request** waits for you.");
+  assert.doesNotMatch(JSON.stringify(next), /first update|every weekday/);
+
+  await db.update(tables.reminder).set({ status: "cancelled", nextRunAt: null }).where(eq(tables.reminder.id, id));
+  const [gone] = (await press("USENDER", button)).answers;
+  assert.deepEqual([gone?.replace_original, gone?.text], [false, "This update was deleted. If you want it back, tell me here."]);
 });
 
 test("the creator's reply under a stopped run's Slack notice brings its steps, and anyone else's stays as it is today", async t => {

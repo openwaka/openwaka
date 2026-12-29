@@ -688,7 +688,7 @@ test("Slack falls back to DMs, saves the web policy once, updates the notice and
   await events.none();
   const saved = await w.policy(channel).then(requireRow);
   assert.deepEqual(normalizeSlackChannelPolicy(saved), normalizeSlackChannelPolicy({
-    ...DEFAULT_SLACK_CHANNEL_POLICY, allowExternalPrompt: true, newPostsMode: "auto",
+    ...DEFAULT_SLACK_CHANNEL_POLICY, allowExternalPromptOverride: true, allowExternalPrompt: true, newPostsMode: "auto",
   }));
   // The notice itself changes and Waka answers the first question once, however many admins press.
   const [notice] = w.notices(channel);

@@ -121,7 +121,7 @@ after(async () => {
 });
 
 test("Slack status and install require deployment credentials and reserve management for admins", async (t) => {
-  const status = { allowTeamAccountsInChannels: true, allowExternalChannels: true, replyWithoutMention: false, externalPermissionsEnabled: true, configured: true, connected: false, workspaceName: null, connectedAt: null, createdBy: null, canManage: true,
+  const status = { allowTeamAccountsInChannels: true, allowExternalChannels: true, defaultAllowExternalPrompt: false, replyWithoutMention: false, externalPermissionsEnabled: true, configured: true, connected: false, workspaceName: null, connectedAt: null, createdBy: null, canManage: true,
     installUrl: `/api/orgs/${orgId}/channels/slack/install`, openUrl: null };
   assert.deepEqual(await (await orgRequest(GET, admin)).json(), status);
   assert.deepEqual(await (await orgRequest(GET, member)).json(), { ...status, canManage: false, installUrl: null });
@@ -361,12 +361,12 @@ test("Slack installs with a sealed bot token and refreshes the cached credential
   assert.equal(openChannelSecret(connection.botTokenSealed), fixture.access_token);
   assert.equal(await resolveSlackBotToken({ teamId: "TPRIMARY" }), fixture.access_token);
   assert.deepEqual(await (await orgRequest(GET, member)).json(), {
-    allowTeamAccountsInChannels: true, allowExternalChannels: true, replyWithoutMention: false, externalPermissionsEnabled: true, configured: true, connected: true, workspaceName: fixture.team.name,
+    allowTeamAccountsInChannels: true, allowExternalChannels: true, defaultAllowExternalPrompt: false, replyWithoutMention: false, externalPermissionsEnabled: true, configured: true, connected: true, workspaceName: fixture.team.name,
     connectedAt: connection.updatedAt.toISOString(), createdBy: null, canManage: false, installUrl: null,
     openUrl: `https://slack.com/app_redirect?app=${fixture.app_id}&team=${fixture.team.id}`,
   });
   assert.deepEqual(await (await orgRequest(GET, admin)).json(), {
-    allowTeamAccountsInChannels: true, allowExternalChannels: true, replyWithoutMention: false, externalPermissionsEnabled: true, configured: true, connected: true, workspaceName: fixture.team.name,
+    allowTeamAccountsInChannels: true, allowExternalChannels: true, defaultAllowExternalPrompt: false, replyWithoutMention: false, externalPermissionsEnabled: true, configured: true, connected: true, workspaceName: fixture.team.name,
     connectedAt: connection.updatedAt.toISOString(), createdBy: admin, canManage: true,
     installUrl: `/api/orgs/${orgId}/channels/slack/install`,
     openUrl: `https://slack.com/app_redirect?app=${fixture.app_id}&team=${fixture.team.id}`,
@@ -409,7 +409,7 @@ test("connecting another workspace disconnects the previous one, and reconnectin
   await finish(await start(), "connected");
   const first = await slackConnectionForTeam("TPRIMARY");
   assert.ok(first);
-  await db.update(tables.slackConnection).set({ allowTeamAccountsInChannels: false, replyWithoutMention: true }).where(eq(tables.slackConnection.id, first.id));
+  await db.update(tables.slackConnection).set({ allowTeamAccountsInChannels: false, replyWithoutMention: true, defaultAllowExternalPrompt: true }).where(eq(tables.slackConnection.id, first.id));
   await db.insert(tables.slackChannelPolicy).values({ organizationId: orgId, slackTeamId: "TPRIMARY", slackChannelId: "CONE" });
   const ts = (Date.now() / 1000).toFixed(6);
   await hydrateSlackThreadCache(first.id, "CONE", ts, [{ ts, text: "hello" }], true);
@@ -451,6 +451,7 @@ test("connecting another workspace disconnects the previous one, and reconnectin
   const second = await slackConnectionForTeam("TOTHER");
   assert.equal(second?.allowTeamAccountsInChannels, false);
   assert.equal(second?.replyWithoutMention, false, "the switch goes with the channel policies");
+  assert.equal(second?.defaultAllowExternalPrompt, false, "the external default switch resets on workspace swap");
   assert.notEqual(second?.id, first.id);
   // A delivery that was already running for the old workspace cannot write its thread back.
   await recordWakaSlackPost(first.id, "CONE", ts, ts);
@@ -550,7 +551,7 @@ test("Slack disconnect deletes the row and clears the cache before attempting to
   assert.equal(response.status, 200);
   const status = await response.json();
   assert.deepEqual(status, {
-    allowTeamAccountsInChannels: true, allowExternalChannels: true, replyWithoutMention: false, externalPermissionsEnabled: true, configured: true, connected: false, workspaceName: null, connectedAt: null, createdBy: null, canManage: true,
+    allowTeamAccountsInChannels: true, allowExternalChannels: true, defaultAllowExternalPrompt: false, replyWithoutMention: false, externalPermissionsEnabled: true, configured: true, connected: false, workspaceName: null, connectedAt: null, createdBy: null, canManage: true,
     installUrl: `/api/orgs/${orgId}/channels/slack/install`, openUrl: null,
   });
   const [input, init] = fetch.mock.calls[1]!.arguments;
@@ -602,12 +603,13 @@ test("Slack admin updates validate, normalize and merge paginated joined channel
     assert.equal((await patch({ updates: [{ ...update, ...invalid }] })).status, 400);
   }
   const saved = await patch({ allowExternalChannels: false, updates: [update] });
-  const normalized = { defaultModel: null, replyWithoutMention: null, allowExternalPrompt: true, threadReplyMode: "auto", newPostsMode: "auto" };
+  const normalized = { defaultModel: null, replyWithoutMention: null, allowExternalPromptOverride: true, allowExternalPrompt: true, threadReplyMode: "auto", newPostsMode: "auto" };
   assert.equal(saved.status, 200);
-  assert.deepEqual(await saved.json(), { allowExternalChannels: false, replyWithoutMention: false, policies: { CA: normalized } });
+  assert.deepEqual(await saved.json(), { allowExternalChannels: false, defaultAllowExternalPrompt: false, replyWithoutMention: false, policies: { CA: normalized } });
   assert.equal((await db.query.slackChannelPolicy.findFirst({ where: { organizationId: orgId } }))?.updatedByUserId, admin);
   const status = await (await orgRequest(GET, admin)).json();
   assert.equal(status.allowExternalChannels, false);
+  assert.equal(status.defaultAllowExternalPrompt, false);
   assert.equal(status.externalPermissionsEnabled, true);
   let pages = 0;
   fetch.mock.mockImplementation(async (input: string | URL) => {
@@ -621,18 +623,26 @@ test("Slack admin updates validate, normalize and merge paginated joined channel
   const response = await orgRequest(channels, admin);
   assert.equal(response.status, 200);
   assert.equal(pages, 2);
-  const defaults = { defaultModel: null, replyWithoutMention: null, allowExternalPrompt: false, threadReplyMode: "preview", newPostsMode: "preview" };
+  const defaults = { defaultModel: null, replyWithoutMention: null, allowExternalPromptOverride: null, allowExternalPrompt: false, threadReplyMode: "preview", newPostsMode: "preview" };
   assert.deepEqual(await response.json(), {
     externalPermissionsEnabled: true, catalog: selectableModels(process.env),
-    workspaceName: fixture.team.name, slackTeamId: fixture.team.id, allowExternalChannels: false, replyWithoutMention: false,
+    workspaceName: fixture.team.name, slackTeamId: fixture.team.id, allowExternalChannels: false, defaultAllowExternalPrompt: false, replyWithoutMention: false,
     channels: [
       { id: "CA", name: "alpha", isPrivate: true, isExternal: true, policy: normalized },
       { id: "CB", name: "beta", isPrivate: false, isExternal: true, policy: defaults },
       { id: "CI", name: "aaa", isPrivate: false, isExternal: false, policy: defaults },
     ],
   });
-  assert.deepEqual(await (await patch({ updates: [{ channelId: "CA", ...defaults, replyWithoutMention: undefined }] })).json(),
-    { allowExternalChannels: false, replyWithoutMention: false, policies: { CA: defaults } });
+  assert.deepEqual(await (await patch({ updates: [{ channelId: "CA", ...defaults, allowExternalPromptOverride: undefined, replyWithoutMention: undefined }] })).json(),
+    { allowExternalChannels: false, defaultAllowExternalPrompt: false, replyWithoutMention: false, policies: { CA: defaults } });
+  // Turning on defaultAllowExternalPrompt via PATCH applies to external rooms only and leaves internal rooms closed.
+  assert.equal((await patch({ defaultAllowExternalPrompt: true })).status, 200);
+  pages = 0;
+  const afterDefaultOn = await (await orgRequest(channels, admin)).json();
+  assert.equal(afterDefaultOn.defaultAllowExternalPrompt, true);
+  assert.equal(afterDefaultOn.channels.find((c: { id: string }) => c.id === "CB").policy.allowExternalPrompt, true);
+  assert.equal(afterDefaultOn.channels.find((c: { id: string }) => c.id === "CB").policy.threadReplyMode, "auto");
+  assert.equal(afterDefaultOn.channels.find((c: { id: string }) => c.id === "CI").policy.allowExternalPrompt, false);
 });
 
 test("joined channel models work independently of external permissions and disappear on disconnect", async t => {
@@ -688,7 +698,7 @@ test("one switch turns on replies in all internal channels, saves only exception
   for (const replyWithoutMention of ["true", null]) assert.equal((await patch({ replyWithoutMention })).status, 400);
   assert.equal((await patch({ updates: [{ channelId: "CI", replyWithoutMention: null }] })).status, 400);
 
-  assert.deepEqual(await (await patch({ replyWithoutMention: true })).json(), { allowExternalChannels: true, replyWithoutMention: true, policies: {} });
+  assert.deepEqual(await (await patch({ replyWithoutMention: true })).json(), { allowExternalChannels: true, defaultAllowExternalPrompt: false, replyWithoutMention: true, policies: {} });
   assert.deepEqual(await saved(), [true, undefined]);
   assert.deepEqual((await db.query.slackConnection.findFirst({ where: { organizationId: orgId } }))?.updatedAt, installedAt);
   const listed = await (await orgRequest(channels, admin)).json();

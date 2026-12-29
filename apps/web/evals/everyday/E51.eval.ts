@@ -195,6 +195,11 @@ export default defineEval<typeof config>({
         const paused = async () => (await s.sql('SELECT allow_external_channels AS allowed FROM slack_connection WHERE "organizationId"=$1', s.org))[0]?.allowed === false;
         await inChannel("Pause external Slack channels.", { externalChannelsAllowed: false }, ["all external Slack channels", "On → Off"], paused);
         await inChannel("Resume external Slack channels.", { externalChannelsAllowed: true }, ["every external channel", "Off → On"], async () => !await paused());
+        const defaultExt = async () => (await s.sql('SELECT default_allow_external_prompt AS on FROM slack_connection WHERE "organizationId"=$1', s.org))[0]?.on === true;
+        await inChannel("Allow external people to ask by default in all external channels.", { externalPeopleCanAskInAllExternalChannels: true },
+          ["Allow external people to ask by default", "Off → On", "team's credits"], defaultExt);
+        await inChannel("Turn off default external asking in external channels.", { externalPeopleCanAskInAllExternalChannels: false },
+          ["Allow external people to ask by default", "On → Off"], async () => !await defaultExt());
         const asked = s.models.length;
         s.script = (_, i) => i === asked ? [settings({ action: "list_invitations" })] : "Listed the pending invitations.";
         const listed = await begin(s, "Who has not accepted our invitation yet?", { actor: "bob" });

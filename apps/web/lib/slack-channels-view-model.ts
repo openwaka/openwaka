@@ -6,6 +6,8 @@ export type SlackChannelPolicy = {
   defaultModel?: string | null;
   /** Null or missing follows the switch for all internal channels. */
   replyWithoutMention?: boolean | null;
+  /** Null or missing follows the workspace default for external channels. */
+  allowExternalPromptOverride?: boolean | null;
   allowExternalPrompt: boolean;
   threadReplyMode: SlackPostMode;
   newPostsMode: SlackPostMode;
@@ -25,6 +27,7 @@ export type SlackChannelsResponse = {
   workspaceName: string;
   slackTeamId: string;
   allowExternalChannels: boolean;
+  defaultAllowExternalPrompt: boolean;
   replyWithoutMention: boolean;
   channels: SlackManagedChannel[];
 };
@@ -33,6 +36,7 @@ type SlackChannelPolicyUpdate = { channelId: string } & Partial<SlackChannelPoli
 
 export type SlackChannelsPatchPayload = {
   allowExternalChannels?: boolean;
+  defaultAllowExternalPrompt?: boolean;
   replyWithoutMention?: boolean;
   updates?: SlackChannelPolicyUpdate[];
 };
@@ -59,6 +63,7 @@ function parseChannelPolicy(raw: unknown): SlackChannelPolicy | null {
   const value = raw as Record<string, unknown>;
   if (
     (value.replyWithoutMention != null && typeof value.replyWithoutMention !== "boolean") ||
+    (value.allowExternalPromptOverride != null && typeof value.allowExternalPromptOverride !== "boolean") ||
     typeof value.allowExternalPrompt !== "boolean" ||
     !isPostMode(value.threadReplyMode) ||
     !isPostMode(value.newPostsMode)
@@ -68,6 +73,9 @@ function parseChannelPolicy(raw: unknown): SlackChannelPolicy | null {
   return normalizeChannelPolicy({
     ...(typeof value.defaultModel === "string" || value.defaultModel === null ? { defaultModel: value.defaultModel } : {}),
     ...(typeof value.replyWithoutMention === "boolean" && { replyWithoutMention: value.replyWithoutMention }),
+    ...(value.allowExternalPromptOverride === null || typeof value.allowExternalPromptOverride === "boolean"
+      ? { allowExternalPromptOverride: value.allowExternalPromptOverride }
+      : {}),
     allowExternalPrompt: value.allowExternalPrompt,
     threadReplyMode: value.threadReplyMode,
     newPostsMode: value.newPostsMode,
@@ -122,6 +130,7 @@ export function parseSlackChannelsResponse(body: unknown): SlackChannelsResponse
     workspaceName: value.workspaceName,
     slackTeamId: value.slackTeamId,
     allowExternalChannels: value.allowExternalChannels,
+    defaultAllowExternalPrompt: value.defaultAllowExternalPrompt === true,
     replyWithoutMention: value.replyWithoutMention === true,
     channels,
   };
@@ -136,10 +145,19 @@ export function policyAfterSave({ id, policy }: SlackManagedChannel, change: Par
   const saved = policies && typeof policies === "object" ? parseChannelPolicy((policies as Record<string, unknown>)[id]) : null;
   const fields = new Set(Object.keys(change) as (keyof SlackChannelPolicy)[]);
   if (fields.has("allowExternalPrompt") || fields.has("threadReplyMode") || fields.has("newPostsMode")) {
+    fields.add("allowExternalPromptOverride");
     fields.add("threadReplyMode");
     fields.add("newPostsMode");
   }
-  return normalizeChannelPolicy({ ...policy, ...change, ...(saved && Object.fromEntries([...fields].map((field) => [field, saved[field] ?? null]))) });
+  return normalizeChannelPolicy({
+    ...policy,
+    ...change,
+    ...(saved && Object.fromEntries(
+      [...fields]
+        .filter((field) => field !== "allowExternalPromptOverride" || "allowExternalPromptOverride" in saved)
+        .map((field) => [field, saved[field] ?? null]),
+    )),
+  });
 }
 
 /**

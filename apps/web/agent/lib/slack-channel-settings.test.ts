@@ -615,3 +615,41 @@ test("what the Slack page saves at once is saved when asked for, and what the pa
     assert.equal(await card({ channel: "general", replyWithoutMention: false }).request(), "user-approval");
   });
 });
+
+test("workspace default external prompting switch requires approval to turn on, preserves exceptions, and reflects in read tool", async t => {
+  const f = await setup(t);
+  const ctx = f.makeContext("CACME");
+  const initial = await f.list({}, ctx);
+  assert.equal(initial.externalPeopleCanAskInAllExternalChannels, false);
+
+  // Explicit per-channel OFF exception while turning workspace default ON.
+  const enableDefault = f.card({ externalPeopleCanAskInAllExternalChannels: true, language: "en" }, ctx);
+  assert.equal(await enableDefault.request(), "user-approval");
+  const cardText = await enableDefault.approve();
+  assert.match(cardText, /Allow external people to ask by default: Off → On/);
+  assert.match(cardText, /team's credits/);
+  const enabledRes = await enableDefault.execute();
+  assert.equal(enabledRes.externalPeopleCanAskInAllExternalChannels, true);
+
+  // External channel without override now reports externalPeopleCanAsk=true and threadReplyMode=auto, newPostsMode=preview.
+  const afterOn = await f.list({}, ctx);
+  assert.equal(afterOn.externalPeopleCanAskInAllExternalChannels, true);
+  assert.deepEqual(
+    (afterOn.externalChannels as Record<string, unknown>[]).map(c => [c.id, c.externalPeopleCanAsk, c.threadReplyMode, c.newPostsMode]),
+    [["CACME", true, "auto", "preview"]],
+  );
+
+  // Admin creates a per-channel OFF exception on #acme-partners.
+  const blockOne = await f.change({ channel: "acme-partners", externalPeopleCanAsk: false });
+  assert.equal(blockOne.externalPeopleCanAsk, false);
+
+  // Re-sending the same workspace default reports unchanged and notes #acme-partners keeps its own setting.
+  assert.match(
+    await f.card({ externalPeopleCanAskInAllExternalChannels: true, language: "en" }, ctx).denial(),
+    /keeps its own setting \(off\)/,
+  );
+
+  // Turning workspace default OFF works cleanly (narrowing access) and lists no conflicting exceptions since #acme-partners is already off.
+  const offRes = await f.change({ externalPeopleCanAskInAllExternalChannels: false, language: "en" });
+  assert.equal(offRes.externalPeopleCanAskInAllExternalChannels, false);
+});

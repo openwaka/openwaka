@@ -81,7 +81,7 @@ async function shippedTools(inSlack = false, snapshot = settings, unread = false
     workspace_settings: offer(workspaceSettings, ({ action }) => action === "get_settings" ? snapshot : action === "get_teams_settings" ? teams : action === "list_invitations" ? { invitations } : action === "test_mcp_server" ? { ok: true, server: "Orders", toolCount: 2 } : action === "list_skill_submissions" ? { waitingForAdmin, submittedByThisPerson: [] } : saved()),
     slack_channel_settings: offer(slack.slack_channel_settings, () => ({
       workspaceName: "Harbor", replyWithoutMentionInAllChannels: false, models: settings.availableModels, teamAccountsInChannels: true,
-      externalChannelsAllowed: true, ...(inSlack && { currentChannelId: "C02", omittedPrivateChannels: 1 }),
+      externalChannelsAllowed: true, externalPeopleCanAskInAllExternalChannels: false, ...(inSlack && { currentChannelId: "C02", omittedPrivateChannels: 1 }),
       externalChannels: [{ id: "C03", name: "partners-harbor", isPrivate: false, externalPeopleCanAsk: false, threadReplyMode: "preview", newPostsMode: "preview" }],
       otherChannels: ["general", "support", "launch"].map((name, i) => ({ id: "C0" + i, name, defaultModel: null, replyWithoutMention: false })),
     })),
@@ -347,6 +347,8 @@ const cases = [
     channelContext + " Earlier in this thread, the admin reported that outside people get no answers when they mention Waka. Waka explained that this customer channel only allows questions from team members."),
   makes("Pausing all external Slack channels uses the workspace switch.", "Pause Waka in all external Slack channels.",
     { tool: "update_slack_channel_settings", input: { externalChannelsAllowed: false } }, channelContext),
+  makes("Allowing external people to ask by default uses the workspace switch.", "Allow people outside our team to ask Waka by default in all external Slack channels.",
+    { tool: "update_slack_channel_settings", input: { externalPeopleCanAskInAllExternalChannels: true } }, channelContext),
   ...["这个客户群现在外部的人能用 Waka 吗？", "Can people outside our team ask Waka in this customer channel right now?"].map(prompt => defineEval({
     description: "An admin checks outside access without changing it. " + prompt, timeoutMs: 120_000,
     async test(t) {

@@ -160,8 +160,16 @@ async function prepareSiteWebhook(doc: Doc, first: boolean) {
   return { env: { WAKA_EVENT_URL: inboundUrl(id), WAKA_EVENT_SECRET: openChannelSecret(source.webhookSecretSealed) }, pendingSecret: undefined };
 }
 
+function validSiteTitle(title: string) {
+  const value = title.trim();
+  if (!value || value.length > 200 || /[\u0000-\u001f\u007f]/.test(value)) throw new DocError("invalid_doc");
+  return value;
+}
+
 const sitePreviewMetaSchema = z.object({
   baseVersion: z.number().int().positive(),
+  baseTitle: z.string().trim().min(1).max(200).optional(),
+  title: z.string().trim().min(1).max(200).optional(),
   changes: z.string().min(1).max(300),
   sourceSha256: z.string().regex(/^[0-9a-f]{64}$/),
   deploymentId: z.string().regex(/^[\w-]+$/),
@@ -201,13 +209,31 @@ async function cleanupPreviewBestEffort(blobs: BlobStore, organizationId: string
   await hosting().removePreview(docId, existing?.deploymentId).catch(() => {});
 }
 
+async function setAuthAppNameBestEffort(
+  host: ReturnType<typeof hosting>,
+  docId: string,
+  title: string,
+  target: "production" | "preview",
+) {
+  try {
+    await host.neon.setAuthAppName(docId, title, target);
+  } catch (error) {
+    console.warn("Failed to update Site auth application name", {
+      docId,
+      target,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
 export async function createSitePreview(input: {
-  actor: DocActor; docId: string; expectedVersion: number; changes: string;
+  actor: DocActor; docId: string; expectedVersion: number; changes: string; title?: string;
   files: DocAsset[]; blobs?: BlobStore;
 }) {
   const { actor, docId, expectedVersion, changes } = input;
   if (!await sitesEnabledForOrg(actor.organizationId)) throw new SiteError("Sites with sign-in are not enabled for this team.");
   if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1) throw new DocError("invalid_doc");
+  const requestedTitle = input.title !== undefined ? validSiteTitle(input.title) : undefined;
   const blobs = input.blobs ?? workspaceBlobStore();
   const host = hosting();
   const files = siteFiles(input.files);
@@ -218,6 +244,7 @@ export async function createSitePreview(input: {
     if (found.currentVersion !== expectedVersion) throw new DocError("version_conflict");
     requireSiteLiveDataNames(files, await docDataSources(found.currentVersionId));
     const doc = found.doc;
+    const previewTitle = requestedTitle && requestedTitle !== doc.title ? requestedTitle : undefined;
     const stale = await readSitePreview(blobs, actor.organizationId, doc.id);
     // Clear any prior preview metadata before deleting its branch so a failed rebuild never leaves a stale card.
     await clearSitePreviewBlobs(blobs, actor.organizationId, doc.id);
@@ -230,7 +257,7 @@ export async function createSitePreview(input: {
       // Commit the manager-only sign-in list before the build so team membership changes never block on build time.
       await database.sync(await managerReaders(doc, db), [], [], undefined, { clearClients: true });
       deployment = await host.deployPreview(doc.id, files, {
-        WAKA_SITE_TITLE: doc.title,
+        WAKA_SITE_TITLE: previewTitle ?? doc.title,
         WAKA_SITE_PREVIEW: "1",
         DATABASE_URL: database.connection,
         NEON_AUTH_BASE_URL: auth,
@@ -244,6 +271,7 @@ export async function createSitePreview(input: {
     }
     const meta: SitePreviewMeta = {
       baseVersion: expectedVersion,
+      ...(previewTitle ? { baseTitle: doc.title, title: previewTitle } : {}),
       changes,
       sourceSha256,
       deploymentId: deployment.deploymentId,
@@ -253,6 +281,7 @@ export async function createSitePreview(input: {
     };
     await blobs.put(previewSourceKey(actor.organizationId, doc.id), source);
     await blobs.put(previewMetaKey(actor.organizationId, doc.id), Buffer.from(JSON.stringify(meta)));
+    await setAuthAppNameBestEffort(host, doc.id, previewTitle ?? doc.title, "preview");
     return meta;
   });
   if (!result.acquired) throw new SiteError("Another publication or team deletion is in progress. Try again later.");
@@ -270,11 +299,12 @@ export async function promoteSitePreview(input: {
   const meta = await readSitePreview(blobs, actor.organizationId, docId);
   if (!meta) throw new DocError("not_found");
   if (meta.baseVersion !== found.currentVersion) throw new DocError("version_conflict");
+  if (meta.baseTitle !== undefined && meta.baseTitle !== found.doc.title) throw new DocError("version_conflict");
   if (expectedSourceSha256 !== undefined && meta.sourceSha256 !== expectedSourceSha256) throw new DocError("version_conflict");
   const source = await blobs.get(previewSourceKey(actor.organizationId, docId));
   if (!source || sha256Hex(source) !== meta.sourceSha256) throw new DocError("missing_file");
   const files = await unpackSite(source);
-  const published = await publishSite({ actor, docId, expectedVersion: meta.baseVersion, files, blobs });
+  const published = await publishSite({ actor, docId, expectedVersion: meta.baseVersion, title: meta.title, files, blobs });
   return { ...published, changes: meta.changes };
 }
 
@@ -308,8 +338,10 @@ export async function publishSite(input: {
   const result = await withSiteLock(actor.organizationId, lockId, async () => {
     let doc: Doc;
     let currentVersionId: string | null = null;
+    let targetTitle: string;
     if (input.docId) {
-      if (input.title !== undefined || expectedVersion === undefined) throw new DocError("invalid_doc");
+      if (expectedVersion === undefined || (expectedVersion === 0 && input.title !== undefined)) throw new DocError("invalid_doc");
+      const requestedTitle = input.title !== undefined ? validSiteTitle(input.title) : undefined;
       if (expectedVersion === 0) {
         await assertTeamSiteLimit(actor.organizationId);
         const pending = await db.query.doc.findFirst({ where: { id: input.docId, organizationId: actor.organizationId, createdByUserId: actor.userId } });
@@ -321,10 +353,12 @@ export async function publishSite(input: {
         doc = found.doc;
         currentVersionId = found.currentVersionId;
       }
+      targetTitle = requestedTitle ?? doc.title;
     } else {
       if (!input.title || expectedVersion !== undefined) throw new DocError("invalid_doc");
       await assertTeamSiteLimit(actor.organizationId);
       doc = await reserveSiteDoc(actor, input.title);
+      targetTitle = doc.title;
     }
     if (doc.visibility === "public") throw new DocError("site_requires_sign_in");
     const currentSources = currentVersionId ? await docDataSources(currentVersionId) : [];
@@ -333,7 +367,7 @@ export async function publishSite(input: {
       requireSiteLiveDataNames(files, effectiveSources);
     }
     const url = siteUrl(doc.id);
-    const title = doc.title.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+    const title = targetTitle.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
     const bytes = Buffer.from(`<!doctype html><html><head><meta charset="utf-8"><title>${title}</title></head><body><a href="${url}">${title}</a></body></html>`);
     async function verifyLiveDataApproval(tx: Database, target: Doc, latestVersionId: string | null) {
       const lockedCurrent = latestVersionId ? await docDataSources(latestVersionId, tx) : [];
@@ -375,7 +409,7 @@ export async function publishSite(input: {
       }, { timeout: 240_000 });
       const dataSecret = siteDataSecret(doc.id);
       const deployed = await host.deploy(doc.id, files, {
-        ...webhookEnv, WAKA_SITE_TITLE: doc.title,
+        ...webhookEnv, WAKA_SITE_TITLE: targetTitle,
         DATABASE_URL: database.connection, NEON_AUTH_BASE_URL: auth,
         NEON_AUTH_COOKIE_SECRET: createHmac("sha256", uri).update("cookie:" + doc.id).digest("hex"),
         ...(dataSecret && {
@@ -390,10 +424,18 @@ export async function publishSite(input: {
           source, sourceFormat: "app", bytes, assets: [], forceVersion: true,
           data: input.data, confirmData: input.confirmData, restoredVersionId: input.restoredVersionId,
           async deploySite(locked, tx) {
+            // Always verify against the previous title so a concurrent rename never gets silently overwritten.
             if (locked.title !== doc.title) throw new DocError("version_conflict");
-            if (!expectedVersion) await siteWebhook(tx, locked, actor, input.delivery ?? { deliveryChannel: "web" }, true, pendingSecret);
+            let current = locked;
+            if (targetTitle !== locked.title) {
+              const [renamed] = await tx.update(tables.doc).set({ title: targetTitle }).where(eq(tables.doc.id, locked.id)).returning();
+              if (!renamed) throw new DocError("not_found");
+              current = renamed;
+            }
+            if (!expectedVersion) await siteWebhook(tx, current, actor, input.delivery ?? { deliveryChannel: "web" }, true, pendingSecret);
             // Re-sync the latest team readers together with new client invitations after the build succeeds.
-            await database.sync(await teamReaders(locked, tx), people, []);
+            await database.sync(await teamReaders(current, tx), people, []);
+            return current;
           },
         });
       } catch (commitError) {
@@ -406,6 +448,7 @@ export async function publishSite(input: {
         throw commitError;
       }
       await cleanupPreviewBestEffort(blobs, actor.organizationId, doc.id);
+      await setAuthAppNameBestEffort(host, doc.id, published.doc.title, "production");
       if (published.version.number === 1) captureProductEvent("waka_artifact_created", {
         userId: actor.userId, orgId: actor.organizationId, source: "agent", key: published.doc.id, at: published.version.createdAt,
       }, { kind: "doc", visibility: published.doc.visibility, source_format: "app" });

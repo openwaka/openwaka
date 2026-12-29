@@ -97,7 +97,7 @@ export async function docDetailResponse(docId: string, userId: string | null, ve
   const live = await liveDocVersions([f.version.id, f.currentVersionId]);
   const detail = { id: f.doc.id, title: f.doc.title, kind: docKind(live.has(f.currentVersionId), f.sourceFormat),
     siteUrl: f.member && f.sourceFormat === "app" ? siteUrl(f.doc.id) : null,
-    sitePreview: preview ? { previewUrl: preview.previewUrl, baseVersion: preview.baseVersion, changes: preview.changes, sourceSha256: preview.sourceSha256, createdAt: preview.createdAt } : null,
+    sitePreview: preview ? { previewUrl: preview.previewUrl, baseVersion: preview.baseVersion, changes: preview.changes, ...(preview.title ? { title: preview.title } : {}), sourceSha256: preview.sourceSha256, createdAt: preview.createdAt } : null,
     live: live.has(f.version.id), visibility: f.doc.visibility, organizationId: f.member ? f.doc.organizationId : undefined, organizationName: organization?.name,
     viewerRelation: !f.member ? "visitor" : !f.doc.createdByUserId ? "service_created" : f.doc.createdByUserId === userId ? "creator" : "other_member",
     member: f.member, canManage: f.canManage, currentVersion: f.currentVersion, attachments, attachmentsStatus,

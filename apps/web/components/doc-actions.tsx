@@ -174,7 +174,16 @@ export function DocManageDialog({
         <DialogContent className="sm:max-w-[440px]">
           <DialogHeader className="pr-8">
             <DialogTitle>{site ? tr("Rename site", "修改标题", "Renomear site", "Website umbenennen") : tr("Rename doc", "修改标题", "Renomear documento", "Dokument umbenennen")}</DialogTitle>
-            <DialogDescription>{tr("The link stays the same.", "修改标题不会改变链接。", "O link permanece o mesmo.", "Der Link bleibt gleich.")}</DialogDescription>
+            <DialogDescription>
+              {signIn
+                ? tr(
+                    "The link stays the same. The live site title updates the next time you publish.",
+                    "修改标题不会改变链接。下次发布后，线上网站的标题才会跟着更新。",
+                    "O link permanece o mesmo. O título do site no ar será atualizado na próxima publicação.",
+                    "Der Link bleibt gleich. Der Titel der Live-Website ändert sich erst bei der nächsten Veröffentlichung.",
+                  )
+                : tr("The link stays the same.", "修改标题不会改变链接。", "O link permanece o mesmo.", "Der Link bleibt gleich.")}
+            </DialogDescription>
           </DialogHeader>
           <form
             className="grid gap-4"

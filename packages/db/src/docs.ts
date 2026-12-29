@@ -349,7 +349,7 @@ export async function reserveSiteDoc(actor: DocActor, title: string) {
 }
 
 type PublicationInput = {
-  deploySite?: (doc: Doc, tx: Database) => Promise<void>;
+  deploySite?: (doc: Doc, tx: Database) => Promise<Doc | void>;
   actor: Publisher; blobs: BlobStore; bytes: Uint8Array; source: Uint8Array; assets: DocAsset[]; attachments?: DocAttachment[];
   title?: string; docId?: string; createId?: string; expectedVersion?: number; expectedVisibility?: DocVisibility;
   sourceFormat?: DocSourceFormat; visibility?: "team" | "specific"; sharedMemberIds?: string[];
@@ -441,9 +441,10 @@ async function publishValidatedDoc(input: PublicationInput, meta: { size: number
         await requireDocDataConfirmed(tx, input.actor, input.restoredVersionId ?? latest?.id ?? null, data, doc.visibility, await sharedMembers(tx, id), input.confirmData);
       }
       if (latest && latest.sourceSha256 === meta.sourceSha256 && !dataChange && !input.forceVersion) return { doc, version: latest, changed: false, dataChange };
+      let publishedDoc = doc;
       if (input.sourceFormat === "app") {
         if (doc.visibility === "public") throw new DocError("site_requires_sign_in");
-        await input.deploySite!(doc, tx);
+        publishedDoc = (await input.deploySite!(doc, tx)) ?? doc;
       }
       const version = await tx
         .insert(tables.docVersion)
@@ -458,7 +459,7 @@ async function publishValidatedDoc(input: PublicationInput, meta: { size: number
         .returning()
         .then(([row]) => requireRow(row));
       await saveDocDataSources(tx, versionId, data, latest?.id);
-      return { doc, version, changed: true, dataChange };
+      return { doc: publishedDoc, version, changed: true, dataChange };
     }, input.deploySite ? { timeout: 600_000 } : undefined);
     if (!result.changed) await objects.deleteMany(uploadedKeys).catch(() => {});
     return result;

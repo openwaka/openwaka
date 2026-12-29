@@ -1253,6 +1253,7 @@
   "connectorAccessTeam": "Toda a equipe",
   "connectorAccessDepartment": "Meu departamento ({department})",
   "connectorAccessDepartmentHint": "Quem escolheu {department} pode ler dados com esta conta nas próprias conversas privadas, mas não altera nada. Cada pessoa escolhe o próprio departamento, então quem escolher este depois também poderá usar a conta. Você mantém o controle total.",
+  "connectorAccessDepartmentEmail": "Os administradores da equipe receberão um e-mail sobre isso.",
   "connectorSharedWithDepartment": "Compartilhada com {department}",
   "connectorSharedWithYourDepartment": "Compartilhada com seu departamento por {name}, somente leitura",
   "connectorAccessShareHint": "As pessoas selecionadas podem usar esta conta em suas conversas privadas. Você mantém o controle total e pode revogar o acesso quando quiser. As permissões atuais das ferramentas (Auto, Perguntar ou Desativar) continuam valendo.",

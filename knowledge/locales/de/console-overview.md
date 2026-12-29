@@ -34,7 +34,7 @@ Oben in der Seitenleiste Team wechseln, ggf. erstellen oder verwalten. Ihr Bild 
 
 ## Verwendung
 
-- Profil → Abteilung: Wählen Sie Ihre Abteilung in diesem Team; die Auswahl wird sofort gespeichert. Nicht festgelegt leert das Feld. Nur Sie können es lesen oder ändern, auch im Einzelchat mit Waka. Zugriff und Freigaben bleiben unverändert.
+- Profil → Abteilung: Wählen Sie Ihre Abteilung in diesem Team; die Auswahl wird sofort gespeichert. Nicht festgelegt leert das Feld. Nur Sie können es ändern, auch im Einzelchat mit Waka. Danach können Sie mit [Konten, die mit dieser Abteilung geteilt sind](department-accounts.md), Daten lesen.
 - Profil → Avatar: eigenes Bild hochladen, ersetzen oder mit Entfernen zur Initiale zurückkehren. PNG, JPEG, WebP oder GIF bis 10 MB und 40 Millionen Pixel. Waka erstellt einen kleinen quadratischen Ausschnitt aus der Mitte; Animationen verwenden das erste Bild. Mitglieder aller Ihrer Teams sehen es in der angemeldeten Web-App. Siehe [Daten und Datenschutz](data-and-privacy.md).
 - Chat-Apps: Eigene Konten selbst verbinden oder trennen. Nur Admins verbinden das Slack des Teams. Einstellungen und Trennen stehen bei jeder App unter **Verwalten**.
 - Waka-Admins, die bei Microsoft Teams- oder globale Administratoren sind, verbinden eine Organisation und laden das [Teams-Paket](channel-teams.md). Bot einrichten. Installation oder Update fragt nach der Zustimmung zum Nachrichtenzugriff. Persönliche App für private Dateien installieren oder aktualisieren. Admins steuern gemeinsame Dateien, automatischen Beitritt (anfangs an, Abschalten behält Mitglieder), Teams-Zugriff und Kanalmodelle.

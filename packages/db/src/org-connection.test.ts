@@ -128,7 +128,7 @@ describe("connection accounts", () => {
       }
       await move("finance");
       assert.equal((await seen(mate)).length, 1);
-      // People who skipped the question are no department, even if a row says so.
+      // "Other" is no department to share with, even if a row says so.
       await db.update(tables.connection).set({ department: "other" }).where(eq(tables.connection.id, row.id));
       await move("other");
       assert.deepEqual(await seen(mate), []);

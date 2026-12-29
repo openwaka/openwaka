@@ -46,7 +46,7 @@ Switch or create teams from the top menu, subject to [early access](early-access
 
 ## How to use it
 
-- Profile → Department: choose yours for this team; it saves at once. Not set clears it. Only you can read or change it, also in one-to-one chat. It changes no access or sharing.
+- Profile → Department: choose yours for this team. Not set clears it. Only you can change it, also in one-to-one chat. It opens [accounts shared with it](department-accounts.md).
 - Profile → Avatar: upload or replace a PNG, JPEG, WebP or GIF up to 10 MB and 40 million pixels. Waka makes a small centered square from the first frame. Remove restores your initial. Teammates see it in the signed-in web app. See [Data and privacy](data-and-privacy.md).
 - Chat apps: everyone connects and disconnects only their own accounts. Only admins connect Slack. **Manage** has settings and Disconnect.
 - In Chat apps, a Waka admin who is a Microsoft Teams or Global admin can connect one organization and download the [Teams pilot](channel-teams.md) package. Configure the bot. Install or update asks consent for message access. Install or update the personal app for private files. Admins manage shared files, auto-join (on by default), Teams access and channel models.

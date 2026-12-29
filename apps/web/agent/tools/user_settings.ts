@@ -30,7 +30,7 @@ const inputSchema = z.object({
   locale: z.enum(LOCALES).optional().describe("Language of the web console, emails and approval cards."),
   timeZone: z.string().optional().describe("IANA name, e.g. America/Sao_Paulo."),
   defaultModel: z.string().nullable().optional().describe("A model id from get. Null follows the team's default."),
-  department: z.enum(DEPARTMENTS).nullable().optional().describe("update only, in a one-to-one chat: your department in this team. Null clears it. Changes no access or sharing."),
+  department: z.enum(DEPARTMENTS).nullable().optional().describe("update only, in a one-to-one chat: your department in this team. Null clears it. They can then read with accounts shared with that department, and no longer with those of the earlier one."),
   website: z.string().trim().min(1).optional().describe("Only for remove_signed_in_website. A website from signedInWebsites in get."),
 }).strict();
 

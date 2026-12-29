@@ -17,7 +17,7 @@ You can share an account you connected with your own department, for example a b
 
 ## Availability and prerequisites
 
-**My department** appears under **Access** once you have chosen a department yourself. "Other" does not count as one. You can only share with the department you are in. Colleagues without a department cannot use such accounts.
+**My department** appears under **Access** once you have chosen a department yourself, in **Profile** or by telling Waka in a one-to-one chat. "Other" does not count as one. You can only share with the department you are in. Colleagues without a department cannot use such accounts.
 
 ## How to use it
 
@@ -29,9 +29,9 @@ You can share an account you connected with your own department, for example a b
 ## Limits and boundaries
 
 - Your department can only read. Actions that change, send or delete something are off, and so are actions Waka cannot tell apart from a change. A tool you set to **Off** or **Ask** stays that way.
-- It works in one-to-one chats and in each person's own web chats. Channels, group chats, shared goals, automations, event triggers and live data in Docs cannot use it.
+- It works in one-to-one chats and in each person's own web chats. Channels, group chats, shared goals, automations, event triggers and live data in Docs and Sites cannot use it.
 - Only you can rename, reconnect or disconnect the account, or change its tool permissions. Admins who are not in the department cannot see it.
-- When you share an account this way, your team's admins get an [email](email-notifications.md) with your name, the app and the department. It does not include the account's name or its data. If you are an admin yourself, no email is sent.
+- When you share an account this way, your team's admins get an [email](email-notifications.md) with your name, the app and the department. It does not include the account's name or its data. The page tells you so before you save. If you are an admin yourself, no email is sent.
 - People choose their own department, and Waka does not tell you when someone joins it. For sensitive data, choose **Specific teammates**.
 - Whoever changes department loses access at their next request. If you change yours, the account stays with the earlier one until you change its access.
 - If you leave the team, your account is removed.

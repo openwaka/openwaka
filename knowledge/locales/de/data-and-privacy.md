@@ -10,7 +10,7 @@ In [Slack](channel-slack.md)-Kanälen und Gruppen-DMs teilt das Team standardmä
 
 Privat, auch gegenüber Admins:
 
-- Ihre optionale Abteilung pro Team, lesbar im Profil oder im Einzelchat. Nicht festgelegt leert das Feld. Austritt, Entfernung sowie Konto- oder Teamlöschung löschen die Angabe ebenfalls. Die Nutzungsanalyse zählt Speichern und Leeren, nie die gewählte Abteilung.
+- Ihre optionale Abteilung pro Team, lesbar im Profil oder im Einzelchat. Admins sehen sie nicht, außer Sie [teilen ein Konto mit ihr](department-accounts.md). Nicht festgelegt leert das Feld. Austritt, Entfernung sowie Konto- oder Teamlöschung löschen die Angabe ebenfalls. Die Nutzungsanalyse zählt Speichern und Leeren, nie die gewählte Abteilung.
 - Einzelchats, persönliche Slack-Auslöser, Automatisierungen, Dateien und Gedächtnis. Nur Einzelchats nutzen persönliche Erinnerungen. Verlassen Sie das Team, können Admins Ihre offenen Webziele lesen und [übernehmen](slack-goals.md).
 - Nicht [geteilte Konten](connected-accounts.md) und Ihre Seite [Aktivität](activity.md).
 - Anfragen, die [auf Guthaben warten](top-ups.md), für höchstens 24 Stunden. Andere sehen nur die Anzahl.

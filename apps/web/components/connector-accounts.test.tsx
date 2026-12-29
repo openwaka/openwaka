@@ -118,7 +118,7 @@ describe("requests to watch a new account", () => {
 describe("account access", () => {
   const form = (account: AccountRow, department: AccountRow["department"] = null) => renderToStaticMarkup(
     <LocaleProvider initialLocale="en">
-      <ConnectorAccessForm organizationId="org" service="gmail" account={account} department={department} onSaved={() => {}} />
+      <ConnectorAccessForm organizationId="org" service="gmail" account={account} department={department} admin={false} onSaved={() => {}} />
     </LocaleProvider>,
   );
   const options = (html: string) => [...html.matchAll(/<input type="radio"[^>]*value="(\w+)"[^>]*>([^<]+)</g)].map(([tag, , label]) => `${label}${tag.includes(' checked=""') ? "*" : ""}${tag.includes(' disabled=""') ? "-" : ""}`);
@@ -137,6 +137,7 @@ describe("account access", () => {
     const saved = form({ ...mine, accessScope: "department", department: "finance" }, "finance");
     assert.deepEqual(options(saved), ["Only me", "Specific teammates", "My department (Finance)*", "Whole team"]);
     assert.match(saved, /chose Finance can read data.*change nothing.*picks this one later/);
+    assert.doesNotMatch(saved, /get an email/, "the email went out when it was saved");
     // The owner moved on. The account stays with the department it was shared with, which is no longer theirs.
     for (const own of ["sales", null] as const) {
       assert.deepEqual(options(form({ ...mine, accessScope: "department", department: "finance" }, own)), ["Only me", "Specific teammates", "Finance*", "Whole team"]);

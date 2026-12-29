@@ -11,7 +11,7 @@ export type ConnectionAccessScope = "team" | "department" | "shared" | "personal
 /** Most teammates one account can be shared with. */
 export const CONNECTION_SHARE_LIMIT = 50;
 
-/** `other` also stands for everyone who skipped the question, so it is no department to share with. */
+/** `other` says only that none of the named departments fits, so its people have nothing in common to share an account with. */
 export const NO_DEPARTMENT = "other";
 
 export function connectionAccessScope(row: { ownerMemberId: string | null; department: string | null; memberAccess: readonly unknown[] }): ConnectionAccessScope {

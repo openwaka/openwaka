@@ -10,7 +10,7 @@ Você pode compartilhar uma conta que conectou com o seu departamento, por exemp
 
 ## Disponibilidade e pré-requisitos
 
-**Meu departamento** aparece em **Acesso** depois que você escolhe um departamento. "Outra" não conta. Você só pode compartilhar com o departamento em que está. Colegas sem departamento não podem usar essas contas.
+**Meu departamento** aparece em **Acesso** depois que você escolhe um departamento, em **Perfil** ou em uma conversa individual com a Waka. "Outra" não conta. Você só pode compartilhar com o departamento em que está. Colegas sem departamento não podem usar essas contas.
 
 ## Como usar
 
@@ -22,9 +22,9 @@ Você pode compartilhar uma conta que conectou com o seu departamento, por exemp
 ## Limites
 
 - Seu departamento só pode ler. Ações que alteram, enviam ou excluem algo ficam desativadas, assim como as que a Waka não consegue distinguir de uma alteração. Uma ferramenta que você definiu como **Desativar** ou **Perguntar** continua assim.
-- Funciona em conversas individuais e nos chats da web de cada pessoa. Canais, grupos, metas compartilhadas, automações, gatilhos de eventos e dados ao vivo em Docs não podem usá-la.
+- Funciona em conversas individuais e nos chats da web de cada pessoa. Canais, grupos, metas compartilhadas, automações, gatilhos de eventos e dados ao vivo em Docs e Sites não podem usá-la.
 - Só você pode renomear, reconectar ou desconectar a conta e mudar as permissões das ferramentas. Admins de fora do departamento não a veem.
-- Quando você compartilha uma conta assim, os admins da equipe recebem um [e-mail](email-notifications.md) com o seu nome, o app e o departamento. Ele não traz o nome da conta nem os dados dela. Se você mesmo é admin, nenhum e-mail é enviado.
+- Quando você compartilha uma conta assim, os admins da equipe recebem um [e-mail](email-notifications.md) com o seu nome, o app e o departamento. Ele não traz o nome da conta nem os dados dela. A página avisa antes de salvar. Se você mesmo é admin, nenhum e-mail é enviado.
 - Cada pessoa escolhe o próprio departamento, e a Waka não avisa quando alguém entra. Para dados sensíveis, escolha **Pessoas específicas**.
 - Quem muda de departamento perde o acesso no próximo pedido. Se você mudar, a conta continua com o anterior até você alterar o acesso.
 - Se você sair da equipe, sua conta é removida.

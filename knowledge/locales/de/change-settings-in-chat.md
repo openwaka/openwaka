@@ -27,7 +27,7 @@ Persönliche Einstellungen setzen ein Waka-Konto voraus, mit dem Sie sich anmeld
 
 ## Verwendung
 
-Sagen Sie im Einzelchat „Setze meine Abteilung in diesem Team auf Finanzen“ oder „Leere meine Abteilung“. Das gilt sofort, ohne Zugriff oder Freigaben zu ändern. Die Abteilung anderer können Sie nicht ändern.
+Sagen Sie im Einzelchat „Setze meine Abteilung in diesem Team auf Finanzen“ oder „Leere meine Abteilung“. Das gilt sofort, und Sie können dann mit [Konten, die mit dieser Abteilung geteilt sind](department-accounts.md), Daten lesen. Die Abteilung anderer können Sie nicht ändern.
 
 Hängen Sie ein Bild an und sagen Sie „Nimm dieses Bild für mein Waka-Profil“ oder bitten Sie „Entferne mein Profilbild“. Nur Ihr eigenes Bild ändert sich, sofort. Teammitglieder sehen es in der angemeldeten Web-App; Ihr Bild in Chat-Apps bleibt gleich. Die [Grenzen im Profil](console-overview.md) gelten auch im Chat.
 

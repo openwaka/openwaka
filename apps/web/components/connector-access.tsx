@@ -45,12 +45,14 @@ function failureKey({ status, body }: { status: number; body: Record<string, unk
  * Their department is offered once they have one, and stays on an account shared with an earlier one. Taking a team account back makes it the picker's own. Other members see the options disabled. Nothing changes
  * until the choice is saved.
  */
-export function ConnectorAccessForm({ organizationId, service, account, department, onSaved }: {
+export function ConnectorAccessForm({ organizationId, service, account, department, admin, onSaved }: {
   organizationId: string | null;
   service: string;
   account: AccountRow;
   /** The current member's own. */
   department: Department | null;
+  /** The current member is an admin. Nobody is emailed about an admin's own change. */
+  admin: boolean;
   onSaved: () => void;
 }) {
   const { t } = useLocale();
@@ -108,9 +110,10 @@ export function ConnectorAccessForm({ organizationId, service, account, departme
       {sharesWithTeam ? (
         <p role="status" className="rounded-lg bg-muted px-4 py-3 text-sm">{t("connectorAccessTeamConfirm")}</p>
       ) : choice !== "shared" ? (
-        <p className="text-[13px] text-muted-foreground">
-          {choice === "department" ? t("connectorAccessDepartmentHint", { department: departmentName }) : t(choice === "team" ? "connectorScopeTeamHint" : changed ? "connectorScopeSavePersonal" : "connectorScopePersonalHint")}
-        </p>
+        <div className="space-y-1 text-[13px] text-muted-foreground">
+          <p>{choice === "department" ? t("connectorAccessDepartmentHint", { department: departmentName }) : t(choice === "team" ? "connectorScopeTeamHint" : changed ? "connectorScopeSavePersonal" : "connectorScopePersonalHint")}</p>
+          {choice === "department" && changed && !admin ? <p>{t("connectorAccessDepartmentEmail")}</p> : null}
+        </div>
       ) : null}
       {account.canManage ? (
         <div className="flex flex-wrap items-center gap-3">

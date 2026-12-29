@@ -34,7 +34,7 @@ Personal settings need a console account. Slack-only or Teams-only names come fr
 
 ## How to use it
 
-In one-to-one chat: “Set my department to Finance” or “Clear my department.” Self-only, for this team, immediate, no access or sharing changes.
+In one-to-one chat: “Set my department to Finance” or “Clear my department.” Self-only, this team. Opens [its accounts](department-accounts.md).
 
 Attach or remove your Waka picture; [Profile limits](console-overview.md) apply.
 

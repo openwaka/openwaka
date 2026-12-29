@@ -270,6 +270,8 @@ test("a member shares an account with their department, whose members only read 
   await page.reload();
   await option(page, "My department (Finance)").check();
   await page.getByText(/Everyone chooses their own department/).waitFor();
+  const told = (screen) => screen.getByText("Team admins will get an email about this.", { exact: true });
+  await told(page).waitFor();
   t.assert.equal(await options(page), 4);
   t.assert.deepEqual(await seenBy(mate), [], "choosing the department changes nothing until it is saved");
   await shot(t, page, "21-owner-department", "The owner chooses their department and reads who that covers before saving.");
@@ -279,6 +281,7 @@ test("a member shares an account with their department, whose members only read 
   const notice = await t.mail.waitFor((mail) => mail.to === admin.email, { since, message: "the admin's email about the department" });
   t.assert.equal(notice.subject, "Olivia Park shared Linear with Finance");
   t.assert.doesNotMatch(notice.text, /Finance board/);
+  await told(page).waitFor({ state: "detached" });
   t.assert.deepEqual([await seenBy(owner), await seenBy(peer), await seenBy(admin)], [[id], [], []]);
   await page.goto(service);
   await region(page, "Shared").getByText("Shared with Finance", { exact: true }).waitFor();
@@ -302,6 +305,22 @@ test("a member shares an account with their department, whose members only read 
     await other.goto(account);
     await other.getByText("Account not found.").waitFor();
   }
+
+  // An admin's own change is told to nobody, and the page does not say otherwise.
+  const own = randomUUID();
+  const adminMemberId = (await t.query(`SELECT id FROM member WHERE "organizationId" = $1 AND "userId" = $2`, [team.id, admin.userId]))[0].id;
+  await t.query(
+    `INSERT INTO connection (id, "organizationId", provider, "accountLabel", status, "connectedByUserId", "connectedAccountId",
+      "remoteProjectId", "providerConfigId", "remoteUserId", "ownerMemberId", "updatedAt")
+     VALUES ($1, $2, 'linear', 'Admin board', 'active', $3, 'ca_admin', 'proj-e2e', 'pc_linear', $4, $4, now())`,
+    [own, team.id, admin.userId, adminMemberId],
+  );
+  await setDepartment(admin, "marketing");
+  const boss = await t.page(admin, { viewport: { width: 1280, height: 860 } });
+  await boss.goto(`${service}/${own}`);
+  await option(boss, "My department (Marketing)").check();
+  await boss.getByText(/Everyone chooses their own department/).waitFor();
+  t.assert.equal(await told(boss).count(), 0);
 
   // The same pages in Chinese, on a desktop and a phone.
   for (const person of [owner, mate]) await t.query('UPDATE "user" SET locale = $1 WHERE id = $2', ["zh", person.userId]);

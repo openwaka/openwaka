@@ -12,7 +12,7 @@ import type { Department } from "./departments";
 import { DOC_ACCESS_COPY } from "@waka/protocol/doc-access-copy";
 import { SKILL_REVIEW_COPY } from "./skill-review-copy";
 
-/** "other" stands for no department, so nothing is shared with it. */
+/** Nothing can be shared with "other", see NO_DEPARTMENT. */
 export type SharedDepartment = Exclude<Department, "other">;
 
 /** The button opens a page of this team, which the reader may not have open. A goal's path already names its team. */

@@ -242,7 +242,7 @@ export type ConnectorField = { key: string; label: string | null; required: bool
 export type ConnectorAccount = {
   id: string;
   label: string;
-  accessScope: "personal" | "team" | "shared";
+  accessScope: "personal" | "team" | "department" | "shared";
   /** The owner, when a teammate shares the account. */
   sharedBy: { name: string } | null;
   canManage: boolean;

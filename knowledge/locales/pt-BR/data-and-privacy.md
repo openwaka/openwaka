@@ -10,7 +10,7 @@ Em canais e DMs de grupo do [Slack](channel-slack.md), colegas compartilham hist
 
 Privados até para admins:
 
-- Seu departamento opcional em cada equipe, consultável em Perfil ou na conversa individual. Não definido limpa o campo. Sair, ser removido ou excluir a conta ou a equipe também apaga essa informação. A análise conta salvamentos e remoções, nunca o departamento escolhido.
+- Seu departamento opcional em cada equipe, consultável em Perfil ou na conversa individual. Os admins não o veem, a menos que você [compartilhe uma conta com ele](department-accounts.md). Não definido limpa o campo. Sair, ser removido ou excluir a conta ou a equipe também apaga essa informação. A análise conta salvamentos e remoções, nunca o departamento escolhido.
 - Conversas individuais, gatilhos pessoais do Slack, automações, arquivos e memória pessoais. Só conversas individuais usam memória pessoal. Se você sair da equipe, admins podem ler e [assumir](slack-goals.md) suas metas em aberto na web.
 - Contas que você não [compartilhou](connected-accounts.md) e sua página [Atividade](activity.md).
 - Pedidos que [esperam créditos](top-ups.md), guardados por até 24 horas. As outras pessoas veem só a quantidade.

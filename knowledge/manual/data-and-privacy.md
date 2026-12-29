@@ -17,7 +17,7 @@ In [Slack](channel-slack.md) rooms, teammates share history and results. Only re
 
 Private, even from admins:
 
-- Department: read or clear in Profile or private chat. Deleted with membership, account or team. Analytics counts changes, never values.
+- Department, until you [share an account with it](department-accounts.md). See Profile. Deleted with your membership. Analytics never gets it.
 - Direct chats and your [Activity](activity.md) page. If you leave, admins can read and [take over](slack-goals.md) your unfinished web goals.
 - Slack listeners, private automations, files and memory. Only direct chats use personal memory.
 - Accounts you have not [shared](connected-accounts.md).

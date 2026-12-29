@@ -1137,10 +1137,11 @@ test("Slack channel greeting lists active team tools only in verified internal c
   assert.equal((await post(joined("CEXT"), { signedWith: secret })).status, 200);
   assert.equal(posts.at(-1)?.text, SLACK_GREETING.en);
 
-  // Turning off allowTeamAccountsInChannels omits connected team tools immediately without waiting for the 60s connection cache to expire.
+  // Legacy allowTeamAccountsInChannels=false in DB is ignored: verified internal channels still list active team tools.
   await db.update(tables.slackConnection).set({ allowTeamAccountsInChannels: false }).where(eq(tables.slackConnection.id, connection.id));
   assert.equal((await post(joined("COFF"), { signedWith: secret })).status, 200);
-  assert.equal(posts.at(-1)?.text, SLACK_GREETING.en);
+  assert.match(posts.at(-1)?.text ?? "", /Already connected for your team: Shopify \(Team Store\), Ops MCP/);
+  assert.doesNotMatch(posts.at(-1)?.text ?? "", /Private Mail/);
 });
 
 test("Slack channel greeting falls back from Auto reply language to inviter, then owner/admin, then English without creating members", async (t) => {
@@ -1592,17 +1593,14 @@ test("Slack records streamed replies and thread files as posts, but not message 
   assert.ok(await readWakaSlackPost(connection.id, "CSTREAM", fileRoot));
 });
 
-test("Slack shares only internal team-account threads within an installation", () => {
+test("Slack shares internal channel threads within an installation and isolates DMs and external users", () => {
   const alice = { memberId: "a" }, bob = { memberId: "b" };
-  const connection = { id: "install", allowTeamAccountsInChannels: true };
-  const personal = { ...connection, allowTeamAccountsInChannels: false };
+  const connection = { id: "install" };
   for (const address of ["CROOM:1.1", "GGROUP:2.1"]) {
     const shared = slackSessionAddress(address, connection, alice);
     assert.equal(shared, JSON.stringify([address, "team", connection.id]));
     assert.equal(slackSessionAddress(address, connection, bob), shared);
     assert.notEqual(slackSessionAddress(address, { ...connection, id: "other" }, alice), shared);
-    assert.equal(slackSessionAddress(address, personal, alice), JSON.stringify([address, "a"]));
-    assert.equal(slackSessionAddress(address, personal, bob), JSON.stringify([address, "b"]));
     const external = (slackUserId: string) => slackSessionAddress(address, connection, { slackExternalSender: "true", slackUserId });
     assert.equal(external("UA"), JSON.stringify([address, "external", connection.id, "UA"]));
     assert.notEqual(external("UA"), external("UB"));

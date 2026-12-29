@@ -29,7 +29,6 @@ export type SlackChannelPolicyUpdate = Partial<Omit<SlackChannelPolicyValue, "al
 export const slackChannelPatchSchema = z.strictObject({
   allowExternalChannels: z.boolean().optional(),
   defaultAllowExternalPrompt: z.boolean().optional(),
-  replyWithoutMention: z.boolean().optional(),
   updates: z.array(slackChannelPolicySchema.omit({ defaultModel: true, allowExternalPromptOverride: true }).partial().extend({
     channelId: z.string().regex(/^[CG][A-Z0-9]+$/),
     replyWithoutMention: z.boolean().optional(),
@@ -60,14 +59,15 @@ export function normalizeSlackChannelPolicy(input: unknown): SlackChannelPolicyV
 }
 
 // The unmentioned-message path has the connection and needs only this indexed lookup before it can skip a channel.
+// Internal channels reply without an @mention by default (filtered by the decision model) unless opted out per channel.
 export async function repliesWithoutMention(
-  { organizationId, slackTeamId, replyWithoutMention }: Pick<typeof tables.slackConnection.$inferSelect, "organizationId" | "slackTeamId" | "replyWithoutMention">,
+  { organizationId, slackTeamId }: Pick<typeof tables.slackConnection.$inferSelect, "organizationId" | "slackTeamId">,
   slackChannelId: string,
 ) {
   const row = await db.query.slackChannelPolicy.findFirst({
     where: { organizationId, slackTeamId, slackChannelId }, columns: { replyWithoutMention: true },
   });
-  return row?.replyWithoutMention ?? replyWithoutMention;
+  return row?.replyWithoutMention ?? true;
 }
 
 export async function resolveSlackChannelPolicy(orgId: string, slackTeamId: string, channelId: string) {
@@ -77,7 +77,7 @@ export async function resolveSlackChannelPolicy(orgId: string, slackTeamId: stri
   const installation = { organizationId: orgId, slackTeamId };
   try {
     const connection = await db.query.slackConnection.findFirst({
-      where: installation, columns: { allowExternalChannels: true, defaultAllowExternalPrompt: true, replyWithoutMention: true },
+      where: installation, columns: { allowExternalChannels: true, defaultAllowExternalPrompt: true },
     });
     if (!connection) return defaults();
     if (enabled) workspaceAllowExternal = connection.allowExternalChannels;
@@ -89,7 +89,7 @@ export async function resolveSlackChannelPolicy(orgId: string, slackTeamId: stri
         allowExternalPromptOverride: channelExternalPromptOverride(row),
         allowExternalPrompt: effectiveAllowExternalPrompt(row, connection.defaultAllowExternalPrompt),
       })),
-      replyWithoutMention: row?.replyWithoutMention ?? connection.replyWithoutMention,
+      replyWithoutMention: row?.replyWithoutMention ?? true,
     };
   } catch {
     console.warn("Slack channel policy unavailable, using review defaults");
@@ -99,13 +99,14 @@ export async function resolveSlackChannelPolicy(orgId: string, slackTeamId: stri
 
 /**
  * Save channel settings for the organization's Slack workspace. Fields an update leaves out keep their saved value
- * (or the default). A reply or external-prompt choice equal to the workspace switch is saved as null, so it follows the switch.
+ * (or the default). Internal channels reply without an @mention by default (storing null for true, false for an opt-out),
+ * and an external-prompt choice equal to the workspace switch is saved as null so it follows the switch.
  * Returns null when Slack is not connected, or is connected to a different workspace than expected.
  */
 export async function saveSlackChannelPolicies(
   organizationId: string, userId: string | null,
-  { allowExternalChannels, defaultAllowExternalPrompt, replyWithoutMention, updates = [], slackTeamId, connectionId }: {
-    allowExternalChannels?: boolean; defaultAllowExternalPrompt?: boolean; replyWithoutMention?: boolean; updates?: SlackChannelPolicyUpdate[];
+  { allowExternalChannels, defaultAllowExternalPrompt, updates = [], slackTeamId, connectionId }: {
+    allowExternalChannels?: boolean; defaultAllowExternalPrompt?: boolean; updates?: SlackChannelPolicyUpdate[];
     slackTeamId?: string; connectionId?: string;
   },
   source: "web" | "agent" | "slack" = "web",
@@ -115,7 +116,6 @@ export async function saveSlackChannelPolicies(
   let modelsChanged = 0;
   let workspaceChanged = false;
   let defaultExternalPromptChanged = false;
-  let replyAllChanged = false;
   const result = await db.transaction(async tx => {
     // Serialize with disconnect so a late update cannot leave orphaned policies.
     const connection = tables.slackConnection;
@@ -123,13 +123,12 @@ export async function saveSlackChannelPolicies(
       id: connection.id, slackTeamId: connection.slackTeamId,
       allow: connection.allowExternalChannels,
       defaultExternalPrompt: connection.defaultAllowExternalPrompt,
-      replyAll: connection.replyWithoutMention,
     }).from(connection).where(eq(connection.organizationId, organizationId)).for("update");
     if (!row || (connectionId !== undefined && row.id !== connectionId) || (slackTeamId !== undefined && row.slackTeamId !== slackTeamId)) return null;
     // Competing admin cards share the installation lock. Check the role before writing anything.
     const accessCard = source === "slack" && updates.some(update => update.allowExternalPrompt);
     if (accessCard) {
-      if (!row.allow || !userId || updates.length !== 1 || allowExternalChannels !== undefined || defaultAllowExternalPrompt !== undefined || replyWithoutMention !== undefined) return null;
+      if (!row.allow || !userId || updates.length !== 1 || allowExternalChannels !== undefined || defaultAllowExternalPrompt !== undefined) return null;
       const member = tables.member;
       const [admin] = await tx.select({ id: member.id }).from(member).where(and(
         eq(member.organizationId, organizationId), eq(member.userId, userId), eq(member.role, "admin"),
@@ -139,16 +138,14 @@ export async function saveSlackChannelPolicies(
     const workspace = {
       allowExternalChannels: allowExternalChannels ?? row.allow,
       defaultAllowExternalPrompt: defaultAllowExternalPrompt ?? row.defaultExternalPrompt,
-      replyWithoutMention: replyWithoutMention ?? row.replyAll,
     };
     workspaceChanged = workspace.allowExternalChannels !== row.allow;
     defaultExternalPromptChanged = workspace.defaultAllowExternalPrompt !== row.defaultExternalPrompt;
-    replyAllChanged = workspace.replyWithoutMention !== row.replyAll;
-    if (workspaceChanged || defaultExternalPromptChanged || replyAllChanged) {
+    if (workspaceChanged || defaultExternalPromptChanged) {
       await tx.update(connection).set({ ...workspace, updatedAt: connection.updatedAt })
         .where(eq(connection.organizationId, organizationId));
     }
-    const replies = (policy: SlackChannelPolicyValue) => policy.replyWithoutMention ?? workspace.replyWithoutMention;
+    const replies = (policy: SlackChannelPolicyValue) => policy.replyWithoutMention ?? true;
     const table = tables.slackChannelPolicy;
     const policies: Record<string, SlackChannelPolicyValue> = {};
     for (const { channelId, ...update } of updates) {
@@ -179,7 +176,7 @@ export async function saveSlackChannelPolicies(
         ...current, ...defined,
         allowExternalPrompt: nextAllowExternal,
         allowExternalPromptOverride: nextOverride,
-        ...(update.replyWithoutMention === workspace.replyWithoutMention && { replyWithoutMention: null }),
+        ...(update.replyWithoutMention === true && { replyWithoutMention: null }),
       });
       const set = {
         ...policy,
@@ -206,9 +203,6 @@ export async function saveSlackChannelPolicies(
   });
   if (result && defaultExternalPromptChanged) captureProductEvent("waka_channel_policy_changed", actor, {
     channel: "slack", policy_kind: "workspace_external_prompt", enabled: result.defaultAllowExternalPrompt,
-  });
-  if (result && replyAllChanged) captureProductEvent("waka_channel_policy_changed", actor, {
-    channel: "slack", policy_kind: "workspace_reply_without_mention", enabled: result.replyWithoutMention,
   });
   for (const enabled of mentionChanges) captureProductEvent("waka_channel_policy_changed", actor, {
     channel: "slack", policy_kind: "reply_without_mention", enabled,

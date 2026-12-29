@@ -49,16 +49,19 @@ const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/too
 const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
 after(() => db.$client.end());
 
-test("a shared Slack turn cannot switch to personal connectors after the admin changes mode", async t => {
+test("legacy allowTeamAccountsInChannels=false in DB is ignored so Slack channels always use team accounts", async t => {
   const { makeContext, orgId, memberId } = await slackWorkspace(t);
   const connection = await db.query.slackConnection.findFirst({ where: { organizationId: orgId } });
   assert.ok(connection);
   const { auth } = makeContext("CPUBLIC").session;
   const shared = { current: { ...auth.current, issuer: `slack:${connection.id}:${memberId}:USENDER` } };
+  const wrongInstall = { current: { ...auth.current, issuer: `slack:other-install:${memberId}:USENDER` } };
   assert.equal((await chatAudience(shared)).teamAllowed, true);
   await db.update(tables.slackConnection).set({ allowTeamAccountsInChannels: false }).where(eq(tables.slackConnection.id, connection.id));
-  assert.equal((await chatAudience(auth)).personalAccountsOnly, true);
-  assert.equal((await chatAudience(shared)).teamAllowed, false);
+  assert.equal((await chatAudience(auth)).personalAccountsOnly, false);
+  assert.equal((await chatAudience(auth)).teamAllowed, true);
+  assert.equal((await chatAudience(shared)).teamAllowed, true);
+  assert.equal((await chatAudience(wrongInstall)).teamAllowed, false);
 });
 
 async function assertNoDocDeletion(ctx: DynamicContext) {
@@ -1049,21 +1052,12 @@ test("enabled Slack Connect external channels require explicit External opt-in f
   await db.update(tables.mcpServer).set({ allowExternalChannels: false }).where(eq(tables.mcpServer.id, partnerMcp.id));
   assert.deepEqual(await assembledBeforeRevoke.reachable(makeContext("CPUBLIC")), []);
 
-  // 4. Turning OFF workspace-wide "Team accounts in Slack channels" disables external-enabled team connectors
-  //    in external channels and NEVER falls back to an internal member's personal account.
+  // 4. Legacy allowTeamAccountsInChannels=false in DB is ignored: external-enabled team connectors still work
+  //    in external channels while internal-only accounts stay hidden.
   assert.equal(internalGmail.allowExternalChannels, false);
   await db.update(tables.slackConnection).set({ allowTeamAccountsInChannels: false }).where(eq(tables.slackConnection.organizationId, orgId));
-  const memberCtxDisabled = makeContext("CPUBLIC");
-  assert.equal(await turnConnectors(memberCtxDisabled as unknown as DynamicContext), null);
-  const rawTools = connectorTools(process.env)!;
-  await assert.rejects(
-    async () => rawTools.connector_execute_action.execute({ actionId: "shopify.list_orders", input: {} }, memberCtxDisabled as unknown as ToolContext),
-    /Team accounts are disabled in Slack channels/,
-  );
-  await assert.rejects(
-    async () => rawTools.connector_execute_action.execute({ actionId: "shopify.list_orders", scope: "personal", input: {} }, memberCtxDisabled as unknown as ToolContext),
-    /Team accounts are disabled in Slack channels/,
-  );
+  const memberCtxLegacyFalse = makeContext("CPUBLIC");
+  assert.ok(await turnConnectors(memberCtxLegacyFalse as unknown as DynamicContext));
 });
 
 test("a second teammate in a shared Slack channel thread gets the org workspace and their own skill permissions", async t => {
@@ -1122,10 +1116,10 @@ test("a second teammate in a shared Slack channel thread gets the org workspace 
   await runWrite("/team/workspace/notes.txt");
   assert.deepEqual(written, ["/team/workspace/notes.txt"]);
 
-  // Turning off team accounts in Slack channels mid-thread revokes the team workspace immediately.
+  // Legacy allowTeamAccountsInChannels=false in DB does not revoke the shared org workspace.
   await db.update(tables.slackConnection).set({ allowTeamAccountsInChannels: false }).where(eq(tables.slackConnection.id, connection.id));
-  await assert.rejects(sandboxSpace(auth), /unavailable/);
-  assert.equal(await workspaceDirectory(ctx), SCRATCH_WORKSPACE);
+  assert.deepEqual(await sandboxSpace(auth), { kind: "org", organizationId: orgId });
+  assert.equal(await workspaceDirectory(ctx), "/team/workspace");
 
   // A 1:1 Slack DM still rejects a different speaker even with matching team/thread.
   const dmAuth = {

@@ -36,7 +36,7 @@ import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { rememberSlackStart } from "@/lib/analytics/slack-interactions";
-import { readSlackChannels, readSlackConnection, unbindOrgChannel, updateSlackChannels, updateSlackTeamAccounts } from "@/lib/api/real-client";
+import { readSlackChannels, readSlackConnection, unbindOrgChannel, updateSlackChannels } from "@/lib/api/real-client";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { modelDisplayName, type ModelOption } from "@/lib/model-catalog";
@@ -66,17 +66,15 @@ export function SlackChannelsView() {
 }
 
 function SlackSections({ orgId, connection, update }: ChannelSettingsProps<SlackConnection>) {
-  const { t, locale } = useLocale();
-  const reply = slackReplyCopy[locale];
+  const { t } = useLocale();
   const { save, saving, shown } = useAutoSave();
   // Which switch is being turned on. It stays while the confirmation closes, so its text does not change on the way out.
-  const [asked, setAsked] = React.useState<"replyWithoutMention" | "allowExternalChannels" | "defaultAllowExternalPrompt">("replyWithoutMention");
+  const [asked, setAsked] = React.useState<"allowExternalChannels" | "defaultAllowExternalPrompt">("allowExternalChannels");
   const [confirmOpen, setConfirmOpen] = React.useState(false);
-  const replyAll = shown("replyWithoutMention", connection.replyWithoutMention);
   const allowExternal = shown("allowExternalChannels", connection.allowExternalChannels);
   const defaultExternalPrompt = shown("defaultAllowExternalPrompt", connection.defaultAllowExternalPrompt);
 
-  function saveSwitch(change: { replyWithoutMention: boolean } | { allowExternalChannels: boolean } | { defaultAllowExternalPrompt: boolean }) {
+  function saveSwitch(change: { allowExternalChannels: boolean } | { defaultAllowExternalPrompt: boolean }) {
     const [[control, value]] = Object.entries(change);
     void save(control, value, () => updateSlackChannels(orgId, change), () => update(change));
   }
@@ -97,47 +95,34 @@ function SlackSections({ orgId, connection, update }: ChannelSettingsProps<Slack
         ) : null}
         disconnectHint={t("slackDisconnectHint")} disconnect={() => unbindOrgChannel(orgId, "slack")} />
 
-      <SettingsSection title={t("chatAppAccess")}>
-        <div className={settingsPanel}>
-          <SwitchRow label={t("slackTeamAccounts")} hint={t("slackTeamAccountsHint")}
-            checked={shown("allowTeamAccountsInChannels", connection.allowTeamAccountsInChannels)} disabled={saving("allowTeamAccountsInChannels")}
-            onChange={value => void save("allowTeamAccountsInChannels", value, () => updateSlackTeamAccounts(orgId, value),
-              () => update({ allowTeamAccountsInChannels: value }))} />
-          {/* Turning these on costs credits in every internal channel or resumes Waka in every external one, so both ask first. */}
-          <SwitchRow label={reply.allTitle} hint={reply.allNote} checked={replyAll} disabled={saving("replyWithoutMention")}
-            onChange={value => (value ? askFirst("replyWithoutMention") : saveSwitch({ replyWithoutMention: false }))} />
-          {connection.externalPermissionsEnabled ? (
-            <>
-              <SwitchRow label={t("slackChannelsKillSwitchTitle")} hint={t("slackChannelsKillSwitchDesc")}
-                checked={allowExternal} disabled={saving("allowExternalChannels")}
-                onChange={value => (value ? askFirst("allowExternalChannels") : saveSwitch({ allowExternalChannels: false }))} />
-              <SwitchRow label={t("slackChannelsDefaultExternalPromptTitle")} hint={t("slackChannelsDefaultExternalPromptDesc")}
-                checked={defaultExternalPrompt} disabled={saving("defaultAllowExternalPrompt")}
-                onChange={value => (value ? askFirst("defaultAllowExternalPrompt") : saveSwitch({ defaultAllowExternalPrompt: false }))} />
-            </>
-          ) : null}
-        </div>
-      </SettingsSection>
+      {connection.externalPermissionsEnabled ? (
+        <SettingsSection title={t("chatAppAccess")}>
+          <div className={settingsPanel}>
+            <SwitchRow label={t("slackChannelsKillSwitchTitle")} hint={t("slackChannelsKillSwitchDesc")}
+              checked={allowExternal} disabled={saving("allowExternalChannels")}
+              onChange={value => (value ? askFirst("allowExternalChannels") : saveSwitch({ allowExternalChannels: false }))} />
+            <SwitchRow label={t("slackChannelsDefaultExternalPromptTitle")} hint={t("slackChannelsDefaultExternalPromptDesc")}
+              checked={defaultExternalPrompt} disabled={saving("defaultAllowExternalPrompt")}
+              onChange={value => (value ? askFirst("defaultAllowExternalPrompt") : saveSwitch({ defaultAllowExternalPrompt: false }))} />
+          </div>
+        </SettingsSection>
+      ) : null}
 
       <Channels orgId={orgId} workspace={connection.workspaceName ?? "Slack"} showPosting={connection.externalPermissionsEnabled}
-        allowExternal={allowExternal} defaultExternalPrompt={defaultExternalPrompt} replyAll={replyAll} />
+        allowExternal={allowExternal} defaultExternalPrompt={defaultExternalPrompt} replyAll />
 
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <AlertDialogContent className="sm:max-w-[440px]">
           <AlertDialogHeader>
             <AlertDialogTitle className={asked === "defaultAllowExternalPrompt" ? "text-destructive" : undefined}>
-              {asked === "replyWithoutMention"
-                ? reply.allTitle
-                : asked === "defaultAllowExternalPrompt"
-                  ? t("slackChannelsDefaultExternalPromptTitle")
-                  : t("slackChannelsKillSwitchTitle")}
+              {asked === "defaultAllowExternalPrompt"
+                ? t("slackChannelsDefaultExternalPromptTitle")
+                : t("slackChannelsKillSwitchTitle")}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {asked === "replyWithoutMention"
-                ? reply.allNote
-                : asked === "defaultAllowExternalPrompt"
-                  ? t("slackChannelsDefaultExternalPromptConfirm")
-                  : t("slackChannelsResumeConfirm")}
+              {asked === "defaultAllowExternalPrompt"
+                ? t("slackChannelsDefaultExternalPromptConfirm")
+                : t("slackChannelsResumeConfirm")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -147,11 +132,9 @@ function SlackSections({ orgId, connection, update }: ChannelSettingsProps<Slack
               onClick={() => {
                 setConfirmOpen(false);
                 saveSwitch(
-                  asked === "replyWithoutMention"
-                    ? { replyWithoutMention: true }
-                    : asked === "defaultAllowExternalPrompt"
-                      ? { defaultAllowExternalPrompt: true }
-                      : { allowExternalChannels: true },
+                  asked === "defaultAllowExternalPrompt"
+                    ? { defaultAllowExternalPrompt: true }
+                    : { allowExternalChannels: true },
                 );
               }}
             >

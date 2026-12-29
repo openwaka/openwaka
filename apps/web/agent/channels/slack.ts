@@ -2337,7 +2337,7 @@ export default {
     if (typeof scheduledOccurrenceId !== "string" || typeof orgId !== "string" || typeof slackTeamId !== "string") {
       throw new Error("Slack scheduled delivery is unavailable.");
     }
-    const connection = await db.query.slackConnection.findFirst({ where: { organizationId: orgId }, columns: { id: true, slackTeamId: true, allowTeamAccountsInChannels: true } }).then((row) => row ?? null);
+    const connection = await db.query.slackConnection.findFirst({ where: { organizationId: orgId }, columns: { id: true, slackTeamId: true } }).then((row) => row ?? null);
     if (connection?.slackTeamId !== slackTeamId) throw new Error("slack_not_configured");
     const target = slackDeliveryTarget(input.auth?.attributes, input.target);
     if (!target || (!target.threadTs && input.target.threadTs)) throw new Error("slack_thread_unavailable");

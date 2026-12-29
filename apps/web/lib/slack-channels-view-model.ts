@@ -37,7 +37,6 @@ type SlackChannelPolicyUpdate = { channelId: string } & Partial<SlackChannelPoli
 export type SlackChannelsPatchPayload = {
   allowExternalChannels?: boolean;
   defaultAllowExternalPrompt?: boolean;
-  replyWithoutMention?: boolean;
   updates?: SlackChannelPolicyUpdate[];
 };
 
@@ -131,7 +130,7 @@ export function parseSlackChannelsResponse(body: unknown): SlackChannelsResponse
     slackTeamId: value.slackTeamId,
     allowExternalChannels: value.allowExternalChannels,
     defaultAllowExternalPrompt: value.defaultAllowExternalPrompt === true,
-    replyWithoutMention: value.replyWithoutMention === true,
+    replyWithoutMention: value.replyWithoutMention !== false,
     channels,
   };
 }

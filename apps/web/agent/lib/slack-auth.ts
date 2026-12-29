@@ -6,11 +6,11 @@ import { scheduledRecipient } from "./scheduled-recipient";
 import type { SessionIdentity } from "./identity";
 import type { SlackWebhookConnection } from "./slack-webhook";
 
-export type SlackSessionConnection = Pick<SlackWebhookConnection, "id" | "allowTeamAccountsInChannels">;
+export type SlackSessionConnection = Pick<SlackWebhookConnection, "id">;
 
 // Eve's continuation token starts with the Slack channel ID, including for group DMs.
-export function sharedSlackThread(address: string, connection: SlackSessionConnection) {
-  return connection.allowTeamAccountsInChannels && !address.startsWith("D");
+export function sharedSlackThread(address: string, _connection?: SlackSessionConnection) {
+  return !address.startsWith("D");
 }
 
 export function slackSessionAddress(address: string, connection: SlackSessionConnection, attrs?: Record<string, unknown>) {

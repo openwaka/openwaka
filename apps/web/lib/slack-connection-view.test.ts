@@ -24,7 +24,7 @@ describe("parseSlackConnection", () => {
       allowExternalChannels: true,
       defaultAllowExternalPrompt: false,
       allowTeamAccountsInChannels: true,
-      replyWithoutMention: false,
+      replyWithoutMention: true,
     });
   });
 
@@ -37,7 +37,7 @@ describe("parseSlackConnection", () => {
     assert.equal(enabled?.externalPermissionsEnabled, true);
     assert.equal(enabled?.allowExternalChannels, false);
     assert.equal(enabled?.defaultAllowExternalPrompt, true);
-    assert.equal(parseSlackConnection({ ...base, replyWithoutMention: true })?.replyWithoutMention, true);
+    assert.equal(parseSlackConnection({ ...base, replyWithoutMention: false })?.replyWithoutMention, false);
 
     const invalid = parseSlackConnection({ ...base, externalPermissionsEnabled: "yes", allowExternalChannels: 0, defaultAllowExternalPrompt: "yes" });
     assert.equal(invalid?.externalPermissionsEnabled, false);

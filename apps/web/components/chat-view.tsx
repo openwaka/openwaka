@@ -1396,6 +1396,9 @@ function useHistoryRefresh(conversation: string | undefined, messages: UIMessage
   const gone = React.useEffectEvent(onGone);
 
   React.useEffect(() => {
+    // A streamed answer can be followed by an approval that only arrives in history.
+    const finished = deferred.current && !streaming;
+    deferred.current = streaming;
     if (streaming && !interrupted.length) return;
     let reading = false;
     const controller = new AbortController();
@@ -1422,8 +1425,7 @@ function useHistoryRefresh(conversation: string | undefined, messages: UIMessage
       else if (latest.current === shown) apply(history);
     }
     // Keep tracking earlier sends during a follow-up, and replace the transcript once its live stream ends.
-    if (interrupted.length || deferred.current) void refresh();
-    deferred.current = streaming;
+    if (interrupted.length || finished) void refresh();
     let timer = window.setInterval(() => void refresh(), interrupted.length || elsewhere ? PENDING_REFRESH_MS : HISTORY_REFRESH_MS);
     // A sign-in link the person ignores stays the last reply.
     const slowDown = window.setTimeout(() => {

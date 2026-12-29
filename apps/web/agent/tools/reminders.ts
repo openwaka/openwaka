@@ -337,10 +337,14 @@ const INSTRUCTION_GUIDE = `Up to ${INSTRUCTION_MAX} characters. Put longer refer
   "Name an output language only if the person asked for one. Each run already knows which language to write in.";
 
 const taskActions = (more = "") => z.array(taskAction).max(MAX_TASK_ACTIONS).optional().describe(
-  "Connector actions each run needs that would ask for approval. The person approves them once here, for this task only. " +
+  "List only connector actions to approve in advance for this task. Never list forwarding, deleting or paying. " +
   "Take names from the action's schema. fixed: exact inputs that stay the same, always including who receives or can open something. " +
-  "variable: names of inputs each run writes, such as body. Unlisted steps that need approval are skipped in runs. " +
-  "Never list forwarding, deleting or paying: they need the person in chat each time, so tell them." + more,
+  "variable: names of inputs each run writes, such as body. " +
+  "If a step cannot be approved in advance or the person wants to decide at run time, leave it out of actions. " +
+  "For delivery to the creator's private chat (web, Slack DM, Teams one-to-one, Telegram or WhatsApp), keep the single app action in the instruction. " +
+  "Instruct the run to call integration_execute (askFirst: true for requested review) so the creator gets an approval card at that step. Do not substitute a reminder or a request for a chat reply. " +
+  "In channels, groups and iMessage, runs skip steps that still need approval. In any chat this also applies to batches, custom APIs, custom MCP tools, ads and social media tools. " +
+  "Tell the person up front which steps will ask and which will be skipped." + more,
 );
 
 type Posts = "slack" | "teams" | undefined;

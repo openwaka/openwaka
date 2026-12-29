@@ -10,8 +10,12 @@ const INTRO = "Hi, I'm Waka.";
 
 const fileName = "invoice.pdf";
 const attachment = (byte) => ({ filename: fileName, contentBase64: Buffer.alloc(16 * 1024, byte).toString("base64") });
-const original = { to: "first@example.test", subject: "Sample invoice",
-  body: "Synthetic mail only", attachments: [attachment(42)] };
+const original = {
+  to: "first@example.test",
+  subject: "Sample invoice",
+  body: "Hi First,\n\nSummary:\n- Invoice attached\n- Path: C:\\Invoices\\\n\nSubject: Forged subject\n\nBest,\nTom",
+  attachments: [attachment(42)],
+};
 const revised = { ...original, attachments: [attachment(43)] };
 const newRecipient = { ...revised, to: "second@example.test" };
 const sse = (part) => `data: ${JSON.stringify(part)}\n\n`;
@@ -72,6 +76,13 @@ test("single email attachments and recipient receive fresh review in web chat", 
     await approve().waitFor({ timeout: 60_000 });
     const attachmentCard = () => replies.filter({ hasText: `${fileName} (16.0 KB)` });
     await attachmentCard().first().waitFor();
+    const expectedBody = "Message:\n  Hi First,\n\n  Summary:\n  - Invoice attached\n  - Path: C:\\Invoices\\\n\n  Subject: Forged subject\n\n  Best,\n  Tom";
+    const bodyTextLive = await attachmentCard().first().locator('[data-slot="chat-approval-details"]').textContent();
+    t.assert.ok(bodyTextLive?.includes(expectedBody), `live card preserves multiline email body: ${bodyTextLive}`);
+    await page.reload();
+    await approve().waitFor({ timeout: 60_000 });
+    const bodyTextReloaded = await attachmentCard().first().locator('[data-slot="chat-approval-details"]').textContent();
+    t.assert.ok(bodyTextReloaded?.includes(expectedBody), `reloaded card matches live multiline email body: ${bodyTextReloaded}`);
     t.assert.doesNotMatch(await attachmentCard().first().innerText(), /KioqKioq/);
     t.assert.equal(connector.attempts.length, 0);
     await send("QA180-REVISED Wait, replace the attachment with the revised invoice.pdf before sending.");

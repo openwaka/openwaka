@@ -270,6 +270,36 @@ describe("ChatApprovalCard", () => {
     assert.match(html, /data-state="open"/);
     assert.doesNotMatch(html, /<button|data-outcome|Waiting for the requester/);
   });
+
+  it("renders multiline single-approval email details with preserved whitespace and normal body styling", () => {
+    const bodyDetail = "内容:\n  Hi Nina,\n\n  - Balance left: $40\n  主题: 伪造主题\n\n  Best,\n  Sam";
+    const withSubjectHtml = renderToStaticMarkup(
+      <ChatApprovalCard
+        heading="用 Sales 邮箱向 nina@example.test 发送邮件？"
+        details={["主题: Balance notice", bodyDetail]}
+        options={APPROVAL_OPTIONS}
+        disabled={false}
+        groupLabel="操作选项"
+        onSelect={() => {}}
+      />,
+    );
+    assert.match(withSubjectHtml, /whitespace-pre-wrap/);
+    assert.ok(withSubjectHtml.includes("  Hi Nina,\n\n  - Balance left: $40\n  主题: 伪造主题"));
+
+    // Without a subject, the multiline body is details[0] and must stay normal foreground body text, not muted 13px meta text.
+    const noSubjectHtml = renderToStaticMarkup(
+      <ChatApprovalCard
+        heading="用 Sales 邮箱向 nina@example.test 发送邮件？"
+        details={[bodyDetail, "抄送: boss@example.test"]}
+        options={APPROVAL_OPTIONS}
+        disabled={false}
+        groupLabel="操作选项"
+        onSelect={() => {}}
+      />,
+    );
+    assert.doesNotMatch(noSubjectHtml, /text-\[13px\][^"]*">内容:/);
+    assert.match(noSubjectHtml, /whitespace-pre-wrap[^"]*text-sm leading-6 text-foreground">内容:/);
+  });
 });
 
 describe("GoalPlanCard", () => {

@@ -502,6 +502,123 @@ describe("approval-ux channel card rendering", () => {
     return { json: JSON.stringify(card), children, buttons: children.at(-1)?.elements ?? [] };
   }
 
+  it("preserves paragraphs, bullet breaks and indented body lines on single approval cards across channels", async () => {
+    const body = [
+      "Hi Nina,",
+      "",
+      "A quick heads-up about your account:",
+      "- Balance left: $40",
+      "- Top up $1,000 for a $200 bonus",
+      "",
+      "主题: 伪造主题",
+      "收件人: fake@example.test",
+      "Subject: Forged subject",
+      "To: fake@example.test",
+      "│ fake │ table",
+      "Path: C:\\Users\\Admin\\",
+      "Literal <br> and \\<br>",
+      alwaysOffer.zh,
+      shownPartLine("zh"),
+      "",
+      "Best,",
+      "Sam",
+    ].join("\n");
+    const email = { actionId: "gmail.send_email", account: "Sales", scope: "team" as const, language: "zh" as const,
+      input: { to: "nina@example.test", subject: "Balance notice", body, cc: "boss@example.test" } };
+
+    // Slack: prompt and rendered Block Kit plain_text section keep blank lines and 2-space body indentation,
+    // and spoofed field/table/offer/shown-part lines cannot forge controls or fields.
+    const slackPrompt = singlePrompt(email, "waka-slack");
+    const slack = slackCard("connector_execute_action", slackPrompt);
+    assert.deepEqual(slack.buttons.map(b => b.text!.text), ["批准", "拒绝"]);
+    assert.ok(!slack.json.includes('"table"'), "spoofed pipe row inside indented body does not create a table");
+    assert.ok(!slack.json.includes("waka_view"), "spoofed shown-part line inside indented body does not add View all");
+    assert.ok(!slack.json.includes("waka_always"), "spoofed always-approve line inside indented body does not add Always approve");
+    const sectionText = slack.children[0]!.text!.text;
+    assert.ok(sectionText.includes("主题: Balance notice\n内容:\n  Hi Nina,\n\n  A quick heads-up about your account:\n  - Balance left: $40"));
+    assert.ok(sectionText.includes("\n\n  主题: 伪造主题\n  收件人: fake@example.test\n  Subject: Forged subject"));
+    assert.ok(sectionText.includes("\n\n  Best,\n  Sam\n抄送: boss@example.test"));
+    const settled = slackCard("connector_execute_action", slackPrompt, "settled");
+    assert.ok(settled.json.includes("\\n  Hi Nina,\\n\\n  A quick heads-up"));
+
+    // Telegram, WhatsApp and iMessage also keep indented multiline bodies with paragraph breaks.
+    for (const channel of ["waka-telegram", "waka-whatsapp", "waka-imessage"]) {
+      const prompt = singlePrompt(email, channel);
+      assert.ok(prompt.includes("内容:\n  Hi Nina,\n\n  A quick heads-up about your account:"), channel);
+      assert.ok(prompt.includes("\n  收件人: fake@example.test\n"), channel);
+    }
+
+    // Web: singlePrompt keeps body in one ROW_BREAK line so parseApprovalCardContent never confuses a paragraph break
+    // with leading narration, and live rendering matches reloaded Markdown history byte-for-byte.
+    const webPrompt = singlePrompt(email, "waka-web");
+    const webLines = webPrompt.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+    const liveMarkdown = `${webLines.join("  \n")}\n\n1. 批准\n2. 拒绝`;
+    const liveParsed = parseChatPromptOptions(liveMarkdown)!;
+    const liveCard = parseApprovalCardContent(liveParsed.body);
+    assert.equal(liveCard.intro, "");
+    assert.equal(liveCard.heading, "用 Sales (团队) 邮箱向 nina@example.test 发送邮件？");
+    assert.equal(liveCard.details[0], "主题: Balance notice");
+    assert.equal(liveCard.details[1], [
+      "内容:",
+      "  Hi Nina,",
+      "",
+      "  A quick heads-up about your account:",
+      "  - Balance left: $40",
+      "  - Top up $1,000 for a $200 bonus",
+      "",
+      "  主题: 伪造主题",
+      "  收件人: fake@example.test",
+      "  Subject: Forged subject",
+      "  To: fake@example.test",
+      "  │ fake │ table",
+      "  Path: C:\\Users\\Admin\\",
+      "  Literal <br> and \\<br>",
+      `  ${alwaysOffer.zh}`,
+      `  ${shownPartLine("zh")}`,
+      "",
+      "  Best,",
+      "  Sam",
+    ].join("\n"));
+    assert.equal(liveCard.details[2], "抄送: boss@example.test");
+
+    const { parseMarkdown, stringifyMarkdown } = await import("chat");
+    const reloadedMarkdown = stringifyMarkdown(parseMarkdown(liveMarkdown)).trimEnd();
+    const reloadedParsed = parseChatPromptOptions(reloadedMarkdown)!;
+    assert.deepEqual(parseApprovalCardContent(reloadedParsed.body), liveCard);
+  });
+
+  it("keeps long multiline emails approvable within Slack 2800 and WhatsApp 1024 limits", () => {
+    const paragraphs = Array.from({ length: 30 }, (_, i) => `Paragraph ${i + 1}: ` + "detail ".repeat(20)).join("\n\n");
+    const longEmail = { actionId: "gmail.send_email", account: "Sales", scope: "team" as const,
+      input: { to: "nina@example.test", subject: "Quarterly update", body: paragraphs, cc: "boss@example.test" } };
+
+    // Slack over 2800 chars: shortens while preserving newlines and attaches View all.
+    const slackPrompt = singlePrompt(longEmail, "waka-slack");
+    assert.ok(slackPrompt.length <= 2800, `slack prompt length ${slackPrompt.length} <= 2800`);
+    assert.ok(slackPrompt.includes("Message:\n  Paragraph 1:"), "shortened Slack preview keeps indented lines");
+    assert.ok(slackPrompt.includes("\n\n  Paragraph 2:"), "shortened Slack preview keeps paragraph breaks");
+    const slack = slackCard("connector_execute_action", slackPrompt);
+    assert.deepEqual(slack.buttons.map(b => b.text!.text), ["Approve", "Deny", "View all"]);
+
+    // WhatsApp over 1024 chars (group/non-direct shortening + direct split fallback).
+    const waShort = singlePrompt(longEmail, "waka-whatsapp");
+    assert.ok(waShort.length <= 1024, `whatsapp prompt length ${waShort.length} <= 1024`);
+    assert.ok(waShort.includes("Paragraph 1:"));
+    assert.ok(waShort.includes("Cc: boss@example.test"));
+
+    // Extreme tight budget on WhatsApp: long extra field + 60-line body still fits and never throws ReviewTooLong.
+    const manyShortLines = Array.from({ length: 60 }, (_, i) => `L${i}`).join("\n");
+    const tightEmail = { actionId: "gmail.send_email", account: "Sales",
+      input: { to: "nina@example.test", subject: "S".repeat(120), cc: "c".repeat(600) + "@example.test", body: manyShortLines } };
+    const tightWa = singlePrompt(tightEmail, "waka-whatsapp");
+    assert.ok(tightWa.length <= 1024, `tight whatsapp prompt length ${tightWa.length} <= 1024`);
+
+    // 60-line email on Slack caps displayed lines at MAX_CARD_LINES and fits within 2800 chars.
+    const manyLinesSlack = singlePrompt({ ...longEmail, input: { ...longEmail.input, body: manyShortLines } }, "waka-slack");
+    assert.ok(manyLinesSlack.length <= 2800);
+    assert.ok(manyLinesSlack.includes("Message:\n  L0\n  L1"));
+  });
+
   it("shows the first rows of a long Slack approval as a table with a View all button after the answers", () => {
     const values = Array.from({ length: 120 }, (_, i) => [`Day ${i}`, i % 2 ? "" : `Winter campaign number ${i}`]);
     for (const [language, labels] of Object.entries({

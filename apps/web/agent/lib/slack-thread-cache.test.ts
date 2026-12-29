@@ -88,6 +88,16 @@ test("serves complete thread history from Postgres event cache with zero convers
   await inbound({ channel: "CROOT", text: `<@${botUserId}> help` });
   await inbound({ channel: "CROOT", ts: "1796000001.000101", thread_ts: rootTs });
   assert.equal((await readSlackThreadCache(connection.id, "CROOT", rootTs))?.messages.length, 2);
+  await inbound({
+    channel: "CCANVAS",
+    subtype: "canvas_sharing_message",
+    text: `<@${botUserId}> Shared this canvas: FC1`,
+    files: [{ id: "FC1", mimetype: "application/vnd.slack-docs", url_private: "https://files.slack.com/canvas" }],
+  });
+  const canvasThread = await readSlackThreadCache(connection.id, "CCANVAS", rootTs);
+  assert.equal(canvasThread?.messages.length, 1);
+  assert.equal(canvasThread?.messages[0]?.subtype, "canvas_sharing_message");
+  assert.equal(canvasThread?.messages[0]?.files?.[0]?.id, "FC1");
 
   // Duplicate app_mention + message.channels for the same root ts (with files on message.channels).
   await Promise.all([

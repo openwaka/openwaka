@@ -120,6 +120,37 @@ test("channel and thread history show escaped file IDs without downloading files
   assert.deepEqual(calls, ["conversations.history", "conversations.replies"]);
 });
 
+test("shared Slack canvas messages stay visible in channel context and history with canvas id and thread info", async () => {
+  const request: typeof callSlackApi = async ({ operation }) => {
+    if (operation === "users.info") return { ok: true, user: { id: "UROBIN", profile: { display_name: "Robin" } } };
+    return { ok: true, messages: [
+      {
+        ts: "1699999950.000001",
+        subtype: "canvas_sharing_message",
+        user: "UROBIN",
+        reply_count: 4,
+        text: "Shared this canvas: FCANVAS1",
+        files: [{ id: "FCANVAS1", filetype: "quip", mimetype: "application/vnd.slack-docs", url_private: "private-canvas-url" }],
+      },
+      {
+        ts: "1699999940.000001",
+        subtype: "canvas_sharing_message",
+        user: "UROBIN",
+        text: "",
+        files: [{ id: "FCANVAS2", title: "Naming notes", filetype: "quip", mimetype: "application/vnd.slack-docs" }],
+      },
+    ] };
+  };
+  const automatic = await loadTopLevelSlackChannelContext({ ...source, request });
+  const history = await read({ limit: 10 }, request);
+  for (const text of [automatic, history.context]) {
+    assert.ok(text);
+    assert.match(text, /Robin \(UROBIN\) \[thread: 4 replies, thread_ts=1699999950\.000001\]: Shared this canvas: FCANVAS1 \[files: canvas \(id=FCANVAS1, application\/vnd\.slack-docs\)\]/);
+    assert.match(text, /\[files: Naming notes \(id=FCANVAS2, application\/vnd\.slack-docs\)\]/);
+    assert.doesNotMatch(text, /private-canvas-url/);
+  }
+});
+
 test("both history budgets keep the newest whole messages, truncate long text and count only displayed messages", async () => {
   const messages = Array.from({ length: 50 }, (_, i) => ({ ts: `16999999${50 + i}.1`, text: `item-${i} ${"z".repeat(1_500)}` }));
   const request = async () => ({ ok: true, messages });

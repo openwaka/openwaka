@@ -20,10 +20,10 @@ const routes = {
   home: "page", pricing: "pricing/page", product: "product/page", solution: "solutions/[page]/page",
   integrations: "integrations/page", playbooks: "playbooks/page", slack: "slack/page", teams: "teams/page",
   templates: "templates/page", template: "templates/[slug]/page", skill: "solutions/[page]/page",
-  privacy: "privacy/page", terms: "terms/page", security: "security/page", support: "support/page", experts: "experts/page",
+  privacy: "privacy/page", terms: "terms/page", security: "security/page", support: "support/page", experts: "experts/page", ad: "for/[page]/page",
   docs: "../../(product-docs)/[locale]/layout",
 };
-const paths = { home: "/", pricing: "/pricing", product: "/product", solution: "/solutions/agencies", integrations: "/integrations", playbooks: "/playbooks", slack: "/slack", teams: "/teams", templates: "/templates", template: "/templates/daily-channel-digest", skill: "/solutions/amazon-category-report", privacy: "/privacy", terms: "/terms", security: "/security", support: "/support", experts: "/experts", docs: "/docs" };
+const paths = { home: "/", pricing: "/pricing", product: "/product", solution: "/solutions/agencies", integrations: "/integrations", playbooks: "/playbooks", slack: "/slack", teams: "/teams", templates: "/templates", template: "/templates/daily-channel-digest", skill: "/solutions/amazon-category-report", privacy: "/privacy", terms: "/terms", security: "/security", support: "/support", experts: "/experts", ad: "/for/agencies", docs: "/docs" };
 type Route = keyof typeof routes;
 type Bundle = { render: (route: Route, locale: Locale, enabled: boolean) => Promise<string>; metadata: (route: Route, locale: Locale, enabled: boolean) => Promise<unknown> };
 
@@ -136,8 +136,9 @@ for (const route of Object.keys(routes) as Route[]) {
       assert.ok(hrefs.includes(`${prefix}/apply?from=${source}`), `${locale} ${route}: application link`);
       for (const href of hrefs.filter(h => /\/apply(?:\?|$)/.test(h))) assert.equal(href, `${prefix}/apply?from=${source}`);
       assert.ok(!hrefs.some(h => /\/login\?|\/checkout|\/api\/slack/.test(h)), `${locale} ${route}: bypass`);
-      if (route !== "docs") assert.ok(hrefs.includes("/login"), "Sign in remains");
-      assert.equal(html.includes('class="access-banner"'), route !== "home");
+      // An ad's page has no navigation. The form it leads to links to sign-in.
+      if (route !== "docs" && route !== "ad") assert.ok(hrefs.includes("/login"), "Sign in remains");
+      assert.equal(html.includes('class="access-banner"'), route !== "home" && route !== "ad");
     }
   });
 }

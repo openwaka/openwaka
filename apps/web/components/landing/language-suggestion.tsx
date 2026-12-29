@@ -60,7 +60,8 @@ export function LanguageSuggestion({ locale, offers }: { locale: Locale; offers:
     return () => window.removeEventListener("scroll", hideWhenReading);
   }, [suggested]);
 
-  if (!suggested) return null;
+  // An ad is written in the language it was bought for, and its page has the sign-in buttons where this would sit.
+  if (!suggested || pathname.startsWith("/for/")) return null;
   const offer = offers[suggested];
   const close = () => {
     try {

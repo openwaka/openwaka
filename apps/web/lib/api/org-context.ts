@@ -1,6 +1,6 @@
 import { db } from "@waka/db";
 
-import { resolveRequestUserId } from "../auth/session-user";
+import { resolveActiveOrganizationId, resolveRequestUserId } from "../auth/session-user";
 import { isOrgAdminRole } from "./org-role";
 
 export type OrgActor = {
@@ -70,6 +70,24 @@ export async function requireOrgAdmin(
     return { ok: false, status: 403, error: "forbidden_role" };
   }
   return ctx;
+}
+
+/** A member in the team they have open, or else in the first one they joined. Null without a team. */
+export async function findCurrentMember(userId: string, activeOrganizationId: string | null) {
+  const teams = await db.query.member.findMany({
+    where: { userId },
+    orderBy: { createdAt: "asc", organizationId: "asc" },
+    columns: { id: true, organizationId: true, role: true },
+    with: { organization: { columns: { name: true } }, user: { columns: { name: true } } },
+  });
+  const row = teams.find(({ organizationId }) => organizationId === activeOrganizationId) ?? teams[0];
+  return row ? { organizationId: row.organizationId, userId, memberId: row.id, role: row.role, name: row.user.name, orgName: row.organization.name } : null;
+}
+
+/** The signed-in member. Null when signed out or without a team. */
+export async function currentMember(request: Request) {
+  const userId = await resolveRequestUserId(request);
+  return userId ? findCurrentMember(userId, await resolveActiveOrganizationId(request)) : null;
 }
 
 /** Where a member starts a connection. The native client marks its requests with `?from=app`. */

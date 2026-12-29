@@ -10,7 +10,7 @@ import { memberAuth } from "./whatsapp-auth";
 
 export async function slackRoomFixture(t: TestContext, organizationId: string, profiles: Record<string, string>) {
   const team = "T" + randomUUID().replaceAll("-", "").toUpperCase();
-  const room = { joined: true, archived: false, members: ["UBOT", "ULISTENER"], guest: false, senderGuest: false, external: false, unavailable: false as boolean | string, peer: "USENDER", name: "partners" };
+  const room = { joined: true, archived: false, members: ["UBOT", "ULISTENER"], guest: false, senderGuest: false, external: false, unavailable: false as boolean | string, peer: "USENDER", name: "partners", timeZone: undefined as string | undefined };
   process.env.CHANNEL_SECRET_KEY ||= "slack-room-tests-only";
   await db.insert(tables.slackConnection).values({
     organizationId, slackTeamId: team, slackTeamName: "Workspace", appId: "AAPP", botUserId: "UBOT",
@@ -37,7 +37,7 @@ export async function slackRoomFixture(t: TestContext, organizationId: string, p
       case "conversations.members": return Response.json({ ok: true, members: room.members });
       case "users.list": return Response.json({ ok: true, members: [{ id: "UBOT", team_id: team, is_bot: true }, { id: "UOTHER", team_id: team, is_restricted: false }, { id: "ULISTENER", team_id: team, is_restricted: room.guest }, { id: "USENDER", team_id: team, is_restricted: room.senderGuest }] });
       case "users.info": return Response.json({ ok: true, user: {
-        id: sender, team_id: team, is_restricted: room.senderGuest, profile: { email: profiles[sender] },
+        id: sender, team_id: team, is_restricted: room.senderGuest, tz: room.timeZone, profile: { email: profiles[sender] },
       } });
       case "users.lookupByEmail": {
         const email = (body.get("email") ?? "").toLowerCase();

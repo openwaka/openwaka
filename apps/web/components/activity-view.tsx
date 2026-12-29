@@ -61,7 +61,7 @@ function filterName(source: ActivityFilter, t: Translate) {
   if (source === "requests") return t("activitySourceRequests");
   if (source === "goal") return t("navGoals");
   if (source === "task") return t("navReminders");
-  if (source === "web") return "DMs";
+  if (source === "web") return t("activitySourceWeb");
   return source === "teams" ? "Teams" : CHANNEL_NAMES[source];
 }
 

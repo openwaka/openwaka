@@ -22,7 +22,7 @@ export const events = {
   waka_scheduled_task_created: {
     channel, schedule_kind, frequency_band, visibility: ["personal", "org"],
     context_mode: ["task", "conversation"], budget_mode: ["default", "zero", "capped"],
-    entry_point: ["chat", "form", "duplicate", "setup", "api"],
+    entry_point: ["chat", "form", "duplicate", "setup", "start", "tools_page", "api"],
     approved_action_count: "count",
   },
   waka_automation_template_started: {

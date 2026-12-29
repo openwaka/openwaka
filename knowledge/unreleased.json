@@ -13,5 +13,10 @@
     "id": "pix-charges",
     "reason": "Pix charges with Asaas are behind a flag and tested only in the Asaas sandbox, not in production.",
     "terms": ["Asaas", "Pix charge"]
+  },
+  {
+    "id": "phone-onboarding",
+    "reason": "The first steps on a phone are awaiting release.",
+    "terms": ["**Get started**", "Stop messages from Waka", "Send every weekday", "one of our ads"]
   }
 ]

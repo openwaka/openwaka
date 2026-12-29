@@ -1663,7 +1663,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
             if (input.action === "remove_teammate") return { actor, pin, ...atOnce(target.label, { "no longer usable by": recipients[0]! }), prompt: settingsPrompt("accountAccess", [
               { to: `${name} · ${target.label}` }, { to: recipients[0]!.email }, { label: labels.status, from: labels.on, to: labels.off },
             ], locale, channel) };
-            return { actor, pin, ...atOnce(target.label, { "also usable by": recipients }, recipients.length), prompt: sharePrompt(input.service, name, target.label, recipients, existing, locale, channel) };
+            return { actor, pin, ...atOnce(target.label, { "also usable by": recipients }, recipients.length), prompt: sharePrompt(DICTIONARY[locale][accountContentNotice(input.service)], name, target.label, recipients, existing, locale, channel) };
           }
           if (input.action === "close_external_access" || input.action === "open_external_access") {
             const open = input.action === "open_external_access";

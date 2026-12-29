@@ -222,8 +222,8 @@ describe("connector approval text", () => {
   it("says on a sharing card what teammates can see, in full on the web, in Slack and in Teams", () => {
     const people = [{ name: "Blake Lee", email: "blake@example.test" }];
     for (const locale of LOCALES) {
-      for (const [service, notice] of [["gmail", DICTIONARY[locale].connectorAccessSeesAllMail], ["linear", DICTIONARY[locale].connectorAccessSeesAll]] as const) {
-        const prompt = (channel: string) => sharePrompt(service, "Work", "Inbox", people, [], locale, channel);
+      for (const notice of [DICTIONARY[locale].connectorAccessSeesAllMail, DICTIONARY[locale].connectorAccessSeesAll]) {
+        const prompt = (channel: string) => sharePrompt(notice, "Work", "Inbox", people, [], locale, channel);
         assert.equal(parseApprovalCardContent(prompt("waka-web").split("\n").join("  \n")).details.at(-1), notice, locale);
         const interaction = { status: "open", call: { name: "connector_manage_account" }, request: { kind: "approval", prompt: prompt("waka-slack") } };
         const blocks = [{ type: "container", child_blocks: [{ type: "rich_text", elements: [] }] }];

@@ -163,7 +163,7 @@ describe("account access", () => {
     assert.ok(render("linear", chosen).includes(all));
     assert.ok(render("gmail", chosen).includes(mail));
     for (const service of ["linear", "gmail"]) for (const text of [all, mail]) assert.ok(!render(service, mine).includes(text), "a private account shows neither");
-    for (const service of ["gmail", "outlook", "zoho_mail", "generic_imap"]) assert.equal(accountContentNotice(service), "connectorAccessSeesAllMail", service);
+    for (const service of ["gmail", "outlook", "zoho_mail", "generic_imap", "agent_mail", "porteden"]) assert.equal(accountContentNotice(service), "connectorAccessSeesAllMail", service);
     for (const service of ["linear", "googledrive", "mailchimp", "outlook_calendar"]) assert.equal(accountContentNotice(service), "connectorAccessSeesAll", service);
   });
 

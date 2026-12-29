@@ -916,7 +916,7 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       const personalAcc = await saveCatalogApiKey(actor(), "notification_webhook", { apiKey: "my-secret", scope: "personal", label: "My Hook" });
       assert.ok(teamAcc.ok && personalAcc.ok);
 
-      delete process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS;
+      process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = "off";
       const before = await listServiceAccounts(actor(), "notification_webhook");
       assert.ok(!("ok" in before));
       assert.equal(before.externalPermissionsEnabled, false);

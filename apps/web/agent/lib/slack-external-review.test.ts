@@ -207,6 +207,7 @@ async function fixture(t: TestContext, locale = "en", external = true, channel =
 test("untargeted Slack reviews keep the original notice and button without destination lookups", async t => {
   const f = await fixture(t);
   delete process.env.WAKA_FLAG_SLACK_EXTERNAL_UX;
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = "off";
   const initialLookups = f.all("conversations.info").length;
   await f.reply("Check this draft");
   await f.settle();
@@ -224,6 +225,7 @@ test("untargeted Slack reviews keep the original notice and button without desti
 test("a non-matching team keeps the original public Doc warning and review controls", async t => {
   const f = await fixture(t);
   process.env.WAKA_FLAG_SLACK_EXTERNAL_UX = "org_other";
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = "off";
   const draft = await f.doc();
   await f.reply("Check this Doc");
   await f.settle();
@@ -865,6 +867,7 @@ test("a turn marked external at turn.started stays marked for file staging until
 
 test("Slack guests whose verified email matches a team member can approve and reject their own review", async t => {
   const f = await fixture(t);
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = "off";
   f.room.senderGuest = true;
   await f.reply("Guest member draft");
   await f.settle();

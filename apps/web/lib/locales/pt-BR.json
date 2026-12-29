@@ -1008,6 +1008,7 @@
   "eventNoOutput": "Sem resultado (seria ignorado)",
   "eventNewLink": "Novo link de configuração",
   "eventOpenLink": "Abrir link de configuração",
+  "chatWithdrawApproval": "Enviar outra pergunta vai retirar o cartão de aprovação acima.",
   "eventSetup": "Configurar webhook",
   "eventReveal": "Mostrar credencial",
   "eventOnce": "Você só pode ver a credencial uma vez. O link expira em 30 minutos.",

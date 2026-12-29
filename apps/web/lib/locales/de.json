@@ -1008,6 +1008,7 @@
   "eventNoOutput": "Keine Ausgabe (wird übersprungen)",
   "eventNewLink": "Neuer Einrichtungslink",
   "eventOpenLink": "Einrichtungslink öffnen",
+  "chatWithdrawApproval": "Eine Rückfrage zieht die obige Genehmigungskarte zurück.",
   "eventSetup": "Webhook einrichten",
   "eventReveal": "Zugangsdaten anzeigen",
   "eventOnce": "Sie können die Zugangsdaten einmal ansehen. Der Link läuft nach 30 Minuten ab.",

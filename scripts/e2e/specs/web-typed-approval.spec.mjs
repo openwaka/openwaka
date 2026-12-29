@@ -80,15 +80,28 @@ test("a typed yes runs the action on the card, a change asks again and a questio
       await input.press("Enter");
     };
 
+    const warning = page.getByText("Sending a follow-up will withdraw the approval card above.");
+    await input.fill("A regular question");
+    t.assert.equal(await warning.count(), 0);
     await send("每30分钟提醒我休息");
     const deny = cards("休息提醒").getByRole("button", { name: "拒绝", exact: true });
     await deny.waitFor({ timeout: 60_000 });
     t.assert.match(await cards("休息提醒").innerText(), /发送位置：Waka 网页私聊/);
+    for (const choice of ["批准", "deny", "1.", "01", ""]) {
+      await input.fill(choice);
+      t.assert.equal(await warning.count(), 0);
+    }
+    await input.fill("这个提醒发给谁？");
+    await warning.waitFor();
+    await t.screenshot(page, "approval-warning", { caption: "A follow-up would withdraw the open card. Typing alone leaves it active." });
+    await input.fill("");
     await deny.click();
     await replies.filter({ hasText: "没有安排休息提醒。" }).waitFor({ timeout: 60_000 });
     t.assert.deepEqual(await saved(), []);
     t.assert.deepEqual(await t.query('SELECT o.id FROM reminder_occurrence o JOIN reminder r ON r.id = o."reminderId" WHERE r."organizationId" = $1', [team.id]), []);
 
+    await input.fill("A new request");
+    t.assert.equal(await warning.count(), 0);
     await send("每30分钟提醒我喝水");
     await cards("喝水提醒").getByRole("button", { name: "批准", exact: true }).waitFor({ timeout: 60_000 });
     await t.screenshot(page, "card", { caption: "Waka 要新建定时任务，先出一张确认卡。" });

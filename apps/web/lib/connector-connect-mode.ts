@@ -3,6 +3,31 @@ import { maskedOAuthSecret } from "./connector-oauth-scopes";
 
 export { SERVICE_ID_RE } from "@waka/protocol/web-chat";
 
+/**
+ * Third-party catalog connectors for chat platforms Waka connects directly through Chat apps (/channels).
+ * Hidden from Integrations discovery and new-connection flows so teams are not routed into duplicate sign-ins.
+ */
+export const HIDDEN_CHAT_APP_CONNECTORS: ReadonlySet<string> = new Set([
+  "slack",
+  "slackbot",
+  "telegram",
+  "imessage",
+  "microsoft_teams",
+  "microsoft_teams_bot",
+  "whatsapp",
+  "chat_api_for_whatsapp",
+]);
+
+export const HIDDEN_CHAT_APP_MESSAGE =
+  "Connect chat apps such as Slack, Microsoft Teams, Telegram, WhatsApp and iMessage on Chat apps (/channels), not Integrations.";
+
+export const HIDDEN_CHAT_APP_EXPIRED_MESSAGE =
+  "This connection has expired and cannot be signed in to again. Chat apps (/channels) cannot restore this legacy integration account; disconnect it on Integrations if it is no longer needed.";
+
+export function isHiddenCatalogService(service: string): boolean {
+  return HIDDEN_CHAT_APP_CONNECTORS.has(service.trim().toLowerCase().replace(/[ -]+/g, "_"));
+}
+
 const VALUE_MAX = 4096;
 const ARRAY_MAX = 32;
 const FIELD_KEY_RE = /^[A-Za-z0-9_]{1,64}$/;
@@ -176,6 +201,7 @@ export function connectModes(detail: ServiceDetail): CatalogConnectMode[] {
  * - unsupported: hidden from Integrations and cannot be connected yet
  */
 export function resolveChatConnectMode(detail: ServiceDetail, hasOAuthApp: boolean): ChatConnectMode {
+  if (isHiddenCatalogService(detail.service)) return "unsupported";
   const modes = connectModes(detail);
   if (modes.includes("oauth") || hasOAuthApp) return "oauth";
   if (modes.some((mode) => mode === "api_key" || mode === "custom")) return "credentials";

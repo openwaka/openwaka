@@ -595,6 +595,10 @@ export async function deleteOrganizationDatabaseRecords(
       "openwaka:teams-notice:" + orgId, "openwaka:teams-history:" + orgId, "openwaka:teams-upload:" + orgId,
       "openwaka:teams-draft:" + orgId,
     ]));
+    await tx.delete(tables.chatStateCache).where(and(
+      eq(tables.chatStateCache.keyPrefix, "openwaka:setup-completed"),
+      eq(tables.chatStateCache.cacheKey, orgId),
+    ));
     await deleteNextStepActionsForOrg(orgId, tx);
 
     if (input.slackPlaceholderUserIds.length > 0) {

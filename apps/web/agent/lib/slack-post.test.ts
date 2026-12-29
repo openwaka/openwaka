@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { after, test, type TestContext } from "node:test";
-import { db, tables, webThreadId } from "@waka/db";
+import { db, tables, webConversationThreadId, webThreadId } from "@waka/db";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 
@@ -10,7 +10,10 @@ import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import { getReminderDetailForOrg, getReminderRoomForOrg, runReminderNowForOrg } from "../../lib/api/reminders-api";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { reminderTools } from "../tools/reminders";
+import slackChannels from "../tools/slack_channels";
+import slackChannelHistory from "../tools/slack_channel_history";
 import slackPost from "../tools/slack_post";
+import { goalWakeIssuerPrefix } from "./goal-auth";
 import { reasonCopy } from "./connector-approval-copy";
 import { scriptedDecisions } from "./decision-fixture";
 import { dispatchDueReminders } from "./scheduled-run";
@@ -67,7 +70,9 @@ async function setup(t: TestContext, source = "CROOM", external = false) {
     const id = fields.channel;
     const ok = (data: object) => Response.json({ ok: true, ...data });
     if (op === "conversations.list") return fields.cursor
-      ? ok({ channels: Object.entries(names).map(([id, name]) => ({ id, name, is_member: id !== "CLEFT" })) })
+      ? ok({ channels: Object.entries(names).map(([id, name]) => ({
+        id, name, is_member: id !== "CLEFT", is_channel: id.startsWith("C"), is_private: restricted.has(id), is_shared: id === "CSHARED", is_ext_shared: id === "CSHARED", is_mpim: id === "GDM",
+      })) })
       : ok({ channels: [], response_metadata: { next_cursor: "next" } });
     if (op === "conversations.info" && unreadable[id]) return Response.json({ ok: false, error: unreadable[id] });
     if (op === "conversations.info" && !id.startsWith("D")) return ok({ channel: {
@@ -83,6 +88,7 @@ async function setup(t: TestContext, source = "CROOM", external = false) {
       { id: "UGUEST", team_id: team, is_restricted: true },
       { id: "U00000001", team_id: team, is_restricted: false, profile: { display_name: "Maya Lin" } },
     ] });
+    if (op === "conversations.history") return ok({ messages: [{ ts: threadTs, user: "USENDER", text: "Latest channel update" }] });
     if (op === "chat.getPermalink") return ok({ permalink: link(id) });
     if (op.startsWith("chat.")) return ok({ channel: id === "USENDER" ? "DPREVIEW" : id,
       ts: fields.ts ?? Math.floor(Date.now() / 1000) + "." + String(calls.length).padStart(6, "0") });
@@ -766,4 +772,118 @@ test("external team task moves are current-only and recheck automatic posting", 
   await db.update(tables.slackChannelPolicy).set({ newPostsMode: "preview" }).where(eq(tables.slackChannelPolicy.organizationId, f.orgId));
   await assert.rejects(allowed.execute(), /unavailable|automatic/);
   assert.equal((await read())?.chatId, original.chatId);
+});
+
+test("web chat and web goal wakes expose built-in Slack list, history and post tools gated by verified Slack membership", async t => {
+  const f = await setup(t);
+  const { orgId, userId, memberId } = f;
+  const thread = webConversationThreadId(memberId, "goal-" + randomUUID());
+  const makeWebCtx = (extra: Record<string, unknown> = {}, issuer?: string) => {
+    const auth = memberAuth("waka-web", { orgId, userId, memberId }, { webThreadId: thread, ...extra });
+    if (issuer) auth.issuer = issuer;
+    return {
+      ...f.ctx,
+      callId: "call-" + randomUUID(),
+      session: { id: randomUUID(), turn: { id: randomUUID() }, auth: { current: auth, initiator: auth } },
+    };
+  };
+  const evalTools = async (ctx: ReturnType<typeof makeWebCtx>) => {
+    const [ch, hist, po] = await Promise.all([
+      dynamicEvaluate(slackChannels)(ctx),
+      dynamicEvaluate(slackChannelHistory)(ctx),
+      dynamicEvaluate(slackPost)(ctx),
+    ]);
+    return { ...ch, ...hist, ...po } as Record<string, {
+      execute(input: unknown, ctx: unknown): Promise<Record<string, unknown>>;
+      approval?: { request(arg: unknown): Promise<unknown>; prompt(arg: unknown): string };
+    }>;
+  };
+
+  // 1. Private 1:1 web chat: lists public + member's private/shared channels, hides unjoined private channels.
+  const webCtx = makeWebCtx();
+  const webTools = await evalTools(webCtx);
+  assert.deepEqual(Object.keys(webTools).sort(), ["list_slack_channels", "post_to_slack_channel", "read_slack_channel_file", "read_slack_channel_history"]);
+  const listed = await webTools.list_slack_channels.execute({}, webCtx) as { channels: { name: string }[] };
+  const listedNames = listed.channels.map(c => c.name);
+  assert.ok(listedNames.includes("sales") && listedNames.includes("private-a") && listedNames.includes("partners"));
+  assert.ok(!listedNames.includes("private-b"), "private channel caller does not belong to is hidden");
+
+  // Omitting channel fails cleanly from web.
+  assert.equal((await webTools.read_slack_channel_history.execute({}, webCtx)).error, "channel_required");
+  assert.equal((await webTools.post_to_slack_channel.execute({ text: "Hi" }, webCtx)).error, "channel_required");
+
+  // Reading history from a private channel the caller belongs to succeeds from 1:1 web chat.
+  const history = await webTools.read_slack_channel_history.execute({ channel: "#private-a" }, webCtx) as { error?: string; context?: string; count?: number };
+  assert.equal(history.error, undefined);
+  assert.equal(history.count, 1);
+  assert.match(history.context ?? "", /Latest channel update/);
+
+  // Posting directly to an internal channel where caller belongs succeeds with threadTs and attribution.
+  const posted = await webTools.post_to_slack_channel.execute({ channel: "#private-a", threadTs, text: "Ping @Maya Lin" }, webCtx);
+  assert.equal(posted.ok, true);
+  assert.equal(posted.status, "posted");
+  const lastPost = f.all("chat.postMessage").at(-1)!;
+  assert.equal(lastPost.channel, "CPRIVATE");
+  assert.equal(lastPost.thread_ts, threadTs);
+  assert.match(lastPost.markdown_text, /<@U00000001>/);
+
+  // Refuses private channel where caller is not a member.
+  assert.equal((await webTools.post_to_slack_channel.execute({ channel: "GHIDDEN", text: "Nope" }, webCtx)).error, "not_in_channel");
+
+  // External channel in preview mode requires in-chat approval card first.
+  await contextStorage.run(new ContextContainer(), async () => {
+    const decision = await webTools.post_to_slack_channel.approval!.request({
+      toolInput: { channel: "#partners", threadTs, text: "External update" },
+      session: webCtx.session,
+      callId: webCtx.callId,
+    });
+    assert.equal(decision, "user-approval");
+    assert.match(webTools.post_to_slack_channel.approval!.prompt({ callId: webCtx.callId }), /#partners|<#CSHARED>/);
+  });
+
+  // 2. Shared web goal (webAudience set): hides private/shared Slack channels from discovery and isolates reads.
+  const sharedWebCtx = makeWebCtx({ webAudience: "team" });
+  const sharedTools = await evalTools(sharedWebCtx);
+  const sharedListed = await sharedTools.list_slack_channels.execute({}, sharedWebCtx) as { channels: { name: string }[] };
+  assert.ok(sharedListed.channels.some(c => c.name === "sales"));
+  assert.ok(!sharedListed.channels.some(c => c.name === "private-a" || c.name === "partners"));
+  assert.equal((await sharedTools.read_slack_channel_history.execute({ channel: "CPRIVATE" }, sharedWebCtx)).error, "private_channel_isolation");
+
+  // 3. Web goal wakes (timer or slack_channel event trigger): can reply in original Slack thread.
+  const occ = randomUUID();
+  const goalAttrs = {
+    goalId: "goal-1", threadId: thread, scheduledContextMode: "conversation",
+    scheduledSegmentId: randomUUID(), scheduledOccurrenceId: occ,
+  };
+  const prefix = goalWakeIssuerPrefix({ orgId, memberId, webThreadId: thread })!;
+  const goalCtx = makeWebCtx(goalAttrs, prefix + occ);
+  const goalTools = await evalTools(goalCtx);
+  assert.deepEqual(Object.keys(goalTools).sort(), ["list_slack_channels", "post_to_slack_channel", "read_slack_channel_file", "read_slack_channel_history"]);
+  const eventGoalCtx = makeWebCtx({ ...goalAttrs, eventRunId: randomUUID() }, prefix + occ);
+  const eventGoalTools = await evalTools(eventGoalCtx);
+  assert.deepEqual(Object.keys(eventGoalTools).sort(), ["list_slack_channels", "post_to_slack_channel", "read_slack_channel_file", "read_slack_channel_history"]);
+  const goalReply = await eventGoalTools.post_to_slack_channel.execute({ channel: "CPRIVATE", threadTs, text: "<@USENDER> New customer alert" }, eventGoalCtx);
+  assert.equal(goalReply.ok, true);
+  assert.equal(goalReply.status, "posted");
+
+  // 4. Ordinary non-goal web scheduled task or standalone event run stays excluded.
+  const schedCtx = makeWebCtx({ scheduledOccurrenceId: randomUUID(), scheduledSegmentId: randomUUID(), scheduledContextMode: "task" });
+  assert.deepEqual(Object.keys(await evalTools(schedCtx)), []);
+  const eventCtx = makeWebCtx({ eventRunId: randomUUID(), scheduledSegmentId: randomUUID() });
+  assert.deepEqual(Object.keys(await evalTools(eventCtx)), []);
+
+  // 5. Unlinked web user whose email does not match a full Slack member is refused cleanly.
+  const otherUser = randomUUID(), otherMember = randomUUID();
+  await db.insert(tables.user).values({ id: otherUser, email: `unlinked-${otherUser}@example.com`, name: "Unlinked", emailVerified: true });
+  await db.insert(tables.member).values({ id: otherMember, organizationId: orgId, userId: otherUser, role: "member" });
+  const unlinkedAuth = memberAuth("waka-web", { orgId, userId: otherUser, memberId: otherMember }, { webThreadId: webConversationThreadId(otherMember, "goal-" + randomUUID()) });
+  const unlinkedCtx = { ...webCtx, session: { ...webCtx.session, auth: { current: unlinkedAuth, initiator: unlinkedAuth } } };
+  const unlinkedTools = await evalTools(unlinkedCtx);
+  await assert.rejects(unlinkedTools.list_slack_channels.execute({}, unlinkedCtx), /Could not verify your Slack account/);
+  assert.equal((await unlinkedTools.read_slack_channel_history.execute({ channel: "#sales" }, unlinkedCtx)).error, "not_allowed");
+  assert.equal((await unlinkedTools.post_to_slack_channel.execute({ channel: "#sales", text: "Hi" }, unlinkedCtx)).error, "not_allowed");
+
+  // 6. Disconnected Slack hides all four tools on web.
+  await db.delete(tables.slackConnection).where(eq(tables.slackConnection.organizationId, orgId));
+  assert.deepEqual(Object.keys(await evalTools(webCtx)), []);
 });

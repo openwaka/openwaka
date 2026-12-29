@@ -3,8 +3,10 @@ import { z } from "zod";
 
 import { joinedSlackChannels } from "../../lib/slack-joined-channels";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
-import { chatAudience, slackReadAccess, turnChatAudience } from "../lib/chat-audience";
+import { chatAudience, hasWebSlackTools, isWebSlackCaller, slackReadAccess, turnChatAudience } from "../lib/chat-audience";
 import { slackChannelHasMember, SLACK_VERIFICATION_MS } from "../lib/slack-channel-meta";
+import { slackActor } from "../lib/slack-post";
+import { memberScope } from "../lib/tool-support";
 
 const listChannels = defineTool({
   availableInSubagents: false,
@@ -17,13 +19,31 @@ const listChannels = defineTool({
   async execute({ query, limit = 50 }, ctx) {
     const { auth } = ctx.session;
     const room = await chatAudience(auth);
-    const member = (await slackReadAccess(auth, room))?.member;
-    if (!member) throw new Error("Channel discovery requires a verified internal Slack chat.");
-    const connection = await slackConnectionForTeam(member.teamId, true);
-    if (connection?.organizationId !== member.orgId) throw new Error("This Slack workspace is no longer connected.");
-    const { botToken } = connection;
-    const { slackUserId } = member;
     const deadline = AbortSignal.any([ctx.abortSignal, AbortSignal.timeout(SLACK_VERIFICATION_MS)]);
+    let botToken: string;
+    let slackUserId: string;
+    if (isWebSlackCaller(auth.current)) {
+      const scope = memberScope(auth);
+      if (!scope?.userId || !scope.memberId || !room.teamAllowed) {
+        throw new Error("Channel discovery requires a verified internal chat with Slack connected.");
+      }
+      try {
+        const resolved = await slackActor({ organizationId: scope.orgId, userId: scope.userId }, deadline);
+        botToken = resolved.connection.botToken;
+        slackUserId = resolved.slackUserId;
+      } catch (error) {
+        const code = error instanceof Error ? error.message : "";
+        if (code === "slack_not_configured") throw new Error("This Slack workspace is no longer connected.");
+        throw new Error("Could not verify your Slack account in the connected workspace. Make sure your verified email matches your Slack account.");
+      }
+    } else {
+      const member = (await slackReadAccess(auth, room))?.member;
+      if (!member) throw new Error("Channel discovery requires a verified internal Slack chat.");
+      const connection = await slackConnectionForTeam(member.teamId, true);
+      if (connection?.organizationId !== member.orgId) throw new Error("This Slack workspace is no longer connected.");
+      botToken = connection.botToken;
+      slackUserId = member.slackUserId;
+    }
     const joined = await joinedSlackChannels(botToken, deadline, true);
     const needle = query?.toLowerCase();
     // Others in a shared room may not belong to the requester's private channels, so even the names stay out of it.
@@ -48,6 +68,9 @@ const listChannels = defineTool({
 
 export default defineDynamic(async ctx => {
   const auth = ctx.session.auth;
-  if (auth.current?.authenticator !== "waka-slack") return null;
-  return (await slackReadAccess(auth, await turnChatAudience(ctx)))?.member ? { list_slack_channels: listChannels } : null;
+  const room = await turnChatAudience(ctx);
+  if (auth.current?.authenticator === "waka-slack") {
+    return (await slackReadAccess(auth, room))?.member ? { list_slack_channels: listChannels } : null;
+  }
+  return await hasWebSlackTools(auth, room) ? { list_slack_channels: listChannels } : null;
 });

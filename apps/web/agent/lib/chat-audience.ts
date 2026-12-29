@@ -6,6 +6,7 @@ import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { patientTeamsCheck, teamsChecked, teamsUnanswered, teamsVerificationDeadline } from "./teams-channel-members";
 import { verifiedTeamsConversation } from "./teams-directory";
 import { scheduledTeamsPrincipal, teamsRun } from "./teams-scheduled";
+import { isGoalWake } from "./goal-auth";
 import { hasSlackReview } from "./slack-external-review";
 import { slackThreadTarget } from "./slack-auth";
 import { readSlackRoom, slackChannelHasMember, SLACK_VERIFICATION_MS, slackUnanswered, verifiedSlackAudience, type CanvasComment, type SlackAudience } from "./slack-channel-meta";
@@ -405,6 +406,25 @@ export function workspaceGuidanceAllowed(auth: MemberAuth, room: ChatAudience) {
   const attrs = auth.current?.attributes;
   if (!room.teamAllowed || !teamAudience(room.audience)) return false;
   return attrs?.scheduledOccurrenceId ? attrs.scheduledVisibility === "org" : Boolean(memberScope(auth)?.memberId);
+}
+
+/** Interactive web chat or a web goal wake (timer or event trigger). Ordinary web scheduled tasks/event runs stay excluded. */
+export function isWebSlackCaller(current: MemberAuth["current"]) {
+  if (current?.authenticator !== "waka-web") return false;
+  const attrs = current.attributes;
+  if (!attrs.scheduledOccurrenceId && !attrs.eventRunId) return true;
+  return isGoalWake(current);
+}
+
+/** Fast turn-assembly check for built-in Slack tools in web chat and web goals (no Slack API call). */
+export async function hasWebSlackTools(auth: MemberAuth, room: ChatAudience) {
+  const scope = memberScope(auth);
+  if (!scope?.userId || !scope.memberId || !room.teamAllowed || !isWebSlackCaller(auth.current)) return false;
+  const connected = await db.query.slackConnection.findFirst({
+    where: { organizationId: scope.orgId },
+    columns: { id: true },
+  });
+  return Boolean(connected);
 }
 
 // Team resources can also be enabled in Slack Connect. Workspace discovery and DMs cannot.

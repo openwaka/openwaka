@@ -6,7 +6,7 @@ import { z } from "zod";
 import { readImportBytes, SkillImportTooLarge } from "../../lib/api/skill-import-body";
 import { slackHistoryLimits } from "../../lib/slack-config";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
-import { automatedTurn, chatAudience, internalSlackMember, slackReadAccess } from "./chat-audience";
+import { automatedTurn, chatAudience, internalSlackMember, isWebSlackCaller, slackReadAccess } from "./chat-audience";
 import { MissingScope, requireScopes } from "./slack-channel-manage";
 import { parseSlackMessageRef, resolveSlackChannelTarget } from "./slack-post";
 import { slackThreadTarget } from "./slack-auth";
@@ -408,7 +408,22 @@ async function channelSource(
   current: MemberAuth["current"], requested: string | undefined, request?: typeof callSlackApi, signal?: AbortSignal,
 ): Promise<Source | { error: string; message?: string }> {
   const channel = currentSlackChannel(current, true);
-  if (!channel) return { error: "This action requires an interactive Slack channel." };
+  if (!channel) {
+    if (!isWebSlackCaller(current)) return { error: "This action requires an interactive Slack channel." };
+    if (!requested) return { error: "channel_required", message: "Specify a joined Slack channel to read." };
+    const target = await resolveSlackChannelTarget({ current }, "read", requested, signal);
+    if (!target.ok) return { error: target.error, message: target.message };
+    const scope = await requireMember({ current }).catch(() => null);
+    if (!scope) return { error: "Slack channel access is no longer available." };
+    const connection = await slackConnectionForTeam(target.connection.slackTeamId, true);
+    if (connection?.organizationId !== scope.orgId) return { error: "Slack channel access is no longer available." };
+    return {
+      channelId: target.channelId, slackTeamId: connection.slackTeamId, botToken: connection.botToken,
+      connectionId: connection.id, orgId: scope.orgId,
+      label: target.channelName ? "#" + target.channelName : `<#${target.channelId}>`,
+      direct: false, request, internal: true,
+    };
+  }
   let { channelId } = channel;
   let label: string | undefined;
   let internal = false;

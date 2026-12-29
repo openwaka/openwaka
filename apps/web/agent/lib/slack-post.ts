@@ -5,7 +5,8 @@ import { shownPartLine } from "@waka/protocol/shown-part";
 import { resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { joinedSlackChannels } from "../../lib/slack-joined-channels";
-import { chatAudience, slackReadAccess, teamAudience } from "./chat-audience";
+import { chatAudience, isWebSlackCaller, slackReadAccess, teamAudience } from "./chat-audience";
+import { isGoalWake } from "./goal-auth";
 import { memberLocale } from "./connector-sign-in";
 import { slackAttribution, slackSenderDetails } from "./slack-attribution";
 import { checkSlackScheduledMember, slackThreadTarget } from "./slack-auth";
@@ -24,7 +25,9 @@ type Room = Awaited<ReturnType<typeof chatAudience>>;
 export function canPostToSlack(auth: MemberAuth, room: Room) {
   const current = auth.current;
   const scope = memberScope(auth);
-  if (!scope || current?.authenticator !== "waka-slack" || current.attributes.scheduledOccurrenceId || !room.teamAllowed || !room.room) return false;
+  if (!scope || !room.teamAllowed) return false;
+  if (isWebSlackCaller(current)) return !!scope.userId && !!scope.memberId;
+  if (current?.authenticator !== "waka-slack" || current.attributes.scheduledOccurrenceId || !room.room) return false;
   return isExternalSlackSender(auth)
     ? room.audience === "external" && room.policy?.allowExternalPrompt && room.policy.newPostsMode === "auto"
     : !!scope.userId && !!scope.memberId;
@@ -66,6 +69,24 @@ function resolveSlackPostTarget(auth: MemberAuth, channel?: string, signal?: Abo
 export async function resolveSlackChannelTarget(auth: MemberAuth, action: "read" | "post", channel?: string, signal?: AbortSignal) {
   const scope = memberScope(auth);
   const source = await chatAudience(auth);
+  if (isWebSlackCaller(auth.current)) {
+    if (!scope?.userId || !scope.memberId || !source.teamAllowed) {
+      return denied("not_allowed", action === "read" ? "Reading Slack channels is unavailable in this chat." : "Posting is unavailable in this chat.");
+    }
+    const requested = channel?.trim();
+    if (!requested) return action === "read" ? readChannelsOnly : channelsOnly;
+    let resolved: Awaited<ReturnType<typeof slackActor>>;
+    try {
+      resolved = await slackActor({ organizationId: scope.orgId, userId: scope.userId }, signal);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      if (code === "slack_not_configured") return denied("not_connected", "Slack is not connected for this team.");
+      return denied("not_allowed", "Could not verify your Slack account in the connected workspace. Make sure your verified email matches your Slack account.");
+    }
+    return resolveJoinedChannel(resolved.connection, resolved.slackUserId, requested, {
+      action, source: source.audience, external: false, scheduled: Boolean(auth.current?.attributes.scheduledOccurrenceId) && !isGoalWake(auth.current),
+    }, signal);
+  }
   const slackUserId = action === "read" ? (await slackReadAccess(auth, source))?.member?.slackUserId
     : canPostToSlack(auth, source) && auth.current?.attributes.slackUserId;
   if (!scope || !source.room || typeof slackUserId !== "string" || !slackUserId) {

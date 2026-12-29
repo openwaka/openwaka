@@ -1,5 +1,4 @@
 import { billingEnabled, readAvailableCredits } from "@waka/db";
-import type { UserContent } from "ai";
 import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
 
@@ -8,7 +7,7 @@ import { saveLesson } from "../../lib/api/lesson-draft";
 import { hearSpeech } from "../../lib/api/transcription";
 import { consoleUrl } from "../../lib/org-link";
 import { automatedTurn, requireTeamAudience } from "../lib/chat-audience";
-import { generateRecordingDraft } from "../lib/recording-draft";
+import { generateRecordingDraft, recordingDraftContent } from "../lib/recording-draft";
 import { hasRecording, resolveRecording, timedSpeech, withRecording } from "../lib/recording-media";
 import { isExternalSlackSender, requireMember } from "../lib/tool-support";
 import { costMicros, recordTurnCharge } from "../lib/turn-credits";
@@ -74,10 +73,7 @@ export default defineDynamic(context => {
         }
         await verify();
         await check();
-        const content: UserContent = [{ type: "text", text: JSON.stringify({ guidance, narration: notes.length ? notes : "No speech" }) }];
-        frames.forEach((image, index) => {
-          content.push({ type: "text", text: index * 5 + "s" }, { type: "image", image, mediaType: "image/jpeg" });
-        });
+        const content = recordingDraftContent(guidance, notes, frames);
         const text = await generateRecordingDraft(content, signal, charge);
         const current = await verify();
         if (actor.userId !== current.userId || actor.organizationId !== current.organizationId) throw new Error("The recording owner changed.");

@@ -2,7 +2,7 @@ import { MockLanguageModelV4, MockProviderV4 } from "ai/test";
 import { validateSkillFile } from "@waka/db";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { formatRecordingDraft, generateRecordingDraft, recordingDraft } from "./recording-draft";
+import { formatRecordingDraft, generateRecordingDraft, recordingDraft, recordingDraftContent } from "./recording-draft";
 
 test("the server formats a complete skill even when lesson fields contain punctuation and YAML", () => {
   for (const [input, slug] of [["Talk Pages!", "talk-pages"], ["true", "true"], ["订单", "recorded-walkthrough"]]) {
@@ -16,6 +16,21 @@ test("the server formats a complete skill even when lesson fields contain punctu
   }
   assert.throws(() => formatRecordingDraft({ name: "test", description: "A test", body: " " }));
   assert.equal(recordingDraft.safeParse({ name: "test" }).success, false);
+});
+
+test("draft input preserves the narrated warning and pairs each timestamp with its JPEG file", () => {
+  const frames = [Uint8Array.of(1), Uint8Array.of(2)];
+  const narration = ["4s: Saving the form publishes it under your account."];
+  assert.deepEqual(recordingDraftContent("Teach me", narration, frames), [
+    { type: "text", text: JSON.stringify({ guidance: "Teach me", narration }) },
+    { type: "text", text: "0s" },
+    { type: "file", data: frames[0], mediaType: "image/jpeg" },
+    { type: "text", text: "5s" },
+    { type: "file", data: frames[1], mediaType: "image/jpeg" },
+  ]);
+  assert.deepEqual(recordingDraftContent("", [], []), [
+    { type: "text", text: JSON.stringify({ guidance: "", narration: "No speech" }) },
+  ]);
 });
 
 test("each completed gateway call is accounted for once before draft validation", async t => {

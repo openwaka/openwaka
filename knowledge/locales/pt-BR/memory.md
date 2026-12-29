@@ -15,6 +15,8 @@ A Waka guarda fatos curtos e duradouros para você não precisar repeti-los, e o
 
 O [contexto pessoal](change-settings-in-chat.md) é separado da memória pessoal. Em canais internos da equipe, a Waka pode usar as notas do seu perfil para adaptar o estilo ao responder aos seus pedidos, sem revelar detalhes privados.
 
+Abra **Habilidades → Minhas preferências** para ver suas memórias pessoais e as notas do perfil nesta equipe em seções separadas. Só você vê esse conteúdo aqui. Nem os administradores têm acesso. Diga à Waka em uma conversa privada o que deve esquecer. Para mudar as notas, selecione **Editar** para abrir seu perfil.
+
 ## Disponibilidade e pré-requisitos
 
 A memória exige armazenamento de arquivos configurado na instalação (em openwaka.com está). A memória que vale depende de onde você conversa:

@@ -7,7 +7,7 @@ import type { ActivityChange, ActivitySource } from "../activity";
 import { MeContextResponseSchema, type MeContextBody } from "../contracts/me";
 import type { ServiceSource } from "../integration-platforms";
 import type { SlackChannelsPatchPayload } from "../slack-channels-view-model";
-import type { DocAccessRequest } from "../web-chat";
+import type { DocAccessRequest } from "@waka/protocol/web-chat";
 import type { UsageRange } from "../billing-model";
 import type { PromotionInput, PromotionQuote } from "../billing/stripe";
 import type { InvitationPreview } from "./invitation-preview";
@@ -108,6 +108,10 @@ export function fetchOrgActivity(orgId: string) {
 export function fetchActivityHistory(orgId: string, source: ActivitySource | null, before: string | null) {
   const query = new URLSearchParams({ ...(source ? { source } : {}), ...(before ? { before } : {}) });
   return getJson(`/api/orgs/${orgId}/activity/history${query.size ? `?${query}` : ""}`);
+}
+
+export function fetchActivityRequests(orgId: string) {
+  return getJson(`/api/orgs/${orgId}/activity/requests`);
 }
 
 export function changeActivity(orgId: string, id: string, change: ActivityChange) {

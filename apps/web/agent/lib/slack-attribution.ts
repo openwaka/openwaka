@@ -1,6 +1,6 @@
 import { db } from "@waka/db";
 
-import { inferApprovalLocale } from "../../lib/approval-copy";
+import { inferApprovalLocale } from "@waka/protocol/approval-copy";
 import { isLocale, type Locale } from "../../lib/locale";
 
 const from = {

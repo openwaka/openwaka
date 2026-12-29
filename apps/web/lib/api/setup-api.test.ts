@@ -296,6 +296,20 @@ describe("setup's required steps", () => {
     return createMcpServer({ organizationId, createdByUserId: userId, name: "Shop", url: "https://mcp.example.test", headersCiphertext: null });
   }
 
+  it("opens only the approved team's chat without required setup", async t => {
+    const approved = await team();
+    const ordinary = await team();
+    assert.equal(await setupRequired(approved), true);
+    const [application] = await db.insert(tables.earlyAccessApplication).values({
+      email: `${randomUUID()}@example.test`, company: "Example", role: "operations", companySize: "11-50", companyKind: "agency",
+      chatApps: [], tools: [], firstTask: "Prepare a report", locale: "en", sourcePage: "direct", status: "approved",
+      reviewedAt: new Date(), claimedAt: new Date(), claimedUserId: approved.userId, organizationId: approved.organizationId,
+    }).returning();
+    t.after(async () => { await db.delete(tables.earlyAccessApplication).where(eq(tables.earlyAccessApplication.id, application.id)); });
+    assert.equal(await setupRequired(approved), false);
+    assert.equal(await setupRequired(ordinary), true);
+  });
+
   it("hold a new team's admin until Slack and a tool are both connected, in either order", async () => {
     const slackFirst = await team();
     assert.equal(await setupRequired(slackFirst), true);

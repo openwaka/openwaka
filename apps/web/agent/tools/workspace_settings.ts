@@ -45,7 +45,7 @@ const FIELDS = {
   manage_mcp_server: ["server", "newName", "enabled", "allowExternalChannels"], manage_custom_api: ["api", "newName", "enabled", "allowExternalChannels", "permission"],
   invite_members: ["emails"], list_invitations: [], resend_invitations: ["emails"], revoke_invitations: ["emails"], turn_off_invite_link: [],
   get_teams_settings: [], set_teams_channel_model: ["channel", "teamsTeam", "defaultModel"], set_teams_access: ["emails", "teamsAccess"],
-  submit_team_skill: ["path"], list_skill_submissions: ["submission"], review_skill_submission: ["submission", "decision", "reason"],
+  install_team_skill: ["path"], submit_team_skill: ["path"], list_skill_submissions: ["submission"], review_skill_submission: ["submission", "decision", "reason"],
 } as const;
 type Action = keyof typeof FIELDS;
 const READS = new Set<Action>(["get_settings", "list_templates", "test_mcp_server", "list_invitations", "list_skill_submissions", "get_teams_settings"]);
@@ -77,7 +77,7 @@ const inputSchema = z.object({
   channel: z.string().optional().describe("set_teams_channel_model: channel name."),
   teamsTeam: z.string().optional().describe("set_teams_channel_model: the channel's Teams team, when several have that channel."),
   teamsAccess: z.enum(["allow", "block"]).nullable().optional().describe("set_teams_access: once anyone is allowed, only allowed people and admins can use Waka in Teams. Neither list affects admins. Null removes them from both lists."),
-  path: z.string().optional().describe("submit_team_skill: folder of the draft, with SKILL.md at its top."),
+  path: z.string().optional().describe("install_team_skill, submit_team_skill: folder of the unpacked skill in the session workspace, with SKILL.md at its top."),
   submission: z.string().optional().describe("list_skill_submissions, review_skill_submission: an ID from list_skill_submissions. Listing with it returns that draft in full."),
   decision: z.enum(["publish", "return"]).optional().describe("review_skill_submission."),
   reason: z.string().optional().describe("review_skill_submission: why it is returned, in the admin's words."),
@@ -539,6 +539,7 @@ async function plan(actor: Actor, input: Input, ctx: PlanContext): Promise<Chang
     case "turn_off_invite_link": return turnOffInviteLink(actor);
     case "set_teams_channel_model": requireAdmin(actor); return (await teamsChanges()).changeTeamsModel(actor, input);
     case "set_teams_access": requireAdmin(actor); return (await teamsChanges()).changeTeamsAccess(actor, input);
+    case "install_team_skill": return (await skillChanges()).installSkill(actor, input, ctx);
     case "submit_team_skill": return (await skillChanges()).submitSkill(actor, input, ctx);
     case "review_skill_submission": return (await skillChanges()).reviewSkill(actor, input);
     case "request_credits": return askForCredits(actor);
@@ -550,7 +551,7 @@ const pinned = (input: Input, change: Change) => JSON.stringify([input.action, .
 
 export const workspaceSettings = defineTool({
   description: "Read or change the team's settings. Anyone: disconnect_chat_app (their own WhatsApp, Telegram or iMessage, in direct chat), get_settings (names, language, time zone, default model, member count, managed and team skills, MCP servers, custom APIs, out-of-office cover, system routines), list_templates (automation ideas), request_credits (emails the admins), submit_team_skill (a member sends a skill draft to the admins to publish for the whole team), list_skill_submissions (own drafts and their outcome; admins also see those waiting for them). " +
-    "Admins: update_org, toggle_managed_skill (built-in), toggle_team_skill, toggle_system_routine (turn on, pause or resume Waka's own checks), test_mcp_server, manage_mcp_server and manage_custom_api (rename, enable, allowExternalChannels, API method permission), " +
+    "Admins: install_team_skill (preview and approve an unpacked outside skill before installing it for the team, including replacements; always shows a card), update_org, toggle_managed_skill (built-in), toggle_team_skill, toggle_system_routine (turn on, pause or resume Waka's own checks), test_mcp_server, manage_mcp_server and manage_custom_api (rename, enable, allowExternalChannels, API method permission), " +
     "invite_members (as members only), list_invitations (pending ones), resend_invitations, revoke_invitations, turn_off_invite_link, " +
     "get_teams_settings, set_teams_channel_model, set_teams_access, review_skill_submission (publish or return a member's draft). " +
     "Change something only when explicitly asked. When a change needs approval, the requester sees a card by itself. Disconnecting Slack or Teams, the Teams switches, adding servers or keys, creating or resetting the invite link, admin roles, removing members, billing and deletion happen in the web console.",

@@ -29,6 +29,10 @@ export function setupRequiredFrom(env: NodeJS.ProcessEnv = process.env): Date | 
 export async function setupRequired({ organizationId, userId, role }: OrgActor): Promise<boolean> {
   const from = setupRequiredFrom();
   if (!from || !isOrgAdminRole(role)) return false;
+  // Approved teams start in chat, where their first task supplies the next step.
+  if (await db.query.earlyAccessApplication.findFirst({
+    where: { organizationId, claimedAt: { isNotNull: true } }, columns: { id: true },
+  })) return false;
   const organization = await db.query.organization.findFirst({
     where: { id: organizationId, createdAt: { gte: from } }, columns: { id: true },
   });

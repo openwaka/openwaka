@@ -3,10 +3,12 @@ import { after, test } from "node:test";
 import { members, separateDatabase, testSite } from "./site-fixture";
 import { randomUUID } from "node:crypto";
 import { captureProductEvents } from "../analytics/capture-fixture";
-import { docDataResponse, docDetailResponse, docDeleteResponse, docManageResponse, docRestoreResponse } from "./docs-api";
+import { docDataResponse, docDetailResponse, docDeleteResponse, docManageResponse, docRestoreResponse, docSitePreviewDiscardResponse, docSitePreviewPromoteResponse } from "./docs-api";
 import { siteFiles, unpackSite } from "./site-source";
-import { publishSite, syncAllSites, syncTeamSites } from "./sites";
-import { db, siteDatabase, siteMigrationStatements, tables, readDoc, readDocPdf, readDocSource, listDocs, withDeletionLock } from "@waka/db";
+import { createSitePreview, publishSite, syncAllSites, syncTeamSites } from "./sites";
+import { lockOrganization } from "../auth/team-limit";
+import { db, docDataConfirmation, docDataSources, siteDatabase, siteMigrationStatements, tables, transaction, readDoc, readDocPdf, readDocSource, listDocs, withDeletionLock } from "@waka/db";
+import { eq } from "drizzle-orm";
 import { TestClient, makeTestOrg, dropTestOrgs, dropTestUsers } from "@waka/db/testing";
 
 
@@ -158,7 +160,7 @@ test("a Site keeps approved code and stored data across build failure, access ch
   await assert.rejects(docDetailResponse(docId, reader, undefined, blobs), /not_found/);
   await docManageResponse(actor, docId, { visibility: "team" });
   assert.equal((await member(email(reader))).role, "team");
-  await siteDatabase(uri).sync([], [{ email: "client@example.com", account: "A" }]);
+  await siteDatabase(uri).sync(null, [{ email: "client@example.com", account: "A" }]);
   await syncAllSites();
   assert.equal((await member(email(reader))).role, "team");
   assert.equal((await member("client@example.com")).account, "A");
@@ -193,11 +195,286 @@ test("a Site keeps approved code and stored data across build failure, access ch
   calls.removalError = true;
   await assert.rejects(docDeleteResponse(actor, docId, blobs), /retry/);
   assert.equal((await readDoc({ ...actor, docId })).currentVersion, 3);
+  await db.insert(tables.docDomain).values({ hostname: "site-delete.example", organizationId: org, docId });
   calls.removalError = false;
   await docDeleteResponse(actor, docId, blobs);
   assert.deepEqual(calls.removed, ["api.vercel.com", "console.neon.tech"]);
+  assert.equal(await db.query.docDomain.findFirst({ where: { hostname: "site-delete.example" } }), undefined);
   await assert.rejects(docDeleteResponse(actor, docId, blobs), /not_found/);
   assert.equal(calls.removed.length, 2);
   assert.equal(await db.query.eventSource.findFirst({ where: { id: event.sourceId } }), undefined);
   assert.equal(await db.query.eventHandler.findFirst({ where: event }), undefined);
+});
+
+test("Site previews isolate database and manager-only access, and promote or discard cleanly", async t => {
+  const org = await makeTestOrg(), users = Array.from({ length: 3 }, () => randomUUID());
+  t.after(async () => { await dropTestOrgs([org]); await dropTestUsers(users); });
+  const [owner, admin, teammate] = users;
+  const email = (id: string) => id + "@example.com";
+  for (const id of users) {
+    await db.insert(tables.user).values({ id, email: email(id), emailVerified: true, name: "Member" });
+    await db.insert(tables.member).values({ id, organizationId: org, userId: id, role: id === admin ? "admin" : "member" });
+  }
+  const { actor, blobs, calls, member, page, publish, uri, previewUri } = await testSite(t, org, owner);
+  const first = await publish([page, migration]);
+  const docId = first.doc.id;
+  await siteDatabase(uri).sync(null, [{ email: "client@example.com", account: "A" }]);
+  await siteDatabase(uri).data("UPDATE records SET value='live-only' WHERE id=1", true, 1);
+
+  const updatedPage = file("app/page.tsx", "export default async function Page(){ await requireMember(); return 'v2'; }");
+  const migration3 = file("migrations/003_notes.sql", "CREATE TABLE notes (id int primary key, account text NOT NULL, body text); INSERT INTO notes VALUES (1, 'A', 'preview-seed');");
+
+  // Non-manager teammate cannot create preview.
+  await assert.rejects(createSitePreview({ actor: { organizationId: org, userId: teammate }, docId, expectedVersion: 1, changes: "Add notes", files: [updatedPage, migration, migration3], blobs }), /forbidden/);
+
+  // Create preview: deploys preview target & Neon preview branch, does NOT touch live version or live DB.
+  const preview = await createSitePreview({ actor, docId, expectedVersion: 1, changes: "Add notes view", files: [updatedPage, migration, migration3], blobs });
+  assert.equal(preview.previewUrl, "https://waka-prev-" + docId + ".vercel.app");
+  assert.equal(calls.previewBuilds, 1);
+  assert.equal(calls.builds, 1, "creating a preview never triggers a production build");
+  assert.equal(calls.previewBranch, true);
+  assert.equal(calls.previewAlias, "waka-prev-" + docId + ".vercel.app");
+  assert.equal((await readDoc({ ...actor, docId })).currentVersion, 1);
+
+  // Only creator and admins can sign in to preview; clients and non-admin teammates are excluded.
+  assert.equal((await member(email(owner), true)).role, "team");
+  assert.equal((await member(email(admin), true)).role, "team");
+  assert.equal(await member(email(teammate), true), undefined);
+  assert.equal(await member("client@example.com", true), undefined);
+  // Live DB still has client and teammate intact.
+  assert.equal((await member("client@example.com", false)).account, "A");
+  assert.equal((await member(email(teammate), false)).role, "team");
+
+  // Mutating preview DB never affects live DB.
+  await siteDatabase(previewUri).data("UPDATE records SET value='mutated-in-preview' WHERE id=1", true, 1);
+  assert.deepEqual((await siteDatabase(uri).data("SELECT value FROM records WHERE id=1", false)).rows, [{ value: "live-only" }]);
+
+  // Reader API exposes sitePreview ONLY to creator/admin, never to non-admin teammate.
+  const ownerDetail = await (await docDetailResponse(docId, owner, undefined, blobs)).json();
+  assert.equal(ownerDetail.sitePreview?.previewUrl, preview.previewUrl);
+  assert.equal(ownerDetail.sitePreview?.changes, "Add notes view");
+  const teammateDetail = await (await docDetailResponse(docId, teammate, undefined, blobs)).json();
+  assert.equal(teammateDetail.sitePreview, null);
+
+  // Demoting admin and syncing immediately revokes their preview sign-in too.
+  await db.update(tables.member).set({ role: "member" }).where(eq(tables.member.id, admin));
+  await syncTeamSites(org, db);
+  assert.equal(await member(email(admin), true), undefined);
+  assert.equal((await member(email(owner), true)).role, "team");
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, admin));
+
+  // Discard preview cleans up alias, Neon preview branch and blobs without touching live.
+  await assert.rejects(docSitePreviewDiscardResponse({ organizationId: org, userId: teammate }, docId, blobs), /forbidden/);
+  const discarded = await (await docSitePreviewDiscardResponse(actor, docId, blobs)).json();
+  assert.deepEqual(discarded, { discarded: true });
+  assert.equal(calls.previewBranch, false);
+  assert.equal(calls.previewAlias, "");
+  assert.equal((await (await docDetailResponse(docId, owner, undefined, blobs)).json()).sitePreview, null);
+  assert.equal((await readDoc({ ...actor, docId })).currentVersion, 1);
+
+  // Create a fresh preview, verify failed rebuild clears stale metadata & orphaned branch, and pin sourceSha256 on promote.
+  const firstPreview = await createSitePreview({ actor, docId, expectedVersion: 1, changes: "Draft 1", files: [updatedPage, migration, migration3], blobs });
+  calls.previewFail = true;
+  await assert.rejects(createSitePreview({ actor, docId, expectedVersion: 1, changes: "Broken draft", files: [updatedPage, migration, migration3], blobs }), /compile failure/);
+  calls.previewFail = false;
+  assert.equal(calls.previewBranch, false, "failed preview creation cleans up the preview branch");
+  assert.equal((await (await docDetailResponse(docId, owner, undefined, blobs)).json()).sitePreview, null, "failed rebuild clears stale preview card");
+
+  const finalPreview = await createSitePreview({ actor, docId, expectedVersion: 1, changes: "Ship notes view", files: [updatedPage, migration, migration3], blobs });
+  assert.equal(finalPreview.sourceSha256, firstPreview.sourceSha256);
+  await assert.rejects(docSitePreviewPromoteResponse({ organizationId: org, userId: teammate }, docId, { expectedVersion: 1, sourceSha256: finalPreview.sourceSha256 }, blobs), /forbidden/);
+  await assert.rejects(docSitePreviewPromoteResponse(actor, docId, { expectedVersion: 9, sourceSha256: finalPreview.sourceSha256 }, blobs), /version_conflict/);
+  await assert.rejects(docSitePreviewPromoteResponse(actor, docId, { expectedVersion: 1, sourceSha256: "0".repeat(64) }, blobs), /version_conflict/);
+  const promoted = await (await docSitePreviewPromoteResponse(actor, docId, { expectedVersion: 1, sourceSha256: finalPreview.sourceSha256 }, blobs)).json();
+  assert.deepEqual(promoted, { id: docId, version: 2, siteUrl: "https://waka-site-" + docId + ".vercel.app" });
+  assert.equal(calls.builds, 2);
+  assert.equal(calls.previewBranch, false);
+  assert.equal((await (await docDetailResponse(docId, owner, undefined, blobs)).json()).sitePreview, null);
+  assert.deepEqual((await siteDatabase(uri).data("SELECT value FROM records WHERE id=1", false)).rows, [{ value: "live-only" }]);
+  assert.deepEqual((await siteDatabase(uri).data("SELECT body FROM notes WHERE id=1", false)).rows, [{ body: "preview-seed" }]);
+  assert.equal((await member("client@example.com", false)).account, "A");
+});
+
+test("WAKA_SITES_ORGS=paid and WAKA_SITES_MAX_PER_ORG gate team access and Site count", async t => {
+  const org = await makeTestOrg(), owner = randomUUID();
+  t.after(async () => { await dropTestOrgs([org]); await dropTestUsers([owner]); });
+  await db.insert(tables.user).values({ id: owner, email: owner + "@example.com", emailVerified: true, name: "Owner" });
+  await db.insert(tables.member).values({ id: owner, organizationId: org, userId: owner, role: "admin" });
+  const { actor, blobs, calls, page, publish } = await testSite(t, org, owner);
+
+  // With billing on and WAKA_SITES_ORGS=paid, a free org is blocked until it has paid credits/subscription.
+  process.env.WAKA_BILLING = "1";
+  process.env.WAKA_SITES_ORGS = "paid";
+  await assert.rejects(publish([page]), /not enabled/);
+
+  await db.insert(tables.creditGrant).values({
+    id: randomUUID(), organizationId: org, source: "top_up", amountMicros: BigInt(10_000_000), remainingMicros: BigInt(10_000_000),
+    stripeInvoiceId: "in_" + randomUUID(),
+  });
+
+  // Cap at 1 Site per team: a failed first build does not burn the slot, a new publish succeeds, and retrying the failed Doc is refused.
+  process.env.WAKA_SITES_MAX_PER_ORG = "1";
+  calls.fail = true;
+  let failedDocId = "";
+  await assert.rejects(publish([page]), (err: Error) => {
+    failedDocId = /Retry with docId ([\w-]+)/.exec(err.message)?.[1] ?? "";
+    return Boolean(failedDocId);
+  });
+  calls.fail = false;
+
+  const first = await publish([page]);
+  assert.equal((await publishSite({ actor, docId: first.doc.id, expectedVersion: 1, files: [page], blobs })).version.number, 2);
+  await assert.rejects(publish([page]), /limit of 1 Sites with sign-in/);
+  await assert.rejects(publishSite({ actor, docId: failedDocId, expectedVersion: 0, files: [page], blobs }), /limit of 1 Sites with sign-in/);
+  await docDeleteResponse(actor, first.doc.id, blobs);
+  const replacement = await publish([page]);
+  assert.equal(replacement.version.number, 1);
+  delete process.env.WAKA_SITES_MAX_PER_ORG;
+});
+
+test("membership changes and Site access sync do not block on an in-flight Site build", async t => {
+  const org = await makeTestOrg(), users = [randomUUID(), randomUUID()];
+  t.after(async () => { await dropTestOrgs([org]); await dropTestUsers(users); });
+  const [owner, teammate] = users;
+  const email = (id: string) => id + "@example.com";
+  for (const id of users) {
+    await db.insert(tables.user).values({ id, email: email(id), emailVerified: true, name: "Member" });
+    await db.insert(tables.member).values({ id, organizationId: org, userId: id, role: id === owner ? "admin" : "member" });
+  }
+  const { actor, blobs, member, page, publish } = await testSite(t, org, owner);
+  const first = await publish([page]);
+  const docId = first.doc.id;
+  assert.equal((await member(email(teammate))).role, "team");
+
+  // Intercept the second Vercel deployment call and pause mid-build.
+  let enteredBuild!: () => void;
+  let finishBuild!: () => void;
+  const inBuild = new Promise<void>(resolve => { enteredBuild = resolve; });
+  const resumeBuild = new Promise<void>(resolve => { finishBuild = resolve; });
+  const originalFetch = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (url: string | URL | Request, init?: RequestInit) => {
+    const u = String(url instanceof Request ? url.url : url);
+    if (u.includes("api.vercel.com/v13/deployments") && init?.method === "POST") {
+      enteredBuild();
+      await resumeBuild;
+    }
+    return originalFetch(url, init);
+  });
+
+  const buildPromise = publishSite({
+    actor, docId, expectedVersion: 1,
+    files: [file("app/page.tsx", "export default async function Page(){ await requireMember(); return 'v2'; }")],
+    people: [{ email: "client@example.com", account: "North" }],
+    blobs,
+  });
+  await inBuild;
+
+  // Deleting the Site mid-build is cleanly rejected by the per-Site lock.
+  await assert.rejects(docDeleteResponse(actor, docId, blobs), /in progress/);
+
+  // Removing a teammate under lockOrganization + syncTeamSites completes immediately during the build.
+  await transaction(async tx => {
+    await lockOrganization(tx, org);
+    await tx.delete(tables.member).where(eq(tables.member.id, teammate));
+    await syncTeamSites(org, tx);
+  }, { timeout: 5_000 });
+  assert.equal(await member(email(teammate)), undefined, "removed teammate loses Site access immediately during build");
+
+  // Finish the build: version 2 commits, new client is added, and the removed teammate stays removed.
+  finishBuild();
+  const updated = await buildPromise;
+  assert.equal(updated.version.number, 2);
+  assert.equal(await member(email(teammate)), undefined, "post-build sync keeps removed teammate out");
+  assert.equal((await member("client@example.com")).account, "North");
+});
+
+test("pre-build sync never writes back a removed teammate, personal live-data restore checks owner before deploy, and mid-build rename rolls back", async t => {
+  const org = await makeTestOrg(), users = [randomUUID(), randomUUID()];
+  t.after(async () => { await dropTestOrgs([org]); await dropTestUsers(users); });
+  const [owner, admin] = users;
+  const email = (id: string) => id + "@example.com";
+  for (const id of users) {
+    await db.insert(tables.user).values({ id, email: email(id), emailVerified: true, name: "Member" });
+    await db.insert(tables.member).values({ id, organizationId: org, userId: id, role: id === admin ? "admin" : "member" });
+  }
+  const { actor, blobs, calls, member, page } = await testSite(t, org, owner);
+
+  // 1. Publish v1 with a personal live-data source owned by `owner`.
+  const [conn] = await db.insert(tables.connection).values({
+    organizationId: org, provider: "crm", ownerMemberId: owner, accountLabel: "Owner CRM", status: "active",
+    remoteUserId: "remote", connectedAccountId: "conn-personal-1", providerConfigId: "config", remoteProjectId: "project",
+  }).returning();
+  const personalSource = [{
+    name: "orders", memberId: owner, connectionId: conn!.id, customApiId: null, mcpServerId: null,
+    operation: "crm.list_orders", input: {}, selection: { rows: "items", fields: ["id"] }, refreshMinutes: 60,
+  }];
+  const livePage = file("app/page.tsx", `import { requireMember } from "@/lib/member";\nimport { liveData } from "@/lib/waka";\nexport default async function Page(){ await requireMember(); await liveData("orders"); return null; }`);
+  const confirmV1 = await docDataConfirmation(null, personalSource, "team", []);
+  const v1 = await publishSite({ actor, blobs, title: "Owner Portal", files: [livePage], data: personalSource, confirmData: confirmV1 });
+  const docId = v1.doc.id;
+  assert.equal(calls.liveDeployment, "build-1");
+
+  // Publish v2 without live data.
+  const v2 = await publishSite({ actor, docId, expectedVersion: 1, blobs, files: [page], data: [] });
+  assert.equal(v2.version.number, 2);
+  assert.equal(calls.liveDeployment, "build-2");
+
+  // 2. Another admin restoring v1 (with owner's personal live data) is refused with data_owner_required BEFORE any Vercel deploy.
+  const buildsBeforeRestore = calls.builds;
+  const v1Sources = await docDataSources(v1.version.id);
+  const restoreConfirm = await docDataConfirmation(v1.version.id, v1Sources, "team", []);
+  await assert.rejects(
+    docRestoreResponse({ organizationId: org, userId: admin }, docId, { confirmRestore: true, version: 1, expectedVersion: 2, confirmData: restoreConfirm }, blobs),
+    /data_owner_required/,
+  );
+  assert.equal(calls.builds, buildsBeforeRestore, "data_owner_required must fail before triggering any Vercel deployment");
+
+  // 3. Removing a teammate after publishSite starts (during Neon lookup) followed by a failed build never writes them back.
+  const third = randomUUID();
+  t.after(() => dropTestUsers([third]));
+  await db.insert(tables.user).values({ id: third, email: email(third), emailVerified: true, name: "Leaving" });
+  await db.insert(tables.member).values({ id: third, organizationId: org, userId: third, role: "member" });
+  await syncTeamSites(org, db);
+  assert.equal((await member(email(third))).role, "team");
+
+  let removedDuringNeon = false;
+  const baseFetch = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (url: string | URL | Request, init?: RequestInit) => {
+    const u = String(url instanceof Request ? url.url : url);
+    if (!removedDuringNeon && u.includes("console.neon.tech") && u.includes("/connection_uri")) {
+      removedDuringNeon = true;
+      await transaction(async tx => {
+        await lockOrganization(tx, org);
+        await tx.delete(tables.member).where(eq(tables.member.id, third));
+        await syncTeamSites(org, tx);
+      });
+    }
+    return baseFetch(url, init);
+  });
+  calls.fail = true;
+  await assert.rejects(publishSite({ actor, docId, expectedVersion: 2, blobs, files: [page] }), /compile failure/);
+  calls.fail = false;
+  assert.equal(removedDuringNeon, true);
+  assert.equal(await member(email(third)), undefined, "removed teammate must stay removed even after a failed build");
+
+  // 4. Renaming the Doc mid-build rejects with version_conflict AND rolls back Vercel to the previous deployment (build-2).
+  let enteredBuild!: () => void;
+  let finishBuild!: () => void;
+  const inBuild = new Promise<void>(resolve => { enteredBuild = resolve; });
+  const resumeBuild = new Promise<void>(resolve => { finishBuild = resolve; });
+  t.mock.method(globalThis, "fetch", async (url: string | URL | Request, init?: RequestInit) => {
+    const u = String(url instanceof Request ? url.url : url);
+    if (u.includes("api.vercel.com/v13/deployments") && init?.method === "POST") {
+      enteredBuild();
+      await resumeBuild;
+    }
+    return baseFetch(url, init);
+  });
+  const renameBuild = publishSite({ actor, docId, expectedVersion: 2, blobs, files: [page] });
+  await inBuild;
+  await docManageResponse(actor, docId, { title: "Renamed Portal" });
+  finishBuild();
+  await assert.rejects(renameBuild, /version_conflict/);
+  assert.equal(calls.liveDeployment, "build-2", "Vercel must roll back to build-2 when publishDoc rejects after deploy");
+  assert.ok(calls.rollbacks.includes("build-2"));
 });

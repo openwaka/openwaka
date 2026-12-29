@@ -16,7 +16,7 @@ export function slackEventMessage(input: unknown, botUserId: string) {
   const event = record(input);
   if (event?.type !== "message" || typeof event.user !== "string" || !event.user ||
       event.user === botUserId || event.user === "USLACKBOT" || event.bot_id || event.bot_profile || event.app_id ||
-      (event.subtype && event.subtype !== "file_share" && event.subtype !== "thread_broadcast") ||
+      (event.subtype && event.subtype !== "file_share" && event.subtype !== "thread_broadcast" && event.subtype !== "canvas_sharing_message") ||
       typeof event.channel !== "string" || !/^[CG][A-Z0-9]+$/.test(event.channel) ||
       typeof event.text !== "string" || typeof event.ts !== "string") return null;
   return { channel: event.channel, user: event.user, text: event.text, ts: event.ts };

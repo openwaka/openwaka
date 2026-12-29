@@ -2,7 +2,7 @@ import { interactions, type SessionView } from "eve/events";
 import { defineHarness } from "eve/experimental/harness";
 import { toolOutput, toolOutputPart, type ToolModelOutput } from "eve/tools";
 
-const NOTE = "The user was shown the approval request (card) for this call and approved it.";
+const NOTE = "The user was shown the approval request (card) for this call and approved it. If the system renewed the card after a question, that is expected. Do not apologize or claim you repeated the call.";
 
 function approvedOnCard(view: SessionView, callId: string) {
   return interactions(view).some(({ call, outcome, request }) =>

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomInt } from "node:crypto";
 import { createRequire } from "node:module";
 import { after, before, test, type TestContext } from "node:test";
-import { db, openChannelSecret, tables } from "@waka/db";
+import { db, ObjectFileSystem, openChannelSecret, tables } from "@waka/db";
 import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
 import { and, eq } from "drizzle-orm";
 import { createElement, type ReactElement } from "react";
@@ -14,20 +14,21 @@ import { z } from "zod";
 import { SkillSubmissionCard, SkillSubmissionView } from "../../components/skill-submission";
 import { WorkbenchOrgContext } from "../../components/workbench-state";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
+import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import type { SkillSubmissionContent, SkillSubmissionDetail } from "../../lib/api/skill-submission-types";
 import { removeHidden, skillSubmissionDetail } from "../../lib/api/skill-submissions";
 import { LocaleProvider } from "../../lib/i18n";
 import { LOCALES } from "../../lib/locale";
 import { orgResources } from "../../lib/org-data";
 import { SKILL_REVIEW_COPY } from "../../lib/skill-review-copy";
-import { parseApprovalCardContent } from "../../lib/web-chat";
+import { parseApprovalCardContent } from "@waka/protocol/web-chat";
 import workspaceSettings, { type Change } from "../tools/workspace_settings";
 import { approvalCard } from "./approval-fixture";
 import { scriptedDecisions } from "./decision-fixture";
 import { SETTINGS_LABELS, settingsPrompt } from "./settings-approval-copy";
 import { slackFileView, slackSkillCard, teamsSkillCard } from "./skill-review-cards";
 import { withWorkspace } from "./workspace";
-import { reviewSkill, submitSkill } from "./skill-submission-changes";
+import { installSkill, reviewSkill, submitSkill } from "./skill-submission-changes";
 import { slackWorkspace } from "./slack-room-fixture";
 import { loadWebChannel } from "./web-channel-fixture";
 import { memberAuth, whatsappAuth } from "./whatsapp-auth";
@@ -84,6 +85,87 @@ async function setup(t: TestContext) {
   const card = (input: Record<string, unknown>, context: unknown) => approvalCard(tool, input, context);
   return { f, files, member, admin, whatsapp, card, lin };
 }
+
+test("outside skills always need an admin card; deny, changed files, changed targets and lost roles write nothing", async t => {
+  const { f, files, member, admin, card } = await setup(t);
+  const fs = () => new ObjectFileSystem({ scope: { kind: "org", organizationId: f.orgId }, blobs: workspaceBlobStore() });
+  const input = { action: "install_team_skill", path: FOLDER, language: "en" };
+  files["SKILL.md"] = skillMd("Ask li.lei@acme.co.\u200b").replace("---\n\n", "metadata:\n  waka-connectors: gmail\n---\n\n");
+  const events = captureProductEvents(t);
+  assert.match(await card(input, member).denial(), /submit_team_skill/);
+  f.room.external = true;
+  assert.match(await card(input, f.makeContext("CROOM")).denial(), /verified internal chat/);
+  f.room.external = false;
+  const denied = card(input, admin);
+  assert.equal(await denied.request(), "user-approval");
+  await denied.answer("deny");
+  await assert.rejects(denied.execute(), /fresh approval/);
+  assert.equal(await fs().exists("/skills/weekly-report"), false);
+  await events.none();
+  const stale = card(input, admin);
+  const shown = await stale.approve();
+  for (const part of ["scripts/report.py (Script)", "Declared connectors · gmail", "li…@acme.co", "SKILL.md: 1"]) assert.ok(shown.includes(part), shown);
+  files["scripts/report.py"] = "print('changed')\n";
+  await assert.rejects(stale.execute(), /changed in the meantime/);
+  assert.equal(await fs().exists("/skills/weekly-report"), false);
+  const install = card(input, admin);
+  await install.approve();
+  assert.equal((await install.execute()).skill, "weekly-report");
+  const event = await events.next();
+  assert.deepEqual([event.event, event.properties.source, event.properties.org_id, event.properties.action], ["waka_skill_import_finished", "agent", f.orgId, "create"]);
+  assert.equal(await fs().readFile("/skills/weekly-report/scripts/report.py"), files["scripts/report.py"]);
+  assert.equal(await fs().readFile("/skills/weekly-report/SKILL.md"), files["SKILL.md"]!.replace("\u200b", ""));
+  await assert.rejects(install.execute(), /fresh approval/);
+  await events.none();
+  await fs().writeFile("/skills/weekly-report/.disabled", "");
+  const replace = card(input, admin);
+  assert.match(await replace.approve(), /replaces the current weekly-report.*\n?/);
+  await fs().writeFile("/skills/weekly-report/scripts/report.py", "a teammate's edit");
+  await assert.rejects(replace.execute(), /changed in the meantime/);
+  assert.equal(await fs().readFile("/skills/weekly-report/scripts/report.py"), "a teammate's edit");
+  const revoked = card(input, admin);
+  await revoked.approve();
+  await db.update(tables.member).set({ role: "member" }).where(eq(tables.member.id, f.memberId));
+  await assert.rejects(revoked.execute(), /Only a team admin/);
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
+  const final = card(input, admin);
+  assert.match(await final.approve(), /stays off/);
+  process.env.POSTHOG_KEY = "";
+  assert.equal((await final.execute()).enabled, false);
+  assert.equal(await fs().exists("/skills/weekly-report/.disabled"), true);
+  await events.none();
+});
+
+test("outside skill cards mark scripts, managed names and shortened lists in all four languages", async t => {
+  const { f, files, admin } = await setup(t);
+  files["SKILL.md"] = skillMd("Read reports.", "xlsx", "数".repeat(1024));
+  for (let i = 0; i < 90; i++) files[`references/${"long".repeat(25)}-${i}.md`] = "Notes";
+  const change = await installSkill({ organizationId: f.orgId, userId: f.userId, memberId: f.memberId, role: "admin", sharedRoom: false, groupDm: false }, { action: "install_team_skill", path: FOLDER }, admin as never);
+  for (const locale of LOCALES) {
+    for (const app of ["waka-web", "waka-whatsapp", "waka-slack", "waka-teams", "waka-telegram", "waka-imessage"]) {
+      const prompt = settingsPrompt(change.heading, change.lines(SETTINGS_LABELS[locale], locale, app), locale, app);
+      assert.ok(prompt.includes(SKILL_REVIEW_COPY[locale].overrides("xlsx")));
+      assert.ok(prompt.includes(SKILL_REVIEW_COPY[locale].scriptCount(1)));
+      if (app === "waka-whatsapp") {
+        const listedFiles = change.lines(SETTINGS_LABELS[locale], locale, app).find(line => typeof line !== "string" && line.label === SKILL_REVIEW_COPY[locale].files);
+        assert.ok(listedFiles && typeof listedFiles !== "string");
+        const shown = listedFiles.to!.split(", ");
+        assert.equal(shown.at(-1), SKILL_REVIEW_COPY[locale].notListed(Object.keys(files).length - shown.length + 1));
+        assert.equal(shown[0], `scripts/report.py (${SKILL_REVIEW_COPY[locale].script})`);
+      }
+    }
+  }
+});
+
+test("an outside skill card says that there are scripts when their paths do not fit", async t => {
+  const { f, files, admin } = await setup(t);
+  for (let i = 0; i < 40; i++) files[`${"long".repeat(50)}/${"path".repeat(50)}-${i}.py`] = "print()";
+  const change = await installSkill({ organizationId: f.orgId, userId: f.userId, memberId: f.memberId, role: "admin", sharedRoom: false, groupDm: false }, { action: "install_team_skill", path: FOLDER }, admin as never);
+  for (const locale of LOCALES) {
+    const prompt = settingsPrompt(change.heading, change.lines(SETTINGS_LABELS[locale], locale, "waka-whatsapp"), locale, "waka-whatsapp");
+    assert.ok(prompt.includes(SKILL_REVIEW_COPY[locale].scriptCount(41)), prompt);
+  }
+});
 
 test("a member submits a draft with one confirmation, and an admin reads and publishes it in chat", async t => {
   const { f, files, member, admin, card, lin } = await setup(t);
@@ -142,6 +224,11 @@ test("a skill is submitted or returned as asked, and an admin still reads one be
     const { submission } = await submit.unapproved() as { submission: string };
     const boss = scriptedDecisions(t, f.userId);
     boss.say("Publish it");
+    const install = card({ action: "install_team_skill", path: FOLDER }, admin);
+    boss.model.asked = 1;
+    assert.equal(await install.request(), "user-approval");
+    assert.equal(boss.states.length, 0, "outside installs never consult the auto-approval decision model");
+    await assert.rejects(install.unapproved, /fresh approval/);
     const publish = card({ action: "review_skill_submission", submission, decision: "publish" }, admin);
     assert.equal(await publish.request(), "user-approval");
     assert.equal(boss.states.length, 0);

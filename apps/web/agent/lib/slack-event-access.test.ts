@@ -10,6 +10,7 @@ after(() => db.$client.end());
 test("only original channel messages by people reach listeners", () => {
   const event = { type: "message", user: "USER", channel: "CSALES", text: "Hello", ts: "123.45" };
   assert.equal(slackEventMessage(event, "UBOT")?.text, event.text);
+  assert.equal(slackEventMessage({ ...event, subtype: "canvas_sharing_message" }, "UBOT")?.text, event.text);
   for (const change of [{ bot_id: "B" }, { app_id: "A" }, { subtype: "bot_message" }, { user: "UBOT" },
     { user: "USLACKBOT" }, { subtype: "message_changed" }, { channel: "DDM" }, { type: "app_mention" }]) {
     assert.equal(slackEventMessage({ ...event, ...change }, "UBOT"), null);

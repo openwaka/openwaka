@@ -6,7 +6,7 @@ summary: Prüfen Sie Teamguthaben, Tarif und Verbrauch in der Abrechnung oder im
 
 ## Überblick
 
-Alle im Team teilen sich ein Prepaid-Guthaben. Modellantworten, Tools, WhatsApp-Transkriptionen, Nachrichtenvorschläge, kostenpflichtige AIsa-Aufrufe (Daten, Bilder, Videos und [Social-Media-Beiträge](social-media.md) zum Selbstkostenpreis), Automatisierungen, [Agentenvorschauen](event-triggers.md), [eigene Prüfungen](proactive-updates.md) und die Prüfung [neuer Slack-Beiträge](channel-slack.md) kosten Credits. [Skripte](event-triggers.md) und ihre Vorschau sind kostenlos. Lange Chats und große Dateien kosten mehr.
+Alle im Team teilen sich ein Prepaid-Guthaben. Modellantworten, Tools, das Umwandeln von Sprache in Text, Nachrichtenvorschläge, kostenpflichtige AIsa-Aufrufe (Daten, Bilder, Videos und [Social-Media-Beiträge](social-media.md) zum Selbstkostenpreis), Automatisierungen, [Agentenvorschauen](event-triggers.md), [eigene Prüfungen](proactive-updates.md) und die Prüfung [neuer Slack-Beiträge](channel-slack.md) kosten Credits. [Skripte](event-triggers.md) und ihre Vorschau sind kostenlos. Lange Chats und große Dateien kosten mehr.
 
 Jedes Konto kann einmal Startguthaben erhalten (Gmail-Punkt- und `+`-Aliase zählen als dasselbe Konto). Bekannte Domains für Wegwerf-, Alias- und Weiterleitungsadressen sind ausgeschlossen. Pro IP-Adresse können innerhalb von 24 Stunden höchstens zwei neue Teams das Angebot erhalten. Bei Firmen- oder Hochschul-Domains erhält es nur die erste Person, die es einlöst. Kollegen können diesem Team weiterhin beitreten. Für öffentliche Anbieter wie Gmail oder Outlook gilt kein Domain-Limit. Betreiber können zudem ein globales Stundenlimit setzen, das neue Vergaben bei Spitzen pausiert. Sie können trotzdem ein Team erstellen. Es bleibt ohne Startguthaben, aber Ihr Konto kann das Angebot später für ein anderes Team nutzen.
 
@@ -21,9 +21,13 @@ Beim Trennen einer App oder Austritt eines Mitglieds bleibt Guthaben erhalten. J
 
 ## Verfügbarkeit und Voraussetzungen
 
+Wo angeboten, gibt es mit [Early Access](early-access.md) 200 US-Dollar Guthaben, sobald Ihr Antrag angenommen ist, Sie Ihr Konto aktiviert und Ihr erstes berechtigtes Team erstellt haben. Es ersetzt alle Startstufen dieses Teams und spätere Startangebote für die Person, die es erstellt hat, nicht aber für Kollegen. Ältere Konten behalten ihren Zugang, erhalten dieses Angebot aber nicht.
+
 Auf openwaka.com ist die Abrechnung aktiv. Ohne sie wird die Nutzung nicht gemessen und die Abrechnung bleibt verborgen. Externe Dienste können Kosten berechnen. Abos, Aufladungen und Rechnungen erfordern Stripe. Sonst fügt der Betreiber Guthaben hinzu.
 
 Kostenlose Teams nutzen Claude Sonnet 5.6. Ein Upgrade auf Team schaltet die [Modellwahl](model-selection.md) samt `!fast` und `!deep` frei.
+
+Das Hosting für [Websites mit Anmeldung](sites-with-sign-in.md) (Website und Datenbank) trägt der Betreiber ohne zusätzliche Credits – nur die Chat-Schritte zum Erstellen, Ändern oder Abfragen verbrauchen Credits. Je nach Instanz stehen diese Websites allen Teams oder Team-Tarifen offen und können pro Team begrenzt sein.
 
 ## Verwendung
 

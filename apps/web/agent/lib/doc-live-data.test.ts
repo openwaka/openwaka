@@ -12,7 +12,7 @@ import { captureProductEvents, ownProperties } from "../../lib/analytics/capture
 import { docLiveData } from "../../lib/api/doc-data";
 import { docManageResponse } from "../../lib/api/docs-api";
 import { sealCredentials } from "../../lib/api/custom-api-config";
-import { inferApprovalLocale } from "../../lib/approval-copy";
+import { inferApprovalLocale } from "@waka/protocol/approval-copy";
 import { LOCALES } from "../../lib/locale";
 import { listDocsTool, manageDocTool, publishDocTool, readDocTool } from "../tools/docs";
 import { approvalCard } from "./approval-fixture";

@@ -239,7 +239,7 @@ test("tool availability matrix covers internal Web, DM and channel chats, Slack 
   const chat = ["manual", "ask_question", "aisa_set_budget", "schedule_task", "list_scheduled_tasks", "update_scheduled_task", "cancel_scheduled_task"];
   const internal = ["list_team_members", "use_browser"];
   const triggers = ["list_app_triggers", "list_event_triggers", "create_event_trigger", "test_event_trigger", "manage_event_trigger"];
-  const interactive = ["integration_connect", "integration_manage", ...chat, ...internal, ...triggers, "usage_balance", "delete_doc", "manage_doc", "run_scheduled_task", "user_settings", "workspace_settings", "slack_channel_settings", "update_slack_channel_settings", "workspace_instructions", "update_workspace_instructions", "publish_site", "site_data"];
+  const interactive = ["integration_connect", "integration_manage", ...chat, ...internal, ...triggers, "usage_balance", "delete_doc", "manage_doc", "run_scheduled_task", "user_settings", "workspace_settings", "slack_channel_settings", "update_slack_channel_settings", "workspace_instructions", "update_workspace_instructions", "publish_site", "site_preview", "site_data", "site_domain"];
   const direct = ["connect_chat_app"];
   const history = ["read_slack_channel_history", "read_slack_channel_file"];
   const slack = [...history, "list_slack_channels", "send_slack_chart"];
@@ -266,6 +266,8 @@ test("tool availability matrix covers internal Web, DM and channel chats, Slack 
   const web = f.makeContext("CROOM");
   web.session.auth.current = web.session.auth.initiator = memberAuth("waka-web", f, { webThreadId: webThreadId(memberId) });
   await check(web, ["goal", ...interactive, ...direct], ["organization+", "personal+"]);
+  process.env.WAKA_FLAG_NATIVE_CLIENT = orgId;
+  await check(web, ["goal", "read_other_chat", ...interactive, ...direct], ["organization+", "personal+"]);
   await check(f.makeContext("DDM"), ["goal", ...interactive, ...direct, ...slack, ...manage, "send_slack_dm", "answer_slack_dm", "send_slack_form", "post_to_slack_channel"], ["organization+", "personal+"]);
   await check(f.makeContext("CROOM"), ["goal", ...interactive, ...slack, ...manage, "send_slack_dm", "send_slack_form", "post_to_slack_channel", "no_reply"], ["organization+", "channel+"]);
   const personal = await scheduledToolsContext(f, "DDM:123.456", "personal");

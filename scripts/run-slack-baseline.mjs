@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import baseline from "../apps/web/evals/slack/baseline.json" with { type: "json" };
+import { checkEvalModels, evalModel } from "./eval-model.mjs";
 import { loadRootEnv, root } from "./root-env.mjs";
 
 const runs = join(root, "apps/web/.eve/evals");
@@ -18,6 +19,7 @@ function runLane(lane, live) {
     AI_GATEWAY_API_KEY: live ? process.env.AI_GATEWAY_API_KEY : "",
     WAKA_MEMBER_EVALS: lane === "prompt" ? "0" : "1", WAKA_SLACK_EVALS: "1",
     WAKA_SLACK_EVAL_MODE: lane, WAKA_SLACK_EVAL_OFFLINE: live ? "0" : "1",
+    ...(live && { WAKA_MODEL: evalModel() }),
   });
   // Eve names artifacts by completion time. Never fall back to the last successful run.
   mkdirSync(runs, { recursive: true });
@@ -86,7 +88,7 @@ export function compareLane(lane, summary) {
   return { rows, issues, gates };
 }
 
-function main() {
+async function main() {
   const [mode = "--ci", ...extra] = process.argv.slice(2);
   const live = mode === "--live";
   loadRootEnv();
@@ -95,6 +97,7 @@ function main() {
     process.exitCode = 2;
     return;
   }
+  if (live) await checkEvalModels(evalModel());
   for (const lane of live ? ["live", "prompt"] : ["protocol", "billing"]) {
     try {
       const summary = runLane(lane, live);
@@ -109,4 +112,4 @@ function main() {
   }
 }
 
-if (import.meta.main) main();
+if (import.meta.main) await main();

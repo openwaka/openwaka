@@ -12,7 +12,7 @@ type SignInMethod = "email_code" | "password" | "aisa" | "google" | "slack" | "m
 
 export function signInStarted(method: SignInMethod, signUp = false) {
   const path = window.location.pathname;
-  const entry_point = path.startsWith("/join/") ? "join" : path.startsWith("/invite/") ? "invite" : "login";
+  const entry_point = path.startsWith("/welcome/") ? "welcome" : path.startsWith("/join/") ? "join" : path.startsWith("/invite/") ? "invite" : "login";
   if (analyticsConfig(process.env.NEXT_PUBLIC_POSTHOG_KEY, process.env.NEXT_PUBLIC_POSTHOG_HOST)) {
     try {
       const next = entry_point === "login" ? sanitizeNextPath(new URLSearchParams(window.location.search).get("next")) ?? "/chat" : path;

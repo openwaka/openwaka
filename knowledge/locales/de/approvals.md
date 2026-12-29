@@ -28,6 +28,7 @@ Immer eine Freigabe brauchen:
 - Ändern, Verschieben, Fortsetzen, Sofortstart oder erneutes Senden bei positivem AIsa-Budget sowie Sofortstart, erneutes Senden oder Beibehalten freigegebener Schritte. Externe Ziele erfordern immer eine Freigabe.
 - Automatisierungen bei einem Ereignis außer [Seitenbeobachtungen](watch-pages.md) erstellen, live testen oder löschen sowie jedes Skript darin.
 - 10 oder mehr Personen oder jemanden außerhalb des Unternehmens einladen und einen [eingereichten Skill](skill-submissions.md) veröffentlichen.
+- Einen [externen Skill](skills.md) aus einer ZIP-Datei, einem Ordner oder einem öffentlichen Repository installieren. Auch bei automatischer Freigabe muss ein Admin die Vorschau prüfen und bestätigen.
 - Ein öffentliches Doc aktualisieren oder ein Doc öffentlich machen (Link sofort aktuell), eine Version wiederherstellen oder ein Doc löschen.
 - [Live-Daten](sites.md) hinzufügen oder ändern. Felder und Personen mit Zugriff prüfen.
 - Eine [Website mit Anmeldung](sites-with-sign-in.md) veröffentlichen oder ändern, Daten ändern, Kunden hinzufügen oder entfernen.
@@ -49,6 +50,8 @@ Nur wer anfragt, entscheidet. Über [eingereichte Skills](skill-submissions.md) 
 - Slack: Auch berechtigte Externe entscheiden selbst. Sprechen Sie nur Waka an. Antworten und Posts in [Slack Connect](channel-slack.md) prüfen Sie ohne Automatik im internen Thread, in dem Sie gefragt haben, oder binnen 24 Stunden [in Ihrer DM](slack-notices.md). Zustimmung sendet Entwurf und Dateien ans angegebene Ziel und macht neue Docs per Link öffentlich. Änderungen erneut prüfen. Ablehnen verwirft Entwurf und unveränderte neue Docs.
 
 ## Verwendung
+
+Wenn eine einzelne Aktion auf Ihre Freigabe wartet, können Sie zuerst fragen „Wer bekommt die Nachricht?“. Waka antwortet, ohne die Nachricht zu senden. Falls Ihre Entscheidung noch nötig ist, nutzen Sie die neue Karte oder die nummerierte Liste unter der Antwort. Die alten Schaltflächen sind nicht mehr aktiv.
 
 Für eine Aktion im selben Chat kann „Ja, so abschicken“ einmal gelten. „Ja, aber um 15 Uhr“ führt zu einer neuen Karte. Fragen, Zögern, Ablehnung und Themenwechsel geben nichts frei. Für Browserschritte, mehr Zeit, Auto und neue Budgets die Karte nutzen.
 
@@ -73,4 +76,4 @@ Im [Teams-Pilotprojekt](channel-teams.md) erscheinen Freigaben, auch für [ander
 
 ## Häufige Irrtümer
 
-- **Dieses Tool immer genehmigen** aktiviert Auto für Kontoverwalter bei Einzelaktionen im Web, Slack, Telegram, WhatsApp und Teams. In internen Slack-Threads bestätigen nur Sie den Erstzugriff je Privatkonto, auch Lesen mit Auto, außer Sie haben es dort verbunden. Alle sehen das Ergebnis. [Rechte](connected-accounts.md) privat ändern.
+- **Dieses Tool immer genehmigen** aktiviert Auto für Kontoverwalter bei Einzelaktionen im Web, Slack, Telegram, WhatsApp, iMessage und Teams. In internen Slack-Threads bestätigen nur Sie den Erstzugriff je Privatkonto, auch Lesen mit Auto, außer Sie haben es dort verbunden. Alle sehen das Ergebnis. [Rechte](connected-accounts.md) privat ändern.

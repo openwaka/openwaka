@@ -1,0 +1,77 @@
+/* Only early-access elements match these rules; the open-signup site keeps its styles. */
+.access-banner {
+  display: block;
+  padding: 10px 20px;
+  min-height: 44px;
+  background: #142cc6;
+  color: white;
+  text-align: center;
+  font-size: 16px;
+  line-height: 1.5;
+}
+.access-banner strong { text-decoration: underline; text-underline-offset: 3px; }
+.access-banner:hover { background: #081b9d; color: white; }
+.access-banner:focus-visible { outline: 2px solid white; outline-offset: -4px; }
+.editorial > header:has(.access-banner) { height: auto; }
+.editorial > header:has(.access-banner) > div { height: var(--nav-height); }
+.editorial .access-ticket {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  width: 100%;
+  max-width: 480px;
+  min-height: 104px;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: var(--blue);
+  color: white;
+  text-align: left;
+  overflow: hidden;
+  mask: radial-gradient(circle at 60% 0, transparent 9px, black 10px), radial-gradient(circle at 60% 100%, transparent 9px, black 10px);
+  mask-composite: intersect;
+}
+.editorial .access-ticket:hover { background: #081b9d; color: white; }
+.editorial .access-ticket:focus-visible { outline: 3px solid white; outline-offset: -5px; }
+.editorial .access-closing .access-ticket:focus-visible { outline-color: var(--blue); }
+.access-ticket-main { display: flex; flex: 1; min-width: 0; flex-direction: column; justify-content: center; padding: 16px 20px; }
+.access-ticket-main strong { font-size: 21px; line-height: 1.25; letter-spacing: -.025em; }
+.access-ticket-main > span { margin-top: 4px; font-size: 14px; line-height: 1.35; font-weight: 500; }
+.access-ticket-stub { display: flex; flex: 0 0 40%; min-width: 0; flex-direction: column; align-items: center; justify-content: center; padding: 12px 8px; border-left: 2px dashed #ffffff80; text-align: center; }
+.access-ticket-amount { font-family: var(--display); font-size: 52px; line-height: 1; white-space: nowrap; }
+.access-ticket-amount:lang(pt-BR) { font-size: 42px; }
+.access-ticket-stub > span + span { margin-top: 4px; font-size: 14px; line-height: 1.25; font-weight: 600; }
+.access-ticket-stub > span + span > span { white-space: nowrap; }
+.editorial .hero-actions:has(.access-ticket) { display: flex; width: 100%; gap: 16px; }
+.editorial .hero-actions .access-ticket { flex: 1 1 340px; height: auto; padding: 0; gap: 0; }
+@media (min-width: 1600px) {
+  .hero-actions:has(.access-ticket) .demo-booking { height: 104px; }
+}
+.editorial .access-closing > div { width: min(100%, 540px); }
+.editorial .access-closing .access-ticket { margin-inline: auto; background: #fdf8ee; color: var(--blue); }
+.access-closing .access-ticket-stub { border-color: #142cc673; }
+.editorial .access-closing .access-ticket:hover { background: #fff0ce; }
+.night-sky .access-explore { display: flex; width: fit-content; margin: 16px auto 0; padding: 8px 12px; border: 0; text-decoration: underline; text-underline-offset: 4px; }
+.access-steps li > span[aria-hidden] { background: #f6efdf; height: 168px; padding: 0 24px; }
+.access-step-form { display: flex; gap: 8px; min-width: 0; font-size: 14px; }
+.access-step-form > span { min-width: 0; padding: 12px; background: white; border: 1px solid #8f897c; border-radius: 10px; overflow-wrap: anywhere; }
+.access-step-form b { display: flex; align-items: center; padding: 12px; background: var(--blue); color: white; border-radius: 10px; }
+.access-stamp-ticket { display: flex; align-items: center; width: 260px; max-width: 100%; min-height: 96px; border-radius: 12px; background: var(--blue); color: white; }
+.access-stamp-ticket > span { display: flex; flex: 1; flex-direction: column; padding: 12px 16px; font-size: 14px; border-right: 2px dashed #ffffff80; }
+.access-stamp-ticket strong { font-family: var(--display); font-size: 46px; line-height: 1; font-weight: 400; white-space: nowrap; }
+.access-stamp-ticket b { display: flex; align-items: center; justify-content: center; width: 74px; height: 74px; margin: 8px; border: 2px solid #ffb56b; border-radius: 50%; color: #ffc98f; font-size: 12px; transform: rotate(-9deg); }
+.pricing-stage.access-pricing { background: var(--paper); }
+.plan-grid.access-plans article, .plan-grid.access-plans .team-plan { box-shadow: none; border-color: var(--rule); }
+.plan-grid.access-plans .team-plan h3 { color: var(--ink); }
+.plan-grid.access-plans .access-plan { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); }
+.access-plan h3 { color: var(--blue); }
+.access-team-notice { display: flex; align-items: center; justify-content: center; min-height: 50px; padding: 8px 12px; border: 1px dashed #8f897c; border-radius: 10px; font-size: 15px; text-align: center; }
+@media (max-width: 480px) {
+  .access-banner { font-size: 14px; }
+  .access-banner > span { display: none; }
+  .access-ticket-main { padding: 14px 12px; }
+  .access-ticket-main strong { font-size: 18px; }
+  .access-ticket-amount { font-size: 38px; }
+  .access-ticket-amount:lang(pt-BR) { font-size: 28px; }
+  .access-ticket-stub > span + span { font-size: 12px; }
+}

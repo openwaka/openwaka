@@ -8,7 +8,7 @@ import { requireMember } from "../lib/tool-support";
 import { saveWhatsappAttachment } from "../lib/whatsapp-files";
 
 export default defineTool({
-  description: "Save a WhatsApp attachment from its Eve sandbox path to the sender's private inbox. For audio, also transcribe the voice note.",
+  description: "Save a WhatsApp attachment from its Eve sandbox path to the sender's private inbox. Use it to keep a file, because a copy made with bash can be lost. For audio, also transcribe the voice note.",
   inputSchema: z.object({
     path: z.string().min(1).describe("The sandbox path from the attachment label."),
     mediaType: z.string().regex(/^[a-z0-9][a-z0-9.+_-]*\/[a-z0-9][a-z0-9.+_-]*$/i).describe("The media type from the attachment label."),

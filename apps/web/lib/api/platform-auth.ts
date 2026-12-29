@@ -35,7 +35,9 @@ function versionedResponse(response: Response, version: ApiVersion) {
 export async function platformRequest(
   request: Request,
   handle: (context: { version: ApiVersion }) => Promise<Response>,
+  enabled = true,
 ): Promise<Response> {
+  if (!enabled) return platformJson({ error: "not_found" }, 404);
   const denied = requirePlatformToken(request);
   if (denied) return denied;
 

@@ -1,5 +1,5 @@
 import { retrySubscriptionDeletions, syncSubscription } from "../../lib/app-subscriptions";
-import { expireEventRuns } from "@waka/db";
+import { expireEventRuns, pruneExpiredNextStepActions } from "@waka/db";
 import { defineSchedule, type ScheduleToFn } from "eve/schedules";
 
 import imessage, { imessageAdapterName } from "../channels/imessage";
@@ -11,6 +11,7 @@ import whatsapp from "../channels/whatsapp";
 import { checkAisaSignIns } from "../lib/aisa-sign-in";
 import { continueStoppedRequests } from "../lib/continue-stopped-requests";
 import { noticePausedHandler } from "../lib/event-dispatch";
+import { expireFirstQuestions } from "../lib/first-question";
 import { checkPages } from "../lib/page-check";
 import { observeReminderTick, reminderCron } from "../lib/reminder-cron";
 import { expireWhatsappScheduledResults } from "../lib/scheduled-delivery";
@@ -28,6 +29,7 @@ export default defineSchedule({
   async run({ to }) {
     await observeReminderTick(async () => {
       await expireWhatsappScheduledResults();
+      await expireFirstQuestions().catch(() => console.warn("Pre-link message cleanup unavailable"));
       await expireScheduledBudgets().catch(() => console.warn("Scheduled continuation cleanup unavailable"));
       const paused = await expireEventRuns(syncSubscription).catch(() => console.warn("Event timeout cleanup unavailable"));
       try {
@@ -41,6 +43,7 @@ export default defineSchedule({
         await checkWaitingApprovals().catch(() => console.warn("Waiting approval check unavailable"));
         await retrySubscriptionDeletions().catch(() => console.warn("App subscription cleanup unavailable"));
         await purgeDueSlackData().catch(() => console.warn("Slack data purge unavailable"));
+        await pruneExpiredNextStepActions().catch(() => console.warn("Next-step action cleanup unavailable"));
         await continueStoppedRequests().catch(() => console.warn("Stopped requests could not be continued"));
       }
     });

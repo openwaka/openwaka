@@ -8,6 +8,10 @@ const model = "anthropic/claude-sonnet-5.6";
 const preference = "Start weekly reports with **decisions**, then list owners and next steps.";
 const directory = "/tmp/pr217-v2-screenshots";
 
+// The page renders the notes as Markdown.
+const shownPreference = preference.replaceAll("**", "");
+const memory = "Use bullet points for my weekly reports.";
+
 function localModel() {
   return createServer(async (req, res) => {
     if (req.method === "GET" && req.url === "/v1/models/catalog") {
@@ -25,16 +29,18 @@ function localModel() {
     const learn = current.includes("#e2e remember");
     const usage = current.includes("Call usage_balance first");
     const report = current.includes("#e2e weekly");
-    const toolName = learn ? "user_settings" : report ? "eve__skill" : "usage_balance";
+    const save = current.includes("#e2e save memory");
+    const forget = current.includes("#e2e forget memory");
+    const toolName = save ? "personal__save_memory" : forget ? "personal__remove_memory" : learn ? "user_settings" : report ? "eve__skill" : "usage_balance";
     const toolCallId = "check-" + toolName;
     const result = prompt.filter(message => message.role === "tool").flatMap(message => message.content)
       .find(part => part.toolCallId === toolCallId);
-    const call = (learn || usage || report) && !result;
-    const delta = learn ? "I’ll use that format for weekly reports."
+    const call = (learn || usage || report || save || forget) && !result;
+    const delta = save ? "Saved format." : forget ? "Removed format." : learn ? "I’ll use that format for weekly reports."
       : report ? "I’ve loaded the weekly brief."
       : usage && JSON.stringify(result)?.includes("billingEnabled") ? "This workspace does not use credits."
       : "How can I help you today?";
-    const parts = call ? [{ type: "tool-call", toolCallId, toolName, input: JSON.stringify(learn ? { action: "remember_context", preference } : report ? { name: "weekly-brief" } : {}) }] : [
+    const parts = call ? [{ type: "tool-call", toolCallId, toolName, input: JSON.stringify(save ? { text: memory } : forget ? { index: 0 } : learn ? { action: "remember_context", preference } : report ? { name: "weekly-brief" } : {}) }] : [
       { type: "text-start", id: "reply" }, { type: "text-delta", id: "reply", delta }, { type: "text-end", id: "reply" },
     ];
     parts.push({ type: "finish", finishReason: { unified: call ? "tool-calls" : "stop" },
@@ -194,6 +200,101 @@ test("Profile edits private context and only admins see skill usage and the cred
     await fits();
     await t.screenshot(mobile, "mobile-skills", { fullPage: false, caption: "Playbooks on a 375 px viewport." });
     for (const p of [page, owner, mobile]) t.assert.deepEqual(p.errors, []);
+  } finally {
+    await web?.stop();
+    await new Promise(resolve => gateway.close(resolve));
+  }
+}, { timeout: 360_000 });
+
+test("My preferences separates private chat memories from profile notes", async t => {
+  const owner = await t.user("Studio owner");
+  const team = await t.team(owner, "Maple Studio");
+  const member = await t.member(owner, team, "Robin Chen");
+  const gateway = localModel();
+  await once(gateway, "listening");
+  const { PORT, BETTER_AUTH_URL, WAKA_NEXT_DIST_DIR, ...base } = t.stack.env;
+  let web;
+  try {
+    web = await t.stack.startWeb("web-preferences", {
+      ...base, ...t.posthog.env, WAKA_MODEL: model, WAKA_E2E_GATEWAY_ORIGIN: "http://127.0.0.1:" + gateway.address().port,
+      AI_GATEWAY_API_KEY: "local-fixture", WAKA_E2E_BASE_SANDBOX: "1",
+    }, { cleanEnv: true });
+    const page = await visitorPage(t, member);
+    await page.goto(web.url + "/skills");
+    const row = page.getByRole("link", { name: "My preferences", exact: true });
+    await page.getByRole("heading", { name: "Skills & Playbooks" }).waitFor({ timeout: 90000 });
+    t.assert.equal(await page.getByRole("link", { name: "Skills home" }).count(), 0);
+    await t.screenshot(page, "row", { fullPage: false, caption: "My preferences is one click away in the skills list. Skills in the sidebar opens this page, so the list has no row for it." });
+    await row.click();
+    await page.getByRole("heading", { name: "My preferences", level: 1 }).waitFor();
+    t.assert.equal(await row.getAttribute("aria-current"), "page");
+    const empty = /No preferences saved yet/;
+    await page.getByText(empty).waitFor();
+    await t.screenshot(page, "empty", { caption: "A private chat example helps members get started." });
+    const chat = await t.page(member);
+    await chat.goto(web.url + "/chat");
+    await chat.locator(".is-assistant").first().waitFor({ timeout: 90000 });
+    async function say(text, reply) {
+      const box = chat.getByRole("textbox", { name: "Message Waka" });
+      await box.fill(text);
+      await box.press("Enter");
+      await chat.locator(".is-assistant", { hasText: reply }).waitFor({ timeout: 60000 });
+    }
+    await say("#e2e save memory " + memory, "Saved format.");
+    await say("#e2e remember " + preference, "that format for weekly reports");
+    await page.reload();
+    await page.getByText(memory, { exact: true }).waitFor();
+    await page.getByText(shownPreference, { exact: false }).waitFor();
+    await t.screenshot(page, "both", { caption: "Saved memory and profile notes appear under separate headings. Only Profile has an edit link." });
+    await page.route("**/my-preferences", route => route.fulfill({ json: { entries: null, notes: preference } }));
+    await page.reload();
+    await page.getByText("Couldn’t load this section.").waitFor();
+    await page.getByText(shownPreference).waitFor();
+    await t.screenshot(page, "retry", { caption: "A memory read failure leaves profile notes visible and offers a retry." });
+    await page.unroute("**/my-preferences");
+    await page.getByRole("button", { name: "Retry", exact: true }).click();
+    await page.getByText(memory, { exact: true }).waitFor();
+    const events = () => t.posthog.events.filter(e => e.event === "waka_preferences_opened" && e.properties.org_id === team.id);
+    await t.waitFor(() => events().length === 1, { message: "Only opening it from its row counts, not reloads" });
+    t.assert.equal(events()[0].properties.origin, "skills");
+    t.assert.doesNotMatch(JSON.stringify(events()), /weekly reports|decisions/);
+    await t.api(member, "/api/auth/update-user", { method: "POST", body: { locale: "zh" } });
+    const mobile = await t.page(member, { locale: "zh", viewport: { width: 375, height: 812 } });
+    await mobile.goto(page.url());
+    await mobile.getByRole("heading", { name: "我的偏好", level: 1 }).waitFor();
+    await mobile.getByText(memory, { exact: true }).waitFor();
+    t.assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await t.screenshot(mobile, "mobile", { caption: "The same two sources on a narrow screen in Chinese." });
+    const drawer = mobile.getByRole("dialog");
+    const openDrawer = () => mobile.locator('[data-sidebar="trigger"]').first().click();
+    await openDrawer();
+    t.assert.equal(await drawer.getByRole("link", { name: "我的偏好", exact: true }).getAttribute("aria-current"), "page");
+    await t.screenshot(mobile, "mobile-drawer", { fullPage: false, caption: "On a phone the row sits in the skills list of the drawer." });
+    await drawer.getByRole("button", { name: "技能", exact: true }).click();
+    await drawer.getByRole("link", { name: "技能", exact: true }).click();
+    await mobile.getByRole("heading", { name: "技能与实战场景" }).waitFor();
+    t.assert.equal(new URL(mobile.url()).search, "");
+    await openDrawer();
+    await drawer.getByRole("link", { name: "我的偏好", exact: true }).click();
+    await drawer.waitFor({ state: "hidden" });
+    await mobile.getByText(memory, { exact: true }).waitFor();
+    await t.api(member, "/api/auth/update-user", { method: "POST", body: { locale: "en" } });
+    const admin = await t.page(owner);
+    await admin.goto(page.url());
+    await admin.getByText(empty).waitFor();
+    t.assert.ok(!(await admin.locator("body").innerText()).includes(memory));
+    await say("#e2e forget memory", "Removed format.");
+    await page.reload();
+    await page.getByText("No personal memories yet.").waitFor();
+    await page.getByText(shownPreference, { exact: false }).waitFor();
+    await t.screenshot(page, "forgotten", { caption: "Forgetting a personal memory leaves profile notes intact." });
+    await page.getByRole("link", { name: "Skills", exact: true }).click();
+    await page.getByRole("heading", { name: "Skills & Playbooks" }).waitFor();
+    t.assert.equal(await row.getAttribute("aria-current"), null);
+    await row.click();
+    await page.getByRole("link", { name: "Edit", exact: true }).click();
+    await page.getByRole("region", { name: "Personal context" }).waitFor();
+    for (const target of [page, admin, mobile, chat]) t.assert.deepEqual(target.errors, []);
   } finally {
     await web?.stop();
     await new Promise(resolve => gateway.close(resolve));

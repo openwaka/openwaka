@@ -1,4 +1,4 @@
-import { db } from "@waka/db";
+import { db, SLACK_INVITATION_PREFIX } from "@waka/db";
 import { sql } from "drizzle-orm";
 
 import { SLACK_PROACTIVE_PREFIXES } from "./slack-proactive-cache";
@@ -18,7 +18,7 @@ const MAX_THREAD_MESSAGES = 50;
 const MAX_DELETED_TS = 100;
 const ROOT_ONLY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const THREAD_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-const CACHEABLE_SUBTYPES = new Set(["file_share", "bot_message", "thread_broadcast", "me_message"]);
+const CACHEABLE_SUBTYPES = new Set(["file_share", "bot_message", "thread_broadcast", "me_message", "canvas_sharing_message"]);
 
 export type CachedSlackMessage = {
   ts: string;
@@ -541,7 +541,7 @@ export async function clearSlackThreadCache(connectionId: string, database: Pick
 export async function pruneExpiredSlackThreadCache(database: Pick<typeof db, "execute"> = db): Promise<number> {
   const rows = await database.execute<{ cache_key: string }>(sql`
     DELETE FROM chat_state_cache
-    WHERE (key_prefix IN (${SLACK_SEARCH_PREFIX}, ${CACHE_PREFIX}, ${FOLLOW_PREFIX}, ${MUTE_PREFIX}, ${SLACK_ACTIVE_PREFIX}, ${HISTORY_PREFIX}, ${SLACK_ACCESS_PREFIX}, ${sql.join(SLACK_PROACTIVE_PREFIXES.map(prefix => sql`${prefix}`), sql`, `)}) OR key_prefix LIKE ${SLACK_REFUSAL_PREFIX + "%"})
+    WHERE (key_prefix IN (${SLACK_SEARCH_PREFIX}, ${CACHE_PREFIX}, ${FOLLOW_PREFIX}, ${MUTE_PREFIX}, ${SLACK_ACTIVE_PREFIX}, ${HISTORY_PREFIX}, ${SLACK_ACCESS_PREFIX}, ${SLACK_INVITATION_PREFIX}, ${sql.join(SLACK_PROACTIVE_PREFIXES.map(prefix => sql`${prefix}`), sql`, `)}) OR key_prefix LIKE ${SLACK_REFUSAL_PREFIX + "%"})
       AND expires_at <= now()
     RETURNING cache_key
   `, "objects");
@@ -604,7 +604,7 @@ export async function recordWakaSlackEcho(app: { id: string; botUserId: string; 
   const envelope = payload as { type?: unknown; event?: Record<string, unknown> } | null;
   const event = envelope?.event;
   if (envelope?.type !== "event_callback" || !event || event.type !== "message") return;
-  if (event.subtype !== undefined && event.subtype !== "bot_message" && event.subtype !== "file_share" && event.subtype !== "thread_broadcast") return;
+  if (event.subtype !== undefined && event.subtype !== "bot_message" && event.subtype !== "file_share" && event.subtype !== "thread_broadcast" && event.subtype !== "canvas_sharing_message") return;
   if (event.user !== app.botUserId && event.app_id !== app.appId) return;
   const { channel, ts, thread_ts: threadTs } = event;
   if (typeof channel !== "string" || typeof ts !== "string") return;

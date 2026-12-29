@@ -26,7 +26,7 @@ const DM_MESSAGE_LIMIT = 6_000;
 const DM_THREAD_PAGES = 5;
 const DM_THREAD_PAGE_SIZE = 200;
 const SLACK_TS = /^\d+\.\d+$/;
-const MESSAGE_SUBTYPES = new Set(["bot_message", "file_share", "thread_broadcast"]);
+const MESSAGE_SUBTYPES = new Set(["bot_message", "file_share", "thread_broadcast", "canvas_sharing_message"]);
 const HISTORY_ERRORS = new Set([
   "missing_scope", "not_in_channel", "channel_not_found", "thread_not_found", "message_not_found", "ratelimited",
   "invalid_auth", "token_revoked", "account_inactive", "not_allowed_token_type",
@@ -102,7 +102,8 @@ function formatFile(file: Record<string, unknown>) {
   const id = plain(file.id, 64);
   if (!id || isExternalFile(file)) return name;
   const type = plain(file.mimetype, 100);
-  return `${name || "file"} (id=${id}${type ? ", " + type : ""})`;
+  const fallback = type === "application/vnd.slack-docs" ? "canvas" : "file";
+  return `${name || fallback} (id=${id}${type ? ", " + type : ""})`;
 }
 
 // Display labels only. Never use cached names to authorize a sender or create a member.

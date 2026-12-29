@@ -14,7 +14,7 @@ Wenn Sie nur Zahlen aus einem verbundenen Konto zeigen möchten, ohne dass jeman
 
 ## Verfügbarkeit und Voraussetzungen
 
-- Websites mit Anmeldung müssen für Ihr Team eingeschaltet sein. Wenn Waka sagt, dass es keine erstellen kann, wenden Sie sich an die Person, die Ihre Installation betreibt.
+- Websites mit Anmeldung stehen berechtigten Teams automatisch offen (je nach Instanz allen Teams oder Team-Tarifen). Wenn Waka keine erstellen kann, prüfen Sie Ihren Tarif unter [Abrechnung](credits-and-billing.md) oder fragen Sie die betreibende Person. Hosting und Datenbank kosten keine zusätzlichen Credits neben den normalen Chat-Schritten; Betreiber können ein Limit pro Team festlegen.
 - Fragen Sie im Direktchat mit Waka oder in einem Raum, den nur Ihr Team lesen kann. In Räumen mit Gästen oder anderen Firmen und in Automatisierungen lassen sich diese Websites weder erstellen noch ändern.
 - Wer die Website erstellt hat und die Team-Admins können sie ändern, wiederherstellen, teilen oder löschen und ihre Kunden und Daten im Chat verwalten.
 
@@ -30,7 +30,11 @@ Wenn Sie nur Zahlen aus einem verbundenen Konto zeigen möchten, ohne dass jeman
 
 **Teammitglieder auswählen.** Mit **Teilen** auf der Seite Docs öffnen Sie die Website für das ganze Team oder für einzelne Personen. Wer das Team verlässt, verliert den Zugriff.
 
-**Ändern.** „Ergänze bei jeder Lieferung ein Fälligkeitsdatum.“ Waka ändert die Website, nennt auf der Karte die Änderungen und veröffentlicht sie erst nach Ihrer Freigabe. Die gespeicherten Daten bleiben erhalten.
+**Live-Daten aus einem verbundenen Konto anzeigen.** Sagen Sie Waka, welches verbundene Konto und welche Felder angezeigt werden sollen, zum Beispiel „Zeige jedem Kunden seine Ausgaben der letzten 7 Tage neben dem Freigabeformular“. Waka prüft den Abruf einmal und listet Konto, Felder und Kundenzuordnung auf der Freigabekarte auf. Kunden sehen nur Zeilen ihres eigenen Kontos; Teammitglieder sehen alle. Schlägt eine Aktualisierung fehl, zeigt die Seite den letzten Stand; wird das Konto getrennt, meldet sie ohne Fehler, dass keine Updates mehr kommen.
+
+**Eigene Domain verbinden.** Nutzen Sie **Eigene Domain** unter **Teilen** im Web oder bitten Sie Waka im Chat („Verbinde portal.example.com mit dem Kundenportal“). Übertragen Sie die DNS-Einträge zu Ihrem Domain-Anbieter und klicken Sie innerhalb von zwei Stunden auf **Erneut prüfen** (oder bitten Sie Waka darum). Zertifikat und Anmeldung werden automatisch eingerichtet. Nach dem Entfernen bleibt die eigene Adresse der Website gültig. Jedes Team teilt sich ein Limit von 20 eigenen Domains für Docs und Websites.
+
+**Ändern (mit Vorschau).** „Ergänze bei jeder Lieferung ein Fälligkeitsdatum.“ Waka erstellt zuerst eine Vorschau unter einer eigenen Vorschau-Adresse mit separater Datenbank. Nur Ersteller und Team-Admins können die Vorschau öffnen; Kunden und andere Teammitglieder sehen weiterhin die Live-Version, und echte Daten bleiben unberührt. Auf der Seite Docs oder im Chat können Sie die Vorschau anschließend live schalten oder verwerfen. Sie können Waka auch bitten, direkt live zu veröffentlichen. Gespeicherte Daten bleiben erhalten.
 
 **Daten im Chat nutzen.** „Welche Kunden haben ihre Lieferung noch nicht freigegeben?“ Waka sieht für Sie nach. Bevor es Daten ändert, bittet es um Ihre Freigabe.
 
@@ -42,10 +46,10 @@ Wenn Sie nur Zahlen aus einem verbundenen Konto zeigen möchten, ohne dass jeman
 
 ## Grenzen
 
-- Alle müssen sich anmelden. Für diese Websites gibt es keinen öffentlichen Link.
-- Sie haben keine [eigene Domain](online-docs.md) und lassen sich nicht als PDF oder HTML herunterladen.
-- Sie können keine Live-Daten aus einem verbundenen Konto zeigen.
-- Es gibt keine Testkopie. Eine freigegebene Änderung gilt sofort für alle. Schlägt die Veröffentlichung fehl, bleibt die vorherige Version online.
+- Alle müssen sich anmelden, auch über eine eigene Domain. Für diese Websites gibt es keinen öffentlichen Link.
+- Sie lassen sich nicht als PDF oder HTML herunterladen.
+- Live-Daten aus verbundenen Konten sind auf der Website schreibgeschützt; Besucher können das verbundene Konto dort nicht ändern.
+- Pro Website gibt es jeweils nur eine Vorschau. Eine neue Vorschau ersetzt die vorherige, und eine Live-Veröffentlichung oder Wiederherstellung entfernt offene Vorschauen. Schlägt die Veröffentlichung fehl, bleibt die vorherige Version online.
 - Frühere Versionen lassen sich nicht öffnen. Unter der Adresse läuft immer die neueste.
 - Ein Teammitglied ohne bestätigte E-Mail-Adresse in Waka kann sich nicht anmelden.
 

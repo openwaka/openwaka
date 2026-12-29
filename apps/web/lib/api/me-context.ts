@@ -1,11 +1,13 @@
 import { and, eq, isNotNull } from "drizzle-orm";
-import { db, tables } from "@waka/db";
+import { db, memberPhotoUrl, tables } from "@waka/db";
 
 import { canCreateTeam } from "../auth/team-limit";
 import { isDevHeaderAuthEnabled, resolveActiveOrganizationId, resolveRequestUserId } from "../auth/session-user";
 import { isActivityEnabled, isSlackGoalsEnabled, isWebGoalsEnabled } from "../feature-flags";
+import { appleKey } from "../push";
 import { setupRequired } from "./setup-required";
 import { MeContextResponseSchema, type MeContextBody, type MeError, type MeOrganization } from "../contracts/me";
+import type { MemberContext } from "@waka/protocol/api";
 
 type MembershipRow = {
   id: string;
@@ -36,11 +38,18 @@ export async function resolveMeContext(
       organizations: toOrganizations(memberships),
       canCreateTeam: await canCreateTeam(userId),
       ...(chosen && await setupRequired({ organizationId: chosen.organizationId, userId, role: chosen.role }) ? { setupRequired: true } : {}),
-      // Tabs opened before this field reject a response that has it, so only pages that ask get it.
+      // Tabs opened before these fields reject a response that has them, so only pages that ask get them.
       ...(chosen && new URL(request.url).searchParams.has("goals") && await hasGoals(chosen, userId) ? { goals: true } : {}),
       ...(chosen && new URL(request.url).searchParams.has("activity") && await isActivityEnabled(chosen.organizationId) ? { activity: true } : {}),
-    }),
+      ...(new URL(request.url).searchParams.has("user")
+        ? { user: await readUser(userId), ...(appleKey() && { push: true }) } : {}),
+    }) satisfies MemberContext,
   };
+}
+
+async function readUser(id: string) {
+  const user = await db.query.user.findFirst({ where: { id }, columns: { name: true, image: true } });
+  return user && { name: user.name, image: memberPhotoUrl(id, user.image) };
 }
 
 async function hasGoals({ organizationId, id }: MembershipRow, userId: string): Promise<boolean> {

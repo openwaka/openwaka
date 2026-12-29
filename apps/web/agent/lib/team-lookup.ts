@@ -44,10 +44,10 @@ export type RoutineChat = ChatReader & {
   /** Told to the model: where it is and how to address people there. */
   about: string;
   installerId?: string | null;
-  /** The first of these admins that Waka can message here. */
+  /** The first of these admins that Waka can message here. Never one who asked Waka to stop. */
   admin(admins: { memberId: string; email: string }[]): Promise<Person | null>;
-  /** Someone whose messages the run read, checked again before a DM. */
-  teammate(id: string): Promise<Person | null>;
+  /** Someone whose messages the run read, checked again before a DM. "stopped" when they asked Waka not to write to them. */
+  teammate(id: string): Promise<Person | "stopped" | null>;
   openDm(personId: string, signal: AbortSignal): Promise<string>;
   /** Returns the ID of the message, when the app gave one. */
   post(to: { channelId: string; threadTs?: string; dm?: boolean }, text: string, signal: AbortSignal): Promise<string | undefined>;

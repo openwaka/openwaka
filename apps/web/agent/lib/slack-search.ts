@@ -11,9 +11,11 @@ import { SLACK_SEARCH_PREFIX } from "./slack-thread-cache";
 import { record, type MemberAuth } from "./tool-support";
 import { costMicros, recordTurnCharge } from "./turn-credits";
 
-const EXPIRED = "Ask the requester to send a new Slack message mentioning Waka or a new DM to run this search.";
-const WAIT = "Slack is limiting searches. Wait a minute before trying again.";
-const UNAVAILABLE = "Slack search is unavailable. No answer was confirmed.";
+const FALLBACK = " Meanwhile, find the likely channel with list_slack_channels and read it with read_slack_channel_history.";
+const EXPIRED = "This search needs a new Slack message from the requester that mentions Waka, or a new DM." + FALLBACK +
+  " Ask for that message only if the channels do not answer the question.";
+const WAIT = "Slack is limiting searches. Wait a minute before trying again." + FALLBACK;
+const UNAVAILABLE = "Slack search is unavailable. No answer was confirmed." + FALLBACK;
 // https://docs.slack.dev/apis/web-api/real-time-search-api#overview
 const UNLISTED = "Slack only lets apps listed in its Marketplace search a workspace, so search does not work here yet. " +
   "Tell the user this, and read the likely channel with read_slack_channel_history instead.";

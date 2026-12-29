@@ -11,20 +11,20 @@ import { and, eq, sql } from "drizzle-orm";
 import { sessions } from "eve/server";
 import type { ToolContext } from "eve/tools";
 import { creditsToMicros } from "../../lib/billing-model";
-import { goalAccountsNotice, goalPlan } from "../../lib/goal-plan";
+import { goalAccountsNotice, goalPlan } from "@waka/protocol/goal-plan";
 import { goalLinkPath } from "../../lib/goals";
 import { LOCALES } from "../../lib/locale";
 import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
 import { changeGoalForMember, listGoalQuestions } from "../../lib/api/goals-api";
 import { listWaitingApprovals, saveWaitingApproval } from "../../lib/waiting-approvals";
-import { chatSignInMarkdown, clickMessage, webReplyPrefix } from "../../lib/web-chat";
+import { chatSignInMarkdown, clickMessage, webReplyPrefix } from "@waka/protocol/web-chat";
 import goalsHook from "../hooks/goals";
 import { GET as download } from "../../app/api/orgs/[orgId]/files/[hash]/[filename]/route";
 import { GET as downloadUpload } from "../../app/api/orgs/[orgId]/uploads/[hash]/[filename]/route";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { shareChatFile } from "../../lib/api/chat-file";
 import { chatUploadKey, chatUploadUrl, parseChatUploadUrl, receiveChatUploadPart } from "../../lib/api/chat-upload";
-import { CHAT_UPLOAD_PART_BYTES } from "../../lib/chat-upload-limits";
+import { CHAT_UPLOAD_PART_BYTES } from "@waka/protocol/chat-upload-limits";
 import { approvalCard } from "./approval-fixture";
 import { listDocsTool, publishDocTool, readDocTool } from "../tools/docs";
 import { fileSender } from "../tools/send_file";
@@ -41,6 +41,7 @@ import { webGoalRoom } from "./web-conversation";
 import { fetchWebUpload } from "./web-uploads";
 import credits from "../hooks/credits";
 import { goal } from "../tools/goal";
+import otherChats from "../tools/other_chats";
 import { userSettings } from "../tools/user_settings";
 import { dispatchDueReminders } from "./scheduled-run";
 import { recordTurnCharge } from "./turn-credits";
@@ -209,10 +210,12 @@ test("the page reads the plan card of the main chat in every language, and the g
     status: "active", connectedByUserId: userId,
   }).returning();
   const context = (thread: string, attributes = {}) => ({ session: { id: "session", auth: { current: memberAuth("waka-web", { orgId, memberId, userId }, { webThreadId: thread, ...attributes }) } } });
-  const main = webThreadId(memberId);
+  // A goal also starts from a conversation about a job.
+  const job = webThreadId(memberId, randomUUID().replaceAll("-", "").slice(0, 24));
   const proposal = { title: "Orders", doneWhen: "Both counts match", plan: ["Count", "Count again"], capCredits: 300 };
   const plan = { title: "Orders", doneWhen: proposal.doneWhen, steps: proposal.plan, cap: 300 };
-  for (const locale of LOCALES) {
+  for (const [i, locale] of LOCALES.entries()) {
+    const main = i % 2 ? job : webThreadId(memberId);
     await db.update(tables.user).set({ locale }).where(eq(tables.user.id, userId));
     const plain = approvalCard(goal, { action: "start", ...proposal }, context(main));
     assert.equal(await plain.request(), "user-approval");
@@ -233,6 +236,8 @@ test("the page reads the plan card of the main chat in every language, and the g
     const row = await db.query.reminder.findFirst({ where: { id: String(path).replace("/goals/", "") }, with: { chat: true } });
     assert.equal(row?.capMicros, BigInt(creditsToMicros(2500, "0.0025")));
     assert.match(parseWebThreadId(row!.chat!.channelId)?.conversation ?? "", /^goal-/);
+    const { goals } = await approvalCard(goal, { action: "read" }, context(main)).execute() as { goals: { path: string }[] };
+    assert.ok(goals.some((unfinished) => unfinished.path === path));
     // Only the card that starts a goal offers this.
     const change = approvalCard(goal, { action: "cap", capCredits: 3000 }, context(row!.chat!.channelId));
     assert.equal(await change.request(), "user-approval");
@@ -629,6 +634,28 @@ test("a colleague's words end a question of the owner's own turn, and leave its 
   assert.deepEqual([sessionId, answer, auth.principalId], [f.sessionId, { interactionId: "own", text: COLLEAGUE_FIRST }, f.userId]);
 });
 
+test("a web message signs the picked model, for the owner and a colleague, and nothing else does", async t => {
+  const f = await sharing(t);
+  const signed = () => f.inbox.at(-1)!.auth.attributes.webModelCommand;
+  await f.post("Compare the offers", { modelTier: "smart" });
+  assert.equal(signed(), "deep");
+  for (const modelTier of ["deep", "SMART", "anthropic/claude-opus-5.6", ["smart"], true, { smart: true }]) {
+    await f.post("Compare the offers", { modelTier, webModelCommand: "deep" });
+    assert.equal(signed(), undefined, JSON.stringify(modelTier));
+  }
+  await f.post("Compare the offers");
+  assert.equal(signed(), undefined);
+  // A click answers a card. It goes on with the turn that asked, on that turn's model.
+  const { interactionId } = await f.asks(randomUUID(), false);
+  const before = f.inbox.length;
+  await f.post(clickMessage(interactionId, "Approve"), { answer: { interactionId, optionId: "approve" }, modelTier: "smart" });
+  assert.deepEqual([f.inbox.length, signed()], [before + 1, undefined]);
+  await f.people(f.joined);
+  f.as(f.guest);
+  assert.equal((await f.post("Compare the offers", { modelTier: "smart" })).status, 200);
+  assert.equal(signed(), "deep");
+});
+
 test("another channel can send a message into a goal conversation only as its owner", async t => {
   const f = await sharing(t), { orgId, userId, actor, threadId, web, joined, guest } = f;
   await f.people(joined);
@@ -698,8 +725,15 @@ test("the same goal session loses private memory and mounts for every speaker an
   const wake = jobs[0].auth;
   assert.ok(await goalMayRun({ current: wake }));
   const { dynamicEvaluate } = eve("#dynamic/definition.js");
+  process.env.WAKA_FLAG_NATIVE_CLIENT = orgId;
+  const offered = async (current: Input["auth"]) => (await dynamicEvaluate(otherChats)(ctx(current)))?.read_other_chat;
+  const reads = await offered(initiator);
+  assert.ok(reads);
   for (const current of [inbox[1].auth, inbox[2].auth, wake]) {
     const auth = { current, initiator };
+    // What a member wrote in another app is not read out to the others.
+    assert.equal(await offered(current), undefined);
+    await assert.rejects(async () => reads.execute({}, ctx(current)), /only in the person's own Waka chat/);
     const time = await dynamicEvaluate(localTime)({ session: { auth }, turn: { id: "turn" }, now: new Date(), memo: async (_: unknown, run: () => unknown) => run() });
     if (current !== wake) assert.match(time?.content ?? "", /current local time is/);
     assert.partialDeepStrictEqual(await runtimeCapabilities(auth, new AbortController().signal), { channel: "web", audience: "private" });

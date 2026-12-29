@@ -8,7 +8,7 @@ import { emailSenderFromEnv, type EmailMessage, type EmailSender } from "./email
 import { renderEmailHtml } from "./email-layout";
 import { emailLocale, localeTag, type Locale } from "./locale";
 import { withOrg } from "./org-link";
-import { DOC_ACCESS_COPY } from "./doc-access-copy";
+import { DOC_ACCESS_COPY } from "@waka/protocol/doc-access-copy";
 import { SKILL_REVIEW_COPY } from "./skill-review-copy";
 
 /** The button opens a page of this team, which the reader may not have open. A goal's path already names its team. */

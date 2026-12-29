@@ -6,6 +6,8 @@ export const ACTIVITY_NAV_COOKIE = "waka_activity";
 /** Every source, in the order of the page's filters. */
 export const ACTIVITY_SOURCES = ["slack", "teams", "whatsapp", "telegram", "imessage", "web", "goal", "task"] as const;
 export type ActivitySource = (typeof ACTIVITY_SOURCES)[number];
+/** Client-side filter options on the Activity page (`requests` is never passed to `/activity/history`). */
+export type ActivityFilter = ActivitySource | "requests";
 
 export type ActivityOutcome = "approved" | "denied" | "answered" | "expired" | "withdrawn" | "dismissed" | "done";
 
@@ -35,7 +37,38 @@ export type ActivityItem = {
 };
 
 /** `sources`: where the member has or had items. Slack and Teams are a filter only while `connected`. */
-export type ActivityFeed = { waiting: ActivityItem[]; connected: ("slack" | "teams")[]; sources: ActivitySource[] };
+export type ActivityFeed = {
+  waiting: ActivityItem[];
+  connected: ("slack" | "teams")[];
+  sources: ActivitySource[];
+  /** Open incoming team requests waiting on this member (e.g. Doc access requests). */
+  openRequests?: number;
+};
+
+/** A teammate's request for a Doc this member may decide on. */
+export type ReceivedDocRequest = {
+  docId: string;
+  memberId: string;
+  title: string;
+  name: string | null;
+  email: string | null;
+  state: "open" | "allowed" | "declined" | "ended";
+  at: string;
+};
+
+/** A Doc access request this member sent. Never reveals a refusal or the existence of a Doc they cannot open. */
+export type SentDocRequest = {
+  docId: string;
+  /** Present only while this member can open the Doc in the current team. */
+  title: string | null;
+  state: "sent" | "allowed";
+  at: string;
+};
+
+export type ActivityRequests = {
+  received: ReceivedDocRequest[];
+  sent: SentDocRequest[];
+};
 
 /** Handled items, newest first. `next` is the `before` of the following page. */
 export type ActivityPage = { items: ActivityItem[]; next: string | null };

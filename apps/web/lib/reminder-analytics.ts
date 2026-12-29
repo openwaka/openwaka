@@ -18,7 +18,7 @@ function frequency(row: Row) {
   return "less_than_daily";
 }
 
-export function captureReminderCreated(row: Row, channel: string | undefined, source: Source, entryPoint: "chat" | "form" | "duplicate" | "setup" | "api", approvedActions = 0) {
+export function captureReminderCreated(row: Row, channel: string | undefined, source: Source, entryPoint: "chat" | "form" | "duplicate" | "setup" | "start" | "tools_page" | "api", approvedActions = 0) {
   captureProductEvent("waka_scheduled_task_created", {
     userId: row.createdByUserId, orgId: row.organizationId, source, key: row.id, at: row.createdAt,
   }, {

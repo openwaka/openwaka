@@ -23,7 +23,7 @@ import { useBuild } from "./one-build.mjs";
 const BLANKED = [
   "WAKA_DOCS_VERCEL_TOKEN", "WAKA_DOCS_VERCEL_PROJECT_ID", "WAKA_DOCS_VERCEL_TEAM_ID",
   "DUB_API_KEY", "DUB_REFERRAL_DOMAIN", "WAKA_E2E_DUB_ORIGIN",
-  "FLAGS", "WAKA_FLAG_SLACK_EXTERNAL_UX", "WAKA_FLAG_CLOUD_BROWSER", "WAKA_FLAG_SLACK_GOALS", "WAKA_FLAG_WEB_GOALS", "WAKA_FLAG_GOOGLE_COMMENTS", "WAKA_FLAG_ACTIVITY", "WAKA_FLAG_SKILL_SUBMISSIONS",
+  "FLAGS", "WAKA_FLAG_SLACK_EXTERNAL_UX", "WAKA_FLAG_CLOUD_BROWSER", "WAKA_FLAG_SLACK_GOALS", "WAKA_FLAG_WEB_GOALS", "WAKA_FLAG_GOOGLE_COMMENTS", "WAKA_FLAG_ACTIVITY", "WAKA_FLAG_SKILL_SUBMISSIONS", "WAKA_FLAG_NATIVE_CLIENT", "WAKA_FLAG_PHONE_ONBOARDING",
   "WAKA_AGENT_TRACES_ENDPOINT", "WAKA_AGENT_TRACES_HEADERS",
   "TELEGRAM_BOT_TOKEN",
   "TEAMS_APP_ID", "TEAMS_APP_PASSWORD", "TEAMS_PACKAGE_ID", "TEAMS_STORE_APP_ID", "TEAMS_TENANT_ID", "TEAMS_ALLOWED_TENANTS", "TEAMS_SIGN_IN", "WAKA_FLAG_TEAMS_CHANNEL", "WAKA_FLAG_TEAMS_EXTERNAL_PERMISSIONS", "WAKA_E2E_TEAMS_ORIGIN",
@@ -33,6 +33,7 @@ const BLANKED = [
   // Photon's adapter reads these itself when an option is left out.
   "PHOTON_API_URL", "PHOTON_AGENT_USER_ID",
   "WAKA_E2E_TELEGRAM_ORIGIN",
+  "APNS_KEY_ID", "APNS_TEAM_ID", "APNS_PRIVATE_KEY",
   "WAKA_E2E_SLACK_ORIGIN",
   "SLACK_CLIENT_ID",
   "SLACK_CLIENT_SECRET",
@@ -366,7 +367,10 @@ export async function startStack(opts) {
       distDir: opts.distDir,
       // Point OOMOL only at the in-process fake connector with fixed dummy keys to keep the real catalog and project isolated.
       // Use a fake Resend key and redirect mail to the in-process inbox. Redirect GitHub archive downloads to fake GitHub too.
-      extra: { WAKA_ONE_TIME_TOP_UPS: opts.oneTimeTopUps ? "1" : "", ...stack.stripe?.env, ...stack.connector.env, ...stack.mail.env, ...stack.posthog.env, ...stack.dub.env, ...stack.github.env, ...stack.mcp.env },
+      extra: { WAKA_ONE_TIME_TOP_UPS: opts.oneTimeTopUps ? "1" : "",
+        WAKA_EARLY_ACCESS_SINCE: opts.earlyAccess ? "2020-01-01T00:00:00Z" : "", WAKA_EARLY_ACCESS_OPEN: "",
+        ...(opts.earlyAccess ? { WAKA_PLATFORM_API_TOKEN: "e2e-early-access-platform" } : {}),
+        ...stack.stripe?.env, ...stack.connector.env, ...stack.mail.env, ...stack.posthog.env, ...stack.dub.env, ...stack.github.env, ...stack.mcp.env },
     });
     stack.env = env;
     stack.webUrl = `http://localhost:${webPort}`;

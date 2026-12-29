@@ -1,11 +1,11 @@
 import { chunkPlainText, slackPreviewMrkdwn } from "./slack-markdown";
 import { approvedAlways, REVIEWED_CHANGES } from "../../lib/connector-approval-target";
-import { alwaysApproved, offeredAlwaysApprove } from "../../lib/connector-always-approve";
+import { alwaysApproved, offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
 import { offeredBudget } from "../../lib/aisa-choices";
-import { rowCells, shownPart } from "../../lib/shown-part";
+import { rowCells, shownPart } from "@waka/protocol/shown-part";
 import { slackBatchControls, withSlackViewAll } from "./batch-channel-controls";
-import { splitDetails } from "../../lib/approval-details";
-import { batchRows, whatsappBatchText } from "../../lib/batch-selection";
+import { splitDetails } from "@waka/protocol/approval-details";
+import { batchRows, whatsappBatchText } from "@waka/protocol/batch-selection";
 import {
   APPROVAL_COPY,
   approvalWaitingStatus,
@@ -13,9 +13,9 @@ import {
   numberedApprovalText,
   localizeApprovalOptionLabel,
   localizeApprovalOutcome,
-} from "../../lib/approval-copy";
+} from "@waka/protocol/approval-copy";
 import type { Locale } from "../../lib/locale";
-import { splitScript } from "../../lib/script-approval";
+import { splitScript } from "@waka/protocol/script-approval";
 
 import { memberLocale as chatLocale } from "./chat-link-copy";
 import { memberLocale } from "./connector-sign-in";
@@ -61,6 +61,7 @@ export async function settledAlwaysApprove(ctx: {
 }
 
 export type PendingApprovalRecord = {
+  superseded?: boolean;
   alwaysApproved?: boolean;
   kind?: "approval" | "budget";
   interactionId: string;
@@ -512,6 +513,7 @@ function localizeSlackOpenBlocks(blocks: readonly SlackBlock[], prompt: string, 
 export function localizeSlackApprovalCard(
   card: {
     readonly answeredBy?: string;
+    readonly superseded?: boolean;
     readonly alwaysApproved?: boolean;
     readonly requester?: string;
     readonly interaction: {
@@ -540,7 +542,7 @@ export function localizeSlackApprovalCard(
   const structured = tool === "integration_connect" || dm || channelChange || tool === "connector_execute_action" || tool === "connector_execute_batch" || tool === "aisa_run" || tool === "aisa_set_budget" || tool === "delete_doc" || tool === "update_workspace_instructions" || tool === "connector_update_tool_permissions" || (Object.hasOwn(REVIEWED_CHANGES, tool ?? "") && !scheduledTask) || hasConsentSection(prompt) || splitScript(prompt) !== null;
   const open = card.interaction.status === "open" && card.interaction.answer === undefined;
   // A prompt with details explains the call in full. Only a one-line prompt still needs Eve's raw arguments.
-  if (kind === "approval" && locale === "en" && !structured && !scheduledTask && !prompt.trim().includes("\n")) {
+  if (!card.superseded && kind === "approval" && locale === "en" && !structured && !scheduledTask && !prompt.trim().includes("\n")) {
     return open ? { ...parts, controls: { ...parts.controls,
       blocks: localizeSlackOpenBlock(parts.controls.blocks, locale, kind, card.requester) as SlackBlock[] } } : parts;
   }
@@ -563,7 +565,7 @@ export function localizeSlackApprovalCard(
     ...parts,
     controls: localizeSlackSettledControls(
       kind === "budget" ? APPROVAL_COPY[locale].usageLimitPrompt : prompt,
-      effectiveSlackOutcome(card.interaction.outcome, card.interaction.answer),
+      card.superseded ? "superseded-by-message" : effectiveSlackOutcome(card.interaction.outcome, card.interaction.answer),
       locale,
       card.answeredBy,
       dm,

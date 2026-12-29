@@ -5,9 +5,9 @@ import { until } from "../slack/observe";
 import { action, mailbox } from "../user-cases/mail";
 import { refused } from "../user-cases/tools";
 import { whatsapp } from "../user-cases/whatsapp";
-import { APPROVAL_COPY } from "../../lib/approval-copy";
-import { whatsappBatchText, batchRows } from "../../lib/batch-selection";
-import { alwaysOffer } from "../../lib/connector-always-approve";
+import { APPROVAL_COPY } from "@waka/protocol/approval-copy";
+import { whatsappBatchText, batchRows } from "@waka/protocol/batch-selection";
+import { alwaysOffer } from "@waka/protocol/connector-always-approve";
 
 export default defineEval<typeof config>({
   description: "Approval previews shorten content before refusing to truncate nested destinations. In a private chat a long recipient list arrives complete before its card.",

@@ -1,3 +1,4 @@
+import { slackMessagesStopped } from "../../lib/api/slack-invitations";
 import { joinedSlackChannels } from "../../lib/slack-joined-channels";
 import type { RoutineTeam } from "../../lib/proactive-updates";
 import { historyLimits, readHistory } from "./slack-channel-history";
@@ -66,6 +67,7 @@ async function openDm(connection: SlackWebhookConnection, slackUserId: string, s
 
 export function slackRoutineChat(team: RoutineTeam, connection: SlackWebhookConnection): RoutineChat {
   const { id: connectionId, botToken, slackTeamId } = connection;
+  const stopped = (slackUserId: string) => slackMessagesStopped({ organizationId: team.id, slackTeamId }, slackUserId);
   return {
     ...slackReader({ connection }),
     app: "slack",
@@ -75,14 +77,15 @@ export function slackRoutineChat(team: RoutineTeam, connection: SlackWebhookConn
       const signal = AbortSignal.timeout(SLACK_VERIFICATION_MS);
       for (const admin of admins) {
         const person = await scheduledSlackMember(botToken, slackTeamId, team.id, admin.email, undefined, signal).catch(() => undefined);
-        if (person?.id === admin.memberId) return { id: person.slackUserId, label: `<@${person.slackUserId}>` };
+        if (person?.id === admin.memberId && !await stopped(person.slackUserId)) return { id: person.slackUserId, label: `<@${person.slackUserId}>` };
       }
       return null;
     },
     async teammate(id) {
       if (!/^[UW][A-Z0-9]+$/.test(id)) return null;
       const info = await requestSlack({ botToken, signal: AbortSignal.timeout(SLACK_VERIFICATION_MS) }, "users.info", { user: id }).catch(() => null);
-      return info?.ok && slackContact(info.user as SlackUser, id, slackTeamId) ? { id, label: `<@${id}>` } : null;
+      if (!info?.ok || !slackContact(info.user as SlackUser, id, slackTeamId)) return null;
+      return await stopped(id) ? "stopped" : { id, label: `<@${id}>` };
     },
     openDm: (id, signal) => openDm(connection, id, signal),
     post: ({ channelId, threadTs }, text, signal) => postSlackChannelMessage(botToken, channelId, text, signal, threadTs),

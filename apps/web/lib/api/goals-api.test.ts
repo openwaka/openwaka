@@ -351,7 +351,7 @@ test("without Slack, web goals have separate chats and a private default, and an
   const shared = (await w.read(id)).goal;
   assert.deepEqual([shared.mine, shared.access, shared.visibility, shared.state, shared.people], [false, "team", "org", "waiting", []]);
   assert.deepEqual([shared.conversation, shared.doneWhen, shared.waitingFor, shared.log?.[0].text], [actor.threadId, "Private criteria", "Private approval", "Booked one"]);
-  assert.deepEqual(Object.keys(shared.owner), ["name"]);
+  assert.deepEqual(shared.owner, { name: "Ada", userId: w.ada });
   for (const action of ["stop", "pause", "resume", "visibility"]) {
     assert.equal((await w.change(id, action === "visibility" ? { action, visibility: "personal" } : { action }))[0], 404);
   }
@@ -872,7 +872,7 @@ test("a member sees the goals of a Slack channel while they can open it", async 
   const id = rows.get("CTEAM")!;
   const { goal } = await w.read(id);
   assert.deepEqual(Object.keys(goal).sort(), ["access", "app", "credits", "endedAt", "id", "mine", "nextCheckAt", "owner", "plan", "progress", "result", "slackUrl", "state", "steps", "title", "visibility", "waitingSince"]);
-  assert.deepEqual([goal.mine, goal.access, goal.owner], [false, "team", { name: "Bob" }]);
+  assert.deepEqual([goal.mine, goal.access, goal.owner], [false, "team", { name: "Bob", userId: w.bob }]);
   assert.match(goal.slackUrl!, /^https:\/\/team\.slack\.com\/archives\/CTEAM\/p100\./);
   for (const body of [{ action: "pause" }, { action: "stop" }, { action: "cap", capCredits: 500 }, { action: "visibility", visibility: "personal" }, { action: "people", memberIds: [] }]) {
     assert.notEqual((await w.change(id, body))[0], 200);

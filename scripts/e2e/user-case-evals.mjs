@@ -1,5 +1,6 @@
 import coreManifest from "../../apps/web/evals/core/baseline.json" with { type: "json" };
 import workflowsManifest from "../../apps/web/evals/workflows/baseline.json" with { type: "json" };
+import { JUDGE_MODEL } from "../../apps/web/evals/shared/judge.ts";
 import { createServer, request } from "node:http";
 import https from "node:https";
 import pg from "pg";
@@ -74,6 +75,13 @@ export async function startUserCaseEvals() {
     const email = register(await startFakeEmail());
     const mcp = register(await startFakeMcp());
     const apiKey = randomUUID(), paid = paidData(mcp, apiKey);
+    // Integration search looks up the team's ad and social accounts through the AIsa API. No case has one.
+    for (const [path, body] of [["/apis/v1/social/profiles", { data: [], nextCursor: null }],
+      ["/info/openapi/aisa-social.json", { paths: {} }], ["/info/openapi/aisa-ads.json", { paths: {} }]])
+      mcp.routes.set(path, (req, res) => {
+        if (req.method !== "GET") return res.writeHead(405).end();
+        res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(body));
+      });
     const phone = { PHONE_NUMBER_ID: "100000000000001", DISPLAY_NUMBER: "15550000000", APP_SECRET: randomUUID(), ACCESS_TOKEN: randomUUID() };
     const graph = graphFixture(phone);
     const whatsapp = register(await graph.startMockGraph());
@@ -122,6 +130,7 @@ export async function startUserCaseEvals() {
       LINQ_PHONE_NUMBER: "+14155550100", LINQ_API_BASE_URL: "http://127.0.0.1:" + linq.address().port,
       ...email.env, ...mcp.env, WAKA_SLACK_EVAL_OFFLINE: "1",
       WAKA_CREDIT_MARKUP: "1.25", FILE_QUOTA_ORG: String(48 * 1024 ** 2), AISA_API_KEY: apiKey, AISA_MCP_URL: new URL("/data", mcp.url).href,
+      AISA_API_URL: new URL(mcp.url).origin,
       TELEGRAM_BOT_TOKEN: token, WAKA_E2E_TELEGRAM_ORIGIN: new URL(mcp.url).origin,
       WHATSAPP_API_URL: whatsapp.url, WHATSAPP_AI_REGION_RESTRICTION: "true",
       WHATSAPP_VERIFY_TOKEN: randomUUID(), WHATSAPP_SCHEDULED_TEMPLATE: "scheduled_result",
@@ -241,7 +250,7 @@ export async function startUserCaseEvals() {
       if (mode === "live" && url.hostname === "ai-gateway.vercel.sh" && url.pathname.endsWith("/language-model"))
       {
         const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
-        if (extended && headers.get("ai-language-model-id") !== process.env.WAKA_MODEL)
+        if (extended && ![process.env.WAKA_MODEL, JUDGE_MODEL].includes(headers.get("ai-language-model-id")))
           throw new Error("Unexpected workflow inference model");
         counters.liveModels++;
       }
@@ -254,8 +263,10 @@ export async function startUserCaseEvals() {
       if (!["localhost", "127.0.0.1", "[::1]", "api.telegram.org", "api.resend.com", "slack.com", "files.slack.com",
         "ai-gateway.vercel.sh"].includes(url.hostname)) {
         counters.external++;
-        stack.slack.errors.push("Unexpected external fetch");
-        throw new Error("Unexpected external fetch");
+        const refused = "Unexpected external fetch " + url.origin + url.pathname;
+        stack.slack.errors.push(refused);
+        console.warn(refused);
+        throw new Error(refused);
       }
       return localFetch(input, init);
     };

@@ -1,5 +1,6 @@
 ---
 id: getting-started
+checked: 2026-12-28
 title: Erste Schritte
 summary: Von der Registrierung zum ersten Ergebnis: anmelden, ein Team erstellen oder beitreten, in der Konsole oder einer verknüpften Chat-App chatten, bei Bedarf einen Dienst verbinden und Waka etwas fragen.
 ---
@@ -16,7 +17,9 @@ Waka ist ein KI-Kollege im Web und, wenn eingerichtet, in WhatsApp, Telegram, iM
 
 ## Verwendung
 
-In Slack starten? Auf Wakas Slack-Seite Zu Slack hinzufügen wählen und in Slack zustimmen. Ohne Vorabkonto meldet Waka Sie per Slack-E-Mail an, erstellt ein Team mit Workspace-Namen und verbindet es. Verwalten Sie ein einziges Team ohne Slack, nutzt Waka dieses. Senden Sie eine DM.
+In Slack starten? Auf Wakas Slack-Seite Zu Slack hinzufügen wählen und in Slack zustimmen. Ohne Vorabkonto meldet Waka Sie per Slack-E-Mail an, erstellt ein Team mit Workspace-Namen und verbindet es. Verwalten Sie ein einziges Team ohne Slack, nutzt Waka dieses. Senden Sie eine DM. Verlangt die Installation [Early Access](early-access.md), geht das erst nach der Zusage. Einladungen und der automatische Beitritt zu einem Team brauchen keine.
+
+Die Zusage-E-Mail führt Sie anders zum Start: Öffnen Sie die Begrüßung, bestätigen Sie Ihre Antragsadresse und erstellen Sie das nach Ihrem Unternehmen benannte Team. Danach erhält es Guthaben. Gehören Sie bereits einem Team an, wählen Sie zuerst. Der Chat öffnet direkt mit einer kostenlosen Begrüßung zu Ihrer ersten Aufgabe; die folgenden Einrichtungsschritte bleiben für dieses Team freiwillig. Siehe [Early Access](early-access.md).
 
 1. Mit E-Mail und Passwort (beim ersten Mal Konto erstellen, mindestens 12 Zeichen) oder, falls verfügbar, sechsstelliger E-Mail-PIN anmelden. Eventuell stehen Google, Slack, Microsoft Teams und AIsa bereit. Slack und Teams fügen Vollmitglieder verbundener Workspaces oder Organisationen dem Team hinzu.
 2. Einladung oder Teamlink zuerst öffnen und dort anmelden. Sonst als Admin Team benennen und ohne Slack WhatsApp, Telegram, iMessage oder Webchat wählen. Bei Einstieg über einen Waka-Link, etwa aus Telegram ohne Verknüpfung, erstellt Waka das Team Default und öffnet den Link. Wo mehrere Teams erlaubt sind (etwa openwaka.com), später im Teammenü der Seitenleiste Team erstellen wählen. Eigene Installationen erlauben meist ein Team. Das erste Konto erstellt es, andere treten per Einladung, Link oder berechtigter Slack- oder Teams-Anmeldung bei.

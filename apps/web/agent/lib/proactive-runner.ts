@@ -142,6 +142,10 @@ function deliveryTools(kind: RoutineKind, team: RoutineTeam, chat: RoutineChat, 
         recipients.delete(userId);
         return { ok: false, error: "This person is not a full member of the workspace." };
       }
+      if (person === "stopped") {
+        recipients.delete(userId);
+        return { ok: false, error: "This person asked Waka not to write to them." };
+      }
       return send({ person }, text);
     },
   });

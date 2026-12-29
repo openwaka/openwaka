@@ -1,5 +1,6 @@
+import { hasMemoryStorage } from "../../lib/api/blob-runtime";
 import { createHash } from "node:crypto";
-import { db, effectiveContextMode, ensureChat, readS3IntegrationEnv, parseWebThreadId, whatsappLinkedMemberOf } from "@waka/db";
+import { db, effectiveContextMode, ensureChat, parseWebThreadId, whatsappLinkedMemberOf } from "@waka/db";
 import { sql } from "drizzle-orm";
 
 import { chatAudience, principalCacheKey, teamAudience } from "./chat-audience";
@@ -64,10 +65,6 @@ async function taskGrant(orgId: string, attrs: Record<string, unknown>, audience
       effectiveContextMode(task) !== "task" || (task.chatId !== null && task.chatId !== chatId) ||
       (task.chatId === null && platform !== "whatsapp")) return;
   return { scope: [orgId, reminderId, visibility, platform, audience, chatId], writable: task.status !== "cancelled" };
-}
-
-export function hasMemoryStorage() {
-  return !!(readS3IntegrationEnv(process.env).WAKA_S3_BUCKET_NAME || (!process.env.VERCEL && process.env.WAKA_LOCAL_BLOB_DIR?.trim()));
 }
 
 async function authorizedGrants(auth: MemberAuth, signal: AbortSignal, fresh = false): Promise<Grants> {

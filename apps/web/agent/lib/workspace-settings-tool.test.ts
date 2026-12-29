@@ -1,18 +1,18 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import { startFakeMcpServer } from "@waka/connector-client/testing";
 import { db, requireRow, sealChannelSecret, tables } from "@waka/db";
 import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { emptySessionView, foldEvents } from "eve/events";
 
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { disabledManagedSkills } from "../../lib/api/managed-skills";
 import { addMcpServer, editMcpServer } from "../../lib/api/mcp-servers";
-import { inferApprovalLocale, SETTINGS_APPROVAL_HEADINGS } from "../../lib/approval-copy";
+import { inferApprovalLocale, SETTINGS_APPROVAL_HEADINGS } from "@waka/protocol/approval-copy";
 import { resetAuthForTests } from "../../lib/auth/auth";
 import { DICTIONARY } from "../../lib/i18n";
 import { LOCALES } from "../../lib/locale";
@@ -681,20 +681,21 @@ test("each card is written in the requester's language and Slack shows it as pla
 });
 
 test("a withdrawn card leaves no plan behind", async t => {
-  const { ctx, tool } = await setup(t);
-  const pins = () => db.$count(tables.chatStateCache, eq(tables.chatStateCache.keyPrefix, "workspace-settings-target"));
-  const before = await pins();
+  const { f, ctx, tool } = await setup(t);
   const callId = "call_withdrawn";
+  // Other test files open the same kind of card in this database, so count only this one.
+  const cacheKey = createHash("sha256").update(JSON.stringify([f.orgId, f.userId, JSON.stringify([ctx.session.id, callId])])).digest("hex");
+  const pins = () => db.$count(tables.chatStateCache, and(eq(tables.chatStateCache.keyPrefix, "workspace-settings-target"), eq(tables.chatStateCache.cacheKey, cacheKey)));
   const toolInput = { action: "update_org", name: "Renamed" };
   assert.equal(await contextStorage.run(new ContextContainer(), () => tool.approval.request({ ...ctx, callId, toolInput })), "user-approval");
-  assert.equal(await pins(), before + 1);
+  assert.equal(await pins(), 1);
   const view = foldEvents(emptySessionView(), [
     { type: "turn.started", data: { turnId: "turn", follows: null, cause: { deliveryId: "d" } } },
     { type: "call.requested", data: { callId, owner: { turnId: "turn" }, capability: { kind: "tool", name: "workspace_settings" } } },
   ].map((event, line) => ({ ...event, meta: { position: { line, index: 0 }, at: new Date(line * 1000).toISOString(), endOfLine: true } })) as never);
   const settle = connectorBatch.events!["call.settled"] as unknown as (event: unknown, ctx: unknown) => Promise<void>;
   await settle({ type: "call.settled", data: { callId, outcome: "cancelled" } }, { ...ctx, view });
-  assert.equal(await pins(), before);
+  assert.equal(await pins(), 0);
 });
 
 test("disconnect cards include each localized web warning and never offer the team's Slack or Teams", async t => {

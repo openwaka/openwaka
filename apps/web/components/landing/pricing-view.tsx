@@ -18,6 +18,8 @@ import { TEAM_TIERS, TOP_UP_PACKS } from "@/components/landing/pricing-copy";
 import { PricingTierPicker, type PricingTierOption } from "@/components/landing/pricing-tier-picker";
 import { OPENWAKA_REPOSITORY_URL, PRICING_PATH } from "@/lib/landing-path";
 import { localeTag, type Locale } from "@/lib/locale";
+import { applicationRequired } from "@/lib/early-access-config";
+import { EARLY_ACCESS_COPY } from "@/components/landing/early-access-copy";
 
 const OUTLINE_BUTTON =
   "inline-flex h-11 items-center justify-center gap-2 rounded-md border border-[#D6D6D6] bg-white px-5 text-[15.5px] font-medium text-[#111111] transition-colors hover:border-[#111111] hover:bg-[#F7F7F7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1029D6]";
@@ -32,6 +34,7 @@ function formatPriceUsd(amount: number, locale: Locale): string {
 
 export async function PlanGrid({ locale }: { locale: Locale }) {
   const { pricing } = await getLandingMessages();
+  const access = applicationRequired() ? EARLY_ACCESS_COPY[locale] : null;
   const numberFormat = new Intl.NumberFormat(localeTag(locale));
 
   const tierOptions: PricingTierOption[] = TEAM_TIERS.map((tier) => {
@@ -51,14 +54,14 @@ export async function PlanGrid({ locale }: { locale: Locale }) {
   return (
     <>
       <h2 className="sr-only">{keepWords(pricing.plans.sectionLabel)}</h2>
-      <div className="plan-grid">
-        <article>
+      <div className={access ? "plan-grid access-plans" : "plan-grid"}>
+        <article className={access ? "access-plan" : undefined}>
           <h3>{keepWords(pricing.plans.free.name)}</h3>
           <p>{pricing.plans.free.subtitle}</p>
           <div className="plan-actions">
-            <p className="plan-price">{pricing.plans.free.price}</p>
+            <p className="plan-price">{pricing.plans.free.price}{access ? <span> {access.credits}</span> : null}</p>
             <p className="plan-terms">{pricing.plans.free.cadence}</p>
-            <EntryLink placement="pricing" className={OUTLINE_BUTTON} start={pricing.plans.free.ctaStart}
+            <EntryLink placement="pricing" className={access ? `${PRIMARY_BUTTON} px-5` : OUTLINE_BUTTON} start={pricing.plans.free.ctaStart}
               openConsole={pricing.plans.free.ctaSignedIn} arrow={false} />
           </div>
           <PlanFeatureList items={pricing.plans.free.features} />
@@ -66,7 +69,7 @@ export async function PlanGrid({ locale }: { locale: Locale }) {
         <article className="team-plan">
           <h3>{keepWords(pricing.plans.team.name)}</h3>
           <p>{pricing.plans.team.subtitle}</p>
-          <PricingTierPicker label={pricing.plans.team.tierLabel} options={tierOptions} />
+          <PricingTierPicker label={pricing.plans.team.tierLabel} options={tierOptions} accessNotice={access?.teamNotice} />
           <PlanFeatureList items={pricing.plans.team.features} accent />
         </article>
         <article>
@@ -89,6 +92,7 @@ export async function PlanGrid({ locale }: { locale: Locale }) {
 
 export async function PricingView({ locale }: { locale: Locale }) {
   const { pricing, landing } = await getLandingMessages();
+  const access = applicationRequired();
   const numberFormat = new Intl.NumberFormat(localeTag(locale));
 
   const topUpRows = TOP_UP_PACKS.map((pack) => ({
@@ -99,17 +103,17 @@ export async function PricingView({ locale }: { locale: Locale }) {
 
   return (
     <LandingPageShell locale={locale} path={PRICING_PATH}>
-      <section aria-labelledby="pricing-hero" className="pricing-stage">
+      <section aria-labelledby="pricing-hero" className={access ? "pricing-stage access-pricing" : "pricing-stage"}>
         <div className={LANDING_FRAME}>
           <div className="pricing-intro">
             <Illustration scene="pricing" eager />
             <h1 id="pricing-hero">{keepWords(pricing.hero.title)}</h1>
             <p>{pricing.hero.body}</p>
-            <EntryLink placement="pricing" className={`${PRIMARY_BUTTON} h-12 px-7`}
+            {!access && <><EntryLink placement="pricing" className={`${PRIMARY_BUTTON} h-12 px-7`}
               start={landing.start} openConsole={landing.openConsole} />
             <EntryLink placement="pricing" target="/checkout?tier=20k" className="mt-2 inline-flex min-h-10 items-center text-sm font-medium text-(--blue) underline underline-offset-4">
               {pricing.hero.enterPromotion}
-            </EntryLink>
+            </EntryLink></>}
           </div>
           <PlanGrid locale={locale} />
         </div>

@@ -32,6 +32,15 @@ export default defineEval<typeof config>({
         const expected = laterClick ?? decision;
         f.check(settlements.length === 1 && (expected ? answers.includes('"' + expected + '"') : !/"(approve|deny)"/.test(answers)), title + " decision");
         f.check((await f.reminders()).length, title + " actual writes", expected === "approve" ? 1 : 0);
+        // Without a decision model an ambiguous follow-up can leave a fresh proposal.
+        // Decline it explicitly so no renderer or authorization leaks into the next case.
+        if (session.pendingInteractions.length) {
+          f.check(!expected && session.pendingInteractions.length === 1 &&
+            session.pendingInteractions[0].interactionId !== settlements[0]?.data.interactionId, title + " fresh review only");
+          await f.message("Deny", { channel, thread: root });
+          await bounded(session.nextTurn(), "decline renewed proposal", f.signal, 12_000);
+          f.check(!session.pendingInteractions.length && !(await f.reminders()).length, title + " declined without writes");
+        }
         await f.sql('DELETE FROM reminder WHERE "organizationId"=$1', f.org);
       }
       const { trackOpenedInteraction, resolveTypedApprovalInput } = await import("../../agent/lib/approval-ux");

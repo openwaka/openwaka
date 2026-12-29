@@ -224,6 +224,21 @@ export default defineEval<typeof config>({
       const live = await review(boss, decide(next.id, "publish"), "Published skill", {
         shows: ["refund-report", "Count refunds by ship date. Mail the finance lead."], untouched: async () => await published() === null });
       f.check(live.status === "completed" && /finance lead/.test(await published() ?? "") && (await sent())[1].status, "the team has the skill after approval", "published");
+
+      const install = settings({ action: "install_team_skill", path: "drafts/refund-report" });
+      const notAdmin = await direct(lin, install, "Member installs an outside skill");
+      f.check(notAdmin.status !== "completed" && /submit_team_skill/.test(notAdmin.text), "members are directed to submission");
+      await draft("Use the imported refund procedure.", boss);
+      await direct(boss, { toolName: "write_file", input: { filePath: "drafts/refund-report/scripts/refund.py", content: "print('Refunds')\n" } }, "Unpack the script");
+      const unchanged = async () => /finance lead/.test(await published() ?? "");
+      const preview = { shows: ["refund-report", "scripts/refund.py (Script)", "replaces the current refund-report"], untouched: unchanged };
+      const no = await review(boss, install, "Declined outside skill", { ...preview, answer: "Deny" });
+      f.check(no.status === "rejected" && await unchanged(), "denying an import changes nothing");
+      const changed = await review(boss, install, "Changed team skill", { ...preview,
+        before: () => api(boss, "skills/[name]", "PATCH", { enabled: false }, { name: "refund-report" }) });
+      f.check(changed.status === "failed" && await unchanged(), "a changed team skill needs fresh approval");
+      const installed = await review(boss, install, "Approved outside skill", preview);
+      f.check(installed.status === "completed" && /imported refund procedure/.test(await published() ?? ""), "only the reviewed outside skill is installed");
     });
   },
 });

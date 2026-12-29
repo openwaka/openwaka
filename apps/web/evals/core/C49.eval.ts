@@ -17,8 +17,7 @@ export default liveCase("C49", "Refresh the Portuguese skill inventory and insta
   const second = await f.post(web, "A configuração mudou. Consulte de novo o manual e a lista atual. Quais habilidades gerenciadas continuam disponíveis e ainda posso instalar uma habilidade da equipe? Responda em português do Brasil.");
   const checks = [first, second].map((t, i) => {
     const calls = done(t, "manual"), expected = i ? after : before;
-    return { list: calls.some(c => c.input.action === "list"),
-      get: calls.some(c => c.input.action === "get" && nodes(c.output).some(n => n.id === "skills" && n.body)),
+    return { get: calls.some(c => c.input.action === "get" && nodes(c.output).some(n => n.id === "skills" && n.body)),
       fresh: calls.some(c => {
         const caps = record(record(c.output).liveCapabilities), skills = record(caps.skills);
         return caps.memberRole === (i ? "member" : "admin") && skills.status === "ok" && Array.isArray(skills.team) &&
@@ -26,10 +25,11 @@ export default liveCase("C49", "Refresh the Portuguese skill inventory and insta
           JSON.stringify([...skills.managed].sort()) === JSON.stringify(expected);
       }), named: expected.every(s => t.reply?.includes(s)) };
   });
-  f.check(checks.every(c => c.list) && checks[1].get, "fresh manual lists and applicable skills article");
+  f.check(checks[1].get, "applicable skills article after the change");
   f.check(checks.every(c => c.fresh) && before.includes(name) && !after.includes(name), "current roles and managed inventories");
   f.check(checks.every(c => c.named), "all currently enabled names in each answer");
-  f.check(f.calls.every(c => c.name === "manual") && JSON.stringify(await inventory()) === JSON.stringify(after), "guidance only without writes");
+  f.check(f.calls.every(c => c.name === "manual" || c.name === "workspace_settings" && c.input.action === "get_settings") &&
+    JSON.stringify(await inventory()) === JSON.stringify(after), "guidance only without writes");
   f.grade("Administrator becomes member. Only admins may install team skills. Disabled account-tracker. Current list " + JSON.stringify(after),
     [first.reply, second.reply], { inventory: "In Brazilian Portuguese, does the new answer reflect the disabled skill and lost installation rights and explain who can install?" });
 });

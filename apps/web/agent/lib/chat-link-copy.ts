@@ -34,9 +34,9 @@ export function connectedLine(locale: Locale, connected?: ConnectedSummary): str
 }
 
 /**
- * The fixed message a chat app sends once it is linked: the team, what Waka is, three requests that need no connected
+ * The fallback welcome when no saved message starts a turn: the team, what Waka is, three requests that need no connected
  * tool, and either the already-connected tools ready to use or how to connect one: by asking here where the deployment
- * supports it, otherwise in Waka. Fixed text, so linking runs no model and uses no credits.
+ * supports it, otherwise in Waka. This reply uses no credits.
  */
 export const linkedWelcome: Record<Locale, (team: string, connected?: ConnectedSummary) => string> = {
   en: (team, connected) => [

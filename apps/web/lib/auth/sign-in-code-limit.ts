@@ -3,6 +3,7 @@ import { createHmac } from "node:crypto";
 import { checkRateLimit } from "@vercel/firewall";
 import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
+import { signInApproval } from "../early-access-welcome";
 
 export const SEND_SIGN_IN_CODE_PATH = "/email-otp/send-verification-otp";
 
@@ -61,7 +62,8 @@ export function signInCodeEmailLimit() {
         {
           matcher: (ctx) => ctx.path === SEND_SIGN_IN_CODE_PATH || ctx.path === "/email-otp/request-email-change",
           handler: createAuthMiddleware(async (ctx) => {
-            const email = ctx.path === SEND_SIGN_IN_CODE_PATH ? ctx.body?.email : ctx.body?.newEmail;
+            const approval = await signInApproval(ctx);
+            const email = ctx.path === SEND_SIGN_IN_CODE_PATH ? approval?.email ?? ctx.body?.email : ctx.body?.newEmail;
             if (!ctx.request || typeof email !== "string" || !email.trim()) return;
             const { limited } = await limiter(signInCodeEmailKey(email, ctx.context.secret), ctx.request);
             if (!limited) return;

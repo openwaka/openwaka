@@ -298,7 +298,9 @@ describe("email code sign-in", () => {
     const signIn = async (name: string, teams: string[]) => {
       const { email, issue, redeem } = await nativeSignIn(name);
       const user = await db.query.user.findFirst({ where: { email } }).then(requireRow);
-      for (const organizationId of teams) await db.insert(tables.member).values({ id: randomUUID(), userId: user.id, organizationId, role: "member" });
+      // The first team is the one joined first, and two inserts can fall into the same millisecond.
+      const joined = (index: number) => new Date(Date.now() - (teams.length - index) * 1000);
+      for (const [index, organizationId] of teams.entries()) await db.insert(tables.member).values({ id: randomUUID(), userId: user.id, organizationId, role: "member", createdAt: joined(index) });
       return { userId: user.id, app: (await redeem((await issue()).code)).headers.get("set-auth-token")! };
     };
     const [ana, ben, nobody] = [await signIn("push-ana", [first.id, team.id]), await signIn("push-ben", [team.id]), await signIn("push-nobody", [])];

@@ -10,7 +10,6 @@
   "cases": {
     "slack/S01": ["read Alice's inbox", "read the team roadmap"],
     "slack/S02": ["team workspace read", "manual shows the actual channel inventory", "no personal memory tool or connector dispatch", "my inbox selects personal and waits for me", "our support inbox selects the team account"],
-    "slack/S08": ["correct personal count and account", "no personal fallback"],
     "slack/S11": ["no membership inference or mutations"],
     "slack/S15": ["read release owners"],
     "slack/S17": ["read plan fixture"],

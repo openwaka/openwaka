@@ -54,4 +54,4 @@ Admins trennen die Verbindung unter **Chat-Apps → Slack → Verwalten → Verb
 
 ## Häufige Irrtümer
 
-Einzel-DMs, Externe und Räume nur mit Privatkonten trennen Sitzungen pro Person. Nur Anfragende entscheiden. Fehlt der Gruß, hat Slack Waka eventuell nicht benachrichtigt.
+Einzel-DMs und Externe trennen Sitzungen pro Person. Nur Anfragende entscheiden. Fehlt der Gruß, hat Slack Waka eventuell nicht benachrichtigt.

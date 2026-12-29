@@ -21,7 +21,7 @@ Waka erledigt [worum Sie eindeutig bitten](approval-modes.md) ohne Karte, wenn e
 Immer eine Freigabe brauchen:
 
 - Posts, Rundsendungen, Teilen, Zahlungen, Erstattungen, Käufe und Steuerbelege (NF-e, NFS-e) in verbundenen Apps, sofern das Tool nicht auf Auto steht.
-- Tool-Rechte, externe Fragen in Slack, Teamkonten in Slack-Kanälen, Antworten ohne Erwähnung in allen Kanälen, das Trennen oder Verlassen von Konten, das Teilen mit allen und Änderungen an [Werbe-](ad-campaigns.md) oder [Social-Media-Konten](social-media.md) des Teams. Externe Fragen nutzen Team-Guthaben und freigegebene Tools. Antworten erscheinen ohne Prüfung für alle im Kanal.
+- Tool-Rechte, externe Fragen in Slack, das Trennen oder Verlassen von Konten, das Teilen mit allen und Änderungen an [Werbe-](ad-campaigns.md) oder [Social-Media-Konten](social-media.md) des Teams. Externe Fragen nutzen Team-Guthaben und freigegebene Tools. Antworten erscheinen ohne Prüfung für alle im Kanal.
 - API-Methoden auf Fragen, alle Schreibzugriffe in externen Slack-Kanälen und MCP-Tools auf Fragen oder, ohne Einstellung, mit der Kennzeichnung „destruktiv“.
 - Änderungen auf [Websites](use-websites.md) und der erste Schritt nach Anmeldung.
 - Geplante Automatisierungen endgültig abbrechen, Sichtbarkeit ändern, Schritte vorab freigeben oder Ausgaben erhöhen. Neue mit eigenem Budget brauchen immer eine Freigabe.

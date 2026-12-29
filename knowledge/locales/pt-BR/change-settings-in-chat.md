@@ -15,7 +15,7 @@ Você pode pedir à Waka para consultar ou mudar muitas configurações sem abri
 | Admins, para a equipe | Mudar nome, imagem, idioma das respostas, fuso horário e modelo padrão da equipe, além do nome que a Waka usa. Ativar ou desativar uma habilidade da equipe ou nativa, a [cobertura de ausências](proactive-updates.md) ou o [uso de sites](use-websites.md). Ativar, pausar ou retomar as verificações da própria Waka. |
 | Admins, para pessoas | Convidar membros. Listar, reenviar ou revogar convites pendentes. Desativar o link de convite |
 | Admins, para ferramentas | Renomear, ativar ou desativar uma [API personalizada](custom-integrations.md) ou um [servidor MCP](custom-mcp-servers.md). Testar um servidor MCP. Permitir ou impedir o uso de uma API, um servidor MCP ou uma [conta da equipe](connected-accounts.md) em canais externos |
-| Admins, para apps de mensagens | Consultar ou mudar modelos, respostas sem @menção, contas da equipe e, quando disponíveis, acesso externo e regras de publicação no [Slack](channel-slack.md). Escolher modelos de canais e quem pode usar a Waka no Microsoft Teams |
+| Admins, para apps de mensagens | Consultar ou mudar modelos, respostas sem @menção e, quando disponíveis, acesso externo e regras de publicação no [Slack](channel-slack.md). Escolher modelos de canais e quem pode usar a Waka no Microsoft Teams |
 
 Outros artigos explicam o que mais dá para fazer no chat: [contas conectadas](connected-accounts.md), [Docs](online-docs.md), [automações](scheduled-tasks.md), [canais do Slack](channel-slack.md) e o [estilo de comunicação e as instruções](personalization-and-brand-kit.md) da equipe.
 

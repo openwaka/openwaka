@@ -4,7 +4,7 @@ import { startFakeSlack } from "../fake-slack.mjs";
 import { test, waitFor } from "../harness.mjs";
 import { CONTINUES, continuesAfterTopUp } from "../top-up.mjs";
 
-test("One switch turns on Slack replies without an @mention in all internal channels, and a channel can differ", async t => {
+test("Slack replies without an @mention in internal channels by default, and a channel can opt out", async t => {
   const admin = await t.user("Alex");
   const team = await t.team(admin, "Northwind");
   const room = (id, name, extra) => ({ id, name, is_channel: true, is_private: false, is_archived: false, is_member: true, ...extra });
@@ -17,9 +17,8 @@ test("One switch turns on Slack replies without an @mention in all internal chan
       .end(JSON.stringify(req.url.endsWith("/conversations.list") ? { ok: true, channels: rooms } : { ok: false, error: "unknown_method" }));
   } });
   const saved = async () => {
-    const [connection] = await t.query('SELECT reply_without_mention AS replies FROM slack_connection WHERE "organizationId" = $1', [team.id]);
     const policies = await t.query("SELECT slack_channel_id AS id, reply_without_mention AS replies FROM slack_channel_policy WHERE organization_id = $1 ORDER BY 1", [team.id]);
-    return [connection.replies, Object.fromEntries(policies.map(row => [row.id, row.replies]))];
+    return Object.fromEntries(policies.map(row => [row.id, row.replies]));
   };
   let web;
   try {
@@ -49,61 +48,41 @@ test("One switch turns on Slack replies without an @mention in all internal chan
       await dialog.waitFor({ state: "detached" });
     };
     const row = name => page.getByRole("row", { name });
-    const everywhere = page.getByRole("switch", { name: "Reply without an @mention in all internal channels", exact: true });
     const inChannel = page.getByRole("dialog").getByRole("switch", { name: "Reply without an @mention", exact: true });
     await open(page, /^All/);
-    t.assert.equal(await everywhere.isChecked(), false);
-    t.assert.equal(await page.getByText("Exception", { exact: true }).count(), 0);
-    await t.screenshot(page, "replies-off", { caption: "The switch is under Access and starts off.", fullPage: false });
-
-    // One channel on while the switch is off is an exception.
-    await row(/support/).getByRole("button", { name: "Edit" }).click();
-    t.assert.equal(await inChannel.isChecked(), false);
-    await page.getByText(/Every new message uses credits, even when Waka decides not to reply/).waitFor();
-    await saves(page, () => inChannel.click());
-    t.assert.equal(await inChannel.isChecked(), true);
-    await closeChannel(page);
-    await row(/support.*Exception.*Internal · No @mention needed/).waitFor();
-    t.assert.deepEqual(await saved(), [false, { CSUPPORT: true }]);
-
-    // Turning the switch on costs credits everywhere, so it asks first. Cancelling changes nothing.
-    const confirm = page.getByRole("alertdialog", { name: "Reply without an @mention in all internal channels" });
-    await everywhere.click();
-    await confirm.getByText(/Every new message uses credits, even when Waka doesn't reply/).waitFor();
-    await t.screenshot(page, "replies-confirm", { caption: "Turning it on for all internal channels states the cost and asks first.", fullPage: false });
-    await confirm.getByRole("button", { name: "Cancel" }).click();
-    await confirm.waitFor({ state: "detached" });
-    t.assert.equal(await everywhere.isChecked(), false);
-    t.assert.deepEqual(await saved(), [false, { CSUPPORT: true }]);
-
-    // With the switch on every internal channel replies, and finance is left out.
-    await everywhere.click();
-    await saves(page, () => confirm.getByRole("button", { name: "Turn on", exact: true }).click());
-    t.assert.equal(await everywhere.isChecked(), true);
+    t.assert.equal(await page.getByRole("switch", { name: "Reply without an @mention in all internal channels", exact: true }).count(), 0);
+    t.assert.equal(await page.getByRole("switch", { name: "Team accounts in Slack channels", exact: true }).count(), 0);
     t.assert.equal(await page.getByText(/Internal · No @mention needed/).filter({ visible: true }).count(), 3);
     t.assert.equal(await page.getByText("Exception", { exact: true }).count(), 0);
-    await row(/acme-partners.*External · Needs an @mention/).waitFor();
+    await row(/acme-partners.*External/).waitFor();
+    t.assert.equal(await row(/acme-partners.*No @mention needed/).count(), 0);
+
+    // Turning off one internal channel marks it as an exception while others stay on by default.
     await row(/finance/).getByRole("button", { name: "Edit" }).click();
-    t.assert.equal(await inChannel.isChecked(), true, "the channel shows what applies");
+    t.assert.equal(await inChannel.isChecked(), true, "the channel shows what applies by default");
+    await page.getByText(/Every new message uses credits, even when Waka decides not to reply/).waitFor();
     await saves(page, () => inChannel.click());
+    t.assert.equal(await inChannel.isChecked(), false);
     await closeChannel(page);
     await row(/finance.*Exception.*Internal · Needs an @mention/).waitFor();
     await page.waitForFunction(() => !document.querySelector("[data-sonner-toast]"));
-    await t.screenshot(page, "replies-on-desktop", { caption: "On for all internal channels. #finance is an exception and #acme-partners has outside people.", fullPage: false });
-    t.assert.deepEqual(await saved(), [true, { CFINANCE: false, CSUPPORT: true }]);
+    await t.screenshot(page, "replies-on-desktop", { caption: "On by default for internal channels. #finance opted out as an exception and #acme-partners has outside people.", fullPage: false });
+    t.assert.deepEqual(await saved(), { CFINANCE: false });
     await open(page, /^All/);
-    t.assert.equal(await everywhere.isChecked(), true);
     await row(/finance.*Exception/).waitFor();
     t.assert.equal(await page.getByText("Exception", { exact: true }).filter({ visible: true }).count(), 1);
 
-    // A failed save shows an error and the switch returns to what is saved. Turning it off asks nothing.
+    // A failed save shows an error and the switch returns to what is saved.
+    await row(/support/).getByRole("button", { name: "Edit" }).click();
+    t.assert.equal(await inChannel.isChecked(), true);
     await page.route("**/channels/slack/channels", route => route.request().method() === "PATCH" ? route.abort("failed") : route.continue(), { times: 1 });
-    await everywhere.click();
+    await inChannel.click();
     await page.locator('[data-sonner-toast][data-type="error"]').waitFor();
-    t.assert.equal(await everywhere.isChecked(), true);
-    t.assert.deepEqual(await saved(), [true, { CFINANCE: false, CSUPPORT: true }]);
+    t.assert.equal(await inChannel.isChecked(), true);
+    t.assert.deepEqual(await saved(), { CFINANCE: false });
+    await closeChannel(page);
 
-    // Turning finance back on makes it follow the switch again.
+    // Turning finance back on clears the exception so it follows the default again.
     const phone = await t.page(admin, { viewport: { width: 390, height: 844 } });
     await open(phone, /^All/);
     await phone.getByText("Exception", { exact: true }).filter({ visible: true }).waitFor();
@@ -115,14 +94,16 @@ test("One switch turns on Slack replies without an @mention in all internal chan
     t.assert.equal(await phoneChannel.isChecked(), false);
     await saves(phone, () => phoneChannel.click());
     await t.screenshot(phone, "replies-channel-390", { caption: "A channel keeps a plain on/off switch.", fullPage: false });
-    t.assert.deepEqual(await saved(), [true, { CFINANCE: null, CSUPPORT: true }]);
+    t.assert.deepEqual(await saved(), { CFINANCE: null });
 
-    // #support keeps its own setting after the switch goes off.
+    // Opt out #support so localized 390px views verify the Exception badge and zero overflow.
     await page.reload();
     await page.getByRole("tab", { name: /^All/ }).click();
-    await saves(page, () => everywhere.click());
-    t.assert.equal(await everywhere.isChecked(), false);
-    t.assert.deepEqual(await saved(), [false, { CFINANCE: null, CSUPPORT: true }]);
+    t.assert.equal(await page.getByText("Exception", { exact: true }).count(), 0);
+    await row(/support/).getByRole("button", { name: "Edit" }).click();
+    await saves(page, () => inChannel.click());
+    await closeChannel(page);
+    t.assert.deepEqual(await saved(), { CFINANCE: null, CSUPPORT: false });
 
     // Letting outsiders prompt Waka saves once it is confirmed. A failed save returns to what is saved.
     const external = async () => (await t.query(
@@ -147,7 +128,7 @@ test("One switch turns on Slack replies without an @mention in all internal chan
     t.assert.deepEqual(await external(), { prompt: false, replies: "auto", posts: "auto" });
     await closeChannel(page);
 
-    for (const [locale, all, title, exception] of [
+    for (const [locale, all, removedTitle, exception] of [
       ["zh", /^全部/, "所有内部频道无需 @ 也能回复", "单独设置"],
       ["pt-BR", /^Todos/, "Responder sem @menção em todos os canais internos", "Exceção"],
       ["de", /^Alle/, "In allen internen Kanälen ohne @Erwähnung antworten", "Ausnahme"],
@@ -155,10 +136,10 @@ test("One switch turns on Slack replies without an @mention in all internal chan
       await t.api(admin, "/api/auth/update-user", { method: "POST", body: { locale } });
       const translated = await t.page(admin, { locale, viewport: { width: 390, height: 844 } });
       await open(translated, all);
-      t.assert.equal(await translated.getByRole("switch", { name: title, exact: true }).isChecked(), false);
+      t.assert.equal(await translated.getByRole("switch", { name: removedTitle, exact: true }).count(), 0);
       await translated.getByText(exception, { exact: true }).filter({ visible: true }).waitFor();
       t.assert.ok(await fits(translated), locale + " fits at 390px");
-      await t.screenshot(translated, "replies-" + locale + "-390", { caption: "Off for all internal channels: #support keeps its own setting (" + locale + ")." });
+      await t.screenshot(translated, "replies-" + locale + "-390", { caption: "Default on for internal channels: #support opted out (" + locale + ")." });
       t.assert.deepEqual(translated.errors, []);
     }
     t.assert.deepEqual([...page.errors, ...phone.errors], []);

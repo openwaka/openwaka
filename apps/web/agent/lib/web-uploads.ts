@@ -73,7 +73,7 @@ export async function webUploadContent(
     }
     if ("bytes" in file) attach(file.bytes);
     else if (!mounted) attach(new URL(UPLOAD_REF + ref.url));
-    if (mounted && !sharedChatId && /\.(mp4|webm|mov)$/i.test(ref.filename)) recordings.push(file.path);
+    if (mounted && !sharedChatId && /\.(mp4|webm|mov)$/i.test(ref.filename)) recordings.push(file.path.slice("/workspace/".length));
     shown.push({ url: ref.url, filename: ref.filename, mediaType: file.mediaType });
     notes.push(`${ref.filename} is saved in the member's workspace at ${file.path.slice("/workspace/".length)}.` +
       (large && mounted ? ` It is too large to show here (${Math.ceil(saved.size / 1024 / 1024)} MB), so open it from the workspace.` : ""));

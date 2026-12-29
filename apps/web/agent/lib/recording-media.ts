@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { posix } from "node:path";
 import type { UserPart } from "eve/events";
 import type { SandboxSession } from "eve/sandbox";
-import { shellQuote } from "./workspace";
+import { shellQuote, workspaceDirectory } from "./workspace";
 import { readChatFile } from "./whatsapp-files";
 
 type Sandbox = Pick<SandboxSession, "run" | "readFile">;
@@ -11,7 +11,7 @@ const HANDLE = 1;
 const MAX_SECONDS = 300;
 
 function recordingPath(path: string) {
-  if (posix.normalize(path) !== path || !/^\/workspace\/(?:\.eve\/attachments\/[0-9a-f]{16}|inbox\/[0-9a-f]{24})\/[^/]+\.(mp4|mov|webm)$/i.test(path)
+  if (posix.normalize(path) !== path || !/^(?:\/workspace\/\.eve\/attachments\/[0-9a-f]{16}|\/member\/workspace\/inbox\/[0-9a-f]{24})\/[^/]+\.(mp4|mov|webm)$/i.test(path)
     || /[\p{Cc}]/u.test(path)) throw new Error("Choose an attached MP4, MOV or WebM recording.");
   return path;
 }
@@ -23,8 +23,7 @@ export function hasRecording(parts: readonly UserPart[], mounted: readonly strin
 }
 
 /** Eve stages the current delivery under its content digest, sanitizing its basename. */
-export function attachedRecording(parts: readonly UserPart[], path: string, mounted: readonly string[] = []) {
-  if (path.startsWith("/workspace/inbox/")) return mounted.includes(recordingPath(path));
+export function attachedRecording(parts: readonly UserPart[], path: string) {
   const match = /^\/workspace\/\.eve\/attachments\/([0-9a-f]{16})\/([\w.-]+)$/i.exec(recordingPath(path));
   if (!match) return false;
   return parts.some(part => {
@@ -32,6 +31,17 @@ export function attachedRecording(parts: readonly UserPart[], path: string, moun
     const name = part.filename && posix.basename(part.filename).replace(/[^\w.-]+/g, "_");
     return name ? match[2] === name : part.mediaType.startsWith("video/") && match[2].startsWith("file-" + match[1] + ".");
   });
+}
+
+export async function resolveRecording(ctx: Parameters<typeof workspaceDirectory>[0], input: string,
+  parts: readonly UserPart[], mounted: readonly string[]) {
+  const relative = input.replace(/^(?:\/member)?\/workspace\//, "");
+  if (relative.startsWith("inbox/")) {
+    if (mounted.includes(relative) && await workspaceDirectory(ctx) === "/member/workspace") {
+      return recordingPath("/member/workspace/" + relative);
+    }
+  } else if (attachedRecording(parts, input)) return input;
+  throw new Error("Choose the recording attached to this message.");
 }
 
 // Only decode local containers. The sandbox receives no model credentials or private workspace paths.

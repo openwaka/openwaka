@@ -79,14 +79,79 @@ function at(value: unknown, path: string) {
   return current;
 }
 
+function isSheetValueRange(value: unknown): value is { range: string; majorDimension?: string; values?: unknown[][] } {
+  if (!isPlain(value) || typeof value.range !== "string") return false;
+  if (!Object.keys(value).every(key => key === "range" || key === "majorDimension" || key === "values")) return false;
+  if (value.majorDimension !== undefined && typeof value.majorDimension !== "string") return false;
+  if (value.values === undefined) return value.majorDimension !== undefined;
+  if (!Array.isArray(value.values) || !value.values.every(Array.isArray)) return false;
+  return value.majorDimension !== undefined || value.values.length > 0;
+}
+
+function isSheetBatchResponse(value: unknown): value is { spreadsheetId?: string; valueRanges: unknown[] } {
+  if (!isPlain(value) || !Array.isArray(value.valueRanges)) return false;
+  if (!Object.keys(value).every(key => key === "spreadsheetId" || key === "valueRanges")) return false;
+  if (value.spreadsheetId !== undefined && typeof value.spreadsheetId !== "string") return false;
+  return value.valueRanges.every(isSheetValueRange);
+}
+
+function unwrapSheetRows(output: unknown, path: string, list: unknown[]): unknown[] {
+  if (path === "values" || path.endsWith(".values")) {
+    const parent = at(output, path === "values" ? "" : path.slice(0, -".values".length));
+    if (isSheetValueRange(parent) && parent.majorDimension !== undefined && parent.majorDimension !== "ROWS") {
+      throw new DocDataFailure("shape");
+    }
+  }
+  if (list.length === 1 && isSheetBatchResponse(list[0])) {
+    list = list[0].valueRanges;
+    if (list.length !== 1) throw new DocDataFailure("shape");
+  }
+  if (list.length > 0 && list.some(isSheetValueRange)) {
+    if (list.length !== 1 || !isSheetValueRange(list[0])) throw new DocDataFailure("shape");
+    const range = list[0];
+    if ((range.majorDimension !== undefined && range.majorDimension !== "ROWS") || !Array.isArray(range.values)) {
+      throw new DocDataFailure("shape");
+    }
+    return range.values;
+  }
+  return list;
+}
+
+function tabularObjects(list: unknown[], fields: readonly string[], accountField?: string): Plain[] {
+  if (!list.every(Array.isArray)) throw new DocDataFailure("shape");
+  const [headerRow, ...dataRows] = list;
+  const headers: string[] = [];
+  const seen = new Set<string>();
+  for (const cell of headerRow!) {
+    if (typeof cell !== "string" || cell.trim().length === 0 || cell.includes(".") || !isDocDataPath(cell) || seen.has(cell)) {
+      throw new DocDataFailure("shape");
+    }
+    seen.add(cell);
+    headers.push(cell);
+  }
+  for (const field of fields) {
+    if (!seen.has(field)) throw new DocDataFailure("shape");
+  }
+  if (accountField !== undefined && !seen.has(accountField)) throw new DocDataFailure("shape");
+  return dataRows.map(cells => {
+    const row: Plain = {};
+    for (let i = 0; i < headers.length && i < cells.length; i++) {
+      row[headers[i]!] = cells[i];
+    }
+    return row;
+  });
+}
+
 /**
  * Keep only the allowed fields of each row. A field that holds an object is dropped, because its contents were never
  * approved. `missing` lists the fields no row has as a plain value.
  */
-export function selectDocRows(output: unknown, { rows: path, fields }: DocDataSelection) {
-  let list = at(output, path);
-  if (isPlain(list)) list = [list];
-  if (!Array.isArray(list)) throw new DocDataFailure("shape");
+export function selectDocRows(output: unknown, { rows: path, fields, accountField }: DocDataSelection) {
+  const value = at(output, path);
+  const raw = isPlain(value) ? [value] : value;
+  if (!Array.isArray(raw)) throw new DocDataFailure("shape");
+  const unwrapped = unwrapSheetRows(output, path, raw);
+  const list = unwrapped.length > 0 && Array.isArray(unwrapped[0]) ? tabularObjects(unwrapped, fields, accountField) : unwrapped;
   const missing = new Set(fields);
   const rows = list.map(item => {
     const row: Plain = {};

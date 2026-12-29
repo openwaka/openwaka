@@ -8,7 +8,7 @@ import { db, docDataConfirmation, docDataSources, DocDataFailure, eraseDocData, 
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser, MemoryBlobStore } from "@waka/db/testing";
 
 import { sealCredentials } from "./custom-api-config";
-import { docDataAccess, docLiveData, loadDocData, readDocDataSource } from "./doc-data";
+import { docDataAccess, docLiveData, loadDocData, loadSiteData, readDocDataSource } from "./doc-data";
 
 process.env.CHANNEL_SECRET_KEY ??= randomBytes(32).toString("hex");
 const orgs: string[] = [], users: string[] = [];
@@ -135,27 +135,102 @@ test("sources that are billed per call are refused however they are connected", 
   }).returning();
   assert.equal(await allowed(source({ customApiId: api!.id, operation: "/" })), false);
   // The catalog does not mark paid actions. A bill refused by the service ends the source.
-  connector(t, { actionId: "crm.list_orders", service: "crm", operationType: "read" }, () => Response.json({ success: false, errorCode: "insufficient_credit", message: "Top up at once" }, { status: 402 }));
+  connector(t, { id: "crm.list_orders", service: "crm", operationType: "read" }, () => Response.json({ success: false, errorCode: "insufficient_credit", message: "Top up at once" }, { status: 402 }));
   await assert.rejects(read(organizationId, source({ connectionId: (await account()).id })), code("not_allowed"));
 });
 
 test("a connector action must be positively read-only", async t => {
   const { organizationId, account, source } = await setup();
   const target = source({ connectionId: (await account()).id });
-  const action: Record<string, unknown> = { actionId: "crm.list_orders", service: "crm", operationType: "read" };
+  const action: Record<string, unknown> = { id: "crm.list_orders", service: "crm", operationType: "read" };
   const executed = connector(t, action);
   assert.deepEqual((await read(organizationId, target)).rows, [{ id: 1, owner: { name: "Ana" } }]);
   assert.deepEqual(executed, ["crm.list_orders"]);
+  // Catalog entries that report `actionId` instead of `id` remain accepted.
+  delete action.id;
+  action.actionId = "crm.list_orders";
+  assert.deepEqual((await read(organizationId, target)).rows, [{ id: 1, owner: { name: "Ana" } }]);
+  assert.equal(executed.length, 2);
+  delete action.actionId;
+  action.id = "crm.list_orders";
   for (const operationType of ["write", "destructive", "unknown", "READ", undefined]) {
     action.operationType = operationType;
     await assert.rejects(read(organizationId, target), code("not_allowed"), String(operationType));
   }
   // Another name for an action would miss the tool permission kept under its official one.
-  for (const other of [{ service: "other" }, { service: "crm", actionId: "crm.orders" }, { actionId: undefined }]) {
+  for (const other of [
+    { service: "other", id: "crm.list_orders", actionId: undefined },
+    { service: "crm", id: "crm.orders", actionId: undefined },
+    { service: "crm", id: "crm.list_orders", actionId: "crm.orders" },
+    { service: "crm", id: undefined, actionId: undefined },
+    { service: "crm", id: "", actionId: undefined },
+    { service: "crm", id: "crm.list_orders", actionId: "" },
+  ]) {
     Object.assign(action, { operationType: "read" }, other);
     await assert.rejects(read(organizationId, target), code("not_allowed"), JSON.stringify(other));
   }
-  assert.equal(executed.length, 1);
+  assert.equal(executed.length, 2);
+});
+
+test("a Google Sheets connector reads tabular rows through catalog id and isolates clients on a Site", async t => {
+  const { organizationId, account, source, publish } = await setup();
+  const sheets = await account(null, "googlesheets");
+  const values = [
+    ["client", "date", "spend", "internal_margin"],
+    ["Northwind", "2026-12-01", "120", "45%"],
+    ["Acme", "2026-12-01", "80", "30%"],
+  ];
+  const action: Record<string, unknown> = { id: "googlesheets.values_get", service: "googlesheets", operationType: "read" };
+  let output: unknown = { range: "Ads!A1:D3", majorDimension: "ROWS", values };
+  const executed = connector(t, action, () => Response.json({ success: true, data: { output } }));
+
+  const sheetSource = source({
+    name: "ads",
+    connectionId: sheets.id,
+    operation: "googlesheets.values_get",
+    input: { spreadsheetId: "sheet-1", range: "A1:D3" },
+    selection: { rows: "values", fields: ["client", "date", "spend"], accountField: "client" },
+  });
+  const { version } = await publish([sheetSource]);
+  const now = Date.now() + minute;
+  const records = () => docDataSources(version.id);
+  const readSource = (access: Parameters<typeof readDocDataSource>[0], s: DocDataSource) => readDocDataSource(access, s, env);
+
+  const northwind = await loadSiteData(organizationId, await records(), { role: "client", account: "Northwind" }, ["ads"], { refresh: true, now: () => now, read: readSource });
+  const acme = await loadSiteData(organizationId, await records(), { role: "client", account: "Acme" }, ["ads"], { refresh: true, now: () => now, read: readSource });
+  const team = await loadSiteData(organizationId, await records(), { role: "team" }, ["ads"], { refresh: false, now: () => now, read: readSource });
+  assert.deepEqual(executed, ["googlesheets.values_get"]);
+  assert.deepEqual(northwind.sources.ads!.rows, [{ client: "Northwind", date: "2026-12-01", spend: "120" }]);
+  assert.deepEqual(acme.sources.ads!.rows, [{ client: "Acme", date: "2026-12-01", spend: "80" }]);
+  assert.deepEqual(team.sources.ads!.rows, [
+    { client: "Northwind", date: "2026-12-01", spend: "120" },
+    { client: "Acme", date: "2026-12-01", spend: "80" },
+  ]);
+  assert.equal(JSON.stringify(northwind).includes("Acme"), false);
+  assert.equal(JSON.stringify(acme).includes("Northwind"), false);
+  assert.equal(JSON.stringify(team).includes("internal_margin"), false);
+
+  // Single-range batch_get succeeds; multi-range batch_get and missing/invalid headers fail with "shape".
+  action.id = "googlesheets.batch_get";
+  output = { spreadsheetId: "sheet-1", valueRanges: [{ range: "Sheet1!A1:D3", majorDimension: "ROWS", values }] };
+  const batchSource = { ...sheetSource, operation: "googlesheets.batch_get", selection: { rows: "valueRanges", fields: ["client", "spend"], accountField: "client" } };
+  assert.deepEqual((await read(organizationId, batchSource)).rows, [
+    { client: "Northwind", spend: "120" },
+    { client: "Acme", spend: "80" },
+  ]);
+  output = { spreadsheetId: "sheet-1", valueRanges: [{ range: "A!A1:B2", majorDimension: "ROWS", values }, { range: "B!A1:B2", majorDimension: "ROWS", values }] };
+  await assert.rejects(read(organizationId, batchSource), code("shape"));
+
+  action.id = "googlesheets.values_get";
+  for (const badValues of [
+    [["date", "spend"], ["2026-12-01", "120"]],
+    [["client", "", "spend"], ["Northwind", "x", "120"]],
+    [["client", "spend", "spend"], ["Northwind", "100", "120"]],
+    [["client", "ad.spend"], ["Northwind", "120"]],
+  ]) {
+    output = { range: "Sheet1!A1:C2", majorDimension: "ROWS", values: badValues };
+    await assert.rejects(read(organizationId, sheetSource), code("shape"), JSON.stringify(badValues));
+  }
 });
 
 test("a Google Drive source takes the same parameters as in chat", async t => {
@@ -163,7 +238,7 @@ test("a Google Drive source takes the same parameters as in chat", async t => {
   const operation = "googledrive.files.list";
   const inputSchema = { type: "object", properties: { q: {}, pageSize: {} }, additionalProperties: false };
   let sent: unknown;
-  connector(t, { actionId: operation, service: "googledrive", operationType: "read", inputSchema }, body => {
+  connector(t, { id: operation, service: "googledrive", operationType: "read", inputSchema }, body => {
     sent = body;
     return Response.json({ success: true, data: { output: { items: [{ id: 1, owner: { name: "Ana" } }] } } });
   });
@@ -177,7 +252,7 @@ test("upstream errors become safe categories", async t => {
   const { organizationId, account, source } = await setup();
   const row = await account(), target = source({ connectionId: row.id });
   let response: Response;
-  connector(t, { actionId: "crm.list_orders", service: "crm", operationType: "read" }, () => response.clone());
+  connector(t, { id: "crm.list_orders", service: "crm", operationType: "read" }, () => response.clone());
   const failing = (status: number, errorCode: string) => Response.json({ success: false, errorCode, message: "token sk-123 of ana@example.com" }, { status });
   for (const [result, expected] of [
     [failing(500, "provider_error"), "unavailable"], [failing(429, "rate_limited"), "unavailable"], [failing(400, "invalid_input"), "rejected"],

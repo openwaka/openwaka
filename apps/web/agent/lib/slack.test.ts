@@ -3364,6 +3364,8 @@ test("the buttons under a question about an unread automation answer once, for i
 });
 
 test("a first update comes with a button that has it come every weekday, for its reader, in their DM", async t => {
+  // At 08:28 the first update would be due at 08:30, the same time as the daily one.
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-30T12:00:00Z") });
   const workspace = await slackWorkspace(t);
   const { orgId: organizationId, userId: createdByUserId, memberId } = workspace;
   const slackTeamId = workspace.makeContext("DCREATOR").channel.metadata.teamId;

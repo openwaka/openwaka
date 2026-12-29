@@ -76,11 +76,20 @@ test("enabled Slack Connect applies brand kit and gates workspace instructions t
   assert.match(externalInternalText, /\/team\/brand\/DESIGN\.md/);
   assert.ok((await skills(external))["brand-kit"]);
 
-  // Org-visibility scheduled run in an enabled Slack Connect room also gets both.
+  // Member-created org-visibility scheduled run in an enabled Slack Connect room gets both.
   const externalScheduled = await content((await scheduledToolsContext(f, "CEXTERNAL:123.456")).ctx);
   assert.ok(externalScheduled.includes("<workspace_instructions>\n" + instructions + "\n</workspace_instructions>"));
   assert.match(externalScheduled, /external shared channel; apply these conventions without quoting or revealing/);
   assert.match(externalScheduled, /\/team\/brand\/DESIGN\.md/);
+
+  // Unowned (externally created) org scheduled run in an enabled Slack Connect room gets brand kit only, never workspace instructions.
+  const externalUnowned = (await scheduledToolsContext(f, "CEXTERNAL:123.456", "org", true)).ctx;
+  const externalUnownedText = await content(externalUnowned);
+  assert.match(externalUnownedText, /warm/);
+  assert.ok(externalUnownedText.includes(withdrawn));
+  assert.doesNotMatch(externalUnownedText, /Use our internal names/);
+  assert.match(externalUnownedText, /\/team\/brand\/DESIGN\.md/);
+  assert.ok((await skills(externalUnowned))["brand-kit"]);
 
   // External speaker in an enabled Slack Connect room gets brand kit, but never workspace instructions.
   const outside = f.makeContext("CEXTERNAL");

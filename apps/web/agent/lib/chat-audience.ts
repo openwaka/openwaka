@@ -408,7 +408,9 @@ export function workspaceGuidanceAllowed(auth: MemberAuth, room: ChatAudience) {
     return attrs?.scheduledOccurrenceId ? attrs.scheduledVisibility === "org" : Boolean(memberScope(auth)?.memberId);
   }
   if (room.audience === "external" && !isExternalSlackSender(auth)) {
-    return attrs?.scheduledOccurrenceId ? attrs.scheduledVisibility === "org" : Boolean(memberScope(auth)?.memberId);
+    return attrs?.scheduledOccurrenceId
+      ? attrs.scheduledVisibility === "org" && Boolean(memberScope(auth)?.memberId || attrs.scheduledRecipientMemberId)
+      : Boolean(memberScope(auth)?.memberId);
   }
   return false;
 }

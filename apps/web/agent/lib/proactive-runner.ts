@@ -193,6 +193,9 @@ function runPrompt(kind: RoutineKind, team: RoutineTeam, chat: RoutineChat, cont
     // Saved Slack messages go back 24 hours. On a Monday that leaves out Friday afternoon.
     since && now.getTime() - since.getTime() > DAY_MS && "That is more than 24 hours ago. When a channel says that it shows only saved messages, " +
       "read the time before them with beforeTs, in the channel that matters most first. Do not take an unread stretch for a quiet one.",
+    // One day of saved messages cannot show work that repeats on different days.
+    kind === "workflow_discovery" && "When a channel says that it shows only saved messages, you see one day of it at most. That cannot show a rhythm: " +
+      "read further back with beforeTs, first in the channel that looks most like repeated work.",
     earlierPosts(kind, posts), language, context,
   ].filter(Boolean).join("\n\n");
 }

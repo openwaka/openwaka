@@ -80,3 +80,24 @@ test("on a Monday, saved messages say what they leave out and the time before th
   const { properties } = await events.next();
   assert.deepEqual([properties.outcome, properties.steps, properties.cost_micros, properties.channels_read, properties.end_reason], ["failed", 2, 2_000, 1, undefined]);
 });
+
+test("Workflow Discovery is told to read back before one saved day and finds the earlier ones", async t => {
+  const { runRoutineTurn } = await import("./proactive-runner");
+  const { hydrateSlackChannelCache } = await import("./slack-thread-cache");
+  const { slackRoutineChat } = await import("./slack-routine");
+  const { routineTeam } = await import("../../lib/proactive-updates");
+  const team = await proactiveTeam(t), { slack, orgId, connection } = team, channel = slack.rooms.room, day = 86_400_000;
+  team.say("alice", "REPORT-15-DAYS", { ageMs: 15 * day });
+  team.say("alice", "REPORT-8-DAYS", { ageMs: 8 * day });
+  const today = team.say("alice", "REPORT-TODAY", { ageMs: 60_000 });
+  await hydrateSlackChannelCache(connection.id, channel, [today], true);
+  team.steps.push([{ tool: "read_channel", input: { channel } }], [{ tool: "read_channel", input: { channel, beforeTs: today.ts } }],
+    [{ tool: "no_action", input: { reason: "Checked.", category: "not_sure" } }]);
+  const info = (await routineTeam(orgId))!;
+  const run = await runRoutineTurn("workflow_discovery", info, slackRoutineChat(info, connection));
+  const [start, first, second] = team.prompts.map(item => item.prompt);
+  assert.match(start!, /That cannot show a rhythm: read further back with beforeTs/);
+  assert.ok(first!.includes("REPORT-TODAY") && !first!.includes("REPORT-8-DAYS"));
+  assert.ok(second!.includes("REPORT-8-DAYS") && second!.includes("REPORT-15-DAYS"));
+  assert.deepEqual([run.outcome, run.seen.end_reason], ["silent", "not_sure"]);
+});

@@ -14,7 +14,7 @@ async function connectionStatus(orgId: string, canManage: boolean) {
   const connection = await db.query.slackConnection.findFirst({
     where: { organizationId: orgId },
     columns: {
-      allowTeamAccountsInChannels: true, allowExternalChannels: true, replyWithoutMention: true,
+      allowTeamAccountsInChannels: true, allowExternalChannels: true, defaultAllowExternalPrompt: true, replyWithoutMention: true,
       slackTeamId: true, slackTeamName: true, appId: true, updatedAt: true,
     },
     with: { createdBy: { columns: { name: true } } },
@@ -25,6 +25,7 @@ async function connectionStatus(orgId: string, canManage: boolean) {
     externalPermissionsEnabled: await isSlackExternalPermissionsEnabled({ team: { id: orgId } }),
     allowTeamAccountsInChannels: connection?.allowTeamAccountsInChannels ?? true,
     allowExternalChannels: connection?.allowExternalChannels ?? true,
+    defaultAllowExternalPrompt: connection?.defaultAllowExternalPrompt ?? false,
     replyWithoutMention: connection?.replyWithoutMention ?? false,
     connected: Boolean(connection),
     workspaceName: connection?.slackTeamName ?? null,

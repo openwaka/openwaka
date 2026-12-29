@@ -401,7 +401,7 @@ async function saveSlackConnection(
       // A new installation ID also retires the old workspace's sessions, pending reviews and cache writes still in flight.
       // Replies without a mention were allowed for the old workspace's channels, like the policies cleared below.
       const [current] = await tx.insert(connection).values({ ...data, organizationId })
-        .onConflictDoUpdate({ target: connection.organizationId, set: { ...data, ...(swapped && { id: randomUUID(), replyWithoutMention: false }) } })
+        .onConflictDoUpdate({ target: connection.organizationId, set: { ...data, ...(swapped && { id: randomUUID(), replyWithoutMention: false, defaultAllowExternalPrompt: false }) } })
         .returning({ id: connection.id });
       if (swapped) await forgetSlackWorkspace(swapped, tx);
       return [requireRow(current).id, swapped] as const;

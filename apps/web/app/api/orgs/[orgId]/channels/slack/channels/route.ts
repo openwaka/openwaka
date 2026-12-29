@@ -18,12 +18,12 @@ export async function GET(request: Request, params: Params) {
   const actor = await admin(request, params);
   if (actor instanceof Response) return actor;
   const { connection, externalPermissionsEnabled } = actor;
-  const { slackTeamId, slackTeamName, allowExternalChannels, replyWithoutMention } = connection;
+  const { slackTeamId, slackTeamName, allowExternalChannels, defaultAllowExternalPrompt, replyWithoutMention } = connection;
   const channels = await slackSettingsRooms(connection);
   if (!channels) return json({ error: "slack_channels_unavailable" }, 502);
   return json({
     externalPermissionsEnabled, catalog: selectableModels(process.env, connection.paidModelsLocked),
-    workspaceName: slackTeamName, slackTeamId, allowExternalChannels, replyWithoutMention,
+    workspaceName: slackTeamName, slackTeamId, allowExternalChannels, defaultAllowExternalPrompt, replyWithoutMention,
     channels,
   });
 }

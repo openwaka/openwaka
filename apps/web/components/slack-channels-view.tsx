@@ -70,12 +70,13 @@ function SlackSections({ orgId, connection, update }: ChannelSettingsProps<Slack
   const reply = slackReplyCopy[locale];
   const { save, saving, shown } = useAutoSave();
   // Which switch is being turned on. It stays while the confirmation closes, so its text does not change on the way out.
-  const [asked, setAsked] = React.useState<"replyWithoutMention" | "allowExternalChannels">("replyWithoutMention");
+  const [asked, setAsked] = React.useState<"replyWithoutMention" | "allowExternalChannels" | "defaultAllowExternalPrompt">("replyWithoutMention");
   const [confirmOpen, setConfirmOpen] = React.useState(false);
   const replyAll = shown("replyWithoutMention", connection.replyWithoutMention);
   const allowExternal = shown("allowExternalChannels", connection.allowExternalChannels);
+  const defaultExternalPrompt = shown("defaultAllowExternalPrompt", connection.defaultAllowExternalPrompt);
 
-  function saveSwitch(change: { replyWithoutMention: boolean } | { allowExternalChannels: boolean }) {
+  function saveSwitch(change: { replyWithoutMention: boolean } | { allowExternalChannels: boolean } | { defaultAllowExternalPrompt: boolean }) {
     const [[control, value]] = Object.entries(change);
     void save(control, value, () => updateSlackChannels(orgId, change), () => update(change));
   }
@@ -106,28 +107,54 @@ function SlackSections({ orgId, connection, update }: ChannelSettingsProps<Slack
           <SwitchRow label={reply.allTitle} hint={reply.allNote} checked={replyAll} disabled={saving("replyWithoutMention")}
             onChange={value => (value ? askFirst("replyWithoutMention") : saveSwitch({ replyWithoutMention: false }))} />
           {connection.externalPermissionsEnabled ? (
-            <SwitchRow label={t("slackChannelsKillSwitchTitle")} hint={t("slackChannelsKillSwitchDesc")}
-              checked={allowExternal} disabled={saving("allowExternalChannels")}
-              onChange={value => (value ? askFirst("allowExternalChannels") : saveSwitch({ allowExternalChannels: false }))} />
+            <>
+              <SwitchRow label={t("slackChannelsKillSwitchTitle")} hint={t("slackChannelsKillSwitchDesc")}
+                checked={allowExternal} disabled={saving("allowExternalChannels")}
+                onChange={value => (value ? askFirst("allowExternalChannels") : saveSwitch({ allowExternalChannels: false }))} />
+              <SwitchRow label={t("slackChannelsDefaultExternalPromptTitle")} hint={t("slackChannelsDefaultExternalPromptDesc")}
+                checked={defaultExternalPrompt} disabled={saving("defaultAllowExternalPrompt")}
+                onChange={value => (value ? askFirst("defaultAllowExternalPrompt") : saveSwitch({ defaultAllowExternalPrompt: false }))} />
+            </>
           ) : null}
         </div>
       </SettingsSection>
 
       <Channels orgId={orgId} workspace={connection.workspaceName ?? "Slack"} showPosting={connection.externalPermissionsEnabled}
-        allowExternal={allowExternal} replyAll={replyAll} />
+        allowExternal={allowExternal} defaultExternalPrompt={defaultExternalPrompt} replyAll={replyAll} />
 
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <AlertDialogContent className="sm:max-w-[440px]">
           <AlertDialogHeader>
-            <AlertDialogTitle>{asked === "replyWithoutMention" ? reply.allTitle : t("slackChannelsKillSwitchTitle")}</AlertDialogTitle>
-            <AlertDialogDescription>{asked === "replyWithoutMention" ? reply.allNote : t("slackChannelsResumeConfirm")}</AlertDialogDescription>
+            <AlertDialogTitle className={asked === "defaultAllowExternalPrompt" ? "text-destructive" : undefined}>
+              {asked === "replyWithoutMention"
+                ? reply.allTitle
+                : asked === "defaultAllowExternalPrompt"
+                  ? t("slackChannelsDefaultExternalPromptTitle")
+                  : t("slackChannelsKillSwitchTitle")}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {asked === "replyWithoutMention"
+                ? reply.allNote
+                : asked === "defaultAllowExternalPrompt"
+                  ? t("slackChannelsDefaultExternalPromptConfirm")
+                  : t("slackChannelsResumeConfirm")}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => {
-              setConfirmOpen(false);
-              saveSwitch(asked === "replyWithoutMention" ? { replyWithoutMention: true } : { allowExternalChannels: true });
-            }}>
+            <AlertDialogAction
+              className={asked === "defaultAllowExternalPrompt" ? DESTRUCTIVE_ACTION : undefined}
+              onClick={() => {
+                setConfirmOpen(false);
+                saveSwitch(
+                  asked === "replyWithoutMention"
+                    ? { replyWithoutMention: true }
+                    : asked === "defaultAllowExternalPrompt"
+                      ? { defaultAllowExternalPrompt: true }
+                      : { allowExternalChannels: true },
+                );
+              }}
+            >
               {t("routineTurnOn")}
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -138,8 +165,8 @@ function SlackSections({ orgId, connection, update }: ChannelSettingsProps<Slack
 }
 
 /** The channels Waka has joined, with a dialog for each channel's own settings. */
-function Channels({ orgId, workspace, showPosting, allowExternal, replyAll }: {
-  orgId: string; workspace: string; showPosting: boolean; allowExternal: boolean; replyAll: boolean;
+function Channels({ orgId, workspace, showPosting, allowExternal, defaultExternalPrompt, replyAll }: {
+  orgId: string; workspace: string; showPosting: boolean; allowExternal: boolean; defaultExternalPrompt: boolean; replyAll: boolean;
 }) {
   const { t, locale } = useLocale();
   const reply = slackReplyCopy[locale];
@@ -184,11 +211,19 @@ function Channels({ orgId, workspace, showPosting, allowExternal, replyAll }: {
     });
   }
 
-  function replyState(channel: SlackManagedChannel) {
-    const replies = !channel.isExternal && (channel.policy.replyWithoutMention ?? replyAll);
+  function effectivePolicy(channel: SlackManagedChannel): SlackChannelPolicy {
+    if (!channel.isExternal) return channel.policy;
+    const allowExternalPrompt = channel.policy.allowExternalPromptOverride ?? defaultExternalPrompt;
+    return normalizeChannelPolicy({ ...channel.policy, allowExternalPrompt });
+  }
+
+  function channelStatus(channel: SlackManagedChannel, policy: SlackChannelPolicy) {
+    const replies = !channel.isExternal && (policy.replyWithoutMention ?? replyAll);
     return {
-      replyNote: replies ? reply.replies : replyAll ? reply.needsMention : null,
-      replyException: !channel.isExternal && replies !== replyAll,
+      replyNote: replies ? reply.replies : replyAll && !channel.isExternal ? reply.needsMention : null,
+      isException: channel.isExternal
+        ? showPosting && policy.allowExternalPrompt !== defaultExternalPrompt
+        : replies !== replyAll,
     };
   }
 
@@ -283,9 +318,9 @@ function Channels({ orgId, workspace, showPosting, allowExternal, replyAll }: {
                     </TableHeader>
                     <TableBody>
                       {filteredChannels.map((channel) => {
-                        const { policy } = channel;
+                        const policy = effectivePolicy(channel);
                         const paused = showPosting && channel.isExternal && !allowExternal;
-                        const { replyNote, replyException } = replyState(channel);
+                        const { replyNote, isException } = channelStatus(channel, policy);
 
                         return (
                           <TableRow
@@ -300,7 +335,7 @@ function Channels({ orgId, workspace, showPosting, allowExternal, replyAll }: {
                                   <Hash className="size-3.5 shrink-0 text-subtle-foreground" aria-hidden />
                                 )}
                                 <span className="font-medium text-foreground">{channel.name}</span>
-                                {replyException ? <Badge variant="secondary">{reply.exception}</Badge> : null}
+                                {isException ? <Badge variant="secondary">{reply.exception}</Badge> : null}
                               </div>
                               <p className="mt-0.5 text-2sm text-muted-foreground">
                                 {channel.isExternal ? t("slackChannelsExternalLabel") : t("slackChannelsInternalLabel")}
@@ -352,9 +387,9 @@ function Channels({ orgId, workspace, showPosting, allowExternal, replyAll }: {
                 {/* Mobile stacked rows */}
                 <ul className="divide-y divide-divider-subtle md:hidden">
                   {filteredChannels.map((channel) => {
-                    const { policy } = channel;
+                    const policy = effectivePolicy(channel);
                     const paused = showPosting && channel.isExternal && !allowExternal;
-                    const { replyNote, replyException } = replyState(channel);
+                    const { replyNote, isException } = channelStatus(channel, policy);
 
                     return (
                       <li
@@ -370,7 +405,7 @@ function Channels({ orgId, workspace, showPosting, allowExternal, replyAll }: {
                                 <Hash className="size-3.5 shrink-0 text-subtle-foreground" aria-hidden />
                               )}
                               <span className="truncate font-medium text-foreground">{channel.name}</span>
-                              {replyException ? <Badge variant="secondary">{reply.exception}</Badge> : null}
+                              {isException ? <Badge variant="secondary">{reply.exception}</Badge> : null}
                             </div>
                             <p className="mt-0.5 text-2sm text-muted-foreground">
                               {channel.isExternal ? t("slackChannelsExternalLabel") : t("slackChannelsInternalLabel")}
@@ -428,7 +463,7 @@ function Channels({ orgId, workspace, showPosting, allowExternal, replyAll }: {
         </>
       )}
       {editingChannel ? (
-        <ChannelDialog key={editingChannel.id} channel={editingChannel} catalog={catalog} replyAll={replyAll}
+        <ChannelDialog key={editingChannel.id} channel={{ ...editingChannel, policy: effectivePolicy(editingChannel) }} catalog={catalog} replyAll={replyAll}
           editPosting={showPosting && allowExternal}
           saving={(field) => saving(control(editingChannel.id, field))}
           shown={(field, saved) => shown(control(editingChannel.id, field), saved)}

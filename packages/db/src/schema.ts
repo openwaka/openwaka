@@ -776,6 +776,8 @@ export const slackConnection = pgTable("slack_connection", {
   // Channel connector scope is independent of who may ask questions in Slack Connect.
   allowTeamAccountsInChannels: boolean("allow_team_accounts_in_channels").notNull().default(true),
   allowExternalChannels: boolean("allow_external_channels").notNull().default(true),
+  // Let people outside the team ask Waka in every external Slack channel that has no setting of its own.
+  defaultAllowExternalPrompt: boolean("default_allow_external_prompt").notNull().default(false),
   // Read new posts without an @mention in every internal channel. A channel policy can differ.
   replyWithoutMention: boolean("reply_without_mention").notNull().default(false),
   appId: text().notNull(),
@@ -808,6 +810,8 @@ export const slackChannelPolicy = pgTable("slack_channel_policy", {
   defaultModel: text("default_model"),
   // Null follows the connection's switch for all channels. True or false is an exception.
   replyWithoutMention: boolean("reply_without_mention"),
+  // Null follows slack_connection.default_allow_external_prompt. True or false is a per-channel exception.
+  allowExternalPromptOverride: boolean("allow_external_prompt_override"),
   allowExternalPrompt: boolean("allow_external_prompt").notNull().default(false),
   threadReplyMode: text("thread_reply_mode").notNull().default("preview"),
   newPostsMode: text("new_posts_mode").notNull().default("preview"),

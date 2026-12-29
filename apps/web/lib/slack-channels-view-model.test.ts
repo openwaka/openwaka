@@ -25,6 +25,7 @@ const SAMPLE_RESPONSE: SlackChannelsResponse = {
   workspaceName: "Acme Workspace",
   slackTeamId: "T01234567",
   allowExternalChannels: true,
+  defaultAllowExternalPrompt: false,
   replyWithoutMention: false,
   channels: [
     {
@@ -65,6 +66,7 @@ describe("parseSlackChannelsResponse", () => {
       workspaceName: "Acme Workspace",
       slackTeamId: "T01234567",
       allowExternalChannels: true,
+      defaultAllowExternalPrompt: true,
       channels: [
         {
           id: "C1",
@@ -72,6 +74,7 @@ describe("parseSlackChannelsResponse", () => {
           isPrivate: true,
           isExternal: true,
           policy: {
+            allowExternalPromptOverride: null,
             allowExternalPrompt: true,
             threadReplyMode: "preview",
             newPostsMode: "preview",
@@ -93,8 +96,10 @@ describe("parseSlackChannelsResponse", () => {
 
     assert.ok(parsed);
     assert.equal(parsed.workspaceName, "Acme Workspace");
+    assert.equal(parsed.defaultAllowExternalPrompt, true);
     assert.equal(parsed.channels.length, 2);
     assert.equal(parsed.channels[0]?.policy.threadReplyMode, "auto");
+    assert.equal(parsed.channels[0]?.policy.allowExternalPromptOverride, null);
   });
 
   it("rejects malformed payloads", () => {

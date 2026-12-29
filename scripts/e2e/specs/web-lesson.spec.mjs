@@ -37,6 +37,33 @@ test("a recording draft is private, editable and attached only on request", asyn
   page.on("request", request => {
     if (request.method() === "POST" && new URL(request.url()).pathname.endsWith("/chat")) chatPosts.push(request.url());
   });
+  t.assert.equal((await other.request.post(api, { data: { version: original.version, sample: "Order" } })).status(), 404);
+  t.assert.equal((await page.request.post(api, { data: { version: original.version, sample: "Order" } })).status(), 409);
+  const sample = page.getByRole("textbox", { name: "Sample data" });
+  const run = page.getByRole("button", { name: "Start rehearsal" });
+  t.assert.ok(await run.isDisabled());
+  const posts = [];
+  await page.route("**/api/orgs/*/lessons/*", route => {
+    if (route.request().method() !== "POST") return route.continue();
+    posts.push(route.request().postDataJSON());
+    return route.fulfill({ json: { preview: "Would exclude order 104.\n<img src='https://example.invalid/tracker'>" } });
+  });
+  await sample.fill("Order 104 was refunded.");
+  await editor.fill(revised + " ");
+  t.assert.ok(await run.isDisabled());
+  await editor.fill(revised);
+  await run.click();
+  const result = page.getByText("Preview only · Nothing was executed");
+  await result.waitFor();
+  t.assert.equal(posts.length, 1);
+  t.assert.deepEqual(Object.keys(posts[0]).sort(), ["sample", "version"]);
+  t.assert.equal(posts[0].sample, "Order 104 was refunded.");
+  t.assert.equal(await page.locator("pre img").count(), 0);
+  await page.getByText(/Would exclude order 104/).waitFor();
+  await t.screenshot(page, "preview", { caption: "The sample and proposed result stay separate from the real chat action." });
+  await sample.fill("Updated");
+  t.assert.equal(await result.count(), 0);
+  t.assert.deepEqual(chatPosts, []);
   await use.click();
   await page.waitForURL(/\/chat/);
   await page.getByText("SKILL.md", { exact: true }).first().waitFor({ timeout: 20000 });

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Download, LockKeyhole, MessageSquareText } from "lucide-react";
+import { Download, FlaskConical, LockKeyhole, MessageSquareText } from "lucide-react";
 
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { Button } from "@/components/ui/button";
@@ -26,6 +26,10 @@ function Editor({ id, orgId, userId }: { id: string; orgId: string; userId: stri
   const [draft, setDraft] = React.useState<Draft | null>();
   const [text, setText] = React.useState("");
   const [status, setStatus] = React.useState<"idle" | "saving" | "saved" | "failed" | "conflict">("idle");
+  const [sample, setSample] = React.useState("");
+  const [running, setRunning] = React.useState(false);
+  const [preview, setPreview] = React.useState("");
+  const [problem, setProblem] = React.useState<"lessonCredits" | "lessonTryFailed">();
   const dirty = draft && draft.text !== text;
 
   React.useEffect(() => {
@@ -65,6 +69,28 @@ function Editor({ id, orgId, userId }: { id: string; orgId: string; userId: stri
     }
   }
 
+  function resetPreview() {
+    setProblem(undefined);
+    setPreview("");
+  }
+
+  async function rehearse() {
+    if (!draft || dirty || running || !sample.trim() || status === "conflict") return;
+    resetPreview();
+    setRunning(true);
+    try {
+      const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ version: draft.version, sample }) });
+      if (response.status === 409) setStatus("conflict");
+      else if (!response.ok) setProblem(response.status === 402 ? "lessonCredits" : "lessonTryFailed");
+      else setPreview((await response.json()).preview);
+    } catch {
+      setProblem("lessonTryFailed");
+    } finally {
+      setRunning(false);
+    }
+  }
+
   function file() {
     return new File([text], "SKILL.md", { type: "text/markdown" });
   }
@@ -86,7 +112,8 @@ function Editor({ id, orgId, userId }: { id: string; orgId: string; userId: stri
       </header>
       {!draft ? <p role="status">{draft === null ? t("lessonUnavailable") : t("lessonLoading")}</p> : <>
         <label htmlFor="lesson" className="text-sm leading-relaxed text-muted-foreground">{t("lessonHelp")}</label>
-        <textarea id="lesson" value={text} readOnly={status === "saving"} onChange={event => {
+        <textarea id="lesson" value={text} readOnly={running || status === "saving"} onChange={event => {
+          resetPreview();
           setText(event.target.value);
           if (status !== "conflict") setStatus("idle");
         }} className="min-h-[42vh] w-full resize-y rounded-xl border border-border bg-background p-4 font-mono text-sm leading-6 focus-visible:outline-2 focus-visible:outline-ring" />
@@ -95,8 +122,26 @@ function Editor({ id, orgId, userId }: { id: string; orgId: string; userId: stri
           <Button variant="outline" onClick={download}><Download aria-hidden />SKILL.md</Button>
           <span role="status" className="text-sm">{message}</span>
         </div>
+        <section aria-labelledby="rehearsal" className="flex flex-col gap-3 rounded-xl border bg-muted/25 p-4 sm:p-5">
+          <h2 id="rehearsal" className="flex items-center gap-2 font-semibold"><FlaskConical size={17} aria-hidden />{t("lessonTry")}</h2>
+          <p className="text-sm leading-relaxed text-muted-foreground">{t("lessonScope")}</p>
+          <textarea aria-label={t("lessonSample")} placeholder={t("lessonHint")} value={sample} readOnly={running}
+            className="min-h-24 w-full resize-y rounded-lg border bg-background p-3 text-sm leading-6 focus-visible:outline-2 focus-visible:outline-ring"
+            maxLength={8000} onChange={event => { setSample(event.target.value); resetPreview(); }} />
+          <div className="flex flex-wrap items-center gap-3">
+            <Button disabled={!sample.trim() || running || !!dirty || status === "conflict" || status === "saving"} onClick={rehearse}>
+              {t(running ? "lessonRunning" : "lessonRun")}
+            </Button>
+            {dirty && <span className="text-sm text-muted-foreground">{t("lessonTrySave")}</span>}
+          </div>
+          {problem && <p role="alert" className="text-sm text-destructive">{t(problem)}</p>}
+          {preview && <div role="status" className="rounded-lg border bg-background p-4">
+            <h3 className="text-sm font-semibold">{t("lessonResult")}</h3>
+            <pre className="mt-2 whitespace-pre-wrap font-sans text-sm leading-6 [overflow-wrap:anywhere]">{preview}</pre>
+          </div>}
+        </section>
         <div className="flex flex-col items-start gap-3 border-t pt-5 sm:flex-row sm:items-center">
-          <Button variant="outline" disabled={!!dirty || status === "saving"} onClick={() =>
+          <Button variant="outline" disabled={!!dirty || running || status === "conflict" || status === "saving"} onClick={() =>
             router.push(stageChatFile({ orgId, userId, file: file(), prompt: t("lessonPrompt") }))}>
             <MessageSquareText aria-hidden />{t("lessonUse")}
           </Button>

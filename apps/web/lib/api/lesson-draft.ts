@@ -1,6 +1,7 @@
 import { fileScopePrefix, type ObjectStore } from "@waka/db";
 import { randomUUID } from "node:crypto";
 import { hasMemoryStorage, workspaceBlobStore } from "./blob-runtime";
+import { rehearse } from "./lesson-rehearsal";
 import { requireOrgMember, type OrgActor } from "./org-context";
 
 const maxBytes = 64 * 1024;
@@ -32,9 +33,22 @@ export async function lessonDraft(request: Request, orgId: string, id: string) {
     const file = await objects.get(path, request.signal, undefined, maxBytes);
     return file ? reply({ text: Buffer.from(file.bytes).toString(), version: file.meta.etag }) : reply(null, 404);
   }
-  if (request.method !== "PUT" || !request.headers.get("content-type")?.startsWith("application/json")) return reply(null, 400);
+  if (request.headers.get("content-type")?.split(";")[0]?.trim() !== "application/json") return reply(null, 400);
   const body = await request.json().catch(() => null);
-  if (!valid(body?.text) || typeof body.version !== "string") return reply(null, 400);
+  if (typeof body?.version !== "string") return reply(null, 400);
+  if (request.method === "POST") {
+    if (!valid(body.sample) || body.sample.length > 8000 || Object.keys(body).some(k => k !== "version" && k !== "sample")) return reply(null, 400);
+    const file = await objects.get(path, request.signal, undefined, maxBytes);
+    if (!file) return reply(null, 404);
+    if (file.meta.etag !== body.version) return reply(null, 409);
+    try {
+      const result = await rehearse(auth.actor, Buffer.from(file.bytes).toString(), body.sample, request.signal);
+      return reply(result.preview ? { preview: result.preview } : null, result.status);
+    } catch {
+      return reply(null, 502);
+    }
+  }
+  if (request.method !== "PUT" || !valid(body.text)) return reply(null, 400);
   const current = await objects.head(path);
   if (!current) return reply(null, 404);
   if (current.etag !== body.version) return reply(null, 409);

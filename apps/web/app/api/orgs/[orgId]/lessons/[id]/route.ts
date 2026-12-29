@@ -5,4 +5,4 @@ async function handle(request: Request, context: { params: Promise<{ orgId: stri
   return lessonDraft(request, orgId, id);
 }
 
-export { handle as GET, handle as PUT };
+export { handle as GET, handle as PUT, handle as POST };

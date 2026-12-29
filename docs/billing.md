@@ -2,7 +2,7 @@
 
 Billing is optional. When it is on, each team spends from prepaid **credits**: the agent's model and paid-data costs are deducted from the team's balance, and a team with no balance gets a credit notice in chat until credits are added. Credits come from a staged starter offer, manual grants, Stripe subscription plans and Stripe top-ups. When it is off, workspace usage is unmetered, no top-up is needed and the Billing page does not exist. Third-party services can still charge separately.
 
-Recording lessons charge the current team for each successful speech clip and the draft generation, using the gateway cost and a separate charge ID per call and clip. Failed transcriptions have no charge. No audio track skips speech calls.
+Recording lessons charge the current team for each successful speech clip and the draft generation, using the gateway cost and a separate charge ID per call and clip. Failed transcriptions have no charge. No audio track skips speech calls. Each successful sample rehearsal uses one model call billed to the current team at the reported gateway cost. A failed or incomplete rehearsal has no charge.
 
 ## Early access credits
 

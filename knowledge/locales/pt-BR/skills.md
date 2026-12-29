@@ -57,7 +57,7 @@ Admins podem copiar uma habilidade nativa com outro nome e editar a cópia. A da
 - Na página Habilidades, abra qualquer arquivo da prévia para ler o texto original, inclusive o cabeçalho das instruções. Todos os arquivos aparecem na lista. Arquivos binários e textos além do limite de 2 MB da prévia mostram um aviso. É a sua revisão, não uma certificação de segurança.
 - As importações têm limite de uma habilidade por envio, ZIP de 4 MB, 100 arquivos, 1 MB por arquivo e 5 MB por habilidade.
 - As alterações valem a partir da próxima resposta da Waka.
-- MP4, MOV ou WebM de até 5 minutos e 100 MB. Transcrever e criar o rascunho consome créditos da equipe. Complete os trechos ausentes.
+- MP4, MOV ou WebM de até 5 minutos e 100 MB. Transcrição, rascunho e simulação usam créditos da equipe. Complete os trechos ausentes. **Simular com exemplo** mostra as ações propostas usando só o rascunho salvo e seus dados de exemplo, sem acessar aplicativos ou alterar dados.
 
 ## Equívocos comuns
 

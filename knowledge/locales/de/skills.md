@@ -57,7 +57,7 @@ Admins können integrierte Skills unter neuem Namen kopieren und anpassen. Ein g
 - Auf der Seite Skills können Sie jede Datei in der Vorschau öffnen und ihren Originaltext einschließlich des Anweisungskopfs lesen. Alle Dateien werden aufgelistet. Binärdateien und Texte über dem Vorschau-Limit von 2 MB zeigen einen Hinweis. Dies ist Ihre Prüfung, keine Sicherheitszertifizierung.
 - Importe sind begrenzt auf einen Skill pro Upload, ein ZIP von 4 MB, 100 Dateien, 1 MB pro Datei und 5 MB pro Skill.
 - Änderungen gelten ab der nächsten Antwort von Waka.
-- MP4, MOV oder WebM bis 5 Minuten und 100 MB. Transkription und Entwurf verbrauchen Teamguthaben. Ergänzen Sie fehlende Angaben.
+- MP4, MOV oder WebM bis 5 Minuten und 100 MB. Transkription, Entwurf und Test verbrauchen Teamguthaben. Ergänzen Sie fehlende Angaben. **Mit Beispiel testen** zeigt geplante Schritte nur anhand des gespeicherten Entwurfs und Ihrer Beispieldaten. Kein Zugriff auf Apps, keine Änderungen.
 
 ## Häufige Irrtümer
 

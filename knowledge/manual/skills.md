@@ -53,7 +53,7 @@ Admins can create, change, remove or install skills for everyone in chat (“Tur
 
 In web chat or an internal Slack DM or thread, attach a screen recording and ask “Learn this as a skill.” Mention Waka in a thread. Hide sensitive data. The channel sees the video. Only you can open the draft link. Review steps and spoken rules. Save privately. **Use in chat** attaches the draft. Sending may change real data. Ask Waka to [submit it](skill-submissions.md) to share it.
 
-To customize a built-in skill, an admin copies it to a team skill with a new name and edits the copy. A team skill with the same name as a built-in one replaces it for that team.
+Admins can copy a built-in skill and edit the copy. A same-name team skill takes precedence.
 
 “Turn off our weekly-brief team skill.” An admin can ask for this in chat. If a built-in skill has the same name, specify which one.
 
@@ -64,7 +64,7 @@ To customize a built-in skill, an admin copies it to a team skill with a new nam
 - The web preview lists every file. Open text as source, including instruction headers. Binary files and text beyond 2 MB show a notice. This is your review, not a safety certification.
 - Imports are limited to one skill per upload, a 4 MB ZIP, 100 files, 1 MB per file and 5 MB per skill.
 - Changes apply from Waka's next reply.
-- MP4, MOV or WebM up to 5 minutes and 100 MB. Transcription and drafting use team credits. Fill in gaps.
+- MP4, MOV or WebM, 5 min, 100 MB. Speech, drafts and rehearsals use team credits. **Rehearse with a sample** previews the saved draft with your text only. No app access or changes.
 
 ## Common misconceptions
 

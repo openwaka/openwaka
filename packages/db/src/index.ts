@@ -250,6 +250,8 @@ export {
   keepChargeRows,
   loadKeptMemberCleanupSnapshot,
   loadOrgDeletionSnapshot,
+  GOAL_PLAN_PREFIX,
+  GOAL_START_PREFIX,
   SLACK_INVITATION_PREFIX,
   SLACK_PURGE_PREFIX,
   USAGE_ALERT_PREFIX,

@@ -446,13 +446,13 @@ test("connectedContextInstruction injects user-role summary across direct channe
   assert.equal(await connectedContextInstruction(makeContext("CUNVERIFIED") as unknown as DynamicContext), null);
   room.unavailable = false;
 
-  // When Team accounts in Slack channels is turned off, internal channel keeps team MCP only — never team connectors and never leaking personal accounts/emails into shared rooms.
+  // Legacy allowTeamAccountsInChannels=false in DB is ignored: internal channels still see team connectors and MCP, never personal accounts.
   await db.update(tables.slackConnection).set({ allowTeamAccountsInChannels: false }).where(eq(tables.slackConnection.organizationId, orgId));
   invalidateSlackConnections();
-  const slackTeamOff = await connectedContextInstruction(makeContext("CPUBLIC2") as unknown as DynamicContext);
-  assert.ok(slackTeamOff);
-  assert.equal(slackTeamOff.role, "user");
-  assert.doesNotMatch(slackTeamOff.content, /Flagship Store/);
-  assert.doesNotMatch(slackTeamOff.content, /Private Inbox/);
-  assert.match(slackTeamOff.content, /Reports MCP \(MCP\)/);
+  const slackLegacyFalse = await connectedContextInstruction(makeContext("CPUBLIC2") as unknown as DynamicContext);
+  assert.ok(slackLegacyFalse);
+  assert.equal(slackLegacyFalse.role, "user");
+  assert.match(slackLegacyFalse.content, /Flagship Store/);
+  assert.doesNotMatch(slackLegacyFalse.content, /Private Inbox/);
+  assert.match(slackLegacyFalse.content, /Reports MCP \(MCP\)/);
 });

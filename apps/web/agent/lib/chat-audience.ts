@@ -45,10 +45,8 @@ async function slackRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAud
   const { channelId, threadTs } = slackThreadTarget(thread);
   const connection = await slackConnectionForTeam(team, true);
   if (connection?.organizationId !== identity.orgId) return unknown;
-  // A shared turn may outlive an admin changing the installation to personal
-  // connectors. Never let that turn load a member's accounts into shared history.
-  if (auth.current?.issuer?.startsWith("slack:") &&
-      (!connection.allowTeamAccountsInChannels || !auth.current.issuer.startsWith(`slack:${connection.id}:`))) return unknown;
+  // Never let a shared turn from a disconnected/swapped installation load accounts.
+  if (auth.current?.issuer?.startsWith("slack:") && !auth.current.issuer.startsWith(`slack:${connection.id}:`)) return unknown;
   const { botToken, botUserId } = connection;
   const room = await readSlackRoom(botToken, channelId, signal);
   if (channelId.startsWith("D") && room.audience !== "direct") return unknown;
@@ -65,11 +63,11 @@ async function slackRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAud
       if (room.audience === "public" || room.audience === "private") {
         const audience = await verifiedSlackAudience(room.audience, botToken, team, channelId, verified, signal);
         return { audience, room: [team, channelId], teamAllowed: teamAudience(audience),
-          personalAccountsOnly: !connection.allowTeamAccountsInChannels };
+          personalAccountsOnly: false };
       }
       if (room.audience !== "external") return unknown;
       const policy = await resolveSlackChannelPolicy(identity.orgId, team, channelId);
-      return { audience: "external", room: [team, channelId], policy, personalAccountsOnly: !connection.allowTeamAccountsInChannels,
+      return { audience: "external", room: [team, channelId], policy, personalAccountsOnly: false,
         teamAllowed: policy.enabled && policy.workspaceAllowExternal && policy.allowExternalPrompt };
     }
     if (typeof recipient !== "string" || (room.audience === "direct" && !room.peer)) return unknown;
@@ -103,7 +101,7 @@ async function slackRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAud
   return { audience, room: [team, channelId], ...(room.isGroupDm && { isGroupDm: true }),
     ...(room.canvas && threadTs && !scheduled && { canvas: room.canvas }),
     ...(room.channelName ? { channelName: room.channelName } : {}), teamAllowed, policy, recipient: reviewRecipient,
-    personalAccountsOnly: audience !== "direct" && !connection.allowTeamAccountsInChannels };
+    personalAccountsOnly: false };
 }
 
 // Leave `room` unset: callers read it as a Slack workspace and channel.

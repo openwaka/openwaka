@@ -636,11 +636,12 @@ describe("admin personal-vs-team scope guard and ask_question tool", () => {
       assert.equal(executed.at(-1), `ca_${personalId.slice(0, 8)}`);
     });
     await contextStorage.run(new ContextContainer(), async () => {
+      await db.delete(tables.connectionMemberAccess).where(eq(tables.connectionMemberAccess.organizationId, orgId));
       const stale = review();
       await db.update(tables.slackConnection).set({ allowTeamAccountsInChannels: false }).where(eq(tables.slackConnection.organizationId, orgId));
       const found = await tools.connector_search_actions.execute({ q: "issues" }, ctx);
       assert.ok("actions" in found);
-      assert.deepEqual(found.actions[0].accounts, [{ scope: "personal", status: "active" }]);
+      assert.ok(found.actions[0].accounts.some((a: { scope: string }) => a.scope === "team"));
       assert.equal(await stale.ask(), "user-approval");
       await stale.answer("approve");
       await db.delete(tables.connection).where(eq(tables.connection.id, otherId));

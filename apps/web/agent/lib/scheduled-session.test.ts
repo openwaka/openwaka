@@ -207,11 +207,9 @@ test("scheduledSessionAddress maps personal tasks to the conversation address an
     JSON.stringify([telegramUserId, "occ-tg-o"]),
   );
 
-  const connection = { id: installationId, allowTeamAccountsInChannels: true };
+  const connection = { id: installationId };
   const personal = memberAuth("waka-slack", { orgId, userId, memberId }, { scheduledOccurrenceId: "occ-sl-p" });
   assert.equal(scheduledSessionAddress("slack", slackThread, personal, connection), JSON.stringify([slackThread, "team", installationId]));
-  assert.equal(scheduledSessionAddress("slack", slackThread, personal, { ...connection, allowTeamAccountsInChannels: false }),
-    JSON.stringify([slackThread, memberId]));
   const dm = "D123:" + slackThreadTs;
   assert.equal(scheduledSessionAddress("slack", dm, personal, connection), JSON.stringify([dm, memberId]));
   assert.equal(scheduledSessionAddress("slack", slackThread, { ...personal, attributes: {

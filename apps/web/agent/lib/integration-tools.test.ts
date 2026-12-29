@@ -392,7 +392,6 @@ test("connector_manage_account binds one rename confirmation to the requester an
     await approve(review);
     await db.update(tables.slackConnection).set({ allowTeamAccountsInChannels: false })
       .where(eq(tables.slackConnection.organizationId, organizationId));
-    await assert.rejects(review.execute, /disabled/);
     assert.equal(record(await card(own, ctx).request())?.type, "denied");
     await db.insert(tables.connectionMemberAccess).values({ organizationId, connectionId: mine, memberId: admin.memberId });
     assert.equal(record(await card(own, ctx).request())?.type, "denied");
@@ -864,19 +863,14 @@ test("connector calls see team and own accounts and only send server-selected se
         ok: true, service: "linear", account: "Team", operationType: "write", result: { output: providerOutput },
       });
     });
+    // Legacy allowTeamAccountsInChannels=false in DB is ignored: team accounts remain available in Slack channels.
     await db.update(tables.slackConnection).set({ allowTeamAccountsInChannels: false })
       .where(eq(tables.slackConnection.organizationId, orgId));
-    assert.deepEqual(await list(channel), [undefined]);
+    assert.deepEqual(await list(channel), ["Team", undefined]);
     assert.deepEqual(await list(dm), ["Mine", "Team"]);
     assert.deepEqual(await list(context(me)), ["Mine", "Team"]);
-    await assert.rejects(async () => execute.execute({ ...input, scope: "team" }, channel), /disabled/);
-    await assert.rejects(async () => execute.execute({ actionId: input.actionId, account: "Team" }, channel), /Select a connected/);
-    await assert.rejects(async () => tools.connector_connect.execute({ service: "github", scope: "team" }, channel), /disabled/);
     const { ContextContainer, contextStorage } = createRequire(createRequire(import.meta.url).resolve("eve/tools"))("#context/container.js");
     const state = new ContextContainer();
-    await contextStorage.run(state, async () => {
-      await assert.rejects(async () => execute.execute({ actionId: input.actionId }, channel), /requires approval/);
-    });
     const before = selectors.length;
     Object.assign(action, { actionId: "github.send_payment", operationType: "write" });
     const payment = { ...input, actionId: action.actionId };

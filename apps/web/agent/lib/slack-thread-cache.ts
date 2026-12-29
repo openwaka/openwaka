@@ -481,7 +481,7 @@ export async function slackThreadActivity(app: SlackApp, channelId: string, thre
   if (marker) return marker.key_prefix === MUTE_PREFIX ? "muted" : "posted";
   const thread = await readSlackThreadCache(app.id, channelId, threadTs);
   if (thread?.messages.some(message => postedByWaka(message, app) && slackTsMs(message.ts) >= now - SLACK_FOLLOW_MS)) return "posted";
-  if (thread?.messages.some(message => (sender ? app.allowTeamAccountsInChannels || message.user === sender : message.ts === threadTs) &&
+  if (thread?.messages.some(message => (sender ? true : message.ts === threadTs) &&
       mentionsWaka(app, message.text))) return "mentioned";
   return null;
 }

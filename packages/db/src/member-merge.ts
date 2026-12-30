@@ -137,10 +137,10 @@ async function moveConversations(tx: Database, from: string, to: string) {
 
 /**
  * Copy one user's personal files in a team to another user's. A different file already at the target path stays, and the
- * incoming one goes under `from-teams/`. Safe to repeat. Returns a cleanup for after the merge has committed, which
+ * incoming one goes under `folder`. Safe to repeat. Returns a cleanup for after the merge has committed, which
  * leaves any file written in the meantime.
  */
-export async function copyMemberFiles(objects: ObjectStore, organizationId: string, fromUserId: string, toUserId: string): Promise<() => Promise<void>> {
+export async function copyMemberFiles(objects: ObjectStore, organizationId: string, fromUserId: string, toUserId: string, folder: "from-slack" | "from-teams"): Promise<() => Promise<void>> {
   const source = `${organizationId}/member/${fromUserId}/`;
   const target = `${organizationId}/member/${toUserId}/`;
   const files: { key: string; etag: string }[] = [];
@@ -152,7 +152,7 @@ export async function copyMemberFiles(objects: ObjectStore, organizationId: stri
     let path = target + key.slice(source.length);
     for (let taken = await objects.head(path); taken; taken = await objects.head(path)) {
       if (taken.etag === etag) return;
-      path = `${target}from-teams/${path.slice(target.length)}`;
+      path = `${target}${folder}/${path.slice(target.length)}`;
     }
     const copied = await objects.copy(key, path, { ifSourceMatch: etag });
     if (copied.status !== "copied") throw new Error("Could not copy a personal file");

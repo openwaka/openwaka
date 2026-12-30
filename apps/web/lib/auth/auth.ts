@@ -18,7 +18,7 @@ import { googleLoginEnabled } from "./google";
 import { nativeAppPlugin } from "./native-app-plugin";
 import { slackLoginEnabled } from "./slack";
 import { slackInstallerPlugin } from "./slack-installer-plugin";
-import { joinSlackWorkspaceTeam, rememberSlackIdentity, slackWorkspaceForReturn } from "./slack-sign-in-team";
+import { joinSlackWorkspaceTeam, mergeSlackOnlyMember, rememberSlackIdentity, slackWorkspaceForReturn } from "./slack-sign-in-team";
 import { joinTeamsOrganization, teamsSignInProvider, teamsSignInSettings } from "./teams-sign-in";
 import { sendInvitationEmail } from "./invitation-email";
 import { appBaseURL, authBaseURL, previewTrustedOrigins } from "./origin";
@@ -588,7 +588,12 @@ function buildAuth(passwordSignIn: boolean) {
               throw new APIError("BAD_REQUEST", { code: "INVITATION_INVALID", message: "This invitation is no longer valid" });
             }
           },
+          // Invite links and server calls.
+          afterAddMember: async ({ user, organization }) => {
+            await queueAfterTransactionHook(() => mergeSlackOnlyMember(organization.id, user.id));
+          },
           afterAcceptInvitation: async ({ invitation, user, organization }) => {
+            await queueAfterTransactionHook(() => mergeSlackOnlyMember(organization.id, user.id));
             await queueAfterTransactionHook(async () => captureConversion("waka_invite_accepted", user.id, undefined, { org_id: organization.id, method: "email" }));
             // After commit: no open transaction waits for the mail service, and a rollback emails nobody.
             await queueAfterTransactionHook(() => bestEffortNotice(async () => {

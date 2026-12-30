@@ -443,7 +443,7 @@ describe("packages/db deletion primitives", () => {
       await deletePrefixObjects(objects, `${orgId}/member/${memberUser}/`);
       await deleteObjectKeys(objects, collectMemberMemoryKeys({
         orgId,
-        memberId: regularMemberId,
+        memberIds: snap.memberIds,
         personalReminders: snap.personalReminders,
         chats: snap.chats,
       }));
@@ -451,7 +451,7 @@ describe("packages/db deletion primitives", () => {
       const res = await deleteUserDatabaseRecords({
         userId: memberUser,
         email: memberEmail,
-        keptMemberships: [{ organizationId: orgId, memberId: regularMemberId, waUserId: snap.waUserId }],
+        keptMemberships: [snap],
         waUserIds: [],
       });
       assert.equal(res.deleted, true);

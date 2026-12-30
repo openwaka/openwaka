@@ -17,7 +17,7 @@ type Options = Partial<NonNullable<Parameters<typeof open>[1]>>;
 type Network = Exclude<NonNullable<Options["network"]>, string>;
 type Request = { url: string; body?: string | null };
 const say = (id: string, role: "user" | "assistant", text: string) => ({ id, role, parts: [{ type: "text" as const, text }] });
-const job = (id: string, title: string): Job => ({ id, title, service: null, state: "idle", at: "2026-12-20T08:00:00Z", from: null, task: null, reply: null, news: null, problem: null });
+const job = (id: string, title: string): Job => ({ id, title, service: null, state: "idle", at: "2026-12-20T08:00:00Z", from: null, task: null, reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null });
 
 /**
  * Opens a member's chat on a server that keeps each reply at once. A suggestion comes when the test gives one with `suggest`.

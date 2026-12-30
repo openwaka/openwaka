@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { describe, it } from "node:test";
+import { answerFromSlackAction } from "eve/channels/slack";
 
 import {
   APPROVAL_COPY,
@@ -14,11 +16,13 @@ import { LOCALES } from "../../lib/locale";
 import { batchRows, ROW_BREAK, selectedIndices, webBatchCard } from "@waka/protocol/batch-selection";
 import { alwaysApproved, alwaysOffer, offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
 import { shownPart, shownPartLine } from "@waka/protocol/shown-part";
-import { slackAlwaysSelection, slackViewSelection, telegramAlwaysSelection, whatsappAlwaysSelection, slackBatchSelection, telegramBatchControls, telegramBudgetSelection, whatsappBudgetSelection } from "./batch-channel-controls";
+import { slackAlwaysSelection, slackBudgetSelection, slackViewSelection, telegramAlwaysSelection, whatsappAlwaysSelection, slackBatchSelection, telegramBatchControls, telegramBudgetSelection, whatsappBudgetSelection } from "./batch-channel-controls";
 import { DICTIONARY } from "../../lib/i18n";
 import { batchPrompt, renamePrompt, sharePrompt, singlePrompt } from "./connector-approval-copy";
 import { approvalCard, goalCard, settledCard } from "./teams-approval-card";
 import { consentSection } from "./scheduled-consent-copy";
+import { slackSessionAddress } from "./slack-auth";
+import { slackButtonIds } from "./slack-button-fixture";
 import { formatScheduleSummary } from "../tools/reminders";
 import {
   buildLocalizedChatSdkApproval,
@@ -510,8 +514,8 @@ describe("approval-ux channel card rendering", () => {
     assert.equal(slackBatchSelection({ ...payload, state })?.batchSelection, "NONE");
   });
 
-  function slackCard(tool: string, prompt: string, status = "open", route = "") {
-    const actions = { type: "actions", elements: STD_OPTIONS.map((o, i) => ({ type: "button", action_id: `eve_input:${route}tool-approval:long:button:${i}`,
+  function slackCard(tool: string, prompt: string, status = "open", ids = [0, 1].map(i => `eve_input:tool-approval:long:button:${i}`)) {
+    const actions = { type: "actions", elements: STD_OPTIONS.map((o, i) => ({ type: "button", action_id: ids[i]!,
       value: o.id, text: { type: "plain_text", text: o.label } })) };
     const blocks = [{ type: "container", title: { type: "plain_text", text: "Raw" }, child_blocks: [{ type: "rich_text", elements: [] }, actions] }];
     const card = localizeSlackApprovalCard({ interaction: { interactionId: "long", status, call: { name: tool }, request: { kind: "approval", prompt },
@@ -717,7 +721,7 @@ describe("approval-ux channel card rendering", () => {
       "pt-BR": ["Aprovar", "Sempre aprovar esta ferramenta", "Recusar", "Ver tudo (120 linhas)"], de: ["Freigeben", "Dieses Tool immer genehmigen", "Ablehnen", "Alles ansehen (120 Zeilen)"],
     }) as ["en" | "zh" | "pt-BR" | "de", string[]][]) {
       const prompt = singlePrompt({ actionId: "sheets.values.append", account: "Ops", language, canAlwaysApprove: true, input: { range: "Budget!A1:B120", values } }, "waka-slack");
-      const { children, buttons } = slackCard("connector_execute_action", prompt, "open", "route:CEXT:1700.000100:");
+      const { children, buttons } = slackCard("connector_execute_action", prompt);
       assert.deepEqual(children.map(child => child.type), ["section", "table", "section", "actions"]);
       assert.match(children[0]!.text!.text, /range: Budget!A1:B120\nvalues:$/);
       assert.deepEqual(children[1]!.rows!.map(row => row.map(cell => cell.text)),
@@ -725,12 +729,35 @@ describe("approval-ux channel card rendering", () => {
       assert.match(children[2]!.text!.text, /120/);
       assert.deepEqual(buttons.map(button => button.text!.text), labels);
       const view = buttons.at(-1)!;
-      assert.ok(view.action_id.length <= 255);
       assert.deepEqual(slackViewSelection({ actionId: view.action_id, value: view.value }),
-        { actionId: "eve_input:route:CEXT:1700.000100:tool-approval:long:button:1", locale: language });
+        { actionId: "eve_input:tool-approval:long:button:1", locale: language });
       const settled = slackCard("connector_execute_action", prompt, "settled");
       assert.ok(!settled.json.includes("waka_view") && !settled.json.includes('"button"'), "the button leaves with the others");
       assert.match(settled.json, /120/);
+    }
+  });
+
+  it("keeps every button in a direct message within the 255 characters Slack allows, and readable by Eve", () => {
+    // The longest address: the conversation of someone outside the team, with 11-character Slack IDs and a 25-character connection ID.
+    const thread = "C0123456789:1700000000.000100", interactionId = randomUUID();
+    const address = slackSessionAddress(thread, { id: "c".repeat(25) }, { slackExternalSender: "true", slackUserId: "U0123456789" });
+    const values = Array.from({ length: 120 }, (_, i) => [`Day ${i}`, "Winter"]);
+    const shortened = singlePrompt({ actionId: "sheets.values.append", canAlwaysApprove: true, input: { range: "Budget!A1:B120", values } }, "waka-slack");
+    const budget = "Run?\n• Lookup\nOptional conversation budget (7 days) · US$1000";
+    for (const [form, carried] of [["tok", address], ["route", undefined]] as const) {
+      const ids = slackButtonIds(thread, interactionId, carried);
+      const buttons = [...slackCard("connector_execute_action", shortened, "open", ids).buttons, ...slackCard("aisa_run", budget, "open", ids).buttons]
+        .map(button => ({ action_id: button.action_id, value: button.value }));
+      const own = buttons.map(button => slackAlwaysSelection(button)?.actionId ?? slackBudgetSelection(button)?.actionId
+        ?? slackViewSelection({ actionId: button.action_id, value: button.value })?.actionId ?? button.action_id);
+      assert.deepEqual(buttons.map((button, i) => button.action_id.slice(0, -own[i]!.length)), ["", "waka_always:", "", "waka_view:", "", "waka_budget:1000000000:", ""]);
+      for (const [i, { action_id }] of buttons.entries()) {
+        assert.ok(action_id.startsWith("waka_") || action_id.startsWith(`eve_input:${form}:`));
+        assert.ok(action_id.length <= 255, `${action_id.length}: ${action_id}`);
+        const answer = answerFromSlackAction({ actionId: own[i]!, value: "approve" });
+        assert.equal(answer?.response.interactionId, interactionId);
+        assert.deepEqual(answer?.route, { channelId: "C0123456789", threadTs: "1700000000.000100", ...(carried && { continuationToken: carried }) });
+      }
     }
   });
 

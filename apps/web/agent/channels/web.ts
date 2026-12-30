@@ -21,6 +21,7 @@ import {
   readAvailableCredits,
   retireActiveNextStepActions,
   saveNextStepActionSet,
+  tables,
   webThreadId,
   type GoalRow,
   type StoredNextStepActionSet,
@@ -28,7 +29,7 @@ import {
 import type { NextStepActionSetView } from "@waka/protocol/next-step-actions";
 import { visibleReminderWhere } from "@waka/db/reminder-management";
 import { Message, link as linkNode, paragraph, parseMarkdown, root, stringifyMarkdown, text as textNode, toPlainText, walkAst, type TaskUpdateChunk, type Thread } from "chat";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { DELETE, GET, PATCH, POST, SessionStrandedError, type MessageContent, type RouteHandlerArgs } from "eve/channels";
 import { chatSdkChannel } from "eve/channels/chat-sdk";
@@ -276,6 +277,13 @@ async function track(auth: { current?: SessionAuthContext | null }, state: JobRe
   await trackJob(attrs?.webThreadId, state, { only, run: isIsolatedScheduledAuth(auth.current) ? String(attrs?.scheduledOccurrenceId) : null });
 }
 
+/** A session can go on after its account or team is gone. What it still says must not fill the deleted chats again. */
+async function ownerDeleted(auth: SessionAuthContext | null | undefined) {
+  if (auth?.principalType === "user" && await db.$count(tables.user, eq(tables.user.id, auth.principalId)) === 0) return true;
+  const team = auth?.attributes.orgId;
+  return typeof team === "string" && await db.$count(tables.organization, eq(tables.organization.id, team)) === 0;
+}
+
 type PostedAnswers = { postedAnswers?: { turnId: string; parts: string[] } };
 
 async function showPrompt(channelState: object, session: NonNullable<Parameters<typeof approvalShown>[1]> & { turn: { id: string } },
@@ -367,6 +375,7 @@ const bridge = chatSdkChannel({
       const comment = commentRun(ctx.session.auth);
       const goal = isGoalWake(ctx.session.auth.current);
       if (attrs.scheduledSegmentId && !comment && !goal) return;
+      if (await ownerDeleted(ctx.session.auth.current)) return;
       // A request that is answered stays open until the last one of its step is, so ask Eve which ones still wait.
       const prompt = openInteractions(ctx.view).find(item => data.awaiting.some(open => open.interactionId === item.interactionId) &&
         (comment ? item.request.kind === "approval" : item.request.kind !== "sign-in" || item.request.link));
@@ -489,7 +498,7 @@ const bridge = chatSdkChannel({
       }
       trackSettledInteraction(ctx.channel.state as ApprovalUxState, data.interactionId);
       const threadId = ctx.session.auth.current?.attributes.webThreadId;
-      if (typeof threadId === "string" && await threadExists(threadId)) {
+      if (typeof threadId === "string" && await threadExists(threadId) && !await ownerDeleted(ctx.session.auth.current)) {
         await state.connect();
         if ((await state.get<PendingApprovalRecord>(`question:${threadId}`))?.interactionId === data.interactionId) await state.delete(`question:${threadId}`);
         if (parseWebThreadId(threadId)?.conversation) {
@@ -524,7 +533,7 @@ const bridge = chatSdkChannel({
       if (data.outcome === "completed") {
         await recordAiReadiness(null).catch(() => console.warn("Could not clear AI Gateway readiness"));
       }
-      if (!auth || typeof auth.attributes.webThreadId !== "string") return;
+      if (!auth || typeof auth.attributes.webThreadId !== "string" || await ownerDeleted(auth)) return;
       const room = auth.attributes.webParticipant ? await webGoalRoom(sessionIdentity({ current: auth }), auth.attributes.webThreadId) : null;
       if (auth.attributes.webParticipant && !room?.participant) return retire(); // Removed from the goal.
       const error = data.outcome === "completed" ? null : data.error?.code ?? "eve_turn_cancelled";

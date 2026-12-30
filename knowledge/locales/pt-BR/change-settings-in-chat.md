@@ -51,7 +51,7 @@ Diga à Waka uma preferência duradoura, como “Comece meus relatórios semanai
 
 Se uma configuração mudar depois que a Waka mostrar o pedido, a aprovação deixa de valer. Peça de novo para ver os valores atuais.
 
-Em particular, desconecte seu app ou altere o compartilhamento de contas. Admins podem permitir acesso externo e definir permissões de métodos de API. Em chats internos verificados, um admin também pode instalar uma habilidade externa de um ZIP, pasta ou repositório público. A Waka sempre mostra um cartão de prévia, com scripts e substituições marcados. Confira antes de aprovar; cancelar mantém as habilidades da equipe como estão. Membros podem enviar um rascunho aos admins.
+Em particular, desconecte seu app ou altere o compartilhamento de contas. Admins podem permitir acesso externo e definir permissões de métodos de API. Em chats internos verificados, um admin também pode instalar [uma habilidade externa](skills.md) de um ZIP, pasta ou repositório público. A Waka sempre mostra um cartão de prévia, com scripts e substituições marcados. Confira antes de aprovar; cancelar mantém as habilidades da equipe como estão. Membros podem enviar um rascunho aos admins.
 
 ## Limites
 

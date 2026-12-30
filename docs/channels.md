@@ -274,7 +274,7 @@ The team of the member the Telegram account is linked to. Only private chats are
 - **Approvals.** Approvals appear as inline buttons. A button press is accepted only from the linked member in their private chat, and only for the prompt message it was attached to, so a button from an old session cannot answer a new prompt.
 - **Files.** A message that carries only an attachment is accepted, with the caption as its text. `send_file` uploads a workspace file to the linked private chat as a document.
 - **Scheduled tasks.** Tasks created in Telegram deliver to the member's private chat after rechecking the link ([scheduled-tasks.md](scheduled-tasks.md#delivery)).
-- **Limits.** None enforced by OpenWaka beyond Telegram's own.
+- **Limits.** OpenWaka limits outgoing Telegram attachments to 25 MiB each. Telegram's own limits also apply.
 
 ## iMessage
 

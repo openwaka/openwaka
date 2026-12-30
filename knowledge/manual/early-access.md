@@ -13,7 +13,7 @@ ownerDoc: docs/auth-and-teams.md
 
 ## What it does
 
-Some hosted installations require an application before new people can create a team. This is off by default on your own installation. Existing accounts from before applications began keep their access and do not receive this offer.
+Some hosted installations require an application before new people can create a team. This is off by default on your own installation. Existing accounts from before applications began keep their access and do not receive this offer. If applications open before approval becomes mandatory, people who sign up in between can still create a team without applying and may qualify for the offer if approved.
 
 ## Availability and prerequisites
 
@@ -36,7 +36,7 @@ If sign-in says your team is not on Waka yet, apply or ask a colleague for an in
 - After using an approval, you may create another team within the usual limits, even after 365 days. It gets no second US$200 grant or starter offer. The first team gets no starter stages later either. Colleagues' starter eligibility is unchanged.
 - Earlier credits do not automatically disqualify an application; reviewers decide. Waka chat and team admins cannot approve applications.
 - Opening sign-up later does not cancel an unused, unexpired approved offer. Merely passing a date never opens sign-up.
-- Reviewers see your answers, any website and chat contact you gave, whether your account predates applications and whether you had credits before. Pending applications are removed 90 days after the latest submission, declined ones 90 days after the decision, and unused approved ones 365 days after approval. Used records stay until account deletion; deleting the team never renews the offer. Account deletion removes applications linked to your account or verified email. Analytics records categories and outcomes, never typed answers.
+- Reviewers see your answers, any website and chat contact you gave, whether your account predates applications and whether you had credits before. They also see past credit hints and related applications for the same email with different +tags. Pending applications are removed 90 days after the latest submission, declined ones 90 days after the decision, and unused approved ones 365 days after approval. Used records stay until account deletion; deleting the team never renews the offer. Account deletion removes applications linked to your account or verified email. Analytics records categories and outcomes, never typed answers.
 
 ## Common misconceptions
 

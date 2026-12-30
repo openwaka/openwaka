@@ -6,7 +6,7 @@ summary: Wo ein Antrag nötig ist, erhalten Sie die Zusage per E-Mail, aktiviere
 
 ## Überblick
 
-Manche gehosteten Installationen verlangen einen Antrag, bevor neue Personen Teams erstellen. Bei eigenen Installationen ist dies standardmäßig aus. Konten von vor Beginn der Anträge behalten Zugriff und erhalten dieses Angebot nicht.
+Manche gehosteten Installationen verlangen einen Antrag, bevor neue Personen Teams erstellen. Bei eigenen Installationen ist dies standardmäßig aus. Konten von vor Beginn der Anträge behalten Zugriff und erhalten dieses Angebot nicht. Wenn Anträge schon vor Beginn der Genehmigungspflicht möglich sind, können Sie bei einer Registrierung in diesem Zeitraum weiterhin ohne Antrag ein Team erstellen und bei Genehmigung das Angebot erhalten.
 
 ## Verfügbarkeit und Voraussetzungen
 
@@ -29,7 +29,7 @@ Meldet die Anmeldung, dass Ihr Team noch nicht bei Waka ist, beantragen Sie Zuga
 - Nach Nutzung dürfen Sie innerhalb der üblichen Grenzen weitere Teams erstellen, auch nach 365 Tagen. Sie erhalten weder weitere 200 $ noch Startguthaben. Das erste Team schaltet später keine Startstufen frei. Die Berechtigung Ihrer Kollegen bleibt unverändert.
 - Früheres Guthaben schließt Anträge nicht automatisch aus; die Prüfung entscheidet. Waka-Chat und Teamadmins genehmigen keine Anträge.
 - Spätere Öffnung der Registrierung erhält ungenutzte gültige Zusagen. Ein Datum allein öffnet sie nie.
-- Prüfende sehen Antworten, die angegebene Website und den Chat-Kontakt, ob das Konto älter als das Antragsverfahren ist und ob es früher Guthaben gab. Offene Anträge werden 90 Tage nach letztem Absenden gelöscht, abgelehnte 90 Tage nach Entscheidung und ungenutzte zugesagte 365 Tage nach Zusage. Genutzte bleiben bis zur Kontolöschung. Teamlöschung erneuert das Angebot nicht. Kontolöschung entfernt Anträge des Kontos oder seiner bestätigten E-Mail. Nutzungsanalyse erfasst Kategorien und Ergebnisse, nie eingegebene Antworten.
+- Prüfende sehen Antworten, die angegebene Website und den Chat-Kontakt, ob das Konto älter als das Antragsverfahren ist und ob es früher Guthaben gab. Offene Anträge werden 90 Tage nach letztem Absenden gelöscht, abgelehnte 90 Tage nach Entscheidung und ungenutzte zugesagte 365 Tage nach Zusage. Genutzte bleiben bis zur Kontolöschung. Teamlöschung erneuert das Angebot nicht. Kontolöschung entfernt Anträge des Kontos oder seiner bestätigten E-Mail. Nutzungsanalyse erfasst Kategorien und Ergebnisse, nie eingegebene Antworten. Prüfende sehen Hinweise auf früheres Guthaben und weitere Anträge unter derselben E-Mail-Adresse mit unterschiedlichen Plus-Zusätzen.
 
 ## Häufige Irrtümer
 

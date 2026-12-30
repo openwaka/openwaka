@@ -20,7 +20,7 @@ Heartbeat und „Wiederkehrende Arbeit erkennen“ gibt es in [Slack](channel-sl
 
 Heartbeat und „Wiederkehrende Arbeit erkennen“ heißen zusammen Systemroutinen. Heartbeat ist in jedem Team mit Slack oder Teams an, bis ein Admin die Routine pausiert. „Wiederkehrende Arbeit erkennen“ ist aus, bis ein Admin sie einschaltet. Alle im Team können sie sehen. Nur Admins können sie einschalten, pausieren, fortsetzen oder die Vertretung einschalten.
 
-Waka liest geplante Team-Automatisierungen, Team-Docs und die öffentlichen Slack-Kanäle, denen Waka beigetreten ist. In Teams bleibt jede Prüfung in einem einzigen Teams-Team: Sie liest dessen Standardkanäle und schreibt nur dort oder an dessen Mitglieder. Die nächste geht in ein anderes Team, in dem jemand geschrieben hat. Für die Vertretung kann Waka auch den privaten Kanal lesen, in dem die Frage gestellt wurde.
+Waka liest geplante Team-Automatisierungen, Team-Docs und die öffentlichen Slack-Kanäle, denen Waka beigetreten ist. In Teams bleibt jede Prüfung in einem einzigen Teams-Team: Sie liest dessen Standardkanäle und schreibt nur dort oder an dessen Mitglieder. Die nächste geht in ein anderes Team, in dem jemand geschrieben hat. Für die Vertretung kann Waka auch den privaten Kanal lesen, in dem die Frage gestellt wurde. Wenn Slack den Abruf begrenzt, können Prüfungen [gespeicherte Nachrichten](data-and-privacy.md) nutzen, auch neue Antworten in älteren Threads. Frühere Nachrichten können fehlen.
 
 ## Verwendung
 

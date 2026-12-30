@@ -8,6 +8,8 @@ summary: O que colegas e admins podem ver na Waka, como equipes e espaços pesso
 
 Em canais e DMs de grupo do [Slack](channel-slack.md), colegas compartilham histórico da conversa e resultados por padrão. Cartões são visíveis, mas só quem pediu aprova. Posts em outro lugar incluem seu nome se conhecido. Silenciar mantém histórico. Se você pedir, em uma conversa de canal, que a Waka pergunte algo a um colega por DM, ela guarda a pergunta, os dois nomes e o local da conversa por até 30 dias ou até a resposta. A resposta só é enviada quando o colega decide.
 
+Mesmo sem menção, a Waka pode guardar até 20 mensagens principais por canal do Slack de que participa. Em canais internos públicos, pode guardar mais 20 respostas por canal, no máximo 3 por tópico, inclusive em tópicos antigos. Essas cópias ficam criptografadas e são apagadas após 24 horas.
+
 Privados até para admins:
 
 - Seu departamento opcional em cada equipe, consultável em Perfil ou na conversa individual. Não definido limpa o campo. Sair, ser removido ou excluir a conta ou a equipe também apaga essa informação. A análise conta salvamentos e remoções, nunca o departamento escolhido.

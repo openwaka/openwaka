@@ -20,7 +20,7 @@ O Heartbeat e a Descoberta de rotinas funcionam no [Slack](channel-slack.md) e n
 
 Heartbeat e Descoberta de rotinas, chamadas juntas de Rotinas do sistema, começam de formas diferentes. O Heartbeat fica ativo em toda equipe com Slack ou Teams até um admin pausá-lo. A Descoberta de rotinas fica desativada até um admin ativá-la. Toda a equipe pode vê-las. Só admins podem ativá-las, pausá-las, retomá-las ou ativar a cobertura.
 
-A Waka lê as automações da equipe por horário, os Docs da equipe e os canais públicos do Slack em que entrou. No Teams, cada verificação fica em uma única equipe do Teams: lê os canais padrão dela e escreve só lá ou para membros dela. A próxima vai para outra equipe em que alguém escreveu. A cobertura de ausências também pode ler o canal privado em que a pergunta foi feita.
+A Waka lê as automações da equipe por horário, os Docs da equipe e os canais públicos do Slack em que entrou. No Teams, cada verificação fica em uma única equipe do Teams: lê os canais padrão dela e escreve só lá ou para membros dela. A próxima vai para outra equipe em que alguém escreveu. A cobertura de ausências também pode ler o canal privado em que a pergunta foi feita. Quando o Slack limita a leitura, as verificações podem usar [mensagens salvas](data-and-privacy.md), incluindo respostas novas em tópicos antigos. Mensagens anteriores podem ficar de fora.
 
 ## Como usar
 

@@ -115,9 +115,19 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
   const [deleteOpen, setDeleteOpen] = useState(false);
   const loaded = !isPending && Boolean(user);
 
-  // The link to this section opens the page before the section is there to scroll to.
+  // The link to this section opens the page before the section is there to scroll to. The lists above it load later and
+  // push it down, so the page stays with it until the person does something.
   useEffect(() => {
-    if (loaded && window.location.hash === `#${DELETE_ID}`) document.getElementById(DELETE_ID)?.scrollIntoView();
+    const section = loaded && window.location.hash === `#${DELETE_ID}` ? document.getElementById(DELETE_ID) : null;
+    if (!section?.parentElement) return;
+    const observer = new ResizeObserver(() => section.scrollIntoView());
+    observer.observe(section.parentElement);
+    const done = new AbortController();
+    const stop = () => { observer.disconnect(); done.abort(); };
+    for (const type of ["wheel", "touchstart", "pointerdown", "keydown"]) {
+      window.addEventListener(type, stop, { passive: true, signal: done.signal });
+    }
+    return stop;
   }, [loaded]);
 
   async function onPhoto(file: File | null) {

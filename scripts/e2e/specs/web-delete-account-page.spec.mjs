@@ -116,8 +116,19 @@ test("delete account page: a signed-in member goes straight to the delete sectio
   const user = await t.user("Tomas");
   await t.team(user, "Tomas Studio");
   const page = await t.page(user, { viewport: PHONE, touch: true });
+  // The list of devices above the section comes late, and is long enough to push the section off the screen.
+  const list = Promise.withResolvers();
+  await page.route("**/api/me/devices", async (route) => {
+    const response = await route.fetch();
+    const { devices: [current] } = await response.json();
+    await list.promise;
+    await route.fulfill({ response, json: { devices: [current, ...["a", "b", "c", "d"].map((id) => ({ ...current, id, current: false }))] } });
+  });
   await page.goto("/delete-account");
   await page.getByRole("link", { name: "Delete my account", exact: true }).click();
+  await atDeleteSection(t, page);
+  list.resolve();
+  await page.getByText("This device", { exact: true }).waitFor();
   await atDeleteSection(t, page);
   await t.screenshot(page, "profile-delete-section-phone", { fullPage: false, caption: "A signed-in member lands on the section at once." });
   await inTheDark(t, page, "profile-delete-section-phone-dark");

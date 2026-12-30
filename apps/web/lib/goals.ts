@@ -3,6 +3,9 @@ import { withOrg } from "./org-link";
 /** Set in the browser while its last page load showed Goals in the menu. Names no person or team. */
 export const GOALS_NAV_COOKIE = "waka_goals";
 
+/** Set in the browser while its last page load had the unified Goals experience on. Names no person or team. */
+export const UNIFIED_GOALS_NAV_COOKIE = "waka_unified_goals";
+
 /** The page of a goal for a link outside the console. */
 export const goalLinkPath = (organizationId: string, id: string) => withOrg(`/goals/${id}`, organizationId);
 

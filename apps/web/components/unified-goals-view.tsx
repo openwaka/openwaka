@@ -1,0 +1,1109 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import {
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Code2,
+  Ellipsis,
+  Pencil,
+  Plus,
+  Search,
+  TrendingUp,
+  User,
+  Users,
+} from "lucide-react";
+import { toast } from "sonner";
+import { cn } from "cn";
+
+import { MemberTemplates } from "@/components/automation-templates";
+import { eventRoot } from "@/components/event-form-fields";
+import { GoalHandoverDialog, GoalPeopleDialog } from "@/components/goal-dialogs";
+import { goalEnded, useNow } from "@/components/goal-parts";
+import { PageLoadError } from "@/components/page-header";
+import { PersonAvatar } from "@/components/person-avatar";
+import { ReminderFormDialog, type ReminderFormMode } from "@/components/reminder-form-dialog";
+import { buttonVariants } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { GoalDetailModal, RecurringTaskModal } from "@/components/unified-goal-modals";
+import {
+  ActiveWakaIcon,
+  GoalCapModalLoader,
+  GoalVisibilityDialog,
+  formatVisibilityLabel,
+  useEventTriggerLabel,
+  useScheduleSummary,
+  useWaitingText,
+} from "@/components/unified-goal-shared";
+import { GoalListSkeleton } from "@/components/workbench-loading";
+import { useWorkbenchOrg } from "@/components/workbench-state";
+import { useChannelGoals, useGoals } from "@/hooks/use-goals";
+import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
+import { isOrgAdminRole } from "@/lib/api/org-role";
+import { changeOrgGoal } from "@/lib/api/real-client";
+import { authClient } from "@/lib/auth/client";
+import type { AutomationTemplate } from "@/lib/automation-templates";
+import { errorCopyKey } from "@/lib/error-copy";
+import { eventItems, type EventItem } from "@/lib/event-view-model";
+import { dateLabel, plain, soon } from "@/lib/goal-days";
+import type { GoalDetail, GoalSummary } from "@/lib/goals";
+import { useLocale, type TranslationKey } from "@/lib/i18n";
+import { loadErrorText, orgResources, useOrgResource } from "@/lib/org-data";
+import { useDemo, type ReminderItem } from "@/lib/state";
+import {
+  buildUnifiedGoals,
+  filterTeamGoals,
+  teamOwners,
+  type UnifiedGoalItem,
+  type UnifiedGoalStatus,
+} from "@/lib/unified-goals";
+
+const UNDO_TOAST_MS = 6_000;
+
+const HELP_CATEGORIES: { id: AutomationTemplate["category"]; labelKey: TranslationKey; icon: React.ComponentType<{ className?: string }> }[] = [
+  { id: "sales-growth", labelKey: "unifiedGoalsCatSales", icon: TrendingUp },
+  { id: "team-ops", labelKey: "unifiedGoalsCatTeam", icon: Users },
+  { id: "engineering", labelKey: "unifiedGoalsCatEngineering", icon: Code2 },
+  { id: "personal", labelKey: "unifiedGoalsCatPersonal", icon: User },
+];
+
+export function UnifiedGoalsView() {
+  return (
+    <React.Suspense fallback={<GoalListSkeleton />}>
+      <UnifiedGoalsContent />
+    </React.Suspense>
+  );
+}
+
+function UnifiedGoalsContent() {
+  const { t, locale } = useLocale();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const { orgId, role, billingEnabled } = useWorkbenchOrg();
+  const { state, dataSource, syncError, reloadWorkbench, toggleReminderStatus } = useDemo();
+  const { data: session } = authClient.useSession();
+  const currentUserName = session?.user?.name ?? null;
+  const isAdmin = isOrgAdminRole(role);
+
+  const goalsQuery = useGoals();
+  const channelGoalsQuery = useChannelGoals(true);
+  const eventList = useOrgResource(orgId ? orgResources.eventHandlers(orgId) : null);
+  const billingBalanceQuery = useOrgResource(billingEnabled && orgId ? orgResources.billingBalance(orgId) : null);
+  const teamOutOfCredits = React.useMemo(() => {
+    if (!billingEnabled) return false;
+    const raw = billingBalanceQuery.data?.balanceMicros;
+    if (typeof raw !== "string") return false;
+    try {
+      return BigInt(raw) <= BigInt(0);
+    } catch {
+      return false;
+    }
+  }, [billingEnabled, billingBalanceQuery.data?.balanceMicros]);
+
+  const activeTab = searchParams.get("tab") === "team" ? "team" : "mine";
+  const openGoalId = searchParams.get("goal");
+  const openTaskId = searchParams.get("task");
+  const openRunId = searchParams.get("run");
+  const newGoalHighlight = searchParams.get("new");
+
+  // Track optimistic status overrides (ST5) so checkbox toggles take effect immediately.
+  const [statusOverrides, setStatusOverrides] = React.useState<Record<string, UnifiedGoalStatus>>({});
+  const [mineCompletedOpen, setMineCompletedOpen] = React.useState(false);
+  const [teamCompletedOpen, setTeamCompletedOpen] = React.useState(false);
+  const [teamQuery, setTeamQuery] = React.useState("");
+  const [selectedOwnerIds, setSelectedOwnerIds] = React.useState<Set<string>>(() => new Set());
+  const [ownerMenuOpen, setOwnerMenuOpen] = React.useState(false);
+  const ownerMenuRef = React.useRef<HTMLDivElement | null>(null);
+
+  // Sub-dialogs launched from row `···` menus or category rows.
+  const [visibilityTarget, setVisibilityTarget] = React.useState<GoalSummary | null>(null);
+  const [capTarget, setCapTarget] = React.useState<{ goalId: string; mode: "cap" | "reopen" } | null>(null);
+  const [handoverTarget, setHandoverTarget] = React.useState<GoalSummary | null>(null);
+  const [handoverPeopleTarget, setHandoverPeopleTarget] = React.useState<GoalSummary | null>(null);
+  const [editReminderMode, setEditReminderMode] = React.useState<ReminderFormMode | null>(null);
+  const [templateCategory, setTemplateCategory] = React.useState<AutomationTemplate["category"] | null>(null);
+  const [handoverBusy, setHandoverBusy] = React.useState(false);
+
+  // Focus restoration when closing a modal (Esc / click outside / X).
+  const lastRowRef = React.useRef<HTMLElement | null>(null);
+  const lastRowKeyRef = React.useRef<string | null>(null);
+
+  // Close owner multi-select popover on Esc or outside click.
+  React.useEffect(() => {
+    if (!ownerMenuOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && !ownerMenuRef.current?.contains(event.target)) {
+        setOwnerMenuOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOwnerMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [ownerMenuOpen]);
+
+  const rawGoals = React.useMemo(
+    () => [...(goalsQuery.data?.goals ?? []), ...(channelGoalsQuery.data?.goals ?? [])],
+    [goalsQuery.data?.goals, channelGoalsQuery.data?.goals],
+  );
+  const rawEvents = React.useMemo(() => eventItems(eventList.data), [eventList.data]);
+
+  const lists = React.useMemo(() => {
+    const base = buildUnifiedGoals({
+      goals: rawGoals,
+      reminders: state.reminders,
+      events: rawEvents,
+      teamOutOfCredits,
+    });
+    if (Object.keys(statusOverrides).length === 0) return base;
+
+    const applyOverrides = (active: UnifiedGoalItem[], completed: UnifiedGoalItem[]) => {
+      const nextActive: UnifiedGoalItem[] = [];
+      const nextCompleted: UnifiedGoalItem[] = [];
+      for (const item of [...active, ...completed]) {
+        const override = statusOverrides[item.key];
+        const status = override ?? item.status;
+        const patched = override
+          ? {
+              ...item,
+              status,
+              canComplete: status === "active" ? (item.canComplete || item.canReopen) : false,
+              canReopen: status === "completed" ? (item.canReopen || item.canComplete) : false,
+            }
+          : item;
+        if (status === "active") nextActive.push(patched);
+        else nextCompleted.push(patched);
+      }
+      return { active: nextActive, completed: nextCompleted };
+    };
+
+    return {
+      mine: applyOverrides(base.mine.active, base.mine.completed),
+      team: applyOverrides(base.team.active, base.team.completed),
+    };
+  }, [rawGoals, rawEvents, state.reminders, statusOverrides, teamOutOfCredits]);
+
+  const reloadAll = React.useCallback(async () => {
+    await Promise.all([
+      goalsQuery.reload().catch(() => undefined),
+      channelGoalsQuery.reload().catch(() => undefined),
+      eventList.reload().catch(() => undefined),
+    ]);
+    reloadWorkbench();
+  }, [goalsQuery, channelGoalsQuery, eventList, reloadWorkbench]);
+
+  const setUrlParams = React.useCallback(
+    (mutate: (params: URLSearchParams) => void, mode: "push" | "replace" = "push") => {
+      const next = new URLSearchParams(searchParams.toString());
+      mutate(next);
+      const query = next.toString();
+      const href = query ? `/goals?${query}` : "/goals";
+      if (mode === "push") router.push(href, { scroll: false });
+      else router.replace(href, { scroll: false });
+    },
+    [router, searchParams],
+  );
+
+  const openModalForItem = (item: UnifiedGoalItem, trigger: HTMLElement | null) => {
+    lastRowRef.current = trigger;
+    lastRowKeyRef.current = item.key;
+    setUrlParams((params) => {
+      params.delete("goal");
+      params.delete("task");
+      params.delete("run");
+      if (item.kind === "goal") params.set("goal", item.id);
+      else params.set("task", item.id);
+    }, "push");
+  };
+
+  const closeModal = React.useCallback(() => {
+    setUrlParams((params) => {
+      params.delete("goal");
+      params.delete("task");
+      params.delete("run");
+    }, "replace");
+    const key = lastRowKeyRef.current;
+    window.requestAnimationFrame(() => {
+      if (lastRowRef.current && document.body.contains(lastRowRef.current)) {
+        lastRowRef.current.focus();
+      } else if (key) {
+        document.querySelector<HTMLElement>(`[data-goal-row-key="${CSS.escape(key)}"]`)?.focus();
+      }
+    });
+  }, [setUrlParams]);
+
+  const switchTab = (tab: "mine" | "team") => {
+    setUrlParams((params) => {
+      if (tab === "team") params.set("tab", "team");
+      else params.delete("tab");
+    }, "replace");
+  };
+
+  // ---- Complete / Reopen with immediate effect & 6s Undo toast (ST5) ----
+
+  async function mutateGoalCompletion(goal: Pick<GoalSummary, "id" | "title">, complete: boolean) {
+    if (!orgId) return;
+    const key = `goal:${goal.id}`;
+    const targetStatus: UnifiedGoalStatus = complete ? "completed" : "active";
+    setStatusOverrides((prev) => ({ ...prev, [key]: targetStatus }));
+
+    const res = await changeOrgGoal(orgId, goal.id, { action: complete ? "complete" : "reopen" });
+    if (res.status !== 200) {
+      setStatusOverrides((prev) => {
+        const copy = { ...prev };
+        delete copy[key];
+        return copy;
+      });
+      const code = typeof res.body.error === "string" ? res.body.error : `HTTP ${res.status}`;
+      if (!complete && code === "goal_cap_too_low") {
+        // Reopening a credits-capped completed goal requires raising the cap in the same PATCH { action: "reopen", capCredits } call.
+        toast.error(t("goalsErrorCap"));
+        setCapTarget({ goalId: goal.id, mode: "reopen" });
+      } else {
+        toast.error(t(errorCopyKey(code)));
+      }
+      return;
+    }
+
+    await goalsQuery.reload().catch(() => undefined);
+    setStatusOverrides((prev) => {
+      const copy = { ...prev };
+      delete copy[key];
+      return copy;
+    });
+
+    toast(t(complete ? "unifiedGoalsToastCompleted" : "unifiedGoalsToastReopened"), {
+      duration: UNDO_TOAST_MS,
+      action: {
+        label: t("skillsUndo"),
+        onClick: () => {
+          void mutateGoalCompletion(goal, !complete);
+        },
+      },
+    });
+  }
+
+  async function mutateReminderCompletion(reminder: ReminderItem, complete: boolean) {
+    const key = `schedule:${reminder.id}`;
+    const targetStatus: UnifiedGoalStatus = complete ? "completed" : "active";
+    setStatusOverrides((prev) => ({ ...prev, [key]: targetStatus }));
+
+    const res = await toggleReminderStatus(reminder.id);
+    if (!res.ok) {
+      setStatusOverrides((prev) => {
+        const copy = { ...prev };
+        delete copy[key];
+        return copy;
+      });
+      toast.error(t(errorCopyKey(res.error)));
+      return;
+    }
+
+    setStatusOverrides((prev) => {
+      const copy = { ...prev };
+      delete copy[key];
+      return copy;
+    });
+
+    toast(t(complete ? "unifiedGoalsToastCompleted" : "unifiedGoalsToastReopened"), {
+      duration: UNDO_TOAST_MS,
+      action: {
+        label: t("skillsUndo"),
+        onClick: () => {
+          void mutateReminderCompletion(reminder, !complete);
+        },
+      },
+    });
+  }
+
+  async function mutateEventCompletion(event: EventItem, complete: boolean) {
+    if (!orgId) return;
+    const key = `event:${event.id}`;
+    const targetStatus: UnifiedGoalStatus = complete ? "completed" : "active";
+    setStatusOverrides((prev) => ({ ...prev, [key]: targetStatus }));
+
+    const res = await fetch(`${eventRoot(orgId)}/handlers/${event.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: complete ? "paused" : "active" }),
+    });
+    if (!res.ok) {
+      setStatusOverrides((prev) => {
+        const copy = { ...prev };
+        delete copy[key];
+        return copy;
+      });
+      toast.error(t("errorGeneric"));
+      return;
+    }
+
+    await eventList.reload().catch(() => undefined);
+    setStatusOverrides((prev) => {
+      const copy = { ...prev };
+      delete copy[key];
+      return copy;
+    });
+
+    toast(t(complete ? "unifiedGoalsToastCompleted" : "unifiedGoalsToastReopened"), {
+      duration: UNDO_TOAST_MS,
+      action: {
+        label: t("skillsUndo"),
+        onClick: () => {
+          void mutateEventCompletion(event, !complete);
+        },
+      },
+    });
+  }
+
+  const handleToggleItem = (item: UnifiedGoalItem, complete: boolean) => {
+    if (item.kind === "goal" && item.goal) return mutateGoalCompletion(item.goal, complete);
+    if (item.kind === "schedule" && item.reminder) return mutateReminderCompletion(item.reminder, complete);
+    if (item.kind === "event" && item.event) return mutateEventCompletion(item.event, complete);
+    return Promise.resolve();
+  };
+
+  // Loading & error states
+  const initialLoading = !goalsQuery.data && !goalsQuery.error && dataSource !== "live" && !syncError;
+  if (initialLoading) return <GoalListSkeleton />;
+
+  const fatalError = !goalsQuery.data && goalsQuery.error;
+
+  // Team filtering (T1–T3)
+  const allTeamItems = [...lists.team.active, ...lists.team.completed];
+  const owners = teamOwners(allTeamItems);
+  const teamFiltering = teamQuery.trim().length > 0 || selectedOwnerIds.size > 0;
+  const teamActiveFiltered = filterTeamGoals(lists.team.active, { query: teamQuery, ownerIds: selectedOwnerIds });
+  const teamCompletedFiltered = filterTeamGoals(lists.team.completed, { query: teamQuery, ownerIds: selectedOwnerIds });
+  const teamFilteredCount = teamActiveFiltered.length + teamCompletedFiltered.length;
+  const showTeamCompleted = teamCompletedOpen || teamFiltering;
+
+  const toggleOwnerFilter = (id: string) => {
+    setSelectedOwnerIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const selectedOwnerLabel = () => {
+    if (selectedOwnerIds.size === 0) return t("unifiedGoalsOwnerAll");
+    const chosen = owners.filter((o) => selectedOwnerIds.has(o.id)).map((o) => o.name);
+    const sep = locale === "zh" ? "、" : ", ";
+    if (chosen.length <= 2) return chosen.join(sep);
+    return `${chosen.slice(0, 2).join(sep)} +${chosen.length - 2}`;
+  };
+
+  return (
+    <div className="@container/pane">
+      <div className="mx-auto w-full max-w-[760px] px-8 py-12 @max-[640px]/pane:px-4 @max-[640px]/pane:py-6">
+        {/* Header (L1, L9): Title + ··· with ONLY "Automations" */}
+        <header className="flex items-center justify-between gap-4">
+          <h1 className="text-2.5xl leading-9 font-semibold tracking-[-0.01em] text-foreground">{t("navGoals")}</h1>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              aria-label={t("goalsMore")}
+              className={cn(buttonVariants({ variant: "ghost", size: "icon-sm" }), "rounded-full text-muted-foreground hover:text-foreground")}
+            >
+              <Ellipsis aria-hidden className="size-5" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-44">
+              <DropdownMenuItem onClick={() => router.push("/reminders")}>
+                {t("remindersTitle")}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </header>
+
+        {/* Mine / Team pill tabs (G3, G13) */}
+        <div role="tablist" aria-label={t("unifiedGoalsTabLabel")} className="mt-4 flex items-center gap-2">
+          {(["mine", "team"] as const).map((tab) => {
+            const selected = activeTab === tab;
+            return (
+              <button
+                key={tab}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                onClick={() => switchTab(tab)}
+                className={cn(
+                  "rounded-full px-3 py-1.5 text-sm transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                  selected
+                    ? "bg-muted font-semibold text-foreground"
+                    : "font-medium text-muted-foreground hover:bg-row-hover hover:text-foreground",
+                )}
+              >
+                {t(tab === "mine" ? "goalsMine" : "goalsTeam")}
+              </button>
+            );
+          })}
+        </div>
+
+        {fatalError ? (
+          <div className="mt-6">
+            <PageLoadError
+              message={t("syncError", { error: t(errorCopyKey(loadErrorText(goalsQuery.error!))) })}
+              onRetry={() => void reloadAll()}
+            />
+          </div>
+        ) : null}
+        {syncError ? (
+          <div className="mt-4">
+            <PageLoadError message={t("syncError", { error: t(errorCopyKey(syncError)) })} onRetry={reloadWorkbench} />
+          </div>
+        ) : null}
+
+        {/* ---- MINE TAB ---- */}
+        {activeTab === "mine" ? (
+          <div className="mt-8 space-y-8">
+            {/* In progress */}
+            {lists.mine.active.length > 0 ? (
+              <section aria-labelledby="unified-goals-active-heading" className="space-y-3">
+                <h2 id="unified-goals-active-heading" className="flex items-center gap-2 text-2sm font-semibold text-success">
+                  <ActiveWakaIcon />
+                  {t("unifiedGoalsInProgress")}
+                </h2>
+                <ul className="space-y-1">
+                  {lists.mine.active.map((item) => (
+                    <UnifiedGoalRow
+                      key={item.key}
+                      item={item}
+                      teamTab={false}
+                      isAdmin={isAdmin}
+                      billingEnabled={billingEnabled}
+                      currentUserName={currentUserName}
+                      highlighted={Boolean(newGoalHighlight && item.id === newGoalHighlight)}
+                      onOpen={openModalForItem}
+                      onToggleComplete={(complete) => void handleToggleItem(item, complete)}
+                      onVisibility={(goal) => setVisibilityTarget(goal)}
+                      onCap={(id) => setCapTarget({ goalId: id, mode: "cap" })}
+                      onHandover={(goal) => setHandoverTarget(goal)}
+                      onEditReminder={(reminder) => setEditReminderMode({ kind: "edit", item: reminder })}
+                    />
+                  ))}
+                </ul>
+              </section>
+            ) : null}
+
+            {/* Completed N (collapsed by default, L7) */}
+            {lists.mine.completed.length > 0 ? (
+              <section className="space-y-2">
+                <h2>
+                  <button
+                    type="button"
+                    aria-expanded={mineCompletedOpen}
+                    onClick={() => setMineCompletedOpen((prev) => !prev)}
+                    className="inline-flex items-center gap-2 rounded-md py-1 text-2sm font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  >
+                    <CheckCircle2 aria-hidden className="size-4" strokeWidth={1.8} />
+                    <span className="tabular-nums">{t("unifiedGoalsCompletedCount", { count: lists.mine.completed.length })}</span>
+                    <ChevronRight
+                      aria-hidden
+                      className={cn("size-4 transition-transform duration-150 motion-reduce:transition-none", mineCompletedOpen && "rotate-90")}
+                    />
+                  </button>
+                </h2>
+                {mineCompletedOpen ? (
+                  <ul className="space-y-1">
+                    {lists.mine.completed.map((item) => (
+                      <UnifiedGoalRow
+                        key={item.key}
+                        item={item}
+                        teamTab={false}
+                        isAdmin={isAdmin}
+                        billingEnabled={billingEnabled}
+                        currentUserName={currentUserName}
+                        highlighted={false}
+                        onOpen={openModalForItem}
+                        onToggleComplete={(complete) => void handleToggleItem(item, complete)}
+                        onVisibility={(goal) => setVisibilityTarget(goal)}
+                        onCap={(id) => setCapTarget({ goalId: id, mode: "cap" })}
+                        onHandover={(goal) => setHandoverTarget(goal)}
+                        onEditReminder={(reminder) => setEditReminderMode({ kind: "edit", item: reminder })}
+                      />
+                    ))}
+                  </ul>
+                ) : null}
+              </section>
+            ) : null}
+
+            {/* What I can handle for you (4 categories + "Something else? Just tell me") */}
+            <section aria-labelledby="unified-goals-help-heading" className="space-y-2">
+              <h2 id="unified-goals-help-heading" className="text-sm font-semibold text-foreground">
+                {t("unifiedGoalsHelpHeading")}
+              </h2>
+              <div className="space-y-0.5">
+                {HELP_CATEGORIES.map(({ id, labelKey, icon: Icon }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setTemplateCategory(id)}
+                    className="-mx-2 flex w-[calc(100%+16px)] items-center gap-3 rounded-lg px-2 py-3 text-left text-sm font-medium text-foreground transition-colors duration-150 hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                  >
+                    <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                    <span className="min-w-0 flex-1">{t(labelKey)}</span>
+                    <ChevronRight aria-hidden className="size-4 shrink-0 text-subtle-foreground" />
+                  </button>
+                ))}
+                <Link
+                  href="/goals/new"
+                  className="-mx-2 flex w-[calc(100%+16px)] items-center gap-3 rounded-lg px-2 py-3 text-left text-sm font-medium text-foreground transition-colors duration-150 hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                >
+                  <Plus aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                  <span className="min-w-0 flex-1">{t("unifiedGoalsOtherPrompt")}</span>
+                  <ChevronRight aria-hidden className="size-4 shrink-0 text-subtle-foreground" />
+                </Link>
+              </div>
+            </section>
+          </div>
+        ) : (
+          /* ---- TEAM TAB (T1–T3, 31.png, 32.png, 37.png) ---- */
+          <div className="mt-6 space-y-6">
+            {allTeamItems.length === 0 ? (
+              <p className="py-16 text-center text-sm text-muted-foreground">{t("unifiedGoalsTeamEmpty")}</p>
+            ) : (
+              <>
+                {/* Search + multi-select owner filter */}
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <div className="relative flex-1">
+                    <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <input
+                      type="search"
+                      aria-label={t("unifiedGoalsTeamSearch")}
+                      placeholder={t("unifiedGoalsTeamSearch")}
+                      value={teamQuery}
+                      onChange={(event) => setTeamQuery(event.target.value)}
+                      className="h-10 w-full rounded-xl border border-input bg-card pr-3 pl-10 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring"
+                    />
+                  </div>
+                  {owners.length > 0 ? (
+                    <div ref={ownerMenuRef} className="relative shrink-0">
+                      <button
+                        type="button"
+                        aria-expanded={ownerMenuOpen}
+                        aria-haspopup="listbox"
+                        aria-label={`${t("unifiedGoalsOwnerLabel")}：${selectedOwnerLabel()}`}
+                        onClick={() => setOwnerMenuOpen((prev) => !prev)}
+                        className={cn(
+                          "inline-flex h-10 w-full items-center justify-between gap-2 rounded-xl border px-3 text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:w-auto sm:min-w-36",
+                          selectedOwnerIds.size > 0
+                            ? "border-primary bg-primary/5 text-primary"
+                            : "border-input bg-card text-foreground hover:bg-row-hover",
+                        )}
+                      >
+                        <span className="truncate">{selectedOwnerLabel()}</span>
+                        <ChevronDown aria-hidden className={cn("size-4 shrink-0 transition-transform duration-150", ownerMenuOpen && "rotate-180")} />
+                      </button>
+
+                      {ownerMenuOpen ? (
+                        <div className="absolute right-0 z-30 mt-2 w-60 rounded-xl border border-border bg-popover p-2 shadow-overlay">
+                          <div className="flex items-center justify-between px-2 py-1.5 text-2sm">
+                            <span className="font-medium text-muted-foreground">{t("unifiedGoalsOwnerLabel")}</span>
+                            {selectedOwnerIds.size > 0 ? (
+                              <button
+                                type="button"
+                                onClick={() => setSelectedOwnerIds(new Set())}
+                                className="font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                              >
+                                {t("unifiedGoalsOwnerClear")}
+                              </button>
+                            ) : null}
+                          </div>
+                          <ul role="listbox" aria-label={t("unifiedGoalsOwnerLabel")} aria-multiselectable="true" className="mt-1 max-h-60 overflow-y-auto">
+                            {owners.map((owner) => {
+                              const selected = selectedOwnerIds.has(owner.id);
+                              return (
+                                <li
+                                  key={owner.id}
+                                  role="option"
+                                  aria-selected={selected}
+                                  onClick={() => toggleOwnerFilter(owner.id)}
+                                  onKeyDown={(event) => {
+                                    if (event.key === "Enter" || event.key === " ") {
+                                      event.preventDefault();
+                                      toggleOwnerFilter(owner.id);
+                                    }
+                                  }}
+                                  tabIndex={0}
+                                  className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-sm text-foreground transition-colors duration-150 hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                                >
+                                  <span
+                                    aria-hidden
+                                    className={cn(
+                                      "flex size-4 shrink-0 items-center justify-center rounded-xs border",
+                                      selected ? "border-primary bg-primary text-primary-foreground" : "border-input bg-card",
+                                    )}
+                                  >
+                                    {selected ? <Check className="size-3" strokeWidth={2.5} /> : null}
+                                  </span>
+                                  <PersonAvatar id={owner.id} label={owner.name} className="size-6 text-xs" />
+                                  <span className="min-w-0 flex-1 truncate">{owner.name}</span>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+
+                {/* Filtered result count */}
+                {teamFiltering ? (
+                  <p role="status" className="text-2sm text-muted-foreground tabular-nums">
+                    {t(teamFilteredCount === 1 ? "unifiedGoalsResultCountOne" : "unifiedGoalsResultCount", { count: teamFilteredCount })}
+                  </p>
+                ) : null}
+
+                {teamFilteredCount === 0 ? (
+                  <p className="py-12 text-center text-sm text-muted-foreground">{t("unifiedGoalsTeamNoMatch")}</p>
+                ) : (
+                  <div className="space-y-8">
+                    {teamActiveFiltered.length > 0 ? (
+                      <section aria-labelledby="unified-team-active-heading" className="space-y-3">
+                        <h2 id="unified-team-active-heading" className="flex items-center gap-2 text-2sm font-semibold text-success">
+                          <ActiveWakaIcon />
+                          {t("unifiedGoalsInProgress")}
+                        </h2>
+                        <ul className="space-y-1">
+                          {teamActiveFiltered.map((item) => (
+                            <UnifiedGoalRow
+                              key={item.key}
+                              item={item}
+                              teamTab
+                              isAdmin={isAdmin}
+                              billingEnabled={billingEnabled}
+                              currentUserName={currentUserName}
+                              highlighted={false}
+                              onOpen={openModalForItem}
+                              onToggleComplete={(complete) => void handleToggleItem(item, complete)}
+                              onVisibility={(goal) => setVisibilityTarget(goal)}
+                              onCap={(id) => setCapTarget({ goalId: id, mode: "cap" })}
+                              onHandover={(goal) => setHandoverTarget(goal)}
+                              onEditReminder={(reminder) => setEditReminderMode({ kind: "edit", item: reminder })}
+                            />
+                          ))}
+                        </ul>
+                      </section>
+                    ) : null}
+
+                    {teamCompletedFiltered.length > 0 ? (
+                      <section className="space-y-2">
+                        <h2>
+                          <button
+                            type="button"
+                            aria-expanded={showTeamCompleted}
+                            onClick={() => setTeamCompletedOpen((prev) => !prev)}
+                            className="inline-flex items-center gap-2 rounded-md py-1 text-2sm font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                          >
+                            <CheckCircle2 aria-hidden className="size-4" strokeWidth={1.8} />
+                            <span className="tabular-nums">{t("unifiedGoalsCompletedCount", { count: teamCompletedFiltered.length })}</span>
+                            <ChevronRight
+                              aria-hidden
+                              className={cn("size-4 transition-transform duration-150 motion-reduce:transition-none", showTeamCompleted && "rotate-90")}
+                            />
+                          </button>
+                        </h2>
+                        {showTeamCompleted ? (
+                          <ul className="space-y-1">
+                            {teamCompletedFiltered.map((item) => (
+                              <UnifiedGoalRow
+                                key={item.key}
+                                item={item}
+                                teamTab
+                                isAdmin={isAdmin}
+                                billingEnabled={billingEnabled}
+                                currentUserName={currentUserName}
+                                highlighted={false}
+                                onOpen={openModalForItem}
+                                onToggleComplete={(complete) => void handleToggleItem(item, complete)}
+                                onVisibility={(goal) => setVisibilityTarget(goal)}
+                                onCap={(id) => setCapTarget({ goalId: id, mode: "cap" })}
+                                onHandover={(goal) => setHandoverTarget(goal)}
+                                onEditReminder={(reminder) => setEditReminderMode({ kind: "edit", item: reminder })}
+                              />
+                            ))}
+                          </ul>
+                        ) : null}
+                      </section>
+                    ) : null}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* ---- URL-driven Modals (?goal= / ?task=&run=) ---- */}
+      {openGoalId ? (
+        <GoalDetailModal
+          goalId={openGoalId}
+          teamOutOfCredits={teamOutOfCredits}
+          finalFocus={lastRowRef}
+          onClose={closeModal}
+          onListChanged={reloadAll}
+          onReplaced={(newId) =>
+            setUrlParams((params) => {
+              params.set("goal", newId);
+            }, "replace")
+          }
+          onToggleComplete={async (goal: GoalDetail, complete: boolean) => {
+            await mutateGoalCompletion(goal, complete);
+          }}
+        />
+      ) : null}
+
+      {!openGoalId && openTaskId ? (
+        <RecurringTaskModal
+          taskId={openTaskId}
+          selectedRunId={openRunId}
+          events={rawEvents}
+          finalFocus={lastRowRef}
+          onClose={closeModal}
+          onEventChanged={() => eventList.reload()}
+          onToggleReminder={mutateReminderCompletion}
+          onToggleEvent={mutateEventCompletion}
+        />
+      ) : null}
+
+      {/* ---- Row Action Sub-dialogs ---- */}
+      <GoalVisibilityDialog
+        open={visibilityTarget !== null}
+        goal={visibilityTarget}
+        onClose={() => setVisibilityTarget(null)}
+        onChanged={reloadAll}
+      />
+
+      <GoalCapModalLoader
+        goalId={capTarget?.goalId ?? null}
+        mode={capTarget?.mode ?? "cap"}
+        onClose={() => setCapTarget(null)}
+        onSaved={reloadAll}
+      />
+
+      {handoverTarget && orgId ? (
+        <GoalHandoverDialog
+          open
+          people={handoverTarget.people ?? []}
+          busy={handoverBusy}
+          onClose={() => setHandoverTarget(null)}
+          onAdd={() => {
+            setHandoverPeopleTarget(handoverTarget);
+            setHandoverTarget(null);
+          }}
+          onOffer={async (memberId) => {
+            setHandoverBusy(true);
+            const { status, body } = await changeOrgGoal(orgId, handoverTarget.id, { action: "offer", memberId });
+            setHandoverBusy(false);
+            if (status !== 200) return typeof body.error === "string" ? body.error : `HTTP ${status}`;
+            setHandoverTarget(null);
+            await reloadAll();
+            return null;
+          }}
+        />
+      ) : null}
+
+      {handoverPeopleTarget && orgId ? (
+        <GoalPeopleDialog
+          open
+          people={handoverPeopleTarget.people ?? []}
+          ended={goalEnded(handoverPeopleTarget)}
+          busy={handoverBusy}
+          onClose={() => setHandoverPeopleTarget(null)}
+          onSave={async (memberIds) => {
+            setHandoverBusy(true);
+            const { status, body } = await changeOrgGoal(orgId, handoverPeopleTarget.id, { action: "people", memberIds });
+            setHandoverBusy(false);
+            if (status !== 200) return typeof body.error === "string" ? body.error : `HTTP ${status}`;
+            const target = handoverPeopleTarget;
+            setHandoverPeopleTarget(null);
+            await reloadAll();
+            setHandoverTarget(target);
+            return null;
+          }}
+        />
+      ) : null}
+
+      <ReminderFormDialog
+        mode={editReminderMode}
+        onClose={() => setEditReminderMode(null)}
+        onSaved={() => reloadWorkbench()}
+      />
+
+      {/* Category template picker dialog (Transitional rule) */}
+      <Dialog open={templateCategory !== null} onOpenChange={(next) => { if (!next) setTemplateCategory(null); }}>
+        <DialogContent className="max-h-[88dvh] overflow-y-auto sm:max-w-[560px]">
+          <DialogHeader className="pr-8">
+            <DialogTitle>
+              {templateCategory
+                ? t(HELP_CATEGORIES.find((cat) => cat.id === templateCategory)?.labelKey ?? "unifiedGoalsHelpHeading")
+                : t("unifiedGoalsHelpHeading")}
+            </DialogTitle>
+          </DialogHeader>
+          {orgId && templateCategory ? (
+            <MemberTemplates
+              key={templateCategory}
+              orgId={orgId}
+              locale={locale}
+              initialCategory={templateCategory}
+              onDone={() => {
+                setTemplateCategory(null);
+                void reloadAll();
+              }}
+            />
+          ) : null}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+// ---- Individual Row ----
+
+function UnifiedGoalRow({
+  item,
+  teamTab,
+  isAdmin,
+  billingEnabled,
+  currentUserName,
+  highlighted,
+  onOpen,
+  onToggleComplete,
+  onVisibility,
+  onCap,
+  onHandover,
+  onEditReminder,
+}: {
+  item: UnifiedGoalItem;
+  teamTab: boolean;
+  isAdmin: boolean;
+  billingEnabled: boolean;
+  currentUserName: string | null;
+  highlighted: boolean;
+  onOpen: (item: UnifiedGoalItem, trigger: HTMLElement | null) => void;
+  onToggleComplete: (complete: boolean) => void;
+  onVisibility: (goal: GoalSummary) => void;
+  onCap: (goalId: string) => void;
+  onHandover: (goal: GoalSummary) => void;
+  onEditReminder: (reminder: ReminderItem) => void;
+}) {
+  const { t, locale } = useLocale();
+  const timeZone = useMemberTimeZone();
+  const now = useNow();
+  const waitingText = useWaitingText();
+  const scheduleSummary = useScheduleSummary();
+  const eventTriggerLabel = useEventTriggerLabel();
+  const router = useRouter();
+
+  const completed = item.status === "completed";
+  const visibilityText = formatVisibilityLabel(item, locale, t, { teamTab, currentUserName });
+
+  // Single-line description (L3)
+  let description = "";
+  if (item.kind === "goal" && item.goal) {
+    if (completed && item.goal.endedAt) {
+      description = dateLabel(item.goal.endedAt, timeZone, locale);
+    } else if (item.goal.progress) {
+      description = plain(item.goal.progress);
+    } else if (item.goal.steps.total > 0) {
+      description = t("unifiedGoalsStepProgress", { done: item.goal.steps.done, total: item.goal.steps.total });
+    } else if (item.goal.nextCheckAt) {
+      description = soon(item.goal.nextCheckAt, now, timeZone, locale);
+    }
+  } else if (item.kind === "schedule" && item.reminder) {
+    description = scheduleSummary(item.reminder);
+  } else if (item.kind === "event" && item.event) {
+    description = eventTriggerLabel(item.event.source);
+  }
+
+  // Row menu actions — strictly respecting backend permissions & transitional rules
+  const goal = item.goal;
+  const reminder = item.reminder;
+  const canDiscuss = Boolean(goal);
+  const canVisibility = Boolean(goal && goal.mine && goal.app === "web");
+  const canCap = Boolean(goal && billingEnabled && !completed && (goal.mine || (isAdmin && goal.visibility === "org")));
+  const canHandover = Boolean(goal && goal.mine && goal.app === "web" && !goalEnded(goal));
+  const canEditSchedule = Boolean(reminder && reminder.canManage && reminder.status !== "cancelled");
+  const canCompleteAction = item.canComplete;
+  const canReopenAction = item.canReopen;
+  const hasMenu = canDiscuss || canVisibility || canCap || canHandover || canEditSchedule || canCompleteAction || canReopenAction;
+
+  // On Team tab, hide menu unless admin has a permitted action (D7, 31.png).
+  const showMenu = teamTab ? (canCap || canEditSchedule || canCompleteAction || canReopenAction) : hasMenu;
+
+  const showCheckbox = !teamTab && (completed ? item.canReopen : item.canComplete);
+  const showMutedCheck = !teamTab && completed && !item.canReopen;
+
+  return (
+    <li
+      className={cn(
+        "group/row -mx-2 flex items-start gap-3 rounded-lg px-2 py-3 transition-colors duration-150 hover:bg-row-hover",
+        highlighted && "bg-primary/5",
+      )}
+    >
+      {/* Left indicator: checkbox on Mine, owner avatar on Team */}
+      {teamTab ? (
+        <span className="mt-0.5 shrink-0">
+          <PersonAvatar id={item.owner.id} label={item.owner.name} className="size-7 text-xs" />
+        </span>
+      ) : showCheckbox ? (
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={completed}
+          aria-label={t(completed ? "unifiedGoalsReopenAria" : "unifiedGoalsMarkCompleteAria", { title: item.title })}
+          onClick={() => onToggleComplete(!completed)}
+          className={cn(
+            "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-sm border transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+            completed
+              ? "border-primary bg-primary text-primary-foreground hover:bg-primary-hover"
+              : "border-input bg-card hover:border-input-hover",
+          )}
+        >
+          {completed ? <Check aria-hidden className="size-3.5" strokeWidth={2.5} /> : null}
+        </button>
+      ) : showMutedCheck ? (
+        <span
+          aria-hidden
+          className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-sm bg-muted text-muted-foreground"
+        >
+          <Check className="size-3.5" strokeWidth={2.5} />
+        </span>
+      ) : (
+        <span aria-hidden className="mt-0.5 size-5 shrink-0" />
+      )}
+
+      {/* Middle: title + description button, plus separate waiting prompt button (L5) */}
+      <div className="min-w-0 flex-1">
+        <button
+          type="button"
+          data-goal-row-key={item.key}
+          onClick={(event) => onOpen(item, event.currentTarget)}
+          className="block w-full rounded-xs text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        >
+          <span className={cn("block text-md leading-snug font-semibold break-words", completed ? "text-muted-foreground" : "text-foreground")}>
+            {item.title}
+          </span>
+          {teamTab ? (
+            <span className="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-2sm text-muted-foreground">
+              <span className="font-medium">{item.owner.name}</span>
+              {description ? <span className="min-w-0 break-words">{description}</span> : null}
+            </span>
+          ) : description ? (
+            <span className="mt-0.5 block text-2sm break-words text-muted-foreground">{description}</span>
+          ) : null}
+        </button>
+
+        {item.waiting ? (
+          item.kind === "goal" ? (
+            <Link
+              href={item.waiting.kind === "team_credits" && isAdmin ? "/billing" : `/goals/${item.id}`}
+              className={cn(
+                "mt-1 inline-block rounded-xs text-2sm font-medium break-words hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                item.waiting.tone === "danger"
+                  ? "text-destructive"
+                  : item.waiting.tone === "warning"
+                    ? "text-warning"
+                    : "text-muted-foreground",
+              )}
+            >
+              {waitingText(item.waiting)}
+            </Link>
+          ) : (
+            <button
+              type="button"
+              onClick={(event) => onOpen(item, event.currentTarget)}
+              className={cn(
+                "mt-1 block rounded-xs text-left text-2sm font-medium break-words hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                item.waiting.tone === "danger"
+                  ? "text-destructive"
+                  : item.waiting.tone === "warning"
+                    ? "text-warning"
+                    : "text-muted-foreground",
+              )}
+            >
+              {waitingText(item.waiting)}
+            </button>
+          )
+        ) : null}
+      </div>
+
+      {/* Right: visibility label + hover/focus ··· menu */}
+      <div className="flex shrink-0 items-center gap-2 pt-0.5">
+        {visibilityText ? (
+          <span className="inline-flex items-center gap-1 text-xs text-subtle-foreground">
+            <Users aria-hidden className="size-3.5" strokeWidth={1.7} />
+            <span className="max-w-28 truncate">{visibilityText}</span>
+          </span>
+        ) : null}
+
+        {showMenu ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              aria-label={t("rowActions")}
+              className={cn(
+                buttonVariants({ variant: "ghost", size: "icon-sm" }),
+                "size-7 rounded-full text-muted-foreground opacity-0 transition-opacity duration-150 group-focus-within/row:opacity-100 group-hover/row:opacity-100 hover:text-foreground data-popup-open:opacity-100 pointer-coarse:opacity-100 @max-[640px]/pane:opacity-100",
+              )}
+            >
+              <Ellipsis aria-hidden className="size-4" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-44">
+              {!teamTab && canDiscuss && goal ? (
+                <DropdownMenuItem onClick={() => router.push(`/goals/${goal.id}`)}>
+                  {t("unifiedGoalsActionDiscuss")}
+                </DropdownMenuItem>
+              ) : null}
+              {!teamTab && canVisibility && goal ? (
+                <DropdownMenuItem onClick={() => onVisibility(goal)}>
+                  {t("unifiedGoalsActionVisibility")}
+                </DropdownMenuItem>
+              ) : null}
+              {canCap && goal ? (
+                <DropdownMenuItem onClick={() => onCap(goal.id)}>
+                  {t("goalsCap")}
+                </DropdownMenuItem>
+              ) : null}
+              {!teamTab && canHandover && goal ? (
+                <DropdownMenuItem onClick={() => onHandover(goal)}>
+                  {t("goalsHandover")}
+                </DropdownMenuItem>
+              ) : null}
+              {canEditSchedule && reminder ? (
+                <DropdownMenuItem onClick={() => onEditReminder(reminder)}>
+                  <Pencil aria-hidden className="size-4" />
+                  {t("remindersActionEdit")}
+                </DropdownMenuItem>
+              ) : null}
+              {(canCompleteAction || canReopenAction) &&
+              (canDiscuss || canVisibility || canCap || canHandover || canEditSchedule) ? (
+                <DropdownMenuSeparator />
+              ) : null}
+              {canCompleteAction ? (
+                <DropdownMenuItem onClick={() => onToggleComplete(true)}>
+                  {t("unifiedGoalsActionMarkComplete")}
+                </DropdownMenuItem>
+              ) : null}
+              {canReopenAction ? (
+                <DropdownMenuItem onClick={() => onToggleComplete(false)}>
+                  {t("unifiedGoalsActionReopen")}
+                </DropdownMenuItem>
+              ) : null}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : null}
+      </div>
+    </li>
+  );
+}

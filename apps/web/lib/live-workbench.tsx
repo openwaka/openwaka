@@ -56,11 +56,13 @@ export function LiveWorkbenchProvider({
   orgId,
   role,
   loading,
+  unifiedGoals = false,
   children,
 }: {
   orgId: string | null;
   role: string | null;
   loading: boolean;
+  unifiedGoals?: boolean;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -149,9 +151,9 @@ export function LiveWorkbenchProvider({
   }, [applyChannelPayload, orgId]);
 
   // Only these pages read the tasks and channels: they are first read when one of them opens, and polled while it is open.
-  // Setup reads them for the targets of its first task.
+  // Setup reads them for the targets of its first task. Unified Goals also lists recurring tasks alongside goals.
   const usesWorkbenchData =
-    pathname === "/chat" || pathname === "/setup" || pathname.startsWith("/channels") || pathname.startsWith("/reminders");
+    pathname === "/chat" || pathname === "/setup" || pathname.startsWith("/channels") || pathname.startsWith("/reminders") || (unifiedGoals && pathname === "/goals");
   const loadedRef = useRef(false);
   useEffect(() => {
     loadedRef.current = loaded;
@@ -169,8 +171,8 @@ export function LiveWorkbenchProvider({
     };
   }, [orgId, reload, usesWorkbenchData]);
 
-  // On return to Scheduled tasks, refresh tasks and channels in the background while displaying cached data.
-  const showsReminders = pathname.startsWith("/reminders");
+  // On return to Scheduled tasks (or Unified Goals), refresh tasks and channels in the background while displaying cached data.
+  const showsReminders = pathname.startsWith("/reminders") || (unifiedGoals && pathname === "/goals");
   useEffect(() => {
     if (!orgId || !showsReminders || !loadedRef.current) return;
     void reload();

@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useChat } from "@chat-adapter/web/react";
 import { APICallError, DefaultChatTransport, generateId, type UIMessage } from "ai";
 import { toast } from "sonner";
-import { ArrowUp, ArrowUpRight, CalendarClock, Check, ChevronRight, Paperclip, Square, X, type LucideIcon } from "lucide-react";
+import { ArrowUp, ArrowUpRight, CalendarClock, Check, Paperclip, Square, X, type LucideIcon } from "lucide-react";
 // Streamdown's word-by-word fade-in for the reply that is still streaming.
 import "streamdown/styles.css";
 
@@ -27,8 +27,9 @@ import { COMPOSER_FIELD_CLASSES, ComposerSkillMirror, UserMessageText } from "@/
 import { ComposerModelPicker } from "@/components/composer-model-picker";
 import { useModelSettings } from "@/components/model-picker";
 import { PageLoadError } from "@/components/page-header";
+import { Button } from "@/components/ui/button";
 import { WakaMark } from "@/components/waka-mark";
-import { ChatSkeleton } from "@/components/workbench-loading";
+import { CHAT_HEIGHT, ChatSkeleton } from "@/components/workbench-loading";
 import { ComposerAttachments, fileParts, UserAttachments, useChatAttachments } from "@/components/chat-attachments";
 import { ChatQueue } from "@/components/chat-queue";
 import { CHAT_UPLOAD_MAX_FILES } from "@waka/protocol/chat-upload-limits";
@@ -40,6 +41,7 @@ import { useWorkbenchOrg } from "@/components/workbench-state";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 import type { ChatAppId } from "@/lib/chat-apps";
 import { useLocale } from "@/lib/i18n";
+import { jobTitle } from "@/lib/job-title";
 import { MODEL_USE_DEFAULT, composerTiers, modelDisplayName, type ComposerTier } from "@/lib/model-catalog";
 import { modelCommandPrefix, parseModelCommand, type ModelCommand } from "@/lib/model-command";
 import { orgResources, useOrgResource } from "@/lib/org-data";
@@ -80,7 +82,6 @@ import {
   type PromptHistoryEntry,
   type ResolvedMessagePrompt,
 } from "@waka/protocol/web-chat";
-import type { JobDetail } from "@waka/protocol/api";
 
 /** The Eve web channel (apps/web/agent/channels/web.ts): POST streams a reply, GET returns the thread's history. */
 const CHAT_API = "/eve/v1/web";
@@ -121,6 +122,32 @@ export type ChatPlace = {
   closed?: string | null;
   /** Lays the conversation out. Defined outside any component, so its state lives as long as the conversation. */
   Layout: React.ComponentType<ChatParts>;
+};
+
+/** What the chat page gives a conversation that keeps its place there while others show. */
+export type ChatPane = {
+  /** It is the one that shows. */
+  active: boolean;
+  /** Nobody wrote in it yet, so the server does not know it. */
+  fresh: boolean;
+  title?: string;
+  /** It may keep a connection open for the reply that is being written. */
+  streams: boolean;
+  /** Changes whenever the cursor may be wanted here. `takeFocus` tells whether it is. */
+  focus: number;
+  takeFocus: () => boolean;
+  /** Waka works here, or something unsent is held here. */
+  onActivity: (activity: { running: boolean; held: boolean }) => void;
+  /** A message goes out. The first one comes with the title it gives the conversation. */
+  onSend: (title?: string) => void;
+  /** The first message was not taken. True when the conversation is still to begin. */
+  onRefused: () => Promise<boolean>;
+  /** The server has the reply to what was sent here, or no longer has the conversation. */
+  onSettled: () => void;
+  /** The member sees these messages of the history. */
+  onRead: (messages: UIMessage[]) => void;
+  /** Goes to the main chat. */
+  onLeave: () => void;
 };
 
 /** The conversation's state and controls, for a place to lay out. */
@@ -176,10 +203,11 @@ function useSkillCommands(orgId: string | null) {
 /** The server takes no message here now, or none from this member anymore. */
 const refusal = (error: unknown) => APICallError.isInstance(error) && (error.statusCode === 409 || error.statusCode === 404);
 
-/** The history of a conversation. The main chat has no name: the server knows it from the member and team. */
-export function historyUrl(conversation: string | undefined, watch: string[] = []) {
+/** The history of a conversation. The main chat has no name: the server knows it from the member and team. `unseen`: the member is not looking, so it stays unread. */
+export function historyUrl(conversation: string | undefined, watch: string[] = [], unseen = false) {
   const query = new URLSearchParams(conversation ? { conversation } : {});
   for (const id of watch) query.append("watch", id);
+  if (unseen) query.set("unread", "1");
   return query.size ? `${CHAT_API}?${query}` : CHAT_API;
 }
 
@@ -187,70 +215,82 @@ export function historyUrl(conversation: string | undefined, watch: string[] = [
  * Chat with the team's Waka in the browser. The server picks the conversation from the signed-in member and team: their main
  * chat, or the one about a job of theirs. Give each job its own `key`.
  */
-export function ChatView({ chatApps, jobId, place }: { chatApps: ChatAppId[]; jobId?: string; place?: ChatPlace }) {
+export function ChatView({ chatApps, jobId, place, pane }: { chatApps: ChatAppId[]; jobId?: string; place?: ChatPlace; pane?: ChatPane }) {
   const { t } = useLocale();
   const { orgId } = useWorkbenchOrg();
   const [attempt, setAttempt] = React.useState(0);
-  const [history, setHistory] = React.useState<{ orgId: string; messages: UIMessage[]; running: InterruptedSend[]; title?: string } | "error" | null>(null);
+  // Hidden, it is as it was when it last showed.
+  const [fresh, setFresh] = React.useState(!!pane?.fresh);
+  if (pane?.active && pane.fresh !== fresh) setFresh(pane.fresh);
+  const [begun, setBegun] = React.useState(false);
+  /** Written here, it has nothing to load. One that turns out to have begun elsewhere has. */
+  const own = fresh || begun;
+  const [history, setHistory] = React.useState<{ orgId: string; messages: UIMessage[]; running: InterruptedSend[]; read?: number } | "error" | "gone" | null>(
+    () => own && orgId ? { orgId, messages: [], running: [] } : null);
   // Load the commands together with the history, so commands in past messages are highlighted as they appear.
   useSkillCommands(orgId);
   const conversation = place?.conversation ?? jobId;
-  const read = React.useEffectEvent((body: ChatHistory) => place?.onHistory?.(body));
+  const read = React.useEffectEvent((body: ChatHistory) => { place?.onHistory?.(body); pane?.onRead(body.messages); });
   const gone = React.useEffectEvent(() => place?.onRefused());
 
   React.useEffect(() => {
-    if (!orgId) return;
+    if (!orgId || own) return;
     let live = true;
     const load = async () => {
-      const [response, job] = await Promise.all([
-        fetch(historyUrl(conversation), { cache: "no-store" }),
-        jobId ? fetch(`/api/orgs/${encodeURIComponent(orgId)}/jobs/${encodeURIComponent(jobId)}`, { cache: "no-store" }) : null,
-      ]);
+      const response = await fetch(historyUrl(conversation), { cache: "no-store" });
       if (response.status === 404) await gone();
-      if (!response.ok || job?.ok === false) throw new Error(String(response.status));
-      const body = await response.json() as ChatHistory, title = job ? (await job.json() as JobDetail).title : undefined;
+      if (response.status === 404 && jobId) return live && setHistory("gone");
+      if (!response.ok) throw new Error(String(response.status));
+      const body = await response.json() as ChatHistory;
       if (!live) return;
       read(body);
-      setHistory({ orgId, messages: body.messages, running: runningSend(body), title });
+      setHistory({ orgId, messages: body.messages, running: runningSend(body), read: Date.now() });
     };
     load().catch(() => live && setHistory("error"));
     return () => {
       live = false;
     };
-  }, [orgId, conversation, jobId, attempt]);
+  }, [orgId, conversation, jobId, attempt, own]);
 
   if (history === "error") {
     const retry = () => { setHistory(null); setAttempt((n) => n + 1); };
     if (place) return place.failed(retry);
-    return <div className="space-y-6">{jobId ? <JobBreadcrumb /> : null}<PageLoadError message={t("chatLoadError")} onRetry={retry} /></div>;
+    return <PageLoadError message={t("chatLoadError")} onRetry={retry} />;
+  }
+  if (history === "gone") {
+    return (
+      <div className={cn("flex flex-col items-center justify-center gap-4 text-center", CHAT_HEIGHT)}>
+        <p role="status" className="text-lg font-medium text-foreground">{t("chatGone")}</p>
+        <Button type="button" variant="outline" onClick={pane?.onLeave}>{t("chatMain")}</Button>
+      </div>
+    );
   }
   if (!orgId || history?.orgId !== orgId) return place ? place.loading : <ChatSkeleton />;
-  // A team switch starts the other team's conversation.
-  return <ChatConversation key={orgId} initialMessages={history.messages} initialRunning={history.running} chatApps={chatApps} jobId={jobId} title={history.title} place={place} />;
+  // A team switch starts the other team's conversation, and on the chat page so does one that began elsewhere.
+  return <ChatConversation key={pane ? `${orgId}:${history.read ?? ""}` : orgId} initialMessages={history.messages} initialRunning={history.running} chatApps={chatApps} jobId={jobId} place={place}
+    pane={pane && { ...pane, onSend: (title) => { if (title) setBegun(true); pane.onSend(title); } }} />;
 }
 
-/** The way back from a conversation about a job to the member's main chat, and what the job is called. */
-function JobBreadcrumb({ title }: { title?: string }) {
-  const { t } = useLocale();
-  return (
-    <nav aria-label={t("skillsBreadcrumb")} className="flex min-w-0 shrink-0 items-center gap-1.5 text-2sm text-muted-foreground">
-      <Link href="/chat" className="shrink-0 hover:text-foreground">{t("navChat")}</Link>
-      {title ? (
-        <>
-          <ChevronRight className="size-3.5 shrink-0 text-subtle-foreground" strokeWidth={1.7} aria-hidden />
-          <span aria-current="page" className="truncate text-foreground">{title}</span>
-        </>
-      ) : null}
-    </nav>
-  );
-}
-
-function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, title, place }: {
-  initialMessages: UIMessage[]; initialRunning: InterruptedSend[]; chatApps: ChatAppId[]; jobId?: string; title?: string; place?: ChatPlace;
+function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, place, pane }: {
+  initialMessages: UIMessage[]; initialRunning: InterruptedSend[]; chatApps: ChatAppId[]; jobId?: string; place?: ChatPlace; pane?: ChatPane;
 }) {
   const conversation = place?.conversation ?? jobId;
   const thread = conversation ?? "chat";
   const main = !place;
+  const active = pane?.active ?? true;
+  /** Someone wrote here, and the server is known to have it. Until then a message says that it begins the conversation. */
+  const [begun, setBegun] = React.useState(!pane?.fresh);
+  const [saved, setSaved] = React.useState(!pane?.fresh);
+  const [deleted, setDeleted] = React.useState(false);
+  /** Something was sent whose reply the list does not know yet. */
+  const unlisted = React.useRef(false);
+  const mounted = React.useRef(false);
+  React.useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  /** Its stream was given up here, and the history tells the rest. */
+  const detached = React.useRef(false);
   const { appearance } = useAppearance();
   const { t, locale } = useLocale();
   const { orgId } = useWorkbenchOrg();
@@ -312,8 +352,16 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
       refused.current = false;
       const index = sent.findLastIndex(message => message.role === "user");
       const user = sent[index];
+      const answered = sent.at(-1)?.role === "assistant" && !!textOf(sent.at(-1)!);
+      if (user && answered) confirmNextStep(user.id);
+      // The conversation left the page, or its connection went to another one.
+      if (pane && !mounted.current) return;
+      if (detached.current) {
+        detached.current = false;
+        return;
+      }
       if (isAbort || isError || isDisconnect) setPaused(true);
-      if (user && sent.at(-1)?.role === "assistant" && textOf(sent.at(-1)!)) confirmNextStep(user.id);
+      if (answered) setSaved(true);
       if (isAbort || !user) return;
       // A colleague can have written between the card and the click on it.
       const priorId = sent.slice(0, index).findLast(message => message.role === "assistant")?.id;
@@ -370,6 +418,9 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
     setSendFailed(true);
     takeBack(user, priorId, emptyReplyId);
     if (isAnswer(user)) return;
+    if (!saved && !messages.some(message => message.role === "user" && message.id !== user.id)) {
+      void pane?.onRefused().then(fresh => { if (fresh && mounted.current) setBegun(false); });
+    }
     if (canRestore.current) restoreDraft(user);
     else keepUnsent(user);
   }
@@ -433,7 +484,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
     observer.observe(textarea);
     return () => observer.disconnect();
   }, [draft, showMirror, syncMirror]);
-  const matches = completing ? names.filter((name) => name.startsWith(draft.slice(1))) : modelMatches;
+  const matches = !active ? [] : completing ? names.filter((name) => name.startsWith(draft.slice(1))) : modelMatches;
   function complete(name: string) {
     if (prefix && (name === "fast" || name === "deep")) {
       const token = `!${name} `;
@@ -457,8 +508,21 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
   const running = busy || !!pending;
   const last = messages.at(-1);
   const elsewhere = last?.role === "assistant" && answeredElsewhere(textOf(last));
-  useHistoryRefresh(conversation, place?.historyInterval, messages, streaming, interrupted, elsewhere, replied, approvalFollowUp, () => void place?.onRefused(), (history) => {
+  useHistoryRefresh(conversation, place?.historyInterval, messages, streaming, interrupted, elsewhere, replied, approvalFollowUp, () => {
+    void place?.onRefused();
+    if (!jobId || !saved) return;
+    setDeleted(true);
+    pane?.onSettled();
+  }, (history) => {
     if (history) place?.onHistory?.(history);
+    if (history && pane) {
+      if (active) pane.onRead(history.messages);
+      if (!saved) setSaved(true);
+      if (unlisted.current && !history.running && !history.pending?.length) {
+        unlisted.current = false;
+        pane.onSettled();
+      }
+    }
     if (history && !streaming) {
       const known = new Map(messages.map(message => [message.id, textOf(message)])), read = new Map(history.messages.map(message => [message.id, message]));
       if (history.messages.some(message => known.get(message.id) !== textOf(message))) setMessages(history.messages);
@@ -495,7 +559,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
       }
     }
     if (next.length !== interrupted.length || next.some((send, i) => send !== interrupted[i])) setInterrupted(next);
-  });
+  }, { begun, active, listed: !!jobId || !active });
   React.useEffect(() => {
     if (!interrupted.length) return;
     const deadline = interrupted[0]!.since + MAX_REPLY_WAIT_MS;
@@ -636,9 +700,13 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
     }
   }
 
-  function submit(user: UIMessage) {
+  function submit(message: UIMessage) {
+    const user = jobId && !saved ? { ...message, metadata: { ...message.metadata as object, job: {} } } : message;
     setSendFailed(false);
     setStopFailed(false);
+    setBegun(true);
+    unlisted.current = true;
+    pane?.onSend(begun ? undefined : jobTitle(textOf(user), fileParts(user)[0]?.filename));
     if (streaming || steers.length) void steer(user);
     else {
       // eslint-disable-next-line react-hooks/purity -- runs on send, never during render
@@ -670,7 +738,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
     // A typed "Approve" starts a goal like the button on its card, with the cap that stands there.
     if (activePromptId && !files.length && resolvedPrompts[lastIndex]!.prompt.goal && answersPrompt(text, resolvedPrompts[lastIndex]!.prompt.options.slice(0, 1))) {
       setDraft("");
-      return document.querySelector<HTMLElement>("[data-slot=goal-plan-card][data-open] [role=group] button")?.click();
+      return (input.current?.closest("[data-chat-pane]") ?? document).querySelector<HTMLElement>("[data-slot=goal-plan-card][data-open] [role=group] button")?.click();
     }
     if (activePromptId) {
       setPromptHistory((prev) =>
@@ -718,11 +786,13 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
     };
     const id = generateId();
     place?.onSend?.("answer");
+    unlisted.current = true;
+    pane?.onSend();
     setRequest({ id, started: performance.now() });
     void Promise.resolve(sendMessage({ id, parts: [{ type: "text", text: answer ? clickMessage(answer.interactionId, option.label) : option.label }], metadata })).finally(() => {
       submittingOptionRef.current = false;
     });
-  }, [busy, sendMessage, setRequest, setStopFailed, place]);
+  }, [busy, sendMessage, setRequest, setStopFailed, place, pane]);
 
   // A guest can stop only the turn that took in their own message, and until it says something that may be another one.
   const stoppable = busy || pending ? !place?.guest || !!(pending ? pending.started : last?.role === "assistant" && rawText(last)) : false;
@@ -807,10 +877,10 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
   const [actionPollTick, setActionPollTick] = React.useState(0);
   const lastAssistantId = messages.at(-1)?.role === "assistant" ? messages.at(-1)!.id : null;
   const nextStep = useNextStep({
-    orgId, conversation: jobId, answered: main ? answeredMessage(messages, loaded, request?.reply) : null,
+    orgId: saved ? orgId : null, conversation: jobId, answered: main ? answeredMessage(messages, loaded, request?.reply) : null,
     lastReplyId: lastAssistantId,
     streaming: busy, empty: emptyDraft,
-    quiet: hasUserTurn && !running && !interrupted.length && !queue.length && !rejected.length && !sendFailed && !error &&
+    quiet: active && hasUserTurn && !running && !interrupted.length && !queue.length && !rejected.length && !sendFailed && !error &&
       !resolvedPrompts.some(item => item && !item.disabled) &&
       !continuesElsewhere(visibleItems.at(-1)?.text ?? ""),
     onAccept: text => {
@@ -822,6 +892,8 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
     },
     onActionDispatched: (sent) => {
       if (sent) {
+        unlisted.current = true;
+        pane?.onSend();
         const user: UIMessage = { id: sent.messageId, role: "user", parts: [{ type: "text", text: sent.text }] };
         setInterrupted(current => current.some(item => item.user.id === sent.messageId) ? current : [...current, { user, since: Date.now(), confirmed: true, started: "elsewhere" }]);
       }
@@ -849,7 +921,27 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
       .catch(() => {});
   }, [actionPollTick, conversation, streaming, setMessages]);
   React.useEffect(() => { nextStepSend.change(draft); }, [draft, nextStepSend]);
-  const closed = place?.closed;
+  const held = !emptyDraft || queue.length > 0 || rejected.length > 0;
+  const reportActivity = React.useEffectEvent((activity: { running: boolean; held: boolean }) => pane?.onActivity(activity));
+  React.useEffect(() => reportActivity({ running, held }), [running, held]);
+  React.useEffect(() => () => reportActivity({ running: false, held: false }), []);
+  const takeFocus = React.useEffectEvent(() => { if (pane?.takeFocus()) input.current?.focus(); });
+  React.useEffect(() => { if (active) takeFocus(); }, [active, pane?.focus]);
+  const detach = React.useEffectEvent(() => {
+    const user = messages.findLast(message => message.role === "user");
+    if (!user) return;
+    detached.current = true;
+    void stop();
+    setInterrupted(current => [...current, { user, since: Date.now(), confirmed: true, started: "here" }]);
+  });
+  // Only once the reply has begun, so the server surely has the message.
+  const mayStream = pane?.streams ?? true;
+  React.useEffect(() => {
+    if (mayStream || status !== "streaming") return;
+    const timer = window.setTimeout(() => detach());
+    return () => window.clearTimeout(timer);
+  }, [mayStream, status]);
+  const closed = place?.closed ?? (deleted ? t("chatGone") : null);
   const discard = (id: string) => setRejected(current => current.filter(item => item.id !== id));
   const placeholder = place ? place.placeholder(!!activePromptId && resolvedPrompts[lastIndex]!.prompt.kind === "approval") : t("chatPlaceholder");
   const attached = (
@@ -1092,12 +1184,11 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
   }
 
   return (
-    <div className={cn("relative mx-auto flex h-[calc(100svh-7.5rem)] w-full flex-col md:h-[calc(100svh-6rem)]", appearance.chatWidth === "standard" && "max-w-3xl")}
+    <div className={cn("relative mx-auto flex w-full flex-col", CHAT_HEIGHT, appearance.chatWidth === "standard" && "max-w-3xl")}
       {...drop}
     >
       {dropping}
-      <h1 className="sr-only">{title ?? t("navChat")}</h1>
-      {jobId ? <JobBreadcrumb title={title} /> : null}
+      <h1 className="sr-only">{pane?.title ?? t("navChat")}</h1>
       {visible.length === 0 && !waiting ? (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 text-center">
           <span aria-hidden><WakaMark className="size-11" /></span>
@@ -1407,22 +1498,29 @@ function AssistantText({
 /**
  * Read visible, idle conversations on focus and at the selected interval. A pending send waits for its own
  * answer, even when another tab or schedule also adds a reply. The stored and streamed copies have different ids.
+ * One that is hidden behind another conversation (not `active`) reads only what it waits for, and marks nothing as read.
+ * With `listed` it reads the end of each reply at once, for the list that says how it stands.
  */
 function useHistoryRefresh(conversation: string | undefined, interval = HISTORY_REFRESH_MS, messages: UIMessage[], streaming: boolean, interrupted: InterruptedSend[], elsewhere: boolean,
-  replied: React.RefObject<string | null>, approvalFollowUp: React.RefObject<string | null>, onGone: () => void, onRead: (history: ChatHistory | null) => void) {
+  replied: React.RefObject<string | null>, approvalFollowUp: React.RefObject<string | null>, onGone: () => void, onRead: (history: ChatHistory | null) => void,
+  { begun, active, listed }: { begun: boolean; active: boolean; listed: boolean }) {
   const latest = React.useRef(messages);
   const deferred = React.useRef(false);
   const wasStreaming = React.useRef(false);
   const previousInterval = React.useRef(interval);
+  const wasActive = React.useRef(active);
   React.useEffect(() => { latest.current = messages; }, [messages]);
   const apply = React.useEffectEvent(onRead);
   const gone = React.useEffectEvent(onGone);
 
   React.useEffect(() => {
     // Only an approval follow-up needs an immediate read. History omits the live acknowledgment.
-    const finishedFollowUp = wasStreaming.current && !streaming && approvalFollowUp.current && approvalFollowUp.current === replied.current;
+    const finished = wasStreaming.current && !streaming;
+    const finishedFollowUp = finished && approvalFollowUp.current && approvalFollowUp.current === replied.current;
     wasStreaming.current = streaming;
-    if (streaming && !interrupted.length) return;
+    const returned = active && !wasActive.current;
+    wasActive.current = active;
+    if (!begun || (streaming && !interrupted.length)) return;
     let reading = false;
     const controller = new AbortController();
     let retry: number | undefined, rereads = REPLY_SAVE_READS;
@@ -1431,7 +1529,7 @@ function useHistoryRefresh(conversation: string | undefined, interval = HISTORY_
       reading = true;
       const shown = latest.current;
       const saving = replied.current;
-      const url = historyUrl(conversation, [...interrupted.map(({ user }) => user.id), ...(saving ? [saving] : [])]);
+      const url = historyUrl(conversation, [...interrupted.map(({ user }) => user.id), ...(saving ? [saving] : [])], !active);
       let history: ChatHistory | null = null;
       try {
         const response = await fetch(url, { cache: "no-store", signal: controller.signal });
@@ -1451,8 +1549,13 @@ function useHistoryRefresh(conversation: string | undefined, interval = HISTORY_
     // A background reply can arrive with the final status, after the last history read.
     const ended = previousInterval.current > 0 && !interval;
     previousInterval.current = interval;
-    if (ended || interrupted.length || deferred.current || finishedFollowUp) void refresh();
+    if (ended || interrupted.length || deferred.current || finishedFollowUp || returned || (finished && listed)) void refresh();
     deferred.current = streaming;
+    const stop = () => {
+      controller.abort();
+      window.clearTimeout(retry);
+    };
+    if (!active && !interrupted.length) return stop;
     const pending = interrupted.length || elsewhere;
     const watch = (ms: number) => ms ? window.setInterval(() => void refresh(), ms) : undefined;
     let timer = watch(pending ? PENDING_REFRESH_MS : interval);
@@ -1465,14 +1568,13 @@ function useHistoryRefresh(conversation: string | undefined, interval = HISTORY_
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onFocus);
     return () => {
-      controller.abort();
-      window.clearTimeout(retry);
+      stop();
       window.clearTimeout(slowDown);
       window.clearInterval(timer);
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onFocus);
     };
-  }, [conversation, interval, streaming, interrupted, elsewhere, replied, approvalFollowUp]);
+  }, [conversation, interval, streaming, interrupted, elsewhere, replied, approvalFollowUp, begun, active, listed]);
 }
 
 function AssistantAvatar() {

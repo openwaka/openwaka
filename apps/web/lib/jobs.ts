@@ -4,8 +4,9 @@ import { isVerbatim, readPromptAnswers } from "@waka/protocol/web-chat";
 import type { Message } from "chat";
 import { and, eq, inArray, notExists, sql, type SQL } from "drizzle-orm";
 
+import { jobTitle } from "./job-title";
+
 const cache = tables.chatStateCache;
-const TITLE_CHARS = 80;
 
 /**
  * What Waka knows about a job's conversation besides its messages: one `chat_state_cache` row, which begins with the
@@ -33,13 +34,6 @@ export type JobRecord = {
 const match = (memberId: string, jobId: string) => and(eq(cache.keyPrefix, jobPrefix(memberId)), eq(cache.cacheKey, jobId));
 const current = sql`${cache.value}::jsonb`;
 const fields = (patch: Partial<JobRecord>) => sql`${JSON.stringify(patch)}::jsonb`;
-
-/** The first line that says something, at most 80 characters. */
-export function jobTitle(...texts: (string | null | undefined)[]) {
-  const line = texts.flatMap((text) => text?.split("\n") ?? []).map((text) => text.replace(/\s+/g, " ").trim()).find(Boolean) ?? "";
-  const chars = Array.from(line);
-  return chars.length <= TITLE_CHARS ? line : chars.slice(0, TITLE_CHARS - 1).join("").trimEnd() + "…";
-}
 
 /** A turn asks whether to go on long before this, so one that says nothing for longer was interrupted. */
 const WORKING_MS = 60 * 60_000;

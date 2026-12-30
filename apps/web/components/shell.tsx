@@ -10,6 +10,8 @@ import { useActivity } from "@/hooks/use-activity";
 import { goalsWaiting, useGoals } from "@/hooks/use-goals";
 import { unreadWaiting } from "@/lib/activity-feed";
 import { ArrowLeft, Building2, CalendarDays, Folder, GraduationCap, Inbox, Lock, MessageCircle, Plug, Smartphone, Target, User, Users, Wallet } from "lucide-react";
+import { ChatBar, ChatList } from "@/components/chat-list";
+import { ChatWorkspaceProvider, useChatWorkspace } from "@/components/chat-workspace";
 import { OrgSwitcher } from "@/components/org-switcher";
 import { SETUP_HREF, SetupCard, SetupEntry, useSetupStatus } from "@/components/setup-card";
 import { RAIL_INSET, RailLink, useRail } from "@/components/sidebar-rail";
@@ -318,17 +320,23 @@ function MenuButton({ goals }: { goals: boolean }) {
 
 function SidebarNavItem({ item, isActive }: { item: NavItemConfig; isActive: boolean }) {
   const { isMobile, setOpenMobile } = useSidebar();
+  const { show } = useChatWorkspace();
   const { t } = useLocale();
   const { showSkillsNav } = useSkillsWorkspace();
   const { locked, href } = useNavTarget(item);
   const warm = useWarmLink(href);
   const Icon = item.icon;
   const name = t(item.titleKey);
+  // From another conversation back to the main chat, on the same page.
+  const onNavigate = item.key === "chat" && isActive ? (event: { preventDefault(): void }) => {
+    event.preventDefault();
+    show({ fresh: false });
+  } : undefined;
   const count = locked ? null : item.key === "activity" ? <ActivityCount /> : item.key === "goals" ? <GoalsCount /> : null;
   if (!isMobile) {
     return (
       <SidebarMenuItem>
-        <RailLink href={href} icon={Icon} name={name} short={item.shortKey && t(item.shortKey)} strong={item.daily} locked={locked} isActive={isActive} {...warm}>{count}</RailLink>
+        <RailLink href={href} icon={Icon} name={name} short={item.shortKey && t(item.shortKey)} strong={item.daily} locked={locked} isActive={isActive} onNavigate={onNavigate} {...warm}>{count}</RailLink>
       </SidebarMenuItem>
     );
   }
@@ -347,6 +355,7 @@ function SidebarNavItem({ item, isActive }: { item: NavItemConfig; isActive: boo
               // From one Skills page to another the drawer does not reset by itself: bring the skills list back.
               if (item.key === "skills") showSkillsNav();
             }}
+            onNavigate={onNavigate}
             {...warm}
           />
         }
@@ -405,27 +414,29 @@ export function Shell({ children, billing = null, goalsHint, activityHint, commu
     <>
       <title>{pageTitle}</title>
       <CommunityUrl value={communityUrl}><WorkbenchOrgProvider goalsHint={goalsHint} activityHint={activityHint}>
-        <SkillsWorkspaceProvider>
+        <ChatWorkspaceProvider><SkillsWorkspaceProvider>
           <SidebarProvider style={{ "--sidebar-width": rail.width } as React.CSSProperties}>
             <ShellFrame pathname={pathname} settings={settings} billing={billing} communityUrl={communityUrl}>
               {children}
             </ShellFrame>
           </SidebarProvider>
-        </SkillsWorkspaceProvider>
+        </SkillsWorkspaceProvider></ChatWorkspaceProvider>
       </WorkbenchOrgProvider></CommunityUrl>
     </>
   );
 }
 
 /**
- * On a wide screen the narrow sidebar stays the same on every page, and the settings and skills pages add a second column
- * beside it. On a narrow screen both share one drawer, where the second column takes the place of the main navigation.
+ * On a wide screen the narrow sidebar stays the same on every page, and the settings, skills and chat pages add a second column
+ * beside it. On a narrow screen settings and skills share one drawer with the main navigation and take its place there. The
+ * list of chats has a button of its own in the header, because people change between chats more often than between pages.
  */
 function ShellFrame({ pathname, settings, children, billing, communityUrl }: { pathname: string; settings: boolean; children: React.ReactNode; billing: { creditUsd: string } | null; communityUrl: string | null }) {
   const { t, locale } = useLocale();
   const { isMobile, open } = useSidebar();
   const { skillsNav } = useSkillsWorkspace();
   const skillsPage = isSkillsPath(pathname);
+  const chatPage = pathname === "/chat";
   const goalPage = pathname === "/goals" || pathname.startsWith("/goals/");
   const { orgId, setupRequired, goals, activity } = useWorkbenchOrg();
   const mainNav = <MainNav pathname={pathname} items={NAV_CONFIG.filter((item) => (goals || item.key !== "goals") && (activity || item.key !== "activity"))} />;
@@ -434,7 +445,9 @@ function ShellFrame({ pathname, settings, children, billing, communityUrl }: { p
   const skillsList = <React.Suspense fallback={null}><SkillsSidebarContent /></React.Suspense>;
   const setup = useSetupStatus(pathname, billing !== null);
   // The skills list is a search and a tree beside the page, whose own category links are the "Skills" navigation.
-  const SecondColumn = settings ? "nav" : "aside";
+  const SecondColumn = settings || chatPage ? "nav" : "aside";
+  /** The chat needs more room beside its list than the other pages do. */
+  const chatColumn = chatPage && !isMobile && open;
   const userMenu = <UserMenu settingsActive={settings} creditUsd={billing?.creditUsd} />;
   const help = communityUrl ? isMobile
     ? <SidebarMenuButton className="h-11 gap-2 px-3 text-muted-foreground" render={<a href={communityUrl} target="_blank" rel="noreferrer" />}><MessageCircle /><span>{communityLabels[locale]}</span></SidebarMenuButton>
@@ -473,18 +486,22 @@ function ShellFrame({ pathname, settings, children, billing, communityUrl }: { p
         )}
       </Sidebar>
 
-      {!isMobile && open && (settings || skillsPage) ? (
+      {!isMobile && open && (settings || skillsPage || chatPage) ? (
         <SecondColumn
-          aria-label={t(settings ? "navSettings" : "skillsTitle")}
-          className={cn("sticky top-0 hidden h-svh shrink-0 flex-col overflow-y-auto border-r border-sidebar-border bg-sidebar text-sidebar-foreground md:flex", settings ? "w-50 gap-0.5 p-3" : "w-62")}
+          aria-label={t(settings ? "navSettings" : chatPage ? "chatListTitle" : "skillsTitle")}
+          className={cn("sticky top-0 hidden h-svh shrink-0 flex-col overflow-y-auto border-r border-sidebar-border bg-sidebar text-sidebar-foreground", chatPage ? "lg:flex" : "md:flex", settings ? "w-50 gap-0.5 p-3" : "w-62")}
         >
-          {settings ? <><div className="flex h-10 shrink-0 items-center px-2 text-md font-semibold text-foreground">{t("navSettings")}</div>{settingsNav}</> : skillsList}
+          {chatPage ? <React.Suspense fallback={null}><ChatList surface="column" /></React.Suspense> : settings ? <><div className="flex h-10 shrink-0 items-center px-2 text-md font-semibold text-foreground">{t("navSettings")}</div>{settingsNav}</> : skillsList}
         </SecondColumn>
       ) : null}
 
       <SidebarInset className="bg-background">
         {/* Narrow screens use a navigation button in the header to open the sidebar. A goal's page has a header of its own. */}
-        {goalPage && pathname !== "/goals" ? null : <header className="sticky top-0 z-20 flex h-12 shrink-0 items-center gap-2 border-b border-border bg-background px-4 md:hidden">
+        {goalPage && pathname !== "/goals" ? null : chatPage ? (
+          <React.Suspense fallback={<div className={cn("h-12 shrink-0 border-b border-border", chatColumn && "lg:hidden")} />}>
+            <ChatBar column={chatColumn} menu={<MenuButton goals={goals} />} />
+          </React.Suspense>
+        ) : <header className="sticky top-0 z-20 flex h-12 shrink-0 items-center gap-2 border-b border-border bg-background px-4 md:hidden">
           <MenuButton goals={goals} />
           <WakaMark className="size-6" />
           <span className="text-[15px] font-semibold">{t("appName")}</span>
@@ -494,7 +511,7 @@ function ShellFrame({ pathname, settings, children, billing, communityUrl }: { p
         {skillsPage || goalPage ? (
           <div className={skillsPage ? "w-full min-w-0 flex-1 bg-card" : "w-full min-w-0 flex-1"}>{children}</div>
         ) : (
-          <div className="mx-auto w-full min-w-0 max-w-[1040px] flex-1 px-4 pt-6 pb-12 sm:px-8 md:pt-12">
+          <div className={cn("mx-auto w-full min-w-0 max-w-[1040px] flex-1 px-4 pt-6 pb-12 sm:px-8", chatPage ? chatColumn && "lg:pt-12 lg:[--chat-around:6rem]" : "md:pt-12")}>
             {setupRequired && pathname !== SETUP_HREF && !settings ? <BackToSetupLink /> : null}
             {children}
           </div>

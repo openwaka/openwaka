@@ -19,6 +19,7 @@ import {
   fetchOrgBillingUsage,
   fetchOrgGoal,
   fetchOrgGoals,
+  fetchOrgJobs,
   fetchOrgMembers,
   fetchOrgReminder,
   fetchReminderRoom, fetchTaskApprovals,
@@ -118,6 +119,10 @@ export const orgResources = {
     const reply = await fetchOrgGoals(orgId);
     // The menu of every page counts these. A reply that was cut off has no list, so it is a failed read.
     return reply.status === 200 && !reply.body.goals ? { status: 0, body: { error: "NETWORK_ERROR" } } : reply;
+  }),
+  jobs: (orgId: string) => api(`${base(orgId)}/jobs`, async () => {
+    const reply = await fetchOrgJobs(orgId);
+    return reply.status === 200 && !(Array.isArray(reply.body.mine) && Array.isArray(reply.body.team)) ? { status: 0, body: { error: "NETWORK_ERROR" } } : reply;
   }),
   /** The goals others have in Slack channels the member can open. */
   channelGoals: (orgId: string) => api(`${base(orgId)}/goals?scope=channels`, () => fetchOrgGoals(orgId, "channels")),

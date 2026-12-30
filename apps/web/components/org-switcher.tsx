@@ -63,6 +63,8 @@ export function OrgSwitcher() {
     closeMobile();
     const list = listOfPage(pathname);
     if (list) router.replace(list);
+    // A conversation belongs to one team, so the other one opens with its main chat.
+    else if (pathname === "/chat" && window.location.search) window.history.replaceState(null, "", "/chat");
     workbench.refresh();
     const picked = workbench.organizations.find((org) => org.id === organizationId);
     if (picked) toast.success(t("orgSwitched", { name: picked.name }));

@@ -23,11 +23,14 @@ export function WorkbenchLoading() {
   );
 }
 
+/** The height of a conversation. The shell sets `--chat-around`, what stands above and below it. */
+export const CHAT_HEIGHT = "h-[calc(100svh-var(--chat-around,7.5rem))]";
+
 /** Web chat before its history arrives: one assistant turn and the composer. */
 export function ChatSkeleton() {
   const { appearance } = useAppearance();
   return (
-    <div aria-hidden className={cn("mx-auto flex h-[calc(100svh-7.5rem)] w-full flex-col md:h-[calc(100svh-6rem)]", appearance.chatWidth === "standard" && "max-w-3xl")}>
+    <div aria-hidden className={cn("mx-auto flex w-full flex-col", CHAT_HEIGHT, appearance.chatWidth === "standard" && "max-w-3xl")}>
       <div className="flex flex-1 gap-3.5 pt-4 md:px-2">
         <Skeleton className="size-7 shrink-0 rounded-full" />
         <div className="flex-1 space-y-2.5 pt-1.5">

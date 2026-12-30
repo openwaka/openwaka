@@ -167,12 +167,14 @@ test("only verified new internal posts enter quiet channel turns, with priority 
   const { sends, deliver } = slackDelivery(team);
   const post = () => ({ ...team.say("alice", "When is the launch?"), channel_type: "channel" });
   const reads = t.mock.method(db.query.slackChannelPolicy, "findFirst");
-  await deliver(post());
-  assert.equal(reads.mock.callCount(), 1, "only one channel policy lookup when disabled");
-  reads.mock.restore();
-  assert.equal(slack.calls.length, 0, "no Slack API lookup when disabled");
-  assert.equal(team.decisions.length, 0, "no decision call when disabled");
   const { room, connect, guest, private: privateRoom, group } = slack.rooms;
+  await db.insert(tables.slackChannelPolicy).values({ organizationId: orgId, slackTeamId: slack.team, slackChannelId: room, replyWithoutMention: false });
+  await deliver(post());
+  assert.equal(reads.mock.callCount(), 1, "only one channel policy lookup when opted out");
+  reads.mock.restore();
+  assert.equal(slack.calls.length, 0, "no Slack API lookup when opted out");
+  assert.equal(team.decisions.length, 0, "no decision call when opted out");
+  await db.delete(tables.slackChannelPolicy).where(eq(tables.slackChannelPolicy.organizationId, orgId));
   await db.insert(tables.slackChannelPolicy).values([room, connect, guest, privateRoom, group].map(slackChannelId =>
     ({ organizationId: orgId, slackTeamId: slack.team, slackChannelId, replyWithoutMention: true })));
   for (const change of [
@@ -217,14 +219,11 @@ test("only verified new internal posts enter quiet channel turns, with priority 
   assert.equal(slack.accepted.filter(m => m.thread_ts === away.ts).length, 1);
 });
 
-test("the switch for all internal channels covers new channels, keeps exceptions and never opens external, guest or unverified rooms", async t => {
+test("internal channels reply without a mention by default, keep opt-out exceptions and never open external, guest or unverified rooms", async t => {
   const team = await proactiveTeam(t), { slack, orgId } = team;
   const { sends, deliver } = slackDelivery(team);
   const { room, connect, guest, private: privateRoom, group } = slack.rooms;
   const post = (channel: string, channel_type = "channel") => ({ ...team.say("alice", "When is the launch?", { channel }), channel_type });
-  await deliver(post(room));
-  assert.deepEqual([sends.length, slack.calls.length], [0, 0], "off for the team");
-  await db.update(tables.slackConnection).set({ replyWithoutMention: true }).where(eq(tables.slackConnection.organizationId, orgId));
   await db.insert(tables.slackChannelPolicy).values({ organizationId: orgId, slackTeamId: slack.team, slackChannelId: room, replyWithoutMention: false });
   await deliver(post(room));
   assert.deepEqual([sends.length, slack.calls.length, team.decisions.length], [0, 0, 0], "an exception costs no Slack or decision call");

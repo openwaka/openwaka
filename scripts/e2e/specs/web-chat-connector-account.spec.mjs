@@ -1,4 +1,5 @@
 // Connecting a service from chat stops at a page where the member names the new account, or uses one that already works.
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:http";
 
@@ -46,6 +47,12 @@ test("web: connecting from chat lets the member name the account, add another, o
     const id = said.includes("Connect my GitHub") ? "connect-first" : said.includes("Connect another GitHub") ? "connect-second"
       : said.includes("Add one more GitHub") ? "connect-third" : said.includes("Set up GitHub here") ? "connect-choice"
       : said.includes("Connect a team GitHub") ? "connect-team" : said.includes("Connect my OneDrive") ? "connect-drive" : null;
+    const share = said.includes("Share my inbox with Ravi") ? { sharing: "share", teammates: ["Ravi Patel"] } : said.includes("Share my inbox with everyone") ? { sharing: "share_team" } : null;
+    if (share) {
+      if (toolResult(prompt, share.sharing)) return void res.end(reply(`${share.sharing}-done`, `Left as it was: ${share.sharing}`));
+      return void res.end(sse({ type: "tool-call", toolCallId: share.sharing, toolName: "integration_manage",
+        input: JSON.stringify({ action: "share_account", source: "oomol", service: "gmail", account: "My inbox", language: "en", ...share }) }) + finish(true));
+    }
     if (!id) return void res.end(reply("intro", "Hi, I'm Waka."));
     const result = toolResult(prompt, id);
     if (!result) return void res.end(toolCall(id, { service: id === "connect-drive" ? "one_drive" : "e2e_github", language: "en", ...(["connect-second", "connect-third", "connect-team"].includes(id) ? { another: true } : {}), ...(id === "connect-choice" ? {} : { scope: id === "connect-team" ? "team" : "personal" }) }));
@@ -189,6 +196,7 @@ test("web: connecting from chat lets the member name the account, add another, o
     t.assert.equal(await fourth.getByRole("radio", { name: "Only me" }).isChecked(), true);
     await fourth.getByRole("radio", { name: "Whole team" }).check();
     await fourth.waitForFunction(() => document.querySelector("#connect-account-name")?.value === "Team E2E GitHub", null, { timeout: 30_000 });
+    await fourth.getByText("Through Waka, teammates can see everything in this account.", { exact: true }).waitFor();
     await t.screenshot(fourth, "connect-member-choice", { caption: "A member picks who can use the account next to its name. Everything is prefilled." });
     await fourth.getByRole("button", { name: "Continue to E2E GitHub" }).click();
     await fourth.waitForURL((url) => url.pathname === "/connect/done", { timeout: 30_000 });
@@ -197,6 +205,26 @@ test("web: connecting from chat lets the member name the account, add another, o
     await other.page.locator('[data-slot="chat-sign-in-card"][data-state="connected"]').getByText("Team E2E GitHub · Team account").waitFor({ timeout: 30_000 });
     const [shared] = await t.query(`SELECT "ownerMemberId", "connectedByUserId" FROM connection WHERE "organizationId" = $1 AND "accountLabel" = 'Team E2E GitHub'`, [team.id]);
     t.assert.deepEqual(shared, { ownerMemberId: null, connectedByUserId: peer.userId });
+
+    // Sharing a mailbox from chat: both cards say that teammates can also see codes and password resets.
+    await t.query(
+      `INSERT INTO connection (id, "organizationId", provider, "accountLabel", status, "connectedByUserId", "connectedAccountId",
+        "remoteProjectId", "providerConfigId", "remoteUserId", "ownerMemberId", "updatedAt")
+       SELECT $1, $2, 'gmail', 'My inbox', 'active', $3, 'ca_inbox', 'proj-e2e', 'pc_gmail', id, id, now() FROM member WHERE "organizationId" = $2 AND "userId" = $3`,
+      [randomUUID(), team.id, member.userId]);
+    for (const [request, sharing, name] of [["Share my inbox with Ravi", "share", "share-card-teammate"], ["Share my inbox with everyone", "share_team", "share-card-team"]]) {
+      const input = page.getByRole("textbox", { name: "Message Waka" });
+      await input.fill(request);
+      await input.press("Enter");
+      const deny = replies.getByRole("button", { name: "Deny", exact: true });
+      await deny.waitFor({ timeout: 60_000 });
+      await replies.last().getByText("Through Waka, teammates can see everything in this account, including emails with sign-in codes and password resets.").waitFor();
+      await deny.scrollIntoViewIfNeeded();
+      await t.screenshot(page, name, { caption: "The approval card for sharing a mailbox from chat says what teammates can see.", fullPage: false });
+      await deny.click();
+      await replies.filter({ hasText: `Left as it was: ${sharing}` }).waitFor({ timeout: 60_000 });
+    }
+    t.assert.deepEqual(await t.query(`SELECT 1 FROM connection_member_access WHERE "organizationId" = $1`, [team.id]), []);
 
     // Signing in to Waka first submits forms too, without leaving the page: the button must still work afterwards.
     const signedIn = await other.ask("Connect a team GitHub");

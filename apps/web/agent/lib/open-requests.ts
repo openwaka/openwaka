@@ -43,8 +43,8 @@ export async function waitingRequest(session: Pick<SessionReader, "stream">, int
 /** Checks everything again on each read: that the chat is the member's own, that it is still linked, and that the request still waits. */
 async function resolve(member: PrivateChatMember, card: WaitingApproval) {
   const { channel: platform, sessionId, interactionId } = card;
-  // Web chat shows its own requests.
-  if (platform === "web") return null;
+  // Web chat shows its own requests, and email handles approvals by reply or /approvals/{token}.
+  if (platform === "web" || platform === "email") return null;
   // An automation's step belongs to its run, which can share the private chat's session. Any other card from a shared room has no private chat behind it.
   const step = card.run ? await openStep(interactionId, member) : null;
   const chat = card.run ? null : await privateChatSender(member, platform, sessionId);

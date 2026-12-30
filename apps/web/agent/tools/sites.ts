@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { posix } from "node:path";
-import { db, docDataConfirmation, docDataFingerprint, docDataSources, DocError, DOC_SOURCE_MAX_BYTES, listDocAccessMembers, sha256Hex, SiteSqlError, sitePreviewUrl, siteUrl, type DocDataSource } from "@waka/db";
+import { db, docDataConfirmation, docDataFingerprint, docDataSources, DocError, DOC_SOURCE_MAX_BYTES, listDocAccessMembers, sha256Hex, SiteSqlError, sitePreviewUrl, siteUrl, type DocAsset, type DocDataSource } from "@waka/db";
 import { defineDynamic, defineTool, type ToolContext } from "eve/tools";
 import { z } from "zod";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
@@ -28,7 +28,8 @@ import { readBoundedWorkspaceFile } from "./docs";
 const email = z.email().toLowerCase();
 const people = z.array(z.object({ email, account: z.string().trim().min(1).max(100).regex(/^[^\p{C}\r\n]+$/u) }).strict()).min(1).max(100);
 const publish = z.object({
-  path: z.string().min(1), title: z.string().trim().min(1).max(200).optional(),
+  path: z.string().min(1),
+  title: z.string().trim().min(1).max(200).optional().describe("Required for a new Site. Optional on updates to rename the Site in the same publication."),
   docId: z.string().min(1).optional(), expectedVersion: z.number().int().nonnegative().optional(), people: people.optional(),
   data: docDataSchema.optional().describe("Optional live connected-account data sources read via liveData(name) from @/lib/waka. Set select.accountField to scope rows to each client's account; omit for team-only data. Omit on updates to keep existing sources, or pass [] to remove them."),
   changes: z.string().trim().min(1).max(300).optional().describe("Updates only. One sentence for the approval card, in the language of the Site title: what people will see change."),
@@ -51,6 +52,7 @@ const siteDomainInput = z.discriminatedUnion("action", [
 const previewAction = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("create"), docId, expectedVersion: z.number().int().positive(), path: z.string().min(1),
+    title: z.string().trim().min(1).max(200).optional().describe("Optional new title to rename the Site in this preview and when promoted live."),
     changes: z.string().trim().min(1).max(300).describe("One sentence for the approval card, in the language of the Site title: what people will see change."),
   }).strict(),
   z.object({ action: z.literal("promote"), docId, expectedVersion: z.number().int().positive() }).strict(),
@@ -100,15 +102,29 @@ function formatDataLine(line: Line, channel: string) {
   return line.label ? `${line.label} · ${value}` : value;
 }
 
+const languageHint = 'Set app/language.json in the staged directory to the primary language of the Site content, e.g. {"language":"en"} for English. A blank or missing value means nobody has chosen a language yet, not that the Site should follow the browser. Use {"language":"auto"} only when the owner asks to follow the browser or the content has no main language.';
+
+function hasSiteLanguage(files: readonly DocAsset[]) {
+  const file = files.find(file => file.path === "app/language.json");
+  if (!file) return false;
+  try {
+    const language = JSON.parse(Buffer.from(file.bytes).toString())?.language;
+    return typeof language === "string" && language.trim().length > 0;
+  } catch {
+    return false;
+  }
+}
+
 async function publication(raw: unknown, ctx: Context) {
   // Parsing puts the fields in one order, so the pin is the same for the card and the call.
   const input = publish.parse(raw);
   const actor = await actorFor(ctx);
   const { docId, expectedVersion } = input;
-  if (docId ? input.title || expectedVersion === undefined : !input.title || expectedVersion !== undefined)
+  if (docId ? expectedVersion === undefined || (expectedVersion === 0 && input.title !== undefined) : !input.title || expectedVersion !== undefined)
     throw new SiteError("Provide a title for a new Site or docId and expectedVersion to update it.");
   if (expectedVersion && !input.changes) throw new SiteError("Say in changes what people will see change.");
   let title = input.title;
+  let nextTitle: string | undefined;
   let currentVersionId: string | null = null;
   let visibility: "team" | "specific" = "team";
   let memberIds: string[] = [];
@@ -126,6 +142,7 @@ async function publication(raw: unknown, ctx: Context) {
     const found = await managedSite(actor, docId);
     if (found.currentVersion !== expectedVersion) throw new DocError("version_conflict");
     title = found.doc.title;
+    nextTitle = input.title && input.title !== found.doc.title ? input.title : undefined;
     currentVersionId = found.currentVersionId;
     if (found.doc.visibility === "specific") {
       visibility = "specific";
@@ -135,6 +152,7 @@ async function publication(raw: unknown, ctx: Context) {
     await assertTeamSiteLimit(actor.organizationId);
   }
   const files = await readSource(input.path, ctx);
+  if (!hasSiteLanguage(files)) throw new SiteError(languageHint + " Then retry publish_site.");
   const { auth } = ctx.session;
   const currentSources: DocDataSource[] = currentVersionId ? await docDataSources(currentVersionId) : [];
   const resolvedData = input.data !== undefined
@@ -154,7 +172,7 @@ async function publication(raw: unknown, ctx: Context) {
     : undefined;
 
   const channel = auth.current!.authenticator;
-  const locale = inferApprovalLocale([title, input.changes].filter(Boolean).join("\n"), await memberLocale(actor.userId));
+  const locale = inferApprovalLocale([title, nextTitle, input.changes].filter(Boolean).join("\n"), await memberLocale(actor.userId));
   const copy = SITE_APPROVAL_COPY[locale];
   const existing = expectedVersion ? await db.query.eventHandler.findFirst({
     where: { organizationId: actor.organizationId, sourceId: "site_" + docId, handlerType: "script" },
@@ -178,7 +196,10 @@ async function publication(raw: unknown, ctx: Context) {
   const dataPromptLines = dataChanged || effectiveSources.length
     ? (await docDataLines(effectiveSources, { visibility, memberIds }, locale)).map(line => formatDataLine(line, channel))
     : [];
-  const prompt = reviewPrompt([expectedVersion ? copy.update : copy.create, cardText(title!, channel),
+  const titleLine = nextTitle
+    ? `${cardText(title!, channel)} → ${cardText(nextTitle, channel)}`
+    : cardText(title!, channel);
+  const prompt = reviewPrompt([expectedVersion ? copy.update : copy.create, titleLine,
     ...(expectedVersion ? [copy.changes + " · " + cardText(input.changes!, channel)] : []),
     copy.to + " · " + cardText(label, channel), ...clients(input.people ?? [], channel), ...dataPromptLines].join("\n"), channel);
   const pin = JSON.stringify([input, title, sha256Hex(await packSite(files)), existing ?? [delivery, destination], confirmData ?? null]);
@@ -186,7 +207,7 @@ async function publication(raw: unknown, ctx: Context) {
 }
 
 export const publishSiteTool = defineTool({
-  description: "Publish a Site with sign-in and stored data after loading site-with-login. Give a clean sandbox directory path, title for first publish or docId, expectedVersion and changes for an update. people adds client emails with account labels. data connects live read-only sources (use select.accountField to scope rows to each client). Requires requester approval every time.",
+  description: "Publish a Site with sign-in and stored data after loading site-with-login. Give a clean sandbox directory path, title for first publish or docId, expectedVersion and changes for an update (include title on an update to rename the Site in the same publication). people adds client emails with account labels. data connects live read-only sources (use select.accountField to scope rows to each client). Requires requester approval every time.",
   inputSchema: publish,
   availableInSubagents: false,
   approval: reviewedApproval("site-publish-target", (input, ctx) => publication(input, ctx).catch(safe)),
@@ -291,32 +312,39 @@ async function previewPlan(raw: unknown, ctx: Context) {
   const found = await managedSite(actor, input.docId);
   const channel = ctx.session.auth.current!.authenticator;
   const blobs = workspaceBlobStore();
+  const titleLine = (nextTitle?: string) => nextTitle && nextTitle !== found.doc.title
+    ? `${cardText(found.doc.title, channel)} → ${cardText(nextTitle, channel)}`
+    : cardText(found.doc.title, channel);
   if (input.action === "create") {
     if (found.currentVersion !== input.expectedVersion) throw new DocError("version_conflict");
     const files = await readSource(input.path, ctx);
     requireSiteLiveDataNames(files, await docDataSources(found.currentVersionId));
-    const copy = SITE_APPROVAL_COPY[inferApprovalLocale([found.doc.title, input.changes].join("\n"), await memberLocale(actor.userId))];
-    const prompt = reviewPrompt([copy.preview, cardText(found.doc.title, channel), copy.changes + " · " + cardText(input.changes, channel)].join("\n"), channel);
+    const nextTitle = input.title && input.title !== found.doc.title ? input.title : undefined;
+    const copy = SITE_APPROVAL_COPY[inferApprovalLocale([found.doc.title, nextTitle, input.changes].filter(Boolean).join("\n"), await memberLocale(actor.userId))];
+    const prompt = reviewPrompt([copy.preview, titleLine(nextTitle), copy.changes + " · " + cardText(input.changes, channel)].join("\n"), channel);
     const pin = JSON.stringify([input, found.doc.title, sha256Hex(await packSite(files))]);
-    return { actor, input, files, pin, prompt };
+    return { actor, input, files, nextTitle, pin, prompt };
   }
   const existing = await readSitePreview(blobs, actor.organizationId, input.docId);
   if (!existing) throw new DocError("not_found");
   if (input.action === "promote") {
     if (found.currentVersion !== input.expectedVersion || existing.baseVersion !== found.currentVersion) throw new DocError("version_conflict");
-    const copy = SITE_APPROVAL_COPY[inferApprovalLocale([found.doc.title, existing.changes].join("\n"), await memberLocale(actor.userId))];
-    const prompt = reviewPrompt([copy.promote, cardText(found.doc.title, channel), copy.changes + " · " + cardText(existing.changes, channel)].join("\n"), channel);
-    const pin = JSON.stringify([input, found.doc.title, existing.sourceSha256, existing.baseVersion, existing.changes, existing.deploymentId]);
+    if (existing.baseTitle !== undefined && existing.baseTitle !== found.doc.title) throw new DocError("version_conflict");
+    const nextTitle = existing.title && existing.title !== found.doc.title ? existing.title : undefined;
+    const copy = SITE_APPROVAL_COPY[inferApprovalLocale([found.doc.title, nextTitle, existing.changes].filter(Boolean).join("\n"), await memberLocale(actor.userId))];
+    const prompt = reviewPrompt([copy.promote, titleLine(nextTitle), copy.changes + " · " + cardText(existing.changes, channel)].join("\n"), channel);
+    const pin = JSON.stringify([input, found.doc.title, existing.title ?? null, existing.sourceSha256, existing.baseVersion, existing.changes, existing.deploymentId]);
     return { actor, input, files: undefined, sourceSha256: existing.sourceSha256, pin, prompt };
   }
-  const copy = SITE_APPROVAL_COPY[inferApprovalLocale([found.doc.title, existing.changes].join("\n"), await memberLocale(actor.userId))];
-  const prompt = reviewPrompt([copy.discard, cardText(found.doc.title, channel), copy.changes + " · " + cardText(existing.changes, channel)].join("\n"), channel);
-  const pin = JSON.stringify([input, found.doc.title, existing.sourceSha256]);
+  const nextTitle = existing.title && existing.title !== found.doc.title ? existing.title : undefined;
+  const copy = SITE_APPROVAL_COPY[inferApprovalLocale([found.doc.title, nextTitle, existing.changes].filter(Boolean).join("\n"), await memberLocale(actor.userId))];
+  const prompt = reviewPrompt([copy.discard, titleLine(nextTitle), copy.changes + " · " + cardText(existing.changes, channel)].join("\n"), channel);
+  const pin = JSON.stringify([input, found.doc.title, existing.title ?? null, existing.sourceSha256]);
   return { actor, input, files: undefined, sourceSha256: existing.sourceSha256, pin, prompt };
 }
 
 export const sitePreviewTool = defineTool({
-  description: "Manage a Site's isolated preview before updating live production. Use action='create' with docId, expectedVersion, path and changes to deploy to a separate preview URL and database visible only to the creator and team admins. After verification, use action='promote' (docId, expectedVersion) to publish that exact preview live, or action='discard' (docId) to delete the preview without changing live.",
+  description: "Manage a Site's isolated preview before updating live production. Use action='create' with docId, expectedVersion, path and changes (plus optional title to rename the Site) to deploy to a separate preview URL and database visible only to the creator and team admins. After verification, use action='promote' (docId, expectedVersion) to publish that exact preview live, or action='discard' (docId) to delete the preview without changing live.",
   inputSchema: previewAction,
   availableInSubagents: false,
   approval: reviewedApproval("site-preview-target", (input, ctx) => previewPlan(input, ctx).catch(safe)),
@@ -327,9 +355,10 @@ export const sitePreviewTool = defineTool({
     if (plan.input.action === "create") {
       const preview = await createSitePreview({
         actor: plan.actor, docId: plan.input.docId, expectedVersion: plan.input.expectedVersion,
-        changes: plan.input.changes, files: plan.files!,
+        changes: plan.input.changes, title: plan.nextTitle, files: plan.files!,
       }).catch(safe);
       return { docId: plan.input.docId, previewUrl: sitePreviewUrl(plan.input.docId), baseVersion: preview.baseVersion,
+        ...(!hasSiteLanguage(plan.files!) && { warning: languageHint + " Recreate the preview with the corrected source before going live." }),
         readerUrl: docUrl(plan.input.docId, { primaryOrigin: authBaseURL(), visibility: "team" }) };
     }
     if (plan.input.action === "promote") {

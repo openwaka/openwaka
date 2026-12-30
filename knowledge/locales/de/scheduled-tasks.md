@@ -22,7 +22,7 @@ Wakas eigene Prüfungen finden Sie unter [Systemroutinen](proactive-updates.md).
 
 Die Konsole bietet noch keine Slack-Zielauswahl. Eingerichtete Slack-Automatisierungen können Teamergebnisse in einen internen Kanal oder persönliche Ergebnisse nur in den Direktchat ihres Erstellers senden. Ein erster Bericht kann sofort ankommen; eine unbestätigte Zustellung wird nicht automatisch wiederholt.
 
-Verfügbar im angemeldeten Web-Chat, in verknüpften WhatsApp-, Telegram- und iMessage-Chats, in Slack, im [Microsoft-Teams-Pilotprojekt](channel-teams.md) und auf der Seite Automatisierungen der Web-App. Jeder Lauf zählt als normale Anfrage. In WhatsApp kann ein Ergebnis, das mehr als 24 Stunden nach Ihrer letzten Nachricht gesendet wird, warten, bis Sie wieder schreiben.
+Verfügbar im angemeldeten Web-Chat, in verknüpften WhatsApp-, Telegram- und iMessage-Chats, in Slack, in [Microsoft Teams](channel-teams.md) und auf der Seite Automatisierungen der Web-App. Jeder Lauf zählt als normale Anfrage. In WhatsApp kann ein Ergebnis, das mehr als 24 Stunden nach Ihrer letzten Nachricht gesendet wird, warten, bis Sie wieder schreiben.
 
 ## Verwendung
 

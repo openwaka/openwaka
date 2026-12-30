@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, notExists, or, sql } from "drizzle-orm";
 import { db, transaction, type Database } from "./client";
 import { openChannelSecret, sealChannelSecret } from "./channel-secret";
+import { webhookTargets, webhookMemoryKeys } from "./deletion";
 import { pauseGoal } from "./goals";
 import { memberPhotoUrl } from "./member-photo";
 import { GOOGLE_COMMENT_PREFIXES, GOOGLE_COMMENTS } from "./google-comments";
@@ -92,11 +93,11 @@ export async function eventTriggers(actor: Actor, tx: Database = db) {
   }));
   const byId = new Map(sources.map(item => [item.id, item]));
   // A run skipped because its handler was paused has no output summary and did not run.
-  const latest = tx.select({ status: run.status, output: run.outputSummary }).from(run).where(and(
+  const latest = tx.select({ receivedAt: run.createdAt, status: run.status, output: run.outputSummary }).from(run).where(and(
     eq(run.handlerId, handler.id), inArray(run.status, ["completed", "failed", "skipped"]),
     or(ne(run.status, "skipped"), isNotNull(run.outputSummary)),
   )).orderBy(desc(run.createdAt)).limit(1).as("latest");
-  const handlers = await tx.select({ item: handler, platform: chats.platform, channelId: chats.channelId, installation: slackConnection.id, status: latest.status, output: latest.output,
+  const handlers = await tx.select({ item: handler, platform: chats.platform, channelId: chats.channelId, installation: slackConnection.id, lastRunReceivedAt: latest.receivedAt, status: latest.status, output: latest.output,
     createdBy: { id: user.id, name: user.name, image: user.image } }).from(handler)
     .leftJoin(user, eq(user.id, handler.createdByUserId))
     .leftJoin(chats, and(eq(chats.id, handler.targetChatId), eq(chats.organizationId, handler.organizationId)))
@@ -104,12 +105,13 @@ export async function eventTriggers(actor: Actor, tx: Database = db) {
     .leftJoinLateral(latest, sql`true`).where(and(eq(handler.organizationId, actor.organizationId),
       isNull(handler.reminderId), inArray(handler.sourceId, [...byId.keys()]), or(eq(handler.visibility, "org"), eq(handler.createdByUserId, actor.userId))))
     .orderBy(handler.title);
-  const items = handlers.map(({ item: { createdByUserId, ...item }, platform, channelId, installation, status, output, createdBy }) => ({
+  const items = handlers.map(({ item: { createdByUserId, ...item }, platform, channelId, installation, lastRunReceivedAt, status, output, createdBy }) => ({
     isCreator: createdByUserId === actor.userId, createdBy: createdBy && { ...createdBy, image: memberPhotoUrl(createdBy.id, createdBy.image) },
     deliveryPlatform: item.deliveryChannel === "chat" ? platform : null,
     deliverySlackChannel: platform === "slack" && installation && createdByUserId === actor.userId ? channelId : null,
     ...item, status: byId.get(item.sourceId)?.missingSubscription ? "paused" as const : item.status, source: byId.get(item.sourceId)!, canManage: createdByUserId === actor.userId || member.role === "admin",
     // Only the creator can inspect script output in the console.
+    lastRunReceivedAt,
     lastRun: status && { status, output: item.handlerType === "script" && createdByUserId === actor.userId && byId.get(item.sourceId)?.kind !== "app" ? output : null },
   }));
   return { sources, items };
@@ -273,9 +275,12 @@ export async function removeGoalWatch(actor: Actor, reminderId: string, sourceId
 }
 
 type Change = "delete" | { status: Handler["status"] } | (EventDelivery & { instruction?: string; scriptSource?: string | null });
-export async function changeEventHandler(actor: Actor, id: string, change: Change, sync?: SubscriptionAction) {
+export async function changeEventHandler(actor: Actor, id: string, change: Change, sync?: SubscriptionAction,
+  removeMemory?: (keys: string[]) => Promise<void>) {
+  let keys: string[] = [];
   let replacement: SubscriptionCreation | undefined;
-  return transaction(async tx => {
+  const result = await transaction(async tx => {
+    await tx.select({ id: handler.id }).from(handler).where(and(eq(handler.id, id), eq(handler.organizationId, actor.organizationId))).for("update");
     const current = (await eventTriggers(actor, tx)).items.find(item => item.id === id && item.canManage);
     if (!current) return null;
     const resume = change !== "delete" && "status" in change && change.status === "active";
@@ -285,7 +290,10 @@ export async function changeEventHandler(actor: Actor, id: string, change: Chang
     }
     const app = current.source.kind === "app" && await lockApp(tx, current.sourceId);
     const where = and(eq(handler.id, id), eq(handler.organizationId, actor.organizationId));
+    const previousKeys = async () => current.source.kind === "webhook" && removeMemory
+      ? webhookMemoryKeys(actor.organizationId, await webhookTargets(actor.organizationId, tx, where)) : [];
     if (change === "delete") {
+      keys = await previousKeys();
       const [deleted] = await tx.delete(handler).where(where).returning({ id: handler.id });
       if (deleted && app) await syncApp(tx, app, sync);
       return deleted ? current : null;
@@ -297,6 +305,8 @@ export async function changeEventHandler(actor: Actor, id: string, change: Chang
       instruction: change.instruction, scriptSource: change.scriptSource, deliveryChannel: change.deliveryChannel,
       targetChatId: await checkDelivery(tx, actor, change),
     };
+    if ("deliveryChannel" in patch && patch.deliveryChannel && (patch.deliveryChannel !== current.deliveryChannel ||
+        patch.targetChatId !== current.targetChatId)) keys = await previousKeys();
     const [next] = await tx.update(handler).set({
       ...patch,
       ...("scriptSource" in change && change.scriptSource !== undefined && { scriptSource: validScript(current.handlerType, change.scriptSource) }),
@@ -333,6 +343,12 @@ export async function changeEventHandler(actor: Actor, id: string, change: Chang
     if (replacement) await sync!.undo(replacement);
     throw error;
   });
+  // A live writer must see the removed binding before storage cleanup.
+  if (result && keys.length) {
+    try { await removeMemory?.(keys); }
+    catch { console.warn("Webhook task memory cleanup failed after handler change.", { count: keys.length }); }
+  }
+  return result;
 }
 
 export async function issueWebhookSetup(actor: Actor, sourceId: string) {
@@ -358,6 +374,7 @@ export async function webhookSetup(token: string, userId: string, consume: boole
     if (!item) return missing;
     const member = await dbTx.query.member.findFirst({ where: { organizationId: item.organizationId, userId }, columns: { id: true, role: true } });
     if (!member || (item.ownerMemberId ? item.ownerMemberId !== member.id : member.role !== "admin" && item.createdByUserId !== userId)) return missing;
+    if (!consume && item.setupTokenConsumedAt) return { state: "used" } as const;
     if (item.setupTokenConsumedAt || !item.setupTokenExpiresAt || item.setupTokenExpiresAt <= new Date()) return expired;
     if (!consume) return { state: "ready" } as const;
     const nowUtc = sql`clock_timestamp() AT TIME ZONE 'UTC'`;

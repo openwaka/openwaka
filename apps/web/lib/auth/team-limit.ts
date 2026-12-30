@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { getCurrentAuthEndpointContext, getCurrentDBAdapterAsyncLocalStorage } from "@better-auth/core/context";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import {
-  billingEnabled, db, deleteConnections, isBlockedStarterEmailDomain, lockStarterHourlyCap, readStarterHourlyCapMicros,
+  billingEnabled, db, deleteConnections, deleteEmailMemberState, isBlockedStarterEmailDomain, lockStarterHourlyCap, readStarterHourlyCapMicros,
   requireRow, starterClaimHashes, starterHourlyCapReached, starterSubjectHashes, tables, transaction, whereSql,
   type Database,
 } from "@waka/db";
@@ -142,6 +142,7 @@ async function runInAuthTransaction<T>(
               if (member) {
                 await detachMemberApps(member.organizationId, [member], tx);
                 await deleteConnections(eq(tables.connection.ownerMemberId, member.id), tx);
+                await deleteEmailMemberState(tx, member.id);
                 await clearWaitingApprovals({ orgId: member.organizationId, userId: member.userId }, tx);
               }
             }

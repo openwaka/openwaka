@@ -2,7 +2,7 @@ import { PLAYBOOK_CATEGORIES } from "../../skill-categories";
 import { APPLICATION_KINDS, APPLICATION_ROLES, APPLICATION_SIZES, APPLICATION_SOURCES } from "../../early-access-form";
 
 const channels = ["slack", "teams", "telegram", "imessage", "whatsapp", "web", "any"] as const;
-const methods = ["password", "email_code", "google", "aisa", "slack", "microsoft"] as const;
+const methods = ["password", "email_code", "google", "aisa", "slack", "microsoft", "apple"] as const;
 const reasons = ["invalid", "limit", "forbidden", "expired", "already_member", "account", "unavailable", "other"] as const;
 const surfaces = ["chat_prompt", "chat", "channels", "invite", "join", "connector", "skills", "setup", "other"] as const;
 export const starterCodes = ["account-tracker", "ad-library-spy", "ai-visibility-check", "amazon-category-report", "b2b-lead-finder", "cn-content-research", "competitor-site-intel", "demand-signal-finder", "influencer-outreach", "keyword-niche-research", "social-trend-radar", "voice-of-customer-miner"] as const;
@@ -40,5 +40,5 @@ export const events = {
   waka_membership_changed: { action: ["remove", "leave", "role_change"], account_kind: ["placeholder", "account"], prior_role: ["admin", "member"], next_role: ["admin", "member"] },
   waka_account_link: { provider: ["microsoft"], stage: ["started", "completed", "failed"], reason: reasons },
   waka_team_switched: { entry_point: ["switcher", "account", "picker"], team_count: "count" },
-  waka_preference_changed: { scope: ["account", "team", "member", "channel"], setting_class: ["language", "time_zone", "picture", "department", "personality", "workspaceInstructions", "personalDefaultModel", "workspaceDefaultModel", "fastModel", "deepModel", "channelModel"], action: ["set", "remove"] },
+  waka_preference_changed: { scope: ["account", "team", "member", "channel", "browser"], setting_class: ["theme", "font", "sidebar", "chatWidth", "language", "time_zone", "picture", "department", "personality", "workspaceInstructions", "personalDefaultModel", "workspaceDefaultModel", "fastModel", "deepModel", "channelModel"], action: ["set", "remove"] },
 } as const;

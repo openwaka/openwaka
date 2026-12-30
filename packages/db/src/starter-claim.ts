@@ -13,7 +13,14 @@ type StarterClaimIdentityInput = {
   accounts?: readonly StarterClaimAccount[];
 };
 
+/**
+ * The addresses Sign in with Apple gives people who hide theirs: the newer form first. Neither can
+ * show that the person already has an account under their own.
+ */
+export const APPLE_RELAY_DOMAINS = ["private.icloud.com", "privaterelay.appleid.com"] as const;
+
 const BLOCKED_ALIAS_DOMAINS = [
+  ...APPLE_RELAY_DOMAINS,
   "simplelogin.com", "simplelogin.co", "simplelogin.fr", "simplelogin.io", "aleeas.com", "dralias.com",
   "8alias.com", "8shield.net", "slmail.me", "slmails.com", "silomails.com", "passmail.net", "passmail.com",
   "passinbox.com", "passfwd.com", "anonaddy.me", "addy.io", "mozmail.com", "duck.com", "guerrillamail.com",

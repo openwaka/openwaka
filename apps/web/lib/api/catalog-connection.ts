@@ -64,6 +64,7 @@ import {
   appClientConfigFields,
   canConfigureOAuth,
   connectModes,
+  isHiddenCatalogService,
   normalizeOAuthFields,
   oauthClientReady,
   readClientConfigFields,
@@ -73,7 +74,7 @@ import {
   type CatalogConnectMode,
   type ChatConnectMode,
 } from "../connector-connect-mode";
-import { deploymentOAuthApp } from "../connector-oauth-apps";
+import { deploymentOAuthApp, readConnectorOAuthApps } from "../connector-oauth-apps";
 import { byPopularity } from "../connector-popularity";
 import { isDepartment, type Department } from "../departments";
 import { microsoftAdminApproval, type AdminApproval } from "../microsoft-approval";
@@ -288,6 +289,7 @@ let clientOverride: { client: CatalogTeamClient | null } | null = null;
 let projectOverride: { client: CatalogProjectClient | null } | null = null;
 const servicesInflight = new Map<string, Promise<ServiceSummary[]>>();
 const connectableInflight = new Map<string, Promise<string[]>>();
+const signInInflight = new Map<string, Promise<string[]>>();
 let cacheNow: () => number = () => Date.now();
 const detailCache = new Map<string, CacheEntry<ServiceDetail>>();
 
@@ -416,28 +418,40 @@ function catalogCacheKey(input: unknown): string {
 
 /** Include services that can connect now or accept team app credentials. Unsupported provider-specific fields stay hidden. */
 async function computeConnectable(client: CatalogTeamClient, catalog: ServiceSummary[], orgId: string): Promise<string[]> {
-  const connectable = new Set<string>();
+  const connectable: string[] = [];
   const needsDetail: string[] = [];
   for (const item of catalog) {
-    if (item.authTypes.includes("api_key") || item.authTypes.includes("custom_credential")) connectable.add(item.service);
+    if (isHiddenCatalogService(item.service)) continue;
+    if (item.authTypes.includes("api_key") || item.authTypes.includes("custom_credential")) connectable.push(item.service);
     else if (item.authTypes.includes("oauth2")) needsDetail.push(item.service);
   }
-  for (let index = 0; index < needsDetail.length; index += VISIBILITY_DETAIL_CONCURRENCY) {
-    const batch = needsDetail.slice(index, index + VISIBILITY_DETAIL_CONCURRENCY);
-    await Promise.all(
-      batch.map(async (service) => {
-        try {
-          const detail = await client.getService(service, { locale: "en" });
-          const modes = connectModes(detail);
-          if (modes.some((mode) => mode === "oauth" || mode === "api_key" || mode === "custom") || canConfigureOAuth(detail)) connectable.add(service);
-        } catch (error) {
-          logOomolFailure(error, orgId);
-          // Treat unavailable details as ineligible for now. Check again when the cache expires.
-        }
-      }),
-    );
+  const eligible = await filterByDetail(client, needsDetail, orgId, (detail) =>
+    connectModes(detail).some((mode) => mode === "oauth" || mode === "api_key" || mode === "custom") || canConfigureOAuth(detail));
+  return [...connectable, ...eligible];
+}
+
+/** The services whose details pass the check. Unavailable details do not pass for now. Check again when the cache expires. */
+async function filterByDetail(client: CatalogTeamClient, services: string[], orgId: string, passes: (detail: ServiceDetail) => boolean): Promise<string[]> {
+  const passed: string[] = [];
+  for (let index = 0; index < services.length; index += VISIBILITY_DETAIL_CONCURRENCY) {
+    await Promise.all(services.slice(index, index + VISIBILITY_DETAIL_CONCURRENCY).map(async (service) => {
+      try {
+        if (passes(await client.getService(service, { locale: "en" }))) passed.push(service);
+      } catch (error) {
+        logOomolFailure(error, orgId);
+      }
+    }));
   }
-  return [...connectable];
+  return passed;
+}
+
+/** The catalog, and a cache key for what is computed from it: it changes with the services' IDs and auth types. */
+async function cachedCatalog(client: CatalogTeamClient, config: ReturnType<typeof oomolTeamConfigFromEnv>) {
+  const scope = catalogCacheKey(config ? [config.baseUrl, config.organizationName, config.apiKey] : []);
+  const catalog = await cachedCatalogValue("oomol-catalog-services-v1", scope, servicesInflight, async () => {
+    return (await client.listServices()).services;
+  });
+  return { catalog, key: `${scope}:${catalogCacheKey(catalog.map(({ service, authTypes }) => [service, authTypes]))}` };
 }
 
 const CATEGORY_RANK = new Map<string, number>(CATEGORY_ORDER.map((id, index) => [id, index]));
@@ -511,6 +525,7 @@ function oauthApplicationSettings(detail: ServiceDetail, configured: boolean, un
 export async function saveOAuthApplication(actor: OrgActor, service: string, raw: unknown, mode: "create" | "replace" = "create"): Promise<{ ok: true } | Failure> {
   if (!isOrgAdminRole(actor.role)) return { ok: false, status: 403, error: "forbidden_role" };
   if (!parseServiceId(service) || !raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, status: 400, error: "invalid_input" };
+  if (isHiddenCatalogService(service)) return { ok: false, status: 404, error: "not_found" };
   const body = raw as Record<string, unknown>;
   const clientId = typeof body.clientId === "string" ? body.clientId.trim() : "";
   const clientSecret = typeof body.clientSecret === "string" ? body.clientSecret.trim() : "";
@@ -674,14 +689,9 @@ export async function listConnectorCatalog(actor: OrgActor): Promise<CatalogList
   if (!client) return { runtime: "unconfigured", canManage, categories: [], services: [] };
   try {
     await confirmPending(actor, (service) => client.getService(service, { locale: "en" }));
-    const scope = catalogCacheKey(config ? [config.baseUrl, config.organizationName, config.apiKey] : []);
-    const catalog = await cachedCatalogValue("oomol-catalog-services-v1", scope, servicesInflight, async () => {
-      return (await client.listServices()).services;
-    });
-    // Refresh visibility immediately if the catalog's service IDs or auth types change.
-    const authTypesKey = catalogCacheKey(catalog.map(({ service, authTypes }) => [service, authTypes]));
+    const { catalog, key } = await cachedCatalog(client, config);
     const [connectableIds, rows] = await Promise.all([
-      cachedCatalogValue("oomol-catalog-connectable-v2", `${scope}:${authTypesKey}`, connectableInflight, () => computeConnectable(client, catalog, actor.organizationId)),
+      cachedCatalogValue("oomol-catalog-connectable-v3", key, connectableInflight, () => computeConnectable(client, catalog, actor.organizationId)),
       db.query.connection.findMany({ where: listedWhere(actor), with: { memberAccess: { columns: { memberId: true }, limit: 1 } } }),
     ]);
     const connectable = new Set(connectableIds);
@@ -703,6 +713,41 @@ export async function listConnectorCatalog(actor: OrgActor): Promise<CatalogList
     return { runtime: "ready", canManage, categories, services };
   } catch (error) {
     return failure(error, actor.organizationId);
+  }
+}
+
+export type SignInService = { service: string; name: string; iconUrl: string | null; searchAliases: string[]; connected: boolean };
+
+/**
+ * The services that a sign-in alone connects for this team, most popular first, and which of them the person has
+ * connected for themself. `actor` is null for someone who is not on the team yet. Null when the catalog is unavailable.
+ */
+export async function listSignInServices(organizationId: string, actor: OrgActor | null): Promise<SignInService[] | null> {
+  const config = oomolTeamConfigFromEnv();
+  const client = teamClient(config);
+  const project = projectClient();
+  if (!client || !project) return null;
+  try {
+    // A sign-in that came back in another browser is settled here.
+    if (actor) await confirmPending(actor, (service) => client.getService(service, { locale: "en" }));
+    const { catalog, key } = await cachedCatalog(client, config);
+    const oauth = catalog.filter(({ service, authTypes }) => !isHiddenCatalogService(service) && authTypes.includes("oauth2"));
+    const [hosted, configs, rows] = await Promise.all([
+      cachedCatalogValue("oomol-catalog-sign-in-v1", key, signInInflight, () =>
+        filterByDetail(client, oauth.map(({ service }) => service), organizationId, (detail) => connectModes(detail).includes("oauth"))),
+      project.listProviderConfigs(),
+      actor ? db.query.connection.findMany({ where: accountWhere(actor, "personal") }) : [],
+    ]);
+    const ready = new Set([...hosted, ...readConnectorOAuthApps().keys()]);
+    const now = new Date();
+    const connected = new Set(rows.filter((row) => isAccountRow(row) && connectionAccountStatus(row, now) === "active").map((row) => row.provider));
+    return oauth
+      .filter(({ service }) => connected.has(service) || ready.has(service) || findOrganizationOAuthConfig(configs, organizationId, service))
+      .sort(byPopularity)
+      .map(({ service, displayName, iconUrl, searchAliases }) => ({ service, name: displayName, iconUrl, searchAliases, connected: connected.has(service) }));
+  } catch (error) {
+    logOomolFailure(error, organizationId);
+    return null;
   }
 }
 
@@ -793,7 +838,7 @@ export async function listServiceAccounts(actor: OrgActor, service: string, loca
   if (!client) return { ok: false, status: 503, error: "connector_runtime_unconfigured" };
   try {
     await confirmPending(actor, (provider) => cachedDetail(client, provider));
-    const detail = await cachedDetail(client, service, locale);
+    const hidden = isHiddenCatalogService(service);
     const rows = await db.query.connection.findMany({
       where: { ...listedWhere(actor), provider: service, accountLabel: { isNotNull: true } },
       orderBy: { createdAt: "desc", id: "desc" },
@@ -807,6 +852,8 @@ export async function listServiceAccounts(actor: OrgActor, service: string, loca
         },
       },
     });
+    if (hidden && rows.length === 0) return { ok: false, status: 404, error: "not_found" };
+    const detail = await cachedDetail(client, service, locale);
     const now = new Date();
     const [{ configs, unavailable }, externalPermissionsEnabled, department, commentAccounts] = await Promise.all([
       readOAuthApplications(actor.organizationId),
@@ -814,14 +861,17 @@ export async function listServiceAccounts(actor: OrgActor, service: string, loca
       ownDepartment(actor),
       service === GOOGLE_COMMENTS_SERVICE && await isGoogleCommentsEnabled(actor.organizationId) ? googleCommentAccounts(rows.map(row => row.id)) : null,
     ]);
-    const card = await toCard(client, detail, countAccounts(rows, now).get(service) ?? NO_ACCOUNTS, configs, actor.organizationId, unavailable, locale);
+    const baseCard = await toCard(client, detail, countAccounts(rows, now).get(service) ?? NO_ACCOUNTS, configs, actor.organizationId, unavailable, locale);
+    const card = hidden
+      ? { ...baseCard, modes: ["unavailable" as const], oauthSetup: { configurable: false, unavailable: false } }
+      : baseCard;
     return {
       canManage: isOrgAdminRole(actor.role),
       externalPermissionsEnabled,
       appEventsAvailable: appEventsAvailable(),
       service: card,
       department,
-      oauthSettings: isOrgAdminRole(actor.role) && detail.authTypes.includes("oauth2") ? oauthApplicationSettings(detail, Boolean(findOrganizationOAuthConfig(configs, actor.organizationId, service)), unavailable) : null,
+      oauthSettings: !hidden && isOrgAdminRole(actor.role) && detail.authTypes.includes("oauth2") ? oauthApplicationSettings(detail, Boolean(findOrganizationOAuthConfig(configs, actor.organizationId, service)), unavailable) : null,
       accounts: rows.map((row) => {
         const isOwner = isAccountOwner(actor, row);
         return {
@@ -1124,12 +1174,13 @@ export async function startCatalogOAuth(
   actor: OrgActor,
   service: string,
   target: ConnectionTarget,
-  options: { fromChat?: boolean; fromApp?: boolean } = {},
+  options: { fromChat?: boolean; fromApp?: boolean; /** One of our pages, which it goes back to. */ fromPage?: "tools_page" | "start" } = {},
 ): Promise<{ ok: true; authorizationUrl: string; connectionRequestId: string; connectionId: string; attemptId: string; externalName: string } | Failure> {
   if (!parseServiceId(service)) return { ok: false, status: 400, error: "invalid_input" };
+  if (isHiddenCatalogService(service)) return { ok: false, status: 404, error: "not_found" };
   const checked = await checkTarget(actor, service, target);
   if (!checked.ok) return checked;
-  const origin = canonicalConnectorReturnUri(options.fromChat ? "/connect/callback" : options.fromApp ? "/connect/app" : "/connector/callback");
+  const origin = canonicalConnectorReturnUri(options.fromChat || options.fromPage ? "/connect/callback" : options.fromApp ? "/connect/app" : "/connector/callback");
   if (!origin.ok) return catalogSetupFailure(actor, 500, origin.error);
   const externalName = orgConnectionExternalName(actor.organizationId, service);
   const catalog = teamClient();
@@ -1184,7 +1235,7 @@ export async function startCatalogOAuth(
       return { ok: false, status: 409, error: "connection_changed" };
     }
     captureProductEvent("waka_connection_started", { userId: actor.userId, orgId: actor.organizationId }, {
-      kind: "connector", provider_class: "catalog", method: "oauth", scope: row.ownerMemberId ? "personal" : "team", entry_point: options.fromChat ? "chat" : options.fromApp ? "app" : "console",
+      kind: "connector", provider_class: "catalog", method: "oauth", scope: row.ownerMemberId ? "personal" : "team", entry_point: options.fromPage ?? (options.fromChat ? "chat" : options.fromApp ? "app" : "console"),
     });
     return {
       ok: true,
@@ -1231,6 +1282,7 @@ async function saveCredential(
   options: { fromChat?: boolean; fromApp?: boolean },
 ): Promise<{ ok: true; status: "active"; connectionId: string; label: string; externalName: string } | Failure> {
   if (!parseServiceId(service)) return { ok: false, status: 400, error: "invalid_input" };
+  if (isHiddenCatalogService(service)) return { ok: false, status: 404, error: "not_found" };
   const checked = await checkTarget(actor, service, credential);
   if (!checked.ok) return checked;
   const externalName = orgConnectionExternalName(actor.organizationId, service);
@@ -1337,6 +1389,7 @@ async function confirmOne(row: ConnectionRow, project: CatalogProjectClient, sta
   const providerConfigId = row.providerConfigId;
   const remoteProjectId = row.remoteProjectId;
   if (!requestId || !attemptId || !providerConfigId || !remoteProjectId) return "failed";
+  const blockedNewHidden = isHiddenCatalogService(row.provider) && !row.accountLabel;
   try {
     const remote = await project.getConnectionRequest(requestId, {
       id: requestId,
@@ -1352,6 +1405,31 @@ async function confirmOne(row: ConnectionRow, project: CatalogProjectClient, sta
       remote.projectId === remoteProjectId &&
       remote.providerConfigId === providerConfigId &&
       remote.externalUserId === row.remoteUserId;
+    if (blockedNewHidden) {
+      // Never activate a pre-rollout unnamed hidden-service attempt. Named in-flight reconnects
+      // (row.accountLabel !== null) stay allowed to finish because claimAttempt already revoked the old grant.
+      if (matches && accountId) {
+        const failed = await failAttempt(row.id, attemptId, requestId);
+        await forgetAccount(project, { userId: row.remoteUserId, providerConfigId, connectedAccountId: accountId });
+        if (failed) {
+          captureProductEvent("waka_connection_failed", { orgId: row.organizationId, userId: row.connectedByUserId }, {
+            kind: "connector", provider_class: "catalog", phase: "exchange", reason: stale ? "expired" : "provider",
+          });
+        }
+        return "failed";
+      }
+      if (remote.status === "failed" || remote.status === "expired" || remote.status === "connected" || stale) {
+        if (await failAttempt(row.id, attemptId, requestId)) {
+          captureProductEvent("waka_connection_failed", { orgId: row.organizationId, userId: row.connectedByUserId }, {
+            kind: "connector", provider_class: "catalog", phase: "exchange", reason: remote.status === "expired" || stale ? "expired" : remote.status === "connected" ? "identity" : "provider",
+          });
+        }
+        return "failed";
+      }
+      // Still awaiting provider consent within ATTEMPT_TTL_MS: keep the unnamed pending row so a later
+      // consent can still be caught and revoked via forgetAccount instead of leaking an orphan grant.
+      return "pending";
+    }
     if (matches && accountId) {
       const activated = await activateAttempt(row, attemptId, {
         connectedAccountId: accountId,
@@ -1741,7 +1819,7 @@ export async function connectServiceLook(service: string): Promise<{ name: strin
  */
 /** `bothScopes`: the person picks who the new account is for, so their own and the team's accounts are offered. */
 export async function chatConnectSummary(request: ChatConnectRequest, bothScopes = false): Promise<ChatConnectSummary | null> {
-  if (!parseServiceId(request.service)) return null;
+  if (!parseServiceId(request.service) || isHiddenCatalogService(request.service)) return null;
   const member = await db.query.member.findFirst({
     where: { id: request.memberId, organizationId: request.orgId, userId: request.userId },
     columns: { role: true },

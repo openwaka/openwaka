@@ -239,7 +239,7 @@ async function startAgent(to: Send, id: string, job: Job, payload: string) {
   if (item.deliveryChannel === "chat" && job.chat) {
     const { target, auth } = await privateDelivery(id, job);
     const { reminderSender } = await import("../schedules/reminders");
-    return reminderSender(to)({ occurrenceId: id, target, auth, title: item.title, text: eventPrompt(item, payload, job.appAccount, job.pageWatch) });
+    return reminderSender(to)({ occurrenceId: id, target, auth, title: item.title, text: eventPrompt(item, payload, job.appAccount, job.pageWatch, job.sourceKind === "webhook") });
   }
   const channel = item.deliveryChannel === "chat" ? await eventChannelTarget(item, userId, memberId) : null;
   const dm = item.deliveryChannel === "slack_dm" ? await openEventDm({
@@ -249,7 +249,7 @@ async function startAgent(to: Send, id: string, job: Job, payload: string) {
   const chat = target ? await startSlackEventTurn(id, job, target.channelId) : job.chat;
   if (!chat) return settle(id, "failed", SLACK_UNAVAILABLE);
   const personal = !channel && item.visibility === "personal";
-  // Reuse scheduled session isolation, billing and approval rules. There is no calendar occurrence or task memory.
+  // Reuse scheduled session isolation, billing and approval rules. Only webhook agents can use task memory. There is no calendar occurrence.
   const auth = memberAuth(target ? "waka-slack" : "waka-web", {
     orgId: item.organizationId, userId: personal ? userId : null, memberId: personal ? memberId : null,
   }, {
@@ -261,10 +261,10 @@ async function startAgent(to: Send, id: string, job: Job, payload: string) {
   const options = { title: item.title, auth, turnPolicy: "queue" as const };
   if (target) {
     const { default: slack } = await import("../channels/slack");
-    await to(slack, { channelId: target.channelId }).send(eventPrompt(item, payload, job.appAccount, job.pageWatch), options);
+    await to(slack, { channelId: target.channelId }).send(eventPrompt(item, payload, job.appAccount, job.pageWatch, job.sourceKind === "webhook"), options);
   } else {
     const { default: web } = await import("../channels/web");
-    await to(web, { threadId: chat.threadId }).send(eventPrompt(item, payload, job.appAccount, job.pageWatch), options);
+    await to(web, { threadId: chat.threadId }).send(eventPrompt(item, payload, job.appAccount, job.pageWatch, job.sourceKind === "webhook"), options);
   }
 }
 

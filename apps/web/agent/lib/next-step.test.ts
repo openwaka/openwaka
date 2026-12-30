@@ -63,7 +63,7 @@ const write = (id: string, text: string) => db.execute(sql`INSERT INTO chat_stat
   ${rows()} ORDER BY seq DESC LIMIT 1`);
 
 /** Settle the turn of a member's message as Eve does, which saves its reply. Returns the ID of that message. */
-async function settle(messageId: string, text: string, { outcome = "completed", attributes = {} }: { outcome?: string; attributes?: Record<string, string> } = {}) {
+async function settle(messageId: string, text: string, { outcome = "completed", attributes = {}, question = `Question ${messageId}` }: { question?: string; outcome?: string; attributes?: Record<string, string> } = {}) {
   const sessionId = randomUUID(), turnId = randomUUID();
   const auth = memberAuth("waka-web", member, { webThreadId: threadId, webMessageId: messageId, ...attributes });
   const view = emptySessionView();
@@ -82,7 +82,7 @@ async function settle(messageId: string, text: string, { outcome = "completed", 
   await emit("turn.settled", { turnId, outcome, reply: ["reply"], ...(outcome === "failed" && { error: { code: "model_failed", message: "The model failed." } }) });
   // The message was there before its reply. Only the reply shows this test the stored form, so put it back behind the message.
   const [saved] = await db.execute<{ seq: string }>(sql`SELECT seq ${rows()} ORDER BY seq DESC LIMIT 1`, "objects") as [{ seq: string }];
-  await write(messageId, `Question ${messageId}`);
+  await write(messageId, question);
   await db.execute(sql`INSERT INTO chat_state_lists (key_prefix, list_key, value) SELECT key_prefix, list_key, value FROM chat_state_lists WHERE seq = ${saved.seq}`);
   await db.execute(sql`DELETE FROM chat_state_lists WHERE seq = ${saved.seq}`);
   return messageId;
@@ -126,6 +126,36 @@ test("only one plain line that a member could send passes", () => {
     "See https://example.com", "Open www.example.com", "Open example.com/path", "[a](b)", "/skill do it", "／skill", "!deep think", "！deep", "Compare them !deep", "[waka:click] x"]) {
     assert.equal(validNextStep(`Waka, ${text}`), null, JSON.stringify(text));
   }
+});
+
+test("Tab follows the current request across language switches, independent of the interface locale", async t => {
+  const en = "Which invoices are overdue?", zh = "哪些发票逾期了？";
+  let output = "";
+  gateway(t, () => says(output)());
+  for (const [locale, question, answer, wrong] of [
+    ["zh", "List our open invoices", en, zh],
+    ["en", "列出未付发票", zh, en],
+  ] as const) {
+    await db.update(tables.user).set({ locale }).where(eq(tables.user.id, userId));
+    output = JSON.stringify({ suggestion: "Waka, " + wrong });
+    assert.equal(await suggestion(await settle(locale + "-wrong", "123", { question })), null);
+    output = "Waka, " + wrong;
+    assert.equal(await suggestion(await settle(locale + "-legacy", "123", { question })), null);
+    output = JSON.stringify({ suggestion: "Waka, " + answer });
+    assert.equal(await suggestion(await settle(locale + "-right", "123", { question })), answer);
+  }
+});
+
+test("brief replies and links leave the suggestion language to the conversation", async t => {
+  let answer = "请按金额排序";
+  gateway(t, () => says("Waka, " + answer)());
+  for (const [i, question] of ["ok", "yes", "Stripe", "https://example.test/invoices"].entries()) {
+    await settle("zh" + i, "有三张未付发票。", { question: "列出未付发票" });
+    assert.equal(await suggestion(await settle("brief" + i, "好的。", { question })), answer, question);
+  }
+  answer = "Sort by amount";
+  await settle("en", "Three invoices are open.", { question: "List our open invoices" });
+  assert.equal(await suggestion(await settle("brief-zh", "Done.", { question: "好的" })), answer);
 });
 
 test("a finished reply gets one suggestion, however often and from wherever it is asked for", async (t) => {

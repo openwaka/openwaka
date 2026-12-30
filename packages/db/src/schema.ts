@@ -214,6 +214,10 @@ export const earlyAccessApplication = pgTable("early_access_application", {
   chatApps: text().array().notNull(),
   tools: text().array().notNull(),
   firstTask: text().notNull(),
+  // Only applications sent by a connected service have these: where reviewers can write to the applicant, and the site they gave.
+  contactApp: text(),
+  contactHandle: text(),
+  website: text(),
   locale: text().notNull(),
   sourcePage: text().notNull(),
   createdAt: timestamp({ withTimezone: true }).default(sql`CURRENT_TIMESTAMP`).notNull(),
@@ -521,7 +525,7 @@ export const organization = pgTable("organization", {
 ]);
 
 export const reminder = pgTable("reminder", {
-  // A non-null cap identifies a goal. Sum its automatic turns in marked-up micro-USD.
+  // A non-null cap identifies a goal. It covers what goalSpends in goals.ts sums, in marked-up micro-USD.
   // DM goals are personal, channel goals are org-visible. Both run as the creator in conversation mode.
   capMicros: bigint({ mode: "bigint" }),
   // Model-authored steps and progress. The writer timestamps the latest 50 distinct
@@ -777,6 +781,8 @@ export const slackConnection = pgTable("slack_connection", {
   // Channel connector scope is independent of who may ask questions in Slack Connect.
   allowTeamAccountsInChannels: boolean("allow_team_accounts_in_channels").notNull().default(true),
   allowExternalChannels: boolean("allow_external_channels").notNull().default(true),
+  // Let people outside the team ask Waka in every external Slack channel that has no setting of its own.
+  defaultAllowExternalPrompt: boolean("default_allow_external_prompt").notNull().default(false),
   // Read new posts without an @mention in every internal channel. A channel policy can differ.
   replyWithoutMention: boolean("reply_without_mention").notNull().default(false),
   appId: text().notNull(),
@@ -809,6 +815,8 @@ export const slackChannelPolicy = pgTable("slack_channel_policy", {
   defaultModel: text("default_model"),
   // Null follows the connection's switch for all channels. True or false is an exception.
   replyWithoutMention: boolean("reply_without_mention"),
+  // Null follows slack_connection.default_allow_external_prompt. True or false is a per-channel exception.
+  allowExternalPromptOverride: boolean("allow_external_prompt_override"),
   allowExternalPrompt: boolean("allow_external_prompt").notNull().default(false),
   threadReplyMode: text("thread_reply_mode").notNull().default("preview"),
   newPostsMode: text("new_posts_mode").notNull().default("preview"),

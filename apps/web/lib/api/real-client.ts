@@ -6,6 +6,7 @@ import type { CustomOAuthClient } from "@waka/connector-client";
 import type { ActivityChange, ActivitySource } from "../activity";
 import { MeContextResponseSchema, type MeContextBody } from "../contracts/me";
 import type { ServiceSource } from "../integration-platforms";
+import type { Locale } from "../locale";
 import type { SlackChannelsPatchPayload } from "../slack-channels-view-model";
 import type { DocAccessRequest } from "@waka/protocol/web-chat";
 import type { UsageRange } from "../billing-model";
@@ -88,8 +89,8 @@ export function fetchEventHandlers(orgId: string) {
 }
 
 /** Where an event automation can send its results. Slow for a team with many Slack channels. */
-export function fetchEventDestinations(orgId: string) {
-  return getJson(`/api/orgs/${orgId}/event-triggers?view=destinations`);
+export function fetchEventDestinations(orgId: string, view: "destinations" | "teams" = "destinations") {
+  return getJson(`/api/orgs/${orgId}/event-triggers?view=${view}`);
 }
 
 export function fetchOrgGoals(orgId: string, scope?: "channels" | "team") {
@@ -183,6 +184,35 @@ export function startTelegramLink(orgId: string) { return sendJson(`/api/orgs/${
 export function readImessageLink(orgId: string) { return getJson(`/api/orgs/${orgId}/channels/imessage`); }
 export function startImessageLink(orgId: string) { return sendJson(`/api/orgs/${orgId}/channels/imessage`, "POST"); }
 
+/** Email for the caller in this team. `defaultOrgId` is null until they choose which team their emails go to. */
+export type EmailChannel = {
+  configured: boolean; enabled: boolean; address: string | null; senderEmail: string; emailVerified: boolean;
+  pending: { token: string; subject: string; preview: string; attachments: number; receivedAt: string; expiresAt: string }[];
+  defaultOrgId: string | null; eligibleOrgs: { orgId: string; orgName: string }[];
+};
+
+export function readEmailChannel(orgId: string) {
+  return getJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/email`) as Promise<{ status: number; body: EmailChannel & { error?: unknown } }>;
+}
+
+export function updateDefaultEmailOrg(orgId: string, defaultOrgId: string) {
+  return sendJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/email`, "PUT", { defaultOrgId });
+}
+
+/** One approval Waka asked for by email. Only the person it asked can read or answer it. */
+export type EmailApproval = {
+  status: "pending" | "settled"; outcome: string | null; prompt: string; batchSize: number | null; locale: Locale;
+  options: { id: string; label: string }[];
+};
+
+export function readEmailApproval(token: string) {
+  return getJson(`/api/approvals/${encodeURIComponent(token)}`) as Promise<{ status: number; body: EmailApproval & { error?: unknown } }>;
+}
+
+export function answerEmailApproval(token: string, optionId: "approve" | "deny") {
+  return sendJson(`/api/approvals/${encodeURIComponent(token)}`, "POST", { optionId });
+}
+
 export function readTeamsConnection(orgId: string) {
   return getJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/teams`);
 }
@@ -212,10 +242,6 @@ export function disconnectTeamsConnection(orgId: string, connectionId: string) {
 }
 
 export function readSlackConnection(orgId: string) { return getJson(`/api/orgs/${orgId}/channels/slack`); }
-
-export function updateSlackTeamAccounts(orgId: string, allowTeamAccountsInChannels: boolean) {
-  return sendJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/slack`, "PATCH", { allowTeamAccountsInChannels });
-}
 
 export function readPublicSlackChannels(orgId: string) {
   return getJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/slack/join`);

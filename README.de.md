@@ -35,7 +35,7 @@ Vom Agenten bis zur Team-Konsole können Sie den Code einsehen, die Arbeitsweise
 | **Quellcode** | Forken Sie das Repository und passen Sie Agent und Konsole an. | Einen Arbeitsbereich im gehosteten Dienst von Viktor einrichten. |
 | **Marktrecherche** | Verbinden Sie Ihre Vertriebsdaten mit [über 6.000 externen Daten-APIs](#mehr-als-6000-externe-daten-apis) zu Preisen, Anzeigen, Suchnachfrage und mehr. | Im Web recherchieren und verbundene Business-Apps nutzen. |
 | **Integrationen** | [Über 1.700 Apps](#mehr-als-1700-app-integrationen) über [OpenConnector](https://github.com/oomol-lab/open-connector), dazu jeder Remote-MCP-Server, den Ihr Team hinzufügt. | Über 9.800 Integrationen. |
-| **Chat** | Web, Slack, WhatsApp und Telegram | Web, Slack, Microsoft Teams, Discord und E-Mail |
+| **Chat** | Web, Slack, Microsoft Teams, WhatsApp und Telegram | Web, Slack, Microsoft Teams, Discord und E-Mail |
 
 <sub>Hosting und Modellnutzung kosten extra. Lassen Sie die Waka-Marke und die Urheberrechtshinweise im Frontend stehen. Für mehrere Teams in einer Bereitstellung brauchen Sie eine kommerzielle Lizenz. Angaben zu Viktor von viktor.com, Stand Dezember 2026; Produktnamen gehören ihren jeweiligen Inhabern.</sub>
 

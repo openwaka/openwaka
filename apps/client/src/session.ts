@@ -8,12 +8,16 @@ import type { MemberContext, SignInMethod, SignInMethods, Transcript } from "../
 const DEFAULT_SERVER = "http://localhost:3000";
 /** Says who this is. A 401 from here always means signed out. */
 const CONTEXT = "/api/me/context?user";
+/** Kept from the first time the app is open on this device. */
+const OPENED = "opened";
 /** Where the open sign-in is kept, because the system may close the app while the person is in the browser. */
 const SIGN_IN = "sign-in";
 /** The session the person has left, until the server has ended it. It would go on sending its news to this phone. */
 const LEFT = "left";
 
 let server = DEFAULT_SERVER;
+/** The first screen has its opening still to play. */
+let fresh = false;
 /** The sign-in that is open in the browser. */
 let pending: { state: string; verifier: string; method?: SignInMethod } | null = null;
 
@@ -22,6 +26,8 @@ export const token = signal<string | null | undefined>(undefined);
 /** The session here has ended, whoever ended it, and with it what Waka tells the person. */
 export const signedOut = signal(false);
 export const signInError = signal(false);
+/** Grows when the browser sends the person back to choose another way to sign in. */
+export const startsOver = signal(0);
 
 /** The member's teams and the one this session works in, null until the server says. */
 export const me = signal<MemberContext | null>(null);
@@ -33,7 +39,16 @@ const secret = () => base64url(randomBytes(32));
 /** Letters and digits nobody can guess or meet twice. */
 export const randomId = (length: number) => Array.from(randomBytes(length), (byte) => "abcdefghijklmnopqrstuvwxyz0123456789"[byte % 36]).join("");
 
+/** Whether the first screen plays its opening: the first time it shows, if this is the first time the app is open. */
+export function takeOpening() {
+  const opens = fresh;
+  fresh = false;
+  return opens;
+}
+
 export async function restoreSession() {
+  fresh = !await Storage.getItem(OPENED);
+  if (fresh) await Storage.setItem(OPENED, "1");
   server = (await Storage.getItem("server")) ?? DEFAULT_SERVER;
   pending = JSON.parse(await Storage.getItem(SIGN_IN) ?? "null");
   token.set(await Storage.getItem("token"));
@@ -211,7 +226,10 @@ export async function openSignIn() {
 /** Any page can open a `waka://` link, so only the one that answers this sign-in counts. */
 async function followLink(url: string) {
   const link = new URL(url);
-  if (link.host !== "signed-in" || token()) return;
+  if (token()) return;
+  // The login page leads back here (NATIVE_START_LINK in apps/web/lib/auth/native-sign-in.ts). It changes nothing, so anyone may.
+  if (link.host === "sign-in") return batch(() => { signInError.set(false); startsOver.update((count) => count + 1); });
+  if (link.host !== "signed-in") return;
   if (!pending || link.searchParams.get("state") !== pending.state) return signInError.set(true);
   await finishSignIn(link.searchParams.get("code") ?? "");
 }

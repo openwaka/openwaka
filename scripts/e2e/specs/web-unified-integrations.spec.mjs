@@ -209,11 +209,20 @@ test("web: one Integrations page for AIsa, platforms and custom integrations", a
     t.assert.deepEqual(await policies(), []);
     await t.query('UPDATE mcp_server SET url = $1 WHERE id = $2', [t.mcp.url, server.id]);
 
+    // X asks for more than posting, so its dialog says what else before the admin goes there.
+    const xAccess = /direct messages, liking and bookmarking posts, following accounts and hiding replies/;
+    await page.goto(web.url + "/connector/twitter");
+    await page.getByRole("button", { name: "Add account" }).click();
+    await page.getByRole("dialog").getByText(xAccess).waitFor();
+    await t.screenshot(page, "connect-x", { caption: "Connecting X names the access beyond posting.", fullPage: false });
+
     // Connect a YouTube account. The sign-in page never comes back, so the page asks how it went.
     await page.context().route("https://connect.example.test/**", (route) => route.fulfill({ contentType: "text/html", body: "<h1>Allow access?</h1>" }));
     await page.goto(web.url + "/connector/youtube");
     await page.getByText("No accounts connected yet").waitFor();
     await page.getByRole("button", { name: "Add account" }).click();
+    await page.getByRole("button", { name: "Continue to YouTube" }).waitFor();
+    t.assert.equal(await page.getByText(xAccess).count(), 0);
     const opened = page.context().waitForEvent("page");
     await page.getByRole("button", { name: "Continue to YouTube" }).click();
     const platform = await opened;
@@ -247,6 +256,11 @@ test("web: one Integrations page for AIsa, platforms and custom integrations", a
       await fits(mobile);
       await t.screenshot(mobile, shot, { caption: "Fits a 390-pixel screen." });
     }
+    await mobile.goto(web.url + "/connector/twitter");
+    await mobile.getByRole("button", { name: "添加账号" }).click();
+    await mobile.getByText("还包括读取和发送私信", { exact: false }).waitFor();
+    await fits(mobile);
+    await t.screenshot(mobile, "mobile-connect-x", { caption: "The same note in Chinese on a phone.", fullPage: false });
     for (const screen of [page, self, mobile]) t.assert.deepEqual(screen.errors, []);
   } finally {
     takeOut();

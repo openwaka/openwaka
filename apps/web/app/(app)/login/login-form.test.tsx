@@ -18,19 +18,20 @@ function login(href: string, passwordSignIn = false) {
     <AppRouterContext.Provider value={{} as AppRouterInstance}>
       <SearchParamsContext.Provider value={new URL(href, "http://localhost").searchParams}>
         <LocaleProvider initialLocale="en">
-          <LoginForm providers={{ aisa: true, google: true, slack: true, microsoft: true }} legal={{ terms: null, privacy: null }} passwordSignIn={passwordSignIn} />
+          <LoginForm providers={{ aisa: true, google: true, slack: true, microsoft: true, apple: true }} legal={{ terms: null, privacy: null }} passwordSignIn={passwordSignIn} />
         </LocaleProvider>
       </SearchParamsContext.Provider>
     </AppRouterContext.Provider>,
   );
   return {
-    providers: [...html.matchAll(/Continue with (Slack|Google|Microsoft Teams|AIsa)/g)].map((match) => match[1]),
+    providers: [...html.matchAll(/Continue with (Slack|Google|Apple|Microsoft Teams|AIsa)/g)].map((match) => match[1]),
     email: /<input[^>]*name="email"[^>]*>/.exec(html)?.[0] ?? "",
     alert: /role="alert"[^>]*>([^<]*)/.exec(html)?.[1],
+    toApp: html.includes('href="waka://sign-in"'),
   };
 }
 
-const everyProvider = ["AIsa", "Google", "Slack", "Microsoft Teams"];
+const everyProvider = ["AIsa", "Google", "Slack", "Apple", "Microsoft Teams"];
 const fromApp = (method: string) => nativeLoginHref({ challenge: "c", state: "s", method });
 
 test("choosing email in the Waka app shows only the email form, focused", () => {
@@ -38,22 +39,28 @@ test("choosing email in the Waka app shows only the email form, focused", () => 
     const page = login(fromApp("email"), passwordSignIn);
     assert.deepEqual(page.providers, []);
     assert.match(page.email, /autofocus/i);
+    assert.equal(page.toApp, true);
   }
 });
 
 test("every other address shows the ordinary login page", () => {
-  for (const href of ["/login", fromApp("slack"), fromApp("apple"), "/login?next=/chat&method=email", "/login?method=email"]) {
+  for (const href of ["/login", fromApp("slack"), fromApp("github"), "/login?next=/chat&method=email", "/login?method=email"]) {
     const page = login(href);
     assert.deepEqual(page.providers, everyProvider, href);
     assert.doesNotMatch(page.email, /autofocus/i, href);
     assert.equal(page.alert, undefined, href);
+    assert.equal(page.toApp, href.includes("native-sign-in"), href);
   }
 });
 
 test("a sign-in that came back with an error shows the ordinary login page with its message", () => {
-  for (const method of ["slack", "email"]) {
-    const page = login(`${fromApp(method)}&via=slack&error=access_denied`);
+  for (const [method, via, error, alert] of [
+    ["slack", "slack", "access_denied", "Slack sign-in failed. Try again."], ["email", "slack", "access_denied", "Slack sign-in failed. Try again."],
+    ["apple", "apple", "user_cancelled_authorize", "Apple sign-in failed. Try again."],
+  ] as const) {
+    const page = login(`${fromApp(method)}&via=${via}&error=${error}`);
     assert.deepEqual(page.providers, everyProvider);
-    assert.equal(page.alert, "Slack sign-in failed. Try again.");
+    assert.equal(page.alert, alert);
+    assert.equal(page.toApp, true);
   }
 });

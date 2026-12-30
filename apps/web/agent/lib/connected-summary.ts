@@ -93,6 +93,7 @@ export function hasConnectedItems(summary: ConnectedSummary | undefined): boolea
  * - Pass `userId` for 1:1 chats (team accounts, the member's own and those a teammate shares with them).
  * - Pass `userId: null` for shared channels (team accounts only; never leaks personal accounts).
  * - Pass `personalOnly: true` to exclude team connector accounts (returns requester personal accounts when `userId` is set, or no connector accounts when `userId` is `null`; `includeMcp` defaults to `!personalOnly`).
+ * - Pass `externalOnly: true` in verified external rooms to include only team accounts, MCP servers and REST APIs marked for external channels.
  */
 export async function activeConnectedSummary(input: {
   orgId: string;
@@ -101,21 +102,23 @@ export async function activeConnectedSummary(input: {
   department?: boolean;
   personalOnly?: boolean;
   includeMcp?: boolean;
+  externalOnly?: boolean;
   env?: NodeJS.ProcessEnv;
 }): Promise<ConnectedSummary> {
   const env = input.env ?? process.env;
   const personalOnly = Boolean(input.personalOnly);
+  const externalOnly = Boolean(input.externalOnly);
   const includeMcp = input.includeMcp ?? !personalOnly;
   const connectorsEnabled = Boolean(oomolTeamConfigFromEnv(env));
 
   const [rawAccounts, mcp, apis] = await Promise.all([
     connectorsEnabled
-      ? chatConnectionAccounts(input.orgId, input.userId, personalOnly, undefined, false, input.department).catch(() => [])
+      ? chatConnectionAccounts(input.orgId, input.userId, personalOnly, undefined, externalOnly, input.department).catch(() => [])
       : Promise.resolve([]),
     includeMcp
-      ? mcpServersByReadiness(input.orgId).catch(() => null)
+      ? mcpServersByReadiness(input.orgId, externalOnly ? { externalOnly: true } : undefined).catch(() => null)
       : null,
-    personalOnly ? [] : readyCustomApis(input.orgId).catch(() => []),
+    personalOnly ? [] : readyCustomApis(input.orgId, externalOnly).catch(() => []),
   ]);
 
   const accounts: ActiveConnectedAccount[] = [];

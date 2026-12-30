@@ -866,3 +866,106 @@ test("shown analytics fires only after Slack/Teams delivery succeeds and once pe
   assert.equal((await postShown()).status, 204);
   await captured.none();
 });
+
+test("native app client analytics tag (client=app) and Eve receipt write before history in active and recovered web sessions", async (t) => {
+  const captured = captureProductEvents(t);
+
+  const webThread = webThreadId(memberId);
+  const shownRoute = web.routes.find(r => r.method === "POST" && r.path === "/eve/v1/web/next-step/shown")!;
+  const actionRoute = web.routes.find(r => r.method === "POST" && r.path === "/eve/v1/web/next-step/action")!;
+  const historyRoute = web.routes.find(r => r.method === "GET" && r.path === "/eve/v1/web")!;
+
+  // 1. Active session click with client: "app" records Eve receipt so GET /eve/v1/web?watch=<id> sees pending immediately,
+  // and emits client: "app" on shown + clicked.
+  const activeToken = generateNextStepToken();
+  await saveNextStepActionSet({
+    token: activeToken, orgId, memberId, userId, requesterName: "Ada", locale: "zh", channel: "web",
+    conversationKey: webThread, replyId: "r-app-active", sessionId: "s-app-active",
+    auth: memberAuth("waka-web", member, { webThreadId: webThread }),
+    actions: [{ kind: "prompt", label: "继续分析", message: "继续分析细节" }],
+  });
+
+  const shownRes = await Reflect.get(shownRoute, "handler")(
+    new Request("https://waka.test/eve/v1/web/next-step/shown", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ token: activeToken, client: "app" }),
+    }),
+    {} as never,
+  ) as Response;
+  assert.equal(shownRes.status, 204);
+  const shownEv = await captured.next();
+  assert.equal(shownEv.event, "waka_next_step_action");
+  assert.equal(shownEv.properties.channel, "web");
+  assert.equal(shownEv.properties.client, "app");
+  assert.equal(shownEv.properties.action, "shown");
+
+  const activeClickRes = await Reflect.get(actionRoute, "handler")(
+    new Request("https://waka.test/eve/v1/web/next-step/action", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ token: activeToken, index: 0, client: "app" }),
+    }),
+    {
+      attachSession: () => ({ send: async () => ({ sessionId: "s-app-active", deliveryId: "del-active-1" }) }),
+      from: () => ({ send: async () => ({ sessionId: "s-unused", deliveryId: "d-unused" }) }),
+    } as never,
+  ) as Response;
+  assert.equal(activeClickRes.status, 202);
+  const activeBody = await activeClickRes.json() as { messageId: string };
+  const clickedEv = await captured.next();
+  assert.equal(clickedEv.event, "waka_next_step_action");
+  assert.equal(clickedEv.properties.channel, "web");
+  assert.equal(clickedEv.properties.client, "app");
+  assert.equal(clickedEv.properties.action, "clicked");
+
+  const watchActiveRes = await Reflect.get(historyRoute, "handler")(
+    new Request(`https://waka.test/eve/v1/web?watch=${encodeURIComponent(activeBody.messageId)}`),
+    {} as never,
+  ) as Response;
+  const watchActiveJson = await watchActiveRes.json() as { pending?: string[] };
+  assert.deepEqual(watchActiveJson.pending, [activeBody.messageId]);
+
+  // 2. Ended session recovery with client: "app" also records Eve receipt before appending clicked message,
+  // and persists clickedClient: "app" on the schedule record.
+  const recoveredToken = generateNextStepToken();
+  await saveNextStepActionSet({
+    token: recoveredToken, orgId, memberId, userId, requesterName: "Ada", locale: "zh", channel: "web",
+    conversationKey: webThread, replyId: "r-app-recover", sessionId: "s-app-gone",
+    auth: memberAuth("waka-web", member, { webThreadId: webThread }),
+    actions: [{
+      kind: "schedule",
+      label: "每个工作日 09:00 发到这里",
+      message: "按每个工作日 09:00 设成定时",
+      schedule: { kind: "weekly", weekdays: [1, 2, 3, 4, 5], minuteOfDay: 9 * 60, timeZone: "Asia/Shanghai", explicitTime: true, showTimeZone: false },
+      requiresSpendConfirm: false,
+    }],
+  });
+
+  const recoverClickRes = await Reflect.get(actionRoute, "handler")(
+    new Request("https://waka.test/eve/v1/web/next-step/action", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ token: recoveredToken, index: 0, client: "app" }),
+    }),
+    {
+      attachSession: () => ({ send: async () => { throw new SessionNotActiveError(); } }),
+      from: () => ({ send: async () => ({ sessionId: "s-app-new", deliveryId: "del-recover-1" }) }),
+    } as never,
+  ) as Response;
+  assert.equal(recoverClickRes.status, 202);
+  const recoverBody = await recoverClickRes.json() as { messageId: string };
+  const recoverClickedEv = await captured.next();
+  assert.equal(recoverClickedEv.properties.channel, "web");
+  assert.equal(recoverClickedEv.properties.client, "app");
+  assert.equal(recoverClickedEv.properties.action, "clicked");
+  assert.equal((await readNextStepActionSet(orgId, memberId, recoveredToken))?.clickedClient, "app");
+
+  const watchRecoverRes = await Reflect.get(historyRoute, "handler")(
+    new Request(`https://waka.test/eve/v1/web?watch=${encodeURIComponent(recoverBody.messageId)}`),
+    {} as never,
+  ) as Response;
+  const watchRecoverJson = await watchRecoverRes.json() as { pending?: string[] };
+  assert.deepEqual(watchRecoverJson.pending, [recoverBody.messageId]);
+  await captured.none();
+});

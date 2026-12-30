@@ -56,6 +56,7 @@ test("a stale lookup can never write to or remove a differently named project", 
   await assert.rejects(hosting.remove(doc), /Unexpected/);
   await assert.rejects(hosting.neon.remove(doc), /Unexpected/);
   await assert.rejects(hosting.neon.create(doc), /Unexpected/);
+  await assert.rejects(hosting.neon.setAuthAppName(doc, "Client Portal"), /Unexpected/);
   assert.deepEqual(writes, []);
 });
 
@@ -74,7 +75,7 @@ test("Neon warns at 80 projects and refuses new projects at 90", async t => {
 });
 
 test("Neon resumes after enabling auth and keeps the same origin and project", async () => {
-  let created = false, auth = false, domains = false;
+  let created = false, auth = false, domains = false, email: unknown;
   const hosting = siteHosting(settings, async (url, init) => {
     const path = new URL(String(url)).pathname.split("/").pop();
     if (path === "projects" && init?.method === "GET") return reply({ projects: created ? [project] : [] });
@@ -86,6 +87,7 @@ test("Neon resumes after enabling auth and keeps the same origin and project", a
       if (init?.method === "POST") { assert.ok(!auth); auth = true; }
       return auth ? reply({ auth_provider: "better_auth", base_url: "https://auth.example" }) : new Response(null, { status: 404 });
     }
+    if (path === "email_and_password") email = JSON.parse(String(init?.body));
     if (path === "domains") {
       if (!domains) { domains = true; return new Response(null, { status: 503 }); }
       assert.equal(init?.method, "GET");
@@ -95,6 +97,8 @@ test("Neon resumes after enabling auth and keeps the same origin and project", a
   });
   await assert.rejects(hosting.neon.create(doc), /503/);
   assert.equal(await hosting.neon.create(doc), "https://auth.example");
+  // Neon answers 404 to email-code requests while email sign-in is off. With sign-up on, anyone could set a password for an invited address.
+  assert.deepEqual(email, { enabled: true, disable_sign_up: true, email_verification_method: "otp", require_email_verification: true });
 });
 
 test("OIDC and login protection must be verified before sending files or credentials", async () => {
@@ -270,4 +274,43 @@ test("preview hosting forks a Neon preview branch, retries on 423 lock, deploys 
   assert.ok(deleted.includes("api.vercel.com/v2/aliases/waka-prev-test-id.vercel.app"));
   assert.ok(deleted.includes("api.vercel.com/v13/deployments/prev-build"));
   assert.ok(deleted.includes("console.neon.tech/api/v2/projects/pid/branches/prev-old"));
+});
+
+test("setAuthAppName patches Neon Auth config for production and preview without renaming the Neon project", async () => {
+  const patches: { path: string; body: unknown }[] = [];
+  let lockAttempts = 0;
+  const host = siteHosting(settings, async (url, init) => {
+    const parsed = new URL(String(url));
+    const path = parsed.pathname;
+    if (path.endsWith("/projects")) return reply({ projects: [project] });
+    if (path.endsWith("/pid")) return reply({ project });
+    if (path.endsWith("/branches")) {
+      return reply({
+        branches: [
+          { id: "main-b", name: "main", default: true },
+          { id: "prev-b", name: "preview", default: false },
+        ],
+      });
+    }
+    if (path.endsWith("/auth/config") && init?.method === "PATCH") {
+      if (lockAttempts++ === 0) return new Response(null, { status: 423 });
+      const body = JSON.parse(String(init.body));
+      patches.push({ path, body });
+      return reply(body);
+    }
+    throw new Error(`Unexpected request: ${init?.method ?? "GET"} ${path}`);
+  });
+
+  await host.neon.setAuthAppName(doc, "  Client Portal  ", "production");
+  await host.neon.setAuthAppName(doc, "Client Portal", "preview");
+  await host.neon.setAuthAppName(doc, "   ", "production");
+  const overlong = "A".repeat(300);
+  await host.neon.setAuthAppName(doc, overlong, "production");
+
+  assert.equal(lockAttempts, 4, "retries Neon 423 lock on auth/config PATCH");
+  assert.deepEqual(patches, [
+    { path: "/api/v2/projects/pid/branches/main-b/auth/config", body: { name: "Client Portal" } },
+    { path: "/api/v2/projects/pid/branches/prev-b/auth/config", body: { name: "Client Portal" } },
+    { path: "/api/v2/projects/pid/branches/main-b/auth/config", body: { name: "A".repeat(256) } },
+  ]);
 });

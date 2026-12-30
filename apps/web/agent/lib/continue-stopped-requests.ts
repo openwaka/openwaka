@@ -1,4 +1,4 @@
-import { billingEnabled, db, readAvailableCredits } from "@waka/db";
+import { billingEnabled, db, joinGoalStart, readAvailableCredits } from "@waka/db";
 import { SessionStrandedError } from "eve/channels";
 import type { SessionAuthContext } from "eve/context";
 import { activeTurn, deliveries, emptySessionView, foldEvents, idle, type DeliveryObservation, type TurnSettledData } from "eve/events";
@@ -13,7 +13,7 @@ import {
 } from "../../lib/stopped-requests";
 import { quote } from "./continued-run";
 import { CLOSING, CONTINUED_REQUEST, deletedMessages, readersOf, requestContinued, type Readers } from "./stopped-requests";
-import { LOW_BALANCE_LEASE_THRESHOLD_MICROS } from "./turn-credits";
+import { chargeAnchorId, LOW_BALANCE_LEASE_THRESHOLD_MICROS } from "./turn-credits";
 import { sharedWebContext, webGoalRoom } from "./web-conversation";
 
 const TEAMS_PER_SWEEP = 20, REQUESTS_PER_TEAM = 5;
@@ -194,6 +194,9 @@ export async function admitContinued(ctx: Hook, message: DeliveryObservation | u
       if (readers.audience !== stop.audience) await overdueStoppedRequest(key);
       else if (await startStoppedRequest(key, turnId)) {
         requestContinued(stop, "started");
+        // The first work of a goal can stop for credits too. What goes on here still belongs to it.
+        const anchor = (sessionId: string, id: string) => chargeAnchorId(ctx.session.auth, sessionId, id)!;
+        await joinGoalStart(stop.orgId, stop.requests.map((request) => anchor(stop.sessionId, request.turnId)), anchor(ctx.session.id, turnId));
         return true;
       }
     }

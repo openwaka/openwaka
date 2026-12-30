@@ -143,6 +143,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 - The [technology stack illustration](docs/images/technology-stack.svg) includes product marks from [Simple Icons 16.41.0](https://github.com/simple-icons/simple-icons/tree/16.41.0) ([CC0](https://github.com/simple-icons/simple-icons/blob/16.41.0/LICENSE.md)).
 - **WhatsApp and Slack**: logo files from OOMOL's integration catalog (`static.oomol.com/logo/third-party/`).
+- **Sign in with Apple**: the logo file of [Apple's button service](https://developer.apple.com/documentation/signinwithapplerestapi/configuring-your-webpage-for-sign-in-with-apple) (`appleid.cdn-apple.com/appleid/button/logo`), unchanged, on the sign-in buttons of the website and the native client only.
 - **Telegram**: Telegram's own logo (`telegram.org/img/t_logo.svg`).
 - **README diagrams** in `docs/media/app-integrations*.svg` and `docs/media/data-sources*.svg` use logos from the integration and data catalogs, product marketing assets and the Apollo website. The Discord invitation uses the same mark as the website navigation, and the Vercel deploy button in `docs/media/deploy-vercel*.svg` uses the Vercel triangle mark to name the deploy target.
 - **Integration logos** in `apps/web/public/brands/integrations/`: the icons from OOMOL's integration catalog.

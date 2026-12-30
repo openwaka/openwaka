@@ -246,12 +246,13 @@ test("web chat suggests one next message that Tab or a tap puts in the box", asy
     t.assert.equal(asked.length, total);
 
     // On a phone the whole suggestion is readable. A tap on it opens the box to write something else, a tap on the arrow takes it. The desktop page is still open and does not get there first.
-    for (const [locale, label, text] of [["en", "Message Waka", LONG], ["zh", "给 Waka 发消息", CHINESE]]) {
+    for (const [locale, label, text] of [["en", "Message Waka", CHINESE], ["zh", "给 Waka 发消息", LONG]]) {
       await t.query('UPDATE "user" SET locale = $1 WHERE id = $2', [locale, owner.userId]);
-      const phone = await open({ locale, viewport: { width: 375, height: 812 }, touch: true }, label);
+      const width = locale === "zh" ? 390 : 375;
+      const phone = await open({ locale, viewport: { width, height: 844 }, touch: true }, label);
       await phone.replies.first().waitFor({ timeout: 60_000 });
       answer = text;
-      await phone.send(`On a phone ${locale}`);
+      await phone.send(locale === "en" ? "哪些发票逾期了？" : "Which invoices are open?");
       const button = phone.suggestion.getByRole("button");
       await button.waitFor({ timeout: 10_000 });
       t.assert.ok((await phone.suggestion.innerText()).includes(text));
@@ -261,7 +262,7 @@ test("web chat suggests one next message that Tab or a tap puts in the box", asy
           .every((part) => part.left >= box.left && part.right <= box.right + 1 && part.bottom <= form.bottom) && document.documentElement.scrollWidth <= innerWidth;
       });
       t.assert.ok(fits, "nothing is cut off");
-      await t.screenshot(phone.page, `phone-${locale}`, { caption: `The whole suggestion at 375 px, ${locale}.`, fullPage: false });
+      await t.screenshot(phone.page, `phone-${locale}`, { caption: `The suggestion follows the request at ${width} px with the interface set to ${locale}.`, fullPage: false });
       const messages = await phone.sent();
       await phone.suggestion.tap({ position: { x: 20, y: 12 }, force: true });
       await waitFor(() => phone.input.evaluate((el) => el === document.activeElement), { message: "a tap on the text opens the box" });
@@ -276,6 +277,7 @@ test("web chat suggests one next message that Tab or a tap puts in the box", asy
 
     const chinese = await open({ locale: "zh" }, "给 Waka 发消息");
     await chinese.replies.first().waitFor({ timeout: 60_000 });
+    answer = CHINESE;
     await chinese.send("哪些发票逾期了？");
     await chinese.suggestion.waitFor({ timeout: 10_000 });
     await t.screenshot(chinese.page, "desktop-zh", { caption: "The same on desktop in Chinese." });
@@ -290,12 +292,12 @@ test("web chat suggests one next message that Tab or a tap puts in the box", asy
     });
     t.assert.equal(started.status, 200);
     await started.text();
-    const job = await open({ locale: "zh" }, "给 Waka 发消息", jobId);
+    const job = await open({ locale: "zh", viewport: { width: 1280, height: 900 } }, "给 Waka 发消息", jobId);
     await job.replies.first().waitFor({ timeout: 60_000 });
     answer = SHORT;
     await job.send("#e2e compare job invoices");
     await job.suggestion.getByText(SHORT).waitFor({ timeout: 10_000 });
-    await t.screenshot(job.page, "job", { caption: "The job's private conversation shows the same grey suggestion and Tab hint." });
+    await t.screenshot(job.page, "job", { caption: "An English suggestion with the Chinese interface at 1280 px." });
     await job.input.press("Tab");
     const unedited = job.page.waitForResponse(response => response.url().includes("/next-step"));
     await job.input.press("Enter");

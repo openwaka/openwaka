@@ -24,6 +24,7 @@ import { ACCOUNT_NAME_MAX, suggestAccountName } from "@/lib/connector-account-na
 import type { ConnectKind } from "@/lib/connect-link";
 import type { ChatConnectMode } from "@/lib/connector-connect-mode";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
+import { accountContentNotice } from "@/lib/mailbox-services";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 import type { AdminApproval } from "@/lib/microsoft-approval";
 import { slackResultNotice } from "@/lib/slack-connection-view";
@@ -38,6 +39,7 @@ export type ConnectRequest = {
   inRoom?: boolean;
   memberName: string;
   orgName: string;
+  service: string;
   serviceName: string;
   iconUrl: string | null;
   account: string | null;
@@ -142,8 +144,8 @@ function Steps({ items }: { items: string[] }) {
 }
 
 /** A warning note for the cases where the page cannot go on as asked. */
-function Notice({ children }: { children: React.ReactNode }) {
-  return <p className="border border-warning-dot/45 bg-warning-bg px-3.5 py-3 text-[14px] leading-relaxed text-warning">{children}</p>;
+export function Notice({ children }: { children: React.ReactNode }) {
+  return <p className="rounded-lg border border-warning-dot/45 bg-warning-bg px-3.5 py-3 text-[14px] leading-relaxed text-warning">{children}</p>;
 }
 
 const SCOPE_LABEL = { personal: "connectorAccessMe", team: "connectorAccessTeam" } as const;
@@ -152,11 +154,22 @@ const SCOPE_LABEL = { personal: "connectorAccessMe", team: "connectorAccessTeam"
 // outlives this page when the person signs in to Waka first, so it must ignore the login form.
 const START_ONCE = `document.addEventListener("submit",function(e){if(e.target.getAttribute("action")!=="/api/connect/start")return;var d=document.documentElement.dataset;if(d.connectStarted)e.preventDefault();else d.connectStarted="1"},true)`;
 
+/** Only the HTML's copy runs. React warns about one it renders itself, unless its type is not a script. */
+export function StartOnceScript() {
+  return (
+    <script
+      type={typeof window === "undefined" ? "text/javascript" : "text/plain"}
+      suppressHydrationWarning
+      dangerouslySetInnerHTML={{ __html: START_ONCE }}
+    />
+  );
+}
+
 /**
  * One submission per visit. The link works once and the sign-in page can take seconds to open, so a second click would
- * replace that page with "Link expired". `starting` is the pressed button: an existing account's ID, or "sign-in".
+ * replace that page with "Link expired". `starting` is the pressed button: an existing account's ID, a service, or "sign-in".
  */
-function useStartOnce() {
+export function useStartOnce() {
   const [starting, setStarting] = useState<string | null>(null);
   useEffect(() => {
     // Pressed before React took over.
@@ -236,11 +249,13 @@ function AccountFields({ request, refused, onScope }: {
     taken: request.takenNames,
   });
   const scope = request.scope;
+  const [forTeam, setForTeam] = useState(scope === "team");
   const given = request.givenName && !request.takenNames.includes(request.givenName) ? request.givenName : null;
   // A name the person has not touched follows the choice.
   const pick = (next: "personal" | "team") => {
     const field = name.current;
     if (field && [suggest("personal"), suggest("team")].includes(field.value)) field.value = suggest(next);
+    setForTeam(next === "team");
     onScope?.(next);
   };
   // A choice made before the page's script ran.
@@ -286,6 +301,7 @@ function AccountFields({ request, refused, onScope }: {
           </div>
         </fieldset>
       ) : null}
+      {forTeam ? <p role="status" className="rounded-lg bg-muted px-4 py-3 text-[14px] leading-relaxed">{t(accountContentNotice(request.service))}</p> : null}
       {request.inRoom ? <p className="text-[13px] leading-relaxed text-muted-foreground">{t("connectRoomResults")}</p> : null}
     </>
   );
@@ -424,12 +440,7 @@ export function ConnectRequestView({ request }: { request: ConnectRequest | null
   const steps = [t("connectStepSignIn", { service }), t("connectStepResume")];
   return (
     <AuthShell>
-      {/* Only the HTML's copy runs. React warns about one it renders itself, unless its type is not a script. */}
-      <script
-        type={typeof window === "undefined" ? "text/javascript" : "text/plain"}
-        suppressHydrationWarning
-        dangerouslySetInnerHTML={{ __html: START_ONCE }}
-      />
+      <StartOnceScript />
       <Panel>
         <div className={cn(SECTION, "pt-8 pb-7")}>
           <Pairing serviceName={service} iconUrl={request.iconUrl} />
@@ -487,6 +498,38 @@ export function ConnectRequestView({ request }: { request: ConnectRequest | null
 
         <PanelFooter icon={<ShieldCheck className="mt-0.5 size-4 shrink-0" strokeWidth={1.8} />}>
           {t("connectOnlyFor", { name: request.memberName })}
+        </PanelFooter>
+      </Panel>
+    </AuthShell>
+  );
+}
+
+/** Where a member goes on from an app's browser. This one does not know them yet: the button signs them in, then opens the service. */
+export function HandoffView({ token, memberName, update, service }: {
+  token: string;
+  memberName: string;
+  update: string;
+  service: { id: string; name: string; iconUrl: string | null };
+}) {
+  const { t } = useLocale();
+  const start = useStartOnce();
+  return (
+    <AuthShell>
+      <StartOnceScript />
+      <Panel>
+        <div className={cn(SECTION, "pt-8 pb-7")}>
+          <Pairing serviceName={service.name} iconUrl={service.iconUrl} />
+          <h1 className="mt-7 text-[26px] leading-[1.25] font-semibold tracking-[-0.01em] text-balance">{t("connectPersonalTitle", { service: service.name })}</h1>
+          <p className="mt-2 text-[14px] text-muted-foreground">{t("connectScopePersonal", { name: memberName })}</p>
+        </div>
+        <form method="post" action="/api/connect/start" onSubmit={start.submitting("sign-in")} className={cn(SECTION, "border-t border-border pt-6 pb-7")}>
+          <input type="hidden" name="token" value={token} />
+          <input type="hidden" name="update" value={update} />
+          <input type="hidden" name="service" value={service.id} />
+          <SignInButton service={service.name} starting={start.starting} />
+        </form>
+        <PanelFooter icon={<ShieldCheck className="mt-0.5 size-4 shrink-0" strokeWidth={1.8} />}>
+          {t("connectOnlyFor", { name: memberName })}
         </PanelFooter>
       </Panel>
     </AuthShell>

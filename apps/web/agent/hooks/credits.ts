@@ -1,4 +1,4 @@
-import { billingEnabled, db, readAvailableCredits, tables } from "@waka/db";
+import { billingEnabled, db, joinGoalStart, readAvailableCredits, tables } from "@waka/db";
 import { and, eq } from "drizzle-orm";
 
 import { call, calls, delivery, runs } from "eve/events";
@@ -9,7 +9,7 @@ import { logEvent } from "../../lib/event-log";
 import { finishStoppedRequest } from "../../lib/stopped-requests";
 import { admitContinued, settleContinued } from "../lib/continue-stopped-requests";
 import { memberScope, record, requireMember } from "../lib/tool-support";
-import { goalMayRun, pauseGoalWithNotice } from "../lib/goals";
+import { goalMayRun, pauseGoalWithNotice, settleGoalStart } from "../lib/goals";
 import { finishScheduledRun } from "../lib/scheduled-result";
 import { isGoalWake } from "../lib/goal-auth";
 import { creditBlocked } from "../lib/product-events";
@@ -18,6 +18,7 @@ import { turnDimensions } from "../lib/turn-events";
 import {
   acquireOrRenewLowBalanceLease,
   aisaCreditHoldId,
+  chargeAnchorId,
   costMicros,
   LOW_BALANCE_BUSY_MESSAGE,
   LOW_BALANCE_LEASE_THRESHOLD_MICROS,
@@ -89,6 +90,11 @@ export default defineHook({
           return;
         }
         if (!await admitContinued(ctx, message, turnId)) return;
+      }
+      const { parent } = ctx.session;
+      if (turnId && parent && !isGoalWake(ctx.session.auth.current)) {
+        // A subagent has its own anchor. Its work belongs to the goal that the turn above it started.
+        await joinGoalStart(scope.orgId, [chargeAnchorId(ctx.session.auth, parent.sessionId, parent.turn.id)!], chargeAnchorId(ctx.session.auth, ctx.session.id, turnId)!);
       }
       await ensureStarterGrants(scope.orgId, scope.userId, "agent");
       if (turnId) {
@@ -212,6 +218,7 @@ export default defineHook({
       await releaseLowBalanceLease({ orgId: scope.orgId, sessionId: ctx.session.id, turnId });
       const silent = calls(ctx.view, { name: "no_reply" }).some(silence => silence.turnId === turnId && silence.state === "completed");
       if (silent) await markSilentTurn(ctx.session.auth, ctx.session.id, turnId);
+      await settleGoalStart(ctx.session.auth, chargeAnchorId(ctx.session.auth, ctx.session.id, turnId)!);
       try {
         await forgetAnswered(ctx, turnId);
         if (event.data.outcome === "completed" && !silent) await supersedeStopped(ctx, turnId, true);

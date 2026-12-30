@@ -349,6 +349,8 @@ test("a Teams reply names the channel and the current thread", async t => {
 
 test("an internal Teams schedule checks the named place, and a guest blocks execution after the check", async t => {
   const w = await world(t);
+  // The decision includes the current minute. Keep it the same from request to execution.
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const { model, say, states } = scriptedDecisions(t, w.userId);
   const ctx = { ...w.context(personal(w)) as { session: object; abortSignal: AbortSignal }, approval: undefined };
   const tools = await w.session(() => reminderTools({ ...ctx, now: new Date(), memo: (_key: unknown, run: () => unknown) => run() } as never));

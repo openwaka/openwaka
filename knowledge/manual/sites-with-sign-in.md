@@ -13,11 +13,11 @@ ownerDoc: docs/architecture.md
 
 ## What it does
 
-Waka can build a site where people sign in and enter data, for example a client portal, a request form for the office or a list of orders that suppliers keep up to date. You say in chat what you need. Waka builds the site, publishes it and replies with a link. What people enter is stored, and it stays when you change the site later.
+Waka builds a **Site** with sign-in, such as a client portal or order form, and sends you the link. You can also find it on the Docs page. Updates keep your data.
 
-The site is on the Docs page, marked **Site**, and runs at its own web address.
+Waka uses the site’s language for sign-in and keeps your choice on updates. It follows the browser on request, when the language is unclear or unsupported, or when a restored version has no language set. English is the fallback.
 
-To show figures from a connected account without letting people enter anything, ask for a [site with live data](sites.md).
+For a read-only view of a connected account, ask for a [site with live data](sites.md).
 
 ## Availability and prerequisites
 
@@ -37,17 +37,19 @@ To show figures from a connected account without letting people enter anything, 
 
 **Choose teammates.** Use **Share** on the Docs page to open the site to the whole team or to specific people. Someone who leaves the team loses access.
 
-**Show live data from a connected account.** Tell Waka which connected account and fields to display, such as “Show each client their last 7 days of ad spend from our team account alongside the approval form.” Waka checks the read once and lists the account, fields and client scoping on the approval card. Clients see only rows matching their own account; team members see all rows. If a refresh fails, the page shows when the data was last updated; if the account is disconnected, the page shows that updates have stopped without erroring.
+**Show live data from a connected account.** Name the account and fields, e.g. “Show each client last week’s ad spend beside the approval form.” Waka checks the read once and lists the account, fields and client scoping on the approval card. Clients see only rows matching their own account; team members see all rows. If a refresh fails, the page shows when the data was last updated; if the account is disconnected, the page shows that updates have stopped without erroring. For spreadsheets, use one range with data in rows. In the first row, give each column you display or use to identify clients a unique, nonempty text heading without periods.
 
-**Connect your own domain.** Use **Custom domain** in **Share** on the web, or ask Waka in chat (“Connect portal.example.com to the client portal”). Copy the DNS records to your domain provider and select **Check again** (or ask Waka to check) within two hours. The certificate and sign-in support are automatic. Removing a domain keeps the site’s own address. Each team shares a limit of 20 custom domains across Docs and sites.
+**Connect your own domain.** Use **Custom domain** in **Share** on the web, or ask Waka in chat (“Connect portal.example.com to the client portal”). Copy the DNS records to your domain provider and select **Check again** within two hours. The certificate and sign-in support are automatic. Removing a domain keeps the site’s own address. Each team shares a limit of 20 custom domains across Docs and sites.
 
-**Change it (with preview).** “Add a due date to each delivery.” Waka prepares the update and deploys a preview copy on its own preview address with a separate database. Only the site's creator and team admins can open the preview; clients and other teammates keep seeing the live version and real data is untouched. When ready, publish the preview live or discard it from the Docs page or in chat. You can also ask Waka to publish an update straight to live. Stored data stays.
+**Change it (with preview).** “Add a due date to each delivery.” Waka previews changes at a separate address with a separate database. Only the site's creator and team admins can open the preview; clients and other teammates keep seeing the live version and real data is untouched. When ready, publish the preview live or discard it from the Docs page or in chat. You can also ask Waka to publish an update straight to live. Ask to rename the site with an update. Check both names on the approval card. A preview name goes live only when published.
 
 **Use the data in chat.** “Which clients have not approved their delivery?” Waka looks it up. It asks for your approval before it changes any data.
 
-**Get messages.** The site can write to the chat where you asked for it, for example when a client approves a delivery. Tell Waka what you want to hear about. To stop the messages, delete its automation. The site keeps working and you can still change it.
+**Match your brand.** “Use our green.” Sites start in Waka’s own clean look and follow your [brand kit](personalization-and-brand-kit.md) if you have one.
 
-**Restore an earlier version.** Open the site from the Docs page, choose one under **Version history**, then **Restore this version**. You can also ask Waka. Only the site itself goes back. The stored data stays as it is now. This takes up to two minutes.
+**Get messages.** The site can write to the chat where you asked for it, for example when a client approves a delivery. Tell Waka what you want to hear about. To stop the messages, delete its automation. The site keeps working.
+
+**Restore an earlier version.** Open the site from the Docs page, choose one under **Version history**, then **Restore this version**. You can also ask Waka. Only the site itself goes back. Stored data stays as it is. This takes up to two minutes.
 
 **Delete it.** Deleting removes the site, all its versions and all data people entered. This is permanent.
 

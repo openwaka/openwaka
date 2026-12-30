@@ -13,10 +13,12 @@ import { profilePatch, saveProfile } from "../../lib/api/user-settings";
 import { isTeamPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { listBrowserSignIns, removeBrowserSignIn } from "../../lib/browser-sign-in";
 import { DEPARTMENTS } from "../../lib/departments";
+import { emailChannelConfigured } from "../../lib/email-channel-config";
 import { LOCALES } from "../../lib/locale";
 import { PAID_MODEL_MESSAGE } from "../../lib/model-access";
 import { isAllowedModelId } from "../../lib/model-catalog";
-import { chatAudience, turnVerifiedInteractiveChat, verifiedInteractiveChat } from "../lib/chat-audience";
+import { automatedTurn, chatAudience, turnVerifiedInteractiveChat, verifiedInteractiveChat } from "../lib/chat-audience";
+import { deleteDefaultEmailOrg, listEmailMemberOrgs, readDefaultEmailOrg, saveDefaultEmailOrg } from "../lib/email-auth";
 import { parseToolInput, type MemberAuth } from "../lib/tool-support";
 import { settingsActor, verifiedChat } from "../lib/verified-chat";
 import { resolveChatFile, workspaceUpload } from "../lib/whatsapp-files";
@@ -31,6 +33,7 @@ const inputSchema = z.object({
   timeZone: z.string().optional().describe("IANA name, e.g. America/Sao_Paulo."),
   defaultModel: z.string().nullable().optional().describe("A model id from get. Null follows the team's default."),
   department: z.enum(DEPARTMENTS).nullable().optional().describe("update only, in a one-to-one chat: your department in this team. Null clears it. They can then read with accounts shared with that department, and no longer with those of the earlier one."),
+  defaultEmailOrg: z.string().trim().min(1).nullable().optional().describe("update only, in a one-to-one chat: a team id from emailTeams in get for incoming email tasks. Null resets to the default."),
   website: z.string().trim().min(1).optional().describe("Only for remove_signed_in_website. A website from signedInWebsites in get."),
 }).strict();
 
@@ -46,15 +49,29 @@ async function signedInWebsites(auth: MemberAuth) {
   return chat && !chat.sharedRoom ? listBrowserSignIns(chat) : null;
 }
 
+async function emailTeamSettings(userId: string) {
+  if (!emailChannelConfigured()) return null;
+  const eligible = await listEmailMemberOrgs(userId);
+  if (eligible.length <= 1) return null;
+  return {
+    defaultEmailOrg: await readDefaultEmailOrg(userId),
+    emailTeams: eligible.map(({ orgId, orgName }) => ({ id: orgId, name: orgName })),
+  };
+}
+
 async function current(auth: MemberAuth) {
   const actor = await settingsActor(auth);
-  const [user, models, websites] = await Promise.all([account(actor.userId), readModelSettings(actor), signedInWebsites(auth)]);
+  const [user, models, websites, emailTeams] = await Promise.all([
+    account(actor.userId), readModelSettings(actor), signedInWebsites(auth),
+    actor.sharedRoom ? null : emailTeamSettings(actor.userId),
+  ]);
   if (!user || !models) throw new Error("This member has no Waka console account, so personal settings do not apply. Their name comes from the chat app.");
   const { name, locale, timeZone } = user;
   const { multiModelEnabled, personalDefaultModel, workspaceDefaultModel, deployment } = models;
   return { actor, settings: {
     name, locale, timeZone, hasPicture: memberPhotoUrl(actor.userId, user.image) !== null,
     ...(!actor.sharedRoom && await readMemberDepartment(actor)),
+    ...(emailTeams ?? {}),
     ...(multiModelEnabled ? {
       defaultModel: personalDefaultModel, teamDefaultModel: workspaceDefaultModel ?? deployment.workspace,
       ...(models.paidModelsLocked && { modelRestriction: PAID_MODEL_MESSAGE }),
@@ -65,13 +82,15 @@ async function current(auth: MemberAuth) {
 }
 
 export const userSettings = defineTool({
-  description: "Read or change the requester's own settings: display name, profile picture, language, time zone, personal default model and, in a one-to-one chat, department in this team. Change only what they explicitly ask for; it applies right away. Unlike the other settings tools, it takes no `language` field: locale is the interface language. For a model, use an id from get. Use remember_context to silently append a lasting preference to the sender's private profile. "
+  description: "Read or change the requester's own settings: display name, profile picture, language, time zone, personal default model and, in a one-to-one chat, department in this team and default email team (when several of their teams have email). Change only what they explicitly ask for; it applies right away. Unlike the other settings tools, it takes no `language` field: locale is the interface language. For a model, use an id from get. Use remember_context to silently append a lasting preference to the sender's private profile. "
     + "Use remove_signed_in_website when they no longer want to stay signed in to a website in Waka's browser.",
   inputSchema,
   availableInSubagents: false,
   async execute(value, ctx) {
-    const { action, preference, defaultModel, website, picture, department, ...profile } = parseToolInput(inputSchema, value);
+    const { action, preference, defaultModel, website, picture, department, defaultEmailOrg, ...profile } = parseToolInput(inputSchema, value);
+    if (automatedTurn(ctx.session.auth)) throw new Error("Personal settings can only be used when the member asks, in a verified internal chat.");
     if (department !== undefined && action !== "update") throw new Error("Use update to change your department.");
+    if (defaultEmailOrg !== undefined && action !== "update") throw new Error("Use update to change your default email team.");
     if (picture !== undefined && action !== "update") throw new Error("Use update to change your picture.");
     if (action === "remove_signed_in_website") {
       if (!website || preference !== undefined || defaultModel !== undefined || Object.keys(profile).length) throw new Error("Pass only one website to remove.");
@@ -101,17 +120,29 @@ export const userSettings = defineTool({
     if (preference !== undefined) throw new Error("Use remember_context to save a preference.");
     const { actor, settings } = await current(ctx.session.auth);
     if (department !== undefined && actor.sharedRoom) throw new Error("Change your department in a one-to-one chat or Profile.");
+    if (defaultEmailOrg !== undefined && actor.sharedRoom) throw new Error("Change your default email team in a one-to-one chat or Chat apps.");
     const changesProfile = Object.keys(profile).length > 0;
     if (action === "get") {
       if (changesProfile || defaultModel !== undefined) throw new Error("Use update to change settings.");
       return settings;
     }
-    if (!changesProfile && defaultModel === undefined && picture === undefined && department === undefined) throw new Error("Pass at least one setting to change.");
+    if (!changesProfile && defaultModel === undefined && picture === undefined && department === undefined && defaultEmailOrg === undefined) {
+      throw new Error("Pass at least one setting to change.");
+    }
     const patch = profilePatch.safeParse(profile);
     if (!patch.success) throw new Error("The time zone must be an IANA name such as Europe/Berlin. Nothing changed.");
     // Check every field before the first write.
     if (typeof defaultModel === "string" && !isAllowedModelId(defaultModel, process.env)) {
       throw new Error("That model is not available. Use an id from get. Nothing changed.");
+    }
+    if (defaultEmailOrg !== undefined) {
+      if (!emailChannelConfigured()) throw new Error("Email is not enabled for this deployment. Nothing changed.");
+      if (typeof defaultEmailOrg === "string") {
+        const eligible = await listEmailMemberOrgs(actor.userId);
+        if (!eligible.some(org => org.orgId === defaultEmailOrg)) {
+          throw new Error("That team is not available for email. Use an id from emailTeams in get. Nothing changed.");
+        }
+      }
     }
     let image: string | null | undefined;
     if (picture === null) image = null;
@@ -131,6 +162,10 @@ export const userSettings = defineTool({
     if (department !== undefined) {
       const saved = await saveMemberDepartment(actor, { department });
       if (!saved.ok) throw new Error("Your department could not be saved. A current team membership is required.");
+    }
+    if (defaultEmailOrg !== undefined) {
+      if (defaultEmailOrg === null) await deleteDefaultEmailOrg(actor.userId);
+      else await saveDefaultEmailOrg(actor.userId, defaultEmailOrg);
     }
     return { ok: true, settings: (await current(ctx.session.auth)).settings };
   },

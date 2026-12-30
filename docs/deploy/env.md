@@ -43,16 +43,36 @@ See [Self-host on Vercel](self-host-on-vercel.md) for the setup steps that use t
 | `RESEND_API_KEY` | Optional | Resend key. Without a key, the console uses password sign-in, invitations are shared as links, and the sign-in code is written to the server log outside production. |
 | `RESEND_EMAIL_DOMAIN` | Optional | Sending domain used for `noreply@<domain>`. When unset, OpenWaka asks Resend for verified domains (cached 5 minutes, or 1 minute while none is verified) and uses the first one alphabetically. Set it to pick a domain or to use a send-only key. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional | Both enable Google sign-in. Redirect URI: `{BETTER_AUTH_URL}/api/auth/callback/google`. |
+| `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` | Optional | All four enable [Sign in with Apple](#sign-in-with-apple). With only some of them, or a key that is not from Apple, the server does not start and says what is wrong. |
 | `AISA_OAUTH_CLIENT_ID`, `AISA_OAUTH_CLIENT_SECRET` | Optional | Both enable "Continue with AIsa account" sign-in. Redirect URI: `{BETTER_AUTH_URL}/api/auth/callback/aisa`. |
 | `AISA_OAUTH_ISSUER` | Optional | OIDC issuer for the AIsa sign-in. Default `https://clerk.aisa.one`. |
 | `WAKA_MULTI_TEAM` | Optional | Exactly `1` lets the deployment host more than one team, which [LICENSE](../../LICENSE) condition 1a allows only with a commercial license from AIPay, Inc. (dba AIsa). Anything else keeps one team: the first account creates it and later accounts join by invitation or join link. Read on each request ([team-limit.ts](../../apps/web/lib/auth/team-limit.ts)). |
 | `WAKA_EARLY_ACCESS_SINCE` | Optional | ISO timestamp enabling [applications](../auth-and-teams.md#early-access-applications). Older accounts retain access; newer accounts need a verified email with an unexpired or already-used approval to create teams. Blank disables the form, welcome links, review routes and gate. |
+| `WAKA_EARLY_ACCESS_GATE_SINCE` | Optional | Later ISO timestamp from which new accounts need an approval. Accounts created between `WAKA_EARLY_ACCESS_SINCE` and this time create teams without one, and approved ones still receive $200. Blank, or earlier than the start setting, uses the start setting. Rebuild and redeploy after changing it. |
 | `WAKA_EARLY_ACCESS_OPEN` | Optional | Exactly `1` opens creation without approval. Keep the start setting: unexpired unused approvals still receive $200 on first eligible team creation. No date opens sign-up automatically. |
 | `WAKA_COMMUNITY_SLACK_URL` | Optional | HTTPS invitation to the official Slack community. Shows **Help and feedback** for every member and in the approval introduction. Blank or invalid hides the menu entry and links in saved introductions. Invitations can expire: replace this value with a fresh invitation and restart or redeploy the web app and agent. Existing introduction links resolve the current value; direct requests to the redirect endpoint return 404 when unset. |
 | `WAKA_SETUP_REQUIRED_FROM` | Optional | A date such as `2027-01-15` or `2027-01-15T08:00:00Z` (UTC without an offset). Admins of teams created at or after it must add Waka to Slack or Microsoft Teams and connect a tool before the rest of the console opens; see [required steps](../auth-and-teams.md#creating-a-team-and-the-setup-page). Teams created from an approval open Chat directly. Unset or not a date: setup is a guide that blocks no one. Has no effect on a team that is offered neither. On Vercel a changed value applies from the next deployment ([setup-required.ts](../../apps/web/lib/api/setup-required.ts)). |
 | `WAKA_TERMS_URL`, `WAKA_PRIVACY_URL` | Optional | Your Terms of Service and Privacy Policy pages. The email sign-in form (code or password) on `/login`, `/invite/{id}` and `/join/{token}` ends with "By continuing, you agree to …", linking only the pages that are set (opened in a new tab). With neither set the sentence is not shown. The native client's sign-in page does the same. Read on each request ([legal-links.ts](../../apps/web/lib/auth/legal-links.ts)). |
 
 The first account creates the deployment's team. Later accounts join it through an invitation or join link; with `WAKA_MULTI_TEAM=1`, each self-registered account starts with its own team instead. [Auth and teams](../auth-and-teams.md#first-account-default-team-and-sign-ups)
+
+### Sign in with Apple
+
+Off by default. It needs a paid membership in the Apple Developer Program and a public HTTPS address; Apple accepts neither `localhost` nor an IP address. Under **Certificates, Identifiers & Profiles** in the [developer account](https://developer.apple.com/account):
+
+1. Register an **App ID** and turn on **Sign in with Apple** for it.
+2. Register a **Services ID**, turn on **Sign in with Apple** and configure it: choose that App ID, add the host of `BETTER_AUTH_URL` as a domain, and `{BETTER_AUTH_URL}/api/auth/callback/apple` as a return URL.
+3. Create a **key** with **Sign in with Apple** for the same App ID and download its `.p8` file. Apple offers the download once.
+4. Under **Services**, configure **Sign in with Apple for Email Communication** and register every domain that `noreply@{domain}`, the [email channel](#email) and your mail provider's return path use. Each needs SPF, and DKIM where the return path is on another domain. Without this step, codes, invitations and notices to people who hide their email bounce. [Apple's rules](https://developer.apple.com/help/account/capabilities/configure-private-email-relay-service/)
+
+| Variable | Value |
+| --- | --- |
+| `APPLE_CLIENT_ID` | The identifier of the Services ID, such as `com.example.waka.web`. Not the App ID. |
+| `APPLE_TEAM_ID` | The 10-character Team ID from the membership details. |
+| `APPLE_KEY_ID` | The 10-character ID of the key. |
+| `APPLE_PRIVATE_KEY` | Secret. The whole content of the `.p8` file, with line breaks or `\n` in their place. |
+
+Waka makes the client secret from the key itself. To replace the key, create a second one, change both key variables, redeploy and then revoke the old one. Keep the Team ID and the App ID: Apple's ID for each person belongs to the team, so another team would not recognize anyone. [What the sign-in does](../auth-and-teams.md#signing-in-with-apple)
 
 ### Sites with sign-in
 
@@ -142,6 +162,17 @@ For Photon, set `PHOTON_PROJECT_ID`, `PHOTON_API_KEY` and `PHOTON_WEBHOOK_SECRET
 | `PHOTON_PHONE_NUMBER` | Optional | The project's dedicated line with its country code. Messages to other lines are ignored. Unset on shared lines: members get a link code without a number and text it to the number their admin gives them. |
 | `PHOTON_API_BASE_URL` | Optional | Another Photon API endpoint. Local tests only. |
 
+### Email
+
+Lets members [email Waka](../channels.md#email). It is separate from the [emails Waka sends](self-host-on-vercel.md#set-up-email) and also needs `RESEND_API_KEY`, with a key that can read received emails, not a sending-only one. The webhook is `POST /eve/v1/email` with the event `email.received`. See [Email](self-host-on-vercel.md#email).
+
+| Variable | Required | What it does |
+| --- | --- | --- |
+| `WAKA_EMAIL_ADDRESS` | For email | The address members write to and replies come from. Its domain must be verified in Resend for sending. |
+| `WAKA_EMAIL_WEBHOOK_SECRET` | For email | Signing secret of the Resend webhook (`whsec_…`). `RESEND_WEBHOOK_SECRET` is used when it is unset. |
+| `WAKA_EMAIL_INBOUND_ADDRESS` | Optional | The Resend receiving address that `WAKA_EMAIL_ADDRESS` forwards to, for example when that address is a Google Workspace mailbox (not a Google Group, which adds list headers Waka ignores). Defaults to `WAKA_EMAIL_ADDRESS`. |
+| `WAKA_EMAIL_ORGS` | For email | Which teams can use it: comma-separated team IDs, `*` for every team, or `paid` for teams that have paid (every team when billing is off). Empty keeps email off. |
+
 ### Telegram
 
 | Variable | Required | What it does |
@@ -160,8 +191,8 @@ For Photon, set `PHOTON_PROJECT_ID`, `PHOTON_API_KEY` and `PHOTON_WEBHOOK_SECRET
 
 | Variable | Required | What it does |
 | --- | --- | --- |
-| `WAKA_FLAG_TEAMS_CHANNEL` | Optional | Overrides the default-off `teams-channel` flag. Use a comma-separated list of team IDs for a pilot. With `1`, people in [organizations nobody has linked](../channels.md#messages-from-an-unlinked-organization) get a reply with a setup link. |
-| `WAKA_FLAG_TEAMS_EXTERNAL_PERMISSIONS` | Optional | Enables the default-off `teams-external-permissions` [text preview](../channels.md#external-teams-text-preview) for the specified Waka team IDs. The Teams pilot must also be enabled. |
+| `WAKA_FLAG_TEAMS_CHANNEL` | Optional | Overrides the default-off `teams-channel` flag. Use a comma-separated list of team IDs to limit access. With `1`, people in [organizations nobody has linked](../channels.md#messages-from-an-unlinked-organization) get a reply with a setup link. |
+| `WAKA_FLAG_TEAMS_EXTERNAL_PERMISSIONS` | Optional | Enables the default-off `teams-external-permissions` [text preview](../channels.md#external-teams-text-preview) for the specified Waka team IDs. The Teams channel must also be enabled. |
 | `TEAMS_APP_ID` | For Teams | Microsoft application ID shared by the login and Teams bot package. |
 | `TEAMS_PACKAGE_ID` | Optional | App ID (UUID) in the manifest of the ZIP package, when it differs from the bot's `TEAMS_APP_ID`. Set it before organizations install the package: Teams treats a package with another ID as a different app. |
 | `TEAMS_STORE_APP_ID` | Optional | Teams Store app ID (UUID). Set it once Waka is listed: setup and **Chat apps** then link to the store listing instead of offering the ZIP package. |
@@ -186,11 +217,11 @@ Register both Redirect URLs in the Slack app. If one is missing, Slack refuses t
 | `{BETTER_AUTH_URL}/api/slack/oauth/callback` | Add to Slack |
 | `{BETTER_AUTH_URL}/api/auth/callback/slack` | Sign in with Slack |
 
-The public install address is `{BETTER_AUTH_URL}/api/slack/install`. Set the variables at build time too, so the prerendered `/slack` page links to it.
+The public install address is `{BETTER_AUTH_URL}/api/slack/install`. Set the variables at build time too, so the prerendered `/slack` page and the [pages for ads](../integrations.md#the-first-steps-after-an-ad) link to it.
 
 | Variable | Required | What it does |
 | --- | --- | --- |
-| `SLACK_CLIENT_ID` | For Slack | Client ID from Basic Information. Identifies the app during installation and [Sign in with Slack](../auth-and-teams.md#google-slack-microsoft-teams-and-aisa). |
+| `SLACK_CLIENT_ID` | For Slack | Client ID from Basic Information. Identifies the app during installation and [Sign in with Slack](../auth-and-teams.md#google-slack-apple-microsoft-teams-and-aisa). |
 | `SLACK_CLIENT_SECRET` | For Slack | Client secret from Basic Information. Authenticates the OAuth code exchange, sign-in and uninstall. |
 | `SLACK_SIGNING_SECRET` | For Slack | Signing secret from Basic Information. Verifies all Slack webhook requests. |
 | `SLACK_MARKETPLACE_APPROVED` | Optional | Set to `1` or `true` only after Slack Marketplace approval. Unlisted apps on `WAKA_MULTI_TEAM=1` deployments read channel history once per workspace per minute, up to 15 messages. Approved and single-team internal apps default to 20, maximum 50. |
@@ -198,6 +229,7 @@ The public install address is `{BETTER_AUTH_URL}/api/slack/install`. Set the var
 | `WAKA_FLAG_WEB_GOALS` | Optional | [Web goal starts](../scheduled-tasks.md#goals), also from Microsoft Teams. On by default. Set `0` to turn them off, or a comma-separated list of team IDs to limit them to those teams. Existing goals keep running. |
 | `WAKA_FLAG_SLACK_GOALS` | Optional | Turns on [goals](../scheduled-tasks.md#goals) in Slack, which are off by default. Set `1`, or a comma-separated list of team IDs. |
 | `WAKA_FLAG_NATIVE_CLIENT` | Optional | Opens the [native client](../channels.md#native-client) to `1` or a comma-separated list of team IDs, and lets Waka [read a member's private chats in other chat apps](../channels.md#continuing-from-another-chat-app) from web chat. Off by default. |
+| `WAKA_FLAG_PHONE_ONBOARDING` | Optional | Turns on the first steps on a phone, which are off by default: the [page behind Waka's Slack invitation](../integrations.md#the-tools-page-of-a-slack-invitation) and the [pages for people who come from an ad](../integrations.md#the-first-steps-after-an-ad). Set `1`, or a comma-separated list of team IDs. The pages that ads open need `1`. |
 
 ### Phone notifications
 
@@ -248,6 +280,7 @@ The four `FILE_*` variables are numbers; an invalid or negative value falls back
 | `AISA_MCP_URL` | Optional | AIsa tools endpoint. Default `https://tools.aisa.one/mcp`. |
 | `AISA_API_URL` | Optional | AIsa Ads and AIsa Social API origin. Default `https://api.aisa.one`. Must be HTTPS; plain HTTP is accepted only on a loopback host, for tests. An invalid value turns AIsa Ads and AIsa Social off. |
 | `WAKA_PLATFORM_API_TOKEN` | Optional | Bearer token for the operator API under `/api/platform/*` (organizations, credit grants and early-access applications). Unset makes those routes return 404. Application routes also require `WAKA_EARLY_ACCESS_SINCE`. |
+| `WAKA_APPLICATIONS_TOKEN` | Optional | Bearer token for a connected service that [sends early-access applications](../auth-and-teams.md#early-access-applications). It opens only `/api/platform/early-access/requests`. Use a long random value other than the platform token. Unset, or without `WAKA_EARLY_ACCESS_SINCE`, that route returns 404. |
 
 See [Integrations](../integrations.md) for how connectors, custom MCP servers, AIsa Ads and AIsa Social are used.
 

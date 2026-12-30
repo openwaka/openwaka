@@ -158,7 +158,9 @@ test("personal instructions and writes require a verified interactive internal c
   await denied(unattended);
   const intro = f.makeContext("CROOM");
   intro.session.auth.current = memberAuth("waka-web", f, { webIntroduction: "true" });
-  await denied(intro);
+  // The introduction is offered the tools of the member's first message, for its prompt cache. It reads no notes and saves none.
+  assert.equal(await guide(intro), null);
+  await assert.rejects(tool.execute({ action, preference: "Do not store" }, intro), /verified internal/);
   const reviewed = f.makeContext("DDM");
   await markExternalSlackTurn(f.orgId, reviewed.session.id, reviewed.turn.id, f.userId);
   await denied(reviewed);

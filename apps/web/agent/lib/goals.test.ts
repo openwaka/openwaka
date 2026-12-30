@@ -8,7 +8,7 @@ import {
 } from "@waka/db";
 import { makeTestMember, makeTestUser, dropTestUsers } from "@waka/db/testing";
 import { visibleReminderWhere } from "@waka/db/reminder-management";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { inferApprovalLocale } from "@waka/protocol/approval-copy";
 import credits from "../hooks/credits";
 import scheduled from "../hooks/scheduled";
@@ -47,10 +47,10 @@ async function fixture(t: TestContext, billing = false) {
   assert.deepEqual(await listGoals(actor), []);
   const prompt = await card.approve();
   assert.doesNotMatch(prompt, /Everyone in the channel/);
-  for (const part of [proposal.doneWhen, ...proposal.plan, "own accounts", billing ? "Credit cap" : "Billing is off"]) {
+  for (const part of [proposal.doneWhen, ...proposal.plan, "own accounts", ...billing ? ["Credit cap", "This may not cover one check. The work right after approval counts too."] : ["Billing is off"]]) {
     assert.ok(prompt.includes(part), prompt);
   }
-  await card.execute();
+  const started = await card.execute();
   const [row] = await listGoals(actor);
   const read = async () => (await listGoals(actor, row.id))[0];
   async function tick(at = row.nextRunAt!) {
@@ -58,7 +58,7 @@ async function fixture(t: TestContext, billing = false) {
     await dispatchDueReminders(async job => { jobs.push(job); }, at, { reminderIds: [row.id] });
     return jobs;
   }
-  return { f, ctx, actor, goal, row, read, tick };
+  return { f, ctx, actor, goal, row, read, tick, started };
 }
 
 test("without the flag a team cannot start a goal, and a running one still wakes with its tool", async t => {
@@ -168,7 +168,7 @@ test("the board keeps step flags and 50 timestamped entries, while a wake sees o
   assert.match(job.text, /A reply/);
   assert.doesNotMatch(job.text, /"log"|Update 50/);
   assert.match(job.text, /Ask before the first email outside the company/, "also when the send tool is set to Auto");
-  const approvedPlan = () => db.$count(tables.chatStateCache, eq(tables.chatStateCache.cacheKey, row.id));
+  const approvedPlan = () => db.$count(tables.chatStateCache, and(eq(tables.chatStateCache.cacheKey, row.id), eq(tables.chatStateCache.keyPrefix, "openwaka:approved-goal-plan")));
   assert.equal(await approvedPlan(), 1);
   await goal.execute({ action: "finish", result: "Ten confirmed" }, ctx);
   assert.equal(await approvedPlan(), 0);
@@ -205,6 +205,17 @@ test("creator controls work across threads, list all statuses newest first and e
   await db.delete(tables.member).where(eq(tables.member.id, memberId));
   await assert.rejects(readOwnGoal(creator, row.id));
   await assert.rejects(changeVisibleGoal(creator, active.id, { action: "pause" }));
+});
+
+for (const outcome of ["completed", "failed", "cancelled"]) test(`Slack goal keeps its check after a ${outcome} approval turn`, async t => {
+  const { ctx, tick, read, started } = await fixture(t);
+  assert.equal(started.nextStep, "Do the first step now in this turn. Set the next check for when you need it.");
+  assert.equal((await tick(new Date(Date.now() + 2 * 60_000))).length, 0, "no extra check while approval is working");
+  await scheduled.events["turn.settled"]!({ data: { outcome } } as never, ctx as never);
+  const { nextRunAt } = await read();
+  assert.ok(nextRunAt);
+  assert.equal((await tick(nextRunAt)).length, 1);
+  assert.equal((await tick(nextRunAt)).length, 0);
 });
 
 test("one approved DM goal continues its session without a reply and reschedules beyond ordinary follow-up limits", async t => {
@@ -332,6 +343,7 @@ test("marked-up model, tool, child and late charges share one cap and one notice
 
 test("a quiet or interrupted wake keeps its board and schedules a fallback, including on a time limit", async t => {
   const { actor, row, read, tick } = await fixture(t);
+  t.mock.timers.enable({ apis: ["Date"], now: row.nextRunAt!.getTime() });
   await changeGoal(actor, row.id, { action: "update", plan: [{ step: "Review", done: true }], progress: "Two replies" });
   const [job] = await tick();
   await settleGoal({ current: job.auth });
@@ -424,6 +436,7 @@ const segmentOf = (job: Job) => String((job.auth.attributes as Record<string, un
 
 for (const status of [429, 503]) test(`a ${status} from Slack skips the wake and keeps the goal, before and after dispatch`, async t => {
   const { actor, row, read, tick } = await fixture(t);
+  t.mock.timers.enable({ apis: ["Date"], now: row.nextRunAt!.getTime() });
   const posts = captureSlackDms(t);
   const [job] = await tick();
   let down = true;

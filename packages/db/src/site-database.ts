@@ -1,10 +1,17 @@
 import { createHash, createHmac } from "node:crypto";
 import pg from "pg";
 import type { DocAsset } from "./doc-source";
+import { siteDataRow } from "./site-data-json";
 
 export class SiteSqlError extends Error {}
 type Person = { email: string; name?: string; account?: string };
 export type SitePerson = { email: string; account: string };
+
+// Keep calendar dates out of the local time zone, including inside PostgreSQL arrays.
+const dateArrayOid = 1182, textArrayOid: number = 1009;
+const siteQueryTypes = new pg.TypeOverrides();
+siteQueryTypes.setTypeParser(pg.types.builtins.DATE, value => value);
+siteQueryTypes.setTypeParser(dateArrayOid, pg.types.getTypeParser(textArrayOid, "text"));
 
 // Keep the original text for Postgres and a second view containing only top-level syntax.
 // The extended query protocol also requires exactly one statement per Parse message.
@@ -169,6 +176,10 @@ export function siteDatabase(uri: string) {
           WHERE waka_private.members.role <> 'team'`, [role, JSON.stringify(people)]);
         if (result.rowCount !== people.length) throw new SiteSqlError("A team member cannot also be a client.");
       }
+      // Sign-up is off, so only an address that already has a sign-in account gets an email code.
+      if ((await client.query(`SELECT to_regclass('neon_auth."user"') AS found`)).rows[0].found)
+        await client.query(`INSERT INTO neon_auth."user" (name, email, "emailVerified", role)
+          SELECT name, email, false, 'user' FROM waka_private.members ON CONFLICT (email) DO NOTHING`);
       // Keep new invitations invisible to the previous deployment if the build fails.
       await deploy?.();
       await client.query("COMMIT");
@@ -184,11 +195,15 @@ export function siteDatabase(uri: string) {
       await client.query(change ? "BEGIN" : "BEGIN READ ONLY");
       await client.query("SET LOCAL statement_timeout = '5s'; SET LOCAL waka.role = 'team'");
       const text = parts[0]!.text;
-      const result = await client.query({ text: change ? text : `SELECT * FROM (\n${text}\n) AS result LIMIT 200`, name: "site_data" });
+      const result = await client.query({
+        text: change ? text : `SELECT * FROM (\n${text}\n) AS result LIMIT 200`,
+        name: "site_data",
+        types: change ? undefined : siteQueryTypes,
+      });
       const count = result.rowCount ?? 0;
       if (approvedCount !== undefined && approvedCount !== count) throw new SiteSqlError("Row count changed. Request approval again.");
       await client.query(change && approvedCount !== undefined ? "COMMIT" : "ROLLBACK");
-      return { count, rows: change ? [] : result.rows };
+      return { count, rows: change ? [] : result.rows.map(siteDataRow) };
     }, true);
   }
   return { connection, migrate, sync, data };

@@ -80,7 +80,7 @@ test("public response hides internal metadata, requires consent and confines HTM
   assert.equal(docSnapshotParam(new URL(`https://waka.test?snapshot=${d.version.sourceSha256}`)), d.version.sourceSha256);
   const file = await docFileResponse({ blobs, docId: id, userId: null, mode: "inline", origin: "https://waka.test" });
   const csp = file.headers.get("content-security-policy")!;
-  assert.match(csp, /sandbox allow-downloads allow-scripts allow-popups/); assert.ok(csp.includes('script-src https://waka.test/docs-runtime/v1/ui.js https://waka.test/docs-runtime/v1/mermaid.min.js')); assert.doesNotMatch(csp, /unsafe-inline[^;]*script-src|script-src[^;]*unsafe-inline|allow-same-origin/); assert.match(csp, /connect-src 'none'/);
+  assert.match(csp, /sandbox allow-downloads allow-scripts allow-popups/); assert.ok(csp.includes('script-src https://waka.test/docs-runtime/v1/ui.js https://waka.test/docs-runtime/v1/mermaid.min.js https://waka.test/docs-runtime/v2/ui.js')); assert.doesNotMatch(csp, /unsafe-inline[^;]*script-src|script-src[^;]*unsafe-inline|allow-same-origin/); assert.match(csp, /connect-src 'none'/);
   assert.match(file.headers.get("content-disposition")!, /%27/);
   assert.doesNotMatch(csp, /allow-modals|doc-reader/);
   assert.equal(file.headers.get("content-length"), String(Buffer.byteLength(html)));
@@ -140,8 +140,8 @@ test("the framed reader adds its script when the charset declaration spans stora
 test("an alias can load only the pinned scripts on the reader and publishing hosts", () => {
   const csp = docContentCsp("https://alias.test", "https://published.test");
   assert.deepEqual(csp.split("; ").find(part => part.startsWith("script-src "))?.split(" ").slice(1), [
-    "https://alias.test/docs-runtime/v1/ui.js", "https://alias.test/docs-runtime/v1/mermaid.min.js",
-    "https://published.test/docs-runtime/v1/ui.js", "https://published.test/docs-runtime/v1/mermaid.min.js",
+    "https://alias.test/docs-runtime/v1/ui.js", "https://alias.test/docs-runtime/v1/mermaid.min.js", "https://alias.test/docs-runtime/v2/ui.js",
+    "https://published.test/docs-runtime/v1/ui.js", "https://published.test/docs-runtime/v1/mermaid.min.js", "https://published.test/docs-runtime/v2/ui.js",
   ]);
 });
 

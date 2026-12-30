@@ -45,10 +45,8 @@ async function slackRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAud
   const { channelId, threadTs } = slackThreadTarget(thread);
   const connection = await slackConnectionForTeam(team, true);
   if (connection?.organizationId !== identity.orgId) return unknown;
-  // A shared turn may outlive an admin changing the installation to personal
-  // connectors. Never let that turn load a member's accounts into shared history.
-  if (auth.current?.issuer?.startsWith("slack:") &&
-      (!connection.allowTeamAccountsInChannels || !auth.current.issuer.startsWith(`slack:${connection.id}:`))) return unknown;
+  // Never let a shared turn from a disconnected/swapped installation load accounts.
+  if (auth.current?.issuer?.startsWith("slack:") && !auth.current.issuer.startsWith(`slack:${connection.id}:`)) return unknown;
   const { botToken, botUserId } = connection;
   const room = await readSlackRoom(botToken, channelId, signal);
   if (channelId.startsWith("D") && room.audience !== "direct") return unknown;
@@ -65,11 +63,11 @@ async function slackRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAud
       if (room.audience === "public" || room.audience === "private") {
         const audience = await verifiedSlackAudience(room.audience, botToken, team, channelId, verified, signal);
         return { audience, room: [team, channelId], teamAllowed: teamAudience(audience),
-          personalAccountsOnly: !connection.allowTeamAccountsInChannels };
+          personalAccountsOnly: false };
       }
       if (room.audience !== "external") return unknown;
       const policy = await resolveSlackChannelPolicy(identity.orgId, team, channelId);
-      return { audience: "external", room: [team, channelId], policy, personalAccountsOnly: !connection.allowTeamAccountsInChannels,
+      return { audience: "external", room: [team, channelId], policy, personalAccountsOnly: false,
         teamAllowed: policy.enabled && policy.workspaceAllowExternal && policy.allowExternalPrompt };
     }
     if (typeof recipient !== "string" || (room.audience === "direct" && !room.peer)) return unknown;
@@ -103,7 +101,7 @@ async function slackRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAud
   return { audience, room: [team, channelId], ...(room.isGroupDm && { isGroupDm: true }),
     ...(room.canvas && threadTs && !scheduled && { canvas: room.canvas }),
     ...(room.channelName ? { channelName: room.channelName } : {}), teamAllowed, policy, recipient: reviewRecipient,
-    personalAccountsOnly: audience !== "direct" && !connection.allowTeamAccountsInChannels };
+    personalAccountsOnly: false };
 }
 
 // Leave `room` unset: callers read it as a Slack workspace and channel.
@@ -237,7 +235,7 @@ export async function chatAudience(auth: MemberAuth, readScope?: AbortSignal | {
   // Set at admission when the goal has colleagues. The turn keeps it, whoever is added or removed meanwhile.
   if (principal.authenticator === "waka-web" && principal.attributes.webAudience) return { audience: "private", teamAllowed: true };
   if (principal.authenticator !== "waka-slack" && principal.authenticator !== "waka-teams") {
-    return ["waka-web", "waka-telegram", "waka-whatsapp", "waka-imessage"].includes(principal.authenticator) ? { audience: "direct", teamAllowed: true } : unknown;
+    return ["waka-web", "waka-telegram", "waka-whatsapp", "waka-imessage", "waka-email"].includes(principal.authenticator) ? { audience: "direct", teamAllowed: true } : unknown;
   }
   const key = principalCacheKey(principal);
   if (readScope instanceof AbortSignal) {
@@ -325,8 +323,12 @@ export function interactiveSlackRoom(auth: MemberAuth, room: ChatAudience) {
 }
 
 export function automatedTurn(auth: MemberAuth) {
+  return Boolean(auth.current?.attributes.webIntroduction) || scheduledTurn(auth);
+}
+
+function scheduledTurn(auth: MemberAuth) {
   const attrs = auth.current?.attributes;
-  return Boolean(attrs?.webIntroduction || attrs?.scheduledOccurrenceId || attrs?.scheduledSegmentId || attrs?.scheduledReminderId);
+  return Boolean(attrs?.scheduledOccurrenceId || attrs?.scheduledSegmentId || attrs?.scheduledReminderId);
 }
 
 /** A scheduled run of someone's own task, which reports to them alone. Not a run that an event from outside started. */
@@ -375,11 +377,13 @@ type TurnInteractiveContext = TurnAudienceContext & {
 /**
  * Resolve verified interactive chat for `defineDynamic` assembly without nesting or sharing `ctx.memo` across definitions.
  * Each caller resolves `turnChatAudience(ctx)` on its own context, while concurrent `requireMember` DB lookups share one in-flight query.
+ * The web introduction is offered the same tools as the member's first message, which then reads its prompt cache. Nobody
+ * asked for anything there, so `verifiedInteractiveChat` refuses it when a tool runs.
  */
 export async function turnVerifiedInteractiveChat(ctx: TurnInteractiveContext) {
   const { auth } = ctx.session;
   const scope = memberScope(auth);
-  if (!scope?.memberId || !scope.userId || ctx.session.schedule || automatedTurn(auth)) return null;
+  if (!scope?.memberId || !scope.userId || ctx.session.schedule || scheduledTurn(auth)) return null;
   const [isMember, room] = await Promise.all([
     checkInteractiveMember(ctx.session, ctx.turn?.id, { orgId: scope.orgId, memberId: scope.memberId, userId: scope.userId }),
     turnChatAudience(ctx),
@@ -392,7 +396,7 @@ export async function turnVerifiedInteractiveChat(ctx: TurnInteractiveContext) {
 /** The person whose private notes a turn may read: the verified speaker, or the owner of a personal task that reports to them alone. */
 export async function turnNotesReader(ctx: TurnInteractiveContext) {
   const { auth } = ctx.session;
-  if (!ownScheduledRun(auth)) return turnVerifiedInteractiveChat(ctx);
+  if (!ownScheduledRun(auth)) return automatedTurn(auth) ? null : turnVerifiedInteractiveChat(ctx);
   const scope = memberScope(auth);
   if (!scope?.memberId || !scope.userId) return null;
   const [isMember, room] = await Promise.all([requireMember(auth).then(() => true, () => false), turnChatAudience(ctx)]);
@@ -400,11 +404,32 @@ export async function turnNotesReader(ctx: TurnInteractiveContext) {
   return { organizationId: scope.orgId, userId: scope.userId, id: scope.memberId, sharedRoom: false };
 }
 
-/** Shared files can be enabled in Slack Connect. Standing instructions and automatic branding stay internal. */
+/** Standing instructions apply in verified internal rooms and internal-member turns in enabled Slack Connect rooms; never for external speakers, personal tasks, guest rooms or unverified rooms. */
 export function workspaceGuidanceAllowed(auth: MemberAuth, room: ChatAudience) {
   const attrs = auth.current?.attributes;
-  if (!room.teamAllowed || !teamAudience(room.audience)) return false;
-  return attrs?.scheduledOccurrenceId ? attrs.scheduledVisibility === "org" : Boolean(memberScope(auth)?.memberId);
+  if (!room.teamAllowed) return false;
+  if (teamAudience(room.audience)) {
+    return attrs?.scheduledOccurrenceId ? attrs.scheduledVisibility === "org" : Boolean(memberScope(auth)?.memberId);
+  }
+  if (room.audience === "external" && !isExternalSlackSender(auth)) {
+    return attrs?.scheduledOccurrenceId
+      ? attrs.scheduledVisibility === "org" && Boolean(memberScope(auth)?.memberId || attrs.scheduledRecipientMemberId)
+      : Boolean(memberScope(auth)?.memberId);
+  }
+  return false;
+}
+
+/** Brand styling applies anywhere team files are available, except personal scheduled runs. */
+export function brandGuidanceAllowed(auth: MemberAuth, room: ChatAudience) {
+  const attrs = auth.current?.attributes;
+  if (!room.teamAllowed) return false;
+  if (teamAudience(room.audience)) {
+    return attrs?.scheduledOccurrenceId ? attrs.scheduledVisibility === "org" : Boolean(memberScope(auth)?.memberId);
+  }
+  if (room.audience === "external") {
+    return attrs?.scheduledOccurrenceId ? attrs.scheduledVisibility === "org" : Boolean(memberScope(auth)?.memberId || isExternalSlackSender(auth));
+  }
+  return false;
 }
 
 // Team resources can also be enabled in Slack Connect. Workspace discovery and DMs cannot.

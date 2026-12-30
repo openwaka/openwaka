@@ -11,8 +11,8 @@ Im Browser mit Waka chatten. Die Seitenleiste führt zur Arbeit, Optionen ganz u
 - Chat: Ihr privater Webchat im aktuellen Team.
 - [Aktivität](activity.md): was auf Sie wartet, etwa Freigaben und nicht abgeschlossene geplante Automatisierungen.
 - [Ziele](slack-goals.md): Ergebnisse, an denen Waka über mehrere Tage arbeitet.
-- Chat-Apps: WhatsApp, Telegram oder iMessage verbinden und den Slack- oder Teams-Chat des Teams öffnen.
-- [Automatisierungen](scheduled-tasks.md): eigene und die des Teams in einer Liste, geplante auch als Kalender. Nach Auslöser filtern. Unter Neue Automatisierung eine [Vorlage](automation-templates.md) oder einen eigenen Auftrag wählen. Geplante lassen sich bearbeiten, duplizieren, pausieren, fortsetzen oder abbrechen, durch Ereignisse gestartete pausieren, fortsetzen oder löschen. Mit **Wenn etwas passiert** startet eine Automatisierung bei einem [Webhook](event-triggers.md). Für Apps, Slack-Kanäle und [Webseiten](watch-pages.md) fragen Sie im Chat. Der Filter [Systemroutinen](proactive-updates.md) zeigt, was Waka von sich aus prüft.
+- Chat-Apps: WhatsApp, Telegram oder iMessage verbinden, [Waka per E-Mail schreiben](channel-email.md) und den Slack- oder Teams-Chat des Teams öffnen.
+- [Automatisierungen](scheduled-tasks.md): eigene und die des Teams in einer Liste, geplante auch als Kalender. Nach Auslöser filtern. Unter Neue Automatisierung eine [Vorlage](automation-templates.md) oder einen eigenen Auftrag wählen. Geplante lassen sich bearbeiten, duplizieren, pausieren, fortsetzen oder abbrechen, durch Ereignisse gestartete pausieren, fortsetzen oder löschen. Mit **Webhook** startet eine Automatisierung bei einem [Webhook](event-triggers.md). Für Apps, Slack-Kanäle und [Webseiten](watch-pages.md) fragen Sie im Chat. Der Filter [Systemroutinen](proactive-updates.md) zeigt, was Waka von sich aus prüft.
 - Integrationen: Dienste verbinden, Zugriff pro Konto wählen, eigene APIs und MCP-Server sehen. Admins verbinden Werbe- und Social-Media-Konten dort oder im Chat; siehe [Werbekampagnen](ad-campaigns.md) und [Social-Media-Beiträge](social-media.md).
 - Docs: veröffentlichte Team-Docs, [Websites](sites.md) und [Websites mit Anmeldung](sites-with-sign-in.md) suchen, filtern, öffnen, herunterladen oder teilen.
 - Skills: integrierte und Teamskills ansehen und herunterladen. Admins sehen auch die letzte Nutzung. Unter Meine Präferenzen sehen Sie Ihre persönlichen Erinnerungen und Profilnotizen.
@@ -24,7 +24,7 @@ Einstellungen:
 - Abrechnung: falls aktiv, Guthaben, Tarif und [unterbrochene Anfragen](top-ups.md).
 - Profil: Name, E-Mail, Sprache (Deutsch, Englisch, vereinfachtes Chinesisch, brasilianisches Portugiesisch), Zeitzone, Teams, Verbinden des in Teams genutzten Microsoft-Kontos (sofern verfügbar), Entfernen von [Websites](use-websites.md), auf denen Sie angemeldet bleiben, Austritt, Kontolöschung und Abmeldung.
 
-Die Einrichtung zeigt Schritte und Prämien. Slack oder [Teams im Pilotprogramm](channel-teams.md) hinzufügen (sonst Chat-App), Tool verbinden und Kollegen einladen. Teils sind die ersten zwei Pflicht. Bis dahin führen Chat, Automatisierungen, Docs, Dateien und Skills neue Admins zur Einrichtung, persönliche Apps fehlen. Einrichten unten in der Seitenleiste zeigt den Fortschritt. Ein Klick zeigt mögliches Guthaben und führt zurück zur Einrichtung. Bei freiwilliger Einrichtung mit × im Browser ausblenden. Siehe [Einstieg](getting-started.md). Teams aus einer Early-Access-Zusage starten direkt im Chat.
+Die Einrichtung zeigt Schritte und Prämien. Slack oder [Teams](channel-teams.md) hinzufügen (sonst Chat-App), Tool verbinden und Kollegen einladen. Teils sind die ersten zwei Pflicht. Bis dahin führen Chat, Automatisierungen, Docs, Dateien und Skills neue Admins zur Einrichtung, persönliche Apps fehlen. Einrichten unten in der Seitenleiste zeigt den Fortschritt. Ein Klick zeigt mögliches Guthaben und führt zurück zur Einrichtung. Bei freiwilliger Einrichtung mit × im Browser ausblenden. Siehe [Einstieg](getting-started.md). Teams aus einer Early-Access-Zusage starten direkt im Chat.
 
 ## Verfügbarkeit und Voraussetzungen
 
@@ -36,8 +36,9 @@ Oben in der Seitenleiste Team wechseln, ggf. erstellen oder verwalten. Ihr Bild 
 
 - Profil → Abteilung: Wählen Sie Ihre Abteilung in diesem Team; die Auswahl wird sofort gespeichert. Nicht festgelegt leert das Feld. Nur Sie können es ändern, auch im Einzelchat mit Waka. Danach können Sie mit [Konten, die mit dieser Abteilung geteilt sind](department-accounts.md), Daten lesen.
 - Profil → Avatar: eigenes Bild hochladen, ersetzen oder mit Entfernen zur Initiale zurückkehren. PNG, JPEG, WebP oder GIF bis 10 MB und 40 Millionen Pixel. Waka erstellt einen kleinen quadratischen Ausschnitt aus der Mitte; Animationen verwenden das erste Bild. Mitglieder aller Ihrer Teams sehen es in der angemeldeten Web-App. Siehe [Daten und Datenschutz](data-and-privacy.md).
+- Profil → Darstellung: Wählen Sie ein helles oder dunkles Design oder das Ihres Geräts, Inter oder die Systemschrift, eine Seitenleiste mit Namen oder nur mit Symbolen und einen normalen oder breiten Chat. Auf dem Smartphone gibt es nur Design und Schriftart. Jede Auswahl gilt sofort und nur in diesem Browser. Veröffentlichte Docs behalten ihr eigenes Aussehen.
 - Chat-Apps: Eigene Konten selbst verbinden oder trennen. Nur Admins verbinden das Slack des Teams. Einstellungen und Trennen stehen bei jeder App unter **Verwalten**.
-- Waka-Admins, die bei Microsoft Teams- oder globale Administratoren sind, verbinden eine Organisation und laden das [Teams-Paket](channel-teams.md). Bot einrichten. Installation oder Update fragt nach der Zustimmung zum Nachrichtenzugriff. Persönliche App für private Dateien installieren oder aktualisieren. Admins steuern gemeinsame Dateien, automatischen Beitritt (anfangs an, Abschalten behält Mitglieder), Teams-Zugriff und Kanalmodelle.
+- Waka-Admins, die bei Microsoft Teams- oder globale Administratoren sind, verbinden eine Organisation und laden das [Teams-Paket](channel-teams.md). Bei eigener Installation den Bot einrichten. Installation oder Update fragt nach der Zustimmung zum Nachrichtenzugriff. Persönliche App für private Dateien installieren oder aktualisieren. Admins steuern gemeinsame Dateien, automatischen Beitritt (anfangs an, Abschalten behält Mitglieder), Teams-Zugriff und Kanalmodelle.
 - Eigene Automatisierungen verwalten und geplante Team-Automatisierungen pausieren. Andere Änderungen an Team-Automatisierungen nur durch Ersteller oder Admins.
 - Integrationen: eigene Konten hinzufügen, verwalten und mit Einzelnen oder dem Team teilen. Nur Admins verwalten eigene APIs, MCP-Server und sämtliche Teamkonten.
 - Docs: Ersteller und Admins ändern Namen und Sichtbarkeit oder löschen.
@@ -46,6 +47,8 @@ Oben in der Seitenleiste Team wechseln, ggf. erstellen oder verwalten. Ihr Bild 
 - Mitgliederliste für alle. Nur Admins laden ein, verwalten Einladungen und Link, ändern Rollen, entfernen Personen und schalten im Tab Einstellungen die [Abwesenheitsvertretung](proactive-updates.md) oder die [Nutzung von Websites](use-websites.md) ein.
 - Abrechnung: Alle sehen Guthaben und Tarif und können Admins um Guthaben bitten. Nur Admins wechseln Tarif, kaufen Guthaben, richten automatisches Aufladen ein und sehen Rechnungen. Nutzung zeigt Eigenverbrauch, Admins auch das ganze Team.
 - Profil → Persönlicher Kontext: Bearbeiten Sie Ihre Notizen für Anfragen in diesem Team. In internen Kanälen passt Waka den Stil an, ohne private Details preiszugeben. Teammitglieder und Admins können Ihre Notizen nicht sehen. Bei aktiver Abrechnung sehen Sie Ihre Nutzung. Viele [Einstellungen ändern Sie im Chat](change-settings-in-chat.md).
+
+Auf schmalen Bildschirmen können längere Tabs unter Nutzung und Mitglieder in eine weitere Zeile umbrechen, damit ihre Beschriftungen vollständig sichtbar bleiben.
 
 ## Grenzen
 

@@ -131,7 +131,8 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
     const { base_url } = z.object({ auth_provider: z.literal("better_auth"), base_url: z.url() }).parse(config);
     const { domains } = z.object({ domains: z.array(z.object({ domain: z.string() })) }).parse(await neonApi(auth + "/domains"));
     if (!domains.some(d => d.domain === domain)) await neonApi(auth + "/domains", "POST", { domain, auth_provider: "better_auth" });
-    await neonApi(auth + "/email_and_password", "PATCH", { enabled: false, email_verification_method: "otp", require_email_verification: true });
+    // Neon sends email codes only while email sign-in is enabled. Without sign-up, nobody can set a password for an invited address first.
+    await neonApi(auth + "/email_and_password", "PATCH", { enabled: true, disable_sign_up: true, email_verification_method: "otp", require_email_verification: true });
     await neonApi(auth + "/plugins/magic-link", "PATCH", { enabled: false });
     await neonApi(auth + "/plugins/phone-number", "PATCH", { enabled: false });
     const { providers } = z.object({ providers: z.array(z.object({ id: z.string() })) }).parse(await neonApi(auth + "/oauth_providers"));
@@ -201,6 +202,19 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
       const { domains } = z.object({ domains: z.array(z.object({ domain: z.string() })) }).parse(await neonApi(auth + "/domains"));
       if (!domains.some(d => d.domain === domain)) return;
       await neonApi(auth + "/domains", "DELETE", { auth_provider: "better_auth", domains: [{ domain }] }, true);
+    },
+    async setAuthAppName(docId: string, name: string, target: "production" | "preview" = "production") {
+      const appName = name.trim().slice(0, 256);
+      if (!appName) return;
+      if (target === "preview") {
+        const { path, branches } = await listBranches(docId);
+        const preview = branches.find(b => !b.default && b.name === "preview");
+        if (!preview) return;
+        await neonApi(`${path}/branches/${preview.id}/auth/config`, "PATCH", { name: appName });
+        return;
+      }
+      const { path, branch } = await branchPath(docId);
+      await neonApi(`${path}/branches/${branch}/auth/config`, "PATCH", { name: appName });
     },
     async remove(docId: string) {
       const resource = await find(docId);

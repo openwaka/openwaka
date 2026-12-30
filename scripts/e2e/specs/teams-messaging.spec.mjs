@@ -186,6 +186,14 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       models: [{ slug: model, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.6", contextWindowTokens: 200000 }] }],
       providerAliases: {},
     });
+    if (path.endsWith("/decision-model")) {
+      const consent = JSON.stringify(JSON.parse(body).stateParts).includes(typedYes);
+      return json({ answers: {
+        consent: { type: "boolean", probability: consent ? 1 : 0 },
+        cancel: { type: "boolean", probability: 0 },
+        unrelated: { type: "boolean", probability: 0 },
+      } });
+    }
     if (path.endsWith("/language-model")) {
       const { prompt, tools = [] } = JSON.parse(body);
       const input = JSON.stringify(prompt.filter(m => m.role === "user").at(-1));
@@ -525,7 +533,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
 
     // A goal starts in a channel thread once its card there is approved, runs as a web goal and brings its result back there.
     const goalPath = "/emea/v3/conversations/room%3Bmessageid%3Dgoal/activities/goal";
-    const goalRows = () => t.query(`SELECT r.id, r.status, r."nextRunAt" IS NOT NULL AS scheduled, c.platform, c."channelId", c."threadRootId"
+    const goalRows = () => t.query(`SELECT r.id, r.status, c.platform, c."channelId", c."threadRootId"
       FROM reminder r JOIN chat c ON c.id = r."chatId" WHERE r."organizationId" = $1 AND r."capMicros" IS NOT NULL`, [team.id]);
     const beforeGoal = posts.length;
     const goalRoom = { ...room, id: "room;messageid=goal" };
@@ -539,11 +547,8 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     t.assert.equal(goalReply.path, goalPath);
     const [goalRow] = await goalRows();
     t.assert.equal(goalReply.text, `Goal started: https://localhost/goals/${goalRow.id}?org=${team.id}`);
-    t.assert.deepEqual([goalRow.status, goalRow.scheduled, goalRow.platform], ["active", true, "web"]);
+    t.assert.deepEqual([goalRow.status, goalRow.platform], ["active", "web"]);
     t.assert.ok(goalRow.channelId.startsWith("web:" + goalRow.threadRootId + ":goal-"), "the goal has a web conversation of its own");
-    const due = new Date((Math.floor(Date.now() / 60_000) - 1) * 60_000).toISOString();
-    await t.query('UPDATE reminder SET "nextRunAt" = $1, "localStart" = $1 WHERE id = $2', [due, goalRow.id]);
-    t.assert.equal((await fetch(web.url + "/eve/v1/dev/schedules/reminders", { method: "POST" })).status, 200);
     // The check asks first. The owner answers in the private chat, and the room learns only whom the goal waits for.
     const isQuestion = p => p.path === directPath && JSON.stringify(p.attachments ?? []).includes(goalQuestion);
     const questionCard = await waitFor(() => posts.find(isQuestion), { message: "the goal's question in the private chat", timeout: 60_000 });

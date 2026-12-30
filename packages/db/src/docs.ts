@@ -26,6 +26,7 @@ import { openMcpOAuth } from "./mcp-server";
 import { parse, serialize, parseFragment, type DefaultTreeAdapterMap } from "parse5";
 import { randomUUID } from "node:crypto";
 
+import { deleteObjectKeys, webhookMemoryKeys, webhookTargets } from "./deletion";
 import { sha256Hex, type BlobStore } from "./blob-store";
 
 
@@ -56,6 +57,9 @@ export class DocError extends Error {
   constructor(public readonly code: "not_found" | "forbidden" | "invalid_doc" | "missing_file" | "version_conflict" | "visibility_conflict" | "unsupported_resources" | "data_confirmation_required" | "data_owner_required" | "browser_outdated" | "site_requires_sign_in" | "site_pdf_unsupported" | "site_data_unsupported" | "site_publish_required" | "site_removal_failed_retry") { super(code); }
 }
 export const DOC_MAX_BYTES = 20 * 1024 * 1024;
+/** The reader scripts a Markdown snapshot may load. Published snapshots keep the version they were rendered with. */
+export const DOC_RUNTIME_PATHS = ["/docs-runtime/v1/ui.js", "/docs-runtime/v1/mermaid.min.js", "/docs-runtime/v2/ui.js"] as const;
+const DOC_RUNTIME_FILES = new Set<string>(DOC_RUNTIME_PATHS);
 
 async function authority(actor: Publisher, db: Database = database) {
   if (actor.userId === null) {
@@ -107,9 +111,8 @@ export function validateDocHtml(bytes: Uint8Array, options?: { allowedRuntimeOri
   const allowedOrigin = options?.allowedRuntimeOrigin?.replace(/\/+$/, "");
   const trustedRuntimeScript = (value: string) => {
     const trimmed = value.trim();
-    if (/^\/docs-runtime\/v1\/(?:mermaid\.min|ui)\.js$/.test(trimmed)) return true;
-    if (allowedOrigin && (trimmed === `${allowedOrigin}/docs-runtime/v1/mermaid.min.js` || trimmed === `${allowedOrigin}/docs-runtime/v1/ui.js`)) return true;
-    return false;
+    if (DOC_RUNTIME_FILES.has(trimmed)) return true;
+    return !!allowedOrigin && trimmed.startsWith(`${allowedOrigin}/`) && DOC_RUNTIME_FILES.has(trimmed.slice(allowedOrigin.length));
   };
   // Parse HTML rather than scanning strings: comments and script text are not markup.
   const root = parse(html);
@@ -348,7 +351,7 @@ export async function reserveSiteDoc(actor: DocActor, title: string) {
 }
 
 type PublicationInput = {
-  deploySite?: (doc: Doc, tx: Database) => Promise<void>;
+  deploySite?: (doc: Doc, tx: Database) => Promise<Doc | void>;
   actor: Publisher; blobs: BlobStore; bytes: Uint8Array; source: Uint8Array; assets: DocAsset[]; attachments?: DocAttachment[];
   title?: string; docId?: string; createId?: string; expectedVersion?: number; expectedVisibility?: DocVisibility;
   sourceFormat?: DocSourceFormat; visibility?: "team" | "specific"; sharedMemberIds?: string[];
@@ -440,9 +443,10 @@ async function publishValidatedDoc(input: PublicationInput, meta: { size: number
         await requireDocDataConfirmed(tx, input.actor, input.restoredVersionId ?? latest?.id ?? null, data, doc.visibility, await sharedMembers(tx, id), input.confirmData);
       }
       if (latest && latest.sourceSha256 === meta.sourceSha256 && !dataChange && !input.forceVersion) return { doc, version: latest, changed: false, dataChange };
+      let publishedDoc = doc;
       if (input.sourceFormat === "app") {
         if (doc.visibility === "public") throw new DocError("site_requires_sign_in");
-        await input.deploySite!(doc, tx);
+        publishedDoc = (await input.deploySite!(doc, tx)) ?? doc;
       }
       const version = await tx
         .insert(tables.docVersion)
@@ -457,7 +461,7 @@ async function publishValidatedDoc(input: PublicationInput, meta: { size: number
         .returning()
         .then(([row]) => requireRow(row));
       await saveDocDataSources(tx, versionId, data, latest?.id);
-      return { doc, version, changed: true, dataChange };
+      return { doc: publishedDoc, version, changed: true, dataChange };
     }, input.deploySite ? { timeout: 600_000 } : undefined);
     if (!result.changed) await objects.deleteMany(uploadedKeys).catch(() => {});
     return result;
@@ -788,7 +792,8 @@ export async function restoreDoc(actor: DocActor, docId: string, version: number
 }
 export async function deleteDoc(actor: DocActor, docId: string, blobs: BlobStore, confirmed?: { title: string; visibility: string },
   removeSite?: (doc: Doc) => Promise<void>) {
-  await transaction(async tx => {
+  const memoryKeys = await transaction(async tx => {
+    let memory: string[] = [];
     const doc = await managed(tx, actor, docId);
     if (confirmed && doc.visibility !== confirmed.visibility) throw new DocError("visibility_conflict");
     if (confirmed && doc.title !== confirmed.title) throw new DocError("version_conflict");
@@ -796,11 +801,16 @@ export async function deleteDoc(actor: DocActor, docId: string, blobs: BlobStore
     if (!version || version.sourceFormat === "app") {
       if (!removeSite) throw new DocError("site_removal_failed_retry");
       await removeSite(doc);
+      // Capture any added agent handlers before removing their source by cascade.
+      memory = webhookMemoryKeys(doc.organizationId, await webhookTargets(doc.organizationId, tx,
+        eq(tables.eventHandler.sourceId, `site_${doc.id}`)));
       await tx.delete(tables.eventSource).where(and(eq(tables.eventSource.organizationId, doc.organizationId), eq(tables.eventSource.id, `site_${doc.id}`)));
     }
     await tx.delete(tables.doc).where(eq(tables.doc.id, docId)).returning().then(([row]) => requireRow(row));
+    return memory;
   }, removeSite ? { timeout: 120_000 } : undefined);
   try {
+    if (memoryKeys.length) await deleteObjectKeys(blobs.objects(), memoryKeys);
     let keys: string[] = [];
     for await (const object of blobs.objects().list(prefix(actor.organizationId, docId))) {
       keys.push(object.key);

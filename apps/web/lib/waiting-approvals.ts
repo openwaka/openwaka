@@ -9,6 +9,9 @@ const PREFIX = "openwaka:waiting-approval";
 const waiting = eq(cache.keyPrefix, PREFIX);
 // PostgreSQL may test the value of any row before the prefix, and other prefixes do not all hold JSON.
 const field = (name: "orgId" | "userId" | "url" | "channel") => sql`CASE WHEN ${cache.keyPrefix} = ${PREFIX} THEN ${cache.value}::jsonb ->> ${name} END`;
+// The history table accepts web approvals. Email approvals have a dedicated console path.
+export const approvalChannel = (channel: typeof item.channel | ReturnType<typeof sql>, url: typeof item.url | ReturnType<typeof sql>) =>
+  sql<ActivityChannel | null>`CASE WHEN ${channel} = 'web' AND ${url} LIKE '/approvals/%' THEN 'email' ELSE ${channel} END`;
 const keyOf = (sessionId: string, interactionId: string) => sessionId + "/" + interactionId;
 
 /**
@@ -51,7 +54,8 @@ export async function clearWaitingApprovals(
   const fields = Object.entries(of) as [Parameters<typeof field>[0], string][];
   await database.delete(cache).where(and(waiting, ...fields.map(([name, value]) => eq(field(name), value))));
   // Their owner is still here, and could no longer see or remove what is kept about a card they opened.
-  if ("channel" in of) await database.delete(item).where(and(eq(item.organizationId, of.orgId), eq(item.kind, "approval"), eq(item.channel, of.channel), isNull(item.outcome)));
+  if ("channel" in of) await database.delete(item).where(and(eq(item.organizationId, of.orgId), eq(item.kind, "approval"),
+    eq(approvalChannel(item.channel, item.url), of.channel), isNull(item.outcome)));
   // What was asked there goes with the conversation, also once it was handled.
   if ("url" in of && of.url) await database.delete(item).where(and(eq(item.organizationId, of.orgId), eq(item.userId, of.userId), eq(item.url, of.url)));
 }

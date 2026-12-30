@@ -2,24 +2,27 @@ import { randomUUID } from "node:crypto";
 import {
   billingEnabled, changeGoal, db, listConnectionAccounts, listGoals, listOwnGoals, parseWebThreadId, readCreditUsd, scheduleGoalCheck, startGoal, visibleGoals, webConversationThreadId, type GoalActor,
 } from "@waka/db";
-import { defineDynamic, defineTool } from "eve/tools";
+import { defineDynamic, defineTool, type ToolContext } from "eve/tools";
 import { z } from "zod";
 import { isTeamsPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { teamsSignInSettings } from "../../lib/auth/teams-sign-in";
 import { creditsToMicros } from "../../lib/billing-model";
 import { isSlackGoalsEnabled, isWebGoalsEnabled } from "../../lib/feature-flags";
-import { goalAccountsNotice, goalCap, goalCardCopy, goalSharedNotice } from "@waka/protocol/goal-plan";
+import { goalAccountsNotice, goalCap, goalCapNote, goalCardCopy, goalSharedNotice } from "@waka/protocol/goal-plan";
 import { turnChatAudience } from "../lib/chat-audience";
 import { connectorFingerprint } from "../lib/connector-batch";
 import { goalWatches, planWatch, stopWatch, watchInput } from "../lib/goal-events";
 import { askInTeams, channelNotice, goalAccounts, goalActor, goalCardLocale, goalRoom, goalUrl, goalView, notifyWebGoal, postGoalPaused, postGoalReply } from "../lib/goals";
 import { claimReview, reviewedApproval } from "../lib/reviewed-change";
+import { dispatchDueReminders } from "../lib/scheduled-run";
 import { sessionIdentity } from "../lib/identity";
 import { parseToolInput, type MemberAuth } from "../lib/tool-support";
+import { chargeAnchorId } from "../lib/turn-credits";
+import { readTurnLimits } from "../lib/turn-limits";
 import { webGoalRoom } from "../lib/web-conversation";
 
 const text = z.string().trim().min(1);
-const capCredits = z.number().int().positive().describe("Total for all checks. One check often costs 300 credits or more, because it rereads this conversation. Suggest enough for the checks you plan, and say so when the person’s number covers only a few.");
+const capCredits = z.number().int().positive().describe("Total for the work right after approval, which always finishes, and for all checks. One check often costs 300 credits or more, because it rereads this conversation. Suggest enough for the checks you plan, and say so when the person’s number covers only a few.");
 const title = text.max(120);
 const doneWhen = text.max(1000).describe("Include any deadline.");
 const step = text.max(180);
@@ -125,6 +128,8 @@ async function review(actor: GoalActor, raw: unknown) {
   const lines = [input.action === "start" ? start : change, input.action === "start" ? input.title : existing!.title,
     billingEnabled() ? cap + " · " + input.capCredits : off];
   if (input.action === "start") {
+    // The web card works this out from the number in its field.
+    if (billingEnabled() && (actor.app === "slack" || actor.postTo)) lines.push(goalCapNote(locale, input.capCredits, !inMainChat(actor)));
     const [own, others] = goalAccountsNotice[locale];
     lines.push(done + " · " + input.doneWhen, steps, ...input.plan.map((step, i) => `${i + 1}. ${step}`),
       actor.app === "slack" ? notice : input.visibility === "org" || goalRoom(actor.postTo) ? others : own, ...await channelNotice(actor, locale));
@@ -141,6 +146,19 @@ async function review(actor: GoalActor, raw: unknown) {
   if (prompt.length > 2500) throw new Error("Shorten the plan to fit the approval card.");
   return { actor, prompt, grants, capMicros: BigInt(capMicros),
     pin: JSON.stringify([actor, existing?.id, input, capMicros, grants, prompt]) };
+}
+
+/** Resolve the destination before claiming the slot. If setup fails the ordinary tick still owns a due check. */
+async function startWebCheck(ctx: ToolContext, threadId: string, id: string) {
+  try {
+    const { default: web } = await import("../channels/web");
+    const channel = ctx.to(web, { threadId });
+    await dispatchDueReminders(({ title, auth, text, occurrenceId }) =>
+      channel.send(text, { title, auth, turnPolicy: "queue", idempotencyKey: occurrenceId }), new Date(), { reminderIds: [id] });
+  } catch (error) {
+    const errorType = error instanceof Error ? error.constructor.name : "Unknown";
+    console.warn("Could not start the first web goal check immediately.", { errorType });
+  }
 }
 
 /** A colleague's turn reads the goal and brings its next check forward. Null for every other speaker. */
@@ -226,10 +244,16 @@ export const goal = defineTool({
         const row = await startGoal(place, {
           title: input.title, instruction: input.doneWhen, plan: input.plan, capMicros, visibility: input.visibility,
           transferGrants: main ? grants : undefined,
+          // Started elsewhere, the first check does all the work.
+          turn: main ? undefined : chargeAnchorId(ctx.session.auth, ctx.session.id, ctx.session.turn.id) ?? undefined,
+          turnMinutes: readTurnLimits().minutes,
         });
-        if (main) return { ...await goalView(row), path: goalPath(actor, row.id) };
+        if (main) {
+          await startWebCheck(ctx, place.threadId, row.id);
+          return { ...await goalView(row), path: goalPath(actor, row.id) };
+        }
         if (grants.length) goalAccounts.update(() => ({ id: row.id, grants }));
-        return goalView(row);
+        return { ...await goalView(row), nextStep: "Do the first step now in this turn. Set the next check for when you need it." };
       }
       return goalView(await changeGoal(actor, current!.id, { action: "cap", capMicros }));
     }

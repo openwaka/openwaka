@@ -2,6 +2,7 @@ import { underlyingName } from "../integrations/routing";
 import { call, calls, deliveries, delivery, interaction, reply, turn } from "eve/events";
 import { defineHook } from "eve/hooks";
 
+import { postedChartTakeaway } from "../lib/slack-chart-reply";
 import { analyticsConfig } from "../../lib/analytics/config";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { approvedBatchCount } from "../../lib/connector-approval-target";
@@ -38,7 +39,7 @@ export default defineHook({
         (typeof part.value === "string" && part.value.trim())).map(part => part.kind);
       const observed = calls(ctx.view, { turnId: data.turnId });
       const silent = observed.some(c => c.name === "no_reply" && c.state === "completed");
-      const kind = kinds.includes("text") ? "text" : kinds.includes("file") ? "file" : kinds.includes("result") ? "result" : silent ? "no_reply" : "empty";
+      const kind = kinds.includes("text") || postedChartTakeaway(ctx.view, data.turnId) ? "text" : kinds.includes("file") ? "file" : kinds.includes("result") ? "result" : silent ? "no_reply" : "empty";
       const attrs = caller?.attributes;
       const cause = data.cause;
       const origin = cause && "deliveryId" in cause ? delivery(ctx.view, cause.deliveryId)?.source : undefined;

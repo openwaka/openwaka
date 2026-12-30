@@ -12,6 +12,7 @@ import { memberAc, ownerAc } from "better-auth/plugins/organization/access";
 import { checkBotId } from "botid/server";
 
 import { aisaLoginEnabled, aisaOAuthConfig } from "./aisa";
+import { APPLE_ORIGIN, appleSignInProvider, appleSignInSettings, isAppleRelayEmail } from "./apple";
 import { BOT_CHECK_LEVEL, BOT_PROTECTED_AUTH_PATHS } from "./bot-protection";
 import { googleLoginEnabled } from "./google";
 import { nativeAppPlugin } from "./native-app-plugin";
@@ -313,6 +314,7 @@ function buildAuth(passwordSignIn: boolean) {
   const slackClientId = process.env.SLACK_CLIENT_ID?.trim();
   const slackClientSecret = process.env.SLACK_CLIENT_SECRET?.trim();
   const teams = teamsSignInSettings();
+  const apple = appleSignInSettings();
   const socialProviders = {
     ...(googleLoginEnabled(process.env)
       ? { google: { clientId: googleClientId ?? "", clientSecret: googleClientSecret ?? "" } }
@@ -321,11 +323,13 @@ function buildAuth(passwordSignIn: boolean) {
       ? { slack: { clientId: slackClientId ?? "", clientSecret: slackClientSecret ?? "", mapProfileToUser: rememberSlackIdentity } }
       : {}),
     ...(teams ? { microsoft: teamsSignInProvider(teams) } : {}),
+    ...(apple ? { apple: appleSignInProvider(apple) } : {}),
   };
 
   return betterAuth({
     baseURL: authBaseURL(),
-    trustedOrigins: previewTrustedOrigins(),
+    // Apple returns with a form post from its own site, which Better Auth otherwise refuses in a browser that has cookies here.
+    trustedOrigins: [...previewTrustedOrigins(), ...(apple ? [APPLE_ORIGIN] : [])],
     secret,
     database: authDatabase(!passwordSignIn && Boolean(appBaseURL())),
     // The browser reports timeZone on sign-up or first workbench visit. Users can edit it on the account page.
@@ -347,16 +351,18 @@ function buildAuth(passwordSignIn: boolean) {
         allowUnlinkingAll: true,
       },
     },
-    // Code-based sign-up omits the name. Start with the email prefix and allow edits on the account page.
+    // Code-based sign-up omits the name. Start with the email prefix and allow edits on the account page. The one Apple makes
+    // up for a hidden address is no name, so that account has none until the person writes it.
     databaseHooks: {
       user: {
         create: {
-          before: async (user) => (user.name?.trim() ? undefined : { data: { ...user, name: user.email.split("@")[0] ?? "" } }),
+          before: async (user) => (user.name?.trim() || isAppleRelayEmail(user.email) ? undefined : { data: { ...user, name: user.email.split("@")[0] ?? "" } }),
           after: async (user, ctx) => {
             const headers = ctx?.headers ?? ctx?.request?.headers;
             const method = ctx?.path === "/sign-in/email-otp" ? "email_otp"
               : ctx?.path === "/sign-up/email" ? "password"
-              : ctx?.params?.id === "google" || ctx?.params?.id === "aisa" || ctx?.params?.id === "slack" || ctx?.params?.id === "microsoft" ? ctx.params.id
+              : ctx?.params?.id === "google" || ctx?.params?.id === "aisa" || ctx?.params?.id === "slack" || ctx?.params?.id === "microsoft"
+                || ctx?.params?.id === "apple" ? ctx.params.id
               // Adding Waka from Slack signs up without a provider callback (slack-installer-plugin.ts).
               : ctx?.body?.provider === "slack" ? "slack" : "other";
             const uuid = conversionId("waka_signed_up", user.id);
@@ -368,7 +374,7 @@ function buildAuth(passwordSignIn: boolean) {
             // The provider's Referer cannot tell an invitation callback from a public sign-up.
             const google = ctx?.getCookie(CLICK_COOKIES.google);
             const meta = ctx?.getCookie(CLICK_COOKIES.meta);
-            const oauth = (google || meta) && (method === "google" || method === "aisa" || method === "microsoft") ? await getOAuthState() : null;
+            const oauth = (google || meta) && (method === "google" || method === "aisa" || method === "microsoft" || method === "apple") ? await getOAuthState() : null;
             const publicReturn = !oauth || isPublicDestination(oauth.newUserURL || oauth.callbackURL, authBaseURL());
             const click = publicReturn && !isPlaceholderEmail(user.email) && isPublicRegistration(headers)
               && headers?.get("sec-gpc") !== "1" && headers?.get("dnt") !== "1"

@@ -6,7 +6,7 @@ summary: Peça à Waka um gráfico de barras, linhas, área ou pizza e veja-o di
 
 ## O que faz
 
-Quando poucos números ficam mais claros em imagem, a Waka publica um gráfico nativo do Slack na conversa e escreve a conclusão logo abaixo. Você pode escolher barras, linhas, área ou pizza.
+A Waka pode publicar a conclusão e um gráfico de barras, linhas, área ou pizza na mesma mensagem do Slack. A conclusão pode incluir texto em negrito, links e listas. Se você pedir para mencionar alguém com @, a Waka publica o gráfico primeiro e menciona a pessoa em uma mensagem separada. Se os rótulos do eixo horizontal forem longos demais para uma conversa em uma coluna estreita, a Waka usa números no eixo e lista os nomes completos abaixo do gráfico.
 
 ## Disponibilidade e pré-requisitos
 

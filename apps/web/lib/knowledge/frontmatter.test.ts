@@ -50,7 +50,7 @@ test("compiling rejects malformed frontmatter and bodies with a message naming t
     ["unknown field", (text) => text.replace(/^status: /m, "tags: [a]\nstatus: "), /unknown field\(s\) tags/],
     ["bad enum", (text) => text.replace(/^status: .*$/m, "status: released"), /status "released" is not one of/],
     ["id mismatch", (text) => text.replace(/^id: .*$/m, "id: memories"), /must match the file name/],
-    ["bad channel", (text) => text.replace(/^coversChannels: .*$/m, "coversChannels: [web, email]"), /unknown channel "email"/],
+    ["bad channel", (text) => text.replace(/^coversChannels: .*$/m, "coversChannels: [web, fax]"), /unknown channel "fax"/],
     ["not a list", (text) => text.replace(/^coversTools: .*$/m, "coversTools: bash"), /"coversTools" must be a list/],
     ["missing section", (text) => text.replace(/^## Common misconceptions$/m, "## Notes"), /exactly these H2 sections/],
     ["long summary", (text) => text.replace(/^summary: .*$/m, "summary: " + "x".repeat(201)), /summary is longer than 200/],

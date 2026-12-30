@@ -148,60 +148,60 @@ test("integrations: External switch and badge for team connectors and custom MCP
     body: { name: "Partner MCP", url: "https://partner-mcp.example.com/mcp", auth: { type: "none" } },
   });
 
-  // 1. Flag off (default stack): External switch is hidden on both connector and MCP pages.
-  const defaultPage = await t.page(admin);
-  await defaultPage.goto(`/connector/e2e_shop/${created.connectionId}`);
-  await defaultPage.getByRole("heading", { name: "Partner Shop" }).waitFor({ timeout: 30_000 });
-  t.assert.equal(await defaultPage.getByRole("switch", { name: "Allow in external channels" }).count(), 0);
-  await defaultPage.goto(`/connector/mcp/${mcp.server.id}`);
-  await defaultPage.getByRole("heading", { name: "Partner MCP" }).waitFor({ timeout: 30_000 });
-  t.assert.equal(await defaultPage.getByRole("switch", { name: "Allow in external channels" }).count(), 0);
-  t.assert.deepEqual(defaultPage.errors, []);
-
-  // 2. Flag on: admin sees and toggles External switch, sees External badge, and scope->personal resets it.
+  // 1. Flag off (explicit override): External switch is hidden on both connector and MCP pages.
   const { PORT: _p, BETTER_AUTH_URL: _u, WAKA_NEXT_DIST_DIR: _d, ...base } = t.stack.env;
   let web;
   try {
-    web = await t.stack.startWeb("external-integrations", {
+    web = await t.stack.startWeb("external-integrations-off", {
       ...base,
-      WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS: team.id,
+      WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS: "false",
     });
-    const page = await t.page(admin, { origin: web.url });
-    await page.goto(`${web.url}/connector/e2e_shop/${created.connectionId}`);
-    const connectorSwitch = page.getByRole("switch", { name: "Allow in external channels" });
-    await connectorSwitch.waitFor({ timeout: 30_000 });
-    t.assert.equal(await connectorSwitch.getAttribute("aria-checked"), "false");
-    await connectorSwitch.click();
-    await t.waitFor(async () => (await connectorSwitch.getAttribute("aria-checked")) === "true");
-    await page.getByText("External", { exact: true }).first().waitFor();
-    await t.screenshot(page, "connector-external-enabled", { caption: "Team connector Access tab with Allow in external channels enabled and External badge shown." });
-
-    await page.goto(`${web.url}/connector/e2e_shop`);
-    await page.getByRole("region", { name: "Team", exact: true }).getByText("External", { exact: true }).waitFor();
-    await t.screenshot(page, "connector-list-external-badge", { caption: "The Team section shows the External badge on the shared account." });
-
-    await page.goto(`${web.url}/connector/e2e_shop/${created.connectionId}`);
-    await page.getByRole("radio", { name: "Only me" }).check();
-    await page.getByRole("button", { name: "Save", exact: true }).click();
-    await t.waitFor(async () => (await page.getByRole("switch", { name: "Allow in external channels" }).count()) === 0);
-    const [afterPersonal] = await t.query(`select "allowExternalChannels" from connection where id=$1`, [created.connectionId]);
-    t.assert.equal(afterPersonal.allowExternalChannels, false);
-
-    await page.goto(`${web.url}/connector/mcp/${mcp.server.id}`);
-    const mcpSwitch = page.getByRole("switch", { name: "Allow in external channels" });
-    await mcpSwitch.waitFor({ timeout: 30_000 });
-    t.assert.equal(await mcpSwitch.getAttribute("aria-checked"), "false");
-    await mcpSwitch.click();
-    await t.waitFor(async () => (await mcpSwitch.getAttribute("aria-checked")) === "true");
-    await page.getByText("External", { exact: true }).first().waitFor();
-    await t.screenshot(page, "mcp-external-enabled", { caption: "Custom MCP settings with Allow in external channels enabled and External badge shown." });
-
-    await page.goto(`${web.url}/connector?tab=mcp`);
-    await page.getByText("External", { exact: true }).first().waitFor();
-    await t.screenshot(page, "mcp-list-external-badge", { caption: "Custom MCP card list shows External badge." });
-    t.assert.deepEqual(page.errors, []);
+    const offPage = await t.page(admin, { origin: web.url });
+    await offPage.goto(`${web.url}/connector/e2e_shop/${created.connectionId}`);
+    await offPage.getByRole("heading", { name: "Partner Shop" }).waitFor({ timeout: 30_000 });
+    t.assert.equal(await offPage.getByRole("switch", { name: "Allow in external channels" }).count(), 0);
+    await offPage.goto(`${web.url}/connector/mcp/${mcp.server.id}`);
+    await offPage.getByRole("heading", { name: "Partner MCP" }).waitFor({ timeout: 30_000 });
+    t.assert.equal(await offPage.getByRole("switch", { name: "Allow in external channels" }).count(), 0);
+    t.assert.deepEqual(offPage.errors, []);
   } finally {
     await web?.stop();
   }
+
+  // 2. Flag on (default stack): admin sees and toggles External switch, sees External badge, and scope->personal resets it.
+  const page = await t.page(admin);
+  await page.goto(`/connector/e2e_shop/${created.connectionId}`);
+  const connectorSwitch = page.getByRole("switch", { name: "Allow in external channels" });
+  await connectorSwitch.waitFor({ timeout: 30_000 });
+  t.assert.equal(await connectorSwitch.getAttribute("aria-checked"), "false");
+  await connectorSwitch.click();
+  await t.waitFor(async () => (await connectorSwitch.getAttribute("aria-checked")) === "true");
+  await page.getByText("External", { exact: true }).first().waitFor();
+  await t.screenshot(page, "connector-external-enabled", { caption: "Team connector Access tab with Allow in external channels enabled and External badge shown." });
+
+  await page.goto("/connector/e2e_shop");
+  await page.getByRole("region", { name: "Team", exact: true }).getByText("External", { exact: true }).waitFor();
+  await t.screenshot(page, "connector-list-external-badge", { caption: "The Team section shows the External badge on the shared account." });
+
+  await page.goto(`/connector/e2e_shop/${created.connectionId}`);
+  await page.getByRole("radio", { name: "Only me" }).check();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await t.waitFor(async () => (await page.getByRole("switch", { name: "Allow in external channels" }).count()) === 0);
+  const [afterPersonal] = await t.query(`select "allowExternalChannels" from connection where id=$1`, [created.connectionId]);
+  t.assert.equal(afterPersonal.allowExternalChannels, false);
+
+  await page.goto(`/connector/mcp/${mcp.server.id}`);
+  const mcpSwitch = page.getByRole("switch", { name: "Allow in external channels" });
+  await mcpSwitch.waitFor({ timeout: 30_000 });
+  t.assert.equal(await mcpSwitch.getAttribute("aria-checked"), "false");
+  await mcpSwitch.click();
+  await t.waitFor(async () => (await mcpSwitch.getAttribute("aria-checked")) === "true");
+  await page.getByText("External", { exact: true }).first().waitFor();
+  await t.screenshot(page, "mcp-external-enabled", { caption: "Custom MCP settings with Allow in external channels enabled and External badge shown." });
+
+  await page.goto("/connector?tab=mcp");
+  await page.getByText("External", { exact: true }).first().waitFor();
+  await t.screenshot(page, "mcp-list-external-badge", { caption: "Custom MCP card list shows External badge." });
+  t.assert.deepEqual(page.errors, []);
 }, { timeout: 180_000 });
 

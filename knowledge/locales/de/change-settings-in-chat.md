@@ -15,7 +15,7 @@ Viele Einstellungen kann Waka für Sie nachsehen oder ändern, ohne dass Sie die
 | Admins, für das Team | Name, Bild, Antwortsprache, Zeitzone und Standardmodell des Teams ändern, ebenso den Namen, den Waka verwendet. Team-Skills, integrierte Skills, die [Abwesenheitsvertretung](proactive-updates.md) oder die [Nutzung von Websites](use-websites.md) ein- oder ausschalten. Wakas eigene Prüfungen einschalten, pausieren oder fortsetzen. |
 | Admins, für Personen | Mitglieder einladen. Offene Einladungen auflisten, erneut senden oder zurückziehen. Den Einladungslink ausschalten |
 | Admins, für Tools | Eine [eigene API](custom-integrations.md) oder einen [MCP-Server](custom-mcp-servers.md) umbenennen, ein- oder ausschalten. Einen MCP-Server testen. Eine API, einen MCP-Server oder ein [Teamkonto](connected-accounts.md) für externe Kanäle freigeben oder sperren |
-| Admins, für Chat-Apps | In [Slack](channel-slack.md) Modelle, Antworten ohne @Erwähnung, Teamkonten und, falls verfügbar, externen Zugriff und Versand prüfen oder ändern. Kanalmodelle und Zugriff für Microsoft Teams wählen |
+| Admins, für Chat-Apps | In [Slack](channel-slack.md) Modelle, Antworten ohne @Erwähnung und, falls verfügbar, externen Zugriff und Versand prüfen oder ändern. Kanalmodelle und Zugriff für Microsoft Teams wählen |
 
 Was im Chat sonst noch geht, erklären andere Artikel: [verbundene Konten](connected-accounts.md), [Docs](online-docs.md), [Automatisierungen](scheduled-tasks.md), [Slack-Kanäle](channel-slack.md) sowie [Kommunikationsstil und Anweisungen](personalization-and-brand-kit.md) des Teams.
 
@@ -51,7 +51,7 @@ Sagen Sie Waka zum Beispiel „Beginne meine Wochenberichte mit den Beschlüssen
 
 Ändert sich eine Einstellung, nachdem Waka Ihnen die Anfrage gezeigt hat, gilt die Freigabe nicht mehr. Bitten Sie erneut darum, um die aktuellen Werte zu sehen.
 
-Im Einzelchat können Sie Ihre App trennen oder Kontofreigaben ändern. Admins können externen Zugriff erlauben und API-Methodenrechte ändern. In verifizierten internen Chats kann ein Admin auch einen externen Skill aus einer ZIP-Datei, einem Ordner oder einem öffentlichen Repository installieren. Waka zeigt immer zuerst eine Vorschaukarte mit gekennzeichneten Skripten und Ersetzungen. Prüfen Sie sie vor der Freigabe; Abbrechen lässt die Team-Skills unverändert. Mitglieder können stattdessen einen Entwurf bei den Admins einreichen.
+Im Einzelchat können Sie Ihre App trennen oder Kontofreigaben ändern. Admins können externen Zugriff erlauben und API-Methodenrechte ändern. In verifizierten internen Chats kann ein Admin auch [einen externen Skill](skills.md) aus einer ZIP-Datei, einem Ordner oder einem öffentlichen Repository installieren. Waka zeigt immer zuerst eine Vorschaukarte mit gekennzeichneten Skripten und Ersetzungen. Prüfen Sie sie vor der Freigabe; Abbrechen lässt die Team-Skills unverändert. Mitglieder können stattdessen einen Entwurf bei den Admins einreichen.
 
 ## Grenzen
 
@@ -63,6 +63,7 @@ Das bleibt in der Web-Konsole:
 - Den Einladungslink erstellen, zurücksetzen oder ansehen.
 - Waka in Teams wieder für alle öffnen, nachdem die Nutzung auf ausgewählte Personen beschränkt wurde.
 - Ihr Konto oder das Team löschen.
+- Die [Darstellung der Konsole](console-overview.md), die Sie in jedem Browser einzeln wählen.
 
 Waka zeigt im Chat nie die Adresse oder die Schlüssel einer API oder eines Servers. Ohne eingerichtete E-Mail kopiert ein Admin die Einladungslinks unter Mitglieder, und Guthabenanfragen sind nicht möglich.
 

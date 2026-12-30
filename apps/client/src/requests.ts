@@ -5,7 +5,7 @@ import { Haptics } from "nsh/mobile";
 import type { WaitingRequests } from "../../../packages/protocol/src/api";
 import { CHAT_APPS } from "../../../packages/protocol/src/run-problem";
 import { splitScript } from "../../../packages/protocol/src/script-approval";
-import { parseApprovalCardContent, type ChatPromptOption } from "../../../packages/protocol/src/web-chat";
+import type { ChatPromptOption } from "../../../packages/protocol/src/web-chat";
 import type { OpenPrompt } from "./chat";
 import { api, get, whileOpen } from "./session";
 
@@ -21,15 +21,37 @@ export type AwayRequest = OpenPrompt & { from: string; run?: string };
 
 function asRequest({ key, platform, run, text, options }: Item): AwayRequest {
   const script = splitScript(text);
-  const body = (script?.text ?? text).split(/\r?\n/).map((line) => line.trim()).filter(Boolean).join("\n");
-  const card = parseApprovalCardContent(body);
+  const rawLines = (script?.text ?? text).replace(/\r\n/g, "\n").split("\n").map((line) => line.trimEnd());
+  while (rawLines.length && !rawLines[0]!.trim()) rawLines.shift();
+  while (rawLines.length && !rawLines.at(-1)!.trim()) rawLines.pop();
+  const [first = "", ...rest] = rawLines;
+  while (rest.length && !rest[0]!.trim()) rest.shift();
+  // Keep indented multiline message bodies (and blank paragraph lines inside them) together so a body line
+  // like "To: ..." stays clearly indented under its label instead of looking like a card field.
+  const details: string[] = [];
+  for (let i = 0; i < rest.length; i += 1) {
+    const line = rest[i]!;
+    if (!line.trim()) {
+      if (details.length && rest[i + 1]?.startsWith("  ") && !details[details.length - 1]!.endsWith("\n")) {
+        details[details.length - 1] += "\n";
+      }
+      continue;
+    }
+    if (line.startsWith("  ") && details.length) {
+      details[details.length - 1] += "\n" + line;
+    } else {
+      details.push(line.trim());
+    }
+  }
+  const heading = first.trim();
+  const body = [heading, ...rest].filter((line, i, all) => line.trim() || (i > 0 && all[i - 1]!.trim())).join("\n");
   return {
     id: key, from: CHAT_APPS[platform], run, about: null, apart: true, batch: null,
     prompt: {
       kind: "approval", body,
       options: options.map(({ id, label }, index) => ({ index: index + 1, label, tone: index ? "default" : "primary", answer: { interactionId: key, optionId: id } })),
     },
-    card: script ? { ...card, details: [...card.details, script.source] } : card,
+    card: { intro: "", heading, details: script ? [...details, script.source] : details },
   };
 }
 

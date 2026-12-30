@@ -3,6 +3,7 @@ import localFont from "next/font/local";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { MetaPixelRouteTracker } from "@/components/meta-pixel";
 import { metaPixelId, metaPixelInitScript, metaPixelNoScriptUrl } from "@/lib/analytics/meta-pixel";
+import { THEME_SCRIPT, type Appearance } from "@/lib/appearance";
 import { cn } from "@/lib/utils";
 import { SITE_ORIGIN } from "@/lib/site";
 import { speedInsightsEnabled } from "@/lib/telemetry";
@@ -45,23 +46,27 @@ export function HtmlDocument({
   bodyClassName,
   publicDocs,
   metaPixel = "full",
+  appearance,
   children,
 }: Readonly<{
   lang?: string;
   publicDocs?: boolean;
   metaPixel?: MetaPixelMode;
   bodyClassName?: string;
+  /** Set where the reader's theme and font apply. The other pages have their own look. */
+  appearance?: Appearance;
   children: React.ReactNode;
 }>) {
   const pixelMode = pixelId && !publicDocs ? metaPixel : false;
   // Missing server credentials must never switch a consent-gated Pixel back to automatic tracking.
   const standalone = pixelMode && process.env.WAKA_META_ADS_ATTRIBUTION !== "1";
   return (
-    <html lang={lang} data-public-docs={publicDocs || undefined} suppressHydrationWarning className={cn("font-sans", inter.variable)}>
-      {standalone && pixelId ? (
-        // eslint-disable-next-line @next/next/no-head-element -- App Router root layout mounts Meta Pixel inside <head>.
+    <html lang={lang} data-public-docs={publicDocs || undefined} data-theme={appearance?.theme} data-font={appearance?.font} suppressHydrationWarning className={cn("font-sans", inter.variable)}>
+      {appearance || (standalone && pixelId) ? (
+        // eslint-disable-next-line @next/next/no-head-element -- App Router root layout mounts these scripts inside <head>.
         <head>
-          <script id="meta-pixel" dangerouslySetInnerHTML={{ __html: metaPixelInitScript(pixelId) }} />
+          {appearance ? <script id="theme" dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} /> : null}
+          {standalone && pixelId ? <script id="meta-pixel" dangerouslySetInnerHTML={{ __html: metaPixelInitScript(pixelId) }} /> : null}
         </head>
       ) : null}
       <body className={bodyClassName}>

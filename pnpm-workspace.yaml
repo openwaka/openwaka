@@ -15,6 +15,8 @@ overrides:
   '@vercel/cli-config@0.3.1>zod': 4.6.7
   # Keep DOMPurify on a patched 3.x release (GHSA-hrxw-jjj6-2g2j) in mermaid and posthog-js.
   'dompurify@3': ^3.5.0
+  # Keep domutils on a patched 4.x release (GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr) in html-to-text's htmlparser2 tree.
+  'domutils@3': ^4.1.0
 
 allowBuilds:
   sharp: false

@@ -7,6 +7,7 @@ summary: Converse com a Waka na página Chat: um chat principal privado por equi
 ## O que faz
 
 A página "Chat" do console na web da Waka é uma conversa privada, só entre você e a Waka da sua equipe. Ela usa as mesmas habilidades, arquivos e conexões do WhatsApp, do Telegram, do iMessage e do Slack. As respostas aparecem enquanto a Waka escreve, e os resultados das automações que você criou aqui chegam na mesma conversa.
+Uma linha no chat mostra a etapa atual, como “Gerando uma imagem…”. Ela desaparece quando a resposta começa.
 
 ## Disponibilidade e pré-requisitos
 
@@ -16,10 +17,12 @@ A página "Chat" do console na web da Waka é uma conversa privada, só entre vo
 
 ## Como usar
 
+Escreva acima da barra de ferramentas. Se uma nova pergunta retirar o cartão de aprovação pendente, um aviso aparecerá antes do envio. Use os botões do cartão para aprovar ou recusar.
+
 Com a escolha de modelos liberada, selecione **Equilibrado** ou **Inteligente** na caixa de mensagem para a próxima mensagem, ou digite `!` para ver os [comandos de resposta](model-selection.md) e seus modelos. Clique em um comando ou use as setas e pressione Enter ou Tab. Esc fecha o menu. O comando reconhecido fica em destaque na digitação e na mensagem enviada.
 
 - Abra "Chat" e digite o seu pedido. Numa conversa nova e vazia, a Waka começa com uma breve apresentação no seu idioma: algumas coisas que ela pode fazer com as habilidades e conexões que a sua equipe realmente tem, e quais apps de mensagem estão disponíveis. Essa primeira resposta conta como um pedido normal.
-- Depois de uma resposta no chat principal ou na conversa privada de um trabalho, a caixa vazia pode sugerir, em cinza, sua próxima mensagem (Tab ou a seta no celular preenche a caixa; Esc ou começar a digitar dispensa). Quando a Waka conclui uma tarefa, também podem aparecer até três botões clicáveis abaixo da resposta para continuar sem digitar ou transformar um pedido recorrente em automação (com o horário e o destino no próprio botão, pedindo confirmação de gasto se usar dados pagos). Os botões permanecem ao recarregar a página por até sete dias e somem quando você envia uma nova mensagem. Conversas de metas não têm sugestões nem botões. Cada geração gasta uma pequena quantidade de créditos; admins podem desativá-los na aba "Configurações" de "Membros".
+- Depois de uma resposta no chat principal ou na conversa privada de um trabalho, a caixa vazia pode sugerir, em cinza, sua próxima mensagem no idioma da conversa (Tab ou a seta no celular preenche a caixa; Esc ou começar a digitar dispensa). Quando a Waka conclui uma tarefa, também podem aparecer até três botões clicáveis abaixo da resposta para continuar sem digitar ou transformar um pedido recorrente em automação (com o horário e o destino no próprio botão, pedindo confirmação de gasto se usar dados pagos). Os botões permanecem ao recarregar a página por até sete dias e somem quando você envia uma nova mensagem. Conversas de metas não têm sugestões nem botões. Cada geração gasta uma pequena quantidade de créditos; admins podem desativá-los na aba "Configurações" de "Membros".
 - Até você mandar a primeira mensagem, alguns cards de playbooks prontos ficam acima da caixa de mensagem. Clique num deles para colocar o pedido na caixa, edite se quiser e envie. "Ver todas as habilidades" abre a página "Habilidades".
 - Digite / no início da caixa de mensagem para escolher uma habilidade pelo nome; o nome da habilidade fica destacado na sua mensagem. Na página "Habilidades", "Testar no chat" abre o "Chat" com o pedido de exemplo daquela habilidade já preenchido, pronto para você enviar. "Usar no Slack" copia o pedido para você colar na sua mensagem direta com a Waka.
 - Aprovações e perguntas aparecem como botões abaixo da resposta da Waka. Clique num deles, digite o número ou o texto dele ou responda com suas palavras se houver apenas uma ação (veja [Aprovações](approvals.md)). Os botões travam depois que você escolhe ou quando a conversa segue adiante. Cartões de [comentários do Google](google-comments.md) continuam abertos e exigem um clique. Pedidos para entrar num serviço conectado ou conectar o WhatsApp, o Telegram ou o Slack (para admins) aparecem como link ou card com botão no chat.

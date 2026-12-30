@@ -1094,7 +1094,7 @@
           "items": [
             {
               "h": "One Waka for the whole account team",
-              "b": "Once an admin adds Waka to Slack, everyone can ask in the client’s channel and follow up in the same thread. Adding teammates doesn’t cost extra."
+              "b": "Once an admin adds Waka to Slack or Microsoft Teams, colleagues with access can ask in the internal channel for each client and follow up in the same thread. Adding teammates costs nothing extra."
             },
             {
               "h": "Your report format, every time",
@@ -1121,7 +1121,7 @@
           },
           {
             "q": "Can the whole team use Waka?",
-            "a": "Yes. Create a team and invite your colleagues. Once an admin connects Slack, full workspace members can message Waka or mention it in a channel. Private chats stay private."
+            "a": "Yes. Create a team and invite your colleagues. Once an admin connects Slack or Microsoft Teams and installs Waka, members with access can message Waka privately or mention @Waka in an internal channel. Private chats stay private."
           }
         ]
       },
@@ -1403,7 +1403,7 @@
           "For the first team you create: {freeSteps}. They never expire.",
           "No credit card required",
           "Up to 100 team members",
-          "Chat on the web, Slack, Telegram and WhatsApp. WhatsApp AI chat supports numbers from Brazil, Türkiye, the EU and the EEA.",
+          "Chat on the web, Slack, Microsoft Teams, Telegram and WhatsApp. WhatsApp AI chat supports numbers from Brazil, Türkiye, the EU and the EEA.",
           "Built-in skills, integrations catalog, custom MCP servers, automations, and shared Docs"
         ],
         "steps": {
@@ -1518,7 +1518,7 @@
         },
         {
           "title": "One balance across all your chats",
-          "body": "Web chat, Slack, Telegram and WhatsApp all use your team’s balance. Billing estimates how long your credits will last based on the past 7 days of usage."
+          "body": "Web chat, Slack, Microsoft Teams, Telegram and WhatsApp all use your team’s balance. Billing estimates how long your credits will last based on the past 7 days of usage."
         },
         {
           "title": "What happens at zero",
@@ -1539,7 +1539,7 @@
         },
         {
           "q": "Do I pay per team member?",
-          "a": "No. Both Free and Team plans include up to 100 team members, not counting people who use Waka only through Slack or Microsoft Teams. Everyone on your team shares one credit balance across web chat, Slack, Telegram, and WhatsApp."
+          "a": "No. Both Free and Team plans include up to 100 team members, not counting people who use Waka only through Slack or Microsoft Teams. Everyone on your team shares one credit balance across web chat, Slack, Microsoft Teams, Telegram, and WhatsApp."
         },
         {
           "q": "Can I change my monthly credits or cancel?",
@@ -1614,8 +1614,8 @@
       }
     },
     "teams": {
-      "title": "Waka for Microsoft Teams · Pilot guide",
-      "description": "See how Waka replies in Microsoft Teams, who can join the pilot and which permissions administrators review before installation."
+      "title": "Waka for Microsoft Teams · Setup guide",
+      "description": "Learn how to connect Waka to Microsoft Teams and review the permissions requested during installation."
     },
     "slack": {
       "title": "Waka for Slack · Your AI teammate",
@@ -1624,6 +1624,20 @@
     "experts": {
       "title": "Waka partner program · OpenWaka",
       "description": "Explore the Waka partner program. Estimate commissions on Team plans and top-ups, see how to refer a client by email and check payout rules."
+    },
+    "ads": {
+      "shops": {
+        "title": "Yesterday’s visitors, in Slack by 8:30 · Waka",
+        "description": "Waka reads your Google Analytics every morning and posts what changed in Slack. Then it helps your team act on it."
+      },
+      "agencies": {
+        "title": "Every client site, checked by 8:30 · Waka",
+        "description": "Waka checks the Google Analytics of your client sites every morning and posts what changed in Slack."
+      },
+      "software": {
+        "title": "What shipped, in Slack by 8:30 · Waka",
+        "description": "Waka reads your GitHub and posts in Slack what your team finished and what still waits for a review."
+      }
     }
   },
   "AdConsent": {
@@ -1640,8 +1654,8 @@
   "Teams": {
     "headline": "Work with Waka",
     "accent": "in Microsoft Teams",
-    "intro": "On a pilot team, you can message Waka privately or mention @Waka in an internal channel or group chat. Ask for a handoff, a file or a scheduled update right where you need it.",
-    "guide": "Read the pilot guide",
+    "intro": "You can message Waka privately or mention @Waka in an internal channel or group chat. Ask for a handoff, a file or a scheduled update right where you need it.",
+    "guide": "Read the setup guide",
     "support": "Contact support",
     "sample": {
       "channel": "Launch planning",
@@ -1653,11 +1667,11 @@
         "Leo — test checkout with the new prices before publication."
       ]
     },
-    "how": "Set up a Teams pilot",
+    "how": "Set up Waka in Teams",
     "steps": [
       {
-        "title": "Enable the pilot",
-        "body": "Ask your Waka operator to enable Teams for your team and configure the bot to receive messages."
+        "title": "Open Chat apps",
+        "body": "Every team on openwaka.com can connect Teams. Open Chat apps as a Waka admin. If you host Waka yourself, check that Teams is enabled for your team."
       },
       {
         "title": "Link your organization",
@@ -1665,7 +1679,7 @@
       },
       {
         "title": "Install and try it",
-        "body": "A Teams admin allows and installs the package for the pilot. Send Waka a private message or select @Waka from the mention menu in an internal channel."
+        "body": "A Teams admin allows and installs the package. Send Waka a private message or select @Waka from the mention menu in an internal channel."
       }
     ],
     "permissions": {
@@ -1802,6 +1816,61 @@
       "note": "Fill in client details in your email app. Downloading the template doesn’t register a referral.",
       "subject": "Waka referral · [Company name]",
       "body": "Hello Waka partner team,\n\nI’d like to refer a new client who hasn’t paid yet.\n\nCompany  [Company name]\nRegistration email  [Email address]\nContact  [Contact name]\n\nPlease confirm eligibility and the time you approved the referral. Thank you."
+    }
+  },
+  "Ads": {
+    "sample": "Example",
+    "body": "Waka posts the numbers and helps your whole team act on them.",
+    "slack": "Continue with Slack",
+    "more": "Other ways to sign in",
+    "ways": {
+      "email": {
+        "name": "Email",
+        "label": "Continue with email"
+      },
+      "microsoft": {
+        "name": "Teams",
+        "label": "Continue with Microsoft Teams"
+      },
+      "google": {
+        "name": "Google",
+        "label": "Continue with Google"
+      }
+    },
+    "legal": "By continuing, you agree to the <terms>Terms</terms> and <privacy>Privacy Policy</privacy>",
+    "leave": {
+      "title": "Open in {browser}",
+      "inside": "Google doesn’t allow sign-in inside {app}.",
+      "insideOther": "Google doesn’t allow sign-in inside this app.",
+      "copy": "Copy link",
+      "copied": "Link copied",
+      "close": "Close"
+    },
+    "pages": {
+      "shops": {
+        "headline": "Yesterday’s visitors, in Slack by 8:30",
+        "channel": "daily-numbers",
+        "result": "2,140 visitors, 8% more",
+        "detail": "460 looked at winter blankets",
+        "person": "Mia",
+        "reply": "Featuring them now"
+      },
+      "agencies": {
+        "headline": "Every client site, checked by 8:30",
+        "channel": "client-sites",
+        "result": "Harbor Dental is down 18%",
+        "detail": "The other 5 sites are steady",
+        "person": "Priya",
+        "reply": "Looking into Harbor now"
+      },
+      "software": {
+        "headline": "What shipped, in Slack by 8:30",
+        "channel": "engineering",
+        "result": "14 changes last week",
+        "detail": "A checkout fix still needs a review",
+        "person": "Sam",
+        "reply": "On it, reviewing now"
+      }
     }
   }
 }

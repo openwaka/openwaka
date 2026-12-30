@@ -14,7 +14,7 @@ Waka kann Fragen beantworten, mit Dateien arbeiten, Docs veröffentlichen, Autom
 
 Sie können [Waka anpassen](personalization-and-brand-kit.md) und für Ihr Team den Ton, dauerhafte Anweisungen und ein gemeinsames Markenkit für Präsentationen und Berichte festlegen.
 
-[Automatisierungen bei einem Ereignis](event-triggers.md) können neue Bestellungen oder Slack-Nachrichten melden. In Slack kann Waka auch [von sich aus](proactive-updates.md) auf blockierte oder wiederkehrende Arbeit hinweisen und für abwesende Teammitglieder antworten.
+[Automatisierungen bei einem Ereignis](event-triggers.md) können neue Bestellungen oder Slack-Nachrichten melden. In Slack und Teams kann Waka auch [von sich aus](proactive-updates.md) auf blockierte oder wiederkehrende Arbeit hinweisen. In Slack antwortet Waka auch für abwesende Teammitglieder.
 
 ## Verfügbarkeit und Voraussetzungen
 
@@ -22,8 +22,9 @@ Sie können in diesen Apps mit Waka sprechen:
 
 - Im Web-Chat in der Konsole. Er braucht keine Chat-App.
 - In WhatsApp, Telegram und iMessage, sobald sie für Ihre Installation eingerichtet sind. Sie verknüpfen Ihr eigenes Konto oder Ihre Nummer auf der Seite Chat-Apps.
+- Per [E-Mail](channel-email.md), falls für Ihr Team eingeschaltet. Schreiben Sie von Ihrer Anmeldeadresse.
 - In Slack, sobald ein Team-Admin Ihren Slack-Workspace verbunden hat. Waka erkennt Sie an Ihrem Slack-Profil.
-- [Microsoft Teams](channel-teams.md) für ausdrücklich freigeschaltete Pilotteams. Beschäftigte mit Zugangsberechtigung können Waka privat schreiben oder ihn in internen Kanälen und Gruppenchats mit @Waka erwähnen. Bestehende Mitglieder können auch nachfragen, nachdem Waka geantwortet oder ein geplantes Ergebnis veröffentlicht hat. Waka kann auch [andere gemeinsame Kanäle und Gruppenchats lesen und dort posten](teams-other-rooms.md). Mit der separat aktivierten Vorschau können bestehende interne Mitglieder Textantworten privat prüfen und für eine externe Unterhaltung freigeben.
+- [Microsoft Teams](channel-teams.md) steht allen Teams auf openwaka.com zur Verfügung. Beschäftigte mit Zugangsberechtigung können Waka privat schreiben oder ihn in internen Kanälen und Gruppenchats mit @Waka erwähnen. Bestehende Mitglieder können auch nachfragen, nachdem Waka geantwortet oder ein geplantes Ergebnis veröffentlicht hat. Waka kann auch [andere gemeinsame Kanäle und Gruppenchats lesen und dort posten](teams-other-rooms.md). Mit der separat aktivierten Vorschau können bestehende interne Mitglieder Textantworten privat prüfen und für eine externe Unterhaltung freigeben.
 
 Welche Tools verfügbar sind (Webdaten, Integrationen, eigene APIs, MCP-Server des Teams), hängt davon ab, was Ihre Installation und Ihr Team eingerichtet haben.
 

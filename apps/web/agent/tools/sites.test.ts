@@ -8,12 +8,13 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
-import { db, docDataSources, tables } from "@waka/db";
+import { db, docDataSources, publishDoc, readDocSource, tables, type DocAsset } from "@waka/db";
 import { eq } from "drizzle-orm";
 import type { ToolContext } from "eve/tools";
 import { LOCALES } from "../../lib/locale";
 import { testSite } from "../../lib/api/site-fixture";
-import { packSite, siteFiles } from "../../lib/api/site-source";
+import { workspaceBlobStore } from "../../lib/api/blob-runtime";
+import { packSite, siteFiles, unpackSite } from "../../lib/api/site-source";
 import { signSiteDataBody } from "../../lib/api/site-data-api";
 import { approvalCard } from "../lib/approval-fixture";
 import { slackWorkspace } from "../lib/slack-room-fixture";
@@ -24,7 +25,11 @@ import { manageDocTool, readDocTool } from "./docs";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
 const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
+const { parseJsonValue } = requireEve("#shared/json.js");
 after(() => db.$client.end());
+
+const languageFile = (language: string) => ({ path: "app/language.json", bytes: Buffer.from(JSON.stringify({ language })) });
+const english = languageFile("en");
 
 test("Site tools and skill are opt-in, interactive and internal only", async t => {
   const { orgId, makeContext, room } = await slackWorkspace(t);
@@ -52,6 +57,92 @@ test("Site tools and skill are opt-in, interactive and internal only", async t =
   assert.equal(await load(event), null);
 });
 
+test("site_data returns Postgres rows that Eve accepts as JSON", async t => {
+  const { orgId, userId, makeContext } = await slackWorkspace(t);
+  const site = await testSite(t, orgId, userId);
+  const { doc } = await site.publish([site.page, { path: "migrations/002_readings.sql", bytes: Buffer.from(`
+    CREATE TABLE readings (
+      taken_at timestamptz, local_time timestamp, day date, duration interval, payload bytea,
+      low float8, high float8, missing float8, details jsonb, labels text[], amount numeric, sequence_id bigint
+    );
+    INSERT INTO readings VALUES (
+      '2025-04-03 10:20:30+02', '2025-04-03 10:20:30', '2025-04-03', '2 days', decode('00ff', 'hex'),
+      '-Infinity', 'Infinity', 'NaN', '{"values":[1,true,null]}', ARRAY['a','b'], 123456789012345678.90, 9007199254740993
+    )`) }]);
+  const result = await siteDataTool.execute({
+    docId: doc.id, action: "query",
+    statement: "SELECT *, ARRAY[taken_at, NULL] AS times, ARRAY[day, NULL]::date[] AS days FROM readings",
+  }, makeContext("DDM") as unknown as ToolContext);
+  const taken = "2025-04-03T08:20:30.000Z";
+  assert.deepEqual(parseJsonValue(result), { untrusted: true, count: 1, rows: [{
+    taken_at: taken, local_time: new Date(2025, 3, 3, 10, 20, 30).toISOString(), day: "2025-04-03",
+    duration: "2 days", payload: "\\x00ff", low: "-Infinity", high: "Infinity", missing: "NaN",
+    details: { values: [1, true, null] }, labels: ["a", "b"], amount: "123456789012345678.90",
+    sequence_id: "9007199254740993", times: [taken, null], days: ["2025-04-03", null],
+  }] });
+});
+
+test("publish_site asks for a language before approval and preserves the chosen value", async t => {
+  const { orgId, userId, makeContext } = await slackWorkspace(t);
+  const { page, calls, actor } = await testSite(t, orgId, userId);
+  const blobs = workspaceBlobStore();
+  let files: DocAsset[] = [page];
+  const ctx = { ...makeContext("DDM"), getSandbox: async () => ({
+    run: async () => ({ exitCode: 0 }), readFile: async () => new Response(await packSite(files)).body,
+  }) };
+  const create = { path: "/tmp/site", title: "Client portal" };
+  assert.match(await approvalCard(publishSiteTool, create, ctx).denial(), /app\/language\.json.*auto/);
+  for (const value of ["", '{"language":"  "}', "{}", '{"language":null}', "invalid"]) {
+    files = [page, { path: english.path, bytes: Buffer.from(value) }];
+    assert.match(await approvalCard(publishSiteTool, create, ctx).denial(), /app\/language\.json.*auto/);
+  }
+  assert.equal(calls.builds, 0);
+  const manual = languageFile("pt-BR");
+  files = [page, manual];
+  const card = approvalCard(publishSiteTool, create, ctx);
+  await card.approve();
+  const { docId } = await card.execute() as { docId: string };
+  const language = async () => {
+    const { source } = await readDocSource({ ...actor, docId, blobs });
+    const file = (await unpackSite(source)).find(file => file.path === english.path);
+    assert.ok(file);
+    return file;
+  };
+  assert.deepEqual(await language(), manual);
+
+  // Store a snapshot from before the starter included app/language.json.
+  await publishDoc({ actor, blobs, docId, expectedVersion: 1, sourceFormat: "app", source: await packSite([page]),
+    bytes: Buffer.from("<html>Client portal</html>"), assets: [], deploySite: async doc => doc });
+  const update = { path: create.path, docId, expectedVersion: 2, changes: "Update the welcome message" };
+  const edited = { ...page, bytes: Buffer.from("export default async function Page(){ await requireMember(); return 'Welcome back'; }") };
+  const blank = await language();
+  assert.equal(JSON.parse(Buffer.from(blank.bytes).toString()).language, "");
+  files = [edited, blank];
+  assert.match(await approvalCard(publishSiteTool, update, ctx).denial(), /app\/language\.json.*content.*auto.*publish_site/);
+  assert.equal(calls.builds, 1);
+  const preview = approvalCard(sitePreviewTool, { action: "create", ...update }, ctx);
+  await preview.approve();
+  const result = await preview.execute();
+  assert.ok(result.previewUrl);
+  assert.match(String(result.warning), /app\/language\.json.*auto/);
+
+  files = [edited, english];
+  const retry = approvalCard(publishSiteTool, update, ctx);
+  await retry.approve();
+  assert.equal((await retry.execute()).version, 3);
+  assert.deepEqual(await language(), english);
+
+  const restore = approvalCard(manageDocTool(), { action: "restore", docId, version: 2 }, ctx);
+  await restore.approve();
+  assert.equal((await restore.execute()).version, 4);
+  assert.deepEqual(await language(), blank);
+  files = [edited, languageFile("auto")];
+  const automatic = approvalCard(publishSiteTool, { ...update, expectedVersion: 4 }, ctx);
+  await automatic.approve();
+  assert.equal((await automatic.execute()).version, 5);
+  assert.deepEqual(await language(), languageFile("auto"));
+});
+
 test("a changed Site source invalidates approval and data changes pin both SQL and count", async t => {
   const { orgId, userId, makeContext, room } = await slackWorkspace(t);
   const site = await testSite(t, orgId, userId);
@@ -62,7 +153,7 @@ test("a changed Site source invalidates approval and data changes pin both SQL a
   const written: string[] = [];
   let page = site.page;
   const ctx = { ...base, callId: "publish", approval: { responder: principal }, getSandbox: async () => ({
-    run: async () => ({ exitCode: 0 }), readFile: async () => new Response(await packSite(siteFiles([page]))).body,
+    run: async () => ({ exitCode: 0 }), readFile: async () => new Response(await packSite(siteFiles([page, english]))).body,
     writeFiles: async ({ files }: { files: { path: string }[] }) => written.push(...files.map(f => f.path)),
   }) } as unknown as ToolContext;
   const input = { path: "/tmp/site", docId: doc.id, expectedVersion: 1, changes: "Each delivery shows a due date", people: [{ email: "guest@example.org", account: "North" }] };
@@ -172,7 +263,7 @@ test("a Site published from Teams sends its messages to web chat", async t => {
   const site = await testSite(t, w.orgId, w.userId);
   for (const scope of ["personal", "channel"] as const) {
     const ctx = { ...w.context(scope), getSandbox: async () => ({
-      run: async () => ({ exitCode: 0 }), readFile: async () => new Response(await packSite(siteFiles([site.page]))).body,
+      run: async () => ({ exitCode: 0 }), readFile: async () => new Response(await packSite(siteFiles([site.page, english]))).body,
     }) };
     const card = approvalCard(publishSiteTool, { path: "/tmp/site", title: "Orders" }, ctx);
     assert.equal(await card.request(), "user-approval");
@@ -206,7 +297,7 @@ test("Site live data rejects unknown liveData() calls, localizes client scoping,
   let page = { path: "app/page.tsx", bytes: Buffer.from(`import { requireMember } from "@/lib/member";\nimport { liveData } from "@/lib/waka";\nexport default async function Page(){ await requireMember(); const d = await liveData("orders"); return <p>{d.rows.length}</p>; }`) };
   const ctx = { ...base, getSandbox: async () => ({
     run: async () => ({ exitCode: 0 }),
-    readFile: async () => new Response(await packSite(siteFiles([page]))).body,
+    readFile: async () => new Response(await packSite(siteFiles([page, english]))).body,
   }) } as unknown as ToolContext;
 
   const ordersSource = {
@@ -263,6 +354,64 @@ test("Site live data rejects unknown liveData() calls, localizes client scoping,
   const restoredSources = await docDataSources(latestVersion!.id);
   assert.equal(restoredSources.length, 1);
   assert.equal(restoredSources[0]!.selection.accountField, "client_account");
+});
+
+test("renaming a Site uses one Update Site card, redirects manage_doc rename, and supports preview rename", async t => {
+  const { orgId, userId, makeContext } = await slackWorkspace(t);
+  const site = await testSite(t, orgId, userId);
+  const { doc } = await site.publish([site.page, { path: "migrations/002_rows.sql",
+    bytes: Buffer.from("CREATE TABLE approvals(id int, status text); INSERT INTO approvals VALUES (1, 'approved')") }]);
+  const base = makeContext("DDM");
+  const ctx = { ...base, getSandbox: async () => ({
+    run: async () => ({ exitCode: 0 }),
+    readFile: async () => new Response(await packSite(siteFiles([site.page, english]))).body,
+  }) } as unknown as ToolContext;
+
+  // 1. Calling manage_doc rename on a Site shows no approval card and directs Waka to publish_site / site_preview.
+  const manage = manageDocTool(() => site.blobs);
+  assert.match(
+    await approvalCard(manage, { action: "rename", docId: doc.id, title: "Client room" }, ctx).denial(),
+    /publish_site.*site_preview/,
+  );
+  assert.equal((await db.query.doc.findFirst({ where: { id: doc.id } }))?.title, "Test Site");
+
+  // 2. publish_site update with a new title produces a single Update Site card showing old → new title.
+  const renameInput = { path: "/tmp/site", docId: doc.id, expectedVersion: 1, title: "Client room", changes: "Rename the site to Client room" };
+  const deniedCard = approvalCard(publishSiteTool, renameInput, ctx);
+  assert.equal(await deniedCard.request(), "user-approval");
+  assert.match(deniedCard.prompt(), /^Update Site\nTest Site → Client room\nChanges · Rename the site to Client room\n/);
+  // Denying leaves both Waka DB title and live deployment unchanged.
+  assert.equal(site.calls.builds, 1);
+  assert.equal((await db.query.doc.findFirst({ where: { id: doc.id } }))?.title, "Test Site");
+
+  // Approving updates both live WAKA_SITE_TITLE and Waka DB title while preserving stored data.
+  const approvedCard = approvalCard(publishSiteTool, renameInput, ctx);
+  assert.match(await approvedCard.approve(), /^Update Site\nTest Site → Client room\nChanges · Rename the site to Client room\n/);
+  const published = await approvedCard.execute() as { version: number };
+  assert.equal(published.version, 2);
+  assert.equal(site.calls.lastDeployTitle, "Client room");
+  assert.equal((await db.query.doc.findFirst({ where: { id: doc.id } }))?.title, "Client room");
+  assert.deepEqual(await siteDataTool.execute({ docId: doc.id, action: "query", statement: "SELECT status FROM approvals" }, ctx), {
+    untrusted: true, count: 1, rows: [{ status: "approved" }],
+  });
+
+  // Passing the same title does not show an arrow.
+  const sameTitleCard = approvalCard(publishSiteTool, { ...renameInput, expectedVersion: 2, title: "Client room", changes: "Refresh copy" }, ctx);
+  assert.match(await sameTitleCard.approve(), /^Update Site\nClient room\nChanges · Refresh copy\n/);
+
+  // 3. site_preview create + promote carry the new title through preview cards and live promotion.
+  const prevCreate = approvalCard(sitePreviewTool, { action: "create", docId: doc.id, expectedVersion: 2, path: "/tmp/site", title: "Client lounge", changes: "Rename to Client lounge" }, ctx);
+  assert.match(await prevCreate.approve(), /^Deploy Site preview\nClient room → Client lounge\nChanges · Rename to Client lounge$/);
+  await prevCreate.execute();
+  assert.equal(site.calls.lastPreviewTitle, "Client lounge");
+  assert.equal((await db.query.doc.findFirst({ where: { id: doc.id } }))?.title, "Client room");
+
+  const prevPromote = approvalCard(sitePreviewTool, { action: "promote", docId: doc.id, expectedVersion: 2 }, ctx);
+  assert.match(await prevPromote.approve(), /^Publish Site preview to live\nClient room → Client lounge\nChanges · Rename to Client lounge$/);
+  const promoted = await prevPromote.execute() as { version: number };
+  assert.equal(promoted.version, 3);
+  assert.equal(site.calls.lastDeployTitle, "Client lounge");
+  assert.equal((await db.query.doc.findFirst({ where: { id: doc.id } }))?.title, "Client lounge");
 });
 
 test("the packaged notification and liveData helper sign requests and handle preview mode", async t => {

@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, gt, inArray, isNotNull, isNull, ne, not, notInArray, or, sql } from "drizzle-orm";
 import { settleGoalQuestion, settleWaitingApproval, type QuestionOutcome } from "./activity";
-import { CHARGE_ROW_ID_PREFIX, ensureChat, parseWebThreadId, webConversationThreadId } from "./chat";
+import { CHARGE_ROW_ID_PREFIX, asyncChargeId, ensureChat, parseWebThreadId, webConversationThreadId } from "./chat";
 import { db, transaction, type Database } from "./client";
 import { billingEnabled, readCreditMarkup } from "./credits";
-import { GOAL_PLAN_PREFIX as planPrefix } from "./deletion";
-import { chat, chatParticipant, chatStateCache, chatStateLists, eventHandler, member, message, reminder, reminderOccurrence, slackConnection, user } from "./schema";
+import { GOAL_PLAN_PREFIX as planPrefix, GOAL_START_PREFIX as startPrefix } from "./deletion";
+import { aisaAsyncJob, chat, chatParticipant, chatStateCache, chatStateLists, eventHandler, member, message, reminder, reminderOccurrence, slackConnection, user } from "./schema";
 
 type Row = typeof reminder.$inferSelect;
 /**
@@ -25,22 +25,107 @@ type GoalChange = CreatorChange
   | { action: "update"; plan: Board["plan"]; progress: string; waitingFor?: string }
   | { action: "finish"; result: string; plan?: Board["plan"] };
 
+/**
+ * What the approval of a goal set off right away. `turns` are the charge anchors of that work: the turn that started the goal,
+ * its subagents, and the turn that goes on with it when credits return. Empty when the first check does all the work.
+ * `earlier` are charges of jobs that were submitted before the approval and settle after it. A goal from before this was
+ * recorded has none, and its spend keeps counting checks only.
+ */
+type Start = { turns: string[]; earlier: string[] };
+
+/**
+ * The charges a goal's cap covers, one row each: those of its checks, and those of the work that began with its approval.
+ * The talk before the approval has the same anchor as that work, so only what was charged after the goal was created counts.
+ */
+const capped = (organizationId: string, ids: string[]) => sql`
+  SELECT o."reminderId" AS goal, m.id, m."costMicrosUsd" AS cost
+  FROM reminder_occurrence o JOIN message m ON m."turnId" = ${CHARGE_ROW_ID_PREFIX} || o."messageId"
+  WHERE o."reminderId" IN ${ids} AND m."organizationId" = ${organizationId} AND m.role = 'assistant'
+  UNION ALL
+  SELECT r.id, m.id, m."costMicrosUsd"
+  FROM chat_state_cache s JOIN reminder r ON r.id = s.cache_key
+    CROSS JOIN LATERAL jsonb_array_elements_text(s.value::jsonb -> 'turns') AS anchor(id)
+    JOIN message m ON m."turnId" = anchor.id
+  WHERE s.key_prefix = ${startPrefix} AND s.cache_key IN ${ids} AND m."organizationId" = ${organizationId} AND m.role = 'assistant'
+    AND m."createdAt" >= r."createdAt" AND NOT (s.value::jsonb -> 'earlier') ? m.id`;
+
+const spentOn = (cost: ReturnType<typeof sql>) => sql`COALESCE(SUM(round(${cost} * ${readCreditMarkup()}::numeric)), 0)::text`;
+
 // All charges, including child runs and late async settlements, use the submitting turn's
-// content-free anchor. Round markup per charge, as in markedUpMicros. No interactive turns.
+// content-free anchor. Round markup per charge, as in markedUpMicros. No other interactive turns.
 // A goal without charges is not in the map.
 export async function goalSpends(organizationId: string, ids: string[], tx: Database = db) {
   if (!ids.length) return new Map<string, bigint>();
   const rows = await tx.execute<{ id: string; spent: string }>(sql`
-    SELECT o."reminderId" AS id, COALESCE(SUM(round(m."costMicrosUsd" * ${readCreditMarkup()}::numeric)), 0)::text AS spent
-    FROM reminder_occurrence o JOIN message m ON m."turnId" = ${CHARGE_ROW_ID_PREFIX} || o."messageId"
-    WHERE o."reminderId" IN ${ids} AND m."organizationId" = ${organizationId} AND m.role = 'assistant'
-    GROUP BY o."reminderId"
+    SELECT goal AS id, ${spentOn(sql`cost`)} AS spent FROM (${capped(organizationId, ids)}) AS charge GROUP BY goal
   `, "objects");
   return new Map(rows.map(({ id, spent }) => [id, BigInt(spent)]));
 }
 
 export async function goalSpend(organizationId: string, id: string, tx: Database = db) {
   return (await goalSpends(organizationId, [id], tx)).get(id) ?? BigInt(0);
+}
+
+/** What the owner's talk in the conversation of a web goal cost outside its cap. Null for a goal whose start was not recorded. */
+export async function goalTalkSpend(organizationId: string, id: string) {
+  const [row] = await db.execute<{ spent: string }>(sql`
+    SELECT ${spentOn(sql`m."costMicrosUsd"`)} AS spent
+    FROM chat_state_cache s JOIN reminder r ON r.id = s.cache_key JOIN chat c ON c.id = r."chatId" AND c.platform = 'web'
+      LEFT JOIN message m ON m."chatId" = c.id AND m."organizationId" = ${organizationId} AND m.role = 'assistant'
+        AND m."costMicrosUsd" IS NOT NULL AND m.id NOT IN (SELECT id FROM (${capped(organizationId, [id])}) AS charge)
+    WHERE s.key_prefix = ${startPrefix} AND s.cache_key = ${id} AND r."organizationId" = ${organizationId}
+    GROUP BY r.id
+  `, "objects");
+  return row ? BigInt(row.spent) : null;
+}
+
+/** The average cost of the goal's latest three checks that ended, or null before one did. */
+export async function goalCheckCost(organizationId: string, id: string) {
+  const [row] = await db.execute<{ average: string | null }>(sql`
+    SELECT round(AVG(spent))::text AS average FROM (
+      SELECT SUM(round(charge."costMicrosUsd" * ${readCreditMarkup()}::numeric)) AS spent
+      FROM reminder_occurrence o JOIN message charge ON charge."turnId" = ${CHARGE_ROW_ID_PREFIX} || o."messageId" AND charge.role = 'assistant'
+      WHERE o."reminderId" = ${id} AND charge."organizationId" = ${organizationId}
+        AND EXISTS (SELECT 1 FROM message run WHERE run."turnId" = o."messageId" AND run.role = 'assistant' AND run."finishedAt" IS NOT NULL)
+      GROUP BY o.id ORDER BY o."scheduledAt" DESC LIMIT 3
+    ) AS checks
+  `, "objects");
+  return row?.average ? BigInt(row.average) : null;
+}
+
+async function saveStart(tx: Database, organizationId: string, id: string, turn?: string) {
+  const jobs = turn ? await tx.select({ jobId: aisaAsyncJob.jobId }).from(aisaAsyncJob)
+    .where(and(eq(aisaAsyncJob.organizationId, organizationId), eq(aisaAsyncJob.anchorMessageId, turn), eq(aisaAsyncJob.status, "pending"))) : [];
+  const start: Start = { turns: turn ? [turn] : [], earlier: jobs.map(({ jobId }) => asyncChargeId(organizationId, jobId)) };
+  await tx.insert(chatStateCache).values({ keyPrefix: startPrefix, cacheKey: id, value: JSON.stringify(start) });
+}
+
+/** The records of the goals in the conversation of these charge anchors, and the anchors in each. Reads no other goal's record. */
+async function startsNear(organizationId: string, turns: string[]) {
+  const goals = await db.selectDistinct({ id: reminder.id }).from(message).innerJoin(reminder, eq(reminder.chatId, message.chatId))
+    .where(and(inArray(message.id, turns), eq(message.organizationId, organizationId), eq(reminder.organizationId, organizationId), isNotNull(reminder.capMicros)));
+  if (!goals.length) return null;
+  const near = and(eq(chatStateCache.keyPrefix, startPrefix), inArray(chatStateCache.cacheKey, goals.map(({ id }) => id)))!;
+  // CASE keeps the cast away from other rows, whatever order Postgres checks the conditions in.
+  const recorded = sql`(CASE WHEN ${near} THEN ${chatStateCache.value}::jsonb END -> 'turns')`;
+  return { recorded, where: and(near, sql`EXISTS (SELECT 1 FROM jsonb_array_elements_text(${recorded}) AS turn(id) WHERE turn.id IN ${turns})`) };
+}
+
+/** Count a subagent's turn, or one that goes on after credits returned, with the first work of the goal that `turns` belong to. */
+export async function joinGoalStart(organizationId: string, turns: string[], turn: string) {
+  const starts = turns.length ? await startsNear(organizationId, turns) : null;
+  if (!starts) return;
+  await db.update(chatStateCache).set({ value: sql`jsonb_set(${chatStateCache.value}::jsonb, '{turns}', ${starts.recorded} || to_jsonb(${turn}::text))::text` })
+    .where(and(starts.where, sql`NOT ${starts.recorded} ? ${turn}`));
+}
+
+/** The active goal whose first work ran in this turn, with its cap. */
+export async function goalStartedBy(organizationId: string, turn: string) {
+  const starts = await startsNear(organizationId, [turn]);
+  if (!starts) return;
+  const [row] = await db.select({ id: reminder.id, capMicros: reminder.capMicros }).from(chatStateCache)
+    .innerJoin(reminder, eq(reminder.id, chatStateCache.cacheKey)).where(and(starts.where, eq(reminder.status, "active")));
+  return row;
 }
 
 async function membership(tx: Database, actor: Creator, teamId?: string) {
@@ -261,6 +346,7 @@ export async function acceptGoal(actor: Creator, id: string, { entry, capMicros,
       visibility: "personal", kind: "once", timeZone: "UTC", contextMode: "conversation", ...slot(),
     }).returning({ id: reminder.id });
     await saveApprovedPlan(tx, created.id, previous.plan.map(item => item.step));
+    await saveStart(tx, organizationId, created.id);
     return { id: created.id };
   });
 }
@@ -334,6 +420,10 @@ export async function claimGoalGrants(actor: GoalActor) {
 
 export async function startGoal(actor: GoalActor, input: {
   title: string; instruction: string; capMicros: bigint; plan: string[]; visibility?: "personal" | "org"; transferGrants?: string[];
+  /** The charge anchor of the turn that starts the goal and goes on to work on it. */
+  turn?: string;
+  /** Working time allowed after approval, or zero when unlimited. */
+  turnMinutes?: number;
 }) {
   const web = parseWebThreadId(actor.threadId);
   if (actor.wakeId || (actor.app === "web" ? !web?.conversation || web.memberId !== actor.memberId
@@ -353,13 +443,20 @@ export async function startGoal(actor: GoalActor, input: {
       where: { chatId: target.id, capMicros: { isNotNull: true } }, columns: { id: true },
     })) throw new Error("Start a new conversation for another goal.");
     const board: Board = { plan: input.plan.map(step => ({ step, done: false })), log: [], postTo: actor.postTo };
+    // An interrupted approval may never settle. Save a fallback beyond its working window in this transaction.
+    // Starts elsewhere need the check now. Both dispatchers must see the same whole-minute slot.
+    const now = new Date(Math.floor(Date.now() / 60_000) * 60_000);
+    const first = actor.app === "web" && !input.turn
+      ? { localStart: now, nextRunAt: now }
+      : slot(new Date(Date.now() + Math.max(60, (input.turnMinutes ?? 0) + 1) * 60_000));
     const [created] = await tx.insert(reminder).values({
       title: input.title, instruction: input.instruction, capMicros: input.capMicros, board,
       organizationId: actor.organizationId, createdByUserId: actor.userId, chatId: target.id,
-      visibility: actor.app === "web" ? input.visibility ?? "personal" : direct ? "personal" : "org", kind: "once", timeZone: "UTC", contextMode: "conversation", ...slot(),
+      visibility: actor.app === "web" ? input.visibility ?? "personal" : direct ? "personal" : "org", kind: "once", timeZone: "UTC", contextMode: "conversation", ...first,
     }).onConflictDoNothing().returning();
     if (!created) throw new Error("This thread already has an unfinished goal.");
     await saveApprovedPlan(tx, created.id, input.plan);
+    await saveStart(tx, actor.organizationId, created.id, input.turn);
     if (actor.app === "web") await retainHistory(tx, actor.threadId, true);
     if (actor.app === "web" && input.transferGrants?.length) {
       await tx.insert(chatStateCache).values({ keyPrefix: "web", cacheKey: grantsKey(actor, created.id),
